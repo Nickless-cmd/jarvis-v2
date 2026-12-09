@@ -360,14 +360,15 @@ _In-session continuation of an open, authorised multi-step task after a run ende
 | function | `_build_inputs` | `(*, task, run_id, session_id, exit_reason, terminal_state, recovery_task_id, check_user_activity=…)` | — | [src](../../../core/services/task_continuation.py#L272) |
 | function | `build_message` | `(task, wave)` | — | [src](../../../core/services/task_continuation.py#L300) |
 | function | `consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id=…)` | Called when a segment has been settled. Stages at most one continuation wake. Never raises, never blocks a run's exit. | [src](../../../core/services/task_continuation.py#L317) |
-| function | `_consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id)` | — | [src](../../../core/services/task_continuation.py#L327) |
-| function | `_apply` | `(task, decision, inputs, *, run_id, session_id, facts)` | — | [src](../../../core/services/task_continuation.py#L339) |
-| function | `_record` | `(side_task_id, decision, *, wave)` | — | [src](../../../core/services/task_continuation.py#L381) |
-| function | `preflight` | `(krav)` | Re-check authority and state at the moment the dispatcher is about to start the wave. Returns '' to proceed, or the stop reason. | [src](../../../core/services/task_continuation.py#L397) |
-| function | `on_wave_started` | `(krav, run_id)` | Re-link the task to the wave's run so tool heartbeats update the task (best effort; never raises). | [src](../../../core/services/task_continuation.py#L430) |
-| function | `record_preflight_stop` | `(krav, reason)` | — | [src](../../../core/services/task_continuation.py#L445) |
-| function | `describe` | `(task)` | What the owner sees: is continuation on, who authorised it, where it stands, and why it last stopped or went on. | [src](../../../core/services/task_continuation.py#L455) |
-| function | `status_line` | `(task)` | — | [src](../../../core/services/task_continuation.py#L468) |
+| function | `consider_text_only_wave` | `(*, run_id, session_id)` | A wave that answered without any tool call ends outside the segment exit, so it is settled here. Never raises. | [src](../../../core/services/task_continuation.py#L327) |
+| function | `_consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id)` | — | [src](../../../core/services/task_continuation.py#L343) |
+| function | `_apply` | `(task, decision, inputs, *, run_id, session_id, facts)` | — | [src](../../../core/services/task_continuation.py#L355) |
+| function | `_record` | `(side_task_id, decision, *, wave)` | — | [src](../../../core/services/task_continuation.py#L397) |
+| function | `preflight` | `(krav)` | Re-check authority and state at the moment the dispatcher is about to start the wave. Returns '' to proceed, or the stop reason. | [src](../../../core/services/task_continuation.py#L413) |
+| function | `on_wave_started` | `(krav, run_id)` | Re-link the task to the wave's run so tool heartbeats update the task (best effort; never raises). | [src](../../../core/services/task_continuation.py#L446) |
+| function | `record_preflight_stop` | `(krav, reason)` | — | [src](../../../core/services/task_continuation.py#L461) |
+| function | `describe` | `(task)` | What the owner sees: is continuation on, who authorised it, where it stands, and why it last stopped or went on. | [src](../../../core/services/task_continuation.py#L471) |
+| function | `status_line` | `(task)` | — | [src](../../../core/services/task_continuation.py#L484) |
 
 ## `core/services/task_continuation_policy.py`
 _Pure decision: may an open, authorised multi-step task continue in the same conversation after a run ended?_

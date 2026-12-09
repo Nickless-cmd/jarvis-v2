@@ -236,15 +236,16 @@ _Levende execution-budget — Fase 4._
 | function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L655) |
 | function | `reserver` | `(run_id, round_key, call_id, *, operation_key=…, effect_class=…, operation_scope=…, idempotency_key=…, tool_name=…)` | Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret. | [src](../../../core/services/execution_budget.py#L681) |
 | function | `noter_dispatch` | `(run_id, round_key, call_id)` | Bogfør at kaldet FAKTISK blev sendt afsted. Idempotent pr. call_id. | [src](../../../core/services/execution_budget.py#L975) |
-| function | `_opdater_settled_taellere` | `(conn, run_id, round_key, forbrugt_ms=…)` | Tæl `settled` op i runde-, run- og ancestor-ledgere i en åben transaktion. | [src](../../../core/services/execution_budget.py#L1073) |
-| function | `noter_ukendt_udfald` | `(run_id, round_key, call_id, *, grund=…, receipt=…, tilstand=…, forbrugt_ms=…)` | Persistér en af de fire durable udfalds-/afbrydelsestilstande (eller `partial`). | [src](../../../core/services/execution_budget.py#L1094) |
-| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…, receipt=…)` | Afregn ÉT kald — identitetsbaseret, idempotent og med `settled <= dispatched`. | [src](../../../core/services/execution_budget.py#L1164) |
-| function | `operation_tilstand` | `(run_id, *, call_id=…, operation_key=…)` | Læs operationens tilstand på tværs af runder i samme run. | [src](../../../core/services/execution_budget.py#L1218) |
-| function | `valider_tool_completed_receipt` | `(call_id, operation_key, *, run_id=…)` | Validate an exact receipt in the existing durable event source. | [src](../../../core/services/execution_budget.py#L1277) |
-| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L1294) |
-| function | `run_tilstand` | `(run_id)` | Run-niveauets samlede tællere og lofter på tværs af alle runder. | [src](../../../core/services/execution_budget.py#L1318) |
-| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared. | [src](../../../core/services/execution_budget.py#L1345) |
-| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L1411) |
+| function | `afregnings_udfald_for_status` | `(status)` | Oversæt en værktøjsstatus til et udfald `afregn` accepterer. | [src](../../../core/services/execution_budget.py#L1097) |
+| function | `_opdater_settled_taellere` | `(conn, run_id, round_key, forbrugt_ms=…)` | Tæl `settled` op i runde-, run- og ancestor-ledgere i en åben transaktion. | [src](../../../core/services/execution_budget.py#L1110) |
+| function | `noter_ukendt_udfald` | `(run_id, round_key, call_id, *, grund=…, receipt=…, tilstand=…, forbrugt_ms=…)` | Persistér en af de fire durable udfalds-/afbrydelsestilstande (eller `partial`). | [src](../../../core/services/execution_budget.py#L1131) |
+| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…, receipt=…)` | Afregn ÉT kald — identitetsbaseret, idempotent og med `settled <= dispatched`. | [src](../../../core/services/execution_budget.py#L1201) |
+| function | `operation_tilstand` | `(run_id, *, call_id=…, operation_key=…)` | Læs operationens tilstand på tværs af runder i samme run. | [src](../../../core/services/execution_budget.py#L1255) |
+| function | `valider_tool_completed_receipt` | `(call_id, operation_key, *, run_id=…)` | Validate an exact receipt in the existing durable event source. | [src](../../../core/services/execution_budget.py#L1314) |
+| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L1331) |
+| function | `run_tilstand` | `(run_id)` | Run-niveauets samlede tællere og lofter på tværs af alle runder. | [src](../../../core/services/execution_budget.py#L1355) |
+| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared. | [src](../../../core/services/execution_budget.py#L1382) |
+| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L1448) |
 
 ## `core/services/execution_limits.py`
 _Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._

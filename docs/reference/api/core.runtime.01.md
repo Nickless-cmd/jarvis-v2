@@ -298,14 +298,16 @@ _Workerlease med stigende fencing-token + supervisor-genopretning (agent-contrac
 | function | `current_assignment_id` | `()` | The fenced assignment in this worker, or empty outside an agent run. | [src](../../../core/runtime/db_agent_lease.py#L146) |
 | function | `current_lease` | `()` | Leasen denne traad holder lige nu, eller ``None`` uden for en agent-koersel. | [src](../../../core/runtime/db_agent_lease.py#L154) |
 | function | `scope_is_current` | `()` | Maa den NUVAERENDE tråd stadig skrive? Sandt uden scope (legacy-agenter), ellers kun | [src](../../../core/runtime/db_agent_lease.py#L178) |
-| function | `er_i_agent_koersel` | `()` | Er den nuvaerende traad inde i en agent-koersel? | [src](../../../core/runtime/db_agent_lease.py#L215) |
-| function | `agent_koersel_marker` | `()` | Maerk traaden som «inde i en agent-koersel» — uafhaengigt af leasen. | [src](../../../core/runtime/db_agent_lease.py#L228) |
-| function | `agent_lease_scope` | `(agent_id, *, lease_seconds=…, renew_seconds=…)` | Hold leasen for agentens aabne assignment mens blokken koerer. Uden et assignment | [src](../../../core/runtime/db_agent_lease.py#L238) |
-| function | `_claim` | `(assignment_id, token, t)` | Overtag en udloebet lease med ét atomisk UPDATE. Kun den ene supervisor faar ``True``. | [src](../../../core/runtime/db_agent_lease.py#L282) |
-| function | `reconcile_expired_leases` | `(*, now=…)` | Find udloebne leases, overtag hver med ét atomisk UPDATE og afgoer sikkert. | [src](../../../core/runtime/db_agent_lease.py#L292) |
-| function | `close_orphan_runs` | `(conn, assignment_id, *, reason)` | Luk run-raekker der stadig staar aabne for et assignment der ikke laengere er det. | [src](../../../core/runtime/db_agent_lease.py#L314) |
-| function | `close_stale_runs` | `(*, timeout_minutes=…, max_rows=…)` | Luk run-raekker der ikke laengere har nogen der ejer dem — periodisk fangst. | [src](../../../core/runtime/db_agent_lease.py#L343) |
-| function | `_decide` | `(assignment_id, t)` | — | [src](../../../core/runtime/db_agent_lease.py#L405) |
+| function | `_deadline_passed` | `(deadline_at)` | Tom = ingen frist. En frist der ikke kan laeses (eller mangler tidszone) behandles som | [src](../../../core/runtime/db_agent_lease.py#L197) |
+| function | `write_denial` | `()` | Hvorfor den NUVAERENDE traad ikke maa skrive: ``LEASE_LOST``, ``DEADLINE_EXPIRED`` eller "". | [src](../../../core/runtime/db_agent_lease.py#L210) |
+| function | `er_i_agent_koersel` | `()` | Er den nuvaerende traad inde i en agent-koersel? | [src](../../../core/runtime/db_agent_lease.py#L242) |
+| function | `agent_koersel_marker` | `()` | Maerk traaden som «inde i en agent-koersel» — uafhaengigt af leasen. | [src](../../../core/runtime/db_agent_lease.py#L255) |
+| function | `agent_lease_scope` | `(agent_id, *, lease_seconds=…, renew_seconds=…)` | Hold leasen for agentens aabne assignment mens blokken koerer. Uden et assignment | [src](../../../core/runtime/db_agent_lease.py#L265) |
+| function | `_claim` | `(assignment_id, token, t)` | Overtag en udloebet lease med ét atomisk UPDATE. Kun den ene supervisor faar ``True``. | [src](../../../core/runtime/db_agent_lease.py#L310) |
+| function | `reconcile_expired_leases` | `(*, now=…)` | Find udloebne leases, overtag hver med ét atomisk UPDATE og afgoer sikkert. | [src](../../../core/runtime/db_agent_lease.py#L320) |
+| function | `close_orphan_runs` | `(conn, assignment_id, *, reason)` | Luk run-raekker der stadig staar aabne for et assignment der ikke laengere er det. | [src](../../../core/runtime/db_agent_lease.py#L342) |
+| function | `close_stale_runs` | `(*, timeout_minutes=…, max_rows=…)` | Luk run-raekker der ikke laengere har nogen der ejer dem — periodisk fangst. | [src](../../../core/runtime/db_agent_lease.py#L371) |
+| function | `_decide` | `(assignment_id, t)` | — | [src](../../../core/runtime/db_agent_lease.py#L433) |
 
 ## `core/runtime/db_agent_mandate.py`
 _Durable, mechanically enforceable mandate for one agent assignment._

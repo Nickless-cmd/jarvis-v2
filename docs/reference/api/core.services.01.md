@@ -134,12 +134,12 @@ _Aktiv Sansning — Sansernes Arkiv får autonom sansetrang._
 | function | `_perform_sensing` | `(modality, state, now)` | Udfør sansningen og skriv til Sansernes Arkiv. | [src](../../../core/services/active_sensing_daemon.py#L255) |
 | function | `_sense_visual` | `(state, now, *, arkiver=…)` | Se rummet på eget initiativ. | [src](../../../core/services/active_sensing_daemon.py#L275) |
 | function | `_sense_audio` | `(state, now, *, arkiver=…)` | Lyt i rummet på eget initiativ — og arkivér indtrykket. | [src](../../../core/services/active_sensing_daemon.py#L313) |
-| function | `_sense_atmosphere` | `(state, now)` | Registrer rummets stemning — kombinerer tilgængelige data. | [src](../../../core/services/active_sensing_daemon.py#L405) |
-| function | `_sense_mixed` | `(state, now)` | Blandet sansning — både se og lyt i samme tur. | [src](../../../core/services/active_sensing_daemon.py#L462) |
-| function | `build_active_sensing_surface` | `()` | Observability surface til Mission Control. | [src](../../../core/services/active_sensing_daemon.py#L541) |
-| function | `_enabled` | `()` | — | [src](../../../core/services/active_sensing_daemon.py#L562) |
-| function | `_load_state` | `()` | — | [src](../../../core/services/active_sensing_daemon.py#L570) |
-| function | `_save_state` | `(state)` | — | [src](../../../core/services/active_sensing_daemon.py#L575) |
+| function | `_sense_atmosphere` | `(state, now)` | Registrer rummets stemning — kombinerer tilgængelige data. | [src](../../../core/services/active_sensing_daemon.py#L408) |
+| function | `_sense_mixed` | `(state, now)` | Blandet sansning — både se og lyt i samme tur. | [src](../../../core/services/active_sensing_daemon.py#L465) |
+| function | `build_active_sensing_surface` | `()` | Observability surface til Mission Control. | [src](../../../core/services/active_sensing_daemon.py#L544) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/active_sensing_daemon.py#L565) |
+| function | `_load_state` | `()` | — | [src](../../../core/services/active_sensing_daemon.py#L573) |
+| function | `_save_state` | `(state)` | — | [src](../../../core/services/active_sensing_daemon.py#L578) |
 
 ## `core/services/adaptive_learning_runtime.py`
 
@@ -525,8 +525,9 @@ _Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends fo
 | function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L1050) |
 | function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L1062) |
 | function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L1157) |
-| function | `_validate_cli_lease` | `(assignment_id)` | Reject stale or mismatched authority before preparing a child process. | [src](../../../core/services/agent_cli_backend.py#L1217) |
-| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L1236) |
+| function | `_expired_error` | `(code)` | ``write_denial``-koden som CLI-fejl. Fristen faar samme etiket som loekkens deadline-stop. | [src](../../../core/services/agent_cli_backend.py#L1217) |
+| function | `_validate_cli_lease` | `(assignment_id)` | Reject stale or mismatched authority before preparing a child process. | [src](../../../core/services/agent_cli_backend.py#L1227) |
+| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L1249) |
 
 ## `core/services/agent_cli_claude_result.py`
 _Interpret Claude terminal metadata independently of intermediate tool outcomes._

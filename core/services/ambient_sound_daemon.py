@@ -15,7 +15,8 @@ Arkiv so Jarvis has a recallable audio timeline.
 Requires `sounddevice` (optional dep). If unavailable, daemon silently skips.
 If microphone is not accessible (permission denied, no device), same.
 
-Categories: talk, music, silence, noise, mixed
+Categories: talk, music, silence, noise, mixed, intet_signal (input below the
+instrument floor — says nothing about the room)
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from uuid import uuid4
 from core.eventbus.bus import event_bus
 from core.runtime.db import get_runtime_state_value, insert_private_brain_record, set_runtime_state_value
 from core.runtime.settings import load_settings
+from core.services.sensory_archive import INSTRUMENT_GULV
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +46,13 @@ _SAMPLE_RATE = 44100
 #: vision-vejen bruger (`visual_memory._MAX_DESC_CHARS`), saa de to kanaler
 #: klipper ens — det er samme slags indtryk og samme slags fejl.
 _MAX_DESC_CHARS = 300
+
+#: Kategori og tekst for et input under instrumentets gulv. Teksten er fast:
+#: der er intet for en model at beskrive.
+_NO_SIGNAL = "intet_signal"
+_NO_SIGNAL_DESCRIPTION = (
+    "Mikrofonen gav intet læsbart signal — det siger intet om, hvorvidt rummet var stille."
+)
 
 
 def tick_ambient_sound_daemon() -> dict[str, object]:
@@ -78,19 +87,23 @@ def tick_ambient_sound_daemon() -> dict[str, object]:
             except Exception:
                 pass
 
-    question = _sound_question(
-        category=category,
-        amplitude_mean=amplitude_mean,
-        amplitude_std=amplitude_std,
-        now=now,
-    )
-    description = _interpret_sound(
-        category=category,
-        amplitude_mean=amplitude_mean,
-        amplitude_std=amplitude_std,
-        now=now,
-        question=question,
-    )
+    if category == _NO_SIGNAL:
+        question = None
+        description = _NO_SIGNAL_DESCRIPTION
+    else:
+        question = _sound_question(
+            category=category,
+            amplitude_mean=amplitude_mean,
+            amplitude_std=amplitude_std,
+            now=now,
+        )
+        description = _interpret_sound(
+            category=category,
+            amplitude_mean=amplitude_mean,
+            amplitude_std=amplitude_std,
+            now=now,
+            question=question,
+        )
 
     sample = {
         "sampled_at": now.isoformat(),
@@ -142,41 +155,37 @@ def _capture_sample(*, save_wav: bool = True) -> tuple[str | None, float, float,
         import numpy as np
         import sounddevice as sd
 
-        # Vælg en LEVENDE indgang. Standardenheden [20] er en virtuel enhed
-        # uden signal (målt 15/10-2026: rms 0.0, peak 0), og den konfigurerede
-        # NOS X500 findes ikke længere — så fallback landede på en død default,
-        # og arkivet skrev "roligt" om et signal der ikke fandtes.
-        # Kameraets mikrofon ('USB Camera2') er den levende enhed i stuen
-        # (målt rms 0.008-0.016 i et stille rum ved 44,1 kHz — samme rate som
-        # _SAMPLE_RATE her, så ingen resampling er nødvendig).
-        device = None
-        try:
-            for _i, _d in enumerate(sd.query_devices()):
-                if _d["max_input_channels"] > 0 and "Camera" in _d["name"]:
-                    device = _i
-                    break
-        except Exception:
-            device = None
+        # Samme enhedsvalg som mic_listen: den indgang der MÅLES mest signal på.
+        # Før valgte daemonen kun «Camera» og faldt ellers til ALSA default
+        # (plughw:0, headsettet — rms 2 målt 9/12-2026).
+        from core.tools.mic_listen_tool import _pick_input_device
+
+        device, _name, rate = _pick_input_device(sd)
+        if device is None:
+            logger.warning("ambient_sound: no usable input device")
+            return None, 0.0, 0.0, None
         # Kassér det første sekund: kameraets mic har et systematisk
         # opstarts-pop (målt 15/10-2026 over tre optagelser: rms 0.22-0.40 i
         # sekund 0 mod 0.009-0.016 derefter). Uden dette ville _classify se
         # peak 1.0 og kalde transienten for "tale".
         _warmup_s = 1.0
         samples = sd.rec(
-            int((_SAMPLE_DURATION_SECONDS + _warmup_s) * _SAMPLE_RATE),
-            samplerate=_SAMPLE_RATE,
+            int((_SAMPLE_DURATION_SECONDS + _warmup_s) * rate),
+            samplerate=rate,
             channels=1,
             dtype="float32",
             device=device,
             blocking=True,
         )
-        samples = samples[int(_warmup_s * _SAMPLE_RATE):]
+        samples = samples[int(_warmup_s * rate):]
         amplitude = np.abs(samples.flatten())
         mean = float(amplitude.mean())
         std = float(amplitude.std())
         peak = float(amplitude.max())
-        category = _classify(mean, std, peak)
-        wav_path = _save_wav(samples) if save_wav else None
+        # Under instrumentets gulv ved vi intet om rummet — heller ikke at der
+        # er stille.
+        category = _NO_SIGNAL if mean < INSTRUMENT_GULV else _classify(mean, std, peak)
+        wav_path = _save_wav(samples, rate) if save_wav else None
         return category, mean, std, wav_path
     except ImportError:
         logger.debug("ambient_sound: sounddevice not available")
@@ -186,7 +195,7 @@ def _capture_sample(*, save_wav: bool = True) -> tuple[str | None, float, float,
         return None, 0.0, 0.0, None
 
 
-def _save_wav(samples) -> str | None:
+def _save_wav(samples, rate: int = _SAMPLE_RATE) -> str | None:
     """Write float32 mono samples to a temp 16-bit PCM WAV. Returns path or None."""
     try:
         import numpy as np
@@ -197,7 +206,7 @@ def _save_wav(samples) -> str | None:
         with wave.open(path, "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
-            wf.setframerate(_SAMPLE_RATE)
+            wf.setframerate(rate)
             wf.writeframes(pcm.tobytes())
         return path
     except Exception as exc:

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11783/21196 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11793/21208 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 11783/21196 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 983 | 1714 | 57% |
-| `core.services` | 8000 | 14515 | 55% |
+| `core.runtime` | 985 | 1716 | 57% |
+| `core.services` | 8004 | 14520 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -36,12 +36,12 @@ Generated from source. 11783/21196 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 711 | 1350 | 52% |
+| `core.tools` | 713 | 1353 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 412 | 813 | 50% |
+| `scripts` | 414 | 815 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -891,7 +891,7 @@ Generated from source. 11783/21196 functions/methods documented (55%). The list 
 - `core/services/agentic_working_conclusions.py` :: `latest_for_session` (L55)
 - `core/services/agentic_working_conclusions.py` :: `update_working_conclusion` (L27)
 - `core/services/agentic_working_conclusions.py` :: `working_conclusion_prompt_section` (L73)
-- `core/services/ambient_sound_daemon.py` :: `build_ambient_sound_surface` (L372)
+- `core/services/ambient_sound_daemon.py` :: `build_ambient_sound_surface` (L381)
 - `core/services/anthropic_identity.py` :: `invalidate_cache` (L62)
 - `core/services/anthropic_sse_emitter.py` :: `AnthropicSSEEmitter.begin_message` (L38)
 - `core/services/anthropic_sse_emitter.py` :: `AnthropicSSEEmitter.end_message` (L137)
@@ -2356,8 +2356,8 @@ Generated from source. 11783/21196 functions/methods documented (55%). The list 
 - `core/services/tanke_resume.py` :: `byg_prompt` (L50)
 - `core/services/task_continuation.py` :: `build_message` (L300)
 - `core/services/task_continuation.py` :: `disable` (L147)
-- `core/services/task_continuation.py` :: `record_preflight_stop` (L445)
-- `core/services/task_continuation.py` :: `status_line` (L468)
+- `core/services/task_continuation.py` :: `record_preflight_stop` (L461)
+- `core/services/task_continuation.py` :: `status_line` (L484)
 - `core/services/task_continuation.py` :: `wake_task_id` (L75)
 - `core/services/taste_profile.py` :: `build_taste_profile_surface` (L167)
 - `core/services/telegram_gateway.py` :: `get_status` (L61)
@@ -2876,7 +2876,7 @@ Generated from source. 11783/21196 functions/methods documented (55%). The list 
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L351)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L347)
-- `scripts/run_flade_acceptance.py` :: `main` (L651)
+- `scripts/run_flade_acceptance.py` :: `main` (L738)
 - `scripts/run_isolated_api.py` :: `main` (L59)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)
 - `scripts/score_frozen_predictions.py` :: `main` (L744)

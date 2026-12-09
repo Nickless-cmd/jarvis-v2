@@ -453,20 +453,23 @@ _Mic listen tool — Jarvis hears the room when he actively chooses to._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_normalize_for_match` | `(text)` | Lowercase + replace punctuation with spaces + collapse whitespace. | [src](../../../core/tools/mic_listen_tool.py#L69) |
-| function | `detect_trigger` | `(text)` | Return the action_key of a trigger matched in text, or None. | [src](../../../core/tools/mic_listen_tool.py#L81) |
-| function | `_strip_trigger` | `(text, action_key)` | Remove the matched trigger phrase from the transcript so the remainder | [src](../../../core/tools/mic_listen_tool.py#L93) |
-| function | `_route_trigger` | `(action_key, transcript, metadata)` | Route a detected trigger to the appropriate downstream system. | [src](../../../core/tools/mic_listen_tool.py#L117) |
-| function | `_recording_dir` | `()` | — | [src](../../../core/tools/mic_listen_tool.py#L186) |
-| function | `_pick_input_device` | `(sd)` | Choose an input device by NAME. Returns (index, name, native_rate). | [src](../../../core/tools/mic_listen_tool.py#L193) |
-| function | `_resample_to_16k` | `(samples, native_rate)` | Resample int16 mono samples from ``native_rate`` to 16 kHz. | [src](../../../core/tools/mic_listen_tool.py#L240) |
-| function | `_capture_sounddevice` | `(duration)` | Capture via sounddevice/ALSA at the device's native rate. | [src](../../../core/tools/mic_listen_tool.py#L271) |
-| function | `_capture_audio` | `(duration)` | Capture audio. sounddevice/ALSA is the only path. | [src](../../../core/tools/mic_listen_tool.py#L307) |
-| function | `_write_wav` | `(raw_pcm, path)` | Wrap raw s16le mono 16kHz bytes as a WAV file. | [src](../../../core/tools/mic_listen_tool.py#L317) |
-| function | `_transcribe_hf` | `(wav_path, language)` | — | [src](../../../core/tools/mic_listen_tool.py#L328) |
-| function | `_transcribe_local` | `(raw_pcm, language)` | — | [src](../../../core/tools/mic_listen_tool.py#L340) |
-| function | `listen_and_transcribe` | `(*, duration=…, backend=…, language=…, save_recording=…)` | Active mic listen. Captures audio, transcribes, returns text. | [src](../../../core/tools/mic_listen_tool.py#L354) |
-| function | `_exec_mic_listen` | `(args)` | — | [src](../../../core/tools/mic_listen_tool.py#L491) |
+| function | `_normalize_for_match` | `(text)` | Lowercase + replace punctuation with spaces + collapse whitespace. | [src](../../../core/tools/mic_listen_tool.py#L86) |
+| function | `detect_trigger` | `(text)` | Return the action_key of a trigger matched in text, or None. | [src](../../../core/tools/mic_listen_tool.py#L98) |
+| function | `_strip_trigger` | `(text, action_key)` | Remove the matched trigger phrase from the transcript so the remainder | [src](../../../core/tools/mic_listen_tool.py#L110) |
+| function | `_route_trigger` | `(action_key, transcript, metadata)` | Route a detected trigger to the appropriate downstream system. | [src](../../../core/tools/mic_listen_tool.py#L134) |
+| function | `_recording_dir` | `()` | — | [src](../../../core/tools/mic_listen_tool.py#L203) |
+| function | `_preference_rank` | `(name)` | — | [src](../../../core/tools/mic_listen_tool.py#L210) |
+| function | `_probe_level` | `(sd, idx, rate)` | AC rms (int16 units) of a short recording, or None if it cannot record. | [src](../../../core/tools/mic_listen_tool.py#L217) |
+| function | `_pick_by_signal` | `(sd, devices)` | Index of the hardware input with the most signal, or None. | [src](../../../core/tools/mic_listen_tool.py#L242) |
+| function | `_pick_input_device` | `(sd)` | Choose an input device. Returns (index, name, native_rate). | [src](../../../core/tools/mic_listen_tool.py#L282) |
+| function | `_resample_to_16k` | `(samples, native_rate)` | Resample int16 mono samples from ``native_rate`` to 16 kHz. | [src](../../../core/tools/mic_listen_tool.py#L337) |
+| function | `_capture_sounddevice` | `(duration)` | Capture via sounddevice/ALSA at the device's native rate. | [src](../../../core/tools/mic_listen_tool.py#L368) |
+| function | `_capture_audio` | `(duration)` | Capture audio. sounddevice/ALSA is the only path. | [src](../../../core/tools/mic_listen_tool.py#L406) |
+| function | `_write_wav` | `(raw_pcm, path)` | Wrap raw s16le mono 16kHz bytes as a WAV file. | [src](../../../core/tools/mic_listen_tool.py#L416) |
+| function | `_transcribe_hf` | `(wav_path, language)` | — | [src](../../../core/tools/mic_listen_tool.py#L427) |
+| function | `_transcribe_local` | `(raw_pcm, language)` | — | [src](../../../core/tools/mic_listen_tool.py#L439) |
+| function | `listen_and_transcribe` | `(*, duration=…, backend=…, language=…, save_recording=…)` | Active mic listen. Captures audio, transcribes, returns text. | [src](../../../core/tools/mic_listen_tool.py#L453) |
+| function | `_exec_mic_listen` | `(args)` | — | [src](../../../core/tools/mic_listen_tool.py#L590) |
 
 ## `core/tools/monitor_tools.py`
 _Tool wrappers for pinned monitor streams (monitor_streams)._

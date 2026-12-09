@@ -332,12 +332,12 @@ _Register an owner-authorized recovery for an integration that landed without a 
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/record_integration_recovery.py#L54) |
-| function | `_first_parent` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L60) |
-| function | `_diff_sha256` | `(repo, base, commit)` | sha256 of the commit's own diff against its first parent. | [src](../../../scripts/record_integration_recovery.py#L70) |
-| function | `_is_on_origin_main` | `(repo, commit)` | The deviation this recovers is 'landed on origin/main without a record'. | [src](../../../scripts/record_integration_recovery.py#L90) |
-| function | `_already_recorded` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L100) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/record_integration_recovery.py#L113) |
+| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/record_integration_recovery.py#L61) |
+| function | `_first_parent` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L67) |
+| function | `_diff_sha256` | `(repo, base, commit)` | sha256 of the commit's own diff against its first parent. | [src](../../../scripts/record_integration_recovery.py#L77) |
+| function | `_is_on_origin_main` | `(repo, commit)` | The deviation this recovers is 'landed on origin/main without a record'. | [src](../../../scripts/record_integration_recovery.py#L97) |
+| function | `_already_recorded` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L107) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/record_integration_recovery.py#L120) |
 
 ## `scripts/regenerate_tier1.py`
 _Regenerate TIER_1_ALWAYS_ON in copilot_tool_pruning.py from 30-day usage data._

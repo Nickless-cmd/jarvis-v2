@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11720/21097 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11721/21098 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11720/21097 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 980 | 1711 | 57% |
-| `core.services` | 7969 | 14465 | 55% |
+| `core.services` | 7970 | 14466 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 162 | 251 | 64% |
@@ -1451,7 +1451,7 @@ Generated from source. 11720/21097 functions/methods documented (55%). The list 
 - `core/services/inner_voice_shadow.py` :: `shadow_helpful_signal` (L449)
 - `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L164)
 - `core/services/integration_authorization.py` :: `is_authorized` (L353)
-- `core/services/integration_recovery.py` :: `ensure_recovery_table` (L89)
+- `core/services/integration_recovery.py` :: `ensure_recovery_table` (L219)
 - `core/services/internal_opposition_signal_tracking.py` :: `build_runtime_internal_opposition_signal_surface` (L73)
 - `core/services/internal_opposition_signal_tracking.py` :: `refresh_runtime_internal_opposition_signal_statuses` (L69)
 - `core/services/internal_opposition_signal_tracking.py` :: `track_runtime_internal_opposition_signals_for_visible_turn` (L61)
@@ -2850,7 +2850,7 @@ Generated from source. 11720/21097 functions/methods documented (55%). The list 
 - `scripts/publish_mobile_apk.py` :: `find_apksigner` (L51)
 - `scripts/publish_mobile_apk.py` :: `hovedet` (L145)
 - `scripts/publish_mobile_apk.py` :: `kontroller_apk_signatur` (L56)
-- `scripts/record_integration_recovery.py` :: `main` (L113)
+- `scripts/record_integration_recovery.py` :: `main` (L120)
 - `scripts/repro_streaming_fault.py` :: `main` (L77)
 - `scripts/requirements_gen.py` :: `main` (L46)
 - `scripts/requirements_gen.py` :: `scan` (L29)

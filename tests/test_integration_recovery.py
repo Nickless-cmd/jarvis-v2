@@ -5,9 +5,25 @@ accepted afterwards, and the reference gate may lean on it only for the exact
 OID, ref and base it names. These tests assert that boundary: recovery rows are
 kept apart from the approval table, consumed once, and never authorize a commit
 whose base has moved.
+
+Two corrections from the owner are asserted here, because both were real holes:
+
+1. A typed approval id is not a decision. The id must resolve to a real
+   ``kind='integration'`` approval (measured 9/12-2026).
+2. A real approval is not necessarily an approval of *this* recovery. The
+   approval must have approved the same repository, target ref, base commit and
+   diff digest, for the recovery purpose, decided by its own owner — and one
+   approval can back at most one recovery.
+
+The approvals below are built through the REAL path (assignment → integration
+request → human decision), not typed into the table.
 """
 
 from __future__ import annotations
+
+import json
+import os
+import subprocess
 
 import pytest
 
@@ -17,29 +33,235 @@ from core.services.integration_authorization import (
     record_authorization,
 )
 from core.services.integration_recovery import (
+    RECOVERY_PURPOSE,
     consume_recoveries,
     find_recovery,
     record_recovery,
+    verify_owner_approval,
 )
+
+ENV = {
+    **os.environ,
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+}
+O, S = "bjorn", "s1"
+
+
+def sh(*a, cwd):
+    return subprocess.run(a, cwd=cwd, env=ENV, check=True, capture_output=True, text=True).stdout
+
+
+def mutate(sql: str, params: tuple = ()) -> int:
+    """Run one write on ONE held connection and commit it.
+
+    Measured 9/12-2026: ``appr._conn().execute(...)`` followed by
+    ``appr._conn().commit()`` writes nothing — ``_conn()`` goes through
+    ``db_core.connect()``, which rolls back an open transaction before handing
+    the pooled connection back, so the commit lands on an empty transaction.
+    The row must therefore be mutated through a connection held across both
+    calls. The ``rowcount`` assertion in every test below is what makes that
+    failure impossible to mistake for a passing test.
+    """
+    import core.runtime.db_agent_approvals as appr
+
+    conn = appr._conn()
+    cur = conn.execute(sql, params)
+    conn.commit()
+    return cur.rowcount
 
 
 @pytest.fixture
-def rec(isolated_runtime):
+def approved(isolated_runtime, monkeypatch, tmp_path):
+    """A REAL owner-approved ``kind='integration'`` row, built through the service path."""
+    import core.runtime.db_agent_approvals as appr
+    import core.runtime.db_agent_contract as c
+    import core.services.agent_contract_service as svc
+    import core.services.agent_integration as I
+    import core.services.agent_worktrees as W
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+
+    ws = tmp_path / "ws"
+    repo = ws / "proj"
+    repo.mkdir(parents=True)
+    sh("git", "init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("linje 1\nlinje 2\nlinje 3\n")
+    sh("git", "add", "-A", cwd=repo)
+    sh("git", "commit", "-q", "-m", "init", cwd=repo)
+    monkeypatch.setenv("JARVIS_AGENT_WORKSPACE_ROOTS", str(ws))
+    monkeypatch.setattr("core.identity.owner_resolver.owner_user_id", lambda: "platform-ejer")
+    monkeypatch.setattr(svc, "_run_in_background", lambda fn: None)
+    svc.set_capability(True, role="owner")
+
+    create_agent_registry_entry(agent_id="a1", role="executor", goal="g")
+    c.bind_agent_owner(agent_id="a1", owner_user_id=O, owner_session_id=S)
+    acc = c.accept_assignment(
+        agent_id="a1", owner_user_id=O, origin_session_id=S, goal="skriv",
+        parent_agent_id="jarvis", parent_run_id="pr",
+    )
+    wt = W.provision(owner_user_id=O, assignment_id=acc["assignment_id"], repo_path=str(repo))
+    with open(os.path.join(wt["path"], "a.txt"), "w") as fh:
+        fh.write("linje 1\nAGENTENS linje 2\nlinje 3\n")
+    c.commit_terminal_outcome(assignment_id=acc["assignment_id"], status="completed")
+    W.snapshot_for_assignment(assignment_id=acc["assignment_id"])
+    request = I.request_integration(
+        owner_user_id=O, origin_session_id=S, assignment_id=acc["assignment_id"]
+    )
+    svc.decide_approval(
+        approval_id=request["approval_id"], decision="approve", actor_user_id=O,
+        actor_kind="human", digest=request["args_digest"], note="ok",
+    )
+    # The RAW row: the binding reads arguments_json, which the client view hides.
+    return appr.get(approval_id=request["approval_id"])
+
+
+@pytest.fixture
+def rec(approved):
+    """A recovery that names exactly what the approval approved."""
+    args = json.loads(approved["arguments_json"])
     return {
         "recovery_id": "rec-1",
-        "approval_id": "appr-owner-1",
-        "repo": "/tmp/repo-recovery",
-        "target_ref": "refs/heads/main",
+        "approval_id": approved["approval_id"],
+        "repo": args["repo"],
+        "target_ref": args["target_ref"],
         "integrate_commit": "1" * 40,
-        "target_commit": "2" * 40,
-        "diff_sha256": "3" * 64,
+        "target_commit": args["target_commit"],
+        "diff_sha256": args["diff_sha256"],
         "measured_at": "2026-12-09T12:00:00Z",
     }
+
+
+# ── a typed id is not a decision ──────────────────────────────────────────────
 
 
 def test_recovery_requires_an_explicit_owner_approval(rec) -> None:
     with pytest.raises(ValueError):
         record_recovery(**{**rec, "approval_id": "  "})
+
+
+def test_a_typed_id_that_names_no_approval_is_refused(rec) -> None:
+    """The exact hole the owner pointed at: a plausible string is not a decision."""
+    with pytest.raises(ValueError, match="does not exist in agent_approvals"):
+        record_recovery(**{**rec, "approval_id": "appr-20261209-mneiu-recovery"})
+
+
+# ── a real approval is not necessarily an approval of THIS recovery ───────────
+
+
+def test_a_pending_approval_cannot_back_a_recovery(approved, rec) -> None:
+    """An approval that was never decided authorizes nothing."""
+    rows = mutate(
+        "UPDATE agent_approvals SET status='pending', decided_by='' WHERE approval_id=?",
+        (approved["approval_id"],),
+    )
+    assert rows == 1, "mutationen ramte ingen raekke - testen ville vaere tom"
+
+    with pytest.raises(ValueError, match="only an approved or consumed row can back a recovery"):
+        record_recovery(**rec)
+
+
+def test_a_denied_approval_cannot_back_a_recovery(approved, rec) -> None:
+    rows = mutate(
+        "UPDATE agent_approvals SET status='denied' WHERE approval_id=?",
+        (approved["approval_id"],),
+    )
+    assert rows == 1, "mutationen ramte ingen raekke - testen ville vaere tom"
+
+    with pytest.raises(ValueError, match="only an approved or consumed row can back a recovery"):
+        record_recovery(**rec)
+
+
+def test_a_tool_call_approval_cannot_back_a_recovery(approved, rec) -> None:
+    """A recovery is about an integration; a tool_call approval is a different decision."""
+    rows = mutate(
+        "UPDATE agent_approvals SET kind='tool_call' WHERE approval_id=?",
+        (approved["approval_id"],),
+    )
+    assert rows == 1, "mutationen ramte ingen raekke - testen ville vaere tom"
+
+    with pytest.raises(ValueError, match="requires kind='integration'"):
+        record_recovery(**rec)
+
+
+def test_an_approval_decided_by_someone_else_cannot_back_a_recovery(approved, rec) -> None:
+    """Verified owner identity: the decision must be the owner's own."""
+    rows = mutate(
+        "UPDATE agent_approvals SET decided_by='nobody' WHERE approval_id=?",
+        (approved["approval_id"],),
+    )
+    assert rows == 1
+
+    with pytest.raises(ValueError, match="only the owner's own decision"):
+        record_recovery(**rec)
+
+
+def test_an_approval_without_a_decider_cannot_back_a_recovery(approved, rec) -> None:
+    rows = mutate(
+        "UPDATE agent_approvals SET decided_by='' WHERE approval_id=?",
+        (approved["approval_id"],),
+    )
+    assert rows == 1
+
+    with pytest.raises(ValueError, match="never decided by an owner"):
+        record_recovery(**rec)
+
+
+def test_a_recovery_for_another_purpose_is_refused(rec) -> None:
+    """An approval made for another purpose cannot be repurposed into a recovery."""
+    with pytest.raises(ValueError, match="cannot be repurposed into a recovery"):
+        record_recovery(**{**rec, "purpose": "release-approval"})
+
+
+def test_an_approval_for_another_repository_cannot_back_this_recovery(rec) -> None:
+    with pytest.raises(ValueError, match="authorizes repo="):
+        record_recovery(**{**rec, "repo": rec["repo"] + "-anden"})
+
+
+def test_an_approval_for_another_target_ref_cannot_back_this_recovery(rec) -> None:
+    with pytest.raises(ValueError, match="authorizes target_ref="):
+        record_recovery(**{**rec, "target_ref": "refs/heads/release"})
+
+
+def test_an_approval_for_another_base_cannot_back_this_recovery(rec) -> None:
+    with pytest.raises(ValueError, match="authorizes target_commit="):
+        record_recovery(**{**rec, "target_commit": "9" * 40})
+
+
+def test_an_approval_for_another_diff_cannot_back_this_recovery(rec) -> None:
+    with pytest.raises(ValueError, match="authorizes diff_sha256="):
+        record_recovery(**{**rec, "diff_sha256": "8" * 64})
+
+
+def test_one_approval_cannot_back_two_recoveries(rec) -> None:
+    """A consumed integration approval is spent; it cannot authorize a second commit."""
+    record_recovery(**rec)
+
+    with pytest.raises(ValueError, match="one approval covers one recovery"):
+        record_recovery(
+            **{**rec, "recovery_id": "rec-2", "integrate_commit": "2" * 40}
+        )
+
+
+def test_verify_owner_approval_returns_the_real_row(approved, rec) -> None:
+    row = verify_owner_approval(
+        approval_id=approved["approval_id"],
+        repo=rec["repo"],
+        target_ref=rec["target_ref"],
+        target_commit=rec["target_commit"],
+        diff_sha256=rec["diff_sha256"],
+    )
+
+    assert row["kind"] == "integration"
+    # Deciding an integration executes it, so the row is normally consumed.
+    assert row["status"] in ("approved", "consumed")
+    assert row["decided_by"] == O
+    assert row["owner_user_id"] == O
+
+
+# ── the row itself ────────────────────────────────────────────────────────────
 
 
 def test_recorded_recovery_is_found_with_exact_values(rec) -> None:
@@ -50,6 +272,7 @@ def test_recorded_recovery_is_found_with_exact_values(rec) -> None:
     assert stored["target_commit"] == rec["target_commit"]
     assert stored["diff_sha256"] == rec["diff_sha256"]
     assert stored["measured_at"] == rec["measured_at"]
+    assert stored["purpose"] == RECOVERY_PURPOSE
     assert stored["consumed_at"] is None
     assert find_recovery(
         repo=rec["repo"],

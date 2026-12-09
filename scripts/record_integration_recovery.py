@@ -2,9 +2,16 @@
 """Register an owner-authorized recovery for an integration that landed without a record.
 
 This is the ONLY way to create a recovery row.  It is deliberately explicit:
-the owner must pass ``--approval-id`` (their own approval reference) and
-``--measured-at`` (when the deviation was measured), and every commit must be
-named by its full OID.  Nothing is inferred and nothing is recovered in bulk.
+the owner must pass ``--approval-id`` and ``--measured-at`` (when the deviation
+was measured), and every commit must be named by its full OID.  Nothing is
+inferred and nothing is recovered in bulk.
+
+``--approval-id`` is not free text.  It must resolve to a real
+``kind='integration'`` approval in ``agent_approvals`` that its own owner
+decided, and that approval must have approved the SAME repository, target ref,
+base commit and diff digest this recovery names.  One approval backs at most
+one recovery.  A typed id, an approval for another change, or a second recovery
+on an approval that is already spent is refused.
 
 What it does NOT do
 -------------------

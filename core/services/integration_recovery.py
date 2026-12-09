@@ -46,6 +46,16 @@ _TABLE = "agent_integration_recoveries"
 # one transaction and must name both tables without reaching for a private name.
 RECOVERY_TABLE = _TABLE
 
+#: The only purpose a recovery row may be written for. Stored on the row and
+#: required by ``verify_owner_approval``, so an approval made for something else
+#: cannot be repurposed into a recovery.
+RECOVERY_PURPOSE = "integration-recovery"
+
+#: The tool that produced an integration approval. Read from
+#: ``core.services.agent_integration.TOOL_NAME``; duplicated here so the
+#: comparison is a constant and not a live import of the merge machinery.
+_INTEGRATION_TOOL_NAME = "integrate_worktree"
+
 _COLUMN_LIST = (
     "recovery_id",
     "approval_id",
@@ -54,6 +64,7 @@ _COLUMN_LIST = (
     "integrate_commit",
     "target_commit",
     "diff_sha256",
+    "purpose",
     "deviation",
     "measured_at",
     "created_at",
@@ -69,6 +80,7 @@ _CREATE = f"""
         integrate_commit TEXT NOT NULL,
         target_commit TEXT NOT NULL,
         diff_sha256 TEXT NOT NULL,
+        purpose TEXT NOT NULL DEFAULT 'integration-recovery',
         deviation TEXT NOT NULL,
         measured_at TEXT NOT NULL,
         created_at TEXT NOT NULL,
@@ -86,12 +98,145 @@ DEVIATION_WITHOUT_RECORD = (
 )
 
 
+def verify_owner_approval(
+    *,
+    approval_id: str,
+    repo: str,
+    target_ref: str,
+    target_commit: str,
+    diff_sha256: str,
+    purpose: str = RECOVERY_PURPOSE,
+) -> dict[str, Any]:
+    """Bind a recovery to an AUTHENTIC owner approval of THIS exact action.
+
+    Measured 9/12-2026 (owner correction): an id that resolves to a real,
+    approved integration is still not an approval of *this* recovery.  A
+    consumed integration approval for one repository, one ref, one base and one
+    diff must not be able to authorize a different one.  So every dimension the
+    approval itself recorded is compared, and the decision is bound to a
+    verified owner identity.
+
+    What is required:
+      * ``purpose`` is the recovery purpose — a recovery is not a merge approval
+        and cannot borrow an approval made for another purpose,
+      * the row exists and ``kind == 'integration'``,
+      * ``status`` is ``approved`` or ``consumed`` (deciding an integration
+        executes it, so ``consumed`` is the normal state; ``pending`` and
+        ``denied`` authorize nothing),
+      * ``decided_by`` is non-empty AND equals ``owner_user_id`` — the person
+        who decided is the verified owner the approval was requested for,
+      * the approval's own tool is the integration tool,
+      * the approval's recorded payload names THIS repository, THIS target ref,
+        THIS base commit and THIS diff digest.
+
+    The merge OID (``integrate_commit``) cannot be part of that comparison: the
+    approval is written before the merge exists.  It is bound in the recovery
+    row itself, together with the base and the diff, so the row authorizes one
+    exact commit and nothing else.
+    """
+    import json
+
+    from core.runtime.db_agent_approvals import get
+
+    if purpose != RECOVERY_PURPOSE:
+        raise ValueError(
+            f"recovery purpose {purpose!r} is not {RECOVERY_PURPOSE!r} - an approval "
+            "for another purpose cannot be repurposed into a recovery"
+        )
+
+    approval = get(approval_id=approval_id)
+    if approval is None:
+        raise ValueError(
+            f"approval {approval_id!r} does not exist in agent_approvals - "
+            "a recovery must name a real owner approval, not a typed id"
+        )
+    if str(approval.get("kind") or "") != "integration":
+        raise ValueError(
+            f"approval {approval_id!r} has kind={approval.get('kind')!r}; "
+            "a recovery requires kind='integration'"
+        )
+    status = str(approval.get("status") or "")
+    if status not in ("approved", "consumed"):
+        raise ValueError(
+            f"approval {approval_id!r} has status={status!r}; "
+            "only an approved or consumed row can back a recovery"
+        )
+
+    # Verified owner identity: the decision must belong to the owner the
+    # approval was requested for. A decision recorded against nobody, or against
+    # a different principal, is not this owner's acceptance.
+    owner = str(approval.get("owner_user_id") or "").strip()
+    decider = str(approval.get("decided_by") or "").strip()
+    if not decider:
+        raise ValueError(
+            f"approval {approval_id!r} has no decided_by - it was never decided by an owner"
+        )
+    if not owner or decider != owner:
+        raise ValueError(
+            f"approval {approval_id!r} was decided by {decider!r} but belongs to "
+            f"{owner!r} - only the owner's own decision can back a recovery"
+        )
+
+    if str(approval.get("tool_name") or "") != _INTEGRATION_TOOL_NAME:
+        raise ValueError(
+            f"approval {approval_id!r} is for tool {approval.get('tool_name')!r}; "
+            f"a recovery requires {_INTEGRATION_TOOL_NAME!r}"
+        )
+
+    try:
+        arguments = json.loads(approval.get("arguments_json") or "{}")
+    except ValueError as exc:
+        raise ValueError(
+            f"approval {approval_id!r} has unreadable arguments - its scope cannot be verified"
+        ) from exc
+    if not isinstance(arguments, dict):
+        raise ValueError(
+            f"approval {approval_id!r} has non-object arguments - its scope cannot be verified"
+        )
+
+    expected = {
+        "repo": os.path.realpath(repo),
+        "target_ref": target_ref,
+        "target_commit": target_commit,
+        "diff_sha256": diff_sha256,
+    }
+    recorded_repo = str(arguments.get("repo") or "")
+    actual = {
+        "repo": os.path.realpath(recorded_repo) if recorded_repo else "",
+        "target_ref": str(arguments.get("target_ref") or ""),
+        "target_commit": str(arguments.get("target_commit") or ""),
+        "diff_sha256": str(arguments.get("diff_sha256") or ""),
+    }
+    for field, wanted in expected.items():
+        if actual[field] != wanted:
+            raise ValueError(
+                f"approval {approval_id!r} authorizes {field}={actual[field]!r}, "
+                f"not {wanted!r} - it did not approve this recovery"
+            )
+    return approval
+
+
 def ensure_recovery_table(conn: sqlite3.Connection) -> None:
     conn.execute(_CREATE)
     conn.execute(
         f"CREATE INDEX IF NOT EXISTS idx_agent_integration_recovery_ref "
         f"ON {_TABLE}(repo_path, target_ref, integrate_commit)"
     )
+    # ``purpose`` was added after the table already existed in the live database.
+    # Added here rather than in a migration so a fresh database and an upgraded
+    # one end in the same shape (same pattern as ``db_agent_contract._add_columns``).
+    have = {r[1] for r in conn.execute(f"PRAGMA table_info({_TABLE})")}
+    if "purpose" not in have:
+        conn.execute(
+            f"ALTER TABLE {_TABLE} ADD COLUMN purpose TEXT NOT NULL "
+            f"DEFAULT '{RECOVERY_PURPOSE}'"
+        )
+    # NOTE: deliberately NO unique index on ``approval_id``. The three historical
+    # rows (2cae52bf3, 6c99976a5, 095918a77) share one approval id — they were
+    # written before the one-approval-one-recovery rule existed, and they are
+    # preserved as evidence. The rule is enforced for new rows in
+    # ``record_recovery`` instead, which refuses a second recovery for an
+    # approval that already backs a different commit.
     # Committed here so a read path can call this without leaving a write lock
     # open behind it; no caller of this function runs inside an open transaction.
     conn.commit()
@@ -107,13 +252,15 @@ def record_recovery(
     target_commit: str,
     diff_sha256: str,
     measured_at: str,
+    purpose: str = RECOVERY_PURPOSE,
     deviation: str = DEVIATION_WITHOUT_RECORD,
 ) -> dict[str, Any]:
     """Persist one owner-authorized recovery for one exact commit.
 
     ``target_commit`` is the first parent of ``integrate_commit`` — the same
     binding the approval table uses, so a recovery cannot authorize a commit
-    whose base has moved.
+    whose base has moved. ``verify_owner_approval`` additionally requires that
+    the named approval actually approved THIS repository, ref, base and diff.
     """
     from core.runtime.db_agent_contract import _conn, _now_iso
 
@@ -122,13 +269,35 @@ def record_recovery(
     if not recovery_id or not recovery_id.strip():
         raise ValueError("recovery requires a recovery id")
     repo_path = os.path.realpath(repo)
+    # A real approval id is not enough: the approval must have approved this
+    # exact action, for this purpose, decided by its own owner.
+    verify_owner_approval(
+        approval_id=approval_id,
+        repo=repo_path,
+        target_ref=target_ref,
+        target_commit=target_commit,
+        diff_sha256=diff_sha256,
+        purpose=purpose,
+    )
     conn = _conn()
     ensure_recovery_table(conn)
+    # One approval covers one recovery. A consumed integration approval that
+    # already backs a different commit must not be reusable for a second one.
+    prior = conn.execute(
+        f"SELECT integrate_commit FROM {_TABLE} "
+        "WHERE approval_id=? AND integrate_commit<>?",
+        (approval_id, integrate_commit),
+    ).fetchone()
+    if prior is not None:
+        raise ValueError(
+            f"approval {approval_id!r} already backs a recovery for "
+            f"{prior[0]!r} - one approval covers one recovery, never a second"
+        )
     conn.execute(
         f"INSERT INTO {_TABLE} "
         "(recovery_id, approval_id, repo_path, target_ref, integrate_commit, "
-        "target_commit, diff_sha256, deviation, measured_at, created_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "target_commit, diff_sha256, purpose, deviation, measured_at, created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (
             recovery_id,
             approval_id,
@@ -137,6 +306,7 @@ def record_recovery(
             integrate_commit,
             target_commit,
             diff_sha256,
+            purpose,
             deviation,
             measured_at,
             _now_iso(),

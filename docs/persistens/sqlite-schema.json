@@ -2579,7 +2579,7 @@
       ]
     },
     "agent_integration_recoveries": {
-      "digest": "07:f1:34:a2:01:2b:28:99:b8:f1:20:a1:c4:92:d2:92:53:85:8d:72:1b:a0:61:d3:83:7b:79:65:f1:2d:fc:a8",
+      "digest": "b5:3c:2e:b4:e6:c8:42:ed:e2:55:fd:5f:88:32:52:c2:99:a4:c2:f6:64:4e:5b:ef:03:6f:ad:df:15:df:de:25",
       "schema": {
         "columns": [
           {
@@ -2635,6 +2635,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "purpose",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'integration-recovery'",
             "pk": 0,
             "hidden": 0
           },
@@ -51508,7 +51516,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_z"
       ]
     },
     "user_flags": {

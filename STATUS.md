@@ -1,3 +1,7 @@
+## 2026-12-09 — Task continuation: tool-less waves are now settled
+
+A continuation wave that answered without any tool call never reached `afgoer_segment_udfald` (the hook lives in the tool-call branch), so the chain ended with no stored stop reason, the task stayed `running`, and the two-quiet-waves limit was unreachable. `stream_terminal_delivery` now calls `task_continuation.consider_text_only_wave` for that path, only for our own waves; an owner's own tool-less answer starts nothing. New `tests/test_task_continuation_three_checkpoints.py` covers the side-410243f5c8 scenario with real stores, run start row, evidence reader, segment exit and dispatcher; the model and run start are faked. Not yet observed in production: no `task_continuation.started` event exists there, and the live side-410243f5c8 run is still pending.
+
 ## 2026-12-09 — Meaningful return uses existing foreground pings
 
 Opening claims now require an observed absence of at least 30 minutes as well as the four-hour greeting cadence for same-day returns. Existing authenticated foreground/awake pings advance one shared cursor with at most one write per minute; no new polling loop is created. Continuous use no longer produces a new return greeting after four hours. Desk/PWA checks visibility/focus return, coalesces in-flight requests and removes listeners on unmount. Quiet hours, active turns and composition suppression remain in force. Focused API/service/UI tests pass.

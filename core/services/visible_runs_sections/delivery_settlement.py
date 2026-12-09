@@ -12,6 +12,9 @@ from typing import AsyncIterator
 
 logger = logging.getLogger(__name__)
 
+#: The delivery reason of a turn that never called a tool. Such a turn does not pass ``afgoer_segment_udfald``.
+TEXT_ONLY_REASON = "first-pass-work-closed"
+
 
 def persist_cancelled_prefix(
     run,
@@ -117,6 +120,9 @@ async def stream_terminal_delivery(
             model=model,
         ):
             yield frame
+        if reason == TEXT_ONLY_REASON and outcome_state.status == "completed" and turn.delivery_status == "completed":
+            from core.services.task_continuation import consider_text_only_wave
+            consider_text_only_wave(run_id=run.run_id, session_id=run.session_id or "")
     except VisibleModelStreamCancelled:
         cancel_reason = (
             "user-cancelled"

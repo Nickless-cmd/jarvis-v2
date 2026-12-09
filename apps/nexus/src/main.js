@@ -1,11 +1,12 @@
 import { NexusReadClient } from '../../../packages/nexus-client/client.js';
 import './style.css';
+import { renderWorkspace } from './workspace-view.js';
 
 const app = document.querySelector('#app');
-let client, generation = 0, request = 0, timer, tab = 'inbox', failures = 0;
-const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People' };
+let client, generation = 0, request = 0, timer, tab = 'inbox', failures = 0, inboxPages = [''];
+const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', privateFiles: 'My files', sharedFiles: 'Shared files' };
 const operations = { inbox: ['inbox.list', { limit: 50 }], rooms: ['room.list', { limit: 50 }],
-  tasks: ['tasks.list', { limit: 50 }], peers: ['peer.discover', {}] };
+  tasks: ['tasks.list', { limit: 50 }], peers: ['peer.discover', {}], privateFiles: ['workspace.list', {}], sharedFiles: ['shared.workspace.list', {}] };
 function el(tag, text, attrs = {}) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -18,7 +19,7 @@ function field(label, type, name, value = '') {
   input.value = value; node.append(input); return node;
 }
 function disconnect() {
-  generation++; request++; clearTimeout(timer); client?.close(); client = null; failures = 0; login();
+  generation++; request++; clearTimeout(timer); client?.close(); client = null; failures = 0; inboxPages = ['']; tab = 'inbox'; login();
 }
 function login() {
   app.replaceChildren();
@@ -67,7 +68,7 @@ function workspace(identity) {
   const header = el('header'); header.append(el('strong', 'NEXUS'), el('span', identity.principal, { class: 'identity' }), button('Sign out', disconnect));
   const layout = el('div', undefined, { class: 'layout' }), nav = el('nav', undefined, { 'aria-label': 'Workspace' });
   for (const [key, label] of Object.entries(labels)) {
-    const item = button(label, () => { tab = key; refresh(); }); item.dataset.tab = key; nav.append(item);
+    const item = button(label, () => { tab = key; inboxPages = ['']; refresh(); }); item.dataset.tab = key; nav.append(item);
   }
   nav.append(el('p', 'Read-only preview', { class: 'muted' }));
   const main = el('main'), toolbar = el('div', undefined, { class: 'toolbar' });
@@ -90,28 +91,43 @@ function badges(card, row) {
   card.append(line);
 }
 function rows(data) {
-  const records = data.messages ?? data.rooms ?? data.tasks ?? data.peers ?? [];
+  const records = data.messages ?? data.rooms ?? data.tasks ?? data.peers ?? data.workspaces ?? [];
   if (!Array.isArray(records)) throw new Error('The server returned an unsupported view.');
   const items = document.querySelector('#items'); items.replaceChildren();
   if (!records.length) items.append(el('p', 'Nothing shared with this identity in this view yet.', { class: 'empty' }));
   for (const row of records) {
     const card = el('article');
-    card.append(el('h2', row.summary || row.title || row.name || row.display_name || row.principal_id || row.room_id || 'Untitled'));
+    card.append(el('h2', row.summary || row.title || row.name || row.display_name || row.principal_id || row.room_id || row.workspace_id || 'Untitled'));
     if (tab === 'inbox') {
       card.append(el('p', (row.sender_principal || 'Unknown sender') + ' → ' + (row.recipient_principal || 'Unknown recipient')));
       badges(card, row);
       const date = new Date(typeof row.created_at === 'number' ? row.created_at * 1000 : row.created_at);
       card.append(el('time', Number.isNaN(date.valueOf()) ? 'Time unknown' : date.toLocaleString()),
         button('Read message', () => detail('inbox.read', { message_id: row.message_id })));
+      if (row.thread_id) card.append(button('Open thread', () => detail('thread.read', { thread_id: row.thread_id, include_bodies: true })));
     } else if (tab === 'rooms') {
       card.append(el('p', row.description || 'Shared room'),
         button('Open room', () => detail('room.read', { room_id: row.room_id, limit: 30, order: 'desc', include_bodies: true })));
     } else if (tab === 'tasks') {
       card.append(el('p', 'Status: ' + (row.status || 'unknown')), el('p', row.tldr || ''), el('small', row.side_task_id || row.task_id || ''));
+      if (row.side_task_id) card.append(button('Inspect task', () => detail('task.read', { side_task_id: row.side_task_id })));
+    } else if (tab === 'privateFiles' || tab === 'sharedFiles') {
+      card.append(el('p', row.purpose || row.description || ''), el('p', 'Files: ' + (row.file_count ?? 'unknown')));
+      if (row.your_role) card.append(el('p', 'Your role: ' + row.your_role));
+      if (Number.isFinite(row.used_bytes)) card.append(el('p', 'Used: ' + row.used_bytes + ' / ' + row.quota_bytes + ' bytes'));
+      card.append(button('Open workspace', () => detail(tab === 'sharedFiles' ? 'shared.file.list' : 'workspace.list',
+        { workspace_id: row.workspace_id, ...(tab === 'privateFiles' ? { depth: 1 } : {}) })));
     } else card.append(el('p', 'Identity: ' + (row.principal_id || row.principal || 'unknown')), el('p', 'Availability: unknown'));
     items.append(card);
   }
-  items.append(el('p', 'Showing ' + records.length + (Number.isFinite(data.total) ? ' of ' + data.total : '') + '. This preview shows the latest page.', { class: 'muted' }));
+  items.append(el('p', 'Showing ' + records.length + (Number.isFinite(data.total) ? ' of ' + data.total : '') + '.', { class: 'muted' }));
+  if (tab === 'inbox') {
+    const pages = el('div', undefined, { class: 'toolbar', 'aria-label': 'Inbox pages' });
+    if (inboxPages.length > 1) pages.append(button('Newer messages', () => { inboxPages.pop(); refresh(); }));
+    if (data.has_more && data.next_before) pages.append(button('Older messages', () => { inboxPages.push(data.next_before); refresh(); }));
+    items.append(pages);
+  }
+
 }
 async function detail(operation, params) {
   const epoch = generation, selectedTab = tab, target = document.querySelector('#detail'), serial = ++request;
@@ -119,10 +135,29 @@ async function detail(operation, params) {
   try {
     const result = await client.read(operation, params);
     if (epoch !== generation || selectedTab !== tab || serial !== request) return;
-    target.replaceChildren(el('h2', 'Conversation'), button('Close conversation', () => { request++; target.replaceChildren(); }));
+    target.replaceChildren(el('h2', 'Details'), button('Close details', () => { request++; target.replaceChildren(); }));
+    if (operation.startsWith('workspace.') || operation.startsWith('shared.')) {
+      const content = el('div'); target.append(content);
+      renderWorkspace(content, operation, params, result, { el, button, open: detail });
+      return;
+    }
+    if (operation === 'task.read') {
+      const row = result.task ?? result;
+      target.append(el('h3', row.title || 'Task'), el('p', row.prompt || '', { class: 'body' }));
+      for (const [label, value] of [['Status', row.status], ['Autonomy', row.autonomy_mode],
+        ['Reason', row.state_reason], ['Evidence', row.bevis || row.evidence]])
+        target.append(el('p', label + ': ' + (value || 'unknown'), { class: 'body' }));
+      return;
+    }
     for (const row of result.messages ?? [result.message ?? result]) {
       const card = el('article'); card.append(el('h3', row.summary || row.sender_principal || 'Message'));
       badges(card, row); card.append(el('p', row.body || 'No message body available.', { class: 'body' })); target.append(card);
+    }
+    if (operation === 'room.read') {
+      const offset = params.offset || 0, pages = el('div', undefined, { class: 'toolbar' });
+      if (offset > 0) pages.append(button('Newer room messages', () => detail(operation, { ...params, offset: Math.max(0, offset - 30) })));
+      if (Number.isInteger(result.next_offset)) pages.append(button('Older room messages', () => detail(operation, { ...params, offset: result.next_offset })));
+      target.append(pages);
     }
   } catch (error) { if (epoch === generation && serial === request) target.replaceChildren(el('p', error.message, { role: 'alert' })); }
 }
@@ -134,9 +169,12 @@ async function refresh() {
   document.querySelector('#items').replaceChildren(); document.querySelector('#detail').replaceChildren();
   const status = document.querySelector('#connection'); status.textContent = 'Refreshing…';
   try {
-    const result = await client.read(...operations[selectedTab]);
+    const [operation, defaults] = operations[selectedTab];
+    const params = selectedTab === 'inbox' && inboxPages.at(-1) ? { ...defaults, before: inboxPages.at(-1) } : defaults;
+    const result = await client.read(operation, params);
     if (epoch !== generation || serial !== request) return;
-    rows(result); failures = 0; status.textContent = 'Updated ' + new Date().toLocaleTimeString() + '. Refreshes every minute while visible; pauses while reading.';
+    document.querySelector('[name=filter]').value = '';
+    rows(result); failures = 0; status.textContent = 'Updated ' + new Date().toLocaleTimeString() + '. Refreshes every minute while visible; pauses while reading or on older pages.';
   } catch (error) {
     if (epoch !== generation || serial !== request) return;
     failures++; status.textContent = error.message + ' Updates unavailable; retrying shortly.';
@@ -145,7 +183,7 @@ async function refresh() {
 }
 function schedule() {
   clearTimeout(timer);
-  timer = setTimeout(() => { if (!document.hidden && !document.querySelector('#detail')?.childElementCount) refresh(); else schedule(); }, Math.min(120000, 60000 * (failures + 1)));
+  timer = setTimeout(() => { if (!document.hidden && inboxPages.length === 1 && !document.querySelector('#detail')?.childElementCount) refresh(); else schedule(); }, Math.min(120000, 60000 * (failures + 1)));
 }
 window.addEventListener('pagehide', () => { clearTimeout(timer); client?.close(); });
 login();

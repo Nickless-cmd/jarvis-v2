@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import time
 from pathlib import Path
@@ -123,7 +124,8 @@ def _parse_cursor(raw: str) -> tuple[float, str] | None:
     if not sep or (mid and not _SAFE_FILENAME_ID_RE.match(mid)):
         return None
     try:
-        return float(ts), mid
+        timestamp = float(ts)
+        return (timestamp, mid) if math.isfinite(timestamp) else None
     except ValueError:  # ugyldig cursor er et kalders-problem: None -> INVALID_PARAMS, ikke en krasch
         return None
 
@@ -295,6 +297,13 @@ def list_messages(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dic
     if after_raw and after is None:
         return {"status": "error", "code": "INVALID_PARAMS", "error": "after must be a cursor from a previous list"}
 
+    before_raw, err = _parse_optional_str(p, "before", max_len=MAX_ID_LEN + 32)
+    if err:
+        return err
+    before = _parse_cursor(before_raw) if before_raw else None
+    if (before_raw and before is None) or (before_raw and after_raw):
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "before must be a valid cursor and cannot be combined with after"}
+
     def _key(r: dict[str, Any]) -> tuple[float, str]:
         return (float(r.get("created_at") or 0.0), str(r.get("message_id") or ""))
 
@@ -306,6 +315,7 @@ def list_messages(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dic
         and (not thread_filter or str(rec.get("thread_id") or "") == thread_filter)
         and (not unacked or not bool(rec.get("acknowledged", False)))
         and (after is None or _key(rec) > after)
+        and (before is None or _key(rec) < before)
     ]
     if after is not None:
         # Resume mode: oldest first, so a page never skips what lies between two pages.
@@ -320,7 +330,9 @@ def list_messages(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dic
     }
     if after is not None:
         out["next_cursor"] = _format_cursor(_key(page[-1])) if page else after_raw
-        out["has_more"] = len(mine) > len(page)
+    else:
+        out["next_before"] = _format_cursor(_key(page[-1])) if page else before_raw
+    out["has_more"] = len(mine) > len(page)
     return out
 
 
@@ -821,6 +833,7 @@ OPERATIONS: dict[str, Operation] = {
                 "status": {"type": "string"},
                 "thread_id": {"type": "string"},
                 "unacknowledged": {"type": "boolean"},
+                "before": {"type": "string", "description": "newest-first paging cursor from next_before; cannot combine with after"},
                 "after": {"type": "string", "description": "resume cursor; '0|' = from the start; use next_cursor"},
             },
             "additionalProperties": False,
@@ -828,7 +841,7 @@ OPERATIONS: dict[str, Operation] = {
         output_schema={
             "type": "object",
             "properties": {"status": {"type": "string"}, "messages": {"type": "array"}, "total": {"type": "integer"},
-                           "next_cursor": {"type": "string"}, "has_more": {"type": "boolean"}},
+                           "next_cursor": {"type": "string"}, "next_before": {"type": "string"}, "has_more": {"type": "boolean"}},
         },
         limits={"max_rows": MAX_LIMIT},
         status="tested",

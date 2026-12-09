@@ -559,3 +559,24 @@ def test_inbox_list_unacknowledged_filter_and_bad_cursor(isolated_stores):
     assert "next_cursor" not in out  # default mode unchanged
     for bad in ({"after": "garbage"}, {"after": "x|y"}, {"unacknowledged": "yes"}):
         assert ops.list_messages(m, bad)["code"] == "INVALID_PARAMS"
+
+
+def test_newest_first_pages_are_stable_across_new_arrivals_and_foreign_rows(isolated_stores):
+    ids = [_post_msg("external:alpha", summary=f"page{i}", idempotency_key=f"page-{i}", now=100.0)["message_id"]
+           for i in range(5)]
+    _post_msg("external:beta", summary="foreign", idempotency_key="page-foreign", now=99.0)
+    mandate = _mandate("external:alpha", "nexus.inbox.read")
+    first = ops_inbox.list_messages(mandate, {"limit": 2})
+    assert first["has_more"]
+    assert "next_cursor" not in first  # existing ascending resume contract stays separate
+    newer = _post_msg("external:alpha", summary="new", idempotency_key="page-new", now=101.0)["message_id"]
+    seen = [r["message_id"] for r in first["messages"]]
+    page = first
+    while page["has_more"]:
+        page = ops_inbox.list_messages(mandate, {"limit": 2, "before": page["next_before"]})
+        seen += [r["message_id"] for r in page["messages"]]
+    assert seen == sorted(ids, reverse=True)
+    assert newer not in seen
+    assert ops_inbox.list_messages(mandate, {})["messages"][0]["message_id"] == newer
+    for bad in [{"before": "broken"}, {"before": "nan|"}, {"before": "inf|"}, {"before": "100|", "after": "0|"}]:
+        assert ops_inbox.list_messages(mandate, bad)["code"] == "INVALID_PARAMS"

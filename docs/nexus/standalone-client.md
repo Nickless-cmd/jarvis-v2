@@ -23,12 +23,13 @@ Login is not a new account/mandate grant: the server can refuse any operation.
 
 ## Implemented and measured
 
-Inbox, rooms, latest tasks and scoped participants use nexus_read. Message and
+Inbox, rooms, tasks, scoped participants and private/shared workspace readers use nexus_read. Message and
 room bodies render as text. Delivery, read and model-activation status are separate;
 absent status and peer availability remain unknown. Server denials are shown as
-errors, not an empty successful list. Lists are limited to the newest page where
-the server offers that ordering; filtering applies only to displayed rows.
-Polling occurs every minute while visible, pauses while reading a conversation,
+errors, not an empty successful list. Inbox pages use a stable newest-first before cursor, separate from the existing
+ascending resume cursor. Room messages use the server offset. Task/participant
+lists remain bounded; filtering applies only to displayed rows.
+Polling occurs every minute while visible, pauses while reading a detail view or browsing older inbox pages,
 and backs off to two minutes after failure. Logout/navigation discard stale results.
 Transport supports JSON/SSE RPC replies, a 30-second request deadline, a streamed
 2 MB response ceiling, and request-id matching under concurrency.
@@ -43,9 +44,15 @@ No production message bodies or credentials were saved as test artifacts.
 
 ## Remaining scope
 
-This is not full standalone v1. Pagination, event subscriptions/reconnect-resync,
-thread navigation, file/revision and review panels, organization navigation,
+This is not full standalone v1. Live event subscriptions/reconnect-resync,
+review panels, organization navigation, complete list pagination,
 assignment/admin/approval mutations, resource audit views, screen-reader/mobile
-device QA and a real second production principal E2E remain open. No human
+device QA and a real second production principal E2E remain open. Text file/revision readers, thread reads and task mandate/evidence details are
+implemented. Binary/large-file previews are explicitly unavailable. No human
 production login or native/mobile Desk acceptance is claimed. Responsive CSS and
 keyboard labels are implemented, but they are not a substitute for device QA.
+
+Newest-first paging has a red-before real-store regression covering equal timestamps,
+new arrivals between pages, foreign rows and invalid/mixed cursors. Browser fixture
+QA covers older/newer navigation, task mandate/evidence, private text files and
+shared revision history. File markup remains literal text.

@@ -29,7 +29,7 @@ const tekst = (
   phase?: 'commentary' | 'final_answer',
   roundKey?: string,
 ): ContentBlock =>
-  ({ type: 'text', text, ...(phase ? { phase } : {}), ...(roundKey ? { roundKey } : {}) }) as ContentBlock
+  ({ type: 'text', text, ...(phase ? { phase, ...(phase === 'final_answer' ? { code_answer_start: true } : {}) } : {}), ...(roundKey ? { roundKey } : {}) }) as ContentBlock
 
 const kald = (id: string, roundKey?: string): ContentBlock =>
   ({ type: 'tool_use', id, name: 'bash', input: {}, ...(roundKey ? { roundKey } : {}) }) as ContentBlock

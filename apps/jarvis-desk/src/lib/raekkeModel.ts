@@ -36,6 +36,7 @@
  * til tekstens plads.
  */
 import type { ContentBlock } from './sseProtocol'
+import { answerBoundaryIndex, hasRuntimeAnswerContract } from './codeTurnPresentation'
 
 /** Et element i arbejdsområdet: enten en række eller et kort mellemsvar. */
 export type ArbejdsElement =
@@ -212,7 +213,7 @@ function erLeverance(b: ContentBlock, venterPaaSlutsvar = false): boolean {
  * skal stå mellem de to kald den faktisk stod imellem.
  */
 const erLeveranceTekst = (b: Extract<ContentBlock, { type: 'text' }>) =>
-  b.delivery === 'terminal' || b.code_answer_start === true || b.phase === 'final_answer'
+  b.delivery === 'terminal' || b.code_answer_start === true
 
 export function opdel(blokke: readonly ContentBlock[], underArbejde = false, svarLaast = false, codeLifecycle = false, faerdig = false): RaekkeOpdeling {
   // `svarLaast` er runtime's eget loefte om at slutsvaret er begyndt. Den blev
@@ -264,9 +265,8 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, sva
   // The first declared answer owns the boundary for the whole turn. A later
   // terminal delivery must not pull previously visible answers/work backwards.
   const terminalIndeks = blokke.findIndex((b) => b?.type === 'text' && b.delivery === 'terminal')
-  const explicitProtocol = blokke.some((b) => b?.type === 'text' && b.code_answer_protocol === 1)
-  let foersteSvar = blokke.findIndex((b) => b?.type === 'text'
-    && (b.code_answer_start || b.delivery === 'terminal' || (!explicitProtocol && b.phase === 'final_answer')))
+  const explicitProtocol = hasRuntimeAnswerContract(blokke)
+  let foersteSvar = answerBoundaryIndex(blokke)
   if (!explicitProtocol && terminalIndeks < 0 && foersteSvar >= 0 && sidsteKald < 0) {
     // A plain multi-block reply has no work boundary to hide earlier prose.
     foersteSvar = blokke.findIndex((b) => b?.type === 'text')

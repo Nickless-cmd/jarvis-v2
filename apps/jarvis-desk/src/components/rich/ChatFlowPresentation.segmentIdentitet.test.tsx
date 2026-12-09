@@ -10,7 +10,7 @@ import type { ContentBlock } from '../../lib/sseProtocol'
 const tekst = (text: string, over: Record<string, unknown>): ContentBlock =>
   ({ type: 'text', text, ...over }) as ContentBlock
 
-const svar = tekst('Svaret.', { phase: 'final_answer', blokId: 'b1' })
+const svar = tekst('Svaret.', { phase: 'final_answer', code_answer_start: true, blokId: 'b1' })
 const hale = tekst('sen runde', { phase: 'commentary', roundKey: 'run:round:1' })
 const kald = { type: 'tool_use', id: 'k1', name: 'bash', input: {}, status: 'done', roundKey: 'run:round:1' } as ContentBlock
 const tidligere = tekst('tidligere runde', { phase: 'commentary', roundKey: 'run:round:0' })

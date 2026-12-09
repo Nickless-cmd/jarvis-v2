@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
 import { RaekkeTranskript } from './RaekkeTranskript'
@@ -34,6 +34,28 @@ describe.each(['Chat', 'Code'])('%s answer boundary timing', mode => {
     rerender(view(source, true))
     expect(container.querySelector(answerSelector)).toBe(node)
     expect(fold).toHaveAttribute('data-aaben', 'false')
+  })
+  it('keeps the production legacy opening and syntheses inside the fold', () => {
+    const opening: ContentBlock = { type: 'text', text: 'Opening synthesis.', phase: 'final_answer', roundKey: 'run:round:0' }
+    const middle: ContentBlock = { type: 'text', text: 'Middle synthesis.', phase: 'commentary', roundKey: 'run:round:1' }
+    const terminal: ContentBlock = { type: 'text', text: 'Delivered result.', phase: 'final_answer', delivery: 'terminal', roundKey: 'run:round:2' }
+    const source = [opening, tool, middle]
+    shown = source
+    const { container, rerender } = render(view(source, false))
+    const fold = container.querySelector(foldSelector)!
+    expect(fold).toHaveAttribute('data-aaben', 'true')
+    expect(fold).toHaveTextContent('Middle synthesis.')
+    expect(container.querySelector(answerSelector)?.textContent ?? '').toBe('')
+    shown = [...source, terminal]
+    rerender(view(shown, true))
+    expect(fold).toHaveAttribute('data-aaben', 'false')
+    expect(fold).toHaveTextContent('Middle synthesis.')
+    const reply = container.querySelector(answerSelector)!
+    expect(reply).toHaveTextContent('Delivered result.')
+    expect(reply).not.toHaveTextContent('synthesis')
+    fireEvent.click(container.querySelector('button[aria-expanded]')!)
+    expect(container.querySelector(foldSelector)).toHaveTextContent('Opening synthesis.')
+    expect(container.querySelector(foldSelector)).toHaveTextContent('Middle synthesis.')
   })
   it('does not reparent visible answer text on late/replayed fallback boundaries', () => {
     let state: StreamState = { ...initialStreamState(), activeRunId: 'run', blocks: [work, tool, answer] }

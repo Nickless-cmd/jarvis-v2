@@ -15,7 +15,7 @@ const R = 'run:round:0'
 const tekst = (text: string, over: Record<string, unknown> = {}): ContentBlock =>
   ({ type: 'text', text, phase: 'commentary', roundKey: R, ...over }) as ContentBlock
 const svarTekst = (blokId: string): ContentBlock =>
-  ({ type: 'text', text: 'svar', phase: 'final_answer', blokId }) as ContentBlock
+  ({ type: 'text', text: 'svar', phase: 'final_answer', code_answer_start: true, blokId }) as ContentBlock
 const kald = (id: string, roundKey = R): ContentBlock =>
   ({ type: 'tool_use', id, name: 'bash', input: {}, roundKey }) as ContentBlock
 
@@ -110,7 +110,7 @@ describe('replay gennem den faktiske streamReducer', () => {
     blok(0, { type: 'text', text: '', phase: 'commentary', round_key: 'r1:round:0' }),
     delta(0, 'syntese'),
     blok(1, { type: 'tool_use', id: 'k1', name: 'bash', input: {}, round_key: 'r1:round:0' }),
-    blok(2, { type: 'text', text: '', phase: 'final_answer' }),
+    blok(2, { type: 'text', text: '', phase: 'final_answer', code_answer_start: true }),
     delta(2, 'svar'),
     blok(3, { type: 'text', text: '', phase: 'commentary', round_key: 'r1:round:0' }),
     delta(3, 'mere'),

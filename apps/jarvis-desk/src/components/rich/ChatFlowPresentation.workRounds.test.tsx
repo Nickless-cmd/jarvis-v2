@@ -62,7 +62,7 @@ describe('arbejdsrunder paa den fælles flade', () => {
   })
 
   it('holder en delvis besvarelse i live naar en terminal levering ankommer', () => {
-    const partial: ContentBlock = { type: 'text', text: 'Partial A.', phase: 'final_answer', blokId: 'partial' }
+    const partial: ContentBlock = { type: 'text', text: 'Partial A.', phase: 'final_answer', code_answer_start: true, blokId: 'partial' }
     const terminal: ContentBlock = { type: 'text', text: 'Final answer.', phase: 'final_answer',
       delivery: 'terminal', blokId: 'terminal' }
     const { container, rerender } = render(view([partial]))

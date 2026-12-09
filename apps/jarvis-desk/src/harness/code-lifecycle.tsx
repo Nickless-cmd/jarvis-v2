@@ -78,6 +78,18 @@ function Harness() {
     }
     emit({ type: 'message_stop' })
   }
+  function legacyCase(nextMode: 'code' | 'chat') {
+    generation.current++
+    const blocks: ContentBlock[] = []
+    for (let i = 0; i < 12; i++) {
+      blocks.push({ type: 'text', text: `Arbejdssyntese ${i + 1}. Jeg undersøger næste afhængighed.`, phase: i === 0 ? 'final_answer' : 'commentary', roundKey: `legacy:round:${i}` })
+      blocks.push({ type: 'tool_use', id: `legacy-${i}`, name: 'read_file', input: {}, status: 'done', roundKey: `legacy:round:${i}` })
+    }
+    blocks.push({ type: 'text', text: 'Intern opsamling før leverancen.', phase: 'final_answer', roundKey: 'legacy:round:12' })
+    blocks.push({ type: 'text', text: 'Slutbesked. Alle tolv kontroller er gennemført.', phase: 'final_answer', delivery: 'terminal', roundKey: 'legacy:round:12' })
+    setId(`legacy-${nextMode}-${generation.current}`); setMode(nextMode); setSaved(true)
+    setSnapshot({ blocks, streaming: false, answer: true }); setReport('')
+  }
   window.codeLifecycle = {
     reset: (next, nextMode = 'code') => {
       setId(next); setMode(nextMode); setStream(initialStreamState()); setSnapshot(null); setSaved(false)
@@ -93,6 +105,8 @@ function Harness() {
     <main style={{ width: narrow ? 'min(370px, 95vw)' : 'min(780px, 95vw)', padding: 24, margin: '0 auto' }} data-fixture-mode={mode}>
       <h1 style={{ fontSize: 16 }}>Rækkevisning · jævnstrøm · offline SSE</h1>
       <nav style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button onClick={() => legacyCase('chat')}>Legacy Chat</button>
+        <button onClick={() => legacyCase('code')}>Legacy Code</button>
         <button onClick={() => void play('chat')}>Start Chat</button>
         <button onClick={() => void play('code')}>Start Code</button>
         <button onClick={() => void play(mode, 5)}>Hurtig transport</button>

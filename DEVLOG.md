@@ -1,3 +1,7 @@
+# 2026-12-09 — Add the first scoped web contextual-reaction slice
+
+Keep emoji feedback on the existing message-feedback row, with authenticated session/assistant-target checks, a curated exact-string repertoire, per-user session reads, and set/change/retract behavior. Add independent visual and learning preferences; learning remains off by default and has no consumer in this slice. Validation: 42 focused backend tests, 13 focused Desk tests and a successful web build. Mobile parity, versioned lineage/revocation, review/Dream consumption and evaluated learning remain open; see `docs/specs/2026-12-09-contextual-reactions-integration.md`.
+
 ## 2026-12-09 — Bind feedback to the stored message and authorized session
 
 The contextual-reactions audit found that legacy feedback POST accepted a foreign or nonexistent message and trusted client session metadata. Extract the existing routes from chat.py, retain compatibility exports and paths, and require authenticated identity, the target message’s actual session access and assistant role. Reject conflicting session hints before set/change/remove. Eight red-before cases, missing-actor denial and route-registration coverage pass; 35 focused feedback/session/workspace tests pass. No emoji feature, learning activation or new inference is claimed. Integration gaps and reuse plan: docs/specs/2026-12-09-contextual-reactions-integration.md.

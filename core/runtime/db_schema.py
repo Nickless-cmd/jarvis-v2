@@ -406,6 +406,8 @@ def _ensure_chat_flow_preferences_table(conn) -> None:
             onboarding_claim_until TEXT,
             explicit_user_choice   INTEGER NOT NULL DEFAULT 0,
             suggestions_enabled    INTEGER NOT NULL DEFAULT 1,
+            message_reactions_enabled INTEGER NOT NULL DEFAULT 1,
+            reaction_learning_enabled INTEGER NOT NULL DEFAULT 0,
             last_suggestion_kind   TEXT,
             last_suggestion_at     TEXT,
             suggestion_rejections INTEGER NOT NULL DEFAULT 0,
@@ -416,6 +418,11 @@ def _ensure_chat_flow_preferences_table(conn) -> None:
             calm_overrides         INTEGER NOT NULL DEFAULT 0,
             updated_at             TEXT NOT NULL
         )""")
+    columns = {str(r[1]) for r in conn.execute("PRAGMA table_info(chat_flow_preferences)")}
+    if "message_reactions_enabled" not in columns:
+        conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN message_reactions_enabled INTEGER NOT NULL DEFAULT 1")
+    if "reaction_learning_enabled" not in columns:
+        conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN reaction_learning_enabled INTEGER NOT NULL DEFAULT 0")
 
 
 def _ensure_security_guard_tables(conn) -> None:

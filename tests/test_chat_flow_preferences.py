@@ -112,3 +112,16 @@ def test_suggestion_rejection_and_disable_are_persisted(isolated_runtime):
     assert rejected["last_suggestion_kind"] == "calm"
     assert rejected["suggestion_rejections"] == 1
     assert disabled["suggestions_enabled"] is False
+
+
+def test_reaction_display_and_learning_preferences_are_separate_and_learning_defaults_off(isolated_runtime):
+    service = _service()
+    default = service.get_chat_flow_state("user:reactions")
+    assert default["message_reactions_enabled"] is True
+    assert default["reaction_learning_enabled"] is False
+    hidden = service.set_chat_flow_state("user:reactions", message_reactions_enabled=False)
+    assert hidden["message_reactions_enabled"] is False
+    assert hidden["reaction_learning_enabled"] is False
+    learning = service.set_chat_flow_state("user:reactions", reaction_learning_enabled=True)
+    assert learning["message_reactions_enabled"] is False
+    assert learning["reaction_learning_enabled"] is True

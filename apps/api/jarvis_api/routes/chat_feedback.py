@@ -1,6 +1,6 @@
 """Authenticated message feedback routes; target identity comes from stored messages."""
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
 
 router = APIRouter()
@@ -10,6 +10,12 @@ class MessageFeedbackRequest(BaseModel):
     # gemme en tom streng.
     vote: str = ""
     session_id: str = ""
+
+
+class MessageReactionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reaction: str = Field(default="", max_length=32)
+    session_id: str = Field(default="", max_length=200)
 
 
 @router.post("/messages/{message_id}/feedback")
@@ -61,5 +67,50 @@ def chat_session_feedback(session_id: str) -> dict:
         user_id=current_user_id() or "",
     )
     return {"votes": votes}
+
+
+@router.post("/messages/{message_id}/reaction")
+def chat_message_reaction(message_id: str, req: MessageReactionRequest) -> dict:
+    """Set, replace or remove the current user's emoji reaction to a reply."""
+    from core.identity.workspace_context import current_user_id
+    from core.services.message_feedback import sæt_reaktion
+    from core.runtime.db import connect
+    user_id = current_user_id() or ""
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Login kræves")
+    with connect() as conn:
+        target = conn.execute(
+            "SELECT session_id, role FROM chat_messages WHERE message_id = ?",
+            (message_id,),
+        ).fetchone()
+    if target is None:
+        raise HTTPException(status_code=404, detail="Beskeden findes ikke")
+    session_id = str(target["session_id"])
+    kraev_adgang(session_id)
+    if str(target["role"]) != "assistant":
+        raise HTTPException(status_code=400, detail="Reaktion kræver et assistentsvar")
+    if req.session_id and req.session_id != session_id:
+        raise HTTPException(status_code=400, detail="Beskeden tilhører en anden samtale")
+    result = sæt_reaktion(
+        message_id=message_id,
+        session_id=session_id,
+        user_id=user_id,
+        reaction=req.reaction,
+    )
+    if result.get("status") == "error":
+        raise HTTPException(status_code=400, detail=result.get("error") or "Ugyldig reaktion")
+    return result
+
+
+@router.get("/sessions/{session_id}/reactions")
+def chat_session_reactions(session_id: str) -> dict:
+    """Read the authenticated user's current reactions for one session."""
+    kraev_adgang(session_id)
+    from core.identity.workspace_context import current_user_id
+    from core.services.message_feedback import reaktioner_for_session
+    user_id = current_user_id() or ""
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Login kræves")
+    return {"reactions": reaktioner_for_session(session_id=session_id, user_id=user_id)}
 
 

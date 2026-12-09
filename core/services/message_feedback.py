@@ -36,6 +36,13 @@ logger = logging.getLogger(__name__)
 _KADENCE_DAGE = 30
 _MAKS_I_ET_REVIEW = 60
 
+# Curated, single-grapheme repertoire. Whitelisting the complete strings
+# accepts supported ZWJ/variation-selector sequences without accepting arbitrary
+# text or several adjacent emoji as one reaction.
+SUPPORTED_REACTIONS = frozenset("""
+😀 😃 😄 😁 😆 😅 😂 🤣 😊 🙂 🙃 😉 😍 🥰 😘 😋 😜 🤪 🤗 🤭 🤫 🤔 🫡 😐 😑 😶 😏 😒 🙄 😬 🤥 😔 😪 😴 😷 🤒 🤢 🥵 🥶 🥴 😵 🤯 🥳 😎 🤓 🧐 😕 😟 🙁 ☹️ 😮 😲 😳 🥺 😢 😭 😱 😣 😞 😩 😤 😡 🤬 🙏 🫶 💖 💗 💓 💞 💕 💟 ❣️ 💔 ❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 🩷 🩵 💯 💢 💥 💫 💦 💨 👋 ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🫰 🌟 ⭐ 🌈 ☀️ 🔥 💧 🌊 🌱 🍀 🌸 🌻 🌹 🌍 🌙 ✨ ⚡ 💎 🧪 🧬 🔬 🔭 🛠️ ⚙️ 🧰 💻 🖥️ ⌨️ 🖱️ 📱 📡 🔋 💡 🔦 ⏰ 📈 📉 📊 🧮 🚀 🛸 🏠 🧭 ☕ 🍕 🥑 🥐 🍪 🍰 🧋 🥂
+""".split()) | frozenset({"👨‍💻"})
+
 _sidste_tick: datetime | None = None
 
 
@@ -48,11 +55,19 @@ def _sikr_tabel(conn) -> None:
             session_id  TEXT NOT NULL DEFAULT '',
             user_id     TEXT NOT NULL DEFAULT '',
             vote        TEXT NOT NULL,
+            reaction    TEXT NOT NULL DEFAULT '',
             created_at  TEXT NOT NULL,
             reviewed_at TEXT NOT NULL DEFAULT ''
         )
         """
     )
+    # Keep emoji reactions in the existing per-message feedback row. This
+    # avoids a parallel observation store while preserving thumbs-up/down.
+    columns = {str(r[1]) for r in conn.execute("PRAGMA table_info(message_feedback)")}
+    if "reaction" not in columns:
+        conn.execute("ALTER TABLE message_feedback ADD COLUMN reaction TEXT NOT NULL DEFAULT ''")
+    if "reaction_updated_at" not in columns:
+        conn.execute("ALTER TABLE message_feedback ADD COLUMN reaction_updated_at TEXT NOT NULL DEFAULT ''")
     # Én stemme pr. besked pr. bruger. Uden den ville et dobbelttryk taelle to
     # gange, og et review ville se en styrke der ikke var der.
     conn.execute(
@@ -133,6 +148,69 @@ def stemmer_for_session(*, session_id: str, user_id: str = "") -> dict[str, str]
     }
 
 
+def sæt_reaktion(
+    *, message_id: str, session_id: str, user_id: str, reaction: str,
+) -> dict[str, Any]:
+    """Set, replace or retract one supported reaction on a message.
+
+    Reactions share the existing per-message/user feedback row, but do not
+    become thumbs votes or enter the current thumbs-only review consumer.
+    """
+    from core.runtime.db import connect
+    mid = str(message_id or "").strip()
+    emoji = str(reaction or "")
+    if not mid:
+        return {"status": "error", "error": "message_id mangler"}
+    if emoji and emoji not in SUPPORTED_REACTIONS:
+        return {"status": "error", "error": "reaktionen skal være ét understøttet emoji"}
+    now = _nu()
+    uid = str(user_id or "")
+    with connect() as conn:
+        _sikr_tabel(conn)
+        if not emoji:
+            conn.execute(
+                "UPDATE message_feedback SET reaction = '', reaction_updated_at = ? "
+                "WHERE message_id = ? AND user_id = ?",
+                (now, mid, uid),
+            )
+            conn.execute(
+                "DELETE FROM message_feedback WHERE message_id = ? AND user_id = ? "
+                "AND vote = '' AND reaction = ''",
+                (mid, uid),
+            )
+        else:
+            conn.execute(
+                """INSERT INTO message_feedback
+                   (message_id, session_id, user_id, vote, reaction, created_at, reaction_updated_at)
+                   VALUES (?, ?, ?, '', ?, ?, ?)
+                   ON CONFLICT(message_id, user_id) DO UPDATE SET
+                       reaction = excluded.reaction,
+                       reaction_updated_at = excluded.reaction_updated_at""",
+                (mid, str(session_id or ""), uid, emoji, now, now),
+            )
+        conn.commit()
+    return {"status": "ok", "reaction": emoji}
+
+
+def reaktioner_for_session(*, session_id: str, user_id: str = "") -> dict[str, str]:
+    """Read the authenticated user's current reactions for one session."""
+    from core.runtime.db import connect
+    sid = str(session_id or "").strip()
+    if not sid:
+        return {}
+    with connect() as conn:
+        _sikr_tabel(conn)
+        rows = conn.execute(
+            """SELECT message_id, reaction FROM message_feedback
+               WHERE user_id = ? AND reaction <> '' AND (
+                   session_id = ? OR (session_id = '' AND message_id IN (
+                       SELECT message_id FROM chat_messages WHERE session_id = ?
+                   )))""",
+            (str(user_id or ""), sid, sid),
+        ).fetchall()
+    return {str(r["message_id"]): str(r["reaction"]) for r in rows}
+
+
 def ugennemgåede(limit: int = _MAKS_I_ET_REVIEW) -> list[dict[str, Any]]:
     """Stemmer der endnu ikke er set på, ældste først."""
     from core.runtime.db import connect
@@ -144,7 +222,7 @@ def ugennemgåede(limit: int = _MAKS_I_ET_REVIEW) -> list[dict[str, Any]]:
                    COALESCE((SELECT substr(content, 1, 400) FROM chat_messages m
                              WHERE m.message_id = f.message_id), '') AS uddrag
             FROM message_feedback f
-            WHERE f.reviewed_at = ''
+            WHERE f.reviewed_at = '' AND f.vote IN ('up', 'down')
             ORDER BY f.created_at ASC
             LIMIT ?
             """,

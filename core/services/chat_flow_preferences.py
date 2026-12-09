@@ -62,6 +62,8 @@ def _state_from_row(row) -> dict[str, Any]:
         "onboarding_seen": bool(row["onboarding_seen"]),
         "explicit_user_choice": bool(row["explicit_user_choice"]),
         "suggestions_enabled": bool(row["suggestions_enabled"]),
+        "message_reactions_enabled": bool(row["message_reactions_enabled"]),
+        "reaction_learning_enabled": bool(row["reaction_learning_enabled"]),
         "last_suggestion_kind": row["last_suggestion_kind"],
         "last_suggestion_at": row["last_suggestion_at"],
         "suggestion_rejections": int(row["suggestion_rejections"]),
@@ -89,6 +91,8 @@ def set_chat_flow_state(
     *,
     preference: str | None = None,
     suggestions_enabled: bool | None = None,
+    message_reactions_enabled: bool | None = None,
+    reaction_learning_enabled: bool | None = None,
     explicit: bool = False,
 ) -> dict[str, Any]:
     if preference is not None and preference not in VALID_PREFERENCES:
@@ -103,6 +107,12 @@ def set_chat_flow_state(
     if suggestions_enabled is not None:
         assignments.append("suggestions_enabled = ?")
         values.append(int(suggestions_enabled))
+    if message_reactions_enabled is not None:
+        assignments.append("message_reactions_enabled = ?")
+        values.append(int(message_reactions_enabled))
+    if reaction_learning_enabled is not None:
+        assignments.append("reaction_learning_enabled = ?")
+        values.append(int(reaction_learning_enabled))
     with connect() as conn:
         _ensure_row(conn, principal_id)
         if assignments:

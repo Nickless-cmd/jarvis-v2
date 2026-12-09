@@ -8,8 +8,11 @@ _Authenticated message feedback routes; target identity comes from stored messag
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `MessageFeedbackRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L8) |
-| function | `chat_message_feedback` | `(message_id, req)` | Tommel op/ned på ét svar. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L16) |
-| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L54) |
+| class | `MessageReactionRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L15) |
+| function | `chat_message_feedback` | `(message_id, req)` | Tommel op/ned på ét svar. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L22) |
+| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L60) |
+| function | `chat_message_reaction` | `(message_id, req)` | Set, replace or remove the current user's emoji reaction to a reply. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L73) |
+| function | `chat_session_reactions` | `(session_id)` | Read the authenticated user's current reactions for one session. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L106) |
 
 ## `apps/api/jarvis_api/routes/chat_flow_preferences.py`
 _Self-scoped API for Desk Chat Flow presentation preferences._
@@ -18,17 +21,17 @@ _Self-scoped API for Desk Chat Flow presentation preferences._
 |---|---|---|---|---|
 | class | `_StrictModel` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L23) |
 | class | `PreferenceUpdate` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L27) |
-| class | `OnboardingClaim` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L32) |
-| class | `OnboardingAck` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L36) |
-| class | `Observation` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L40) |
-| class | `SuggestionOutcome` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L46) |
-| function | `_principal` | `()` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L51) |
-| function | `preferences_get` | `()` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L59) |
-| function | `preferences_patch` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L64) |
-| function | `onboarding_claim` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L76) |
-| function | `onboarding_ack` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L81) |
-| function | `observations_post` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L89) |
-| function | `suggestion_outcome` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L99) |
+| class | `OnboardingClaim` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L34) |
+| class | `OnboardingAck` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L38) |
+| class | `Observation` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L42) |
+| class | `SuggestionOutcome` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L48) |
+| function | `_principal` | `()` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L53) |
+| function | `preferences_get` | `()` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L61) |
+| function | `preferences_patch` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L66) |
+| function | `onboarding_claim` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L83) |
+| function | `onboarding_ack` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L88) |
+| function | `observations_post` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L96) |
+| function | `suggestion_outcome` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L106) |
 
 ## `apps/api/jarvis_api/routes/chat_inbox.py`
 _Bjørns egen vej ind i indbakken — den fjerde skriver._

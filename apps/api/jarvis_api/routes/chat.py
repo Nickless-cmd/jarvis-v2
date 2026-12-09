@@ -504,7 +504,8 @@ class SessionPermissionRequest(BaseModel):
 
 # Compatibility exports: callers still import these names from chat.
 from apps.api.jarvis_api.routes.chat_feedback import (
-    MessageFeedbackRequest, chat_message_feedback, chat_session_feedback,
+    MessageFeedbackRequest, MessageReactionRequest, chat_message_feedback,
+    chat_session_feedback, chat_message_reaction, chat_session_reactions,
     router as feedback_router,
 )
 router.include_router(feedback_router)

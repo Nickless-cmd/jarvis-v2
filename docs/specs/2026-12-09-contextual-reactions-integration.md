@@ -1,6 +1,6 @@
 # Contextual reactions: existing integration boundaries
 
-Status: audited integration map; only legacy feedback target authorization is implemented in this slice.
+Status: audited integration map; scoped web reactions and independent preferences are implemented as an incremental slice. Experiential learning, mobile parity and operational acceptance remain open.
 Kind: implementation contract and source audit for side-257605b5e7.
 Scope: existing message feedback, scoped clients, review and learning consumers.
 Exclusions: no emoji activation, extra inference, new grants, cognitive store or claim of empirical learning improvement.
@@ -20,12 +20,12 @@ Exclusions: no emoji activation, extra inference, new grants, cognitive store or
 
 ## Implementation order within the existing task
 
-1. Close the legacy target-authorization gap (this slice). Tests demonstrate foreign target set/change/remove refusal, missing identity/target, wrong author role, forged session, and canonical session derivation.
+1. Close the legacy target-authorization gap. Tests demonstrate foreign target set/change/remove refusal, missing identity/target, wrong author role, forged session, and canonical session derivation.
 2. Extend the existing feedback persistence boundary with versioned observations and verified direction/scope, register any schema changes in the existing durable-format registry. Keep legacy votes compatible. Define transactional compare-and-set, retry keys, tombstones and retention before writes are exposed.
-3. Add a curated single-grapheme repertoire and shared web picker/badge contract, then native parity. Both authors use the identical lower-right overlap geometry. Visual and learning settings are independent. Model expression stays within the current turn and never triggers a new inference call.
+3. Add a curated single-grapheme repertoire and web picker/badge contract (implemented incrementally here), then native parity. Visual and learning settings are independent. Model expression stays within the current turn and never triggers a new inference call.
 4. Extend scoped scheduled consumers with revision-bound eligible evidence, ambiguity/counterevidence, retraction, explicit-preference precedence and reversible proposals. Do not create a parallel reward engine or use reaction counts as success.
-5. Prove real authenticated set/change/remove/replay, isolation, races, accessibility and installed-client geometry; then actual review/Dream consumption and evaluated reversible adjustment. Fixtures establish contracts only; natural improvement requires subsequent observations.
+5. Prove real authenticated set/change/remove/replay, isolation, races, accessibility and installed-client geometry; then actual review/Dream consumption and evaluated reversible adjustment. Fixtures/builds establish contracts only; natural improvement requires subsequent observations.
 
 ## Evidence and limits
 
-Eight new boundary tests failed against baseline6bfb69dee before the authorization fix. All24 message-feedback tests pass after it, including a ninth new missing-actor denial. Existing route names and response shapes remain compatible. Service-level legacy storage helpers remain internal and are not promoted to authenticated entry points. This slice does not claim atomic reaction revocation, per-user learning isolation or completion of any visual/device/learning acceptance criterion.
+Eight new boundary tests failed against baseline6bfb69dee before the authorization fix. All24 message-feedback tests passed after it, including a ninth new missing-actor denial. The current incremental branch adds a curated reaction vocabulary persisted in existing feedback rows, user/session-scoped web set/read/retract routes, and separate visual/learning preference flags (learning defaults off and is not consumed). Focused feedback/preferences/routes tests: 42 passed; focused picker/settings/context tests: 13 passed; web build passed. Existing route names and vote response shapes remain compatible. Service-level legacy storage helpers remain internal and are not promoted to authenticated entry points. This slice still does not claim versioned observation lineage, race-safe revocation, per-user learning isolation, native parity, runtime deployment, actual review/Dream consumption or evaluated adjustment.

@@ -222,6 +222,60 @@ def test_feedback_requires_authenticated_actor(isolated_runtime, monkeypatch):
     assert mf.ugennemgåede() == []
 
 
+def test_reaktioner_bruger_en_feedbackrække_og_kan_skiftes_og_fjernes(isolated_runtime):
+    # ZWJ (👨‍💻) and variation-selector (❤️) sequences are accepted as one
+    # curated grapheme; adjacent reactions and arbitrary text are not.
+    assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='👨‍💻') == {
+        'status': 'ok', 'reaction': '👨‍💻'}
+    assert mf.reaktioner_for_session(session_id='s', user_id='u') == {'m': '👨‍💻'}
+    assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='❤️')['reaction'] == '❤️'
+    assert mf.reaktioner_for_session(session_id='s', user_id='u') == {'m': '❤️'}
+    assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='')['reaction'] == ''
+    assert mf.reaktioner_for_session(session_id='s', user_id='u') == {}
+    assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='😄😂')['status'] == 'error'
+    assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='hej')['status'] == 'error'
+
+
+def test_reaktioner_er_brugerscoped_og_gaar_ikke_i_tommelfingerreview(isolated_runtime):
+    mf.sæt_reaktion(message_id='m', session_id='s', user_id='u1', reaction='😂')
+    mf.sæt_reaktion(message_id='m', session_id='s', user_id='u2', reaction='🤔')
+    assert mf.reaktioner_for_session(session_id='s', user_id='u1') == {'m': '😂'}
+    assert mf.reaktioner_for_session(session_id='s', user_id='u2') == {'m': '🤔'}
+    assert mf.ugennemgåede() == []
+
+
+def test_reaktionsrute_tjekker_login_ejerskab_rolle_og_session(isolated_runtime, monkeypatch):
+    from fastapi import HTTPException
+    from apps.api.jarvis_api.routes import chat
+    import core.identity.workspace_context as wc
+    monkeypatch.setattr(wc, 'current_user_id', lambda: 'reader')
+    monkeypatch.setattr(wc, 'current_role', lambda: 'user')
+    _feedback_message('answer', 's', 'reader')
+    assert chat.chat_message_reaction('answer', chat.MessageReactionRequest(reaction='😂')) == {
+        'status': 'ok', 'reaction': '😂'}
+    assert chat.chat_session_reactions('s') == {'reactions': {'answer': '😂'}}
+    with pytest.raises(HTTPException) as exc:
+        chat.chat_message_reaction('answer', chat.MessageReactionRequest(reaction='🤔', session_id='other'))
+    assert exc.value.status_code == 400
+    _feedback_message('user-message', 's', 'reader', role='user')
+    with pytest.raises(HTTPException) as exc:
+        chat.chat_message_reaction('user-message', chat.MessageReactionRequest(reaction='😂'))
+    assert exc.value.status_code == 400
+    with pytest.raises(HTTPException) as exc:
+        chat.chat_message_reaction('missing', chat.MessageReactionRequest(reaction='😂'))
+    assert exc.value.status_code == 404
+
+
+def test_reaktionsruter_er_koblet_paa_chat_router_en_gang():
+    from apps.api.jarvis_api.routes import chat
+    for path, method, handler in [
+        ('/chat/messages/{message_id}/reaction', 'POST', chat.chat_message_reaction),
+        ('/chat/sessions/{session_id}/reactions', 'GET', chat.chat_session_reactions),
+    ]:
+        routes = [r for r in chat.router.routes if r.path == path and method in r.methods]
+        assert len(routes) == 1 and routes[0].endpoint is handler
+
+
 def test_feedback_routes_remain_registered_once():
     from apps.api.jarvis_api.routes import chat
     for path, method, handler in [

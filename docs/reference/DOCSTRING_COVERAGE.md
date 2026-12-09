@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11721/21098 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11725/21102 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11721/21098 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 805 | 1150 | 70% |
+| `apps.api.jarvis_api.routes` | 807 | 1152 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 11721/21098 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 980 | 1711 | 57% |
-| `core.services` | 7970 | 14466 | 55% |
+| `core.services` | 7972 | 14468 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 162 | 251 | 64% |
@@ -88,12 +88,12 @@ Generated from source. 11721/21098 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `list_dokumenter` (L104)
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `opdater_dokument` (L130)
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `opret_dokument` (L111)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `observations_post` (L89)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_ack` (L81)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_claim` (L76)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `preferences_get` (L59)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `preferences_patch` (L64)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `suggestion_outcome` (L99)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `observations_post` (L96)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_ack` (L88)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_claim` (L83)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `preferences_get` (L61)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `preferences_patch` (L66)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `suggestion_outcome` (L106)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `bind_session_projekt` (L115)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `hent_session_projekt` (L105)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `list_projekter` (L80)
@@ -679,7 +679,7 @@ Generated from source. 11721/21098 functions/methods documented (55%). The list 
 - `core/runtime/db_scheduled_tasks.py` :: `get_scheduled_task` (L102)
 - `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_cancelled` (L139)
 - `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_fired` (L125)
-- `core/runtime/db_schema.py` :: `init_db` (L468)
+- `core/runtime/db_schema.py` :: `init_db` (L475)
 - `core/runtime/db_self_repair.py` :: `count_recent_attempts` (L287)
 - `core/runtime/db_self_repair.py` :: `delete_self_repair_pattern` (L247)
 - `core/runtime/db_self_repair.py` :: `get_self_repair_pattern` (L173)
@@ -1059,12 +1059,12 @@ Generated from source. 11721/21098 functions/methods documented (55%). The list 
 - `core/services/central_trace.py` :: `TraceSink.unsubscribe` (L76)
 - `core/services/central_trace.py` :: `sink` (L96)
 - `core/services/chat_crypto.py` :: `er_krypteret` (L150)
-- `core/services/chat_flow_preferences.py` :: `ack_chat_flow_onboarding` (L143)
-- `core/services/chat_flow_preferences.py` :: `claim_chat_flow_onboarding` (L119)
-- `core/services/chat_flow_preferences.py` :: `get_chat_flow_state` (L77)
-- `core/services/chat_flow_preferences.py` :: `record_chat_flow_observation` (L158)
-- `core/services/chat_flow_preferences.py` :: `record_chat_flow_suggestion` (L182)
-- `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L87)
+- `core/services/chat_flow_preferences.py` :: `ack_chat_flow_onboarding` (L153)
+- `core/services/chat_flow_preferences.py` :: `claim_chat_flow_onboarding` (L129)
+- `core/services/chat_flow_preferences.py` :: `get_chat_flow_state` (L79)
+- `core/services/chat_flow_preferences.py` :: `record_chat_flow_observation` (L168)
+- `core/services/chat_flow_preferences.py` :: `record_chat_flow_suggestion` (L192)
+- `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L89)
 - `core/services/chat_session_private_metadata.py` :: `decrypt_session_text` (L23)
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_sessions.py` :: `append_chat_message` (L1048)
@@ -1557,7 +1557,7 @@ Generated from source. 11721/21098 functions/methods documented (55%). The list 
 - `core/services/memory_write_policy.py` :: `list_pending_reviews` (L176)
 - `core/services/memory_write_policy.py` :: `reject_review` (L194)
 - `core/services/mermaid_render.py` :: `find_mermaid` (L86)
-- `core/services/message_feedback.py` :: `markér_gennemgået` (L156)
+- `core/services/message_feedback.py` :: `markér_gennemgået` (L234)
 - `core/services/meta_learning_hypotheses.py` :: `list_active_hypotheses` (L217)
 - `core/services/meta_learning_retrospective.py` :: `fetch_memo_by_id` (L266)
 - `core/services/meta_learning_retrospective.py` :: `list_recent_memos` (L282)

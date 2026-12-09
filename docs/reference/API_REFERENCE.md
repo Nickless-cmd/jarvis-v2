@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-09 from app.routes (live) — 757 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-09 from app.routes (live) — 759 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -327,6 +327,7 @@
 | POST | `/chat/git/worktree` | dict | chat |
 | POST | `/chat/inbox/flag` | dict | chat_inbox |
 | POST | `/chat/messages/{message_id}/feedback` | dict | chat_feedback |
+| POST | `/chat/messages/{message_id}/reaction` | dict | chat_feedback |
 | GET | `/chat/messages/{message_id}/reasoning` | dict | chat |
 | GET | `/chat/messages/{message_id}/tool-result/{tool_use_id}` | dict | chat |
 | GET | `/chat/model-context` | dict | chat |
@@ -355,6 +356,7 @@
 | POST | `/chat/sessions/{session_id}/permission` | dict | chat |
 | GET | `/chat/sessions/{session_id}/project` | dict | chat_projects |
 | PUT | `/chat/sessions/{session_id}/project` | dict | chat_projects |
+| GET | `/chat/sessions/{session_id}/reactions` | dict | chat_feedback |
 | GET | `/chat/sessions/{session_id}/recovery` | dict | chat |
 | GET | `/chat/sessions/{session_id}/remote-visible` | dict | chat |
 | PUT | `/chat/sessions/{session_id}/remote-visible` | dict | chat |

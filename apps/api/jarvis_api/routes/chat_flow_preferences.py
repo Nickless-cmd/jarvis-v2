@@ -27,6 +27,8 @@ class _StrictModel(BaseModel):
 class PreferenceUpdate(_StrictModel):
     preference: Literal["living", "calm", "adaptive"] | None = None
     suggestions_enabled: bool | None = None
+    message_reactions_enabled: bool | None = None
+    reaction_learning_enabled: bool | None = None
 
 
 class OnboardingClaim(_StrictModel):
@@ -62,12 +64,17 @@ def preferences_get() -> dict:
 
 @router.patch("/preferences")
 def preferences_patch(payload: PreferenceUpdate) -> dict:
-    if payload.preference is None and payload.suggestions_enabled is None:
-        raise HTTPException(status_code=400, detail="preference or suggestions_enabled required")
+    if all(value is None for value in (
+        payload.preference, payload.suggestions_enabled,
+        payload.message_reactions_enabled, payload.reaction_learning_enabled,
+    )):
+        raise HTTPException(status_code=400, detail="at least one preference is required")
     return set_chat_flow_state(
         _principal(),
         preference=payload.preference,
         suggestions_enabled=payload.suggestions_enabled,
+        message_reactions_enabled=payload.message_reactions_enabled,
+        reaction_learning_enabled=payload.reaction_learning_enabled,
         explicit=payload.preference is not None,
     )
 

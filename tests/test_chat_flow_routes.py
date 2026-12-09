@@ -50,6 +50,23 @@ def test_preferences_are_self_scoped_and_default_to_living(isolated_runtime):
     ).json()["preference"] == "living"
 
 
+def test_reaction_controls_are_self_scoped_and_independent(isolated_runtime):
+    client = _client(isolated_runtime)
+    headers = _headers("user-reactions")
+    first = client.patch("/api/chat-flow/preferences", headers=headers,
+                         json={"message_reactions_enabled": False})
+    assert first.status_code == 200
+    assert first.json()["message_reactions_enabled"] is False
+    assert first.json()["reaction_learning_enabled"] is False
+    second = client.patch("/api/chat-flow/preferences", headers=headers,
+                          json={"reaction_learning_enabled": True})
+    assert second.json()["message_reactions_enabled"] is False
+    assert second.json()["reaction_learning_enabled"] is True
+    other = client.get("/api/chat-flow/preferences", headers=_headers("other-user")).json()
+    assert other["message_reactions_enabled"] is True
+    assert other["reaction_learning_enabled"] is False
+
+
 def test_payload_cannot_choose_another_user(isolated_runtime):
     client = _client(isolated_runtime)
 

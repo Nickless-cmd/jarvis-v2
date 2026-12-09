@@ -1,3 +1,7 @@
+# 2026-12-09 — Contextual reactions incremental web slice
+
+Implemented a curated one-reaction-per-user/message web flow on existing feedback storage, scoped POST/GET routes, assistant-target/session checks, and independent visual/learning preference flags (learning defaults off and is not consumed). Validation: backend 42 passed, Desk 13 passed, web build passed. This does not complete side-257605b5e7: native parity, versioned/retractable observation lineage, safe learning consumers, evaluation and live deployment evidence remain open. See `docs/specs/2026-12-09-contextual-reactions-integration.md`.
+
 ## 2026-12-09 — Bind feedback to the stored message and authorized session
 
 The contextual-reactions audit found that legacy feedback POST accepted a foreign or nonexistent message and trusted client session metadata. Extract the existing routes from chat.py, retain compatibility exports and paths, and require authenticated identity, the target message’s actual session access and assistant role. Reject conflicting session hints before set/change/remove. Eight red-before cases, missing-actor denial and route-registration coverage pass; 35 focused feedback/session/workspace tests pass. No emoji feature, learning activation or new inference is claimed. Integration gaps and reuse plan: docs/specs/2026-12-09-contextual-reactions-integration.md.

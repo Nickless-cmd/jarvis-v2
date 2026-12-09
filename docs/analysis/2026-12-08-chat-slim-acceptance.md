@@ -115,3 +115,25 @@ Evidence: `2026-12-09-chat-production-blocks.json`; reproducible aggregation in
 `2026-12-09-measure-chat-manifests.py`. The production per-block measurement gap
 is now narrowed to producers without unambiguous labels. The reviewed QUICK_FACTS
 projection is still outstanding; no facts or workspace bytes were removed.
+
+## QUICK_FACTS projection implementation (9 December)
+
+The chat-only projection now removes a line only when all four checks match:
+(1) over 180 characters, (2) an explicit date, (3) measurement/review wording,
+and (4) first-person or narrative wording. It retains Markdown headings and
+all other lines; for a removed line it retains the date as an `Evidence date`
+marker. The source file is never edited. Secret redaction and the legacy capacity
+notice/truncation run first. The projection is applied identically in the stable
+prefix warmer and live builder. `prompt_chat.slim` and the `quick_facts` block
+switch govern it; non-Chat, master-off, or legacy-restored calls return the
+legacy block byte-for-byte.
+
+Focused tests cover the predicate, retention of short operational facts and
+non-narrative dated measurements, master/block rollback, non-Chat behavior,
+capacity reporting, and warmer/live cache-prefix parity: 53 passed. No provider
+call was made. This proves control behavior, not production savings. The
+existing production manifest baseline reports median QUICK_FACTS at 17,274
+characters, but no after-deploy human Chat manifest exists yet. Production
+per-block size, answer length, and round behavior therefore remain unmeasured;
+this task stays open pending naturally occurring post-deploy Chat runs and
+review of the measured projection count.

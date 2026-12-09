@@ -1894,3 +1894,12 @@ bounded DELETE. Late responses cannot revive it; cleanup diagnostics contain
 no secrets. Three red-before controls now pass (10 transport +23 view tests).
 Live owned-session probe: DELETE200, subsequent old-session request404, no
 model/application mutation. See Nexus client docs and session-cleanup evidence.
+
+## 2026-12-09 — QUICK_FACTS Chat projection status
+
+A chat-only, reversible QUICK_FACTS projection is implemented and covered by
+53 focused tests. It removes only long dated review narratives, retains date
+markers and all unmatched operational facts, and leaves non-Chat and rollback
+paths byte-identical. Production per-block savings and answer/round effects
+remain unmeasured until naturally occurring post-deploy human Chat manifests
+exist; side-4c82ed83a4 remains open.

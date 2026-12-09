@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21111 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21115 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -58,18 +58,18 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21111 functions/
 - [`core.services.21`](core.services.21.md) — `nexus_ops_artifacts` … `oauth_flow`
 - [`core.services.22`](core.services.22.md) — `oauth_store` … `plan_mode`
 - [`core.services.23`](core.services.23.md) — `plan_proposals` … `prompt_cache_probe`
-- [`core.services.24`](core.services.24.md) — `prompt_chat_slim` … `ptc_run_code`
-- [`core.services.25`](core.services.25.md) — `ptc_runtime` … `relation_state_signal_tracking`
-- [`core.services.26`](core.services.26.md) — `relational_warmth` … `routine_session`
-- [`core.services.27`](core.services.27.md) — `routine_types` … `scheduled_job_windows`
-- [`core.services.28`](core.services.28.md) — `scheduled_task_runner` … `selfhood_proposal_tracking`
-- [`core.services.29`](core.services.29.md) — `selvmodel` … `side_task_lifecycle`
-- [`core.services.30`](core.services.30.md) — `side_task_tools` … `stream_settlement`
-- [`core.services.31`](core.services.31.md) — `streaming_capability` … `tiny_webchat_execution_pilot`
-- [`core.services.32`](core.services.32.md) — `tool_call_outcome` … `upload_sandbox`
-- [`core.services.33`](core.services.33.md) — `user_activity` … `visible_model`
-- [`core.services.34`](core.services.34.md) — `visible_model_adapters` … `visible_sse_observations`
-- [`core.services.35`](core.services.35.md) — `visible_stream_gate` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `prompt_chat_slim` … `ptc_dispatch`
+- [`core.services.25`](core.services.25.md) — `ptc_run_code` … `relation_map`
+- [`core.services.26`](core.services.26.md) — `relation_state_signal_tracking` … `routine_service`
+- [`core.services.27`](core.services.27.md) — `routine_session` … `scheduled_inbox`
+- [`core.services.28`](core.services.28.md) — `scheduled_job_windows` … `self_wakeup`
+- [`core.services.29`](core.services.29.md) — `selfhood_proposal_tracking` … `shutdown_window_daemon`
+- [`core.services.30`](core.services.30.md) — `side_task_lifecycle` … `stream_sentinel`
+- [`core.services.31`](core.services.31.md) — `stream_settlement` … `tick_cache`
+- [`core.services.32`](core.services.32.md) — `tiny_webchat_execution_pilot` … `untrusted_fencing`
+- [`core.services.33`](core.services.33.md) — `upload_sandbox` … `visible_memory_grounding`
+- [`core.services.34`](core.services.34.md) — `visible_model` … `visible_self_state_summary`
+- [`core.services.35`](core.services.35.md) — `visible_sse_observations` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

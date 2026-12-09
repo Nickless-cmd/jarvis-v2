@@ -3982,3 +3982,13 @@ Both clients now clear private content when the browser reports offline, pause p
 ## 2026-12-09 — Verify the production Nexus message boundary with two identities
 
 Independent human-owner and external:codex sessions both read an existing own-scope message and were both denied the other principal's private message. Sanitized evidence records no message content or credential. Earlier timeout/502 attempts are excluded. This is a transport-level message ACL proof, not browser account switching, recursive role/delegation or complete workspace isolation acceptance. Real restart QA cleared the PWA on unavailable validation and recovered after explicit reactivation; no seamless-outage claim. See docs/analysis/2026-12-09-nexus-two-principal.json.
+
+### 2026-12-09 — QUICK_FACTS Chat-only projection
+
+Extracted QUICK_FACTS loading/capacity reporting from the large prompt contract,
+then added a gated projection that drops only long dated review narratives and
+retains each date marker. It runs in both stable-prefix and live assembly, after
+secret redaction, and preserves legacy bytes when disabled or outside Chat.
+53 focused tests pass; no model call. Production savings and behavior remain
+open until after-deploy human Chat manifests are recorded. See
+`docs/analysis/2026-12-08-chat-slim-acceptance.md`.

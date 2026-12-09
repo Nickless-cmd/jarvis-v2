@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily PVE boot classification, including missed runs after downtime
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*-*-* 06:30:00
+RandomizedDelaySec=5min
+Persistent=true
+Unit=jarvis-vaert-boot-vagt.service
+
+[Install]
+WantedBy=timers.target

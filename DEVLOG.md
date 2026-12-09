@@ -1,3 +1,9 @@
+## 2026-12-09 — Give host boot classification a daily owner
+
+Add a CT105 systemd oneshot and persistent daily timer for the existing vaert_boot_vagt script, running as bs with the same verified passwordless read-only SSH context. Reports append to ~/.jarvis-v2/logs/vaert-boot-vagt.log; the existing state remains under ~/.jarvis-v2/state. The timer also checks after boot and catches missed calendar runs. Both unit files pass systemd-analyze verify; host journal access was measured from CT105 before installation. No host configuration or reboot is requested by this timer.
+
+The new repository-integrity task duplicates the already deployed reboot_repository_check hook: a natural unexpected boot produced persistent event 11397378 with cat-file HEAD and connectivity-only fsck both successful. A new real disposable-repository/worktree test now proves a zero-byte HEAD object is detected and left unchanged; all seven integrity tests pass. No production object was damaged, and no new scheduler was added for integrity checks.
+
 ## 2026-12-09 — Make outcome-module import order safe
 
 Canonical deployment of fd345663c restarted both services but rejected the direct import smoke check: importing visible_runs_outcomes first caused visible_runs to re-export symbols before they existed. Bind the facade after the outcome definitions, retaining the same module object and monkeypatch seams. A fresh-interpreter regression now checks the deployment import path; 74 focused outcome/recovery/boot tests pass. Historical work-state repair remains deferred until the follow-up deployment is verified.

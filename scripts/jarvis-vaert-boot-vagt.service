@@ -1,0 +1,16 @@
+[Unit]
+Description=Classify PVE host boots from journal shutdown evidence
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=bs
+WorkingDirectory=/media/projects/jarvis-v2
+ExecStart=/opt/conda/envs/ai/bin/python /media/projects/jarvis-v2/scripts/vaert_boot_vagt.py --alle
+TimeoutStartSec=10min
+Nice=15
+UMask=0077
+# Durable report and existing state belong to bs, outside the code checkout.
+StandardOutput=append:/home/bs/.jarvis-v2/logs/vaert-boot-vagt.log
+StandardError=journal

@@ -56,3 +56,25 @@ def test_check_result_is_visible_on_existing_reboot_event_family(monkeypatch):
     monkeypatch.setattr("core.eventbus.bus.event_bus.publish", lambda kind, payload: events.append((kind, payload)))
     checks._check_and_report("/repo", "2026-12-08T17:00:00Z")
     assert events == [("reboot.repository_integrity", {"ok": True, "repo": "/repo", "reboot_at": "2026-12-08T17:00:00Z"})]
+
+
+def test_real_zero_byte_object_in_disposable_worktree_is_detected_without_repair(tmp_path):
+    repo = tmp_path / 'repo'
+    worktree = tmp_path / 'worktree'
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(repo), *args], text=True).strip()
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    (repo / 'file.txt').write_text('isolated fixture\n')
+    git('add', 'file.txt')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture')
+    git('worktree', 'add', '--detach', str(worktree), 'HEAD')
+    assert checks.check_repository(worktree)['ok']
+    oid = git('rev-parse', 'HEAD')
+    obj = repo / '.git' / 'objects' / oid[:2] / oid[2:]
+    obj.chmod(0o600)
+    obj.write_bytes(b'')  # Only the disposable repository shares these objects.
+    result = checks.check_repository(worktree)
+    assert not result['ok']
+    assert all(not c['ok'] for c in result['checks'])
+    assert obj.exists() and obj.stat().st_size == 0

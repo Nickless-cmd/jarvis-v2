@@ -1,13 +1,13 @@
 """Tests for existential_wonder event-gating (Fase 2 Lag 7, review-korrektion).
 
 The blind 24h daily timer is retired in favor of the shared event-gate, BUT the
-``latest_wonder`` output pipeline is LOAD-BEARING (consumed by
-``central_convene_judge``, ``proactivity_bridge`` and ``visible_inner_life``) and
+``latest_wonder`` output pipeline is LOAD-BEARING (persisted for its surface and
+consumed by the visible prompt section) and
 must survive a skip. These tests pin:
 
 * flag OFF  -> legacy 24h-cadence path, LLM fires when the cadence gate allows.
 * flag ON + should_generative_fire False -> NO LLM, and the existing
-  ``latest_wonder`` is preserved (the 4 consumers keep reading the last wonder).
+  ``latest_wonder`` is preserved (the real consumers keep reading the last wonder).
 * flag ON + should_generative_fire True  -> a fresh wonder is generated + stored.
 """
 

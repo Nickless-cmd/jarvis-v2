@@ -162,7 +162,7 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "reset_var": "_last_tick_at",
         "reset_value": None,
         "default_cadence_minutes": 1440,
-        "default_enabled": False,  # PENSIONERET 2026-07-15 — cluster_innervoice overtager; _latest_wonder-output BEVARET (convene_judge/proactivity_bridge/visible_inner_life)
+        "default_enabled": False,  # PENSIONERET 2026-07-15 — cluster_innervoice overtager; _latest_wonder-output BEVARET (persisted surface + visible prompt)
         "retired": "2026-07-15",
         "description": "[PENSIONERET → cluster_innervoice] Self-generated philosophical questions from self-observation",
     },

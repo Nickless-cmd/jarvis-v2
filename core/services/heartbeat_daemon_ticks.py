@@ -102,14 +102,6 @@ def tik_indre_daemoner() -> dict[str, int]:
     koert = 0
     fejlet = 0
 
-    # Ambient presence — mark state transitions in physical space
-    try:
-        from core.services.ambient_presence import maybe_emit_phase_signal
-        from core.services.living_heartbeat_cycle import determine_life_phase
-        maybe_emit_phase_signal(determine_life_phase())
-    except Exception:  # taelles frem for at slugges — se docstring
-        fejlet += 1
-
     # State-awareness signals (valence trajectory, desperation, calm anchor)
     try:
         from core.services.valence_trajectory import tick as _valence_tick

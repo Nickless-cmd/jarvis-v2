@@ -84,8 +84,8 @@ def tick_existential_wonder_daemon(
     # TIMER when event-driven mode is on, replacing it with the shared event-gate
     # so a wonder is generated only when a relevant signal actually moved. When the
     # flag is OFF we keep the exact legacy 24h-cadence path. In EITHER case a skip
-    # NEVER clears _latest_wonder — the output pipeline is load-bearing for
-    # central_convene_judge, proactivity_bridge and visible_inner_life.
+    # NEVER clears _latest_wonder — the output remains load-bearing for the
+    # persisted wonder surface and the visible prompt section.
     if skip_event_gate:
         # Cluster-owned path: the family gate already fired. Keep the 24h cadence
         # floor so wonder does not spam every time a sibling member's signal moves.
@@ -130,48 +130,7 @@ def tick_existential_wonder_daemon(
         },
     )
 
-    # AKSE 5 — foreslaa en raads-indkaldelse GENNEM grund-dommeren, som vejer
-    # undren mod den floedende tilstand.
-    #
-    # Sidste saetning i den oprindelige kommentar her sagde: «naar dommeren
-    # finder reel vaegt, tager raadet praecis denne undren». Det holdt op med at
-    # vaere sandt 15/9-2026, da `autonomous_council_daemon` gik ud af den
-    # ubetingede liste — og dommerens afgoerelse har siden kun vaeret en maaling.
-    # Dommeren er bevaret som maaling; forslaget her er altsaa et SIGNAL, ikke en
-    # vej til en handling. Skrivningen til private_brain ovenfor er uaendret.
-    convene = _maybe_propose_convening(wonder)
-    return {"generated": True, "wonder": wonder, "convene_proposed": convene}
-
-
-def _maybe_propose_convening(wonder: str) -> bool:
-    """Offer this wonder to the Central reason-judge as a reason to convene the council.
-
-    Daemonen beslutter ikke selv — den foreslaar. Dommeren vejer undren mod den
-    floedende tilstand og OBSERVERER; der er ingen aktoer i den anden ende
-    laengere (se `central_convene_judge.current_mode`). Returvaerdien er derfor
-    «dommeren saa vaegt i den», ikke «et raad blev indkaldt». Self-safe: enhver
-    fejl giver False og kaster aldrig."""
-    try:
-        from core.services import central_convene_judge as judge
-        if judge.current_mode() == "off":
-            return False
-        verdict = judge.judge_convene(
-            surfaces={"existential_wonder": {"latest_wonder": wonder}},
-            top_signals=["existential_wonder"],
-            score=0.0,
-        )
-        proposed = bool(verdict.get("convene"))
-        try:
-            event_bus.publish(
-                "existential_wonder.convene_proposed",
-                {"wonder": wonder, "convene": proposed,
-                 "mode": str(verdict.get("mode") or "off")},
-            )
-        except Exception:
-            pass
-        return proposed
-    except Exception:  # et selskab der ikke kan foreslås må ikke vælte undren-generationen
-        return False
+    return {"generated": True, "wonder": wonder}
 
 
 def get_latest_wonder() -> str:

@@ -109,3 +109,20 @@ def test_build_surface_self_safe_on_error(monkeypatch):
     monkeypatch.setattr(db_core, "get_runtime_state_value", _boom)
     surf = reg.build_shadow_review_surface(now_ts=1234.0)
     assert surf == {"experiments": [], "ripe": [], "ripe_count": 0}
+
+
+def test_retired_convene_judge_keeps_history_without_review_reminder(mem_kv):
+    """A removed producer must not remain a live experiment or hide event_trigger."""
+    old = 1000.0
+    reg.register_experiment("convene_judge", review_after_hours=1, started_ts=old)
+    reg.register_experiment("event_trigger", review_after_hours=1, started_ts=old)
+
+    reg.register_known_shadows()
+    surface = reg.build_shadow_review_surface(now_ts=old + 48 * 3600.0)
+    by_name = {item["name"]: item for item in surface["experiments"]}
+
+    assert by_name["convene_judge"]["retired"] is True
+    assert by_name["convene_judge"]["ripe"] is False
+    assert by_name["event_trigger"]["retired"] is False
+    assert by_name["event_trigger"]["ripe"] is True
+    assert [item["name"] for item in surface["ripe"]] == ["event_trigger"]

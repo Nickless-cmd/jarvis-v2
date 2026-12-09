@@ -718,7 +718,7 @@ def _build_influence_trace(
     # De 6 gamle daemons er PENSIONERET (default_enabled=False) → deres tick-blokke
     # ovenfor no-op'er via is_enabled. Familien kalder de gamle daemons' generering
     # (skip_event_gate=True) og bevarer alle outputs — især _latest_wonder
-    # (load-bearing for convene_judge/proactivity_bridge/visible_inner_life). En
+    # (load-bearing for the persisted wonder surface and visible prompt). En
     # bredere deadline end somatic fordi et enkelt member kan lave ét LLM-kald
     # (cadence sikrer sjældent >1 generering pr. tick). Self-safe: crasher aldrig.
     if _dm.is_enabled("cluster_innervoice"):

@@ -2,7 +2,7 @@
 
 SHADOW-EKSPERIMENT-REGISTER + review-påmindelse.
 
-Jarvis kører mange SHADOW-eksperimenter (event-trigger, convene_judge,
+Jarvis kører mange SHADOW-eksperimenter (event-trigger,
 reasoning_interceptor RED, merovingian, ...). De kører tavst, og BÅDE Bjørn og
 Claude glemmer at komme tilbage og evaluere dem når deres vindue er modent.
 
@@ -45,6 +45,11 @@ PAAMINDELSE_INTERVAL_TIMER: float = 24.0
 #: derop. Paamindelsen om at vi glemmer skygge-vinduer blev selv glemt, anden
 #: gang. En durabel klokke kan en genstart ikke nulstille.
 _PAAMINDELSE_NOEGLE = "shadow_review_last_reminder"
+
+# Historiske rækker bevares, men må aldrig blive modne eller påminde igen efter
+# at deres producer er fjernet. `convene_judge` mistede sin sidste
+# produktionskalder sammen med det aktørløse existential-wonder-forslag.
+_RETIRED_SHADOWS = frozenset({"convene_judge"})
 
 
 # ── KV-lag (self-safe) ─────────────────────────────────────────────────────
@@ -111,14 +116,17 @@ def _annotate(rec: dict, now: float) -> dict:
     started = float(rec.get("started_ts") or 0.0)
     win_h = float(rec.get("review_after_hours") or 0.0)
     reviewed = bool(rec.get("reviewed", False))
+    name = str(rec.get("name") or "")
+    retired = name in _RETIRED_SHADOWS
     hours_running = max(0.0, (now - started) / 3600.0)
-    ripe = (not reviewed) and (now >= started + win_h * 3600.0)
+    ripe = (not retired) and (not reviewed) and (now >= started + win_h * 3600.0)
     return {
-        "name": str(rec.get("name") or ""),
+        "name": name,
         "started_ts": started,
         "review_after_hours": win_h,
         "note": str(rec.get("note") or ""),
         "reviewed": reviewed,
+        "retired": retired,
         "hours_running": round(hours_running, 2),
         "ripe": bool(ripe),
     }
@@ -164,7 +172,6 @@ def mark_reviewed(name: str) -> None:
 # eksperimenter der ER bekræftet aktive — INTET opdigtet.
 _KNOWN_SHADOWS: tuple[tuple[str, float, str], ...] = (
     ("event_trigger", 24.0, "C5 delta-trigger shadow — kalibrér θ fra 24t spor"),
-    ("convene_judge", 24.0, "Grund-dommer mode=shadow — flip til 'on' efter kalibrering"),
     ("reasoning_interceptor_red", 168.0,
      "Reasoning-interceptor RED stadig shadow (yellow flippet live) — afventer flere samples"),
     ("merovingian", 336.0, "Merovingian drift-værn enforce OFF — flip efter 14d shadow-eval"),

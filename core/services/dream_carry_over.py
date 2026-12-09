@@ -386,12 +386,6 @@ def confirm_dream(dream_id: str) -> None:
                 confirmed_sessions=confirmed_sessions,
                 confidence=d["confidence"],
             )
-            if confirmed_sessions >= 2:
-                try:
-                    from core.services.ambient_presence import emit_insight_signal
-                    emit_insight_signal(str(d.get("content") or "")[:100])
-                except Exception:
-                    pass
     _save()
 
 

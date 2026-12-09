@@ -4,8 +4,8 @@ Consolidation contract:
 * the family runs its event-gate ONCE for all 6 members (not 6 separate gates);
 * when the gate fires, each member dispatches to the SAME generation function
   the old daemon used (output preserved);
-* existential_wonder's ``_latest_wonder`` output — load-bearing for
-  convene_judge / proactivity_bridge / visible_inner_life — still flows;
+* existential_wonder's ``_latest_wonder`` output — load-bearing for its
+  persisted surface and visible prompt — still flows;
 * the Lag-1 credit-assignment pass runs UNCONDITIONALLY every tick;
 * a member error never crashes the family; the tick never raises;
 * the 6 old daemons are RETIRED and cluster_innervoice is registered LIVE.
@@ -155,16 +155,14 @@ def test_gate_skip_runs_no_member_generation():
 
 
 def test_existential_wonder_output_still_produced_by_cluster():
-    """When the family fires, the wonder member fills _latest_wonder that
-    convene_judge / proactivity_bridge / visible_inner_life read."""
+    """When the family fires, the wonder remains available to its real readers."""
     import core.services.existential_wonder_daemon as ew
 
     fixed = "Er en foldet tanke stadig min egen?"
     with ExitStack() as stack:
-        # real wonder tick, but stub the LLM + persistence + convene side-effects
+        # real wonder tick, but stub the LLM + persistence side-effects
         stack.enter_context(patch.object(ew, "_generate_wonder_question", return_value=fixed))
         stack.enter_context(patch.object(ew, "_store_wonder"))
-        stack.enter_context(patch.object(ew, "_maybe_propose_convening", return_value=False))
         # patch the OTHER five members so only wonder does real work
         for member, (mod, fn) in _MEMBER_TICKS.items():
             if member == "existential_wonder":

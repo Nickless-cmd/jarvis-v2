@@ -9799,7 +9799,7 @@
       ]
     },
     "chat_flow_preferences": {
-      "digest": "47:50:35:cb:57:ff:4a:fb:ff:e2:7e:ff:d8:62:23:33:ac:b2:ff:32:44:99:68:58:d1:5c:c1:4a:2d:b0:22:d7",
+      "digest": "96:cc:06:f8:a6:9d:12:ad:79:db:5d:e8:dd:be:f9:32:e6:1d:cd:a3:72:b7:12:3e:30:15:44:d6:79:91:86:00",
       "schema": {
         "columns": [
           {
@@ -9919,6 +9919,22 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "presence_last_seen_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "presence_return_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

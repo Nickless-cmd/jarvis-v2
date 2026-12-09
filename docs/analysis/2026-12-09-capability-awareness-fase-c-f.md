@@ -131,9 +131,11 @@ Der er en eksisterende mekanisme der kan bære opgaven uden ny arkitektur:
 - `tests/code_mode_source_guard.py` — `compute_all()` hasher de kilder der påvirker Code-stien
 - `section_placement.py` — ejerskab af hvilken sektion der hører hvor
 
-**Forslag (ikke implementeret):** udvid `code_mode_source_guard` med en bevidsthed om `prompt_sections/*` så en ny capability/contract-ændring uden tilhørende guideline eller test giver en advarsel — ikke en blokering. Det er den «lette vedvarende reconciliation-check» mandatet beder om, og den genbruger den guard der findes.
+**Implementeret (9/12-2026, rettet efter Bjørns påpegning):** den vedvarende check findes som `scripts/verify_capability_reconciliation.py` — en `commit-msg`-hook i `.pre-commit-config.yaml` (post `verify-capability-reconciliation`). Den er deterministisk: ingen modelkald, intet netværk, ingen registry. Ændres en fil der matcher `core/tools/*.py`, `core/services/tool_*.py` eller `state/tool_tags.pinned.json`, og et ændret værktøjsnavn nævnes i promptlaget (`prompt_sections/*.py`, `prompt_contract.py`), kræves en `Capability:`-linje i commit-beskeden. Teknisk svigt blokerer aldrig (exit 0 med én linje).
 
-Jeg har **ikke** implementeret den. Den kræver en designbeslutning om hvornår den skal fyre, og den beslutning hører i fase D's slice-arbejde med tests.
+**Målt dækning (9/12-2026):** 214 af 214 kandidatfiler matcher mønstrene. **5 tests grønne** (`tests/test_verify_capability_reconciliation.py`). Hooken er installeret i `.git/hooks/commit-msg` (pre-commit-framework).
+
+⚠️ **Rettelse:** et tidligere udkast af dette dokument skrev at checken ikke var implementeret. Det var forkert — den var bygget og committet (`a01bdf631`) før dokumentet blev skrevet. Påstanden stod i modstrid med den faktiske tilstand og er hermed rettet.
 
 ---
 

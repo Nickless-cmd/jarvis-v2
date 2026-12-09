@@ -324,6 +324,22 @@ def consider(*, run_id: str, session_id: str, exit_reason: str, terminal_state: 
         return {"action": "error"}
 
 
+def consider_text_only_wave(*, run_id: str, session_id: str) -> dict[str, Any]:
+    """A wave that answered without any tool call ends outside the segment exit, so it is settled here. Never raises.
+
+    Without this the chain died silently (task left `running`, no stop reason) and the no-progress limit could never be reached.
+    Only OUR waves: an owner's own tool-less answer (e.g. to "stop") must never start a continuation."""
+    try:
+        from core.services import in_flight_runs as ifr
+        wake = str((ifr.get_record(str(run_id)) or {}).get("task_id") or "")
+    except Exception:
+        logger.warning("task-continuation: kunne ikke læse journalen for %s — ingen fortsættelse", str(run_id)[:24], exc_info=True)
+        return {"action": "error"}
+    if parse_wake_task_id(wake) is None:
+        return {"action": "none", "reason": "not-a-wave"}
+    return consider(run_id=run_id, session_id=session_id, exit_reason="completed", terminal_state="completed", recovery_task_id=wake)
+
+
 def _consider(*, run_id: str, session_id: str, exit_reason: str, terminal_state: str, recovery_task_id: str) -> dict[str, Any]:
     from core.services import side_tasks
 

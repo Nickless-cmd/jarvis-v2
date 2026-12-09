@@ -77,6 +77,10 @@ Confirmed lifecycle (the wake row of the run that just ended is excluded by `rec
 
 The reviewer could not confirm the golden re-capture; it was verified separately: `origin/main` 7afc8f25c already fails `test_code_request_is_byte_identical_to_golden` on `system_sha256` (+3 chars of drift from another change), so the re-capture adds only this change's `tools_sha256`.
 
+## 4d. Tool-less waves (found 9/12-2026)
+
+The segment-exit hook is only reached by turns that called a tool. A wave that answered in text only is settled by `consider_text_only_wave`, called from `stream_terminal_delivery` for the first-pass delivery reason. It applies to our own waves only. Tests: `tests/test_task_continuation_three_checkpoints.py`.
+
 ## 5. Known limits (not hidden)
 
 * The wave is a normal visible run with origin `agent-wake`: the Desk renders it as its own turn; there is no dedicated checkpoint/continuation card yet (data for one is in the events and `describe()`).
@@ -84,3 +88,4 @@ The reviewer could not confirm the golden re-capture; it was verified separately
 * A wake staged while the owner is away is delivered when the conversation is next idle; a deployment restart re-reads the durable journal row (tested), it does not replay executed waves.
 * `side_tasks.py` is now 1,974 lines (limit 2,000): the next change there must first extract a cohesive unit (Boy Scout rule).
 * Non-owner users: authorisation requires the task's own `owner_user_id`; the wake runs as that user in that conversation. Wakeups outside a user's workspace remain owner-only (unchanged).
+* A staged wave does not inherit `thinking_mode`, `surface`, `local_tool_exec` or a model override from the run that authorised it (`stage_wake` writes defaults); the tool scope is inherited from the session.

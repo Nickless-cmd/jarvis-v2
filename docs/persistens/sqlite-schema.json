@@ -9799,7 +9799,7 @@
       ]
     },
     "chat_flow_preferences": {
-      "digest": "c2:eb:74:ed:9d:02:50:3f:e8:ff:83:10:e6:df:99:7f:25:db:64:aa:82:3c:06:f2:9b:a1:04:27:5e:cf:bc:89",
+      "digest": "47:50:35:cb:57:ff:4a:fb:ff:e2:7e:ff:d8:62:23:33:ac:b2:ff:32:44:99:68:58:d1:5c:c1:4a:2d:b0:22:d7",
       "schema": {
         "columns": [
           {
@@ -9815,6 +9815,22 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "followups_enabled",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "last_opening_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -9899,11 +9915,43 @@
             "hidden": 0
           },
           {
+            "name": "presence_enabled",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "presence_timezone",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'UTC'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "principal_id",
             "type": "TEXT",
             "nullable": true,
             "default": null,
             "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "quiet_end",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "8",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "quiet_start",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "22",
+            "pk": 0,
             "hidden": 0
           },
           {
@@ -17788,9 +17836,25 @@
       "created_at_formats": []
     },
     "composer_jarvis_forslag": {
-      "digest": "8b:c9:f5:fa:df:d8:40:de:e3:11:72:c1:59:ae:bd:14:b8:71:b5:90:a4:44:ff:3f:45:7d:6d:99:b0:c9:95:48",
+      "digest": "9f:06:7f:3e:11:14:45:dc:20:ff:53:62:c5:35:4b:27:5b:d1:18:b3:18:33:39:5a:c6:d3:5a:7b:c7:2d:ff:f9",
       "schema": {
         "columns": [
+          {
+            "name": "claimed_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "followups_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
           {
             "name": "forslag",
             "type": "TEXT",
@@ -17816,6 +17880,14 @@
             "hidden": 0
           },
           {
+            "name": "scope_user_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "session_id",
             "type": "TEXT",
             "nullable": false,
@@ -17828,6 +17900,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "source_run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           }
@@ -26039,7 +26119,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "message_reaction_events": {
@@ -26207,7 +26287,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "meta_learning_hypotheses": {

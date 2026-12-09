@@ -502,45 +502,12 @@ class SessionPermissionRequest(BaseModel):
     approval_mode: str = "ask"
 
 
-class MessageFeedbackRequest(BaseModel):
-    # "" fortryder. Se message_feedback for hvorfor det SLETTER frem for at
-    # gemme en tom streng.
-    vote: str = ""
-    session_id: str = ""
-
-
-@router.post("/messages/{message_id}/feedback")
-def chat_message_feedback(message_id: str, req: MessageFeedbackRequest) -> dict:
-    """Tommel op/ned på ét svar.
-
-    Knappen har hidtil været ren pynt — `MessageBubble` sagde det selv: «der er
-    ingen feedback-kanal til serveren endnu». Det her er kanalen. Hvad der sker
-    med stemmerne bagefter står i `message_feedback`.
-    """
-    from core.identity.workspace_context import current_user_id
-    from core.services.message_feedback import sæt_stemme
-    ud = sæt_stemme(
-        message_id=message_id,
-        session_id=req.session_id or "",
-        user_id=current_user_id() or "",
-        vote=req.vote or "",
-    )
-    if ud.get("status") == "error":
-        raise HTTPException(status_code=400, detail=ud.get("error") or "ugyldig stemme")
-    return ud
-
-
-@router.get("/sessions/{session_id}/feedback")
-def chat_session_feedback(session_id: str) -> dict:
-    """Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand."""
-    _kraev_adgang(session_id)
-    from core.identity.workspace_context import current_user_id
-    from core.services.message_feedback import stemmer_for_session
-    votes = stemmer_for_session(
-        session_id=session_id,
-        user_id=current_user_id() or "",
-    )
-    return {"votes": votes}
+# Compatibility exports: callers still import these names from chat.
+from apps.api.jarvis_api.routes.chat_feedback import (
+    MessageFeedbackRequest, chat_message_feedback, chat_session_feedback,
+    router as feedback_router,
+)
+router.include_router(feedback_router)
 
 
 @router.get("/approvals/pending")

@@ -151,6 +151,7 @@ def test_session_feedback_ruten_returnerer_stemmer_for_aktuel_bruger(isolated_ru
     monkeypatch.setattr(chat, "_kraev_adgang", lambda sid: None)
     monkeypatch.setattr(wc, "current_user_id", lambda: "bjorn")
 
+    _feedback_message("m1", "s1", "bjorn")
     ud = chat.chat_message_feedback("m1", chat.MessageFeedbackRequest(vote="up", session_id="s1"))
     assert ud == {"status": "ok", "vote": "up"}
     assert chat.chat_session_feedback("s1") == {"votes": {"m1": "up"}}
@@ -159,3 +160,74 @@ def test_session_feedback_ruten_returnerer_stemmer_for_aktuel_bruger(isolated_ru
     ud2 = chat.chat_message_feedback("m1", chat.MessageFeedbackRequest(vote="", session_id="s1"))
     assert ud2 == {"status": "ok", "vote": ""}
     assert chat.chat_session_feedback("s1") == {"votes": {}}
+
+
+def _feedback_message(mid, sid, uid, role='assistant'):
+    from core.runtime.db import connect
+    with connect() as conn:
+        conn.execute("INSERT OR IGNORE INTO chat_sessions (session_id,title,created_at,updated_at,owner_user_id) VALUES (?,?,?,?,?)", (sid,'Fixture','2026-12-09','2026-12-09',uid))
+        conn.execute("INSERT INTO chat_messages (message_id,session_id,role,content,user_id,created_at) VALUES (?,?,?,?,?,?)", (mid,sid,role,'Fixture',uid,'2026-12-09'))
+        conn.commit()
+
+
+@pytest.mark.parametrize('vote', ['up', 'down', ''])
+def test_feedback_cannot_target_another_users_message(isolated_runtime, monkeypatch, vote):
+    from fastapi import HTTPException
+    from apps.api.jarvis_api.routes import chat
+    import core.identity.workspace_context as wc
+    monkeypatch.setattr(wc, 'current_user_id', lambda: 'attacker')
+    monkeypatch.setattr(wc, 'current_role', lambda: 'user')
+    _feedback_message('foreign', 'foreign-session', 'victim')
+    mf.sæt_stemme(message_id='foreign', session_id='foreign-session', user_id='attacker', vote='up')
+    with pytest.raises(HTTPException) as exc:
+        chat.chat_message_feedback('foreign', chat.MessageFeedbackRequest(vote=vote, session_id='own-session'))
+    assert exc.value.status_code == 403
+    assert mf.stemmer_for_session(session_id='foreign-session', user_id='attacker') == {'foreign': 'up'}
+
+
+def test_feedback_uses_message_session_when_client_omits_it(isolated_runtime, monkeypatch):
+    from apps.api.jarvis_api.routes import chat
+    import core.identity.workspace_context as wc
+    monkeypatch.setattr(wc, 'current_user_id', lambda: 'reader')
+    monkeypatch.setattr(wc, 'current_role', lambda: 'user')
+    _feedback_message('actual', 'actual-session', 'reader')
+    assert chat.chat_message_feedback('actual', chat.MessageFeedbackRequest(vote='up'))['status'] == 'ok'
+    assert mf.ugennemgåede()[0]['session_id'] == 'actual-session'
+
+
+@pytest.mark.parametrize('target,role,sid,status', [('absent',None,'',404), ('user','user','s',400), ('tool','tool','s',400), ('answer','assistant','wrong',400)])
+def test_feedback_rejects_missing_wrong_role_or_forged_session(isolated_runtime, monkeypatch, target, role, sid, status):
+    from fastapi import HTTPException
+    from apps.api.jarvis_api.routes import chat
+    import core.identity.workspace_context as wc
+    monkeypatch.setattr(wc, 'current_user_id', lambda: 'reader')
+    monkeypatch.setattr(wc, 'current_role', lambda: 'user')
+    if role:
+        _feedback_message(target, 's', 'reader', role)
+    with pytest.raises(HTTPException) as exc:
+        chat.chat_message_feedback(target, chat.MessageFeedbackRequest(vote='up', session_id=sid))
+    assert exc.value.status_code == status
+    assert mf.ugennemgåede() == []
+
+
+def test_feedback_requires_authenticated_actor(isolated_runtime, monkeypatch):
+    from fastapi import HTTPException
+    from apps.api.jarvis_api.routes import chat
+    import core.identity.workspace_context as wc
+    monkeypatch.setattr(wc, 'current_user_id', lambda: '')
+    _feedback_message('answer', 's', 'reader')
+    with pytest.raises(HTTPException) as exc:
+        chat.chat_message_feedback('answer', chat.MessageFeedbackRequest(vote='up'))
+    assert exc.value.status_code == 401
+    assert mf.ugennemgåede() == []
+
+
+def test_feedback_routes_remain_registered_once():
+    from apps.api.jarvis_api.routes import chat
+    for path, method, handler in [
+        ('/chat/messages/{message_id}/feedback', 'POST', chat.chat_message_feedback),
+        ('/chat/sessions/{session_id}/feedback', 'GET', chat.chat_session_feedback),
+    ]:
+        routes = [r for r in chat.router.routes if r.path == path and method in r.methods]
+        assert len(routes) == 1
+        assert routes[0].endpoint is handler

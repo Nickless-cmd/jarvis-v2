@@ -1,3 +1,7 @@
+## 2026-12-09 — Bind feedback to the stored message and authorized session
+
+The contextual-reactions audit found that legacy feedback POST accepted a foreign or nonexistent message and trusted client session metadata. Extract the existing routes from chat.py, retain compatibility exports and paths, and require authenticated identity, the target message’s actual session access and assistant role. Reject conflicting session hints before set/change/remove. Eight red-before cases, missing-actor denial and route-registration coverage pass; 35 focused feedback/session/workspace tests pass. No emoji feature, learning activation or new inference is claimed. Integration gaps and reuse plan: docs/specs/2026-12-09-contextual-reactions-integration.md.
+
 ## 2026-12-09 — Verify persisted mobile attachment placement by rendering
 
 Follow Jarvis CI repair 35c1a21fc without duplicating its changes. Add a rendered MessageList regression for a published file between two answer paragraphs: preserve placement and show it exactly once. Both attachment/list suites pass (54 tests), and mobile typecheck passes with dependencies matching the committed lockfile. This is component acceptance, not installed APK/process-kill acceptance; side-a02c609438 and mobile device gates remain open.

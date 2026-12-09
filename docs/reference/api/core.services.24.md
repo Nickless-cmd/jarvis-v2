@@ -2,6 +2,65 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_contract.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_track_relevance_decision` | `(decision)` | — | [src](../../../core/services/prompt_contract.py#L66) |
+| function | `_track_memory_selection` | `(selection, mode, candidate_count)` | — | [src](../../../core/services/prompt_contract.py#L98) |
+| function | `build_runtime_memory_selection_surface` | `(*, limit=…)` | — | [src](../../../core/services/prompt_contract.py#L121) |
+| function | `build_runtime_relevance_decision_surface` | `(*, limit=…)` | — | [src](../../../core/services/prompt_contract.py#L148) |
+| function | `build_runtime_inner_visible_prompt_bridge_surface` | `(*, limit=…)` | — | [src](../../../core/services/prompt_contract.py#L173) |
+| class | `PromptAssembly` | `` | — | [src](../../../core/services/prompt_contract.py#L244) |
+| class | `PromptRelevanceDecision` | `` | — | [src](../../../core/services/prompt_contract.py#L259) |
+| function | `_phase_timeout` | `(elapsed, *, max_s=…)` | Deadline for én phase-future: cappet mod resten af det globale assembly-budget, | [src](../../../core/services/prompt_contract.py#L305) |
+| function | `_permissive_relevance` | `(mode=…)` | All-on relevance-default når relevance-futuren timer ud — inkludér ALT (berigelse | [src](../../../core/services/prompt_contract.py#L313) |
+| class | `InnerVisiblePromptBridgeDecision` | `` | — | [src](../../../core/services/prompt_contract.py#L333) |
+| function | `_safe_build_cognitive_state_for_prompt` | `(*, compact, session_id=…)` | — | [src](../../../core/services/prompt_contract.py#L350) |
+| function | `_safe_build_self_state_block` | `()` | — | [src](../../../core/services/prompt_contract.py#L369) |
+| function | `_honesty_rules_section` | `(*, compact)` | Consolidated into VISIBLE_CHAT_RULES.md (2026-07-22, prompt audit #1). | [src](../../../core/services/prompt_contract.py#L378) |
+| function | `_budgetter_index` | `(idx)` | Klip indekset til budgettet paa en LINJEGRAENSE og sig hvor meget der gik. | [src](../../../core/services/prompt_contract.py#L405) |
+| function | `_curated_memory_index_section` | `(name=…)` | Kurateret memory-INDEX (spec 2026-07-10 Spec B): altid-loadet én-linjers for | [src](../../../core/services/prompt_contract.py#L426) |
+| function | `build_visible_stable_prefix` | `(*, provider=…, model=…, name=…, compact=…)` | Build ONLY the stable cacheable prefix of a visible chat prompt. | [src](../../../core/services/prompt_contract.py#L479) |
+| function | `_device_awareness_on` | `()` | — | [src](../../../core/services/prompt_contract.py#L617) |
+| function | `_device_presence_line` | `(user_id)` | Hvilken enhed Bjørn er ved (routing-awareness). Killswitch-gatet, best-effort. | [src](../../../core/services/prompt_contract.py#L625) |
+| function | `build_visible_chat_prompt_assembly` | `(*, provider, model, user_message, session_id=…, name=…, runtime_self_report_context=…, caller_phase=…)` | Turn-scoped cached wrapper — see _ASSEMBLY_TURN_CACHE. Reuses round 0's assembly for | [src](../../../core/services/prompt_contract.py#L684) |
+| function | `_build_visible_chat_prompt_assembly_impl` | `(*, provider, model, user_message, session_id=…, name=…, runtime_self_report_context=…)` | — | [src](../../../core/services/prompt_contract.py#L707) |
+| function | `build_heartbeat_prompt_assembly` | `(*, heartbeat_context=…, name=…)` | — | [src](../../../core/services/prompt_contract.py#L3639) |
+| function | `build_future_agent_task_prompt_assembly` | `(*, task_brief, agent_context=…, name=…)` | — | [src](../../../core/services/prompt_contract.py#L3768) |
+| function | `_relevance_cache_key` | `(text, mode, compact, name)` | Build a string cache key for shared_cache (cross-worker visibility). | [src](../../../core/services/prompt_contract.py#L3898) |
+| function | `build_prompt_relevance_decision` | `(text, *, mode, compact, name=…)` | — | [src](../../../core/services/prompt_contract.py#L3905) |
+| function | `_bounded_nl_relevance_backend` | `(*, text, mode, compact, name)` | — | [src](../../../core/services/prompt_contract.py#L4025) |
+| function | `_track_inner_visible_prompt_bridge` | `(decision)` | — | [src](../../../core/services/prompt_contract.py#L4040) |
+| function | `_build_inner_visible_prompt_bridge_decision` | `(*, user_message, mode, compact, relevance)` | — | [src](../../../core/services/prompt_contract.py#L4070) |
+| function | `_latest_active_inner_visible_support_signal` | `()` | — | [src](../../../core/services/prompt_contract.py#L4149) |
+| function | `_inner_visible_support_bridge_is_redundant` | `(signal)` | — | [src](../../../core/services/prompt_contract.py#L4157) |
+| function | `_inner_visible_support_prompt_line` | `(signal)` | — | [src](../../../core/services/prompt_contract.py#L4167) |
+| function | `_self_mutation_lineage_section` | `()` | Returns a compact section about recent self-changes, or None if none. | [src](../../../core/services/prompt_contract.py#L4228) |
+| function | `_channel_workspace_path` | `()` | — | [src](../../../core/services/prompt_contract.py#L4260) |
+| function | `_channel_context_section` | `(session_id)` | Returns current channel context for the prompt, or None. | [src](../../../core/services/prompt_contract.py#L4264) |
+| function | `_visible_chat_rules_instruction` | `(*, workspace_dir)` | — | [src](../../../core/services/prompt_contract.py#L4346) |
+| function | `_self_correction_nudges_section` | `(*, compact)` | Consolidated into VISIBLE_CHAT_RULES.md (2026-07-22, prompt audit #1). | [src](../../../core/services/prompt_contract.py#L4377) |
+| function | `_flade_paamindelse_section` | `()` | Én linje når forrige svar bar en sammenligningstabel uden flade. | [src](../../../core/services/prompt_contract.py#L4388) |
+| function | `_quick_facts_section` | `(*, workspace_dir, max_chars=…)` | Always-on facts block. Unlike MEMORY.md, this is NOT relevance-filtered — | [src](../../../core/services/prompt_contract.py#L4425) |
+| function | `_quick_facts_sections` | `(text)` | (titel, start, længde) pr. overskrift-sektion. Tekst før første overskrift | [src](../../../core/services/prompt_contract.py#L4499) |
+| function | `_quick_facts_capacity_notice` | `(text, *, max_chars, cut_at)` | Advarsel/klip-rapport, eller None under tærsklen (→ byte-identisk prompt). | [src](../../../core/services/prompt_contract.py#L4514) |
+| function | `_report_quick_facts_pressure` | `(msg, severity)` | Central incident som spor — kun ved tilstandsskifte (ikke hver tur), dedup'et, | [src](../../../core/services/prompt_contract.py#L4558) |
+| function | `_local_model_behavior_instruction` | `(*, workspace_dir)` | — | [src](../../../core/services/prompt_contract.py#L4587) |
+| function | `_visible_finitude_context_section` | `()` | — | [src](../../../core/services/prompt_contract.py#L4639) |
+| function | `_visible_support_signal_sections` | `(*, compact, include, user_message=…, session_id=…, acc=…)` | Byg de 17 support-sektioner. | [src](../../../core/services/prompt_contract.py#L4649) |
+| function | `_proactive_outbound_section` | `()` | Recent proactive messages Jarvis sent (substrate for user-reply context). | [src](../../../core/services/prompt_contract.py#L4708) |
+| function | `_agreement_streak_section` | `()` | Surface last 3+ agreement-opener assistant replies as substrate. | [src](../../../core/services/prompt_contract.py#L4724) |
+| function | `_experience_substrate_section` | `(*, user_message=…, session_id=…)` | Nylige lignende situationer (embedding-retrieval substrat). | [src](../../../core/services/prompt_contract.py#L4765) |
+| function | `_delegated_continuity_summary` | `(context)` | — | [src](../../../core/services/prompt_contract.py#L4876) |
+| function | `_should_include_memory` | `(text, *, mode)` | — | [src](../../../core/services/prompt_contract.py#L4904) |
+| function | `_should_include_guidance` | `(text)` | — | [src](../../../core/services/prompt_contract.py#L4938) |
+| function | `_should_include_transcript` | `(text)` | — | [src](../../../core/services/prompt_contract.py#L4956) |
+| function | `_should_include_continuity` | `(text)` | — | [src](../../../core/services/prompt_contract.py#L4975) |
+| function | `prompt_mode_loader_summary` | `()` | — | [src](../../../core/services/prompt_contract.py#L4988) |
+| function | `_gem_kontekst_resume` | `(*, session_id, included_files, derived_inputs, excluded_files, chars, parts)` | Kompakt resumé af sidste turs prompt. Self-safe: fejl → ingenting. | [src](../../../core/services/prompt_contract.py#L4999) |
+| function | `kontekst_resume` | `(session_id)` | Sidste turs prompt-sammensætning. Tom dict hvis der ingen tur var. | [src](../../../core/services/prompt_contract.py#L5024) |
+
 ## `core/services/prompt_curated_index.py`
 _Curated-index rendering, separated from prompt assembly._
 
@@ -601,43 +660,4 @@ _PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool c
 | function | `_execute_in` | `(workdir, source, limits, timeout_s, node, started, names, dispatch, er_afbrudt)` | — | [src](../../../core/services/ptc_runtime.py#L411) |
 | function | `_bridged_pump` | `(proc, sinks, in_fd, dispatch, deadline, er_afbrudt)` | Transporten med svar-kanal. Adskilt så den uden-bro-sti er urørt. | [src](../../../core/services/ptc_runtime.py#L496) |
 | function | `run_typescript` | `(code, *, limits=…)` | Kun det kanoniske resultat. | [src](../../../core/services/ptc_runtime.py#L518) |
-
-## `core/services/ptc_sdk.py`
-_Typet TypeScript-SDK genereret fra tool-registryet — MN-EIU PT-001._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ToolCallError` | `` | Deterministisk fejl fra et mislykket vaerktoejskald med eksplicit ``toolName``. | [src](../../../core/services/ptc_sdk.py#L95) |
-| method | `ToolCallError.__init__` | `(self, tool_name, message, *, code=…)` | — | [src](../../../core/services/ptc_sdk.py#L98) |
-| method | `ToolCallError.toolName` | `(self)` | JS/DSH-kompatibelt alias for ``tool_name``. | [src](../../../core/services/ptc_sdk.py#L107) |
-| function | `code_point_len` | `(text)` | Antal Unicode code points i ``text`` (maaler tegn, ikke raa bytes). | [src](../../../core/services/ptc_sdk.py#L112) |
-| function | `utf8_byte_len` | `(text)` | Antal UTF-8-bytes for ``text`` (erstatning ved enlige surrogater). | [src](../../../core/services/ptc_sdk.py#L117) |
-| function | `slice_code_points` | `(text, max_code_points, *, max_utf8_bytes=…)` | Klip ``text`` paa hele Unicode code points (og valgfrit UTF-8-byte-loft). | [src](../../../core/services/ptc_sdk.py#L122) |
-| class | `OutputSnapshot` | `` | Budgetteret model-projektion fra ``OutputLedger``. | [src](../../../core/services/ptc_sdk.py#L156) |
-| class | `OutputLedger` | `` | Code-point-sikkert output-regnskab med fejlprioritet foer logs. | [src](../../../core/services/ptc_sdk.py#L170) |
-| method | `OutputLedger.__init__` | `(self, *, max_code_points=…, max_utf8_bytes=…)` | — | [src](../../../core/services/ptc_sdk.py#L179) |
-| method | `OutputLedger.max_code_points` | `(self)` | Maksimalt antal Unicode code points tilladt i projektionen. | [src](../../../core/services/ptc_sdk.py#L196) |
-| method | `OutputLedger.max_utf8_bytes` | `(self)` | Valgfrit UTF-8-byte-loft haandhaevet paa hele code points. | [src](../../../core/services/ptc_sdk.py#L201) |
-| method | `OutputLedger.error` | `(self)` | Registreret fejlbesked, eller ``None``. | [src](../../../core/services/ptc_sdk.py#L206) |
-| method | `OutputLedger.record` | `(self, value)` | Tilfoej en inspiceret vaerdi eller log-post til regnskabet. | [src](../../../core/services/ptc_sdk.py#L210) |
-| method | `OutputLedger.set_error` | `(self, message)` | Registrer en fejlbesked — reserveres ALTID foer logs ved projektion. | [src](../../../core/services/ptc_sdk.py#L215) |
-| method | `OutputLedger.mark_truncated` | `(self)` | Markér at raa capture allerede blev afkortet opstroems. | [src](../../../core/services/ptc_sdk.py#L219) |
-| method | `OutputLedger.snapshot` | `(self, *, full_result=…)` | Byg en deterministisk, code-point-sikker projektion inden for budgettet. | [src](../../../core/services/ptc_sdk.py#L223) |
-| method | `OutputLedger.to_projection` | `(self, *, full_result=…)` | Returnér projektionen som et model-klart dict (bevarer 8K + ReferenceContract). | [src](../../../core/services/ptc_sdk.py#L296) |
-| class | `OmittedTool` | `` | — | [src](../../../core/services/ptc_sdk.py#L317) |
-| class | `PtcSdk` | `` | — | [src](../../../core/services/ptc_sdk.py#L323) |
-| class | `_Untypable` | `` | Skemaet kan ikke oversaettes; beskeden er den navngivne grund. | [src](../../../core/services/ptc_sdk.py#L329) |
-| function | `_literal` | `(value)` | — | [src](../../../core/services/ptc_sdk.py#L333) |
-| function | `_key` | `(name)` | — | [src](../../../core/services/ptc_sdk.py#L341) |
-| function | `_doc` | `(text, indent)` | JSDoc-blok, eller tom streng. `*/` i teksten maa ikke lukke blokken. | [src](../../../core/services/ptc_sdk.py#L345) |
-| function | `_join` | `(parts, operator)` | — | [src](../../../core/services/ptc_sdk.py#L357) |
-| function | `_ts_type` | `(schema, indent)` | Oversaet et JSON-skema til en TypeScript-type. | [src](../../../core/services/ptc_sdk.py#L364) |
-| function | `_ts_object` | `(schema, indent)` | — | [src](../../../core/services/ptc_sdk.py#L421) |
-| function | `_method` | `(function, name)` | — | [src](../../../core/services/ptc_sdk.py#L453) |
-| function | `_function_of` | `(definition)` | — | [src](../../../core/services/ptc_sdk.py#L471) |
-| function | `generate_sdk` | `(definitions)` | Ren funktion: tool-definitioner ind, `.d.ts` og udeladelser ud. | [src](../../../core/services/ptc_sdk.py#L478) |
-| function | `generate_sdk_from_registry` | `(role=…, scope=…)` | Generer fra det levende registry. | [src](../../../core/services/ptc_sdk.py#L520) |
-| function | `generate_sdk_for_toolbox` | `(names, *, role=…, scope=…)` | Generér SDK for praecis de bindinger programmet FAAR — ikke kataloget. | [src](../../../core/services/ptc_sdk.py#L534) |
-| function | `write_sdk` | `(sdk, directory)` | Skriv SDK'et atomisk til `directory/jarvis-tools.d.ts`. | [src](../../../core/services/ptc_sdk.py#L555) |
-| function | `generate_sdk_preamble` | `(*, fd_out=…, fd_in=…, tools=…, emit_ready=…)` | Generer ESM-SDK-preamble med captured intrinsics, variadisk ``inspect`` og ``ToolCallError``. | [src](../../../core/services/ptc_sdk.py#L905) |
 

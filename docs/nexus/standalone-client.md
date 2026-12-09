@@ -186,3 +186,25 @@ workspace/file ACL combinations and credential revocation E2E remain open.
 The live PWA also demonstrated fail-closed clearing during the real server
 outage and successful reads after explicit reactivation. Seamless recovery is
 only established for expired-session404, not generic server unavailability.
+
+
+## Scoped message activity (2026-12-09, plugin 0.2.7)
+
+`inbox.changes` projects five existing durable message event kinds through the
+current authoritative sender/recipient ACL and `nexus.inbox.read`. It returns
+only event ID, kind and message ID; event bodies and foreign references are
+never returned. Cursors are positions, not authority. Missing/replaced anchors
+request a fresh snapshot; malformed events and unavailable stores are explicit.
+Each call scans at most 500 matching events and returns at most 100 hints.
+
+The shared client polls every 30 seconds, backs off to 60/120 seconds on failure,
+and keeps cursor/deduplication state only in RAM. Replayed events coalesce into
+one refresh button. Hidden/offline/resyncing views pause; disposal fences late
+results. Ordinary minute snapshots remain for other state changes. This is
+bounded polling, not server push, and does not cover all delivery, task, room,
+workspace or organization events. Room membership alone adds no inbox access.
+
+Validation: 129 focused backend, 39 shared-view/activity and 16 transport tests
+pass; standalone and TypeScript-checked Desk builds pass. Browser fixture QA
+shows one activity button, refreshed revision2 and no repeated notice for the
+same event. Production deployment evidence belongs in the active runtime tasks.

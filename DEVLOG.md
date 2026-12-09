@@ -1,3 +1,7 @@
+## 2026-12-09 — Replay scoped Nexus message activity
+
+Add bounded inbox.changes over existing durable events with current message ACL checks, no new grant or store. The shared standalone/Desk client keeps its cursor in RAM, deduplicates replayed IDs and offers one refresh notice, polling every30 seconds with bounded backoff and lifecycle fencing. Retention gaps request snapshot resync. This is message activity polling, not complete server push or organization/admin completion. Plugin0.2.7; 129 backend,39 view/activity and16 transport tests pass, both frontend builds pass. See docs/nexus/standalone-client.md.
+
 ## 2026-12-09 — Revalidate Nexus access while reading details
 
 The previous detail-view pause also deferred all access checks. The shared standalone/Desk view now verifies the current principal and mandate, then rechecks the selected object ACL every60 seconds. Refusal, changed authority or unavailable validation clears the private view and closes its transport, with an explicit reconnect message. Background timer throttling/request deadlines remain limits; this is not push revocation. Three red-before controls and four access tests cover revocation, object ACL removal, changed mandate and late disposal. Eleven view/lifecycle and seven transport tests pass; both frontends build. Plugin manifest0.2.1 declares its existing self/read operations.

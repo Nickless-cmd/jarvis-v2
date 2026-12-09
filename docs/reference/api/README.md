@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21075 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21079 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -54,22 +54,22 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21075 functions/
 - [`core.services.17`](core.services.17.md) — `identity_canon` … `internal_cadence_matrix`
 - [`core.services.18`](core.services.18.md) — `internal_opposition_signal_tracking` … `mail_checker_daemon`
 - [`core.services.19`](core.services.19.md) — `malware_scan` … `meta_reflection_daemon`
-- [`core.services.20`](core.services.20.md) — `metabolism_state_signal_tracking` … `nexus_ops_brain`
-- [`core.services.21`](core.services.21.md) — `nexus_ops_context` … `offline_recomposition_engine`
-- [`core.services.22`](core.services.22.md) — `ollama_balance` … `plugin_ruleset`
-- [`core.services.23`](core.services.23.md) — `plugin_ruleset_store` … `prompt_contract`
-- [`core.services.24`](core.services.24.md) — `prompt_curated_index` … `ptc_sdk`
-- [`core.services.25`](core.services.25.md) — `published_files` … `relationship_texture`
-- [`core.services.26`](core.services.26.md) — `release_marker_signal_tracking` … `rule_definitions`
-- [`core.services.27`](core.services.27.md) — `rule_engine` … `scheduled_tasks`
-- [`core.services.28`](core.services.28.md) — `scoped_recall_policy` … `selvmodel_kobling`
-- [`core.services.29`](core.services.29.md) — `semantic_indexer` … `side_tasks`
-- [`core.services.30`](core.services.30.md) — `signal_baseline` … `structured_content_flag`
-- [`core.services.31`](core.services.31.md) — `subagent_digest` … `tool_calling_evidence`
-- [`core.services.32`](core.services.32.md) — `tool_catalog` … `user_contradiction_tracker`
-- [`core.services.33`](core.services.33.md) — `user_emotional_resonance` … `visible_model_observe`
-- [`core.services.34`](core.services.34.md) — `visible_model_ollama` … `visible_stream_gate_wrapper`
-- [`core.services.35`](core.services.35.md) — `visible_svar_dublet_taeller` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `metabolism_state_signal_tracking` … `nexus_ops_artifacts`
+- [`core.services.21`](core.services.21.md) — `nexus_ops_brain` … `oauth_store`
+- [`core.services.22`](core.services.22.md) — `offline_recomposition_engine` … `plan_proposals`
+- [`core.services.23`](core.services.23.md) — `plugin_ruleset` … `prompt_chat_slim`
+- [`core.services.24`](core.services.24.md) — `prompt_contract` … `ptc_runtime`
+- [`core.services.25`](core.services.25.md) — `ptc_sdk` … `relational_warmth`
+- [`core.services.26`](core.services.26.md) — `relationship_texture` … `routine_types`
+- [`core.services.27`](core.services.27.md) — `rule_definitions` … `scheduled_task_runner`
+- [`core.services.28`](core.services.28.md) — `scheduled_tasks` … `selvmodel`
+- [`core.services.29`](core.services.29.md) — `selvmodel_kobling` … `side_task_tools`
+- [`core.services.30`](core.services.30.md) — `side_tasks` … `streaming_capability`
+- [`core.services.31`](core.services.31.md) — `structured_content_flag` … `tool_call_outcome`
+- [`core.services.32`](core.services.32.md) — `tool_calling_evidence` … `user_activity`
+- [`core.services.33`](core.services.33.md) — `user_contradiction_tracker` … `visible_model_adapters`
+- [`core.services.34`](core.services.34.md) — `visible_model_observe` … `visible_stream_gate`
+- [`core.services.35`](core.services.35.md) — `visible_stream_gate_wrapper` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

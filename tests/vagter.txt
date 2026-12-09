@@ -60,3 +60,5 @@ tests/test_vagtlisten_daekker_ci.py
 # ene måler at en nægtet forbindelse bliver et svar i stedet for en krasj, den
 # anden at en krasjet runde stadig skriver sit resultat.
 tests/test_run_flade_acceptance.py
+
+tests/test_verify_capability_reconciliation.py

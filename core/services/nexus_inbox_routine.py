@@ -257,6 +257,15 @@ def _afregn_faktory(bruger_id: str, poster: list[dict[str, Any]], kilde: str):
                 afslut_efter_run(bruger_id, kid, udfald="completed", run_id=visible_run_id)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("nexus_inbox_routine: inbox settle %s failed: %s", kid, exc)
+        # A completed run is not proof that every claimed message was answered.
+        # Unanswered obligations stay pending and must become eligible again.
+        # Existing cooldown/daily-cap gates still bound subsequent attempts.
+        for kid in ids:
+            if kid not in bevis:
+                try:
+                    db_inbox.nulstil_vaekning(bruger_id=bruger_id, kilde_id=kid)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("nexus_inbox_routine: claim release %s failed: %s", kid, exc)
         _trace("completed", {"kilde": kilde, "ids": ids, "run_id": visible_run_id,
                              "behandlet": sorted(bevis), "uden_bevis": [k for k in ids if k not in bevis],
                              "lukket": luk.get("lukket", 0)})

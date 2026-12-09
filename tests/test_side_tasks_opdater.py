@@ -142,3 +142,47 @@ def test_tom_redigering_er_lovlig_men_roerer_intet(lager):
     efter = _post(lager, sid)
     assert efter["title"] == foer["title"]
     assert efter["prompt"] == foer["prompt"]
+
+
+@pytest.mark.parametrize('edit', [{'prompt': 'Ny instruks'}, {'title': 'Ny titel'}])
+def test_edit_refreshes_current_hash_but_preserves_intake_and_authorization(lager, edit):
+    import hashlib
+    sid = _opgave(intake={'payload_hash': 'original-external-payload'})
+    rec = _post(lager, sid)
+    old_hash = rec['content_hash']
+    rec['authorization'] = {'kind': 'owner_accept', 'accepted_by': 'owner', 'content_hash': old_hash}
+    assert side_tasks.opdater(sid, **edit)['status'] == 'ok'
+    rec = _post(lager, sid)
+    expected = hashlib.sha256((rec['title'].strip() + '\x00' + rec['prompt'].strip()).encode()).hexdigest()
+    assert rec['content_hash'] == expected
+    assert rec['content_hash'] != old_hash
+    assert rec['intake']['payload_hash'] == 'original-external-payload'
+    assert rec['authorization']['content_hash'] == old_hash
+    assert side_tasks.dispatch_gate(rec)[0] is False
+
+
+def test_stale_stored_hash_cannot_accept_an_old_handover(lager):
+    sid = _opgave(intake={'payload_hash': 'original-external-payload'})
+    rec = _post(lager, sid)
+    old_prompt = rec['prompt']
+    rec['prompt'] = 'Legacy edit with stale stored hash'
+    result = side_tasks.accept_handover(sid, accepted_by='owner', approved_hash='proposal-v1',
+                                       title=rec['title'], prompt=old_prompt)
+    assert result['status'] == 'error'
+    assert not rec.get('authorization')
+
+
+def test_edited_hash_is_persisted_with_prompt(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    path = tmp_path / 'side_tasks.json'
+    monkeypatch.setattr(side_tasks, 'load_json', lambda key, default: json.loads(path.read_text()) if path.exists() else default)
+    monkeypatch.setattr(side_tasks, 'save_json', lambda key, value: path.write_text(json.dumps(value)))
+    monkeypatch.setattr(side_tasks, 'med_laas', lambda key: nullcontext())
+    sid = _opgave(intake={'payload_hash': 'source-hash'})
+    side_tasks.opdater(sid, prompt='  Ny instruks med æøå  ')
+    stored = json.loads(path.read_text())[0]
+    expected = hashlib.sha256((stored['title'] + '\x00' + stored['prompt']).encode()).hexdigest()
+    assert stored['content_hash'] == expected
+    assert stored['prompt_chars'] == len(stored['prompt'])
+    assert stored['intake']['payload_hash'] == 'source-hash'

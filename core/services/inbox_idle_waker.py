@@ -728,6 +728,14 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
     Returnerer altid `status="ok"` med et tal, også når intet blev gjort: en
     poller må kunne kalde den uden at skelne «intet at gøre» fra «fejl».
     """
+    # Reconcile lost callbacks on every runtime poll, not only after reboot.
+    # The existing sweep preserves fresh claims and sessions with a live run.
+    try:
+        from core.services.inbox_state import afregn_doede_vaekninger
+
+        afregn_doede_vaekninger(bruger_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inbox_idle_waker: wake-claim sweep failed: %s", exc)
     # Response Completion Gate: genforsøg ulevererede svar, bekræft læsning, promovér køede beslutninger.
     # Genbruger denne poll i stedet for en ny; fejl her må aldrig standse vækningen.
     try:

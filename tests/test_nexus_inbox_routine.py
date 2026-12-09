@@ -399,3 +399,46 @@ def test_periodisk_slot_forbruges_ikke_naar_beskeder_venter(env):
     env.session = SESSION
     res = routine.periodisk_kontrol(nu=nu, bruger_id=OWNER, start=env.start)
     assert res["startet"] == 1 and len(env.starts) == 1
+
+
+def test_completed_without_response_releases_claim_for_retry(env):
+    _besked(env)
+    assert _koer(env)['startet'] == 1
+    assert routine.registrer_ventende(OWNER, alle=True) == []
+    _afslut(env, 'completed')
+    assert _row(env, 'nxm_a')['processing_status'] == 'pending'
+    assert len(routine.registrer_ventende(OWNER, alle=True)) == 1
+
+
+def test_completed_partial_response_releases_only_unanswered_claim(env):
+    _besked(env, 'nxm_a')
+    _besked(env, 'nxm_b')
+    _koer(env)
+    data = json.loads(env.store.read_text())
+    data['nxm_a']['response_refs'] = ['nxm_reply']
+    env.store.write_text(json.dumps(data))
+    _afslut(env, 'completed', ('nxm_a', 'nxm_b'))
+    assert [r['kilde_id'] for r in routine.registrer_ventende(OWNER, alle=True)] == ['nxm_b']
+
+
+def test_runtime_poll_sweeps_dead_claims_but_preserves_live_and_fresh(env, monkeypatch):
+    from core.services import inbox_state, run_guard, nexus_response_gate
+    for mid in ('nxm_dead', 'nxm_live', 'nxm_fresh'):
+        _besked(env, mid)
+        db_inbox.noter_vaekning(bruger_id=OWNER, kilde_id=mid, tur='nexus-inbox-routine')
+    with db_inbox.connect() as conn:
+        conn.execute("UPDATE inbox_items SET session_id = 'dead-session', sidste_vaekning_at = '2020-01-01T00:00:00+00:00'")
+        conn.execute("UPDATE inbox_items SET session_id = 'live-session' WHERE kilde_id = 'nxm_live'")
+        conn.execute("UPDATE inbox_items SET sidste_vaekning_at = '2099-01-01T00:00:00+00:00' WHERE kilde_id = 'nxm_fresh'")
+    monkeypatch.setattr(run_guard, 'levende_run_i_session', lambda sid: sid == 'live-session')
+    monkeypatch.setattr(inbox_state, '_spor', lambda *a, **k: None)
+    monkeypatch.setattr(nexus_response_gate, 'reconcile', lambda: {})
+    monkeypatch.setattr(waker, 'kandidater', lambda uid: [])
+    env.active = True  # Poll must reconcile even when starting a new run is forbidden.
+    waker.vaek_paa_aabne_poster(bruger_id=OWNER)
+    with db_inbox.connect() as conn:
+        claims = dict(conn.execute('SELECT kilde_id, sidste_vaekning_tur FROM inbox_items'))
+    assert claims['nxm_dead'] == ''
+    assert claims['nxm_live'] == 'nexus-inbox-routine'
+    assert claims['nxm_fresh'] == 'nexus-inbox-routine'
+    assert env.starts == []

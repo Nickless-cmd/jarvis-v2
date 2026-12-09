@@ -428,7 +428,8 @@ def accept_handover(side_task_id: str, *, accepted_by: str, approved_hash: str,
     rec = get(side_task_id)
     if rec is None or not rec.get("mandate_required"):
         return {"status": "error", "error": "ingen intake-opgave"}
-    if rec.get("content_hash") != content_hash(title, prompt):
+    if (rec.get("content_hash") != content_hash(title, prompt)
+            or content_hash(rec.get("title"), rec.get("prompt")) != content_hash(title, prompt)):
         return {"status": "error", "error": "intake-opgaven har et andet indhold end den godkendte version"}
     if not str(accepted_by or "").strip():
         return {"status": "error", "error": "ingen godkender"}
@@ -1355,6 +1356,12 @@ def opdater(side_task_id: str, **aendringer: Any) -> dict[str, Any]:
         diff = {k: {"fra": foer[k], "til": found.get(k)}
                 for k in foer if foer[k] != found.get(k)}
         if diff:
+            if "title" in diff or "prompt" in diff:
+                # Current content uses the established title+NUL+prompt hash.
+                # intake.payload_hash identifies the original external source;
+                # authorization.content_hash binds the previously approved version.
+                # Neither may be rewritten to authorize an edited payload.
+                found["content_hash"] = content_hash(found.get("title"), found.get("prompt"))
             nu = datetime.now(UTC).isoformat()
             found["redigeret_at"] = nu
             spor = list(found.get("redigeringer") or [])

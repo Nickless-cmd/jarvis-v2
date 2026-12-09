@@ -1,3 +1,7 @@
+## 2026-12-09 — Side-task content integrity and unanswered Nexus claims
+
+Side-task edits now refresh the established SHA-256(title + NUL + prompt) content hash in the same store write. Original intake payload hashes and prior authorization hashes remain unchanged; an old handover cannot be accepted against a stale stored hash. Nexus completed callbacks release unanswered message claims instead of stranding them. The existing dead-wakeup sweep now runs from the regular idle poll, preserving its age and live-session guards. Six red-before regressions cover both defects; file-backed hash persistence is also checked. Focused validation: 60 side-task/governance/proposal tests and 157 inbox/routine tests pass. Production repair/evidence is recorded separately in the active runtime tasks after canonical deployment.
+
 ## 2026-12-08 — DSH arm D measured: PTC trades context for call count
 
 The fourth benchmark arm (DSH's own PTC path) is now measured instead of merely

@@ -488,12 +488,99 @@ def _scenarie_streaming(k: Kontekst) -> None:
         k.sig(False, "streaming: follow-ruten svarer 200", f"{type(exc).__name__}: {str(exc)[:120]}")
 
 
+def _blokke_fra_fixture() -> list[dict[str, Any]]:
+    """`streamFrames.json` som den persisterede blokliste (`content_json`)."""
+    sti = _DESK / "src" / "lib" / "__fixtures__" / "streamFrames.json"
+    blokke: dict[int, dict[str, Any]] = {}
+    input_json: dict[int, str] = {}
+    for frame in json.loads(sti.read_text(encoding="utf-8"))["frames"]:
+        e = json.loads(frame.split("data: ", 1)[1])
+        if e["type"] == "content_block_start":
+            blokke[e["index"]] = dict(e["content_block"])
+        elif e["type"] == "content_block_delta":
+            d = e["delta"]
+            if d["type"] == "text_delta":
+                blokke[e["index"]]["text"] += d["text"]
+            elif d["type"] == "input_json_delta":
+                input_json[e["index"]] = input_json.get(e["index"], "") + d["partial_json"]
+    for i, raa in input_json.items():
+        blokke[i]["input"] = json.loads(raa)
+    return [blokke[i] for i in sorted(blokke)]
+
+
+def _scenarie_replay_samtale(k: Kontekst) -> None:
+    """Gem en assistent-besked med blokke og hent den med klientens `getSession`.
+
+    Sessionen oprettes over HTTP. Selve beskeden skrives med runtimens egen
+    ``append_chat_message`` mod den isolerede database — der er ingen HTTP-rute
+    til at skrive assistent-blokke. Målingen sker i vitest-suiten
+    ``replayKlientAccept.test.tsx``.
+    """
+    kode, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST",
+                       krop={"title": "replay-accept"})
+    k.sig(kode == 200, "replay: session oprettet", f"HTTP {kode}")
+    if kode != 200:
+        return
+    svar = json.loads(body)
+    session = svar.get("session", svar)
+    session_id = str(session.get("id") or session.get("session_id") or "")
+
+    blokke = _blokke_fra_fixture()
+    blokke.append({"type": "tool_use_summary", "summary": "Så mappen",
+                   "thinking_summary": "Ville se mappen",
+                   "preceding_tool_use_ids": ["tool-1"]})
+    gemt = k.base / "replay-gemt.json"
+    gemt.write_text(json.dumps(blokke, ensure_ascii=False), encoding="utf-8")
+    skriv = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from core.runtime import db_core\n"
+        "db_core.DB_PATH = Path(sys.argv[1])\n"
+        "from core.runtime.db import init_db\n"
+        "from core.services.chat_sessions import append_chat_message\n"
+        "append_chat_message(session_id=sys.argv[2], role='assistant', "
+        "content='Der ligger én fil.', user_id='probe-owner', workspace_name='bjorn', "
+        "content_json=Path(sys.argv[3]).read_text(encoding='utf-8'))\n"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", skriv, str(k.db), session_id, str(gemt)],
+        cwd=_REPO, env=k.proces_env, capture_output=True, text=True, timeout=180,
+    )
+    k.sig(res.returncode == 0, "replay: beskeden med blokke er gemt", res.stderr[-300:])
+    if res.returncode != 0:
+        return
+
+    rapport = k.artefakt_dir / f"runde-{k.runde}-replay-vitest.json"
+    res = subprocess.run(
+        [str(_DESK / "node_modules" / ".bin" / "vitest"), "run",
+         "src/lib/replayKlientAccept.test.tsx",
+         "--reporter=json", f"--outputFile={rapport}"],
+        cwd=_DESK, capture_output=True, text=True, timeout=240,
+        env={**_basis_env(), "PROBE_REPLAY_API": k.api, "PROBE_REPLAY_TOKEN": k.token,
+             "PROBE_REPLAY_SESSION": session_id, "PROBE_REPLAY_GEMT": str(gemt)},
+    )
+    try:
+        filer = json.loads(rapport.read_text(encoding="utf-8"))["testResults"]
+        maalinger = [t for f in filer for t in f["assertionResults"]]
+    except (OSError, ValueError, KeyError):
+        maalinger = []
+    if not maalinger:
+        k.sig(False, "replay: klient-suiten gav ingen målinger",
+              f"exit={res.returncode} {res.stderr[-300:]}")
+    for t in maalinger:
+        # En oversprunget test er ikke målt og tæller derfor som fejl.
+        k.sig(t["status"] == "passed", f"replay: klient: {t['title']}",
+              " ".join(t.get("failureMessages") or [t["status"]])[:300])
+
+
 def _scenarie_replay(k: Kontekst) -> None:
-    """Replay = revisionerne kan hentes tilbage i orden efter et gem.
+    """Replay = samtalens blokke og fladens revisioner overlever en genindlæsning.
 
     Måler den faktiske historik-rute på det samme isolerede API: gem to
     revisioner, hent listen, og kræv at den nyeste er den vi gemte sidst.
     """
+    _scenarie_replay_samtale(k)
+
     base = {
         "typ": "control",
         "workspace": "bjorn",

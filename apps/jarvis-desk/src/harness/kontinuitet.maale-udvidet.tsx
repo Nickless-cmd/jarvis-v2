@@ -27,7 +27,7 @@
  * Kør via `kontinuitet.kor.mjs`; analysér med `kontinuitet.analyse.mjs` / `kontinuitet.rytme.mjs`.
  * Begrænsninger står i `docs/audits/2026-12-01-code-kontinuitet-baseline.md`.
  */
-import { useEffect, useReducer, useRef } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../styles/tokens.css'
 import '../styles/app.css'
@@ -167,6 +167,11 @@ function snap() {
     gruppe: gr ? { o: opac(gr), ...rel(gr.getBoundingClientRect()), inert: gr.hasAttribute('inert') } : null,
     svarH: svar ? r1(svar.getBoundingClientRect().height) : 0,
     venter: !!document.querySelector('.rv-modelventer'),
+    // Overdragelsen observeret i DOM'en — ikke i callbacken (Bjørn 9/12-2026).
+    // `onAnswerPaced` er pacerens ur; disse to felter er hvad brugeren faktisk
+    // har på skærmen. Begivenhed 8 er den frame hvor `persisteret` bliver sand.
+    live: !!document.querySelector('[data-live]'),
+    persisteret: !!document.querySelector('[data-persisteret]'),
     scroll: { top: r1(scroll.scrollTop), h: scroll.scrollHeight, c: scroll.clientHeight },
     items, overlap, par,
   }
@@ -186,6 +191,11 @@ function Harness() {
   const [stream, dispatch] = useReducer(streamReducer, undefined, initialStreamState)
   const [elapsed, setElapsed] = useReducer((_: number, v: number) => v, 0)
   const startedAt = useRef(0)
+  // Overdragelsen: den levende række erstattes af en persisteret, som i appen.
+  // `frosset` er blokkene som de så ud i overdragelsesøjeblikket — den
+  // persisterede besked er en frossen kopi, ikke den levende strøm.
+  const [overdraget, setOverdraget] = useState(false)
+  const frosset = useRef<ReturnType<typeof liveBlokke> | null>(null)
   // Samme 500 ms-ur som `StreamContext` — det styrer hvor ofte rækken re-renderes.
   useEffect(() => {
     if (stream.status !== 'working') return
@@ -205,14 +215,39 @@ function Harness() {
     <SettingsProvider initialConfig={{ apiBaseUrl: '', authToken: null }}>
         <div id="scroll" className="transcript" style={{ height: Number(q.get('h') ?? 720), width: 760, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: 16 }}>
           <div data-historik style={{ flex: 'none', height: Number(q.get('hist') ?? 0) }} />
-          {stream.status !== 'idle' && (
-            <MessageRow presentation="code" role="assistant" blocks={liveBlokke(stream)} density="compact"
-              streaming={stream.status === 'working'} finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast}
-              arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer}
-              config={{ apiBaseUrl: '', authToken: null } as any}
-              runId={stream.activeRunId} turId={stream.turId} workingStep={stream.workingStep} workingStepRunde={stream.workingStepRunde}
-              onAnswerPaced={() => log('mark', { mark: 'onAnswerPaced' })}
-              elapsedMs={elapsed} tokens={stream.usage.output} />
+          {/* TO RENDERVEJE, SOM I APPEN (Bjørn 9/12-2026).
+              Før stod her ÉN `MessageRow` for den levende tur. Så kunne
+              begivenhed 7 (paceren melder færdig) og begivenhed 8 (den levende
+              besked overdrages til den persisterede) ikke måles hver for sig —
+              de var bogstaveligt talt det samme kald.
+
+              Nu erstattes den levende række af en persisteret række ved
+              overdragelsen, præcis som `ChatView` gør det. Begivenhed 7 er
+              callbacken; begivenhed 8 er den FRAME hvor den persisterede række
+              faktisk står i DOM'en og den levende er væk. To ure. */}
+          {stream.status !== 'idle' && !overdraget && (
+            <div data-live>
+              <MessageRow presentation="code" role="assistant" blocks={liveBlokke(stream)} density="compact"
+                streaming={stream.status === 'working'} finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast}
+                arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer}
+                config={{ apiBaseUrl: '', authToken: null } as any}
+                runId={stream.activeRunId} turId={stream.turId} workingStep={stream.workingStep} workingStepRunde={stream.workingStepRunde}
+                onAnswerPaced={() => {
+                  log('mark', { mark: 'onAnswerPaced' })
+                  frosset.current = liveBlokke(stream)
+                  setOverdraget(true)
+                }}
+                elapsedMs={elapsed} tokens={stream.usage.output} />
+            </div>
+          )}
+          {overdraget && frosset.current && (
+            <div data-persisteret>
+              <MessageRow presentation="code" role="assistant" blocks={frosset.current} density="compact"
+                streaming={false} finalAnswerStarted
+                rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer}
+                config={{ apiBaseUrl: '', authToken: null } as any}
+                runId={stream.activeRunId} elapsedMs={elapsed} tokens={stream.usage.output} />
+            </div>
           )}
           <div className="bund-anker" aria-hidden="true" />
         </div>

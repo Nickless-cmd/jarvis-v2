@@ -1,18 +1,35 @@
 /**
- * OVERDRAGELSE-MÅLING — fem tidspunkter pr. runde mod dens EGEN syntese (per-node).
+ * OVERDRAGELSE-MÅLING — otte tidspunkter pr. runde mod dens EGEN syntese.
  *
- * Knytning: hver runde-node identificeres ved `rid` (autoritativ `<run>:round:<n>` når `rk=1`).
- * Syntesen knyttes til runden ved tidsmæssig nærhed: den syntese-node hvis len først bliver > 0
- * EFTER rundens `round_complete` og FØR næste rundes start.
+ * ## Retttet 9/12-2026 (Bjørn, tre semantiske fejl)
  *
- * Tidspunkter:
- *   modtaget  — loggens `S{n}:foerste-delta` (serveren leverer syntesen)
- *   paced     — første frame hvor syntese-noden har len > 0 (pacerens cursor)
- *   synligt   — første frame hvor syntesens FØRSTE ord har egen opacity > 0,05 (ordanimationen maler)
- *   afvikStart— første frame hvor DENNE rundes ikon/ur falder under 0,9 (faden begynder)
- *   afvikSlut — første frame hvor DENNE rundes ikon/ur er under 0,05 (faden er færdig)
+ * 1. `fuldt` blev sat første gang `vis >= it.len`. Men `it.len` er den
+ *    AKTUELLE længde i noden, som vokser med pacen — så betingelsen var sand
+ *    i den allerførste frame med tekst. Målt blev «første synlige tegn» og
+ *    «hele syntesen færdigpræsenteret» derfor det samme tidspunkt.
+ *    Nu beregnes den ENDELIGE længde (maks over alle frames for noden), og
+ *    `fuldt` er første frame hvor det synlige antal når den.
  *
- * Præcision: DOM samples pr. requestAnimationFrame (~16,7 ms); loggen er performance.now() i reduceren.
+ * 2. Begivenhed 7 og 8 læste begge `onAnswerPaced` — de var ét kald, ikke to
+ *    begivenheder. Nu er 7 callbacken (pacerens cursor har indhentet kilden)
+ *    og 8 den FRAME hvor den persisterede række står i DOM'en og den levende
+ *    er væk (`persisteret`/`live` i sampleren). To uafhængige ure.
+ *
+ * 3. Kollaps krævede `vis > 0` — så en container der klipper alt væk (0
+ *    synlige tegn) kunne ikke registreres som kollapset, hvilket er præcis
+ *    det tilfælde den skulle fange. Kravet er fjernet.
+ *
+ * Dertil: kontinuitet. Maksimalt synligt antal beviser ikke at teksten VAR
+ * synlig hele vejen. Vi tæller nu frames med nul synlige tegn EFTER første
+ * synlige, og det største fald i synligt antal (tekst der forsvinder igen).
+ *
+ * Knytning: hver runde-node identificeres ved `rid` (autoritativ
+ * `<run>:round:<n>` når `rk=1`). Syntesen knyttes til runden ved tidsmæssig
+ * nærhed: den syntese-node hvis len først bliver > 0 EFTER rundens
+ * `round_complete` og FØR næste rundes start.
+ *
+ * Præcision: DOM samples pr. requestAnimationFrame (~16,7 ms); loggen er
+ * performance.now() i reduceren.
  */
 import { readFileSync } from 'node:fs'
 const r0 = (n) => Math.round(n)
@@ -28,8 +45,13 @@ for (const fil of process.argv.slice(2)) {
   for (const r of runder) console.log(`  ${r}: start ${r0(T(r + ':tool-start'))} · færdig ${r0(T(r + ':tool-faerdig'))} · round_complete ${T(r + ':round_complete') != null ? r0(T(r + ':round_complete')) : '—'}`)
   for (const s of syn) console.log(`  ${s}: foerste-delta ${r0(T(s + ':foerste-delta'))} · sidste-delta ${r0(T(s + ':sidste-delta'))}`)
 
+  // ── Overdragelsen: live → persisteret, observeret i DOM'en ────────────
+  const sidsteLive = [...d.frames].reverse().find((f) => f.live)?.t
+  const foerstePersisteret = d.frames.find((f) => f.persisteret)?.t
+  const overdragDOM = foerstePersisteret != null ? foerstePersisteret - t0 : null
+  const liveSlut = sidsteLive != null ? sidsteLive - t0 : null
+
   // Per runde-node: saml dens tilstandsforløb (ikon/ur) over tid.
-  // rundeNodes: rid -> { foerst, afvikStart, afvikSlut }
   const rundeNodes = new Map()
   for (const f of d.frames) {
     const ft = f.t - t0
@@ -37,7 +59,7 @@ for (const fil of process.argv.slice(2)) {
       if (it.k !== 'runde') continue
       const rid = it.rid
       let n = rundeNodes.get(rid)
-      if (!n) { n = { foerst: ft, afvikStart: null, afvikSlut: null }; rundeNodes.set(rid, n) }
+      if (!n) { n = { rid, foerst: ft, afvikStart: null, afvikSlut: null }; rundeNodes.set(rid, n) }
       const ikon = it.ikonO, ur = it.urO
       const fader = (ikon != null && ikon < 0.9) || (ur != null && ur < 0.9)
       if (fader && n.afvikStart == null) n.afvikStart = ft
@@ -47,12 +69,6 @@ for (const fil of process.argv.slice(2)) {
   }
 
   // ── Syntese-noder: PER DOM-NODE, ikke per frame ──────────────────────
-  //
-  // Første udgave tog «første frame hvor EN syntese-node har len>0». Det gav
-  // S0's tal for alle runder, fordi S0's node stadig stod i DOM'en. Hver node
-  // holdes derfor for sig, nøglet på dens DOM-id (WeakMap → nyt id ved
-  // remount), og knyttes til sin S{i} ved at matche fødslen til nærmeste
-  // `foerste-delta`.
   const noder = new Map()
   for (const f of d.frames) {
     const ft = f.t - t0
@@ -62,30 +78,52 @@ for (const fil of process.argv.slice(2)) {
       let n = noder.get(it.id)
       if (!n) {
         n = { id: it.id, k: it.k, foerst: ft, foersteLen: null, foersteSynligt: null,
-              maksLen: 0, maksSynligt: 0, fuldt: null, kollaps: null }
+              maksLen: 0, maksSynligt: 0, kollaps: null, kollapsVedSynligt: null,
+              serie: [], huller: 0, stoersteFald: 0, forrigeVis: null }
         noder.set(it.id, n)
       }
       const vis = it.synligt ?? 0
       if (it.len > 0 && n.foersteLen == null) n.foersteLen = ft
       if (vis > 0 && n.foersteSynligt == null) n.foersteSynligt = ft
-      if (vis > 0 && (it.vh ?? 0) <= 1 && n.kollaps == null) n.kollaps = ft
+      // Kollaps: containeren klipper alt væk. Intet krav om synlige tegn —
+      // netop 0 synlige er det tilfælde der skal fanges.
+      if (it.len > 0 && (it.vh ?? 0) <= 1 && n.kollaps == null) {
+        n.kollaps = ft
+        n.kollapsVedSynligt = vis
+      }
       if (it.len > n.maksLen) n.maksLen = it.len
       if (vis > n.maksSynligt) n.maksSynligt = vis
-      if (it.len > 0 && vis >= it.len && n.fuldt == null) n.fuldt = ft
+      // Kontinuitet: huller (nul synlige efter første synlige) og fald.
+      if (n.foersteSynligt != null && vis === 0) n.huller++
+      if (n.forrigeVis != null && vis < n.forrigeVis) n.stoersteFald = Math.max(n.stoersteFald, n.forrigeVis - vis)
+      n.forrigeVis = vis
+      n.serie.push({ t: ft, vis, len: it.len })
     }
+  }
+  // `fuldt` mod den ENDELIGE længde — ikke den aktuelle.
+  for (const n of noder.values()) {
+    n.fuldt = null
+    if (n.maksLen <= 0) continue
+    const slut = n.serie.find((s) => s.vis >= n.maksLen)
+    if (slut) n.fuldt = slut.t
   }
   const nodeListe = [...noder.values()].sort((a, b) => a.foerst - b.foerst)
 
-  // Hvor mange DISTINKTE syntese-noder sås i alt? Et remount giver et nyt
-  // DOM-id for samme logiske node, altså flere id'er end der er synteser.
-  console.log(`\nDOM-IDENTITET: ${nodeListe.length} distinkte syntese-noder set, ${syn.length} synteser i turen`)
-  console.log(`  ${nodeListe.length === syn.length ? 'OK — ingen remount' : 'AFVIGELSE — ' + (nodeListe.length - syn.length) + ' ekstra node-id(er), altså remount'}`)
+  // Et remount er et NYT DOM-id for SAMME logiske node. Den persisterede
+  // række er derimod en frossen KOPI der fødes ved overdragelsen — den er
+  // ikke et remount, og må ikke tælles som et. Noder født efter
+  // overdragelsen holdes derfor ude af remount-regnskabet.
+  const levende = nodeListe.filter((n) => overdragDOM == null || n.foerst < overdragDOM - 60)
+  const levendeSyn = levende.filter((n) => n.k === 'syntese').length
+  const levendeSvar = levende.filter((n) => n.k === 'svar').length
+  console.log(`\nDOM-IDENTITET: ${nodeListe.length} noder i alt — ${levende.length} før overdragelsen (${levendeSyn} syntese + ${levendeSvar} svar), ${nodeListe.length - levende.length} efter (den persisterede række er en frossen kopi, ikke en remount)`)
+  console.log(`  ${levendeSyn === syn.length ? 'OK — ingen remount i den levende række' : 'AFVIGELSE — ' + (levendeSyn - syn.length) + ' ekstra syntese-node-id(er), altså remount'}`)
 
   for (let i = 0; i < runder.length; i++) {
     const r = runder[i]
     const s = syn[i]
     if (!s) continue
-    const st = nodeListe[i] ?? { foersteLen: null, foersteSynligt: null, fuldt: null, kollaps: null, maksLen: 0, maksSynligt: 0 }
+    const st = nodeListe[i] ?? { foersteLen: null, foersteSynligt: null, fuldt: null, kollaps: null, maksLen: 0, maksSynligt: 0, huller: 0, stoersteFald: 0 }
     const rStart = T(r + ':tool-start')
     const rNext = i + 1 < runder.length ? T(runder[i + 1] + ':tool-start') : Infinity
     let node = null
@@ -103,14 +141,15 @@ for (const fil of process.argv.slice(2)) {
     console.log(`    1 syntesetekst ankommer i kilden : ${fmt(modtaget)}`)
     console.log(`    2 FOERSTE SYNLIGE TEGN (malet)   : ${fmt(st.foersteSynligt)}   (Δ fra kilden ${dMod(st.foersteSynligt)} ms)`)
     console.log(`    3 aktiv rundelinje afleveret     : ${fmt(node?.afvikStart)}   (Δ fra synligt tegn ${node?.afvikStart != null && st.foersteSynligt != null ? r0(node.afvikStart - st.foersteSynligt) : '—'} ms)`)
-    console.log(`    4 syntese faerdigpraesenteret    : ${fmt(st.fuldt)}   (Δ fra synligt tegn ${st.fuldt != null && st.foersteSynligt != null ? r0(st.fuldt - st.foersteSynligt) : '—'} ms)`)
+    console.log(`    4 syntese faerdigpraesenteret    : ${fmt(st.fuldt)}   (Δ fra synligt tegn ${st.fuldt != null && st.foersteSynligt != null ? r0(st.fuldt - st.foersteSynligt) : '—'} ms)  [hele ${st.maksLen} tegn synlige]`)
     const næste = i + 1 < runder.length ? T(runder[i + 1] + ':tool-start') : null
     console.log(`    5 naeste arbejdsrunde overtager  : ${næste == null ? '—' : r0(næste)}`)
     console.log(`    6 runtime afslutter turen        : ${T('message_stop') == null ? '—' : r0(T('message_stop'))}`)
-    console.log(`    7 paceren afslutter hele turen   : ${T('onAnswerPaced') == null ? '—' : r0(T('onAnswerPaced'))}`)
-    console.log(`    8 live-besked overdrages         : ${T('onAnswerPaced') == null ? '—' : r0(T('onAnswerPaced'))}`)
+    console.log(`    7 paceren afslutter hele turen   : ${T('onAnswerPaced') == null ? '—' : r0(T('onAnswerPaced'))}  [callback]`)
+    console.log(`    8 live→historik overdraget (DOM) : ${fmt(overdragDOM)}  [foerste frame med persisteret raekke; live sidst set ${fmt(liveSlut)}]`)
     console.log(`    ── GEOMETRI ──`)
     console.log(`    tegn i kilden / synligt maks     : ${st.maksLen} / ${st.maksSynligt}  ${st.maksLen > 0 ? '(' + Math.round(100 * st.maksSynligt / st.maksLen) + '% af teksten blev synlig)' : ''}`)
-    console.log(`    container kollapset til 0 px     : ${st.kollaps == null ? 'nej' : 'JA @ ' + r0(st.kollaps) + ' ms'}`)
+    console.log(`    container kollapset til 0 px     : ${st.kollaps == null ? 'nej' : 'JA @ ' + r0(st.kollaps) + ' ms (synlige tegn netop da: ' + st.kollapsVedSynligt + ')'}`)
+    console.log(`    kontinuitet                      : ${st.huller} frames med 0 synlige efter foerste · stoerste fald ${st.stoersteFald} tegn`)
   }
 }

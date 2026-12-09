@@ -61,7 +61,7 @@ google-api-python-client      # import: googleapiclient / google
 google-auth-oauthlib          # import: google_auth_oauthlib
 stripe
 python-binance                # import: binance
-fastmcp
+fastmcp==3.2.2   # pinnet: 4.x evaluerer @mcp.tool-annotationer eager (målt 9/12-2026)
 
 # ── System / CLI / utils ──────────────────────────────────────────
 psutil

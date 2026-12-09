@@ -241,11 +241,17 @@ def scan_roede() -> list[dict[str, Any]]:
         rid = str(run.get("id") or "")
         if not rid:
             continue
-        sete.append(rid)
         if rid in kendte:
             continue
         if str(run.get("status")) != "completed":
-            continue  # kører endnu — ikke rødt, bare ikke færdigt
+            # Kører endnu — og må derfor IKKE huskes som set. Målt 9/12-2026:
+            # `sete` blev fyldt før dette tjek, så et run der blev observeret
+            # mens det kørte stod i huske-listen inden det blev afgjort. Da
+            # `if rid in kendte: continue` står før status-tjekket, kunne det
+            # bagefter aldrig meldes rødt: vagten så det, huskede det, og
+            # tavsgjorde fejlen. Kun afgjorte kørsler er kendte.
+            continue
+        sete.append(rid)
         if str(run.get("conclusion") or "") not in _ROEDE:
             continue
         try:

@@ -56,6 +56,12 @@ const cfg = {
   authToken: probeToken,
 }
 
+// Session-prefix fra URL'en (?session=desk / ?session=mobil / ?session=replay).
+// Målt 9/12-2026: alle scenarier brugte «s1», så desktop-scenariet gemte 55 og
+// mobil-scenariet arvede den historik og fejlede på «10, 70, 40». En accept der
+// deler state med den forrige accept måler den forrige accept.
+const SESSION = new URLSearchParams(location.search).get('session') ?? 's'
+
 function Flade({ sessionId, beskedId, instans, titel, vaerdi }: {
   sessionId: string; beskedId: string; instans: string; titel: string; vaerdi: number
 }) {
@@ -72,14 +78,14 @@ createRoot(document.getElementById('root')!).render(
       <div style={{ maxWidth: 720, margin: '24px auto', display: 'grid', gap: 24 }}>
         {/* Samme samtale, samme besked, forskellig plads: SKAL isoleres. */}
         <section data-proeve="flade-a">
-          <Flade sessionId="s1" beskedId="m1" instans="0" titel="Flade A" vaerdi={10} />
+          <Flade sessionId={`${SESSION}-a`} beskedId="m1" instans="0" titel="Flade A" vaerdi={10} />
         </section>
         <section data-proeve="flade-b">
-          <Flade sessionId="s1" beskedId="m1" instans="1" titel="Flade B" vaerdi={70} />
+          <Flade sessionId={`${SESSION}-a`} beskedId="m1" instans="1" titel="Flade B" vaerdi={70} />
         </section>
         {/* Anden samtale: SKAL isoleres fra begge de to ovenfor. */}
         <section data-proeve="flade-c">
-          <Flade sessionId="s2" beskedId="m1" instans="0" titel="Flade C" vaerdi={40} />
+          <Flade sessionId={`${SESSION}-b`} beskedId="m1" instans="0" titel="Flade C" vaerdi={40} />
         </section>
       </div>
     </FladeKontrolContext.Provider>

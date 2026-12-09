@@ -884,7 +884,7 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .msg-reaction-anchor { position: absolute; right: 8px; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 4px; }
 .msg-reaction-cloud, .msg-reaction-open {
   min-width: 28px; height: 26px; padding: 2px 7px; display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent); border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent); border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--bg-1) 78%, transparent); color: var(--fg-1);
   box-shadow: 0 2px 8px color-mix(in srgb, #000 12%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   font-size: 15px; line-height: 1; cursor: default;

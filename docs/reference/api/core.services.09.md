@@ -262,17 +262,17 @@ _CI-status — set, ikke gættet._
 | function | `_hent_url` | `(url)` | Kørslerne bag én Actions-URL. Rejser `ApiUkendt` når vi ikke kunne se dem. | [src](../../../core/services/ci_status_watch.py#L180) |
 | function | `_hent_runs` | `()` | Kørslerne vi holder øje med — på `main` OG desk-release (tag-styret). | [src](../../../core/services/ci_status_watch.py#L204) |
 | function | `scan_roede` | `()` | Nye røde kørsler på `main` siden sidst — efter grundlinjen. | [src](../../../core/services/ci_status_watch.py#L226) |
-| function | `_abonnementer` | `()` | {sha: {oprettet, note, workflow, set_ved}} for de ventende abonnementer. | [src](../../../core/services/ci_status_watch.py#L270) |
-| function | `_gem_abonnementer` | `(post)` | — | [src](../../../core/services/ci_status_watch.py#L280) |
-| function | `abonner` | `(sha, *, note=…, workflow=…)` | Vent paa at kørslen for `sha` bliver afgjort — grøn ELLER rød. | [src](../../../core/services/ci_status_watch.py#L287) |
-| function | `_hent_sha_runs` | `(sha)` | Alle kørsler for én SHA. ET kald — derfor kan abonnementet køre oftere | [src](../../../core/services/ci_status_watch.py#L310) |
-| function | `_afgoer` | `(runs, workflow)` | ('venter'|'groen'|'roed'|'afbrudt'|'intet_run', de afgørende kørsler). | [src](../../../core/services/ci_status_watch.py#L333) |
-| function | `scan_abonnementer` | `()` | De abonnementer der er afgjort NU — og fjern dem fra listen. | [src](../../../core/services/ci_status_watch.py#L359) |
-| function | `_beskriv_svar` | `(a)` | Én linje pr. abonnement — udfaldet FØRST, for det er hele ærindet. | [src](../../../core/services/ci_status_watch.py#L421) |
-| function | `_lever_abonnementer` | `(afgjorte)` | Skriv de afgjorte abonnementer i indbakken. Kaster ikke. | [src](../../../core/services/ci_status_watch.py#L440) |
-| function | `_beskriv` | `(run)` | — | [src](../../../core/services/ci_status_watch.py#L473) |
-| function | `_sekunder_siden` | `(sidste)` | Sekunder siden forrige tjek — eller None når stemplet mangler eller er | [src](../../../core/services/ci_status_watch.py#L483) |
-| function | `tik` | `()` | Tjek CI og indfri afgjorte abonnementer. | [src](../../../core/services/ci_status_watch.py#L495) |
+| function | `_abonnementer` | `()` | {sha: {oprettet, note, workflow, set_ved}} for de ventende abonnementer. | [src](../../../core/services/ci_status_watch.py#L276) |
+| function | `_gem_abonnementer` | `(post)` | — | [src](../../../core/services/ci_status_watch.py#L286) |
+| function | `abonner` | `(sha, *, note=…, workflow=…)` | Vent paa at kørslen for `sha` bliver afgjort — grøn ELLER rød. | [src](../../../core/services/ci_status_watch.py#L293) |
+| function | `_hent_sha_runs` | `(sha)` | Alle kørsler for én SHA. ET kald — derfor kan abonnementet køre oftere | [src](../../../core/services/ci_status_watch.py#L316) |
+| function | `_afgoer` | `(runs, workflow)` | ('venter'|'groen'|'roed'|'afbrudt'|'intet_run', de afgørende kørsler). | [src](../../../core/services/ci_status_watch.py#L339) |
+| function | `scan_abonnementer` | `()` | De abonnementer der er afgjort NU — og fjern dem fra listen. | [src](../../../core/services/ci_status_watch.py#L365) |
+| function | `_beskriv_svar` | `(a)` | Én linje pr. abonnement — udfaldet FØRST, for det er hele ærindet. | [src](../../../core/services/ci_status_watch.py#L427) |
+| function | `_lever_abonnementer` | `(afgjorte)` | Skriv de afgjorte abonnementer i indbakken. Kaster ikke. | [src](../../../core/services/ci_status_watch.py#L446) |
+| function | `_beskriv` | `(run)` | — | [src](../../../core/services/ci_status_watch.py#L479) |
+| function | `_sekunder_siden` | `(sidste)` | Sekunder siden forrige tjek — eller None når stemplet mangler eller er | [src](../../../core/services/ci_status_watch.py#L489) |
+| function | `tik` | `()` | Tjek CI og indfri afgjorte abonnementer. | [src](../../../core/services/ci_status_watch.py#L501) |
 
 ## `core/services/citation_markorer.py`
 _Citation-markører — kontrolsyntaks der aldrig må nå skærmen._

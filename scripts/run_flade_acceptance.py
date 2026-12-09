@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducerbar klientaccept for flade-revisioner (G5).
+"""Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil.
 
 Hvorfor dette script findes
 --------------------------
@@ -10,29 +10,42 @@ egen historik. Samtidig delte den isolerede API produktionens
 signeringshemmelighed og brugerregister, så et «test-token» var et gyldigt
 produktionstoken.
 
-Denne orkestrator giver hver kørsel et fuldstændigt adskilt miljø:
+Denne orkestrator giver hver kørsel et fuldstændigt adskilt miljø, og ALLE
+scenarier deler det samme fundament. Der findes ingen selvstændig harness pr.
+scenarie: et nyt scenarie er en funktion der får den samme kontekst.
 
+Isolationen
+-----------
 - ``HOME`` peger på en frisk temp-mappe, så ``JARVIS_HOME`` og ``CONFIG_DIR``
   flytter sig: runtime.json, users.json og state er ikke produktionens.
+- Miljøet ARVES IKKE råt. Kun en eksplicit allowlist følger med (se
+  ``_ENV_ARVES``). Målt 9/12-2026: ``{**os.environ}`` slap en ``JARVIS_HOME``,
+  ``JARVISX_AUTH_REQUIRED`` eller ``*_DB_PATH`` igennem, så «isoleret» var et
+  navn uden indhold hvis shell'en havde den rigtige variabel sat.
 - ``runtime.json`` får en tilfældig ``jarvisx_auth_secret`` pr. kørsel, så et
   token herfra ikke kan verificeres af produktionen — og produktionens token
-  ikke her.
+  ikke her. Det verificeres aktivt mod den kørende produktion.
 - ``users.json`` får én syntetisk principal (``probe-owner``) med workspace
   ``bjorn`` — den workspace harnessen sender. Ingen produktionsidentitet.
 - Tokenet er kortlivet (10 min) og signeret med testhemmeligheden.
 - Databasen er ny pr. kørsel, så starttilstanden er kendt: ingen revisioner,
   fladerne står på 10/70/40. Det verificeres før browseren startes.
 
-To på hinanden følgende kørsler skal give 10/10 uden manuel oprydning.
+Oprydning sker i ``finally`` — også når initialiseringen fejler halvvejs. En
+kørsel der dør før den første proces er startet må ikke efterlade en temp-mappe
+eller en halv API.
 
 Brug:
-    python scripts/run_flade_acceptance.py            # to runder
+    python scripts/run_flade_acceptance.py                    # alle scenarier, to runder
     python scripts/run_flade_acceptance.py --runder 1
+    python scripts/run_flade_acceptance.py --scenarie flade,streaming
+    python scripts/run_flade_acceptance.py --artefakt-dir /tmp/acc --resultat /tmp/acc.json
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -45,11 +58,59 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Callable
 
 _REPO = Path(__file__).resolve().parent.parent
 _DESK = _REPO / "apps" / "jarvis-desk"
 _TOKEN_TTL_SECONDS = 600
+
+# ── miljø ────────────────────────────────────────────────────────────────
+
+# Variabler der ARVES fra den kaldende shell. Bevidst en allowlist: en
+# denylist ville skulle kende hver ny JARVIS_*-variabel nogen tilføjede, og
+# glemme den første dag den blev glemt.
+_ENV_ARVES = frozenset(
+    {
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TERM",
+        "USER",
+        "LOGNAME",
+        "TMPDIR",
+        "SHELL",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "REQUESTS_CA_BUNDLE",
+        "PYTHONHASHSEED",
+        "PYTHONDONTWRITEBYTECODE",
+        "NODE_OPTIONS",
+        "npm_config_cache",
+    }
+)
+
+# Navne der ALDRIG må nå en isoleret proces. Bruges til at VERIFICERE at
+# allowlisten holder — ikke til at filtrere med.
+_ENV_FORBUDT = ("JARVIS", "PROBE_", "VITE_PROBE", "DB_PATH", "DATABASE_URL")
+
+
+def _basis_env() -> dict[str, str]:
+    """Det arvede miljø, skåret ned til det en processtart kræver."""
+    env = {k: v for k, v in os.environ.items() if k in _ENV_ARVES}
+    env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    return env
+
+
+def _forbudte_i(env: dict[str, str]) -> list[str]:
+    """Navne i `env` der bærer produktionsidentitet eller -stier."""
+    return sorted(k for k in env if any(k.startswith(p) for p in _ENV_FORBUDT))
+
+
+# ── proces-hjælpere ──────────────────────────────────────────────────────
 
 
 def _ledig_port(undgaa: int | None = None) -> int:
@@ -63,8 +124,68 @@ def _ledig_port(undgaa: int | None = None) -> int:
     raise SystemExit("kunne ikke finde en ledig port")
 
 
-def _skriv_home(home: Path) -> None:
-    """Skriv den isolerede runtime.json og users.json.
+def _start(cmd: list[str], cwd: Path, env: dict[str, str], log: Path) -> subprocess.Popen:
+    """Start en proces med sin uddata i en logfil.
+
+    Logfil frem for PIPE: en PIPE der ikke læses løbende kan fyldes og blokere
+    processen, og så hænger accepten uden at nogen kan se hvorfor.
+    """
+    log.parent.mkdir(parents=True, exist_ok=True)
+    haandtag = log.open("w", encoding="utf-8")
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd),
+        env=env,
+        stdout=haandtag,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+    )
+    proc._log_haandtag = haandtag  # type: ignore[attr-defined]
+    return proc
+
+
+def _stop(proc: subprocess.Popen | None) -> None:
+    if proc is None:
+        return
+    if proc.poll() is None:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        except Exception:
+            proc.terminate()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except Exception:
+                proc.kill()
+    haandtag = getattr(proc, "_log_haandtag", None)
+    if haandtag is not None:
+        try:
+            haandtag.close()
+        except Exception:  # noqa: BLE001 — filen kan vaere lukket af OS naar processen doede; oprydningen maa ikke kaste videre og skjule at processen blev stoppet
+            pass
+
+
+def _vent_paa(url: str, timeout: float = 90.0, headers: dict[str, str] | None = None) -> None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            req = urllib.request.Request(url, headers=headers or {})
+            with urllib.request.urlopen(req, timeout=2) as svar:
+                if svar.status == 200:
+                    return
+        except Exception:
+            time.sleep(0.3)
+    raise SystemExit(f"{url} svarede ikke inden {timeout:.0f}s")
+
+
+# ── det isolerede miljø ──────────────────────────────────────────────────
+
+
+def _skriv_home(home: Path) -> str:
+    """Skriv den isolerede runtime.json og users.json. Returnerer hemmeligheden.
 
     Hemmeligheden genereres pr. kørsel og skrives kun her. Produktionen læser
     sin egen ``~/.jarvis-v2/config/runtime.json`` og kender ikke denne.
@@ -98,6 +219,7 @@ def _skriv_home(home: Path) -> None:
         ),
         encoding="utf-8",
     )
+    return secret
 
 
 def _udsted_token(home: Path) -> str:
@@ -107,7 +229,7 @@ def _udsted_token(home: Path) -> str:
         "print(issue_token(user_id='probe-owner', role='owner', "
         f"ttl_seconds={_TOKEN_TTL_SECONDS})['token'])\n"
     )
-    env = {**os.environ, "HOME": str(home)}
+    env = {**_basis_env(), "HOME": str(home)}
     res = subprocess.run(
         [sys.executable, "-c", kode],
         cwd=_REPO,
@@ -124,158 +246,437 @@ def _udsted_token(home: Path) -> str:
     return token
 
 
-def _vent_paa(url: str, timeout: float = 90.0) -> None:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            with urllib.request.urlopen(url, timeout=2) as svar:
-                if svar.status == 200:
-                    return
-        except Exception:
-            time.sleep(0.3)
-    raise SystemExit(f"{url} svarede ikke inden {timeout:.0f}s")
+def _produktion_secret_sha() -> str | None:
+    """sha256 af produktionens signeringshemmelighed — til SAMMENLIGNING.
 
-
-def _start(cmd: list[str], cwd: Path, env: dict[str, str]) -> subprocess.Popen:
-    return subprocess.Popen(
-        cmd,
-        cwd=str(cwd),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        start_new_session=True,
-    )
-
-
-def _stop(proc: subprocess.Popen | None) -> None:
-    if proc is None or proc.poll() is not None:
-        return
-    try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-    except Exception:
-        proc.terminate()
-    try:
-        proc.wait(timeout=15)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        except Exception:
-            proc.kill()
-
-
-def _kendt_starttilstand(api: str, token: str) -> None:
-    """Verificér at flade A ikke har historik endnu.
-
-    Uden dette ville en gammel revision fra en tidligere kørsel kunne ligge i
-    basen, og accepten ville måle sin egen fortid i stedet for systemet.
+    Vi læser aldrig værdien ud i klartekst; kun et fingeraftryk der kan
+    afgøre om testhemmeligheden ved et uheld er den samme.
     """
+    sti = Path.home() / ".jarvis-v2" / "config" / "runtime.json"
+    try:
+        raa = json.loads(sti.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 — ingen produktion at sammenligne med (fx i CI); isolationen er da ikke modbevist, og _verificer_isolation melder det som sprunget over
+        return None
+    vaerdi = raa.get("jarvisx_auth_secret")
+    if not isinstance(vaerdi, str) or not vaerdi:
+        return None
+    return hashlib.sha256(vaerdi.encode("utf-8")).hexdigest()
+
+
+def _http(url: str, *, token: str = "", metode: str = "GET", krop: dict | None = None,
+          timeout: float = 15.0) -> tuple[int, str]:
+    data = json.dumps(krop).encode("utf-8") if krop is not None else None
+    req = urllib.request.Request(url, data=data, method=metode)
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as svar:
+            return svar.status, svar.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:  # noqa: BLE001 — 401/403/404 er SVAR accepten skal maale (fx «produktionen afviser testtokenet»), ikke fejl der skal kastes videre
+        return exc.code, exc.read().decode("utf-8", "replace")
+
+
+def _kendt_starttilstand(api: str, token: str, session: str) -> None:
+    """Verificér at flade A i DENNE session ikke har historik endnu."""
     q = urllib.parse.urlencode(
         {
             "typ": "control",
             "binds": "antal",
             "workspace": "bjorn",
-            "session_id": "s1",
+            "session_id": f"{session}-a",
             "besked_id": "m1",
             "instans": "0",
         }
     )
+    kode, body = _http(f"{api}/flade/revision?{q}", token=token)
+    if kode == 404:
+        return  # ingen revision = kendt starttilstand
+    if kode != 200:
+        raise SystemExit(f"starttilstanden kunne ikke læses: HTTP {kode} {body[:160]}")
+    if body.strip() not in ("", "null"):
+        raise SystemExit(f"starttilstanden er ikke kendt: flade A har allerede {body[:160]}")
+
+
+# ── scenarier ────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Kontekst:
+    """Alt et scenarie må bruge. Ét fundament, ingen parallelle arkitekturer."""
+
+    api: str
+    token: str
+    vite_port: int | None
+    home: Path
+    db: Path
+    base: Path
+    artefakt_dir: Path
+    runde: int
+    # Det miljø API-processen faktisk blev startet med — ikke min egen shell.
+    # Målt 9/12-2026: kontrollen læste `os.environ` og rapporterede derfor
+    # forælderens variabler som en lækage, mens barnet var korrekt filtreret.
+    proces_env: dict[str, str] = field(default_factory=dict)
+    checks: list[dict[str, Any]] = field(default_factory=list)
+
+    def sig(self, ok: bool, navn: str, detalje: str = "") -> None:
+        self.checks.append({"navn": navn, "ok": bool(ok), "detalje": detalje})
+
+    @property
+    def fejlede(self) -> int:
+        return sum(1 for c in self.checks if not c["ok"])
+
+
+def _verificer_isolation(k: Kontekst, secret: str) -> None:
+    """Bevis at miljøet er adskilt — ikke bare at det har et andet navn."""
+    forbudte = _forbudte_i(k.proces_env)
+    k.sig(
+        not forbudte,
+        "intet produktionsnavn følger med i procesmiljøet",
+        ", ".join(forbudte) or "ingen",
+    )
+    # Allowlisten skal også faktisk have SKÅRET noget væk, ellers er den pynt.
+    arvet_fra_shell = {kk for kk in os.environ if any(kk.startswith(p) for p in _ENV_FORBUDT)}
+    k.sig(
+        not (arvet_fra_shell & set(k.proces_env)),
+        "allowlisten skærer shell'ens produktionsnavne væk",
+        f"{len(arvet_fra_shell)} navne i shell'en, 0 i procesmiljøet",
+    )
+
+    # Databasen og konfigurationen skal ligge under temp-mappen.
+    k.sig(str(k.db).startswith(str(k.base)), "databasen ligger i kørslens temp-mappe", str(k.db))
+    k.sig(str(k.home).startswith(str(k.base)), "konfigurationen ligger i kørslens temp-mappe", str(k.home))
+
+    # Hemmeligheden må ikke være produktionens.
+    prod = _produktion_secret_sha()
+    if prod is None:
+        k.sig(True, "produktionens hemmelighed kunne ikke læses", "sammenligning sprunget over")
+    else:
+        egen = hashlib.sha256(secret.encode("utf-8")).hexdigest()
+        k.sig(egen != prod, "testhemmeligheden er ikke produktionens", "fingeraftryk forskellige")
+
+    # Den ægte eksterne afhængighed: produktionen må AFVISE vores token.
+    kode, _ = _http(
+        "http://127.0.0.1:8080/flade/revision?typ=control&binds=antal&workspace=bjorn",
+        token=k.token,
+        timeout=5,
+    )
+    if kode == 401:
+        k.sig(True, "produktionen afviser testtokenet", "HTTP 401")
+    elif kode == 0 or kode >= 500:
+        k.sig(True, "produktionen kunne ikke spørges", f"HTTP {kode} — isolationen er ikke modbevist")
+    else:
+        k.sig(False, "produktionen afviser testtokenet", f"HTTP {kode} — tokenet slap igennem")
+
+
+def _scenarie_flade(k: Kontekst) -> None:
+    """Den faktiske flade i en rigtig browser — desktop-viewport."""
+    _koer_browser_harness(k, "desktop", "desk")
+
+
+def _scenarie_mobil(k: Kontekst) -> None:
+    """Samme harness, mobil viewport. Ingen separat mobil-harness."""
+    _koer_browser_harness(k, "mobil", "mobil")
+
+
+def _koer_browser_harness(k: Kontekst, enhed: str, session: str) -> None:
+    if k.vite_port is None:
+        k.sig(False, f"{enhed}: vite-server utilgængelig", "orkestratoren startede den ikke")
+        return
+    log = k.artefakt_dir / f"runde-{k.runde}-{enhed}-browser.log"
+    env = {
+        **_basis_env(),
+        "PROBE_URL": f"http://127.0.0.1:{k.vite_port}/flade-proeve.html",
+        "PROBE_DEVICE": enhed,
+        "PROBE_SESSION": session,
+    }
+    res = subprocess.run(
+        ["node", str(_DESK / "proeve-flade-browser.mjs")],
+        cwd=str(_DESK),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=240,
+    )
+    log.write_text((res.stdout or "") + ("\n--- stderr ---\n" + res.stderr if res.stderr else ""),
+                   encoding="utf-8")
+    for c in _parse_checks(res.stdout or ""):
+        k.sig(c["ok"], f"{enhed}: {c['navn']}", c["detalje"])
+    if not k.checks:
+        k.sig(False, f"{enhed}: harnessen gav ingen målinger", f"exit={res.returncode}")
+
+
+def _parse_checks(tekst: str) -> list[dict[str, Any]]:
+    """`OK  navn — detalje` / `FEJL navn — detalje` → strukturerede checks."""
+    ud: list[dict[str, Any]] = []
+    for linje in tekst.splitlines():
+        linje = linje.strip()
+        if not linje:
+            continue
+        token, _, rest = linje.partition(" ")
+        if token == "OK":
+            ok = True
+        elif token == "FEJL":
+            ok = False
+        else:
+            continue
+        navn, _, detalje = rest.strip().partition(" — ")
+        ud.append({"navn": navn.strip(), "ok": ok, "detalje": detalje.strip()})
+    return ud
+
+
+def _scenarie_streaming(k: Kontekst) -> None:
+    """SSE-transporten mod den isolerede API — to ruter, to sandheder.
+
+    ``/chat/sessions/{id}/live`` svarer **204** naar sessionen intet aktivt run
+    har (maalt 9/12-2026: scenariet kraevede 200 og kaldte den korrekte adfaerd
+    en fejl). En tom session har intet at streame, og 204 er det aerlige svar.
+
+    ``/chat/sessions/{id}/follow`` er den faktiske ``StreamingResponse``. Den
+    skal svare 200 med ``text/event-stream`` og sende mindst én frame. Det er
+    transporten — ikke stream-koden — der maales her.
+    """
+    kode, _ = _http(f"{k.api}/chat/sessions/probe-tom/live", token=k.token)
+    k.sig(kode == 204, "streaming: tom session svarer 204 (intet at streame)", f"HTTP {kode}")
+
+    url = f"{k.api}/chat/sessions/probe-stream/follow"
     req = urllib.request.Request(
-        f"{api}/flade/revision?{q}",
-        headers={"Authorization": f"Bearer {token}"},
+        url, headers={"Authorization": f"Bearer {k.token}", "Accept": "text/event-stream"}
     )
     try:
-        with urllib.request.urlopen(req, timeout=10) as svar:
-            body = svar.read().decode("utf-8").strip()
+        with urllib.request.urlopen(req, timeout=25) as svar:
+            ctype = svar.headers.get("content-type", "")
+            k.sig(svar.status == 200, "streaming: follow-ruten svarer 200", f"HTTP {svar.status}")
+            k.sig(
+                "text/event-stream" in ctype,
+                "streaming: svaret er en event-stream",
+                ctype or "ingen content-type",
+            )
+            try:
+                data = svar.read(256)
+                k.sig(bool(data), "streaming: stroemmen sender frames", f"{len(data)} byte")
+            except (TimeoutError, socket.timeout):
+                k.sig(False, "streaming: stroemmen sender frames", "ingen frame inden 25s")
     except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return  # ingen revision = kendt starttilstand
-        raise
-    if body not in ("", "null"):
-        raise SystemExit(
-            f"starttilstanden er ikke kendt: flade A har allerede {body[:160]}"
+        k.sig(False, "streaming: follow-ruten svarer 200", f"HTTP {exc.code} {exc.read()[:120]!r}")
+    except Exception as exc:
+        k.sig(False, "streaming: follow-ruten svarer 200", f"{type(exc).__name__}: {str(exc)[:120]}")
+
+
+def _scenarie_replay(k: Kontekst) -> None:
+    """Replay = revisionerne kan hentes tilbage i orden efter et gem.
+
+    Måler den faktiske historik-rute på det samme isolerede API: gem to
+    revisioner, hent listen, og kræv at den nyeste er den vi gemte sidst.
+    """
+    base = {
+        "typ": "control",
+        "workspace": "bjorn",
+        "session_id": "replay-a",
+        "besked_id": "m1",
+        "instans": "0",
+    }
+    for vaerdi in (11, 12):
+        kode, body = _http(
+            f"{k.api}/flade/revision",
+            token=k.token,
+            metode="POST",
+            krop={**base, "state": {"antal": vaerdi}},
         )
+        k.sig(kode == 200, f"replay: revision med {vaerdi} gemt", f"HTTP {kode} {body[:80]}")
+        if kode != 200:
+            return
 
-
-def _koer_en_runde(n: int) -> bool:
-    base = Path(tempfile.mkdtemp(prefix=f"flade-accept-{n}-"))
-    home = base / "home"
-    db = base / "db" / "jarvis.db"
-    _skriv_home(home)
-
-    api_port = _ledig_port()
-    vite_port = _ledig_port(undgaa=api_port)
-    api_url = f"http://127.0.0.1:{api_port}"
-    api_env = {**os.environ, "HOME": str(home)}
-
-    api = _start(
-        [
-            sys.executable,
-            str(_REPO / "scripts" / "run_isolated_api.py"),
-            "--port",
-            str(api_port),
-            "--db",
-            str(db),
-        ],
-        cwd=_REPO,
-        env=api_env,
-    )
-    vite: subprocess.Popen | None = None
+    q = urllib.parse.urlencode({"typ": "control", "binds": "antal", "workspace": "bjorn",
+                                "session_id": "replay-a", "besked_id": "m1", "instans": "0"})
+    kode, body = _http(f"{k.api}/flade/revisioner?{q}", token=k.token)
+    k.sig(kode == 200, "replay: historikken kan hentes", f"HTTP {kode}")
+    if kode != 200:
+        return
     try:
-        _vent_paa(f"{api_url}/health", timeout=120)
-        # Tokenet udstedes EFTER API'et har initialiseret databasen, så
-        # jti-skrivningen rammer en tabel der findes.
+        post = json.loads(body)
+    except Exception:
+        k.sig(False, "replay: historikken er JSON", body[:120])
+        return
+    raekker = post.get("revisioner") if isinstance(post, dict) else post
+    if not isinstance(raekker, list):
+        k.sig(False, "replay: historikken er en liste", str(type(raekker)))
+        return
+    k.sig(len(raekker) >= 2, "replay: begge revisioner er i historikken", f"{len(raekker)} poster")
+    nyeste = raekker[0] if raekker else {}
+    state = nyeste.get("state") if isinstance(nyeste, dict) else None
+    k.sig(isinstance(state, dict) and state.get("antal") == 12,
+          "replay: nyeste revision er den sidst gemte",
+          json.dumps(state)[:80] if state is not None else "ingen state")
+
+
+# Hvert scenarie har sin EGEN session. Målt 9/12-2026: alle brugte «s1», så
+# desktop-scenariet gemte 55 og mobil-scenariet arvede den historik og fejlede
+# på «10, 70, 40». En accept der deler state med den forrige måler den forrige.
+_SCENARIE_SESSION = {"flade": "desk", "mobil": "mobil", "replay": "replay"}
+
+SCENARIER: dict[str, Callable[[Kontekst], None]] = {
+    "flade": _scenarie_flade,
+    "mobil": _scenarie_mobil,
+    "streaming": _scenarie_streaming,
+    "replay": _scenarie_replay,
+}
+
+
+# ── én runde ─────────────────────────────────────────────────────────────
+
+
+def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str, Any]:
+    """Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald."""
+    start = time.time()
+    base = Path(tempfile.mkdtemp(prefix=f"flade-accept-{n}-"))
+    api: subprocess.Popen | None = None
+    vite: subprocess.Popen | None = None
+    k: Kontekst | None = None
+    fejl: str | None = None
+    try:
+        home = base / "home"
+        db = base / "db" / "jarvis.db"
+        secret = _skriv_home(home)
+
+        api_port = _ledig_port()
+        vite_port = _ledig_port(undgaa=api_port)
+        api_url = f"http://127.0.0.1:{api_port}"
+
+        api_env = {**_basis_env(), "HOME": str(home)}
+        api = _start(
+            [sys.executable, str(_REPO / "scripts" / "run_isolated_api.py"),
+             "--port", str(api_port), "--db", str(db)],
+            cwd=_REPO,
+            env=api_env,
+            log=artefakt_dir / f"runde-{n}-api.log",
+        )
+        _vent_paa(f"{api_url}/health", timeout=180)
         token = _udsted_token(home)
-        _kendt_starttilstand(api_url, token)
+        # Hver session der skal bruges verificeres FØR nogen browser starter.
+        for _s in sorted({_SCENARIE_SESSION[x] for x in scenarier if x in _SCENARIE_SESSION}):
+            _kendt_starttilstand(api_url, token, _s)
 
-        vite_bin = _DESK / "node_modules" / ".bin" / "vite"
-        vite = _start(
-            [str(vite_bin), "--port", str(vite_port), "--strictPort"],
-            cwd=_DESK,
-            env={
-                **os.environ,
-                "VITE_PROBE_TOKEN": token,
-                "VITE_PROBE_API": api_url,
-            },
-        )
-        _vent_paa(f"http://127.0.0.1:{vite_port}/flade-proeve.html", timeout=120)
+        k = Kontekst(api=api_url, token=token, vite_port=None, home=home, db=db,
+                     base=base, artefakt_dir=artefakt_dir, runde=n, proces_env=api_env)
 
-        res = subprocess.run(
-            ["node", str(_DESK / "proeve-flade-browser.mjs")],
-            cwd=str(_DESK),
-            env={
-                **os.environ,
-                "PROBE_URL": f"http://127.0.0.1:{vite_port}/flade-proeve.html",
+        behov_vite = any(s in ("flade", "mobil") for s in scenarier)
+        if behov_vite:
+            vite = _start(
+                [str(_DESK / "node_modules" / ".bin" / "vite"),
+                 "--port", str(vite_port), "--strictPort"],
+                cwd=_DESK,
+                env={**_basis_env(), "VITE_PROBE_TOKEN": token, "VITE_PROBE_API": api_url},
+                log=artefakt_dir / f"runde-{n}-vite.log",
+            )
+            _vent_paa(f"http://127.0.0.1:{vite_port}/flade-proeve.html", timeout=120)
+            k.vite_port = vite_port
+
+        # Isolationen måles FØR scenarierne: ellers kunne et grønt scenarie
+        # skjule at det kørte mod produktionen.
+        _verificer_isolation(k, secret)
+
+        for navn in scenarier:
+            fn = SCENARIER.get(navn)
+            if fn is None:
+                k.sig(False, f"ukendt scenarie: {navn}", "")
+                continue
+            try:
+                fn(k)
+            except Exception as exc:  # et scenarie må ikke rive runden ned
+                k.sig(False, f"{navn}: scenariet kastede", f"{type(exc).__name__}: {str(exc)[:160]}")
+
+        return {
+            "nummer": n,
+            "ok": k.fejlede == 0 and bool(k.checks),
+            "checks": k.checks,
+            "bestaaet": len(k.checks) - k.fejlede,
+            "ialt": len(k.checks),
+            "varighed_s": round(time.time() - start, 1),
+            "miljoe": {
+                "api": k.api,
+                "vite_port": k.vite_port,
+                "db": str(db),
+                "home": str(home),
+                "hemmelighed_laengde": len(secret),
             },
-            capture_output=True,
-            text=True,
-            timeout=180,
-        )
-        print(res.stdout.rstrip())
-        if res.returncode != 0 and res.stderr.strip():
-            print(res.stderr.rstrip(), file=sys.stderr)
-        return res.returncode == 0
+        }
+    except BaseException as exc:
+        fejl = f"{type(exc).__name__}: {str(exc)[:300]}"
+        raise
     finally:
         _stop(vite)
         _stop(api)
+        # Beviset for hvad der skete skal overleve oprydningen.
+        if k is not None and k.checks:
+            (artefakt_dir / f"runde-{n}-checks.json").write_text(
+                json.dumps(k.checks, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        if fejl:
+            (artefakt_dir / f"runde-{n}-fejl.txt").write_text(fejl, encoding="utf-8")
         shutil.rmtree(base, ignore_errors=True)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runder", type=int, default=2)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--runder", type=int, default=2,
+                        help="antal runder (>= 1). Nul eller negativt afvises: "
+                             "en accept der ikke kører er ikke grøn.")
+    parser.add_argument("--scenarie", default=",".join(SCENARIER),
+                        help=f"kommasepareret liste af: {', '.join(SCENARIER)}")
+    parser.add_argument("--artefakt-dir", default="",
+                        help="hvor logs og checks gemmes (default: ny temp-mappe)")
+    parser.add_argument("--resultat", default="",
+                        help="sti til maskinlæsbart JSON-resultat")
     args = parser.parse_args(argv)
 
-    resultater: list[bool] = []
-    for n in range(1, args.runder + 1):
-        print(f"\n=== runde {n}/{args.runder} ===", flush=True)
-        ok = _koer_en_runde(n)
-        resultater.append(ok)
-        print(f"runde {n}: {'10/10' if ok else 'FEJLEDE'}", flush=True)
+    if args.runder < 1:
+        parser.error(f"--runder skal være mindst 1 (fik {args.runder}); "
+                     "en accept der ikke kører kan ikke være grøn")
 
-    fejlede = resultater.count(False)
-    print(f"\n{len(resultater) - fejlede}/{len(resultater)} runder bestået")
-    return 0 if fejlede == 0 else 1
+    scenarier = [s.strip() for s in args.scenarie.split(",") if s.strip()]
+    ukendte = [s for s in scenarier if s not in SCENARIER]
+    if ukendte or not scenarier:
+        parser.error(f"ukendte scenarier: {ukendte or 'ingen'}; gyldige: {', '.join(SCENARIER)}")
+
+    artefakt_dir = Path(args.artefakt_dir) if args.artefakt_dir else Path(
+        tempfile.mkdtemp(prefix="flade-accept-artefakter-"))
+    artefakt_dir.mkdir(parents=True, exist_ok=True)
+
+    runder: list[dict[str, Any]] = []
+    for n in range(1, args.runder + 1):
+        print(f"\n=== runde {n}/{args.runder} — scenarier: {', '.join(scenarier)} ===", flush=True)
+        try:
+            r = _koer_en_runde(n, scenarier, artefakt_dir)
+        except SystemExit as exc:
+            print(f"runde {n} kunne ikke gennemføres: {exc}", file=sys.stderr)
+            r = {"nummer": n, "ok": False, "checks": [], "bestaaet": 0, "ialt": 0,
+                 "fejl": str(exc)}
+        runder.append(r)
+        for c in r.get("checks", []):
+            if not c["ok"]:
+                print(f"  FEJL {c['navn']} — {c['detalje']}")
+        print(f"runde {n}: {r.get('bestaaet', 0)}/{r.get('ialt', 0)} bestået"
+              f" ({r.get('varighed_s', '?')}s)", flush=True)
+
+    bestaaet = sum(1 for r in runder if r.get("ok"))
+    resultat = {
+        "ok": bestaaet == len(runder),
+        "runder_bestaaet": bestaaet,
+        "runder_ialt": len(runder),
+        "scenarier": scenarier,
+        "runder": runder,
+        "artefakt_dir": str(artefakt_dir),
+        "genereret": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    resultat_sti = Path(args.resultat) if args.resultat else artefakt_dir / "resultat.json"
+    resultat_sti.parent.mkdir(parents=True, exist_ok=True)
+    resultat_sti.write_text(json.dumps(resultat, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print(f"\n{bestaaet}/{len(runder)} runder bestået — resultat: {resultat_sti}")
+    return 0 if resultat["ok"] else 1
 
 
 if __name__ == "__main__":

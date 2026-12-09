@@ -137,6 +137,27 @@ def test_groenne_i_vinduet_huskes_ogsaa(isoleret_state, api):
     assert "7" in w._rapporterede()
 
 
+def test_koerende_run_huskes_ikke_og_fanges_naar_det_bliver_roedt(isoleret_state, api):
+    """Målt 9/12-2026: et run der blev set mens det kørte, blev husket som set.
+
+    `sete` blev fyldt FØR `status != completed`-tjekket, så vagten tavsgjorde
+    netop den fejl den findes for: ved næste scanning stod id'et i huske-listen,
+    og `if rid in kendte: continue` sprang det over inden nogen så på status.
+    Et run der bliver rødt bagefter må aldrig være usynligt.
+    """
+    w._grundlinje()
+    oprettet = w._nu() + timedelta(seconds=30)
+    api["runs"] = [_run(rid="9", status="in_progress", konklusion="", oprettet=oprettet)]
+    assert w.scan_roede() == []
+    assert "9" not in w._rapporterede(), "et kørende run må ikke huskes som set"
+
+    # Samme run, nu afgjort rødt — det SKAL meldes.
+    api["runs"] = [_run(rid="9", konklusion="failure", oprettet=oprettet)]
+    nye = w.scan_roede()
+    assert len(nye) == 1, "det røde run blev tavsgjort af en for tidlig huskning"
+    assert w.scan_roede() == []
+
+
 # ── tik: beskeden må kun komme når vi VED det ───────────────────────────
 
 

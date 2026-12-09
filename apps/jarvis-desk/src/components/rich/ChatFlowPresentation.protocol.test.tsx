@@ -1,8 +1,7 @@
-import { act, fireEvent, render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
 import type { ContentBlock } from '../../lib/sseProtocol'
-import { CODE_FOLD_MS } from '../../lib/codeTurnPresentation'
 
 let shown: ContentBlock[] | undefined
 vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => shown ?? blocks }))
@@ -48,9 +47,10 @@ it('keeps answer and both syntheses stable in order while only rounds collapse',
   expect(ordered).toHaveTextContent('Syntese A.')
   expect(ordered).toHaveTextContent('Syntese B.')
   expect(container.querySelectorAll('[data-levetid="kollapset"]')).toHaveLength(2)
-  act(() => vi.advanceTimersByTime(CODE_FOLD_MS - 1))
-  expect(onPaced).not.toHaveBeenCalled()
-  act(() => vi.advanceTimersByTime(51))
+  // Overdragelsen er AFKOBLET foldens varighed (Bjørn 9/12-2026): den fyrer i
+  // det øjeblik pacerens cursor har indhentet kilden, uanset om fold-animationen
+  // er 379 ms, 200 ms eller 0. Trin 0 målte 0 px scrollhop ved et instant
+  // skift, så der er intet layout-hop at skjule bag en forsinkelse.
   expect(onPaced).toHaveBeenCalledOnce()
   fireEvent.click(container.querySelector('.rv-tur')!)
   const details = container.querySelector('.chat-flow-work-details')!

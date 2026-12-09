@@ -92,8 +92,8 @@ export type HovedTilstand = 'aktiv' | 'formidlet' | 'afbrudt' | 'fejlet'
 export type SegmentPlassering = 'foer' | 'foerste' | 'efter'
 
 export type FlowSegment =
-  | { slags: 'besvarelse'; id: string; plassering: SegmentPlassering; blokke: ContentBlock[] }
-  | { slags: 'runde'; id: string; plassering: SegmentPlassering; blokke: ContentBlock[] }
+  | { slags: 'besvarelse'; id: string; gruppeId: string; plassering: SegmentPlassering; blokke: ContentBlock[] }
+  | { slags: 'runde'; id: string; gruppeId: string; plassering: SegmentPlassering; blokke: ContentBlock[] }
 
 export type SegmentRolle = FlowSegment['slags']
 
@@ -296,12 +296,42 @@ function kildeNoegle(block: ContentBlock, forekomst: number): string {
 }
 
 /**
+ * Gruppens AUTORITATIVE identitet — serverens `roundKey` når den findes.
+ *
+ * ## Hvorfor (9/12-2026, Bjørn)
+ *
+ * `roundKey` er runtime'ens egen rundeidentitet (`<run>:round:<n>`), stempel
+ * på blokken ved dens fødsel og bevaret gennem persistens. Code mode har
+ * brugt den længe (`raekkeModel.ts`), men chat-modellen udledte sin gruppe af
+ * en heuristik om roller og `delivery`. Det giver to veje til «hvad hører
+ * sammen», og de kan være uenige.
+ *
+ * Reglen er derfor: en `runde`-blok med `roundKey` hører til PRÆCIS den
+ * gruppe, uanset hvad der ellers står omkring den. Et nyt `roundKey` starter
+ * en ny gruppe — den er den kanoniske grænse, ikke en gættet rækkefølge.
+ *
+ * Uden `roundKey` (ældre server, persisteret besked fra før feltet) falder
+ * gruppen tilbage til segmentets egen kildeidentitet. Så er adfærden præcis
+ * som før, og der opfindes ingen identitet der ikke findes i data.
+ */
+function gruppeNoegle(block: ContentBlock): string | undefined {
+  const rk = (block as { roundKey?: string }).roundKey
+  return rk || undefined
+}
+
+/**
  * Grupperer blokkene i sammenhængende segmenter, så rækkefølgen bevares.
  *
  * `id` kommer fra segmentets FØRSTE bloks KILDEIDENTITET (se `kildeNoegle`),
  * ikke fra dets position. Det er hele forskellen: en reconnect der udfylder et
  * hul, eller en `skillFlade` der præpendes, forskubber positionen men rører
  * ikke kilden — og så beholder containeren sin React-instans.
+ *
+ * `gruppeId` er den SEMANTISKE gruppe: serverens `roundKey` når den findes,
+ * ellers `id`. To segmenter med samme `gruppeId` er samme runde, og et
+ * `roundKey`-skift er den eneste måde en ny runde opstår. Det gør «præcis én
+ * destination for hvert kanonisk element» strukturelt sandt i stedet for en
+ * kontrol nogen skal huske at kalde.
  *
  * `plassering` er en SEPARAT egenskab fra `slags`. En runde er arbejde
  * (`slags: 'runde'`) uanset hvor den står, men dens container skal blive
@@ -329,16 +359,24 @@ function byggSegmenter(
     const forekomst = sette.get(basis) ?? 0
     sette.set(basis, forekomst + 1)
     const id = kildeNoegle(block, forekomst)
+    const rk = gruppeNoegle(block)
     const sidste = ud[ud.length - 1]
     const forrigeBlok = sidste?.blokke[sidste.blokke.length - 1]
     const sammeLoefte = forrigeBlok?.type !== 'text' || block.type !== 'text'
       || forrigeBlok.delivery === block.delivery
-    if (sidste && sidste.slags === rolle && sammeLoefte) {
+    // Gruppegrænsen: en RUNDE med `roundKey` hører kun sammen med et segment
+    // der bærer præcis samme nøgle. Besvarelser påvirkes ikke — svaret er
+    // ikke en runde, og dets blokke bærer ingen `roundKey`.
+    const sammeGruppe = rolle !== 'runde' || !rk || sidste?.gruppeId === rk
+    if (sidste && sidste.slags === rolle && sammeLoefte && sammeGruppe) {
       // Et segment der allerede har en id beholder den. `skillFlade` bliver
       // præpendet af `liveChatBlokke` og smelter sammen med det første
       // runde-segment — men den må ikke ARVE segmentets identitet, for så
       // skifter id'et i det øjeblik skillefladen forsvinder igen.
-      if (sidste.id.startsWith('skill_surface:')) sidste.id = id
+      if (sidste.id.startsWith('skill_surface:')) {
+        sidste.id = id
+        if (!sidste.gruppeId.startsWith('round:')) sidste.gruppeId = id
+      }
       sidste.blokke.push(block)
       continue
     }
@@ -347,7 +385,7 @@ function byggSegmenter(
     const plassering: SegmentPlassering = rolle === 'besvarelse'
       ? (foersteBesvarelse < 0 ? 'foerste' : 'efter')
       : (foersteBesvarelse < 0 ? 'foer' : 'efter')
-    ud.push({ slags: rolle, id, plassering, blokke: [block] })
+    ud.push({ slags: rolle, id, gruppeId: rk ?? id, plassering, blokke: [block] })
     if (rolle === 'besvarelse' && foersteBesvarelse < 0) foersteBesvarelse = ud.length - 1
   }
   return ud

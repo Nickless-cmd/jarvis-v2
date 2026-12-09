@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { FlatList, LayoutAnimation, Pressable, StyleSheet, View } from 'react-native'
 import { saetStickyPrompt } from '../lib/stickyPrompt'
@@ -37,6 +37,8 @@ import { ChatFlowActivity } from './ChatFlowActivity'
 import { CompactMarkerRow, NyeBeskederRow } from './MessageListMarkers'
 import { useReducedMotion } from '../lib/useReducedMotion'
 import { usePacingWorkLine } from '../lib/usePacingWorkLine'
+import { useAuthOptional } from '../state/AuthContext'
+import { getMessageReactionPreference, getSessionReactions, sendMessageReaction } from '../lib/apiClient'
 
 export interface MessageListHandle {
   jumpTop: () => void       // ældste besked
@@ -52,6 +54,7 @@ export interface MessageListHandle {
 interface MessageListProps {
   messages: ChatMessage[]
   blocks: ContentBlock[]
+  sessionId?: string | null
   /** Desk-kontrakten der skal tegnes: rolig Chat-flow eller fuld Code-række. */
   presentation?: 'chat' | 'code'
   /** Den aktive tur adskiller pacing-cursoren fra næste tur. */
@@ -606,9 +609,54 @@ function taenketid(start?: number, slut?: number): number | undefined {
   return s > 0 ? s : undefined
 }
 export const MessageList = forwardRef<MessageListHandle, MessageListProps>(function MessageList(
-  { messages, blocks, presentation = 'code', runId, outputTokens, working = false, arbejdslinje, turStart, finalAnswerStarted = false, onResend, onScrollOffset, bottomInset = 0, topInset = 0, pins, onTogglePin, onSaveMemory, rundeEtiketter, skillFlade, nyeFra, visning = 'normal', tankeResumeer, onRewind },
+  { messages, blocks, sessionId, presentation = 'code', runId, outputTokens, working = false, arbejdslinje, turStart, finalAnswerStarted = false, onResend, onScrollOffset, bottomInset = 0, topInset = 0, pins, onTogglePin, onSaveMemory, rundeEtiketter, skillFlade, nyeFra, visning = 'normal', tankeResumeer, onRewind },
   ref
 ) {
+  const { config } = useAuthOptional()
+  const [reactions, setReactions] = useState<Record<string, string>>({})
+  const [reactionsEnabled, setReactionsEnabled] = useState(false)
+  const reactionsRef = useRef(reactions)
+  const touchedReactions = useRef(new Set<string>())
+  useEffect(() => {
+    let active = true
+    setReactions({}); reactionsRef.current = {}; touchedReactions.current.clear()
+    setReactionsEnabled(false)
+    if (!config || !sessionId) return () => { active = false }
+    void getMessageReactionPreference(config).then((enabled) => {
+      if (active) setReactionsEnabled(enabled)
+    }).catch(() => undefined)
+    void getSessionReactions(config, sessionId).then((saved) => {
+      if (!active) return
+      for (const id of touchedReactions.current) {
+        if (reactionsRef.current[id]) saved[id] = reactionsRef.current[id]
+        else delete saved[id]
+      }
+      reactionsRef.current = saved; setReactions(saved)
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [config?.apiBaseUrl, config?.authToken, sessionId])
+  const changeReaction = useCallback(async (messageId: string, value: string) => {
+    if (!config || !sessionId) return false
+    const before = reactionsRef.current[messageId] || ''
+    touchedReactions.current.add(messageId)
+    const optimistic = { ...reactionsRef.current }
+    if (value) optimistic[messageId] = value
+    else delete optimistic[messageId]
+    reactionsRef.current = optimistic; setReactions(optimistic)
+    try {
+      const saved = await sendMessageReaction(config, messageId, value, sessionId)
+      if (saved.reaction) optimistic[messageId] = saved.reaction
+      else delete optimistic[messageId]
+      reactionsRef.current = { ...optimistic }; setReactions(reactionsRef.current)
+      return true
+    } catch {
+      const rollback = { ...reactionsRef.current }
+      if (before) rollback[messageId] = before
+      else delete rollback[messageId]
+      reactionsRef.current = rollback; setReactions(rollback)
+      return false
+    }
+  }, [config, sessionId])
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const reduced = useReducedMotion()
@@ -1191,6 +1239,9 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         return (
           <MessageBubble
             message={item.message}
+            reaction={reactionsEnabled && item.message.role === 'assistant' ? reactions[item.message.id] : undefined}
+            onReaction={reactionsEnabled && item.message.role === 'assistant' && sessionId && !String(item.message.id).startsWith('stream-')
+              ? (value) => changeReaction(item.message.id, value) : undefined}
             kildeBlokke={item.kildeBlokke}
             vedhaeftninger={item.vedhaeftninger}
             onResend={item.message.role === 'user' && onResend ? genSend : undefined}

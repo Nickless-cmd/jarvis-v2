@@ -11,7 +11,7 @@ import * as Clipboard from 'expo-clipboard'
 import { readAloud as readAloudText, stopReading } from '../lib/readAloud'
 import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
-import { Animated, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
 import { FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
 import { MessageAttachments } from './MessageAttachments'
@@ -31,6 +31,9 @@ markdownItInstance.core.ruler.after('inline', 'linkify_refs', linkifyRefsRule as
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' })
 const SOURCE_RE = /https?:\/\/([^\s/)\]]+)/gi
+const REACTION_OPTIONS: Array<[string, string]> = [
+  ['😀','glad'],['😃','smil'],['😄','grin'],['😁','stort smil'],['😆','griner'],['😅','lettet grin'],['😂','griner'],['🤣','ruller af grin'],['😊','venlig'],['🙂','rolig'],['🙃','ironisk'],['😉','blink'],['😍','begejstret'],['🥰','kærlig'],['😋','nam'],['😜','fjollet'],['🤪','skør'],['🤗','omsorg'],['🤭','fniser'],['🤫','hys'],['🤔','tænksom'],['🧐','nysgerrig'],['😐','neutral'],['😶','mundlam'],['😏','skævt smil'],['🙄','suk'],['😬','akavet'],['😔','ked af det'],['😴','søvnig'],['🤯','overrasket'],['🥳','fest'],['😎','cool'],['😕','forvirret'],['🥺','rørt'],['😢','trist'],['😭','græder'],['😱','chokeret'],['😤','frustreret'],['😡','vred'],['🫶','omsorg'],['💖','glimtende hjerte'],['💗','voksende hjerte'],['💕','to hjerter'],['❤️','rødt hjerte'],['🧡','orange hjerte'],['💛','gult hjerte'],['💚','grønt hjerte'],['💙','blåt hjerte'],['💜','lilla hjerte'],['🤍','hvidt hjerte'],['👋','hej'],['👌','okay'],['🤌','præcist'],['🤏','lidt'],['✌️','sejr'],['🤞','krydser fingre'],['🤟','kærlighed'],['🤘','rock'],['👉','derhen'],['👍','enig'],['👎','uenig'],['👊','knuckles'],['👏','klap'],['🙌','hurra'],['🤝','aftale'],['🙏','tak'],['🎉','fejring'],['🎊','konfetti'],['🎈','ballon'],['🎁','gave'],['🏆','trofæ'],['🥇','guldmedalje'],['💯','hundrede'],['💥','bang'],['💫','svimmel'],['🌟','stjerne'],['⭐','stjerne'],['✨','glimmer'],['🚀','raket'],['👨‍💻','udvikler'],['🧠','hjerne'],['🧪','eksperiment'],['🧬','dna'],['🔬','mikroskop'],['🛠️','værktøj'],['⚙️','gear'],['🧰','værktøjskasse'],['💻','computer'],['🖥️','skærm'],['⌨️','tastatur'],['🖱️','mus'],['📱','telefon'],['📡','antenne'],['🔋','batteri'],['💡','idé'],['📈','vækst'],['📉','fald'],['🌈','regnbue'],['☀️','sol'],['🔥','ild'],['💧','dråbe'],['🌊','bølge'],['🌱','spire'],['🍀','firkløver'],['🌸','blomst'],['🌻','solsikke'],['🌹','rose'],['🌍','jordklode'],['🌙','måne'],['💎','diamant'],['☕','kaffe'],['🍕','pizza'],['🥑','avocado'],
+]
 
 // Modul-niveau (19/9-2026): reglerne blev bygget som et NYT objekt ved hver
 // render, og så kunne ingen markdown-blok memoiseres — alt blev parset forfra.
@@ -137,7 +140,9 @@ export const MessageBubble = memo(function MessageBubble({
   hideActions,
   pinned,
   onTogglePin,
-  onSaveMemory
+  onSaveMemory,
+  reaction,
+  onReaction,
 }: {
   message: ChatMessage
   /** Turens strukturerede blokke, så kilderne kan læses af det han faktisk
@@ -166,6 +171,8 @@ export const MessageBubble = memo(function MessageBubble({
   onTogglePin?: () => void
   /** Gem svaret i Jarvis' hukommelse. Udeladt → punktet vises ikke. */
   onSaveMemory?: () => void
+  reaction?: string
+  onReaction?: (reaction: string) => Promise<boolean> | boolean
   /**
    * Skjul handlingsrækken.
    *
@@ -221,6 +228,8 @@ export const MessageBubble = memo(function MessageBubble({
   // rå tekst. Så virker træk hen over alt, indrykningen står som den er, og
   // Android giver selv Markér alt.
   const [markering, setMarkering] = useState(false)
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false)
+  const [reactionQuery, setReactionQuery] = useState('')
   // Kilderne kommer fra hvad han FAKTISK slog op — tool_use-inputs og
   // tool_result-indhold — ikke fra om han tilfældigvis citerede adressen i
   // svaret. Før dette forsvandt de i det sekund streamen stoppede, fordi den
@@ -326,6 +335,62 @@ export const MessageBubble = memo(function MessageBubble({
           </View>
         </Pressable>
       )}
+
+      {onReaction && !streaming ? (
+        <View style={styles.reactionRow}>
+          {reaction ? <Text accessibilityLabel={`Din reaktion ${reaction}`} style={styles.reactionBadge}>{reaction}</Text> : null}
+          <Pressable
+            testID="msg-reaction-open"
+            accessibilityRole="button"
+            accessibilityLabel={reaction ? 'Skift reaktion' : 'Tilføj reaktion'}
+            accessibilityState={{ expanded: reactionPickerOpen }}
+            onPress={() => setReactionPickerOpen(true)}
+            style={styles.reactionButton}
+          >
+            <Text style={styles.reactionButtonText}>{reaction || '＋'}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {reactionPickerOpen && onReaction ? (
+        <Modal transparent animationType="slide" visible onRequestClose={() => setReactionPickerOpen(false)}>
+          <View style={styles.reactionModalBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setReactionPickerOpen(false)} accessibilityLabel="Luk emoji-vælger" />
+            <View style={styles.reactionSheet}>
+              <Text style={styles.reactionTitle}>Vælg reaktion</Text>
+              <TextInput
+                testID="msg-reaction-search"
+                accessibilityLabel="Søg emoji"
+                placeholder="Søg emoji"
+                placeholderTextColor={tokens.color.fg3}
+                value={reactionQuery}
+                onChangeText={setReactionQuery}
+                style={styles.reactionSearch}
+              />
+              <ScrollView keyboardShouldPersistTaps="handled">
+                {REACTION_OPTIONS.filter(([emoji, label]) => !reactionQuery || `${emoji} ${label}`.toLowerCase().includes(reactionQuery.toLowerCase())).map(([emoji, label]) => (
+                  <Pressable
+                    key={emoji}
+                    testID={`msg-reaction-${emoji}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Reager med ${label} ${emoji}`}
+                    onPress={async () => {
+                      const next = emoji === reaction ? '' : emoji
+                      if (await onReaction(next) !== false) setReactionPickerOpen(false)
+                    }}
+                    style={styles.reactionChoice}
+                  >
+                    <Text style={styles.reactionEmoji}>{emoji}</Text><Text style={styles.reactionChoiceLabel}>{label}</Text>
+                  </Pressable>
+                ))}
+                {reaction ? <Pressable testID="msg-reaction-remove" onPress={async () => {
+                  if (await onReaction('') !== false) setReactionPickerOpen(false)
+                }} style={styles.reactionChoice}><Text style={styles.reactionChoiceLabel}>Fjern reaktion</Text></Pressable> : null}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
 
       {sources.length ? (
         <View style={styles.sources}>
@@ -523,6 +588,17 @@ const ICON = 17
 
 const makestyles = (tokens: Theme) => StyleSheet.create({
   menuBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  reactionRow: { flexDirection: 'row', alignSelf: 'flex-end', alignItems: 'center', gap: 6, marginTop: -4, marginBottom: 4 },
+  reactionBadge: { fontSize: 18, overflow: 'hidden', backgroundColor: tokens.color.bg2, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 3 },
+  reactionButton: { minWidth: 32, minHeight: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: tokens.color.line, backgroundColor: tokens.color.bg2 },
+  reactionButtonText: { color: tokens.color.fg1, fontSize: 17 },
+  reactionModalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.48)' },
+  reactionSheet: { maxHeight: '72%', backgroundColor: tokens.color.bg1, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 24 },
+  reactionTitle: { color: tokens.color.fg1, fontSize: 17, fontWeight: '700', marginBottom: 10 },
+  reactionSearch: { color: tokens.color.fg1, borderColor: tokens.color.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8 },
+  reactionChoice: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tokens.color.line },
+  reactionEmoji: { fontSize: 24, width: 36, textAlign: 'center' },
+  reactionChoiceLabel: { color: tokens.color.fg1, fontSize: 15 },
   menuSheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
     backgroundColor: tokens.color.bg1, borderTopLeftRadius: 18, borderTopRightRadius: 18,

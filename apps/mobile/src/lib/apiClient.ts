@@ -859,6 +859,30 @@ export async function sendMessageFeedback(
   })
 }
 
+export type ReactionMap = Record<string, string>
+
+export async function sendMessageReaction(
+  config: ApiConfig, messageId: string, reaction: string, sessionId: string,
+): Promise<{ status: string; reaction: string }> {
+  return apiFetch(config, `/chat/messages/${encodeURIComponent(messageId)}/reaction`, {
+    method: 'POST', body: { reaction, session_id: sessionId },
+  })
+}
+
+export async function getSessionReactions(config: ApiConfig, sessionId: string): Promise<ReactionMap> {
+  const result = await apiFetch<{ reactions?: Record<string, unknown> }>(
+    config, `/chat/sessions/${encodeURIComponent(sessionId)}/reactions`,
+  )
+  const raw = result?.reactions
+  if (!raw || typeof raw !== 'object') return {}
+  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+}
+
+export async function getMessageReactionPreference(config: ApiConfig): Promise<boolean> {
+  const result = await apiFetch<{ message_reactions_enabled?: unknown }>(config, '/api/chat-flow/preferences')
+  return result?.message_reactions_enabled === true
+}
+
 /** Notifikations-feeden — samme kontrakt som desk (notifikationerApi.ts).
  *
  *     GET /notifikationer → {"poster": [...], "antal": number}

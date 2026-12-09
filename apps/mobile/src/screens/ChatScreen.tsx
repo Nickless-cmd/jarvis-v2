@@ -1303,6 +1303,7 @@ export function ChatScreen({
             <WidgetPrompt.Provider value={widgetPrompt}>
             <MessageList
               ref={listRef}
+              sessionId={sessions.activeId}
               presentation={art}
               runId={stream.state.activeRunId}
               outputTokens={stream.state.usage.output}

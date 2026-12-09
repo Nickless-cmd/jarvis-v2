@@ -1923,3 +1923,12 @@ acceptance; side-a02c609438 remains open for its remaining gates.
 Code mode now also keeps the work fold open for `hung` and `reconnecting`
 transport states and withholds its completion handoff until final-answer
 confirmation. Both regression cases pass in the focused MessageRow suite.
+
+## 2026-12-09 — Contextual reactions
+
+Native mobile now has an authenticated session reaction read/write path and a
+searchable picker, gated by the shared visual-reaction preference. The focused
+mobile API/UI suites pass (98 tests before an additional rejection-path test),
+and mobile TypeScript passes. This is not a completion claim: installed-client
+visual QA, assistant-authored same-turn reactions, race/replay acceptance and
+the governed Self Review/Dream learning path are still required.

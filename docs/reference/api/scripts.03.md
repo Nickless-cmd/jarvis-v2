@@ -399,6 +399,21 @@ _Bulk-rewrite legacy `[MEMORY.md]` / `[USER.md]` prefixes in daily memory._
 | function | `rewrite_file` | `(path, *, dry_run)` | Return (matched_lines, rewritten_lines). | [src](../../../scripts/rewrite_legacy_memory_provenance.py#L36) |
 | function | `main` | `()` | — | [src](../../../scripts/rewrite_legacy_memory_provenance.py#L57) |
 
+## `scripts/run_flade_acceptance.py`
+_Reproducerbar klientaccept for flade-revisioner (G5)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ledig_port` | `(undgaa=…)` | En ledig TCP-port på loopback. Undgår en allerede valgt port. | [src](../../../scripts/run_flade_acceptance.py#L55) |
+| function | `_skriv_home` | `(home)` | Skriv den isolerede runtime.json og users.json. | [src](../../../scripts/run_flade_acceptance.py#L66) |
+| function | `_udsted_token` | `(home)` | Udsted et kortlivet token med testhemmeligheden (HOME=temp). | [src](../../../scripts/run_flade_acceptance.py#L103) |
+| function | `_vent_paa` | `(url, timeout=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L127) |
+| function | `_start` | `(cmd, cwd, env)` | — | [src](../../../scripts/run_flade_acceptance.py#L139) |
+| function | `_stop` | `(proc)` | — | [src](../../../scripts/run_flade_acceptance.py#L151) |
+| function | `_kendt_starttilstand` | `(api, token)` | Verificér at flade A ikke har historik endnu. | [src](../../../scripts/run_flade_acceptance.py#L167) |
+| function | `_koer_en_runde` | `(n)` | — | [src](../../../scripts/run_flade_acceptance.py#L200) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L264) |
+
 ## `scripts/run_isolated_api.py`
 _Start the API against a throwaway database — for the standalone live probes._
 
@@ -407,11 +422,4 @@ _Start the API against a throwaway database — for the standalone live probes._
 | function | `production_db_path` | `()` | The live database, resolved the same way the runtime resolves it. | [src](../../../scripts/run_isolated_api.py#L32) |
 | function | `resolve_db_path` | `(explicit=…)` | Return an isolated database path; refuse the production one. | [src](../../../scripts/run_isolated_api.py#L37) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/run_isolated_api.py#L59) |
-
-## `scripts/ryd_ejerloese_kandidater.py`
-_Ryd ejerløse kandidater i runtime_contract_candidates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/ryd_ejerloese_kandidater.py#L33) |
 

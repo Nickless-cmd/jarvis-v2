@@ -9,7 +9,10 @@
  */
 import { chromium } from 'playwright'
 
-const URL = 'http://127.0.0.1:5174/flade-proeve.html'
+// Orkestratoren (scripts/run_flade_acceptance.py) giver hver kørsel sin egen
+// vite-port via PROBE_URL, så to kørsler i træk ikke kolliderer. Fallback er
+// den faste dev-port til manuel kørsel.
+const URL = process.env.PROBE_URL ?? 'http://127.0.0.1:5174/flade-proeve.html'
 const ud = []
 const sig = (ok, navn, detalje = '') => {
   ud.push(`${ok ? 'OK  ' : 'FEJL'} ${navn}${detalje ? ` — ${detalje}` : ''}`)

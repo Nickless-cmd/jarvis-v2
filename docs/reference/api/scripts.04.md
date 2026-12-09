@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/ryd_ejerloese_kandidater.py`
+_Ryd ejerløse kandidater i runtime_contract_candidates._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/ryd_ejerloese_kandidater.py#L33) |
+
 ## `scripts/score_frozen_predictions.py`
 _Scor frosne forudsigelser om min egen adfaerd — mekanisk, ikke paa hukommelse._
 

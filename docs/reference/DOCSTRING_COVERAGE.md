@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11725/21102 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11729/21111 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,12 +41,12 @@ Generated from source. 11725/21102 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 389 | 779 | 49% |
+| `scripts` | 393 | 788 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2852)
+## Undocumented public functions (2853)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1138)
@@ -2860,6 +2860,7 @@ Generated from source. 11725/21102 functions/methods documented (55%). The list 
 - `scripts/retire_execution_budget_idempotency.py` :: `migrate` (L15)
 - `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
+- `scripts/run_flade_acceptance.py` :: `main` (L264)
 - `scripts/run_isolated_api.py` :: `main` (L59)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)
 - `scripts/score_frozen_predictions.py` :: `main` (L744)

@@ -9799,7 +9799,7 @@
       ]
     },
     "chat_flow_preferences": {
-      "digest": "d7:e4:bf:eb:16:9a:66:a7:2a:1c:56:b5:37:3d:1e:62:cb:51:4c:f3:98:c3:32:da:ed:ef:4f:13:9c:9f:43:1c",
+      "digest": "c2:eb:74:ed:9d:02:50:3f:e8:ff:83:10:e6:df:99:7f:25:db:64:aa:82:3c:06:f2:9b:a1:04:27:5e:cf:bc:89",
       "schema": {
         "columns": [
           {
@@ -9839,6 +9839,14 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "message_reactions_enabled",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "1",
             "pk": 0,
             "hidden": 0
           },
@@ -9896,6 +9904,14 @@
             "nullable": true,
             "default": null,
             "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "reaction_learning_enabled",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
             "hidden": 0
           },
           {
@@ -25731,7 +25747,7 @@
       ]
     },
     "message_feedback": {
-      "digest": "fc:2e:36:dd:2d:62:67:da:69:0c:57:32:ac:83:77:60:5a:8e:b1:96:e3:f8:95:7d:b1:36:90:9b:f5:d3:e1:ca",
+      "digest": "c0:f3:93:cc:35:c6:0a:3c:c5:7d:76:af:43:15:5d:81:c6:7a:85:60:46:80:b3:96:86:44:5c:46:8d:cb:4c:91",
       "schema": {
         "columns": [
           {
@@ -25755,6 +25771,22 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "reaction",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "reaction_updated_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

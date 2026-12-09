@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 /**
  * Browser-harness for G5: den FAKTISKE `NativeRichBlock` i en rigtig browser.
  *
@@ -32,9 +33,27 @@ const spec = (titel: string, vaerdi: number) =>
     ],
   })
 
+// Tokenet kommer fra miljøet (VITE_PROBE_TOKEN), udstedt af
+// `core.runtime.jarvisx_auth.issue_token` mod samme hemmelighed som API'et
+// verificerer med. Målt 9/12-2026: her stod den hardkodede streng `probe`, som
+// API'et afviste med 401 — så persistens-testen målte en afvist skrivning og
+// rapporterede den som «glemt». Et token der ikke kan verificere er ikke et
+// token; harnessen skal nægte at starte uden et rigtigt et.
+const probeToken = import.meta.env.VITE_PROBE_TOKEN as string | undefined
+if (!probeToken) {
+  throw new Error(
+    'VITE_PROBE_TOKEN mangler — udsted et token med issue_token() og sæt det i miljøet',
+  )
+}
+
+// API-adressen kommer fra miljøet (VITE_PROBE_API), så orkestratoren kan give
+// hver kørsel en fri port. Fallback er den gamle faste port, så harnessen
+// stadig kan køres manuelt.
+const apiBaseUrl = (import.meta.env.VITE_PROBE_API as string | undefined) ?? 'http://127.0.0.1:8101'
+
 const cfg = {
-  apiBaseUrl: 'http://127.0.0.1:8101',
-  authToken: 'probe', // noqa: literal-credential — dev-only harness, ingen rigtig konto
+  apiBaseUrl,
+  authToken: probeToken,
 }
 
 function Flade({ sessionId, beskedId, instans, titel, vaerdi }: {

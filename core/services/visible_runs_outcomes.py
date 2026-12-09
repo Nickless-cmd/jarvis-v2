@@ -1345,6 +1345,10 @@ def stamp_visible_run_interrupted(run_id: str, *, reason: str = "") -> bool:
                 ),
             )
             stemplet = bool(cur.rowcount)
+            if stemplet:
+                from core.services.visible_work_settlement import settle_terminal_work
+
+                settle_terminal_work(conn, run_id=rid)
     except Exception:
         logger.debug("kunne ikke stemple %s interrupted", rid, exc_info=True)
         return False
@@ -1447,6 +1451,10 @@ def stamp_visible_run_superseded(run_id: str, *, reason: str = "") -> bool:
                 (datetime.now(UTC).isoformat(), rid),
             )
             stemplet = bool(cur.rowcount)
+            if stemplet:
+                from core.services.visible_work_settlement import settle_terminal_work
+
+                settle_terminal_work(conn, run_id=rid)
     except Exception:
         logger.debug(
             "kunne ikke lukke afloest raekke %s", rid, exc_info=True)

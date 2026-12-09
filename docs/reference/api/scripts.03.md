@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/migrate_emotional_memory.py`
+_One-shot migration: copy memory_emotional_context rows into emotional_memory_anchors._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `migrate` | `(*, batch_size=…)` | Migrate legacy rows into the new table. | [src](../../../scripts/migrate_emotional_memory.py#L32) |
+| function | `_legacy_table_exists` | `(conn)` | — | [src](../../../scripts/migrate_emotional_memory.py#L77) |
+
 ## `scripts/migrate_member_session_titles.py`
 _Encrypt existing member chat titles without printing private text._
 
@@ -428,13 +436,4 @@ _Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
 | function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L544) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L635) |
 | function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L710) |
-
-## `scripts/run_isolated_api.py`
-_Start the API against a throwaway database — for the standalone live probes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `production_db_path` | `()` | The live database, resolved the same way the runtime resolves it. | [src](../../../scripts/run_isolated_api.py#L32) |
-| function | `resolve_db_path` | `(explicit=…)` | Return an isolated database path; refuse the production one. | [src](../../../scripts/run_isolated_api.py#L37) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_isolated_api.py#L59) |
 

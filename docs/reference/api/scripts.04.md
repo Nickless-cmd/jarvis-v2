@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/run_isolated_api.py`
+_Start the API against a throwaway database — for the standalone live probes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `production_db_path` | `()` | The live database, resolved the same way the runtime resolves it. | [src](../../../scripts/run_isolated_api.py#L32) |
+| function | `resolve_db_path` | `(explicit=…)` | Return an isolated database path; refuse the production one. | [src](../../../scripts/run_isolated_api.py#L37) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_isolated_api.py#L59) |
+
 ## `scripts/ryd_ejerloese_kandidater.py`
 _Ryd ejerløse kandidater i runtime_contract_candidates._
 

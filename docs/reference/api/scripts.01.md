@@ -500,10 +500,12 @@ _Render Jarvis Puls assets. Requires rsvg-convert and Pillow; run from any cwd._
 | function | `render` | `(dest, size, source)` | — | [src](../../../scripts/generate_puls_icons.py#L79) |
 | function | `main` | `()` | — | [src](../../../scripts/generate_puls_icons.py#L90) |
 
-## `scripts/goal_report.py`
-_Kør goal-reporteren: skriv tick-kvalitet, heed-rate og adherence til målet._
+## `scripts/generer_stream_fixture.py`
+_Genererer en deterministisk SSE-fixture fra den AEGTE server-emitter._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `main` | `(argv)` | — | [src](../../../scripts/goal_report.py#L17) |
+| function | `_frames` | `()` | Den kanoniske sekvens — runde 1 med vaerktoej, runde 2 med syntese. | [src](../../../scripts/generer_stream_fixture.py#L39) |
+| function | `_afbrudspunkt` | `(frames)` | Indeks efter tool_result — her klippes forbindelsen i reconnect-testen. | [src](../../../scripts/generer_stream_fixture.py#L58) |
+| function | `main` | `()` | — | [src](../../../scripts/generer_stream_fixture.py#L66) |
 

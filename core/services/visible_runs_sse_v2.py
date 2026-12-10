@@ -191,7 +191,7 @@ async def translate_to_v2(
 
     #: Værktøjer der AFLUTTER turen frem for at udføre arbejde. Tekst efter
     #: dem er en hale, ikke svaret — se `_promote_earlier_answer_block`.
-    _afsluttende_vaerktoejer = frozenset({"suggest_next_task", "pause_and_ask"})
+    _afsluttende_vaerktoejer = frozenset({"suggest_next_task", "pause_and_ask", "no_reply"})
 
     #: Antal tegn sendt pr. tekstblok. Uden det kan `done` ikke afgøre hvilken
     #: blok der er turens svar — kun hvilken der kom sidst.

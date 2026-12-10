@@ -82,6 +82,10 @@ class ExecutionResult:
     usage: UsageRecord
     rounds: int
     error_code: str = ""
+    #: Sat når turen sluttede med `no_reply` — så kalderen kan lukke uden en
+    #: assistent-boble og bære `reply_skipped` på det REELLE run (spec 10/12-2026).
+    #: `None` betyder «turen sluttede normalt», ikke «intet at rapportere».
+    no_reply: dict | None = None
 
 
 class ModelDriver(Protocol):
@@ -308,6 +312,47 @@ def _samlet_tekst(parts: list[str]) -> str:
     return "\n\n".join(rene)
 
 
+def _no_reply_udfald(
+    call: ToolCall,
+    tool_result: ToolResult,
+    *,
+    text_parts: list[str],
+    prior_results: list[ToolResult],
+    batch_size: int,
+) -> dict | None:
+    """Er dette et gyldigt terminalt `no_reply` — eller blot et ugyldigt kald?
+
+    Værktøjet har selv valideret og registreret sporet. Her afgøres kun
+    STRUKTUREN, og den er streng med vilje: stilhed er kun ærlig når der ikke
+    er leveret tekst, intet tidligere arbejde ligger i turen, og kaldet står
+    alene i sin batch. Ellers er det et ugyldigt kald, og turen fortsætter som
+    et normalt svar — ingen falsk terminal, ingen tom assistent-række.
+
+    Returnerer payloaden når stilheden må ske, ellers ``None``.
+    """
+    if str(getattr(call, "name", "") or "") != "no_reply":
+        return None
+    output = getattr(tool_result, "output", None)
+    if not isinstance(output, dict):
+        return None
+    if str(output.get("status") or "") != "ok" or not output.get("tie"):
+        return None
+    if text_parts:
+        return None
+    # Kaldet selv ligger allerede i `prior_results` (appendet før dette punkt),
+    # så mere end ét element betyder at turen har udført andet arbejde.
+    if len(prior_results) > 1:
+        return None
+    if batch_size != 1:
+        return None
+    return {
+        "reason": str(output.get("reason") or ""),
+        "reaction": str(output.get("reaction") or ""),
+        "reaction_registered": bool(output.get("reaction_registered")),
+        "message_id": str(output.get("message_id") or ""),
+    }
+
+
 def execute_agentic(
     context: ExecutionContext,
     sink: ExecutionSink,
@@ -392,6 +437,21 @@ def execute_agentic(
                 )
             prior_results.append(tool_result)
             sink.tool_result(tool_result)
+            # ── no_reply: terminal stilhed (10/12-2026) ────────────────────
+            # Værktøjet har selv valideret og registreret sporet; her afgøres
+            # kun strukturen. Er den gyldig, slutter turen UDEN en ny
+            # model-runde og UDEN en assistent-boble. Er den ikke, fortsætter
+            # løkken som om intet var sket — et ugyldigt kald er ikke en
+            # terminal, og må ikke efterlade en tom række.
+            _nr = _no_reply_udfald(
+                call, tool_result, text_parts=text_parts,
+                prior_results=prior_results, batch_size=len(turn.tool_calls),
+            )
+            if _nr is not None:
+                return _emit_terminal(sink, ExecutionResult(
+                    status="succeeded", text="", provider=provider, model=model,
+                    usage=usage, rounds=round_number, no_reply=_nr,
+                ))
         cancellation.check_between_rounds()
 
     return _emit_terminal(sink, ExecutionResult(

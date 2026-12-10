@@ -67,6 +67,7 @@ from core.tools.state_flag_tools import (STATE_FLAG_TOOL_DEFINITIONS)
 from core.tools.breach_check_tools import (BREACH_CHECK_TOOL_DEFINITIONS)
 from core.tools.think_language_tools import (THINK_LANGUAGE_TOOL_DEFINITIONS)
 from core.tools.composer_suggest_tools import (COMPOSER_SUGGEST_TOOL_DEFINITIONS)
+from core.tools.no_reply_tools import (NO_REPLY_TOOL_DEFINITIONS)
 from core.tools.gate_override_tools import (GATE_OVERRIDE_TOOL_DEFINITIONS)
 from core.tools.app_control_tool import (APP_CONTROL_TOOL_DEFINITIONS)
 from core.tools.desk_view_tools import (DESK_VIEW_TOOL_DEFINITIONS)
@@ -3680,6 +3681,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     *BREACH_CHECK_TOOL_DEFINITIONS,
     *THINK_LANGUAGE_TOOL_DEFINITIONS,
     *COMPOSER_SUGGEST_TOOL_DEFINITIONS,
+    *NO_REPLY_TOOL_DEFINITIONS,
     *MESSAGE_REACTION_TOOL_DEFINITIONS,
     *GATE_OVERRIDE_TOOL_DEFINITIONS,
     *APP_CONTROL_TOOL_DEFINITIONS,

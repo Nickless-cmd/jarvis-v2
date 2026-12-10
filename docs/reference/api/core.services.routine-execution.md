@@ -14,28 +14,29 @@ _A transport-neutral, fenced model/tool execution loop._
 | class | `AgenticTurn` | `` | — | [src](../../../core/services/agentic_execution.py#L52) |
 | class | `AgenticRequest` | `` | — | [src](../../../core/services/agentic_execution.py#L61) |
 | class | `ExecutionResult` | `` | — | [src](../../../core/services/agentic_execution.py#L77) |
-| class | `ModelDriver` | `` | — | [src](../../../core/services/agentic_execution.py#L87) |
-| method | `ModelDriver.complete` | `(self, request)` | — | [src](../../../core/services/agentic_execution.py#L88) |
-| class | `ExecutionSink` | `` | — | [src](../../../core/services/agentic_execution.py#L91) |
-| method | `ExecutionSink.model_fragment` | `(self, text)` | — | [src](../../../core/services/agentic_execution.py#L92) |
-| method | `ExecutionSink.tool_requested` | `(self, call)` | — | [src](../../../core/services/agentic_execution.py#L93) |
-| method | `ExecutionSink.tool_result` | `(self, result)` | — | [src](../../../core/services/agentic_execution.py#L94) |
-| method | `ExecutionSink.usage` | `(self, usage)` | — | [src](../../../core/services/agentic_execution.py#L95) |
-| class | `CancellationProbe` | `` | — | [src](../../../core/services/agentic_execution.py#L98) |
-| method | `CancellationProbe.check_before_effect` | `(self)` | — | [src](../../../core/services/agentic_execution.py#L99) |
-| method | `CancellationProbe.check_between_rounds` | `(self)` | — | [src](../../../core/services/agentic_execution.py#L100) |
-| class | `ExecutionContext` | `` | — | [src](../../../core/services/agentic_execution.py#L103) |
-| function | `_normalisér_tool_calls` | `(raw)` | Provider-svarets ``tool_calls`` → ``ToolCall``. | [src](../../../core/services/agentic_execution.py#L113) |
-| class | `_ProviderDriver` | `` | Production bridge to the existing provider router without UI state. | [src](../../../core/services/agentic_execution.py#L149) |
-| method | `_ProviderDriver.complete` | `(self, request)` | — | [src](../../../core/services/agentic_execution.py#L152) |
-| function | `_no_tool_executor` | `(call)` | — | [src](../../../core/services/agentic_execution.py#L249) |
-| class | `VisibleExecutionAdapter` | `` | — | [src](../../../core/services/agentic_execution.py#L254) |
-| class | `RoutineExecutionAdapter` | `` | — | [src](../../../core/services/agentic_execution.py#L263) |
-| method | `RoutineExecutionAdapter.__init__` | `(self, context, *, instruction, driver=…, tool_executor=…, tools_payload=…, max_rounds=…)` | — | [src](../../../core/services/agentic_execution.py#L264) |
-| function | `_emit_terminal` | `(sink, result)` | — | [src](../../../core/services/agentic_execution.py#L285) |
-| function | `_approval` | `(sink, call)` | — | [src](../../../core/services/agentic_execution.py#L292) |
-| function | `_samlet_tekst` | `(parts)` | Saml rundernes tekst til ét svar — med luft mellem runderne. | [src](../../../core/services/agentic_execution.py#L298) |
-| function | `execute_agentic` | `(context, sink, cancellation)` | Run bounded model/tool rounds and emit exactly one terminal result. | [src](../../../core/services/agentic_execution.py#L311) |
+| class | `ModelDriver` | `` | — | [src](../../../core/services/agentic_execution.py#L91) |
+| method | `ModelDriver.complete` | `(self, request)` | — | [src](../../../core/services/agentic_execution.py#L92) |
+| class | `ExecutionSink` | `` | — | [src](../../../core/services/agentic_execution.py#L95) |
+| method | `ExecutionSink.model_fragment` | `(self, text)` | — | [src](../../../core/services/agentic_execution.py#L96) |
+| method | `ExecutionSink.tool_requested` | `(self, call)` | — | [src](../../../core/services/agentic_execution.py#L97) |
+| method | `ExecutionSink.tool_result` | `(self, result)` | — | [src](../../../core/services/agentic_execution.py#L98) |
+| method | `ExecutionSink.usage` | `(self, usage)` | — | [src](../../../core/services/agentic_execution.py#L99) |
+| class | `CancellationProbe` | `` | — | [src](../../../core/services/agentic_execution.py#L102) |
+| method | `CancellationProbe.check_before_effect` | `(self)` | — | [src](../../../core/services/agentic_execution.py#L103) |
+| method | `CancellationProbe.check_between_rounds` | `(self)` | — | [src](../../../core/services/agentic_execution.py#L104) |
+| class | `ExecutionContext` | `` | — | [src](../../../core/services/agentic_execution.py#L107) |
+| function | `_normalisér_tool_calls` | `(raw)` | Provider-svarets ``tool_calls`` → ``ToolCall``. | [src](../../../core/services/agentic_execution.py#L117) |
+| class | `_ProviderDriver` | `` | Production bridge to the existing provider router without UI state. | [src](../../../core/services/agentic_execution.py#L153) |
+| method | `_ProviderDriver.complete` | `(self, request)` | — | [src](../../../core/services/agentic_execution.py#L156) |
+| function | `_no_tool_executor` | `(call)` | — | [src](../../../core/services/agentic_execution.py#L253) |
+| class | `VisibleExecutionAdapter` | `` | — | [src](../../../core/services/agentic_execution.py#L258) |
+| class | `RoutineExecutionAdapter` | `` | — | [src](../../../core/services/agentic_execution.py#L267) |
+| method | `RoutineExecutionAdapter.__init__` | `(self, context, *, instruction, driver=…, tool_executor=…, tools_payload=…, max_rounds=…)` | — | [src](../../../core/services/agentic_execution.py#L268) |
+| function | `_emit_terminal` | `(sink, result)` | — | [src](../../../core/services/agentic_execution.py#L289) |
+| function | `_approval` | `(sink, call)` | — | [src](../../../core/services/agentic_execution.py#L296) |
+| function | `_samlet_tekst` | `(parts)` | Saml rundernes tekst til ét svar — med luft mellem runderne. | [src](../../../core/services/agentic_execution.py#L302) |
+| function | `_no_reply_udfald` | `(call, tool_result, *, text_parts, prior_results, batch_size)` | Er dette et gyldigt terminalt `no_reply` — eller blot et ugyldigt kald? | [src](../../../core/services/agentic_execution.py#L315) |
+| function | `execute_agentic` | `(context, sink, cancellation)` | Run bounded model/tool rounds and emit exactly one terminal result. | [src](../../../core/services/agentic_execution.py#L356) |
 
 ## `core/services/routine_prompt.py`
 _Build a bounded Routine prompt directly from its immutable execution context._

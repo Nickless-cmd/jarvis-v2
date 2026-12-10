@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/widget_tools.py`
+_`vis_widget` — en interaktiv flade i traaden, i en sandkasse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_widget_dir` | `()` | — | [src](../../../core/tools/widget_tools.py#L36) |
+| function | `_plads_markoer` | `(attachment_id)` | Markøren der bestemmer hvor fladen står i slutsvaret. | [src](../../../core/tools/widget_tools.py#L41) |
+| function | `_exec_vis_widget` | `(args)` | Pak, gem og laeg widget'en i traaden. Kaster aldrig. | [src](../../../core/tools/widget_tools.py#L51) |
+
 ## `core/tools/workspace_capabilities.py`
 
 | Kind | Name | Signature | Summary | Source |

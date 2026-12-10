@@ -524,12 +524,11 @@ _`nexus_post` — Jarvis' egen Nexus-post i ét værktøj._
 | function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L192) |
 | function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L239) |
 
-## `core/tools/notification_tools.py`
-_Native tools til notifikations-præferencer (notif-routing spec §4)._
+## `core/tools/no_reply_tools.py`
+_no_reply — det terminale udfald: turen slutter med stilhed og et spor._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_uid` | `(args)` | — | [src](../../../core/tools/notification_tools.py#L12) |
-| function | `exec_get_notification_preferences` | `(args)` | — | [src](../../../core/tools/notification_tools.py#L23) |
-| function | `exec_set_notification_preferences` | `(args)` | Args (alle valgfri): global, briefing, reminder, reach_out, team_invite, | [src](../../../core/tools/notification_tools.py#L36) |
+| function | `_nyeste_brugerbesked` | `(session_id)` | Den persisterede brugerbesked turen svarer på — eller "" hvis ingen. | [src](../../../core/tools/no_reply_tools.py#L44) |
+| function | `_exec_no_reply` | `(args)` | — | [src](../../../core/tools/no_reply_tools.py#L72) |
 

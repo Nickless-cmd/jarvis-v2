@@ -1,6 +1,6 @@
 # CAPABILITIES
 
-> Generated 2026-12-10 — 561 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-10 — 562 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
 
 | Tool | Kind | Mutating |
 |---|---|---|
@@ -264,6 +264,7 @@
 | `nano_banana_image_edit` | native | no |
 | `nearby_search` | native | no |
 | `nexus_post` | native | no |
+| `no_reply` | native | no |
 | `note_add` | native | no |
 | `note_delete` | native | no |
 | `note_list` | native | no |

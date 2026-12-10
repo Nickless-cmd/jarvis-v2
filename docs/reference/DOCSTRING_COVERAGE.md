@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11874/21365 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11876/21368 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11874/21365 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 998 | 1763 | 56% |
-| `core.services` | 8056 | 14601 | 55% |
+| `core.services` | 8057 | 14602 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 259 | 65% |
@@ -36,7 +36,7 @@ Generated from source. 11874/21365 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 715 | 1355 | 52% |
+| `core.tools` | 716 | 1357 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -895,13 +895,13 @@ Generated from source. 11874/21365 functions/methods documented (55%). The list 
 - `core/services/agentic_checkpoints.py` :: `compact_exchange` (L69)
 - `core/services/agentic_checkpoints.py` :: `latest_for_session` (L121)
 - `core/services/agentic_checkpoints.py` :: `save_checkpoint` (L79)
-- `core/services/agentic_execution.py` :: `CancellationProbe.check_before_effect` (L99)
-- `core/services/agentic_execution.py` :: `CancellationProbe.check_between_rounds` (L100)
-- `core/services/agentic_execution.py` :: `ExecutionSink.model_fragment` (L92)
-- `core/services/agentic_execution.py` :: `ExecutionSink.tool_requested` (L93)
-- `core/services/agentic_execution.py` :: `ExecutionSink.tool_result` (L94)
-- `core/services/agentic_execution.py` :: `ExecutionSink.usage` (L95)
-- `core/services/agentic_execution.py` :: `ModelDriver.complete` (L88)
+- `core/services/agentic_execution.py` :: `CancellationProbe.check_before_effect` (L103)
+- `core/services/agentic_execution.py` :: `CancellationProbe.check_between_rounds` (L104)
+- `core/services/agentic_execution.py` :: `ExecutionSink.model_fragment` (L96)
+- `core/services/agentic_execution.py` :: `ExecutionSink.tool_requested` (L97)
+- `core/services/agentic_execution.py` :: `ExecutionSink.tool_result` (L98)
+- `core/services/agentic_execution.py` :: `ExecutionSink.usage` (L99)
+- `core/services/agentic_execution.py` :: `ModelDriver.complete` (L92)
 - `core/services/agentic_execution.py` :: `UsageRecord.plus` (L43)
 - `core/services/agentic_tool_cache.py` :: `get_cached_result` (L121)
 - `core/services/agentic_tool_cache.py` :: `store_result` (L135)
@@ -2683,11 +2683,11 @@ Generated from source. 11874/21365 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L240)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L177)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L726)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L704)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L722)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L700)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L731)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L733)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L711)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L729)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L707)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L738)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1870)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L555)

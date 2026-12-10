@@ -380,6 +380,10 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # værktøjet i scopet kan jeg ikke levere det, uanset hvor mange gange
     # reglen staar i prompten.
     "suggest_next_task", "pause_and_ask", "react_to_message", "suggest_followups",
+    # `no_reply` (10/12-2026): det terminale stilheds-udfald. Samme fejlform som
+    # de to ovenfor — staar den ikke i scopet, findes den ikke for modellen,
+    # uanset at kataloget peger paa den.
+    "no_reply",
     # ── Beregning og hus (maalt 22/11-2026) ───────────────────────────────
     #
     # Begge stod i kataloget og i INGEN af mode-listerne — samme moenster som
@@ -611,6 +615,9 @@ CODE_MODE_OWNER_EXTRA: frozenset[str] = frozenset({
     # de to er samme beslutning (forslag vs. spørgsmål) og skal kunne vælges
     # i samme mode, ellers tvinger porten mig til at gætte.
     "suggest_next_task", "pause_and_ask", "react_to_message", "suggest_followups",
+    # `no_reply` (10/12-2026): stilhed er ogsaa et udfald i code mode — men kun
+    # for en kvittering EFTER leveret arbejde. En aaben opgave betyder handling.
+    "no_reply",
     # ── Commit-vejen uden shell (maalt 27/11-2026) ─────────────────────────
     #
     # `commit_attributed` stod i kataloget og i INGEN scope-liste. Porten

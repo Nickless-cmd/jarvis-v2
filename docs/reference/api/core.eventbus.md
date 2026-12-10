@@ -52,11 +52,11 @@ _EventContext — ContextVar holding the current parent event_id._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `Event` | `` | — | [src](../../../core/eventbus/events.py#L380) |
-| method | `Event.family` | `(self)` | — | [src](../../../core/eventbus/events.py#L386) |
-| method | `Event.create` | `(cls, kind, payload=…)` | — | [src](../../../core/eventbus/events.py#L390) |
-| method | `Event.from_record` | `(cls, *, kind, payload, created_at)` | — | [src](../../../core/eventbus/events.py#L396) |
-| method | `Event.validate` | `(self)` | — | [src](../../../core/eventbus/events.py#L407) |
+| class | `Event` | `` | — | [src](../../../core/eventbus/events.py#L383) |
+| method | `Event.family` | `(self)` | — | [src](../../../core/eventbus/events.py#L389) |
+| method | `Event.create` | `(cls, kind, payload=…)` | — | [src](../../../core/eventbus/events.py#L393) |
+| method | `Event.from_record` | `(cls, *, kind, payload, created_at)` | — | [src](../../../core/eventbus/events.py#L399) |
+| method | `Event.validate` | `(self)` | — | [src](../../../core/eventbus/events.py#L410) |
 
 ## `core/eventbus/krydsproces.py`
 _Krydsproces-relæ: events fra den ANDEN proces når de lokale abonnenter._

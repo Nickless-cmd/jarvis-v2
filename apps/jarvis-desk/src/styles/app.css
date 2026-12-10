@@ -2558,7 +2558,7 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .mermaid-zoom-bar button {
   background: transparent; border: 0; color: var(--fg-3);
   font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
-  line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer;
+  line-height: 1; padding: 4px 8px; border-radius: var(--radius-sm); cursor: pointer;
 }
 .mermaid-zoom-bar button:hover:not(:disabled) { background: var(--bg-3); color: var(--fg-1); }
 .mermaid-zoom-bar button:disabled { opacity: .35; cursor: default; }

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11867/21358 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11870/21361 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11867/21358 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 998 | 1763 | 56% |
-| `core.services` | 8049 | 14594 | 55% |
+| `core.services` | 8052 | 14597 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 259 | 65% |
@@ -2514,14 +2514,14 @@ Generated from source. 11867/21358 functions/methods documented (55%). The list 
 - `core/services/veo_job_store.py` :: `get_job_by_idempotency_key` (L205)
 - `core/services/veo_job_store.py` :: `list_jobs` (L286)
 - `core/services/veo_job_store.py` :: `update_job` (L215)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L25)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L64)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L130)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L161)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L143)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L167)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L184)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L134)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L27)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L66)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L132)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L163)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L145)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L169)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L205)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L136)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
@@ -2579,10 +2579,10 @@ Generated from source. 11867/21358 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L180)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L140)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L351)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L144)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L148)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L149)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L360)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L153)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L157)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)

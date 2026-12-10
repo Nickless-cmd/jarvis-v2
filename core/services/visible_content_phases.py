@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 
 _MARKERS = {'[[jarvis:answer]]': 'final_answer', '[[jarvis:commentary]]': 'commentary'}
+#: Kald der afslutter en tur uden at være arbejde: et svar foran dem er stadig turens sidste svar.
+CLOSING_TOOLS = frozenset({'suggest_next_task', 'pause_and_ask'})
 _FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
 
 
@@ -181,9 +183,27 @@ class WorkContentProjection:
             else:
                 block.update(result)
 
-    def snapshot(self) -> list[dict]:
+    def flush_pending(self) -> None:
+        """Læg det parseren og ekko-filteret endnu holder ind i blokkene. Idempotent."""
         self._append(self.parser.feed(self.echo.flush()))
         self._append(self.parser.flush())
+
+    def declared_closing_answer(self) -> str:
+        """Modellens egen deklarerede besvarelse i halen af arbejdet, ellers ''.
+
+        Kun eksplicit ``[[jarvis:answer]]``-tekst efter det sidste RIGTIGE værktøjskald
+        tæller. Et svar foran videre arbejde er en påbegyndt besvarelse, ikke en påstand
+        om at arbejdet er slut; afsluttende kald (``CLOSING_TOOLS``) er ikke arbejde.
+        Ingen heuristik om længde eller position: kun markørens egen fase.
+        """
+        self.flush_pending()
+        gulv = max((i for i, b in enumerate(self.blocks)
+                    if b.get('type') == 'tool_use' and b.get('name') not in CLOSING_TOOLS), default=-1)
+        return ''.join(b.get('text', '') for b in self.blocks[gulv + 1:]
+                       if b.get('type') == 'text' and b.get('phase') == 'final_answer').strip()
+
+    def snapshot(self) -> list[dict]:
+        self.flush_pending()
         # Persisteringspunktet er det ene sted alle veje mødes — også
         # `project_work_blocks`, som `_append` ikke ser. Vagten måler kun.
         self._notér_dublet()

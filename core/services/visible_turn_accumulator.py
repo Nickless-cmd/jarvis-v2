@@ -96,6 +96,9 @@ class TurnAccumulator:
     content_protocol: bool = False
     delivery_text: str = ''
     delivery_status: str = 'work'
+    #: 'runtime' = terminal levering genereret af runtime; 'declared' = modellens egen deklarerede
+    #: besvarelse bekræftet uden nyt modelkald (teksten ligger allerede som arbejdsblok).
+    delivery_source: str = 'runtime'
     _work_projection: object = field(default=None, repr=False)
 
     def begin_round(self, key: str) -> bool:
@@ -136,6 +139,12 @@ class TurnAccumulator:
             self.text_segments.append(chunk)
             self.text_segment_keys.append(self.round_key)
             self._segment_open = True
+
+    def declared_closing_answer(self) -> str:
+        """Se ``WorkContentProjection.declared_closing_answer``; tom uden content-protokol."""
+        if not self.content_protocol or self._work_projection is None:
+            return ''
+        return self._work_projection.declared_closing_answer()
 
     def close_segment(self) -> None:
         self._segment_open = False
@@ -406,7 +415,7 @@ class TurnAccumulator:
             krop = self._content().snapshot()
             if self.round_labels:
                 krop = [*krop, *[dict(b) for b in self.round_labels]]
-            if self.delivery_text:
+            if self.delivery_text and self.delivery_source != 'declared':
                 terminal_block = {
                     "type": "text",
                     "text": self.delivery_text,

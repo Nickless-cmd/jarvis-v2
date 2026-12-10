@@ -44,7 +44,7 @@ def parse(frame):
 @pytest.mark.asyncio
 @pytest.mark.parametrize('provider', ['deepseek', 'ollama'])
 @pytest.mark.parametrize('with_tools', [False, True])
-async def test_unclassified_provider_output_streams_before_distinct_committed_delivery(runtime, monkeypatch, with_tools, provider, hook_stop=False):
+async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(runtime, monkeypatch, with_tools, provider, hook_stop=False):
     if with_tools and provider == 'openai':
         pytest.skip('native OpenAI first pass does not advertise tools')
     calls = []
@@ -91,26 +91,37 @@ async def test_unclassified_provider_output_streams_before_distinct_committed_de
         vr._stream_visible_run(run), run_id=run.run_id, session_id=run.session_id)]
     text = ''.join(data['delta']['text'] for kind, data in frames
                    if kind == 'content_block_delta' and data['delta']['type'] == 'text_delta')
-    assert 'Partial A.' in text and text.endswith('Final answer.')
+    # Modellen deklarerede selv besvarelsen i halen af arbejdet: commit BEKRÆFTER den uden nyt
+    # modelkald. Ellers fik brugeren to komplette svar (målt på CT105: 602 af 669 ture, 26/11-10/12).
+    closing = 'Partial B.' if with_tools else 'Partial A.'
+    assert text.endswith(closing) and 'Final answer.' not in text
     assert '[[jarvis:' not in text
     starts = [(i, d) for i, (k, d) in enumerate(frames) if k == 'system_event' and d['kind'] == 'final_answer_start']
     assert len(starts) == 1
-    commit = next(i for i, (k, d) in enumerate(frames) if k == 'system_event' and d['kind'] == 'delivery_committed')
-    assert commit < starts[0][0]
-    partial = next(i for i, (k, d) in enumerate(frames) if k == 'content_block_delta' and 'Partial' in d['delta'].get('text', ''))
-    assert partial < commit
+    commits = [(i, d) for i, (k, d) in enumerate(frames) if k == 'system_event' and d['kind'] == 'delivery_committed']
+    assert len(commits) == 1 and commits[0][1]['payload']['source'] == 'declared'
+    assert commits[0][0] < starts[0][0]
+    closing_delta = max(i for i, (k, d) in enumerate(frames)
+                        if k == 'content_block_delta' and closing in d['delta'].get('text', ''))
+    assert closing_delta < commits[0][0]
     assert not any(k == 'system_event' and d['kind'] == 'provisional_text_delta' for k, d in frames)
-    assert len([kw for kw in calls if kw['round_index'] == 903]) == 1
+    assert [kw for kw in calls if kw['round_index'] == 903] == []
     if hook_stop:
         assert len(hook_calls) == 1
         assert len([call for call in calls if call['round_index'] != 903]) >= 3
-    assert runtime[-1][0] == 'Final answer.'
+    # Stop-hooken tvinger en ekstra runde, og fixturen gentager samme erklæring i hver runde:
+    # alle erklærede fragmenter efter sidste rigtige kald er ÉN besked, i kildeorden.
+    rounds = 2 if hook_stop else 1
+    assert runtime[-1][0] == closing * rounds
     # Follow-up/finalization adapters book their own usage. Never estimate
     # the delivered answer again on the first-pass cost row.
     assert first_pass_costs[-1]['output_tokens'] == 5
     blocks = runtime[-1][1]['blocks']
-    assert blocks[-1]['delivery'] == 'terminal'
-    assert blocks[-1]['delivery_status'] == 'completed'
+    assert not any(b.get('delivery') == 'terminal' for b in blocks)
+    assert [b['text'] for b in blocks if b.get('type') == 'text' and closing in b.get('text', '')] == [closing] * rounds
+    trace = vr.get_last_visible_execution_trace()
+    assert trace['delivery_phase'] == 'completed' and trace['delivery_source'] == 'declared'
+    assert trace['delivery_model_calls'] == 0
     assert any(b.get('phase') == 'final_answer' and 'Partial A.' in b.get('text', '') for b in blocks)
 
     if with_tools:
@@ -160,7 +171,7 @@ async def test_delivery_transport_failure_preserves_visible_prefix_without_repla
 
 @pytest.mark.asyncio
 async def test_stop_hook_continuation_precedes_runtime_delivery_commit(runtime, monkeypatch):
-    await test_unclassified_provider_output_streams_before_distinct_committed_delivery(
+    await test_declared_closing_answer_is_confirmed_without_a_second_model_call(
         runtime, monkeypatch, with_tools=True, provider='deepseek', hook_stop=True)
 
 
@@ -248,3 +259,37 @@ async def test_recovered_hollow_nudge_records_clean_trust_in_real_loop(runtime, 
     assert len(rounds) == 3
     assert recorded == [('trust-model', False)]
     assert runtime[-1][0].endswith('Verified answer.')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('after_answer', ['unmarked_text', 'no_text'])
+async def test_answer_followed_by_more_work_still_gets_runtime_delivery(runtime, monkeypatch, after_answer):
+    """En påbegyndt besvarelse er ikke en påstand om at arbejdet er slut."""
+    calls = []
+    def first_pass(**kw):
+        yield VisibleModelDelta('Looking.\n[[jarvis:answer]]Early partial.')
+        yield VisibleModelToolCalls([{'id': 'a', 'type': 'function',
+            'function': {'name': 'read_file', 'arguments': '{"path":"x"}'}}])
+        yield VisibleModelStreamDone(VisibleModelResult('Looking.\n[[jarvis:answer]]Early partial.', 10, 5, 0))
+    def followup(**kw):
+        calls.append(kw)
+        if kw['round_index'] == 903:
+            yield FollowupDelta('Complete answer.')
+            yield FollowupDone('Complete answer.')
+        elif after_answer == 'unmarked_text':
+            yield FollowupDelta('Reading the file confirmed it.')
+            yield FollowupDone('Reading the file confirmed it.')
+        else:
+            yield FollowupDone('')
+    monkeypatch.setattr('core.services.visible_delivery_adapters.stream_openai_delivery', followup)
+    monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
+    monkeypatch.setattr(vf, 'stream_visible_followup', followup)
+    run = vr.VisibleRun(run_id='r-partial-then-work', session_id='s-partial-then-work', lane='primary',
+                       provider='deepseek', model='visible-model', user_message='task')
+    _ = [frame async for frame in vr._stream_visible_run(run)]
+    assert len([kw for kw in calls if kw['round_index'] == 903]) == 1
+    assert runtime[-1][0] == 'Complete answer.'
+    blocks = runtime[-1][1]['blocks']
+    assert blocks[-1]['delivery'] == 'terminal' and blocks[-1]['text'] == 'Complete answer.'
+    trace = vr.get_last_visible_execution_trace()
+    assert trace.get('delivery_source') != 'declared'

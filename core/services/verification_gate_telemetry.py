@@ -10,13 +10,21 @@ This module records two streams of evidence:
    we log a snapshot (warning kind, mutation_count, failed_verify_count,
    timestamp).
 
-2. **Reactions** — for each surfaced warning, we observe the next
-   60 seconds for verify_* tool calls. If a verify follows, the warning
-   was "heeded". If not, it was "ignored". Recorded with provenance.
+2. **Heed** — a warning is "heeded" only when a successful verify_* or
+   read-back call hits one of the *targets the warning was about* (file path,
+   service, URL) within 240 minutes. A fast call on something else is not
+   heed. No such call → "ignored". A warning without any recorded target
+   (e.g. bash-only mutations, or records from before this rule) is
+   "unmeasurable": neither heeded nor ignored.
+
+3. **Reaction latency** — whether *any* verify/read-back call arrived within
+   60 seconds, whatever it looked at. Reported separately; it is not heed.
 
 Aggregate:
-- `surfaced_total`, `heeded_total`, `ignored_total`
-- `heed_rate` (last 24h, last 7d)
+- `surfaced_total`, `measurable_total`, `unmeasurable_total`
+- `heeded_total`, `ignored_total`
+- `heed_rate` = heeded / measurable (None when nothing is measurable)
+- `reaction_60s_rate` = latency only, over all surfaces
 - per-warning-kind breakdown
 
 Promotion path: when `heed_rate < 0.4` over a meaningful window AND
@@ -27,6 +35,7 @@ just provides the numbers.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -37,7 +46,11 @@ logger = logging.getLogger(__name__)
 
 
 _TELEMETRY_KEY = "r2_verification_gate_telemetry"
+#: Kun latens: «kom der et kald inden for 60 s?». Afgør IKKE heed.
 _REACTION_WINDOW_SECONDS = 60
+#: Hvor længe efter en advarsel et kald mod advarslens mål stadig tæller som
+#: heed. Samme som den bredeste horisont i `_OUTCOME_HORIZONS_MINUTES`.
+_HEED_HORIZON_MINUTES = 240
 #: Fast målevindue. Horisonten skal være en *tid*, ikke et *antal*: et antal
 #: flytter målevinduet når aktiviteten gør (målt 20/9-2026: 500 poster dækkede
 #: 9,7 døgn ved ~52/døgn — ved 500/døgn ville «7d» være 1 døgn, og tallet ville
@@ -94,14 +107,29 @@ def _save(data: dict[str, Any]) -> None:
 _lock = threading.Lock()
 
 
+def _norm_target(target: str) -> str:
+    target = str(target or "").strip()
+    return os.path.normpath(target) if target.startswith("/") else target
+
+
+def _event_target(payload: dict[str, Any]) -> str:
+    """Hvad et `tool.completed`-kald kiggede på. Tom = ukendt mål."""
+    return str(payload.get("path") or payload.get("verify_target") or "")
+
+
 def record_surface(
     *,
     failed_verify_count: int,
     unverified_count: int,
     mutation_count: int,
     verify_count: int,
+    targets: list[str] | None = None,
 ) -> None:
-    """Called by verification_gate_section when it returns a non-None section."""
+    """Called by verification_gate_section when it returns a non-None section.
+
+    `targets` er de stier/services/URL'er advarslen handler om. Uden dem kan
+    det ikke afgøres om et senere kald adresserede advarslen.
+    """
     if failed_verify_count <= 0 and unverified_count <= 0:
         return
     now = datetime.now(UTC)
@@ -112,7 +140,8 @@ def record_surface(
         "unverified_count": unverified_count,
         "mutation_count": mutation_count,
         "verify_count": verify_count,
-        "resolved": False,  # set True once a verify_* arrives within window
+        "targets": sorted({_norm_target(t) for t in targets or [] if t}),
+        "resolved": False,  # set True once heeded, or when the horizon passes
     }
     with _lock:
         data = _load()
@@ -132,10 +161,16 @@ def record_surface(
 
 
 def record_verify_event(
-    *, tool: str, status: str, at: datetime | None = None, verify_kind: str = "strict"
+    *, tool: str, status: str, at: datetime | None = None, verify_kind: str = "strict",
+    target: str = "",
 ) -> None:
-    """Called by the telemetry listener for tool.completed events. If a recent
-    surface is unresolved and within the reaction window, mark it heeded.
+    """Called by the telemetry listener for tool.completed events.
+
+    Two independent things are recorded:
+    - latency: the newest surface from the last 60s gets `reacted_at`,
+      whatever the call looked at.
+    - heed: the newest unresolved surface from the last 240 min whose
+      `targets` contain `target` is marked heeded.
 
     verify_kind: "strict" for explicit verify_* tools, "light" for read-back
     tools (read_file, db_query, process_list, ...). Recorded separately so we
@@ -145,44 +180,54 @@ def record_verify_event(
     if status != "ok":
         return
     verdict_label = "heeded" if verify_kind == "strict" else "light_heeded"
+    wanted = _norm_target(target)
     with _lock:
         data = _load()
-        surfaces = data.get("surfaces", [])
-        cutoff = now - timedelta(seconds=_REACTION_WINDOW_SECONDS)
+        reaction_cutoff = now - timedelta(seconds=_REACTION_WINDOW_SECONDS)
+        heed_cutoff = now - timedelta(minutes=_HEED_HORIZON_MINUTES)
+        need_latency = True
+        need_heed = bool(wanted)
         changed = False
-        for s in reversed(surfaces):
-            if s.get("resolved"):
-                continue
+        for s in reversed(data.get("surfaces", [])):
             try:
                 s_at = datetime.fromisoformat(str(s.get("at", "")))
             except ValueError:
                 continue
-            if s_at < cutoff:
+            if s_at > now:  # advarslen kom efter kaldet
+                continue
+            if s_at < heed_cutoff:
                 break
-            s["resolved"] = True
-            s["heeded_by"] = tool
-            s["heeded_at"] = now.isoformat()
-            s["heeded_kind"] = verify_kind
-            changed = True
-            data.setdefault("reactions", []).append({
-                "at": now.isoformat(),
-                "verdict": verdict_label,
-                "tool": tool,
-                "verify_kind": verify_kind,
-                "surface_at": s.get("at"),
-                "kind": s.get("kind"),
-            })
-            break
+            if need_latency and s_at >= reaction_cutoff and not s.get("reacted_at"):
+                s["reacted_at"] = now.isoformat()
+                need_latency = False
+                changed = True
+            if need_heed and not s.get("resolved") and wanted in (s.get("targets") or []):
+                s["resolved"] = True
+                s["heeded_by"] = tool
+                s["heeded_at"] = now.isoformat()
+                s["heeded_kind"] = verify_kind
+                need_heed = False
+                changed = True
+                data.setdefault("reactions", []).append({
+                    "at": now.isoformat(),
+                    "verdict": verdict_label,
+                    "tool": tool,
+                    "verify_kind": verify_kind,
+                    "target": wanted,
+                    "surface_at": s.get("at"),
+                    "kind": s.get("kind"),
+                })
         if changed:
             _save(data)
 
 
 def sweep_expired_surfaces() -> int:
-    """Mark surfaces as 'ignored' once they're past the reaction window with
-    no matching verify_*. Run periodically."""
+    """Close surfaces past the heed horizon. Those with targets are 'ignored';
+    those without are closed with no verdict. Returns the number ignored."""
     now = datetime.now(UTC)
-    cutoff = now - timedelta(seconds=_REACTION_WINDOW_SECONDS)
+    cutoff = now - timedelta(minutes=_HEED_HORIZON_MINUTES)
     ignored = 0
+    changed = False
     with _lock:
         data = _load()
         surfaces = data.get("surfaces", [])
@@ -195,6 +240,9 @@ def sweep_expired_surfaces() -> int:
                 continue
             if s_at < cutoff:
                 s["resolved"] = True
+                changed = True
+                if not s.get("targets"):
+                    continue
                 s["ignored_at"] = now.isoformat()
                 ignored += 1
                 data.setdefault("reactions", []).append({
@@ -203,7 +251,7 @@ def sweep_expired_surfaces() -> int:
                     "surface_at": s.get("at"),
                     "kind": s.get("kind"),
                 })
-        if ignored:
+        if changed:
             _save(data)
     return ignored
 
@@ -212,14 +260,17 @@ def get_telemetry_summary(*, hours: int = 24) -> dict[str, Any]:
     """Aggregate counts + heed rates over the lookback window.
 
     Returns both `strict_heed_rate` (verify_* only) and `effective_heed_rate`
-    (strict + light readbacks). The effective rate is the better proxy for
-    "did Jarvis at least glance back?", while strict_heed_rate flags how
-    often he calls a real verify_* tool.
+    (strict + light readbacks), both over `measurable_total` — surfaces with a
+    recorded target. Still-pending surfaces count in the denominator.
+    `reaction_60s_rate` is latency over all surfaces and says nothing about
+    whether the warning was addressed.
     """
     sweep_expired_surfaces()
     cutoff = datetime.now(UTC) - timedelta(hours=hours)
     data = _load()
     in_window = 0
+    measurable = 0
+    reacted = 0
     heeded_strict = 0
     heeded_light = 0
     ignored = 0
@@ -233,8 +284,18 @@ def get_telemetry_summary(*, hours: int = 24) -> dict[str, Any]:
             continue
         in_window += 1
         kind = str(s.get("kind") or "unknown")
-        by_kind.setdefault(kind, {"surfaced": 0, "heeded": 0, "light": 0, "ignored": 0})
+        by_kind.setdefault(
+            kind, {"surfaced": 0, "heeded": 0, "light": 0, "ignored": 0, "unmeasurable": 0}
+        )
         by_kind[kind]["surfaced"] += 1
+        # Poster uden `targets`-nøglen er fra før målkravet: deres `heeded_by`
+        # betød netop «et kald inden for 60 s», altså latens.
+        if s.get("reacted_at") or ("targets" not in s and s.get("heeded_by")):
+            reacted += 1
+        if not s.get("targets"):
+            by_kind[kind]["unmeasurable"] += 1
+            continue
+        measurable += 1
         heeded_kind = str(s.get("heeded_kind") or "")
         if s.get("heeded_by"):
             if heeded_kind == "light":
@@ -247,11 +308,15 @@ def get_telemetry_summary(*, hours: int = 24) -> dict[str, Any]:
             ignored += 1
             by_kind[kind]["ignored"] += 1
     total_heeded = heeded_strict + heeded_light
-    strict_rate = round(heeded_strict / in_window, 3) if in_window > 0 else None
-    effective_rate = round(total_heeded / in_window, 3) if in_window > 0 else None
+    strict_rate = round(heeded_strict / measurable, 3) if measurable else None
+    effective_rate = round(total_heeded / measurable, 3) if measurable else None
     return {
         "window_hours": hours,
         "surfaced_total": in_window,
+        "measurable_total": measurable,
+        "unmeasurable_total": in_window - measurable,
+        "reaction_60s_total": reacted,
+        "reaction_60s_rate": round(reacted / in_window, 3) if in_window else None,
         "heeded_total": total_heeded,            # back-compat (was strict-only)
         "heeded_strict": heeded_strict,
         "heeded_light": heeded_light,
@@ -269,7 +334,7 @@ def get_telemetry_summary(*, hours: int = 24) -> dict[str, Any]:
 #: 97,5 % af den ægte verifikation uden for det vindue, så «ignored» betød
 #: «svarede ikke inden 60 s» — ikke «verificerede ikke». Den akse er derfor
 #: ikke forkert, men den måler noget andet end dækning.
-_OUTCOME_HORIZONS_MINUTES: tuple[int, ...] = (1, 5, 10, 30, 60, 240)
+_OUTCOME_HORIZONS_MINUTES: tuple[int, ...] = (1, 5, 10, 30, 60, _HEED_HORIZON_MINUTES)
 
 
 def measure_outcome_axis(
@@ -277,7 +342,10 @@ def measure_outcome_axis(
     hours: int = 24,
     horizons_minutes: tuple[int, ...] = _OUTCOME_HORIZONS_MINUTES,
 ) -> dict[str, Any]:
-    """Mål om advarslen førte til en ÆGTE verifikation — ikke hvor hurtigt.
+    """Mål om advarslen blev fulgt af et strict verify-kald inden for en horisont.
+
+    Matcher kun på tid (1:1), IKKE på mål: tallet siger ikke at kaldet gjaldt
+    det advarslen handlede om. Det gør `get_telemetry_summary`.
 
     Læser advarslerne fra telemetri-filen og slår op i `events` om der kom et
     strict verify-kald efter hver enkelt. Forskellen fra
@@ -482,25 +550,27 @@ def telemetry_section() -> str | None:
     strict_str = f"{int(strict_rate * 100)}%" if strict_rate is not None else "n/a"
     eff_str = f"{int(eff_rate * 100)}%" if eff_rate is not None else "n/a"
     flag = ""
-    if eff_rate is not None and eff_rate < 0.4:
-        flag = " ⚠ under 40% — readback-followup below threshold"
+    if eff_rate is not None and s["measurable_total"] >= 5 and eff_rate < 0.4:
+        flag = " ⚠ under 40% — warned targets not looked at"
+    latency = int((s["reaction_60s_rate"] or 0) * 100)
     base = (
         f"R2-gate telemetry (24t): surfaced={s['surfaced_total']} "
+        f"measurable={s['measurable_total']} "
         f"strict_heeded={s['heeded_strict']} light_heeded={s['heeded_light']} "
         f"ignored={s['ignored_total']} "
-        f"strict={strict_str} effective={eff_str}{flag}"
+        f"strict={strict_str} effective={eff_str}{flag} "
+        f"(heed = ramte advarslens mål ≤240 min) · "
+        f"reaktion ≤60s uanset indhold (latens): {latency}%"
     )
-    # Den gamle del måler HVOR HURTIGT der reageres (60 s vindue). Uden den
-    # ægte akse ved siden af læses den som et dækningsmål, og «ignored» lyder
-    # som «verificerede ikke». Målt 17/11-2026 var 49 af 55 «ignored» i
-    # virkeligheden verificeret inden for 240 min.
+    # Tidsaksen ved siden af: dækker også advarsler uden mål, men matcher kun
+    # på tid — derfor må den ikke kaldes dækning.
     outcome = _cached_outcome_axis(hours=24)
     if outcome.get("rate") is not None and outcome.get("surfaces", 0) >= 5:
         median = outcome.get("median_seconds_to_verify")
         median_str = f", median {int(median / 60)} min" if median else ""
         base += (
-            f" · ægte dækning: {outcome['verified']}/{outcome['surfaces']} "
-            f"({int(outcome['rate'] * 100)}%) verificeret ≤240 min{median_str}"
+            f" · strict verify ≤240 min uanset mål: {outcome['verified']}/"
+            f"{outcome['surfaces']} ({int(outcome['rate'] * 100)}%){median_str}"
         )
     return base
 
@@ -596,6 +666,7 @@ def _poll_db_for_verify_events() -> None:
                     event_at = datetime.now(UTC)
                 record_verify_event(
                     tool=tool, status=status, at=event_at, verify_kind=verify_kind,
+                    target=_event_target(payload),
                 )
         except Exception as exc:
             logger.debug("r2_telemetry: poll cycle failed: %s", exc)

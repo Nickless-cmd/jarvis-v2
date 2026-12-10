@@ -318,7 +318,7 @@ def run_watch_tick(*, trigger: str = "cadence", last_visible_at: str = "") -> di
     # ── H. Verification-heed (§23.3 #5): advarsler ignoreres (heed_rate<40%) ──
     try:
         summary = _heed_summary()
-        surfaced = int(summary.get("surfaced_total") or 0)
+        surfaced = int(summary.get("measurable_total") or 0)
         strict = float(summary.get("strict_heed_rate") or 0.0)
         if surfaced >= _HEED_MIN_SAMPLE:
             try:

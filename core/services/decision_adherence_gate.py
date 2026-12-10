@@ -76,7 +76,7 @@ def decision_adherence_section() -> str:
     try:
         from core.services.verification_gate_telemetry import get_telemetry_summary
         s = get_telemetry_summary(hours=24)
-        if int(s.get("surfaced_total") or 0) >= 5:
+        if int(s.get("measurable_total") or 0) >= 5:
             r = s.get("heed_rate")
             if r is not None:
                 r2_rate = float(r)

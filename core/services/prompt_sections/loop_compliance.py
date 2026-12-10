@@ -65,7 +65,7 @@ def _r2_telemetry_signal() -> tuple[float | None, int, int]:
     except Exception as exc:
         logger.debug("loop_compliance: telemetry lookup failed: %s", exc)
         return (None, 0, 0)
-    surfaced = int(s.get("surfaced_total") or 0)
+    surfaced = int(s.get("measurable_total") or 0)
     heeded = int(s.get("heeded_total") or 0)
     rate = s.get("heed_rate")
     if rate is None or surfaced < 5:
@@ -119,7 +119,7 @@ def loop_compliance_section() -> str:
     if r2_low and r2_rate is not None:
         pct = int(r2_rate * 100)
         lines.append(
-            f"  R2-gate (24t): {r2_surfaced} advarsler surfaced, {r2_heeded} heeded "
+            f"  R2-gate (24t): {r2_surfaced} målbare advarsler, {r2_heeded} heeded "
             f"= {pct}% heed-rate."
         )
 

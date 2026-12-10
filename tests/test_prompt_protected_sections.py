@@ -1,0 +1,106 @@
+"""Lean-runder (≥2) skal bevare de navngivne never-drop-sektioner.
+
+Regression: lean klippede alt fra første tekstmarkør og tabte dermed mandat,
+adherence-gate, PTC-toolbox og code-turinstruksen (audit 2026-12-10, afsnit 3A).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from core.services import visible_followup_lean as vl
+
+_ANCHOR = "⚖️ Before you answer: never claim work without a tool call."
+_MANDATE = "⚖️ MANDAT FRA BJORN (aktivt):\nDu har fuld mandat til testsagen."
+_GATE = "DECISION-ADHERENCE: DU SKAL verificere før du svarer."
+# Flere afsnit + en markør inde i teksten: må ikke klippes midt over.
+_TOOLBOX = "🧰 **PTC-toolbox**\n\nKald: `tools.navn({...})`.\n\n- `read_file(path)` [ROUTING]"
+_NOISE = "Rutinestøj der skal væk. " * 50
+
+
+def _register(name: str, content: str) -> None:
+    from core.services.prompt_protected_sections import register
+
+    register(name, content)
+
+
+def _lean(tail: str) -> str:
+    messages = [
+        {"role": "system", "content": "identitet"},
+        {"role": "system", "content": tail},
+        {"role": "user", "content": "opgaven"},
+    ]
+    out, metrics = vl.build_lean_base_messages(messages)
+    assert metrics["changed"] is True
+    return out[1]["content"]
+
+
+def test_protected_sections_survive_and_the_rest_is_still_cut():
+    tail = "\n\n".join([
+        "hoved",
+        "[SELF-MONITOR]\n" + _NOISE,
+        "[AWARENESS]\n" + _MANDATE,
+        _GATE,
+        "almindelig sektion: " + _NOISE,
+        _TOOLBOX,
+        "[MEMORY-RECALL]\nglemt minde",
+        _ANCHOR,
+    ])
+    try:
+        _register("mandat (Bjørn)", _MANDATE)
+        _register("decision adherence gate", _GATE)
+        _register("ptc toolbox", _TOOLBOX)
+        _register("self-monitor warnings", _NOISE)  # ikke beskyttet → ignoreres
+    except ImportError:
+        pass  # gammel kode: asserts nedenfor skal fejle
+
+    lean = _lean(tail)
+
+    for kept in ("hoved", _MANDATE, _GATE, _TOOLBOX, _ANCHOR):
+        assert lean.count(kept) == 1
+    for cut in ("[SELF-MONITOR]", "Rutinestøj", "almindelig sektion", "glemt minde"):
+        assert cut not in lean
+    assert lean.index(_MANDATE) < lean.index(_GATE) < lean.index(_TOOLBOX)
+
+
+@pytest.mark.parametrize("v2", ["1", "0"])
+def test_code_turn_instruction_survives(monkeypatch, v2):
+    from core.services import prompt_mode_layout, visible_chat_pragmatics
+    from core.tools import tool_scoping
+
+    monkeypatch.setattr(tool_scoping, "current_tool_scope", lambda: "code")
+    monkeypatch.setattr(prompt_mode_layout, "mode_layout_v2_enabled", lambda: v2 == "1")
+    base = "hoved\n\n[SELF-MONITOR]\n" + _NOISE + "\n\n" + _ANCHOR
+    tail = visible_chat_pragmatics.build_chat_mode_dynamic_tail(
+        base, message="ret fejlen", session_id=None,
+    )
+    instruction = tail[len(base):].strip()
+    assert instruction
+
+    lean = _lean(tail)
+
+    assert instruction in lean
+    assert "Rutinestøj" not in lean
+
+
+def test_real_builder_registers_mandate_and_never_budgets_it_away(
+    isolated_runtime, monkeypatch,
+):
+    from core.services import session_mandate
+
+    # Større end hele awareness-budgettet: kun never-drop kan redde den.
+    mandate = "⚖️ MANDAT FRA BJORN:\n" + "testmandat " * 2500
+    mandate = mandate.strip()
+    monkeypatch.setattr(session_mandate, "section", lambda *a, **k: mandate)
+    pc = isolated_runtime.prompt_contract
+    assembly = pc.build_visible_chat_prompt_assembly(
+        provider="ollama", model="m", user_message="ret fejlen",
+        session_id="s-lean",
+    )
+    assert mandate in assembly.text
+    tail = assembly.text.split(pc.DYNAMIC_TAIL_SENTINEL, 1)[1].strip()
+
+    lean = _lean(tail)
+
+    assert mandate in lean
+    assert len(lean) < len(tail)

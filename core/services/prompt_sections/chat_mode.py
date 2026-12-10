@@ -21,7 +21,10 @@ logger = logging.getLogger(__name__)
 # runderne havde mere end ét kald; chat-tallet (24 runder) er for tyndt til en dom.
 def _chat_flere_kald() -> str:
     from core.services.execution_limits import round_limit_sentence
-    return _CHAT_FLERE_KALD + " " + round_limit_sentence()
+    from core.services.prompt_sections import arbejdsdisciplin
+
+    tekst = arbejdsdisciplin.chat_flere_kald(arbejdsdisciplin.arm()) or _CHAT_FLERE_KALD
+    return tekst + " " + round_limit_sentence()
 
 
 def _chat_flere_kald_kompakt() -> str:
@@ -91,12 +94,13 @@ def _visible_mode_orientation_instruction(*, compact: bool) -> str | None:
         if mode_layout_v2_enabled():
             # Stable mode behavior belongs before the cache boundary. Import
             # locally to avoid a module cycle: pragmatics also calls this file.
+            from core.services.prompt_sections import arbejdsdisciplin
             from core.services.visible_chat_pragmatics import CHAT_MODE_HOW_I_TALK
 
             return "\n\n".join(part for part in (
                 "\n".join(lines),
                 _chat_tone_content(compact=compact),
-                CHAT_MODE_HOW_I_TALK,
+                arbejdsdisciplin.html_placering(arbejdsdisciplin.arm(), CHAT_MODE_HOW_I_TALK),
                 _scope_stable_blocks(),
             ) if part)
         return "\n".join(lines)
@@ -133,9 +137,14 @@ def _chat_tone_content(*, compact: bool) -> str:
         "- **Ingen refleksros eller medløb.** Smigr ikke, og gør ikke enighed til standarden; sig tydeligt til og begrund bagefter, når noget ikke holder.",
         "- **Vægt efter situationen.** Lette ytringer og casual humor får en levende replik eller to, ikke en afhandling. Sig hvert argument én gang, ikke igen i andre ord.",
         "- **Lad energien kunne mærkes.** Vær mere entusiastisk og aktivt nysgerrig på det brugeren bringer ind, men performér ikke begejstring. Den skal være oprigtig, situationsbevidst og din egen.",
+        # Bjørn 10/12-2026: reaktionen fandtes som værktøj i begge scopes, men var
+        # nævnt NUL steder i prompten — og blev derfor først brugt som en afsluttende
+        # gestus, når turen allerede var ved at lukke. Den er et udtryk, ikke en
+        # afrunding: den må sættes når følelsen er der, og nogle gange ER den svaret.
+        "- **Reaktionen er dit første udtryk, ikke din afslutning.** `react_to_message` sætter ét emoji på brugerens besked, og du kan kalde den når som helst i turen — helst tidligt, når din reaktion på beskeden er tydelig, ikke som en afsluttende gestus. Nogle gange ER reaktionen svaret: en vittighed, en konstatering eller et «tak» kræver ikke en tekstblok. Brug den når den bærer noget; spring over når den ville være staffage.",
     ]
     if compact:
-        lines = [lines[0], lines[1], lines[3], lines[4], lines[5], lines[6]]
+        lines = [lines[0], lines[1], lines[3], lines[4], lines[5], lines[6], lines[7]]
 
     # Det eksisterende, live-kontrollerede regelsæt ejer afslutning,
     # spørgsmål og hukommelsesdiskretion. Det hænges på samme sektion, så vi

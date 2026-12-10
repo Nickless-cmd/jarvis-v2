@@ -156,8 +156,9 @@ def _settle(art, acc, text, status="completed", fail_write=False):
     from core.runtime.db_agent_runtime import create_agent_message, update_agent_registry_entry
 
     if text:
-        create_agent_message(message_id="m1", thread_id="t", agent_id=acc["agent_id"],
-                             direction="agent->jarvis", role="assistant", kind="result", content=text)
+        create_agent_message(message_id="m1", thread_id="t", run_id=acc["run_id"],
+                             agent_id=acc["agent_id"], direction="agent->jarvis",
+                             role="assistant", kind="result", content=text)
     update_agent_registry_entry(acc["agent_id"], status=status)
     (m,) = art.c_.list_pending_results(owner_user_id="bjorn", origin_session_id="s1")
     return json.loads(m["payload_json"])

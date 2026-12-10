@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21332 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21365 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -31,10 +31,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21332 functions/
 - [`core.identity`](core.identity.md)
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
-- [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive_utility`
-- [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_executive_signals`
-- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_flows` … `runtime_json_io`
-- [`core.runtime.04`](core.runtime.04.md) — `secrets` … `ws_auth`
+- [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive`
+- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_runtime_dream`
+- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_executive_signals` … `run_profile`
+- [`core.runtime.04`](core.runtime.04.md) — `runtime_json_io` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration_policy`
 - [`core.services.02`](core.services.02.md) — `agent_loop_core` … `agreement_streak`
 - [`core.services.03`](core.services.03.md) — `alarm_ud` … `autonomous_outreach_daemon`
@@ -67,14 +67,14 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21332 functions/
 - [`core.services.30`](core.services.30.md) — `session_wakeup` … `social_labilizer`
 - [`core.services.31`](core.services.31.md) — `somatic_daemon` … `temporal_rhythm`
 - [`core.services.32`](core.services.32.md) — `temporal_self_continuity` … `tool_tagger`
-- [`core.services.33`](core.services.33.md) — `tool_usage_store` … `visible_delivery_adapters`
-- [`core.services.34`](core.services.34.md) — `visible_first_pass_output` … `visible_run_terminal_recovery`
-- [`core.services.35`](core.services.35.md) — `visible_run_trace` … `wall_guard`
-- [`core.services.36`](core.services.36.md) — `web_push_gateway` … `world_model_signal_tracking`
+- [`core.services.33`](core.services.33.md) — `tool_usage_store` … `visible_delivery`
+- [`core.services.34`](core.services.34.md) — `visible_delivery_adapters` … `visible_run_steers`
+- [`core.services.35`](core.services.35.md) — `visible_run_terminal_recovery` … `wakeup_ticker`
+- [`core.services.36`](core.services.36.md) — `wall_guard` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
-- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
-- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `transcript_sections` … `workspace_files`
+- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `task_adoption`
+- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `tool_discovery_nudge` … `workspace_files`
 - [`core.services.routine-execution`](core.services.routine-execution.md) — `agentic_execution` … `routine_trigger_adapters`
 - [`core.services.routine-migration`](core.services.routine-migration.md) — `routine_migration` … `routine_migration`
 - [`core.services.trading`](core.services.trading.md)
@@ -90,10 +90,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21332 functions/
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
-- [`scripts.01`](scripts.01.md) — `__init__` … `generer_stream_fixture`
-- [`scripts.02`](scripts.02.md) — `goal_report` … `meta_evne_healthcheck`
-- [`scripts.03`](scripts.03.md) — `migrate_emotional_memory` … `run_flade_acceptance`
-- [`scripts.04`](scripts.04.md) — `run_isolated_api` … `verify_vagt_graenser`
+- [`scripts.01`](scripts.01.md) — `__init__` … `generate_puls_icons`
+- [`scripts.02`](scripts.02.md) — `generer_stream_fixture` … `memory_md_dedupe_headings`
+- [`scripts.03`](scripts.03.md) — `memory_noise_cleanup` … `retire_execution_budget_idempotency`
+- [`scripts.04`](scripts.04.md) — `review_consent_registry` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

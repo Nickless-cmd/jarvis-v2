@@ -48,7 +48,7 @@ def conn():
     c.row_factory = sqlite3.Row
     c.execute(
         "CREATE TABLE agent_messages (message_id TEXT, agent_id TEXT, direction TEXT, "
-        "kind TEXT, content TEXT, created_at TEXT)"
+        "run_id TEXT, kind TEXT, content TEXT, created_at TEXT)"
     )
     yield c
     c.close()
@@ -56,8 +56,8 @@ def conn():
 
 def _besked(c, kind: str, content: str, ts: str) -> None:
     c.execute(
-        "INSERT INTO agent_messages VALUES (?,?,?,?,?,?)",
-        (f"m-{kind}-{ts}", AGENT, "agent->jarvis", kind, content, ts),
+        "INSERT INTO agent_messages VALUES (?,?,?,?,?,?,?)",
+        (f"m-{kind}-{ts}", AGENT, "agent->jarvis", "", kind, content, ts),
     )
 
 

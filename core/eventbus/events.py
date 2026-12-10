@@ -58,6 +58,9 @@ ALLOWED_EVENT_FAMILIES = {
     "affect_modulation", # affekt-modulator (affect_modulation.active) — ændrer max_tool_calls/pause, var uregistreret
     "completion_satisfaction",  # belønnings-signal (completion_satisfaction.detected) — var uregistreret
     "trading",           # governance: grid_bot (rigtige penge) — var uregistreret + emitterede intet
+    "execution",         # execution_reconciliation._publish_reconciled_event (execution.reconciled) —
+                         # agent-arbejde 10/12-2026 landede kaldstedet uden familien; publish() raisede
+                         # og blev slugt i funktionens egen `except`, saa afstemningen var tavs.
     # ── Blinde vinkler lukket 6. jul (multi-agent audit) — var latent afvist ──
     "compaction",        # compact_ground_truth.validation_failed — fabrikeret-hukommelse-detektion (metadata-only)
     "process_watcher",   # process_watcher.match — publish RAISEDE FØR (familie ikke registreret) → watches aldrig set

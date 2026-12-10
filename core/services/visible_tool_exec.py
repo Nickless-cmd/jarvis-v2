@@ -1474,7 +1474,33 @@ async def run_tool_batch(
                     result=_res_s,
                 )
 
-            if _stoppet_i_boelge:
+            # ── Reaktionen skal lande med det samme (10/12-2026) ─────────────
+            # `react_to_message` skriver til DB, og Desk hentede den først ved
+            # næste poll — op til 3 s, og før turen var slut. Bjørn: «Emojien
+            # lander stadig først når turen er slut». Værktøjets eget resultat
+            # bærer nu message_id og emoji, så vi kan sende den direkte.
+            # Ukendte event-navne wrappes af v2-relayen som `system_event` med
+            # kind = navnet, så dette kræver ingen ændring i relayen.
+            for _res_k in _wave_results:
+                if not isinstance(_res_k, dict):
+                    continue
+                if str(_res_k.get("tool_name") or "") != "react_to_message":
+                    continue
+                _inner_k = _res_k.get("result")
+                if not isinstance(_inner_k, dict):
+                    continue
+                if str(_inner_k.get("status") or "") != "ok":
+                    continue
+                _mid_k = str(_inner_k.get("message_id") or "")
+                if not _mid_k:
+                    continue
+                yield _sse("reaction", {
+                    "type": "reaction",
+                    "run_id": run.run_id,
+                    "message_id": _mid_k,
+                    "reaction": str(_inner_k.get("reaction") or ""),
+                    "revision": int(_inner_k.get("revision") or 0),
+                })
                 for _tc_k2 in _koen:
                     _round_plan.saet_disposition(
                         str(_tc_k2.get("id") or ""), "cancelled", "stopped",

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T10:07:54.538404+00:00",
+  "generated_at": "2026-12-10T13:33:20.155234+00:00",
   "hard": [],
   "soft": [
     {
@@ -31,6 +31,16 @@
       "doc": "docs/analysis/dsh-provider-reasoning-gap.md",
       "kind": "prose_path",
       "target": "core/tools/README.md"
+    },
+    {
+      "doc": "docs/capability_matrix.md",
+      "kind": "prose_path",
+      "target": "core/services/ambient_presence.py"
+    },
+    {
+      "doc": "docs/ntfy-selvhostet.md",
+      "kind": "prose_path",
+      "target": "core/services/ambient_presence.py"
     },
     {
       "kind": "requirement_missing",
@@ -239,6 +249,6 @@
   ],
   "counts": {
     "hard": 0,
-    "soft": 57
+    "soft": 59
   }
 }

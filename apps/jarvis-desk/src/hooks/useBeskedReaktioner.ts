@@ -3,7 +3,15 @@ import type { ApiConfig } from '../lib/api'
 import { hentJarvisReactions, hentReactionState, sendMessageReaction, type ReactionMap } from '../lib/feedbackApi'
 
 /** Scoped snapshots on entry/reconnect, with revision-checked mutations. */
-export function useBeskedReaktioner(config: ApiConfig | undefined, sessionId: string | null | undefined, refreshKey: unknown = undefined) {
+export function useBeskedReaktioner(
+  config: ApiConfig | undefined,
+  sessionId: string | null | undefined,
+  refreshKey: unknown = undefined,
+  /** Reaktioner Jarvis satte MENS turen kørte (fra `reaction`-eventet).
+   *  De lægges OVER de hentede, så emojiet vises straks; DB er stadig
+   *  sandheden og vinder ved næste poll. */
+  liveReaktioner: Record<string, string> | undefined = undefined,
+) {
   const [reactions, setReactions] = useState<ReactionMap>({})
   const [assistantReactions, setAssistantReactions] = useState<ReactionMap>({})
   const epoch = useRef(0)
@@ -72,8 +80,13 @@ export function useBeskedReaktioner(config: ApiConfig | undefined, sessionId: st
     window.addEventListener('focus', visible)
     window.addEventListener('online', visible)
     document.addEventListener('visibilitychange', visible)
+    // Reaktionen sættes ofte tidligt i turen, men uden dette blev den først hentet
+    // når refreshKey skiftede — altså ved afslutning. Målt 10/12-2026: et udtryk sat
+    // i runde 1 stod usynligt gennem hele turen. Poll kun mens turen løber.
+    const poll = refreshKey ? window.setInterval(visible, 3000) : undefined
     return () => {
       active = false
+      if (poll !== undefined) window.clearInterval(poll)
       window.removeEventListener('focus', visible)
       window.removeEventListener('online', visible)
       document.removeEventListener('visibilitychange', visible)
@@ -112,5 +125,12 @@ export function useBeskedReaktioner(config: ApiConfig | undefined, sessionId: st
     }
   }, [config, sessionId, replace])
 
-  return { reactions, assistantReactions, setReaction }
+  // De levende reaktioner lægges OVER de hentede: emojiet skal vises i samme
+  // øjeblik Jarvis satte det, ikke ved næste poll. Hentes der en ny værdi fra
+  // DB bagefter, vinder den fordi `liveReaktioner` ryddes af et nyt event.
+  const samledeAssistent = liveReaktioner && Object.keys(liveReaktioner).length
+    ? { ...assistantReactions, ...liveReaktioner }
+    : assistantReactions
+
+  return { reactions, assistantReactions: samledeAssistent, setReaction }
 }

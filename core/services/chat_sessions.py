@@ -1597,7 +1597,8 @@ def recent_chat_session_messages(session_id: str, *, limit: int = 12) -> list[di
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT message_id, role, content, created_at, user_id, reasoning_content
+            SELECT message_id, role, content, created_at, user_id, reasoning_content,
+                   content_json
             FROM chat_messages
             WHERE session_id = ? AND role != 'compact_marker'
             ORDER BY id DESC

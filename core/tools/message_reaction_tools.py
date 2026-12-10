@@ -30,8 +30,13 @@ def react_to_message(args: dict[str, Any]) -> dict[str, Any]:
         ).fetchone()
     if target is None:
         return {'status': 'error', 'error': 'no authenticated user message for this turn'}
-    return registrer_jarvis_reaktion(message_id=target['message_id'], session_id=sid,
-                                   scope_user_id=uid, reaction=args.get('reaction', ''))
+    result = registrer_jarvis_reaktion(message_id=target['message_id'], session_id=sid,
+                                       scope_user_id=uid, reaction=args.get('reaction', ''))
+    # Besked-id'et følger med ud, så strømmen kan sende reaktionen til den
+    # rigtige boble med det samme i stedet for at vente på næste poll.
+    if isinstance(result, dict):
+        result.setdefault('message_id', str(target['message_id']))
+    return result
 
 
 MESSAGE_REACTION_TOOL_DEFINITIONS = [{
@@ -39,7 +44,9 @@ MESSAGE_REACTION_TOOL_DEFINITIONS = [{
         'name': 'react_to_message',
         'description': (
             'Optionally express one emoji on the user message preceding this Chat/Code turn. '
-            'Use sparingly when it naturally adds expression, alongside existing work in this turn. '
+            'Call it as soon as your reaction is clear — early in the turn, not as a closing gesture. '
+            'Sometimes the reaction IS the answer: a joke, a plain statement or a thanks needs no text block. '
+            'Use sparingly when it naturally adds expression; skip it when it would be decoration. '
             'No reaction is valid. Empty string retracts your expression. This is not human feedback, '
             'consent, task approval or learning evidence. Never start another turn merely to react.'
         ),

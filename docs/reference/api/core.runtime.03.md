@@ -2,6 +2,79 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_runtime_executive_signals.py`
+_Persistence for Jarvis' runtime executive-* signal cluster._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `upsert_runtime_goal_signal` | `(*, goal_id, goal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime goal signal, keyed on ``canonical_key``. | [src](../../../core/runtime/db_runtime_executive_signals.py#L52) |
+| function | `list_runtime_goal_signals` | `(*, status=…, limit=…)` | Return runtime goal signals ordered newest-first, optionally filtered by status. | [src](../../../core/runtime/db_runtime_executive_signals.py#L273) |
+| function | `get_runtime_goal_signal` | `(goal_id)` | Return the goal-signal row dict for ``goal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L322) |
+| function | `update_runtime_goal_signal_status` | `(goal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one goal signal. | [src](../../../core/runtime/db_runtime_executive_signals.py#L359) |
+| function | `supersede_runtime_goal_signals` | `(*, goal_type, exclude_goal_id, updated_at, status_reason)` | Mark all active/blocked/stale goal signals of ``goal_type`` as superseded, | [src](../../../core/runtime/db_runtime_executive_signals.py#L395) |
+| function | `_ensure_runtime_goal_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L428) |
+| function | `_runtime_goal_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L469) |
+| function | `upsert_runtime_world_model_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime world-model signal, keyed on ``canonical_key``. | [src](../../../core/runtime/db_runtime_executive_signals.py#L493) |
+| function | `list_runtime_world_model_signals` | `(*, status=…, limit=…)` | Return runtime world-model signals newest-first, optionally filtered by status. | [src](../../../core/runtime/db_runtime_executive_signals.py#L714) |
+| function | `get_runtime_world_model_signal` | `(signal_id)` | Return the world-model signal row dict for ``signal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L763) |
+| function | `update_runtime_world_model_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one world-model signal. | [src](../../../core/runtime/db_runtime_executive_signals.py#L800) |
+| function | `supersede_runtime_world_model_signals` | `(*, signal_type, exclude_signal_id, updated_at, status_reason)` | Mark all active/uncertain/stale world-model signals of ``signal_type`` as | [src](../../../core/runtime/db_runtime_executive_signals.py#L836) |
+| function | `_ensure_runtime_world_model_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L869) |
+| function | `_runtime_world_model_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L910) |
+| function | `upsert_runtime_development_focus` | `(*, focus_id, focus_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime development-focus row, keyed on ``canonical_key``. | [src](../../../core/runtime/db_runtime_executive_signals.py#L934) |
+| function | `list_runtime_development_focuses` | `(*, status=…, limit=…)` | Return runtime development focuses newest-first, optionally filtered by status. | [src](../../../core/runtime/db_runtime_executive_signals.py#L1155) |
+| function | `get_runtime_development_focus` | `(focus_id)` | Return the development-focus row dict for ``focus_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L1204) |
+| function | `update_runtime_development_focus_status` | `(focus_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one development focus. | [src](../../../core/runtime/db_runtime_executive_signals.py#L1241) |
+| function | `supersede_runtime_development_focuses` | `(*, focus_type, exclude_focus_id, updated_at, status_reason)` | Mark all active/stale development focuses of ``focus_type`` as superseded, | [src](../../../core/runtime/db_runtime_executive_signals.py#L1277) |
+| function | `_ensure_runtime_development_focus_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L1310) |
+| function | `_runtime_development_focus_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L1351) |
+| function | `upsert_runtime_autonomy_pressure_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a runtime autonomy-pressure signal via the shared | [src](../../../core/runtime/db_runtime_executive_signals.py#L1375) |
+| function | `list_runtime_autonomy_pressure_signals` | `(*, status=…, limit=…)` | Return runtime autonomy-pressure signals newest-first, optionally filtered | [src](../../../core/runtime/db_runtime_executive_signals.py#L1446) |
+| function | `get_runtime_autonomy_pressure_signal` | `(signal_id)` | Return the autonomy-pressure signal row dict for ``signal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L1494) |
+| function | `update_runtime_autonomy_pressure_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one autonomy-pressure signal. | [src](../../../core/runtime/db_runtime_executive_signals.py#L1531) |
+| function | `supersede_runtime_autonomy_pressure_signals_for_type` | `(*, pressure_type, exclude_signal_id, updated_at, status_reason)` | Mark all active/softening/stale autonomy-pressure signals whose | [src](../../../core/runtime/db_runtime_executive_signals.py#L1567) |
+| function | `_ensure_runtime_autonomy_pressure_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L1601) |
+| function | `_runtime_autonomy_pressure_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L1642) |
+| function | `upsert_runtime_open_loop_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…, thread_id=…, source_run_id=…, thread_name=…, thread_declared_by=…)` | Insert or merge a runtime open-loop signal via the shared ``_upsert_signal`` | [src](../../../core/runtime/db_runtime_executive_signals.py#L1666) |
+| function | `list_runtime_open_loop_signals` | `(*, status=…, limit=…)` | Return runtime open-loop signals newest-first, optionally filtered by status. | [src](../../../core/runtime/db_runtime_executive_signals.py#L1790) |
+| function | `get_runtime_open_loop_signal` | `(signal_id)` | Return the open-loop signal row dict for ``signal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L1841) |
+| function | `update_runtime_open_loop_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one open-loop signal. | [src](../../../core/runtime/db_runtime_executive_signals.py#L1880) |
+| function | `supersede_runtime_open_loop_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark all open/softening/closed/stale open-loop signals whose canonical_key | [src](../../../core/runtime/db_runtime_executive_signals.py#L1921) |
+| function | `close_runtime_thread` | `(thread_id, *, evidence, answered_in_run_id, closed_at)` | Luk en tråd og dens loop-rækker. Kræver bevis: en ikke-tom ``evidence`` | [src](../../../core/runtime/db_runtime_executive_signals.py#L1964) |
+| function | `expire_runtime_thread_for_inactivity` | `(thread_id, *, expired_at, status_reason)` | Expire a silent thread without claiming that its question was answered. | [src](../../../core/runtime/db_runtime_executive_signals.py#L2021) |
+| function | `_ensure_runtime_open_loop_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L2059) |
+| function | `_runtime_open_loop_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L2126) |
+| function | `upsert_runtime_open_loop_closure_proposal` | `(*, proposal_id, proposal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime open-loop closure proposal via the shared | [src](../../../core/runtime/db_runtime_executive_signals.py#L2152) |
+| function | `list_runtime_open_loop_closure_proposals` | `(*, status=…, limit=…)` | Return runtime open-loop closure proposals newest-first, optionally filtered | [src](../../../core/runtime/db_runtime_executive_signals.py#L2223) |
+| function | `get_runtime_open_loop_closure_proposal` | `(proposal_id)` | Return the closure-proposal row dict for ``proposal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L2271) |
+| function | `update_runtime_open_loop_closure_proposal_status` | `(proposal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one open-loop closure proposal. | [src](../../../core/runtime/db_runtime_executive_signals.py#L2310) |
+| function | `supersede_runtime_open_loop_closure_proposals_for_domain` | `(*, domain_key, exclude_proposal_id, updated_at, status_reason)` | Mark all fresh/active/fading/stale closure proposals whose canonical_key | [src](../../../core/runtime/db_runtime_executive_signals.py#L2346) |
+| function | `_ensure_runtime_open_loop_closure_proposal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L2380) |
+| function | `_runtime_open_loop_closure_proposal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L2421) |
+| function | `upsert_runtime_contract_candidate` | `(*, candidate_id, candidate_type, target_file, status, source_kind, source_mode, actor, session_id, run_id, canonical_key, summary, reason, evidence_summary, support_summary, confidence, evidence_class, support_count, session_count, created_at, updated_at, status_reason=…, proposed_value=…, write_section=…, owner_workspace=…)` | Insert or merge a runtime contract candidate, keyed on | [src](../../../core/runtime/db_runtime_executive_signals.py#L2445) |
+| function | `list_runtime_contract_candidates` | `(*, candidate_type=…, target_file=…, status=…, limit=…)` | Return runtime contract candidates newest-first, optionally filtered by | [src](../../../core/runtime/db_runtime_executive_signals.py#L2737) |
+| function | `runtime_contract_candidate_status_for_key` | `(*, candidate_type, target_file, canonical_key)` | Returnér status for den nyeste kandidat med præcis denne nøgle, ellers None. | [src](../../../core/runtime/db_runtime_executive_signals.py#L2800) |
+| function | `get_runtime_contract_candidate` | `(candidate_id)` | Return the contract-candidate row dict for ``candidate_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L2834) |
+| function | `runtime_contract_candidate_counts` | `()` | Return per-(candidate_type, status) row counts keyed as ``"{type}:{status}"``. | [src](../../../core/runtime/db_runtime_executive_signals.py#L2877) |
+| function | `update_runtime_contract_candidate_status` | `(candidate_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one contract candidate. | [src](../../../core/runtime/db_runtime_executive_signals.py#L2898) |
+| function | `supersede_runtime_contract_candidates` | `(*, candidate_type, target_file, canonical_key, exclude_candidate_id, updated_at, status_reason)` | Mark all proposed/approved contract candidates matching | [src](../../../core/runtime/db_runtime_executive_signals.py#L2934) |
+| function | `_ensure_runtime_contract_candidate_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L2977) |
+| function | `_runtime_contract_candidate_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L3046) |
+| function | `upsert_runtime_proactive_loop_lifecycle_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a runtime proactive-loop lifecycle signal via the shared | [src](../../../core/runtime/db_runtime_executive_signals.py#L3076) |
+| function | `list_runtime_proactive_loop_lifecycle_signals` | `(*, status=…, limit=…)` | Return runtime proactive-loop lifecycle signals newest-first, optionally | [src](../../../core/runtime/db_runtime_executive_signals.py#L3147) |
+| function | `get_runtime_proactive_loop_lifecycle_signal` | `(signal_id)` | Return the proactive-loop lifecycle signal row dict for ``signal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L3195) |
+| function | `update_runtime_proactive_loop_lifecycle_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one proactive-loop lifecycle signal. | [src](../../../core/runtime/db_runtime_executive_signals.py#L3234) |
+| function | `supersede_runtime_proactive_loop_lifecycle_signals_for_kind` | `(*, loop_kind, exclude_signal_id, updated_at, status_reason)` | Mark all active/softening/stale proactive-loop lifecycle signals whose | [src](../../../core/runtime/db_runtime_executive_signals.py#L3270) |
+| function | `_ensure_runtime_proactive_loop_lifecycle_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L3304) |
+| function | `_runtime_proactive_loop_lifecycle_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L3347) |
+| function | `upsert_runtime_proactive_question_gate` | `(*, gate_id, gate_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a runtime proactive-question gate via the shared | [src](../../../core/runtime/db_runtime_executive_signals.py#L3373) |
+| function | `list_runtime_proactive_question_gates` | `(*, status=…, limit=…)` | Return runtime proactive-question gates newest-first, optionally filtered by | [src](../../../core/runtime/db_runtime_executive_signals.py#L3444) |
+| function | `get_runtime_proactive_question_gate` | `(gate_id)` | Return the proactive-question gate row dict for ``gate_id``, or None if absent. | [src](../../../core/runtime/db_runtime_executive_signals.py#L3492) |
+| function | `update_runtime_proactive_question_gate_status` | `(gate_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one proactive-question gate. | [src](../../../core/runtime/db_runtime_executive_signals.py#L3529) |
+| function | `supersede_runtime_proactive_question_gates_for_kind` | `(*, gate_type, exclude_gate_id, updated_at, status_reason)` | Mark all active/softening/stale proactive-question gates whose canonical_key | [src](../../../core/runtime/db_runtime_executive_signals.py#L3565) |
+| function | `_ensure_runtime_proactive_question_gate_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L3600) |
+| function | `_runtime_proactive_question_gate_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_executive_signals.py#L3641) |
+
 ## `core/runtime/db_runtime_flows.py`
 _Persistence for the `runtime_flows` table — multi-step flow state per task._
 
@@ -821,14 +894,4 @@ _Hvilken profil koerer en given koersel under — Fase 9._
 | function | `profil_navn_for` | `(run, *, research=…)` | Profilnavnet for en koersel. Falder altid ud i noget kendt. | [src](../../../core/runtime/run_profile.py#L30) |
 | function | `_synlig_profil` | `(run)` | Ejeren eller et husstandsmedlem? | [src](../../../core/runtime/run_profile.py#L45) |
 | function | `profil_for` | `(run, *, research=…, overstyring=…)` | Den effektive profil for en koersel — klar til at gemmes paa raekken. | [src](../../../core/runtime/run_profile.py#L83) |
-
-## `core/runtime/runtime_json_io.py`
-_Safe read/merge/write helpers for runtime.json._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `read_runtime_raw` | `()` | Return current runtime.json as a plain dict. Empty dict if file missing. | [src](../../../core/runtime/runtime_json_io.py#L30) |
-| function | `_prune_old_backups` | `()` | — | [src](../../../core/runtime/runtime_json_io.py#L40) |
-| function | `_write_backup` | `(payload)` | — | [src](../../../core/runtime/runtime_json_io.py#L56) |
-| function | `write_runtime_merged` | `(updates)` | Merge `updates` into runtime.json, writing atomically. | [src](../../../core/runtime/runtime_json_io.py#L68) |
 

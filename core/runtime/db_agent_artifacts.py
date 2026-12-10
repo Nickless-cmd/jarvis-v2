@@ -228,9 +228,10 @@ def reconcile() -> dict[str, list[str]]:
 
 def write_terminal_artifacts(*, agent_id: str, assignment_id: str, owner_user_id: str,
                              status: str, reply: str, summary: str, error_code: str = "",
-                             error_phase: str = "", worktree: dict | None = None) -> dict[str, str]:
-    """Skriv ``result.json`` (+ ``final.txt`` og ``events.jsonl``) for assignmentets SIDSTE run
-    FOER den terminale DB-transaktion. Returnerer ``{"artifact_ref", "artifact_error"}``;
+                             error_phase: str = "", worktree: dict | None = None,
+                             run_id: str = "") -> dict[str, str]:
+    """Skriv ``result.json`` (+ ``final.txt`` og ``events.jsonl``) for ``run_id`` (ellers
+    assignmentets SIDSTE run) FOER den terminale DB-transaktion. Returnerer ``{"artifact_ref", "artifact_error"}``;
     en fejl her aendrer aldrig udfaldet - den bliver en synlig markering (§9)."""
     import json
 
@@ -239,7 +240,7 @@ def write_terminal_artifacts(*, agent_id: str, assignment_id: str, owner_user_id
                         "ORDER BY attempt_no DESC LIMIT 1", (assignment_id,)).fetchone()
     if last is None:
         return {"artifact_ref": "", "artifact_error": "intet run at gemme artefakter for"}
-    run_id = last["run_id"]
+    run_id = run_id or last["run_id"]
     attempts = [r["run_id"] for r in conn.execute(
         "SELECT run_id FROM agent_runs WHERE assignment_id=? ORDER BY attempt_no",
         (assignment_id,)).fetchall()]

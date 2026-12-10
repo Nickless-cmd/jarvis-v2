@@ -163,6 +163,17 @@ export interface StreamState {
    * plads 0 ville blive overskrevet af det første tekst-stykke. Se `liveBlokke`.
    */
   skillFlade?: Extract<ContentBlock, { type: 'skill_surface' }>
+  /**
+   * Reaktioner Jarvis satte MENS turen kørte, nøglet på besked-id.
+   *
+   * `react_to_message` skrev til DB, og Desk hentede den først ved næste poll
+   * (op til 3 s — og ved tur-slut hvis vinduet var lukket). Bjørn 10/12-2026:
+   * «Emojien lander stadig først når turen er slut». Serveren sender nu et
+   * `reaction`-event i samme bølge som kaldet, og det lander her, så boblen
+   * viser emojiet med det samme. DB er stadig sandheden: ved næste poll
+   * overskriver den hentede værdi denne.
+   */
+  liveReaktioner?: Record<string, string>
 }
 
 /**
@@ -943,6 +954,19 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // frem til `case 'tool_round_label'` ovenfor — målt i produktion 14/9.
       if (event.kind === 'skill_surface') {
         return medSkillFlade(state, (event.payload ?? {}) as { matches?: unknown; primary?: unknown })
+      }
+      // Reaktionen lander i samme bølge som `react_to_message` blev kørt —
+      // se `liveReaktioner` i StreamState. Uden denne gren ventede emojiet på
+      // næste poll, altså op til 3 s eller til tur-slut (Bjørn 10/12-2026).
+      if (event.kind === 'reaction') {
+        const p = (event.payload ?? {}) as { message_id?: unknown; reaction?: unknown }
+        const mid = typeof p.message_id === 'string' ? p.message_id : ''
+        if (!mid) return state
+        const emoji = typeof p.reaction === 'string' ? p.reaction : ''
+        const next = { ...(state.liveReaktioner ?? {}) }
+        if (emoji) next[mid] = emoji
+        else delete next[mid]
+        return { ...state, liveReaktioner: next }
       }
       if (event.kind === 'tool_round_label') {
         const p = (event.payload ?? {}) as { etiket?: string; tool_use_ids?: string[]; tanke_resume?: string }

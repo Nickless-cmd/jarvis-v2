@@ -347,10 +347,18 @@ def afvisning(name: str, arguments: dict[str, Any] | None) -> dict[str, Any] | N
         return None
     if not _i_code_mode() or _ejer_godkendt():
         return None
+    # `gate_type`/`message` er den klient-synlige kontrakt (se gate_execution.py):
+    # begge visningsstier (visible_runs, visible_first_pass_results) læser dem og
+    # falder ellers tilbage til "[unknown] " med tom besked. Målt 10/12-2026: et
+    # afvist genstartskald blev vist som et tomt svar, så hverken model eller ejer
+    # kunne se at vagten havde stoppet det, eller hvad den foreslog i stedet.
+    _besked = f"{grund}. {RAAD}"
     return {
         "status": "gate_blocked",
+        "gate_type": "genstart_kun_udskudt",
+        "message": _besked,
         "gate": "genstart_kun_udskudt",
-        "error": f"{grund}. {RAAD}",
+        "error": _besked,
         "remedy": RAAD,
         "brug_i_stedet": forslag,
     }

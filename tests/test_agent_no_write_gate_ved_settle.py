@@ -190,7 +190,12 @@ TOMT_WORKTREE = {
 def test_noop_med_gyldig_konklusion_og_vaerktoejskald_bliver_completed(
     isolated_runtime, monkeypatch
 ):
-    """Vej (a): ægte no-op-leverance (undersøgte med værktøjer + afsluttende konklusion) → completed."""
+    """Vej (a): ægte no-op-leverance (undersøgte med værktøjer + afsluttende konklusion + solved-dom) → completed.
+
+    Siden no-op-gaten kræver en POSITIV dom (spec P1): en CLI-kørsel uden
+    leverance-dom afvises som «CLI-run uden leverance-dom». Denne vej bærer derfor
+    både bekræftede værktøjskald og en solved-dom i payloaden.
+    """
     import json
     import core.runtime.db_agent_contract as c
 
@@ -202,6 +207,11 @@ def test_noop_med_gyldig_konklusion_og_vaerktoejskald_bliver_completed(
         tekst=NOOP_KONKLUSION,
         run_status="completed",
         provider_status="completed",
+        output_payload={
+            "status": "completed",
+            "delivery_verdict": "solved",
+            "delivery_action": "integrate",
+        },
         tool_calls=3,
     )
     _stub_snapshot(monkeypatch, dict(TOMT_WORKTREE))
@@ -218,10 +228,15 @@ def test_noop_med_gyldig_konklusion_og_vaerktoejskald_bliver_completed(
     assert udfald.get("error_code") == "", f"uventet fejlkode: {udfald!r}"
 
 
-def test_noop_med_payload_tool_calls_og_solved_verdict_bliver_completed(
+def test_payload_taelling_uden_bekraeftede_kald_er_ikke_en_leverance(
     isolated_runtime, monkeypatch
 ):
-    """Vej (a2): CLI-backend completed-signal + total_tool_calls + solved-dom i payload → completed."""
+    """Payloadens `total_tool_calls` alene er ikke et bekræftet udfald (spec regression 4).
+
+    En CLI-backend kan rapportere `total_tool_calls` i payloaden uden at der findes
+    bekræftede rækker i `agent_tool_calls`. Den tælling tæller ikke som aktivitet —
+    uden et målt `ok`-udfald afvises leverancen, selv med en solved-dom.
+    """
     import json
     import core.runtime.db_agent_contract as c
 
@@ -248,9 +263,11 @@ def test_noop_med_payload_tool_calls_og_solved_verdict_bliver_completed(
     a = conn.execute(
         "SELECT status, outcome_json FROM agent_assignments WHERE assignment_id='asg-noop-cli'"
     ).fetchone()
-    assert a["status"] == "completed", f"CLI no-op med solved-dom blev {a['status']!r}"
+    assert a["status"] == "failed", (
+        f"payload-tælling uden bekræftede kald blev {a['status']!r} — den er ikke en leverance"
+    )
     udfald = json.loads(a["outcome_json"] or "{}")
-    assert udfald.get("error_code") == "", f"uventet fejlkode: {udfald!r}"
+    assert udfald.get("error_code") == "AGENT_NO_WRITE", f"uventet fejlkode: {udfald!r}"
 
 
 def test_agent_der_doede_uden_svar_er_stadig_failed(isolated_runtime, monkeypatch):

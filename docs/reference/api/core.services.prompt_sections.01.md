@@ -31,6 +31,19 @@ _Jarvis' orkestratorprompt for agenter (leverance F3, spec 7.3)._
 | function | `stable_orchestrator_section` | `()` | Den konstante kontrakt i V3-prefixet; kun code har agentværktøjerne. | [src](../../../core/services/prompt_sections/agent_orchestration.py#L121) |
 | function | `orchestrator_state` | `(*, owner_user_id, session_id)` | Levende, ren LAESE-status for netop denne ejers og sessions agentarbejde, eller "". | [src](../../../core/services/prompt_sections/agent_orchestration.py#L135) |
 
+## `core/services/prompt_sections/arbejdsdisciplin.py`
+_Arbejdsdisciplin — de skærpede regler i tre arme (A/B/C) til live-A/B._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `arm_scope` | `(valgt)` | Sæt armen for den aktuelle kontekst (og alt der arver den, fx tasks og | [src](../../../core/services/prompt_sections/arbejdsdisciplin.py#L54) |
+| function | `arm` | `()` | Aktiv arm i denne kontekst. Alt uden en ``arm_scope`` → ``A``. | [src](../../../core/services/prompt_sections/arbejdsdisciplin.py#L66) |
+| function | `workflow` | `(a)` | Workflow-kontrakten for arm ``a``; ``None`` for A (den gamle tekst bruges). | [src](../../../core/services/prompt_sections/arbejdsdisciplin.py#L134) |
+| function | `kode_regler` | `(a, grænse_saetning)` | Erstatninger for code-regel 14 og 16, nøglet på regelnummer. | [src](../../../core/services/prompt_sections/arbejdsdisciplin.py#L205) |
+| function | `chat_flere_kald` | `(a)` | — | [src](../../../core/services/prompt_sections/arbejdsdisciplin.py#L236) |
+| function | `output_discipline` | `(a, lines)` | Erstat kommentar-linjerne og tilføj flade-placering for arm B/C. | [src](../../../core/services/prompt_sections/arbejdsdisciplin.py#L271) |
+| function | `html_placering` | `(a, tekst)` | Ret «Læg den SIDST» i DIL-blokken for arm B/C. Uændret hvis ankeret mangler. | [src](../../../core/services/prompt_sections/arbejdsdisciplin.py#L310) |
+
 ## `core/services/prompt_sections/attention_frame.py`
 _Cognitive-frame cache + attention-budget selection for prompts._
 
@@ -112,21 +125,21 @@ _Stable, scope-specific orientation and conversational baseline._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_chat_flere_kald` | `()` | — | [src](../../../core/services/prompt_sections/chat_mode.py#L22) |
-| function | `_chat_flere_kald_kompakt` | `()` | — | [src](../../../core/services/prompt_sections/chat_mode.py#L27) |
-| function | `_scope` | `()` | — | [src](../../../core/services/prompt_sections/chat_mode.py#L46) |
-| function | `_scope_stable_blocks` | `()` | V3 blocks proven stable inside the separately warmed mode prefix. | [src](../../../core/services/prompt_sections/chat_mode.py#L54) |
-| function | `_visible_mode_orientation_instruction` | `(*, compact)` | Describe the effective room without inventing capabilities. | [src](../../../core/services/prompt_sections/chat_mode.py#L73) |
-| function | `_chat_tone_content` | `(*, compact)` | Build the stable chat baseline without deciding its placement. | [src](../../../core/services/prompt_sections/chat_mode.py#L126) |
-| function | `_visible_chat_tone_instruction` | `(*, compact)` | Legacy standalone tone block; V2 folds it into mode orientation. | [src](../../../core/services/prompt_sections/chat_mode.py#L158) |
+| function | `_chat_flere_kald_kompakt` | `()` | — | [src](../../../core/services/prompt_sections/chat_mode.py#L30) |
+| function | `_scope` | `()` | — | [src](../../../core/services/prompt_sections/chat_mode.py#L49) |
+| function | `_scope_stable_blocks` | `()` | V3 blocks proven stable inside the separately warmed mode prefix. | [src](../../../core/services/prompt_sections/chat_mode.py#L57) |
+| function | `_visible_mode_orientation_instruction` | `(*, compact)` | Describe the effective room without inventing capabilities. | [src](../../../core/services/prompt_sections/chat_mode.py#L76) |
+| function | `_chat_tone_content` | `(*, compact)` | Build the stable chat baseline without deciding its placement. | [src](../../../core/services/prompt_sections/chat_mode.py#L130) |
+| function | `_visible_chat_tone_instruction` | `(*, compact)` | Legacy standalone tone block; V2 folds it into mode orientation. | [src](../../../core/services/prompt_sections/chat_mode.py#L162) |
 
 ## `core/services/prompt_sections/code_mode.py`
 _Code-mode-only working contract for the visible engineering lane._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_limit_sentence` | `()` | — | [src](../../../core/services/prompt_sections/code_mode.py#L27) |
-| function | `base_section` | `(*, compact=…)` | Return the stable engineering contract for an explicit code scope. | [src](../../../core/services/prompt_sections/code_mode.py#L32) |
-| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L298) |
+| function | `_limit_sentence` | `()` | — | [src](../../../core/services/prompt_sections/code_mode.py#L31) |
+| function | `base_section` | `(*, compact=…)` | Return the stable engineering contract for an explicit code scope. | [src](../../../core/services/prompt_sections/code_mode.py#L36) |
+| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L317) |
 
 ## `core/services/prompt_sections/cross_session_arc.py`
 _Cross-session arc — surface recent named conversations as a temporal arc._
@@ -320,7 +333,7 @@ _Output discipline guidance for visible model prompts._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_output_discipline_instruction` | `(*, strength, scope=…)` | Return the output guidance appropriate to a model's strength and room. | [src](../../../core/services/prompt_sections/output_discipline.py#L4) |
-| function | `_uden_code_dubletter` | `(text)` | Fjern de to blokke som ``code_mode.py`` regel 15-16 allerede bærer. | [src](../../../core/services/prompt_sections/output_discipline.py#L136) |
+| function | `_uden_code_dubletter` | `(text)` | Fjern de to blokke som ``code_mode.py`` regel 15-16 allerede bærer. | [src](../../../core/services/prompt_sections/output_discipline.py#L139) |
 
 ## `core/services/prompt_sections/pattern_counterfactuals.py`
 _Surface pattern-counterfactual hypotheses in the prompt._
@@ -432,32 +445,4 @@ _Den korte, faste pegepind til agent-kontraktens ene oprettelsesvej._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `task_adoption_hint` | `()` | Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket. | [src](../../../core/services/prompt_sections/task_adoption.py#L11) |
-
-## `core/services/prompt_sections/tool_discovery_nudge.py`
-_Peg paa de vaerktoejer han ikke kan se — han kan ikke soege efter det han ikke ved findes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_enabled` | `()` | Kill-switch. **Default OFF** — se maalingen nedenfor. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L48) |
-| function | `_skygge` | `()` | Skygge-tilstand: REGN nudgen ud og LOG den, men injicér den ikke. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L88) |
-| function | `_er_auto_session` | `(session_id)` | Er dette mit eget maskineri frem for en samtale med Bjørn? | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L132) |
-| function | `_er_prewarm` | `(session_id)` | Prewarm-ture varmer cachen — de skal ikke koste et embedding-kald. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L160) |
-| function | `_er_internt` | `(beskrivelse)` | Handler vaerktoejet om HANS indre maskineri frem for Bjoerns verden? | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L223) |
-| function | `_er_social` | `(besked)` | Kort OG socialt. Laengden alene raekker ikke — «send en mail til bjorn og | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L229) |
-| function | `_har_handleverbum` | `(besked)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L247) |
-| function | `_registrerede_navne` | `()` | Navne der FAKTISK findes lige nu. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L252) |
-| function | `_katalog_tekst` | `()` | Katalogets klartekst. Tom streng hvis den ikke kan laeses. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L275) |
-| function | `_staar_i_katalog` | `(navn, katalog)` | Staar NAVNET i klartekst i kataloget? Saa behoever han intet nudge. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L285) |
-| function | `_kernens_navne` | `()` | De vaerktoejer der FAKTISK blev sendt — dem behoever han intet nudge om. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L305) |
-| function | `_undertrykt` | `(session_id, navn)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L366) |
-| function | `_husk_nudge` | `(session_id, navn)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L376) |
-| function | `_log_nudge` | `(navn, session_id, score, *, gate=…)` | Fase-1-logging. Uden den kan vi ikke maale om nudgen virker — hverken | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L388) |
-| function | `_korpus` | `()` | Leksikalsk korpus over vaerktoejerne, bygget én gang pr. vaerktoejssaet. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L409) |
-| function | `_matches` | `(besked, kandidater=…)` | Bedste leksikalske bud blandt ``kandidater``, eller ``None``. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L433) |
-| function | `_brugerens_hyppige_ord` | `()` | Ord han bruger hele tiden — spaerret uanset hvor saerkende de er. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L464) |
-| function | `_intent_gate` | `(besked, navn)` | Modellens dom, eller ``False`` hvis den ikke kunne afgives. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L510) |
-| function | `tool_discovery_nudge_section` | `(user_message, session_id=…)` | Prompt-sektion der peger paa ET relevant vaerktoej uden for hans kasse. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L526) |
-| function | `_GULV` | `()` | Laeses ved kaldet, ikke ved import — saa fladen ikke fryser en gammel vaerdi. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L625) |
-| function | `_FAKTOR` | `()` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L631) |
-| function | `build_tool_discovery_nudge_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad nudgen ville sige om denne besked. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L636) |
 

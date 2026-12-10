@@ -413,6 +413,13 @@ _Vent til ingen tur er levende, så en genstart ikke kapper en._
 | function | `levende` | `(db=…)` | Er der et levende run lige nu? `None` = kunne ikke afgøres. | [src](../../../scripts/drain_before_restart.py#L48) |
 | function | `vent` | `(loft=…, db=…)` | 0 = frit, kan genstarte. 1 = loftet nået mens noget stadig kørte. | [src](../../../scripts/drain_before_restart.py#L75) |
 
+## `scripts/dump_composed_prompt.py`
+_Byg den faktisk komponerede visible-prompt for et scope og skriv den ud._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/dump_composed_prompt.py#L18) |
+
 ## `scripts/e2e_indbakke.py`
 _E2E: holder indbakke-kæden usmocket, i produktionen?_
 
@@ -499,15 +506,4 @@ _Render Jarvis Puls assets. Requires rsvg-convert and Pillow; run from any cwd._
 | function | `notifikations_vektor` | `()` | Puls som Android-notifikationsikon — en monokrom silhuet. | [src](../../../scripts/generate_puls_icons.py#L46) |
 | function | `render` | `(dest, size, source)` | — | [src](../../../scripts/generate_puls_icons.py#L79) |
 | function | `main` | `()` | — | [src](../../../scripts/generate_puls_icons.py#L90) |
-
-## `scripts/generer_stream_fixture.py`
-_Genererer en deterministisk SSE-fixture fra den AEGTE server-emitter._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_stempl_round_key` | `(frames, key)` | Saet rundens noegle paa content_block_start som serverens translator goer. | [src](../../../scripts/generer_stream_fixture.py#L44) |
-| function | `_wrap` | `(kind, frame)` | Wrap en legacy-frame som `system_event`, praecis som sse_v2 goer. | [src](../../../scripts/generer_stream_fixture.py#L63) |
-| function | `_frames` | `()` | Den kanoniske sekvens — runde 1 med vaerktoej, runde 2 med syntese. | [src](../../../scripts/generer_stream_fixture.py#L77) |
-| function | `_afbrudspunkt` | `(frames)` | Indeks efter tool_result — her klippes forbindelsen i reconnect-testen. | [src](../../../scripts/generer_stream_fixture.py#L115) |
-| function | `main` | `()` | — | [src](../../../scripts/generer_stream_fixture.py#L123) |
 

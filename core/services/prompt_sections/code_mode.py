@@ -6,8 +6,12 @@ must therefore return no text outside the explicit ``code`` tool scope.
 """
 from __future__ import annotations
 
+import logging
+
 from core.tools import tool_scoping
 from core.services.code_answer_boundary import ANSWER_MARKER
+
+logger = logging.getLogger(__name__)
 
 
 CODE_ANSWER_PRESENTATION = (
@@ -284,6 +288,21 @@ def base_section(*, compact: bool = False) -> str | None:
             "hverken er feedback, samtykke eller godkendelse."
         ),
     ]
+    from core.services.prompt_sections import arbejdsdisciplin
+
+    for prefix, tekst in arbejdsdisciplin.kode_regler(
+        arbejdsdisciplin.arm(), _limit_sentence()
+    ).items():
+        # Ankret på tekst, ikke indeks: en omformuleret regel må koste armens
+        # effekt — ikke hele promptbygningen.
+        idx = next(
+            (i for i, l in enumerate(lines) if isinstance(l, str) and l.startswith(prefix)),
+            None,
+        )
+        if idx is None:
+            logger.warning("arbejdsdisciplin: anker %r ikke fundet i code-reglerne", prefix)
+            continue
+        lines[idx] = tekst
     if compact:
         lines = [
             lines[0], lines[1], lines[2], lines[3], lines[4], lines[5], lines[6],

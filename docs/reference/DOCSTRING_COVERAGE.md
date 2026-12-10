@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11854/21333 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11867/21358 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -31,7 +31,7 @@ Generated from source. 11854/21333 functions/methods documented (55%). The list 
 | `core.services` | 8049 | 14594 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 163 | 252 | 64% |
+| `core.services.prompt_sections` | 169 | 259 | 65% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
@@ -41,12 +41,12 @@ Generated from source. 11854/21333 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 414 | 815 | 50% |
+| `scripts` | 421 | 833 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2896)
+## Undocumented public functions (2901)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -1091,10 +1091,10 @@ Generated from source. 11854/21333 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_sessions.py` :: `append_chat_message` (L1048)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `delete_chat_session` (L1977)
+- `core/services/chat_sessions.py` :: `delete_chat_session` (L1978)
 - `core/services/chat_sessions.py` :: `recent_chat_session_messages` (L1593)
-- `core/services/chat_sessions.py` :: `recent_chat_tool_messages` (L1914)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L1946)
+- `core/services/chat_sessions.py` :: `recent_chat_tool_messages` (L1915)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L1947)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)
@@ -1868,6 +1868,7 @@ Generated from source. 11854/21333 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L109)
+- `core/services/prompt_sections/arbejdsdisciplin.py` :: `chat_flere_kald` (L236)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
 - `core/services/prompt_sections/dead_skills.py` :: `dead_skills_section` (L23)
@@ -2742,6 +2743,7 @@ Generated from source. 11854/21333 functions/methods documented (55%). The list 
 - `scripts/diagnostics/canary_measure.py` :: `main` (L56)
 - `scripts/diagnostics/recall_canary.py` :: `main` (L138)
 - `scripts/dispatcher_adoption.py` :: `main` (L83)
+- `scripts/dump_composed_prompt.py` :: `main` (L18)
 - `scripts/e2e_indbakke.py` :: `Led.bestod` (L64)
 - `scripts/e2e_indbakke.py` :: `main` (L408)
 - `scripts/enforce_commit_hygiene.py` :: `main` (L114)
@@ -2796,6 +2798,9 @@ Generated from source. 11854/21333 functions/methods documented (55%). The list 
 - `scripts/luk_foraeldede_flows.py` :: `find_testdata` (L53)
 - `scripts/luk_foraeldede_flows.py` :: `luk` (L92)
 - `scripts/luk_foraeldede_flows.py` :: `main` (L109)
+- `scripts/maal_arbejdsdisciplin.py` :: `main` (L171)
+- `scripts/maal_arbejdsdisciplin.py` :: `sammenfat` (L101)
+- `scripts/maal_arbejdsdisciplin_live.py` :: `main` (L270)
 - `scripts/maal_bash_kaeder.py` :: `main` (L108)
 - `scripts/maal_indbakke.py` :: `maal` (L113)
 - `scripts/maal_indbakke.py` :: `main` (L214)

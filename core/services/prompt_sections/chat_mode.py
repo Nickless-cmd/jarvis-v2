@@ -21,7 +21,10 @@ logger = logging.getLogger(__name__)
 # runderne havde mere end ét kald; chat-tallet (24 runder) er for tyndt til en dom.
 def _chat_flere_kald() -> str:
     from core.services.execution_limits import round_limit_sentence
-    return _CHAT_FLERE_KALD + " " + round_limit_sentence()
+    from core.services.prompt_sections import arbejdsdisciplin
+
+    tekst = arbejdsdisciplin.chat_flere_kald(arbejdsdisciplin.arm()) or _CHAT_FLERE_KALD
+    return tekst + " " + round_limit_sentence()
 
 
 def _chat_flere_kald_kompakt() -> str:
@@ -91,12 +94,13 @@ def _visible_mode_orientation_instruction(*, compact: bool) -> str | None:
         if mode_layout_v2_enabled():
             # Stable mode behavior belongs before the cache boundary. Import
             # locally to avoid a module cycle: pragmatics also calls this file.
+            from core.services.prompt_sections import arbejdsdisciplin
             from core.services.visible_chat_pragmatics import CHAT_MODE_HOW_I_TALK
 
             return "\n\n".join(part for part in (
                 "\n".join(lines),
                 _chat_tone_content(compact=compact),
-                CHAT_MODE_HOW_I_TALK,
+                arbejdsdisciplin.html_placering(arbejdsdisciplin.arm(), CHAT_MODE_HOW_I_TALK),
                 _scope_stable_blocks(),
             ) if part)
         return "\n".join(lines)

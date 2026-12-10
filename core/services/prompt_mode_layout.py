@@ -148,6 +148,15 @@ def recency_anchor(*, scope: str) -> str | None:
             "before the first word of your answer, never before work commentary. "
             "This internal marker is stripped by the runtime. It marks answer start, "
             "not turn end; later tools and syntheses continue the same answer. "
+            # 10/12-2026 (Bjørn): de fire kategorier skal holdes adskilt i BEGGE
+            # modes. Kun chat-halen manglede dem, så den samme arbejdsplan blev
+            # læst som et svar her men ikke i code mode.
+            "Four things are not the same, and only the last opens the boundary: "
+            "a WORK PLAN (what you intend to do), WORK STATUS (what you are doing "
+            "now), a SYNTHESIS (a materially new finding), and the ANSWER "
+            "(information that directly answers the user). A tool call is not a "
+            "prerequisite for answering: the answer may begin before, during or "
+            "after the work. "
             "A short conversational reply is also an answer; keep your natural voice."
         )
     if scope == "code":

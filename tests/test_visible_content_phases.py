@@ -255,3 +255,127 @@ def test_graensen_er_unik_foer_leveringen_ikke_kun_efter():
     assert len(final) == 1, f'kun én final_answer må findes under streamet, fik {len(final)}'
     assert str(final[0].get('text') or '').strip() == 'Svar et.'
     assert final[0].get('delivery') is None, 'leveringen er ikke sket endnu — grænsen må allerede være unik'
+
+
+# ── Tomme tool-hændelser må ikke opfinde runder (målt 10/12-2026) ──────────
+# En provider kan sende en tool-call-hændelse med en TOM liste. Kaldestedet
+# skrev `for _tc in (item.tool_calls or [None])`, så hændelsen blev til ét
+# `note_tool(None)` → `announce_tool(None)` → `start_round()`, der nulstiller
+# `text_index`. Næste delta åbnede derfor en ny blok: 886 tekstblokke i én
+# runde, nul `tool_use` imellem, 1-8 tegn hver. Teksten var sammenhængende;
+# kun projektionen var splittet.
+
+_DELTAER = ['Gen', 'start', 'en', ' er', ' verific', 'er', 'et', ',', ' og',
+            ' beg', 'ge', ' modes', ' er', ' målt']
+
+
+def _tekstblokke(content):
+    return [b for b in content.snapshot() if b.get('type') == 'text']
+
+
+def test_tom_tool_haendelse_splitter_ikke_teksten():
+    """`announce_tool(None)` er ikke en runde — teksten bliver ÉN blok."""
+    from core.services.visible_content_phases import WorkContentProjection
+    content = WorkContentProjection()
+    for delta in _DELTAER:
+        content.add_text(delta)
+        content.announce_tool(None)
+    blokke = _tekstblokke(content)
+    assert len(blokke) == 1
+    assert blokke[0]['text'] == ''.join(_DELTAER)
+    assert not any(b.get('type') == 'tool_use' for b in content.snapshot())
+
+
+def test_et_aegte_kald_aabner_praecis_en_ny_tekstblok():
+    """Et værktøjskald skiller teksten før og efter — men kun én gang."""
+    from core.services.visible_content_phases import WorkContentProjection
+    content = WorkContentProjection()
+    for i, delta in enumerate(_DELTAER):
+        content.add_text(delta)
+        if i == 6:
+            content.announce_tool({'id': 't1', 'function': {'name': 'bash', 'arguments': '{}'}})
+    blokke = _tekstblokke(content)
+    assert len(blokke) == 2
+    assert blokke[0]['text'] == ''.join(_DELTAER[:7])
+    assert blokke[1]['text'] == ''.join(_DELTAER[7:])
+
+
+def test_parallelle_kald_i_et_batch_giver_ikke_ekstra_tekstblokke():
+    """Tre kald i samme batch er tre værktøjsblokke, ikke tre tekstopdelinger."""
+    from core.services.visible_content_phases import WorkContentProjection
+    content = WorkContentProjection()
+    for i, delta in enumerate(_DELTAER):
+        content.add_text(delta)
+        if i == 6:
+            for tid in ('t1', 't2', 't3'):
+                content.announce_tool({'id': tid, 'function': {'name': 'bash', 'arguments': '{}'}})
+    assert len(_tekstblokke(content)) == 2
+    assert len([b for b in content.snapshot() if b.get('type') == 'tool_use']) == 3
+
+
+def test_tom_haendelse_efter_graensen_roerer_ikke_svaret():
+    """En tom hændelse må hverken åbne en ny blok eller flytte grænsen.
+
+    To blokke er den korrekte projektion: markøren selv åbner besvarelsen, så
+    arbejdsteksten og svaret er adskilt. Det der måles her er at den TOMME
+    hændelse ikke tilføjer en tredje — og at grænsen bliver stående.
+    """
+    from core.services.visible_content_phases import WorkContentProjection
+    content = WorkContentProjection()
+    content.add_text('Arbejde.\n[[jarvis:answer]]Svar A.')
+    foer = len(_tekstblokke(content))
+    content.announce_tool(None)
+    content.add_text(' Mere svar.')
+    blokke = _tekstblokke(content)
+    assert len(blokke) == foer == 2
+    assert [b['phase'] for b in blokke] == ['commentary', 'final_answer']
+    assert blokke[1]['text'] == 'Svar A. Mere svar.'
+
+
+# ── Runden ejer kaldene; kaldene ejer ikke runden (målt 10/12-2026) ────────
+# `round_key` mintes ved rundens fødsel og må ikke flyttes af et værktøjskald
+# eller af en tom hændelse. Et kald SKILLER teksten (to fortællinger omkring et
+# kald smelter ikke sammen), men det er stadig samme runde.
+
+def test_vaerktoejskald_flytter_ikke_rundens_identitet():
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    turn = TurnAccumulator()
+    turn.content_protocol = True
+    turn.begin_round('run:round:0')
+    turn.add_text('Første.')
+    turn.note_tool({'id': 't1', 'function': {'name': 'bash', 'arguments': '{}'}})
+    turn.add_text(' Andet.')
+    turn.note_tool(None)          # tom hændelse: hverken runde eller blok
+    turn.add_text(' Tredje.')
+    blokke = turn.build_blocks('Slut.')
+    tekst = [b for b in blokke if b.get('type') == 'text']
+    assert [b['text'] for b in tekst] == ['Første.', ' Andet. Tredje.']
+    assert {b.get('round_key') for b in blokke} == {'run:round:0'}
+    assert turn.rounds_begun == ['run:round:0']
+
+
+def test_ny_runde_stempler_ny_identitet_og_lukker_teksten():
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    turn = TurnAccumulator()
+    turn.content_protocol = True
+    turn.begin_round('run:round:0')
+    turn.add_text('Runde nul.')
+    turn.begin_round('run:round:1')
+    turn.add_text(' Runde et.')
+    blokke = turn.build_blocks('Slut.')
+    tekst = [b for b in blokke if b.get('type') == 'text']
+    assert [b.get('round_key') for b in tekst] == ['run:round:0', 'run:round:1']
+    assert tekst[0]['text'] == 'Runde nul.'
+
+
+def test_samme_runde_to_gange_flytter_intet():
+    """`begin_round` er idempotent — replay/genforbindelse må ikke omstemple."""
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    turn = TurnAccumulator()
+    turn.content_protocol = True
+    assert turn.begin_round('run:round:0') is True
+    turn.add_text('En.')
+    assert turn.begin_round('run:round:0') is False
+    turn.add_text(' To.')
+    tekst = [b for b in turn.build_blocks('Slut.') if b.get('type') == 'text']
+    assert len(tekst) == 1 and tekst[0]['text'] == 'En. To.'

@@ -20,6 +20,17 @@ CODE_ANSWER_PRESENTATION = (
     "An opening acknowledgement, plan, or promise to inspect is WORK, not the closing answer. "
     "Example: 'Nu skal jeg måle, ikke bygge. Jeg tjekker processen.' has NO marker. "
     "After the checks, 'Koblingen virker; her er de målte resultater.' begins the closing answer. "
+    # 10/12-2026 (Bjørn): de fire kategorier skal holdes ADSKILT, og kun den
+    # sidste åbner grænsen. Uden dem læste modellen en arbejdsplan som et svar
+    # og satte markøren på blok 0 i 19 ture. Et værktøjskald er ikke en
+    # forudsætning for at besvare brugeren — svaret kan begynde før, under
+    # eller efter arbejdet.
+    "Four things are NOT the same, and only the last one opens the boundary: "
+    "a WORK PLAN (what you intend to do), WORK STATUS (what you are doing now), "
+    "a SYNTHESIS (a materially new finding from the work), and the ANSWER "
+    "(information that directly answers the user's request). "
+    "A tool call is not a prerequisite for answering: the answer may begin "
+    "before, during or after the work. "
     # 10/12-2026 (Bjørn): «den kun har en grænse.. du skal osse overholde grænsen».
     # Den tidligere sætning hed «correct it by marking the actual closing answer»
     # — den gav tilladelse til at sætte markøren IGEN senere i turen, og det var

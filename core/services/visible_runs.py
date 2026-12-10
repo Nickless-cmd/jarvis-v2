@@ -1798,7 +1798,7 @@ async def _stream_visible_run(
                     # loggen tools, _trust_interleave faldt, og hele turen røg i
                     # fallback — tools først, ét samlet tekstblok til sidst.
                     # Præcis den fejl Bjørn så efter streaming (2026-09-02).
-                    for _tc in (item.tool_calls or [None]):
+                    for _tc in (item.tool_calls or []):
                         _turn.note_tool(_tc)
                     _turn.close_segment()
                     continue
@@ -3434,7 +3434,7 @@ async def _stream_visible_run(
                                 continue
                             if isinstance(_a_item, _vf.FollowupToolCalls):
                                 _a_tool_calls.extend(_a_item.tool_calls)
-                                for _tc in (_a_item.tool_calls or [None]):
+                                for _tc in (_a_item.tool_calls or []):
                                     _turn.note_tool(_tc)
                                 _turn.close_segment()
                                 continue

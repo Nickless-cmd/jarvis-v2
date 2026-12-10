@@ -127,7 +127,14 @@ function Harness() {
           blocks={persist ? ALLE : blocks}
           streaming={streaming}
           status={streaming ? 'working' : 'done'}
-          finalAnswerStarted={!persist && trin > 1}
+          // 10/12-2026 (Bjørn): grænsen må IKKE opdigtes af en prop. Før stod
+          // her `trin > 1`, som erklærede svaret begyndt ved trin 2 — hvor der
+          // endnu ikke findes nogen svarblok. Så blev synteserne A/B læst som
+          // besvarelse, og målingen bestod på en grænse fixturen selv opdigtede.
+          // Nu driver den ÆGTE svarblok grænsen (`delivery: 'terminal'` /
+          // `code_answer_start`), præcis som runtimen stempler den.
+          finalAnswerStarted={!persist && blocks.some((b) => b.type === 'text'
+            && (b.delivery === 'terminal' || b.code_answer_start === true))}
           arbejdeEfterSvar={false}
           runId="rl-run" turId="rl-tur" beskedId="rl-besked"
           turStart={Date.now() - 5000}

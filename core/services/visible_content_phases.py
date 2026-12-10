@@ -165,9 +165,14 @@ class WorkContentProjection:
         self.thinking_index = None
 
     def announce_tool(self, call: dict | None) -> None:
-        self.start_round()
+        # En hændelse UDEN et kald er ikke en runde. `start_round()` nulstiller
+        # `text_index`, så næste delta åbner en ny blok — og en tom tool-liste
+        # blev derfor til hundredvis af tekstblokke i samme runde (målt
+        # 10/12-2026: 886 blokke, nul `tool_use` imellem). Runden hører til
+        # kaldet, ikke til hændelsen.
         if not call or not call.get('id'):
             return
+        self.start_round()
         import json
         function = call.get('function') or {}
         arguments = function.get('arguments', call.get('input', {}))

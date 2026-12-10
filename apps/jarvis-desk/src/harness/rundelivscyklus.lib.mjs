@@ -29,7 +29,23 @@ export async function aabn(mode) {
         // Opacity måles på selve linjen (`el`), pladsen (højde/top) på den plads den OPTAGER
         // (`geo`) — en usynlig linje i en synlig, høj plads er netop tomrummet.
         const r = (geo ?? el).getBoundingClientRect()
-        return { o: skjult ? 0 : Math.round(o * 1000) / 1000, h: skjult ? 0 : Math.round(r.height * 10) / 10, y: Math.round(r.top * 10) / 10 }
+        // SYNLIG højde, ikke egen højde. Folden klipper via en overflow-hidden
+        // container hvis grid-template-rows animerer; elementets EGEN højde står
+        // stille på 38px mens kun det synlige udsnit vokser. Målt 10/12-2026:
+        // målingen læste egen højde og rapporterede «poppede: R1,R2» om en linje
+        // der gled ind. Klippet læses fra de overflow-hidden forfædre.
+        let klipTop = -Infinity
+        let klipBund = Infinity
+        for (let n = el; n && n !== document.body; n = n.parentElement) {
+          const cs2 = getComputedStyle(n)
+          if (n !== el && cs2.overflow !== 'visible') {
+            const rr = n.getBoundingClientRect()
+            klipTop = Math.max(klipTop, rr.top)
+            klipBund = Math.min(klipBund, rr.bottom)
+          }
+        }
+        const synligH = Math.max(0, Math.min(r.bottom, klipBund) - Math.max(r.top, klipTop))
+        return { o: skjult ? 0 : Math.round(o * 1000) / 1000, h: skjult ? 0 : Math.round(synligH * 10) / 10, y: Math.round(r.top * 10) / 10 }
       }
       const head = document.querySelector('.rv-tur')
       const tekstEl = '.rv-svar-tekst, .chat-flow-answer-text, .rv-mellem, .chat-flow-segmenter > [data-segment="besvarelse"]'
@@ -50,12 +66,25 @@ export async function aabn(mode) {
         const aktiv = erRunde && !!(el.matches('[data-aktiv-runde]') || el.querySelector('[data-aktiv-runde]'))
         const fader = erRunde && !!(el.matches('[data-pacing-skjult]') || el.querySelector('[data-pacing-skjult]'))
         const maalEl = erRunde ? (el.closest('.rv-sen-runde, .chat-flow-runde') ?? el) : el
-        return { slags: erRunde ? 'runde' : 'syntese', id, iFold, aktiv, fader, ...vis(el, maalEl), len: erRunde ? 0 : label.length }
+        // Code mode ejer synligheden gennem LIVSCYKLUSSEN (`data-round-state`),
+        // ikke gennem pacerens fade (`data-pacing-skjult` sættes aldrig når
+        // `codeLifecycle` er sand — se RaekkeTranskript.tsx:584). Et krav der
+        // spørger efter fadet i code mode måler en mekanisme der med vilje ikke
+        // findes der. Tilstanden læses derfor med.
+        const state = erRunde ? (el.getAttribute('data-round-state') ?? null) : null
+        return { slags: erRunde ? 'runde' : 'syntese', id, iFold, aktiv, fader, state, ...vis(el, maalEl), len: erRunde ? 0 : label.length }
       })
       const pace = items.filter((i) => i.slags === 'syntese').reduce((s, i) => s + i.len, 0)
+      // Folden klippes af BEHOLDEREN (`.rv-gruppe-ydre`, grid-template-rows
+      // 0fr→1fr). R1's egen højde er konstant mens containeren animerer, så et
+      // krav der måler R1's højde kan aldrig se udfoldningen. Målt 10/12-2026:
+      // containeren gik 196.3 → 253.5 gennem 10 mellemværdier mens R1 stod på
+      // 38px i hver frame.
+      const foldEl = document.querySelector('.rv-gruppe-ydre, .chat-flow-gruppe-ydre')
       return {
         t: Math.round(performance.now()),
         hoved: head ? { aaben: head.getAttribute('aria-expanded'), ...vis(head) } : null,
+        fold: foldEl ? { h: Math.round(foldEl.getBoundingClientRect().height * 10) / 10 } : null,
         items, pace,
       }
     }

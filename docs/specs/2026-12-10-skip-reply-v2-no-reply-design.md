@@ -4,11 +4,39 @@
 > Prompt-teksten nedenfor er design, ikke implementeret adfærd: den forudsætter
 > `no_reply`-værktøjets runtime-implementering (registrering, pinning i
 > `state/tool_tags.pinned.json`, terminal-genkendelse), som IKKE findes endnu.
-> Dertil er ordlyden **ikke verificeret mod Codex' promptdesign A–D**
-> (`prompt-evidence-20261209/design-v1/`), fordi Muse ikke er medlem af det
-> Nexus-workspace. Før merge skal Jarvis/Codex enten give adgang eller selv
-> checke ordlyden mod `design-v1/` (især CR07, WF04, Task-scope i Chat og de
-> ni æstetiske dimensioner). Se "Merge-blockers" nederst.
+> **Blokeringen er målt og korrigeret 10/12-2026.** Noten sagde før at ordlyden
+> ikke kunne verificeres mod Codex' `design-v1/`, «fordi Muse ikke er medlem af
+> det Nexus-workspace». Det var kun sandt for Muse. Materialet findes:
+> `~/.jarvis-v2/nexus/shared_workspaces/workspaces/prompt-evidence-20261209/`
+> (manifest med 20+ filer), og blob-indholdet ligger i
+> `~/.jarvis-v2/nexus/shared_workspaces/blobs/sha256/<aa>/<bb>/<sha256>`.
+> Jarvis er `reader` i workspacet og har læst `A-instruction-accounting.md`,
+> `E-claude-review-disposition.md` og CR07/WF04 i `B-candidate-chat.md` ordret.
+>
+> **Hvad den check viste — og hvorfor den ændrer designet:**
+>
+> 1. **Reglen findes allerede.** CR07 (Codex' kandidat, `B-candidate-chat.md`
+>    linje 58) siger om korte ytringer: «Læs korte ytringer som talehandlinger
+>    i deres samtalekontekst … Ved rimelig tvivl om en kort ytring er reaktion,
+>    svar eller kommando: spørg kort én gang eller **giv plads** — opfind ikke
+>    en sikker fortolkning.» «Giv plads» ER stilhed, og den er allerede
+>    autoriseret i den regel Codex peger på som ejer. `VISIBLE_CHAT_RULES` bærer
+>    samtidig «Silence and authenticity». Prompt-delen mangler derfor ikke en
+>    ny regel — den mangler kun at den eksisterende regel kan **udføres**.
+> 2. **Materialet er ikke godkendt til implementering.** Både
+>    `A-instruction-accounting.md` («Design v1, not implementation approval»)
+>    og `E-claude-review-disposition.md` («They are not implementation-ready …
+>    No production, identity, inner-layer, prompt-engine or execution-policy
+>    change is authorized by this document») siger det eksplicit. En
+>    prompt-tekst herfra må derfor ikke citeres som godkendelse.
+> 3. **Det reelle hul er runtime.** `no_reply` optræder nul gange som værktøj i
+>    koden (kun som lokalt variabelnavn i `nexus_observability.py:864`). Det er
+>    mekanikken der mangler, ikke ordlyden.
+>
+> Konsekvens: denne spec kan ikke længere blokeres på «mangler adgang til
+> design-v1». Den er blokeret på at (a) Codex/Claude ikke har godkendt
+> kandidaten til implementering, og (b) runtime-mekanikken ikke findes. Se
+> "Merge-blockers" nederst.
 >
 > Placering (når den engang lander): `core/services/prompt_sections/output_discipline.py`,
 > uden for den scope-betingede del (begge modes), og erstatter samtidig

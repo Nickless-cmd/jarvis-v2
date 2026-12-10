@@ -193,6 +193,7 @@ def reconcile_on_boot(stale_after_s: float = STALE_AFTER_SECONDS) -> dict[str, A
 
     drift = _ryd_visible_drift(enforced)
     vaekninger = _afregn_doede_vaekninger(enforced)
+    execution_ledger = _reconcile_execution_ledger(dry_run=not enforced)
 
     summary: dict[str, Any] = {
         "count": count,
@@ -201,6 +202,7 @@ def reconcile_on_boot(stale_after_s: float = STALE_AFTER_SECONDS) -> dict[str, A
         "error": False,
         "visible_drift": drift,
         "vaekninger_pauset": vaekninger,
+        "execution_ledger": execution_ledger,
     }
 
     try:
@@ -225,6 +227,46 @@ def reconcile_on_boot(stale_after_s: float = STALE_AFTER_SECONDS) -> dict[str, A
         )
 
     return summary
+
+
+def _reconcile_execution_ledger(*, limit: int = 50, dry_run: bool = False) -> dict[str, Any]:
+    """Evidens-baseret reconciliation af uafklarede execution-ledger-kald.
+
+    Kaldes både ved opstart (``reconcile_on_boot``) og periodisk i
+    ``cluster_infra`` (``ryd_visible_drift_periodisk``).  Er fail-closed på
+    evidens (rækker uden ``tool.completed``/verifier-bevis røres aldrig) og
+    fail-open på fejl (må aldrig vælte opstart eller familie-tikket).
+    """
+    try:
+        from core.services.execution_reconciliation import reconcile_uafklarede_kald
+
+        res = reconcile_uafklarede_kald(limit=limit, dry_run=dry_run)
+    except Exception as exc:  # noqa: BLE001 — må aldrig vælte opstart eller familie-tikket
+        logger.warning(
+            "session_boot_reconciler: execution-ledger reconciliation fejlede: %s",
+            exc,
+        )
+        return {
+            "kandidater": 0,
+            "afklaret_via_verifier": 0,
+            "afklaret_dispatched": 0,
+            "stadig_uafklaret": 0,
+            "afvist_evidens": 0,
+            "error": str(exc),
+        }
+    afklaret = int(res.get("afklaret_via_verifier") or 0) + int(
+        res.get("afklaret_dispatched") or 0
+    )
+    if afklaret:
+        logger.info(
+            "session_boot_reconciler: execution-ledger afklarede %d kald "
+            "(verifier=%d, dispatched=%d, stadig_uafklaret=%d)",
+            afklaret,
+            int(res.get("afklaret_via_verifier") or 0),
+            int(res.get("afklaret_dispatched") or 0),
+            int(res.get("stadig_uafklaret") or 0),
+        )
+    return res
 
 
 def _afregn_doede_vaekninger(enforced: bool) -> int:
@@ -540,9 +582,12 @@ def ryd_visible_drift_periodisk() -> dict[str, Any]:
         logger.warning(
             "session_boot_reconciler: post-run-sweep kunne ikke koere: %s", exc)
 
+    execution_ledger = _reconcile_execution_ledger()
+
     return {
         "status": "ok",
         "ryddet": antal,
         "enforced": enforced,
         "post_run_resumed": _post_run_genoptaget,
+        "execution_ledger": execution_ledger,
     }

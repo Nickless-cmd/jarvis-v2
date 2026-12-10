@@ -1443,14 +1443,30 @@ async def run_tool_batch(
                 # `execute_tool` og `approval_needed`): afregnes med identitet
                 # så ledger-rækker ikke efterlades permanent uafgjorte.
                 if _budget_aabent and _round_plan.er_dispatchet(_cid_s):
+                    _udfald_s = _eb.afregnings_udfald_for_status(_st_s)
                     try:
                         _eb.afregn(
                             run.run_id, _rk, call_id=_cid_s,
-                            udfald=_eb.afregnings_udfald_for_status(_st_s),
+                            udfald=_udfald_s,
                         )
                         _round_plan.fremryk(_cid_s, "afregnet")
                     except Exception:
                         logger.warning("afregning af %s fejlede", _cid_s, exc_info=True)
+                    if _udfald_s == "ok":
+                        try:
+                            _eb.anvend_verifier_reconciliation(
+                                run.run_id,
+                                _cid_s,
+                                _round_plan._op_keys.get(_cid_s, ""),
+                                _res_s,
+                                verified_by=str(getattr(run, "user_id", "") or _cid_s),
+                            )
+                        except Exception:
+                            logger.warning(
+                                "verifier-reconciliation fra %s fejlede",
+                                _cid_s,
+                                exc_info=True,
+                            )
                 _round_plan.saet_disposition(
                     _cid_s,
                     _st_s or "unknown",

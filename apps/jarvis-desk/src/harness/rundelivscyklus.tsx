@@ -71,11 +71,21 @@ const text = (navn: string, terminal = false): ContentBlock => ({
 })
 
 // Indeks:  0     1            2    3            4    5          6    7    8    9
+// `roundKey` er RUNTIME-BEVISET rundeidentitet (`begin_round` stempler den på
+// hver blok). Uden den faldt `rundeTilstande` tilbage på sin ordinal-gætning, og
+// målingen af «den aktive linje beholder sin identitet» kunne bestå på en
+// identitet fixturen selv havde opdigtet. Målt 10/12-2026: fixturen havde NUL
+// roundKey efter at komponenten begyndte at kræve den (49669b5b4).
+const RUUNDE: Record<number, string> = {
+  0: 'rl:round:0', 1: 'rl:round:0', 2: 'rl:round:1', 3: 'rl:round:1',
+  4: 'rl:round:2', 5: 'rl:round:2', 6: 'rl:round:3', 7: 'rl:round:3',
+  8: 'rl:round:4', 9: 'rl:round:4',
+}
 const ALLE: ContentBlock[] = [
   tool('r0'), text('SYNTESE-A'), tool('R1'), text('SYNTESE-B'), tool('R2'),
   text('SLUTBESKED', true),
   tool('R3'), text('SYNTESE-C'), tool('R4'), text('SYNTESE-D'),
-]
+].map((b, i) => ({ ...b, roundKey: RUUNDE[i] }))
 // trin → antal blokke serveren har sendt
 const ANTAL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 

@@ -321,8 +321,13 @@ def test_visible_grebet_er_ikke_laengere_inline_i_loekken():
     reglen er præcis hvordan de gled fra hinanden første gang.
 
     Kendetegnet er ikke variabelnavnet — kaldets eget resultat hedder stadig
-    `_nr_hit` — men at løkken selv sammenligner `tool_name` med strengen
-    `"no_reply"`. Det gjorde den inline blok, og det gør kaldet ikke.
+    `_nr_hit` — men at løkken selv SAMMENLIGNER med strengen `"no_reply"`.
+    Det gjorde den inline blok; kaldet gør det ikke.
+
+    Værnets form er præcis med vilje: kun `ast.Compare` rammes. Løkken må
+    gerne BÆRE navnet som værdi — `system_event` sender `kind: "no_reply"`
+    til klienten — for det er en erklæring, ikke en anden kopi af reglen.
+    Rettet 10/12-2026 efter at vagten ellers fældede den legitime udsendelse.
     """
     import ast
     import pathlib
@@ -330,12 +335,18 @@ def test_visible_grebet_er_ikke_laengere_inline_i_loekken():
     sti = pathlib.Path(__file__).resolve().parents[1] / "core/services/visible_runs.py"
     trae = ast.parse(sti.read_text(encoding="utf-8"))
 
+    def _er_no_reply_konstant(n: ast.AST) -> bool:
+        return isinstance(n, ast.Constant) and n.value == "no_reply"
+
     for node in ast.walk(trae):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
                 and node.name == "_stream_visible_run":
             for indre in ast.walk(node):
-                if isinstance(indre, ast.Constant) and indre.value == "no_reply":
+                if isinstance(indre, ast.Compare) and any(
+                    _er_no_reply_konstant(o)
+                    for o in [indre.left, *indre.comparators]
+                ):
                     raise AssertionError(
-                        "inline no_reply-grebet er genopstået i _stream_visible_run "
-                        f"(linje {getattr(indre, 'lineno', '?')})"
+                        "inline no_reply-sammenligning er genopstået i "
+                        f"_stream_visible_run (linje {getattr(indre, 'lineno', '?')})"
                     )

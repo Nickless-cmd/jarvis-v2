@@ -374,7 +374,10 @@ export function startStream(
     // tomt i message_start; det rigtige run_id kommer i system_event kind=run.
     if (payload.type === 'message_start') {
       const id = (parsed as { message?: { id?: string } }).message?.id
-      if (id) { activeRunId = id; handlers.onRunId?.(id) }
+      // 'skipped' er et sentinel, ikke et run (se sse_v2_events.SystemEvent):
+      // det må ikke blive til et aktivt run, en resume-adresse eller et
+      // cancel-mål. Et skip har ingen run-log at genoptage fra.
+      if (id && id !== 'skipped') { activeRunId = id; handlers.onRunId?.(id) }
     } else if (payload.type === 'system_event') {
       const se = parsed as { kind?: string; payload?: { run_id?: string } }
       if (se.kind === 'run' && se.payload?.run_id) {

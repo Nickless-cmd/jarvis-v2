@@ -385,7 +385,9 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // Et tomt id bærer INGEN information. Det må hverken erklære et nyt run
       // eller overskrive det id vi allerede kender. Et ÆGTE nyt id nulstiller
       // stadig — det er hele pointen med vagten.
-      const _indkommende = event.message.id || ''
+      // 'skipped' er et sentinel, ikke et run — det må ikke tælle som
+      // "samme run" ved to skips i træk (D1). Behandles som tomt id.
+      const _indkommende = event.message.id === 'skipped' ? '' : (event.message.id || '')
       const _sameRun = !_indkommende || state.activeRunId === _indkommende
       // ── LÅSEN SLÅR FØRST (Bjørn 28/10-2026) ─────────────────────────────
       // `client_turn_start` er brugerens autoritative turgrænse. En fremmed
@@ -660,6 +662,15 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       return state
 
     case 'system_event': {
+      // ── REPLY_SKIPPED (skip-reply v2, WIP) ───────────────────────────────
+      // Turen er slut uden indhold: forlad 'working' uden at tegne et hoved
+      // eller en boble. message_stop kommer lige efter og bekræfter.
+      // Sættes FØRST i casen, så ingen anden kind-gren kan sluge den.
+      if (event.kind === 'reply_skipped') {
+        return { ...state, status: 'done', activeRunId: null, blocks: state.blocks,
+                 provisionalText: '', provisionalBlockIndex: null,
+                 provisionalMissingBlockIndex: null }
+      }
       // ── FØLG-ABONNEMENT ER BUNDET TIL ÉT RUN (Bjørn 16/11-2026) ───────────
       // «Cross-device streaming blander ny tur med tidligere besked.» En passiv
       // klients `followState` overlever mellem runs. Var forrige svar låst og

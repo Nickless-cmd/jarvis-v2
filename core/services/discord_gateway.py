@@ -1481,37 +1481,67 @@ async def _run_client(config: dict) -> None:
             # svares der. Kører FØR session-annonce, typing og run-start,
             # så en sprunget tur ikke efterlader en aktiv session uden run.
             # Override-gaten ovenfor kører først, så `!override` rammes aldrig.
+            # V2 (del A): beslutningen kræver en medsendt kontekst — uden
+            # den svares der altid. Konteksten samles her, EFTER at
+            # brugerbeskeden er persisteret (se samle_svar_kontekst).
             try:
-                from core.services.reply_decision import decide_reply
+                from core.services.reply_decision import decide_reply, samle_svar_kontekst
                 _beslutning = decide_reply(
-                    content, has_attachments=bool(message.attachments)
+                    content, has_attachments=bool(message.attachments),
+                    context=samle_svar_kontekst(session_id),
                 )
             except Exception:
                 _beslutning = None
             if _beslutning is not None and not _beslutning.reply:
-                if _beslutning.reaction:
+                _reaktion = str(_beslutning.reaction or "")
+                _registreret = False
+                _besked_id = str(_user_msg.get("id") or "")
+                # Rækkefølge: registrér FØRST (kontrakt), ekstern reaktion
+                # DEREFTER (display). En fejlet registrering må aldrig give
+                # en synlig reaktion uden DB-række bag — og en fejlet
+                # Discord-reaktion (permissions, slettet besked) må aldrig
+                # ændre på at registreringen lykkedes. Begge fejl logges
+                # som warning: de er usynlige på debug i produktion.
+                # TODO (åbent punkt): message_reactions_enabled kan ikke
+                # slås op her uden verificeret Discord-id → Jarvis user_id
+                # mapping. Indtil den er verificeret, er Discord-reaktionen
+                # IKKE dækket af Desk'ens fravalg — dokumentér det, lad være
+                # med at gætte en mapping.
+                if _reaktion:
                     try:
                         from core.services.message_feedback import (
                             registrer_jarvis_reaktion,
                         )
-                        registrer_jarvis_reaktion(
-                            message_id=str(_user_msg.get("id") or ""),
+                        _reg = registrer_jarvis_reaktion(
+                            message_id=_besked_id,
                             session_id=session_id,
                             scope_user_id=author_id_str,
-                            reaction=_beslutning.reaction,
+                            reaction=_reaktion,
                         )
+                        _registreret = str((_reg or {}).get("status") or "") == "ok"
+                        if not _registreret:
+                            logger.warning(
+                                "discord on_message: reaktion ikke registreret "
+                                "(%s), lægger ingen Discord-reaktion",
+                                str((_reg or {}).get("error") or "ukendt fejl")[:200],
+                            )
                     except Exception:
-                        logger.debug(
+                        logger.warning(
                             "discord on_message: reaktion kunne ikke registreres",
                             exc_info=True,
                         )
-                    try:
-                        await message.add_reaction(_beslutning.reaction)
-                    except Exception:
-                        logger.debug(
-                            "discord on_message: discord-reaktion fejlede",
-                            exc_info=True,
-                        )
+                    if _registreret:
+                        try:
+                            await message.add_reaction(_reaktion)
+                        except Exception:
+                            # Best-effort display: DB-rækken står stadig, og
+                            # Desk viser den via GET /sessions/{id}/
+                            # assistant-reactions ved næste indlæsning.
+                            logger.warning(
+                                "discord on_message: discord-reaktion fejlede "
+                                "(tjek bot-permission 'Add Reactions' i kanalen)",
+                                exc_info=True,
+                            )
                 logger.info(
                     "discord on_message: springer svar over (%s) session=%s",
                     _beslutning.reason, session_id,

@@ -236,7 +236,8 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
         armSilenceTimer(source)
         offset = naesteOffset(offset, parsed)
         attempt = 0 // fremgang → nulstil reconnect-tæller (tillader mange reconnects på lange runs)
-        if (parsed.type === 'message_start' && parsed.message.id) {
+        // 'skipped' er et sentinel, ikke et run: sæt det aldrig som aktivt run.
+        if (parsed.type === 'message_start' && parsed.message.id && parsed.message.id !== 'skipped') {
           activeRunId = parsed.message.id
           handlers.onRunId?.(parsed.message.id)
         }

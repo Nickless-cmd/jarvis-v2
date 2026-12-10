@@ -3,13 +3,19 @@
 Fail-closed er hele pointen: hvert testtilfælde under "svar" er en
 besked der ligner en kvittering, men bærer en opgave, et spørgsmål
 eller en mulig instruks — og skal derfor stadig udløse et svar.
+
+V2: beslutningen kræver en medsendt kontekst. Hjælperen her sender
+altid en klar kontekst (`SvarKontekst.ingen_ventende()`), så testene
+dækker v1-adfærden med klar kontekst; kontekstuelle negative cases
+ligger i `tests/test_context_v2.py`.
 """
 
 from core.services import reply_decision as rd
 
 
 def _beslutning(text, **kw):
-    return rd.decide_reply(text, enabled=True, **kw)
+    return rd.decide_reply(text, enabled=True,
+                           context=rd.SvarKontekst.ingen_ventende(), **kw)
 
 
 # --- Tie stille: rene kvitteringer ----------------------------------------

@@ -188,7 +188,9 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // Desk havde en vagt mod netop det (samme run → behold blokke), men den
       // sammenlignede mod et tomt id og fejlede. Mobilen havde ingen vagt.
       // Begge rettet samme dag — de to klienter må ikke drive fra hinanden.
-      const _indkommende = event.message.id || ''
+      // 'skipped' er et sentinel, ikke et run — det må ikke tælle som
+      // "samme run" ved to skips i træk (D1). Behandles som tomt id.
+      const _indkommende = event.message.id === 'skipped' ? '' : (event.message.id || '')
       const _sammeRun = !_indkommende || _indkommende === state.activeRunId
       // Turens ur starter KUN på en ny tur. `_sammeRun` alene dur ikke som
       // signal: den FØRSTE `message_start` i en tur bærer et tomt run-id, så
@@ -351,6 +353,17 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
     }
 
     case 'system_event':
+      // ── REPLY_SKIPPED (skip-reply v2, WIP) ───────────────────────────────
+      // Turen er slut uden indhold: forlad 'working' uden at tegne et hoved
+      // eller en boble. message_stop kommer lige efter og bekræfter.
+      // Sættes FØRST i casen, så ingen anden kind-gren kan sluge den.
+      // finalAnswerStarted nulstilles med: et skip har intet slutsvar, og
+      // flaget må ikke blive hængende fra forrige tur.
+      if (event.kind === 'reply_skipped') {
+        return { ...state, status: 'done', activeRunId: null, blocks: state.blocks,
+                 provisionalText: '', provisionalBlockIndex: null,
+                 provisionalMissingBlockIndex: null, finalAnswerStarted: false }
+      }
       if (event.kind === 'provisional_text_delta') {
         const runId = String(event.payload.run_id ?? '')
         if (!runId || (state.status === 'working' && state.activeRunId && runId !== state.activeRunId)

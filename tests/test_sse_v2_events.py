@@ -180,3 +180,23 @@ class TestSystemEvent:
         _, payload = _parse_sse(evt.to_sse_line())
         assert payload["kind"] == "capability"
         assert payload["payload"]["auto"] is True
+
+    def test_reply_skipped_er_dokumenteret_kind(self):
+        evt = SystemEvent(kind="reply_skipped", payload={
+            "reason": "ren kvittering: 'tak'",
+            "reaction": "🙏",
+            "message_id": "m-123",
+            "reaction_registered": True,
+        })
+        linje = evt.to_sse_line()
+        assert '"kind": "reply_skipped"' in linje
+        assert '"reaction_registered": true' in linje
+
+    def test_reply_skipped_uden_registrering_paastaar_ingen_reaktion(self):
+        evt = SystemEvent(kind="reply_skipped", payload={
+            "reason": "ren kvittering: 'tak'",
+            "reaction": "",
+            "message_id": "m-123",
+            "reaction_registered": False,
+        })
+        assert json.loads(evt.to_sse_line().split("data: ", 1)[1])["payload"]["reaction"] == ""

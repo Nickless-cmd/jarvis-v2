@@ -251,16 +251,24 @@ def _override_v2_response(
 
 
 def _skipped_v2_response(
-    reason: str, reaction: str, *, session_id: str, model: str, provider: str, lane: str
+    reason: str, reaction: str, *, session_id: str, model: str, provider: str, lane: str,
+    message_id: str = "", reaction_registered: bool = False,
 ) -> StreamingResponse:
     """Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok).
 
     Klienten forlader kun 'working' på message_stop — derfor SKAL hele
     sekvensen emitteres, præcis som override-kvitteringen. Forskellen:
     der åbnes INGEN content-blok, så der vises ingen assistent-boble.
-    `reply_skipped` er en ny system_event-kind; klienter der ikke kender
-    den, ignorerer den trygt (dokumenteret i SystemEvent). Ingen
-    assistent-række persisteres — stilhed er stilhed, ikke et tomt svar.
+    `reply_skipped` er en system_event-kind (dokumenteret i SystemEvent).
+    Klienter der ikke kender den, ignorerer den. Ingen assistent-række
+    persisteres — stilhed er stilhed, ikke et tomt svar.
+
+    `run_id="skipped"` er et sentinel, ikke et run: det må aldrig
+    subscribes, genoptages, cancelles eller steeres (se SystemEvent).
+    `message_id` er den ægte korrelation (den persisterede brugerbesked).
+    `reaction` er kun sat når `reaction_registered` er sand — en tom
+    reaktion betyder "ingen reaktion", aldrig "registrering fejlede i det
+    skjulte".
     """
     from apps.api.jarvis_api.sse_v2_events import (
         MessageStart, MessageDelta, MessageStop, SystemEvent,
@@ -271,6 +279,8 @@ def _skipped_v2_response(
                            lane=lane, session_id=session_id).to_sse_line()
         yield SystemEvent(kind="reply_skipped", payload={
             "reason": reason, "reaction": reaction,
+            "message_id": message_id,
+            "reaction_registered": bool(reaction_registered),
         }).to_sse_line()
         yield MessageDelta(stop_reason="end_turn").to_sse_line()
         yield MessageStop().to_sse_line()
@@ -463,35 +473,68 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     # registreres via den eksisterende registrer_jarvis_reaktion og kan
     # hentes via GET /sessions/{id}/assistant-reactions.
     # Kører EFTER override- og identity-guard, så de aldrig rammes.
-    # En fejl i beslutningen eller registreringen må aldrig spærre
-    # turen: så svares der som normalt.
+    # V2 (del A): beslutningen kræver en medsendt kontekst — uden den
+    # svares der altid. Konteksten samles her, EFTER at brugerbeskeden er
+    # persisteret (se samle_svar_kontekst).
+    # En fejl i BESLUTNINGEN må aldrig spærre turen: så svares der som
+    # normalt (beslutningen fejler fail-closed til svar). En fejl i
+    # REGISTRERINGEN spærrer ikke stilheden — den fjerner kun
+    # reaktions-påstanden: en fejlet emoji må ikke koste et fuldt run.
+    # Reaktionen påstås kun i SSE når registreringen returnerede ok.
+    # Brugerens fravalg (message_reactions_enabled == False) undertrykker
+    # både registrering og påstand; stilheden står stadig.
     try:
-        from core.services.reply_decision import decide_reply
+        from core.services.reply_decision import decide_reply, samle_svar_kontekst
         _beslutning = decide_reply(
             effective_message,
             has_attachments=bool(request.attachment_ids),
+            context=samle_svar_kontekst(session_id),
         )
     except Exception:
         _beslutning = None
     if _beslutning is not None and not _beslutning.reply:
-        if _beslutning.reaction:
+        _reaktion = str(_beslutning.reaction or "")
+        _registreret = False
+        _besked_id = str((_user_msg or {}).get("id") or "")
+        # Fravalg: samme præference som react_to_message-tool'et læser.
+        # Læsning der fejler → fail-open (default er til); log debug.
+        _reaktioner_til = True
+        if _reaktion:
+            try:
+                from core.services.chat_flow_preferences import get_chat_flow_state
+                _reaktioner_til = bool(
+                    get_chat_flow_state(f"user:{_uid}")["message_reactions_enabled"]
+                ) if _uid else True
+            except Exception:
+                logger.debug("chat/stream/v2: kunne ikke læse reaktions-præference", exc_info=True)
+                _reaktioner_til = True
+        if _reaktion and _reaktioner_til:
             try:
                 from core.services.message_feedback import registrer_jarvis_reaktion
-                registrer_jarvis_reaktion(
-                    message_id=str((_user_msg or {}).get("id") or ""),
+                _reg = registrer_jarvis_reaktion(
+                    message_id=_besked_id,
                     session_id=session_id,
                     scope_user_id=_uid or "",
-                    reaction=_beslutning.reaction,
+                    reaction=_reaktion,
                 )
+                _registreret = str((_reg or {}).get("status") or "") == "ok"
+                if not _registreret:
+                    logger.warning(
+                        "chat/stream/v2: reaktion ikke registreret (%s), påstår den ikke i SSE",
+                        str((_reg or {}).get("error") or "ukendt fejl")[:200],
+                    )
             except Exception:
-                logger.debug("chat/stream/v2: reaktion kunne ikke registreres", exc_info=True)
+                logger.warning("chat/stream/v2: reaktion kunne ikke registreres", exc_info=True)
+        _reaktion_ud = _reaktion if _registreret else ""
         print(f"[chat/stream/v2] springer svar over ({_beslutning.reason}) session={session_id[:20]}", flush=True)
         return _skipped_v2_response(
-            _beslutning.reason, _beslutning.reaction or "",
+            _beslutning.reason, _reaktion_ud,
             session_id=session_id,
             model=settings.visible_model_name,
             provider=settings.visible_model_provider,
             lane=settings.primary_model_lane,
+            message_id=_besked_id,
+            reaction_registered=_registreret,
         )
 
     # Mode → tool-scope. "chat" begrænser værktøjs-listen til samtale-

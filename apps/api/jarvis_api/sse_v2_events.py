@@ -222,6 +222,19 @@ class SystemEvent:
       - approval_request: chat-card popup til at godkende tool-kald
       - steer_received: bruger sendte midway-besked
       - turn_changelog: per-turn ændringsrapport
+      - reply_skipped: turen blev sprunget over (ren kvittering, intet
+        run, ingen content-blok). Payload: {reason, reaction,
+        message_id, reaction_registered}. `reaction` er kun sat når
+        `reaction_registered` er sand. Klienter SKAL ignorere kind'en
+        (eller håndtere den eksplicit) — der kommer ingen content-blok,
+        og `message_stop` afslutter turen som normalt.
+
+    Sentinel-run-ids: `message_start` kan bære `run_id="skipped"`
+    (samt ældre `"override"`/`"guard"`). Det er IKKE et run: der findes
+    ingen `visible_runs`-række og ingen run-log-frames bag det. Det må
+    aldrig subscribes (`/chat/runs/{id}/subscribe`), genoptages,
+    cancelles eller steeres — de kalder svarer 404. Den ægte korrelation
+    for et skip er `message_id` i `reply_skipped`-payloadet.
     """
     kind: str
     payload: dict[str, Any] = field(default_factory=dict)

@@ -161,6 +161,12 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         # side effect). Hard-locked server-side to visibility == "public_safe".
         "nexus.brain.read",
         "nexus.identity.read",
+        # Versioned Nexus delegated authority grants (2026-12-08 specs).
+        # Declared in the closed external capability set, NOT automatically
+        # added to EXTERNAL_PRINCIPALS — owner grants explicitly per principal.
+        "nexus.grant.read",
+        "nexus.grant.delegate",
+        "nexus.grant.revoke",
         # DELIBERATELY ABSENT: `nexus.observability.read` and `nexus.events.*`. Those are owner-only
         # projections; `tests/test_nexus_observability.py` and `tests/test_trace.py` assert they never
         # enter this set, and the assertions stay green.

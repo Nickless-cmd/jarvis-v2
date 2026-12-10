@@ -265,12 +265,45 @@ def _session_scope(owner: str, session: str) -> tuple[str, str]:
     return kind, root
 
 
+def _narrow_side_effect(a: str, b: str) -> str:
+    from core.runtime.db_agent_mandate import SIDE_EFFECT_LEVELS
+
+    return a if SIDE_EFFECT_LEVELS.get(a, 99) <= SIDE_EFFECT_LEVELS.get(b, 99) else b
+
+
+def _earlier_iso(a: str, b: str) -> str:
+    da = datetime.fromisoformat(str(a).replace("Z", "+00:00"))
+    db = datetime.fromisoformat(str(b).replace("Z", "+00:00"))
+    return a if da <= db else b
+
+
+def _resolve_parent_mandate(parent_agent_id: str, parent_mandate_id: str) -> dict[str, Any] | None:
+    from core.runtime import db_agent_mandate
+
+    explicit = str(parent_mandate_id or "").strip()
+    if explicit:
+        found = db_agent_mandate.get_by_mandate_id(mandate_id=explicit)
+        if found is None:
+            raise db_agent_mandate.MandateDelegationError(
+                "MISSING_ANCESTOR", f"parent-mandat {explicit!r} findes ikke"
+            )
+        return found
+    pid = str(parent_agent_id or "").strip()
+    if not pid or pid == "jarvis":
+        return None
+    return db_agent_mandate.get_for_agent(agent_id=pid)
+
+
 def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
            parent_agent_id: str, description: str, prompt: str, subagent_type: str,
            model: str, run_in_background: bool, budget_tokens: int = 0,
            team_id: str = "", member_index: int = 0,
            guard_text: str | None = None,
-           side_task_id: str = "") -> dict[str, Any]:
+           side_task_id: str = "",
+           max_depth: int | None = None,
+           max_fanout: int | None = None,
+           parent_mandate_id: str = "",
+           grant_id: str = "") -> dict[str, Any]:
     description, prompt = description.strip(), prompt.strip()
     kind = subagent_type.strip().lower()
     if not description or not prompt:
@@ -306,7 +339,73 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
         # Worktrees have a .git file, but the facade starts from the session's source repository.
         raise ValueError("executorens workspace er ikke et git-repository")
 
-    # Fixed, countable limits. A child Task cannot fan out in this first complete slice.
+    # Fixed, countable limits. Default (None, None) stays (0, 0) for full
+    # backwards compatibility with existing mandates; explicit multi-hop
+    # delegation is validated fail-closed via db_agent_mandate + recursion_guard.
+    from core.runtime import db_agent_mandate
+    from core.services.agent_runtime_base import MAX_SPAWN_DEPTH
+
+    parent_mandate = _resolve_parent_mandate(parent_agent_id, parent_mandate_id)
+    verified_grant: dict[str, Any] | None = None
+    eff_grant_id = str(grant_id or (parent_mandate.get("grant_id") if parent_mandate else "") or "").strip()
+    if parent_mandate is not None:
+        db_agent_mandate.check_delegation(
+            parent_mandate_id=parent_mandate["mandate_id"],
+            requested_children=1,
+            requested_max_depth=max_depth,
+            requested_max_fanout=max_fanout,
+        )
+        eff_max_depth = 0 if max_depth is None else int(max_depth)
+        eff_max_fanout = 0 if max_fanout is None else int(max_fanout)
+        if (eff_max_depth > 0) != (eff_max_fanout > 0):
+            raise db_agent_mandate.MandateDelegationError(
+                "INVALID_DELEGATION_BOUNDS",
+                "max_depth og max_fanout skal begge vaere 0 eller begge > 0",
+            )
+    else:
+        eff_max_depth = 0 if max_depth is None else int(max_depth)
+        eff_max_fanout = 0 if max_fanout is None else int(max_fanout)
+        if eff_max_depth < 0 or eff_max_fanout < 0:
+            raise db_agent_mandate.MandateDelegationError(
+                "INVALID_DELEGATION_BOUNDS", "max_depth og max_fanout maa ikke vaere negative"
+            )
+        if (eff_max_depth > 0) != (eff_max_fanout > 0):
+            raise db_agent_mandate.MandateDelegationError(
+                "INVALID_DELEGATION_BOUNDS",
+                "max_depth og max_fanout skal begge vaere 0 eller begge > 0",
+            )
+        if eff_max_depth > MAX_SPAWN_DEPTH:
+            raise db_agent_mandate.MandateDelegationError(
+                "MAX_DEPTH_EXCEEDED",
+                f"max_depth ({eff_max_depth}) overstiger systemloftet ({MAX_SPAWN_DEPTH})",
+            )
+
+    if eff_grant_id:
+        from core.services import nexus_delegated_authority as nexus_auth
+
+        try:
+            verified_grant = nexus_auth.verify_grant(
+                grant_id=eff_grant_id,
+                side_effect="worktree-write" if writes else "read",
+            )
+        except nexus_auth.DelegationError as exc:
+            raise db_agent_mandate.MandateDelegationError(exc.code, str(exc)) from exc
+        if eff_max_depth > 0 and not verified_grant["can_delegate"]:
+            raise db_agent_mandate.MandateDelegationError(
+                "DELEGATION_NOT_PERMITTED",
+                "det tilknyttede Nexus-grant tillader ikke videre delegering",
+            )
+        if eff_max_depth > int(verified_grant["max_depth"]):
+            raise db_agent_mandate.MandateDelegationError(
+                "MAX_DEPTH_EXCEEDED",
+                f"max_depth ({eff_max_depth}) overstiger Nexus-grantets loft ({verified_grant['max_depth']})",
+            )
+        if eff_max_fanout > int(verified_grant["max_fanout"]):
+            raise db_agent_mandate.MandateDelegationError(
+                "MAX_FANOUT_EXCEEDED",
+                f"max_fanout ({eff_max_fanout}) overstiger Nexus-grantets loft ({verified_grant['max_fanout']})",
+            )
+
     role = _ROLE.get(kind, kind)
     try:
         requested_budget_tokens = max(0, int(budget_tokens or 0))
@@ -315,10 +414,38 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
     parent_budget = agent_budget.budget_snapshot(parent_agent_id, parent_run_id)
     budget_beslutning = _budget_decision(role, budget_tokens, parent_budget=parent_budget)
     budget_tokens = int(budget_beslutning["effective"])
+    if parent_mandate is not None and budget_tokens > int(parent_mandate["budget_tokens"]):
+        budget_tokens = int(parent_mandate["budget_tokens"])
+        budget_beslutning["granted"] = min(int(budget_beslutning["granted"]), budget_tokens)
+        budget_beslutning["effective"] = budget_tokens
+        budget_beslutning["lowered_by"] = "parent_mandate"
+    if (
+        verified_grant is not None
+        and int(verified_grant["effective_scope"]["budget_tokens"]) > 0
+        and budget_tokens > int(verified_grant["effective_scope"]["budget_tokens"])
+    ):
+        budget_tokens = int(verified_grant["effective_scope"]["budget_tokens"])
+        budget_beslutning["granted"] = min(int(budget_beslutning["granted"]), budget_tokens)
+        budget_beslutning["effective"] = budget_tokens
+        budget_beslutning["lowered_by"] = "delegated_grant"
     max_turns = 12 if writes else 8
     deadline = (datetime.now(UTC) + timedelta(minutes=45 if writes else 30)).isoformat()
+    if parent_mandate is not None:
+        deadline = _earlier_iso(deadline, str(parent_mandate["deadline_at"]))
+    if verified_grant is not None:
+        deadline = _earlier_iso(deadline, str(verified_grant["effective_scope"]["expires_at"]))
     tools = _annoncerede_vaerktoejer(
         "worktree-write" if writes else "read-only-runtime", model, bool(workspace))
+    if eff_max_depth > 0 and eff_max_fanout > 0 and "Task" not in tools:
+        tools = [*tools, "Task"]
+    if parent_mandate is not None:
+        parent_tool_set = set(parent_mandate.get("allowed_tools") or [])
+        tools = [t for t in tools if t in parent_tool_set]
+        if eff_max_depth == 0:
+            tools = [t for t in tools if t != "Task"]
+    if verified_grant is not None and verified_grant["effective_scope"]["allowed_tools"]:
+        grant_tool_set = set(verified_grant["effective_scope"]["allowed_tools"])
+        tools = [t for t in tools if t in grant_tool_set]
     mangler = ufuldstaendige_vaerktoejer(
         prompt if guard_text is None else guard_text, tools, _kendte_vaerktoejer())
     if mangler:
@@ -335,6 +462,34 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
         )
     granted = "worktree-write" if writes else "read"
     original = "worktree-write" if has_repo else "read"
+    workspace_roots = [workspace] if workspace else []
+    if parent_mandate is not None:
+        if db_agent_mandate.side_effect_exceeds(granted, str(parent_mandate["granted_side_effect"])):
+            raise db_agent_mandate.MandateDelegationError(
+                "MANDATE_SCOPE_EXCEEDED",
+                f"kan ikke delegere {granted} under et parent-mandat med {parent_mandate['granted_side_effect']}",
+            )
+        original = _narrow_side_effect(original, str(parent_mandate["original_side_effect"]))
+        parent_roots = list(parent_mandate.get("workspace_roots") or [])
+        if parent_roots:
+            if not workspace_roots:
+                workspace_roots = parent_roots
+            elif not db_agent_mandate._roots_are_subset(workspace_roots, parent_roots):
+                raise db_agent_mandate.MandateDelegationError(
+                    "MANDATE_SCOPE_EXCEEDED",
+                    "workspace ligger uden for parent-mandatets workspace_roots",
+                )
+    if verified_grant is not None:
+        grant_roots = list(verified_grant["effective_scope"]["workspace_roots"] or [])
+        if grant_roots:
+            if not workspace_roots:
+                workspace_roots = grant_roots
+            elif not db_agent_mandate._roots_are_subset(workspace_roots, grant_roots):
+                raise db_agent_mandate.MandateDelegationError(
+                    "MANDATE_SCOPE_EXCEEDED",
+                    "workspace ligger uden for Nexus-grantets workspace_roots",
+                )
+        original = _narrow_side_effect(original, str(verified_grant["effective_scope"]["max_side_effect"]))
     canonical = {
         "owner": owner_user_id, "session": origin_session_id, "parent_run": parent_run_id,
         "parent_agent": parent_agent_id, "description": description, "prompt": prompt,
@@ -352,6 +507,13 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
     # sat — ellers er canonical byte-identisk med foer.
     if str(side_task_id or "").strip():
         canonical["side_task_id"] = str(side_task_id).strip()
+    if eff_max_depth > 0 or eff_max_fanout > 0:
+        canonical["max_depth"] = eff_max_depth
+        canonical["max_fanout"] = eff_max_fanout
+    if parent_mandate is not None:
+        canonical["parent_mandate_id"] = parent_mandate["mandate_id"]
+    if eff_grant_id:
+        canonical["grant_id"] = eff_grant_id
     idem = "task-" + hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()[:32]
     mandate_id = "mnd-" + hashlib.sha256(idem.encode()).hexdigest()[:16]
     scoped_prompt = prompt
@@ -374,6 +536,40 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
         visible_root = "/work" if writes else workspace
         scoped_prompt += (f"\n\nRuntime boundary: your workspace root is {visible_root}. "
                           "Use absolute paths inside that root; paths outside it are mechanically rejected.")
+    mandate_dict: dict[str, Any] = {
+        "mandate_id": mandate_id, "owner_user_id": owner_user_id,
+        "origin_session_id": origin_session_id, "parent_run_id": parent_run_id,
+        "original_mandate_id": (
+            str(parent_mandate["original_mandate_id"])
+            if parent_mandate is not None else f"origin:{origin_session_id}"
+        ),
+        "target": "runtime-container",
+        "workspace_roots": workspace_roots, "allowed_tools": tools,
+        "tool_policy": "worktree-write" if writes else "read-only-runtime",
+        "granted_side_effect": granted, "original_side_effect": original,
+        "budget_tokens": budget_tokens, "max_turns": max_turns,
+        "max_depth": eff_max_depth, "max_fanout": eff_max_fanout,
+        "deadline_at": deadline, "expected_result": description,
+        "return_address": f"agent-inbox:{owner_user_id}:{origin_session_id}:{parent_run_id}",
+    }
+    if parent_mandate is not None:
+        mandate_dict.update({
+            "parent_mandate_id": parent_mandate["mandate_id"],
+            "root_mandate_id": str(parent_mandate.get("root_mandate_id") or parent_mandate["mandate_id"]),
+            "depth": int(parent_mandate.get("depth") or 0) + 1,
+            "authority_kind": "verified_delegated" if eff_grant_id else "delegated",
+            "issuer_principal": str(parent_mandate.get("owner_user_id") or owner_user_id),
+            "grant_id": eff_grant_id,
+        })
+    elif verified_grant is not None:
+        mandate_dict.update({
+            "parent_mandate_id": "",
+            "root_mandate_id": mandate_id,
+            "depth": 0,
+            "authority_kind": str(verified_grant["authority_kind"]),
+            "issuer_principal": str(verified_grant["issuer_principal"]),
+            "grant_id": eff_grant_id,
+        })
     return {
         "goal": scoped_prompt, "description": description, "role": role,
         "expected_result": description, "model": model.strip(), "writes": writes,
@@ -394,17 +590,7 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
         "budget_decision": budget_beslutning,
         "deadline_at": deadline, "idempotency_key": idem,
         "run_in_background": bool(run_in_background),
-        "mandate": {
-            "mandate_id": mandate_id, "owner_user_id": owner_user_id,
-            "origin_session_id": origin_session_id, "parent_run_id": parent_run_id,
-            "original_mandate_id": f"origin:{origin_session_id}", "target": "runtime-container",
-            "workspace_roots": [workspace] if workspace else [], "allowed_tools": tools,
-            "tool_policy": "worktree-write" if writes else "read-only-runtime",
-            "granted_side_effect": granted, "original_side_effect": original,
-            "budget_tokens": budget_tokens, "max_turns": max_turns, "max_depth": 0,
-            "max_fanout": 0, "deadline_at": deadline, "expected_result": description,
-            "return_address": f"agent-inbox:{owner_user_id}:{origin_session_id}:{parent_run_id}",
-        },
+        "mandate": mandate_dict,
     }
 
 
@@ -480,6 +666,14 @@ def derive_team(*, owner_user_id: str, origin_session_id: str, parent_run_id: st
         members.append({"role": role, "task": task})
     if len({m["task"] for m in members}) != len(members):
         raise ValueError("to medlemmer har samme task — det er ét svar talt flere gange")
+    parent_mandate = _resolve_parent_mandate(parent_agent_id, "")
+    if parent_mandate is not None:
+        from core.runtime import db_agent_mandate
+
+        db_agent_mandate.check_delegation(
+            parent_mandate_id=parent_mandate["mandate_id"],
+            requested_children=len(members),
+        )
     team_id = derive_team_id(
         owner_user_id=owner_user_id, origin_session_id=origin_session_id,
         parent_run_id=parent_run_id, description=description, prompt=prompt,
@@ -567,7 +761,8 @@ def execute_team(**fields: Any) -> dict[str, Any]:
     try:
         plans = derive_team(**fields)
     except ValueError as exc:  # valideringen FOER dispatch er svaret, ikke en fejl at logge
-        return service._err("INVALID_SCOPE", str(exc))
+        code = str(getattr(exc, "code", "") or "INVALID_SCOPE")
+        return service._err(code, str(exc))
     reserved_plans: list[dict[str, Any]] = []
     try:
         for plan in plans:
@@ -605,7 +800,8 @@ def execute(**fields: Any) -> dict[str, Any]:
     try:
         plan = derive(**fields)
     except ValueError as exc:  # facade validation is translated to the contract's stable error shape
-        return service._err("INVALID_SCOPE", str(exc))
+        code = str(getattr(exc, "code", "") or "INVALID_SCOPE")
+        return service._err(code, str(exc))
     refusal = _reserve_plan(
         plan,
         parent_agent_id=fields["parent_agent_id"],

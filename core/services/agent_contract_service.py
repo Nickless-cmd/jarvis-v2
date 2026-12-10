@@ -339,6 +339,58 @@ def dispatch_agent(
         return bad
     if (bad := _recursive_external_refusal(owner_user_id, parent_agent_id)):
         return bad
+    # Multi-hop delegation admission gate: if a mandate-governed agent attempts
+    # to delegate onward (or a mandate carries parent_mandate_id / grant_id),
+    # validate depth, fanout, ancestor chain, revocation and narrowing BEFORE
+    # spawning any agent or allocating a worktree.
+    from core.runtime import db_agent_mandate
+    if parent_agent_id not in ("", "jarvis", EXTERNAL_POOL_PARENT):
+        parent_mandate = db_agent_mandate.get_for_agent(agent_id=parent_agent_id)
+        if parent_mandate is not None:
+            if mandate is None:
+                return _err(
+                    "MANDATE_DENIED",
+                    "delegation fra mandat-bundet agent kraever et child-mandat",
+                    "admission",
+                )
+            if str(mandate.get("parent_mandate_id") or "") != parent_mandate["mandate_id"]:
+                return _err(
+                    "INVALID_CHAIN",
+                    "child-mandatets parent_mandate_id matcher ikke parent-agentens mandat",
+                    "admission",
+                )
+            try:
+                db_agent_mandate.check_delegation(
+                    parent_mandate_id=parent_mandate["mandate_id"],
+                    child_mandate=mandate,
+                    requested_children=1,
+                )
+            except db_agent_mandate.MandateDelegationError as exc:
+                logger.info("dispatch afvist af parent-mandat (%s): %s", exc.code, exc)
+                return _err(exc.code, str(exc), "admission")
+    elif mandate is not None:
+        explicit_parent = str(mandate.get("parent_mandate_id") or "").strip()
+        explicit_grant = str(mandate.get("grant_id") or "").strip()
+        if explicit_parent:
+            try:
+                db_agent_mandate.check_delegation(
+                    parent_mandate_id=explicit_parent,
+                    child_mandate=mandate,
+                    requested_children=1,
+                )
+            except db_agent_mandate.MandateDelegationError as exc:
+                logger.info("dispatch afvist af mandat-kaede (%s): %s", exc.code, exc)
+                return _err(exc.code, str(exc), "admission")
+        elif explicit_grant:
+            from core.services import nexus_delegated_authority as nexus_auth
+            try:
+                nexus_auth.verify_grant(
+                    grant_id=explicit_grant,
+                    side_effect=str(mandate.get("granted_side_effect") or ""),
+                )
+            except nexus_auth.DelegationError as exc:
+                logger.info("dispatch afvist af Nexus-grant (%s): %s", exc.code, exc)
+                return _err(exc.code, str(exc), "admission")
     goal = (goal or "").strip()
     if not goal:
         return _err("INVALID_SCOPE", "goal mangler")
@@ -388,6 +440,8 @@ def dispatch_agent(
             from core.services.agent_runtime_base import tools_for_policy
             # `agent_note` er agent-kun og ikke politik-styret; derfor uden for saettet.
             tilladte = set(tools_for_policy("worktree-write")) | {"agent_note"}
+            if int(mandate.get("max_depth") or 0) > 0 and int(mandate.get("max_fanout") or 0) > 0:
+                tilladte.add("Task")
             ugyldige = [t for t in (allowed_tools or []) if t not in tilladte]
             if ugyldige:
                 return _err("INVALID_SCOPE",
@@ -579,6 +633,10 @@ def dispatch_agent(
             from core.runtime import db_agent_mandate
 
             db_agent_mandate.record(assignment_id=a["assignment_id"], mandate=mandate)
+        except db_agent_mandate.MandateDelegationError as exc:
+            logger.info("mandat-delegation afvist ved persist: %s (%s)", exc.code, exc)
+            c.discard_unstarted_assignment(agent_id=agent_id, owner_user_id=owner_user_id)
+            return _err(exc.code, str(exc), "admission")
         except Exception as exc:
             logger.warning("mandatet kunne ikke gemmes - agenten afvises", exc_info=True)
             c.discard_unstarted_assignment(agent_id=agent_id, owner_user_id=owner_user_id)

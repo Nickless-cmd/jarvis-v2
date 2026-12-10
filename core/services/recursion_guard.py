@@ -64,12 +64,18 @@ def can_spawn(current_depth: int, max_depth: int | None = None) -> bool:
     """True while a spawn chain still has depth budget.
 
     The ``can-spawn`` role carries a depth budget; each level decrements it.
-    Returns False once ``current_depth`` has reached ``max_depth``.
+    Returns False once ``current_depth`` has reached ``max_depth``, or when
+    ``max_depth <= 0`` (0 means no onward delegation permitted) or
+    ``current_depth < 0``.
     """
     if max_depth is None:
         max_depth = _tunable_int(_STATE_MAX_DEPTH, DEFAULT_MAX_DEPTH)
     try:
-        return int(current_depth) < int(max_depth)
+        depth = int(current_depth)
+        limit = int(max_depth)
+        if depth < 0 or limit <= 0:
+            return False
+        return depth < limit
     except Exception:
         return False
 
@@ -77,14 +83,60 @@ def can_spawn(current_depth: int, max_depth: int | None = None) -> bool:
 def fanout_allowed(requested: int, max_fanout: int | None = None) -> bool:
     """True when a single dispatch's requested child count is within budget.
 
-    Returns False when ``requested`` exceeds ``max_fanout``.
+    Returns False when ``requested`` exceeds ``max_fanout`` or either value is
+    negative.
     """
     if max_fanout is None:
         max_fanout = _tunable_int(_STATE_MAX_FANOUT, DEFAULT_MAX_FANOUT)
     try:
-        return int(requested) <= int(max_fanout)
+        req = int(requested)
+        limit = int(max_fanout)
+        if req < 0 or limit < 0:
+            return False
+        return req <= limit
     except Exception:
         return False
+
+
+def delegation_hop_allowed(
+    *,
+    remaining_depth: int,
+    used_fanout: int,
+    max_fanout: int,
+    requested_children: int = 1,
+) -> tuple[bool, str, str]:
+    """Fail-closed check for one onward delegation hop.
+
+    Reuses ``can_spawn`` and ``fanout_allowed`` as the single source of truth
+    for depth/fanout math. Returns ``(allowed, error_code, reason)``.
+
+    ``remaining_depth == 0`` or ``max_fanout == 0`` always denies onward
+    delegation (backwards-compatible semantics for existing mandates).
+    """
+    if not isinstance(remaining_depth, int) or isinstance(remaining_depth, bool):
+        return False, "INVALID_DELEGATION_BOUNDS", "remaining_depth skal vaere et heltal"
+    if not isinstance(used_fanout, int) or isinstance(used_fanout, bool):
+        return False, "INVALID_DELEGATION_BOUNDS", "used_fanout skal vaere et heltal"
+    if not isinstance(max_fanout, int) or isinstance(max_fanout, bool):
+        return False, "INVALID_DELEGATION_BOUNDS", "max_fanout skal vaere et heltal"
+    if not isinstance(requested_children, int) or isinstance(requested_children, bool):
+        return False, "INVALID_DELEGATION_BOUNDS", "requested_children skal vaere et heltal"
+    rem, used, cap, req = remaining_depth, used_fanout, max_fanout, requested_children
+    if req <= 0:
+        return False, "INVALID_DELEGATION_BOUNDS", "requested_children skal vaere >= 1"
+    if used < 0:
+        return False, "INVALID_DELEGATION_BOUNDS", "used_fanout maa ikke vaere negativ"
+    if not can_spawn(0, max_depth=rem):
+        return False, "MAX_DEPTH_EXCEEDED", f"delegationsdybde-loftet (max_depth) er naaet ({rem})"
+    if cap <= 0:
+        return False, "MAX_FANOUT_EXCEEDED", "fanout-loftet er 0"
+    if not fanout_allowed(used + req, max_fanout=cap):
+        return (
+            False,
+            "MAX_FANOUT_EXCEEDED",
+            f"fanout-loftet er naaet ({used}+{req} > {cap})",
+        )
+    return True, "", ""
 
 
 # --- durable concurrency counter -------------------------------------------

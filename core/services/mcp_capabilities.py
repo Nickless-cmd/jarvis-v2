@@ -261,6 +261,13 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "brain.search": ("nexus.brain.read", False),
     "brain.read": ("nexus.brain.read", False),
     "identity.read": ("nexus.identity.read", False),
+    # Versioned Nexus delegated authority grants (2026-12-08 specs).
+    # Namespaced `nexus.grant.*` so no household role inherits access.
+    "grant.list": ("nexus.grant.read", False),
+    "grant.read": ("nexus.grant.read", False),
+    "grant.verify": ("nexus.grant.read", False),
+    "grant.delegate": ("nexus.grant.delegate", True),
+    "grant.revoke": ("nexus.grant.revoke", True),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

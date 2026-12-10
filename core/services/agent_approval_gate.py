@@ -118,6 +118,30 @@ _KNOWN_READ_TOOLS = frozenset({
     "read_tool_result", "web_search", "web_fetch", "agent_note",
 })
 _EXTERNAL_WRITE_TOOLS = frozenset({"gmail_send", "calendar_create_event", "docs_append", "sheets_write"})
+_DELEGATION_TOOLS = frozenset({"Task", "dispatch_agent", "spawn_agent_task"})
+_WRITE_SUBAGENT_TYPES = frozenset({"executor", "builder", "coder", "code"})
+
+
+def _delegation_effect_class(name: str, arguments: dict[str, Any]) -> str:
+    if name == "Task":
+        kind = str(arguments.get("subagent_type") or "").strip().lower()
+        return "worktree-write" if kind in _WRITE_SUBAGENT_TYPES else "read"
+    if name == "dispatch_agent":
+        if bool(arguments.get("workspace")) or bool(arguments.get("writes")):
+            return "worktree-write"
+        return "read"
+    if name == "spawn_agent_task":
+        policy = str(arguments.get("tool_policy") or "").strip().lower()
+        return "worktree-write" if policy == "worktree-write" else "read"
+    return "read"
+
+
+def _requested_children(name: str, arguments: dict[str, Any]) -> int:
+    if name == "Task":
+        team = arguments.get("team")
+        if isinstance(team, dict) and isinstance(team.get("members"), list):
+            return max(1, len(team["members"]))
+    return 1
 
 
 def _effect_class(name: str, arguments: dict[str, Any]) -> str:
@@ -125,6 +149,8 @@ def _effect_class(name: str, arguments: dict[str, Any]) -> str:
         return "worktree-write"
     if name in _KNOWN_READ_TOOLS:
         return "read"
+    if name in _DELEGATION_TOOLS:
+        return _delegation_effect_class(name, arguments)
     if name in _EXTERNAL_WRITE_TOOLS:
         return "external-write"
     needed, risk = requires_approval(name, arguments)
@@ -147,12 +173,33 @@ def _path_inside_roots(value: str, roots: list[str]) -> bool:
 def _mandate_verdict(*, mandate: dict[str, Any], assignment: dict[str, Any],
                       name: str, arguments: dict[str, Any]) -> tuple[str, str]:
     """Return (inside|child_exceeded|original_exceeded, mechanical reason)."""
-    from core.runtime.db_agent_mandate import side_effect_exceeds
+    from core.runtime import db_agent_mandate
+    from core.runtime.db_agent_mandate import MandateDelegationError, side_effect_exceeds
+    from core.services import recursion_guard
 
     if str(assignment.get("target") or "") != str(mandate.get("target") or ""):
         return "original_exceeded", "assignmentets target matcher ikke mandatet"
-    if name == "Task" and int(mandate.get("max_fanout") or 0) <= 0:
-        return "child_exceeded", "fanout-loftet er 0"
+    if str(mandate.get("revoked_at") or "").strip():
+        return "child_exceeded", "mandatet er tilbagekaldt"
+    mandate_id = str(mandate.get("mandate_id") or "").strip()
+    if mandate_id:
+        try:
+            db_agent_mandate.verify_chain(mandate_id=mandate_id)
+        except MandateDelegationError as exc:
+            # Pure in-memory unit-test mandates may not be persisted; fail closed
+            # on every real chain, revocation, expiry, or backing-grant error.
+            if exc.code != "MANDATE_NOT_FOUND":
+                return "child_exceeded", str(exc)
+    if name in _DELEGATION_TOOLS:
+        used_children = db_agent_mandate.count_children(mandate_id=mandate_id) if mandate_id else 0
+        allowed, _code, reason = recursion_guard.delegation_hop_allowed(
+            remaining_depth=int(mandate.get("max_depth") or 0),
+            used_fanout=used_children,
+            max_fanout=int(mandate.get("max_fanout") or 0),
+            requested_children=_requested_children(name, arguments),
+        )
+        if not allowed:
+            return "child_exceeded", reason
     try:
         deadline = datetime.fromisoformat(str(mandate["deadline_at"]).replace("Z", "+00:00"))
         if deadline.tzinfo is None or datetime.now(UTC) > deadline:

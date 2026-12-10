@@ -144,6 +144,14 @@ def build_chat_mode_dynamic_tail(
     from core.services.prompt_protected_sections import register
 
     base = str(tail or "").strip()
+    # Laese-vejen: brugerens reaktioner paa mine svar. Ligger i halen fordi
+    # reaktioner skifter midt i en session — i praefikset ville hvert emoji
+    # sprænge cache-hit'en. Gaelder begge modes, saa den lægges i base.
+    from core.services.user_reaction_feedback import user_reaction_line
+
+    base = "\n\n".join(
+        part for part in (base, user_reaction_line(session_id)) if part
+    )
     scope = current_tool_scope()
     if scope == "code":
         if mode_layout_v2_enabled():

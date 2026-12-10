@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21328 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21332 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -67,10 +67,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21328 functions/
 - [`core.services.30`](core.services.30.md) — `session_wakeup` … `social_labilizer`
 - [`core.services.31`](core.services.31.md) — `somatic_daemon` … `temporal_rhythm`
 - [`core.services.32`](core.services.32.md) — `temporal_self_continuity` … `tool_tagger`
-- [`core.services.33`](core.services.33.md) — `tool_usage_store` … `visible_delivery_adapters`
-- [`core.services.34`](core.services.34.md) — `visible_first_pass_output` … `visible_run_terminal_recovery`
-- [`core.services.35`](core.services.35.md) — `visible_run_trace` … `wall_guard`
-- [`core.services.36`](core.services.36.md) — `web_push_gateway` … `world_model_signal_tracking`
+- [`core.services.33`](core.services.33.md) — `tool_usage_store` … `visible_delivery`
+- [`core.services.34`](core.services.34.md) — `visible_delivery_adapters` … `visible_run_steers`
+- [`core.services.35`](core.services.35.md) — `visible_run_terminal_recovery` … `wakeup_ticker`
+- [`core.services.36`](core.services.36.md) — `wall_guard` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

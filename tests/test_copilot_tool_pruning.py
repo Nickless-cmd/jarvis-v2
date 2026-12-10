@@ -13,7 +13,7 @@ from core.tools import copilot_tool_pruning as ctp
 
 def _make_tools(n_extra: int = 40) -> list[dict]:
     """Tier-1 tools + extra non-tier-1 tools, exceeding MAX_TOOLS so pruning runs."""
-    tools = [{"function": {"name": name}} for name in sorted(ctp.TIER_1_ALWAYS_ON)]
+    tools = [{"function": {"name": name}} for name in sorted(ctp.TIER_1_PRIORITY)]
     tools += [{"function": {"name": f"zz_extra_{i:02d}"}} for i in range(n_extra)]
     return tools
 
@@ -88,7 +88,7 @@ def test_tier1_fills_the_rest_of_the_cap():
     sel = _names(ctp.select_tools_for_visible(tools, user_message="x", session_id="s"))
     assert len(sel) == ctp.VISIBLE_MAX_TOOLS
     ikke_pinnet = [n for n in sel if n not in ctp.REQUIRED_LAZY_TOOL_NAMES]
-    assert all(n in ctp.TIER_1_ALWAYS_ON for n in ikke_pinnet)
+    assert all(n in ctp.TIER_1_PRIORITY | ctp.TIER_1_ALWAYS_ON for n in ikke_pinnet)
 
 
 def test_full_catalog_under_cap_returned_unchanged():
@@ -260,3 +260,38 @@ def test_gmail_vejene_naar_arrayet():
              for d in ctp.select_tools_for_visible(alle, user_message="send en mail", session_id=None)}
     mangler = [n for n in ("gmail_send", "gmail_get") if n in registreret and n not in valgt]
     assert not mangler, f"mail-vejen naar ikke arrayet: {mangler}"
+
+
+# ── Altid-paa listen skal kunne vaere under loftet (10/12-2026) ──────────────
+#
+# 120 navne hed «always on» mod et loft paa 58. Testen taeller ALLE agent-
+# vaerktoejer med uanset flaget: i test-miljoeet er motoren slukket, i drift
+# er den taendt, og det er driftens tal der skal holde.
+
+
+def test_altid_paa_overstiger_ikke_loftet():
+    from core.tools.agent_contract_tools import CONTRACT_TOOL_NAMES
+
+    garanteret = ctp.TIER_1_ALWAYS_ON | set(CONTRACT_TOOL_NAMES)
+    assert len(garanteret) <= ctp.VISIBLE_MAX_TOOLS, (
+        f"{len(garanteret)} altid-paa vaerktoejer mod loft {ctp.VISIBLE_MAX_TOOLS}")
+
+
+def test_hver_altid_paa_naar_arrayet_med_agent_motoren_taendt(monkeypatch):
+    from core.tools.agent_contract_tools import CONTRACT_TOOL_NAMES
+
+    monkeypatch.setattr(ctp, "agent_contract_pinned", lambda: CONTRACT_TOOL_NAMES)
+    garanteret = ctp.TIER_1_ALWAYS_ON | set(CONTRACT_TOOL_NAMES)
+    # Garanterede sidst i kataloget, saa kun pinningen kan redde dem.
+    tools = _make_tools() + [{"function": {"name": n}} for n in sorted(garanteret)]
+    sendt = _names(ctp.select_tools_for_visible(tools))
+    assert not garanteret - set(sendt), sorted(garanteret - set(sendt))
+    assert len(sendt) <= ctp.VISIBLE_MAX_TOOLS
+
+
+def test_afskaering_meldes_med_navne(caplog):
+    ctp._MELDT_AFSKAARNE.clear()
+    with caplog.at_level("INFO", logger=ctp.__name__):
+        sendt = set(_names(ctp.select_tools_for_visible(_make_tools())))
+    tabte = ctp.TIER_1_PRIORITY - sendt
+    assert tabte and all(n in caplog.text for n in tabte)

@@ -5,7 +5,9 @@ Jarvis currently exposes 162 tools. This module picks the best 128 per
 request so nothing is silently dropped by the provider.
 
 Strategy is deterministic (no LLM call):
-  1. Tier 1 — core tools always included (~95)
+  1. Always-on (``TIER_1_ALWAYS_ON``) — guaranteed, never cut. Must fit under
+     ``VISIBLE_MAX_TOOLS``
+  1b. ``TIER_1_PRIORITY`` — goes first for the remaining slots, MAY be cut
   2. Tier 2 default "comfort" set — common channels/HA, always if budget allows
   3. Tier 2 keyword-matched tools — scored against user_message + recent usage
   4. Remainder filled lexicographically for stability
@@ -219,9 +221,28 @@ REQUIRED_LAZY_TOOL_NAMES: tuple[str, ...] = (
 )
 
 
-# Tier 1 — tools that are always included in the pruned set, regardless of
-# user message or recent usage. Goal: cover Jarvis' daily-driver toolkit so
-# pruning never hides something he reaches for routinely.
+# ── To lister, to loefter (10/12-2026) ──────────────────────────────────────
+#
+# Indtil nu hed listen nedenfor `TIER_1_ALWAYS_ON`: 120 navne mod et synligt
+# loft paa 58. Maalt (owner, fuldt katalog, agent-motoren taendt) blev 84 af dem
+# ikke sendt — navnet lovede noget loftet ikke kunne holde.
+#
+# Loftet haeves IKKE: den lille native pulje er et bevidst valg (se
+# `select_tools_for_visible`, 48 den 4/9), og resten naas gennem
+# `load_more_tools`. Derfor er listen delt efter hvad den faktisk kan love:
+#
+#   TIER_1_ALWAYS_ON  garanteret. Afledt af de to pin-lister, saa der er én
+#                     kilde. Sammen med agent-vaerktoejerne <= loftet (testet).
+#   TIER_1_PRIORITY   forrang til de ledige pladser. INGEN garanti: den skaeres
+#                     i katalog-raekkefoelge naar kataloget er stort.
+#
+# Skal et vaerktoej ALTID med, saa laeg det i `REQUIRED_LAZY_TOOL_NAMES` eller
+# `SAFETY_FLOOR` — og goer plads under loftet.
+TIER_1_ALWAYS_ON: frozenset[str] = frozenset(REQUIRED_LAZY_TOOL_NAMES) | frozenset(SAFETY_FLOOR)
+
+
+# Tier 1 priority — preferred over Tier 2 for free slots. Goal: cover Jarvis'
+# daily-driver toolkit when the cap leaves room (small scopes, copilot's 128).
 #
 # Last regenerated: 2026-04-29 (data-driven from 30-day usage).
 # Composition: tools used >= 3 times in the last 30 days, UNIONed with a
@@ -241,7 +262,7 @@ REQUIRED_LAZY_TOOL_NAMES: tuple[str, ...] = (
 # faktisk skal bruges, og det er praecis den handel den mekanisme findes til.
 # I alt stod 21 af de 48 sendte vaerktoejer ubrugte i 30 dage; disse fire er de
 # foerste der gav plads, ikke de sidste der kan.
-TIER_1_ALWAYS_ON: frozenset[str] = frozenset({
+TIER_1_PRIORITY: frozenset[str] = frozenset({
     "adjust_mood", "analyze_image", "approve_proposal", "bash",
     "bash_session_open", "bash_session_run", "browser_click", "browser_navigate",
     "browser_read", "browser_screenshot", "browser_type", "cancel_agent",
@@ -258,8 +279,9 @@ TIER_1_ALWAYS_ON: frozenset[str] = frozenset({
     "home_assistant", "internal_api", "list_agents", "list_events",
     "list_initiatives", "list_plans", "list_proposals", "list_recurring",
     "list_scheduled_tasks", "list_self_wakeups", "list_signal_surfaces", "look_around",
-    # Indbakken (Opgave 5, 3/10-2026). Alle TRE skal sendes, og det er en
-    # bevidst pris paa tre skemaer i det cachebare prefix.
+    # Indbakken (Opgave 5, 3/10-2026). Alle TRE boer sendes, og det er en
+    # bevidst pris paa tre skemaer i det cachebare prefix. Forrang her
+    # garanterer det IKKE i pruneren naar kataloget er stort.
     #
     # Grunden: naegtelsen fra `inbox_gate` siger «kald inbox» og «luk med
     # inbox_done/inbox_drop». Var de ikke sendt, skulle han hente dem midt
@@ -282,7 +304,7 @@ TIER_1_ALWAYS_ON: frozenset[str] = frozenset({
     "jarvis_browser_click", "jarvis_browser_type", "jarvis_browser_screenshot",
     "jarvis_browser_tabs", "jarvis_browser_close",
     "mark_wakeup_consumed", "memory_check_duplicate", "memory_list_headings", "memory_upsert_section",
-    "my_project_journal_write", "my_project_status", "notify_user", "propose_git_commit",
+    "my_project_journal_write", "my_project_status", "notify_user",
     "propose_source_edit", "publish_file", "push_initiative",
     "read_chronicles", "read_dreams", "read_file", "read_mail",
     "read_model_config", "read_mood", "read_self_docs", "read_self_state",
@@ -440,7 +462,8 @@ def select_tools_for_copilot(
 ) -> list[dict]:
     """Return at most ``max_tools`` tool definitions, prioritised for this call.
 
-    - Tier 1 tools are always included.
+    - ``TIER_1_ALWAYS_ON`` is always included (if it fits ``max_tools``).
+    - ``TIER_1_PRIORITY`` gets the free slots first and may be cut.
     - Comfort defaults fill first from Tier 2.
     - Remaining slots go to Tier 2 tools scored by user-message keywords
       and recent usage (last ~10 min).
@@ -469,7 +492,7 @@ def select_tools_for_copilot(
 
     # Tier 1
     for name in by_name:
-        if name in TIER_1_ALWAYS_ON and name not in seen:
+        if name in TIER_1_PRIORITY and name not in seen:
             selected_names.append(name)
             seen.add(name)
 
@@ -482,6 +505,7 @@ def select_tools_for_copilot(
         # saa de pinnede navne endte til sidst i arrayet. Det er den udgang der
         # tages naar Tier 1 alene spraenger kappen — altsaa cowork, hans rige
         # bane. Se test_visible_tool_pool_keeps_catalog_order_for_deepseek_cache.
+        _meld_afskaarne(by_name, selected_names[:max_tools], max_tools)
         _kat = {n: i for i, n in enumerate(by_name)}
         selected_names.sort(key=lambda n: _kat.get(n, 1 << 30))
         return [by_name[n] for n in selected_names[:max_tools]]
@@ -494,7 +518,7 @@ def select_tools_for_copilot(
 
     tier2_candidates: list[tuple[int, int, str]] = []
     for name in by_name:
-        if name in seen or name in TIER_1_ALWAYS_ON:
+        if name in seen or name in TIER_1_PRIORITY:
             continue
         score = keyword_scores.get(name, 0)
         if name in TIER_2_COMFORT_DEFAULTS:
@@ -514,6 +538,8 @@ def select_tools_for_copilot(
     # omitted tool until the next user turn.
     selected_names = _faestn_kraevede(
         selected_names, seen, by_name, max_tools, user_message)
+
+    _meld_afskaarne(by_name, selected_names, max_tools)
 
     # Preserve original catalog order for consistent caching/debug.
     original_order: dict[str, int] = {
@@ -565,10 +591,31 @@ def _faestn_kraevede(
             seen.add(navn)
     if len(selected_names) > max_tools:
         paakraevet = set(kraevede)
+        antal = sum(1 for n in selected_names if n in paakraevet)
+        if antal > max_tools:  # brudt garanti — kalderens slice smider pinnede ud
+            logger.error("[tool-loft] %d garanterede vaerktoejer mod et loft paa %d "
+                         "— garantien er brudt", antal, max_tools)
         beholdt = [n for n in selected_names if n in paakraevet]
         oevrige = [n for n in selected_names if n not in paakraevet]
         selected_names = oevrige[: max(0, max_tools - len(beholdt))] + beholdt
     return selected_names
+
+
+# Allerede meldte afskaeringer i denne proces — én linje pr. saet, ikke pr. tur.
+_MELDT_AFSKAARNE: set[tuple[int, frozenset[str]]] = set()
+
+
+def _meld_afskaarne(
+    by_name: dict[str, dict], sendt: list[str], max_tools: int,
+) -> None:
+    """Navngiv de forrangs-vaerktoejer loftet skar vaek. Aendrer ikke arrayet."""
+    tabte = frozenset((TIER_1_PRIORITY & set(by_name)) - set(sendt))
+    if not tabte or (max_tools, tabte) in _MELDT_AFSKAARNE:
+        return
+    _MELDT_AFSKAARNE.add((max_tools, tabte))
+    logger.info("[tool-loft] %d forrangs-vaerktoejer skaaret vaek af loftet %d "
+                "(naas via load_more_tools): %s",
+                len(tabte), max_tools, ", ".join(sorted(tabte)))
 
 
 def spor_skill_match(user_message: str) -> tuple[str, ...]:

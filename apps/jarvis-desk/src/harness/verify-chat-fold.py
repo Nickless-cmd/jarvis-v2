@@ -37,8 +37,10 @@ with sync_playwright() as p:
     assert after['texts'][2]['y'] < before['texts'][2]['y']
     page.locator('.rv-tur').click()
     page.wait_for_timeout(500)
-    assert page.locator('.chat-flow-work-details .rv-arbejdsrunde').count() == 2
-    page.screenshot(path='/tmp/jarvis-chat-fold-details.png', full_page=True)
+    # Kontrakt 10/12-2026: de sene runder genopstår PÅ DERES EGNE PLADSER, ikke i hovedets detaljer
+    # (se verify-sene-runder.py for den frame-målte version).
+    assert page.locator('.chat-flow-work-details').inner_text().count('b.txt') == 0
+    assert page.locator('.chat-flow-answer > .chat-flow-runde[data-levetid="aaben"]').count() == 2
     page.get_by_role('button', name='Pacing', exact=True).click()
     stage(2)
     page.wait_for_timeout(80)

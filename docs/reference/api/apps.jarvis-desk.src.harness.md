@@ -11,3 +11,12 @@ _(no top-level classes or functions)_
 
 _(no top-level classes or functions)_
 
+## `apps/jarvis-desk/src/harness/verify-sene-runder.py`
+_Real-browser audit: late rounds collapse and reopen IN PLACE as one logical answer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `check` | `(ok, msg)` | — | [src](../../../apps/jarvis-desk/src/harness/verify-sene-runder.py#L63) |
+| function | `stop_sampling` | `(page)` | — | [src](../../../apps/jarvis-desk/src/harness/verify-sene-runder.py#L67) |
+| function | `max_step` | `(values)` | — | [src](../../../apps/jarvis-desk/src/harness/verify-sene-runder.py#L72) |
+

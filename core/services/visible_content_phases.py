@@ -123,8 +123,22 @@ class WorkContentProjection:
             if block is not None and block.get('phase') == phase:
                 block['text'] += text
             else:
+                if phase == 'final_answer':
+                    self._degrader_tidligere_svar()
                 self.text_index = len(self.blocks)
                 self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase}))
+
+    def _degrader_tidligere_svar(self) -> None:
+        """Kun den nyeste deklarerede blok er turens svar; ældre bliver arbejde.
+
+        Grænsen skal være unik fra det øjeblik den flyttes — ikke først ved levering.
+        ``stamp_closing_boundary`` rydder op efter bekræftelsen, men under streamet findes
+        ``delivery: 'terminal'`` endnu ikke, så klienten faldt tilbage på ``phase`` og viste
+        to slutbeskeder midt i turen (målt 10/12-2026).
+        """
+        for block in self.blocks:
+            if block.get('type') == 'text' and block.get('phase') == 'final_answer':
+                block['phase'] = 'commentary'
 
     def _notér_dublet(self) -> None:
         """Mål om beskeden nu bærer gentaget tekst. Rører intet.

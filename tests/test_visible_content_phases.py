@@ -32,6 +32,14 @@ def test_persisted_partial_answer_keeps_its_position_before_later_tools():
 
 
 def test_runtime_invocation_boundary_resets_content_role_without_moving_partial_answer():
+    """Et nyt svar degraderer det forrige — positionen flyttes aldrig.
+
+    Kernen er ``blocks[2]['id'] == 'b'``: værktøjskaldet beholder sin plads, og den
+    delvise besvarelse bliver ikke flyttet ned. Fasefordelingen er ændret 10/12-2026:
+    to ``final_answer`` i samme snapshot er netop de to kandidater klienten ikke kunne
+    skelne, og som gav to slutbeskeder i Desk. Kun det nyeste svar er et svar; det
+    forrige bliver arbejde, men bliver stående hvor det stod.
+    """
     from core.services.visible_content_phases import WorkContentProjection
     content = WorkContentProjection()
     content.add_text('[[jarvis:answer]]Answer A.')
@@ -41,7 +49,7 @@ def test_runtime_invocation_boundary_resets_content_role_without_moving_partial_
     content.add_text('[[jarvis:answer]]Answer B.')
     blocks = content.snapshot()
     assert [(b.get('text'), b.get('phase')) for b in blocks if b['type'] == 'text'] == [
-        ('Answer A.', 'final_answer'), ('Next synthesis.', 'commentary'), ('Answer B.', 'final_answer')]
+        ('Answer A.', 'commentary'), ('Next synthesis.', 'commentary'), ('Answer B.', 'final_answer')]
     assert blocks[2]['id'] == 'b'
 
 
@@ -223,3 +231,27 @@ def test_multiple_declared_answers_leave_only_the_last_as_the_turn_s_answer():
     assert str(final[0].get('text') or '').strip() == 'Svar to.'
     assert final[0].get('delivery') == 'terminal'
     assert content.closing_first is not None
+
+
+def test_graensen_er_unik_foer_leveringen_ikke_kun_efter():
+    """Under streamet findes ``delivery: 'terminal'`` endnu ikke.
+
+    Målt 10/12-2026: klienten viste to slutbeskeder midt i turen, fordi degraderingen
+    først skete i ``stamp_closing_boundary`` ved levering. Klienten faldt derfor tilbage
+    på ``phase`` og fandt to kandidater. Grænsen skal være unik fra det øjeblik den
+    flyttes — ikke først når turen er bekræftet.
+    """
+    from core.services.visible_content_phases import WorkContentProjection
+
+    content = WorkContentProjection()
+    content.round_key = 'run:round:0'
+    content.add_text('Første svar.[[jarvis:answer]]\nSvar et.')
+    content.announce_tool({'id': 't1', 'function': {'name': 'bash'}})
+    content.settle_tools([{'id': 't1', 'input': {}}], [])
+    content.round_key = 'run:round:2'
+    content.add_text('Andet svar.[[jarvis:answer]]\nSvar to.')
+
+    final = [b for b in content.blocks if b.get('type') == 'text' and b.get('phase') == 'final_answer']
+    assert len(final) == 1, f'kun én final_answer må findes under streamet, fik {len(final)}'
+    assert str(final[0].get('text') or '').strip() == 'Svar to.'
+    assert final[0].get('delivery') is None, 'leveringen er ikke sket endnu — grænsen må allerede være unik'

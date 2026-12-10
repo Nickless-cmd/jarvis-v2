@@ -1106,7 +1106,7 @@ export function CodeView({
   const fastgjorte = useFastgjorte(sessionId)
   const stemmer = useBeskedStemmer(config, sessionId)
   const stemStabil = useSenesteFn(stemmer.stem)
-  const reaktioner = useBeskedReaktioner(config, sessionId, runLever)
+  const reaktioner = useBeskedReaktioner(config, sessionId, runLever, stream.liveReaktioner)
   const reaktionStabil = useSenesteFn(reaktioner.setReaction)
   const chatFlow = useChatFlow()
   const railAnchors = useRailAnkre(

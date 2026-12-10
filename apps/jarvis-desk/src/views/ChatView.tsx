@@ -924,7 +924,7 @@ export function ChatView({
   )
   const stemmer = useBeskedStemmer(raekkeConfig, sessionId)
   const stemStabil = useSenesteFn(stemmer.stem)
-  const reaktioner = useBeskedReaktioner(raekkeConfig, sessionId, runLever)
+  const reaktioner = useBeskedReaktioner(raekkeConfig, sessionId, runLever, stream.liveReaktioner)
   const reaktionStabil = useSenesteFn(reaktioner.setReaction)
 
   const composer = (

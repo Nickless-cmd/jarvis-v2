@@ -251,6 +251,12 @@ export interface StreamContextValue {
   visGenoptagelsesVarsel: (varsel: { reason: string; message: string; continuing: boolean }) => void
   /** Han trykkede varslet vaek. Se `GenoptagelsesVarsel`. */
   rydGenoptagelsesVarsel: () => void
+  /**
+   * Reaktioner Jarvis satte MENS turen kørte, nøglet på besked-id.
+   * Se `liveReaktioner` i `StreamState` — de vises straks, og DB-pollen
+   * overskriver dem ved næste hentning.
+   */
+  liveReaktioner?: Record<string, string>
 }
 
 // Konteksten bærer et LAGER, ikke selve værdien — se lib/vaerdiLager.
@@ -805,8 +811,9 @@ export function StreamProvider({
       consumeAutoContinue,
       visGenoptagelsesVarsel,
       rydGenoptagelsesVarsel,
+      liveReaktioner: state.liveReaktioner,
     }),
-    [status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
+    [status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
   )
   // Lageret oprettes én gang med den første værdi og opdateres efter hver
   // commit. Konteksten selv ændrer sig aldrig (lib/vaerdiLager).

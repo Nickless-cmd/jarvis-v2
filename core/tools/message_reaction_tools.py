@@ -30,8 +30,13 @@ def react_to_message(args: dict[str, Any]) -> dict[str, Any]:
         ).fetchone()
     if target is None:
         return {'status': 'error', 'error': 'no authenticated user message for this turn'}
-    return registrer_jarvis_reaktion(message_id=target['message_id'], session_id=sid,
-                                   scope_user_id=uid, reaction=args.get('reaction', ''))
+    result = registrer_jarvis_reaktion(message_id=target['message_id'], session_id=sid,
+                                       scope_user_id=uid, reaction=args.get('reaction', ''))
+    # Besked-id'et følger med ud, så strømmen kan sende reaktionen til den
+    # rigtige boble med det samme i stedet for at vente på næste poll.
+    if isinstance(result, dict):
+        result.setdefault('message_id', str(target['message_id']))
+    return result
 
 
 MESSAGE_REACTION_TOOL_DEFINITIONS = [{

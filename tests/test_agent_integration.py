@@ -153,11 +153,56 @@ def test_the_merge_keeps_changes_made_on_main_after_the_agent_started(ig):
     assert sh("git", "log", "-1", "--format=%P", branch, cwd=ig.repo_).split()[0] == new_head
 
 
-def test_head_moving_after_the_request_is_an_explicit_failure(ig):
+def _gate():
+    import importlib.util
+    import pathlib
+
+    src = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "block_unattributed_ref_rewrite.py"
+    spec = importlib.util.spec_from_file_location("_ref_gate", src)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _land(ig, branch):
+    """Spoerg den AEGTE ref-gate om opdateringen af main, og fast-forward saa."""
+    old = ig.host()["head"]
+    new = sh("git", "rev-parse", branch, cwd=ig.repo_).strip()
+    assert _gate().main(["prepared"], input_text=f"{old} {new} refs/heads/main\n") == 0
+    sh("git", "merge", "-q", "--ff-only", branch, cwd=ig.repo_)
+    assert ig.host()["head"] == new
+
+
+def test_two_approvals_on_the_same_head_can_both_land(ig, monkeypatch):
+    """Maalt 10/12-2026: den foerste integration flyttede main, og de oevrige godkendte doede i HEAD_MOVED."""
+    first, _ = ig.finished(name="a1")
+    second, second_wt = ig.finished(name="a2", edit=False)
+    _write(os.path.join(second_wt["path"], "c.txt"), "c\n")
+    r1, r2 = ig.ask(first), ig.ask(second)
+    approved = json.loads(r2["arguments_json"])["target_commit"]
+    assert json.loads(r1["arguments_json"])["target_commit"] == approved
+    monkeypatch.chdir(ig.repo_)
+
+    out1 = ig.human(r1)["integration"]
+    assert out1["status"] == "integrated", out1
+    _land(ig, out1["integrate_branch"])
+    head = ig.host()["head"]
+    assert head != approved
+
+    out2 = ig.human(r2)["integration"]
+    assert out2.get("error_code") != "HEAD_MOVED", out2
+    assert out2["status"] == "integrated", out2
+    assert sh("git", "log", "-1", "--format=%P", out2["integrate_branch"], cwd=ig.repo_).split()[0] == head
+    _land(ig, out2["integrate_branch"])
+    assert sh("git", "show", "main:c.txt", cwd=ig.repo_) == "c\n"
+    assert sh("git", "show", "main:ny.py", cwd=ig.repo_) == "print('ny')\n"
+
+
+def test_a_rewritten_target_after_the_request_is_still_head_moved(ig):
+    """Den godkendte base er vaek fra main's historik: grundlaget for kortet findes ikke laengere."""
     acc, wt = ig.finished()
     request = ig.ask(acc)
-    open(os.path.join(ig.repo_, "b.txt"), "w").write("main moved after approval snapshot\n")
-    sh("git", "commit", "-qam", "main moved", cwd=ig.repo_)
+    sh("git", "commit", "-q", "--amend", "-m", "historikken omskrevet", cwd=ig.repo_)
 
     out = ig.human(request)
 
@@ -165,6 +210,33 @@ def test_head_moving_after_the_request_is_an_explicit_failure(ig):
     assert out["integration"]["error_code"] == "HEAD_MOVED"
     assert f"integrate/{acc['assignment_id']}" not in ig.host()["branches"]
     assert ig.W_.get(worktree_id=wt["worktree_id"])["status"] == "retained"
+
+
+def test_a_real_conflict_arising_after_the_request_creates_no_branch(ig):
+    acc, _ = ig.finished()
+    request = ig.ask(acc)
+    _write(os.path.join(ig.repo_, "a.txt"), "linje 1\nMAINS linje 2\nlinje 3\n")
+    sh("git", "commit", "-qam", "main aendrede samme linje", cwd=ig.repo_)
+
+    out = ig.human(request)
+
+    assert out["integration"]["error_code"] == "MERGE_CONFLICT" and out["integration"]["conflicts"] == ["a.txt"]
+    assert f"integrate/{acc['assignment_id']}" not in ig.host()["branches"]
+
+
+def test_a_removal_on_main_after_the_request_is_never_silently_reverted(ig):
+    """Retry-vejen overskriver hele filen og maa derfor kun se den historik kortet blev bundet til."""
+    acc, _ = ig.finished()
+    _write(os.path.join(ig.repo_, "b.txt"), "main gik videre foer anmodningen\n")
+    sh("git", "commit", "-qam", "main foer", cwd=ig.repo_)
+    request = ig.ask(acc)
+    _write(os.path.join(ig.repo_, "a.txt"), "linje 1\nlinje 3\n")      # kun en SLETNING, ingen nye linjer
+    sh("git", "commit", "-qam", "main fjernede linjen", cwd=ig.repo_)
+
+    out = ig.human(request)
+
+    assert out["integration"]["error_code"] == "MERGE_CONFLICT", out["integration"]
+    assert f"integrate/{acc['assignment_id']}" not in ig.host()["branches"]
 
 
 def test_success_persists_the_exact_authorized_ref_update(ig):

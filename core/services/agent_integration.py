@@ -8,10 +8,12 @@ menneskelig godkendelse bundet til DIFFENS hash:
 2. Et menneske godkender (Desk -> API). Argumenterne kan ikke aendres uden en ny approval, og arbejdet i
    worktree'et kan heller ikke: er diffen en anden nu end ved anmodningen, afvises integrationen.
 3. ``execute_approved`` bruger approvalen (hoejst én gang), skriver agentens arbejde som ét commit paa
-   ``agent/<assignment>`` og fletter det med ``git merge-tree`` ovenpaa repoets nuvaerende HEAD til en NY gren
+   ``agent/<assignment>`` og fletter det med ``git merge-tree`` ovenpaa target-reffens nuvaerende spids til en NY gren
    ``integrate/<assignment>``. Intet working tree eller index roeres - hverken Bjoerns eller nogen andens. En
    eksisterende gren overskrives aldrig. Ved konflikt oprettes intet; konfliktfilerne rapporteres. Bjoern
    fast-forwarder selv sin hovedgren: ``git merge --ff-only integrate/<assignment>``.
+   Er target-reffen gaaet FREMAD siden anmodningen, gaelder godkendelsen stadig (den er bundet til diffen);
+   er den godkendte base ikke laengere i dens historik, afvises der med ``HEAD_MOVED``.
 """
 from __future__ import annotations
 
@@ -128,15 +130,18 @@ def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
         args = json.loads(approval["arguments_json"])
         wt = _retained_worktree(approval["owner_user_id"], approval["assignment_id"])
         now = _snapshot(wt)
+        head = g.resolve_commit(wt["repo_path"], args["target_ref"])
         if now["diff_sha256"] != args["diff_sha256"]:
             outcome.update(error_code="DIFF_CHANGED", summary="arbejdet er aendret siden godkendelsen - anmod igen")
-        elif g.resolve_commit(wt["repo_path"], args["target_ref"]) != args["target_commit"]:
+        elif not g.is_ancestor(wt["repo_path"], args["target_commit"], head):
+            # Fremad-bevaegelse er ikke en konflikt (typisk en soesterintegration). Kun naar den godkendte
+            # base ikke laengere er i target-reffens historik, er grundlaget for kortet vaek.
             outcome.update(
                 error_code="HEAD_MOVED",
-                summary="target-ref er flyttet siden godkendelsen - anmod igen",
+                summary="target-ref er omskrevet siden godkendelsen - anmod igen",
             )
         else:
-            outcome = _merge(wt, approval, args)
+            outcome = _merge(wt, approval, args, head)
     except Exception as exc:
         logger.warning("integration %s fejlede", aid, exc_info=True)
         outcome.update(summary=f"{type(exc).__name__}: {exc}"[:300])
@@ -237,7 +242,8 @@ def _attributed_message(message: str, approval: dict[str, Any]) -> str:
     return render_attributed_message(message, attribution)
 
 
-def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
+def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any], head: str) -> dict[str, Any]:
+    """Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base)."""
     repo = wt["repo_path"]
     assignment = approval["assignment_id"]
     # Grenen kan vaere flyttet frem siden anmodningen: agenten (eller en operatoer) kan selv have
@@ -255,30 +261,32 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
         _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval),
         exclude_paths=generated)
     g.set_ref(repo, f"refs/heads/{wt['branch']}", agent_commit, frem[0] if frem else wt["base_commit"])
-    target = args["target_commit"]
+    approved = args["target_commit"]
     ref = f"refs/heads/integrate/{g.safe_name(assignment, 'assignment_id')}"
     if g.ref_exists(repo, ref):
         return {"status": "failed", "error_code": "BRANCH_EXISTS", "summary": f"{ref} findes allerede"}
-    tree, conflicts = g.merge_tree(repo, target, agent_commit)
+    tree, conflicts = g.merge_tree(repo, head, agent_commit)
     agent_parent = wt["base_commit"]
-    if tree is None and target != wt["base_commit"]:
+    if tree is None and approved != wt["base_commit"]:
         # Target er flyttet og base-baseret fletning konflikterer: typisk har main omskrevet de samme linjer
         # som agentens arbejdstilstand allerede indeholder (maalt 3/12-2026, nexus_operations.py). Byg
         # agent-committen ovenpaa target med KUN agentens egne aendringer, saa kun en side er aendret.
+        # Altid ovenpaa den GODKENDTE base, aldrig ``head``: retry overskriver hele filer, saa det der er
+        # landet efter anmodningen skal igennem en aegte 3-vejs fletning og ikke kunne rulles tilbage.
         retry = g.commit_worktree_changes_onto(
-            wt["gitdir"], wt["path"], wt["base_commit"], target,
+            wt["gitdir"], wt["path"], wt["base_commit"], approved,
             _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval), exclude_paths=generated)
-        retry_tree, retry_conflicts = (g.merge_tree(repo, target, retry) if retry else (None, conflicts))
+        retry_tree, retry_conflicts = (g.merge_tree(repo, head, retry) if retry else (None, conflicts))
         if retry_tree is not None:
             tree = retry_tree
             g.set_ref(repo, f"refs/heads/{wt['branch']}", retry, agent_commit)
-            agent_commit, agent_parent, conflicts = retry, target, []
+            agent_commit, agent_parent, conflicts = retry, approved, []
         else:
             conflicts = retry_conflicts
     if tree is None:
         return {"status": "conflict", "error_code": "MERGE_CONFLICT", "conflicts": conflicts,
                 "summary": f"konflikt i {len(conflicts)} fil(er) ift. repoets nuvaerende HEAD: {', '.join(conflicts[:10])}"}
-    merged = g.commit_tree(repo, tree, [target, agent_commit],
+    merged = g.commit_tree(repo, tree, [head, agent_commit],
                            _attributed_message(f"Integrate agent work {assignment}", approval))
     # Den beskyttede ref-gate kraever en autorisations-post pr. commit der baerer
     # integration-traileren. Baade merge-committen OG agent-committen (dens anden
@@ -286,8 +294,8 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
     # merge-committen alene fik gaten til at afvise fast-forwarden med
     # «no approval record for <agent-commit>» (maalt 29/11-2026). Hver post bindes
     # til sin egen commits FOERSTE foraelder, fordi det er hvad gaten sammenligner
-    # med — agent-committen skrives ovenpaa worktree'ets base, ikke ovenpaa target.
-    for commit, base in ((merged, target), (agent_commit, agent_parent)):
+    # med — agent-committen skrives ovenpaa worktree'ets base (eller den godkendte base), ikke ovenpaa head.
+    for commit, base in ((merged, head), (agent_commit, agent_parent)):
         record_authorization(
             approval_id=approval["approval_id"],
             assignment_id=assignment,
@@ -299,8 +307,8 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
         )
     g.create_ref(repo, ref, merged)
     return {"status": "integrated", "integrate_branch": ref.removeprefix("refs/heads/"), "commit": merged,
-            "agent_branch": wt["branch"], "agent_commit": agent_commit, "merged_into": target,
-            "summary": f"integreret i gren {ref.removeprefix('refs/heads/')} (ovenpaa {target[:12]}); "
+            "agent_branch": wt["branch"], "agent_commit": agent_commit, "merged_into": head,
+            "summary": f"integreret i gren {ref.removeprefix('refs/heads/')} (ovenpaa {head[:12]}); "
                        f"fast-forward din hovedgren selv: git merge --ff-only {ref.removeprefix('refs/heads/')}"}
 
 

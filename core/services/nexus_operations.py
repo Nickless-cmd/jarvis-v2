@@ -392,6 +392,13 @@ def _event_operations() -> dict[str, Operation]:
     return dict(OPERATIONS)
 
 
+def _grant_operations() -> dict[str, Operation]:
+    """Versioned delegated authority grant operations (2026-12-08 spec)."""
+    from core.services import nexus_ops_grants
+
+    return dict(nexus_ops_grants.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_inbox_change_operations(), _event_operations(), _central_operations(), _implemented_operations(), _repo_operations(),
@@ -402,6 +409,7 @@ def _build() -> dict[str, Operation]:
                    _peer_operations(), _agent_pool_operations(),
                    _shared_workspace_operations(),
                    _brain_operations(),
+                   _grant_operations(),
                    _declared_operations()):
         for key, op in source.items():
             if key in registry:
@@ -529,6 +537,31 @@ def _execute(op: Operation, mandate: dict[str, Any] | None,
     return {"status": "ok", "operation": op.id, "version": op.version, "result": value}
 
 
+def _verify_delegated_grant_if_present(
+    op: Operation, mandate: dict[str, Any] | None, principal_uid: str | None
+) -> dict[str, Any] | None:
+    """Intersect any server-bound ``delegated_grant_id`` on the mandate fail-closed."""
+    if not isinstance(mandate, dict):
+        return None
+    grant_id = str(mandate.get("delegated_grant_id") or "").strip()
+    if not grant_id:
+        return None
+    try:
+        from core.services import nexus_delegated_authority as auth
+
+        auth.verify_grant(
+            grant_id=grant_id,
+            subject_principal=str(principal_uid or mandate.get("principal_id") or "").strip(),
+            operation=op.id,
+            recipient_capabilities=_capabilities_for(mandate),
+            operation_capability=op.capability,
+        )
+    except Exception as exc:
+        code = str(getattr(exc, "code", "") or "GRANT_VERIFICATION_FAILED")
+        return _denied(code, str(exc)[:200], operation_id=op.id)
+    return None
+
+
 def read(mandate: dict[str, Any] | None, role: str | None, principal_uid: str | None,
          operation_id: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     """Authorised read through the closed operation table.
@@ -549,6 +582,8 @@ def read(mandate: dict[str, Any] | None, role: str | None, principal_uid: str | 
         return _denied("DENIED", reason, operation_id=op.id)
     if not _holds(_capabilities_for(mandate), op.capability):
         return _denied("DENIED", "the active mandate does not grant this operation", operation_id=op.id)
+    if (grant_err := _verify_delegated_grant_if_present(op, mandate, principal_uid)) is not None:
+        return grant_err
     return _execute(op, mandate, dict(params or {}))
 
 
@@ -575,6 +610,8 @@ def act(mandate: dict[str, Any] | None, role: str | None, principal_uid: str | N
         return _denied("DENIED", reason, operation_id=op.id)
     if not _holds(_capabilities_for(mandate), op.capability):
         return _denied("DENIED", "the active mandate does not grant this operation", operation_id=op.id)
+    if (grant_err := _verify_delegated_grant_if_present(op, mandate, principal_uid)) is not None:
+        return grant_err
     return _execute(op, mandate, dict(params or {}))
 
 

@@ -958,23 +958,26 @@
    Derfor en animation på den synlige tilstand: den starter hver gang
    attributten skifter tilbage til 'false', altså hver gang en syntese slipper
    pladsen — og den glider derfor ind i stedet for at stå der. */
-.raekkevisning:not(.chat-flow-work-details) .rv-sen-runde[data-samles='false'] {
-  /* Uden fill-mode: naar animationen er færdig falder værdien tilbage på
-     basisreglen (1fr / opacity 1), så slut-lukningens transition kan løbe
-     uhindret. Med `both` blev den låst og lukningen sprang (målt 27/11-2026:
-     B 84px, maks 44px i ét frame). */
-  animation: rv-rundelinje-ind var(--fold-varighed) var(--fold-kurve);
+/* FØDSEL OG VENDING ER TO FORSKELLIGE TING (frame-målt 10/12-2026).
+   Her stod en `animation: rv-rundelinje-ind` på den synlige tilstand. En animation overstyrer
+   transitionen og STARTER FORFRA hver gang attributten skifter til 'false' — så en fold der
+   vendte midt i bevægelsen sprang: 33 → 0 px på én frame, og genåbningen voksede fra nul i stedet
+   for fra den aktuelle højde. Fødslen er nu `@starting-style` (den første malede frame af en
+   NY række starter lukket og glider ind med samme transition); alle senere skift — også en
+   vending midt i en fold — er rene transitioner fra den aktuelle værdi. */
+.raekkevisning:not(.chat-flow-work-details) .rv-sen-runde {
+  transition: grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve),
+    transform var(--fold-varighed) var(--fold-kurve);
 }
-@keyframes rv-rundelinje-ind {
-  /* Højde og opacity SKAL følges ad. Målt 27/11-2026: med kun opacity i
-     keyframen stod linjen usynlig i 12 frames mens højden allerede var fuld —
-     den usynlige boks var tilbage, blot i indgangen. */
-  from { opacity: 0; grid-template-rows: 0fr; transform: translateY(-4px); }
-  to { opacity: 1; grid-template-rows: 1fr; transform: none; }
+@starting-style {
+  .raekkevisning:not(.chat-flow-work-details) .rv-sen-runde[data-samles='false'] {
+    opacity: 0; grid-template-rows: 0fr; transform: translateY(-4px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .raekkevisning .rv-sen-runde { transition: none; }
-  .raekkevisning .rv-sen-runde[data-samles='false'] { animation: none; }
+  .raekkevisning .rv-sen-runde,
+  .raekkevisning:not(.chat-flow-work-details) .rv-sen-runde { transition: none; }
 }
 
 /* Occupy the round line's cell while waiting for the model's first content. */

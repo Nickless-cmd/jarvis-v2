@@ -10,6 +10,35 @@ import re
 _FENCE_LINE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 ANSWER_MARKER = "[[jarvis:answer]]"
+
+
+class LineQuoting:
+    """Per-line state shared by the marker readers: is a marker mid-line quoted?
+
+    A marker glued to the end of a sentence (``ude.[[jarvis:answer]]``) is protocol, not
+    prose: measured on CT105, 23 messages 1-10/12-2026 showed it literally. It is quoted —
+    and stays literal — inside inline code (odd backtick count so far) or on a blockquote line.
+    """
+
+    __slots__ = ("ticks", "quote", "seen_text")
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.ticks = 0
+        self.quote = False
+        self.seen_text = False
+
+    def note(self, char: str) -> None:
+        if char == "`":
+            self.ticks += 1
+        if not self.seen_text and not char.isspace():
+            self.seen_text = True
+            self.quote = char == ">"
+
+    def midline_marker_allowed(self) -> bool:
+        return self.ticks % 2 == 0 and not self.quote
 # Compatibility only: chat's existing heuristic is not code-mode authority.
 ANSWER_START_CHARS = 350
 
@@ -24,12 +53,14 @@ class AnswerMarkerStream:
         self.line_start = True
         self.fence = ""
         self.started = False
+        self.quoting = LineQuoting()
 
     def feed(self, text: str) -> list[tuple[str, str]]:
         out: list[tuple[str, str]] = []
         literal: list[str] = []
         for char in text:
-            if self.pending or (self.line_start and not self.fence and char == "["):
+            if self.pending or (not self.fence and char == "["
+                                and (self.line_start or self.quoting.midline_marker_allowed())):
                 self.pending += char
                 if ANSWER_MARKER.startswith(self.pending):
                     if self.pending == ANSWER_MARKER:
@@ -44,10 +75,12 @@ class AnswerMarkerStream:
                     continue
                 literal.append(self.pending)
                 self.line_prefix = self.pending[:3]
+                self.quoting.note("[")
                 self.line_start = False
                 self.pending = ""
             else:
                 literal.append(char)
+                self.quoting.note(char)
                 if len(self.line_prefix) < 512 and char != "\n":
                     self.line_prefix += char
                 self.line_start = False
@@ -61,6 +94,7 @@ class AnswerMarkerStream:
                         self.fence = ""
                 self.line_start = True
                 self.line_prefix = ""
+                self.quoting.reset()
         if literal:
             out.append(("text", "".join(literal)))
         return out

@@ -743,8 +743,24 @@
 
 /* Only the rounds between answer sections own collapse and opacity. */
 .chat-flow-answer--ordered { display: flex; flex-direction: column; gap: 0; }
+/* VENDING MIDT I EN FOLD MÅ IKKE HOPPE (målt 10/12-2026, frame for frame i Chromium).
+   Indgangsanimationen `chat-flow-runde-ind` starter ved 0fr/opacity 0. `kollapset` slår den fra
+   med `animation: none`, så hver genåbning genstartede den fra NUL uanset hvor langt kollapset
+   var nået: højden gik 50 → 0, 26 → 13 og 3 → 0 px på én frame. En runde glider kun ind ved sin
+   FØDSEL (`live`); alle senere skift er rene transitioner fra den aktuelle værdi. Margenen står
+   også i transitionen — den skiftede før uden glidning (8 px → 0). */
+.chat-flow-answer--ordered > .chat-flow-runde:not([data-levetid='live']) { animation: none; }
+.chat-flow-answer--ordered > .chat-flow-runde {
+  transition:
+    grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve),
+    margin-block var(--fold-varighed) var(--fold-kurve);
+}
 .chat-flow-answer--ordered > .chat-flow-answer-text + .chat-flow-answer-text { margin-top: 12px; }
 .chat-flow-answer--ordered > .chat-flow-runde { margin-block: 8px; }
 .chat-flow-answer--ordered > .chat-flow-runde[data-levetid='kollapset'] { margin-block: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-answer--ordered > .chat-flow-runde { transition: none; }
+}
 
 .chat-flow-answer--ordered > .chat-flow-runde > .chat-flow-runde-indhold { overflow: hidden; }

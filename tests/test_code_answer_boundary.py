@@ -59,3 +59,31 @@ def test_truncated_internal_declaration_is_not_leaked_on_stop():
 def test_longer_and_indented_fences_keep_markers_literal():
     for text in [f'````text\n```\n{ANSWER_MARKER}\n````\n', f'   ~~~text\n{ANSWER_MARKER}\n   ~~~\n']:
         assert scan(list(text)) == (text, 0)
+
+
+# Målt på CT105 1-10/12-2026: 23 beskeder viste markøren bogstaveligt, fordi den stod
+# EFTER en sætning på samme linje («…ude.[[jarvis:answer]]\nAlt er lukket…»).
+LEAKED = 'den melder grøn, er installer-pakkerne ude.' + ANSWER_MARKER + '\nAlt er lukket og overleveret.'
+
+
+@pytest.mark.parametrize('split', range(len(LEAKED) + 1))
+def test_marker_glued_to_a_sentence_is_protocol_at_any_chunk_split(split):
+    text, starts = scan([LEAKED[:split], LEAKED[split:]])
+    assert text == 'den melder grøn, er installer-pakkerne ude.\nAlt er lukket og overleveret.'
+    assert starts == 1
+
+
+@pytest.mark.parametrize('text', [
+    f'Skriv `{ANSWER_MARKER}` før første ord.',
+    f'Se «`{ANSWER_MARKER}`» og `x` og `{ANSWER_MARKER}` igen.',
+    f'> citat: {ANSWER_MARKER}\n',
+    f'  > {ANSWER_MARKER} i et citat\n',
+    f'```\nko {ANSWER_MARKER}\n```\n',
+])
+def test_marker_quoted_mid_line_stays_literal(text):
+    assert scan(list(text)) == (text, 0)
+
+
+def test_second_line_is_not_poisoned_by_backticks_on_the_first():
+    text, starts = scan(['Brug `x`\nOg så ' + ANSWER_MARKER + 'svar'])
+    assert (text, starts) == ('Brug `x`\nOg så svar', 1)

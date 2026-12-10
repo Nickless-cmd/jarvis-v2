@@ -148,3 +148,24 @@ def test_dublet_observer_giver_en_linje_pr_besked(monkeypatch, tmp_path):
     assert sum(1 for b in blocks if b.get("type") == "text") == 3
     linjer = [l for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
     assert len(linjer) == 1, "en besked giver en linje, uanset hvor mange gange den gentages"
+
+
+@pytest.mark.parametrize('split', range(60))
+def test_marker_glued_to_a_sentence_switches_phase_and_never_shows(split):
+    leaked = 'er installer-pakkerne ude.[[jarvis:answer]]\nAlt er lukket.'
+    parser = ContentPhaseStream()
+    parts = parser.feed(leaked[:split]) + parser.feed(leaked[split:]) + parser.flush()
+    joined = {}
+    for phase, text in parts:
+        joined[phase] = joined.get(phase, '') + text
+    assert joined == {'commentary': 'er installer-pakkerne ude.', 'final_answer': '\nAlt er lukket.'}
+
+
+@pytest.mark.parametrize('text', [
+    'Skriv `[[jarvis:answer]]` før første ord.',
+    '> [[jarvis:answer]] i et citat',
+    '```\nko [[jarvis:answer]]\n```\n',
+])
+def test_quoted_marker_mid_line_stays_commentary_text(text):
+    parser = ContentPhaseStream()
+    assert parser.feed(text) + parser.flush() == [('commentary', text)]

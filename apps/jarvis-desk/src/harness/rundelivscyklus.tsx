@@ -77,9 +77,20 @@ const text = (navn: string, terminal = false): ContentBlock => ({
 // identitet fixturen selv havde opdigtet. Målt 10/12-2026: fixturen havde NUL
 // roundKey efter at komponenten begyndte at kræve den (49669b5b4).
 const RUUNDE: Record<number, string> = {
-  0: 'rl:round:0', 1: 'rl:round:0', 2: 'rl:round:1', 3: 'rl:round:1',
-  4: 'rl:round:2', 5: 'rl:round:2', 6: 'rl:round:3', 7: 'rl:round:3',
-  8: 'rl:round:4', 9: 'rl:round:4',
+  // Runden er ÉT modelkald. Teksten EFTER et værktøjskalds resultat skrives af
+  // det NÆSTE modelkald og hører derfor til den næste runde — ikke til den
+  // runde der kaldte værktøjet. Fixturen lagde før syntesen sammen med det kald
+  // den fulgte (`round:1` = R1 + SYNTESE-B), så rundens sidste blok var kaldet
+  // selv, `efterfoelgerFindes` var falsk for evigt, og overdragelsen aktiv →
+  // afsluttet kunne ikke indtræffe: målt 10/12-2026 stod R1 `active` gennem
+  // alle 629 frames. Mønstret her er runtime's: kaldet og den syntese der
+  // indleder næste runde deler ALDRIG nøgle.
+  0: 'rl:round:0',
+  1: 'rl:round:1', 2: 'rl:round:1',
+  3: 'rl:round:2', 4: 'rl:round:2',
+  5: 'rl:round:3', 6: 'rl:round:3',
+  7: 'rl:round:4', 8: 'rl:round:4',
+  9: 'rl:round:5',
 }
 const ALLE: ContentBlock[] = [
   tool('r0'), text('SYNTESE-A'), tool('R1'), text('SYNTESE-B'), tool('R2'),

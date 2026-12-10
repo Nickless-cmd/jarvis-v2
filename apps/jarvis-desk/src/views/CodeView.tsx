@@ -14,6 +14,7 @@ import { usePersistedState } from '../hooks/usePersistedState'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
 import { CodeMessageRows, liveCodeRow } from '../components/code/CodeMessageRows'
 import { udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
+import { levendeReaktionForUkendtBesked } from '../lib/liveReaktion'
 import { WidgetPrompt } from '../components/rich/WidgetBlock'
 import { Composer, type ComposerSendOpts } from '../components/shell/Composer'
 import { GenoptagelsesVarsel } from '../components/feedback/GenoptagelsesVarsel'
@@ -1108,6 +1109,14 @@ export function CodeView({
   const stemStabil = useSenesteFn(stemmer.stem)
   const reaktioner = useBeskedReaktioner(config, sessionId, runLever, stream.liveReaktioner)
   const reaktionStabil = useSenesteFn(reaktioner.setReaction)
+  // Reaktionen fra `react_to_message` bærer serverens `message-…`-id, men
+  // turens brugerboble hedder `u-<ts>` indtil den er persisteret — Desk
+  // henter ikke nye beskeder mens dens egen strøm kører. Uden dette opslag
+  // landede emojiet først ved tur-slut (Bjørn 10/12-2026).
+  const liveUdenMatch = useMemo(
+    () => levendeReaktionForUkendtBesked(stream.liveReaktioner, sessions.messages.map((m) => m.id)),
+    [stream.liveReaktioner, sessions.messages],
+  )
   const chatFlow = useChatFlow()
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
@@ -1560,7 +1569,7 @@ export function CodeView({
               vote: m.role === 'assistant' ? (stemmer.votes[m.id] ?? null) : undefined,
               onVote: m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream'
                 ? stemStabil : undefined,
-              reaction: chatFlow.state.message_reactions_enabled ? (m.role === 'assistant' ? reaktioner.reactions[m.id] : reaktioner.assistantReactions[m.id]) : undefined,
+              reaction: chatFlow.state.message_reactions_enabled ? (m.role === 'assistant' ? reaktioner.reactions[m.id] : (reaktioner.assistantReactions[m.id] ?? (m.id.startsWith('u-') ? liveUdenMatch : undefined))) : undefined,
               onReaction: chatFlow.state.message_reactions_enabled && m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream'
                 ? reaktionStabil : undefined,
               onRewind: m.role === 'user' && sessionId && !m.id.startsWith('u-') && stream.status !== 'working'

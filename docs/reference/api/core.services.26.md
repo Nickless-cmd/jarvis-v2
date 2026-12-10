@@ -2,6 +2,102 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/reference_contract.py`
+_G2: den autoritative referencekontrakt (DATA-001..004)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `__getattr__` | `(name)` | ``JARVIS_HOME`` laeses DYNAMISK, ikke som en bundet kopi. | [src](../../../core/services/reference_contract.py#L48) |
+| function | `_configured_int` | `(key, default)` | Læs en konfigureret grænse gennem husets retention-politik. | [src](../../../core/services/reference_contract.py#L84) |
+| function | `_configured_min1` | `(key, default)` | Konfigureret graense med gulv paa 1 — til kvoter, TTL og pin-lofter. | [src](../../../core/services/reference_contract.py#L98) |
+| function | `_enforce_quota` | `(db, owner_user_id, workspace_id, *, extra_bytes)` | Afvis skrivningen når (ejer, workspace) er over sit loft. Sletter intet. | [src](../../../core/services/reference_contract.py#L107) |
+| class | `AccessContext` | `` | Samme felter som kontraktens; enhver strukturelt ens kontekst accepteres. | [src](../../../core/services/reference_contract.py#L177) |
+| function | `test_harness` | `(active=…)` | Kør kontrakten som test-infrastrukturen gør: uden runtime-kontekst. | [src](../../../core/services/reference_contract.py#L207) |
+| function | `_in_test_harness` | `()` | Kun en kørende pytest-test kan måle kontrakten isoleret. | [src](../../../core/services/reference_contract.py#L220) |
+| function | `entrypoint_audience` | `(audience)` | Sæt audience for dette scope. Kun den autoritative entrypoint må kalde denne. | [src](../../../core/services/reference_contract.py#L242) |
+| function | `_agent_id_from_scope` | `(actor)` | Barnets agent-id: aktøren først, ellers `child_authority`s ContextVar. | [src](../../../core/services/reference_contract.py#L253) |
+| function | `_runtime_identity` | `()` | Den levende, autoritative identitet — læst ved HVERT kald. | [src](../../../core/services/reference_contract.py#L274) |
+| function | `_verify_principal` | `(caller)` | Afvigelsesgrund, eller ``None`` hvis principalen er forenelig med runtime. | [src](../../../core/services/reference_contract.py#L306) |
+| function | `_require_mandate` | `(caller, operation)` | Afvigelsesgrund hvis principalens mandat ikke dækker ``operation``. | [src](../../../core/services/reference_contract.py#L348) |
+| function | `principal_from_runtime` | `(audience=…, *, lane=…)` | Byg principalen udelukkende fra autoritativ runtime-kontekst. | [src](../../../core/services/reference_contract.py#L390) |
+| class | `ReferenceDescriptor` | `` | — | [src](../../../core/services/reference_contract.py#L432) |
+| class | `ResolutionResult` | `` | — | [src](../../../core/services/reference_contract.py#L446) |
+| class | `_Refused` | `` | Internt: afbryd et opslag med en typet status. | [src](../../../core/services/reference_contract.py#L456) |
+| method | `_Refused.__init__` | `(self, status, reason)` | — | [src](../../../core/services/reference_contract.py#L459) |
+| function | `_sha256` | `(raw)` | — | [src](../../../core/services/reference_contract.py#L465) |
+| function | `_type_name` | `(v)` | JSON-typenavn for en vaerdi — bruges af projektionen. | [src](../../../core/services/reference_contract.py#L470) |
+| function | `semantic_projection` | `(payload, *, max_fields=…, max_items=…, max_chars=…)` | Modellens semantiske projektion — deterministisk, uden modelinferens. | [src](../../../core/services/reference_contract.py#L491) |
+| function | `_dumps` | `(value)` | — | [src](../../../core/services/reference_contract.py#L553) |
+| function | `_encode` | `(payload)` | (encoding, tekst til lager, de præcise bytes digesten dækker). | [src](../../../core/services/reference_contract.py#L557) |
+| function | `_row_ids` | `(selection)` | Eneste understøttede selektion er ``{"row_ids": [...]}`` — alt andet afvises. | [src](../../../core/services/reference_contract.py#L568) |
+| function | `_select_rows` | `(payload, ids)` | — | [src](../../../core/services/reference_contract.py#L578) |
+| function | `_walk` | `(payload, path)` | — | [src](../../../core/services/reference_contract.py#L586) |
+| function | `_page` | `(payload, offset, limit)` | Udsnit af liste, tekst, bytes eller ``rows``. Returnerer (udsnit, alt med). | [src](../../../core/services/reference_contract.py#L600) |
+| class | `ReferenceContract` | `` | Implementation af ``G2ReferenceContract``. Holder ingen tilladelser i RAM. | [src](../../../core/services/reference_contract.py#L616) |
+| method | `ReferenceContract.__init__` | `(self, storage_root)` | — | [src](../../../core/services/reference_contract.py#L619) |
+| method | `ReferenceContract._connect` | `(self, *, write=…)` | — | [src](../../../core/services/reference_contract.py#L631) |
+| method | `ReferenceContract.put` | `(self, *, payload, kind, media_type, owner_user_id, workspace_id, provenance, model_projection=…, client_only=…, logical_id=…, ttl_seconds=…, metadata=…, caller=…)` | — | [src](../../../core/services/reference_contract.py#L645) |
+| method | `ReferenceContract._identified` | `(caller)` | — | [src](../../../core/services/reference_contract.py#L809) |
+| method | `ReferenceContract._row` | `(db, ref_id, revision)` | — | [src](../../../core/services/reference_contract.py#L818) |
+| method | `ReferenceContract._is_producer` | `(row, caller)` | — | [src](../../../core/services/reference_contract.py#L828) |
+| method | `ReferenceContract._direct` | `(self, row, caller)` | Adgang uden grant: ejer, eget workspace, og agenter kun til eget arbejde. | [src](../../../core/services/reference_contract.py#L831) |
+| method | `ReferenceContract._grants` | `(self, db, row, caller)` | De af kalderens grant-strenge der faktisk gælder netop dette opslag. | [src](../../../core/services/reference_contract.py#L846) |
+| method | `ReferenceContract._owned` | `(self, db, ref_id, caller)` | Den seneste revision som KALDEREN SELV råder over. | [src](../../../core/services/reference_contract.py#L872) |
+| method | `ReferenceContract.grant` | `(self, ref_id, *, grantor, grantee_agent_id=…, grantee_workspace_id=…, audience=…, read_only=…, selection=…)` | Delegér læseadgang til den revision der er den seneste lige nu. | [src](../../../core/services/reference_contract.py#L895) |
+| method | `ReferenceContract.revoke_grant` | `(self, grant_id, *, caller)` | — | [src](../../../core/services/reference_contract.py#L948) |
+| method | `ReferenceContract.revoke` | `(self, ref_id, *, caller, reason=…)` | Tilbagekald alle revisioner. Kan ikke gøres af en model-kontekst. | [src](../../../core/services/reference_contract.py#L963) |
+| method | `ReferenceContract.pin` | `(self, ref_id, *, caller, holder_kind, holder_id, ttl_seconds=…)` | Bind én konkret revision til en holder (samtale, artefakt, agentopgave). | [src](../../../core/services/reference_contract.py#L979) |
+| method | `ReferenceContract.unpin` | `(self, pin_id, *, caller)` | Frigiv en pin når holderen slettes. Kun ejer/audit. | [src](../../../core/services/reference_contract.py#L1034) |
+| method | `ReferenceContract._pinned` | `(db, row, *, now)` | — | [src](../../../core/services/reference_contract.py#L1049) |
+| method | `ReferenceContract.run_retention` | `(self, *, now_epoch=…)` | Ryd udløbne og revokerede revisioner. Pinnede overlever til pinnen udløber. | [src](../../../core/services/reference_contract.py#L1055) |
+| method | `ReferenceContract._payload_path` | `(self, storage_key)` | — | [src](../../../core/services/reference_contract.py#L1089) |
+| method | `ReferenceContract._load` | `(self, row)` | Hent og verificér bytes mod INDEKSETS digest. Fail-closed. | [src](../../../core/services/reference_contract.py#L1092) |
+| method | `ReferenceContract._scrub` | `(self, value, row)` | Fjern lagerroden og registrerede stier/URL'er fra det modellen får. | [src](../../../core/services/reference_contract.py#L1118) |
+| method | `ReferenceContract._summary` | `(self, row)` | Metadata uden indhold. | [src](../../../core/services/reference_contract.py#L1140) |
+| method | `ReferenceContract._model_view` | `(self, row, payload, *, path, offset, limit)` | Modellens syn: projektionen, ellers et afgrænset udsnit. | [src](../../../core/services/reference_contract.py#L1152) |
+| method | `ReferenceContract.resolve` | `(self, ref_id, *, caller, revision=…, path=…, selection=…, limit=…, offset=…)` | Eneste læseport. Autoriserer forfra ved hvert kald. | [src](../../../core/services/reference_contract.py#L1192) |
+| method | `ReferenceContract._descriptor` | `(self, row, *, redacted=…)` | — | [src](../../../core/services/reference_contract.py#L1298) |
+| method | `ReferenceContract.render_model_token` | `(self, ref)` | Ren funktion af den uforanderlige kuvert — intet disk-opslag, ingen sti. | [src](../../../core/services/reference_contract.py#L1314) |
+| method | `ReferenceContract.render_history_messages` | `(self, turns, *, compact_epoch=…)` | Fjern kun den interne ``ref``-nøgle. Alt andet bevares ordret. | [src](../../../core/services/reference_contract.py#L1321) |
+| method | `ReferenceContract.hydrate_for_html` | `(self, ref_id, *, revision, caller)` | Datapakke som parent-vinduet rækker videre til widgetten (ingen URL'er). | [src](../../../core/services/reference_contract.py#L1335) |
+| method | `ReferenceContract.bind_dil` | `(self, spec, *, caller)` | Indsæt skalarer for ``{ref:<id>@<rev>.<sti>}``. Én fejl => intet bindes. | [src](../../../core/services/reference_contract.py#L1357) |
+| function | `reference_from_tool_result` | `(*, tool_name, result, contract=…, kind=…, media_type=…, logical_id=…, ttl_seconds=…, metadata=…, model_projection=…, client_only=…, caller=…)` | Gør et tool-resultat til en autoriseret reference — eller ``None``. | [src](../../../core/services/reference_contract.py#L1414) |
+| class | `ReferenceViewRefused` | `` | En autoriseret reference blev afvist eller fejlede — den gamle vej maa IKKE aabnes. | [src](../../../core/services/reference_contract.py#L1476) |
+| function | `model_view_for_result` | `(tool_name, result, *, limit=…)` | Afgraenset modelvisning for et resultat der er blevet en reference. | [src](../../../core/services/reference_contract.py#L1487) |
+| function | `create_reference_contract` | `(storage_root)` | Kanonisk fabrik. I drift er ``storage_root`` Jarvis-hjemmet. | [src](../../../core/services/reference_contract.py#L1557) |
+
+## `core/services/reflection_cycle_daemon.py`
+_Reflection cycle daemon — pure experience without action, every 10 minutes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_text_signal` | `(value)` | Deterministic 0..1 proxy of a short text state so the event-gate can | [src](../../../core/services/reflection_cycle_daemon.py#L19) |
+| function | `tick_reflection_cycle_daemon` | `(snapshot, *, skip_event_gate=…)` | Generate a pure experience reflection if cadence allows. | [src](../../../core/services/reflection_cycle_daemon.py#L27) |
+| function | `_generate_reflection` | `(snapshot)` | — | [src](../../../core/services/reflection_cycle_daemon.py#L71) |
+| function | `_store_reflection` | `(reflection)` | — | [src](../../../core/services/reflection_cycle_daemon.py#L110) |
+| function | `get_latest_reflection` | `()` | — | [src](../../../core/services/reflection_cycle_daemon.py#L142) |
+| function | `build_reflection_surface` | `()` | — | [src](../../../core/services/reflection_cycle_daemon.py#L146) |
+
+## `core/services/reflection_signal_tracking.py`
+_Reflection signal tracking — migrated onto signal_tracking_framework._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `track_runtime_reflection_signals_for_visible_turn` | `(*, session_id, run_id, user_message)` | — | [src](../../../core/services/reflection_signal_tracking.py#L36) |
+| function | `refresh_runtime_reflection_signal_statuses` | `()` | — | [src](../../../core/services/reflection_signal_tracking.py#L47) |
+| function | `build_runtime_reflection_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/reflection_signal_tracking.py#L51) |
+| function | `_extract_reflection_candidates` | `(*_args, **_kwargs)` | — | [src](../../../core/services/reflection_signal_tracking.py#L56) |
+| function | `_build_candidate` | `(*, domain_key, signal_type, status, title, summary, rationale, status_reason, source_items)` | — | [src](../../../core/services/reflection_signal_tracking.py#L157) |
+| function | `_history_item_from_signal` | `(item)` | — | [src](../../../core/services/reflection_signal_tracking.py#L186) |
+| function | `_reflection_early_retire` | `(item)` | — | [src](../../../core/services/reflection_signal_tracking.py#L205) |
+| function | `_reflection_track_summary` | `(items, message)` | — | [src](../../../core/services/reflection_signal_tracking.py#L213) |
+| function | `_domain_key_from_focus` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L254) |
+| function | `_domain_key_from_critic` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L278) |
+| function | `_domain_key_from_self_model` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L303) |
+| function | `_goal_domain_key` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L312) |
+| function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L316) |
+| function | `_history_transition_label` | `(*, signal_type, status)` | — | [src](../../../core/services/reflection_signal_tracking.py#L324) |
+
 ## `core/services/reflection_to_plan.py`
 _Reflection → Plan — konvertér reflection/tanke til eksekverbar plan._
 
@@ -627,34 +723,4 @@ _Fortael ham hvor mange runder han har tilbage, foer doeren smaekker._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `round_budget_notice` | `(*, round_index, max_rounds)` | Varsel til modellen naar rundebudgettet slipper op. "" ellers. | [src](../../../core/services/round_budget_notice.py#L34) |
-
-## `core/services/routine_authorization.py`
-_The single authorization matrix for Routine records._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Action` | `` | — | [src](../../../core/services/routine_authorization.py#L11) |
-| class | `Decision` | `` | — | [src](../../../core/services/routine_authorization.py#L23) |
-| class | `RoutineForbidden` | `` | The principal is not allowed to perform a Routine action. | [src](../../../core/services/routine_authorization.py#L28) |
-| function | `_deny` | `(reason)` | — | [src](../../../core/services/routine_authorization.py#L44) |
-| function | `authorize` | `(principal, action, record)` | Evaluate access without decrypting or including record content in reasons. | [src](../../../core/services/routine_authorization.py#L48) |
-| function | `require_authorized` | `(principal, action, record)` | — | [src](../../../core/services/routine_authorization.py#L95) |
-
-## `core/services/routine_classification.py`
-_Klassifikation af en rutine ved oprettelsen — valget, ikke gættet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_parse_execution_mode` | `(raw)` | — | [src](../../../core/services/routine_classification.py#L57) |
-| function | `_parse_importance` | `(raw)` | — | [src](../../../core/services/routine_classification.py#L72) |
-| function | `classify_routine` | `(*, execution_mode=…, importance=…)` | Validér valget og udled de felter indbakken og runneren læser. | [src](../../../core/services/routine_classification.py#L85) |
-
-## `core/services/routine_crypto.py`
-_Owner-bound authenticated encryption for Routine content._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_owner_key` | `(owner_user_id)` | — | [src](../../../core/services/routine_crypto.py#L7) |
-| function | `seal` | `(owner_user_id, payload)` | — | [src](../../../core/services/routine_crypto.py#L17) |
-| function | `open_sealed` | `(owner_user_id, blob)` | — | [src](../../../core/services/routine_crypto.py#L23) |
 

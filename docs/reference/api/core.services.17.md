@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/hollow_promise_round.py`
+_Hollow-promise follow-through (redesign 2026-09-04)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `supports_forced_tool_choice` | `(provider)` | — | [src](../../../core/services/hollow_promise_round.py#L33) |
+| function | `next_round_tool_choice` | `(*, force_summary, hollow_force, provider)` | Sampling param for the next follow-up round. | [src](../../../core/services/hollow_promise_round.py#L37) |
+| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/hollow_promise_round.py#L50) |
+| function | `note_detected` | `(*, run_id, provider, model, round_index, session_id, forced)` | — | [src](../../../core/services/hollow_promise_round.py#L58) |
+| function | `note_outcome` | `(*, run_id, provider, model, round_index, session_id, forced, tool_calls)` | Persist the outcome of the round after a hollow promise. Returns resolved. | [src](../../../core/services/hollow_promise_round.py#L65) |
+| function | `hollow_promise_note` | `(model=…)` | Sætningen der siges højt når BEGGE tvungne forsøg gav nul værktøjskald. | [src](../../../core/services/hollow_promise_round.py#L83) |
+
 ## `core/services/identity_canon.py`
 _Kanonisk identitets-narrativ-store — den strukturelle kur mod sonnet-spøgelset._
 
@@ -638,21 +650,23 @@ _Durable authorization records for protected-ref agent integrations._
 | function | `consume_authorization` | `(*, repo, target_ref, integrate_commit)` | Atomically mark the record consumed. True only for the one caller that wins. | [src](../../../core/services/integration_authorization.py#L246) |
 | function | `consume_authorizations` | `(*, repo, target_ref_commits)` | Consume many records ATOMICALLY: all or none. | [src](../../../core/services/integration_authorization.py#L263) |
 | function | `consume_authorized_commits` | `(*, repo, target_ref_commits)` | Consume one authorizing row per commit — an approval record OR a recovery. | [src](../../../core/services/integration_authorization.py#L298) |
-| function | `find_authorization` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED exact-OID authorization, if one exists. | [src](../../../core/services/integration_authorization.py#L338) |
-| function | `is_authorized` | `(*, repo, target_ref, integrate_commit)` | — | [src](../../../core/services/integration_authorization.py#L353) |
+| function | `find_authorization` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED exact-OID authorization, if one exists. | [src](../../../core/services/integration_authorization.py#L349) |
+| function | `is_authorized` | `(*, repo, target_ref, integrate_commit)` | — | [src](../../../core/services/integration_authorization.py#L364) |
 
 ## `core/services/integration_recovery.py`
 _Owner-authorized recovery of integrations that landed without a record._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `verify_owner_approval` | `(*, approval_id, repo, target_ref, target_commit, diff_sha256, purpose=…)` | Bind a recovery to an AUTHENTIC owner approval of THIS exact action. | [src](../../../core/services/integration_recovery.py#L101) |
-| function | `ensure_recovery_table` | `(conn)` | — | [src](../../../core/services/integration_recovery.py#L219) |
-| function | `record_recovery` | `(*, recovery_id, approval_id, repo, target_ref, integrate_commit, target_commit, diff_sha256, measured_at, purpose=…, deviation=…)` | Persist one owner-authorized recovery for one exact commit. | [src](../../../core/services/integration_recovery.py#L245) |
-| function | `find_recovery` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED recovery, if one exists. | [src](../../../core/services/integration_recovery.py#L321) |
-| function | `has_any_recovery_record` | `(*, repo, target_ref, integrate_commit)` | True if a recovery exists for the OID in ANY state (classification only). | [src](../../../core/services/integration_recovery.py#L338) |
-| function | `consume_recoveries` | `(*, repo, target_ref_commits)` | Consume many recovery rows ATOMICALLY: all or none. | [src](../../../core/services/integration_recovery.py#L352) |
-| function | `list_recoveries` | `(*, repo, target_ref=…)` | All recovery rows for a repo/ref, newest first — for audit and CLI output. | [src](../../../core/services/integration_recovery.py#L386) |
+| function | `verify_owner_approval` | `(*, approval_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose, allow_consumed=…)` | Bind a recovery to an AUTHENTIC owner approval of THIS exact action. | [src](../../../core/services/integration_recovery.py#L100) |
+| function | `request_recovery_approval` | `(*, owner_user_id, origin_session_id, assignment_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose)` | Request a human decision for one exact protected-ref recovery mutation. | [src](../../../core/services/integration_recovery.py#L226) |
+| function | `ensure_recovery_table` | `(conn)` | — | [src](../../../core/services/integration_recovery.py#L265) |
+| function | `record_recovery` | `(*, recovery_id, approval_id, repo, target_ref, integrate_commit, target_commit, diff_sha256, measured_at, purpose, expected_oid, deviation=…)` | Persist one owner-authorized recovery for one exact commit. | [src](../../../core/services/integration_recovery.py#L295) |
+| function | `authorize_recovery_mutation` | `(*, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256)` | Verify the durable recovery mandate against the mutation Git is preparing. | [src](../../../core/services/integration_recovery.py#L379) |
+| function | `find_recovery` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED recovery, if one exists. | [src](../../../core/services/integration_recovery.py#L416) |
+| function | `has_any_recovery_record` | `(*, repo, target_ref, integrate_commit)` | True if a recovery exists for the OID in ANY state (classification only). | [src](../../../core/services/integration_recovery.py#L433) |
+| function | `consume_recoveries` | `(*, repo, target_ref_commits)` | Consume many recovery rows ATOMICALLY: all or none. | [src](../../../core/services/integration_recovery.py#L447) |
+| function | `list_recoveries` | `(*, repo, target_ref=…)` | All recovery rows for a repo/ref, newest first — for audit and CLI output. | [src](../../../core/services/integration_recovery.py#L481) |
 
 ## `core/services/interlanguage_practice.py`
 _Inter-sprog practice engine — internaliseret protokol på tværs af modeller._
@@ -727,11 +741,4 @@ _Inner-life cadence producers (split from internal_cadence.py)._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `register_inner_life_producers` | `(register_producer)` | Register the inner-life producers (unchanged order/timing). | [src](../../../core/services/internal_cadence_inner_life.py#L24) |
-
-## `core/services/internal_cadence_maintenance.py`
-_Maintenance / health cadence producers (split from internal_cadence.py)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `register_maintenance_producers` | `(register_producer)` | Register the maintenance / health producers (unchanged order/timing). | [src](../../../core/services/internal_cadence_maintenance.py#L33) |
 

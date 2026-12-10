@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11796/21212 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11835/21306 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 987 | 1718 | 57% |
-| `core.services` | 8004 | 14521 | 55% |
+| `core.runtime` | 996 | 1757 | 56% |
+| `core.services` | 8034 | 14576 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2872)
+## Undocumented public functions (2893)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -419,12 +419,12 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/plugins/base_plugin.py` :: `get_status` (L110)
 - `core/runtime/bootstrap.py` :: `ensure_runtime_dirs` (L32)
 - `core/runtime/bootstrap.py` :: `ensure_settings_file` (L38)
-- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L563)
+- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L566)
 - `core/runtime/db_agent_approvals.py` :: `ensure_approval_tables` (L46)
 - `core/runtime/db_agent_approvals.py` :: `get` (L166)
 - `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L170)
-- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L595)
-- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L534)
+- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L598)
+- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L537)
 - `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L156)
 - `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L64)
 - `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L151)
@@ -454,9 +454,13 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_lease.py` :: `holder_identity` (L62)
 - `core/runtime/db_agent_lease.py` :: `is_current` (L107)
 - `core/runtime/db_agent_lease.py` :: `release` (L132)
-- `core/runtime/db_agent_mandate.py` :: `ensure_mandate_tables` (L26)
-- `core/runtime/db_agent_mandate.py` :: `get` (L127)
-- `core/runtime/db_agent_mandate.py` :: `side_effect_exceeds` (L134)
+- `core/runtime/db_agent_mandate.py` :: `check_delegation` (L538)
+- `core/runtime/db_agent_mandate.py` :: `count_children` (L530)
+- `core/runtime/db_agent_mandate.py` :: `ensure_mandate_tables` (L62)
+- `core/runtime/db_agent_mandate.py` :: `get` (L501)
+- `core/runtime/db_agent_mandate.py` :: `get_by_mandate_id` (L508)
+- `core/runtime/db_agent_mandate.py` :: `side_effect_exceeds` (L600)
+- `core/runtime/db_agent_mandate.py` :: `verify_chain` (L534)
 - `core/runtime/db_agent_memory.py` :: `ensure_memory_tables` (L39)
 - `core/runtime/db_agent_outcome_unknown.py` :: `ensure_outcome_unknown_columns` (L34)
 - `core/runtime/db_agent_route.py` :: `attempts_for_assignment` (L83)
@@ -529,6 +533,16 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/runtime/db_decisions.py` :: `delete_decision` (L453)
 - `core/runtime/db_decisions.py` :: `get_decision` (L399)
 - `core/runtime/db_decisions.py` :: `list_reviews` (L442)
+- `core/runtime/db_delegated_grants.py` :: `count_direct_children_in_tx` (L140)
+- `core/runtime/db_delegated_grants.py` :: `decode_grant` (L105)
+- `core/runtime/db_delegated_grants.py` :: `ensure_delegated_grant_tables` (L19)
+- `core/runtime/db_delegated_grants.py` :: `get_grant` (L125)
+- `core/runtime/db_delegated_grants.py` :: `get_grant_in_tx` (L117)
+- `core/runtime/db_delegated_grants.py` :: `get_reservation_by_effect_key_in_tx` (L235)
+- `core/runtime/db_delegated_grants.py` :: `insert_grant_in_tx` (L148)
+- `core/runtime/db_delegated_grants.py` :: `insert_reservation_in_tx` (L245)
+- `core/runtime/db_delegated_grants.py` :: `list_grants_for_principal` (L129)
+- `core/runtime/db_delegated_grants.py` :: `root_reserved_tokens_in_tx` (L223)
 - `core/runtime/db_devices.py` :: `browser_anmodning` (L248)
 - `core/runtime/db_devices.py` :: `kraev_aktivt` (L336)
 - `core/runtime/db_devices.py` :: `saet_kraev` (L345)
@@ -552,6 +566,8 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/runtime/db_external_pool.py` :: `new_delegation_id` (L100)
 - `core/runtime/db_external_pool.py` :: `update` (L154)
 - `core/runtime/db_fts.py` :: `fts5_available` (L74)
+- `core/runtime/db_goal_pursuit.py` :: `get_pursuit_step` (L143)
+- `core/runtime/db_goal_pursuit.py` :: `list_pursuit_steps` (L181)
 - `core/runtime/db_goals.py` :: `count_goals` (L311)
 - `core/runtime/db_goals.py` :: `create_goal` (L75)
 - `core/runtime/db_goals.py` :: `delete_goal` (L298)
@@ -798,7 +814,7 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L625)
 - `core/services/agent_contract_projection.py` :: `followup` (L600)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L516)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L1149)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L1207)
 - `core/services/agent_integration_policy.py` :: `capability` (L55)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
@@ -832,8 +848,8 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/services/agent_self_evaluation.py` :: `stale_goals_section` (L539)
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)
 - `core/services/agent_skill_library.py` :: `list_skill_mutations` (L217)
-- `core/services/agent_task_facade.py` :: `derive` (L268)
-- `core/services/agent_task_facade.py` :: `execute` (L599)
+- `core/services/agent_task_facade.py` :: `derive` (L297)
+- `core/services/agent_task_facade.py` :: `execute` (L794)
 - `core/services/agent_todos.py` :: `add_todo` (L196)
 - `core/services/agent_todos.py` :: `clear_session_todos` (L379)
 - `core/services/agent_todos.py` :: `list_todos` (L68)
@@ -1453,8 +1469,8 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/services/inner_voice_shadow.py` :: `AppraisalRecord.to_dict` (L127)
 - `core/services/inner_voice_shadow.py` :: `shadow_helpful_signal` (L449)
 - `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L164)
-- `core/services/integration_authorization.py` :: `is_authorized` (L353)
-- `core/services/integration_recovery.py` :: `ensure_recovery_table` (L219)
+- `core/services/integration_authorization.py` :: `is_authorized` (L364)
+- `core/services/integration_recovery.py` :: `ensure_recovery_table` (L265)
 - `core/services/internal_opposition_signal_tracking.py` :: `build_runtime_internal_opposition_signal_surface` (L73)
 - `core/services/internal_opposition_signal_tracking.py` :: `refresh_runtime_internal_opposition_signal_statuses` (L69)
 - `core/services/internal_opposition_signal_tracking.py` :: `track_runtime_internal_opposition_signals_for_visible_turn` (L61)
@@ -1502,9 +1518,9 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/services/long_horizon_goals.py` :: `edit_goal` (L109)
 - `core/services/long_horizon_goals.py` :: `get_goal` (L138)
 - `core/services/long_horizon_goals.py` :: `get_goal_with_history` (L142)
-- `core/services/long_horizon_goals.py` :: `get_stats` (L211)
-- `core/services/long_horizon_goals.py` :: `list_active_goals` (L151)
-- `core/services/long_horizon_goals.py` :: `list_all_goals` (L165)
+- `core/services/long_horizon_goals.py` :: `get_stats` (L216)
+- `core/services/long_horizon_goals.py` :: `list_active_goals` (L156)
+- `core/services/long_horizon_goals.py` :: `list_all_goals` (L170)
 - `core/services/long_horizon_goals.py` :: `update_goal` (L66)
 - `core/services/loop_runtime.py` :: `build_loop_runtime_from_sources` (L45)
 - `core/services/loop_runtime.py` :: `build_loop_runtime_prompt_section` (L110)
@@ -1614,6 +1630,11 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `core/services/nexus_central_gateway.py` :: `discover` (L240)
 - `core/services/nexus_central_gateway.py` :: `message` (L273)
 - `core/services/nexus_central_gateway.py` :: `read` (L249)
+- `core/services/nexus_delegated_authority.py` :: `delegate_grant_for_caller` (L909)
+- `core/services/nexus_delegated_authority.py` :: `list_grants_for_caller` (L873)
+- `core/services/nexus_delegated_authority.py` :: `read_grant_for_caller` (L879)
+- `core/services/nexus_delegated_authority.py` :: `revoke_grant_for_caller` (L914)
+- `core/services/nexus_delegated_authority.py` :: `verify_grant_for_caller` (L890)
 - `core/services/nexus_events/catalog.py` :: `EventDef.as_listing` (L36)
 - `core/services/nexus_events/catalog.py` :: `canonical` (L108)
 - `core/services/nexus_events/catalog.py` :: `definition` (L112)
@@ -2684,7 +2705,7 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `scripts/bench_ptc_five_tasks.py` :: `main` (L290)
 - `scripts/block_literal_credentials.py` :: `check` (L125)
 - `scripts/block_unattributed_rebase.py` :: `main` (L9)
-- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L375)
+- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L393)
 - `scripts/brain_salience_reset.py` :: `main` (L65)
 - `scripts/cache_break_report.py` :: `main` (L88)
 - `scripts/cache_rate_monitor.py` :: `append_log` (L120)
@@ -2864,7 +2885,7 @@ Generated from source. 11796/21212 functions/methods documented (55%). The list 
 - `scripts/publish_mobile_apk.py` :: `find_apksigner` (L51)
 - `scripts/publish_mobile_apk.py` :: `hovedet` (L145)
 - `scripts/publish_mobile_apk.py` :: `kontroller_apk_signatur` (L56)
-- `scripts/record_integration_recovery.py` :: `main` (L120)
+- `scripts/record_integration_recovery.py` :: `main` (L117)
 - `scripts/repro_streaming_fault.py` :: `main` (L77)
 - `scripts/requirements_gen.py` :: `main` (L46)
 - `scripts/requirements_gen.py` :: `scan` (L29)

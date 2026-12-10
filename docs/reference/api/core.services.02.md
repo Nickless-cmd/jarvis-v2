@@ -410,14 +410,17 @@ _The five-field model-facing Task facade over agent-contract-v1._
 | function | `_cli_rute` | `(model)` | Ruten en modelstreng faktisk peger paa — gennem den autoritative resolver. | [src](../../../core/services/agent_task_facade.py#L187) |
 | function | `_annoncerede_vaerktoejer` | `(policy, model, har_workspace)` | Hvilke værktøjer facaden må LOVe agenten — på den rute den faktisk kører. | [src](../../../core/services/agent_task_facade.py#L202) |
 | function | `_session_scope` | `(owner, session)` | — | [src](../../../core/services/agent_task_facade.py#L231) |
-| function | `derive` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, subagent_type, model, run_in_background, budget_tokens=…, team_id=…, member_index=…, guard_text=…, side_task_id=…)` | — | [src](../../../core/services/agent_task_facade.py#L268) |
-| function | `derive_team_id` | `(*, owner_user_id, origin_session_id, parent_run_id, description, prompt, team_name, members)` | Deterministisk ``team_id``, saa et gentaget ``Task(team=...)`` rammer den samme raekke. | [src](../../../core/services/agent_task_facade.py#L411) |
-| function | `_member_type` | `(team_type)` | Et teammedlems type — spaerringen ligger paa KIND, ikke paa rollenavnet. | [src](../../../core/services/agent_task_facade.py#L430) |
-| function | `derive_team` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, team, subagent_type=…, model=…, run_in_background=…, budget_tokens=…)` | Udled en plan pr. teammedlem — al validering sker FOER den foerste dispatch. | [src](../../../core/services/agent_task_facade.py#L446) |
-| function | `_reserve_plan` | `(plan, *, parent_agent_id, parent_run_id)` | Turn a role-bounded request into an authoritative atomic allocation. | [src](../../../core/services/agent_task_facade.py#L501) |
-| function | `_release_plans` | `(plans)` | — | [src](../../../core/services/agent_task_facade.py#L550) |
-| function | `execute_team` | `(**fields)` | Dispatch et helt team — eller intet. | [src](../../../core/services/agent_task_facade.py#L557) |
-| function | `execute` | `(**fields)` | — | [src](../../../core/services/agent_task_facade.py#L599) |
+| function | `_narrow_side_effect` | `(a, b)` | — | [src](../../../core/services/agent_task_facade.py#L268) |
+| function | `_earlier_iso` | `(a, b)` | — | [src](../../../core/services/agent_task_facade.py#L274) |
+| function | `_resolve_parent_mandate` | `(parent_agent_id, parent_mandate_id)` | — | [src](../../../core/services/agent_task_facade.py#L280) |
+| function | `derive` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, subagent_type, model, run_in_background, budget_tokens=…, team_id=…, member_index=…, guard_text=…, side_task_id=…, max_depth=…, max_fanout=…, parent_mandate_id=…, grant_id=…)` | — | [src](../../../core/services/agent_task_facade.py#L297) |
+| function | `derive_team_id` | `(*, owner_user_id, origin_session_id, parent_run_id, description, prompt, team_name, members)` | Deterministisk ``team_id``, saa et gentaget ``Task(team=...)`` rammer den samme raekke. | [src](../../../core/services/agent_task_facade.py#L597) |
+| function | `_member_type` | `(team_type)` | Et teammedlems type — spaerringen ligger paa KIND, ikke paa rollenavnet. | [src](../../../core/services/agent_task_facade.py#L616) |
+| function | `derive_team` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, team, subagent_type=…, model=…, run_in_background=…, budget_tokens=…)` | Udled en plan pr. teammedlem — al validering sker FOER den foerste dispatch. | [src](../../../core/services/agent_task_facade.py#L632) |
+| function | `_reserve_plan` | `(plan, *, parent_agent_id, parent_run_id)` | Turn a role-bounded request into an authoritative atomic allocation. | [src](../../../core/services/agent_task_facade.py#L695) |
+| function | `_release_plans` | `(plans)` | — | [src](../../../core/services/agent_task_facade.py#L744) |
+| function | `execute_team` | `(**fields)` | Dispatch et helt team — eller intet. | [src](../../../core/services/agent_task_facade.py#L751) |
+| function | `execute` | `(**fields)` | — | [src](../../../core/services/agent_task_facade.py#L794) |
 
 ## `core/services/agent_task_requirements.py`
 _Hvilke værktøjer en opgaveprompt KRÆVER at agenten kalder._

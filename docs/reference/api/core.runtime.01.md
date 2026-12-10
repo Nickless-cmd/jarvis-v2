@@ -81,23 +81,23 @@ _Varige approvals til agenters handlinger (agent-contract-v1 F4a, spec 8.2)._
 | function | `get` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L166) |
 | function | `get_for_owner` | `(*, owner_user_id, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L170) |
 | function | `request` | `(*, owner_user_id, origin_session_id, assignment_id, tool_name, arguments, run_id=…, risk_class=…, requested_by=…, kind=…, ttl=…, now=…)` | Opret (eller genfind) en ventende approval. Idempotent paa (assignment, digest): samme kald giver | [src](../../../core/runtime/db_agent_approvals.py#L175) |
-| function | `_authorized` | `(actor_user_id, owner_user_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L225) |
-| function | `decide` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, now=…, actor_session_id=…)` | Afgoer EN approval. ``approve``/``deny``. Atomisk: to samtidige afgoerelser giver én vinder. | [src](../../../core/runtime/db_agent_approvals.py#L237) |
-| function | `decide_as_parent` | `(*, approval_id, decision, digest, note=…, now=…)` | Afgoer en approval for en agent JARVIS selv har startet - uden et menneske imellem. | [src](../../../core/runtime/db_agent_approvals.py#L301) |
-| function | `decide_by_policy` | `(*, approval_id, digest, policy, evidence, now=…)` | Approve ONE ``integration`` approval under the standing owner policy — not as the owner. | [src](../../../core/runtime/db_agent_approvals.py#L376) |
-| function | `consume` | `(*, approval_id, digest, now=…)` | Brug en godkendt approval. Atomisk ``approved -> consumed`` paa digest og foer udloeb - HOEJST EN | [src](../../../core/runtime/db_agent_approvals.py#L444) |
-| function | `record_terminal` | `(*, approval_id, event, detail=…)` | Skriv den TERMINALE audit-post for en forbrugt approval (``integrated`` / ``failed``). | [src](../../../core/runtime/db_agent_approvals.py#L461) |
-| function | `consumed_without_terminal` | `(*, kind=…)` | Forbrugte approvals uden ``integrated``/``failed`` - en tavs udeblivelse gjort synlig. | [src](../../../core/runtime/db_agent_approvals.py#L480) |
-| function | `expire_due` | `(*, now=…)` | Udloeb ventende og ubrugte godkendte approvals der har overskredet fristen. | [src](../../../core/runtime/db_agent_approvals.py#L489) |
-| function | `cancel_for_assignment` | `(*, assignment_id, reason)` | Annuller ventende/ubrugte approvals for et assignment der er endt. | [src](../../../core/runtime/db_agent_approvals.py#L504) |
-| function | `list_for_owner` | `(*, owner_user_id, status=…, origin_session_id=…, limit=…)` | Ejerens approvals (aldrig en andens). | [src](../../../core/runtime/db_agent_approvals.py#L518) |
-| function | `unannounced_pending` | `(*, owner_user_id, origin_session_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L534) |
-| function | `claim_announcements` | `(*, owner_user_id, origin_session_id)` | Atomisk: markér ventende, endnu ikke omtalte approvals som omtalt og returnér dem. Hver approval | [src](../../../core/runtime/db_agent_approvals.py#L542) |
-| function | `audit_trail` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L563) |
-| function | `save_checkpoint` | `(*, assignment_id, run_id, approval_id, payload)` | Gem barnets loekketilstand. Hoejst én parkeret checkpoint pr. assignment. | [src](../../../core/runtime/db_agent_approvals.py#L571) |
-| function | `parked_checkpoint` | `(*, assignment_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L595) |
-| function | `take_checkpoint` | `(*, assignment_id)` | Atomisk ``parked -> resumed``: HOEJST EN genoptagelse pr. checkpoint. Returnerer | [src](../../../core/runtime/db_agent_approvals.py#L601) |
-| function | `decided_parked` | `()` | Parkerede checkpoints hvis approval er afgjort (godkendt, afslaaet, udloebet eller annulleret) - | [src](../../../core/runtime/db_agent_approvals.py#L622) |
+| function | `_authorized` | `(actor_user_id, owner_user_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L228) |
+| function | `decide` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, now=…, actor_session_id=…)` | Afgoer EN approval. ``approve``/``deny``. Atomisk: to samtidige afgoerelser giver én vinder. | [src](../../../core/runtime/db_agent_approvals.py#L240) |
+| function | `decide_as_parent` | `(*, approval_id, decision, digest, note=…, now=…)` | Afgoer en approval for en agent JARVIS selv har startet - uden et menneske imellem. | [src](../../../core/runtime/db_agent_approvals.py#L304) |
+| function | `decide_by_policy` | `(*, approval_id, digest, policy, evidence, now=…)` | Approve ONE ``integration`` approval under the standing owner policy — not as the owner. | [src](../../../core/runtime/db_agent_approvals.py#L379) |
+| function | `consume` | `(*, approval_id, digest, now=…)` | Brug en godkendt approval. Atomisk ``approved -> consumed`` paa digest og foer udloeb - HOEJST EN | [src](../../../core/runtime/db_agent_approvals.py#L447) |
+| function | `record_terminal` | `(*, approval_id, event, detail=…)` | Skriv den TERMINALE audit-post for en forbrugt approval (``integrated`` / ``failed``). | [src](../../../core/runtime/db_agent_approvals.py#L464) |
+| function | `consumed_without_terminal` | `(*, kind=…)` | Forbrugte approvals uden ``integrated``/``failed`` - en tavs udeblivelse gjort synlig. | [src](../../../core/runtime/db_agent_approvals.py#L483) |
+| function | `expire_due` | `(*, now=…)` | Udloeb ventende og ubrugte godkendte approvals der har overskredet fristen. | [src](../../../core/runtime/db_agent_approvals.py#L492) |
+| function | `cancel_for_assignment` | `(*, assignment_id, reason)` | Annuller ventende/ubrugte approvals for et assignment der er endt. | [src](../../../core/runtime/db_agent_approvals.py#L507) |
+| function | `list_for_owner` | `(*, owner_user_id, status=…, origin_session_id=…, limit=…)` | Ejerens approvals (aldrig en andens). | [src](../../../core/runtime/db_agent_approvals.py#L521) |
+| function | `unannounced_pending` | `(*, owner_user_id, origin_session_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L537) |
+| function | `claim_announcements` | `(*, owner_user_id, origin_session_id)` | Atomisk: markér ventende, endnu ikke omtalte approvals som omtalt og returnér dem. Hver approval | [src](../../../core/runtime/db_agent_approvals.py#L545) |
+| function | `audit_trail` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L566) |
+| function | `save_checkpoint` | `(*, assignment_id, run_id, approval_id, payload)` | Gem barnets loekketilstand. Hoejst én parkeret checkpoint pr. assignment. | [src](../../../core/runtime/db_agent_approvals.py#L574) |
+| function | `parked_checkpoint` | `(*, assignment_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L598) |
+| function | `take_checkpoint` | `(*, assignment_id)` | Atomisk ``parked -> resumed``: HOEJST EN genoptagelse pr. checkpoint. Returnerer | [src](../../../core/runtime/db_agent_approvals.py#L604) |
+| function | `decided_parked` | `()` | Parkerede checkpoints hvis approval er afgjort (godkendt, afslaaet, udloebet eller annulleret) - | [src](../../../core/runtime/db_agent_approvals.py#L625) |
 
 ## `core/runtime/db_agent_artifacts.py`
 _Artefaktlager for agentkoersler (agent-contract-v1, leverance C1, spec 9 og 12.1)._
@@ -316,12 +316,29 @@ _Durable, mechanically enforceable mandate for one agent assignment._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `ensure_mandate_tables` | `(conn)` | — | [src](../../../core/runtime/db_agent_mandate.py#L26) |
-| function | `_conn` | `()` | — | [src](../../../core/runtime/db_agent_mandate.py#L59) |
-| function | `record` | `(*, assignment_id, mandate)` | Persist one immutable mandate. A conflicting second value is refused. | [src](../../../core/runtime/db_agent_mandate.py#L67) |
-| function | `_decode` | `(row)` | — | [src](../../../core/runtime/db_agent_mandate.py#L120) |
-| function | `get` | `(*, assignment_id)` | — | [src](../../../core/runtime/db_agent_mandate.py#L127) |
-| function | `side_effect_exceeds` | `(actual, ceiling)` | — | [src](../../../core/runtime/db_agent_mandate.py#L134) |
+| class | `MandateDelegationError` | `` | Fail-closed refusal for mandate chain / delegation bound violations. | [src](../../../core/runtime/db_agent_mandate.py#L39) |
+| method | `MandateDelegationError.__init__` | `(self, code, message)` | — | [src](../../../core/runtime/db_agent_mandate.py#L46) |
+| function | `_add_columns` | `(conn, table, columns)` | — | [src](../../../core/runtime/db_agent_mandate.py#L51) |
+| function | `ensure_mandate_tables` | `(conn)` | — | [src](../../../core/runtime/db_agent_mandate.py#L62) |
+| function | `_conn` | `()` | — | [src](../../../core/runtime/db_agent_mandate.py#L113) |
+| function | `_parse_deadline` | `(value)` | — | [src](../../../core/runtime/db_agent_mandate.py#L121) |
+| function | `_path_inside_roots` | `(value, roots)` | — | [src](../../../core/runtime/db_agent_mandate.py#L134) |
+| function | `_roots_are_subset` | `(child_roots, parent_roots)` | — | [src](../../../core/runtime/db_agent_mandate.py#L146) |
+| function | `_verify_backing_grant` | `(grant_id, *, now)` | — | [src](../../../core/runtime/db_agent_mandate.py#L154) |
+| function | `_get_by_mandate_id_in_tx` | `(conn, mandate_id)` | — | [src](../../../core/runtime/db_agent_mandate.py#L164) |
+| function | `_count_children_in_tx` | `(conn, mandate_id)` | — | [src](../../../core/runtime/db_agent_mandate.py#L172) |
+| function | `_verify_chain_in_tx` | `(conn, mandate_id, *, now)` | Walk leaf -> root and validate every ancestor in the chain fail-closed. | [src](../../../core/runtime/db_agent_mandate.py#L180) |
+| function | `_validate_delegation_in_tx` | `(conn, *, parent_mandate_id, child_mandate=…, requested_children=…, requested_max_depth=…, requested_max_fanout=…, now)` | — | [src](../../../core/runtime/db_agent_mandate.py#L256) |
+| function | `record` | `(*, assignment_id, mandate)` | Persist one immutable mandate. A conflicting second value or invalid delegation is refused. | [src](../../../core/runtime/db_agent_mandate.py#L379) |
+| function | `_decode` | `(row)` | — | [src](../../../core/runtime/db_agent_mandate.py#L494) |
+| function | `get` | `(*, assignment_id)` | — | [src](../../../core/runtime/db_agent_mandate.py#L501) |
+| function | `get_by_mandate_id` | `(*, mandate_id)` | — | [src](../../../core/runtime/db_agent_mandate.py#L508) |
+| function | `get_for_agent` | `(*, agent_id)` | Return the mandate for ``agent_id``'s open assignment (or None if unbound/no mandate). | [src](../../../core/runtime/db_agent_mandate.py#L515) |
+| function | `count_children` | `(*, mandate_id)` | — | [src](../../../core/runtime/db_agent_mandate.py#L530) |
+| function | `verify_chain` | `(*, mandate_id, now=…)` | — | [src](../../../core/runtime/db_agent_mandate.py#L534) |
+| function | `check_delegation` | `(*, parent_mandate_id, child_mandate=…, requested_children=…, requested_max_depth=…, requested_max_fanout=…, now=…)` | — | [src](../../../core/runtime/db_agent_mandate.py#L538) |
+| function | `revoke` | `(*, mandate_id, reason=…)` | Atomically revoke ``mandate_id`` and all descendant mandates. | [src](../../../core/runtime/db_agent_mandate.py#L558) |
+| function | `side_effect_exceeds` | `(actual, ceiling)` | — | [src](../../../core/runtime/db_agent_mandate.py#L600) |
 
 ## `core/runtime/db_agent_memory.py`
 _Agentens EGEN erindring paa tvaers af assignments (agent-contract-v1 C4, spec 7.2)._

@@ -144,6 +144,24 @@ _Behavioral decisions store — commitments Jarvis makes to himself._
 | function | `delete_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L453) |
 | function | `count_decisions` | `(*, status=…)` | — | [src](../../../core/runtime/db_decisions.py#L468) |
 
+## `core/runtime/db_delegated_grants.py`
+_Durable SQLite persistence for versioned Nexus delegated authority grants._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `ensure_delegated_grant_tables` | `(conn)` | — | [src](../../../core/runtime/db_delegated_grants.py#L19) |
+| function | `_conn` | `()` | — | [src](../../../core/runtime/db_delegated_grants.py#L93) |
+| function | `decode_grant` | `(row)` | — | [src](../../../core/runtime/db_delegated_grants.py#L105) |
+| function | `get_grant_in_tx` | `(conn, grant_id)` | — | [src](../../../core/runtime/db_delegated_grants.py#L117) |
+| function | `get_grant` | `(grant_id)` | — | [src](../../../core/runtime/db_delegated_grants.py#L125) |
+| function | `list_grants_for_principal` | `(principal_id, *, limit=…)` | — | [src](../../../core/runtime/db_delegated_grants.py#L129) |
+| function | `count_direct_children_in_tx` | `(conn, parent_grant_id)` | — | [src](../../../core/runtime/db_delegated_grants.py#L140) |
+| function | `insert_grant_in_tx` | `(conn, record)` | — | [src](../../../core/runtime/db_delegated_grants.py#L148) |
+| function | `list_descendant_ids_in_tx` | `(conn, grant_id)` | Iterative BFS collecting grant_id and all descendants without infinite loops. | [src](../../../core/runtime/db_delegated_grants.py#L201) |
+| function | `root_reserved_tokens_in_tx` | `(conn, root_owner_grant_id)` | — | [src](../../../core/runtime/db_delegated_grants.py#L223) |
+| function | `get_reservation_by_effect_key_in_tx` | `(conn, effect_key)` | — | [src](../../../core/runtime/db_delegated_grants.py#L235) |
+| function | `insert_reservation_in_tx` | `(conn, record)` | — | [src](../../../core/runtime/db_delegated_grants.py#L245) |
+
 ## `core/runtime/db_devices.py`
 _Enheder — hvem må styre denne computer, og hvem må bruge code mode._
 
@@ -266,6 +284,23 @@ _Gate-verdict-ledger — PERSISTENT optælling af hvert governet gate-udfald._
 | function | `apply_deltas` | `(deltas)` | UPSERT en batch af akkumulerede tæller-deltas. Returnerer antal rækker rørt. | [src](../../../core/runtime/db_gate_verdicts.py#L48) |
 | function | `read_counts` | `(nerve=…)` | Læs aggregerede tællere. Filtrér på nerve hvis givet. Selv-sikker → [] ved fejl. | [src](../../../core/runtime/db_gate_verdicts.py#L91) |
 | function | `summary` | `()` | Aggregér pr. nerve: {nerve: {cluster, total, green, yellow, red, skip, | [src](../../../core/runtime/db_gate_verdicts.py#L112) |
+
+## `core/runtime/db_goal_pursuit.py`
+_SQLite-lager for Active Pursuit — fra langsigtet mål til arbejdsskridt og evaluering._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_goal_pursuit.py#L27) |
+| function | `_new_step_id` | `()` | — | [src](../../../core/runtime/db_goal_pursuit.py#L31) |
+| function | `_ensure_tables` | `(conn)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L35) |
+| function | `_row_to_step` | `(row)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L70) |
+| function | `create_pursuit_step` | `(*, goal_id, step_title, rationale=…, initiative_id=…, baseline_progress_pct=…, baseline_update_count=…)` | Opret ét nyt åbent arbejdsskridt for et langsigtet mål. | [src](../../../core/runtime/db_goal_pursuit.py#L76) |
+| function | `attach_initiative` | `(step_id, initiative_id)` | Bind det registrerede runtime_initiatives-id til et pursuit-skridt. | [src](../../../core/runtime/db_goal_pursuit.py#L124) |
+| function | `get_pursuit_step` | `(step_id)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L143) |
+| function | `get_open_pursuit_step` | `(goal_id=…)` | Returnér seneste åbne skridt — for ét mål eller på tværs af alle mål. | [src](../../../core/runtime/db_goal_pursuit.py#L155) |
+| function | `list_pursuit_steps` | `(*, goal_id=…, status=…, limit=…)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L181) |
+| function | `record_pursuit_evaluation` | `(*, step_id, evaluated_progress_pct, progress_delta, initiative_status, moved_goal, outcome, evaluation_note, next_step_hint, new_status=…)` | Gem målingen af om skridtet flyttede målet, samt næste-skridt-hint til næste tur. | [src](../../../core/runtime/db_goal_pursuit.py#L207) |
+| function | `count_progress_updates` | `(goal_id)` | Antal målte fremskridtsopdateringer (``progress_delta IS NOT NULL``) for et mål. | [src](../../../core/runtime/db_goal_pursuit.py#L263) |
 
 ## `core/runtime/db_goals.py`
 _Long-horizon goals store — persistent objectives Jarvis carries across sessions._
@@ -805,29 +840,4 @@ _Persistence for the `runtime_flows` table — multi-step flow state per task._
 | function | `get_runtime_flow` | `(flow_id)` | — | [src](../../../core/runtime/db_runtime_flows.py#L109) |
 | function | `list_runtime_flows` | `(*, status=…, task_id=…, limit=…)` | — | [src](../../../core/runtime/db_runtime_flows.py#L136) |
 | function | `update_runtime_flow` | `(flow_id, *, status=…, current_step=…, step_state=…, plan_json=…, next_action=…, last_error=…, attempt_count=…, updated_at)` | — | [src](../../../core/runtime/db_runtime_flows.py#L176) |
-
-## `core/runtime/db_runtime_hooks.py`
-_Persistence for the `runtime_hook_dispatches` table._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ensure_runtime_hooks_tables` | `(conn)` | — | [src](../../../core/runtime/db_runtime_hooks.py#L13) |
-| function | `record_runtime_hook_dispatch` | `(*, event_id, event_kind, status, task_id=…, flow_id=…, summary=…, created_at)` | — | [src](../../../core/runtime/db_runtime_hooks.py#L36) |
-| function | `get_runtime_hook_dispatch` | `(event_id)` | — | [src](../../../core/runtime/db_runtime_hooks.py#L84) |
-| function | `list_runtime_hook_dispatches` | `(*, status=…, limit=…)` | — | [src](../../../core/runtime/db_runtime_hooks.py#L115) |
-
-## `core/runtime/db_runtime_initiatives.py`
-_Persistence for the runtime-initiatives cluster._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure_runtime_initiatives_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_initiatives.py#L16) |
-| function | `_runtime_initiative_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_initiatives.py#L88) |
-| function | `create_runtime_initiative` | `(*, initiative_id, initiative_type=…, focus, why_text=…, source=…, source_id=…, status=…, priority=…, detected_at, first_seeded_at=…, next_attempt_at=…, updated_at, scheduled_for_user_id=…, initiated_by=…, session_id=…)` | — | [src](../../../core/runtime/db_runtime_initiatives.py#L119) |
-| function | `get_runtime_initiative` | `(initiative_id)` | — | [src](../../../core/runtime/db_runtime_initiatives.py#L194) |
-| function | `find_pending_runtime_initiative_by_focus` | `(focus, *, initiative_type=…)` | — | [src](../../../core/runtime/db_runtime_initiatives.py#L236) |
-| function | `list_runtime_initiatives` | `(*, status=…, initiative_type=…, limit=…)` | — | [src](../../../core/runtime/db_runtime_initiatives.py#L291) |
-| function | `update_runtime_initiative` | `(initiative_id, *, status=…, initiative_type=…, priority=…, detected_at=…, why_text=…, first_seeded_at=…, attempt_count=…, last_attempt_at=…, next_attempt_at=…, blocked_reason=…, acted_at=…, last_action_at=…, abandoned_at=…, action_summary=…, disposition=…, disposition_reason=…, user_approved_at=…, outcome_note=…, updated_at)` | — | [src](../../../core/runtime/db_runtime_initiatives.py#L353) |
-| function | `approve_runtime_initiative` | `(initiative_id, *, outcome_note=…, updated_at)` | Mark an initiative as user-approved. Sets user_approved_at and outcome='approved'. | [src](../../../core/runtime/db_runtime_initiatives.py#L429) |
-| function | `reject_runtime_initiative` | `(initiative_id, *, outcome_note=…, updated_at)` | Mark an initiative as user-rejected. Sets outcome='rejected' and expires it. | [src](../../../core/runtime/db_runtime_initiatives.py#L456) |
 

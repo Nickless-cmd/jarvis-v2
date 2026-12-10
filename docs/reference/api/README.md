@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21212 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21306 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -32,9 +32,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21212 functions/
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
 - [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive_utility`
-- [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_initiatives`
-- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_misc` … `session_ledger_crypto`
-- [`core.runtime.04`](core.runtime.04.md) — `settings` … `ws_auth`
+- [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_flows`
+- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_hooks` … `secrets`
+- [`core.runtime.04`](core.runtime.04.md) — `session_handle` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration_policy`
 - [`core.services.02`](core.services.02.md) — `agent_loop_core` … `agreement_streak`
 - [`core.services.03`](core.services.03.md) — `alarm_ud` … `autonomous_outreach_daemon`
@@ -49,28 +49,28 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21212 functions/
 - [`core.services.12`](core.services.12.md) — `decision_weight` … `dream_articulation`
 - [`core.services.13`](core.services.13.md) — `dream_bias_engine` … `end_of_run_memory_consolidation`
 - [`core.services.14`](core.services.14.md) — `endpoint_usage_store` … `flade_adoption`
-- [`core.services.15`](core.services.15.md) — `flade_deferred_turn` … `goal_signal_synthesizer`
-- [`core.services.16`](core.services.16.md) — `goal_signal_tracking` … `hollow_promise_round`
-- [`core.services.17`](core.services.17.md) — `identity_canon` … `internal_cadence_maintenance`
-- [`core.services.18`](core.services.18.md) — `internal_cadence_matrix` … `loyalty_gradient_signal_tracking`
-- [`core.services.19`](core.services.19.md) — `mail_checker_daemon` … `meta_learning_hypotheses`
-- [`core.services.20`](core.services.20.md) — `meta_learning_retrospective` … `nexus_operations`
-- [`core.services.21`](core.services.21.md) — `nexus_ops_agent_pool` … `oauth_expiry_watch`
-- [`core.services.22`](core.services.22.md) — `oauth_flow` … `phone_wake`
-- [`core.services.23`](core.services.23.md) — `plan_mode` … `prompt_assembly_telemetri`
-- [`core.services.24`](core.services.24.md) — `prompt_assembly_turn_cache` … `provider_error_guard`
-- [`core.services.25`](core.services.25.md) — `provider_health_check` … `reflection_signal_tracking`
-- [`core.services.26`](core.services.26.md) — `reflection_to_plan` … `routine_crypto`
-- [`core.services.27`](core.services.27.md) — `routine_delivery` … `runtime_self_model_affect`
-- [`core.services.28`](core.services.28.md) — `runtime_self_model_boundary` … `self_review_cadence_signal_tracking`
-- [`core.services.29`](core.services.29.md) — `self_review_outcome_tracking` … `shadow_experiment_registry`
-- [`core.services.30`](core.services.30.md) — `shadow_ledger_writer` … `spaced_repetition`
-- [`core.services.31`](core.services.31.md) — `spatial_entity_ledger` … `text_resonance`
-- [`core.services.32`](core.services.32.md) — `theater_audit` … `truth_gate_v2`
-- [`core.services.33`](core.services.33.md) — `turens_vaerktoejer` … `visible_first_pass_text`
-- [`core.services.34`](core.services.34.md) — `visible_followup` … `visible_runs`
-- [`core.services.35`](core.services.35.md) — `visible_runs_approvals` … `weighted_slot_health`
-- [`core.services.36`](core.services.36.md) — `widget_dokument` … `world_model_signal_tracking`
+- [`core.services.15`](core.services.15.md) — `flade_deferred_turn` … `goal_reporter`
+- [`core.services.16`](core.services.16.md) — `goal_signal_synthesizer` … `hollow_promise_guard`
+- [`core.services.17`](core.services.17.md) — `hollow_promise_round` … `internal_cadence_inner_life`
+- [`core.services.18`](core.services.18.md) — `internal_cadence_maintenance` … `loop_runtime`
+- [`core.services.19`](core.services.19.md) — `loyalty_gradient_signal_tracking` … `meta_learning_aggregator`
+- [`core.services.20`](core.services.20.md) — `meta_learning_hypotheses` … `nexus_observability`
+- [`core.services.21`](core.services.21.md) — `nexus_operation_contract` … `notifikations_valg`
+- [`core.services.22`](core.services.22.md) — `ntfy_gateway` … `personality_drift`
+- [`core.services.23`](core.services.23.md) — `personality_vector` … `projection_tool_router`
+- [`core.services.24`](core.services.24.md) — `promise_ledger` … `provider_adapter`
+- [`core.services.25`](core.services.25.md) — `provider_autodiscovery` … `recursion_guard`
+- [`core.services.26`](core.services.26.md) — `reference_contract` … `round_budget_notice`
+- [`core.services.27`](core.services.27.md) — `routine_authorization` … `runtime_resource_signal`
+- [`core.services.28`](core.services.28.md) — `runtime_self_knowledge` … `self_narrative_continuity_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `self_narrative_self_model_review_bridge` … `session_wakeup`
+- [`core.services.30`](core.services.30.md) — `settlement_shadow` … `somatic_daemon`
+- [`core.services.31`](core.services.31.md) — `somatic_runtime_body` … `temporal_self_continuity`
+- [`core.services.32`](core.services.32.md) — `terminal_sanitize` … `tool_usage_store`
+- [`core.services.33`](core.services.33.md) — `tool_world_change` … `visible_first_pass_output`
+- [`core.services.34`](core.services.34.md) — `visible_first_pass_pump` … `visible_run_trace`
+- [`core.services.35`](core.services.35.md) — `visible_run_trust` … `web_push_gateway`
+- [`core.services.36`](core.services.36.md) — `web_push_subscriptions` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

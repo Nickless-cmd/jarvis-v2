@@ -145,6 +145,11 @@ class TurnAccumulator:
         if self._work_projection is not None:
             self._work_projection.stamp_closing_boundary()
 
+    def mark_forced_round(self) -> None:
+        """Et værn tvang endnu en runde — tekst indtil her var et afvist løfte."""
+        if self._work_projection is not None:
+            self._work_projection.mark_forced_round()
+
     def mark_round_partial(self) -> None:
         """Husk hvor rundens forsøg begynder, så et retry kan kassere det (C11)."""
         self._partial_mark = (

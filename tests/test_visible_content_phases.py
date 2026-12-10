@@ -169,3 +169,24 @@ def test_marker_glued_to_a_sentence_switches_phase_and_never_shows(split):
 def test_quoted_marker_mid_line_stays_commentary_text(text):
     parser = ContentPhaseStream()
     assert parser.feed(text) + parser.flush() == [('commentary', text)]
+
+
+def test_forced_round_moves_the_answer_boundary_past_the_rejected_promise():
+    """Hollow-værnet kører EFTER svaret er streamet. Løftet må ikke blive turens svar.
+
+    Målt 10/12-2026: værnet tvang en runde efter slutsvaret, så turen fik to
+    slutsvar og Desk-hovedet kunne ikke folde. Mærket flytter grænsen til runden
+    værnet selv fremtvang — løftet bliver arbejde, ikke svar.
+    """
+    from core.services.visible_content_phases import WorkContentProjection
+
+    content = WorkContentProjection()
+    content.add_text('Jeg kører testene nu.')
+    assert content.toolless_closing_answer() == 'Jeg kører testene nu.'
+
+    content.mark_forced_round()
+    assert content.toolless_closing_answer() == '', 'løftet må ikke blive svargrænsen'
+
+    content.start_round()
+    content.add_text('Testene er kørt: 145 grønne.')
+    assert content.toolless_closing_answer() == 'Testene er kørt: 145 grønne.'

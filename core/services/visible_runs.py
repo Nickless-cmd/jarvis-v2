@@ -4165,6 +4165,9 @@ async def _stream_visible_run(
                                 _tur_hale.tilfoej_naeste(HOLLOW_PROMISE_NUDGE)
                                 # Redesign 4/9: næste runde tvinger et tool-kald og udfaldet
                                 # persisteres (runtime.hollow_promise_detected/outcome).
+                                # 10/12-2026: mærket flytter svargrænsen til runden EFTER
+                                # værnet, så løftet ikke kan blive turens svar.
+                                _turn.mark_forced_round()
                                 _hollow_force_next = True
                                 _hollow_await_outcome = True
                                 try:

@@ -106,6 +106,9 @@ class WorkContentProjection:
         self.thinking_index: int | None = None
         #: Autoritativ rundeidentitet (sættes af `TurnAccumulator.begin_round`); stemples på nye blokke.
         self.round_key: str | None = None
+        #: Blokindeks hvor et værn tvang endnu en runde. Tekst FØR mærket var det løfte
+        #: værnet afviste, og den må ikke blive turens svargrænse (10/12-2026).
+        self.hollow_floor: int | None = None
 
     def _stamp(self, block: dict) -> dict:
         if self.round_key:
@@ -209,6 +212,16 @@ class WorkContentProjection:
         self.parser = ContentPhaseStream()
         self.echo = ToolEchoFilter()
 
+    def mark_forced_round(self) -> None:
+        """Markér at et værn tvang endnu en runde: tekst indtil her var et afvist løfte.
+
+        Værnet kører EFTER teksten er streamet og svargrænsen sendt, så det kan ikke
+        fortryde sit eget svar. Det kan til gengæld nægte at lade løftet være turens
+        svar: kun tekst fra runden værnene selv fremtvang kan blive grænsen.
+        """
+        self.flush_pending()
+        self.hollow_floor = len(self.blocks)
+
     def flush_pending(self) -> None:
         """Læg det parseren og ekko-filteret endnu holder ind i blokkene. Idempotent."""
         self._append(self.parser.feed(self.echo.flush()))
@@ -243,6 +256,9 @@ class WorkContentProjection:
         self.flush_pending()
         gulv = max((i for i, b in enumerate(self.blocks)
                     if b.get('type') == 'tool_use' and b.get('name') not in CLOSING_TOOLS), default=-1)
+        if self.hollow_floor is not None:
+            # Tekst før det tvungne mærke er det løfte værnet afviste — aldrig turens svar.
+            gulv = max(gulv, self.hollow_floor - 1)
         for i in range(len(self.blocks) - 1, gulv, -1):
             block = self.blocks[i]
             if block.get('type') != 'text' or not str(block.get('text') or '').strip():

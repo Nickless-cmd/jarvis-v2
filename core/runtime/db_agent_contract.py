@@ -440,6 +440,7 @@ def commit_terminal_outcome(
     last_run_id: str = "",
     artifact_error: str = "",
     only_from: tuple[str, ...] | None = None,
+    kraev_sidste_run: bool = False,
 ) -> dict[str, Any]:
     """Fastlæg assignmentets samlede udfald OG dets ene terminalbesked i SAMME
     transaktion. Et gentaget kald returnerer den eksisterende besked uden at
@@ -471,10 +472,15 @@ def commit_terminal_outcome(
         if only_from is not None and a["status"] not in only_from:
             conn.rollback()
             return {"committed": False, "assignment_status": a["status"], "message": None}
-        last = last_run_id or (conn.execute(
+        newest = (conn.execute(
             "SELECT run_id FROM agent_runs WHERE assignment_id=? "
-            "ORDER BY attempt_no DESC LIMIT 1", (assignment_id,)).fetchone() or {"run_id": ""}
-        )["run_id"]
+            "ORDER BY attempt_no DESC, created_at DESC LIMIT 1", (assignment_id,)
+        ).fetchone() or {"run_id": ""})["run_id"]
+        if kraev_sidste_run and newest != last_run_id:
+            # Et nyt forsoeg naaede ind foer transaktionen: dommen gaelder ikke laengere.
+            conn.rollback()
+            return {"committed": False, "assignment_status": a["status"], "message": None}
+        last = last_run_id or newest
         attempts = [r["run_id"] for r in conn.execute(
             "SELECT run_id FROM agent_runs WHERE assignment_id=? ORDER BY attempt_no",
             (assignment_id,))]
@@ -1272,7 +1278,7 @@ def decline_error(*, text: str) -> tuple[str, str]:
     return "", ""
 
 
-def latest_agent_reply(conn: Any, agent_id: str) -> str:
+def latest_agent_reply(conn: Any, agent_id: str, *, run_id: str | None = None) -> str:
     """Agentens seneste leverance til Jarvis — markeringen foretraekkes (26/10-2026).
 
     MAALT 26/10-2026 paa `asg-bcbee979ef364037`: spawn bevarede den delvise
@@ -1285,6 +1291,9 @@ def latest_agent_reply(conn: Any, agent_id: str) -> str:
     `failure` foretraekkes: den baerer markeringen OG hele agentens tekst
     ("UFULDSTÆNDIG (N …) — agentens tekst: …"), mens `result` kun baerer den raa
     tekst uden markering.
+
+    ``run_id`` binder opslaget til ét forsoeg, saa et andet runs tekst eller
+    markering ikke blandes ind. ``None`` laeser paa tvaers af agentens runs.
     """
     # 27/10-2026: `failure` er KORTET NED til 350 tegn i spawn (agent_runtime_spawn.py),
     # saa agentens afsluttende linje — `DAEKNING: 1,2` — blev skaaret af. Maalt paa
@@ -1294,10 +1303,18 @@ def latest_agent_reply(conn: Any, agent_id: str) -> str:
     #
     # Raekkefoelgen er nu: den FULDE tekst foerst. `failure` bruges kun naar den baerer
     # markeringen OG `result` ikke findes — ellers ville den trunkerede kopi vinde igen.
+    # 10/12-2026: `run_id`-filteret maa ikke UDELUKKE raekker der aldrig fik et run_id.
+    # Maalt i produktion: alle 1023 `result`- og 204 `failure`-beskeder baerer run_id,
+    # men spawn-stien skriver ogsaa `result` uden (agent_runtime_spawn.py:1225), og
+    # kontraktens egen test skriver en besked uden. Et strengt `run_id=?` gjorde
+    # teksten tom for dem — praecis den fejl funktionen blev skrevet for at undgaa.
+    # En raekke UDEN run_id hoerer til agenten, ikke til et andet forsoeg: den maa laeses.
     rows = conn.execute(
         "SELECT kind, content FROM agent_messages WHERE agent_id=? AND direction='agent->jarvis' "
-        "AND kind IN ('result','failure','') ORDER BY created_at DESC",
-        (agent_id,)).fetchall()
+        "AND kind IN ('result','failure','') "
+        "AND (? IS NULL OR run_id=? OR run_id IS NULL OR run_id='') "
+        "ORDER BY created_at DESC",
+        (agent_id, run_id, run_id)).fetchall()
     if not rows:
         return ""
     full_result = ""
@@ -1325,75 +1342,6 @@ def latest_agent_reply(conn: Any, agent_id: str) -> str:
     if full_result.strip():
         return full_result
     return failure
-
-
-def _seneste_run_signal(conn: Any, assignment_id: str) -> dict[str, Any] | None:
-    """Sidste runs status, backend-status, leverance-dom og målte værktøjskald."""
-    row = conn.execute(
-        "SELECT run_id, status, provider_status, output_payload_json "
-        "FROM agent_runs WHERE assignment_id=? "
-        "ORDER BY attempt_no DESC, created_at DESC LIMIT 1",
-        (assignment_id,),
-    ).fetchone()
-    if row is None:
-        return None
-    payload: dict[str, Any] = {}
-    try:
-        parsed = json.loads(row["output_payload_json"] or "{}")
-        if isinstance(parsed, dict):
-            payload = parsed
-    except Exception:
-        payload = {}
-    recorded_calls = int(conn.execute(
-        "SELECT COUNT(*) FROM agent_tool_calls WHERE run_id=?",
-        (row["run_id"],),
-    ).fetchone()[0] or 0)
-    payload_calls = 0
-    for key in ("total_tool_calls", "tool_calls"):
-        val = payload.get(key)
-        if isinstance(val, int) and not isinstance(val, bool) and val > payload_calls:
-            payload_calls = val
-    return {
-        "run_id": str(row["run_id"] or ""),
-        "status": str(row["status"] or ""),
-        "provider_status": str(row["provider_status"] or ""),
-        "payload_status": str(payload.get("status") or "").strip().lower(),
-        "delivery_verdict": str(payload.get("delivery_verdict") or "").strip().lower(),
-        "delivery_action": str(payload.get("delivery_action") or "").strip().lower(),
-        "tool_calls": max(recorded_calls, payload_calls),
-    }
-
-
-def _er_gyldig_noop_leverance(conn: Any, *, assignment_id: str, full: str) -> bool:
-    """Er et 0-diff worktree en legitim afsluttet no-op-leverance (fx allerede på HEAD / triage)?
-
-    Skelner en ægte undersøgelses-/no-op-konklusion fra en agent der døde, gik i stå
-    eller aldrig kaldte et værktøj — udelukkende ud fra eksisterende signaler:
-      1. ikke-tom, afsluttende tekst (ingen ``UFULDSTÆNDIG``-markering og ingen
-         fremadrettet arbejdsintention i halen)
-      2. det seneste run afsluttede som ``completed`` uden fejlstatus fra backend
-      3. leverance-dommen modsiger ikke leverancen (ikke ``not_solved``/``partial``)
-      4. mindst ét målt værktøjskald på det afsluttende run (``agent_tool_calls`` eller
-         run-payloadens ``total_tool_calls``/``tool_calls``)
-    """
-    tekst = str(full or "").strip()
-    if not tekst or "UFULDSTÆNDIG" in tekst:
-        return False
-    from core.services.agent_loop_core import _FORWARD_TAIL_CHARS, _FORWARD_TAIL_RE
-    if _FORWARD_TAIL_RE.search(tekst[-_FORWARD_TAIL_CHARS:]):
-        return False
-    sig = _seneste_run_signal(conn, assignment_id)
-    if sig is None or sig["status"] != "completed":
-        return False
-    if sig["provider_status"] and sig["provider_status"] != "completed":
-        return False
-    if sig["payload_status"] and sig["payload_status"] != "completed":
-        return False
-    if sig["delivery_verdict"] in ("not_solved", "partial"):
-        return False
-    if sig["delivery_action"] in ("reject", "continue"):
-        return False
-    return sig["tool_calls"] > 0
 
 
 def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any] | None:
@@ -1433,7 +1381,11 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
                      (agent_id,)).fetchone()
     if a is None:
         return None
-    full = latest_agent_reply(conn, agent_id)
+    # Det afsluttende run vaelges ÉN gang; tekst, dom, artefakter og udfald bindes til det.
+    from core.runtime.db_agent_noop_gate import afsluttende_run, noop_afvisning
+    run = afsluttende_run(conn, a["assignment_id"])
+    run_id = run["run_id"] if run else ""
+    full = latest_agent_reply(conn, agent_id, run_id=run_id)
     # 17/11-2026: dommen skal laese runnets EGEN kode foer den falder tilbage paa
     # tabellen. Maalt paa de 65 fejlede assignments: runnet bar `LEASE_EXPIRED`,
     # `CLI_QUOTA_EXHAUSTED`, `RUN_STALE` eller `CLI_BACKEND_FAILED`, mens
@@ -1525,16 +1477,14 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
     #   3. diff-maalingen fejlede ikke             - en fejlet maaling er ikke et nul
     #   4. nul filer, nul commits, nul diff-bytes  - det maalte faktum
     # 9/12-2026: ubetinget 0-diff-stempling ramte 5 gyldige leverancer (4 no-op +
-    # 1 triage-rapport). Skelnen bygger kun på eksisterende signaler i DB (se
-    # `_er_gyldig_noop_leverance`): et afsluttet run der faktisk kaldte værktøjer
-    # og leverede en afsluttende konklusion uden afvisning fra leverance-dommeren
-    # bevarer `completed`; en agent der døde, gik i stå eller aldrig kaldte et
-    # værktøj stemples stadig `failed`/`AGENT_NO_WRITE`.
+    # 1 triage-rapport). De bevarer `completed` naar der er POSITIVT bevis — se
+    # `db_agent_noop_gate.noop_afvisning`.
     if (target == "completed" and wt_summary is not None
             and not wt_summary.get("errors")
             and not wt_summary.get("files") and not wt_summary.get("commits")
             and not wt_summary.get("diff_bytes")):
-        if _er_gyldig_noop_leverance(conn, assignment_id=a["assignment_id"], full=full):
+        afvist = noop_afvisning(conn, assignment_id=a["assignment_id"], run=run, full=full)
+        if not afvist:
             logger.info(
                 "settle_agent_status: %s fuldførte som gyldig 0-diff no-op-leverance "
                 "(worktree %s, 0 filer, 0 commits, 0 diff-bytes)",
@@ -1542,11 +1492,17 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
         else:
             logger.warning(
                 "settle_agent_status: %s meldte completed men skrev intet "
-                "(worktree %s, 0 filer, 0 commits, 0 diff-bytes) — stemplet AGENT_NO_WRITE",
-                a["assignment_id"], wt_summary.get("worktree_id", "?"))
+                "(worktree %s, 0 filer, 0 commits, 0 diff-bytes) — stemplet AGENT_NO_WRITE: %s",
+                a["assignment_id"], wt_summary.get("worktree_id", "?"), afvist)
             target = "failed"
             _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
-    art = write_terminal_artifacts(
+    # Dommen gaelder `run`. Er et nyt forsoeg kommet til imens, afgoer det selv udfaldet.
+    nu = afsluttende_run(conn, a["assignment_id"])
+    if (nu["run_id"] if nu else "") != run_id:
+        logger.warning("settle_agent_status udsat for %s: nyt run siden %s",
+                       a["assignment_id"], run_id or "(intet run)")
+        return None
+    art = write_terminal_artifacts(run_id=run_id,
         agent_id=agent_id, assignment_id=a["assignment_id"], owner_user_id=owner, status=target,
         reply=full, summary=full[:500], error_code=_error_code,
         error_phase=_error_phase, worktree=wt_summary)
@@ -1555,6 +1511,7 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
         error_code=_error_code,
         error_phase=_error_phase,
         artifact_ref=art["artifact_ref"], artifact_error=art["artifact_error"],
+        last_run_id=run_id, kraev_sidste_run=bool(run_id),
     )
 
 

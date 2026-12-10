@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21325 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21328 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -31,10 +31,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21325 functions/
 - [`core.identity`](core.identity.md)
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
-- [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive_utility`
-- [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_executive_signals`
-- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_flows` … `runtime_json_io`
-- [`core.runtime.04`](core.runtime.04.md) — `secrets` … `ws_auth`
+- [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive`
+- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_runtime_dream`
+- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_executive_signals` … `run_profile`
+- [`core.runtime.04`](core.runtime.04.md) — `runtime_json_io` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration_policy`
 - [`core.services.02`](core.services.02.md) — `agent_loop_core` … `agreement_streak`
 - [`core.services.03`](core.services.03.md) — `alarm_ud` … `autonomous_outreach_daemon`

@@ -62,15 +62,15 @@ def _conn(rows: list[tuple[str, str]]) -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.execute(
-        "CREATE TABLE agent_messages (agent_id TEXT, direction TEXT, kind TEXT, "
+        "CREATE TABLE agent_messages (agent_id TEXT, direction TEXT, run_id TEXT, kind TEXT, "
         "content TEXT, created_at TEXT)"
     )
     # Tidsstemplerne skal stige i indsaettelsesraekkefoelgen: den SIDSTE raekke er
     # den nyeste. Ellers vender opslaget listen og tester sin egen fejl.
     for i, (kind, content) in enumerate(rows):
         conn.execute(
-            "INSERT INTO agent_messages VALUES (?,?,?,?,?)",
-            ("agent-x", "agent->jarvis", kind, content,
+            "INSERT INTO agent_messages VALUES (?,?,?,?,?,?)",
+            ("agent-x", "agent->jarvis", "", kind, content,
              f"2026-10-27T05:45:{29 + i:02d}.000000Z"),
         )
     conn.commit()

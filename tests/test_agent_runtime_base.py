@@ -240,3 +240,92 @@ def test_laesende_roller_faar_ikke_commit_attributed():
         assert "commit_attributed" not in tools_for_policy(politik), (
             f"{rolle} bruger {politik!r} og skal ikke kunne committe"
         )
+
+
+# ── /work-stien i fil-værktøjerne (10/12-2026) ────────────────────────────
+#
+# Målt i drift: syv agenter i træk leverede nul kode. Fire brændte budgettet
+# efter 7-8 runder, og én skrev det ordret i sit resultat: «read_file tool
+# itself rejects /work paths oddly — but wt_bash works fine. I'll use wt_bash
+# with sed/cat to read content.»
+#
+# Årsagen: `agent_task_facade` lover agenten at «your workspace root is /work.
+# Use absolute paths inside that root». Det løfte er SANDT for `wt_bash` og
+# `wt_write_file`, som kører inde i bwrap hvor /work er mount-punktet — men
+# FILSKT er usandt for `read_file`/`find_files`/`search`, som kører på værten
+# hvor /work ikke findes. Agenten gjorde præcis hvad prompten sagde, fik
+# «File not found», og faldt tilbage på cat/sed gennem wt_bash: én runde pr.
+# fil, indtil budgettet var væk.
+#
+# Fixen oversætter /work-præfikset til worktree'ens virkelige sti for de
+# værktøjer der læser på værten. Testen pinner BEGGE sider: at løftet nu
+# indfries, og at sandkasse-værktøjerne ikke får deres sti omskrevet.
+
+
+def test_work_stien_oversaettes_for_filvaerktoejer(monkeypatch):
+    import json
+    import core.tools.simple_tools as simple_tools
+    from core.services import agent_runtime_base as arb
+
+    monkeypatch.setattr(arb, "_worktree_path_for_agent", lambda _a: "/wt/asg-1")
+    monkeypatch.setattr(arb, "get_agent_registry_entry", lambda _a: {"context_json": "{}"})
+    monkeypatch.setattr(arb, "scope_is_current", lambda: True, raising=False)
+    fanget = {}
+
+    def execute_tool(name, arguments):
+        fanget.update({"name": name, "arguments": dict(arguments)})
+        return {"status": "ok"}
+
+    monkeypatch.setattr(simple_tools, "execute_tool", execute_tool)
+    arb._execute_agent_tool_call({"function": {
+        "name": "read_file",
+        "arguments": json.dumps({"path": "/work/core/services/x.py"}),
+    }}, agent_id="agent-1")
+
+    assert fanget["arguments"]["path"] == "/wt/asg-1/core/services/x.py", (
+        "read_file fik stadig /work-stien og ville svare «File not found»"
+    )
+
+
+def test_sandkassevaerktoejer_beholder_deres_work_sti(monkeypatch):
+    """`wt_bash` kører INDE i sandkassen, hvor /work ER den rigtige sti.
+
+    Omskrev vi den, ville vi bryde det ene værktøj der faktisk virkede.
+    """
+    import json
+    import core.tools.simple_tools as simple_tools
+    from core.services import agent_runtime_base as arb
+
+    monkeypatch.setattr(arb, "_worktree_path_for_agent", lambda _a: "/wt/asg-1")
+    monkeypatch.setattr(arb, "get_agent_registry_entry", lambda _a: {"context_json": "{}"})
+    monkeypatch.setattr(arb, "scope_is_current", lambda: True, raising=False)
+    fanget = {}
+
+    def execute_tool(name, arguments):
+        fanget.update({"name": name, "arguments": dict(arguments)})
+        return {"status": "ok"}
+
+    monkeypatch.setattr(simple_tools, "execute_tool", execute_tool)
+    arb._execute_agent_tool_call({"function": {
+        "name": "wt_bash",
+        "arguments": json.dumps({"command": "cat /work/x.py"}),
+    }}, agent_id="agent-1")
+
+    # Kommandoen er en streng der ikke er en sti-parameter: den røres ikke.
+    assert fanget["arguments"]["command"] == "cat /work/x.py"
+
+
+def test_work_prefix_rammer_ikke_et_laengere_navn():
+    """`/workshop` er ikke `/work`. Et præfiks-match uden skel ville ødelægge den."""
+    from core.services.agent_runtime_base import _map_work_root
+    d = {"path": "/workshop/x.py"}
+    _map_work_root(d, "/wt/asg-1")
+    assert d["path"] == "/workshop/x.py"
+
+
+def test_work_mapping_uden_worktree_roerer_intet():
+    """En agent uden worktree (fx en ren researcher) skal ikke få omskrevne stier."""
+    from core.services.agent_runtime_base import _map_work_root
+    d = {"path": "/work/x.py"}
+    _map_work_root(d, "")
+    assert d["path"] == "/work/x.py"

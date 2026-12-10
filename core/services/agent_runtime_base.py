@@ -230,6 +230,52 @@ def _build_agent_tools_payload(
     return out
 
 
+#: Argument-noegler der baerer en sti i fil- og shell-vaerktoejerne.
+_PATH_ARG_KEYS = ("path", "cwd", "file_path", "directory", "pattern", "glob")
+
+#: Vaerktoejerne der SELV lever inde i bwrap-sandkassen, hvor ``/work`` er sand.
+_SANDBOX_TOOL_NAMES = frozenset({"wt_bash", "wt_write_file"})
+
+
+def _worktree_path_for_agent(agent_id: str) -> str:
+    """Agentens faktiske worktree-sti, eller ``""`` hvis den ikke har et."""
+    try:
+        from core.runtime import db_agent_contract as c
+        from core.services import agent_worktrees as wtm
+        a = c.open_assignment_for_agent(agent_id)
+        if a is None:
+            return ""
+        wt = wtm.get_for_assignment(owner_user_id=a["owner_user_id"],
+                                    assignment_id=a["assignment_id"])
+        return str((wt or {}).get("path") or "")
+    except Exception:                     # et opslag der fejler maa ikke vaelte kaldet
+        return ""
+
+
+def _map_work_root(arguments: dict[str, Any], worktree_path: str) -> None:
+    """Oversaet ``/work/...`` til worktree'ens virkelige sti, in-place.
+
+    ``/work`` er bwrap-sandkassens mount-punkt (``agent_worktree_exec``), og
+    ``wt_bash``/``wt_write_file`` lever der. Fil-vaerktoejerne goer IKKE — de
+    laeser paa vaerten, hvor stien ikke findes. Maalt 10/12-2026: syv agenter i
+    traek brændte deres budget paa ``cat``/``sed`` gennem ``wt_bash``, fordi
+    ``read_file('/work/...')`` svarede «File not found», selv om prompten lovede
+    at absolutte stier under /work virker (``agent_task_facade``:536). Denne
+    funktion indfrier det loefte frem for at omformulere det.
+    """
+    if not worktree_path:
+        return
+    root = worktree_path.rstrip("/")
+    for key in _PATH_ARG_KEYS:
+        value = arguments.get(key)
+        if not isinstance(value, str) or not value.startswith("/work"):
+            continue
+        rest = value[len("/work"):]
+        if rest and not rest.startswith("/"):
+            continue                      # «/workshop» er ikke «/work»
+        arguments[key] = root + rest
+
+
 def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
     """Execute one model-issued tool call through the guarded dispatcher.
 
@@ -302,6 +348,10 @@ def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
                                        "send_message_to_agent", "list_agents", "wait_agents",
                                        "interrupt_agent", "close_agent")):
         arguments["_runtime_agent_id"] = agent_id
+    # Fil-vaerktoejerne koerer paa vaerten, hvor `/work` ikke findes; kun
+    # sandkasse-vaerktoejerne har den sti. Se `_map_work_root`.
+    if name not in _SANDBOX_TOOL_NAMES:
+        _map_work_root(arguments, _worktree_path_for_agent(agent_id))
     try:
         from core.tools.simple_tools import execute_tool
         result = execute_tool(name, arguments)

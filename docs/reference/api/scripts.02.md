@@ -3,7 +3,7 @@
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
 ## `scripts/goal_report.py`
-_Kør goal-reporteren: skriv tick-kvalitet, heed-rate og adherence til målet._
+_Kør goal-reporteren: skriv tick-kvalitet, dækning og adherence til målet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|

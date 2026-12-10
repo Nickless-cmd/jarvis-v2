@@ -12,6 +12,10 @@ på 45% siger præcis hvad der halter. Rapportøren er den ledning.
 Den læser de tre tal, skriver dem som én goal-update, og sætter `progress_pct`
 efter målets EGNE kriterier. Er ét kriterium ikke opfyldt, er det det svageste
 led der bestemmer — ikke gennemsnittet. Målet er ikke i mål før begge er det.
+
+R2-kriteriet vejes på udfaldsaksen (`measure_outcome_axis`: blev advarslen fulgt
+af en ægte verifikation?), ikke på 60-sekunders reaktionsraten. Uden en målt
+dækning gives der ingen score.
 """
 from __future__ import annotations
 
@@ -22,8 +26,9 @@ logger = logging.getLogger(__name__)
 
 # Målets egne kriterier, ordret fra beskrivelsen:
 #   "Tick-kvalitet skal op over 75. R2 heed-rate over 80%."
+# R2-tærsklen gælder nu dækningen: andelen af advarsler der blev verificeret.
 TICK_TARGET = 75.0
-HEED_TARGET = 80.0
+COVERAGE_TARGET = 80.0
 
 # Målet findes på titel-fragment frem for et hardcodet id, så en genskabelse af
 # målet ikke gør rapportøren tavs uden at nogen opdager det.
@@ -56,7 +61,7 @@ def _find_goal(*, title_fragment: str) -> dict[str, Any] | None:
 
 
 def collect_metrics(*, days: int = 7) -> dict[str, Any]:
-    """Læs de tre tal. Fejler aldrig hårdt — et manglende tal bliver None.
+    """Læs tallene. Et manglende tal bliver None.
 
     Adherence hører ikke til dette måls kriterier, men måles med her fordi det
     mål der bar det (trust-målet) blev lukket 28/9. Tallet skal ikke forsvinde
@@ -84,18 +89,29 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
     except Exception as exc:  # pragma: no cover — defensiv
         logger.warning("goal_reporter: telemetri kunne ikke læses: %s", exc)
 
+    # Udfaldsaksen bærer R2-kriteriet. Ingen try her: den håndterer selv db- og
+    # importfejl (rate=None + error), og alt andet skal larme hos kalderen.
+    from core.services.verification_gate_telemetry import measure_outcome_axis
+
+    outcome = measure_outcome_axis(hours=days * 24)
+
     return {
         "tick_score": tick_score,
+        "coverage_rate": outcome["rate"],
+        "coverage_verified": outcome["verified"],
+        "coverage_surfaces": outcome["surfaces"],
+        "coverage_error": outcome.get("error"),
         "heed_rate": heed_rate,
         "adherence": adherence,
         "window_days": days,
     }
 
 
-def compute_progress(*, tick_score: float | None, heed_rate: float | None) -> dict[str, Any]:
+def compute_progress(*, tick_score: float | None, coverage_rate: float | None) -> dict[str, Any]:
     """progress_pct + de enkelte kriterier. Svageste led bestemmer.
 
-    `heed_rate` kommer som 0..1 fra telemetrien og ganges op til procent.
+    `coverage_rate` kommer som 0..1 fra udfaldsaksen og ganges op til procent.
+    Er den None, er progress_pct None: tick-kvalitet alene må ikke bære målet.
     """
     parts: list[dict[str, Any]] = [
         {
@@ -105,9 +121,9 @@ def compute_progress(*, tick_score: float | None, heed_rate: float | None) -> di
             "unit": "/100",
         },
         {
-            "name": "heed-rate",
-            "measured": None if heed_rate is None else round(float(heed_rate) * 100, 1),
-            "target": HEED_TARGET,
+            "name": "dækning",
+            "measured": None if coverage_rate is None else round(float(coverage_rate) * 100, 1),
+            "target": COVERAGE_TARGET,
             "unit": "%",
         },
     ]
@@ -119,7 +135,9 @@ def compute_progress(*, tick_score: float | None, heed_rate: float | None) -> di
         if f is not None:
             fulfilments.append(f)
 
-    progress = round(100 * min(fulfilments)) if fulfilments else None
+    progress = (
+        None if coverage_rate is None else round(100 * min(fulfilments))
+    )
     measured_parts = [p for p in parts if p["fulfilment"] is not None]
     weakest = (
         min(measured_parts, key=lambda p: p["fulfilment"])["name"]
@@ -142,6 +160,16 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
             f"- {p['name']}: {p['measured']:g}{p['unit']} "
             f"(mål ≥{p['target']:g}{p['unit']}) {ok}"
         )
+    if metrics.get("coverage_surfaces") is not None:
+        lines.append(
+            f"- dækningsgrundlag: {metrics['coverage_verified']}/"
+            f"{metrics['coverage_surfaces']} advarsler verificeret"
+        )
+    if metrics.get("coverage_error"):
+        lines.append(f"- dækningsmåling fejlede: {metrics['coverage_error']}")
+    heed = metrics.get("heed_rate")
+    if heed is not None:
+        lines.append(f"- reaktion ≤60 s: {heed * 100:.1f}% (tæller ikke)")
     adh = metrics.get("adherence")
     if adh is not None:
         lines.append(f"- decision-adherence: {adh:g}% (følger ikke målets kriterier)")
@@ -149,6 +177,8 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
         lines.append(
             f"→ {progress['progress_pct']}% — sat af det svageste led: {progress['weakest']}"
         )
+    if progress["progress_pct"] is None:
+        lines.append("→ ingen ny score: dækning ikke målt, procenten står uændret")
     return "\n".join(lines)
 
 
@@ -161,7 +191,7 @@ def report_goal_metrics(
     """Mål, skriv til målet, returnér hvad der skete. Aldrig stille."""
     metrics = collect_metrics(days=days)
     progress = compute_progress(
-        tick_score=metrics["tick_score"], heed_rate=metrics["heed_rate"]
+        tick_score=metrics["tick_score"], coverage_rate=metrics["coverage_rate"]
     )
     note = _format_note(metrics, progress)
 

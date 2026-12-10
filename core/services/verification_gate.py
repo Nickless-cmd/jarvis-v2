@@ -27,6 +27,8 @@ import shlex
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from core.tools.tool_call_telemetry import VERIFY_TEXT_GRAENSE
+
 logger = logging.getLogger(__name__)
 
 # ── Shell-kommando-klassifikator (R2 noise-reduktion, 2026-06-13) ────────
@@ -585,6 +587,43 @@ def _recent_events(minutes: int = _LOOKBACK_MINUTES) -> list[dict[str, Any]]:
     return out
 
 
+def _paastand(item: dict[str, Any]) -> tuple[str, str, str] | None:
+    """Hvad en verify påstod: (værktøj, mål, forventning). ``None`` = ukendt.
+
+    Uden mål, eller med en forventning der kan være klippet i eventet, kan to
+    verifies ikke bevises at gælde det samme.
+    """
+    payload = item["payload"]
+    maal = str(payload.get("path") or payload.get("verify_target") or "")
+    forventet = str(payload.get("verify_expected") or "")
+    if not maal or len(forventet) >= VERIFY_TEXT_GRAENSE:
+        return None
+    return (item["tool"], maal, forventet)
+
+
+def _staaende_fejl(
+    failed: list[dict[str, Any]], strict: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Fejlede verifies der IKKE siden er bestået på samme påstand.
+
+    Før talte hver fejl i hele vinduet, også når den var rettet og bekræftet:
+    én rød verify holdt R2.5 blokeret med nul uverificerede mutationer. Samme
+    regel som ``delivery_verdict.assess_test_state``: det seneste udfald pr.
+    identitet afgør. En «filen mangler som ventet» (``verify_exists`` False)
+    er en anden påstand og afløser intet.
+    """
+    bestaaet: dict[tuple[str, str, str], str] = {}
+    for v in strict:
+        noegle = _paastand(v)
+        if v["status"] != "ok" or noegle is None:
+            continue
+        if v["payload"].get("verify_exists") is False:
+            continue
+        bestaaet[noegle] = max(v["ts"], bestaaet.get(noegle, ""))
+    # En ukendt påstand (None) findes aldrig i `bestaaet` og bliver stående.
+    return [f for f in failed if bestaaet.get(_paastand(f), "") <= f["ts"]]
+
+
 def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
     """Classify events into mutations / strict-verifies / light-verifies.
 
@@ -688,7 +727,7 @@ def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
         "verifies": strict_verifies,           # back-compat key
         "strict_verifies": strict_verifies,
         "light_verifies": light_verifies,
-        "failed_verifies": failed_verifies,
+        "failed_verifies": _staaende_fejl(failed_verifies, strict_verifies),
         "failed_shell": failed_shell,
         "nonzero_shell": nonzero_shell,
     }

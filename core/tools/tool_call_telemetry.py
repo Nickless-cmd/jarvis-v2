@@ -369,6 +369,10 @@ def byg_completed_payload(
             maal = _fra_args(args, "name") or _fra_args(args, "url")
         if maal:
             payload["verify_target"] = maal[:PATH_GRAENSE]
+        # Forventet HTTP-status er en del af paastanden: uden den kunne et
+        # senere «svarer 500 som ventet» afloese et fejlet «svarer 200».
+        if str(name) == "verify_endpoint_responds":
+            payload["verify_expected"] = str(args.get("expected_status") or 200)
     # Fejl-aarsagen (8/12-2026). `status` og `tool` alene gjorde fejlene
     # UTALTE: 103 af 311 vis_widget-kald fejlede, og ingen af dem bar en
     # aarsag bagud. Uden den kan en fejl-batch kun taelles, ikke rettes.

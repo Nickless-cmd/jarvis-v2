@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-09 from app.routes (live) — 765 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-10 from app.routes (live) — 766 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -133,6 +133,7 @@
 | GET | `/api/routines/inbox-defaults` | dict | routines |
 | PUT | `/api/routines/inbox-defaults` | dict | routines |
 | GET | `/api/routines/runs/{run_id}` | dict | routines |
+| GET | `/api/routines/runs/{run_id}/activation` | dict | routines |
 | POST | `/api/routines/runs/{run_id}/cancel` | dict | routines |
 | GET | `/api/routines/runs/{run_id}/events` | list | routines |
 | DELETE | `/api/routines/{routine_id}` | dict | routines |

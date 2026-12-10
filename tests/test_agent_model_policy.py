@@ -509,3 +509,53 @@ def test_terminal_result_json_carries_the_substitution(isolated_runtime, monkeyp
     import json
     sub = json.loads(written["result.json"])["model_substitution"][0]
     assert (sub["requested"], sub["actual"], sub["reason"]) == ("a/x", "b/y", "r")
+
+
+def test_bart_modelnavn_er_en_rute_ikke_et_tavst_fald_til_puljen(pol, monkeypatch):
+    """MÅLT 10/12-2026: ``Task(model="sonnet")`` — den dokumenterede måde at vælge
+    sonnet — blev afvist som ``ukendt_model`` og faldt TAVST til agent-puljen
+    (``chinaapi-premium/claude-opus-5``). Syv agenter i træk døde dér med
+    ``MODEL_FAILOVER``/``read operation timed out`` mens claude-cli leverede samme
+    nat: ca. 400.000 tokens på døde forsøg.
+
+    Kravet er ikke «en model blev valgt», men at det BESTILTE navn blev respekteret.
+    En grøn rute med en anden provider er præcis den tavse omdirigering fejlen bestod af.
+    """
+    pol.cands(PREMIUM)
+    monkeypatch.setattr("core.services.agent_cli_backend.admission_reason", lambda provider: "")
+
+    route = pol.route(BJORN, requested_model="sonnet", hard=True)
+
+    assert (route["route_source"], route["provider"], route["model"]) == (
+        "explicit", "claude-cli", "sonnet"), route
+    assert route["substitution"] == {}, "det bestilte modelnavn blev stadig erstattet"
+
+
+@pytest.mark.parametrize("navn", ["sonnet", "opus", "haiku", "Sonnet"])
+def test_bare_claude_navne_peger_paa_claude_ruten(pol, monkeypatch, navn):
+    """De bare navne er CLI'ens egne, og de må ikke afhænge af store/små bogstaver."""
+    pol.cands(PREMIUM)
+    monkeypatch.setattr("core.services.agent_cli_backend.admission_reason", lambda provider: "")
+
+    route = pol.route(BJORN, requested_model=navn, hard=True)
+
+    assert (route["route_source"], route["provider"]) == ("explicit", "claude-cli")
+    assert route["model"] == navn.strip().lower()
+
+
+def test_erstatning_af_et_bestilt_modelvalg_staar_i_loggen(pol, caplog):
+    """(10/12-2026) Erstatningen stod KUN i svar-JSON'en, som kalderen skal huske at læse.
+
+    Et ukendt navn bliver stadig en præference — men nu efterlader den et spor i loggen,
+    så den ikke kan passere som et opfyldt ønske.
+    """
+    import logging
+
+    pol.cands(PREMIUM)
+    with caplog.at_level(logging.WARNING, logger="core.services.agent_model_policy"):
+        route = pol.route(BJORN, requested_model="et-navn-der-ikke-findes")
+
+    assert route["substitution"]["reason"] == "ukendt_model"
+    assert route["substitution"]["requested"] == "et-navn-der-ikke-findes"
+    assert any("erstattede det bestilte modelvalg" in r.getMessage() for r in caplog.records), \
+        [r.getMessage() for r in caplog.records]

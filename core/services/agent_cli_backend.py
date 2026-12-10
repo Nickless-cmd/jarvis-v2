@@ -44,6 +44,26 @@ ALIASES = {
     "antigravity-cli": ("agy-cli", "default"),
 }
 
+#: Bare modelnavne der entydigt peger på ÉN CLI-provider.
+#:
+#: (10/12-2026) MÅLT: ``Task(model="sonnet")`` — den dokumenterede måde at vælge
+#: sonnet på claude-ruten — blev afvist som ``ukendt_model`` i ``decide_route``.
+#: Fordi ``agent_task_facade`` udleder ``model_required`` af ``_cli_rute(model)``,
+#: blev kravet heller ikke sat, og ruten faldt TAVST tilbage til agent-puljen
+#: (``chinaapi-premium/claude-opus-5``). Syv agenter i træk døde dér med
+#: ``MODEL_FAILOVER``/``read operation timed out`` mens claude-cli leverede samme
+#: nat — ca. 400.000 tokens på døde forsøg.
+#:
+#: Navnene her er ikke nye ruter: de er de modelnavne CLI'en selv kender, og som
+#: kalderen allerede skrev. Kuren hører HER og ikke i policyen, fordi
+#: ``parse_preference`` er den ene resolver facade, policy og dispatch læser —
+#: to parsere af samme streng er to sandheder (målt 6/12-2026).
+_BARE_CLI_MODELS: dict[str, str] = {
+    "sonnet": "claude-cli",
+    "opus": "claude-cli",
+    "haiku": "claude-cli",
+}
+
 #: Provider -> navnet på den eksekverbare og på kvote-backenden i ``dispatch_quota``.
 _EXECUTABLE = {"claude-cli": "claude", "codex-cli": "codex", "agy-cli": "agy"}
 _QUOTA_BACKEND = {"claude-cli": "claude", "codex-cli": "codex", "agy-cli": "agy"}
@@ -431,6 +451,10 @@ def parse_preference(value: str) -> tuple[str, str] | None:
         return None
     if raw in ALIASES:
         return ALIASES[raw]
+    # Bart modelnavn for en CLI-provider: ``sonnet`` -> ``claude-cli/sonnet``.
+    # Se ``_BARE_CLI_MODELS`` for det målte forløb der gjorde dette nødvendigt.
+    if (provider := _BARE_CLI_MODELS.get(raw.lower())) is not None:
+        return provider, raw.lower()
     provider, sep, model = raw.partition("/")
     if sep and provider in CLI_PROVIDERS and model.strip():
         return provider, model.strip()

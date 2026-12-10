@@ -38,13 +38,34 @@ def test_alle_fem_rutenavne_resolveres(streng, forventet):
 
 @pytest.mark.parametrize("streng", [
     "", "   ", "claudish", "claude-cli/", "claude-cli/   ", "openai/gpt-5",
-    "gpt-5", "claude cli", "sonnet",
+    "gpt-5", "claude cli",
 ])
 def test_ugyldige_eller_fremmede_ruter_giver_none(streng):
     """``None`` betyder «ikke en CLI-rute», ikke «ugyldig model»."""
     from core.services.agent_cli_backend import cli_route
 
     assert cli_route(streng) is None
+
+
+@pytest.mark.parametrize("streng,forventet", [
+    ("sonnet", ("claude-cli", "sonnet")),
+    ("opus", ("claude-cli", "opus")),
+    ("haiku", ("claude-cli", "haiku")),
+])
+def test_bare_claude_modelnavne_udleder_claude_ruten(streng, forventet):
+    """(10/12-2026) ``sonnet`` stod i ``None``-listen herover indtil i dag.
+
+    Beslutningen 6/12 var teknisk korrekt — strengen er ikke et provider-navn — men
+    den havde en pris der blev målt 10/12: ``Task(model="sonnet")``, den dokumenterede
+    måde at vælge sonnet, blev afvist som ``ukendt_model`` og faldt tavst til
+    agent-puljen, hvor syv agenter i træk døde med ``MODEL_FAILOVER`` (~400.000
+    tokens) mens claude-cli leverede samme nat. Navnene her er CLI'ens egne, så
+    udledningen er ikke et gæt; ``gpt-5`` og ``openai/gpt-5`` forbliver ``None``,
+    fordi de ikke peger på én CLI-provider.
+    """
+    from core.services.agent_cli_backend import cli_route
+
+    assert cli_route(streng) == forventet
 
 
 @pytest.mark.parametrize("streng,_forventet", FEM_RUTER)

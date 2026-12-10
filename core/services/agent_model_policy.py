@@ -420,6 +420,11 @@ def decide_route(*, owner_user_id: str, requested_model: str = "", hard: bool = 
             "actual_route_source": head["route_source"],
             "reason": "; ".join(str(r.get("reason") or "") for r in why_rows) or "ukendt_afvisning",
         }
+        # (10/12-2026) Erstatningen stod KUN i svar-JSON'en, som kalderen skal huske at læse.
+        # Målt 10/12: syv agenter kørte på en død premium-pulje fordi `ukendt_model` blev
+        # behandlet som en stille præference. Nu står den i loggen, hvor den bliver set.
+        logger.warning("agentruten erstattede det bestilte modelvalg: %s -> %s (%s)",
+                       requested, substitution["actual"], substitution["reason"])
     return {"contract": "agent-route-v1", "route_source": head["route_source"],
             "substitution": substitution,
             "provider": head["provider"], "model": head["model"], "candidates": chain,

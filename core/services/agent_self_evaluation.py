@@ -310,11 +310,17 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
 
     # 1. Sund tid — ren fornuftskontrol, ikke en kvalitetsdom.
     elapsed_ms = int(tick_result.get("elapsed_ms") or 0)
+    # 10/12-2026: led 1 skrev sit point som prosa uden "→ Np", mens de tre andre
+    # led skrev det. Målt: en revision der summerer "→ Np" over 14 dage (1.219
+    # poster) meldte 1.163 afvigelser — alle præcis 10 for lave. Tallet var
+    # rigtigt; noten var ikke selvforklarende. Formatet følger nu de andre led,
+    # så hele arkivet kan efterprøves mekanisk. Poster før denne dato har stadig
+    # det gamle format og kræver +10 når linjen findes.
     if 0 < elapsed_ms < 180_000:
         score += 10
-        notes.append(f"sund tid ({elapsed_ms}ms)")
+        notes.append(f"sund tid ({elapsed_ms}ms) → 10p")
     elif elapsed_ms >= 180_000:
-        notes.append(f"SLAGET HANG ({elapsed_ms}ms)")
+        notes.append(f"SLAGET HANG ({elapsed_ms}ms) → 0p")
 
     # 2. Daemon-sweepet — slagets egen rapport om de indre daemoner.
     daemon_point, daemon_note = _score_daemons(indre)

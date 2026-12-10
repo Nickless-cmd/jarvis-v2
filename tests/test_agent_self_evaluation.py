@@ -492,3 +492,34 @@ def test_adherence_ser_alle_aktive_ikke_kun_de_foerste():
         f"måleren ser kun {result['total']} af 60 aktive beslutninger — "
         "en grænse skærer listen"
     )
+
+
+def test_hvert_point_i_scoren_er_maskinlaesbart_fra_noterne():
+    """Summen af "→ Np" i noterne skal være lig scoren — for ALLE fire led.
+
+    Målt 10/12-2026: led 1 ("sund tid") skrev sit point som prosa, mens de tre
+    andre led skrev "→ Np". En revision der summerer "→ Np" over 14 dage
+    (1.219 poster) meldte derfor 1.163 afvigelser — alle præcis 10 for lave.
+    Tallet var rigtigt; noten var ikke selvforklarende, så en mekanisk
+    efterprøvning af scoren ville melde korruption der ikke fandtes.
+    """
+    import re
+
+    cases = {
+        "sund tid + daemoner": _fake_tick(),
+        "intet sweep": _fake_tick(koert=0, actions=[]),
+        "slaget hang": _fake_tick(elapsed_ms=200_000),
+    }
+    for navn, tick in cases.items():
+        r = _eval(tick)
+        point = [
+            int(m.group(1))
+            for n in r["notes"]
+            for m in [re.search(r"→\s*(\d+)p", str(n))]
+            if m
+        ]
+        assert point, f"{navn}: ingen punkt-noter at efterprøve — {r['notes']}"
+        assert sum(point) == r["score"], (
+            f"{navn}: noterne summerer til {sum(point)}, men scoren er "
+            f"{r['score']} — et led skriver sit point uden '→ Np': {r['notes']}"
+        )

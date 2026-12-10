@@ -33,6 +33,9 @@
     "vis_graf",
     "vis_widget",
     "vaelg_flade",
-    "suggest_next_task"
+    "suggest_next_task",
+    "run_code",
+    "no_reply",
+    "react_to_message"
   ]
 }

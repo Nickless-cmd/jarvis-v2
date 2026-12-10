@@ -148,7 +148,7 @@ def test_workflow_kontrakten_beder_om_batching() -> None:
     from core.services.prompt_workflow_contract import workflow_narration_contract
 
     kontrakt = workflow_narration_contract()
-    assert "same round" in kontrakt, (
+    assert "THIS round" in kontrakt and "COLLECT IN ROUNDS" in kontrakt, (
         "workflow-kontrakten beder ikke om batching — så kalder han ét "
         "værktøj ad gangen og brænder runder"
     )

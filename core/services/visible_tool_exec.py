@@ -792,7 +792,8 @@ async def run_tool_batch(
                     _g = _hg()
                     if _g.utilgaengelig:
                         raise RuntimeError("ejerens budget-graenser kunne ikke laeses")
-                    _CAP = int(_g.max_concurrent) or 5
+                    from core.services.execution_budget import DEFAULT_MAX_CONCURRENT as _DMC
+                    _CAP = int(_g.max_concurrent) or _DMC
                 except Exception as _ge:
                     logger.warning(
                         "kunne ikke laese ejerens budget-graenser — execution stoppes "

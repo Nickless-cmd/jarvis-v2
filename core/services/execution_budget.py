@@ -237,7 +237,7 @@ def byg_operationsnoegle(
 #: Ejerens hårde grænser. `None`/0 betyder «ingen grænse» — bevarer alle
 #: eksisterende kørsler og gør modulet additivt.
 DEFAULT_MAX_DISPATCHED = 0          # 0 = ubegrænset inden for runden
-DEFAULT_MAX_CONCURRENT = 5          # bølgestørrelse; concurrency, ikke loft
+DEFAULT_MAX_CONCURRENT = 12         # bølgestørrelse; concurrency, ikke loft. 5→12 10/12-2026: 56 batches på 3 dage blev klippet ved 5 (283 kald udskudt)
 DEFAULT_MAX_ATTEMPTS = 3            # forsøg pr. kald før det er opgivet
 DEFAULT_MAX_SECONDS = 0.0           # 0 = ingen tidsgrænse
 #: Rundens samlede forsøgsbudget ER ``max_dispatched``: hver reservation er

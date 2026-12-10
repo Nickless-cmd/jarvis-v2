@@ -91,15 +91,19 @@ def test_dil_blokken_siger_ikke_laengere_laeg_den_sidst():
 
 # ---- det der IKKE må være ændret (batching, bevidst, 10/12-2026) -----------------------------
 
-def test_batching_er_urort():
+def test_batching_staar_i_kontrakten_og_code_og_chat_henviser_til_den():
+    """Batching-autoriteten er workflow-kontrakten (Jarvis 10/12: COLLECT IN ROUNDS + PROGRAMMATIC
+    BATCHING, run_code navngivet). Code-regel 14 og chat-reglen henviser til den i stedet for at gentage den."""
     from core.services.prompt_sections.chat_mode import _chat_flere_kald
 
     kontrakt = workflow_narration_contract()
-    assert "Then call EVERY tool that step needs — all at once, in the same round." in kontrakt
-    assert "Only split when a call genuinely needs the previous result." in kontrakt
-    assert "run_code" not in kontrakt, "programmatisk batching afventer — ingen ny regel nu"
-    assert "**14. Én runde = ALLE de kald du allerede kan skrive.**" in _code_section()
-    assert "**Flere kald i samme runde.**" in _chat_flere_kald()
+    assert "COLLECT IN ROUNDS" in kontrakt and "PROGRAMMATIC BATCHING" in kontrakt
+    assert "`run_code`" in kontrakt
+    code14 = _code_section()
+    assert "**14. One round = ALL the calls you can already write.**" in code14
+    assert "WORKFLOW batching rules" in code14 and "`run_code` cannot write" in code14
+    chat = _chat_flere_kald()
+    assert "WORKFLOW batching rules" in chat and "`run_code`" in chat
 
 
 def test_alle_arme_og_testmaskineri_er_væk_fra_produktionskoden():
@@ -156,3 +160,47 @@ def test_nudgen_aendrer_kun_sidste_resultat_og_ikke_den_gemte_tur():
     ud = med_react_nudge([a, b])
     assert ud[0].content == "A" and ud[1].content == "B" + _nudge()
     assert a.content == "A" and b.content == "B", "nudgen er skrevet ind i de ORIGINALE resultater"
+
+
+# ---- fast kernesæt og bølgeloft (10/12-2026) ---------------------------------------------------
+
+KERNE = ("run_code", "no_reply", "react_to_message")
+
+
+def test_kerneværktøjerne_er_i_begge_scope_sæt_og_i_den_pinnede_kerne():
+    import json
+    import pathlib
+
+    from core.tools import tool_scoping as ts
+
+    for navn in KERNE:
+        assert navn in ts.CHAT_MODE_TOOLS_BASE, f"{navn} mangler i chat-sættet"
+        assert navn in ts.CODE_MODE_TOOLS_BASE, f"{navn} mangler i code-sættet"
+    pinnet = json.loads((pathlib.Path(__file__).resolve().parents[1] / "state/tool_tags.pinned.json").read_text())["pinned"]
+    for navn in KERNE:
+        assert navn in pinnet, f"{navn} er ikke pinnet — routeren kan fravælge det"
+
+
+def test_run_code_bliver_faktisk_sendt_til_modellen_i_begge_modes():
+    """Hullet var ikke sektionen eller gaten men at værktøjet ikke blev SENDT: 0 kald i 119 kørsler,
+    og load_more_tools svarede «not permitted in scope 'chat'». Mål det der går på tråden."""
+    from core.tools.simple_tools import get_tool_definitions
+
+    for scope in ("chat", "code"):
+        with tool_scope(scope):
+            navne = {(d.get("function") or d).get("name") for d in get_tool_definitions()}
+        for navn in KERNE:
+            assert navn in navne, f"{navn} sendes ikke i {scope}-scope"
+
+
+def test_boelgeloftet_er_12_og_kommer_fra_en_kilde():
+    import pathlib
+
+    from core.services.execution_budget import DEFAULT_MAX_CONCURRENT
+
+    assert DEFAULT_MAX_CONCURRENT == 12
+    rod = pathlib.Path(__file__).resolve().parents[1] / "core/services"
+    for fil in ("simple_tool_executor.py", "visible_tool_exec.py"):
+        kilde = (rod / fil).read_text(encoding="utf-8")
+        assert "max_concurrent) or 5" not in kilde, f"{fil} har et literalt loft på 5"
+        assert "DEFAULT_MAX_CONCURRENT" in kilde

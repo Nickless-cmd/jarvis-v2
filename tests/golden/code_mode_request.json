@@ -175,10 +175,10 @@
     "branch:core.services.prompt_sections.chat_mode._scope_stable_blocks": "4223a2e81f2d41f1480cb9963a8e39c8ada0e736d1277c701a1fe50462fb81b9",
     "branch:core.services.prompt_sections.visible_capability_truth._visible_capability_truth_instruction": "d90f372e8ce589312dd2a3a1c8d9021880ab5e98565098f13e378351ee15a2bf",
     "branch:core.services.prompt_sections.visible_capability_truth._visible_capability_id_summary": "dc4dd432600606d4f2ffb2fae0a81da7b66e1b60935506a11b863c60bfabf3cc",
-    "module:core.services.prompt_sections.code_mode": "867c40484d1ff1d977c72e3647afb60579886d2cabddb83614508b92a6a87703",
+    "module:core.services.prompt_sections.code_mode": "035dec78a15f2271dd5a867eb7220137e156dc26ec2f12bea6b7e3876286eff7",
     "module:core.services.prompt_sections.agent_orchestration": "47a5595946938eda43352701e999c84ab33fcfa4965771bfd0eee11ef5486e8f",
     "module:core.tools.genstart_vagt": "b65c5217c6a3aa233b328ae263c917cf77c366771754ed31c14d52711685c989",
-    "toolset:CODE_MODE_TOOLS_BASE": "861df4874f697fcda42d43499b3cccdb9d3133fbeb4169d3a6fabe7a9270f1dc",
+    "toolset:CODE_MODE_TOOLS_BASE": "4f044aea74dbe064b5dcda4879f678a40f2ac91ca49cb6fb400e3d220cebc16a",
     "toolset:CODE_MODE_OWNER_EXTRA": "bf560a4a797a3edc4cf2326ec47c101ad804e78976c6acae8ba5833c70badb0e",
     "toolset:COMPUTER_USE_TOOLS": "6928ca33a393931541ee4e4f25186ba5a3e3a99cd675fab0d0e68242229e60f5",
     "toolset:LOCAL_EXEC_ONLY_TOOLS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

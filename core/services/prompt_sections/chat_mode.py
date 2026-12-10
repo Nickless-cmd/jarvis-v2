@@ -30,12 +30,12 @@ def _chat_flere_kald_kompakt() -> str:
 
 
 _CHAT_FLERE_KALD = (
-    "- **Flere kald i samme runde.** Skal du bruge flere værktøjer for at svare — søge i "
-    "hukommelsen, læse en fil, slå noget op, tjekke en status — så bestil dem alle i ÉN "
-    "runde, når ingen af dem afhænger af de andres svar. Test: kan du skrive det andet "
-    "kalds argumenter uden at kende det førstes resultat, hører de sammen. Stil ikke ét "
-    "kald, vent, og stil så det næste, hvis du kunne have stillet begge. Sekventér kun når "
-    "næste kalds argumenter kommer fra det forrige — og sig kort hvorfor."
+    "- **Several calls in the same round.** The WORKFLOW batching rules (collect in rounds, "
+    "programmatic batching) apply in full: order every independent lookup (memory, file, status, web) "
+    "in ONE round — if you can write the second call's arguments without knowing the first's result, "
+    "they belong together. Sequence only when the next call's arguments come from the previous one, "
+    "and say briefly why. A loop or aggregation over many items is one `run_code` program. Gather and "
+    "verify before you start the answer."
 )
 _CHAT_FLERE_KALD_KOMPAKT = (
     "- Flere værktøjer til ét svar → kald dem alle i samme runde, medmindre det ene skal "

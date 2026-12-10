@@ -159,6 +159,10 @@ OWNER_ONLY_TOOLS: frozenset[str] = frozenset({
 # Chat-mode allowlist (gælder ALLE roller i chat). Member/guest får yderligere
 # OWNER_ONLY_TOOLS strippet ovenpå (så fx search_jarvis_brain kun er owner).
 CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
+    # `run_code` (10/12-2026): programmatisk værktøjskald. Stod i kataloget og i prompten
+    # (PTC-toolboxen) men i NUL scope-lister, så modellen aldrig fik det: 0 kald i 119 kørsler.
+    # Barrieren (kun read_only + præsentation) ligger i ptc_dispatch, ikke her.
+    "run_code",
     # Fast escape-hatch til katalogets lange hale. Pruneren pinner den, men
     # scope-porten skal lade den passere først — ellers er pinningen virkningsløs.
     "load_more_tools",
@@ -445,6 +449,13 @@ def is_chat_forbidden_tool(name: str) -> bool:
 # Code-mode allowlist. Owner = container + workstation + dispatch; member/guest =
 # kun workstation (operator-bridge, sandboxet til deres egen maskine).
 CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
+    # `run_code` (10/12-2026): programmatisk værktøjskald. Stod i kataloget og i prompten
+    # (PTC-toolboxen) men i NUL scope-lister, så modellen aldrig fik det: 0 kald i 119 kørsler.
+    # Barrieren (kun read_only + præsentation) ligger i ptc_dispatch, ikke her.
+    "run_code",
+    # Fast kernesæt i BEGGE modes (10/12-2026): stilhed og reaktion står også i basissættet, ikke kun i
+    # owner-extra, så en ikke-owner ikke mister dem. Duplikat med OWNER_EXTRA er bevidst og ufarligt.
+    "no_reply", "react_to_message",
     # Indbakken (Opgave 5, 3/10-2026). ALLE roller, ikke owner-only:
     # isolationen haandhaeves paa `bruger_id` i db_inbox, saa hver bruger ser
     # og afgoer kun sine EGNE poster. Var de owner-only, kunne et

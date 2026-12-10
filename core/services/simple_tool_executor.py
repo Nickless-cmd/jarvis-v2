@@ -579,10 +579,10 @@ def _effektiv_boelge_cap() -> int:
     Nu laeses den fra ``execution_budget`` begge steder.
     """
     try:
-        from core.services.execution_budget import haarde_graenser
-        return int(haarde_graenser().max_concurrent) or 5
+        from core.services.execution_budget import DEFAULT_MAX_CONCURRENT, haarde_graenser
+        return int(haarde_graenser().max_concurrent) or DEFAULT_MAX_CONCURRENT
     except Exception:
-        logger.warning("kunne ikke laese boelgestoerrelsen — bruger 5")
+        logger.warning("kunne ikke laese boelgestoerrelsen — bruger standarden")
         return 5
 
 

@@ -1,4 +1,5 @@
 """Output discipline guidance for visible model prompts."""
+from core.services.prompt_workflow_contract import synthesis_limits as _synthesis_limits
 
 
 def _output_discipline_instruction(*, strength: str, scope: str = "chat") -> str:
@@ -10,10 +11,9 @@ def _output_discipline_instruction(*, strength: str, scope: str = "chat") -> str
     lines = [
         "Output discipline:",
         "- A tool-assisted turn has two visible lanes. Call the first tool BEFORE writing prose.",
-        "  Short text between tool rounds is commentary: a synthesis of what changed and what",
-        "  you will check next. Let the structure follow the content — one point is one sentence,",
-        "  three findings are three lines, never one run-on line. Keep it short only when there is",
-        "  little to say. The client may fold that workstream under the turn header.",
+        f"  Text between tool rounds is a work synthesis under the WORKFLOW rule ({_synthesis_limits()},",
+        "  omitted when it adds nothing) — not a partial deliverable and not a miniature final",
+        "  answer. The client may fold it under the turn header.",
         "- Immediately BEFORE your closing answer, put [[jarvis:answer]] on its own line.",
         "  This is an internal presentation marker, stripped by the runtime. Emit it once,",
         "  before the first answer word, regardless of answer length. Do not emit it before",
@@ -87,6 +87,12 @@ def _output_discipline_instruction(*, strength: str, scope: str = "chat") -> str
         "  never decoration. Interaction stays consistent and discreet.",
         "- A surface must hold at the width it is read at — the phone as well as the desk.",
         "  If it only works wide, it is not finished.",
+        "- Place a visual surface where its point is made in the answer — inline, never as an",
+        "  appendix after a prose version of the same content. Do not narrate the numbers at length",
+        "  and then repeat them visually: the surface carries the structure, the prose carries the",
+        "  reading and the uncertainty. Several related facts go into ONE surface. A surface must",
+        "  carry information — if prose is clearer, use prose. Visual tool results produced during",
+        "  the work stay where they are.",
         "- If the turn leaves a next step, call suggest_next_task with that step in Bjørn's",
         "  own words: the instruction he would send to start it — not a reply, not a comment.",
         "  One line, max ten words, Danish, an order he could send. It waits in his composer",

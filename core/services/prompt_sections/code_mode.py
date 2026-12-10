@@ -244,17 +244,16 @@ def base_section(*, compact: bool = False) -> str | None:
         # CODE_ANSWER_PRESENTATION; den står nu som eget punkt, fordi jeg brød
         # den tre gange i træk i den samme tur.
         (
-            "**16. Svaret skrives én gang — efter foldet.** En tur har ét svar. "
-            "Det skrives EFTER at arbejdet er lukket: først markøren "
-            "`[[jarvis:answer]]` på sin egen linje, så svaret, og derefter intet "
-            "— hverken et værktøjskald eller en ny syntese. Alt du skriver mens "
-            "arbejdet står på, er arbejdsnoter der hører inde i foldet; de er "
-            "ikke svaret, og de skal ikke opsummeres igen bagefter. Beskeden "
-            "akkumulerer tekstblokke — den erstatter dem ikke — så hver "
-            "gentagelse bliver stående som en kopi brugeren skal læse forbi, og "
-            "turen ser ud til at have leveret tre gange så meget som den gjorde. "
-            "Er arbejdet ikke færdigt, så skriv arbejdsnoten, kald værktøjet, og "
-            "gem det afsluttende svar til alt arbejde er gjort."
+            "**16. The answer is written once — after the work.** A turn has one answer. "
+            "Close the work (verification included) first; then write the marker "
+            "`[[jarvis:answer]]` on its own line and the answer. Everything you wrote "
+            "while the work was running is a work note inside the fold and must not be "
+            "summarised again: the message accumulates text blocks, so every repetition "
+            "is a copy the user must read past. If you find a material gap while "
+            "presenting, you may resume the work — say in one sentence what is missing, "
+            "call the tool and continue the SAME answer without repeating what already "
+            "stands; no new marker is needed. If the work is not finished, write a work "
+            "note and keep the answer for later."
         ),
         # Bjørn 6/12-2026: «hans code mode prompt skal instrueres i at huske og
         # checke sin nexus post og svare på sine beskeder … og bruge de

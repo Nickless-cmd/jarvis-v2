@@ -299,6 +299,29 @@ _Arbejdsdisciplin pr. tur — runder, batching, synteser, slutbesked, flader._
 | function | `_hent` | `(siden, til, mode)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L125) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L171) |
 
+## `scripts/maal_arbejdsdisciplin_analyse.py`
+_Analyse af de optagne live-kørsler (``maal_arbejdsdisciplin_live.py``)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_blokke` | `(v2)` | Saml v2 content blocks til [{index,type,t,name,text}] i startrækkefølge. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L35) |
+| function | `_marker` | `(legacy)` | Svarmarkørens FAKTISKE placering i den rå strøm — med repoets egen scanner. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L58) |
+| function | `_faser` | `(legacy)` | Runtimens EGEN klassifikation: ``commentary`` vs ``final_answer`` pr. delta. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L82) |
+| function | `_sim` | `(a, b)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L126) |
+| function | `analyser` | `(r, costs=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L130) |
+| function | `aggreger` | `(raekker)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L249) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L278) |
+
+## `scripts/maal_arbejdsdisciplin_sammenlign.py`
+_Sammenlign arme på tværs af analyserede kørsler — med usikkerhed, ikke kun gennemsnit._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_syn` | `(runs)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L20) |
+| function | `boot` | `(runs, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L41) |
+| function | `diff` | `(a, b, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L47) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L53) |
+
 ## `scripts/maal_bash_kaeder.py`
 _bash→bash-kæder — dagsserie._
 
@@ -415,33 +438,4 @@ _Mål Jarvis' svartid — fra send til svar._
 | function | `watch` | `(session_id)` | — | [src](../../../scripts/measure_turn_latency.py#L101) |
 | function | `_api` | `(path, payload=…, stream=…)` | — | [src](../../../scripts/measure_turn_latency.py#L123) |
 | function | `probe` | `(rounds, message)` | — | [src](../../../scripts/measure_turn_latency.py#L134) |
-
-## `scripts/memory_md_dedupe_headings.py`
-_Merge duplicate `## ` headings in a MEMORY.md (memory repair 2026-09-04, R7)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_norm` | `(heading)` | — | [src](../../../scripts/memory_md_dedupe_headings.py#L24) |
-| function | `dedupe_headings` | `(text)` | Return (new_text, merged_count). Only `## ` headings are merged. | [src](../../../scripts/memory_md_dedupe_headings.py#L28) |
-| function | `dedupe_file` | `(path, *, apply)` | — | [src](../../../scripts/memory_md_dedupe_headings.py#L78) |
-| function | `main` | `()` | — | [src](../../../scripts/memory_md_dedupe_headings.py#L92) |
-
-## `scripts/memory_noise_cleanup.py`
-_One-off data cleanup after the memory repair (2026-09-04, Task 8)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_table_exists` | `(conn, name)` | — | [src](../../../scripts/memory_noise_cleanup.py#L43) |
-| function | `step_brain_salience` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L50) |
-| function | `step_policies_dedupe` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L56) |
-| function | `step_experiential_empty` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L89) |
-| function | `step_partner_facts` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L104) |
-| function | `step_embeddings_released` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L123) |
-| function | `step_retained_templates` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L140) |
-| function | `step_md_proposals_stale` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L161) |
-| function | `step_fts_rebuild` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L183) |
-| function | `step_memory_md_dedupe` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L190) |
-| function | `backup` | `(backup_dir)` | Consistent SQLite backup (sqlite3 backup API, safe with WAL) + MEMORY.md copy. | [src](../../../scripts/memory_noise_cleanup.py#L216) |
-| function | `run` | `(*, apply, only=…, backup_dir=…)` | — | [src](../../../scripts/memory_noise_cleanup.py#L241) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/memory_noise_cleanup.py#L256) |
 

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11877/21374 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11882/21387 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11877/21374 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 998 | 1763 | 56% |
-| `core.services` | 8070 | 14619 | 55% |
+| `core.services` | 8072 | 14621 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -41,12 +41,12 @@ Generated from source. 11877/21374 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 415 | 823 | 50% |
+| `scripts` | 418 | 834 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2908)
+## Undocumented public functions (2914)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -2541,7 +2541,7 @@ Generated from source. 11877/21374 functions/methods documented (55%). The list 
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L215)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L169)
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
-- `core/services/visible_followup_results.py` :: `to_followup_results` (L39)
+- `core/services/visible_followup_results.py` :: `to_followup_results` (L53)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L404)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
@@ -2808,6 +2808,12 @@ Generated from source. 11877/21374 functions/methods documented (55%). The list 
 - `scripts/luk_foraeldede_flows.py` :: `main` (L109)
 - `scripts/maal_arbejdsdisciplin.py` :: `main` (L171)
 - `scripts/maal_arbejdsdisciplin.py` :: `sammenfat` (L101)
+- `scripts/maal_arbejdsdisciplin_analyse.py` :: `aggreger` (L249)
+- `scripts/maal_arbejdsdisciplin_analyse.py` :: `analyser` (L130)
+- `scripts/maal_arbejdsdisciplin_analyse.py` :: `main` (L278)
+- `scripts/maal_arbejdsdisciplin_sammenlign.py` :: `boot` (L41)
+- `scripts/maal_arbejdsdisciplin_sammenlign.py` :: `diff` (L47)
+- `scripts/maal_arbejdsdisciplin_sammenlign.py` :: `main` (L53)
 - `scripts/maal_bash_kaeder.py` :: `main` (L108)
 - `scripts/maal_indbakke.py` :: `maal` (L113)
 - `scripts/maal_indbakke.py` :: `main` (L214)

@@ -12,7 +12,7 @@ def test_both_tiers_define_commentary_and_final_answer_lanes():
     for strength in ("weak", "strong"):
         text = _output_discipline_instruction(strength=strength)
         assert "Call the first tool BEFORE writing prose" in text
-        assert "between tool rounds is commentary" in text
+        assert "between tool rounds is a work synthesis" in text
         assert "terminal, tool-free response completes the current turn" in text
         assert "final answer" in text
 
@@ -127,54 +127,42 @@ def test_forslaget_loves_at_overleve_en_genstart():
 # ── Syntesen: strukturen følger indholdet (16/11-2026) ─────────────────────
 
 
-def test_syntesen_struktureres_efter_indholdet_i_begge_niveauer():
-    """MAALT 16/11-2026 over 5.246 mellemsynteser: **97 % havde nul
-    linjeskift**, og 0 % bar en egentlig liste. Slutsvaret i samme maaling:
-    2 % uden linjeskift, 28 % med liste, 21 linjeskift i snit.
+def test_syntesen_har_een_graense_og_den_kommer_fra_workflow_kontrakten():
+    """10/12-2026 (Bjørn): arbejdssynteser er 90–150 tegn, aldrig over 180 — en MODELINSTRUKTION,
+    ikke mekanisk afkortning. Tidligere stod her «three findings are three lines», som
+    modsagde loftet; den er fjernet. Grænsen står kun ét sted (``synthesis_limits``)
+    og output-discipline bygger sin tekst af den.
 
-    Aarsagen stod i prompten selv. To steder bad om det modsatte af struktur:
-    workflow-kontrakten sagde «max two lines (~150 characters)», og
-    kommentar-linjen sagde «a concise synthesis». Medianen paa mine synteser
-    var 163 tegn — jeg ramte loftet paa decimalen.
-
-    Loftet er vaek. Det der staar nu er at strukturen foelger indholdet: én
-    pointe er én saetning, tre fund er tre linjer. Kortheden er stadig der,
-    men den er bundet til at der er lidt at sige — ikke til et tegntal.
+    Det der stadig er forbudt (7/12-2026): et ordloft bundet til model_trust og et loft på
+    SLUTSVARET. Længden af selve svaret styres af indholdet alene.
     """
+    from core.services.prompt_workflow_contract import synthesis_limits
+
     for s in ("weak", "strong"):
         t = _output_discipline_instruction(strength=s)
-        assert "three findings are three lines" in t, f"{s}: struktur-reglen mangler"
-        assert "150 characters" not in t, f"{s}: tegn-loftet er tilbage"
+        assert synthesis_limits() in t, f"{s}: grænsen er ikke den fælles"
+        assert "three findings are three lines" not in t, f"{s}: modsiger loftet"
+        assert "25 words" not in t and "100 words" not in t
+        # Slutsvaret har INGEN tegngrænse: ingen tegn-angivelse efter svar-afsnittet.
+        slutsvar = t.split("terminal, tool-free response")[1][:700]
+        assert "characters" not in slutsvar, f"{s}: der er kommet et tegnloft på slutsvaret"
 
 
 def test_workflow_kontrakten_baerer_struktur_reglen_og_ikke_tegntallet():
-    """Workflow-blokken ligger inline i `prompt_contract.py` — den er statisk
-    og cache-sikker og kan derfor ikke kaldes isoleret. Saa maales kilden.
+    """Tallene må ikke staa som literaler i de afledte steder — kun i den fælles kilde.
 
-    Her ER prompten en streng-literal, saa grep er den rigtige maaling og ikke
-    en erstatning for en. Vagtens pointe er regressionen: genindfoerer nogen
-    tegntallet, skal den fælde — ellers vender de flade synteser tilbage uden
-    at nogen opdager hvorfor.
+    Genindfører nogen «180» eller «90–150» som tekst i output-discipline eller nudgen, kan de to
+    drive fra kontrakten igen, og det er præcis den modstrid forsøget fandt. ``~150 characters``
+    (loftet der gjorde 97 % af synteserne flade, 16/11-2026) må heller ikke vende tilbage.
     """
     from pathlib import Path
 
-    # 6/12-2026: workflow-kontrakten blev flyttet ud af `prompt_contract.py` til
-    # `prompt_workflow_contract.py`, og struktur-reglen bor nu i
-    # `prompt_sections/output_discipline.py`. Derfor måles de filer der FAKTISK
-    # bærer teksten — ikke den gamle placering. Tegntallet må ikke findes i nogen
-    # af dem.
     rod = Path(__file__).resolve().parents[1]
-    discipline = (rod / "core" / "services" / "prompt_sections"
-                  / "output_discipline.py").read_text(encoding="utf-8")
-    assert "three findings are three lines" in discipline, (
-        "output-discipline mangler struktur-reglen — saa er syntesen igen kun 'vaer kort'"
-    )
-    for navn in ("prompt_contract.py", "prompt_workflow_contract.py",
-                 "prompt_sections/output_discipline.py"):
+    for navn in ("prompt_contract.py", "prompt_sections/output_discipline.py", "visible_followup_results.py"):
         tekst = (rod / "core" / "services" / navn).read_text(encoding="utf-8")
-        assert "~150 characters" not in tekst, (
-            f"tegntallet er genindfoert i {navn}; det var det der gjorde 97 % af "
-            "synteserne flade"
+        assert "~150 characters" not in tekst, f"det flade tegntal er genindført i {navn}"
+        assert "never more than 180" not in tekst and "90–150" not in tekst, (
+            f"{navn} har tallene som literal; byg dem af synthesis_limits()/SYNTHESIS_TARGET_CHARS"
         )
 
 

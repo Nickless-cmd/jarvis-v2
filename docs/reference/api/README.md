@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21374 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21387 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -91,9 +91,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21374 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `generate_puls_icons`
-- [`scripts.02`](scripts.02.md) — `generer_stream_fixture` … `memory_noise_cleanup`
-- [`scripts.03`](scripts.03.md) — `memory_probe` … `review_consent_registry`
-- [`scripts.04`](scripts.04.md) — `rewrite_legacy_memory_provenance` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `generer_stream_fixture` … `measure_turn_latency`
+- [`scripts.03`](scripts.03.md) — `memory_md_dedupe_headings` … `reset_heartbeat_state`
+- [`scripts.04`](scripts.04.md) — `retire_execution_budget_idempotency` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

@@ -25,10 +25,24 @@ from core.services import visible_followup_events as _vf
 # Den ligger i `med_react_nudge` — PROMPT-laget — og ikke i `to_followup_results`,
 # fordi den ellers blev persisteret ind i den gemte turs `tool_result.content`
 # (maalt 16/10-2026: besked 198525). Data-laget skal vaere rent.
-_NUDGE = (
-    "\n\n(⟳ Før du fortsætter: skriv én kort sætning om hvad disse resultater "
-    "betyder og hvad du gør nu.)"
-)
+def _nudge() -> str:
+    """The runtime nudge, worded from the SAME numbers as the workflow contract.
+
+    10/12-2026: it used to demand «one short sentence» after EVERY round, which
+    contradicted the contract («skip the synthesis when nothing new emerged») and
+    turned each round into a mandatory receipt. It now asks for a note only when
+    the results change something, and keeps the work visible when they do — it
+    does not ask for silence.
+    """
+    from core.services.prompt_workflow_contract import SYNTHESIS_TARGET_CHARS
+
+    lo, hi = SYNTHESIS_TARGET_CHARS
+    return (
+        "\n\n(⟳ Before you continue: if these results change something, add one "
+        f"short note ({lo}–{hi} characters, in Danish) on what changed and what "
+        "you do next. If nothing new emerged, go straight to the next step — no "
+        "recap.)"
+    )
 
 
 def _billede(result: object) -> str:
@@ -115,6 +129,6 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
         tool_name=last.tool_name,
         image_data_url=last.image_data_url,
         status=last.status,
-        content=last.content.rstrip() + _NUDGE,
+        content=last.content.rstrip() + _nudge(),
     )
     return ud

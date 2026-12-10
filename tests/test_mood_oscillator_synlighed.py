@@ -153,5 +153,5 @@ def test_workflow_kontrakten_beder_om_batching() -> None:
         "værktøj ad gangen og brænder runder"
     )
     # Narrationen skal stadig staa der; batching maa ikke have spist den.
-    assert "intermediate synthesis" in kontrakt
-    assert "Never narrate routine progress" in kontrakt
+    assert "WORK SYNTHESES" in kontrakt
+    assert "mechanical receipt adds nothing" in kontrakt

@@ -22,13 +22,25 @@ def test_turn_opening_is_not_subject_to_the_intermediate_length_budget() -> None
 
 
 def test_intermediate_synthesis_has_a_tight_meaningful_budget() -> None:
-    from core.services.prompt_workflow_contract import workflow_narration_contract
+    """10/12-2026 (Bjørn, efter live-målingerne): 90–150 tegn, aldrig over 180, og ingen
+    tvungen syntese. Tallene bor ÉT sted (``synthesis_limits``) og kontrakten bygges af dem."""
+    from core.services.prompt_workflow_contract import (
+        SYNTHESIS_MAX_CHARS, SYNTHESIS_TARGET_CHARS, synthesis_limits, workflow_narration_contract,
+    )
 
     contract = workflow_narration_contract()
+    lo, hi = SYNTHESIS_TARGET_CHARS
 
-    assert "at most 2–3 rendered lines and 1–2 short sentences" in contract
-    assert "decision, the blocker, or the next action" in contract
-    assert "Never narrate routine progress" in contract
+    assert (lo, hi, SYNTHESIS_MAX_CHARS) == (90, 150, 180)
+    assert synthesis_limits() in contract
+    assert "2–3 rendered lines" not in contract, "det gamle linjetal er tilbage som konkurrerende regel"
+    assert "materially new" in contract
+    assert "skip the synthesis" in contract, "syntesen må ikke være tvungen"
+    assert "mechanical receipt adds nothing" in contract
+    assert "Do not re-deliberate a decision" in contract
+    assert "the judgement stays yours" in contract
+    assert "verification and self-criticism are not optional" in contract
+    assert "natural Danish" in contract, "svarsproget skal stadig være dansk"
 
 
 def test_synthesis_must_open_with_the_decision_not_the_finding() -> None:
@@ -42,9 +54,9 @@ def test_synthesis_must_open_with_the_decision_not_the_finding() -> None:
 
     contract = workflow_narration_contract()
 
-    assert "Open with what you now do" in contract
+    assert "open with what you now do" in contract
     assert "never with what you found" in contract
-    assert "The reader has already" in contract, (
+    assert "the reader has already seen the" in contract, (
         "kravet skal baere sin egen begrundelse — ellers bliver det endnu en "
         "regel uden grund, og dem har vi maalt at jeg bryder"
     )

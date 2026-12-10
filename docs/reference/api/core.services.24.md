@@ -475,7 +475,8 @@ _Visible-agent workflow and narration instructions._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `workflow_narration_contract` | `()` | Return the stable conduct contract shared by all agentic rounds. | [src](../../../core/services/prompt_workflow_contract.py#L10) |
+| function | `synthesis_limits` | `()` | The numbers, worded once: ``90–150 characters, never more than 180``. | [src](../../../core/services/prompt_workflow_contract.py#L25) |
+| function | `workflow_narration_contract` | `()` | Return the stable conduct contract shared by all agentic rounds. | [src](../../../core/services/prompt_workflow_contract.py#L31) |
 
 ## `core/services/proposal_classifier.py`
 _Proposal classifier — detects action impulses in thought fragments and scores destructiveness._

@@ -175,7 +175,7 @@
     "branch:core.services.prompt_sections.chat_mode._scope_stable_blocks": "4223a2e81f2d41f1480cb9963a8e39c8ada0e736d1277c701a1fe50462fb81b9",
     "branch:core.services.prompt_sections.visible_capability_truth._visible_capability_truth_instruction": "d90f372e8ce589312dd2a3a1c8d9021880ab5e98565098f13e378351ee15a2bf",
     "branch:core.services.prompt_sections.visible_capability_truth._visible_capability_id_summary": "dc4dd432600606d4f2ffb2fae0a81da7b66e1b60935506a11b863c60bfabf3cc",
-    "module:core.services.prompt_sections.code_mode": "48486d8489cd94b15974b5a3c71e15869dfe4de1b03abc21301a872c134974a4",
+    "module:core.services.prompt_sections.code_mode": "867c40484d1ff1d977c72e3647afb60579886d2cabddb83614508b92a6a87703",
     "module:core.services.prompt_sections.agent_orchestration": "47a5595946938eda43352701e999c84ab33fcfa4965771bfd0eee11ef5486e8f",
     "module:core.tools.genstart_vagt": "b65c5217c6a3aa233b328ae263c917cf77c366771754ed31c14d52711685c989",
     "toolset:CODE_MODE_TOOLS_BASE": "861df4874f697fcda42d43499b3cccdb9d3133fbeb4169d3a6fabe7a9270f1dc",

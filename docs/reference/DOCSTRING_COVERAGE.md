@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11870/21361 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11870/21365 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11870/21361 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 998 | 1763 | 56% |
-| `core.services` | 8052 | 14597 | 55% |
+| `core.services` | 8052 | 14601 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 259 | 65% |
@@ -46,7 +46,7 @@ Generated from source. 11870/21361 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2901)
+## Undocumented public functions (2904)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -1151,9 +1151,12 @@ Generated from source. 11870/21361 functions/methods documented (55%). The list 
 - `core/services/cluster_family_scheduler.py` :: `stop_event` (L86)
 - `core/services/code_aesthetic_daemon.py` :: `build_code_aesthetic_surface` (L68)
 - `core/services/code_aesthetic_daemon.py` :: `get_latest_aesthetic_reflection` (L64)
-- `core/services/code_answer_boundary.py` :: `AnswerMarkerStream.feed` (L28)
-- `core/services/code_answer_boundary.py` :: `AnswerMarkerStream.flush` (L68)
-- `core/services/code_answer_boundary.py` :: `strip_answer_markers` (L76)
+- `core/services/code_answer_boundary.py` :: `AnswerMarkerStream.feed` (L58)
+- `core/services/code_answer_boundary.py` :: `AnswerMarkerStream.flush` (L102)
+- `core/services/code_answer_boundary.py` :: `LineQuoting.midline_marker_allowed` (L40)
+- `core/services/code_answer_boundary.py` :: `LineQuoting.note` (L33)
+- `core/services/code_answer_boundary.py` :: `LineQuoting.reset` (L28)
+- `core/services/code_answer_boundary.py` :: `strip_answer_markers` (L110)
 - `core/services/cognitive_episodes.py` :: `build_cognitive_episode_prompt_section` (L327)
 - `core/services/collective_pulse_daemon.py` :: `build_collective_pulse_surface` (L246)
 - `core/services/collective_pulse_daemon.py` :: `run_pulse` (L192)
@@ -2514,14 +2517,14 @@ Generated from source. 11870/21361 functions/methods documented (55%). The list 
 - `core/services/veo_job_store.py` :: `get_job_by_idempotency_key` (L205)
 - `core/services/veo_job_store.py` :: `list_jobs` (L286)
 - `core/services/veo_job_store.py` :: `update_job` (L215)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L27)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L66)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L132)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L163)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L145)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L169)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L205)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L136)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L30)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L73)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L139)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L170)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L152)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L176)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L212)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L143)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)

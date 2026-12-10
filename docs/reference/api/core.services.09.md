@@ -531,12 +531,17 @@ _Explicit code-answer boundary shared by the stream and persistence paths._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `AnswerMarkerStream` | `` | Incremental scanner: (text | answer_start, value), independent of chunks. | [src](../../../core/services/code_answer_boundary.py#L17) |
-| method | `AnswerMarkerStream.__init__` | `(self, *, deduplicate=…)` | — | [src](../../../core/services/code_answer_boundary.py#L20) |
-| method | `AnswerMarkerStream.feed` | `(self, text)` | — | [src](../../../core/services/code_answer_boundary.py#L28) |
-| method | `AnswerMarkerStream.flush` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L68) |
-| function | `strip_answer_markers` | `(text)` | — | [src](../../../core/services/code_answer_boundary.py#L76) |
-| function | `mark_code_answer_start` | `(blocks)` | Persist the declared boundary, never infer it from answer length. | [src](../../../core/services/code_answer_boundary.py#L81) |
+| class | `LineQuoting` | `` | Per-line state shared by the marker readers: is a marker mid-line quoted? | [src](../../../core/services/code_answer_boundary.py#L15) |
+| method | `LineQuoting.__init__` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L25) |
+| method | `LineQuoting.reset` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L28) |
+| method | `LineQuoting.note` | `(self, char)` | — | [src](../../../core/services/code_answer_boundary.py#L33) |
+| method | `LineQuoting.midline_marker_allowed` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L40) |
+| class | `AnswerMarkerStream` | `` | Incremental scanner: (text | answer_start, value), independent of chunks. | [src](../../../core/services/code_answer_boundary.py#L46) |
+| method | `AnswerMarkerStream.__init__` | `(self, *, deduplicate=…)` | — | [src](../../../core/services/code_answer_boundary.py#L49) |
+| method | `AnswerMarkerStream.feed` | `(self, text)` | — | [src](../../../core/services/code_answer_boundary.py#L58) |
+| method | `AnswerMarkerStream.flush` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L102) |
+| function | `strip_answer_markers` | `(text)` | — | [src](../../../core/services/code_answer_boundary.py#L110) |
+| function | `mark_code_answer_start` | `(blocks)` | Persist the declared boundary, never infer it from answer length. | [src](../../../core/services/code_answer_boundary.py#L115) |
 
 ## `core/services/cognitive_architecture_surface.py`
 

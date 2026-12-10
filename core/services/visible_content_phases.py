@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from core.services.code_answer_boundary import LineQuoting
+
 _MARKERS = {'[[jarvis:answer]]': 'final_answer', '[[jarvis:commentary]]': 'commentary'}
 #: Kald der afslutter en tur uden at være arbejde: et svar foran dem er stadig turens sidste svar.
 CLOSING_TOOLS = frozenset({'suggest_next_task', 'pause_and_ask'})
@@ -23,6 +25,7 @@ class ContentPhaseStream:
         self.line = ''
         self.line_start = True
         self.fence = ''
+        self.quoting = LineQuoting()
 
     def feed(self, text: str) -> list[tuple[str, str]]:
         out: list[tuple[str, str]] = []
@@ -32,7 +35,8 @@ class ContentPhaseStream:
                 out.append((self.phase, ''.join(literal)))
                 literal.clear()
         for char in text:
-            if self.pending or (self.line_start and not self.fence and char == '['):
+            if self.pending or (not self.fence and char == '['
+                                and (self.line_start or self.quoting.midline_marker_allowed())):
                 self.pending += char
                 if any(marker.startswith(self.pending) for marker in _MARKERS):
                     if self.pending in _MARKERS:
@@ -43,10 +47,12 @@ class ContentPhaseStream:
                     continue
                 literal.append(self.pending)
                 self.line = self.pending[:512]
+                self.quoting.note('[')
                 self.line_start = False
                 self.pending = ''
             else:
                 literal.append(char)
+                self.quoting.note(char)
                 if char != '\n' and len(self.line) < 512:
                     self.line += char
                 self.line_start = False
@@ -60,6 +66,7 @@ class ContentPhaseStream:
                         self.fence = ''
                 self.line = ''
                 self.line_start = True
+                self.quoting.reset()
         emit()
         return out
 

@@ -605,6 +605,8 @@ def decision_adherence_summary() -> dict[str, Any]:
                 })
         except (TypeError, ValueError):
             unreviewed += 1
+    # Værst først: recovery-planen tager `[:3]`, og DB-rækkefølgen er ikke efter score.
+    low_decisions.sort(key=lambda item: item["adherence_score"])
     total = len(decisions)
 
     if not scores:

@@ -438,6 +438,18 @@ def test_adherence_flags_low_score():
     assert result["low_decisions"][0]["decision_id"] == "d1"
 
 
+def test_adherence_recovery_fokuserer_paa_de_laveste_scorer():
+    """DB-rækkefølgen er `priority DESC, updated_at DESC` — ikke efter score."""
+    with patch("core.runtime.db_decisions.list_decisions", return_value=[
+        {"decision_id": "d1", "directive": "x", "adherence_score": 0.5},
+        {"decision_id": "d2", "directive": "y", "adherence_score": 0.3},
+        {"decision_id": "d3", "directive": "z", "adherence_score": 0.0},
+    ]):
+        result = decision_adherence_summary()
+    assert result["recovery"]["focus_decision_ids"][0] == "d3"
+    assert result["recovery"]["focus_decision_ids"] == ["d3", "d2", "d1"]
+
+
 def test_adherence_recovery_detects_duplicate_active_decisions():
     with patch("core.runtime.db_decisions.list_decisions", return_value=[
         {"decision_id": "d1", "directive": "Do the thing", "priority": 80, "adherence_score": 0.5, "created_at": "1"},

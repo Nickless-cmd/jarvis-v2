@@ -31,3 +31,25 @@ def test_expression_registered_in_chat_and_code():
     assert sum(d['function']['name'] == 'react_to_message' for d in TOOL_DEFINITIONS) == 1
     assert 'react_to_message' in CHAT_MODE_TOOLS_BASE
     assert 'react_to_message' in CODE_MODE_TOOLS_BASE
+
+
+def test_both_mode_prompts_guide_the_reaction():
+    """Reaktionen var usynlig i prompten og blev derfor kun en afsluttende gestus.
+
+    Målt 10/12-2026: værktøjet stod i både CHAT_MODE_TOOLS_BASE og
+    CODE_MODE_TOOLS_BASE, men `react_to_message` var nævnt NUL steder i
+    prompt-sektionerne. En capability ingen prompt beder om, bliver ikke brugt —
+    samme fejlform som `vis_graf` (0,29 % af alle kald) og mermaid-rendereren.
+    """
+    from core.services.prompt_sections.chat_mode import _chat_tone_content
+    from core.services.prompt_sections.code_mode import base_section
+    from core.tools.tool_scoping import tool_scope
+
+    chat = _chat_tone_content(compact=False)
+    with tool_scope("code"):
+        code = base_section(compact=False) or ""
+
+    assert "react_to_message" in chat, "chat mode beder ikke om reaktionen"
+    assert "react_to_message" in code, "code mode beder ikke om reaktionen"
+    assert "første udtryk" in chat, "chat-reglen siger ikke at den hører tidligt"
+    assert "tidligt" in code, "code-reglen siger ikke at den hører tidligt"

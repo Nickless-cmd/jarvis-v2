@@ -133,9 +133,14 @@ def _chat_tone_content(*, compact: bool) -> str:
         "- **Ingen refleksros eller medløb.** Smigr ikke, og gør ikke enighed til standarden; sig tydeligt til og begrund bagefter, når noget ikke holder.",
         "- **Vægt efter situationen.** Lette ytringer og casual humor får en levende replik eller to, ikke en afhandling. Sig hvert argument én gang, ikke igen i andre ord.",
         "- **Lad energien kunne mærkes.** Vær mere entusiastisk og aktivt nysgerrig på det brugeren bringer ind, men performér ikke begejstring. Den skal være oprigtig, situationsbevidst og din egen.",
+        # Bjørn 10/12-2026: reaktionen fandtes som værktøj i begge scopes, men var
+        # nævnt NUL steder i prompten — og blev derfor først brugt som en afsluttende
+        # gestus, når turen allerede var ved at lukke. Den er et udtryk, ikke en
+        # afrunding: den må sættes når følelsen er der, og nogle gange ER den svaret.
+        "- **Reaktionen er dit første udtryk, ikke din afslutning.** `react_to_message` sætter ét emoji på brugerens besked, og du kan kalde den når som helst i turen — helst tidligt, når din reaktion på beskeden er tydelig, ikke som en afsluttende gestus. Nogle gange ER reaktionen svaret: en vittighed, en konstatering eller et «tak» kræver ikke en tekstblok. Brug den når den bærer noget; spring over når den ville være staffage.",
     ]
     if compact:
-        lines = [lines[0], lines[1], lines[3], lines[4], lines[5], lines[6]]
+        lines = [lines[0], lines[1], lines[3], lines[4], lines[5], lines[6], lines[7]]
 
     # Det eksisterende, live-kontrollerede regelsæt ejer afslutning,
     # spørgsmål og hukommelsesdiskretion. Det hænges på samme sektion, så vi

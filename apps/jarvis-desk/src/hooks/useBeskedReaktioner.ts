@@ -72,8 +72,13 @@ export function useBeskedReaktioner(config: ApiConfig | undefined, sessionId: st
     window.addEventListener('focus', visible)
     window.addEventListener('online', visible)
     document.addEventListener('visibilitychange', visible)
+    // Reaktionen sættes ofte tidligt i turen, men uden dette blev den først hentet
+    // når refreshKey skiftede — altså ved afslutning. Målt 10/12-2026: et udtryk sat
+    // i runde 1 stod usynligt gennem hele turen. Poll kun mens turen løber.
+    const poll = refreshKey ? window.setInterval(visible, 3000) : undefined
     return () => {
       active = false
+      if (poll !== undefined) window.clearInterval(poll)
       window.removeEventListener('focus', visible)
       window.removeEventListener('online', visible)
       document.removeEventListener('visibilitychange', visible)

@@ -751,6 +751,29 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
                  provisionalText: '', provisionalBlockIndex: null,
                  provisionalMissingBlockIndex: null, finalAnswerStarted: false }
       }
+      // ── NO_REPLY (10/12-2026) ───────────────────────────────────────────
+      // Turen sluttede i stilhed: værktøjet `no_reply` svarede ok, og runtime
+      // satte exit-grunden `no-reply`. Stilheden må ikke efterlade turens
+      // HOVED på skærmen — «Tænkte i 3 s» er stadig en tur, også når svaret
+      // er væk (Bjørn 10/12-2026: «no reply skal tage turhoved med væk»).
+      //
+      // To ting gør det, og de skal begge til: status lukkes, så `streaming`
+      // (ChatView: `status === 'working'`) bliver falsk og `visTurhoved`
+      // falder i begge flader; og selve kontrolkaldet fjernes fra blokkene,
+      // så `harRunder` ikke længere tænder et hoved for en tur der ikke har
+      // noget forløb at folde ud. Reaktionen er sporet og bliver stående —
+      // det er hele pointen med udfaldet.
+      //
+      // Run-id'et tjekkes som i `reply_skipped`: et fremmed signal må ikke
+      // lukke en nyere tur en anden enhed følger.
+      if (event.kind === 'no_reply') {
+        const rid = String((event.payload as { run_id?: unknown } | undefined)?.run_id ?? '')
+        if (rid && state.activeRunId && rid !== state.activeRunId) return state
+        return { ...state, status: 'done', activeRunId: null,
+                 blocks: state.blocks.filter((b) => !(b && b.type === 'tool_use' && b.name === 'no_reply')),
+                 provisionalText: '', provisionalBlockIndex: null,
+                 provisionalMissingBlockIndex: null, finalAnswerStarted: false }
+      }
       if (event.kind === 'tool_output_delta') {
         const p = event.payload as {
           run_id?: unknown

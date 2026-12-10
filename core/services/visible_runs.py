@@ -4729,6 +4729,20 @@ async def _stream_visible_run(
                     )
                     if _nr_hit is not None:
                         _agentic_loop_exit_reason = "no-reply"
+                        # Desk skal fjerne turens HOVED, ikke kun svaret: en
+                        # stilhed der efterlader «Tænkte i 3 s» er stadig en
+                        # tur på skærmen. Signalet går på den kanal der
+                        # allerede findes (`system_event`), så klienten kan
+                        # skelne denne afslutning fra et almindeligt svar.
+                        yield _sse("system_event", {
+                            "type": "system_event",
+                            "kind": "no_reply",
+                            "payload": {
+                                "run_id": run.run_id,
+                                "reason": str(_nr_hit.get("reason") or ""),
+                                "reaction": str(_nr_hit.get("reaction") or ""),
+                            },
+                        })
                         _update_visible_execution_trace(
                             run,
                             {

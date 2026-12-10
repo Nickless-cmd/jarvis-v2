@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { CodeBlock } from './CodeBlock'
 
 /** Bærer «er denne blok stadig levende?» ned til diagrammet.
@@ -48,6 +48,15 @@ function udenAnimation(svg: string, id: string): string {
     `$1#${id} * { animation: none !important; transition: none !important; }`,
   )
 }
+
+/** Zoom-grænser for diagrammet. `1` betyder TILPAS — ikke «100 % af den
+ *  naturlige bredde» — se `anvendZoom`. */
+const ZOOM_MIN = 0.5
+const ZOOM_MAX = 3
+const ZOOM_TRIN = 1.25
+
+const klampZoom = (n: number) =>
+  Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(n.toFixed(3))))
 
 /** Modul-niveau: overlever StrictMode's dobbelt-mount og remounts uden flicker.
  *  Værdi `null` = «denne kilde kan ikke parses» — så prøver vi ikke igen. */
@@ -101,6 +110,68 @@ export function MermaidBlock({ code }: { code: string }) {
     }
   }, [code, streaming])
 
+  const beholder = useRef<HTMLDivElement | null>(null)
+  const [zoom, setZoom] = useState(1)
+  // Diagrammets EGEN bredde, læst fra dets viewBox. Uden den kan vi hverken
+  // tilpasse eller zoome meningsfuldt — en procent-sats ville betyde noget
+  // forskelligt for hvert diagram.
+  const [naturlig, setNaturlig] = useState(0)
+
+  const saetZoom = useCallback((n: number) => setZoom(klampZoom(n)), [])
+
+  useEffect(() => {
+    const el = beholder.current?.querySelector('svg')
+    if (!el) {
+      setNaturlig(0)
+      return
+    }
+    const vb = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
+    const bredde = vb.length === 4 ? vb[2] : undefined
+    setNaturlig(
+      typeof bredde === 'number' && Number.isFinite(bredde) && bredde > 0 ? bredde : 0,
+    )
+  }, [svg])
+
+  /** Zoom anvendes som en EKSPLICIT bredde på SVG'en, ikke som en transform.
+   *
+   *  `zoom === 1` er TILPAS: `width: 100%` fylder fladen, og `max-width`
+   *  begrænser op-skaleringen til 2× diagrammets egen bredde. Uden loftet
+   *  ville et lille diagram blive blæst op til mange gange sin egen tekst.
+   *
+   *  Mermaid sætter selv `style="max-width: <naturlig>px"` på sit output, og
+   *  en inline-stil slår vores stylesheet — derfor SKAL vi overskrive den her.
+   *  Det var fejlen 10/12: diagrammet stod fast på 323 px i en 1280 px kolonne.
+   *
+   *  `min()` bruges ikke: jsdom kaster den væk, og så kunne testen ikke måle
+   *  noget. `width: 100%` + `max-width: <px>` giver præcis samme resultat. */
+  useEffect(() => {
+    const el = beholder.current?.querySelector('svg')
+    if (!el) return
+    if (zoom === 1) {
+      el.style.width = '100%'
+      el.style.maxWidth = naturlig > 0 ? `${Math.round(naturlig * 2)}px` : '100%'
+    } else {
+      el.style.maxWidth = 'none'
+      el.style.width = naturlig > 0 ? `${Math.round(naturlig * zoom)}px` : `${zoom * 100}%`
+    }
+    el.style.height = 'auto'
+  }, [svg, zoom, naturlig])
+
+  // Ctrl/⌘ + hjul zoomer, som i enhver anden dokumentvisning. Reacts egen
+  // onWheel er passiv, så preventDefault virker ikke — lytteren skal til
+  // elementet selv.
+  useEffect(() => {
+    const el = beholder.current
+    if (!el) return
+    const paaHjul = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      setZoom((z) => klampZoom(z * (e.deltaY < 0 ? 1.12 : 1 / 1.12)))
+    }
+    el.addEventListener('wheel', paaHjul, { passive: false })
+    return () => el.removeEventListener('wheel', paaHjul)
+  }, [svg])
+
   if (streaming || (!svg && !fejlet)) {
     return (
       <div className="mermaid-block mermaid-pending">
@@ -111,13 +182,47 @@ export function MermaidBlock({ code }: { code: string }) {
 
   if (fejlet || !svg) return <CodeBlock code={code} lang="mermaid" />
 
+  const niveau = zoom === 1 ? 'tilpas' : `${Math.round(zoom * 100)} %`
+
   return (
-    <div
-      className="mermaid-block"
-      // Mermaid's EGET SVG-output af diagram-kilden — bibliotekets tilsigtede
-      // API, ikke model-leveret HTML. Samme begrundelse som CodeBlock's Shiki.
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
+    <div className="mermaid-block">
+      <div className="mermaid-zoom-bar">
+        <button
+          type="button"
+          onClick={() => saetZoom(zoom / ZOOM_TRIN)}
+          disabled={zoom <= ZOOM_MIN}
+          aria-label="Zoom ud"
+          title="Zoom ud"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="mermaid-zoom-niveau"
+          onClick={() => setZoom(1)}
+          aria-label="Tilpas diagrammet til bredden"
+          title="Tilpas til bredden"
+        >
+          {niveau}
+        </button>
+        <button
+          type="button"
+          onClick={() => saetZoom(zoom * ZOOM_TRIN)}
+          disabled={zoom >= ZOOM_MAX}
+          aria-label="Zoom ind"
+          title="Zoom ind"
+        >
+          +
+        </button>
+      </div>
+      <div
+        className="mermaid-viewport"
+        ref={beholder}
+        // Mermaid's EGET SVG-output af diagram-kilden — bibliotekets tilsigtede
+        // API, ikke model-leveret HTML. Samme begrundelse som CodeBlock's Shiki.
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+    </div>
   )
 }
 

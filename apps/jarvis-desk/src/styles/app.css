@@ -2529,13 +2529,40 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .codeblock pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 
 /* Mermaid-diagram (6/10-2026). Samme ramme som CodeBlock, men uden
-   kodeblokkens bar: diagrammet er indholdet, ikke kode der skal kopieres. */
+   kodeblokkens bar: diagrammet er indholdet, ikke kode der skal kopieres.
+
+   10/12-2026 — Bjørn: «det bliver klippet og bruger ikk hele breden … indholdet
+   render udenfor visning framen og man kan ikk zoome ind eller ud».
+   Tre fejl, alle målt i Chromium:
+     1. Mermaid sætter selv `style="max-width: <naturlig>px"` på sit SVG, og en
+        inline-stil slår denne fil. Diagrammet stod fast på 323 px i en 1280 px
+        kolonne. Bredden styres nu i MermaidBlock, ikke her.
+     2. Rammen havde kun `overflow-x` — et 1011 px højt diagram løb ud af
+        billedet lodret. Nu er den en visningsramme med loft og scroll begge veje.
+     3. Der fandtes ingen zoom. Nu er der knapper og Ctrl/⌘+hjul. */
 .mermaid-block {
   background: var(--code-bg); border: 1px solid var(--line);
-  border-radius: var(--radius-md); overflow-x: auto; margin: 8px 0;
-  padding: 12px; text-align: center;
+  border-radius: var(--radius-md); overflow: hidden; margin: 8px 0;
 }
-.mermaid-block svg { max-width: 100%; height: auto; }
+.mermaid-viewport {
+  overflow: auto; max-height: min(70vh, 620px);
+  padding: 12px; text-align: center;
+  /* Pinch og træk skal ramme rammen, ikke siden bag den. */
+  touch-action: pan-x pan-y; overscroll-behavior: contain;
+}
+.mermaid-viewport svg { max-width: 100%; height: auto; }
+.mermaid-zoom-bar {
+  display: flex; align-items: center; justify-content: flex-end; gap: 2px;
+  padding: 3px 6px; border-bottom: 1px solid var(--line);
+}
+.mermaid-zoom-bar button {
+  background: transparent; border: 0; color: var(--fg-3);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
+  line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer;
+}
+.mermaid-zoom-bar button:hover:not(:disabled) { background: var(--bg-3); color: var(--fg-1); }
+.mermaid-zoom-bar button:disabled { opacity: .35; cursor: default; }
+.mermaid-zoom-bar .mermaid-zoom-niveau { min-width: 52px; font-variant-numeric: tabular-nums; }
 .mermaid-pending {
   display: flex; align-items: center; justify-content: center; min-height: 44px;
 }

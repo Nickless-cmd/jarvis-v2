@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 
 // Mermaid er ~4 MB og rører DOM'en. Vi måler KALDENE, ikke biblioteket.
 const renderMock = vi.fn()
@@ -142,5 +142,86 @@ describe('animations-stripningen', () => {
     const ud = udenAnimationForTest('<svg id="m1"><style>x</style></svg>', 'm1')
     expect(ud).toContain('animation: none !important')
     expect(ud).toContain('transition: none !important')
+  })
+})
+
+// ── Visningsrammen: bredde, klipping og zoom (10/12-2026) ────────────────────
+//
+// Bjørn: «det bliver klippet og bruger ikk hele breden på chatview og indholdet
+// render udenfor visning framen og man kan ikk zoome ind eller ud».
+//
+// De tre fejl havde hver sin årsag, og de måles hver for sig her:
+//   1. Mermaid sætter `style="max-width: <naturlig>px"` på sit eget SVG, og en
+//      inline-stil slår stylesheet'et. Diagrammet stod fast på 323 px, uanset
+//      hvor bred fladen var.
+//   2. Rammen havde kun `overflow-x`, så et højt diagram løb ud af billedet.
+//   3. Der fandtes ingen zoom-mekanisme overhovedet.
+//
+// jsdom har ingen layout-motor, så det der MÅLES er de stilarter komponenten
+// sætter — ikke hvordan browseren tegner dem. Geometrien blev målt separat i
+// Chromium på den byggede flade (390 px: 364 px af 388 px ramme, intet klippet).
+describe('diagrammets visningsramme', () => {
+  const tegnet = (id: string) => ({ svg: `<svg id="${id}" viewBox="0 0 400 800"><rect /></svg>` })
+
+  /** SVG'en skal hentes PÅ NY ved hver måling. `dangerouslySetInnerHTML` betyder
+   *  at React udskifter noden når indholdet lander, og en fastholdt reference
+   *  peger derefter på et løsrevet træ — den måler den gamle tilstand.
+   *  (Første udgave af disse tests gjorde netop det og meldte falsk fejl.) */
+  const svgNu = (c: HTMLElement) => {
+    const el = c.querySelector('.mermaid-viewport svg')
+    expect(el).not.toBeNull()
+    return el as SVGElement
+  }
+  const knapNu = (c: HTMLElement, i: number) =>
+    c.querySelectorAll('.mermaid-zoom-bar button')[i] as HTMLButtonElement
+
+  it('fylder fladen og løfter mermaid\'s eget bredde-loft', async () => {
+    renderMock.mockResolvedValue(tegnet('BRED'))
+    const { container } = render(<MarkdownRenderer text={diagram('BRED')} streaming={false} />)
+
+    // width:100% + et loft på 2× den naturlige bredde. Loftet er der, fordi et
+    // lille diagram ellers bliver blæst op til mange gange sin egen tekst.
+    await waitFor(() => expect(svgNu(container).style.maxWidth).toBe('800px'))
+    expect(svgNu(container).style.width).toBe('100%')
+    expect(container.querySelector('.mermaid-zoom-bar')).not.toBeNull()
+  })
+
+  it('zoomer ind og ud omkring den naturlige bredde', async () => {
+    renderMock.mockResolvedValue(tegnet('ZOOM'))
+    const { container } = render(<MarkdownRenderer text={diagram('ZOOM')} streaming={false} />)
+    await waitFor(() => expect(svgNu(container).style.maxWidth).toBe('800px'))
+    expect(container.querySelectorAll('.mermaid-zoom-bar button')).toHaveLength(3)
+
+    fireEvent.click(knapNu(container, 2)) // zoom ind
+    await waitFor(() => expect(svgNu(container).style.width).toBe('500px'))
+    // Loftet SKAL væk når læseren selv zoomer — ellers ville 2×-loftet
+    // blokere for den eneste vej til at se detaljerne.
+    expect(svgNu(container).style.maxWidth).toBe('none')
+    expect(container.querySelector('.mermaid-zoom-niveau')?.textContent).toBe('125 %')
+
+    fireEvent.click(knapNu(container, 0)) // zoom ud
+    await waitFor(() => expect(svgNu(container).style.width).toBe('100%'))
+    expect(container.querySelector('.mermaid-zoom-niveau')?.textContent).toBe('tilpas')
+  })
+
+  it('«tilpas» nulstiller efter man har zoomet', async () => {
+    renderMock.mockResolvedValue(tegnet('NULSTIL'))
+    const { container } = render(<MarkdownRenderer text={diagram('NULSTIL')} streaming={false} />)
+    await waitFor(() => expect(svgNu(container).style.maxWidth).toBe('800px'))
+
+    fireEvent.click(knapNu(container, 2))
+    fireEvent.click(knapNu(container, 2))
+    await waitFor(() => expect(svgNu(container).style.width).toBe('625px')) // 400 × 1,25²
+
+    fireEvent.click(knapNu(container, 1)) // niveau-knappen = tilpas
+    await waitFor(() => expect(svgNu(container).style.width).toBe('100%'))
+    expect(svgNu(container).style.maxWidth).toBe('800px')
+  })
+
+  it('viser ingen zoom-linje mens diagrammet stadig venter', () => {
+    const { container } = render(<MarkdownRenderer text={diagram('VENTER-ZOOM')} streaming />)
+    expect(container.querySelector('.mermaid-pending')).not.toBeNull()
+    // En zoom-knap over en tom ramme ville love noget der ikke findes endnu.
+    expect(container.querySelector('.mermaid-zoom-bar')).toBeNull()
   })
 })

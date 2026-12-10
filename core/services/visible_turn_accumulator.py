@@ -146,6 +146,12 @@ class TurnAccumulator:
             return ''
         return self._work_projection.declared_closing_answer()
 
+    def toolless_closing_answer(self, reject=None) -> str:
+        """Se ``WorkContentProjection.toolless_closing_answer``; tom uden content-protokol."""
+        if not self.content_protocol or self._work_projection is None:
+            return ''
+        return self._work_projection.toolless_closing_answer(reject)
+
     def close_segment(self) -> None:
         self._segment_open = False
 

@@ -209,6 +209,36 @@ class WorkContentProjection:
         return ''.join(b.get('text', '') for b in self.blocks[gulv + 1:]
                        if b.get('type') == 'text' and b.get('phase') == 'final_answer').strip()
 
+    def toolless_closing_answer(self, reject=None) -> str:
+        """Svaret når modellen lukkede arbejdet med en tekstrunde uden værktøjskald og UDEN markør.
+
+        Målt på CT105 (26/11-10/12): 86 af 678 ture med terminal delivery havde et komplet
+        slutsvar (median 1.428 tegn) uden markør, og runtime genererede et nyt oven på. Strukturen
+        er ikke en længde-heuristik: runden efter det sidste rigtige kald har ingen værktøjskald,
+        det er turens sidste tekst, og alle continuation-gates har allerede ladet arbejdet lukke.
+        ``reject`` fanger hule svar («Færdig.») så de fortsat får en rigtig levering. Blokken
+        stemples ``final_answer`` så live, persisteret og SSE peger samme vej.
+        """
+        self.flush_pending()
+        gulv = max((i for i, b in enumerate(self.blocks)
+                    if b.get('type') == 'tool_use' and b.get('name') not in CLOSING_TOOLS), default=-1)
+        for i in range(len(self.blocks) - 1, gulv, -1):
+            block = self.blocks[i]
+            if block.get('type') != 'text' or not str(block.get('text') or '').strip():
+                continue
+            key = block.get('round_key')
+            if block.get('phase') == 'final_answer' or block.get('delivery') == 'terminal':
+                return ''
+            if any(b.get('type') == 'tool_use' and b.get('round_key') == key and key
+                   for b in self.blocks):
+                return ''
+            text = str(block['text']).strip()
+            if reject is not None and reject(text):
+                return ''
+            block['phase'] = 'final_answer'
+            return text
+        return ''
+
     def snapshot(self) -> list[dict]:
         self.flush_pending()
         # Persisteringspunktet er det ene sted alle veje mødes — også

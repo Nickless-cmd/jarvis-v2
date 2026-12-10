@@ -143,6 +143,28 @@ def _last_sentence(text: str) -> str:
     return parts[-1] if parts else text.strip()
 
 
+_NEGATOR = re.compile(r"\b(?:ikke|aldrig|ingen|intet)\b", re.IGNORECASE)
+
+
+def _first_person_promise(tail: str) -> bool:
+    """Første-persons-mønsteret, men et NÆGTET udsagn er ikke et løfte.
+
+    «Jeg kalder den ikke grøn, før den er faldet til bunds» er en afvisning, ikke en annoncering —
+    men ``jeg kalder`` matcher verbet, og nægtelsen står EFTER det (lookaheadet ``(?!ikke)`` ser
+    kun foran). Målt på CT105 26/11-10/12: 45 af 204 træf på dette mønster var nægtede eller
+    betingede («jeg kalder det ikke virkende før det er målt», «gør jeg det på dit ord — ikke på
+    eget initiativ»). Hvert falsk træf tvang en værktøjsrunde (tool_choice=required), og
+    modellen skrev så sit slutsvar igen. 10/12 blev ét svar skrevet tre gange på den måde.
+    Nægtelsen skal stå i samme sætning, tæt på verbet.
+    """
+    for rx in _FIRST_PERSON_ACTION:
+        for match in rx.finditer(tail):
+            window = re.split(r"[.!?]", tail[match.end():match.end() + 45], maxsplit=1)[0]
+            if not _NEGATOR.search(window):
+                return True
+    return False
+
+
 def is_promise_of_action(text: str) -> bool:
     """True hvis `text` lover at assistenten tager en handling imminent. Self-safe."""
     try:
@@ -158,7 +180,7 @@ def is_promise_of_action(text: str) -> bool:
         # beskriver afsluttet arbejde. Bevar dog et NYT løfte i selve halen.
         if (_COMPLETED_TAIL.search(tail)
                 and not any(rx.search(tail) for rx in _PROMISE_RE)
-                and not any(rx.search(tail) for rx in _FIRST_PERSON_ACTION)):
+                and not _first_person_promise(tail)):
             return False
         if any(rx.search(t) for rx in _PROMISE_RE):
             return True
@@ -171,7 +193,7 @@ def is_promise_of_action(text: str) -> bool:
         # men «Jeg kigger på filen … alle tre er rettet» er også kort, og dét
         # ER en beretning. Reglen blev stående; det var den ØDELAGTE dansk i
         # sidste sætning der lukkede hullet (se `lad m(ig|e)` ovenfor).
-        return any(rx.search(tail) for rx in _FIRST_PERSON_ACTION)
+        return _first_person_promise(tail)
     except Exception:
         return False
 

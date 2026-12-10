@@ -143,6 +143,7 @@ export const MessageBubble = memo(function MessageBubble({
   onSaveMemory,
   reaction,
   onReaction,
+  jarvisReaction,
 }: {
   message: ChatMessage
   /** Turens strukturerede blokke, så kilderne kan læses af det han faktisk
@@ -173,6 +174,8 @@ export const MessageBubble = memo(function MessageBubble({
   onSaveMemory?: () => void
   reaction?: string
   onReaction?: (reaction: string) => Promise<boolean> | boolean
+  /** Jarvis' udtryk på brugerens besked. Kun visning. */
+  jarvisReaction?: string
   /**
    * Skjul handlingsrækken.
    *
@@ -335,6 +338,12 @@ export const MessageBubble = memo(function MessageBubble({
           </View>
         </Pressable>
       )}
+
+      {isUser && jarvisReaction ? (
+        <View style={styles.reactionRow}>
+          <Text accessibilityLabel={`Jarvis reagerede ${jarvisReaction}`} style={styles.reactionBadge}>{jarvisReaction}</Text>
+        </View>
+      ) : null}
 
       {onReaction && !streaming ? (
         <View style={styles.reactionRow}>

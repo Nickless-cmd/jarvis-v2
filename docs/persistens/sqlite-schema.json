@@ -2662,7 +2662,7 @@
       ]
     },
     "agent_integration_recoveries": {
-      "digest": "b5:3c:2e:b4:e6:c8:42:ed:e2:55:fd:5f:88:32:52:c2:99:a4:c2:f6:64:4e:5b:ef:03:6f:ad:df:15:df:de:25",
+      "digest": "e3:bc:44:8d:be:86:83:9a:d8:34:62:a5:9f:b9:02:7e:dd:cb:5c:9b:7c:46:98:81:0d:d8:be:ce:e9:8c:c6:15",
       "schema": {
         "columns": [
           {
@@ -2702,6 +2702,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "expected_oid",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

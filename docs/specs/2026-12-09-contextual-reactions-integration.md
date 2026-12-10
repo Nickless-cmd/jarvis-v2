@@ -30,3 +30,17 @@ Exclusions: no emoji activation, extra inference, new grants, cognitive store or
 ## Evidence and limits
 
 Eight new boundary tests failed against baseline6bfb69dee before the authorization fix. The deployed human→Jarvis web slice adds a curated reaction vocabulary, authenticated session-scoped set/read/retract routes and independent visual/learning preferences (learning defaults off and is not consumed). Current worktree adds append-only revision lineage, separate Jarvis-authored expression storage, idempotent retries, serialized revisions and destructive-lifecycle cleanup. Focused feedback, rewind, chat-session and retention suites pass: 90 tests. This lineage change is not yet deployed; the live SQLite schema snapshot has not yet been refreshed against Jarvis after deployment. Same-turn model metadata, native parity, race-safe cross-client compare-and-set, actual review/Dream consumption, per-user learning evaluation and measured reversible adjustment remain unproven.
+
+## Update 2026-12-10 (asg-8e28eff2c0ce470c)
+
+The table and order above describe the state at audit time. Since then the worktree history added `react_to_message`, assistant-reaction replay, Desk two-way display, compare-and-set (`expected_revision`) and a scoped self review (`reaction_review.py`, opt-in, tentative, never applied).
+
+This assignment adds:
+
+- Mobile shows Jarvis' reactions on the user's messages (read only).
+- Mobile writes with `expected_revision` from `reaction-state`.
+- Mobile reacts on the turn's server id; split replies previously sent `<id>-b<n>`.
+- The general self review reads `started_at` instead of the missing `outcome_summary`/`created_at` columns, and copies no message text.
+
+Still open: reaction evidence in Dream Phase, meta-learning and memory governance (needs retraction of derived references first, see rows above); the legacy thumbs review's partitioning; installed-client and live acceptance; measured improvement.
+

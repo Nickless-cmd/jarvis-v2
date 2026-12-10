@@ -69,6 +69,46 @@ def _nyeste_brugerbesked(session_id: str) -> str:
         return ""
 
 
+def _uafsluttet(session_id: str) -> str:
+    """Er der noget uafsluttet i denne session? ``""`` = nej.
+
+    Spec'en (2026-12-10, del B) kræver at ALLE fire betingelser holder, og den
+    fjerde er «ingen uafsluttet opgave eller approval». Den var ikke målt: den
+    første udgave tjekkede tekst, batch-størrelse og sporet, men ikke om nogen
+    sad og ventede. Uden dette kunne turen tie mens Bjørn havde et
+    godkendelseskort liggende — og stilhed dér er ikke en gestus, det er at
+    efterlade ham.
+
+    Læsefejl er fail-closed: kan vi ikke afgøre om noget er uafsluttet, svarer
+    turen. Samme linje som `_nyeste_brugerbesked` vælger.
+    """
+    # 1) Ventende godkendelseskort i denne session. Kortet fjernes fra disken
+    #    når det afgøres, så tilstedeværelse ER «venter på svar». `godkendelser_nu`
+    #    læser disken, ikke processens kopi — de to processer deler kortene.
+    try:
+        from core.services.visible_runs import godkendelser_nu
+        for _kort in (godkendelser_nu() or {}).values():
+            if isinstance(_kort, dict) and str(_kort.get("session_id") or "") == session_id:
+                return "ventende_approval"
+    except Exception:
+        logger.warning("no_reply: kunne ikke læse godkendelseskort", exc_info=True)
+        return "ukendt_tilstand"
+
+    # 2) Åbne side-opgaver i denne session. `list_open` er samme sandhed som
+    #    promptens huskeliste læser, så de to kan ikke blive uenige om hvad
+    #    «åben» betyder.
+    try:
+        from core.services.side_tasks import list_open
+        for _rec in (list_open() or []):
+            if isinstance(_rec, dict) and str(_rec.get("session_id") or "") == session_id:
+                return "aaben_opgave"
+    except Exception:
+        logger.warning("no_reply: kunne ikke læse åbne opgaver", exc_info=True)
+        return "ukendt_tilstand"
+
+    return ""
+
+
 def _exec_no_reply(args: dict[str, Any]) -> dict[str, Any]:
     reason = str(args.get("reason") or "").strip()
     if reason not in GYLDIGE_GRUNDE:
@@ -97,6 +137,20 @@ def _exec_no_reply(args: dict[str, Any]) -> dict[str, Any]:
             "status": "error",
             "error": "ingen_session",
             "message": "no_reply kræver en kørende synlig tur med en session.",
+        }
+
+    # Fjerde betingelse (spec 2026-12-10): intet uafsluttet mellem jer.
+    _aaben = _uafsluttet(session_id)
+    if _aaben:
+        return {
+            "status": "error",
+            "error": _aaben,
+            "message": (
+                "Der er noget uafsluttet i denne session — et ventende "
+                "godkendelseskort eller en åben opgave. Svar normalt i stedet "
+                "for at tie." if _aaben != "ukendt_tilstand" else
+                "Tilstanden kunne ikke afgøres. Svar normalt i stedet for at tie."
+            ),
         }
 
     # Kun den synlige tur må vælge stilhed. En autonom kørsel har ingen bruger

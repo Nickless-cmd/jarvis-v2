@@ -530,5 +530,6 @@ _no_reply — det terminale udfald: turen slutter med stilhed og et spor._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_nyeste_brugerbesked` | `(session_id)` | Den persisterede brugerbesked turen svarer på — eller "" hvis ingen. | [src](../../../core/tools/no_reply_tools.py#L44) |
-| function | `_exec_no_reply` | `(args)` | — | [src](../../../core/tools/no_reply_tools.py#L72) |
+| function | `_uafsluttet` | `(session_id)` | Er der noget uafsluttet i denne session? ``""`` = nej. | [src](../../../core/tools/no_reply_tools.py#L72) |
+| function | `_exec_no_reply` | `(args)` | — | [src](../../../core/tools/no_reply_tools.py#L112) |
 

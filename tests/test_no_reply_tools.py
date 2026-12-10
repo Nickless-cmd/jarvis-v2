@@ -52,6 +52,15 @@ def stubbet(monkeypatch):
         mf, "registrer_jarvis_reaktion",
         lambda **kw: {"status": "ok", "reaction": kw.get("reaction")},
     )
+
+    # De to kilder til «uafsluttet» stubbes TOMME, så de øvrige tests ikke
+    # læser husets rigtige godkendelseskort og åbne side-opgaver. Reglen selv
+    # (at et fund afviser) er ægte — de fire scenarier nedenfor måler den.
+    from core.services import side_tasks as st
+    from core.services import visible_runs as vr
+
+    monkeypatch.setattr(vr, "godkendelser_nu", lambda: {})
+    monkeypatch.setattr(st, "list_open", lambda: [])
     return m
 
 
@@ -350,3 +359,80 @@ def test_visible_grebet_er_ikke_laengere_inline_i_loekken():
                         "inline no_reply-sammenligning er genopstået i "
                         f"_stream_visible_run (linje {getattr(indre, 'lineno', '?')})"
                     )
+
+
+# ── Fjerde betingelse: intet uafsluttet i sessionen ───────────────────────
+#
+# Spec 2026-12-10 (del B): no_reply må kun bruges når der hverken ligger et
+# ventende godkendelseskort eller en åben opgave i sessionen. Uden den kunne
+# turen tie mens Bjørn sad og ventede på svar — og stilhed dér er at efterlade
+# ham, ikke en gestus. Alle fem nedenfor er fail-closed-scenarier.
+
+
+def test_ventende_approval_i_sessionen_afviser(stubbet, monkeypatch):
+    from core.services import visible_runs as vr
+
+    monkeypatch.setattr(vr, "godkendelser_nu", lambda: {
+        "approval-1": {"session_id": "chat-test", "tool_name": "bash"},
+    })
+    res = stubbet._exec_no_reply(_args())
+    assert res["status"] == "error"
+    assert res["error"] == "ventende_approval"
+
+
+def test_approval_i_en_anden_session_blokerer_ikke(stubbet, monkeypatch):
+    """Kortet hører til en anden samtale — så venter der ikke NOGEN her."""
+    from core.services import visible_runs as vr
+
+    monkeypatch.setattr(vr, "godkendelser_nu", lambda: {
+        "approval-1": {"session_id": "en-helt-anden-session"},
+    })
+    res = stubbet._exec_no_reply(_args())
+    assert res["status"] == "ok"
+
+
+def test_aaben_opgave_i_sessionen_afviser(stubbet, monkeypatch):
+    from core.services import side_tasks as st
+
+    monkeypatch.setattr(st, "list_open", lambda: [
+        {"side_task_id": "side-1", "session_id": "chat-test", "status": "running"},
+    ])
+    res = stubbet._exec_no_reply(_args())
+    assert res["status"] == "error"
+    assert res["error"] == "aaben_opgave"
+
+
+def test_laesefejl_paa_kilderne_er_fail_closed(stubbet, monkeypatch):
+    """Kan vi ikke afgøre om noget er uafsluttet, svarer turen."""
+    from core.services import visible_runs as vr
+
+    def _braek():
+        raise RuntimeError("disken er væk")
+
+    monkeypatch.setattr(vr, "godkendelser_nu", _braek)
+    res = stubbet._exec_no_reply(_args())
+    assert res["status"] == "error"
+    assert res["error"] == "ukendt_tilstand"
+
+
+def test_reaktion_registreres_ikke_naar_kaldet_afvises(stubbet, monkeypatch):
+    """En afvist stilhed må ikke efterlade et emoji på beskeden.
+
+    Rækkefølgen ER reglen: valideringen sker før `registrer_jarvis_reaktion`.
+    Blev reaktionen sat først, ville et afvist kald efterlade et spor der ligner
+    en gennemført stilhed — og så kunne turen ikke engang ses at være afvist.
+    """
+    from core.services import message_feedback as mf
+    from core.services import visible_runs as vr
+
+    kaldt: list[dict] = []
+    monkeypatch.setattr(vr, "godkendelser_nu", lambda: {
+        "approval-1": {"session_id": "chat-test"},
+    })
+    monkeypatch.setattr(
+        mf, "registrer_jarvis_reaktion",
+        lambda **kw: kaldt.append(kw) or {"status": "ok"},
+    )
+    res = stubbet._exec_no_reply(_args())
+    assert res["status"] == "error"
+    assert kaldt == []

@@ -2,13 +2,6 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
-## `scripts/review_consent_registry.py`
-_Read-only audit of CONSENT_REGISTRY.json. Deletes and modifies nothing._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/review_consent_registry.py#L19) |
-
 ## `scripts/rewrite_legacy_memory_provenance.py`
 _Bulk-rewrite legacy `[MEMORY.md]` / `[USER.md]` prefixes in daily memory._
 

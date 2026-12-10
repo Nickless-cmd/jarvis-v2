@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21391 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21374 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -73,8 +73,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21391 functions/
 - [`core.services.36`](core.services.36.md) — `wall_guard` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
-- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `task_adoption`
-- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `tool_discovery_nudge` … `workspace_files`
+- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
+- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `transcript_sections` … `workspace_files`
 - [`core.services.routine-execution`](core.services.routine-execution.md) — `agentic_execution` … `routine_trigger_adapters`
 - [`core.services.routine-migration`](core.services.routine-migration.md) — `routine_migration` … `routine_migration`
 - [`core.services.trading`](core.services.trading.md)
@@ -91,9 +91,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21391 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `generate_puls_icons`
-- [`scripts.02`](scripts.02.md) — `generer_stream_fixture` … `memory_md_dedupe_headings`
-- [`scripts.03`](scripts.03.md) — `memory_noise_cleanup` … `retire_execution_budget_idempotency`
-- [`scripts.04`](scripts.04.md) — `review_consent_registry` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `generer_stream_fixture` … `memory_noise_cleanup`
+- [`scripts.03`](scripts.03.md) — `memory_probe` … `review_consent_registry`
+- [`scripts.04`](scripts.04.md) — `rewrite_legacy_memory_provenance` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

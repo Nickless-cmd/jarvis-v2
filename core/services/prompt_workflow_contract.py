@@ -9,11 +9,6 @@ from __future__ import annotations
 
 def workflow_narration_contract() -> str:
     """Return the stable conduct contract shared by all agentic rounds."""
-    from core.services.prompt_sections import arbejdsdisciplin
-
-    variant = arbejdsdisciplin.workflow(arbejdsdisciplin.arm())
-    if variant:
-        return variant
     return (
         "🎬 WORKFLOW (every round): The opening of the turn is unrestricted. "
         "Do not apply a length judgment to that opening. Before calling tools, "

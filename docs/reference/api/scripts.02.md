@@ -299,22 +299,6 @@ _Arbejdsdisciplin pr. tur — runder, batching, synteser, slutbesked, flader._
 | function | `_hent` | `(siden, til, mode)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L125) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L171) |
 
-## `scripts/maal_arbejdsdisciplin_live.py`
-_Live-kørsel til arbejdsdisciplin-forsøget — ét run, rå SSE-tidslinje + DB-spor._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_git_sha` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L76) |
-| function | `_nulstil_testbed` | `()` | Gendan testbed til sin oprindelige tilstand (reversibelt). | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L83) |
-| function | `_db_events` | `(run_id)` | — | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L90) |
-| function | `_frame_dele` | `(frame)` | — | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L110) |
-| function | `_afvis_godkendelse` | `(data)` | AFVIS en godkendelsesanmodning via den eksisterende vej — aldrig godkend. | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L127) |
-| function | `_koer` | `(session_id, prompt, mode)` | Kør runnet og optag BÅDE legacy-frames og v2-strømmen desk faktisk læser. | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L142) |
-| function | `_instrumenter_prompt` | `()` | Gem for hver prompt-assembly om hver armmarkør står i teksten (plus længde og hash). | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L199) |
-| function | `_instrumenter_arm` | `()` | Log hvert ``arm()``-kald: BEVIS for at armen når alle prompt-sektioner. | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L223) |
-| function | `_med_blokke` | `(raekker)` | Rækker fra det bundne vindue → beskeder med ``content_json`` som blokke. | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L245) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_live.py#L270) |
-
 ## `scripts/maal_bash_kaeder.py`
 _bash→bash-kæder — dagsserie._
 
@@ -441,4 +425,23 @@ _Merge duplicate `## ` headings in a MEMORY.md (memory repair 2026-09-04, R7)._
 | function | `dedupe_headings` | `(text)` | Return (new_text, merged_count). Only `## ` headings are merged. | [src](../../../scripts/memory_md_dedupe_headings.py#L28) |
 | function | `dedupe_file` | `(path, *, apply)` | — | [src](../../../scripts/memory_md_dedupe_headings.py#L78) |
 | function | `main` | `()` | — | [src](../../../scripts/memory_md_dedupe_headings.py#L92) |
+
+## `scripts/memory_noise_cleanup.py`
+_One-off data cleanup after the memory repair (2026-09-04, Task 8)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_table_exists` | `(conn, name)` | — | [src](../../../scripts/memory_noise_cleanup.py#L43) |
+| function | `step_brain_salience` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L50) |
+| function | `step_policies_dedupe` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L56) |
+| function | `step_experiential_empty` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L89) |
+| function | `step_partner_facts` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L104) |
+| function | `step_embeddings_released` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L123) |
+| function | `step_retained_templates` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L140) |
+| function | `step_md_proposals_stale` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L161) |
+| function | `step_fts_rebuild` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L183) |
+| function | `step_memory_md_dedupe` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L190) |
+| function | `backup` | `(backup_dir)` | Consistent SQLite backup (sqlite3 backup API, safe with WAL) + MEMORY.md copy. | [src](../../../scripts/memory_noise_cleanup.py#L216) |
+| function | `run` | `(*, apply, only=…, backup_dir=…)` | — | [src](../../../scripts/memory_noise_cleanup.py#L241) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/memory_noise_cleanup.py#L256) |
 

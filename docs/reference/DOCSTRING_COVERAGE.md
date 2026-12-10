@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11889/21391 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11877/21374 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -31,7 +31,7 @@ Generated from source. 11889/21391 functions/methods documented (55%). The list 
 | `core.services` | 8070 | 14619 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 169 | 259 | 65% |
+| `core.services.prompt_sections` | 163 | 252 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
@@ -41,12 +41,12 @@ Generated from source. 11889/21391 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 421 | 833 | 50% |
+| `scripts` | 415 | 823 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2910)
+## Undocumented public functions (2908)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -1877,7 +1877,6 @@ Generated from source. 11889/21391 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L109)
-- `core/services/prompt_sections/arbejdsdisciplin.py` :: `chat_flere_kald` (L236)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
 - `core/services/prompt_sections/dead_skills.py` :: `dead_skills_section` (L23)
@@ -2809,7 +2808,6 @@ Generated from source. 11889/21391 functions/methods documented (55%). The list 
 - `scripts/luk_foraeldede_flows.py` :: `main` (L109)
 - `scripts/maal_arbejdsdisciplin.py` :: `main` (L171)
 - `scripts/maal_arbejdsdisciplin.py` :: `sammenfat` (L101)
-- `scripts/maal_arbejdsdisciplin_live.py` :: `main` (L270)
 - `scripts/maal_bash_kaeder.py` :: `main` (L108)
 - `scripts/maal_indbakke.py` :: `maal` (L113)
 - `scripts/maal_indbakke.py` :: `main` (L214)

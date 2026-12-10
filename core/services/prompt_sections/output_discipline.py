@@ -127,9 +127,6 @@ def _output_discipline_instruction(*, strength: str, scope: str = "chat") -> str
     # ikke laengere teksten. En parameter der ikke goer noget er aerligere end
     # en der goer noget usynligt.
     _ = strength
-    from core.services.prompt_sections import arbejdsdisciplin
-
-    lines = arbejdsdisciplin.output_discipline(arbejdsdisciplin.arm(), lines)
     text = "\n".join(lines)
     if scope == "code":
         text = _uden_code_dubletter(text)

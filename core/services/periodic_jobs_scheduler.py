@@ -32,6 +32,7 @@ _SCHEDULE: dict[str, timedelta] = {
     # recurring-task. Den skrev 5/10, 12/10 og 19/10 og forsvandt derefter,
     # fordi ingen deterministisk runtime-path ejede kadencen.
     "goal_reporter": timedelta(days=7),
+    "goal_pursuit": timedelta(hours=6),
     "goal_synthesis": timedelta(days=7),
     "personality_snapshot": timedelta(hours=4),  # 6x/day for stable baseline
     "provider_health_check": timedelta(minutes=5),  # 12x/hour proactive ping

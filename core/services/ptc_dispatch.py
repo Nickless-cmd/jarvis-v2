@@ -476,6 +476,21 @@ def build_dispatch(
                 except Exception:
                     logger.warning("PTC-dispatch: afregning fejlede for %s (udfald=%s)",
                                    call_id, udfald, exc_info=True)
+                if ok:
+                    try:
+                        _eb.anvend_verifier_reconciliation(
+                            ctx.run_id,
+                            call_id,
+                            op_key,
+                            raw,
+                            verified_by=str(ctx.owner or call_id),
+                        )
+                    except Exception:
+                        logger.warning(
+                            "PTC-dispatch: verifier-reconciliation fra %s fejlede",
+                            call_id,
+                            exc_info=True,
+                        )
             if ok:
                 return DispatchResult(True, value=raw)
             return DispatchResult(False, error=fejl or udfald)

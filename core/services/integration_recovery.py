@@ -50,11 +50,8 @@ RECOVERY_TABLE = _TABLE
 #: required by ``verify_owner_approval``, so an approval made for something else
 #: cannot be repurposed into a recovery.
 RECOVERY_PURPOSE = "integration-recovery"
-
-#: The tool that produced an integration approval. Read from
-#: ``core.services.agent_integration.TOOL_NAME``; duplicated here so the
-#: comparison is a constant and not a live import of the merge machinery.
-_INTEGRATION_TOOL_NAME = "integrate_worktree"
+RECOVERY_APPROVAL_KIND = "integration_recovery"
+RECOVERY_TOOL_NAME = "record_integration_recovery"
 
 _COLUMN_LIST = (
     "recovery_id",
@@ -65,6 +62,7 @@ _COLUMN_LIST = (
     "target_commit",
     "diff_sha256",
     "purpose",
+    "expected_oid",
     "deviation",
     "measured_at",
     "created_at",
@@ -81,6 +79,7 @@ _CREATE = f"""
         target_commit TEXT NOT NULL,
         diff_sha256 TEXT NOT NULL,
         purpose TEXT NOT NULL DEFAULT 'integration-recovery',
+        expected_oid TEXT NOT NULL DEFAULT '',
         deviation TEXT NOT NULL,
         measured_at TEXT NOT NULL,
         created_at TEXT NOT NULL,
@@ -103,9 +102,12 @@ def verify_owner_approval(
     approval_id: str,
     repo: str,
     target_ref: str,
+    expected_oid: str,
+    base_commit: str,
     target_commit: str,
     diff_sha256: str,
-    purpose: str = RECOVERY_PURPOSE,
+    purpose: str,
+    allow_consumed: bool = False,
 ) -> dict[str, Any]:
     """Bind a recovery to an AUTHENTIC owner approval of THIS exact action.
 
@@ -119,20 +121,18 @@ def verify_owner_approval(
     What is required:
       * ``purpose`` is the recovery purpose — a recovery is not a merge approval
         and cannot borrow an approval made for another purpose,
-      * the row exists and ``kind == 'integration'``,
-      * ``status`` is ``approved`` or ``consumed`` (deciding an integration
-        executes it, so ``consumed`` is the normal state; ``pending`` and
-        ``denied`` authorize nothing),
+      * the row exists and has the separate recovery kind and tool,
+      * ``status`` is ``approved`` while recording and ``consumed`` only while
+        the reference gate verifies an already-recorded recovery,
       * ``decided_by`` is non-empty AND equals ``owner_user_id`` — the person
         who decided is the verified owner the approval was requested for,
-      * the approval's own tool is the integration tool,
-      * the approval's recorded payload names THIS repository, THIS target ref,
-        THIS base commit and THIS diff digest.
+      * the approval's own tool is the recovery tool,
+      * the approval's recorded payload names THIS repository, ref, expected
+        old OID, base commit, target commit and diff digest.
 
-    The merge OID (``integrate_commit``) cannot be part of that comparison: the
-    approval is written before the merge exists.  It is bound in the recovery
-    row itself, together with the base and the diff, so the row authorizes one
-    exact commit and nothing else.
+    Unlike a normal integration approval, the recovery decision is requested
+    after the commit exists, so the approved payload includes both the expected
+    old ref OID and the exact target OID.
     """
     import json
 
@@ -150,16 +150,17 @@ def verify_owner_approval(
             f"approval {approval_id!r} does not exist in agent_approvals - "
             "a recovery must name a real owner approval, not a typed id"
         )
-    if str(approval.get("kind") or "") != "integration":
+    if str(approval.get("kind") or "") != RECOVERY_APPROVAL_KIND:
         raise ValueError(
             f"approval {approval_id!r} has kind={approval.get('kind')!r}; "
-            "a recovery requires kind='integration'"
+            "a recovery requires a separate recovery approval"
         )
     status = str(approval.get("status") or "")
-    if status not in ("approved", "consumed"):
+    allowed_statuses = ("approved", "consumed") if allow_consumed else ("approved",)
+    if status not in allowed_statuses:
         raise ValueError(
             f"approval {approval_id!r} has status={status!r}; "
-            "only an approved or consumed row can back a recovery"
+            f"only {', '.join(allowed_statuses)} can back a recovery"
         )
 
     # Verified owner identity: the decision must belong to the owner the
@@ -177,10 +178,10 @@ def verify_owner_approval(
             f"{owner!r} - only the owner's own decision can back a recovery"
         )
 
-    if str(approval.get("tool_name") or "") != _INTEGRATION_TOOL_NAME:
+    if str(approval.get("tool_name") or "") != RECOVERY_TOOL_NAME:
         raise ValueError(
             f"approval {approval_id!r} is for tool {approval.get('tool_name')!r}; "
-            f"a recovery requires {_INTEGRATION_TOOL_NAME!r}"
+            f"a recovery requires {RECOVERY_TOOL_NAME!r}"
         )
 
     try:
@@ -195,15 +196,21 @@ def verify_owner_approval(
         )
 
     expected = {
+        "purpose": purpose,
         "repo": os.path.realpath(repo),
         "target_ref": target_ref,
+        "expected_oid": expected_oid,
+        "base_commit": base_commit,
         "target_commit": target_commit,
         "diff_sha256": diff_sha256,
     }
     recorded_repo = str(arguments.get("repo") or "")
     actual = {
+        "purpose": str(arguments.get("purpose") or ""),
         "repo": os.path.realpath(recorded_repo) if recorded_repo else "",
         "target_ref": str(arguments.get("target_ref") or ""),
+        "expected_oid": str(arguments.get("expected_oid") or ""),
+        "base_commit": str(arguments.get("base_commit") or ""),
         "target_commit": str(arguments.get("target_commit") or ""),
         "diff_sha256": str(arguments.get("diff_sha256") or ""),
     }
@@ -214,6 +221,45 @@ def verify_owner_approval(
                 f"not {wanted!r} - it did not approve this recovery"
             )
     return approval
+
+
+def request_recovery_approval(
+    *,
+    owner_user_id: str,
+    origin_session_id: str,
+    assignment_id: str,
+    repo: str,
+    target_ref: str,
+    expected_oid: str,
+    base_commit: str,
+    target_commit: str,
+    diff_sha256: str,
+    purpose: str,
+) -> dict[str, Any]:
+    """Request a human decision for one exact protected-ref recovery mutation."""
+    from core.runtime import db_agent_approvals as approvals
+
+    if purpose != RECOVERY_PURPOSE:
+        raise ValueError(f"recovery purpose must be {RECOVERY_PURPOSE!r}")
+    arguments = {
+        "purpose": purpose,
+        "repo": os.path.realpath(repo),
+        "target_ref": target_ref,
+        "expected_oid": expected_oid,
+        "base_commit": base_commit,
+        "target_commit": target_commit,
+        "diff_sha256": diff_sha256,
+    }
+    return approvals.request(
+        owner_user_id=owner_user_id,
+        origin_session_id=origin_session_id,
+        assignment_id=assignment_id,
+        tool_name=RECOVERY_TOOL_NAME,
+        arguments=arguments,
+        kind=RECOVERY_APPROVAL_KIND,
+        requested_by="jarvis",
+        risk_class="integration_recovery",
+    )
 
 
 def ensure_recovery_table(conn: sqlite3.Connection) -> None:
@@ -230,6 +276,10 @@ def ensure_recovery_table(conn: sqlite3.Connection) -> None:
         conn.execute(
             f"ALTER TABLE {_TABLE} ADD COLUMN purpose TEXT NOT NULL "
             f"DEFAULT '{RECOVERY_PURPOSE}'"
+        )
+    if "expected_oid" not in have:
+        conn.execute(
+            f"ALTER TABLE {_TABLE} ADD COLUMN expected_oid TEXT NOT NULL DEFAULT ''"
         )
     # NOTE: deliberately NO unique index on ``approval_id``. The three historical
     # rows (2cae52bf3, 6c99976a5, 095918a77) share one approval id — they were
@@ -252,7 +302,8 @@ def record_recovery(
     target_commit: str,
     diff_sha256: str,
     measured_at: str,
-    purpose: str = RECOVERY_PURPOSE,
+    purpose: str,
+    expected_oid: str,
     deviation: str = DEVIATION_WITHOUT_RECORD,
 ) -> dict[str, Any]:
     """Persist one owner-authorized recovery for one exact commit.
@@ -269,19 +320,25 @@ def record_recovery(
     if not recovery_id or not recovery_id.strip():
         raise ValueError("recovery requires a recovery id")
     repo_path = os.path.realpath(repo)
-    # A real approval id is not enough: the approval must have approved this
-    # exact action, for this purpose, decided by its own owner.
-    verify_owner_approval(
+    conn = _conn()
+    ensure_recovery_table(conn)
+    approval = verify_owner_approval(
         approval_id=approval_id,
         repo=repo_path,
         target_ref=target_ref,
-        target_commit=target_commit,
+        expected_oid=expected_oid,
+        base_commit=target_commit,
+        target_commit=integrate_commit,
         diff_sha256=diff_sha256,
         purpose=purpose,
     )
-    conn = _conn()
-    ensure_recovery_table(conn)
-    # One approval covers one recovery. A consumed integration approval that
+    from core.runtime import db_agent_approvals as approvals
+
+    if not approvals.consume(
+        approval_id=approval_id, digest=str(approval["args_digest"])
+    ):
+        raise ValueError(f"recovery approval {approval_id!r} was already consumed")
+    # One approval covers one recovery. A consumed recovery approval that
     # already backs a different commit must not be reusable for a second one.
     prior = conn.execute(
         f"SELECT integrate_commit FROM {_TABLE} "
@@ -296,8 +353,8 @@ def record_recovery(
     conn.execute(
         f"INSERT INTO {_TABLE} "
         "(recovery_id, approval_id, repo_path, target_ref, integrate_commit, "
-        "target_commit, diff_sha256, purpose, deviation, measured_at, created_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "target_commit, diff_sha256, purpose, expected_oid, deviation, measured_at, created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             recovery_id,
             approval_id,
@@ -307,6 +364,7 @@ def record_recovery(
             target_commit,
             diff_sha256,
             purpose,
+            expected_oid,
             deviation,
             measured_at,
             _now_iso(),
@@ -316,6 +374,43 @@ def record_recovery(
     return find_recovery(
         repo=repo_path, target_ref=target_ref, integrate_commit=integrate_commit
     ) or {}
+
+
+def authorize_recovery_mutation(
+    *,
+    repo: str,
+    target_ref: str,
+    expected_oid: str,
+    base_commit: str,
+    target_commit: str,
+    diff_sha256: str,
+) -> dict[str, Any] | None:
+    """Verify the durable recovery mandate against the mutation Git is preparing."""
+    record = find_recovery(
+        repo=repo, target_ref=target_ref, integrate_commit=target_commit
+    )
+    if record is None:
+        return None
+    if str(record.get("purpose") or "") != RECOVERY_PURPOSE:
+        return None
+    if str(record.get("expected_oid") or "") != expected_oid:
+        return None
+    if str(record.get("target_commit") or "") != base_commit:
+        return None
+    if str(record.get("diff_sha256") or "") != diff_sha256:
+        return None
+    verify_owner_approval(
+        approval_id=str(record["approval_id"]),
+        repo=repo,
+        target_ref=target_ref,
+        expected_oid=expected_oid,
+        base_commit=base_commit,
+        target_commit=target_commit,
+        diff_sha256=diff_sha256,
+        purpose=RECOVERY_PURPOSE,
+        allow_consumed=True,
+    )
+    return record
 
 
 def find_recovery(

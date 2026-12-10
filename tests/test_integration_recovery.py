@@ -33,10 +33,13 @@ from core.services.integration_authorization import (
     record_authorization,
 )
 from core.services.integration_recovery import (
+    RECOVERY_APPROVAL_KIND,
     RECOVERY_PURPOSE,
+    authorize_recovery_mutation,
     consume_recoveries,
     find_recovery,
     record_recovery,
+    request_recovery_approval,
     verify_owner_approval,
 )
 
@@ -119,17 +122,47 @@ def approved(isolated_runtime, monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def rec(approved):
-    """A recovery that names exactly what the approval approved."""
+def recovery_approved(approved):
+    """A separate owner-approved recovery decision for one exact ref mutation."""
+    import core.runtime.db_agent_approvals as appr
+
     args = json.loads(approved["arguments_json"])
+    request = request_recovery_approval(
+        owner_user_id=O,
+        origin_session_id=S,
+        assignment_id=approved["assignment_id"],
+        repo=args["repo"],
+        target_ref=args["target_ref"],
+        expected_oid=args["target_commit"],
+        base_commit=args["target_commit"],
+        target_commit="1" * 40,
+        diff_sha256=args["diff_sha256"],
+        purpose=RECOVERY_PURPOSE,
+    )
+    return appr.decide(
+        approval_id=request["approval_id"],
+        decision="approve",
+        actor_user_id=O,
+        actor_kind="human",
+        digest=request["args_digest"],
+        note="recover exactly this mutation",
+    )
+
+
+@pytest.fixture
+def rec(recovery_approved):
+    """A recovery that names exactly what the recovery approval approved."""
+    args = json.loads(recovery_approved["arguments_json"])
     return {
         "recovery_id": "rec-1",
-        "approval_id": approved["approval_id"],
+        "approval_id": recovery_approved["approval_id"],
         "repo": args["repo"],
         "target_ref": args["target_ref"],
-        "integrate_commit": "1" * 40,
-        "target_commit": args["target_commit"],
+        "integrate_commit": args["target_commit"],
+        "target_commit": args["base_commit"],
+        "expected_oid": args["expected_oid"],
         "diff_sha256": args["diff_sha256"],
+        "purpose": RECOVERY_PURPOSE,
         "measured_at": "2026-12-09T12:00:00Z",
     }
 
@@ -151,46 +184,46 @@ def test_a_typed_id_that_names_no_approval_is_refused(rec) -> None:
 # ── a real approval is not necessarily an approval of THIS recovery ───────────
 
 
-def test_a_pending_approval_cannot_back_a_recovery(approved, rec) -> None:
+def test_a_pending_approval_cannot_back_a_recovery(recovery_approved, rec) -> None:
     """An approval that was never decided authorizes nothing."""
     rows = mutate(
         "UPDATE agent_approvals SET status='pending', decided_by='' WHERE approval_id=?",
-        (approved["approval_id"],),
+        (recovery_approved["approval_id"],),
     )
     assert rows == 1, "mutationen ramte ingen raekke - testen ville vaere tom"
 
-    with pytest.raises(ValueError, match="only an approved or consumed row can back a recovery"):
+    with pytest.raises(ValueError, match="only approved can back a recovery"):
         record_recovery(**rec)
 
 
-def test_a_denied_approval_cannot_back_a_recovery(approved, rec) -> None:
+def test_a_denied_approval_cannot_back_a_recovery(recovery_approved, rec) -> None:
     rows = mutate(
         "UPDATE agent_approvals SET status='denied' WHERE approval_id=?",
-        (approved["approval_id"],),
+        (recovery_approved["approval_id"],),
     )
     assert rows == 1, "mutationen ramte ingen raekke - testen ville vaere tom"
 
-    with pytest.raises(ValueError, match="only an approved or consumed row can back a recovery"):
+    with pytest.raises(ValueError, match="only approved can back a recovery"):
         record_recovery(**rec)
 
 
-def test_a_tool_call_approval_cannot_back_a_recovery(approved, rec) -> None:
+def test_a_tool_call_approval_cannot_back_a_recovery(recovery_approved, rec) -> None:
     """A recovery is about an integration; a tool_call approval is a different decision."""
     rows = mutate(
         "UPDATE agent_approvals SET kind='tool_call' WHERE approval_id=?",
-        (approved["approval_id"],),
+        (recovery_approved["approval_id"],),
     )
     assert rows == 1, "mutationen ramte ingen raekke - testen ville vaere tom"
 
-    with pytest.raises(ValueError, match="requires kind='integration'"):
+    with pytest.raises(ValueError, match="separate recovery approval"):
         record_recovery(**rec)
 
 
-def test_an_approval_decided_by_someone_else_cannot_back_a_recovery(approved, rec) -> None:
+def test_an_approval_decided_by_someone_else_cannot_back_a_recovery(recovery_approved, rec) -> None:
     """Verified owner identity: the decision must be the owner's own."""
     rows = mutate(
         "UPDATE agent_approvals SET decided_by='nobody' WHERE approval_id=?",
-        (approved["approval_id"],),
+        (recovery_approved["approval_id"],),
     )
     assert rows == 1
 
@@ -198,10 +231,10 @@ def test_an_approval_decided_by_someone_else_cannot_back_a_recovery(approved, re
         record_recovery(**rec)
 
 
-def test_an_approval_without_a_decider_cannot_back_a_recovery(approved, rec) -> None:
+def test_an_approval_without_a_decider_cannot_back_a_recovery(recovery_approved, rec) -> None:
     rows = mutate(
         "UPDATE agent_approvals SET decided_by='' WHERE approval_id=?",
-        (approved["approval_id"],),
+        (recovery_approved["approval_id"],),
     )
     assert rows == 1
 
@@ -215,6 +248,51 @@ def test_a_recovery_for_another_purpose_is_refused(rec) -> None:
         record_recovery(**{**rec, "purpose": "release-approval"})
 
 
+def test_recovery_requires_an_explicit_purpose(rec) -> None:
+    """A caller default must not manufacture the security purpose."""
+    with pytest.raises(TypeError, match="purpose"):
+        record_recovery(**{key: value for key, value in rec.items() if key != "purpose"})
+
+
+def test_recovery_approval_payload_requires_purpose(recovery_approved, rec) -> None:
+    payload = json.loads(recovery_approved["arguments_json"])
+    payload.pop("purpose")
+    rows = mutate(
+        "UPDATE agent_approvals SET arguments_json=? WHERE approval_id=?",
+        (json.dumps(payload), recovery_approved["approval_id"]),
+    )
+    assert rows == 1
+
+    with pytest.raises(ValueError, match="authorizes purpose=''"):
+        record_recovery(**rec)
+
+
+def test_recovery_approval_payload_with_wrong_purpose_is_refused(
+    recovery_approved, rec
+) -> None:
+    payload = json.loads(recovery_approved["arguments_json"])
+    payload["purpose"] = "normal-integration"
+    rows = mutate(
+        "UPDATE agent_approvals SET arguments_json=? WHERE approval_id=?",
+        (json.dumps(payload), recovery_approved["approval_id"]),
+    )
+    assert rows == 1
+
+    with pytest.raises(ValueError, match="authorizes purpose='normal-integration'"):
+        record_recovery(**rec)
+
+
+def test_consumed_normal_integration_approval_cannot_back_recovery(approved, rec) -> None:
+    """The approval used by the normal merge is not a recovery mandate."""
+    rows = mutate(
+        "UPDATE agent_approvals SET status='consumed' WHERE approval_id=?",
+        (approved["approval_id"],),
+    )
+    assert rows == 1
+    with pytest.raises(ValueError, match="separate recovery approval"):
+        record_recovery(**{**rec, "approval_id": approved["approval_id"]})
+
+
 def test_an_approval_for_another_repository_cannot_back_this_recovery(rec) -> None:
     with pytest.raises(ValueError, match="authorizes repo="):
         record_recovery(**{**rec, "repo": rec["repo"] + "-anden"})
@@ -226,7 +304,7 @@ def test_an_approval_for_another_target_ref_cannot_back_this_recovery(rec) -> No
 
 
 def test_an_approval_for_another_base_cannot_back_this_recovery(rec) -> None:
-    with pytest.raises(ValueError, match="authorizes target_commit="):
+    with pytest.raises(ValueError, match="authorizes base_commit="):
         record_recovery(**{**rec, "target_commit": "9" * 40})
 
 
@@ -236,29 +314,48 @@ def test_an_approval_for_another_diff_cannot_back_this_recovery(rec) -> None:
 
 
 def test_one_approval_cannot_back_two_recoveries(rec) -> None:
-    """A consumed integration approval is spent; it cannot authorize a second commit."""
+    """A consumed recovery approval is spent; it cannot authorize a second commit."""
     record_recovery(**rec)
 
-    with pytest.raises(ValueError, match="one approval covers one recovery"):
+    with pytest.raises(ValueError, match="only approved can back a recovery"):
         record_recovery(
             **{**rec, "recovery_id": "rec-2", "integrate_commit": "2" * 40}
         )
 
 
-def test_verify_owner_approval_returns_the_real_row(approved, rec) -> None:
+def test_verify_owner_approval_returns_the_real_row(recovery_approved, rec) -> None:
     row = verify_owner_approval(
-        approval_id=approved["approval_id"],
+        approval_id=recovery_approved["approval_id"],
         repo=rec["repo"],
         target_ref=rec["target_ref"],
-        target_commit=rec["target_commit"],
+        expected_oid=rec["expected_oid"],
+        base_commit=rec["target_commit"],
+        target_commit=rec["integrate_commit"],
         diff_sha256=rec["diff_sha256"],
+        purpose=rec["purpose"],
     )
 
-    assert row["kind"] == "integration"
-    # Deciding an integration executes it, so the row is normally consumed.
-    assert row["status"] in ("approved", "consumed")
+    assert row["kind"] == RECOVERY_APPROVAL_KIND
+    assert row["status"] == "approved"
     assert row["decided_by"] == O
     assert row["owner_user_id"] == O
+
+
+def test_recovery_approval_payload_binds_every_mutation_dimension(
+    recovery_approved, rec
+) -> None:
+    payload = json.loads(recovery_approved["arguments_json"])
+
+    assert recovery_approved["approval_id"].startswith("appr-")
+    assert payload == {
+        "purpose": RECOVERY_PURPOSE,
+        "repo": os.path.realpath(rec["repo"]),
+        "target_ref": rec["target_ref"],
+        "expected_oid": rec["expected_oid"],
+        "base_commit": rec["target_commit"],
+        "target_commit": rec["integrate_commit"],
+        "diff_sha256": rec["diff_sha256"],
+    }
 
 
 # ── the row itself ────────────────────────────────────────────────────────────
@@ -304,6 +401,110 @@ def test_consumed_recovery_is_no_longer_authorizing(rec) -> None:
     assert consume_recoveries(repo=rec["repo"], target_ref_commits=pairs) is False
 
 
+def test_one_valid_recovery_authorizes_the_exact_mutation(rec) -> None:
+    record_recovery(**rec)
+
+    authorized = authorize_recovery_mutation(
+        repo=rec["repo"],
+        target_ref=rec["target_ref"],
+        expected_oid=rec["expected_oid"],
+        base_commit=rec["target_commit"],
+        target_commit=rec["integrate_commit"],
+        diff_sha256=rec["diff_sha256"],
+    )
+
+    assert authorized is not None
+    assert authorized["approval_id"] == rec["approval_id"]
+
+
+def test_oid_drift_is_refused_at_mutation(rec) -> None:
+    record_recovery(**rec)
+
+    authorized = authorize_recovery_mutation(
+        repo=rec["repo"],
+        target_ref=rec["target_ref"],
+        expected_oid="f" * 40,
+        base_commit=rec["target_commit"],
+        target_commit=rec["integrate_commit"],
+        diff_sha256=rec["diff_sha256"],
+    )
+
+    assert authorized is None
+
+
+def test_historical_recovery_row_is_preserved_but_is_not_a_new_mandate(rec) -> None:
+    from core.runtime.db_agent_contract import _conn
+    from core.services.integration_recovery import ensure_recovery_table
+
+    conn = _conn()
+    ensure_recovery_table(conn)
+    conn.execute(
+        "INSERT INTO agent_integration_recoveries "
+        "(recovery_id, approval_id, repo_path, target_ref, integrate_commit, "
+        "target_commit, diff_sha256, deviation, measured_at, created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (
+            "legacy-rec",
+            "legacy-normal-approval",
+            os.path.realpath(rec["repo"]),
+            rec["target_ref"],
+            rec["integrate_commit"],
+            rec["target_commit"],
+            rec["diff_sha256"],
+            "historical evidence",
+            rec["measured_at"],
+            rec["measured_at"],
+        ),
+    )
+    conn.commit()
+
+    assert find_recovery(
+        repo=rec["repo"],
+        target_ref=rec["target_ref"],
+        integrate_commit=rec["integrate_commit"],
+    ) is not None
+    assert authorize_recovery_mutation(
+        repo=rec["repo"],
+        target_ref=rec["target_ref"],
+        expected_oid=rec["expected_oid"],
+        base_commit=rec["target_commit"],
+        target_commit=rec["integrate_commit"],
+        diff_sha256=rec["diff_sha256"],
+    ) is None
+    assert conn.execute(
+        "SELECT COUNT(*) FROM agent_integration_recoveries WHERE recovery_id='legacy-rec'"
+    ).fetchone()[0] == 1
+
+
+def test_concurrent_recovery_mutation_consumers_exactly_one_wins(rec) -> None:
+    import threading
+
+    record_recovery(**rec)
+    mutation = (
+        rec["target_ref"],
+        rec["integrate_commit"],
+        rec["expected_oid"],
+        rec["integrate_commit"],
+    )
+    results: list[bool] = []
+    barrier = threading.Barrier(8)
+
+    def worker() -> None:
+        barrier.wait()
+        results.append(
+            consume_authorized_commits(
+                repo=rec["repo"], target_ref_commits=[mutation]
+            )
+        )
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    [thread.start() for thread in threads]
+    [thread.join() for thread in threads]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 7
+
+
 def test_consumption_covers_both_provenances_in_one_call(rec) -> None:
     approval = {
         "approval_id": "apr-2",
@@ -318,7 +519,12 @@ def test_consumption_covers_both_provenances_in_one_call(rec) -> None:
     record_recovery(**rec)
     pairs = [
         (rec["target_ref"], approval["integrate_commit"]),
-        (rec["target_ref"], rec["integrate_commit"]),
+        (
+            rec["target_ref"],
+            rec["integrate_commit"],
+            rec["expected_oid"],
+            rec["integrate_commit"],
+        ),
     ]
 
     assert consume_authorized_commits(repo=rec["repo"], target_ref_commits=pairs) is True

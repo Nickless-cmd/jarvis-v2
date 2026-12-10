@@ -72,7 +72,10 @@ from dataclasses import dataclass
 from core.services.execution_reconciliation import (
     ReconciliationEvidens,
     _REPLAY_BLOKERET,
+    afklar_dispatched_operation,
     afklar_operation,
+    anvend_verifier_reconciliation,
+    reconcile_uafklarede_kald,
     reconciliation_historik,
 )
 
@@ -1480,6 +1483,9 @@ __all__ = [
     "operation_tilstand",
     "valider_tool_completed_receipt",
     "afklar_operation",
+    "afklar_dispatched_operation",
+    "anvend_verifier_reconciliation",
+    "reconcile_uafklarede_kald",
     "reconciliation_historik",
     "tilstand",
     "run_tilstand",

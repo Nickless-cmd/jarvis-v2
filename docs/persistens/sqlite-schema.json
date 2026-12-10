@@ -21441,6 +21441,105 @@
       },
       "created_at_formats": []
     },
+    "execution_budget_transitions": {
+      "digest": "94:8c:e8:45:e8:c2:86:f1:81:2c:bb:cc:e6:e9:c4:e0:6d:d5:5c:a0:f9:93:cd:35:0f:45:b9:22:45:81:af:8a",
+      "schema": {
+        "columns": [
+          {
+            "name": "call_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "datetime('now')",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "detalje",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "fra_tilstand",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "id",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "operation_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "receipt",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "round_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "til_tilstand",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "verified_by",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": []
+      },
+      "created_at_formats": [
+        "sqlite_utc_seconds"
+      ]
+    },
     "experience_episodes": {
       "digest": "ef:62:40:af:41:68:c2:1f:c2:19:80:53:44:8c:c7:36:dd:0d:0e:a9:59:28:14:92:9c:9c:19:8b:5f:b3:40:74",
       "schema": {

@@ -44,6 +44,8 @@ bestemmer hvad der afbryder mig.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
+import re
 from typing import Any, Final
 
 #: Prioriteter der må vække et run når intet kører.
@@ -319,7 +321,7 @@ def noter_laest(kilde_id: str) -> bool:
         return False
 
 
-def noter_behandlet(kilde_id: str, *, bevis: str = "") -> bool:
+def noter_behandlet(kilde_id: str, *, bevis: str = "", response_ref: str = "") -> bool:
     """Sæt den TERMINALE behandlings-tilstand for en nexus-besked.
 
     Hvorfor den findes (3/12-2026): `processing_status` blev sat ved
@@ -349,10 +351,10 @@ def noter_behandlet(kilde_id: str, *, bevis: str = "") -> bool:
             record = data.get(kid)
             if not isinstance(record, dict):
                 return False
-            _saet_behandlet(record, bevis)
+            _saet_behandlet(record, bevis, response_ref=response_ref)
             data[kid] = record
             nexus_inbox._save(data)
-        _publicer_behandlet(kid, bevis)
+        _publicer_behandlet(kid, bevis, response_ref=response_ref)
         return True
     except Exception as exc:  # noqa: BLE001 — en fejlet bogfoering maa ikke vaelte kalderen
         import logging
@@ -362,30 +364,229 @@ def noter_behandlet(kilde_id: str, *, bevis: str = "") -> bool:
         return False
 
 
-def _saet_behandlet(record: dict[str, Any], bevis: str) -> None:
-    """Sæt de tre felter der udgør den terminale tilstand. Mutér, gem ikke."""
+def _saet_behandlet(record: dict[str, Any], bevis: str, *, response_ref: str = "") -> None:
+    """Sæt felterne der udgør den terminale tilstand (inkl. valgfri `response_ref`). Mutér, gem ikke."""
     import time
 
     record["processing_status"] = "processed"
     record["processed_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
     if bevis:
         record["processed_evidence"] = str(bevis)[:200]
+    ref = str(response_ref or "").strip()
+    if ref:
+        refs = list(record.get("response_refs") or [])
+        if ref not in refs:
+            refs.append(ref)
+            record["response_refs"] = refs
 
 
-def _publicer_behandlet(kid: str, bevis: str) -> None:
+def _publicer_behandlet(kid: str, bevis: str, *, response_ref: str = "") -> None:
     """Udgiv kvitteringen. En fejlet udgivelse må ikke vælte bogføringen."""
     try:
         from core.services import nexus_inbox
 
-        nexus_inbox._publish(
-            "nexus.message_processed",
-            {"message_id": kid, "principal_id": "jarvis", "evidence": str(bevis or "")[:200]},
-        )
+        payload: dict[str, Any] = {
+            "message_id": kid,
+            "principal_id": "jarvis",
+            "evidence": str(bevis or "")[:200],
+        }
+        ref = str(response_ref or "").strip()
+        if ref:
+            payload["response_ref"] = ref[:200]
+        nexus_inbox._publish("nexus.message_processed", payload)
     except Exception as exc:  # noqa: BLE001 — posten ER lukket; kun signalet fejlede
         import logging
 
         logging.getLogger(__name__).warning(
             "nexus_attention: kunne ikke udgive behandlet-signal for %s: %s", kid, exc)
+
+
+_GYLDIGT_BESKED_ID: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+_MAKS_RESPONSE_REF: Final[int] = 200
+
+
+def _valider_batch_input(
+    kilde_ids: Any, response_ref: Any,
+) -> tuple[list[str], str, dict[str, Any] | None]:
+    """Validér rå input til `noter_behandlet_batch` før låsen tages."""
+    if isinstance(kilde_ids, (str, bytes)) or not isinstance(kilde_ids, Iterable):
+        return [], "", {
+            "status": "error",
+            "code": "invalid_input",
+            "error": "kilde_ids skal være en ikke-tom sekvens af besked-id'er",
+            "ugyldige": [],
+            "markeret": [],
+            "allerede_behandlet": [],
+        }
+    raekke = list(kilde_ids)
+    if not raekke:
+        return [], "", {
+            "status": "error",
+            "code": "empty_batch",
+            "error": "kilde_ids må ikke være tom",
+            "ugyldige": [],
+            "markeret": [],
+            "allerede_behandlet": [],
+        }
+    if not isinstance(response_ref, str):
+        return [], "", {
+            "status": "error",
+            "code": "invalid_response_ref",
+            "error": "response_ref skal være en ikke-tom streng",
+            "ugyldige": [],
+            "markeret": [],
+            "allerede_behandlet": [],
+        }
+    ref = response_ref.strip()
+    if not ref or len(ref) > _MAKS_RESPONSE_REF or "\x00" in ref:
+        return [], "", {
+            "status": "error",
+            "code": "invalid_response_ref",
+            "error": f"response_ref skal være ikke-tom (maks {_MAKS_RESPONSE_REF} tegn, ingen NUL)",
+            "ugyldige": [],
+            "markeret": [],
+            "allerede_behandlet": [],
+        }
+    ugyldige: list[Any] = []
+    rensede: list[str] = []
+    set_ids: set[str] = set()
+    for raw in raekke:
+        if not isinstance(raw, str):
+            ugyldige.append(raw)
+            continue
+        kid = raw.strip()
+        if not kid or not _GYLDIGT_BESKED_ID.match(kid):
+            ugyldige.append(raw)
+            continue
+        if kid not in set_ids:
+            set_ids.add(kid)
+            rensede.append(kid)
+    if ugyldige:
+        return [], "", {
+            "status": "error",
+            "code": "invalid_message_id",
+            "error": f"ugyldige besked-id'er i batch ({len(ugyldige)} stk.)",
+            "ugyldige": ugyldige,
+            "markeret": [],
+            "allerede_behandlet": [],
+        }
+    return rensede, ref, None
+
+
+def noter_behandlet_batch(
+    kilde_ids: Iterable[str],
+    *,
+    response_ref: str,
+    bevis: str = "",
+    torr_koersel: bool = False,
+) -> dict[str, Any]:
+    """Markér N Nexus-beskeder til Jarvis som `processed` med en fælles `response_ref` — atomisk.
+
+    Genbruger den eksisterende mekanik (`state_store.med_laas`, `nexus_inbox._load`/
+    `_save`, `_saet_behandlet` og `_publicer_behandlet`) i én samlet låst skrivning:
+
+    * **Atomisk alt-eller-intet**: hvert `kilde_id` valideres (format, eksistens i lageret,
+      modtager er Jarvis via `er_til_jarvis`, og ikke i `UNFINISHED`) FØR én eneste post
+      muteres. Fejler bare ét id, gemmes intet og intet halvkvitteres. Ved skrivefejl i
+      `nexus_inbox._save` ruller `state_store.save_json_private` (temp-fil + `os.replace`)
+      atomisk tilbage, og ingen events udgives.
+    * **Idempotent**: en besked der allerede står `processed` forbliver urørt (original
+      `processed_at`, `processed_evidence` og `response_refs` bevares) og returneres i
+      `allerede_behandlet`.
+    * **`response_ref` persisteres**: for hver `pending` post sættes `processing_status =
+      "processed"`, `processed_at`, `processed_evidence`, og `response_ref` tilføjes til
+      `record["response_refs"]` uden dubletter.
+    """
+    ids, ref, fejl = _valider_batch_input(kilde_ids, response_ref)
+    if fejl is not None:
+        return fejl
+
+    bevis_tekst = str(bevis or "").strip() or f"batch-kvittering: {ref}"
+
+    try:
+        from core.runtime import state_store
+        from core.services import nexus_inbox
+
+        with state_store.med_laas(nexus_inbox.STORE):
+            data = nexus_inbox._load()
+            ukendte: list[str] = []
+            ikke_til_jarvis: list[str] = []
+            uafsluttede: list[str] = []
+            til_markering: list[str] = []
+            allerede: list[str] = []
+
+            for kid in ids:
+                record = data.get(kid)
+                if not isinstance(record, dict):
+                    ukendte.append(kid)
+                    continue
+                if not er_til_jarvis(record):
+                    ikke_til_jarvis.append(kid)
+                    continue
+                status = str(record.get("processing_status") or "").strip()
+                if status in nexus_inbox.UNFINISHED:
+                    uafsluttede.append(kid)
+                    continue
+                if status == "processed":
+                    allerede.append(kid)
+                    continue
+                if status != "pending":
+                    ukendte.append(kid)
+                    continue
+                til_markering.append(kid)
+
+            if ukendte or ikke_til_jarvis or uafsluttede:
+                return {
+                    "status": "error",
+                    "code": "invalid_batch",
+                    "error": "batch afvist før skrivning — mindst ét besked-id kan ikke behandles",
+                    "ukendte": ukendte,
+                    "ikke_til_jarvis": ikke_til_jarvis,
+                    "uafsluttede": uafsluttede,
+                    "ugyldige": [*ukendte, *ikke_til_jarvis, *uafsluttede],
+                    "markeret": [],
+                    "allerede_behandlet": [],
+                }
+
+            if torr_koersel:
+                return {
+                    "status": "ok",
+                    "torr_koersel": True,
+                    "response_ref": ref,
+                    "markeret": [],
+                    "vil_markere": til_markering,
+                    "allerede_behandlet": allerede,
+                }
+
+            if til_markering:
+                for kid in til_markering:
+                    _saet_behandlet(data[kid], bevis_tekst, response_ref=ref)
+                nexus_inbox._save(data)
+
+        for kid in til_markering:
+            _publicer_behandlet(kid, bevis_tekst, response_ref=ref)
+
+        return {
+            "status": "ok",
+            "torr_koersel": False,
+            "response_ref": ref,
+            "markeret": til_markering,
+            "allerede_behandlet": allerede,
+        }
+    except Exception as exc:  # noqa: BLE001 — skrivefejl må aldrig halvkvittere tavst
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "nexus_attention: batch-kvittering fejlede atomisk (%d id'er): %s", len(ids), exc,
+        )
+        return {
+            "status": "error",
+            "code": "persist_failed",
+            "error": str(exc)[:200],
+            "ugyldige": [],
+            "markeret": [],
+            "allerede_behandlet": [],
+        }
 
 
 def _forpligtelsesfrie_kandidater(data: dict[str, Any]) -> list[tuple[str, str]]:
@@ -515,6 +716,7 @@ __all__ = [
     "importance_for",
     "maa_vaekke",
     "noter_behandlet",
+    "noter_behandlet_batch",
     "noter_laest",
     "ulaeste_til_jarvis",
 ]

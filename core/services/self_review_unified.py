@@ -67,7 +67,9 @@ def _gather_review_inputs() -> dict[str, Any]:
     try:
         with connect() as conn:
             runs = conn.execute(
-                "SELECT run_id, outcome_summary, status, created_at "
+                # Ingen text_preview: det globale review må ikke kopiere
+                # (muligvis andre brugeres) samtaletekst ind i sin prompt.
+                "SELECT run_id, status, started_at "
                 "FROM visible_runs ORDER BY id DESC LIMIT 20"
             ).fetchall()
         inputs["recent_runs"] = [dict(r) for r in runs]
@@ -75,8 +77,8 @@ def _gather_review_inputs() -> dict[str, Any]:
             1 for r in runs if str(r["status"] or "").lower()
             in ("error", "failed", "aborted", "incomplete")
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("self_review: kunne ikke læse visible_runs: %s", exc)
     try:
         with connect() as conn:
             inputs["open_regrets"] = int(conn.execute(
@@ -148,12 +150,12 @@ def _build_review_prompt(inputs: dict[str, Any]) -> str:
         f"Open blind spots: {inputs.get('open_blind_spots') or 0}",
         f"Open ruptures: {inputs.get('open_ruptures') or 0}",
     ]
-    # Include up to 5 run summaries
+    # Up to 5 run outcomes (status and time only)
     run_lines = []
     for r in (inputs.get("recent_runs") or [])[:5]:
         status = str(r.get("status") or "")[:20]
-        outcome = str(r.get("outcome_summary") or "")[:120]
-        run_lines.append(f"- [{status}] {outcome}")
+        started = str(r.get("started_at") or "")[:19]
+        run_lines.append(f"- [{status}] {started}")
     return (
         f"{identity_prompt_prefix()} der laver et kort, ærligt selv-review.\n\n"
         "Tilstand:\n"

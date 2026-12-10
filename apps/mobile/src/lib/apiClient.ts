@@ -862,20 +862,34 @@ export async function sendMessageFeedback(
 export type ReactionMap = Record<string, string>
 
 export async function sendMessageReaction(
-  config: ApiConfig, messageId: string, reaction: string, sessionId: string,
-): Promise<{ status: string; reaction: string }> {
+  config: ApiConfig, messageId: string, reaction: string, sessionId: string, expectedRevision?: number,
+): Promise<{ status: string; reaction: string; revision?: number }> {
   return apiFetch(config, `/chat/messages/${encodeURIComponent(messageId)}/reaction`, {
-    method: 'POST', body: { reaction, session_id: sessionId },
+    method: 'POST', body: { reaction, session_id: sessionId, expected_revision: expectedRevision },
   })
 }
 
-export async function getSessionReactions(config: ApiConfig, sessionId: string): Promise<ReactionMap> {
-  const result = await apiFetch<{ reactions?: Record<string, unknown> }>(
-    config, `/chat/sessions/${encodeURIComponent(sessionId)}/reactions`,
-  )
-  const raw = result?.reactions
+function kunStrenge(raw: unknown): ReactionMap {
   if (!raw || typeof raw !== 'object') return {}
   return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+}
+
+/** Egne reaktioner plus revisioner (også for fjernede) til compare-and-set. */
+export async function getReactionState(
+  config: ApiConfig, sessionId: string,
+): Promise<{ reactions: ReactionMap; revisions: Record<string, number> }> {
+  const result = await apiFetch<{ reactions?: unknown; revisions?: Record<string, number> }>(
+    config, `/chat/sessions/${encodeURIComponent(sessionId)}/reaction-state`,
+  )
+  return { reactions: kunStrenge(result?.reactions), revisions: { ...(result?.revisions ?? {}) } }
+}
+
+/** Jarvis' egne udtryk på brugerens beskeder — kun læsning. */
+export async function getAssistantReactions(config: ApiConfig, sessionId: string): Promise<ReactionMap> {
+  const result = await apiFetch<{ reactions?: unknown }>(
+    config, `/chat/sessions/${encodeURIComponent(sessionId)}/assistant-reactions`,
+  )
+  return kunStrenge(result?.reactions)
 }
 
 export async function getMessageReactionPreference(config: ApiConfig): Promise<boolean> {

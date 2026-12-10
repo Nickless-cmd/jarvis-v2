@@ -38,7 +38,7 @@ import { CompactMarkerRow, NyeBeskederRow } from './MessageListMarkers'
 import { useReducedMotion } from '../lib/useReducedMotion'
 import { usePacingWorkLine } from '../lib/usePacingWorkLine'
 import { useAuthOptional } from '../state/AuthContext'
-import { getMessageReactionPreference, getSessionReactions, sendMessageReaction } from '../lib/apiClient'
+import { useBeskedReaktioner } from '../lib/useBeskedReaktioner'
 
 export interface MessageListHandle {
   jumpTop: () => void       // ældste besked
@@ -613,50 +613,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   ref
 ) {
   const { config } = useAuthOptional()
-  const [reactions, setReactions] = useState<Record<string, string>>({})
-  const [reactionsEnabled, setReactionsEnabled] = useState(false)
-  const reactionsRef = useRef(reactions)
-  const touchedReactions = useRef(new Set<string>())
-  useEffect(() => {
-    let active = true
-    setReactions({}); reactionsRef.current = {}; touchedReactions.current.clear()
-    setReactionsEnabled(false)
-    if (!config || !sessionId) return () => { active = false }
-    void getMessageReactionPreference(config).then((enabled) => {
-      if (active) setReactionsEnabled(enabled)
-    }).catch(() => undefined)
-    void getSessionReactions(config, sessionId).then((saved) => {
-      if (!active) return
-      for (const id of touchedReactions.current) {
-        if (reactionsRef.current[id]) saved[id] = reactionsRef.current[id]
-        else delete saved[id]
-      }
-      reactionsRef.current = saved; setReactions(saved)
-    }).catch(() => undefined)
-    return () => { active = false }
-  }, [config?.apiBaseUrl, config?.authToken, sessionId])
-  const changeReaction = useCallback(async (messageId: string, value: string) => {
-    if (!config || !sessionId) return false
-    const before = reactionsRef.current[messageId] || ''
-    touchedReactions.current.add(messageId)
-    const optimistic = { ...reactionsRef.current }
-    if (value) optimistic[messageId] = value
-    else delete optimistic[messageId]
-    reactionsRef.current = optimistic; setReactions(optimistic)
-    try {
-      const saved = await sendMessageReaction(config, messageId, value, sessionId)
-      if (saved.reaction) optimistic[messageId] = saved.reaction
-      else delete optimistic[messageId]
-      reactionsRef.current = { ...optimistic }; setReactions(reactionsRef.current)
-      return true
-    } catch {
-      const rollback = { ...reactionsRef.current }
-      if (before) rollback[messageId] = before
-      else delete rollback[messageId]
-      reactionsRef.current = rollback; setReactions(rollback)
-      return false
-    }
-  }, [config, sessionId])
+  const reaktioner = useBeskedReaktioner(config, sessionId, working)
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const reduced = useReducedMotion()
@@ -1236,12 +1193,18 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         if (item.kind === 'video-generation') return <VideoGenerationCard />
         if (item.kind === 'image-analysis') return <ImageAnalysisCard kilde={item.kilde} sti={item.sti} />
         if (item.kind === 'compact-marker') return <CompactMarkerRow content={item.content} />
+        // Et delt svar har afsnits-id'er (`<id>-b<n>`); serveren kender kun
+        // turens id, og kun det sidste afsnit bærer reaktionen.
+        const beskedId = String(item.message.id)
+        const serverId = item.turnId && beskedId.startsWith(`${item.turnId}-b`) ? item.turnId : beskedId
+        const egen = reaktioner.enabled && item.message.role === 'assistant' && !item.hideActions
         return (
           <MessageBubble
             message={item.message}
-            reaction={reactionsEnabled && item.message.role === 'assistant' ? reactions[item.message.id] : undefined}
-            onReaction={reactionsEnabled && item.message.role === 'assistant' && sessionId && !String(item.message.id).startsWith('stream-')
-              ? (value) => changeReaction(item.message.id, value) : undefined}
+            reaction={egen ? reaktioner.reactions[serverId] : undefined}
+            onReaction={egen && sessionId && !serverId.startsWith('stream-')
+              ? (value) => reaktioner.setReaction(serverId, value) : undefined}
+            jarvisReaction={reaktioner.enabled && item.message.role === 'user' ? reaktioner.assistantReactions[serverId] : undefined}
             kildeBlokke={item.kildeBlokke}
             vedhaeftninger={item.vedhaeftninger}
             onResend={item.message.role === 'user' && onResend ? genSend : undefined}

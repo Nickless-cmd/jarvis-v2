@@ -1491,7 +1491,7 @@ async def _run_client(config: dict) -> None:
                 from core.services.reply_decision import decide_reply, samle_svar_kontekst
                 _beslutning = decide_reply(
                     content, has_attachments=bool(message.attachments),
-                    context=samle_svar_kontekst(session_id, message_id=_besked_id),
+                    context=lambda: samle_svar_kontekst(session_id, message_id=_besked_id),
                 )
             except Exception:
                 _beslutning = None

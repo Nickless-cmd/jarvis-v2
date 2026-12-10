@@ -216,3 +216,62 @@ def test_ingen_ventende_har_ingen_veto():
 @pytest.mark.parametrize("tekst", ["fint", "perfekt", "godt", "modtaget", "tak", "noteret"])
 def test_whitelist_ord_tier_stille_med_klar_kontekst(tekst):
     assert _beslutning(tekst, context=_klar()).reply is False
+
+
+# --- Doven kontekst: opsamlingen må ikke betale for fast-pathen ---------------
+# Målt 10/12-2026: samle_svar_kontekst kostede 50,8 ms median pr. tur, betalt
+# ubetinget i kaldestedet fordi den blev evalueret som argument — også for
+# lange tekniske beskeder der rammer fast-pathen og aldrig kunne blive en
+# kvittering. Disse tests værner at konteksten KUN hentes når den kan bruges.
+
+def test_lang_besked_henter_ikke_konteksten():
+    kaldt = []
+
+    def doven():
+        kaldt.append(1)
+        return _klar()
+
+    d = rd.decide_reply(
+        "Jeg har rettet de tre fejl i promptbygningen og kørt testene igennem",
+        enabled=True, context=doven,
+    )
+    assert d.reply is True
+    assert kaldt == [], "fast-pathen må ikke betale for kontekst-opsamlingen"
+
+
+def test_spoergsmaal_henter_ikke_konteksten():
+    kaldt = []
+
+    def doven():
+        kaldt.append(1)
+        return _klar()
+
+    d = rd.decide_reply("skal jeg fortsætte?", enabled=True, context=doven)
+    assert d.reply is True
+    assert kaldt == []
+
+
+def test_kvittering_henter_konteksten_praecis_en_gang():
+    kaldt = []
+
+    def doven():
+        kaldt.append(1)
+        return _klar()
+
+    d = rd.decide_reply("tak", enabled=True, context=doven)
+    assert d.reply is False
+    assert len(kaldt) == 1
+
+
+def test_kastende_doven_kontekst_svarer_uden_exception():
+    def braek():
+        raise RuntimeError("db nede")
+
+    d = rd.decide_reply("tak", enabled=True, context=braek)
+    assert d.reply is True
+    assert "fejlede" in d.reason
+
+
+def test_doven_kontekst_der_giver_none_svarer():
+    d = rd.decide_reply("tak", enabled=True, context=lambda: None)
+    assert d.reply is True

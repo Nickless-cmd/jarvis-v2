@@ -40,6 +40,8 @@ fejlet opslag er et svar, aldrig en stilhed.
 
 from __future__ import annotations
 
+from typing import Callable
+
 import logging
 import re
 from dataclasses import dataclass
@@ -271,7 +273,7 @@ def decide_reply(
     *,
     has_attachments: bool = False,
     enabled: bool | None = None,
-    context: SvarKontekst | None = None,
+    context: SvarKontekst | Callable[[], SvarKontekst] | None = None,
 ) -> ReplyDecision:
     """Afgør om en indkommende besked kræver et svar. ERSTATTER v1.
 
@@ -279,6 +281,13 @@ def decide_reply(
     at INTET venter i sessionen. ``context=None`` eller et fejlet opslag
     (``context.ukendt``) er et svar, ikke en stilhed. Funktionen fejler
     ALDRIG med exception — ved fejl svares der.
+
+    ``context`` må også være en CALLABLE (målt 10/12-2026: opsamlingen
+    kostede 50,8 ms median pr. tur, betalt ubetinget i kaldestedet fordi
+    den blev evalueret som argument — også for lange tekniske beskeder der
+    rammer fast-pathen ovenfor og aldrig kunne blive en kvittering). Sendes
+    en callable, kaldes den FØRST når fast-pathene har sagt god for at
+    spørge. En callable der kaster behandles som ukendt → svar.
     """
     try:
         if enabled is None:
@@ -308,6 +317,14 @@ def decide_reply(
         # uanset repertoiret.
         if context is None:
             return ReplyDecision(True, "kontekst mangler — svarer")
+        if callable(context):
+            try:
+                context = context()
+            except Exception as exc:  # noqa: BLE001 — doven opsamling fejlede = ukendt = svar
+                logger.debug("reply_decision: doven kontekst fejlede, svarer (%s)", exc)
+                return ReplyDecision(True, "kontekst-opsamling fejlede")
+            if context is None:
+                return ReplyDecision(True, "kontekst mangler — svarer")
         veto = context.veto_aarsag()
         if veto is not None:
             return ReplyDecision(True, veto)
@@ -659,9 +676,14 @@ def _toolraekke_er_pause_and_ask(indhold: str) -> bool | None:
         return "pause_and_ask" in (indhold or "")
     try:
         from core.services.tool_result_store import get_tool_result
-
+    except ImportError:
+        # Lageret findes ikke i denne proces: så kan et pause_and_ask-resultat
+        # ikke opløses, og der må ikke rejses et veto på en gætning.
+        return None
+    try:
         data = get_tool_result(match.group(1))
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 — ulæseligt resultat = intet veto
+        logger.debug("pause_and_ask-opslag fejlede (%s)", exc)
         return None
     if not isinstance(data, dict):
         return None

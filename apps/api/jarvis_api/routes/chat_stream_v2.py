@@ -492,7 +492,7 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
         _beslutning = decide_reply(
             effective_message,
             has_attachments=bool(request.attachment_ids),
-            context=samle_svar_kontekst(session_id, message_id=_besked_id),
+            context=lambda: samle_svar_kontekst(session_id, message_id=_besked_id),
         )
     except Exception:
         _beslutning = None

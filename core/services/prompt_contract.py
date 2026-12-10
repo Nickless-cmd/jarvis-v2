@@ -1140,20 +1140,12 @@ def _build_visible_chat_prompt_assembly_impl(
     # per-tur-token og ikke et cache-brud.
     # Sektioner budgettet ALDRIG maa klippe: identitets-pins han selv har valgt,
     # og de gates der aendrer hans adfaerd frem for blot at oplyse ham.
-    _NEVER_DROP_LABELS = (
-        "pinned identity context",
-        "decision adherence gate",
-        "loop-compliance self-check",
-        # 2026-12-08: toolboxen er ikke oplysning — den er FORUDSÆTNINGEN for at
-        # et run_code-program kan skrives. Maalt mod DSH: deres SDK ligger i en
-        # selvstaendig systemprompt-sektion uden for noget budget. Her laa den i
-        # awareness-halen som "general", der sorteres sidst og derfor blev
-        # klippet FOERST naar loftet blev naaet — en tavs fejl hvor modellen
-        # bare ikke kunne se hvad hun maatte kalde. Drop-historikken i denne fil
-        # viser samme moenster: 21 drop-haendelser paa 6 timer, de samme
-        # sektioner hver gang.
-        "ptc toolbox",
-    )
+    # Listen bor i prompt_protected_sections, saa budgettet her og lean-
+    # transformen paa runde >=2 ikke kan vaere uenige. "ptc toolbox" er
+    # forudsaetningen for at et run_code-program kan skrives; mandatet er
+    # myndighed, ikke berigelse.
+    from core.services import prompt_protected_sections as _protected
+    _NEVER_DROP_LABELS = _protected.PROTECTED_SECTION_NAMES
     # 2026-10-15: haevet 9.000 -> 20.000 efter en MAALT tur (ikke et gaet).
     # Maalt gennem den aegte bygger: med loftet haevet ender `_used` paa 17.341
     # tegn, og ved 9.000 blev otte sektioner droppet i HVER tur — agent
@@ -2488,6 +2480,7 @@ def _build_visible_chat_prompt_assembly_impl(
         # advarer om, blot for sektioner der ikke kan tilføjes før flushen.
         nonlocal _used, _last_category
         _audit_note(_label, "awareness-placement", "considered", _content)
+        _protected.register(_label, _content)
         _category = _awareness_category_for(_label)
         if _category == "indre":
             _inner_buffer.append(_content)

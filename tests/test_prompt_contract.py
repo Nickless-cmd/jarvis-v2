@@ -543,13 +543,15 @@ def _prompt_contract_kilde() -> str:
 
 
 def test_adfaerds_gates_er_fredet_mod_budgettet():
+    from core.services.prompt_protected_sections import PROTECTED_SECTION_NAMES
+
     kilde = _prompt_contract_kilde()
-    i = kilde.find("_NEVER_DROP_LABELS = (")
-    assert i > 0, "_NEVER_DROP_LABELS findes ikke længere — blev fredningen fjernet?"
-    blok = kilde[i:i + 400]
+    assert "_NEVER_DROP_LABELS = _protected.PROTECTED_SECTION_NAMES" in kilde, (
+        "budgettet bruger ikke længere fredningslisten"
+    )
     for label in ("pinned identity context", "decision adherence gate",
-                  "loop-compliance self-check"):
-        assert label in blok, "%s er ikke fredet mod budget-eviction" % label
+                  "loop-compliance self-check", "ptc toolbox", "mandat (Bjørn)"):
+        assert label in PROTECTED_SECTION_NAMES, "%s er ikke fredet" % label
 
 
 def test_budgettet_bruger_fredningslisten_og_ikke_ét_label():

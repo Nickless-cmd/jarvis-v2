@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 
+from core.services.prompt_protected_sections import find_spans
+
 
 # ── Lean agentic-round-prompt (spec §4.7, I7) ────────────────────────────────
 #
@@ -30,7 +32,8 @@ import os
 #            bruger-opgave, ALLE tool-exchanges (de ligger i ``exchanges``, røres
 #            ALDRIG her), de 2 load-bearing anti-løgn-rækker og den kompakte,
 #            bruger-specifikke chat-stil.
-#   DROP:    den per-turn-dynamiske hale (alt fra det første heavy-marker og frem).
+#   DROP:    den per-turn-dynamiske hale (alt fra det første heavy-marker og frem),
+#            UNDTAGEN de navngivne sektioner i ``prompt_protected_sections``.
 #
 # De 2 load-bearing anti-løgn-rækker (spec §4.7) BEVARES eksplicit:
 #   1. ``⚖️ FØR DU SVARER`` (behavioral anchor) — extraheres fra halen og re-appendes.
@@ -95,18 +98,33 @@ def _lean_strip_user_message(text: str) -> tuple[str, bool, int]:
             _cut = _i
     if _cut == -1:
         return text, False, 0
+    # Beskyttede sektioner findes på deres registrerede indhold, ikke på markører.
+    # Står en markør INDE i en beskyttet sektion, flyttes grænsen til dens start,
+    # så sektionen aldrig klippes midt over.
+    _spans = find_spans(text)
+    for _start, _end in _spans:
+        if _start < _cut < _end:
+            _cut = _start
     _head = text[:_cut].rstrip()
-    _tail = text[_cut:]
     # Bevar de load-bearing anti-løgn-rækker fra halen (behavioral anchor).
+    # Beskyttede sektioner beholdes hele (de kan selv indeholde tomme linjer);
+    # mellemrummene imellem dem filtreres på præfiks. Rækkefølgen bevares.
     _kept_rows: list[str] = []
-    for _block in _split_on_double_newline(_tail):
-        _b = _block.strip()
-        if not _b:
-            continue
-        for _pref in _LEAN_KEEP_ROW_PREFIXES:
-            if _b.startswith(_pref):
+
+    def _keep_prefixed(_gap: str) -> None:
+        for _block in _split_on_double_newline(_gap):
+            _b = _block.strip()
+            if _b.startswith(_LEAN_KEEP_ROW_PREFIXES):
                 _kept_rows.append(_b)
-                break
+
+    _pos = _cut
+    for _start, _end in _spans:
+        if _start < _cut:
+            continue
+        _keep_prefixed(text[_pos:_start])
+        _kept_rows.append(text[_start:_end])
+        _pos = _end
+    _keep_prefixed(text[_pos:])
     _lean = _head
     if _kept_rows:
         _lean = (_head + "\n\n" + "\n\n".join(_kept_rows)).strip() if _head else "\n\n".join(_kept_rows)
@@ -118,7 +136,8 @@ def _lean_strip_user_message(text: str) -> tuple[str, bool, int]:
         if _pref in text and _pref not in _lean:
             return text, False, 0
     _dropped = max(0, len(text) - len(_lean))
-    return _lean, True, _dropped
+    # Intet skåret (alt efter grænsen er beskyttet) → uændret.
+    return (_lean, True, _dropped) if _dropped else (text, False, 0)
 
 
 def build_lean_base_messages(

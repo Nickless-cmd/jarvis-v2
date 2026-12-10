@@ -741,10 +741,19 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
             unverified_paths.append(p)
     unverified_paths = unverified_paths[:_MAX_WARNINGS_SURFACED]
 
+    # Alle mål advarslen handler om (ucappet) — R2-telemetrien kræver at et
+    # senere kald rammer et af dem, før advarslen tæller som fulgt.
+    warned_targets = sorted({
+        str(p.get("path") or p.get("verify_target"))
+        for p in ((i.get("payload") or {}) for i in mutations + failed)
+        if p.get("path") or p.get("verify_target")
+    })
+
     return {
         "status": "ok",
         "window_minutes": minutes,
         "unverified_paths": unverified_paths,
+        "warned_targets": warned_targets,
         "mutation_count": len(mutations),
         "verify_count": len(strict_verifies),               # back-compat
         "strict_verify_count": len(strict_verifies),
@@ -843,6 +852,7 @@ def verification_gate_section(*, record: bool = False) -> str | None:
                 unverified_count=unverified_effective,
                 mutation_count=int(result.get("mutation_count") or 0),
                 verify_count=int(result.get("strict_verify_count") or 0),
+                targets=result.get("warned_targets") or [],
             )
         except Exception:
             pass

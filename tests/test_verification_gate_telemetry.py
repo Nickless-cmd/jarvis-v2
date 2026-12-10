@@ -56,6 +56,9 @@ def _fake_state_store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return store
 
 
+_T = "/repo/a.py"
+
+
 def _surface(overrides: dict | None = None) -> dict:
     """Helper: build a surface record with sensible defaults."""
     base = {
@@ -65,6 +68,7 @@ def _surface(overrides: dict | None = None) -> dict:
         "unverified_count": 3,
         "mutation_count": 5,
         "verify_count": 0,
+        "targets": [_T],
         "resolved": False,
     }
     if overrides:
@@ -178,7 +182,7 @@ class TestRecordVerifyEvent:
             "surfaces": [old, recent],
             "reactions": [],
         }
-        record_verify_event(tool="verify_file_contains", status="ok")
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
         data = _fake_state_store["r2_verification_gate_telemetry"]
         # Only the most recent should be resolved
         assert data["surfaces"][0]["resolved"] is False  # old — untouched
@@ -189,13 +193,13 @@ class TestRecordVerifyEvent:
         assert data["reactions"][0]["verdict"] == "heeded"
 
     def test_ignores_outside_window(self, _fake_state_store):
-        """Surface older than 60s → not heeded."""
-        old = _surface({"at": (datetime.now(UTC) - timedelta(seconds=90)).isoformat()})
+        """Surface older than the 240 min horizon → not heeded."""
+        old = _surface({"at": (datetime.now(UTC) - timedelta(minutes=241)).isoformat()})
         _fake_state_store["r2_verification_gate_telemetry"] = {
             "surfaces": [old],
             "reactions": [],
         }
-        record_verify_event(tool="verify_file_contains", status="ok")
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
         data = _fake_state_store["r2_verification_gate_telemetry"]
         assert data["surfaces"][0]["resolved"] is False
 
@@ -206,7 +210,7 @@ class TestRecordVerifyEvent:
             "surfaces": [heeded],
             "reactions": [{"verdict": "heeded"}],
         }
-        record_verify_event(tool="verify_file_contains", status="ok")
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
         data = _fake_state_store["r2_verification_gate_telemetry"]
         assert len(data["reactions"]) == 1  # no new reaction
 
@@ -216,8 +220,8 @@ class TestRecordVerifyEvent:
 
 class TestSweepExpiredSurfaces:
     def test_marks_expired_as_ignored(self, _fake_state_store):
-        """Surfaces past 60s window → resolved + ignored_at."""
-        old = _surface({"at": (datetime.now(UTC) - timedelta(seconds=90)).isoformat()})
+        """Surfaces past the 240 min horizon → resolved + ignored_at."""
+        old = _surface({"at": (datetime.now(UTC) - timedelta(minutes=241)).isoformat()})
         _fake_state_store["r2_verification_gate_telemetry"] = {
             "surfaces": [old],
             "reactions": [],
@@ -231,7 +235,7 @@ class TestSweepExpiredSurfaces:
         assert data["reactions"][0]["verdict"] == "ignored"
 
     def test_skips_recent_surfaces(self, _fake_state_store):
-        """Surface within 60s → untouched."""
+        """Surface within the horizon → untouched."""
         fresh = _surface({"at": datetime.now(UTC).isoformat()})
         _fake_state_store["r2_verification_gate_telemetry"] = {
             "surfaces": [fresh],
@@ -254,6 +258,94 @@ class TestSweepExpiredSurfaces:
         }
         count = sweep_expired_surfaces()
         assert count == 0
+
+
+# ── heed kræver adressering, ikke kun latens ───────────────────────────────
+
+
+class TestHeedKraeverAdressering:
+    @staticmethod
+    def _seed(store, alder: timedelta, **extra) -> None:
+        at = (datetime.now(UTC) - alder).isoformat()
+        store["r2_verification_gate_telemetry"] = {
+            "surfaces": [_surface({"at": at, **extra})],
+            "reactions": [],
+        }
+
+    def test_hurtigt_kald_paa_andet_maal_er_ikke_heed(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(seconds=5))
+        record_verify_event(
+            tool="read_file", status="ok", verify_kind="light", target="/repo/b.py"
+        )
+        s = get_telemetry_summary()
+        assert s["heeded_total"] == 0
+        assert s["heed_rate"] == 0.0
+        assert s["reaction_60s_rate"] == 1.0  # latensen ses stadig, under eget navn
+
+    def test_hurtigt_kald_uden_maal_er_ikke_heed(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(seconds=5))
+        record_verify_event(tool="db_query", status="ok", verify_kind="light")
+        assert get_telemetry_summary()["heeded_total"] == 0
+
+    def test_langsomt_kald_paa_maalet_er_heed(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(minutes=27))
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
+        s = get_telemetry_summary()
+        assert s["heeded_strict"] == 1
+        assert s["heed_rate"] == 1.0
+        assert s["reaction_60s_rate"] == 0.0
+
+    def test_kald_foer_advarslen_er_ikke_heed(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(seconds=5))
+        record_verify_event(
+            tool="verify_file_contains", status="ok", target=_T,
+            at=datetime.now(UTC) - timedelta(seconds=30),
+        )
+        assert get_telemetry_summary()["heeded_total"] == 0
+
+    def test_advarsel_uden_maal_kan_ikke_maales(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(minutes=241), targets=[])
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
+        s = get_telemetry_summary()
+        assert (s["surfaced_total"], s["unmeasurable_total"]) == (1, 1)
+        assert (s["heeded_total"], s["ignored_total"]) == (0, 0)
+        assert s["heed_rate"] is None
+
+    def test_gammel_latens_post_taeller_ikke_som_heed(self, _fake_state_store):
+        gammel = _surface({"resolved": True, "heeded_by": "read_file"})
+        del gammel["targets"]
+        _fake_state_store["r2_verification_gate_telemetry"] = {
+            "surfaces": [gammel], "reactions": [],
+        }
+        s = get_telemetry_summary()
+        assert s["heeded_total"] == 0
+        assert s["heed_rate"] is None
+        assert s["reaction_60s_total"] == 1
+
+    def test_gate_advarsel_og_rigtig_payload_parres(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Hele kæden: gatens advarsel gemmer målet, og payloaden fra
+        `byg_completed_payload` rammer det."""
+        from core.services import verification_gate as vg
+        from core.tools.tool_call_telemetry import byg_completed_payload
+
+        skrivning = byg_completed_payload("write_file", "ok", {"path": _T}, {})
+        monkeypatch.setattr(vg, "_recent_events", lambda minutes=10: [{
+            "kind": "tool.completed",
+            "payload": skrivning,
+            "created_at": datetime.now(UTC).isoformat(),
+        }])
+        monkeypatch.setattr(vg, "_observe_verification_decision", lambda **k: None)
+        assert vg.verification_gate_section(record=True)
+
+        verify = byg_completed_payload(
+            "verify_file_contains", "ok", {"path": _T}, {"path": _T}
+        )
+        record_verify_event(
+            tool="verify_file_contains", status="ok", target=vgt._event_target(verify)
+        )
+        assert get_telemetry_summary()["heeded_strict"] == 1
 
 
 # ── get_telemetry_summary ──────────────────────────────────────────────────
@@ -749,7 +841,7 @@ class TestSectionViserAegteDaekning:
         )
         section = telemetry_section()
         assert section is not None
-        assert "ægte dækning" in section
+        assert "strict verify ≤240 min uanset mål" in section
         assert "1/5" in section
 
     def test_uden_db_viser_kun_den_gamle_akse(self, _fake_state_store):
@@ -766,4 +858,4 @@ class TestSectionViserAegteDaekning:
         section = telemetry_section()
         assert section is not None
         assert "R2-gate" in section
-        assert "ægte dækning" not in section
+        assert "uanset mål: " not in section

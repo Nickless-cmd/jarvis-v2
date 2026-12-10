@@ -17,10 +17,11 @@ state-file persistence):
 
 3. **Sweep** — surfaces still unresolved after window+grace → ignored.
 
-Heed proxy is intentionally broad: any tool call counts. We can't tell
-from telemetry alone whether the call was the RIGHT action for that
-decision, but we CAN tell whether the model engaged or ignored. That's
-the same standard verification_gate_telemetry uses.
+This is a LATENCY measurement, not verification: any tool call counts, and
+telemetry carries no signal for whether it was the right action for that
+decision. The stored keys (``heeded_*``, ``heed_rate``) mean only "a tool
+call followed within the window". verification_gate_telemetry is stricter:
+it requires the call to hit the warned target.
 
 Promotion path mirrors R2 → R2.5: when heed-rate stays low over a
 meaningful window AND signals keep firing, we have data to make the
@@ -226,7 +227,7 @@ def sweep_expired_surfaces() -> int:
 
 
 def get_telemetry_summary(*, hours: int = 24) -> dict[str, Any]:
-    """Aggregate counts + heed-rate over the lookback window."""
+    """Aggregate over the lookback window. `heed_rate` is reaction latency only."""
     sweep_expired_surfaces()
     cutoff = datetime.now(UTC) - timedelta(hours=hours)
     data = _load()
@@ -359,11 +360,12 @@ def telemetry_section() -> str | None:
     rate_str = f"{int(rate * 100)}%" if rate is not None else "n/a"
     flag = ""
     if rate is not None and rate < 0.4:
-        flag = " ⚠ under 40% — decisions firing but ignored"
+        flag = " ⚠ under 40% — decisions firing, no tool call follows"
     return (
         f"Decision-signal telemetry (24t): surfaced={s['surfaced_total']} "
-        f"heeded={s['heeded_total']} ignored={s['ignored_total']} "
-        f"heed_rate={rate_str}{flag}"
+        f"reacted={s['heeded_total']} no_reaction={s['ignored_total']} "
+        f"reaction_rate={rate_str}{flag} "
+        f"(latens: ethvert tool-kald ≤90s, ikke verificeret efterlevelse)"
     )
 
 
@@ -374,8 +376,8 @@ def build_decision_signal_telemetry_surface() -> dict[str, object]:
         "active": True,
         "mode": "decision_signal_telemetry",
         "summary": (
-            f"24h: surfaced={s['surfaced_total']} heeded={s['heeded_total']} "
-            f"ignored={s['ignored_total']} rate={s.get('heed_rate')}"
+            f"24h: surfaced={s['surfaced_total']} reacted={s['heeded_total']} "
+            f"no_reaction={s['ignored_total']} reaction_rate={s.get('heed_rate')} (latency only)"
         ),
         "stats": s,
         "authority": "derived-read-only",

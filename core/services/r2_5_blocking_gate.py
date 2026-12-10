@@ -100,7 +100,7 @@ def _heed_rate_24h() -> float | None:
     try:
         from core.services.verification_gate_telemetry import get_telemetry_summary
         s = get_telemetry_summary(hours=24)
-        if s.get("surfaced_total", 0) < 5:
+        if s.get("measurable_total", 0) < 5:
             # Not enough data — give the model the benefit of the doubt
             return None
         return s.get("heed_rate")

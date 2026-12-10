@@ -96,6 +96,11 @@ ACTOR_REGISTRY: dict[str, ActorRule] = {
     # 2/12-2026: agy-cli (Antigravity) er den tredje faste delegationsrute og
     # skriver commits som denne aktør, af samme grund som `claude` ovenfor.
     "agy": ActorRule("agent", frozenset({"interactive", "delegated"})),
+    # 10/12-2026: Muse er en ekstern agent der skrev PR #29 (skip-reply v2) i
+    # dette repo og committer som denne aktør. Samme grund som `claude` og
+    # `agy`: uden posten måtte hendes commits enten springe hooken over eller
+    # bære en anden agents navn — begge gør revisionen usand.
+    "muse": ActorRule("agent", frozenset({"interactive", "delegated"})),
 }
 
 

@@ -238,10 +238,22 @@ class WorkContentProjection:
         self.flush_pending()
         gulv = max((i for i, b in enumerate(self.blocks)
                     if b.get('type') == 'tool_use' and b.get('name') not in CLOSING_TOOLS), default=-1)
+        if self.hollow_floor is not None:
+            # Tekst før det tvungne mærke er det løfte værnet afviste — aldrig turens svar.
+            gulv = max(gulv, self.hollow_floor - 1)
         svar = [i for i in range(gulv + 1, len(self.blocks))
                 if self.blocks[i].get('type') == 'text' and self.blocks[i].get('phase') == 'final_answer']
-        self.closing_first = svar[0] if svar else None
-        return ''.join(self.blocks[i].get('text', '') for i in svar).strip()
+        if not svar:
+            self.closing_first = None
+            return ''
+        # Kun den SIDSTE deklarerede blok er turens svar. Hver runde hvor modellen
+        # skrev markøren fik sin egen final_answer-blok; blev de alle stående, viste
+        # klienten dem som separate slutbeskeder, og leveringsteksten blev deres
+        # sammensmeltning (målt 10/12-2026: fire blokke i én tur).
+        for i in svar[:-1]:
+            self.blocks[i]['phase'] = 'commentary'
+        self.closing_first = svar[-1]
+        return str(self.blocks[svar[-1]].get('text', '')).strip()
 
     def toolless_closing_answer(self, reject=None) -> str:
         """Svaret når modellen lukkede arbejdet med en tekstrunde uden værktøjskald og UDEN markør.
@@ -288,6 +300,13 @@ class WorkContentProjection:
         index = getattr(self, 'closing_first', None)
         if index is None or index >= len(self.blocks):
             return
+        # Kun den valgte blok er turens svar. Tidligere runder kan have deres egen
+        # final_answer (fx en tvungen runde der deklarerede sit eget svar); blev de
+        # stående, viste klienten dem som separate slutbeskeder, og leveringsteksten
+        # blev deres sammensmeltning (målt 10/12-2026: fire blokke i én tur).
+        for i, block in enumerate(self.blocks):
+            if i != index and block.get('type') == 'text' and block.get('phase') == 'final_answer':
+                block['phase'] = 'commentary'
         self.blocks[index]['delivery'] = 'terminal'
         self.blocks[index]['delivery_status'] = 'completed'
 

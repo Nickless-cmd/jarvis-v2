@@ -190,3 +190,36 @@ def test_forced_round_moves_the_answer_boundary_past_the_rejected_promise():
     content.start_round()
     content.add_text('Testene er kørt: 145 grønne.')
     assert content.toolless_closing_answer() == 'Testene er kørt: 145 grønne.'
+
+
+def test_multiple_declared_answers_leave_only_the_last_as_the_turn_s_answer():
+    """Fire runder med hver sin markør gav fire slutbeskeder i Desk (målt 10/12-2026).
+
+    Hver runde hvor modellen skrev ``[[jarvis:answer]]`` fik sin egen final_answer-blok,
+    og ``declared_closing_answer`` smeltede dem sammen til leveringsteksten. Klienten
+    viste dem som separate svar. Kun den SIDSTE deklarerede blok er turens svar; de
+    tidligere degraderes til commentary, så de læses som arbejde.
+    """
+    from core.services.visible_content_phases import WorkContentProjection
+
+    content = WorkContentProjection()
+    content.round_key = 'run:round:0'
+    content.add_text('Første svar.[[jarvis:answer]]\nSvar et.')
+    content.announce_tool({'id': 't1', 'function': {'name': 'bash'}})
+    content.settle_tools([{'id': 't1', 'input': {}}], [])
+    content.round_key = 'run:round:1'
+    content.add_text('Mere arbejde.')
+    content.announce_tool({'id': 't2', 'function': {'name': 'bash'}})
+    content.settle_tools([{'id': 't2', 'input': {}}], [])
+    content.round_key = 'run:round:2'
+    content.add_text('Andet svar.[[jarvis:answer]]\nSvar to.')
+
+    svar = content.declared_closing_answer()
+    assert svar == 'Svar to.', 'kun den sidste deklarerede blok er turens svar'
+    content.stamp_closing_boundary()
+
+    final = [b for b in content.blocks if b.get('type') == 'text' and b.get('phase') == 'final_answer']
+    assert len(final) == 1, f'kun én final_answer-blok må stå tilbage, fik {len(final)}'
+    assert str(final[0].get('text') or '').strip() == 'Svar to.'
+    assert final[0].get('delivery') == 'terminal'
+    assert content.closing_first is not None

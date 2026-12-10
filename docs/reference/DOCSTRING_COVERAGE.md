@@ -2528,7 +2528,7 @@ Generated from source. 11884/21389 functions/methods documented (55%). The list 
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L173)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L155)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L179)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L294)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L313)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L146)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)

@@ -1,4 +1,9 @@
-"""Deterministic execution-path routing for queued Routine occurrences."""
+"""Deterministic execution-path routing for queued Routine occurrences.
+
+En occurrence skifter aldrig execution context for at komme videre. Kan den
+ikke aktiveres, bliver den ``queued`` med en synlig, maskinlæsbar ventegrund
+(``routine_run_activations``).
+"""
 from __future__ import annotations
 
 import json
@@ -7,12 +12,15 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from core.runtime import db_routines
+from core.runtime import db_routine_activation, db_routines
 from core.services.routine_types import RoutineExecutionMode
 
 logger = logging.getLogger(__name__)
 
 _SESSION_LEASE_SECONDS = 900
+#: Den eneste bindingspolicy der findes i dag: definitionen bærer intet
+#: session-id, så ejerens seneste verificerede samtale slås op ved dispatch.
+_SESSION_POLICY = "latest_verified_owner_session"
 
 
 @dataclass(frozen=True)
@@ -89,6 +97,26 @@ def runtime_presence(session_id: str) -> tuple[str, str]:
         return "unknown", "presence-unavailable"
 
 
+def _note_activation(
+    run_id: str, state: str, reason_code: str, context: str,
+) -> None:
+    try:
+        db_routine_activation.record_activation(
+            run_id, state=state, reason_code=reason_code,
+            execution_context=context,
+            session_policy=_SESSION_POLICY if context == "in_session" else "",
+        )
+    except Exception:  # noqa: BLE001 — synlighed må ikke vælte køen
+        logger.warning("routine dispatch: activation state not stored", exc_info=True)
+
+
+def _wait(
+    run_id: str, reason: str, *, state: str, reason_code: str, context: str = "",
+) -> RouteOutcome:
+    _note_activation(run_id, state, reason_code, context)
+    return RouteOutcome("pending", run_id, reason)
+
+
 def _context(row: dict[str, Any], generation: int):
     from core.services.routine_runner import RoutineRunner
 
@@ -148,7 +176,10 @@ def _dispatch_session_claimed(row: dict[str, Any], *, session_id: str) -> RouteO
         db_routines.release_run_claim(
             run_id, holder=holder, expected_generation=generation,
         )
-        return RouteOutcome("pending", run_id, "session-start-refused")
+        return _wait(
+            run_id, "session-start-refused", state="waiting_session",
+            reason_code="activation_refused", context="in_session",
+        )
     # Sessionen blev kun kendt her. Uden den på rækken kan reconcileren ikke
     # skrive det samme evidence-JSON som den gamle closure skrev.
     db_routines.bind_session(run_id, session_id=session_id)
@@ -159,17 +190,30 @@ def _dispatch_session_claimed(row: dict[str, Any], *, session_id: str) -> RouteO
         event_id=f"{run_id}:session-dispatched",
         expected_generation=generation,
     )
+    _note_activation(run_id, "activation_claimed", "", "in_session")
     return RouteOutcome("session", run_id)
 
 
-def _dispatch_session(row: dict[str, Any], *, session_id: str) -> RouteOutcome:
+def _dispatch_session(
+    row: dict[str, Any], *, session_id: str, owner: str,
+) -> RouteOutcome:
     """Serialize the final presence check and synchronous visible-run birth."""
     from core.services.background_start_reservation import reserve_background_start
 
     run_id = str(row["run_id"])
     with reserve_background_start(session_id) as reservation:
         if not reservation.acquired:
-            return RouteOutcome("pending", run_id, reservation.reason)
+            return _wait(
+                run_id, reservation.reason, state="waiting_presence",
+                reason_code="busy", context="in_session",
+            )
+        # Sessionen kan være slettet eller have skiftet ejer siden preflight.
+        current, _state = resolve_owner_session(owner)
+        if current != session_id:
+            return _wait(
+                run_id, "session-verification-changed", state="waiting_session",
+                reason_code="verification_changed", context="in_session",
+            )
         return _dispatch_session_claimed(row, session_id=session_id)
 
 
@@ -188,7 +232,10 @@ def route_next(runner: Any, *, exclude: set[str] | None = None) -> Any:
         return None
     owner = str(metadata.get("owner_user_id") or "").strip()
     if not owner:
-        return RouteOutcome("pending", run_id, "unknown-owner")
+        return _wait(
+            run_id, "unknown-owner", state="waiting_owner",
+            reason_code="unknown_owner",
+        )
     private = db_routines.get_run(run_id, decrypt_for=owner)
     if private is None:
         return RouteOutcome("pending", run_id, "run-unavailable")
@@ -197,26 +244,40 @@ def route_next(runner: Any, *, exclude: set[str] | None = None) -> Any:
         mode = RoutineExecutionMode(mode_token)
     except ValueError:
         logger.warning("routine dispatch: unknown execution mode %r", mode_token)
-        return RouteOutcome("pending", run_id, "unknown-execution-mode")
+        return _wait(
+            run_id, "unknown-execution-mode", state="waiting_configuration",
+            reason_code="unknown_execution_context",
+        )
+    if mode is RoutineExecutionMode.ADAPTIVE:
+        # Ingen default: ejeren skal vælge workspace eller in_session.
+        return _wait(
+            run_id, "adaptive-requires-choice", state="waiting_configuration",
+            reason_code="adaptive_requires_choice",
+        )
     if mode is RoutineExecutionMode.BACKGROUND:
+        db_routine_activation.clear_activation(run_id)
         return runner.run_once(run_id)
 
     session_id, session_state = resolve_owner_session(owner)
     if session_state == "unknown-owner":
-        return RouteOutcome("pending", run_id, session_state)
+        return _wait(
+            run_id, session_state, state="waiting_owner",
+            reason_code="unknown_owner", context="in_session",
+        )
     if not session_id:
-        if mode is RoutineExecutionMode.ADAPTIVE:
-            return runner.run_once(run_id)
-        return RouteOutcome("pending", run_id, "no-valid-session")
+        return _wait(
+            run_id, "no-valid-session", state="waiting_session",
+            reason_code="no_unique_verified_target", context="in_session",
+        )
 
     presence, reason = runtime_presence(session_id)
-    if presence == "unknown":
-        return RouteOutcome("pending", run_id, reason)
-    if presence == "busy":
-        if mode is RoutineExecutionMode.ADAPTIVE:
-            return runner.run_once(run_id)
-        return RouteOutcome("pending", run_id, reason)
-    return _dispatch_session(private, session_id=session_id)
+    if presence != "idle":
+        return _wait(
+            run_id, reason, state="waiting_presence",
+            reason_code="busy" if presence == "busy" else "unknown",
+            context="in_session",
+        )
+    return _dispatch_session(private, session_id=session_id, owner=owner)
 
 
 __all__ = ["RouteOutcome", "resolve_owner_session", "route_next", "runtime_presence"]

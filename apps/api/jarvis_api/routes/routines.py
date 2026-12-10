@@ -30,7 +30,8 @@ class RoutineCreateBody(BaseModel):
     #: Hvor opgaven udføres — valgt ved oprettelsen (Bjørn 19/10-2026).
     #: ``background`` = isoleret run, rapportér til indbakken.
     #: ``session`` = udfør hvor brugeren sidst var aktiv, med cool-down.
-    execution_mode: Literal["background", "session", "adaptive"] = "background"
+    #: ``adaptive`` kan ikke længere oprettes: den valgte context ved runtime.
+    execution_mode: Literal["background", "session"] = "background"
     #: Hvor vigtigt resultatet er. ``high``/``critical`` fremhæves i indbakken;
     #: kun ``critical`` må blokere en mutation.
     importance: Literal["low", "normal", "high", "critical"] = "normal"
@@ -348,6 +349,14 @@ def get_run(run_id: str) -> dict[str, Any]:
     if item is None:
         raise HTTPException(status_code=404, detail="run not found")
     return _run(item)
+
+
+@router.get("/runs/{run_id}/activation")
+def get_run_activation(run_id: str) -> dict[str, Any]:
+    try:
+        return {"activation": _service().get_run_activation(run_id)}
+    except (RoutineForbidden, KeyError) as exc:
+        raise _not_found(exc) from exc
 
 
 @router.get("/runs/{run_id}/events")

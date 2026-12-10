@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Mapping
 
-from core.runtime import db_routines
+from core.runtime import db_routine_activation, db_routines
 from core.services.routine_authorization import (
     Action,
     RoutineForbidden,
@@ -480,6 +480,20 @@ class RoutineService:
                 routine_id, decrypt_for=str(row["owner_user_id"])
             )
         ]
+
+    def get_run_activation(self, *args: Any) -> dict[str, Any] | None:
+        """Ventegrund/claim for et uafsluttet run; ``None`` når der ingen er."""
+        actor, rest = self._actor_and_rest(args)
+        if len(rest) != 1:
+            raise TypeError("get_run_activation expects run_id")
+        run_id = str(rest[0])
+        row = db_routines.get_run(run_id)
+        if row is None:
+            raise KeyError(run_id)
+        require_authorized(actor, Action.READ_CONTENT, row)
+        if row["status"] not in {"queued", "running"}:
+            return None
+        return db_routine_activation.get_activation(run_id)
 
     def list_run_events(self, *args: Any) -> list[dict[str, Any]]:
         actor, rest = self._actor_and_rest(args)

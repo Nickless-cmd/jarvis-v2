@@ -180,7 +180,8 @@ def _source_rows(conn: sqlite3.Connection) -> list[dict[str, object]]:
         wanted = columns & {
             "task_id", "focus", "source", "status", "interval_minutes", "channel",
             "user_id", "structured_recipient", "verified_owner_user_id", "updated_at",
-            "execution_mode", "session_id",
+            "execution_mode", "session_id", "next_fire_at", "weekdays",
+            "weekday_times", "inbox_on_complete",
         }
         for row in conn.execute("SELECT * FROM recurring_tasks ORDER BY task_id"):
             sources.append({"source_kind": "recurring", **_selected(row, wanted)})
@@ -286,6 +287,17 @@ def _registered_system_producer(row: dict[str, object]) -> str:
     return ""
 
 
+def _unmappable_reason(row: dict[str, object]) -> str:
+    """Brugerkilder der ikke kan udtrykkes tabsløst skal afklares, ikke gættes."""
+    if str(row.get("execution_mode") or "").strip().lower() == "adaptive":
+        return "adaptive_execution_context"
+    if str(row.get("weekdays") or "").strip() or str(row.get("weekday_times") or "").strip():
+        return "unsupported_recurrence"
+    if int(row.get("inbox_on_complete") or 0):
+        return "unmapped_delivery_semantics"
+    return ""
+
+
 def _classify(row: dict[str, object]) -> tuple[str | None, str, tuple[str, ...]]:
     source_kind = str(row["source_kind"])
     producer = _registered_system_producer(row)
@@ -319,6 +331,9 @@ def _classify(row: dict[str, object]) -> tuple[str | None, str, tuple[str, ...]]
         evidence.append("creator_corrobates_recipient")
     if source_kind in {"visible_run", "autonomous_session"}:
         evidence.append("legacy_segment")
+    unmappable = _unmappable_reason(row)
+    if unmappable:
+        return None, unmappable, tuple(evidence)
     return resolved_recipient, "user_private", tuple(evidence)
 
 

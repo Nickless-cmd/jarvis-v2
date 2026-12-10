@@ -9,8 +9,12 @@ prompt_contract.<navn> fortsat virker. Kun ren flytning.
 """
 from __future__ import annotations
 
+import logging
+
 from core.identity.workspace_context import current_workspace_name
 from core.runtime.db import visible_session_continuity
+
+logger = logging.getLogger(__name__)
 
 
 def _build_epistemic_layers_line() -> str | None:
@@ -254,6 +258,16 @@ def _heartbeat_living_context_line(context: dict[str, object] | None = None) -> 
             parts.append(f"active_goals: {goals_line}")
     except Exception:
         pass
+
+    # Active pursuit — current concrete work step + latest evaluation for next turn
+    try:
+        from core.services.goal_pursuit import format_pursuit_for_heartbeat
+
+        pursuit_line = format_pursuit_for_heartbeat(max_goals=3)
+        if pursuit_line:
+            parts.append(f"goal_pursuit: {pursuit_line}")
+    except Exception as exc:
+        logger.warning("heartbeat_sections: format_pursuit_for_heartbeat fejlede: %s", exc)
 
     # Behavioral decisions — commitments you made to yourself
     try:

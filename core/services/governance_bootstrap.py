@@ -139,6 +139,15 @@ def ensure_default_job_handlers() -> list[str]:
         except Exception as exc:
             return {"status": "error", "error": str(exc)}
 
+    def _goal_pursuit_handler(payload: dict[str, Any]) -> dict[str, Any]:
+        """Active Pursuit: omsæt aktivt langsigtet mål til arbejdsskridt + evaluér effekt."""
+        try:
+            from core.services.goal_pursuit import run_goal_pursuit_cycle
+            return {"status": "ok", "kind": "goal_pursuit", "result": run_goal_pursuit_cycle()}
+        except Exception as exc:
+            logger.warning("governance_bootstrap: goal_pursuit fejlede: %s", exc, exc_info=True)
+            return {"status": "error", "error": str(exc)}
+
     def _goal_reporter_handler(payload: dict[str, Any]) -> dict[str, Any]:
         """Skriv den ugentlige måling og gør ethvert udfald ejer-synligt."""
         try:
@@ -384,6 +393,7 @@ def ensure_default_job_handlers() -> list[str]:
         "dream_distillation_sweep": _dream_distillation_handler,
         "weekly_manifest_refresh": _weekly_manifest_handler,
         "goal_reporter": _goal_reporter_handler,
+        "goal_pursuit": _goal_pursuit_handler,
         "goal_synthesis": _goal_synthesis_handler,
         "personality_snapshot": _personality_snapshot_handler,
         "provider_health_check": _provider_health_handler,

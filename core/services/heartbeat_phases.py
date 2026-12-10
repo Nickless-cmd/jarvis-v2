@@ -767,7 +767,13 @@ def act_phase(
         # Gaten i `_propose_skill_chains_in_idle` gør kaldet til ét pr. NYT
         # mål: denne linje koster en DB-læsning pr. tick og en LLM kun når et
         # mål dukker op første gang.
+        pursuit_result: dict[str, Any] | None = None
         if "advance_goals" in priorities:
+            try:
+                from core.services.goal_pursuit import run_goal_pursuit_cycle
+                pursuit_result = run_goal_pursuit_cycle()
+            except Exception:
+                logger.warning("act_phase: goal_pursuit fejlede", exc_info=True)
             try:
                 _propose_skill_chains_in_idle(max_goals=2)
             except Exception:  # forslag er en berigelse — må ikke vælte ticken
@@ -791,6 +797,7 @@ def act_phase(
                     "trigger": trigger,
                     "had_priorities": bool(priorities),
                     "tick_status": tick_status,
+                    "goal_pursuit": pursuit_result,
                     "result": {
                         "tick_status": tick_status,
                         "action_status": str(tick_dict.get("action_status") or ""),
@@ -822,6 +829,7 @@ def act_phase(
                 "trigger": trigger,
                 "had_priorities": bool(priorities),
                 "tick_status": tick_status,
+                "goal_pursuit": pursuit_result,
                 "result": outcome,
             }
         except Exception as exc:

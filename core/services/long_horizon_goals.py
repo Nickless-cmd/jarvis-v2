@@ -145,6 +145,11 @@ def get_goal_with_history(goal_id: str, *, history_limit: int = 10) -> dict[str,
         return None
     goal = dict(goal)
     goal["recent_updates"] = list_goal_updates(goal_id, limit=history_limit)
+    from core.runtime.db_goal_pursuit import list_pursuit_steps
+
+    goal["pursuit_steps"] = list_pursuit_steps(
+        goal_id=goal_id, limit=min(int(history_limit), 10)
+    )
     return goal
 
 

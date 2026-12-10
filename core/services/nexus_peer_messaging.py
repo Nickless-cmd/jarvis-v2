@@ -41,7 +41,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.runtime import state_store
-from core.services import nexus_sender_proof
+from core.services import nexus_attention, nexus_sender_proof
 from core.services import nexus_collaboration as nx
 from core.services import nexus_inbox
 from core.services.nexus_events import emit as nexus_emit
@@ -679,12 +679,12 @@ def _deliver_message(
                         parent_row["model_activation_status"] = "observed_reply"
                         parent_row["model_activation_at"] = ts
                         parent_row["model_activation_evidence"] = current["message_id"]
-                    # TERMINAL behandlings-tilstand (3/12-2026). Samme regel som
-                    # `nexus_inbox.post_to_principal`: et svar i traaden ER
-                    # beviset paa at beskeden blev behandlet. Uden den blev
-                    # `processing_status` staaende paa `pending` for evigt.
-                    parent_row["processing_status"] = "processed"
-                    parent_row["processed_at"] = ts
+                    # TERMINAL behandlings-tilstand. En post til Jarvis lukkes KUN af
+                    # hans eget svar (`luk_ved_jarvis_svar` nedenfor) — ikke af
+                    # afsenderens opfoelgning eller en anden peers svar i rummet.
+                    if not nexus_attention.er_til_jarvis(parent_row):
+                        parent_row["processing_status"] = "processed"
+                        parent_row["processed_at"] = ts
                     data[str(current["reply_to"])] = parent_row
 
             nexus_inbox._save(data)
@@ -697,6 +697,9 @@ def _deliver_message(
             "error": "the message could not be delivered; retry with the same idempotency_key",
             "message_id": record["message_id"],
         }
+
+    if principal == "jarvis":
+        nexus_attention.luk_ved_jarvis_svar(record.get("reply_to", ""), record["message_id"])
 
     nexus_inbox._publish(
         "nexus.peer_message_sent",

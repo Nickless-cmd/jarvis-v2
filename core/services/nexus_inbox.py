@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from core.runtime import state_store
-from core.services import nexus_sender_proof
+from core.services import nexus_attention, nexus_sender_proof
 
 logger = logging.getLogger(__name__)
 
@@ -438,31 +438,34 @@ def post_to_principal(*, recipient: str, message_type: str, summary: str, body: 
     with state_store.med_laas(STORE):
         data = _load()
         existing = next((m for m in data.values() if m.get("idem") == key), None)
-        if existing is not None:
-            if existing.get("content_hash") != content:
-                return InboxError("idempotency_conflict",
-                                  "this idempotency_key was already used for different content").as_dict()
-            return {"status": "ok", "message_id": existing["message_id"],
-                    "thread_id": existing["thread_id"], "duplicate": True,
-                    "processing_status": existing.get("processing_status", "")}
-        message_id = "nxm_" + uuid.uuid4().hex[:20]
-        fields["thread_id"] = fields["thread_id"] or ("thr_" + message_id[4:])
-        record = {"message_id": message_id, "thread_id": fields["thread_id"],
-                  "sender_principal": "jarvis", "recipient_principal": target,
-                  "message_type": fields["message_type"], "priority": fields["priority"],
-                  "summary": fields["summary"], "task_id": fields["task_id"],
-                  "run_id": fields["run_id"], "assignment_id": fields["assignment_id"],
-                  "evidence_refs": fields["evidence_refs"], "reply_to": fields["reply_to"],
-                  "correlation_id": fields["correlation_id"], "created_at": ts,
-                  "processing_status": "pending", "response_refs": [], "idem": key,
-                  "content_hash": content, "idempotency_key": fields["idempotency_key"],
-                  "body_path": str(_root() / f"{message_id}.md"), "body_bytes": 0}
-        # Afsender-bevis på SVAR-vejen, ikke kun på indbakke-vejen. Uden dette
-        # blev hvert svar herfra lagret `unverified`, så en modtager ikke kunne
-        # skelne et ægte svar fra Jarvis fra en indskudt post.
-        nexus_sender_proof.sign_record(record)
-        data[message_id] = record
-        _save(data)
+        if existing is not None and existing.get("content_hash") != content:
+            return InboxError("idempotency_conflict",
+                              "this idempotency_key was already used for different content").as_dict()
+        if existing is None:
+            message_id = "nxm_" + uuid.uuid4().hex[:20]
+            fields["thread_id"] = fields["thread_id"] or ("thr_" + message_id[4:])
+            record = {"message_id": message_id, "thread_id": fields["thread_id"],
+                      "sender_principal": "jarvis", "recipient_principal": target,
+                      "message_type": fields["message_type"], "priority": fields["priority"],
+                      "summary": fields["summary"], "task_id": fields["task_id"],
+                      "run_id": fields["run_id"], "assignment_id": fields["assignment_id"],
+                      "evidence_refs": fields["evidence_refs"], "reply_to": fields["reply_to"],
+                      "correlation_id": fields["correlation_id"], "created_at": ts,
+                      "processing_status": "pending", "response_refs": [], "idem": key,
+                      "content_hash": content, "idempotency_key": fields["idempotency_key"],
+                      "body_path": str(_root() / f"{message_id}.md"), "body_bytes": 0}
+            # Afsender-bevis på SVAR-vejen, ikke kun på indbakke-vejen. Uden dette
+            # blev hvert svar herfra lagret `unverified`, så en modtager ikke kunne
+            # skelne et ægte svar fra Jarvis fra en indskudt post.
+            nexus_sender_proof.sign_record(record)
+            data[message_id] = record
+            _save(data)
+    if existing is not None:
+        # Et retry indhenter en kvittering der gik tabt efter første levering (uden for låsen).
+        nexus_attention.luk_ved_jarvis_svar(existing.get("reply_to", ""), existing["message_id"])
+        return {"status": "ok", "message_id": existing["message_id"],
+                "thread_id": existing["thread_id"], "duplicate": True,
+                "processing_status": existing.get("processing_status", "")}
     try:
         record["body_path"], record["body_bytes"] = _write_body(message_id, "jarvis", fields)
     except OSError as exc:
@@ -488,10 +491,13 @@ def post_to_principal(*, recipient: str, message_type: str, summary: str, body: 
                 if message_id not in refs:
                     refs.append(message_id)
                     parent_row["response_refs"] = refs
-                parent_row["processing_status"] = "processed"
-                parent_row["processed_at"] = ts
+                # En post til Jarvis kvitteres med bevis efter låsen (nedenfor).
+                if not nexus_attention.er_til_jarvis(parent_row):
+                    parent_row["processing_status"] = "processed"
+                    parent_row["processed_at"] = ts
                 data[parent_id] = parent_row
         _save(data)
+    nexus_attention.luk_ved_jarvis_svar(parent_id, message_id)
     _publish("nexus.message_sent", {"message_id": message_id, "recipient_principal": target,
                                     "message_type": record["message_type"],
                                     "reply_to": record["reply_to"]})

@@ -722,9 +722,29 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
         if verify and count > 0:
             suggestions.append(f"{count}× {tool} → overvej {verify}")
 
+    # Konkrete stier til de uverificerede mutationer (10/12-2026).
+    # HVORFOR: `suggestions` sagde «4× write_file → overvej verify_file_contains»,
+    # men verify_file_contains KRÆVER `path` — og gaten udtrak aldrig stien, selv
+    # om mutationseventet bærer den (målt: 400 af 400 write_file-events havde
+    # `path`). Anbefalingen pegede altså på et værktøj hvis påkrævede argument
+    # jeg ikke fik oplyst. Målt effekt: strict_heed_rate = 0,0 over 72 timer —
+    # nul strict-verifies efter en advarsel, nogensinde. En anbefaling man ikke
+    # kan udføre ud fra det man får at vide, bliver ikke fulgt.
+    # `mutations` indeholder KUN de uverificerede, så stierne her er præcis dem
+    # advarslen handler om. Nyeste først, dedupliceret.
+    unverified_paths: list[str] = []
+    _seen_paths: set[str] = set()
+    for m in sorted(mutations, key=lambda x: str(x.get("ts") or ""), reverse=True):
+        p = str((m.get("payload") or {}).get("path") or "").strip()
+        if p and p not in _seen_paths:
+            _seen_paths.add(p)
+            unverified_paths.append(p)
+    unverified_paths = unverified_paths[:_MAX_WARNINGS_SURFACED]
+
     return {
         "status": "ok",
         "window_minutes": minutes,
+        "unverified_paths": unverified_paths,
         "mutation_count": len(mutations),
         "verify_count": len(strict_verifies),               # back-compat
         "strict_verify_count": len(strict_verifies),
@@ -870,6 +890,18 @@ def verification_gate_section(*, record: bool = False) -> str | None:
             top_tools = sorted(by_tool.items(), key=lambda kv: -kv[1])[:_MAX_WARNINGS_SURFACED]
             for tool, count in top_tools:
                 lines.append(f"  - {count}× {tool}")
+
+        # Den konkrete vej ud (10/12-2026). Uden en sti er «overvej
+        # verify_file_contains» ikke eksekverbar: værktøjet kræver `path`, og
+        # parameteren hedder `expected_substring` — ikke `expected`. Skriver jeg
+        # det forkerte navn, falder den ærligt tilbage til «exists check only»,
+        # altså et svagere bevis end advarslen bad om. Derfor står både sti og
+        # parameter-navn ordret her, så anbefalingen kan kopieres uden gæt.
+        for p in (result.get("unverified_paths") or [])[:_MAX_WARNINGS_SURFACED]:
+            lines.append(
+                f"  - konkret: verify_file_contains(path='{p}', "
+                f"expected_substring='<en linje du netop skrev>')"
+            )
 
     return "Verification gate:\n" + "\n".join(lines)
 

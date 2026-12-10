@@ -668,3 +668,56 @@ def test_ssh_skævt_input_kaster_aldrig():
     for cmd in ("ssh", "ssh -", "ssh -o", 'ssh ""', "ssh 'ubalanceret",
                 "ssh -p", "ssh --", "ssh -L", 'ssh -o ""', "ssh @", "ssh -p x"):
         assert shell_command_is_mutating(cmd) is True, cmd
+
+
+# ── Konkrete stier i advarslen (10/12-2026) ──────────────────────────────────
+# Målt før rettelsen: strict_heed_rate = 0,0 over 72 timer. Advarslen sagde
+# «overvej verify_file_contains», men verify_file_contains kræver `path`, og
+# gaten udtrak aldrig stien fra mutationseventet — anbefalingen var altså ikke
+# eksekverbar ud fra det den oplyste. Disse tests værner udtrækket.
+
+
+def test_unverified_paths_extracted_newest_first():
+    events = [
+        _evt("write_file", minutes_ago=5.0, extra_payload={"path": "/tmp/aeldre.md"}),
+        _evt("edit_file", minutes_ago=1.0, extra_payload={"path": "/tmp/nyere.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_paths"] == ["/tmp/nyere.md", "/tmp/aeldre.md"]
+
+
+def test_unverified_paths_deduped():
+    events = [
+        _evt("write_file", minutes_ago=3.0, extra_payload={"path": "/tmp/samme.md"}),
+        _evt("edit_file", minutes_ago=1.0, extra_payload={"path": "/tmp/samme.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_paths"] == ["/tmp/samme.md"]
+
+
+def test_verified_mutation_path_not_surfaced():
+    """En mutation MED readback er ikke uverificeret og må ikke navngives."""
+    events = [
+        _evt("write_file", minutes_ago=2.0, extra_payload={"path": "/tmp/ok.md", "readback": True}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 0
+    assert result["unverified_paths"] == []
+
+
+def test_section_names_path_and_correct_param():
+    """Sektionen skal give den eksekverbare form — inkl. det RIGTIGE parameter-navn.
+
+    `expected` findes ikke i verify_file_contains; det hedder `expected_substring`.
+    Skrives det forkerte navn, falder værktøjet ærligt tilbage til «exists check
+    only» — et svagere bevis end advarslen bad om.
+    """
+    events = [_evt("write_file", minutes_ago=1.0, extra_payload={"path": "/tmp/konkret.md"})]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        section = verification_gate_section()
+    assert section is not None
+    assert "/tmp/konkret.md" in section
+    assert "expected_substring" in section

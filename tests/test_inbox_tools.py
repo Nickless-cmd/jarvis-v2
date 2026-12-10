@@ -92,9 +92,9 @@ def test_alle_tre_SENDES_altid_til_modellen():
     beskederne. En blokering man kun kan komme ud af ved at buste sin egen
     cache er en blokering man ikke kan komme ud af.
     """
-    from core.tools.copilot_tool_pruning import TIER_1_ALWAYS_ON
+    from core.tools.copilot_tool_pruning import TIER_1_PRIORITY
     for n in NAVNE:
-        assert n in TIER_1_ALWAYS_ON, f"{n} sendes ikke — naegtelsen er uden udvej"
+        assert n in TIER_1_PRIORITY, f"{n} sendes ikke — naegtelsen er uden udvej"
 
 
 def test_alle_tre_er_i_SCOPE_for_baade_chat_og_code():

@@ -96,6 +96,9 @@ class TurnAccumulator:
     content_protocol: bool = False
     delivery_text: str = ''
     delivery_status: str = 'work'
+    #: 'runtime' = terminal levering genereret af runtime; 'declared' = modellens egen deklarerede
+    #: besvarelse bekræftet uden nyt modelkald (teksten ligger allerede som arbejdsblok).
+    delivery_source: str = 'runtime'
     _work_projection: object = field(default=None, repr=False)
 
     def begin_round(self, key: str) -> bool:
@@ -136,6 +139,39 @@ class TurnAccumulator:
             self.text_segments.append(chunk)
             self.text_segment_keys.append(self.round_key)
             self._segment_open = True
+
+    def mark_round_partial(self) -> None:
+        """Husk hvor rundens forsøg begynder, så et retry kan kassere det (C11)."""
+        self._partial_mark = (
+            len(self.text_segments), len(self.text_segment_keys), len(self.thinking_segments),
+            len(self.thinking_segment_keys), self._segment_open,
+            self._work_projection.mark() if self._work_projection is not None else None,
+        )
+
+    def discard_round_partial(self) -> None:
+        """Kassér det det fejlede forsøg har streamet; ingen effekt uden et mærke."""
+        mark = getattr(self, '_partial_mark', None)
+        if mark is None:
+            return
+        segs, keys, thinks, think_keys, was_open, proj = mark
+        del self.text_segments[segs:], self.text_segment_keys[keys:]
+        del self.thinking_segments[thinks:], self.thinking_segment_keys[think_keys:]
+        self._segment_open = was_open
+        self._thinking_open = False
+        if self._work_projection is not None:
+            self._work_projection.discard_since(proj if proj is not None else (0, None))
+
+    def declared_closing_answer(self) -> str:
+        """Se ``WorkContentProjection.declared_closing_answer``; tom uden content-protokol."""
+        if not self.content_protocol or self._work_projection is None:
+            return ''
+        return self._work_projection.declared_closing_answer()
+
+    def toolless_closing_answer(self, reject=None) -> str:
+        """Se ``WorkContentProjection.toolless_closing_answer``; tom uden content-protokol."""
+        if not self.content_protocol or self._work_projection is None:
+            return ''
+        return self._work_projection.toolless_closing_answer(reject)
 
     def close_segment(self) -> None:
         self._segment_open = False
@@ -406,7 +442,7 @@ class TurnAccumulator:
             krop = self._content().snapshot()
             if self.round_labels:
                 krop = [*krop, *[dict(b) for b in self.round_labels]]
-            if self.delivery_text:
+            if self.delivery_text and self.delivery_source != 'declared':
                 terminal_block = {
                     "type": "text",
                     "text": self.delivery_text,

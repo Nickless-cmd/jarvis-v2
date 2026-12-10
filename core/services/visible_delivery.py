@@ -240,6 +240,29 @@ async def complete_delivery(
             return
     delivery_provider = provider or run.provider
     delivery_model = model or run.model
+    # Modellen har selv deklareret besvarelsen i halen af arbejdet, og alle gates ovenfor har
+    # ladet arbejdet lukke. Så er der ét logisk svar: commit bekræfter det, uden nyt modelkald.
+    # Delvise svar (efterfulgt af arbejde), tom lever og recovery går den eksisterende vej.
+    declared = turn.declared_closing_answer()
+    source = 'declared'
+    if not declared:
+        # Ingen markør, men modellen lukkede selv arbejdet med en værktøjsfri tekstrunde.
+        from core.services.post_tool_answer_guard import is_hollow_post_tool_answer
+        declared = turn.toolless_closing_answer(
+            lambda text: is_hollow_post_tool_answer(text, list(exchanges or [])))
+        source = 'closing-round'
+    if declared:
+        commit = DeliveryCommit.close_work(reason=reason)
+        turn.delivery_text, turn.delivery_source, turn.delivery_status = declared, 'declared', 'completed'
+        runtime._update_visible_execution_trace(run, {
+            'delivery_phase': 'completed', 'delivery_reason': commit.reason,
+            'delivery_source': source, 'delivery_model_calls': 0,
+        })
+        yield _sse('delivery_committed', {
+            'type': 'delivery_committed', 'run_id': run.run_id, 'reason': commit.reason,
+            'provider': delivery_provider, 'model': delivery_model, 'source': source,
+        })
+        return
     if base_messages is None:
         if delivery_provider == 'phase1-runtime':
             base_messages = [{'role': 'user', 'content': run.user_message}]

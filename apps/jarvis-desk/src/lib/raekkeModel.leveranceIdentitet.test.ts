@@ -17,7 +17,9 @@ import type { ContentBlock } from './sseProtocol'
  *
  * Testen kører gennem `opdel` — den faktiske produktionsvej — ikke gennem en
  * kopi af reglen. Bemærk semantikken: sammenhængende ikke-arbejdsblokke udgør
- * ÉN sektion, så sektionens nøgle sammenkæder alle deres referencer.
+ * ÉN sektion, og dens nøgle er ANKERET — den første stabile reference. (Den sammenkædede alle
+ * referencer indtil 10/12-2026; så ændrede nøglen sig i det øjeblik et medie eller en sen
+ * syntese blev tilføjet til sektionen, og svarteksten blev remountet midt i læsningen.)
  */
 
 const tekst = (t: string, ekstra: Partial<Extract<ContentBlock, { type: 'text' }>> = {}): ContentBlock =>
@@ -37,11 +39,18 @@ const noegler = (blokke: readonly ContentBlock[]): string[] =>
 const indeholder = (n: string[], ref: string): boolean => n.some((k) => k.includes(ref))
 
 describe('leverance-identitet gennem replay', () => {
-  it('bærer mediets reference i nøglen — både persisteret og live', () => {
+  it('ankres i mediet når teksten ingen blokId har (persisteret), i teksten når den har (live)', () => {
     const persisteret = noegler([tekst('Her er resultatet.', { delivery: 'terminal' }), billede('att-1')])
     const live = noegler([tekst('Her er resultatet.', { delivery: 'terminal', blokId: 'run:0' }), billede('att-1')])
     expect(indeholder(persisteret, 'image:att-1')).toBe(true)
-    expect(indeholder(live, 'image:att-1')).toBe(true)
+    expect(live).toEqual(['svar:run:0'])
+  })
+
+  it('et medie der tilføjes EFTER svarteksten ændrer ikke sektionens nøgle', () => {
+    const tekstLive = tekst('Her er resultatet.', { delivery: 'terminal', blokId: 'run:0' })
+    expect(noegler([tekstLive, billede('att-1')])).toEqual(noegler([tekstLive]))
+    const video: ContentBlock = { type: 'video', attachment_id: 'vid-1', filename: 'k.mp4' }
+    expect(noegler([tekstLive, billede('att-1'), video])).toEqual(noegler([tekstLive]))
   })
 
   it('flytter IKKE nøglen når en sen runde indskydes før svaret', () => {
@@ -83,11 +92,13 @@ describe('leverance-identitet gennem replay', () => {
     expect(indeholder(n, 'file:https://api.srvlab.dk/files/rapport.pdf')).toBe(true)
   })
 
-  it('skelner billede og video i samme svar', () => {
+  it('skelner billede og video som anker (persisteret tekst uden blokId)', () => {
     const video: ContentBlock = { type: 'video', attachment_id: 'vid-1', filename: 'k.mp4' }
-    const n = noegler([tekst('Medier.', { delivery: 'terminal' }), billede('att-1'), video])
-    expect(indeholder(n, 'image:att-1')).toBe(true)
-    expect(indeholder(n, 'video:vid-1')).toBe(true)
+    const medBillede = noegler([tekst('Medier.', { delivery: 'terminal' }), billede('att-1'), video])
+    const medVideo = noegler([tekst('Medier.', { delivery: 'terminal' }), video])
+    expect(indeholder(medBillede, 'image:att-1')).toBe(true)
+    expect(indeholder(medVideo, 'video:vid-1')).toBe(true)
+    expect(medBillede).not.toEqual(medVideo)
   })
 
   it('er deterministisk — samme svar giver samme nøgler ved replay', () => {

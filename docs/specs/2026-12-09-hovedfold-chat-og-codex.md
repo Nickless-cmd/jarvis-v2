@@ -77,6 +77,47 @@ Trin 0 er nu **mål kontrolvarianten (instant) før nogen animation vurderes**. 
 
 ---
 
+## 0.7 Sene runder og dobbeltsvar — målt 10/12-2026 (CT105 + Chromium)
+
+**Opgave:** «Hovedfold Chat + Code: én logisk besvarelse, stabile sene runder og fuld animationsoplevelse». Alt nedenfor er målt, ikke udledt; metoden står ved hvert punkt.
+
+### Dobbeltsvar: runtime genererede svaret en gang til
+
+| Faktum | Tal | Hvordan |
+|---|---|---|
+| Beskeder med en `delivery: terminal`-blok (26/11–10/12) | 669 af 2.454 | `content_json` på CT105 |
+| …hvoraf modellen selv havde skrevet et `final_answer` først | 602 | samme |
+| …hvoraf modellens sidste tekst stod i en runde UDEN værktøjskald | 666 | samme (`round_key` mod `tool_use`) |
+| Median længde på modellens eget slutsvar | 2.195 tegn | samme |
+| Lighed mellem de to svar (`SequenceMatcher`) | median 0,20 | omskrivning, ikke kopi — derfor fangede dublet-tælleren dem aldrig |
+
+Konkret tur `visible-2fdfb11e` (13:18 UTC): modellens svar på 1.981 tegn i runde 43, derefter `delivery_committed` 13:18:04, nyt svar på 1.248 tegn i SAMME `round_key`, afsluttet 13:18:08. Delivery-kaldet kostede **145.492 input-tokens, heraf 58.580 cache-miss** (værktøjsdefinitionerne står før beskederne, og `tools=None` ændrer præfikset), 412 output, ca. 3,5 s.
+
+**Årsag:** `complete_delivery` havde kun to afvisningsgrunde (shutdown, unfinished intent). Et eksplicit `[[jarvis:answer]]`-svar i halen af arbejdet blev behandlet som «arbejdstekst» og fik et nyt runtime-svar oven på.
+
+**Rettelse:** `WorkContentProjection.declared_closing_answer()` — modellens egen deklarerede besvarelse efter det sidste rigtige værktøjskald (`suggest_next_task` og `pause_and_ask` tæller ikke som arbejde). Findes den, bekræfter `delivery_committed` (`source: declared`) den uden nyt modelkald; ingen terminal-blok. Svar efterfulgt af mere arbejde, tom lever og recovery går den gamle vej. Ingen heuristik om tekstlængde, ingen gate slået fra.
+
+### Markøren lækkede i chatten
+
+23 beskeder 1–10/12 viste `[[jarvis:answer]]` bogstaveligt: begge parsere kendte den kun ved linjestart, og modellen skriver den ofte limet til en sætning (`…ude.[[jarvis:answer]]`). Nu genkendes den midt i linjen, medmindre den står i inline-kode, på en citatlinje eller i et kodehegn (`LineQuoting`).
+
+### Sene runder: hop ved vending midt i en fold
+
+Frame-målt (rAF) i Chromium. Samme fejl i begge modes: en indgangs-*animation* overstyrer transitionen og genstarter fra nul, hver gang tilstanden skifter tilbage. Højden gik `50→0`, `26→13`, `3→0` px på én frame (chat) og `33→0` (code). Indgangen er nu kun på rundens fødsel (`live` i chat, `@starting-style` i code); alle senere skift er transitioner fra den aktuelle værdi. Efter: største skridt 7,6 px.
+
+### Code mode: svarets nøgle ændrede sig ved append
+
+`stabilSektionsNoegle` sammenkædede alle blokkes referencer: `svar:b4` blev til `svar:b4|b5` i det øjeblik en sen syntese begyndte i samme sektion. Nøglen er React-key, så svaret blev remountet midt i læsningen. Nu er nøglen sektionens anker (første stabile reference), som i chat-modellen.
+
+### Hvad der IKKE er løst
+
+- `maal-rundelivscyklus.mjs` har **10 fejl både før og efter** disse rettelser (ligger på `main`): bl.a. «pacerens fremdrift er monoton gennem 4 åbn/luk-skift (694→651)» — formentlig et måleartefakt (tæller synteselængden i DOM), men ikke afgjort — og «turhovedet er lukket under turen».
+- `verify-code-fold.py` fejler på en forældet selector (`.rv-modelventer rect`) før den når runderne.
+- Fuld live-E2E med rå provider-events er ikke kørt for Desk/PWA; harnessens data er syntetiske.
+- Prompt-batching/180-tegns synteser og A/B/C er ikke rørt.
+
+---
+
 ## 1. Verifikationsniveau — læs dette først
 
 | Faktum | Niveau | Hvordan |

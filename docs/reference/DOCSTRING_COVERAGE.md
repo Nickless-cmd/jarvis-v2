@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11877/21369 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11887/21389 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -12,7 +12,7 @@ Generated from source. 11877/21369 functions/methods documented (55%). The list 
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
-| `apps.jarvis-desk.src.harness` | 0 | 0 | 0% |
+| `apps.jarvis-desk.src.harness` | 0 | 6 | 0% |
 | `apps.nexus_sandbox` | 5 | 6 | 83% |
 | `apps.voice_agent` | 4 | 22 | 18% |
 | `core.auth` | 8 | 52 | 15% |
@@ -28,7 +28,7 @@ Generated from source. 11877/21369 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 998 | 1763 | 56% |
-| `core.services` | 8058 | 14603 | 55% |
+| `core.services` | 8068 | 14617 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 259 | 65% |
@@ -46,7 +46,7 @@ Generated from source. 11877/21369 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2901)
+## Undocumented public functions (2910)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -230,6 +230,12 @@ Generated from source. 11877/21369 functions/methods documented (55%). The list 
 - `apps/central_cli/central_cli/tui.py` :: `CentralApp.on_input_submitted` (L52)
 - `apps/central_cli/central_cli/tui.py` :: `CentralApp.on_mount` (L34)
 - `apps/central_cli/central_cli/tui.py` :: `run_tui` (L74)
+- `apps/jarvis-desk/src/harness/verify-sene-runder-code.py` :: `check` (L22)
+- `apps/jarvis-desk/src/harness/verify-sene-runder-code.py` :: `step` (L25)
+- `apps/jarvis-desk/src/harness/verify-sene-runder-code.py` :: `stop` (L26)
+- `apps/jarvis-desk/src/harness/verify-sene-runder.py` :: `check` (L63)
+- `apps/jarvis-desk/src/harness/verify-sene-runder.py` :: `max_step` (L72)
+- `apps/jarvis-desk/src/harness/verify-sene-runder.py` :: `stop_sampling` (L67)
 - `apps/voice_agent/agent.py` :: `JarvisMarkoer.chat` (L139)
 - `apps/voice_agent/agent.py` :: `JarvisStemme.llm_node` (L198)
 - `apps/voice_agent/agent.py` :: `WhisperSTT.varm_op` (L86)
@@ -1151,9 +1157,12 @@ Generated from source. 11877/21369 functions/methods documented (55%). The list 
 - `core/services/cluster_family_scheduler.py` :: `stop_event` (L86)
 - `core/services/code_aesthetic_daemon.py` :: `build_code_aesthetic_surface` (L68)
 - `core/services/code_aesthetic_daemon.py` :: `get_latest_aesthetic_reflection` (L64)
-- `core/services/code_answer_boundary.py` :: `AnswerMarkerStream.feed` (L28)
-- `core/services/code_answer_boundary.py` :: `AnswerMarkerStream.flush` (L68)
-- `core/services/code_answer_boundary.py` :: `strip_answer_markers` (L76)
+- `core/services/code_answer_boundary.py` :: `AnswerMarkerStream.feed` (L58)
+- `core/services/code_answer_boundary.py` :: `AnswerMarkerStream.flush` (L102)
+- `core/services/code_answer_boundary.py` :: `LineQuoting.midline_marker_allowed` (L40)
+- `core/services/code_answer_boundary.py` :: `LineQuoting.note` (L33)
+- `core/services/code_answer_boundary.py` :: `LineQuoting.reset` (L28)
+- `core/services/code_answer_boundary.py` :: `strip_answer_markers` (L110)
 - `core/services/cognitive_episodes.py` :: `build_cognitive_episode_prompt_section` (L327)
 - `core/services/collective_pulse_daemon.py` :: `build_collective_pulse_surface` (L246)
 - `core/services/collective_pulse_daemon.py` :: `run_pulse` (L192)
@@ -2514,14 +2523,14 @@ Generated from source. 11877/21369 functions/methods documented (55%). The list 
 - `core/services/veo_job_store.py` :: `get_job_by_idempotency_key` (L205)
 - `core/services/veo_job_store.py` :: `list_jobs` (L286)
 - `core/services/veo_job_store.py` :: `update_job` (L215)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L25)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L64)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L130)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L161)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L143)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L167)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L184)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L134)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L30)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L73)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L139)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L170)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L152)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L176)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L261)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L143)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
@@ -2560,14 +2569,14 @@ Generated from source. 11877/21369 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L598)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L595)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L605)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7427)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7452)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7490)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7486)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7423)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7385)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7507)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7438)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7430)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7455)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7493)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7489)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7426)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7388)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7510)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7441)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L1199)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
@@ -2579,10 +2588,10 @@ Generated from source. 11877/21369 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L140)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L351)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L144)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L148)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L176)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L387)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L180)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L184)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)

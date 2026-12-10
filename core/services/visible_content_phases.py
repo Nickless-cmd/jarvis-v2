@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import re
 
+from core.services.code_answer_boundary import LineQuoting
+
 _MARKERS = {'[[jarvis:answer]]': 'final_answer', '[[jarvis:commentary]]': 'commentary'}
+#: Kald der afslutter en tur uden at være arbejde: et svar foran dem er stadig turens sidste svar.
+CLOSING_TOOLS = frozenset({'suggest_next_task', 'pause_and_ask'})
 _FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
 
 
@@ -21,6 +25,7 @@ class ContentPhaseStream:
         self.line = ''
         self.line_start = True
         self.fence = ''
+        self.quoting = LineQuoting()
 
     def feed(self, text: str) -> list[tuple[str, str]]:
         out: list[tuple[str, str]] = []
@@ -30,7 +35,8 @@ class ContentPhaseStream:
                 out.append((self.phase, ''.join(literal)))
                 literal.clear()
         for char in text:
-            if self.pending or (self.line_start and not self.fence and char == '['):
+            if self.pending or (not self.fence and char == '['
+                                and (self.line_start or self.quoting.midline_marker_allowed())):
                 self.pending += char
                 if any(marker.startswith(self.pending) for marker in _MARKERS):
                     if self.pending in _MARKERS:
@@ -41,10 +47,12 @@ class ContentPhaseStream:
                     continue
                 literal.append(self.pending)
                 self.line = self.pending[:512]
+                self.quoting.note('[')
                 self.line_start = False
                 self.pending = ''
             else:
                 literal.append(char)
+                self.quoting.note(char)
                 if char != '\n' and len(self.line) < 512:
                     self.line += char
                 self.line_start = False
@@ -58,6 +66,7 @@ class ContentPhaseStream:
                         self.fence = ''
                 self.line = ''
                 self.line_start = True
+                self.quoting.reset()
         emit()
         return out
 
@@ -181,9 +190,76 @@ class WorkContentProjection:
             else:
                 block.update(result)
 
-    def snapshot(self) -> list[dict]:
+    def mark(self) -> tuple[int, int | None]:
+        """Hvor projektionen står FØR et forsøg på en runde (til C11-kassering ved retry)."""
+        return len(self.blocks), self.text_index
+
+    def discard_since(self, mark: tuple[int, int | None]) -> None:
+        """Kassér alt et fejlet forsøg har streamet siden ``mark`` — tekst, tænkning og parserstate.
+
+        Samme kontrakt som ``del _all_followup_parts[snapshot:]``: et retry gensampler KUN modellen,
+        så intet værktøjskald hører til det kasserede. Uden dette blev den partielle tekst stående
+        i blokkene (og, efter bekræftet levering, i den kanoniske tekst) sammen med recover-svaret.
+        """
+        from core.services.visible_tool_echo import ToolEchoFilter
+        count, text_index = mark
+        del self.blocks[count:]
+        self.text_index = text_index if text_index is not None and text_index < len(self.blocks) else None
+        self.thinking_index = None
+        self.parser = ContentPhaseStream()
+        self.echo = ToolEchoFilter()
+
+    def flush_pending(self) -> None:
+        """Læg det parseren og ekko-filteret endnu holder ind i blokkene. Idempotent."""
         self._append(self.parser.feed(self.echo.flush()))
         self._append(self.parser.flush())
+
+    def declared_closing_answer(self) -> str:
+        """Modellens egen deklarerede besvarelse i halen af arbejdet, ellers ''.
+
+        Kun eksplicit ``[[jarvis:answer]]``-tekst efter det sidste RIGTIGE værktøjskald
+        tæller. Et svar foran videre arbejde er en påbegyndt besvarelse, ikke en påstand
+        om at arbejdet er slut; afsluttende kald (``CLOSING_TOOLS``) er ikke arbejde.
+        Ingen heuristik om længde eller position: kun markørens egen fase.
+        """
+        self.flush_pending()
+        gulv = max((i for i, b in enumerate(self.blocks)
+                    if b.get('type') == 'tool_use' and b.get('name') not in CLOSING_TOOLS), default=-1)
+        return ''.join(b.get('text', '') for b in self.blocks[gulv + 1:]
+                       if b.get('type') == 'text' and b.get('phase') == 'final_answer').strip()
+
+    def toolless_closing_answer(self, reject=None) -> str:
+        """Svaret når modellen lukkede arbejdet med en tekstrunde uden værktøjskald og UDEN markør.
+
+        Målt på CT105 (26/11-10/12): 86 af 678 ture med terminal delivery havde et komplet
+        slutsvar (median 1.428 tegn) uden markør, og runtime genererede et nyt oven på. Strukturen
+        er ikke en længde-heuristik: runden efter det sidste rigtige kald har ingen værktøjskald,
+        det er turens sidste tekst, og alle continuation-gates har allerede ladet arbejdet lukke.
+        ``reject`` fanger hule svar («Færdig.») så de fortsat får en rigtig levering. Blokken
+        stemples ``final_answer`` så live, persisteret og SSE peger samme vej.
+        """
+        self.flush_pending()
+        gulv = max((i for i, b in enumerate(self.blocks)
+                    if b.get('type') == 'tool_use' and b.get('name') not in CLOSING_TOOLS), default=-1)
+        for i in range(len(self.blocks) - 1, gulv, -1):
+            block = self.blocks[i]
+            if block.get('type') != 'text' or not str(block.get('text') or '').strip():
+                continue
+            key = block.get('round_key')
+            if block.get('phase') == 'final_answer' or block.get('delivery') == 'terminal':
+                return ''
+            if any(b.get('type') == 'tool_use' and b.get('round_key') == key and key
+                   for b in self.blocks):
+                return ''
+            text = str(block['text']).strip()
+            if reject is not None and reject(text):
+                return ''
+            block['phase'] = 'final_answer'
+            return text
+        return ''
+
+    def snapshot(self) -> list[dict]:
+        self.flush_pending()
         # Persisteringspunktet er det ene sted alle veje mødes — også
         # `project_work_blocks`, som `_append` ikke ser. Vagten måler kun.
         self._notér_dublet()

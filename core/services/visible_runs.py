@@ -2837,6 +2837,7 @@ async def _stream_visible_run(
                     # retry would otherwise introduce). Snapshot is taken ONCE per
                     # round and is stable across attempts.
                     _round_partial_snapshot = len(_all_followup_parts)
+                    _turn.mark_round_partial()
                     # ── Lean agentic-prompt snapshot (spec §4.7, I7) ─────────────
                     # RETRY-IDENTITY-INVARIANT: lean-vs-full-beslutningen + de
                     # resulterende messages snapshottes HER, ÉN gang pr. runde, FØR
@@ -3698,6 +3699,7 @@ async def _stream_visible_run(
                                     pass
                                 _round_epoch += 1
                                 del _all_followup_parts[_round_partial_snapshot:]
+                                _turn.discard_round_partial()
                                 yield _sse("round_restart_discard_partial", {
                                     "type": "round_restart_discard_partial",
                                     "run_id": run.run_id,
@@ -3797,6 +3799,7 @@ async def _stream_visible_run(
                         #   persisted answer (_all_followup_parts) is already truncated;
                         #   only the live on-screen partial would briefly duplicate.
                         del _all_followup_parts[_round_partial_snapshot:]
+                        _turn.discard_round_partial()
                         yield _sse("round_restart_discard_partial", {
                             "type": "round_restart_discard_partial",
                             "run_id": run.run_id,

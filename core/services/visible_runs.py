@@ -764,6 +764,46 @@ def _build_visible_input_with_scope(tool_scope: str, *args, **kwargs):
         reset_tool_scope(token)
 
 
+def _no_reply_terminal(
+    results: list, parts: list, *, batch_size: int | None = None,
+) -> dict | None:
+    """Er denne batch det terminale stilheds-udfald — eller blot et kald?
+
+    Værktøjet har selv valideret og registreret sporet
+    (`core/tools/no_reply_tools.py`, fail-closed). Her afgøres kun STRUKTUREN,
+    og den er den samme som i `agentic_execution._no_reply_udfald`: stilhed er
+    kun ærlig når der ikke er leveret tekst, og når kaldet står alene i sin
+    batch. Ellers fortsætter turen som et normalt svar.
+
+    Reglerne stod tidligere i to kopier med forskellig styrke: denne gren
+    tjekkede kun tekst, mens `execute_agentic` også krævede et enkeltstående
+    kald. Divergensen betød at `no_reply` kaldt sammen med `bash` tav i den
+    ene vej og svarede i den anden — samme værktøj, to kontrakter.
+
+    Returnerer payloaden når stilheden må ske, ellers ``None``.
+    """
+    if batch_size is not None and int(batch_size) != 1:
+        return None
+    if sum(len(str(p or "")) for p in (parts or [])) != 0:
+        return None
+    for _sr in (results or []):
+        if not isinstance(_sr, dict):
+            continue
+        if str(_sr.get("tool_name") or "") != "no_reply":
+            continue
+        _res = _sr.get("result") or {}
+        if not isinstance(_res, dict):
+            continue
+        if str(_res.get("status") or "") == "ok" and _res.get("tie") is True:
+            return {
+                "reason": str(_res.get("reason") or ""),
+                "reaction": str(_res.get("reaction") or ""),
+                "reaction_registered": bool(_res.get("reaction_registered")),
+                "message_id": str(_res.get("message_id") or ""),
+            }
+    return None
+
+
 def start_visible_run(
     message: str,
     session_id: str | None = None,
@@ -4681,38 +4721,30 @@ async def _stream_visible_run(
                     )
                     # ── no_reply: det terminale stilheds-udfald (10/12-2026) ──────
                     # Værktøjet validerer selv (fail-closed, spring_er_garanteret),
-                    # så her ses KUN på et gyldigt svar. Stilheden må ikke efterlade
-                    # en tom assistent-boble: derfor brydes løkken før næste runde,
-                    # og teksten holdes tom. Er der tekst i runden, er det ikke
-                    # stilhed — så fortsætter turen som normalt.
-                    _nr_hit = None
-                    for _nr_sr in (_a_results or []):
-                        if str(_nr_sr.get("tool_name") or "") != "no_reply":
-                            continue
-                        _nr_res = _nr_sr.get("result") or {}
-                        if str(_nr_res.get("status") or "") == "ok" and _nr_res.get("tie") is True:
-                            _nr_hit = _nr_res
-                            break
+                    # så her ses KUN på et gyldigt svar. Struktur-reglerne bor i
+                    # `_no_reply_terminal`, som `execute_agentic` deler: stilhed
+                    # kræver tom tekst OG et kald der står alene i sin batch.
+                    _nr_hit = _no_reply_terminal(
+                        _a_results, _a_parts, batch_size=len(_a_tool_calls or []),
+                    )
                     if _nr_hit is not None:
-                        _nr_tekst = sum(len(p) for p in _a_parts)
-                        if _nr_tekst == 0:
-                            _agentic_loop_exit_reason = "no-reply"
-                            _update_visible_execution_trace(
-                                run,
-                                {
-                                    "agentic_loop_terminated_reason": "no-reply",
-                                    "agentic_loop_rounds_completed": _agentic_round + 1,
-                                    "no_reply_reason": str(_nr_hit.get("reason") or ""),
-                                    "no_reply_reaction": str(_nr_hit.get("reaction") or ""),
-                                },
-                            )
-                            logger.info(
-                                "no-reply run_id=%s round=%d reason=%s reaction=%s",
-                                run.run_id, _agentic_round + 1,
-                                str(_nr_hit.get("reason") or ""),
-                                str(_nr_hit.get("reaction") or ""),
-                            )
-                            break
+                        _agentic_loop_exit_reason = "no-reply"
+                        _update_visible_execution_trace(
+                            run,
+                            {
+                                "agentic_loop_terminated_reason": "no-reply",
+                                "agentic_loop_rounds_completed": _agentic_round + 1,
+                                "no_reply_reason": str(_nr_hit.get("reason") or ""),
+                                "no_reply_reaction": str(_nr_hit.get("reaction") or ""),
+                            },
+                        )
+                        logger.info(
+                            "no-reply run_id=%s round=%d reason=%s reaction=%s",
+                            run.run_id, _agentic_round + 1,
+                            str(_nr_hit.get("reason") or ""),
+                            str(_nr_hit.get("reaction") or ""),
+                        )
+                        break
                     # ── LAG 3: result-aware no-progress-detektor (Bjørn 4. jul) ──────
                     # Byg rundens signatur = {(tool, args, result)} og sammenlign med
                     # forrige runde. Identisk → INTET nyt lært (modellen spinner på samme

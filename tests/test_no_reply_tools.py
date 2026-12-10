@@ -1,13 +1,17 @@
 """no_reply — det terminale stilheds-udfald. Reglen: stilhed kræver et spor.
 
 Målt 10/12-2026: værktøjet fandtes ikke i koden (kun som design). Disse tests
-dækker de to halvdele der gør det ærligt:
+dækker de tre halvdele der gør det ærligt:
 
 1. **Værktøjet** (`core/tools/no_reply_tools.py`): validering, fail-closed, og
    at det arver `spring_er_garanteret` i stedet for at opfinde sin egen regel.
 2. **Strukturen** (`_no_reply_udfald` i `agentic_execution.py`): stilhed er kun
    terminal når der ikke er leveret tekst, intet tidligere arbejde i turen, og
    kaldet står alene i sin batch.
+3. **Grebet i den lane produktionen faktisk kører** (`_no_reply_terminal` i
+   `visible_runs.py`): `execute_agentic` kaldes aldrig af den synlige tur, så
+   reglerne bor nu i én delt funktion — med en AST-vagt der kræver at
+   `_stream_visible_run` kalder den, og at den inline blok ikke genopstår.
 """
 from __future__ import annotations
 
@@ -206,3 +210,132 @@ def test_no_reply_lukkes_som_completed_uden_genoptagelse():
     dom = classify_terminal(TerminalEvidence(exit_reason="no-reply"))
     assert dom.state is TerminalState.COMPLETED
     assert dom.should_continue is False
+
+
+# ── Grebet i den visible-lane produktionen faktisk kører (10/12-2026) ──────
+# `execute_agentic` importeres i `visible_runs.py` med F401 og kaldes ALDRIG —
+# den faktiske tur kører `_stream_visible_run`. Grebet sad derfor et sted
+# produktionen ikke ramte, og reglerne stod i to kopier med forskellig styrke.
+# De bor nu i `_no_reply_terminal`, og testene her bruger de rå former
+# `run_tool_batch` faktisk lægger i `out["results"]`.
+
+
+def _batch_resultat(navn="no_reply", **result):
+    base = {
+        "status": "ok", "kind": "no_reply", "tie": True,
+        "reason": "acknowledgement", "reaction": "🙂",
+        "reaction_registered": True, "message_id": "m1",
+    }
+    base.update(result)
+    return {
+        "tool_name": navn, "arguments": {}, "result": base,
+        "result_text": "", "status": "ok",
+    }
+
+
+def test_visible_grebet_tier_paa_et_enkeltstaaende_kald():
+    from core.services.visible_runs import _no_reply_terminal
+
+    ud = _no_reply_terminal([_batch_resultat()], [], batch_size=1)
+    assert ud is not None
+    assert ud["reason"] == "acknowledgement"
+    assert ud["reaction"] == "🙂"
+    assert ud["message_id"] == "m1"
+
+
+def test_visible_grebet_afvises_naar_der_er_tekst():
+    """Er der tekst i runden, er det ikke stilhed — turen svarer normalt."""
+    from core.services.visible_runs import _no_reply_terminal
+
+    assert _no_reply_terminal([_batch_resultat()], ["et svar"], batch_size=1) is None
+
+
+def test_visible_grebet_afvises_naar_kaldet_deler_batch():
+    """Divergensen der blev rettet: `no_reply` sammen med `bash` tav her og
+    svarede i `execute_agentic`. Samme værktøj må ikke have to kontrakter."""
+    from core.services.visible_runs import _no_reply_terminal
+
+    batch = [_batch_resultat(), {"tool_name": "bash", "result": {"status": "ok"}}]
+    assert _no_reply_terminal(batch, [], batch_size=2) is None
+
+
+def test_visible_grebet_afvises_naar_vaerktoejet_fejlede():
+    from core.services.visible_runs import _no_reply_terminal
+
+    assert _no_reply_terminal(
+        [_batch_resultat(status="error", error="intet_spor")], [], batch_size=1,
+    ) is None
+
+
+def test_visible_grebet_afvises_naar_tie_mangler():
+    from core.services.visible_runs import _no_reply_terminal
+
+    assert _no_reply_terminal([_batch_resultat(tie=False)], [], batch_size=1) is None
+
+
+def test_visible_grebet_ignorerer_andre_vaerktoejer():
+    from core.services.visible_runs import _no_reply_terminal
+
+    assert _no_reply_terminal([_batch_resultat(navn="bash")], [], batch_size=1) is None
+
+
+def test_visible_grebet_taaler_tom_batch():
+    from core.services.visible_runs import _no_reply_terminal
+
+    assert _no_reply_terminal([], [], batch_size=0) is None
+    assert _no_reply_terminal(None, None, batch_size=None) is None
+
+
+def test_visible_loekken_kalder_grebet():
+    """Strukturel vagt — AST, ikke grep.
+
+    Fejlformen der blev fanget 10/12-2026 var et greb i en funktion
+    produktionen aldrig kalder. Vagtens krav er derfor ikke at strengen findes
+    i filen, men at kaldet står i `_stream_visible_run`s krop.
+    """
+    import ast
+    import pathlib
+
+    sti = pathlib.Path(__file__).resolve().parents[1] / "core/services/visible_runs.py"
+    trae = ast.parse(sti.read_text(encoding="utf-8"))
+
+    krop = None
+    for node in ast.walk(trae):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name == "_stream_visible_run":
+            krop = node
+            break
+    assert krop is not None, "_stream_visible_run findes ikke"
+
+    kaldt = [
+        n for n in ast.walk(krop)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "_no_reply_terminal"
+    ]
+    assert kaldt, "_stream_visible_run kalder ikke _no_reply_terminal"
+
+
+def test_visible_grebet_er_ikke_laengere_inline_i_loekken():
+    """Den inline blok må ikke genopstå ved siden af kaldet: to kopier af
+    reglen er præcis hvordan de gled fra hinanden første gang.
+
+    Kendetegnet er ikke variabelnavnet — kaldets eget resultat hedder stadig
+    `_nr_hit` — men at løkken selv sammenligner `tool_name` med strengen
+    `"no_reply"`. Det gjorde den inline blok, og det gør kaldet ikke.
+    """
+    import ast
+    import pathlib
+
+    sti = pathlib.Path(__file__).resolve().parents[1] / "core/services/visible_runs.py"
+    trae = ast.parse(sti.read_text(encoding="utf-8"))
+
+    for node in ast.walk(trae):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name == "_stream_visible_run":
+            for indre in ast.walk(node):
+                if isinstance(indre, ast.Constant) and indre.value == "no_reply":
+                    raise AssertionError(
+                        "inline no_reply-grebet er genopstået i _stream_visible_run "
+                        f"(linje {getattr(indre, 'lineno', '?')})"
+                    )

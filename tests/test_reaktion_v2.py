@@ -79,12 +79,48 @@ def test_reaktion_laesefejl_er_ingen_reaktion(praeference):
 
 
 def test_reaktion_db_fejl_aendrer_ikke_beslutningen():
-    # Registrerings-/læsefejl spærrer ikke stilheden: beslutningen er
-    # selvstændigt berettiget af kontekst + whitelist, ikke af reaktionen.
-    # (Handler-niveau: API'en sender reaktion "" og reaction_registered
-    # False, men returnerer stadig skip-svaret — se test_sse_v2_events.)
+    # Beslutningen på modul-niveau er selvstændigt berettiget af kontekst +
+    # whitelist: en fejlet registrering gør ikke "tak" til et svar.
+    # HVAD DER SKER I HANDLEREN er en anden sag: uden en landet reaktion
+    # kører routen en normal tur i stedet for at tie uden spor — se
+    # test_spring_er_garanteret_* nedenfor.
     from core.services.reply_decision import SvarKontekst
 
     d = rd.decide_reply("tak", enabled=True, context=SvarKontekst.ingen_ventende())
     assert d.reply is False
     assert d.reaction == "🙏"
+
+
+# --- Garantien: stilhed skal efterlade et spor (Bjørn 10/12-2026) -------------
+# «Intet» er ikke et udfald jeg kan vælge for at slippe ud af en tur. Tier
+# jeg uden at der landede et spor, kan brugeren ikke se forskel på «Jarvis
+# valgte stilhed» og «Jarvis var der ikke».
+
+
+def test_spring_er_garanteret_naar_reaktionen_landede():
+    assert rd.spring_er_garanteret(
+        "🙏", reaktioner_tillaadt=True, registreret=True
+    ) is True
+
+
+def test_spring_er_ikke_garanteret_naar_registreringen_fejlede():
+    # Kernen i beslutningen: en fejlet emoji må IKKE koste et svar — den
+    # skal koste springet. Ellers står der et hul hvor et svar skulle være.
+    assert rd.spring_er_garanteret(
+        "🙏", reaktioner_tillaadt=True, registreret=False
+    ) is False
+
+
+def test_spring_er_ikke_garanteret_uden_reaktion():
+    # En beslutning uden emoji kan ikke tie: der er intet spor at efterlade.
+    assert rd.spring_er_garanteret(
+        "", reaktioner_tillaadt=True, registreret=True
+    ) is False
+
+
+def test_brugerens_fravalg_tillader_stilhed_uden_reaktion():
+    # Fravalget gælder gestussen, ikke svaret: brugeren har bedt om at der
+    # ikke nikkes — ikke om at der ikke svares. Så stilheden står.
+    assert rd.spring_er_garanteret(
+        "🙏", reaktioner_tillaadt=False, registreret=False
+    ) is True

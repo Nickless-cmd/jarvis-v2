@@ -1497,30 +1497,41 @@ async def _run_client(config: dict) -> None:
                 _beslutning = None
             if _beslutning is not None and not _beslutning.reply:
                 _reaktion = str(_beslutning.reaction or "")
-                # INGEN reaktion i Discord (rettet efter GPT's PR #29-review,
-                # P1): der findes ingen verificeret Discord-id → Jarvis
-                # user_id-mapping, så hverken identitet eller præference kan
-                # afgøres her. At kalde registrer_jarvis_reaktion med
-                # scope_user_id=<Discord-id> ville scope reaktionen til et
-                # principal der ikke findes — og get_chat_flow_state ville
-                # endda OPRETTE en præference-række for det (_ensure_row).
-                # Stilheden står uanset: den er selvstændigt berettiget af
-                # decide_reply (kontekst + whitelist), ikke af reaktionen.
-                # ÅBENT PUNKT (se PR-beskrivelsen): Discord-reaktionen
-                # vender først tilbage når mappingen er verificeret — gæt
-                # den ikke. DB-registreret og Discord-leveret er to
-                # forskellige tilstande; indtil mappingen findes, er der
-                # ingen af delene i Discord.
+                # Reaktionen er GARANTIEN, ikke pynten (Bjørn 10/12-2026):
+                # tier jeg uden at der landede et spor, kan brugeren ikke se
+                # forskel på «Jarvis valgte stilhed» og «Jarvis var der
+                # ikke». Discord sætter derfor reaktionen NATIVT på beskeden
+                # (message.add_reaction) — det kræver ingen Discord-id →
+                # Jarvis user_id-mapping og rører ingen præference-række.
+                # Den tidligere helt droppede reaktion var ikke et fravalg af
+                # gestussen, men et fravær af den — og det er netop hullet.
+                # Landede reaktionen ikke, svares der i stedet (samme regel
+                # som API-stien, se spring_er_garanteret).
+                _registreret = False
                 if _reaktion:
+                    try:
+                        await message.add_reaction(_reaktion)
+                        _registreret = True
+                    except Exception:
+                        logger.warning(
+                            "discord on_message: reaktion kunne ikke sættes på beskeden",
+                            exc_info=True,
+                        )
+                from core.services.reply_decision import spring_er_garanteret
+
+                if spring_er_garanteret(
+                    _reaktion, reaktioner_tillaadt=True, registreret=_registreret
+                ):
                     logger.info(
-                        "discord on_message: ingen reaktion (ukendt identitet/ "
-                        "præference — mapping ikke verificeret), stilheden står",
+                        "discord on_message: springer svar over (%s) session=%s",
+                        _beslutning.reason, session_id,
                     )
-                logger.info(
-                    "discord on_message: springer svar over (%s) session=%s",
-                    _beslutning.reason, session_id,
+                    return
+                logger.warning(
+                    "discord on_message: reaktion ikke landet — svarer i stedet "
+                    "for at tie uden spor (reason=%s)",
+                    _beslutning.reason,
                 )
-                return
 
             # Spor B (16. jun): annoncér brugerbeskeden som channel.chat_message_appended,
             # så session_inbox ser Discord-sessionen som AKTIV (ellers springer daemon-

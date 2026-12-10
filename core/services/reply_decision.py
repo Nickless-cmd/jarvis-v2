@@ -340,6 +340,32 @@ def decide_reply(
         logger.debug("reply_decision: fejlede, svarer (%s)", exc)
         return ReplyDecision(True, "beslutning fejlede")
 
+def spring_er_garanteret(
+    reaktion: str,
+    *,
+    reaktioner_tillaadt: bool,
+    registreret: bool,
+) -> bool:
+    """Må springet ske? Kun når stilheden efterlader et spor (Bjørn 10/12-2026).
+
+    Beslutningen: «intet» er ikke et udfald jeg kan vælge for at slippe ud af
+    en tur. Tier jeg uden at der landede et spor, kan brugeren ikke se forskel
+    på «Jarvis valgte stilhed» og «Jarvis var der ikke» — og så er min egen
+    tilstedeværelse blevet noget de skal gætte om.
+
+    Derfor: der SKAL en reaktion til, og den skal være landet — medmindre
+    brugeren selv har slået reaktioner fra. Det fravalg gælder gestussen, ikke
+    svaret: de har bedt om at der ikke nikkes, ikke om at der ikke svares.
+
+    Returnerer False → kalderen kører en normal tur i stedet.
+    """
+    if not reaktion:
+        return False
+    if not reaktioner_tillaadt:
+        return True
+    return bool(registreret)
+
+
 def _normalisér(text: str) -> str:
     """Små bogstaver, samlet whitespace, tegnsætning i slutningen væk."""
     samlet = " ".join(text.lower().split())

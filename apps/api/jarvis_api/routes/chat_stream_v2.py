@@ -480,9 +480,14 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     # præcise persisterede message_id — uden den er historikken ikke
     # bevist at dække den indkommende besked, og der svares.
     # En fejl i BESLUTNINGEN må aldrig spærre turen: så svares der som
-    # normalt (beslutningen fejler fail-closed til svar). En fejl i
-    # REGISTRERINGEN spærrer ikke stilheden — den fjerner kun
-    # reaktions-påstanden: en fejlet emoji må ikke koste et fuldt run.
+    # normalt (beslutningen fejler fail-closed til svar).
+    # Reaktionen er GARANTIEN, ikke pynten (Bjørn 10/12-2026): tier jeg
+    # uden at der landede et spor, er der ingen forskel på «Jarvis valgte
+    # stilhed» og «Jarvis var der ikke» — og så gør jeg min egen
+    # tilstedeværelse til noget brugeren skal gætte om. Kan reaktionen
+    # ikke registreres, SVARER jeg derfor i stedet for at tie. Undtagelse:
+    # har brugeren selv slået reaktioner fra, har de fravalgt gestussen —
+    # ikke svaret — og stilheden står.
     # Reaktionen påstås kun i SSE når registreringen returnerede ok.
     # Brugerens fravalg (message_reactions_enabled == False) undertrykker
     # både registrering og påstand; stilheden står stadig.
@@ -531,16 +536,33 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
             except Exception:
                 logger.warning("chat/stream/v2: reaktion kunne ikke registreres", exc_info=True)
         _reaktion_ud = _reaktion if _registreret else ""
-        print(f"[chat/stream/v2] springer svar over ({_beslutning.reason}) session={session_id[:20]}", flush=True)
-        return _skipped_v2_response(
-            _beslutning.reason, _reaktion_ud,
-            session_id=session_id,
-            model=settings.visible_model_name,
-            provider=settings.visible_model_provider,
-            lane=settings.primary_model_lane,
-            message_id=_besked_id,
-            reaction_registered=_registreret,
+        # GARANTIEN (Bjørn 10/12-2026): stilhed uden et landede spor er et
+        # hul, ikke en gestus. Reglen selv bor i spring_er_garanteret, så den
+        # kan testes uden at starte routen.
+        from core.services.reply_decision import spring_er_garanteret
+
+        _kan_tie = spring_er_garanteret(
+            _reaktion,
+            reaktioner_tillaadt=_reaktioner_til,
+            registreret=_registreret,
         )
+        if not _kan_tie:
+            logger.warning(
+                "chat/stream/v2: reaktion ikke registreret — svarer i stedet for "
+                "at tie uden spor (reason=%s)",
+                _beslutning.reason,
+            )
+        else:
+            print(f"[chat/stream/v2] springer svar over ({_beslutning.reason}) session={session_id[:20]}", flush=True)
+            return _skipped_v2_response(
+                _beslutning.reason, _reaktion_ud,
+                session_id=session_id,
+                model=settings.visible_model_name,
+                provider=settings.visible_model_provider,
+                lane=settings.primary_model_lane,
+                message_id=_besked_id,
+                reaction_registered=_registreret,
+            )
 
     # Mode → tool-scope. "chat" begrænser værktøjs-listen til samtale-
     # allowlisten (se core.tools.tool_scoping). Andre modes / tom = ubegrænset

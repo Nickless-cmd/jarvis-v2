@@ -589,6 +589,30 @@ def noter_behandlet_batch(
         }
 
 
+def luk_ved_jarvis_svar(post_id: str, svar_id: str) -> None:
+    """Kvittér posten Jarvis lige har besvaret med `reply_to`.
+
+    Kaldes af begge svarveje EFTER at de har sluppet låsen, også ved dublet-retry:
+    batchen er idempotent, så en tabt bogføring indhentes af næste forsøg.
+    Poster der ikke er til Jarvis røres ikke.
+    """
+    kid = str(post_id or "").strip()
+    if not kid:
+        return
+    from core.services import nexus_inbox
+
+    if not er_til_jarvis(nexus_inbox._load().get(kid)):
+        return
+    resultat = noter_behandlet_batch(
+        [kid], response_ref=svar_id, bevis=f"besvaret af jarvis med {svar_id}")
+    if resultat.get("status") != "ok":
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "nexus_attention: %s er besvaret med %s men ikke kvitteret: %s",
+            kid, svar_id, resultat.get("code"))
+
+
 def _forpligtelsesfrie_kandidater(data: dict[str, Any]) -> list[tuple[str, str]]:
     """De poster der er min, venter, og hvis type ikke åbner noget.
 
@@ -714,6 +738,7 @@ __all__ = [
     "er_opmaerksomhedskraevende",
     "er_til_jarvis",
     "importance_for",
+    "luk_ved_jarvis_svar",
     "maa_vaekke",
     "noter_behandlet",
     "noter_behandlet_batch",

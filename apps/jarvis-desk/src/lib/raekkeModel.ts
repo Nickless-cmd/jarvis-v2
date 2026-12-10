@@ -415,7 +415,12 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, sva
  * er stabil dér.
  */
 function stabilSektionsNoegle(blokke: readonly ContentBlock[], brugte: Map<string, number>): string {
-  const kerne = blokke.map(stabilBlokReference).filter(Boolean).join('|')
+  // ANKERET er sektionens FØRSTE stabile reference — ikke en sammenføjning af alle. Før stod her
+  // `.join('|')`: nøglen blev `svar:b4` da svaret begyndte og `svar:b4|b5` i det øjeblik en sen
+  // syntese begyndte i SAMME sektion (før dens runde var landet). Nøglen er React-key på
+  // `.rv-svar-tekst`, så svaret blev remountet midt i læsningen (målt 10/12-2026 gennem
+  // streamReducer). En nøgle der ændres ved append er det samme som ingen nøgle.
+  const kerne = blokke.map(stabilBlokReference).find(Boolean) ?? ''
   if (kerne) {
     const basis = `svar:${kerne}`
     const n = brugte.get(basis) ?? 0

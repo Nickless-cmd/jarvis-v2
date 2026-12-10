@@ -609,11 +609,23 @@ def test_2b_run_code_registered_but_filtered_out_before_model_announcement() -> 
     assert "run_code" not in _names(pruned)
     assert "run_code" not in set(_med_garanterede([]))
 
-    # 4. Også gennem vaerktoejer_for_turen med aktiv session når run_code ikke frem.
-    turn_tools = vaerktoejer_for_turen(
-        owner_all, user_message="kør run_code python script", session_id="g3-verify-session",
-    )
-    assert "run_code" not in _names(turn_tools)
+    # 4. Gennem vaerktoejer_for_turen med aktiv session når run_code ikke frem —
+    # når turen får det SCOPEDE katalog, som er det produktionen sender.
+    #
+    # (10/12-2026) MÅLT: det ubundne katalog (scope="") indeholder run_code, og
+    # turen lader den passere derfra (118 værktøjer). Denne test fodrede før
+    # netop det katalog ind og påstod en produktionssandhed om det — den var rød
+    # fra det commit hvor den blev skrevet, fordi inputtet ikke var det en synlig
+    # tur ser. Med scope="code" (61) og scope="chat" (45) er run_code fraværende
+    # i både katalog og tur. Påstanden her binder sig derfor til producentens
+    # faktiske input i stedet for til et katalog produktionen ikke bruger.
+    for scope in ("chat", "code"):
+        turn_tools = vaerktoejer_for_turen(
+            get_tool_definitions(role="owner", scope=scope),
+            user_message="kør run_code python script",
+            session_id="g3-verify-session",
+        )
+        assert "run_code" not in _names(turn_tools), f"run_code slap igennem scope={scope}"
 
 
 def test_2c_ptc_toolbox_is_called_in_prompt_assembly(monkeypatch) -> None:

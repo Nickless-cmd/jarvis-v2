@@ -117,7 +117,11 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
     # the delivered answer again on the first-pass cost row.
     assert first_pass_costs[-1]['output_tokens'] == 5
     blocks = runtime[-1][1]['blocks']
-    assert not any(b.get('delivery') == 'terminal' for b in blocks)
+    # Det bekræftede svar er runtime'ens terminale grænse: ÉN blok bærer den (ingen ekstra blok).
+    # Uden den læser klienten hele turen som arbejde og folder alt ind i hovedet.
+    terminals = [b for b in blocks if b.get('delivery') == 'terminal']
+    assert len(terminals) == 1 and closing in terminals[0]['text']
+    assert terminals[0]['delivery_status'] == 'completed' and terminals[0]['phase'] == 'final_answer'
     assert [b['text'] for b in blocks if b.get('type') == 'text' and closing in b.get('text', '')] == [closing] * rounds
     trace = vr.get_last_visible_execution_trace()
     assert trace['delivery_phase'] == 'completed' and trace['delivery_source'] == 'declared'
@@ -345,7 +349,8 @@ async def test_unmarked_closing_round_is_the_answer(runtime, monkeypatch, with_t
     blocks = runtime[-1][1]['blocks']
     texts = [b for b in blocks if b.get('type') == 'text']
     assert [b['text'] for b in texts] == [closing]
-    assert texts[0]['phase'] == 'final_answer' and not any(b.get('delivery') == 'terminal' for b in blocks)
+    assert texts[0]['phase'] == 'final_answer'
+    assert [b['text'] for b in blocks if b.get('delivery') == 'terminal'] == [closing]   # svargrænsen, ingen ekstra blok
     trace = vr.get_last_visible_execution_trace()
     assert trace['delivery_source'] == 'closing-round' and trace['delivery_model_calls'] == 0
     starts = [d for k, d in frames if k == 'system_event' and d['kind'] == 'final_answer_start']

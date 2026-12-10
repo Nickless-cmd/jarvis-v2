@@ -252,6 +252,7 @@ async def complete_delivery(
             lambda text: is_hollow_post_tool_answer(text, list(exchanges or [])))
         source = 'closing-round'
     if declared:
+        turn.stamp_closing_boundary()
         commit = DeliveryCommit.close_work(reason=reason)
         turn.delivery_text, turn.delivery_source, turn.delivery_status = declared, 'declared', 'completed'
         runtime._update_visible_execution_trace(run, {

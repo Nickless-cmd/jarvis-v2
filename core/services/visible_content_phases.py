@@ -225,8 +225,10 @@ class WorkContentProjection:
         self.flush_pending()
         gulv = max((i for i, b in enumerate(self.blocks)
                     if b.get('type') == 'tool_use' and b.get('name') not in CLOSING_TOOLS), default=-1)
-        return ''.join(b.get('text', '') for b in self.blocks[gulv + 1:]
-                       if b.get('type') == 'text' and b.get('phase') == 'final_answer').strip()
+        svar = [i for i in range(gulv + 1, len(self.blocks))
+                if self.blocks[i].get('type') == 'text' and self.blocks[i].get('phase') == 'final_answer']
+        self.closing_first = svar[0] if svar else None
+        return ''.join(self.blocks[i].get('text', '') for i in svar).strip()
 
     def toolless_closing_answer(self, reject=None) -> str:
         """Svaret når modellen lukkede arbejdet med en tekstrunde uden værktøjskald og UDEN markør.
@@ -255,8 +257,23 @@ class WorkContentProjection:
             if reject is not None and reject(text):
                 return ''
             block['phase'] = 'final_answer'
+            self.closing_first = i
             return text
         return ''
+
+    def stamp_closing_boundary(self) -> None:
+        """Stempl det bekræftede svar som runtime'ens terminale svargrænse.
+
+        Klienten finder svargrænsen via ``code_answer_start`` eller ``delivery: 'terminal'`` når
+        blokkene bærer rundeidentitet; ``phase`` alene tæller ikke. Før bekræftelsen kom grænsen af
+        den ekstra terminal-blok runtime selv genererede. Uden den stempling blev hele turen læst som
+        arbejde og foldet ind i hovedet — kun hovedet stod tilbage (målt 10/12-2026 efter udrulning).
+        """
+        index = getattr(self, 'closing_first', None)
+        if index is None or index >= len(self.blocks):
+            return
+        self.blocks[index]['delivery'] = 'terminal'
+        self.blocks[index]['delivery_status'] = 'completed'
 
     def snapshot(self) -> list[dict]:
         self.flush_pending()

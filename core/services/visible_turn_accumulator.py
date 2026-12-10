@@ -140,6 +140,11 @@ class TurnAccumulator:
             self.text_segment_keys.append(self.round_key)
             self._segment_open = True
 
+    def stamp_closing_boundary(self) -> None:
+        """Stempl det bekræftede svar som terminal grænse (se projektionens metode)."""
+        if self._work_projection is not None:
+            self._work_projection.stamp_closing_boundary()
+
     def mark_round_partial(self) -> None:
         """Husk hvor rundens forsøg begynder, så et retry kan kassere det (C11)."""
         self._partial_mark = (

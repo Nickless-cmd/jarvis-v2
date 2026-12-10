@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11887/21389 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11889/21391 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11887/21389 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 998 | 1763 | 56% |
-| `core.services` | 8068 | 14617 | 55% |
+| `core.services` | 8070 | 14619 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 259 | 65% |
@@ -2529,7 +2529,7 @@ Generated from source. 11887/21389 functions/methods documented (55%). The list 
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L170)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L152)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L176)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L261)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L278)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L143)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)
@@ -2588,10 +2588,10 @@ Generated from source. 11887/21389 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L176)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L387)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L180)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L184)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L181)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L392)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L185)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L189)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)

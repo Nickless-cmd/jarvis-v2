@@ -3,15 +3,13 @@
 
 This is the ONLY way to create a recovery row.  It is deliberately explicit:
 the owner must pass ``--approval-id`` and ``--measured-at`` (when the deviation
-was measured), and every commit must be named by its full OID.  Nothing is
-inferred and nothing is recovered in bulk.
+was measured), and the one target commit must be named by its full OID. Nothing
+is inferred and nothing is recovered in bulk.
 
-``--approval-id`` is not free text.  It must resolve to a real
-``kind='integration'`` approval in ``agent_approvals`` that its own owner
-decided, and that approval must have approved the SAME repository, target ref,
-base commit and diff digest this recovery names.  One approval backs at most
-one recovery.  A typed id, an approval for another change, or a second recovery
-on an approval that is already spent is refused.
+``--approval-id`` is not free text. It must resolve to a separate
+``kind='integration_recovery'`` approval whose payload names the SAME purpose,
+repository, target ref, expected old OID, base, target and diff digest. A normal
+integration approval is never accepted, including after it has been consumed.
 
 What it does NOT do
 -------------------
@@ -31,9 +29,7 @@ Usage
     python scripts/record_integration_recovery.py \\
         --approval-id appr-<owner approval> \\
         --measured-at 2026-12-09T12:00:00Z \\
-        --commit 2cae52bf303ca390d9c546d62f418ec4b365b5b3 \\
-        --commit 6c99976a5c0652eebbd2c5982a3e65791bd092a0 \\
-        --commit 095918a77a31ef132d48d185f168815a6aaeaae4
+        --commit 2cae52bf303ca390d9c546d62f418ec4b365b5b3
 
     # dry run first (default): shows what would be written, writes nothing
     python scripts/record_integration_recovery.py --approval-id ... --commit ...
@@ -46,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -142,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
         help="actually write the rows; without it this is a dry run",
     )
     args = parser.parse_args(argv)
+    if len(args.commit) != 1:
+        raise SystemExit("one recovery approval authorizes exactly one target commit")
 
     repo = args.repo.resolve()
     if not (repo / ".git").exists():
@@ -153,8 +152,18 @@ def main(argv: list[str] | None = None) -> int:
         record_recovery,
     )
     from core.runtime.db_agent_contract import _conn
+    from core.runtime.db_agent_approvals import get as get_approval
 
     ensure_recovery_table(_conn())
+    approval = get_approval(approval_id=args.approval_id)
+    if approval is None:
+        raise SystemExit(f"{args.approval_id}: approval does not exist")
+    try:
+        approved_payload = json.loads(approval.get("arguments_json") or "{}")
+    except ValueError as exc:
+        raise SystemExit(f"{args.approval_id}: approval payload is unreadable") from exc
+    if not isinstance(approved_payload, dict):
+        raise SystemExit(f"{args.approval_id}: approval payload is not an object")
 
     planned: list[dict[str, str]] = []
     for commit in args.commit:
@@ -208,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
             target_commit=row["target_commit"],
             diff_sha256=row["diff_sha256"],
             measured_at=args.measured_at,
+            purpose=str(approved_payload.get("purpose") or ""),
+            expected_oid=str(approved_payload.get("expected_oid") or ""),
         )
         print(f"recorded recovery for {row['integrate_commit']}")
     return 0

@@ -296,7 +296,7 @@ def consume_authorizations(
 
 
 def consume_authorized_commits(
-    *, repo: str, target_ref_commits: list[tuple[str, str]]
+    *, repo: str, target_ref_commits: list[tuple[str, str] | tuple[str, str, str, str]]
 ) -> bool:
     """Consume one authorizing row per commit — an approval record OR a recovery.
 
@@ -315,17 +315,28 @@ def consume_authorized_commits(
     repo_path = os.path.realpath(repo)
     conn.execute("BEGIN IMMEDIATE")
     try:
-        for target_ref, commit in target_ref_commits:
-            for table in ("agent_integration_authorizations", RECOVERY_TABLE):
-                cur = conn.execute(
-                    f"UPDATE {table} SET consumed_at=? "
-                    "WHERE repo_path=? AND target_ref=? AND integrate_commit=? "
-                    "AND consumed_at IS NULL",
-                    (_now_iso(), repo_path, target_ref, commit),
-                )
-                if cur.rowcount == 1:
-                    break
-            else:
+        for mutation in target_ref_commits:
+            target_ref, commit = mutation[:2]
+            cur = conn.execute(
+                "UPDATE agent_integration_authorizations SET consumed_at=? "
+                "WHERE repo_path=? AND target_ref=? AND integrate_commit=? "
+                "AND consumed_at IS NULL",
+                (_now_iso(), repo_path, target_ref, commit),
+            )
+            if cur.rowcount == 1:
+                continue
+            if len(mutation) != 4:
+                conn.rollback()
+                return False
+            expected_oid, target_oid = mutation[2:]
+            cur = conn.execute(
+                f"UPDATE {RECOVERY_TABLE} SET consumed_at=? "
+                "WHERE repo_path=? AND target_ref=? AND integrate_commit=? "
+                "AND expected_oid=? AND purpose='integration-recovery' "
+                "AND consumed_at IS NULL",
+                (_now_iso(), repo_path, target_ref, target_oid, expected_oid),
+            )
+            if cur.rowcount != 1:
                 conn.rollback()
                 return False
         conn.commit()

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -177,7 +178,7 @@ def _repo_path() -> str:
     )
 
 
-def _recovery_is_authorized(commit: str, ref: str) -> bool:
+def _recovery_is_authorized(commit: str, old: str, new: str, ref: str) -> bool:
     """Owner-authorized recovery for an integration that landed without a record.
 
     Deliberately narrow: a recovery row is bound to the exact OID, the exact
@@ -188,18 +189,30 @@ def _recovery_is_authorized(commit: str, ref: str) -> bool:
     """
     if _REPO_ROOT not in sys.path:
         sys.path.insert(0, _REPO_ROOT)
-    from core.services.integration_recovery import find_recovery
+    from core.services.integration_recovery import authorize_recovery_mutation
 
-    record = find_recovery(repo=_repo_path(), target_ref=ref, integrate_commit=commit)
-    if record is None:
+    if commit != new:
         return False
     parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
-    if not parents or parents[0] != record["target_commit"]:
-        print(
-            "integration recovery: base mismatch - recovered base "
-            f"{record['target_commit']} is not first parent of {commit}",
-            file=sys.stderr,
-        )
+    if not parents:
+        return False
+    base = parents[0]
+    diff = subprocess.run(
+        ["git", "diff", "--binary", base, commit],
+        capture_output=True,
+        timeout=20,
+    )
+    if diff.returncode != 0:
+        return False
+    record = authorize_recovery_mutation(
+        repo=_repo_path(),
+        target_ref=ref,
+        expected_oid=old,
+        base_commit=base,
+        target_commit=commit,
+        diff_sha256=hashlib.sha256(diff.stdout).hexdigest(),
+    )
+    if record is None:
         return False
     print(
         f"integration recovery: {commit} authorized by recovery "
@@ -224,7 +237,7 @@ def _integration_is_authorized(commit: str, old: str, new: str, ref: str) -> boo
         repo=_repo_path(), target_ref=ref, integrate_commit=commit
     )
     if record is None:
-        return _recovery_is_authorized(commit, ref)
+        return _recovery_is_authorized(commit, old, new, ref)
     parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
     if not parents or parents[0] != record["target_commit"]:
         print(
@@ -268,7 +281,7 @@ def _is_on_live_origin_main(commit: str) -> bool:
     return _is_ancestor(commit, fields[0])
 
 
-def _consume_integrations(commits: list[tuple[str, str]]) -> bool:
+def _consume_integrations(commits: list[tuple[str, str, str, str]]) -> bool:
     """Single use, ATOMIC: consume every authorizing record or none.
 
     Consumption at ``prepared`` is final; see the recovery notes in
@@ -277,9 +290,11 @@ def _consume_integrations(commits: list[tuple[str, str]]) -> bool:
     """
     from core.services.integration_authorization import consume_authorized_commits
 
-    # (commit, ref) pairs -> (ref, commit); de-duplicate so one OID entering
+    # (commit, ref, old, new) -> (ref, commit, old, new); de-duplicate so one OID entering
     # via two refs in one transaction is judged per (ref, commit) record.
-    pairs = list(dict.fromkeys((ref, commit) for commit, ref in commits))
+    pairs = list(
+        dict.fromkeys((ref, commit, old, new) for commit, ref, old, new in commits)
+    )
     if not consume_authorized_commits(repo=_repo_path(), target_ref_commits=pairs):
         print(
             "integration authorization: a record is missing or already "
@@ -291,7 +306,10 @@ def _consume_integrations(commits: list[tuple[str, str]]) -> bool:
 
 
 def _authorize_protected_update(
-    old: str, new: str, ref: str, used: list[tuple[str, str]] | None = None
+    old: str,
+    new: str,
+    ref: str,
+    used: list[tuple[str, str, str, str]] | None = None,
 ) -> bool:
     """Gate updates of protected refs; unprotected refs always pass.
 
@@ -322,7 +340,7 @@ def _authorize_protected_update(
                     )
                     return False
                 if used is not None:
-                    used.append((commit, ref))
+                    used.append((commit, ref, old, new))
             elif not has_integration and (
                 _agent_branches_containing(commit) or _any_registered_agent_commit([commit])
             ):
@@ -386,7 +404,7 @@ def main(
     escape = os.environ.get("JARVIS_ATTRIBUTED_REWRITE") == "1"
 
     updates = input_text if input_text is not None else sys.stdin.read()
-    used: list[tuple[str, str]] = []
+    used: list[tuple[str, str, str, str]] = []
     for line in updates.splitlines():
         fields = line.split()
         if len(fields) != 3:

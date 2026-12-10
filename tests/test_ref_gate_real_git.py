@@ -6,6 +6,7 @@ installed in .git/hooks/reference-transaction, real ``git`` subprocesses.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -279,6 +280,69 @@ def _record(b, env, integ, base):
     )
 
 
+def _record_recovery(b, env, integ, base, *, expected_oid=None):
+    diff_sha256 = hashlib.sha256(
+        subprocess.run(
+            ["git", "diff", "--binary", base, integ],
+            cwd=b,
+            env=env,
+            check=True,
+            capture_output=True,
+        ).stdout
+    ).hexdigest()
+    code = """
+import json, sys
+from datetime import UTC, datetime, timedelta
+from core.runtime.db_agent_contract import _conn
+from core.runtime.db_agent_approvals import ensure_approval_tables
+from core.services.integration_recovery import RECOVERY_PURPOSE, record_recovery
+repo, base, target, expected_oid, diff_sha256 = sys.argv[1:]
+conn = _conn()
+ensure_approval_tables(conn)
+now = datetime.now(UTC)
+payload = {
+    'purpose': RECOVERY_PURPOSE,
+    'repo': repo,
+    'target_ref': 'refs/heads/main',
+    'expected_oid': expected_oid,
+    'base_commit': base,
+    'target_commit': target,
+    'diff_sha256': diff_sha256,
+}
+conn.execute(
+    "INSERT INTO agent_approvals (approval_id, kind, owner_user_id, "
+    "origin_session_id, agent_id, assignment_id, tool_name, arguments_json, "
+    "args_digest, status, created_at, expires_at, decided_at, decided_by) "
+    "VALUES (?,?,?,?,?,?,?,?,?,'approved',?,?,?,?)",
+    ('appr-recovery-1', 'integration_recovery', 'bjorn', 's1', 'a1', 'asg-1',
+     'record_integration_recovery', json.dumps(payload), 'digest-recovery-1',
+     now.isoformat(), (now + timedelta(hours=1)).isoformat(), now.isoformat(), 'bjorn'),
+)
+conn.commit()
+record_recovery(
+    recovery_id='rec-1', approval_id='appr-recovery-1', repo=repo,
+    target_ref='refs/heads/main', integrate_commit=target, target_commit=base,
+    diff_sha256=diff_sha256, measured_at=now.isoformat(),
+    purpose=RECOVERY_PURPOSE, expected_oid=expected_oid,
+)
+"""
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            code,
+            str(b),
+            base,
+            integ,
+            expected_oid or base,
+            diff_sha256,
+        ],
+        cwd=REPO_ROOT,
+        env={**env, "PYTHONPATH": str(REPO_ROOT)},
+        check=True,
+    )
+
+
 def _use_twice(world, env, hook_script):
     b, base, _bad, _good, integ = world
     _install(b, hook_script)
@@ -296,9 +360,39 @@ def test_authorization_is_single_use(world, env):
     assert main_oid(b, env) == world[1]
 
 
+def test_one_exact_recovery_is_allowed_then_replay_is_rejected(world, env):
+    b, base, _bad, _good, integ = world
+    _record_recovery(b, env, integ, base)
+
+    first = git(b, env, "branch", "-f", "main", integ, check=False)
+    assert first.returncode == 0, first.stderr
+    assert main_oid(b, env) == integ
+
+    git(
+        b,
+        {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"},
+        "update-ref",
+        "refs/heads/main",
+        base,
+    )
+    replay = git(b, env, "branch", "-f", "main", integ, check=False)
+    assert replay.returncode != 0, "consumed recovery was replayed"
+    assert main_oid(b, env) == base
+
+
+def test_recovery_expected_oid_drift_is_rejected_by_real_hook(world, env):
+    b, base, _bad, _good, integ = world
+    _record_recovery(b, env, integ, base, expected_oid="f" * 40)
+
+    moved = git(b, env, "branch", "-f", "main", integ, check=False)
+
+    assert moved.returncode != 0, moved.stderr
+    assert main_oid(b, env) == base
+
+
 def test_falsification_unconsumed_authorization_is_caught(world, env, tmp_path):
     before = HOOK_SCRIPT.read_bytes()
-    marker = "def _consume_integrations(commits: list[tuple[str, str]]) -> bool:\n"
+    marker = "def _consume_integrations(commits: list[tuple[str, str, str, str]]) -> bool:\n"
     assert marker in HOOK_SCRIPT.read_text()
     copy = _isolated_copy(
         tmp_path, lambda s: s.replace(marker, marker + "    return True\n", 1)

@@ -138,21 +138,22 @@ def decide_integration(*, approval_id: str, mandate_id: str, test_argv: list[str
     ok, why = session_mandate.verify_coverage(mandate_id, capability(repo), session_id=session_id)
     if not ok:
         return _refuse("MANDATE_INVALID", why)
-    files = list(args.get("files_preview") or [])
-    if int(args.get("files") or 0) != len(files):
-        return _refuse("INCOMPLETE_FILE_LIST", "filoversigten er afkortet — kan ikke verificere scope")
-    bad = [f for f in files if f.split(" ", 1)[0].upper().startswith("D")
-           or PROTECTED.search(f.split(" ", 1)[-1].replace("\\", "/"))]
-    if bad:
-        return _refuse("PROTECTED_OR_DESTRUCTIVE", "sletning eller beskyttet sti kræver ejerens godkendelse",
-                       paths=bad[:10])
     try:
         wt = ai._retained_worktree(r["owner_user_id"], r["assignment_id"])
         now = ai._snapshot(wt)
+        # The FULL list from the worktree: ``files_preview`` in the approval is cut for display.
+        changed = ai.g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
     except Exception as exc:  # returneres som fejl til kalderen
         return _refuse("NO_WORKTREE", str(exc)[:200])
     if now["diff_sha256"] != args.get("diff_sha256"):
         return _refuse("DIFF_CHANGED", "arbejdet er ændret siden anmodningen — anmod igen")
+    if int(args.get("files") or 0) != len(changed):
+        return _refuse("INCOMPLETE_FILE_LIST", "filantallet stemmer ikke med anmodningen — kan ikke verificere scope")
+    bad = [f"{f['status']} {f['path']}" for f in changed
+           if f["status"].upper().startswith("D") or PROTECTED.search(f["path"].replace("\\", "/"))]
+    if bad:
+        return _refuse("PROTECTED_OR_DESTRUCTIVE", "sletning eller beskyttet sti kræver ejerens godkendelse",
+                       paths=bad[:10])
     if ai.g.resolve_commit(wt["repo_path"], args["target_ref"]) != args["target_commit"]:
         return _refuse("HEAD_MOVED", "target-ref er flyttet siden anmodningen — anmod igen")
     rev_ok, review_id, rev_why = _review_ok(r["assignment_id"], now["diff_sha256"])

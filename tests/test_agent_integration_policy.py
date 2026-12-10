@@ -234,3 +234,51 @@ def test_policy_does_not_touch_deployment_gate_files():
               "core/runtime/db_agent_approvals.py", ".githooks/pre-push", "scripts/release.py", "x/.env.local"):
         assert pol.PROTECTED.search(p), p
     assert not pol.PROTECTED.search("core/services/some_feature.py")
+
+
+def _wide_branch(pe, extra=()):
+    """a.txt aendret + 33 nye ``a_NN.txt``: 34 filer der alle sorterer foer ``b.txt``."""
+    acc, wt = pe.finished(edit=False)
+    open(os.path.join(wt["path"], "a.txt"), "w").write("linje 1\nAGENTENS linje 2\nlinje 3\n")
+    for name in [f"a_{i:02d}.txt" for i in range(33)] + list(extra):
+        open(os.path.join(wt["path"], name), "w").write(f"{name}\n")
+    return acc, wt
+
+
+def _changed(pe, wt):
+    return pol.ai.g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
+
+
+def test_more_files_than_the_preview_can_be_decided_without_owner_click(pe):
+    acc, wt = _wide_branch(pe)
+    r = pe.ask(acc); pe.review(acc)
+    assert len(_changed(pe, wt)) > pol.ai.PREVIEW_FILES
+    out = decide(pe, r)
+    assert out["status"] == "ok" and out["integration"]["status"] == "integrated", out
+
+
+def test_deletion_at_position_35_still_needs_owner(pe):
+    acc, wt = _wide_branch(pe)
+    os.remove(os.path.join(wt["path"], "b.txt"))
+    r = pe.ask(acc); pe.review(acc)
+    assert _changed(pe, wt)[34] == {"status": "D", "path": "b.txt"}
+    out = decide(pe, r)
+    assert out["code"] == "PROTECTED_OR_DESTRUCTIVE" and out["paths"] == ["D b.txt"], out
+    assert status(pe, r) == "pending" and "integrate/" not in pe.host()["branches"]
+
+
+def test_protected_path_beyond_the_preview_still_needs_owner(pe):
+    acc, wt = _wide_branch(pe, extra=["deploy.sh"])
+    r = pe.ask(acc); pe.review(acc)
+    assert [f["path"] for f in _changed(pe, wt)].index("deploy.sh") >= pol.ai.PREVIEW_FILES
+    out = decide(pe, r)
+    assert out["code"] == "PROTECTED_OR_DESTRUCTIVE" and out["paths"] == ["A deploy.sh"], out
+    assert status(pe, r) == "pending"
+
+
+def test_wide_branch_changed_after_the_request_is_refused(pe):
+    acc, wt = _wide_branch(pe)
+    r = pe.ask(acc); pe.review(acc)
+    os.remove(os.path.join(wt["path"], "b.txt"))               # sletning efter anmodningen
+    out = decide(pe, r)
+    assert out["code"] == "DIFF_CHANGED" and status(pe, r) == "pending"

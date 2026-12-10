@@ -80,6 +80,13 @@ def is_recoverable_exit_reason(reason: str | None) -> bool:
     # lukkes med det svar der ER, og `recovery_notice` siger hvorfor.
     if value == "provider-not-supported":
         return False
+    # `no-reply` er et BEVIDST valg, ikke en afbrydelse (10/12-2026). Værktøjet
+    # har allerede valideret at stilheden efterlader et spor, så turen er
+    # færdig — ikke genoptagelig. Uden denne gren faldt grunden igennem til
+    # `return False` nedenfor og blev læst som et uafsluttet segment, hvorefter
+    # genoptagelsen startede den tur brugeren netop fik stilhed på.
+    if value == "no-reply":
+        return False
     return (
         value == "budget-opbrugt"
         or value in {"shutdown", "completed-truncated",

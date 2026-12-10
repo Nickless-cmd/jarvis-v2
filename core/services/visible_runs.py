@@ -4679,6 +4679,40 @@ async def _stream_visible_run(
                         int((time.monotonic() - _a_exec_start) * 1000),
                         len(_a_results),
                     )
+                    # ── no_reply: det terminale stilheds-udfald (10/12-2026) ──────
+                    # Værktøjet validerer selv (fail-closed, spring_er_garanteret),
+                    # så her ses KUN på et gyldigt svar. Stilheden må ikke efterlade
+                    # en tom assistent-boble: derfor brydes løkken før næste runde,
+                    # og teksten holdes tom. Er der tekst i runden, er det ikke
+                    # stilhed — så fortsætter turen som normalt.
+                    _nr_hit = None
+                    for _nr_sr in (_a_results or []):
+                        if str(_nr_sr.get("tool_name") or "") != "no_reply":
+                            continue
+                        _nr_res = _nr_sr.get("result") or {}
+                        if str(_nr_res.get("status") or "") == "ok" and _nr_res.get("tie") is True:
+                            _nr_hit = _nr_res
+                            break
+                    if _nr_hit is not None:
+                        _nr_tekst = sum(len(p) for p in _a_parts)
+                        if _nr_tekst == 0:
+                            _agentic_loop_exit_reason = "no-reply"
+                            _update_visible_execution_trace(
+                                run,
+                                {
+                                    "agentic_loop_terminated_reason": "no-reply",
+                                    "agentic_loop_rounds_completed": _agentic_round + 1,
+                                    "no_reply_reason": str(_nr_hit.get("reason") or ""),
+                                    "no_reply_reaction": str(_nr_hit.get("reaction") or ""),
+                                },
+                            )
+                            logger.info(
+                                "no-reply run_id=%s round=%d reason=%s reaction=%s",
+                                run.run_id, _agentic_round + 1,
+                                str(_nr_hit.get("reason") or ""),
+                                str(_nr_hit.get("reaction") or ""),
+                            )
+                            break
                     # ── LAG 3: result-aware no-progress-detektor (Bjørn 4. jul) ──────
                     # Byg rundens signatur = {(tool, args, result)} og sammenlign med
                     # forrige runde. Identisk → INTET nyt lært (modellen spinner på samme

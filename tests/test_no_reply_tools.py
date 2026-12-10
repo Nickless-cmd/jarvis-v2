@@ -184,3 +184,25 @@ def test_andet_vaerktoej_er_aldrig_no_reply():
         _kald("bash"), _resultat(ok), text_parts=[],
         prior_results=[None], batch_size=1,
     ) is None
+
+
+# ── Terminal klassificering (10/12-2026) ────────────────────────────────────
+# Målt: `no-reply` faldt igennem til `is_recoverable_exit_reason` → True, og
+# turen blev genoptaget automatisk. Stilhed er et bevidst valg, ikke en
+# afbrydelse — den må ikke starte turen igen.
+
+
+def test_no_reply_er_ikke_genoptagelig():
+    from core.services.visible_terminal_policy import is_recoverable_exit_reason
+
+    assert is_recoverable_exit_reason("no-reply") is False
+
+
+def test_no_reply_lukkes_som_completed_uden_genoptagelse():
+    from core.services.visible_terminal_policy import (
+        TerminalEvidence, TerminalState, classify_terminal,
+    )
+
+    dom = classify_terminal(TerminalEvidence(exit_reason="no-reply"))
+    assert dom.state is TerminalState.COMPLETED
+    assert dom.should_continue is False

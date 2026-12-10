@@ -27,6 +27,16 @@ jobs:
             export PRE_COMMIT_FROM_REF="${PRE_COMMIT_TO_REF}^"
           elif [[ "$PRE_COMMIT_FROM_REF" =~ ^0+$ ]]; then
             export PRE_COMMIT_FROM_REF=""
+          elif ! git merge-base --is-ancestor "$PRE_COMMIT_FROM_REF" "$PRE_COMMIT_TO_REF" 2>/dev/null; then
+            # Force-push: event.before peger paa en tip der ikke laengere er
+            # ancestor — eller som slet ikke findes i den hentede historik.
+            # Rang-udtrykket "<before>..<head>" bliver da ugyldigt, og jobbet
+            # doer paa "fatal: Invalid revision range" i stedet for at maale.
+            # Maalt 10/12-2026: praecis det skete for run 48577281069, mens
+            # samme commit var 8/8 groen i pull_request-koerslen.
+            # Tom from-ref validerer hele raekken siden baseline — praecis det
+            # force-pushet faktisk sendte.
+            export PRE_COMMIT_FROM_REF=""
           fi
           python scripts/validate_commit_attribution.py --pre-push
 

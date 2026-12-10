@@ -109,8 +109,8 @@ _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 | function | `chat_warm` | `(body)` | Varm den aktive sessions prefix i DeepSeeks cache (prewarm-on-return). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L169) |
 | function | `maybe_handle_override` | `(text, session_id)` | Owner-override (§6.3) i webchat/desk-kanalen: `!override <TOTP>` / | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L201) |
 | function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L221) |
-| function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L253) |
-| function | `chat_stream_v2` | `(request)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L291) |
+| function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L253) |
+| function | `chat_stream_v2` | `(request)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L301) |
 
 ## `apps/api/jarvis_api/routes/chat_workspace_trust.py`
 _Workspace-tillid som sin egen rute-flade — udskilt fra `chat.py` 3/10-2026._

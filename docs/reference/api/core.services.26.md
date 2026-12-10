@@ -436,11 +436,19 @@ _Reply decision — Jarvis må vælge IKKE at svare._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ReplyDecision` | `` | Udfaldet af svar-beslutningen for én indkommende besked. | [src](../../../core/services/reply_decision.py#L82) |
-| function | `reply_skip_enabled` | `()` | Settings-flag for skip-reply. Ved enhver fejl: slået fra (svar). | [src](../../../core/services/reply_decision.py#L90) |
-| function | `decide_reply` | `(text, *, has_attachments=…, enabled=…)` | Afgør om en indkommende besked kræver et svar. | [src](../../../core/services/reply_decision.py#L99) |
-| function | `_normalisér` | `(text)` | Små bogstaver, samlet whitespace, tegnsætning i slutningen væk. | [src](../../../core/services/reply_decision.py#L137) |
-| function | `_kun_emoji` | `(text)` | Returnér emojien hvis teksten kun er ét understøttet emoji, ellers None. | [src](../../../core/services/reply_decision.py#L143) |
+| class | `ReplyDecision` | `` | Udfaldet af svar-beslutningen for én indkommende besked. | [src](../../../core/services/reply_decision.py#L89) |
+| class | `SvarKontekst` | `` | Det minimale, autoriserede billede af sessionens ventende tilstand. | [src](../../../core/services/reply_decision.py#L153) |
+| method | `SvarKontekst.ingen_ventende` | `(cls, session_id=…)` | Test-/nødkontekst: alle opslag lykkedes, intet venter. | [src](../../../core/services/reply_decision.py#L197) |
+| method | `SvarKontekst.veto_aarsag` | `(self)` | Første veto-begrundelse, eller ``None`` hvis intet venter. | [src](../../../core/services/reply_decision.py#L205) |
+| function | `reply_skip_enabled` | `()` | Settings-flag for skip-reply. Ved enhver fejl: slået fra (svar). | [src](../../../core/services/reply_decision.py#L233) |
+| function | `reaktion_er_tillaadt` | `(user_id)` | Må Jarvis kvittere med en reaktion for denne bruger? | [src](../../../core/services/reply_decision.py#L242) |
+| function | `decide_reply` | `(text, *, has_attachments=…, enabled=…, context=…)` | Afgør om en indkommende besked kræver et svar. ERSTATTER v1. | [src](../../../core/services/reply_decision.py#L271) |
+| function | `spring_er_garanteret` | `(reaktion, *, reaktioner_tillaadt, registreret)` | Må springet ske? Kun når stilheden efterlader et spor (Bjørn 10/12-2026). | [src](../../../core/services/reply_decision.py#L343) |
+| function | `_normalisér` | `(text)` | Små bogstaver, samlet whitespace, tegnsætning i slutningen væk. | [src](../../../core/services/reply_decision.py#L369) |
+| function | `_kun_emoji` | `(text)` | Returnér emojien hvis teksten kun er ét understøttet emoji, ellers None. | [src](../../../core/services/reply_decision.py#L375) |
+| function | `samle_svar_kontekst` | `(session_id, *, user_id=…, message_id=…)` | Samle sessionens ventende tilstand i ét billigt, afgrænset opslag. | [src](../../../core/services/reply_decision.py#L393) |
+| function | `_sidste_assistent_tur` | `(session_id, *, message_id)` | Den sidste assistent-tur før den indkommende besked: spørgsmål? | [src](../../../core/services/reply_decision.py#L565) |
+| function | `_toolraekke_er_pause_and_ask` | `(indhold)` | Er denne tool-række et pause_and_ask-resultat? | [src](../../../core/services/reply_decision.py#L685) |
 
 ## `core/services/repo_change_coordination.py`
 _Koordination af samtidige aendringer i hovedrepoet._

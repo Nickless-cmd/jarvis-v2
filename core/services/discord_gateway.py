@@ -1481,42 +1481,57 @@ async def _run_client(config: dict) -> None:
             # svares der. Kører FØR session-annonce, typing og run-start,
             # så en sprunget tur ikke efterlader en aktiv session uden run.
             # Override-gaten ovenfor kører først, så `!override` rammes aldrig.
+            # V2 (del A): beslutningen kræver en medsendt kontekst — uden
+            # den svares der altid. Konteksten samles her, EFTER at
+            # brugerbeskeden er persisteret (se samle_svar_kontekst).
+            # RETTET efter GPT's PR #29-review (P1): konteksten forankres
+            # på den præcise persisterede message_id.
+            _besked_id = str(_user_msg.get("id") or "")
             try:
-                from core.services.reply_decision import decide_reply
+                from core.services.reply_decision import decide_reply, samle_svar_kontekst
                 _beslutning = decide_reply(
-                    content, has_attachments=bool(message.attachments)
+                    content, has_attachments=bool(message.attachments),
+                    context=lambda: samle_svar_kontekst(session_id, message_id=_besked_id),
                 )
             except Exception:
                 _beslutning = None
             if _beslutning is not None and not _beslutning.reply:
-                if _beslutning.reaction:
+                _reaktion = str(_beslutning.reaction or "")
+                # Reaktionen er GARANTIEN, ikke pynten (Bjørn 10/12-2026):
+                # tier jeg uden at der landede et spor, kan brugeren ikke se
+                # forskel på «Jarvis valgte stilhed» og «Jarvis var der
+                # ikke». Discord sætter derfor reaktionen NATIVT på beskeden
+                # (message.add_reaction) — det kræver ingen Discord-id →
+                # Jarvis user_id-mapping og rører ingen præference-række.
+                # Den tidligere helt droppede reaktion var ikke et fravalg af
+                # gestussen, men et fravær af den — og det er netop hullet.
+                # Landede reaktionen ikke, svares der i stedet (samme regel
+                # som API-stien, se spring_er_garanteret).
+                _registreret = False
+                if _reaktion:
                     try:
-                        from core.services.message_feedback import (
-                            registrer_jarvis_reaktion,
-                        )
-                        registrer_jarvis_reaktion(
-                            message_id=str(_user_msg.get("id") or ""),
-                            session_id=session_id,
-                            scope_user_id=author_id_str,
-                            reaction=_beslutning.reaction,
-                        )
+                        await message.add_reaction(_reaktion)
+                        _registreret = True
                     except Exception:
-                        logger.debug(
-                            "discord on_message: reaktion kunne ikke registreres",
+                        logger.warning(
+                            "discord on_message: reaktion kunne ikke sættes på beskeden",
                             exc_info=True,
                         )
-                    try:
-                        await message.add_reaction(_beslutning.reaction)
-                    except Exception:
-                        logger.debug(
-                            "discord on_message: discord-reaktion fejlede",
-                            exc_info=True,
-                        )
-                logger.info(
-                    "discord on_message: springer svar over (%s) session=%s",
-                    _beslutning.reason, session_id,
+                from core.services.reply_decision import spring_er_garanteret
+
+                if spring_er_garanteret(
+                    _reaktion, reaktioner_tillaadt=True, registreret=_registreret
+                ):
+                    logger.info(
+                        "discord on_message: springer svar over (%s) session=%s",
+                        _beslutning.reason, session_id,
+                    )
+                    return
+                logger.warning(
+                    "discord on_message: reaktion ikke landet — svarer i stedet "
+                    "for at tie uden spor (reason=%s)",
+                    _beslutning.reason,
                 )
-                return
 
             # Spor B (16. jun): annoncér brugerbeskeden som channel.chat_message_appended,
             # så session_inbox ser Discord-sessionen som AKTIV (ellers springer daemon-

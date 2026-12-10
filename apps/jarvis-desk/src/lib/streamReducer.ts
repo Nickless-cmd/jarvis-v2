@@ -127,6 +127,20 @@ export interface StreamState {
    * klient der HAVDE origin-feltet). `null` = ingen selvstændig tur i gang.
    */
   selvstaendigRunId: string | null
+  /**
+   * SKIP-TUR (skip-reply v2, rettet efter GPT's PR #29-review, P2).
+   *
+   * `true` = den aktuelle tur blev åbnet af en `message_start` med
+   * `run_id="skipped"`, altså en sprunget tur uden reelt run. Kun da må
+   * `reply_skipped` afslutte turen. Et forsinket/fremmed skip — fx et
+   * replay der lander efter at et nyt reelt run er startet — har ikke
+   * denne markør (et reelt `message_start` rydder den) og ignoreres, så
+   * det ikke kan lukke et nyere aktivt run. Rydes også af `message_stop`
+   * og af `client_turn_start`/`follow_start` (via `initialStreamState`).
+   * Sentinel'et alene er ikke korrelation nok; markøren binder skip'et
+   * til den tur klienten faktisk ser.
+   */
+  skipTur: boolean
   recoveryNotice?: { reason: string; message: string; continuing: boolean }
   usage: { input: number; output: number; cacheHit: number; cacheMiss: number
            // Maalt paa SERVEREN (core/services/svar_tempo), ikke hentet hos
@@ -192,7 +206,7 @@ export function nytTurId(): string {
 }
 
 export function initialStreamState(): StreamState {
-  return { status: 'idle', activeRunId: null, model: '', provider: '', lane: '', blocks: [], blokTaeller: 0, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null, workingStep: null, finalAnswerStarted: false, svarLaast: false, arbejdeEfterSvar: false, turStart: null, turId: null, turSlut: null, selvstaendigRunId: null, usage: { input: 0, output: 0, cacheHit: 0, cacheMiss: 0, ttftMs: null, tokPerSek: null } }
+  return { status: 'idle', activeRunId: null, model: '', provider: '', lane: '', blocks: [], blokTaeller: 0, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null, workingStep: null, finalAnswerStarted: false, svarLaast: false, arbejdeEfterSvar: false, turStart: null, turId: null, turSlut: null, selvstaendigRunId: null, skipTur: false, usage: { input: 0, output: 0, cacheHit: 0, cacheMiss: 0, ttftMs: null, tokPerSek: null } }
 }
 
 /** Estimer output-tokens fra akkumuleret tekst/tænkning i blocks. Bruges
@@ -396,8 +410,15 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // Et tomt id bærer INGEN information. Det må hverken erklære et nyt run
       // eller overskrive det id vi allerede kender. Et ÆGTE nyt id nulstiller
       // stadig — det er hele pointen med vagten.
-      const _indkommende = event.message.id || ''
-      const _sameRun = !_indkommende || state.activeRunId === _indkommende
+      // 'skipped' er et sentinel, ikke et run — det må ikke tælle som
+      // "samme run" ved to skips i træk (GPT's PR #29-review, P2): et tomt
+      // id fra et replay tæller stadig som samme run (blink-vagten), men
+      // et sentinel er et NYTT run-fravær, ikke en genudsendelse.
+      // `_erSkip` sætter desuden `skipTur`-markøren nedenfor, som
+      // `reply_skipped` kræver — sentinel'et alene er ikke korrelation nok.
+      const _erSkip = event.message.id === 'skipped'
+      const _indkommende = _erSkip ? '' : (event.message.id || '')
+      const _sameRun = !_erSkip && (!_indkommende || state.activeRunId === _indkommende)
       // ── LÅSEN SLÅR FØRST (Bjørn 28/10-2026) ─────────────────────────────
       // `client_turn_start` er brugerens autoritative turgrænse. En fremmed
       // tur har ikke den frame i denne klient, men serverens `origin` på
@@ -423,6 +444,10 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         ...state,
         status: 'working',
         activeRunId: _indkommende || state.activeRunId,
+        // Et reelt run-id rydder skip-markøren (en forsinket skip-stream
+        // kan ikke overtage en tur et reelt run allerede har åbnet); et
+        // tomt id (replay) lader den stå.
+        skipTur: _erSkip ? true : (_indkommende ? false : state.skipTur),
         model: event.message.model || state.model,
         provider: event.message.provider || state.provider,
         lane: event.message.lane || state.lane,
@@ -708,6 +733,23 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           turStart: Date.now(),
           turId: nytTurId(),
         }
+      }
+      // ── REPLY_SKIPPED (skip-reply v2, WIP — rettet efter GPT's PR #29-review, P2) ─
+      // Ligger EFTER follow-state/foreign-run guarden (`follow_start` ovenfor):
+      // et skip må ikke springe guarden over og lukke en tur en anden
+      // enhed følger. Anvendes kun når DENNE tur blev åbnet af en skip-
+      // `message_start` (`skipTur`) og stadig arbejder — et forsinket eller
+      // fremmed skip uden markør ignoreres, så det ikke kan afslutte et nyere
+      // aktivt run. `message_stop` kommer lige efter og bekræfter; uden
+      // markør (fx tabt `message_start` ved reconnect) rydder `message_stop`
+      // stadig `working`. `finalAnswerStarted` nulstilles med: et skip har
+      // intet slutsvar, og flaget må ikke blive hængende fra forrige tur.
+      if (event.kind === 'reply_skipped') {
+        if (state.skipTur !== true || state.status !== 'working') return state
+        return { ...state, status: 'done', activeRunId: null, skipTur: false,
+                 blocks: state.blocks,
+                 provisionalText: '', provisionalBlockIndex: null,
+                 provisionalMissingBlockIndex: null, finalAnswerStarted: false }
       }
       if (event.kind === 'tool_output_delta') {
         const p = event.payload as {
@@ -1133,6 +1175,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         blokTaeller += 1
       }
       return { ...state, status: 'done', blocks, blokTaeller, provisionalText: '',
+        skipTur: false,
         // Turens ur skal stå stille fra nu af — og blive stående i hovedet.
         // (Bjørn 17/10-2026: «ueret skal osse når strømmen er forbi».)
         turSlut: state.turSlut ?? Date.now(),

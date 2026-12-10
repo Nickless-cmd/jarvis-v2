@@ -103,7 +103,47 @@ _PASTE_REFERENCE_RE = re.compile(r"\[paste:[A-Za-z0-9_-]+\s\+\d+\s+linjer\]")
 # efter et ventende spørgsmål. Assistent-turen er de sammenhængende
 # ikke-bruger-rækker umiddelbart før den indkommende besked (efter at
 # trailing bruger-rækker er sprunget over, se _sidste_assistent_tur).
+# RETTET efter GPT's PR #29-review (P1): når vinduet skæres midt i turen
+# (alle hentede rækker forbruges uden at ramme en ældre bruger-række),
+# er turen BESKÅRET, ikke "tom" — så sætter _sidste_assistent_tur
+# ukendt=True i stedet for at påstå at intet venter.
 _SIDSTE_TUR_MAKS_RAEKKER = 6
+
+# Heuristisk veto, ikke bevis (GPT's PR #29-review, P1): en assistent-tur
+# der eksplicit inviterer brugeren til at melde tilbage ("Skriv perfekt
+# når jeg må fortsætte") gør den næste kvittering til et go-ahead, også
+# uden spørgsmålstegn. Mønstret kan kun tvinge et SVAR — det kan aldrig
+# begrunde stilhed. Listen er bevidst snæver: en almindelig sætning med
+# "når" må ikke spærre stilhed.
+_GO_AHEAD_INVITATION_RE = re.compile(
+    r"(når du er klar|når jeg må|sig til når|giv besked når"
+    r"|lad mig vide når|når du vil|når du har lyst)",
+    re.IGNORECASE,
+)
+
+# Heuristisk veto, ikke bevis (GPT's PR #29-review, P1): DIL-valg.
+# En DIL-flade sendes som en inline ```jarvis-ui-blok i assistentens
+# tekst (core/tools/surface_tools.py:299). Jarvis' egne interaktive
+# fladetyper er `choices` — knapperne sender prompten som næste
+# brugerbesked (apps/jarvis-desk/src/components/rich/NativeRichBlock.tsx:25,
+# :881-912) — aliaset `beslutningsvalg` (core/services/jarvis_ui_guard.py:1574)
+# og `form` (felter, guard :1405). `control`/`tool`/`scene` er bevidst IKKE
+# med: de regner i lokal state og afventer ikke et chatsvar. ChatGPT's
+# DIL-navne (Choice/Radio/Checkbox/Button — se
+# docs/DIL_SKEMA_UDTRUKKET.md:87-88) er med som sikkerhedsnet, hvis en
+# sådan type mod forventning optræder i en række. En ren informationsflade
+# (fx callout) er ikke et valg og spærrer ikke. Mønstret kan kun tvinge et
+# SVAR, aldrig begrunde stilhed.
+_DIL_VALG_RE = re.compile(
+    r"```jarvis-ui.*?\"type\"\s*:\s*\"(choices|beslutningsvalg|choice|radio|checkbox|button|form)\"",
+    re.IGNORECASE | re.DOTALL,
+)
+
+# Hvor mange fyrede wakeups der højst hentes i ét opslag, før læsningen
+# regnes for trunkeret (se samle_svar_kontekst trin 6). Lageret er én
+# JSON-fil; 500 er rigeligt over enhver reel mængde fyrede, uforbrugte
+# wakeups, og rammen er fail-closed: rammes grænsen, svares der.
+_WAKEUP_MAKS_RAEKKER = 500
 
 _TOOL_RESULTAT_RE = re.compile(r"\[tool_result:([A-Za-z0-9_-]+)\]")
 
@@ -134,6 +174,18 @@ class SvarKontekst:
     aaben_sideopgave: bool = False
     # En fyret, uforbrugt self-wakeup hører til DENNE session.
     fyret_vaekning_afventer: bool = False
+    # En TIDLIGERE brugerbesked i sessionen står ubesvaret (mere end én
+    # trailing bruger-række før den indkommende). Den kan bære et mandat
+    # eller et spørgsmål, som den indkommende kvittering ikke dækker.
+    ubesvaret_tidligere_besked: bool = False
+    # Sidste assistent-tur inviterer eksplicit til et go-ahead ("Skriv
+    # perfekt når jeg må fortsætte") — heuristisk veto, se
+    # _GO_AHEAD_INVITATION_RE. Aldrig bevis for stilhed, kun for svar.
+    go_ahead_invitation: bool = False
+    # Sidste assistent-tur viser et DIL-valg (interaktiv ```jarvis-ui
+    # flade: Choice/Radio/Checkbox/Button/Form) — heuristisk veto, se
+    # _DIL_VALG_RE. Aldrig bevis for stilhed, kun for svar.
+    dil_valg_afventer: bool = False
     # Mindst ét opslag fejlede eller kunne ikke afgøres — konteksten er
     # ufuldstændig, og det må aldrig læses som "intet venter".
     ukendt: bool = False
@@ -166,6 +218,12 @@ class SvarKontekst:
             return "åben side-opgave i sessionen"
         if self.fyret_vaekning_afventer:
             return "fyret wakeup afventer svar"
+        if self.ubesvaret_tidligere_besked:
+            return "tidligere brugerbesked står ubesvaret"
+        if self.go_ahead_invitation:
+            return "sidste assistent-tur inviterer til go-ahead"
+        if self.dil_valg_afventer:
+            return "sidste assistent-tur viser et DIL-valg"
         return None
 
 
@@ -176,6 +234,35 @@ def reply_skip_enabled() -> bool:
         from core.runtime.settings import load_settings
         return bool(load_settings().reply_skip_enabled)
     except Exception:  # Missing/broken settings must disable skipping, so the owner still gets a reply.
+        return False
+
+
+def reaktion_er_tillaadt(user_id: str | None) -> bool:
+    """Må Jarvis kvittere med en reaktion for denne bruger?
+
+    Samme autoritative resolver som ``react_to_message`` bruger
+    (``core/tools/message_reaction_tools.py:14``):
+    ``get_chat_flow_state(f"user:{uid}")["message_reactions_enabled"]``.
+
+    Fail-closed (GPT's PR #29-review, P1): ukendt præference, manglende
+    bruger-id eller læsefejl betyder INGEN reaktion — aldrig default til.
+    Den gamle API-kode defaultede til ``True`` ved fejl eller manglende
+    ``_uid`` og kunne dermed ignorere et eksisterende opt-out.
+
+    Kald ALDRIG denne med et Discord-id eller andet fremmed id: et ukendt
+    principal ville få ``get_chat_flow_state`` til at OPRETTE en
+    præference-række for et principal der ikke findes (``_ensure_row``).
+    Discord har ingen verificeret id-mapping — se discord_gateway.py.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        return False
+    try:
+        from core.services.chat_flow_preferences import get_chat_flow_state
+
+        return bool(get_chat_flow_state(f"user:{uid}")["message_reactions_enabled"])
+    except Exception as exc:  # noqa: BLE001 — ukendt præference = ingen reaktion
+        logger.debug("reaktion_er_tillaadt: kunne ikke læse præference (%s)", exc)
         return False
 
 
@@ -260,23 +347,38 @@ def _kun_emoji(text: str) -> str | None:
     return token if token in SUPPORTED_REACTIONS else None
 
 
-def samle_svar_kontekst(session_id: str, *, user_id: str | None = None) -> SvarKontekst:
+def samle_svar_kontekst(session_id: str, *, user_id: str | None = None,
+                        message_id: str | None = None) -> SvarKontekst:
     """Samle sessionens ventende tilstand i ét billigt, afgrænset opslag.
 
     Hvert tjek er sit eget try/except: ét fejlet opslag sætter ``ukendt``
     (→ svar) uden at tage de andre tjek med sig, og funktionen kaster
     aldrig. ``user_id`` tages imod for signaturens skyld, men bruges IKKE
-    endnu — se CONTEXT_DESIGN.md afsnit 4 om hvorfor det ejer-dækkende
-    godkendelses-opslag er fravalgt (Discord-id ≠ internt bruger-id).
+    endnu: det ejer-dækkende godkendelses-opslag
+    (``pending_for_owner``) sammenligner mod det interne
+    ``owner_user_id``, og Discord-kalderen har kun forfatterens
+    Discord-id — et Discord-id sendt ind dér ville lydløst svare
+    ``None``, en falsk "intet venter". Derfor kun det
+    sessions-afgrænsede ``pending_for_session``.
+
+    ``message_id`` er den PERSISTEREDE indkommende brugerbesked (GPT's
+    PR #29-review, P1): opsamlingen forankres på præcis den række. Uden
+    den kan historikken ikke bevises at indeholde den indkommende besked,
+    og konteksten er ukendt — en tom eller uforankret læsning er aldrig
+    "intet venter".
 
     FORUDSÆTNING: kaldes EFTER at den indkommende brugerbesked er
     persisteret (begge kaldere gør det i dag: chat_stream_v2.py:355 +
     discord_gateway.py:1469). ``_sidste_assistent_tur`` regner med at den
-    nyeste række er den netop persisterede brugerbesked.
+    netop persisterede brugerbesked findes i historikken.
     """
     sid = str(session_id or "").strip()
     if not sid:
         return SvarKontekst(ukendt=True, ukendt_aarsag="ingen session_id")
+    mid = str(message_id or "").strip()
+    if not mid:
+        return SvarKontekst(session_id=sid, ukendt=True,
+                            ukendt_aarsag="ingen message_id — kan ikke forankre")
 
     # Samles i en mutabel dict og fryses til sidst — SvarKontekst er frozen.
     fund: dict[str, object] = {"session_id": sid}
@@ -291,9 +393,12 @@ def samle_svar_kontekst(session_id: str, *, user_id: str | None = None) -> SvarK
     # 1. Sidste assistent-tur: prosa-spørgsmål, godkendelses-kort,
     #    pause_and_ask. Én bundet SELECT (limit 6) + evt. ét tool-resultat.
     try:
-        tur = _sidste_assistent_tur(sid)
+        tur = _sidste_assistent_tur(sid, message_id=mid)
         fund["spoergsmaal_afventer"] = tur["spoergsmaal"]
         fund["pause_and_ask_afventer"] = tur["pause_and_ask"]
+        fund["ubesvaret_tidligere_besked"] = tur["ubesvaret_tidligere"]
+        fund["go_ahead_invitation"] = tur["go_ahead_invitation"]
+        fund["dil_valg_afventer"] = tur["dil_valg_afventer"]
         if tur["ukendt"]:
             ukendt_aarsag = ukendt_aarsag or "sidste assistent-tur kunne ikke afgøres"
     except Exception as exc:  # noqa: BLE001 — ét tjek må ikke vælte resten
@@ -335,12 +440,29 @@ def samle_svar_kontekst(session_id: str, *, user_id: str | None = None) -> SvarK
     except Exception as exc:  # noqa: BLE001
         _fejl("plan mode", exc)
 
-    # 4. Aktivt run i sessionen. Ren in-memory dict-læsning (proces-lokalt
-    #    — se design afsnit 4). Et returneret run-id er ikke færdigt.
+    # 4. Aktivt run i sessionen. To kilder, samme rækkefølge som den
+    #    fælles vagt run_guard.levende_run_i_session: først den lokale
+    #    in-memory log (øjeblikkelig, den eneste der kender et run der
+    #    endnu ikke har nået journalen), derefter den DELTE journal
+    #    (in_flight_runs.json under flock — den der fanger api-processens
+    #    tur set fra runtime-processen og omvendt). Vi kalder IKKE
+    #    run_guard direkte: den er self-safe og sluger fejl til "" — her
+    #    skal en fejlet læsning give ukendt (→ svar), ikke "intet run".
+    #    RACE (åbent punkt, se PR-beskrivelsen): dette er en punktlæsning,
+    #    ikke et claim — et run der starter i samme øjeblik i en anden
+    #    proces, blokeres ikke af skip'et. Vinduet er millisekunderne
+    #    mellem læsningen og skip-svaret; turn admission claimer kun når
+    #    et run starter.
     try:
         from core.services.run_event_log import active_run_for_session
 
-        fund["aktivt_run"] = active_run_for_session(sid) is not None
+        rid = active_run_for_session(sid)
+        if rid:
+            fund["aktivt_run"] = True
+        else:
+            from core.services.in_flight_runs import levende_koersler
+
+            fund["aktivt_run"] = bool(levende_koersler(session_id=sid))
     except Exception as exc:  # noqa: BLE001
         _fejl("aktivt run", exc)
 
@@ -357,17 +479,27 @@ def samle_svar_kontekst(session_id: str, *, user_id: str | None = None) -> SvarK
     # 6. Fyret, uforbrugt self-wakeup for DENNE session. Ren fillæsning
     #    (list_wakeups). due_wakeups() kaldes ALDRIG her: den MUTERER
     #    (pending → fired) og er en skrive-sti, ikke en læse-sti.
+    #    RETTET efter GPT's PR #29-review (P1): list_wakeups sorterer
+    #    globalt og afkorter FØR sessionfilteret — med limit=30 kunne en
+    #    sessions relevante wakeup være nr. 31 og blive ignoreret. Her
+    #    hentes et stort vindue og filtreres i Python; rammer læsningen
+    #    vinduet, er den trunkeret og konteksten ukendt (→ svar), ikke
+    #    "ingen wakeup".
     try:
         from core.services.self_wakeup import list_wakeups
 
-        for post in list_wakeups(status="fired", limit=30):
-            post_sid = str((post or {}).get("session_id") or "").strip()
-            # Samme hjemme-regel som _kun_denne_samtale
-            # (self_wakeup.py:903): tom session_id vises overalt, en anden
-            # session skjules. Dens eget hjem får den.
-            if not post_sid or post_sid == sid:
-                fund["fyret_vaekning_afventer"] = True
-                break
+        poster = list_wakeups(status="fired", limit=_WAKEUP_MAKS_RAEKKER)
+        if len(poster) >= _WAKEUP_MAKS_RAEKKER:
+            ukendt_aarsag = ukendt_aarsag or "fyret wakeup (trunkeret læsning)"
+        else:
+            for post in poster:
+                post_sid = str((post or {}).get("session_id") or "").strip()
+                # Samme hjemme-regel som _kun_denne_samtale
+                # (self_wakeup.py:903): tom session_id vises overalt, en anden
+                # session skjules. Dens eget hjem får den.
+                if not post_sid or post_sid == sid:
+                    fund["fyret_vaekning_afventer"] = True
+                    break
     except Exception as exc:  # noqa: BLE001
         _fejl("fyret wakeup", exc)
 
@@ -380,27 +512,57 @@ def samle_svar_kontekst(session_id: str, *, user_id: str | None = None) -> SvarK
         aktivt_run=bool(fund.get("aktivt_run", False)),
         aaben_sideopgave=bool(fund.get("aaben_sideopgave", False)),
         fyret_vaekning_afventer=bool(fund.get("fyret_vaekning_afventer", False)),
+        ubesvaret_tidligere_besked=bool(fund.get("ubesvaret_tidligere_besked", False)),
+        go_ahead_invitation=bool(fund.get("go_ahead_invitation", False)),
+        dil_valg_afventer=bool(fund.get("dil_valg_afventer", False)),
         ukendt=bool(ukendt_aarsag),
         ukendt_aarsag=ukendt_aarsag,
     )
 
-def _sidste_assistent_tur(session_id: str) -> dict[str, bool]:
+def _sidste_assistent_tur(session_id: str, *, message_id: str) -> dict[str, bool]:
     """Den sidste assistent-tur før den indkommende besked: spørgsmål?
 
     Læser højst 6 rækker med ``recent_chat_session_messages`` — den
     bundne læser som ``get_chat_session``s docstring foreskriver for nye
     kaldere (``chat_sessions.py:839``: ``get_chat_session`` er UDFaset og
-    returnerer HELE historikken; den må ikke bruges her). Gå baglæns fra
-    den nyeste række, spring trailing bruger-rækker over (den netop
-    persisterede indkommende besked + evt. tidligere ubesvarede), og saml
-    de sammenhængende ikke-bruger-rækker: dét er den sidste assistent-tur.
+    returnerer HELE historikken; den må ikke bruges her). Læseren
+    returnerer ældste-først (sidste N rækker, kronologisk) og filtrerer
+    ``compact_marker`` fra.
+
+    RETTET efter GPT's PR #29-review (P1) — forankring og ærlighed om
+    vinduet. Den gamle version antog at den nyeste række var den
+    indkommende besked og returnerede ``ukendt=False`` selv ved tom
+    historik, kun bruger-rækker eller en tur skåret ved limit'et. Nu:
+
+    * ``message_id`` er ankeret: findes den persisterede indkommende
+      besked ikke i de hentede rækker, er konteksten ukendt — læsningen
+      kan ikke bevises at dække den indkommende besked. Ligger der nyere
+      rækker EFTER ankeret, er historikken løbet videre, og konteksten er
+      ligeledes ukendt (stale).
+    * Trailing bruger-rækker tælles: mere end én (den indkommende + en
+      tidligere ubesvaret) giver ``ubesvaret_tidligere=True`` — den
+      tidligere besked kan bære et mandat eller et spørgsmål, som den
+      indkommende kvittering ikke dækker.
+    * Turen samles baglæns fra ankeret. Rammer vandringen den ældste
+      hentede række UDEN at møde en ældre bruger-række — og var vinduet
+      fuldt (6 rækker) — er turen BESKÅRET ved vinduet, ikke "tom":
+      ``ukendt=True``. Var vinduet ikke fuldt, er hele historikken set,
+      og turen er komplet.
+    * Eneste række er ankeret selv (første besked i sessionen): ingen
+      forrige tur, ingen ventende tilstand — komplet, ikke ukendt.
+      Læsningen beviste at sessionen starter her.
 
     Veto hvis turen indeholder:
     * en assistent-række med "?" (prosa-spørgsmål — "skal jeg fortsætte?"),
     * en ``approval_request``-række (godkendelses-kortet som række),
-    * en tool-række hvis resultat er ``pause_and_ask``.
+    * en tool-række hvis resultat er ``pause_and_ask``,
+    * en assistent-række der eksplicit inviterer til et go-ahead
+      (``_GO_AHEAD_INVITATION_RE`` — heuristisk veto, aldrig bevis).
     En tool-række der ikke kan opløses (resultatet er væk/prunet) giver
     ``ukendt=True`` — vi gætter ikke på at spørgsmålet er væk.
+    Tekstheuristik er kun veto, aldrig positivt bevis for stilhed: stilhed
+    kræver en komplet forrige tur OG autoritativ pending state (de øvrige
+    tjek i ``samle_svar_kontekst``).
     """
     from core.services.chat_sessions import recent_chat_session_messages
 
@@ -408,30 +570,74 @@ def _sidste_assistent_tur(session_id: str) -> dict[str, bool]:
     spoergsmaal = False
     pause_and_ask = False
     ukendt = False
-    i = len(rækker) - 1
-    # Spring den indkommende besked (+ evt. tidligere bruger-rækker) over.
+    ubesvaret_tidligere = False
+    go_ahead_invitation = False
+    dil_valg_afventer = False
+    if not rækker:
+        return {"spoergsmaal": False, "pause_and_ask": False, "ukendt": True,
+                "ubesvaret_tidligere": False, "go_ahead_invitation": False,
+                "dil_valg_afventer": False}
+    # Forankr på den persisterede indkommende besked.
+    anker = None
+    for idx, række in enumerate(rækker):
+        if str((række or {}).get("message_id") or "") == message_id:
+            anker = idx
+    if anker is None:
+        return {"spoergsmaal": False, "pause_and_ask": False, "ukendt": True,
+                "ubesvaret_tidligere": False, "go_ahead_invitation": False,
+                "dil_valg_afventer": False}
+    if anker != len(rækker) - 1:
+        # Nyere rækker end den indkommende: historikken er løbet videre.
+        return {"spoergsmaal": False, "pause_and_ask": False, "ukendt": True,
+                "ubesvaret_tidligere": False, "go_ahead_invitation": False,
+                "dil_valg_afventer": False}
+    if str((rækker[anker] or {}).get("role") or "") != "user":
+        # Ankeret er ikke en brugerbesked: uventet form, gæt ikke.
+        return {"spoergsmaal": False, "pause_and_ask": False, "ukendt": True,
+                "ubesvaret_tidligere": False, "go_ahead_invitation": False,
+                "dil_valg_afventer": False}
+    i = anker - 1
+    # Spring trailing bruger-rækker over — og tæl dem: mere end én
+    # betyder at en tidligere brugerbesked står ubesvaret.
+    trailing_bruger = 1  # selve ankeret
     while i >= 0 and str((rækker[i] or {}).get("role") or "") == "user":
+        trailing_bruger += 1
         i -= 1
+    if trailing_bruger > 1:
+        ubesvaret_tidligere = True
     # Saml den sidste assistent-tur: sammenhængende ikke-bruger-rækker.
     while i >= 0:
         række = rækker[i] or {}
         rolle = str(række.get("role") or "")
         if rolle == "user":
             break
+        indhold = str(række.get("content") or "")
         if rolle == "assistant":
-            if "?" in str(række.get("content") or ""):
+            if "?" in indhold:
                 spoergsmaal = True
+            if _GO_AHEAD_INVITATION_RE.search(indhold):
+                go_ahead_invitation = True
+            if _DIL_VALG_RE.search(indhold):
+                dil_valg_afventer = True
         elif rolle == "approval_request":
             spoergsmaal = True
         elif rolle == "tool":
-            resultat = _toolraekke_er_pause_and_ask(str(række.get("content") or ""))
+            resultat = _toolraekke_er_pause_and_ask(indhold)
             if resultat is None:
                 ukendt = True
             elif resultat:
                 pause_and_ask = True
         # Andre roller (compact_marker er filtreret fra i læseren) ignoreres.
         i -= 1
-    return {"spoergsmaal": spoergsmaal, "pause_and_ask": pause_and_ask, "ukendt": ukendt}
+    if i < 0 and len(rækker) >= _SIDSTE_TUR_MAKS_RAEKKER:
+        # Vandringen forbrugte hele vinduet uden at møde en ældre
+        # bruger-række: turen kan fortsætte uden for vinduet — beskåret,
+        # ikke komplet.
+        ukendt = True
+    return {"spoergsmaal": spoergsmaal, "pause_and_ask": pause_and_ask,
+            "ukendt": ukendt, "ubesvaret_tidligere": ubesvaret_tidligere,
+            "go_ahead_invitation": go_ahead_invitation,
+            "dil_valg_afventer": dil_valg_afventer}
 
 def _toolraekke_er_pause_and_ask(indhold: str) -> bool | None:
     """Er denne tool-række et pause_and_ask-resultat?

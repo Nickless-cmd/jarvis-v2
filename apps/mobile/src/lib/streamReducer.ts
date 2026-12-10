@@ -63,6 +63,18 @@ export interface StreamState {
    */
   finalAnswerStarted: boolean
 
+  /**
+   * SKIP-TUR (skip-reply v2, rettet efter GPT's PR #29-review, P2).
+   *
+   * `true` = den aktuelle tur blev åbnet af en `message_start` med
+   * `run_id="skipped"`, altså en sprunget tur uden reelt run. Kun da må
+   * `reply_skipped` afslutte turen. Et forsinket/fremmed skip uden markør
+   * ignoreres, så det ikke kan lukke et nyere aktivt run. Rydes af et
+   * reelt `message_start`, af `message_stop` og af `reply_skipped` selv.
+   * Sentinel'et alene er ikke korrelation nok.
+   */
+  skipTur: boolean
+
   research: ResearchUiState | null
   usage: { input: number; output: number; cacheHit: number; cacheMiss: number }
 
@@ -115,6 +127,7 @@ export function initialStreamState(): StreamState {
     workingAction: null,
     turStart: null,
     finalAnswerStarted: false,
+    skipTur: false,
     research: null,
     usage: { input: 0, output: 0, cacheHit: 0, cacheMiss: 0 }
   }
@@ -189,9 +202,14 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // sammenlignede mod et tomt id og fejlede. Mobilen havde ingen vagt.
       // Begge rettet samme dag — de to klienter må ikke drive fra hinanden.
       // 'skipped' er et sentinel, ikke et run — det må ikke tælle som
-      // "samme run" ved to skips i træk (D1). Behandles som tomt id.
-      const _indkommende = event.message.id === 'skipped' ? '' : (event.message.id || '')
-      const _sammeRun = !_indkommende || _indkommende === state.activeRunId
+      // "samme run" ved to skips i træk (GPT's PR #29-review, P2): et tomt
+      // id fra et replay tæller stadig som samme run (blink-vagten), men
+      // et sentinel er et NYTT run-fravær, ikke en genudsendelse.
+      // `_erSkip` sætter desuden `skipTur`-markøren nedenfor, som
+      // `reply_skipped` kræver — sentinel'et alene er ikke korrelation nok.
+      const _erSkip = event.message.id === 'skipped'
+      const _indkommende = _erSkip ? '' : (event.message.id || '')
+      const _sammeRun = !_erSkip && (!_indkommende || _indkommende === state.activeRunId)
       // Turens ur starter KUN på en ny tur. `_sammeRun` alene dur ikke som
       // signal: den FØRSTE `message_start` i en tur bærer et tomt run-id, så
       // den ville tælle som «samme kørsel» og aldrig starte uret. Derfor også
@@ -201,6 +219,10 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         ...state,
         status: 'working',
         activeRunId: _indkommende || state.activeRunId,
+        // Et reelt run-id rydder skip-markøren (en forsinket skip-stream
+        // kan ikke overtage en tur et reelt run allerede har åbnet); et
+        // tomt id (replay) lader den stå.
+        skipTur: _erSkip ? true : (_indkommende ? false : state.skipTur),
         model: event.message.model,
         provider: event.message.provider,
         lane: event.message.lane,
@@ -353,17 +375,6 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
     }
 
     case 'system_event':
-      // ── REPLY_SKIPPED (skip-reply v2, WIP) ───────────────────────────────
-      // Turen er slut uden indhold: forlad 'working' uden at tegne et hoved
-      // eller en boble. message_stop kommer lige efter og bekræfter.
-      // Sættes FØRST i casen, så ingen anden kind-gren kan sluge den.
-      // finalAnswerStarted nulstilles med: et skip har intet slutsvar, og
-      // flaget må ikke blive hængende fra forrige tur.
-      if (event.kind === 'reply_skipped') {
-        return { ...state, status: 'done', activeRunId: null, blocks: state.blocks,
-                 provisionalText: '', provisionalBlockIndex: null,
-                 provisionalMissingBlockIndex: null, finalAnswerStarted: false }
-      }
       if (event.kind === 'provisional_text_delta') {
         const runId = String(event.payload.run_id ?? '')
         if (!runId || (state.status === 'working' && state.activeRunId && runId !== state.activeRunId)
@@ -406,6 +417,22 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         return rid && rid === state.activeRunId
           ? { ...state, finalAnswerStarted: true }
           : state
+      }
+      // ── REPLY_SKIPPED (skip-reply v2, WIP — rettet efter GPT's PR #29-review, P2) ─
+      // Ligger EFTER de run-id-tjekkede grene ovenfor: et skip må ikke
+      // springe guarden over og lukke en tur et andet run ejer. Anvendes
+      // kun når DENNE tur blev åbnet af en skip-`message_start` (`skipTur`)
+      // og stadig arbejder — et forsinket eller fremmed skip uden markør
+      // ignoreres. `message_stop` kommer lige efter og bekræfter; uden
+      // markør (fx tabt `message_start` ved reconnect) rydder `message_stop`
+      // stadig `working`. `finalAnswerStarted` nulstilles med: et skip har
+      // intet slutsvar, og flaget må ikke blive hængende fra forrige tur.
+      if (event.kind === 'reply_skipped') {
+        if (state.skipTur !== true || state.status !== 'working') return state
+        return { ...state, status: 'done', activeRunId: null, skipTur: false,
+                 blocks: state.blocks,
+                 provisionalText: '', provisionalBlockIndex: null,
+                 provisionalMissingBlockIndex: null, finalAnswerStarted: false }
       }
       // Tekst før første værktøj er uafklaret på første token. Serveren
       // afgør den senere uden at gensende indholdet: et efterfølgende tool gør
@@ -637,7 +664,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // lukkes i stedet for at snurre under et færdigt svar.
         if (b && b.type === 'tool_use' && (b.status ?? 'running') === 'running') uden[i] = { ...b, status: 'done' }
       }
-      return { ...state, status: 'done', blocks: uden, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null }
+      return { ...state, status: 'done', blocks: uden, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null, skipTur: false }
     }
 
     case 'tool_round_label':

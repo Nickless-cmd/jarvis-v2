@@ -476,6 +476,9 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     # V2 (del A): beslutningen kræver en medsendt kontekst — uden den
     # svares der altid. Konteksten samles her, EFTER at brugerbeskeden er
     # persisteret (se samle_svar_kontekst).
+    # RETTET efter GPT's PR #29-review (P1): konteksten forankres på den
+    # præcise persisterede message_id — uden den er historikken ikke
+    # bevist at dække den indkommende besked, og der svares.
     # En fejl i BESLUTNINGEN må aldrig spærre turen: så svares der som
     # normalt (beslutningen fejler fail-closed til svar). En fejl i
     # REGISTRERINGEN spærrer ikke stilheden — den fjerner kun
@@ -483,31 +486,33 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     # Reaktionen påstås kun i SSE når registreringen returnerede ok.
     # Brugerens fravalg (message_reactions_enabled == False) undertrykker
     # både registrering og påstand; stilheden står stadig.
+    _besked_id = str((_user_msg or {}).get("id") or "")
     try:
         from core.services.reply_decision import decide_reply, samle_svar_kontekst
         _beslutning = decide_reply(
             effective_message,
             has_attachments=bool(request.attachment_ids),
-            context=samle_svar_kontekst(session_id),
+            context=samle_svar_kontekst(session_id, message_id=_besked_id),
         )
     except Exception:
         _beslutning = None
     if _beslutning is not None and not _beslutning.reply:
         _reaktion = str(_beslutning.reaction or "")
         _registreret = False
-        _besked_id = str((_user_msg or {}).get("id") or "")
-        # Fravalg: samme præference som react_to_message-tool'et læser.
-        # Læsning der fejler → fail-open (default er til); log debug.
-        _reaktioner_til = True
+        # Fravalg: samme autoritative resolver som react_to_message
+        # bruger (reply_decision.reaktion_er_tillaadt). RETTET efter
+        # GPT's PR #29-review (P1): fail-closed til INGEN reaktion ved
+        # ukendt præference, manglende _uid eller læsefejl — den gamle
+        # kode defaultede til True og kunne ignorere et opt-out.
+        # Stilheden står uanset: den er selvstændigt berettiget af
+        # decide_reply (kontekst + whitelist), ikke af reaktionen.
+        # `reaction_registered` i SSE betyder DB-registreret — ikke
+        # levering til Discord (se discord_gateway.py).
+        _reaktioner_til = False
         if _reaktion:
-            try:
-                from core.services.chat_flow_preferences import get_chat_flow_state
-                _reaktioner_til = bool(
-                    get_chat_flow_state(f"user:{_uid}")["message_reactions_enabled"]
-                ) if _uid else True
-            except Exception:
-                logger.debug("chat/stream/v2: kunne ikke læse reaktions-præference", exc_info=True)
-                _reaktioner_til = True
+            from core.services.reply_decision import reaktion_er_tillaadt
+
+            _reaktioner_til = reaktion_er_tillaadt(_uid)
         if _reaktion and _reaktioner_til:
             try:
                 from core.services.message_feedback import registrer_jarvis_reaktion

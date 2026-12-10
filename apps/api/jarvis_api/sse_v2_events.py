@@ -225,7 +225,10 @@ class SystemEvent:
       - reply_skipped: turen blev sprunget over (ren kvittering, intet
         run, ingen content-blok). Payload: {reason, reaction,
         message_id, reaction_registered}. `reaction` er kun sat når
-        `reaction_registered` er sand. Klienter SKAL ignorere kind'en
+        `reaction_registered` er sand. `reaction_registered` betyder
+        DB-registreret — IKKE leveret til Discord (to forskellige
+        tilstande; Discord-reaktionen er slået fra indtil en verificeret
+        id-mapping findes, se discord_gateway.py). Klienter SKAL ignorere kind'en
         (eller håndtere den eksplicit) — der kommer ingen content-blok,
         og `message_stop` afslutter turen som normalt.
 

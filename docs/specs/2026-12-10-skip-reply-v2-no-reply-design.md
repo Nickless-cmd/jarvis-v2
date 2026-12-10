@@ -26,6 +26,54 @@
   lukning (`reply_skipped` + `end_turn`, ingen content-blok, ingen assistent-række).
   Prosa ved siden af kaldet, ukendt `reason`/emoji eller kald uden for en synlig tur
   → normalt svar (fail-closed).
+- **RETTET efter GPT's PR #29-review (P1): pre-run sentinel'et må IKKE genbruges
+  for en allerede startet reel tur.** Den deterministiske gates sentinel-lukning
+  (`message_start(run_id="skipped")` → `reply_skipped` → `message_stop`) gælder
+  KUN før et run starter — der findes intet reelt run endnu. En model-valgt
+  `no_reply` inde i en allerede startet tur har et autoritativt `run_id`,
+  livscyklus, usage, terminale events og evt. allerede streamet tekst eller
+  tools: den tur beholder sin reelle run-identitet, får ingen anden
+  `message_start`/`message_stop` og ingen phantom-run. Se "Rettet lukning for
+  model-valgt no-reply" nedenfor.
+
+## Rettet lukning for model-valgt no-reply (GPT's PR #29-review, P1)
+
+Den oprindelige §5.2 i `PROMPT_DESIGN.md` lod runtime genbruge den deterministiske
+gates sentinel-lukning også for model-valgt stilhed. Det er forkert for en tur der
+allerede kører — rettet her, og §5.2 i design-dokumentet læses med denne rettelse:
+
+- **To forskellige lukninger, én beslutningstype:**
+  - (a) **Pre-run deterministisk skip** (gaten før run-start): sentinel-lukningen
+    som i dag — `message_start(run_id="skipped")` → `reply_skipped` →
+    `message_delta(stop_reason="end_turn")` → `message_stop`. Der findes intet
+    reelt run, så der er intet at bevare.
+  - (b) **In-run model-valgt `no_reply`:** turen beholder sit reelle `run_id` og
+    sin livscyklus. Ingen anden `message_start`, ingen phantom-run, præcis ét
+    `message_start`/`message_stop`-par pr. run. Runtime validerer kaldet
+    server-side (se nedenfor) og lukker derefter det REELLE run med dets normale
+    terminale events; `reply_skipped` må gerne bæres som det
+    reason-bærende signal på det reelle run, men ALDRIG med en ny
+    `message_start(run_id="skipped")`. Klienterne behøver ingen ændring for
+    (b): uden content-blokke finaliserer den almindelige `message_stop` turen
+    uden boble, og `reply_skipped` uden forudgående skip-`message_start`
+    ignoreres af klienternes `skipTur`-vagt (se `streamReducer.ts`).
+- **`no_reply` tillades kun når ALLE holder** (valideres server-side, ikke af
+  modellen alene): ingen leveret tekst i turen; ingen uafsluttet opgave eller
+  approval; ingen andre operationelle tool calls — heller ikke i samme batch som
+  `no_reply`-kaldet; reelt mandat og pending state genvalideres server-side i
+  kaldsøjeblikket.
+- **Ugyldigt kald → normal fortsættelse, ingen falsk terminal.** Et `no_reply`
+  der bryder en af reglerne ovenfor, er ikke et terminalt udfald: turen
+  fortsætter som et normalt svar, og der registreres ingen falsk terminal,
+  ingen `reply_skipped` og ingen tom assistent-række.
+- **Genbrug eksisterende terminal-mekanik, intet nyt system.** Ingen ny
+  event-kind, ingen ny klient-sti, ingen ny lagring. Forskellen mellem (a) og
+  (b) bæres af `reason`-feltet (`deterministic_skip` vs. `model_no_reply:*`),
+  ikke af en ny mekanisme.
+- **Prompt aktiveres først efter runtime.** Ingen prompt-tekst om `no_reply`
+  bliver aktiv adfærd før runtime-implementeringen findes og er verificeret.
+  Koordinér med Claudes arbejdsdisciplin og Codex' promptarkitektur, begge
+  modes, og cache-gates (ny prefix-epoke, se Acceptgate nedenfor).
 - **Hvem må vælge det:** kun den synlige model, kun i en allerede startet synlig tur,
   kun efter at den deterministiske gate har ladet beskeden passere. Aldrig i
   autonome/agent-runs, aldrig som erstatning for `pause_and_ask`, aldrig når der ligger
@@ -112,11 +160,16 @@ stilheden i nogen kanal og ikke undskylde den.
 - **Terminalt udfald:** arbejdsnavn `no_reply`, typede argumenter
   (`reason`: `acknowledgement | already_answered | nothing_to_add`;
   `reaction`: ét emoji fra `SUPPORTED_REACTIONS` eller `""`). Runtime lukker turen
-  uden tool-resultat-runde og genbruger PR #28's lukning: `message_start(run_id="skipped")`
-  → `system_event(kind="reply_skipped", payload={reason: "model_no_reply:<grund>", reaction})`
-  → `message_delta(stop_reason="end_turn")` → `message_stop`. Ingen content-blok, ingen
+  uden tool-resultat-runde. **RETTET efter GPT's PR #29-review (P1):** den
+  deterministiske gates sentinel-lukning (`message_start(run_id="skipped")` →
+  `reply_skipped` → `message_delta` → `message_stop`) gælder KUN pre-run.
+  For model-valgt `no_reply` inde i en allerede startet tur beholdes det reelle
+  `run_id` og den normale terminale lukning — ingen anden `message_start`,
+  ingen phantom-run, ingen falsk terminal ved ugyldigt kald (se "Rettet
+  lukning for model-valgt no-reply" ovenfor). Ingen content-blok, ingen
   assistent-række, ingen retry. Discord: `return` fra `on_message` efter valgfri
-  `registrer_jarvis_reaktion` + reaktion på beskeden. Se `PROMPT_DESIGN.md` §5.
+  `registrer_jarvis_reaktion` + reaktion på beskeden. Se `PROMPT_DESIGN.md` §5
+  læst med rettelsen.
 - **Fail-closed:** ugyldigt kald, ukendt emoji, prosa ved siden af kaldet, eller
   `reply_skip_enabled = False` → normalt svar.
 - **Forhold til eksisterende regler:** erstatter "## Stilhed som kommunikation" i

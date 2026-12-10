@@ -172,3 +172,52 @@ def test_answer_start_is_declared_independently_of_text_length():
         assert "[[jarvis:answer]]" in text
         assert "NOT turn end" in text
         assert "at most 350 characters" not in text
+
+
+def test_markoeren_er_uigenkaldelig_og_kan_ikke_saettes_igen():
+    """10/12-2026 (Bjørn): «den kun har en grænse.. du skal osse overholde grænsen».
+
+    Instruksen hed tidligere «If you mistakenly put a marker on work narration,
+    correct it by marking the actual closing answer». Den sætning GAV tilladelse
+    til at sætte markøren igen senere i turen — og det var præcis hvad der skete:
+    målt samme dag fire tekstblokke med `phase=final_answer` i én tur (runde 0/2/4/6),
+    fordi hver runde hvor markøren blev skrevet fik sin egen svarblok.
+
+    Rettelsen i `stamp_closing_boundary` (`98d2107b6`) degraderer de tidligere
+    blokke, så der kun er ÉN grænse. Men en grænse hjælper ikke hvis prompten
+    samtidig beder om at flytte den: vagten her vogter at sætningen ikke vender
+    tilbage gennem en anden formulering.
+    """
+    from pathlib import Path
+
+    from core.services.prompt_sections.code_mode import CODE_ANSWER_PRESENTATION
+
+    assert "correct it by marking" not in CODE_ANSWER_PRESENTATION
+    assert "IRREVOCABLE" in CODE_ANSWER_PRESENTATION
+    assert "never emit the marker again" in CODE_ANSWER_PRESENTATION
+    for s in ("weak", "strong"):
+        t = _output_discipline_instruction(strength=s)
+        assert "a second marker is never a correction" in t, f"{s}: uigenkaldeligheden mangler"
+        assert "correct it by marking" not in t, f"{s}: den gamle tilladelse er tilbage"
+
+    # Ingen prompt-fil må bære den gamle formulering som STRENG. Den sad to steder,
+    # og et tredje sted ville være samme divergens som de tre batch-linjer havde.
+    # Vagten parser AST'en: en grep ville også ramme den kommentar der forklarer
+    # rettelsen, og så fælder vagten sin egen dokumentation (målt 10/12).
+    import ast
+    import warnings
+
+    rod = Path(__file__).resolve().parents[1] / "core" / "services"
+    for sti in rod.rglob("*.py"):
+        with warnings.catch_warnings():
+            # Kilden kan indeholde regex med ugyldige escapes; det er ikke vores sag her.
+            warnings.simplefilter("ignore", DeprecationWarning)
+            trae = ast.parse(sti.read_text(encoding="utf-8"))
+        for node in ast.walk(trae):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                assert "correct it by marking the actual closing answer" not in node.value, (
+                    f"den uigenkaldelige regel er brudt i {sti.name}:{node.lineno}"
+                )
+
+
+

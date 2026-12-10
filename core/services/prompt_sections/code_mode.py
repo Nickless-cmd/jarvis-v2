@@ -12,7 +12,7 @@ from core.services.code_answer_boundary import ANSWER_MARKER
 
 CODE_ANSWER_PRESENTATION = (
     "[Code answer presentation] Immediately BEFORE the first word of your closing "
-    f"answer, emit {ANSWER_MARKER} on its own line, once per turn. "
+    f"answer, emit {ANSWER_MARKER} on its own line — exactly once per turn. "
     "Do not mark commentary or plans. This internal marker is stripped by the "
     "runtime; it declares answer START, not turn end. If tools run afterward, "
     "their syntheses continue the SAME answer; do not postpone the marker to "
@@ -20,7 +20,16 @@ CODE_ANSWER_PRESENTATION = (
     "An opening acknowledgement, plan, or promise to inspect is WORK, not the closing answer. "
     "Example: 'Nu skal jeg måle, ikke bygge. Jeg tjekker processen.' has NO marker. "
     "After the checks, 'Koblingen virker; her er de målte resultater.' begins the closing answer. "
-    "If you mistakenly put a marker on work narration, correct it by marking the actual closing answer."
+    # 10/12-2026 (Bjørn): «den kun har en grænse.. du skal osse overholde grænsen».
+    # Den tidligere sætning hed «correct it by marking the actual closing answer»
+    # — den gav tilladelse til at sætte markøren IGEN senere i turen, og det var
+    # præcis den adfærd der gav fire svarblokke i én tur (målt 10/12, runde 0/2/4/6).
+    # Markøren er uigenkaldelig; en fejlplaceret markør rettes ved at skrive svaret
+    # i den blok der allerede er åbnet, ikke ved en ny markør.
+    "The marker is IRREVOCABLE: a turn carries one answer, and a second marker "
+    "never corrects the first — it creates a second answer the reader must read past. "
+    "If you marked work narration, keep writing the answer in the block you already "
+    "opened; never emit the marker again in this turn."
 )
 
 

@@ -343,6 +343,52 @@ def _ws(s: str) -> str:
     return _re.sub(r"\s+", " ", s or "").strip()
 
 
+def _er_kun_reaktion(run: "_vr.VisibleRun", tekst: str) -> bool:
+    """Er turens tekst blot det emoji turen selv satte som reaktion?
+
+    Bjørn 10/12-2026: «den reaktion som du sætter lander osse som dit svar».
+    Målt i `chat_messages`: tre assistent-rækker havde `content` = præcis det
+    satte emoji, og hver af dem bar en `text`-blok med samme tegn. Emojiet var
+    altså ikke en runtime-syntese — det var turens tekst, skrevet oveni den
+    reaktion der allerede stod på brugerens besked. Brugeren fik det samme
+    tegn to steder: som reaktion og som svar-boble.
+
+    Reaktionen ER svaret når turen ikke har andet at sige. Derfor skal den
+    ikke også persisteres som en besked. Værnet kræver at emojiet faktisk blev
+    sat i DENNE kørsel — et svar der tilfældigvis er et emoji uden en reaktion
+    bag sig rammes ikke.
+
+    Self-safe: en fejl her må aldrig koste et gemt svar.
+    """
+    ren = str(tekst or "").strip()
+    if not ren:
+        return False
+    try:
+        from core.services.message_feedback import SUPPORTED_REACTIONS
+    except Exception:
+        return False
+    if ren not in SUPPORTED_REACTIONS:
+        return False
+    sid = str(getattr(run, "session_id", "") or "")
+    start = str(getattr(run, "started_at", "") or "")
+    if not sid:
+        return False
+    try:
+        from core.runtime.db import connect
+        with connect() as conn:
+            row = conn.execute(
+                """SELECT 1 FROM message_reaction_events
+                   WHERE session_id = ? AND actor_kind = 'assistant'
+                     AND actor_id = 'jarvis' AND reaction = ?
+                     AND (? = '' OR julianday(created_at) >= julianday(?))
+                   LIMIT 1""",
+                (sid, ren, start, start),
+            ).fetchone()
+        return row is not None
+    except Exception:
+        return False
+
+
 def _persist_session_assistant_message(
     run: "_vr.VisibleRun",
     text: str,
@@ -384,6 +430,10 @@ def _persist_session_assistant_message(
         except Exception:  # noqa: BLE001 — en måling må aldrig koste svaret
             logger.debug("flade-adoption: kunne ikke tælle svar", exc_info=True)
     if not normalized:
+        return
+    # Reaktion er ikke et svar (10/12-2026): når turen KUN satte et emoji, må
+    # det ikke også blive en assistent-besked. Se `_er_kun_reaktion`.
+    if _er_kun_reaktion(run, normalized):
         return
     if (getattr(run, "autonomous", False)
             and str(getattr(run, "user_message", "") or "").startswith("[SELF-WAKEUP FIRED")

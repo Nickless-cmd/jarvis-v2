@@ -32,13 +32,13 @@ def test_persisted_partial_answer_keeps_its_position_before_later_tools():
 
 
 def test_runtime_invocation_boundary_resets_content_role_without_moving_partial_answer():
-    """Et nyt svar degraderer det forrige — positionen flyttes aldrig.
+    """Den FØRSTE svargrænse bliver stående — positionen flyttes aldrig.
 
     Kernen er ``blocks[2]['id'] == 'b'``: værktøjskaldet beholder sin plads, og den
-    delvise besvarelse bliver ikke flyttet ned. Fasefordelingen er ændret 10/12-2026:
-    to ``final_answer`` i samme snapshot er netop de to kandidater klienten ikke kunne
-    skelne, og som gav to slutbeskeder i Desk. Kun det nyeste svar er et svar; det
-    forrige bliver arbejde, men bliver stående hvor det stod.
+    delvise besvarelse bliver ikke flyttet ned. Fasefordelingen er ændret 10/12-2026
+    til første-vinder: en senere markør åbner ikke en ny besvarelse, så ``Answer B.``
+    bliver syntese. Grænsen låser præsentationen, ikke indholdet — teksten efter den
+    læses uden for hovedfoldet, fordi klienten finder den første grænse.
     """
     from core.services.visible_content_phases import WorkContentProjection
     content = WorkContentProjection()
@@ -49,7 +49,7 @@ def test_runtime_invocation_boundary_resets_content_role_without_moving_partial_
     content.add_text('[[jarvis:answer]]Answer B.')
     blocks = content.snapshot()
     assert [(b.get('text'), b.get('phase')) for b in blocks if b['type'] == 'text'] == [
-        ('Answer A.', 'commentary'), ('Next synthesis.', 'commentary'), ('Answer B.', 'final_answer')]
+        ('Answer A.', 'final_answer'), ('Next synthesis.', 'commentary'), ('Answer B.', 'commentary')]
     assert blocks[2]['id'] == 'b'
 
 
@@ -200,13 +200,13 @@ def test_forced_round_moves_the_answer_boundary_past_the_rejected_promise():
     assert content.toolless_closing_answer() == 'Testene er kørt: 145 grønne.'
 
 
-def test_multiple_declared_answers_leave_only_the_last_as_the_turn_s_answer():
+def test_multiple_declared_answers_leave_the_first_as_the_turn_s_answer():
     """Fire runder med hver sin markør gav fire slutbeskeder i Desk (målt 10/12-2026).
 
-    Hver runde hvor modellen skrev ``[[jarvis:answer]]`` fik sin egen final_answer-blok,
-    og ``declared_closing_answer`` smeltede dem sammen til leveringsteksten. Klienten
-    viste dem som separate svar. Kun den SIDSTE deklarerede blok er turens svar; de
-    tidligere degraderes til commentary, så de læses som arbejde.
+    Den FØRSTE markør er turens svargrænse, og den er uforanderlig. En senere markør
+    åbner ikke en ny besvarelse; ``_append`` giver dens tekst ``commentary``, så der
+    aldrig findes to svarblokke at vælge imellem. ``stamp_closing_boundary`` stempler
+    den første og degraderer intet — teksten efter den læses uden for hovedfoldet.
     """
     from core.services.visible_content_phases import WorkContentProjection
 
@@ -223,12 +223,12 @@ def test_multiple_declared_answers_leave_only_the_last_as_the_turn_s_answer():
     content.add_text('Andet svar.[[jarvis:answer]]\nSvar to.')
 
     svar = content.declared_closing_answer()
-    assert svar == 'Svar to.', 'kun den sidste deklarerede blok er turens svar'
+    assert svar == 'Svar et.', 'den første deklarerede blok er turens uforanderlige grænse'
     content.stamp_closing_boundary()
 
     final = [b for b in content.blocks if b.get('type') == 'text' and b.get('phase') == 'final_answer']
-    assert len(final) == 1, f'kun én final_answer-blok må stå tilbage, fik {len(final)}'
-    assert str(final[0].get('text') or '').strip() == 'Svar to.'
+    assert len(final) == 1, f'kun én final_answer-blok må findes, fik {len(final)}'
+    assert str(final[0].get('text') or '').strip() == 'Svar et.'
     assert final[0].get('delivery') == 'terminal'
     assert content.closing_first is not None
 
@@ -236,10 +236,10 @@ def test_multiple_declared_answers_leave_only_the_last_as_the_turn_s_answer():
 def test_graensen_er_unik_foer_leveringen_ikke_kun_efter():
     """Under streamet findes ``delivery: 'terminal'`` endnu ikke.
 
-    Målt 10/12-2026: klienten viste to slutbeskeder midt i turen, fordi degraderingen
-    først skete i ``stamp_closing_boundary`` ved levering. Klienten faldt derfor tilbage
-    på ``phase`` og fandt to kandidater. Grænsen skal være unik fra det øjeblik den
-    flyttes — ikke først når turen er bekræftet.
+    Målt 10/12-2026: klienten viste to slutbeskeder midt i turen, fordi grænsen først
+    blev entydig ved levering. Klienten faldt derfor tilbage på ``phase`` og fandt to
+    kandidater. Den første markør er grænsen fra det øjeblik den når fronten, og en
+    senere markør bliver syntese — ikke et nyt svar.
     """
     from core.services.visible_content_phases import WorkContentProjection
 
@@ -253,5 +253,5 @@ def test_graensen_er_unik_foer_leveringen_ikke_kun_efter():
 
     final = [b for b in content.blocks if b.get('type') == 'text' and b.get('phase') == 'final_answer']
     assert len(final) == 1, f'kun én final_answer må findes under streamet, fik {len(final)}'
-    assert str(final[0].get('text') or '').strip() == 'Svar to.'
+    assert str(final[0].get('text') or '').strip() == 'Svar et.'
     assert final[0].get('delivery') is None, 'leveringen er ikke sket endnu — grænsen må allerede være unik'

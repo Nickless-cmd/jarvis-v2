@@ -123,22 +123,20 @@ class WorkContentProjection:
             if block is not None and block.get('phase') == phase:
                 block['text'] += text
             else:
-                if phase == 'final_answer':
-                    self._degrader_tidligere_svar()
+                if phase == 'final_answer' and self._graense_sat():
+                    # Grænsen er uforanderlig. En senere markør åbner ikke en ny
+                    # besvarelse; teksten bliver syntese. Den læses alligevel uden
+                    # for hovedfoldet, fordi klienten finder den FØRSTE grænse
+                    # (`answerBoundaryIndex` er et `findIndex`) — semantisk rolle
+                    # og visuel placering er to forskellige egenskaber.
+                    phase = 'commentary'
                 self.text_index = len(self.blocks)
                 self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase}))
 
-    def _degrader_tidligere_svar(self) -> None:
-        """Kun den nyeste deklarerede blok er turens svar; ældre bliver arbejde.
-
-        Grænsen skal være unik fra det øjeblik den flyttes — ikke først ved levering.
-        ``stamp_closing_boundary`` rydder op efter bekræftelsen, men under streamet findes
-        ``delivery: 'terminal'`` endnu ikke, så klienten faldt tilbage på ``phase`` og viste
-        to slutbeskeder midt i turen (målt 10/12-2026).
-        """
-        for block in self.blocks:
-            if block.get('type') == 'text' and block.get('phase') == 'final_answer':
-                block['phase'] = 'commentary'
+    def _graense_sat(self) -> bool:
+        """Er turens svargrænse allerede etableret? Den første markør vinder."""
+        return any(b.get('type') == 'text' and b.get('phase') == 'final_answer'
+                   for b in self.blocks)
 
     def _notér_dublet(self) -> None:
         """Mål om beskeden nu bærer gentaget tekst. Rører intet.
@@ -242,32 +240,26 @@ class WorkContentProjection:
         self._append(self.parser.flush())
 
     def declared_closing_answer(self) -> str:
-        """Modellens egen deklarerede besvarelse i halen af arbejdet, ellers ''.
+        """Modellens egen deklarerede besvarelse, ellers ''.
 
-        Kun eksplicit ``[[jarvis:answer]]``-tekst efter det sidste RIGTIGE værktøjskald
-        tæller. Et svar foran videre arbejde er en påbegyndt besvarelse, ikke en påstand
-        om at arbejdet er slut; afsluttende kald (``CLOSING_TOOLS``) er ikke arbejde.
-        Ingen heuristik om længde eller position: kun markørens egen fase.
+        Den FØRSTE gyldige ``[[jarvis:answer]]`` er turens svargrænse, og den er
+        uforanderlig: hverken en senere markør, et værktøjskald, et værn, recovery
+        eller terminal delivery må flytte den. ``_append`` giver alt senere
+        svarindhold ``commentary`` fra fødslen, så der findes aldrig to svarblokke
+        at vælge imellem (målt 10/12-2026: fire slutbeskeder i én tur, fordi hver
+        runde med en markør fik sin egen ``final_answer``).
+
+        Grænsen låser præsentationen, ikke indholdet: arbejdet fortsætter, og
+        syntesen efter grænsen læses uden for hovedfoldet som samme besvarelse.
         """
         self.flush_pending()
-        gulv = max((i for i, b in enumerate(self.blocks)
-                    if b.get('type') == 'tool_use' and b.get('name') not in CLOSING_TOOLS), default=-1)
-        if self.hollow_floor is not None:
-            # Tekst før det tvungne mærke er det løfte værnet afviste — aldrig turens svar.
-            gulv = max(gulv, self.hollow_floor - 1)
-        svar = [i for i in range(gulv + 1, len(self.blocks))
-                if self.blocks[i].get('type') == 'text' and self.blocks[i].get('phase') == 'final_answer']
+        svar = [i for i, b in enumerate(self.blocks)
+                if b.get('type') == 'text' and b.get('phase') == 'final_answer']
         if not svar:
             self.closing_first = None
             return ''
-        # Kun den SIDSTE deklarerede blok er turens svar. Hver runde hvor modellen
-        # skrev markøren fik sin egen final_answer-blok; blev de alle stående, viste
-        # klienten dem som separate slutbeskeder, og leveringsteksten blev deres
-        # sammensmeltning (målt 10/12-2026: fire blokke i én tur).
-        for i in svar[:-1]:
-            self.blocks[i]['phase'] = 'commentary'
-        self.closing_first = svar[-1]
-        return str(self.blocks[svar[-1]].get('text', '')).strip()
+        self.closing_first = svar[0]
+        return str(self.blocks[svar[0]].get('text', '')).strip()
 
     def toolless_closing_answer(self, reject=None) -> str:
         """Svaret når modellen lukkede arbejdet med en tekstrunde uden værktøjskald og UDEN markør.
@@ -314,13 +306,6 @@ class WorkContentProjection:
         index = getattr(self, 'closing_first', None)
         if index is None or index >= len(self.blocks):
             return
-        # Kun den valgte blok er turens svar. Tidligere runder kan have deres egen
-        # final_answer (fx en tvungen runde der deklarerede sit eget svar); blev de
-        # stående, viste klienten dem som separate slutbeskeder, og leveringsteksten
-        # blev deres sammensmeltning (målt 10/12-2026: fire blokke i én tur).
-        for i, block in enumerate(self.blocks):
-            if i != index and block.get('type') == 'text' and block.get('phase') == 'final_answer':
-                block['phase'] = 'commentary'
         self.blocks[index]['delivery'] = 'terminal'
         self.blocks[index]['delivery_status'] = 'completed'
 

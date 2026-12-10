@@ -91,10 +91,11 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
         vr._stream_visible_run(run), run_id=run.run_id, session_id=run.session_id)]
     text = ''.join(data['delta']['text'] for kind, data in frames
                    if kind == 'content_block_delta' and data['delta']['type'] == 'text_delta')
-    # Modellen deklarerede selv besvarelsen i halen af arbejdet: commit BEKRÆFTER den uden nyt
-    # modelkald. Ellers fik brugeren to komplette svar (målt på CT105: 602 af 669 ture, 26/11-10/12).
-    closing = 'Partial B.' if with_tools else 'Partial A.'
-    assert text.endswith(closing) and 'Final answer.' not in text
+    # Den FØRSTE markør er turens uforanderlige grænse — også når arbejdet fortsætter
+    # efter den. 'Partial B.' er syntese, ikke et nyt svar, og der kommer intet
+    # leverance-kald (målt 10/12-2026: fire slutbeskeder i én tur).
+    closing = 'Partial A.'
+    assert closing in text and 'Final answer.' not in text
     assert '[[jarvis:' not in text
     starts = [(i, d) for i, (k, d) in enumerate(frames) if k == 'system_event' and d['kind'] == 'final_answer_start']
     assert len(starts) == 1
@@ -109,10 +110,9 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
     if hook_stop:
         assert len(hook_calls) == 1
         assert len([call for call in calls if call['round_index'] != 903]) >= 3
-    # Stop-hooken tvinger en ekstra runde, og fixturen gentager samme erklæring i hver runde:
-    # alle erklærede fragmenter efter sidste rigtige kald er ÉN besked, i kildeorden.
-    rounds = 2 if hook_stop else 1
-    assert runtime[-1][0] == closing * rounds
+    # Stop-hooken tvinger en ekstra runde, men grænsen er allerede sat: den gentages
+    # ikke. Der findes ét svar, uanset hvor mange runder der kommer efter det.
+    assert runtime[-1][0] == closing
     # Follow-up/finalization adapters book their own usage. Never estimate
     # the delivered answer again on the first-pass cost row.
     assert first_pass_costs[-1]['output_tokens'] == 5
@@ -122,14 +122,16 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
     terminals = [b for b in blocks if b.get('delivery') == 'terminal']
     assert len(terminals) == 1 and closing in terminals[0]['text']
     assert terminals[0]['delivery_status'] == 'completed' and terminals[0]['phase'] == 'final_answer'
-    assert [b['text'] for b in blocks if b.get('type') == 'text' and closing in b.get('text', '')] == [closing] * rounds
+    assert [b['text'] for b in blocks if b.get('type') == 'text' and closing in b.get('text', '')] == [closing]
     trace = vr.get_last_visible_execution_trace()
     assert trace['delivery_phase'] == 'completed' and trace['delivery_source'] == 'declared'
     assert trace['delivery_model_calls'] == 0
     assert any(b.get('phase') == 'final_answer' and 'Partial A.' in b.get('text', '') for b in blocks)
 
     if with_tools:
-        assert any(b.get('phase') == 'final_answer' and 'Partial B.' in b.get('text', '') for b in blocks)
+        # 'Partial B.' er syntese efter grænsen: semantisk commentary, placeret uden
+        # for hovedfoldet fordi klienten finder den første grænse.
+        assert any(b.get('phase') == 'commentary' and 'Partial B.' in b.get('text', '') for b in blocks)
         assert [b['id'] for b in blocks if b['type'] == 'tool_use'] == ['a', 'b']
     # Optional export is consumed by the Chromium audit; it does not invent phases.
     import os
@@ -275,7 +277,13 @@ async def test_recovered_hollow_nudge_records_clean_trust_in_real_loop(runtime, 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('after_answer', ['hollow_text', 'no_text', 'text_with_a_call_then_empty'])
 async def test_answer_followed_by_more_work_still_gets_runtime_delivery(runtime, monkeypatch, after_answer):
-    """En påbegyndt besvarelse er ikke en påstand om at arbejdet er slut."""
+    """Grænsen er den FØRSTE markør — arbejdet efter den er syntese, ikke et nyt svar.
+
+    Den gamle kontrakt krævede et leverance-kald (runde 903) når arbejdet fortsatte
+    efter en markør, så brugeren fik to komplette svar. Med en uforanderlig grænse
+    bekræftes det deklarerede svar uden nyt modelkald, og det efterfølgende arbejde
+    læses uden for hovedfoldet som samme besvarelse.
+    """
     calls = []
     def first_pass(**kw):
         yield VisibleModelDelta('Looking.\n[[jarvis:answer]]Early partial.')
@@ -306,12 +314,13 @@ async def test_answer_followed_by_more_work_still_gets_runtime_delivery(runtime,
     run = vr.VisibleRun(run_id='r-partial-then-work', session_id='s-partial-then-work', lane='primary',
                        provider='deepseek', model='visible-model', user_message='task')
     _ = [frame async for frame in vr._stream_visible_run(run)]
-    assert len([kw for kw in calls if kw['round_index'] == 903]) == 1
-    assert runtime[-1][0] == 'Complete answer.'
+    assert [kw for kw in calls if kw['round_index'] == 903] == []
+    assert runtime[-1][0] == 'Early partial.'
     blocks = runtime[-1][1]['blocks']
-    assert blocks[-1]['delivery'] == 'terminal' and blocks[-1]['text'] == 'Complete answer.'
+    terminal = [b for b in blocks if b.get('delivery') == 'terminal']
+    assert len(terminal) == 1 and terminal[0]['text'] == 'Early partial.'
     trace = vr.get_last_visible_execution_trace()
-    assert trace.get('delivery_source') != 'declared'
+    assert trace.get('delivery_source') == 'declared'
 
 
 @pytest.mark.asyncio

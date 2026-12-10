@@ -2,6 +2,28 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/provider_adapter.py`
+_G3 provider-adapter — capability-styret kontinuitet og failover (MN-003 / MN-004)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `CapabilityDecisionError` | `` | Rejses når :class:`HarnessProfile` ikke kan afgøre en påkrævet capability. | [src](../../../core/services/provider_adapter.py#L53) |
+| method | `CapabilityDecisionError.__init__` | `(self, reason, *, provider=…, model=…, missing_capabilities=…)` | — | [src](../../../core/services/provider_adapter.py#L61) |
+| class | `ProviderRequestPlan` | `` | Capability-styret plan for én model-request (første pas eller followup). | [src](../../../core/services/provider_adapter.py#L81) |
+| method | `ProviderRequestPlan.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L93) |
+| class | `FailoverDecision` | `` | Eksplicit, logbar beslutning om kryds-provider failover. | [src](../../../core/services/provider_adapter.py#L109) |
+| method | `FailoverDecision.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L124) |
+| class | `AdaptedMessages` | `` | Resultatet af capability-styret besked-tilpasning. | [src](../../../core/services/provider_adapter.py#L143) |
+| method | `AdaptedMessages.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L152) |
+| class | `AdaptedExchanges` | `` | Resultatet af capability-styret failover af :class:`ToolExchange`-liste. | [src](../../../core/services/provider_adapter.py#L163) |
+| function | `resolve_profile` | `(provider, model)` | Slå :class:`HarnessProfile` op gennem det centrale capability-lag. | [src](../../../core/services/provider_adapter.py#L170) |
+| function | `request_options_for_profile` | `(profile, *, tool_choice=…, has_tools=…, strict=…)` | Udled request-optioner udelukkende fra ``profile``. | [src](../../../core/services/provider_adapter.py#L175) |
+| function | `_is_cross_provider_or_family` | `(src, dst)` | — | [src](../../../core/services/provider_adapter.py#L236) |
+| function | `evaluate_failover` | `(source_profile, target_profile, *, has_tools=…, has_exchanges=…, strict=…)` | Afgoer ud fra kilde- og maal-profil om en tur maa faile over, og hvordan. | [src](../../../core/services/provider_adapter.py#L243) |
+| function | `adapt_messages_for_profile` | `(messages, *, target_profile, source_profile=…, has_tools=…, strict=…)` | Tilpas en beskedliste til ``target_profile`` (med eller uden failover). | [src](../../../core/services/provider_adapter.py#L424) |
+| function | `adapt_exchanges_for_failover` | `(exchanges, *, source_profile, target_profile, has_tools=…, strict=…)` | Oversæt ``ToolExchange``-historik ved failover ud fra kilde- og mål-profil. | [src](../../../core/services/provider_adapter.py#L624) |
+| function | `select_failover_plan` | `(source_profile, candidates, *, has_tools=…, has_exchanges=…)` | Vælg første tilladte failover-kandidat ud fra :class:`HarnessProfile`. | [src](../../../core/services/provider_adapter.py#L676) |
+
 ## `core/services/provider_autodiscovery.py`
 _Provider auto-discovery (spec Fase C). Dagligt scan af providers' /models,_
 
@@ -702,22 +724,4 @@ _Recurring tasks service — lets Jarvis schedule repeating reminders/actions._
 | function | `_poller_loop` | `()` | — | [src](../../../core/services/recurring_tasks.py#L1173) |
 | function | `start_recurring_tasks_service` | `()` | — | [src](../../../core/services/recurring_tasks.py#L1192) |
 | function | `stop_recurring_tasks_service` | `()` | — | [src](../../../core/services/recurring_tasks.py#L1201) |
-
-## `core/services/recursion_guard.py`
-_Recursion guard for autonomous agent dispatch._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_tunable_int` | `(key, default)` | Read an int threshold from runtime-state; fall back to ``default``. | [src](../../../core/services/recursion_guard.py#L43) |
-| function | `_tunable_float` | `(key, default)` | — | [src](../../../core/services/recursion_guard.py#L53) |
-| function | `can_spawn` | `(current_depth, max_depth=…)` | True while a spawn chain still has depth budget. | [src](../../../core/services/recursion_guard.py#L63) |
-| function | `fanout_allowed` | `(requested, max_fanout=…)` | True when a single dispatch's requested child count is within budget. | [src](../../../core/services/recursion_guard.py#L83) |
-| function | `delegation_hop_allowed` | `(*, remaining_depth, used_fanout, max_fanout, requested_children=…)` | Fail-closed check for one onward delegation hop. | [src](../../../core/services/recursion_guard.py#L101) |
-| function | `_load_entries` | `()` | — | [src](../../../core/services/recursion_guard.py#L143) |
-| function | `_save_entries` | `(entries)` | — | [src](../../../core/services/recursion_guard.py#L159) |
-| function | `_fresh_entries` | `(entries, now_ts, ttl)` | Drop entries older than ``ttl`` — reclaims slots left by crashed runs. | [src](../../../core/services/recursion_guard.py#L166) |
-| function | `try_enter` | `(now_ts=…)` | Claim a concurrency slot. | [src](../../../core/services/recursion_guard.py#L171) |
-| function | `exit` | `(now_ts=…)` | Release one concurrency slot (also reclaims stale entries). | [src](../../../core/services/recursion_guard.py#L194) |
-| function | `effective_max_fanout` | `()` | The live fan-out ceiling (runtime-state override or default). Callers use it | [src](../../../core/services/recursion_guard.py#L206) |
-| function | `active_count` | `(now_ts=…)` | Number of live (non-stale) concurrency slots currently held. | [src](../../../core/services/recursion_guard.py#L212) |
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21308 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21323 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -32,9 +32,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21308 functions/
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
 - [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive_utility`
-- [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_flows`
-- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_hooks` … `secrets`
-- [`core.runtime.04`](core.runtime.04.md) — `session_handle` … `ws_auth`
+- [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_executive_signals`
+- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_flows` … `runtime_json_io`
+- [`core.runtime.04`](core.runtime.04.md) — `secrets` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration_policy`
 - [`core.services.02`](core.services.02.md) — `agent_loop_core` … `agreement_streak`
 - [`core.services.03`](core.services.03.md) — `alarm_ud` … `autonomous_outreach_daemon`
@@ -58,19 +58,19 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21308 functions/
 - [`core.services.21`](core.services.21.md) — `nexus_operation_contract` … `notifikations_valg`
 - [`core.services.22`](core.services.22.md) — `ntfy_gateway` … `personality_drift`
 - [`core.services.23`](core.services.23.md) — `personality_vector` … `projection_tool_router`
-- [`core.services.24`](core.services.24.md) — `promise_ledger` … `provider_adapter`
-- [`core.services.25`](core.services.25.md) — `provider_autodiscovery` … `recursion_guard`
-- [`core.services.26`](core.services.26.md) — `reference_contract` … `round_budget_notice`
-- [`core.services.27`](core.services.27.md) — `routine_authorization` … `runtime_resource_signal`
-- [`core.services.28`](core.services.28.md) — `runtime_self_knowledge` … `self_narrative_continuity_signal_tracking`
-- [`core.services.29`](core.services.29.md) — `self_narrative_self_model_review_bridge` … `session_wakeup`
-- [`core.services.30`](core.services.30.md) — `settlement_shadow` … `somatic_daemon`
-- [`core.services.31`](core.services.31.md) — `somatic_runtime_body` … `temporal_self_continuity`
-- [`core.services.32`](core.services.32.md) — `terminal_sanitize` … `tool_usage_store`
-- [`core.services.33`](core.services.33.md) — `tool_world_change` … `visible_first_pass_output`
-- [`core.services.34`](core.services.34.md) — `visible_first_pass_pump` … `visible_run_trace`
-- [`core.services.35`](core.services.35.md) — `visible_run_trust` … `web_push_gateway`
-- [`core.services.36`](core.services.36.md) — `web_push_subscriptions` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `promise_ledger` … `prose_tool_calls`
+- [`core.services.25`](core.services.25.md) — `provider_adapter` … `recurring_tasks`
+- [`core.services.26`](core.services.26.md) — `recursion_guard` … `round_advisory_notes`
+- [`core.services.27`](core.services.27.md) — `round_budget_notice` … `runtime_operational_memory`
+- [`core.services.28`](core.services.28.md) — `runtime_resource_signal` … `self_mutation_lineage`
+- [`core.services.29`](core.services.29.md) — `self_narrative_continuity_signal_tracking` … `session_view`
+- [`core.services.30`](core.services.30.md) — `session_wakeup` … `social_labilizer`
+- [`core.services.31`](core.services.31.md) — `somatic_daemon` … `temporal_rhythm`
+- [`core.services.32`](core.services.32.md) — `temporal_self_continuity` … `tool_tagger`
+- [`core.services.33`](core.services.33.md) — `tool_usage_store` … `visible_delivery_adapters`
+- [`core.services.34`](core.services.34.md) — `visible_first_pass_output` … `visible_run_terminal_recovery`
+- [`core.services.35`](core.services.35.md) — `visible_run_trace` … `wall_guard`
+- [`core.services.36`](core.services.36.md) — `web_push_gateway` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

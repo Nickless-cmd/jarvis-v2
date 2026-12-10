@@ -73,7 +73,12 @@ SAFETY_FLOOR: tuple[str, ...] = (
     # Godkendelse og politik
     "approve_proposal", "propose_source_edit", "list_proposals",
     # Selvindsigt
-    "read_self_state", "read_mood", "read_self_docs", "read_chronicles",
+    #
+    # `read_chronicles` er flyttet til TIER_1_PRIORITY (10/12-2026): maalt 0
+    # brug over 14 dage (114.972 tool-events), og den er ren laesning der kan
+    # hentes naar den skal bruges. Pladsen gik til `verify_file_contains`, som
+    # R2-gaten selv peger paa — se REQUIRED_LAZY_TOOL_NAMES.
+    "read_self_state", "read_mood", "read_self_docs",
     # Hukommelse
     "recall", "search_memory", "recall_memories", "memory_upsert_section",
     "memory_check_duplicate", "recall_before_act",
@@ -151,6 +156,23 @@ REQUIRED_LAZY_TOOL_NAMES: tuple[str, ...] = (
     "record_sensory_memory",
     "send_webchat_message",
     "recall_sensory_memories",
+    # ── Verifikations-vejen FAST (10/12-2026) ──────────────────────────────
+    #
+    # `verify_file_contains` stod i `TIER_1_PRIORITY` — altsaa INGEN garanti.
+    # Maalt i dag: 0 aegte kald i hele event-tabellen (1.297.828 raekker over
+    # 14 doegn), mens `read_file` blev kaldt 12.074 gange i samme vindue. Det
+    # er ikke sjaelden brug; det er et vaerktoej der aldrig naar arrayet.
+    #
+    # Hvorfor netop dette skal have en garanti og ikke bare forrang:
+    #   * R2-gaten peger selv paa det — «overvej verify_file_contains» — saa
+    #     anbefalingen peger paa et vaerktoej der ikke er i haanden.
+    #   * Gatens reaktionsvindue er 60 sekunder. Vejen gennem `load_more_tools`
+    #     + `call_loaded_tool` koster en HEL runde, saa selv naar advarslen staar
+    #     foran mig, ligger det noedvendige vaerktoej uden for fristen. Pinnet
+    #     er derfor en forudsaetning for kriteriet, ikke en bekvemmelighed.
+    #   * Det er det eneste vaerktoej der kan flytte maalets AERLIGE akse
+    #     (strict verify efter en surface) vaek fra 0.
+    "verify_file_contains",
     # Vejen til de hentede vaerktoejer (30/9-2026). Uden den i arrayet kan et
     # hentet vaerktoej ikke kaldes — DeepSeek afviser et vaerktoej der ikke er
     # deklareret — og saa er den eneste vej tilbage at flette definitionen ind

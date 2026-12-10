@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11837/21308 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11847/21323 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 811 | 1160 | 69% |
+| `apps.api.jarvis_api.routes` | 811 | 1161 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -27,8 +27,8 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 996 | 1757 | 56% |
-| `core.services` | 8036 | 14578 | 55% |
+| `core.runtime` | 997 | 1760 | 56% |
+| `core.services` | 8043 | 14587 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 713 | 1353 | 52% |
+| `core.tools` | 715 | 1355 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -46,7 +46,7 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2893)
+## Undocumented public functions (2896)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -174,20 +174,21 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/push.py` :: `unregister` (L36)
 - `apps/api/jarvis_api/routes/push.py` :: `web_subscribe` (L59)
 - `apps/api/jarvis_api/routes/review_traeer.py` :: `numstat_til_filer` (L82)
-- `apps/api/jarvis_api/routes/routines.py` :: `cancel_run` (L362)
-- `apps/api/jarvis_api/routes/routines.py` :: `create_routine` (L148)
-- `apps/api/jarvis_api/routes/routines.py` :: `delete_routine` (L295)
-- `apps/api/jarvis_api/routes/routines.py` :: `get_inbox_defaults` (L155)
-- `apps/api/jarvis_api/routes/routines.py` :: `get_redacted_diagnostic` (L370)
-- `apps/api/jarvis_api/routes/routines.py` :: `get_routine` (L265)
-- `apps/api/jarvis_api/routes/routines.py` :: `get_run` (L343)
-- `apps/api/jarvis_api/routes/routines.py` :: `get_run_events` (L354)
-- `apps/api/jarvis_api/routes/routines.py` :: `lifecycle_action` (L306)
-- `apps/api/jarvis_api/routes/routines.py` :: `list_routines` (L143)
-- `apps/api/jarvis_api/routes/routines.py` :: `list_runs` (L335)
-- `apps/api/jarvis_api/routes/routines.py` :: `patch_routine` (L276)
-- `apps/api/jarvis_api/routes/routines.py` :: `run_now` (L319)
-- `apps/api/jarvis_api/routes/routines.py` :: `set_inbox_defaults` (L160)
+- `apps/api/jarvis_api/routes/routines.py` :: `cancel_run` (L371)
+- `apps/api/jarvis_api/routes/routines.py` :: `create_routine` (L149)
+- `apps/api/jarvis_api/routes/routines.py` :: `delete_routine` (L296)
+- `apps/api/jarvis_api/routes/routines.py` :: `get_inbox_defaults` (L156)
+- `apps/api/jarvis_api/routes/routines.py` :: `get_redacted_diagnostic` (L379)
+- `apps/api/jarvis_api/routes/routines.py` :: `get_routine` (L266)
+- `apps/api/jarvis_api/routes/routines.py` :: `get_run` (L344)
+- `apps/api/jarvis_api/routes/routines.py` :: `get_run_activation` (L355)
+- `apps/api/jarvis_api/routes/routines.py` :: `get_run_events` (L363)
+- `apps/api/jarvis_api/routes/routines.py` :: `lifecycle_action` (L307)
+- `apps/api/jarvis_api/routes/routines.py` :: `list_routines` (L144)
+- `apps/api/jarvis_api/routes/routines.py` :: `list_runs` (L336)
+- `apps/api/jarvis_api/routes/routines.py` :: `patch_routine` (L277)
+- `apps/api/jarvis_api/routes/routines.py` :: `run_now` (L320)
+- `apps/api/jarvis_api/routes/routines.py` :: `set_inbox_defaults` (L161)
 - `apps/api/jarvis_api/routes/sensory.py` :: `get_memory` (L59)
 - `apps/api/jarvis_api/routes/sensory.py` :: `list_memories` (L31)
 - `apps/api/jarvis_api/routes/sensory.py` :: `record_memory` (L67)
@@ -627,36 +628,38 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 - `core/runtime/db_private_states.py` :: `record_private_promotion_decision` (L217)
 - `core/runtime/db_private_states.py` :: `record_private_self_model` (L64)
 - `core/runtime/db_private_states.py` :: `record_private_state` (L143)
-- `core/runtime/db_routines.py` :: `append_run_event` (L1401)
-- `core/runtime/db_routines.py` :: `assert_current_run_lease` (L971)
-- `core/runtime/db_routines.py` :: `cancel_run` (L795)
-- `core/runtime/db_routines.py` :: `claim_delivery_for_run` (L1546)
-- `core/runtime/db_routines.py` :: `claim_run` (L885)
-- `core/runtime/db_routines.py` :: `count_runs` (L1652)
-- `core/runtime/db_routines.py` :: `create_delivery` (L1519)
-- `core/runtime/db_routines.py` :: `create_routine` (L270)
-- `core/runtime/db_routines.py` :: `create_run` (L692)
-- `core/runtime/db_routines.py` :: `get_execution_failure_count` (L1390)
-- `core/runtime/db_routines.py` :: `get_inbox_preference` (L1679)
-- `core/runtime/db_routines.py` :: `get_legacy_routine_id` (L1718)
-- `core/runtime/db_routines.py` :: `get_routine` (L330)
-- `core/runtime/db_routines.py` :: `get_run` (L737)
-- `core/runtime/db_routines.py` :: `list_open_tool_effects` (L1167)
-- `core/runtime/db_routines.py` :: `list_routines` (L337)
-- `core/runtime/db_routines.py` :: `list_stopped_routines` (L816)
-- `core/runtime/db_routines.py` :: `put_quarantine` (L1692)
-- `core/runtime/db_routines.py` :: `read_run_events` (L869)
-- `core/runtime/db_routines.py` :: `reclaim_run` (L952)
-- `core/runtime/db_routines.py` :: `reconcile_expired_runs` (L1284)
-- `core/runtime/db_routines.py` :: `record_tool_effect_started` (L1084)
-- `core/runtime/db_routines.py` :: `renew_run_lease` (L915)
-- `core/runtime/db_routines.py` :: `run_exists_for_trigger` (L1763)
-- `core/runtime/db_routines.py` :: `set_inbox_preference` (L1660)
-- `core/runtime/db_routines.py` :: `settle_delivery` (L1614)
-- `core/runtime/db_routines.py` :: `settle_tool_effect` (L1125)
-- `core/runtime/db_routines.py` :: `transition_routine` (L406)
-- `core/runtime/db_routines.py` :: `transition_run` (L1434)
-- `core/runtime/db_routines.py` :: `update_execution_failure_count` (L1369)
+- `core/runtime/db_routine_activation.py` :: `clear_activation` (L64)
+- `core/runtime/db_routine_activation.py` :: `get_activation` (L55)
+- `core/runtime/db_routines.py` :: `append_run_event` (L1419)
+- `core/runtime/db_routines.py` :: `assert_current_run_lease` (L983)
+- `core/runtime/db_routines.py` :: `cancel_run` (L806)
+- `core/runtime/db_routines.py` :: `claim_delivery_for_run` (L1564)
+- `core/runtime/db_routines.py` :: `claim_run` (L897)
+- `core/runtime/db_routines.py` :: `count_runs` (L1670)
+- `core/runtime/db_routines.py` :: `create_delivery` (L1537)
+- `core/runtime/db_routines.py` :: `create_routine` (L281)
+- `core/runtime/db_routines.py` :: `create_run` (L703)
+- `core/runtime/db_routines.py` :: `get_execution_failure_count` (L1408)
+- `core/runtime/db_routines.py` :: `get_inbox_preference` (L1697)
+- `core/runtime/db_routines.py` :: `get_legacy_routine_id` (L1736)
+- `core/runtime/db_routines.py` :: `get_routine` (L341)
+- `core/runtime/db_routines.py` :: `get_run` (L748)
+- `core/runtime/db_routines.py` :: `list_open_tool_effects` (L1185)
+- `core/runtime/db_routines.py` :: `list_routines` (L348)
+- `core/runtime/db_routines.py` :: `list_stopped_routines` (L827)
+- `core/runtime/db_routines.py` :: `put_quarantine` (L1710)
+- `core/runtime/db_routines.py` :: `read_run_events` (L881)
+- `core/runtime/db_routines.py` :: `reclaim_run` (L964)
+- `core/runtime/db_routines.py` :: `reconcile_expired_runs` (L1302)
+- `core/runtime/db_routines.py` :: `record_tool_effect_started` (L1102)
+- `core/runtime/db_routines.py` :: `renew_run_lease` (L927)
+- `core/runtime/db_routines.py` :: `run_exists_for_trigger` (L1781)
+- `core/runtime/db_routines.py` :: `set_inbox_preference` (L1678)
+- `core/runtime/db_routines.py` :: `settle_delivery` (L1632)
+- `core/runtime/db_routines.py` :: `settle_tool_effect` (L1143)
+- `core/runtime/db_routines.py` :: `transition_routine` (L417)
+- `core/runtime/db_routines.py` :: `transition_run` (L1452)
+- `core/runtime/db_routines.py` :: `update_execution_failure_count` (L1387)
 - `core/runtime/db_runtime_browser.py` :: `ensure_runtime_browser_tables` (L13)
 - `core/runtime/db_runtime_browser.py` :: `get_runtime_browser_body` (L41)
 - `core/runtime/db_runtime_browser.py` :: `list_runtime_browser_bodies` (L149)
@@ -1832,13 +1835,13 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `digest` (L22)
 - `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3774)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3645)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3911)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3767)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3638)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3904)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4858)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4851)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)
@@ -2037,24 +2040,24 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 - `core/services/routine_runtime.py` :: `start_routine_runtime` (L124)
 - `core/services/routine_runtime.py` :: `stop_routine_runtime` (L133)
 - `core/services/routine_service.py` :: `RoutineService.archive` (L341)
-- `core/services/routine_service.py` :: `RoutineService.archive_stopped_before` (L536)
+- `core/services/routine_service.py` :: `RoutineService.archive_stopped_before` (L550)
 - `core/services/routine_service.py` :: `RoutineService.cancel_run` (L436)
 - `core/services/routine_service.py` :: `RoutineService.create_and_activate` (L221)
 - `core/services/routine_service.py` :: `RoutineService.create_proposal` (L243)
 - `core/services/routine_service.py` :: `RoutineService.delete` (L387)
 - `core/services/routine_service.py` :: `RoutineService.enqueue_run` (L402)
 - `core/services/routine_service.py` :: `RoutineService.get` (L265)
-- `core/services/routine_service.py` :: `RoutineService.get_inbox_defaults` (L497)
-- `core/services/routine_service.py` :: `RoutineService.get_redacted_diagnostic` (L513)
+- `core/services/routine_service.py` :: `RoutineService.get_inbox_defaults` (L511)
+- `core/services/routine_service.py` :: `RoutineService.get_redacted_diagnostic` (L527)
 - `core/services/routine_service.py` :: `RoutineService.get_run` (L424)
 - `core/services/routine_service.py` :: `RoutineService.list` (L455)
-- `core/services/routine_service.py` :: `RoutineService.list_run_events` (L484)
+- `core/services/routine_service.py` :: `RoutineService.list_run_events` (L498)
 - `core/services/routine_service.py` :: `RoutineService.list_runs` (L465)
 - `core/services/routine_service.py` :: `RoutineService.pause` (L335)
 - `core/services/routine_service.py` :: `RoutineService.restart` (L363)
 - `core/services/routine_service.py` :: `RoutineService.restore` (L344)
 - `core/services/routine_service.py` :: `RoutineService.resume` (L338)
-- `core/services/routine_service.py` :: `RoutineService.set_inbox_defaults` (L503)
+- `core/services/routine_service.py` :: `RoutineService.set_inbox_defaults` (L517)
 - `core/services/routine_service.py` :: `RoutineService.stop` (L347)
 - `core/services/routine_service.py` :: `RoutineService.update` (L277)
 - `core/services/routine_service.py` :: `RoutineView.id` (L55)
@@ -2254,8 +2257,8 @@ Generated from source. 11837/21308 functions/methods documented (55%). The list 
 - `core/services/self_review_signal_tracking.py` :: `build_runtime_self_review_signal_surface` (L53)
 - `core/services/self_review_signal_tracking.py` :: `refresh_runtime_self_review_signal_statuses` (L49)
 - `core/services/self_review_signal_tracking.py` :: `track_runtime_self_review_signals_for_visible_turn` (L41)
-- `core/services/self_review_unified.py` :: `build_self_review_surface` (L389)
-- `core/services/self_review_unified.py` :: `list_self_reviews` (L370)
+- `core/services/self_review_unified.py` :: `build_self_review_surface` (L391)
+- `core/services/self_review_unified.py` :: `list_self_reviews` (L372)
 - `core/services/self_system_code_awareness.py` :: `build_self_system_code_awareness_surface` (L16)
 - `core/services/self_wakeup.py` :: `list_wakeups` (L818)
 - `core/services/selfhood_proposal_tracking.py` :: `build_runtime_selfhood_proposal_surface` (L83)

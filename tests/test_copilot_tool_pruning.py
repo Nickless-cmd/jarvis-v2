@@ -295,3 +295,27 @@ def test_afskaering_meldes_med_navne(caplog):
         sendt = set(_names(ctp.select_tools_for_visible(_make_tools())))
     tabte = ctp.TIER_1_PRIORITY - sendt
     assert tabte and all(n in caplog.text for n in tabte)
+
+
+def test_verify_file_contains_overlever_loftet():
+    """R2-gaten peger paa verify_file_contains — saa skal det vaere i haanden.
+
+    Maalt 10/12-2026: 0 aegte kald i hele event-tabellen (14 doegn, 1.297.828
+    raekker), mens `read_file` blev kaldt 12.074 gange i samme vindue. Aarsagen
+    var ikke sjaelden brug: navnet stod i `TIER_1_PRIORITY`, som er FORRANG og
+    ikke garanti, og blev skaaret i katalog-raekkefoelge.
+
+    Gatens frist er 60 sekunder. Vejen gennem `load_more_tools` +
+    `call_loaded_tool` koster en hel runde, saa naar advarslen staar foran ham,
+    ligger det noedvendige vaerktoej uden for fristen. Pinningen er derfor en
+    forudsaetning for maalets aerlige akse — ikke en bekvemmelighed.
+    """
+    assert "verify_file_contains" in ctp.TIER_1_ALWAYS_ON, (
+        "verify_file_contains er ikke garanteret — saa er R2-gatens egen "
+        "anbefaling utilgaengelig i netop den tur der skal handle paa den"
+    )
+    # Sidst i kataloget: kun pinningen kan redde det.
+    tools = _make_tools() + [{"function": {"name": "verify_file_contains"}}]
+    sendt = _names(ctp.select_tools_for_visible(tools))
+    assert "verify_file_contains" in sendt
+    assert len(sendt) <= ctp.VISIBLE_MAX_TOOLS

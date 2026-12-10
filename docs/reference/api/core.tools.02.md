@@ -514,14 +514,15 @@ _`nexus_post` — Jarvis' egen Nexus-post i ét værktøj._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_mandat` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L76) |
-| function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L82) |
-| function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L94) |
-| function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L103) |
-| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L118) |
-| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L143) |
-| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L159) |
-| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L192) |
+| function | `_mandat` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L87) |
+| function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L93) |
+| function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L105) |
+| function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L114) |
+| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L129) |
+| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L154) |
+| function | `_tjek_ekstra` | `(original, ekstra)` | Fejltekst hvis `besvarer_ogsaa` rummer noget svaret ikke kan dække; ellers ''. | [src](../../../core/tools/nexus_post_tool.py#L170) |
+| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L192) |
+| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L239) |
 
 ## `core/tools/notification_tools.py`
 _Native tools til notifikations-præferencer (notif-routing spec §4)._

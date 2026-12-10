@@ -36,7 +36,7 @@ def frisk_indbakke(isolated_runtime):
     yield
 
 
-def _run(isolated_runtime, *, owner="bjorn", mode="adaptive", importance="normal"):
+def _run(isolated_runtime, *, owner="bjorn", mode="session", importance="normal"):
     from core.services.routine_service import RoutineService
 
     service = RoutineService(RoutinePrincipal(owner, role="member"))
@@ -54,25 +54,102 @@ def _run(isolated_runtime, *, owner="bjorn", mode="adaptive", importance="normal
     )
 
 
-def test_a_busy_jarvis_routes_adaptive_occurrence_to_background(
-    isolated_runtime, monkeypatch,
+def _forbid_background(monkeypatch, runner):
+    monkeypatch.setattr(
+        runner, "run_once", lambda _run_id: pytest.fail("fell back to background"),
+    )
+
+
+@pytest.mark.parametrize("session,presence,state,reason_code", [
+    (("chat-bjorn", "valid"), ("busy", "active-run"), "waiting_presence", "busy"),
+    (("chat-bjorn", "valid"), ("unknown", "x"), "waiting_presence", "unknown"),
+    (("", "offline"), ("idle", ""), "waiting_session", "no_unique_verified_target"),
+    (("", "unknown-owner"), ("idle", ""), "waiting_owner", "unknown_owner"),
+])
+def test_a_blocked_session_run_waits_visibly_without_fallback(
+    isolated_runtime, monkeypatch, session, presence, state, reason_code,
 ):
+    from core.runtime import db_inbox, db_routines
     from core.services import routine_dispatch
     from core.services.routine_runner import RoutineRunner
 
-    _service, _routine, run = _run(isolated_runtime)
-    monkeypatch.setattr(
-        routine_dispatch, "resolve_owner_session", lambda _owner: ("chat-bjorn", "valid"),
-    )
-    monkeypatch.setattr(
-        routine_dispatch, "runtime_presence", lambda _sid: ("busy", "active-run"),
-    )
-    executed = []
+    service, _routine, run = _run(isolated_runtime)
+    monkeypatch.setattr(routine_dispatch, "resolve_owner_session", lambda _o: session)
+    monkeypatch.setattr(routine_dispatch, "runtime_presence", lambda _s: presence)
     runner = RoutineRunner()
-    monkeypatch.setattr(runner, "run_once", lambda run_id: executed.append(run_id) or "done")
+    _forbid_background(monkeypatch, runner)
 
-    assert runner.run_next() == "done"
-    assert executed == [run.run_id]
+    assert runner.run_next().path == "pending"
+    first = service.get_run_activation(run.run_id)
+    assert (first["state"], first["reason_code"]) == (state, reason_code)
+    assert first["execution_context"] == "in_session"
+    assert first["session_policy"] == "latest_verified_owner_session"
+    assert first["next_check_at"] > first["last_checked_at"]
+    assert db_routines.get_run(run.run_id)["status"] == "queued"
+    assert db_inbox.hent(bruger_id="bjorn", kilde_id="vaek-" + run.run_id) is None
+
+    runner.run_next()
+    second = service.get_run_activation(run.run_id)
+    assert second["since"] == first["since"]
+    assert second["last_checked_at"] > first["last_checked_at"]
+
+
+def test_adaptive_never_picks_a_context(isolated_runtime, monkeypatch):
+    from core.services import routine_dispatch
+    from core.services.routine_runner import RoutineRunner
+
+    service, _routine, run = _run(isolated_runtime, mode="adaptive")
+    monkeypatch.setattr(
+        routine_dispatch, "resolve_owner_session",
+        lambda _o: pytest.fail("adaptive resolved a session"),
+    )
+    runner = RoutineRunner()
+    _forbid_background(monkeypatch, runner)
+
+    assert runner.run_next().reason == "adaptive-requires-choice"
+    activation = service.get_run_activation(run.run_id)
+    assert activation["state"] == "waiting_configuration"
+    assert activation["reason_code"] == "adaptive_requires_choice"
+
+
+def test_session_changing_before_claim_starts_nothing(isolated_runtime, monkeypatch):
+    from core.runtime import db_inbox, db_routines
+    from core.services import routine_dispatch
+    from core.services.routine_runner import RoutineRunner
+
+    service, _routine, run = _run(isolated_runtime)
+    answers = iter([("chat-bjorn", "valid"), ("", "offline")])
+    monkeypatch.setattr(
+        routine_dispatch, "resolve_owner_session", lambda _o: next(answers),
+    )
+    monkeypatch.setattr(routine_dispatch, "runtime_presence", lambda _s: ("idle", ""))
+
+    assert RoutineRunner().run_next().reason == "session-verification-changed"
+    assert service.get_run_activation(run.run_id)["reason_code"] == "verification_changed"
+    assert db_routines.get_run(run.run_id)["status"] == "queued"
+    assert db_inbox.hent(bruger_id="bjorn", kilde_id="vaek-" + run.run_id) is None
+
+
+def test_activation_state_is_owner_scoped_and_erased_with_the_routine(
+    isolated_runtime, monkeypatch,
+):
+    from core.runtime import db_routine_activation, db_routines
+    from core.services import routine_dispatch
+    from core.services.routine_authorization import RoutineForbidden
+    from core.services.routine_runner import RoutineRunner
+    from core.services.routine_service import RoutineService
+
+    _service, routine, run = _run(isolated_runtime)
+    monkeypatch.setattr(
+        routine_dispatch, "resolve_owner_session", lambda _o: ("", "offline"),
+    )
+    RoutineRunner().run_next()
+
+    other = RoutineService(RoutinePrincipal("michelle", role="member"))
+    with pytest.raises(RoutineForbidden):
+        other.get_run_activation(run.run_id)
+    assert db_routines.delete_routine_content(routine.id) is True
+    assert db_routine_activation.get_activation(run.run_id) is None
 
 
 def test_b_idle_jarvis_executes_in_verified_session_once(
@@ -107,6 +184,9 @@ def test_b_idle_jarvis_executes_in_verified_session_once(
     # Sessionen er gemt på rækken, så reconcileren kan skrive evidence-JSON.
     raekke = db_routines.get_run(run.run_id, decrypt_for="bjorn")
     assert raekke["session_id"] == "chat-bjorn"
+    activation = service.get_run_activation(run.run_id)
+    assert activation["state"] == "activation_claimed"
+    assert activation["next_check_at"] == ""
     # The occurrence is already leased, so a second worker cannot execute it.
     assert runner.run_next() is None
     assert service.list_runs(routine.id)[0].run_id == run.run_id
@@ -115,25 +195,20 @@ def test_b_idle_jarvis_executes_in_verified_session_once(
 def test_c_offline_member_never_uses_another_users_session(
     isolated_runtime, monkeypatch,
 ):
-    from core.runtime import db_routines
     from core.services import routine_dispatch
     from core.services.routine_runner import RoutineRunner
 
-    _service, _routine, run = _run(isolated_runtime, owner="michelle")
+    _service, _routine, _queued = _run(isolated_runtime, owner="michelle")
+    asked = []
     monkeypatch.setattr(
-        routine_dispatch, "resolve_owner_session", lambda owner: ("", "offline"),
+        routine_dispatch, "resolve_owner_session",
+        lambda owner: asked.append(owner) or ("", "offline"),
     )
-    executed = []
     runner = RoutineRunner()
+    _forbid_background(monkeypatch, runner)
 
-    def isolated(run_id):
-        executed.append(db_routines.get_run(run_id)["owner_user_id"])
-        return "isolated"
-
-    monkeypatch.setattr(runner, "run_once", isolated)
-    assert runner.run_next() == "isolated"
-    assert executed == ["michelle"]
-    assert db_routines.get_run(run.run_id)["status"] == "queued"
+    assert runner.run_next().reason == "no-valid-session"
+    assert asked == ["michelle"]
 
 
 class _SuccessDriver:
@@ -232,3 +307,18 @@ def test_presence_unknown_naar_sensor_fejler(monkeypatch):
 
     monkeypatch.setattr(in_flight_runs, "levende_koersler", _braek)
     assert routine_dispatch.runtime_presence("chat-A") == ("unknown", "presence-unavailable")
+
+
+def test_configuration_waits_do_not_starve_the_queue(isolated_runtime, monkeypatch):
+    from core.services import routine_runner
+
+    monkeypatch.setattr(routine_runner, "_ROUTE_CANDIDATES_PER_TICK", 1)
+    _service, _routine, blocked = _run(isolated_runtime, mode="adaptive")
+    _service, _routine, healthy = _run(isolated_runtime, mode="background")
+    runner = routine_runner.RoutineRunner()
+    executed = []
+    monkeypatch.setattr(runner, "run_once", lambda run_id: executed.append(run_id) or "done")
+
+    assert runner.run_next().run_id == blocked.run_id
+    assert runner.run_next() == "done"
+    assert executed == [healthy.run_id]

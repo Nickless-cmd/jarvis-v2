@@ -15,6 +15,8 @@ sagde «leveret» om noget ingen nogensinde så.
 
 from __future__ import annotations
 
+import pytest
+
 from core.services.routine_migration import _definition
 
 
@@ -145,3 +147,43 @@ def test_background_opgave_bliver_background_gennem_hele_kaeden() -> None:
     rows = _source_rows(_recurring_conn("background", ""))
     recurring = [r for r in rows if r["source_kind"] == "recurring"]
     assert _mode(_definition(recurring[0])) == "background"
+
+
+def _dry_run_row(monkeypatch, **columns: object):
+    """Gå gennem `_source_rows` — ikke kun `_classify` — så eksporten testes."""
+    import sqlite3
+
+    import core.services.routine_migration as migration
+
+    monkeypatch.setattr(migration, "resolve_canonical_identity", lambda token: token)
+    row = {"task_id": "rec-1", "source": "jarvis-tool", "focus": "x",
+           "verified_owner_user_id": "u1", "execution_mode": "session",
+           "next_fire_at": "2026-12-11T05:15:00+00:00", "weekdays": "",
+           "weekday_times": "", "inbox_on_complete": 0, **columns}
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(f"CREATE TABLE recurring_tasks ({','.join(row)})")
+    conn.execute(
+        f"INSERT INTO recurring_tasks VALUES ({','.join('?' * len(row))})",
+        tuple(row.values()),
+    )
+    (source,) = migration._source_rows(conn)
+    assert {key: source[key] for key in columns} == columns
+    assert source["next_fire_at"] == row["next_fire_at"]
+    return migration._classify(source)
+
+
+@pytest.mark.parametrize("columns,reason", [
+    ({"execution_mode": "adaptive"}, "adaptive_execution_context"),
+    ({"weekdays": "1,2,3,4,5"}, "unsupported_recurrence"),
+    ({"weekday_times": '{"1": "06:15"}'}, "unsupported_recurrence"),
+    ({"inbox_on_complete": 1}, "unmapped_delivery_semantics"),
+])
+def test_uudtrykkelige_kilder_quarantines(monkeypatch, columns, reason) -> None:
+    owner, classification, _evidence = _dry_run_row(monkeypatch, **columns)
+    assert (owner, classification) == (None, reason)
+
+
+def test_almindelig_kilde_tildeles_stadig(monkeypatch) -> None:
+    owner, classification, _evidence = _dry_run_row(monkeypatch)
+    assert (owner, classification) == ("u1", "user_private")

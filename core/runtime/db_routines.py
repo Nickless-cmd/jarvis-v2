@@ -117,6 +117,17 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_routine_runs_claim
             ON routine_runs(status, created_at);
 
+        CREATE TABLE IF NOT EXISTS routine_run_activations (
+            run_id TEXT PRIMARY KEY REFERENCES routine_runs(run_id),
+            state TEXT NOT NULL,
+            reason_code TEXT NOT NULL DEFAULT '',
+            execution_context TEXT NOT NULL DEFAULT '',
+            session_policy TEXT NOT NULL DEFAULT '',
+            since TEXT NOT NULL,
+            last_checked_at TEXT NOT NULL,
+            next_check_at TEXT NOT NULL DEFAULT ''
+        );
+
         CREATE TABLE IF NOT EXISTS routine_tool_effects (
             effect_id TEXT PRIMARY KEY,
             run_id TEXT NOT NULL REFERENCES routine_runs(run_id),
@@ -844,6 +855,7 @@ def delete_routine_content(routine_id: str, *, reason_code: str = "user_deleted"
                 conn.execute("DELETE FROM routine_deliveries WHERE run_id=?", (run_id,))
                 conn.execute("DELETE FROM routine_tool_effects WHERE run_id=?", (run_id,))
                 conn.execute("DELETE FROM routine_run_events WHERE run_id=?", (run_id,))
+                conn.execute("DELETE FROM routine_run_activations WHERE run_id=?", (run_id,))
             conn.execute("DELETE FROM routine_runs WHERE routine_id=?", (routine_id,))
             conn.execute("DELETE FROM routine_versions WHERE routine_id=?", (routine_id,))
             # Keep the content-free cutover marker when private Routine data is
@@ -1076,7 +1088,13 @@ def next_queued_run(exclude: set[str] | None = None) -> dict[str, Any] | None:
         if skip:
             sql += f" AND run_id NOT IN ({','.join('?' * len(skip))})"
             params.extend(skip)
-        sql += " ORDER BY created_at,run_id LIMIT 1"
+        # En konfigurationsventen løser ikke sig selv: bagest, ellers fylder
+        # den hele tickets kandidatvindue og udsulter alle andre.
+        sql += (
+            " ORDER BY EXISTS(SELECT 1 FROM routine_run_activations a"
+            " WHERE a.run_id=routine_runs.run_id AND a.state='waiting_configuration'),"
+            "created_at,run_id LIMIT 1"
+        )
         row = conn.execute(sql, params).fetchone()
     return None if row is None else dict(row)
 

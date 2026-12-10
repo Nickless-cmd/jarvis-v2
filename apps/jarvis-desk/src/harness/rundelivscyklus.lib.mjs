@@ -40,7 +40,12 @@ export async function aabn(mode) {
       const items = dele.map((el) => {
         const erRunde = el.matches(rundeEl)
         const label = (el.textContent || '').replace(/\s+/g, ' ').trim()
-        const id = erRunde ? (label.match(/R\d|r\d/)?.[0] ?? label.slice(0, 20)) : (label.match(/SYNTESE-[ABC]/)?.[0] ?? label.slice(0, 20))
+        // Syntese-id'et skal være HELE navnet: `SYNTESE-[ABC]` gjorde
+        // SYNTESE-D til «SYNTESE-D. Dette er …» — et id der ikke matcher
+        // nogen forventet nøgle, så målingen læste den som en manglende blok.
+        const id = erRunde
+          ? (label.match(/R\d|r\d/)?.[0] ?? label.slice(0, 20))
+          : (label.match(/SYNTESE-[A-Z]/)?.[0] ?? label.match(/SLUTBESKED/)?.[0] ?? label.slice(0, 20))
         const iFold = !!el.closest('.rv-gruppe-ydre, .chat-flow-gruppe-ydre')
         const aktiv = erRunde && !!(el.matches('[data-aktiv-runde]') || el.querySelector('[data-aktiv-runde]'))
         const fader = erRunde && !!(el.matches('[data-pacing-skjult]') || el.querySelector('[data-pacing-skjult]'))

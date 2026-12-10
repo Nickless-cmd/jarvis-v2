@@ -122,9 +122,16 @@ def test_omtale_slipper_ikke_udfoerelse_igennem(cmd):
 
 
 def _blokeret(grund: str, forslag: dict) -> dict:
-    return {"status": "gate_blocked", "gate": "genstart_kun_udskudt",
-            "error": f"{grund}. {vagt.RAAD}", "remedy": vagt.RAAD,
-            "brug_i_stedet": forslag}
+    """Vagtens svar i den form den FAKTISK har.
+
+    `gate_type`/`message` er den klient-synlige kontrakt som begge visningsstier
+    læser; uden dem bliver et afvist kald vist som `[unknown] ` med tom besked
+    (målt 10/12-2026). `gate`/`error`/`remedy` bevares for bagudkompatibilitet.
+    """
+    besked = f"{grund}. {vagt.RAAD}"
+    return {"status": "gate_blocked", "gate_type": "genstart_kun_udskudt",
+            "message": besked, "gate": "genstart_kun_udskudt",
+            "error": besked, "remedy": vagt.RAAD, "brug_i_stedet": forslag}
 
 
 _SHELL = "genstart af jarvis-api/jarvis-runtime via shell er lukket i code mode"

@@ -94,7 +94,6 @@ async function aabnLuk(page, mode, scen) {
   // mens containeren gaar 196.3 -> 253.5. Maalt 10/12-2026: maalingen læste
   // R1's egen hoejde og fandt «0 mellemvaerdier» paa en fold der animerede.
   const hFold = aaben.map((s) => s.fold?.h ?? null).filter((h) => h !== null)
-  const hAaben = hFold
   const mellem = hFold.filter((h) => h > 1 && h < Math.max(...hFold) - 1).length
   // R1 kan allerede staa fuldt udfoldet i foerste frame (folden aabnes fra
   // lukket, og indholdet er der). Saa er der ingen overgang at maale — og det
@@ -109,7 +108,6 @@ async function aabnLuk(page, mode, scen) {
   const luk = await optag(page, () => page.locator('.rv-tur').click(), 900)
   const hR1 = luk.map((s) => findEller(s, 'R1').h)
   const oR1 = luk.map((s) => findEller(s, 'R1').o)
-  const topB = luk.map((s) => findEller(s, 'SYNTESE-B').y)
   const topC = luk.map((s) => findEller(s, 'SYNTESE-C').y)
   const slut = luk[luk.length - 1]
   krav(mode, scen, 'lukning: R1-højde og opacity falder monotont til 0',
@@ -332,7 +330,6 @@ for (const mode of modes) {
     await page.evaluate(() => window.__trin(1)); await vent(page, 500)
     for (let n = 2; n <= 5; n++) { await page.evaluate((n) => window.__trin(n), n); await vent(page, 600) }
     await page.evaluate(() => window.__trin(6)); await vent(page, 300)
-    const foer = await snap(page)
     // Code mode har INGEN pacer (`paceFinalAnswer` er chat-only), så `pace` er
     // her summen af den tekst der FINDES i DOM'en. Lukker man folden, fjernes
     // foldens tekst fra DOM'en — målt 10/12-2026: 775 (åben) ↔ 259 (lukket),

@@ -214,6 +214,44 @@ describe('ChatView integration', () => {
     expect(container.querySelector('.msg-block[data-just-completed]')).toHaveTextContent('svar')
   })
 
+  it('tegner den levende tur INDE i transskriptets raekker, ikke som et sideloebende barn', async () => {
+    // MÅLT 10/12-2026, frame for frame i Chromium: ved overdragelsen forsvandt
+    // svaret i én frame, `msg-block` gik 1→2, og markøren på svar-container'en
+    // var tabt. Årsagen var placeringen: den levende række stod EFTER
+    // historikkens array, mens den persisterede står inde i det — to slots i
+    // Reacts børneliste giver unmount+mount uanset nøgle. Testen her vagter
+    // netop placeringen og wrapperen, ikke teksten.
+    const { container } = render(
+      <SettingsProvider initialConfig={cfg}>
+        <SessionProvider config={cfg}>
+          <StreamProvider config={cfg}>
+            <PermissionProvider>
+              <PanelProvider defaultWidth={400}>
+                <ChatView sessionId="s1" />
+              </PanelProvider>
+            </PermissionProvider>
+          </StreamProvider>
+        </SessionProvider>
+      </SettingsProvider>,
+    )
+    await userEvent.type(screen.getByRole('textbox'), 'hej{Enter}')
+    expect(await screen.findByText('hej')).toBeInTheDocument()
+    act(() => {
+      handlersRef.current?.onRunId('r1')
+      handlersRef.current?.onEvent({ type: 'message_start', message: { id: 'r1', model: 'm', provider: 'p', lane: 'l', session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 } } })
+      handlersRef.current?.onEvent({ type: 'system_event', kind: 'final_answer_start', payload: { run_id: 'r1' } })
+      handlersRef.current?.onEvent({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+      handlersRef.current?.onEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'svar' } })
+    })
+    expect(await screen.findByText('svar')).toBeInTheDocument()
+    const levende = container.querySelector('.transcript .msg-block[data-rail-id="a-r1"]')
+    expect(levende).not.toBeNull()
+    expect(levende).toHaveTextContent('svar')
+    // Bruger-raekken OG den levende svar-raekke er begge msg-blokke — altsaa
+    // staar den levende tur paa den plads den persisterede række indtager.
+    expect(container.querySelectorAll('.transcript .msg-block').length).toBeGreaterThanOrEqual(2)
+  })
+
   it('sender teksten der STAAR i feltet, ikke en state der er et tick bagud', async () => {
     // 18/11-2026. Testen ovenfor faldt periodisk paa CI med «Unable to find an
     // element with the text: hej» EFTER 3225 ms — altsaa efter at `findByText`

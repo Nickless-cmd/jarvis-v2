@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { udenAktivRun } from './transcriptFilter'
+import { raekkeNoegler, udenAktivRun } from './transcriptFilter'
 
 type Række = { id: string; run_id?: string | null; tekst: string }
 
@@ -122,5 +122,38 @@ describe('udenAktivRun', () => {
     ]
     const ud = udenAktivRun(raekker, 'r1', true, `${kort} Men det er en helt anden og meget laengere tekst.`)
     expect(ud.map((m) => m.id)).toEqual(['u1', 'message-abc'])
+  })
+})
+
+describe('raekkeNoegler', () => {
+  // MÅLT 10/12-2026: ved overdragelsen blev svar-noden fjernet og en anden
+  // monteret — markøren var tabt, og svaret var tomt i én frame. Nøglen er
+  // dét der gør de to rækker til SAMME element i reconciler'en.
+  it('giver den levende tur og dens persisterede kopi SAMME noegle', () => {
+    const levende = { id: 'a-r1', run_id: 'r1' }
+    const persisteret = { id: 'message-9', run_id: 'r1' }
+    expect(raekkeNoegler([levende])).toEqual(['run-r1'])
+    expect(raekkeNoegler([persisteret])).toEqual(['run-r1'])
+  })
+
+  it('giver raekker uden run_id deres eget id — en tom noegle maa ikke smelte svar sammen', () => {
+    expect(raekkeNoegler([{ id: 'message-1' }, { id: 'message-2', run_id: null }]))
+      .toEqual(['message-1', 'message-2'])
+  })
+
+  it('falder tilbage til raekkens eget id hvis to raekker deler run, saa React ikke moeder en dublet', () => {
+    const noegler = raekkeNoegler([
+      { id: 'message-9', run_id: 'r1' },
+      { id: 'message-10', run_id: 'r1' },
+    ])
+    expect(noegler).toEqual(['run-r1', 'message-10'])
+    expect(new Set(noegler).size).toBe(noegler.length)
+  })
+
+  it('holder forskellige runs adskilt', () => {
+    expect(raekkeNoegler([
+      { id: 'a-r1', run_id: 'r1' },
+      { id: 'message-9', run_id: 'r2' },
+    ])).toEqual(['run-r1', 'run-r2'])
   })
 })

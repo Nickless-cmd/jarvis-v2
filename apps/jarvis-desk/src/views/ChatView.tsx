@@ -86,7 +86,7 @@ import { PauseAskKort } from '../components/feedback/PauseAskKort'
 import { CompactionNotice } from '../components/transcript/CompactionNotice'
 import { useChatFlow } from '../hooks/useChatFlow'
 import { deriveChatFlow } from '../lib/chatFlowModel'
-import { udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
+import { broId, raekkeNoegler, udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
 import { udenErstattede } from '../lib/gensendDublet'
 import { svarPacingGate } from '../lib/svarPacing'
 import { ChatFlowOnboarding } from '../components/rich/ChatFlowOnboarding'
@@ -609,7 +609,6 @@ export function ChatView({
   const followedChatMode = followedRunId
     ? chatFlow.activeModeForRun(followedRunId)
     : historicalChatMode
-  const visLevendeTur = pacing.visLevendeTur
   const markerSvarPacet = useCallback(() => {
     if (stream.activeRunId) setPacedAnswerRunId(stream.activeRunId)
   }, [stream.activeRunId])
@@ -778,8 +777,30 @@ export function ChatView({
   // MAALT 2/12-2026 i den rigtige app: 120 chat-beskeder er stadig ca. 55.000 DOM-noder (ca. 420 pr. besked, mod ca. 160 i Code Mode), så vinduet er nu det
   // delte `lib/vindueretHistorik.ts` med mindre grundvindue: kun de seneste CHAT_VINDUE_BASIS beskeder monteres, ældre hentes ind ved rulning mod toppen
   // eller klik, rullepositionen holdes, og rail-hop til en ældre besked monterer den først. Alle beskeder ligger stadig i `sessions.messages`.
-  const vindue = useVindueretHistorik(renderedTranscriptMessages, sessionId ?? null, transcriptRef, { basis: CHAT_VINDUE_BASIS, trin: CHAT_VINDUE_TRIN })
+  // ── DEN LEVENDE TUR STÅR I SAMME ARRAY SOM HISTORIKKEN (11/12/2026) ──
+  //
+  // Målt 10/12-2026, frame for frame i Chromium: ved overdragelsen forsvandt
+  // svaret i én frame — `msg-block` gik 1→2, markøren på svar-container'en var
+  // TABT, og indholdet var tomt i 10–17 ms. Noden blev ikke opdateret; den blev
+  // fjernet og en anden monteret. Kontrakten er at svaret skal bevare sin
+  // DOM-identitet og ikke forsvinde, genmonteres eller genproduceres.
+  //
+  // Årsagen var PLACERINGEN, ikke filteret: den levende række stod som et
+  // selvstændigt barn EFTER historikkens array, mens den persisterede række står
+  // inde i det. To slots i Reacts børneliste giver unmount+mount, uanset hvilken
+  // nøgle rækkerne har. Derfor fødes den levende tur nu ind i arrayet på den
+  // plads den persisterede række senere indtager, og begge bærer nøglen
+  // `run-<run_id>` (se `raekkeNoegler`), så reconciler'en genbruger elementet.
+  type LevendeRaekke = { id: string; role: 'assistant'; run_id: string; levende: true }
+  const levendeRaekke: LevendeRaekke | null = pacing.visLevendeTur && stream.activeRunId
+    ? { id: broId(stream.activeRunId), role: 'assistant', run_id: stream.activeRunId, levende: true }
+    : null
+  const raekkerTilVisning: readonly (typeof renderedTranscriptMessages[number] | LevendeRaekke)[] = levendeRaekke
+    ? [...renderedTranscriptMessages, levendeRaekke]
+    : renderedTranscriptMessages
+  const vindue = useVindueretHistorik(raekkerTilVisning, sessionId ?? null, transcriptRef, { basis: CHAT_VINDUE_BASIS, trin: CHAT_VINDUE_TRIN })
   const visteTranscriptMessages = vindue.synlige
+  const raekkeNoegle = raekkeNoegler(visteTranscriptMessages)
 
   // Persisterede ture bærer ingen varighed i sig — men assistentrækken
   // skrives ved turens SLUTNING og brugertrækken ved dens START, så spændet
@@ -1378,12 +1399,31 @@ export function ChatView({
           </div>
         )}
         <VisAeldre skjulte={vindue.skjulte} onVis={vindue.visFlere} containerRef={transcriptRef} />
-        {visteTranscriptMessages.map((m) => m.role === 'compact_marker' ? (
-          <div key={m.id} data-rail-id={m.id} className="msg-block">
+        {visteTranscriptMessages.map((m, i) => 'levende' in m ? (
+          /* Den levende tur sidder nu på den plads den persisterede række
+             indtager bagefter — samme nøgle og samme `.msg-block`-wrapper. Det
+             er dét der gør overdragelsen til en prop-opdatering i stedet for en
+             unmount+mount (målt 10/12-2026: noden blev erstattet, og svaret var
+             tomt i én frame). */
+          <Fragment key={raekkeNoegle[i]}>
+            <div data-rail-id={m.id} className="msg-block">
+              <MessageRow presentation="chat" chatMode={primaryChatMode} status={stream.status}
+                workingStep={stream.workingStep} runId={stream.activeRunId} turStart={stream.turStart} turId={stream.turId} turSlut={stream.turSlut}
+                onWorkExpanded={() => { if (stream.activeRunId) expandedChatRuns.current.add(stream.activeRunId) }}
+                role="assistant" blocks={withoutPauseAsk(liveChatBlokke(stream))} density="compact" streaming={streaming}
+                finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter}
+                tankeResumeer={stream.tankeResumeer} config={raekkeConfig}
+                tokens={stream.usage.output}
+                paceFinalAnswer={afslutterSvarPacing}
+                onAnswerPaced={markerSvarPacet} />
+            </div>
+          </Fragment>
+        ) : m.role === 'compact_marker' ? (
+          <div key={raekkeNoegle[i]} data-rail-id={m.id} className="msg-block">
             <CompactionNotice stats={compactionById.get(m.id)} />
           </div>
         ) : (
-          <Fragment key={m.id}>
+          <Fragment key={raekkeNoegle[i]}>
           {/* Samme boks som en besked. Stod den som en bar flex-soeskende af
               `.msg-block`, fik den transkriptets fulde bredde, mens beskederne
               har deres egen — saa stregen laa forskudt (Bjoern 23/9-2026). */}
@@ -1424,20 +1464,7 @@ export function ChatView({
             (Bjørn 17/10-2026: «tur hoved … skal være der osse uden tool
             kald».) Gaten krævede før en blok eller midlertidig tekst, så
             hovedet manglede netop i turens første øjeblik. */}
-        {visLevendeTur && (
-          <>
-            {streaming && stream.activeRunId ? <ChatFlowOnboarding runId={stream.activeRunId} streaming model={primaryChatModel} /> : null}
-            <MessageRow presentation="chat" chatMode={primaryChatMode} status={stream.status}
-              workingStep={stream.workingStep} runId={stream.activeRunId} turStart={stream.turStart} turId={stream.turId} turSlut={stream.turSlut}
-              onWorkExpanded={() => { if (stream.activeRunId) expandedChatRuns.current.add(stream.activeRunId) }}
-              role="assistant" blocks={withoutPauseAsk(liveChatBlokke(stream))} density="compact" streaming={streaming}
-              finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter}
-              tankeResumeer={stream.tankeResumeer} config={raekkeConfig}
-              tokens={stream.usage.output}
-              paceFinalAnswer={afslutterSvarPacing}
-              onAnswerPaced={markerSvarPacet} />
-          </>
-        )}
+        {streaming && stream.activeRunId ? <ChatFlowOnboarding runId={stream.activeRunId} streaming model={primaryChatModel} /> : null}
         {/* Autonomt wakeup-run: token-stream live mens det kører. Når det er
             færdigt (status≠working) overtager serverens persisterede besked via
             refresh — så vi undgår dobbelt-render. ÉN kilde pr. run: undertryk

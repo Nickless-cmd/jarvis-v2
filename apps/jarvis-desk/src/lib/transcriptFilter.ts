@@ -143,3 +143,38 @@ export function udenAktivRun<T extends TransskriptRække>(
     return true
   })
 }
+
+/**
+ * React-nøgle pr. række — så den levende tur og dens persisterede kopi bliver
+ * SAMME element i reconciler'en.
+ *
+ * ## Hvorfor (målt 10/12-2026, frame for frame i Chromium)
+ *
+ * Ved overdragelsen fra streamingbesked til persisteret besked forsvandt svaret
+ * i præcis én frame: `msg-block` gik 1→2, den markør jeg havde sat på
+ * svar-container'en var TABT, og indholdet var tomt i 10–17 ms. Noden blev
+ * altså ikke opdateret — den blev fjernet og en anden monteret. Det er bruddet
+ * på kontrakten «svaret skal bevare sin DOM-identitet og må ikke forsvinde,
+ * genmonteres eller genproduceres ved afslutningen».
+ *
+ * Årsagen var PLACERINGEN, ikke filteret: den levende række stod som et
+ * selvstændigt barn EFTER historikkens array, mens den persisterede række står
+ * inde i det. To forskellige slots i Reacts børneliste giver unmount+mount,
+ * uanset hvilken nøgle rækkerne har. Derfor fødes den levende tur nu ind i
+ * arrayet, og begge rækker bærer nøglen `run-<run_id>`.
+ *
+ * Rækker uden `run_id` beholder deres eget id — en tom nøgle må aldrig smelte
+ * to svar sammen. Kan to rækker dele run (fx en dublet fra en gensend), får den
+ * ANDEN sit eget id, så React ikke møder en dublet-nøgle og kaster.
+ */
+export function raekkeNoegler<T extends TransskriptRække>(beskeder: readonly T[]): string[] {
+  const brugte = new Set<string>()
+  return beskeder.map((m) => {
+    const rid = m.run_id
+    if (rid === null || rid === undefined || rid === '') return m.id
+    const noegle = `run-${String(rid)}`
+    if (brugte.has(noegle)) return m.id
+    brugte.add(noegle)
+    return noegle
+  })
+}

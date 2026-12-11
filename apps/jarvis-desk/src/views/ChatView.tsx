@@ -614,6 +614,13 @@ export function ChatView({
   }, [stream.activeRunId])
   const observedChatRuns = useRef(new Set<string>())
   const expandedChatRuns = useRef(new Set<string>())
+  // Den levende tur står nu inde i transskriptets .map() sammen med historikken,
+  // så dens props skal være stabile — ellers bryder den MessageRow's memo for
+  // HELE samtalen ved hver stream-opdatering (samme krav som `stabileHandlinger`
+  // stiller til de persisterede rækker).
+  const markerArbejdeUdvidet = useCallback(() => {
+    if (stream.activeRunId) expandedChatRuns.current.add(stream.activeRunId)
+  }, [stream.activeRunId])
   useEffect(() => {
     const runId = stream.activeRunId
     if (!runId || !['done', 'interrupted', 'error'].includes(stream.status)
@@ -1409,7 +1416,7 @@ export function ChatView({
             <div data-rail-id={m.id} className="msg-block">
               <MessageRow presentation="chat" chatMode={primaryChatMode} status={stream.status}
                 workingStep={stream.workingStep} runId={stream.activeRunId} turStart={stream.turStart} turId={stream.turId} turSlut={stream.turSlut}
-                onWorkExpanded={() => { if (stream.activeRunId) expandedChatRuns.current.add(stream.activeRunId) }}
+                onWorkExpanded={markerArbejdeUdvidet}
                 role="assistant" blocks={withoutPauseAsk(liveChatBlokke(stream))} density="compact" streaming={streaming}
                 finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter}
                 tankeResumeer={stream.tankeResumeer} config={raekkeConfig}

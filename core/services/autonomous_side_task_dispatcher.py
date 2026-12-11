@@ -276,15 +276,13 @@ def dispatch_one() -> dict[str, Any]:
     # `_target_session()` øverst, før vi vidste hvilken opgave der var tale om —
     # så svaret var «ejerens aktive samtale» uanset hvilket arbejde der skulle
     # udføres, og et autonomt run kunne lande midt i en igangværende snak.
-    # Nu bærer opgaven sin egen adresse ind i valget. Er der ingen samtale at
-    # lande i, frigives leasen og opgaven bliver i køen — et run uden en
-    # samtale er præcis den silo vække-vejene findes for at undgå.
+    # Nu bærer opgaven sin egen adresse ind i valget.
+    #
+    # `_session_for_task` returnerer ALTID en adresse: findes der ingen samtale,
+    # svarer den baggrundssiloen (26/11-2026). Den gamle `no-session`-gren her
+    # kunne derfor ikke længere rammes og er fjernet — en side-opgave har altid
+    # et sted at køre.
     session_id = _session_for_task(task)
-    if not session_id:
-        side_tasks.release_autonomous_claim(
-            task_id, worker_id=worker_id, reason="ingen samtale at lande i",
-        )
-        return {"status": "ok", "started": 0, "reason": "no-session"}
 
     try:
         def _started(*, visible_run_id: str, session_id: str, **_kw: Any) -> None:

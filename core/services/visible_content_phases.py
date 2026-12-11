@@ -172,6 +172,15 @@ class WorkContentProjection:
         # kaldet, ikke til hændelsen.
         if not call or not call.get('id'):
             return
+        tid = str(call['id'])
+        # Et kald der ALLEREDE er annonceret er ikke en ny runde. `start_round()`
+        # nulstiller `text_index`, så næste delta åbner en ny blok — og fordi
+        # streamen leverer tekst- og tool-deltaer i skift, blev ét svar delt i
+        # hundredvis af tekstblokke (målt 11/12-2026: 633 blokke for 208 tegn,
+        # 618 af dem tekst). Dedupe-tjekket stod her allerede, men EFTER
+        # `start_round()`, så det reddede kun tool_use-blokken — ikke teksten.
+        if any(block.get('type') == 'tool_use' and block.get('id') == tid for block in self.blocks):
+            return
         self.start_round()
         import json
         function = call.get('function') or {}
@@ -181,11 +190,9 @@ class WorkContentProjection:
                 arguments = json.loads(arguments)
             except (ValueError, TypeError):
                 arguments = {}
-        tid = str(call['id'])
-        if not any(block.get('type') == 'tool_use' and block.get('id') == tid for block in self.blocks):
-            self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
-                'name':str(function.get('name') or call.get('name') or 'tool'),
-                'input':arguments if isinstance(arguments, dict) else {}}))
+        self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
+            'name':str(function.get('name') or call.get('name') or 'tool'),
+            'input':arguments if isinstance(arguments, dict) else {}}))
 
     def add_thinking(self, text: str) -> None:
         if self.thinking_index is None:

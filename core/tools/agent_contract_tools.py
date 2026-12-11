@@ -227,7 +227,49 @@ def _ejer_fra_session(session: str) -> str:
             ).fetchone()
     except Exception:  # DB utilgaengelig maa ikke goere vaerktoejet ubrugeligt
         return ""
-    return str(row["owner_user_id"] or "").strip() if row else ""
+    ejer = str(row["owner_user_id"] or "").strip() if row else ""
+    if ejer:
+        return ejer
+    # System-silo uden ejer-stempel (11/12-2026).
+    #
+    # Maalt i drift: 392 af 392 `auto-*`-sessioner havde tom `owner_user_id`,
+    # fordi `get_or_create_named_session` indsaetter UDEN ejer. Guarden fik
+    # derfor tom ejer i hver eneste vaekning, og alle fire agent-vaerktoejer
+    # (Task, review_agent_work, integrate_agent_work, wait_agents) svarede
+    # `INVALID_SCOPE: ejer og session mangler`. Guarden havde ret — vaerdien
+    # den slog op fandtes ikke.
+    #
+    # En system-silo er pr. definition ikke et sted et menneske sidder
+    # (`is_system_session`), saa der findes ingen anden ejer at hente: den
+    # kanoniske ejer er den eneste sande. Samme praecedens som
+    # `start_autonomous_run` bruger naar den binder konteksten.
+    #
+    # For en ALMINDELIG session gaelder fald-tilbage-reglen ikke. Der er en
+    # tom ejer et aegte svar («ingen ejer»), ikke en manglende vaerdi — og et
+    # ukendt id maa aldrig arve ejerens autoritet.
+    return _system_silo_ejer(session)
+
+
+def _system_silo_ejer(session: str) -> str:
+    """Kanonisk ejer for en system-silo — '' for alle andre sessioner.
+
+    Skoenhedsregel: kun siloer uden et menneske (`is_system_session`) maa
+    arve ejeren. En vilkaarlig session med tomt stempel skal blive tom.
+    """
+    try:
+        from core.services.autonomous_sessions import is_system_session
+    except Exception:  # importfejl maa ikke vaelte vaerktoejet — tom ejer er sikker
+        return ""
+    if not is_system_session(session):
+        return ""
+    try:
+        from core.identity.owner_resolver import owner_user_id
+    except Exception:  # samme regel: en manglende resolver er tom, ikke en gaet
+        return ""
+    try:
+        return str(owner_user_id() or "").strip()
+    except Exception:  # uloeselig ejer er tom — et ukendt id maa aldrig arve autoritet
+        return ""
 
 
 def _principal(args: dict[str, Any]) -> tuple[str, str, str]:

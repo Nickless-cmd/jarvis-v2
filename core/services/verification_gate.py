@@ -22,6 +22,7 @@ actions. That's a separate decision after we have data.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shlex
 from datetime import UTC, datetime, timedelta
@@ -733,6 +734,54 @@ def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+#: Kommandoer hvor ALLE ikke-flag-argumenter er stier. Bevidst konservativ:
+#: en kommando vi ikke kender her giver ingen target — ikke et gæt.
+_PATH_ARG_COMMANDS: frozenset[str] = frozenset({"mv", "cp", "rm", "tee", "touch"})
+
+#: Redirect og ``sed -i`` er de to former der skriver til en fil uden at
+#: kommandoen selv står i listen ovenfor.
+_REDIRECT_RE = re.compile(r">>?\s*([^\s;&|<>]+)")
+_SED_INPLACE_RE = re.compile(r"\bsed\s+(?:-[a-zA-Z]*i[a-zA-Z]*)\b(.*)")
+
+
+def _shell_targets(command: str) -> list[str]:
+    """Stier en shell-kommando skriver til — udledt af kommandoen selv.
+
+    HVORFOR (12/12-2026): ``bash`` bærer ALDRIG ``payload.path`` (målt: 0 af
+    14.148 kald over syv døgn), og efter readback- og exit_code-grenene er
+    shell-mutationer den ENESTE klasse der når ``mutations``. Uden et mål her
+    var ``warned_targets`` tom pr. konstruktion, ``measurable_total`` altid 0,
+    og R2-raten kunne ikke antage en værdi. Kommandoen bærer stien — den skal
+    blot læses. Konservativ med vilje: hellere tom end et gæt. Citater omkring
+    en sti fjernes ikke; en quoted sti giver derfor ingen target, hvilket er
+    den sikre fejlretning.
+    """
+    stier: list[str] = []
+    for raw in _REDIRECT_RE.findall(command or ""):
+        stier.append(raw)
+    m = _SED_INPLACE_RE.search(command or "")
+    if m:
+        tokens = [t for t in m.group(1).split() if not t.startswith(("-", "+"))]
+        # sidste token er filen; udtrykket kommer før den
+        if len(tokens) >= 2:
+            stier.append(tokens[-1])
+    for segment in re.split(r"[;&|]+", command or ""):
+        tokens = segment.strip().split()
+        if not tokens:
+            continue
+        base = tokens[0].rsplit("/", 1)[-1]
+        if base in _PATH_ARG_COMMANDS:
+            for t in tokens[1:]:
+                if not t.startswith(("-", "+")):
+                    stier.append(t)
+    rene = {
+        os.path.normpath(x) if x.startswith("/") else x
+        for x in stier
+        if x and x != "&1" and x != "&2"
+    }
+    return sorted(rene)
+
+
 def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str, Any]:
     """Return verification-gate signals for the recent window."""
     events = _recent_events(minutes=minutes)
@@ -782,11 +831,21 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
 
     # Alle mål advarslen handler om (ucappet) — R2-telemetrien kræver at et
     # senere kald rammer et af dem, før advarslen tæller som fulgt.
+    # Shell-mutationer bærer ingen `path` (målt 12/12-2026: 0 af 14.148
+    # bash-kald over syv døgn). Efter readback- og exit_code-grenene er de
+    # den ENESTE klasse der når `mutations` — så uden en udledt sti ville
+    # `warned_targets` være tom pr. konstruktion, `measurable_total` altid 0,
+    # og R2-raten kunne ikke antage en værdi.
+    _shell_target_set: set[str] = set()
+    for i in mutations:
+        pl = i.get("payload") or {}
+        if str(pl.get("tool") or "") in _MUTATION_TOOLS_SHELL:
+            _shell_target_set.update(_shell_targets(str(pl.get("command") or "")))
     warned_targets = sorted({
         str(p.get("path") or p.get("verify_target"))
         for p in ((i.get("payload") or {}) for i in mutations + failed)
         if p.get("path") or p.get("verify_target")
-    })
+    } | _shell_target_set)
 
     return {
         "status": "ok",

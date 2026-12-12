@@ -721,3 +721,45 @@ def test_section_names_path_and_correct_param():
     assert section is not None
     assert "/tmp/konkret.md" in section
     assert "expected_substring" in section
+
+def test_shell_mutation_faar_target_udledt_af_kommandoen():
+    """Uden et mål kan R2 ikke måles (12/12-2026).
+
+    `bash` bærer aldrig payload.path (målt: 0 af 14.148 kald over syv døgn), og
+    efter readback- og exit_code-grenene er shell-mutationer den ENESTE klasse
+    der når `mutations`. Stien skal derfor udledes af kommandoen — ellers er
+    warned_targets tom pr. konstruktion og raten udefineret.
+    """
+    events = [
+        _evt("bash", extra_payload={"command": "sed -i s/a/b/ /tmp/x.txt", "exit_code": 3}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        svar = evaluate_verification_gate()
+    assert svar["warned_targets"] == ["/tmp/x.txt"]
+
+
+def test_shell_mutation_uden_sti_giver_ingen_gaet():
+    """En kommando uden sti må ikke producere et falsk mål.
+
+    Værnet skal fejle mod det der standser: hellere en tom liste end en
+    advarsel der peger på noget kommandoen ikke rørte.
+    """
+    events = [
+        _evt("bash", extra_payload={"command": "echo hej; ls -la", "exit_code": 3}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        svar = evaluate_verification_gate()
+    assert svar["warned_targets"] == []
+
+
+def test_redirect_og_rm_giver_begge_stier():
+    """To former i samme kommando skal begge fanges — ikke kun den første."""
+    events = [
+        _evt(
+            "bash",
+            extra_payload={"command": "echo a > /tmp/one.txt && rm -rf /tmp/to", "exit_code": 3},
+        ),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        svar = evaluate_verification_gate()
+    assert svar["warned_targets"] == ["/tmp/one.txt", "/tmp/to"]

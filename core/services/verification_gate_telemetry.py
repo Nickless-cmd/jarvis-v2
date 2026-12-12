@@ -774,6 +774,13 @@ def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
     `rate` er None naar ingen filmutation baerer en sti — det betyder «ikke
     maalt», ikke «0 %». `by_stratum` deler paa synlige og autonome koersler,
     saa et fald i den ene ikke kan skjules af den anden.
+
+    Maalt 12/12-2026: denne uge 369/1692 = 21,8 %, ugen foer 342/1339 =
+    25,5 % — et FALD paa 3,7 procentpoint, ikke et fladt leje. Der findes kun
+    to uger: `path` optraeder foerst paa `tool.completed` fra 28/11-2026, saa
+    30- og 14-doegnsvinduet giver praecis samme tal (711/3031) og et laengere
+    vindue tilfoejer ingen historik. Enhver paastand om en laengere tendens
+    er derfor ugrundet — ogsaa i commit-beskeder.
     """
     import json as _json
 

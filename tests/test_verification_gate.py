@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from core.services.verification_gate import (
     _scan,
+    _shell_targets,
     evaluate_verification_gate,
     verification_gate_section,
 )
@@ -763,3 +764,26 @@ def test_redirect_og_rm_giver_begge_stier():
     with patch("core.services.verification_gate._recent_events", return_value=events):
         svar = evaluate_verification_gate()
     assert svar["warned_targets"] == ["/tmp/one.txt", "/tmp/to"]
+
+
+class TestShellTargets:
+    """Mål udledt af bash-kommandoen — advarslen skal pege på en fil (12/12-2026)."""
+
+    def test_redirect_til_enhed_er_ikke_et_maal(self) -> None:
+        assert _shell_targets("rg -n foo bar.py 2>/dev/null") == []
+
+    def test_heredoc_krop_laeses_ikke_som_kommando(self) -> None:
+        cmd = "cat > /tmp/probe.mjs <<'EOF'\nif (a > b.type) { }\nEOF"
+        assert _shell_targets(cmd) == ["/tmp/probe.mjs"]
+
+    def test_rm_med_redirect_rest_giver_kun_filen(self) -> None:
+        assert _shell_targets("rm -f /tmp/a.txt 2>/dev/null") == ["/tmp/a.txt"]
+
+    def test_sed_i_giver_den_redigerede_fil(self) -> None:
+        assert _shell_targets("sed -i 's/a/b/' core/x.py") == ["core/x.py"]
+
+    def test_mv_giver_begge_stier(self) -> None:
+        assert _shell_targets("mv a.txt b.txt") == ["a.txt", "b.txt"]
+
+    def test_flag_og_shell_syntaks_er_ikke_maal(self) -> None:
+        assert _shell_targets("touch -c $(pwd)/x") == []

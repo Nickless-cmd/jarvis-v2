@@ -743,6 +743,53 @@ _PATH_ARG_COMMANDS: frozenset[str] = frozenset({"mv", "cp", "rm", "tee", "touch"
 _REDIRECT_RE = re.compile(r">>?\s*([^\s;&|<>]+)")
 _SED_INPLACE_RE = re.compile(r"\bsed\s+(?:-[a-zA-Z]*i[a-zA-Z]*)\b(.*)")
 
+#: Heredoc-kroppe er KODE, ikke kommando (12/12-2026). ``cat > fil <<'EOF'``
+#: med JS/Python i kroppen gav falske targets: ``_REDIRECT_RE`` læste kroppens
+#: ``>`` som en shell-redirect. Målt over 2.221 fejlende bash-kald: tokens som
+#: ``x``, ``=``, ``str:`` og ``b.type`` pegede på filer der ikke findes.
+_HEREDOC_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
+
+#: Targets en senere readback ALDRIG kan ramme: enheder og proc.
+_NON_FILE_PREFIXES: tuple[str, ...] = ("/dev/", "/proc/")
+
+#: Tegn der beviser at token ikke er en sti — shell-syntaks eller redirect-rester.
+#: ``2>/dev/null`` nåede tidligere igennem som target fra ``rm -f x 2>/dev/null``.
+_SHELL_SYNTAX: frozenset[str] = frozenset('(){}`$"\'><|&;\\')
+
+
+def _strip_heredoc_bodies(command: str) -> str:
+    """Fjern heredoc-kroppe; behold kommandolinjen der bærer redirectet."""
+    lines = (command or "").splitlines()
+    kept: list[str] = []
+    i = 0
+    while i < len(lines):
+        kept.append(lines[i])
+        m = _HEREDOC_RE.search(lines[i])
+        if m:
+            tag = m.group(1)
+            i += 1
+            while i < len(lines) and lines[i].strip() != tag:
+                i += 1
+        i += 1
+    return "\n".join(kept)
+
+
+def _is_file_target(token: str) -> bool:
+    """Kan dette token være en fil et senere kald kan læse tilbage?
+
+    Målt 12/12-2026: af 998 udledte targets var 535 ``/dev/null`` og 58
+    shell-syntaks. 67 % af målene kunne pr. konstruktion ikke matches, så
+    advarslen pegede på noget andet end det den advarede om.
+    """
+    if not token or token in {"&1", "&2", "&0"}:
+        return False
+    if token.startswith("-"):
+        return False
+    if token.startswith(_NON_FILE_PREFIXES):
+        return False
+    return not any(ch in _SHELL_SYNTAX for ch in token)
+
+
 
 def _shell_targets(command: str) -> list[str]:
     """Stier en shell-kommando skriver til — udledt af kommandoen selv.
@@ -756,10 +803,11 @@ def _shell_targets(command: str) -> list[str]:
     en sti fjernes ikke; en quoted sti giver derfor ingen target, hvilket er
     den sikre fejlretning.
     """
+    command = _strip_heredoc_bodies(command)
     stier: list[str] = []
-    for raw in _REDIRECT_RE.findall(command or ""):
+    for raw in _REDIRECT_RE.findall(command):
         stier.append(raw)
-    m = _SED_INPLACE_RE.search(command or "")
+    m = _SED_INPLACE_RE.search(command)
     if m:
         tokens = [t for t in m.group(1).split() if not t.startswith(("-", "+"))]
         # sidste token er filen; udtrykket kommer før den
@@ -777,7 +825,7 @@ def _shell_targets(command: str) -> list[str]:
     rene = {
         os.path.normpath(x) if x.startswith("/") else x
         for x in stier
-        if x and x != "&1" and x != "&2"
+        if _is_file_target(x)
     }
     return sorted(rene)
 

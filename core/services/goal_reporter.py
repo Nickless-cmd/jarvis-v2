@@ -13,9 +13,11 @@ Den læser de tre tal, skriver dem som én goal-update, og sætter `progress_pct
 efter målets EGNE kriterier. Er ét kriterium ikke opfyldt, er det det svageste
 led der bestemmer — ikke gennemsnittet. Målet er ikke i mål før begge er det.
 
-R2-kriteriet vejes på udfaldsaksen (`measure_outcome_axis`: blev advarslen fulgt
-af en ægte verifikation?), ikke på 60-sekunders reaktionsraten. Uden en målt
-dækning gives der ingen score.
+R2-kriteriet vejes på MÅL-aksen (`get_telemetry_summary`: heed_rate =
+heeded/measurable over advarsler der bærer et `targets`), ikke på
+tids-aksen. `measure_outcome_axis` matcher kun på tid (1:1) og rapporteres
+derfor som «reaktion» ved siden af — den tæller ikke i scoren. Uden en målbar
+advarsel (measurable_total == 0) er dækningen None, og der gives ingen score.
 """
 from __future__ import annotations
 
@@ -69,7 +71,8 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
     """
     tick_score: float | None = None
     adherence: float | None = None
-    heed_rate: float | None = None
+    summary: dict[str, Any] = {}
+    coverage_error: str | None = None
 
     try:
         from core.services.agent_self_evaluation import (
@@ -82,15 +85,23 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
     except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
         logger.warning("goal_reporter: selv-evaluering kunne ikke læses: %s", exc)
 
+    # Dækningen dømmes på MÅL-aksen: heed_rate = heeded/measurable, hvor begge
+    # tæller advarsler der bærer et `targets`. Er measurable_total == 0, findes
+    # der ingen målbar advarsel, og raten er None — ikke 0 og ikke 1.
+    # (13/12-2026: kilden var før udfaldsaksen, som matcher på TID 1:1 og derfor
+    # målte reaktion, ikke kontrol.)
     try:
         from core.services.verification_gate_telemetry import get_telemetry_summary
 
-        heed_rate = (get_telemetry_summary(hours=days * 24) or {}).get("heed_rate")
-    except Exception as exc:  # pragma: no cover — defensiv
+        summary = get_telemetry_summary(hours=days * 24) or {}
+    except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
+        coverage_error = str(exc) or exc.__class__.__name__
         logger.warning("goal_reporter: telemetri kunne ikke læses: %s", exc)
 
-    # Udfaldsaksen bærer R2-kriteriet. Ingen try her: den håndterer selv db- og
-    # importfejl (rate=None + error), og alt andet skal larme hos kalderen.
+    # Tids-aksen er nu SEKUNDÆR: den siger om der kom et verify-kald i nærheden,
+    # ikke om det gjaldt advarslen. Den rapporteres som «reaktion», aldrig som
+    # dækning. Ingen try her: den håndterer selv db- og importfejl
+    # (rate=None + error), og alt andet skal larme hos kalderen.
     from core.services.verification_gate_telemetry import measure_outcome_axis
 
     outcome = measure_outcome_axis(hours=days * 24)
@@ -104,11 +115,15 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
 
     return {
         "tick_score": tick_score,
-        "coverage_rate": outcome["rate"],
-        "coverage_verified": outcome["verified"],
-        "coverage_surfaces": outcome["surfaces"],
-        "coverage_error": outcome.get("error"),
-        "heed_rate": heed_rate,
+        "coverage_rate": summary.get("heed_rate"),
+        "coverage_measurable": summary.get("measurable_total"),
+        "coverage_heeded": summary.get("heeded_total"),
+        "coverage_error": coverage_error,
+        "reaction_rate": outcome["rate"],
+        "reaction_verified": outcome["verified"],
+        "reaction_surfaces": outcome["surfaces"],
+        "reaction_error": outcome.get("error"),
+        "reaction_60s_rate": summary.get("reaction_60s_rate"),
         "adherence": adherence,
         "readback_rate": readback["rate"],
         "readback_hits": readback["read_back"],
@@ -162,19 +177,28 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
     """Én kort note til update-loggen — tallene, ikke fortællingen om dem."""
     days = metrics.get("window_days", 7)
     lines = [f"Ugentlig måling (vindue {days} d):"]
+    measurable = metrics.get("coverage_measurable")
     for p in progress["parts"]:
         if p["measured"] is None:
-            lines.append(f"- {p['name']}: ingen måling (mål ≥{p['target']:g}{p['unit']})")
+            basis = ""
+            if p["name"] == "dækning":
+                basis = f" — {measurable or 0} målbare advarsler i vinduet"
+                if not measurable:
+                    basis += " (targets mangler)"
+            lines.append(
+                f"- {p['name']}: ingen måling{basis} (mål ≥{p['target']:g}{p['unit']})"
+            )
             continue
         ok = "✓" if p["measured"] >= p["target"] else "✗"
+        basis = ""
+        if p["name"] == "dækning" and measurable:
+            basis = (
+                f" — {metrics.get('coverage_heeded')}/{measurable} "
+                f"målbare advarsler heedet"
+            )
         lines.append(
             f"- {p['name']}: {p['measured']:g}{p['unit']} "
-            f"(mål ≥{p['target']:g}{p['unit']}) {ok}"
-        )
-    if metrics.get("coverage_surfaces") is not None:
-        lines.append(
-            f"- dækningsgrundlag: {metrics['coverage_verified']}/"
-            f"{metrics['coverage_surfaces']} advarsler verificeret"
+            f"(mål ≥{p['target']:g}{p['unit']}) {ok}{basis}"
         )
     if metrics.get("coverage_error"):
         lines.append(f"- dækningsmåling fejlede: {metrics['coverage_error']}")
@@ -185,9 +209,24 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
             f"({metrics.get('readback_hits')}/{metrics.get('readback_mutations')} "
             f"filmutationer, mål ≥{COVERAGE_TARGET:g}%) — tæller ikke i scoren"
         )
-    heed = metrics.get("heed_rate")
-    if heed is not None:
-        lines.append(f"- reaktion ≤60 s: {heed * 100:.1f}% (tæller ikke)")
+    reaction = metrics.get("reaction_rate")
+    surfaces = metrics.get("reaction_surfaces")
+    if reaction is not None:
+        lines.append(
+            f"- reaktion (tids-matched 1:1): {reaction * 100:.1f}% "
+            f"({metrics.get('reaction_verified')}/{surfaces} advarsler) "
+            f"— tæller ikke, matcher ikke på mål"
+        )
+    elif surfaces is not None:
+        lines.append(
+            f"- reaktion (tids-matched 1:1): 0 af {surfaces} advarsler "
+            f"— tæller ikke, matcher ikke på mål"
+        )
+    if metrics.get("reaction_error"):
+        lines.append(f"- reaktionsmåling fejlede: {metrics['reaction_error']}")
+    latency = metrics.get("reaction_60s_rate")
+    if latency is not None:
+        lines.append(f"- latens ≤60 s: {latency * 100:.1f}% (tæller ikke)")
     adh = metrics.get("adherence")
     if adh is not None:
         lines.append(f"- decision-adherence: {adh:g}% (følger ikke målets kriterier)")

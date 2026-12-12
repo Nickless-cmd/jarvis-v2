@@ -524,10 +524,10 @@ _Goal reporter — fører systemets egne målinger tilbage til målet der bad om
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_criterion_fulfilment` | `(measured, target)` | Hvor stor en del af kriteriet er opfyldt — kappet ved 1.0. | [src](../../../core/services/goal_reporter.py#L38) |
-| function | `_find_goal` | `(*, title_fragment)` | Slå det aktive mål op hvis titel indeholder fragmentet. | [src](../../../core/services/goal_reporter.py#L53) |
-| function | `collect_metrics` | `(*, days=…)` | Læs tallene. Et manglende tal bliver None. | [src](../../../core/services/goal_reporter.py#L63) |
-| function | `compute_progress` | `(*, tick_score, coverage_rate)` | progress_pct + de enkelte kriterier. Svageste led bestemmer. | [src](../../../core/services/goal_reporter.py#L121) |
-| function | `_format_note` | `(metrics, progress)` | Én kort note til update-loggen — tallene, ikke fortællingen om dem. | [src](../../../core/services/goal_reporter.py#L161) |
-| function | `report_goal_metrics` | `(*, days=…, dry_run=…, goal_title_fragment=…)` | Mål, skriv til målet, returnér hvad der skete. Aldrig stille. | [src](../../../core/services/goal_reporter.py#L203) |
+| function | `_criterion_fulfilment` | `(measured, target)` | Hvor stor en del af kriteriet er opfyldt — kappet ved 1.0. | [src](../../../core/services/goal_reporter.py#L40) |
+| function | `_find_goal` | `(*, title_fragment)` | Slå det aktive mål op hvis titel indeholder fragmentet. | [src](../../../core/services/goal_reporter.py#L55) |
+| function | `collect_metrics` | `(*, days=…)` | Læs tallene. Et manglende tal bliver None. | [src](../../../core/services/goal_reporter.py#L65) |
+| function | `compute_progress` | `(*, tick_score, coverage_rate)` | progress_pct + de enkelte kriterier. Svageste led bestemmer. | [src](../../../core/services/goal_reporter.py#L136) |
+| function | `_format_note` | `(metrics, progress)` | Én kort note til update-loggen — tallene, ikke fortællingen om dem. | [src](../../../core/services/goal_reporter.py#L176) |
+| function | `report_goal_metrics` | `(*, days=…, dry_run=…, goal_title_fragment=…)` | Mål, skriv til målet, returnér hvad der skete. Aldrig stille. | [src](../../../core/services/goal_reporter.py#L242) |
 

@@ -1300,7 +1300,7 @@ Generated from source. 11890/21395 functions/methods documented (55%). The list 
 - `core/services/diary_synthesis_signal_tracking.py` :: `refresh_diary_synthesis_signal_statuses` (L54)
 - `core/services/diary_synthesis_signal_tracking.py` :: `track_diary_synthesis_signals_for_visible_turn` (L20)
 - `core/services/dispatch_quota.py` :: `QuotaReading.get` (L111)
-- `core/services/dispatch_quota_agy.py` :: `load_agy_quota` (L81)
+- `core/services/dispatch_quota_agy.py` :: `load_agy_quota` (L90)
 - `core/services/docs_drift_watchdog.py` :: `check_docs_drift` (L49)
 - `core/services/docs_drift_watchdog.py` :: `read_report` (L19)
 - `core/services/dream_adoption_candidate_tracking.py` :: `build_runtime_dream_adoption_candidate_surface` (L85)

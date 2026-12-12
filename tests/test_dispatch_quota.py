@@ -783,3 +783,28 @@ def test_r2_et_nyt_udloeb_er_en_ny_fornyelse(tmp_path, monkeypatch):
     dispatch_quota._CACHE.clear()
     dispatch_quota.claude_quota()
     assert len(kald) == 2
+
+
+def test_codex_etiketten_foelger_vinduets_laengde_ikke_dets_plads(monkeypatch):
+    """Målt 12/12-2026: `primary` var 10080 minutter — en uge — men blev kaldt
+    «5-timers-vindue». Et ugentligt loft på 91 % så ud som noget der nulstiller
+    om fem timer, mens det først nulstiller 15/12."""
+    from core.services import dispatch_quota as q
+    from core.services.dispatch_quota import QuotaReading, _windows
+
+    reading = QuotaReading(ok=True, backend="codex", values={
+        "primary_pct": 91.0, "primary_resets_at": "2026-12-15T17:29:18Z",
+        "primary_window_minutes": 10080,
+        "secondary_pct": 0.0, "secondary_resets_at": "",
+    })
+    labels = [label for label, _pct, _reset in _windows(reading)]
+    assert labels == ["Codex' ugentlige vindue", "Codex' ugentlige vindue"], labels
+
+    kort = QuotaReading(ok=True, backend="codex", values={
+        "primary_pct": 10.0, "primary_resets_at": "",
+        "primary_window_minutes": 300,
+        "secondary_pct": 40.0, "secondary_resets_at": "",
+        "secondary_window_minutes": 10080,
+    })
+    assert [label for label, _p, _r in _windows(kort)] == [
+        "Codex' 5-timers-vindue", "Codex' ugentlige vindue"]

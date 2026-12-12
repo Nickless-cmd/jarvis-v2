@@ -777,16 +777,46 @@ def _windows(reading: QuotaReading) -> list[tuple[str, float, str]]:
              str(reading.get("seven_day_resets_at") or "")),
         ]
     if reading.backend == "agy":
-        return [
-            ("Antigravitys 5-timers-vindue (Gemini)", float(reading.get("gemini_five_hour_pct") or 0.0),
-             str(reading.get("gemini_five_hour_resets_at") or "")),
-            ("Antigravitys ugentlige vindue (Gemini)", float(reading.get("gemini_weekly_pct") or 0.0),
-             str(reading.get("gemini_weekly_resets_at") or "")),
-        ]
+        # Et vindue CLI'en selv melder «disabled» findes ikke, og må ikke
+        # formateres som «0 % brugt» — det ville være en grøn vi aldrig målte.
+        # Målt 12/12-2026: agy 1.5.29 slog Gemini-familiens 5-timers-vindue
+        # fra, mens det ugentlige stod på 0 % tilbage (altså 100 % brugt).
+        agy_windows: list[tuple[str, float, str]] = []
+        if not reading.get("gemini_five_hour_disabled"):
+            agy_windows.append(
+                ("Antigravitys 5-timers-vindue (Gemini)",
+                 float(reading.get("gemini_five_hour_pct") or 0.0),
+                 str(reading.get("gemini_five_hour_resets_at") or "")))
+        agy_windows.append(
+            ("Antigravitys ugentlige vindue (Gemini)",
+             float(reading.get("gemini_weekly_pct") or 0.0),
+             str(reading.get("gemini_weekly_resets_at") or "")))
+        return agy_windows
+    # Codex' vinduer har ikke faste pladser: CLI'en kan lægge det KORTE
+    # vindue i `primary` og det lange i `secondary` — eller omvendt. Målt
+    # 12/12-2026: `primary_window_minutes` var 10080, altså en UGE, men
+    # etiketten sagde «5-timers-vindue». Et ugentligt loft på 91 % så dermed
+    # ud som noget der nulstiller om fem timer, mens det i virkeligheden
+    # først nulstiller 15/12. Det er den forkerte horisont at planlægge efter,
+    # og etiketten skal derfor følge tallet — ikke rækkefølgen.
+    def _codex_label(prefix: str) -> str:
+        fallback = "Codex' 5-timers-vindue" if prefix == "primary" else "Codex' ugentlige vindue"
+        try:
+            minutes = int(reading.get(f"{prefix}_window_minutes") or 0)
+        except (TypeError, ValueError):  # feltet kan mangle eller vaere en streng: etiketten er kosmetisk, saa fald tilbage frem for at kaste
+            minutes = 0
+        if minutes <= 0:
+            return fallback
+        if minutes >= 1440:
+            return "Codex' ugentlige vindue"
+        if minutes % 60 == 0:
+            return f"Codex' {minutes // 60}-timers-vindue"
+        return f"Codex' {minutes}-minutters vindue"
+
     return [
-        ("Codex' 5-timers-vindue", float(reading.get("primary_pct") or 0.0),
+        (_codex_label("primary"), float(reading.get("primary_pct") or 0.0),
          str(reading.get("primary_resets_at") or "")),
-        ("Codex' ugentlige vindue", float(reading.get("secondary_pct") or 0.0),
+        (_codex_label("secondary"), float(reading.get("secondary_pct") or 0.0),
          str(reading.get("secondary_resets_at") or "")),
     ]
 

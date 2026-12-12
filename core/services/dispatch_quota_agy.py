@@ -69,6 +69,15 @@ def parse_usage(text: str) -> dict[str, float | str]:
         if family is None or window is None:
             continue
         remaining = cols[2].rstrip("%").strip()
+        if remaining.lower() == "disabled":
+            # (12/12-2026) agy 1.5.29 skriver «disabled» i stedet for en
+            # procent når vinduet er slået fra — målt på Gemini-familiens
+            # 5-timers-vindue. Det er hverken «0 % brugt» (en grøn vi ikke
+            # har målt) eller et format-knæk (det ER svaret): vinduet findes
+            # ikke. Det markeres som sådan, så `_windows` kan springe det
+            # over i stedet for at vise et falsk nul.
+            values[f"{family}_{window}_disabled"] = 1.0
+            continue
         try:
             used = 100.0 - float(remaining)
         except ValueError:  # «n/a» eller lignende: vinduet er ikke målt, så det står ikke i målingen
@@ -99,7 +108,15 @@ def load_agy_quota() -> QuotaReading:
         return QuotaReading(ok=False, backend="agy",
                             error=f"agy usage sluttede med {done.returncode}: {detail}")
     values = parse_usage(done.stdout)
-    if "gemini_five_hour_pct" not in values or "gemini_weekly_pct" not in values:
+    # Det ugentlige Gemini-vindue er det der afgør sagen, og det skal være
+    # målt. 5-timers-vinduet må mangle hvis CLI'en selv siger «disabled» —
+    # ellers stod hele ruten som «uventet format», og preflighten faldt
+    # fail-open på en kvote der i virkeligheden var opbrugt. Målt 12/12-2026:
+    # 0 % tilbage, nulstilling 13/12, men læsningen svarede ok=False.
+    five_hour_known = (
+        "gemini_five_hour_pct" in values or "gemini_five_hour_disabled" in values
+    )
+    if "gemini_weekly_pct" not in values or not five_hour_known:
         return QuotaReading(ok=False, backend="agy",
                             error="agy usage gav ikke Gemini-vinduerne (uventet format)")
     return QuotaReading(ok=True, backend="agy", values=values,

@@ -1466,11 +1466,13 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             # læse videre som om hele kommandoen kørte.
             _scb_fund = _scb_observe(name, arguments, result)
             if _scb_fund and isinstance(result, dict):
+                _scb_sidste = _scb_fund.get("sidste_led") or "(ukendt)"
                 _scb_note = (
-                    f"KÆDEN BRØD: ren `&&`-kæde fejlede (exit "
-                    f"{_scb_fund['exit_code']}) efter led {_scb_fund['led']}. "
-                    f"Led efter brud-punktet kørte IKKE — læs ikke outputtet "
-                    f"som om hele kommandoen kørte."
+                    f"KÆDEN BRØD: ren `&&`-kæde med {_scb_fund['led']} led "
+                    f"fejlede (exit {_scb_fund['exit_code']}). Led 1 kørte; "
+                    f"mindst ét af de følgende led kørte IKKE — exit-koden "
+                    f"siger ikke hvilket. Sidste led var: {_scb_sidste}. "
+                    f"Læs ikke outputtet som om hele kommandoen kørte."
                 )
                 # Egen nøgle (synlig i det serialiserede resultat) OG i stderr,
                 # som er det felt jeg læser først når noget fejler.

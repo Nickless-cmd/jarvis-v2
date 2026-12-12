@@ -114,6 +114,16 @@ def _led(command: str) -> list[tuple[str, str]]:
     return ud
 
 
+def _kort(led: str, max_len: int = 90) -> str:
+    """Ét led som én læsbar linje — nok til at genkende kommandoen, ikke mere.
+
+    Heredocs er 65,6 % af de led der går tabt (målt 12/12-2026), og de er
+    flerlinjede. Uden klipningen sprænger de noten.
+    """
+    t = " ".join(str(led or "").split())
+    return t if len(t) <= max_len else t[: max_len - 1] + "…"
+
+
 def silent_chain_break(command: object, exit_code: object) -> dict | None:
     """Ren detektor. Fund-dict hvis en REN ``&&``-kæde brød, ellers None.
 
@@ -135,14 +145,26 @@ def silent_chain_break(command: object, exit_code: object) -> dict | None:
     # Et enkelt `;` eller `||` i kæden gør exit-koden tvetydig — så tier vi.
     if len(led) < 2 or not operatorer or any(op != "&&" for op in operatorer):
         return None
+    # Brud-punktet kan IKKE udledes af exit-koden: bash rapporterer kun den
+    # kode det fejlende led gav — ikke hvilket led der gav den. Her stod
+    # `len(led)`, så en fire-leds kæde der brød ved led 2 fik noten «efter led
+    # 4», hvilket læses som om intet gik tabt. Målt 12/12-2026: 1.418 knæk på
+    # 7 døgn, og 91,3 % mistede et SAGLIGT sidste led (21,7 % pytest, 3,2 %
+    # verify-script, 65,6 % python-heredoc) — kun 8,7 % var ren visning.
+    efter = [_kort(t) for _, t in led[1:]]
+    sidste = efter[-1]
     return {
         "kind": "silent_chain_break",
         "command": cmd[:400],
         "exit_code": kode,
         "led": len(led),
+        "sidste_led": sidste,
+        "mulige_sprangte_led": efter[:6],
         "reason": (
             f"ren `&&`-kæde med {len(led)} led fejlede (exit {kode}); "
-            f"led efter brud-punktet kørte ikke"
+            f"led 1 kørte, og mindst ét af de {len(led) - 1} følgende led "
+            f"kørte ikke — exit-koden siger ikke hvilket. "
+            f"Sidste led var: {sidste}"
         ),
     }
 
@@ -161,9 +183,11 @@ def _record(fund: dict) -> None:
         upsert_lesson(
             signature=_SIGNATURE,
             lesson=(
-                f"En `&&`-kæde brød tavst: exit {fund['exit_code']} efter "
-                f"{fund['led']} led — resten kørte ikke, og jeg læste videre som "
-                f"om hele kommandoen kørte. Kommando: {fund['command']}"
+                f"En `&&`-kæde brød tavst: exit {fund['exit_code']} i en kæde "
+                f"med {fund['led']} led. Led 1 kørte; mindst ét af de følgende "
+                f"kørte ikke, og jeg læste videre som om hele kommandoen kørte. "
+                f"Sidste led var: {fund.get('sidste_led') or '(ukendt)'}. "
+                f"Kommando: {fund['command']}"
             ),
             source=SOURCE_TOOL_ERROR,
         )
@@ -179,7 +203,7 @@ def _record(fund: dict) -> None:
             decision="yellow",
             reason=(
                 f"ren `&&`-kæde brød: exit {fund['exit_code']} "
-                f"efter {fund['led']} led"
+                f"i en kæde med {fund['led']} led"
             ),
         )
     except Exception:  # self-safe: ledgeren er observabilitet, ikke kontrol-flow

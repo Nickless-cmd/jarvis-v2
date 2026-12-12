@@ -95,7 +95,9 @@ def census(hours: int = 24) -> dict[str, Any]:
             "hollow_total": 0,
             "guard_detected": grebet["detected"],
             "guard_resolved": grebet["resolved"],
-            "escaped": 0,
+            # Intet workspace = intet at sammenligne. `None`, ikke 0.
+            "escaped": None,
+            "sources_consistent": False,
         }
     pr_model: dict[str, dict[str, int]] = {}
     try:
@@ -127,6 +129,16 @@ def census(hours: int = 24) -> dict[str, Any]:
 
     grebet = _guard_counts(grænse)
     tomme = sum(m["hollow"] for m in modeller)
+    # MÅLT 12/12-2026: de to kilder tæller IKKE samme mængde. Folketællingen
+    # tæller værktøjsløse svar der matcher `is_promise_of_action`; værnet
+    # tæller sine egne fyringer, hvis betingelse er bredere og en anden.
+    # Målt: 24 t gav 18 løfter mod 5 fyringer («13 slap forbi»), mens 7 døgn
+    # gav ca. 135 løfter mod 238 fyringer — differencen bliver NEGATIV.
+    # Den gamle `max(..., 0)` gjorde den uenighed til «nul slap forbi»: samme
+    # adfærd, modsatrettet konklusion, alt efter hvilket vindue man kiggede i.
+    # Derfor er differencen kun et LOFT når den er ikke-negativ; ellers `None`,
+    # så «ikke målbart» ikke kan læses som «nul».
+    forskel = tomme - grebet["detected"]
     return {
         "available": True,
         "window_hours": int(hours),
@@ -134,8 +146,10 @@ def census(hours: int = 24) -> dict[str, Any]:
         "hollow_total": tomme,
         "guard_detected": grebet["detected"],
         "guard_resolved": grebet["resolved"],
-        # Tallet der betyder noget: hvor mange slap forbi værnet.
-        "escaped": max(tomme - grebet["detected"], 0),
+        # Loft over hvor mange der slap forbi — kun når kilderne ikke modsiger
+        # hinanden. `None` betyder at de gør, ikke at nul slap forbi.
+        "escaped": forskel if forskel >= 0 else None,
+        "sources_consistent": forskel >= 0,
     }
 
 

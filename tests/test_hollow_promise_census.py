@@ -176,3 +176,35 @@ def test_indeksene_staar_i_skemaet_saa_en_frisk_db_faar_dem():
 
     assert "idx_visible_runs_vindue" in inspect.getsource(db_visible.ensure_visible_tables)
     assert "idx_chat_messages_rolle_tid" in inspect.getsource(db_schema)
+
+
+def test_escaped_er_none_naar_kilderne_modsiger_hinanden(db):
+    """MÅLT 12/12-2026: 24 t gav 18 løfter mod 5 fyringer («13 escaped»),
+    mens 7 døgn gav ca. 135 mod 238 — differencen bliver NEGATIV.
+
+    Den gamle `max(tomme - detected, 0)` gjorde den uenighed til «nul slap
+    forbi»: samme adfærd, modsatrettet konklusion, alt efter vinduet. Et loft
+    der klampes i nul kan ikke skelnes fra en ægte nul. Nu er svaret `None`.
+    """
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    for minut in (11, 12, 13):
+        db.execute("INSERT INTO events VALUES (?,?,?)",
+                   ("runtime.hollow_promise_detected", "{}", _tid(minut)))
+    db.commit()
+    r = hpc.census(24)
+    assert r["hollow_total"] == 1
+    assert r["guard_detected"] == 3
+    assert r["escaped"] is None
+    assert r["sources_consistent"] is False
+
+
+def test_escaped_er_et_loft_naar_kilderne_er_enige(db):
+    """Den ikke-negative gren: differencen er et LOFT, ikke en ægte rate."""
+    for i, minut in enumerate((10, 20, 30, 40)):
+        _tur(db, "s1", "vision", minut, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    db.execute("INSERT INTO events VALUES (?,?,?)",
+               ("runtime.hollow_promise_detected", "{}", _tid(11)))
+    db.commit()
+    r = hpc.census(24)
+    assert r["escaped"] == 3
+    assert r["sources_consistent"] is True

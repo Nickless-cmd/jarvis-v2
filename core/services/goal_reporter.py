@@ -95,6 +95,13 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
 
     outcome = measure_outcome_axis(hours=days * 24)
 
+    # Readback-aksen maaler det kriteriet hedder, paa de haendelser der baerer
+    # en sti. Den taeler IKKE i scoren — den rapporteres ved siden af, fordi
+    # gatens egen naevner bestaar af bash-mutationer uden maal (maalt 12/12).
+    from core.services.verification_gate_telemetry import measure_readback_axis
+
+    readback = measure_readback_axis(hours=days * 24)
+
     return {
         "tick_score": tick_score,
         "coverage_rate": outcome["rate"],
@@ -103,6 +110,10 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
         "coverage_error": outcome.get("error"),
         "heed_rate": heed_rate,
         "adherence": adherence,
+        "readback_rate": readback["rate"],
+        "readback_hits": readback["read_back"],
+        "readback_mutations": readback["with_path"],
+        "readback_error": readback.get("error"),
         "window_days": days,
     }
 
@@ -167,6 +178,13 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
         )
     if metrics.get("coverage_error"):
         lines.append(f"- dækningsmåling fejlede: {metrics['coverage_error']}")
+    rb = metrics.get("readback_rate")
+    if rb is not None:
+        lines.append(
+            f"- sti-match readback: {rb * 100:.1f}% "
+            f"({metrics.get('readback_hits')}/{metrics.get('readback_mutations')} "
+            f"filmutationer, mål ≥{COVERAGE_TARGET:g}%) — tæller ikke i scoren"
+        )
     heed = metrics.get("heed_rate")
     if heed is not None:
         lines.append(f"- reaktion ≤60 s: {heed * 100:.1f}% (tæller ikke)")

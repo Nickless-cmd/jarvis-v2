@@ -684,3 +684,133 @@ def subscribe() -> None:
         name="r2-telemetry-db-poll",
         daemon=True,
     ).start()
+
+
+# ---------------------------------------------------------------------------
+# Readback-aksen (12/12-2026)
+# ---------------------------------------------------------------------------
+#
+# HVORFOR den findes: gaten taeller ikke det den paastaar at taelle. Dens
+# `mutations` er de haendelser der BLIVER TILBAGE naar readback- og
+# exit_code-grenene har fjernet alt selv-verificeret arbejde — og den klasse
+# er `bash` med ikke-nul exit, som aldrig baerer en sti (maalt: 0 af 14.148).
+# Fil-mutationer baerer altid en sti (maalt: 139 af 139), men de naar aldrig
+# naevneren. Resultatet er at `warned_targets` er tom, `get_telemetry_summary`
+# melder nul maalbare, og den eneste rate der ikke er null er tids-proxyen.
+#
+# Denne akse vender det om: den maaler paa de haendelser DER baerer identitet,
+# og spoerger praecis det kriteriet hedder — blev filen laest tilbage paa samme
+# sti? Den er ren laesning og indgaar ikke i nogen gate-beslutning.
+
+#: Vaerktoejer der aendrer en fil OG baerer stien i sit payload.
+_FILE_MUTATION_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file"})
+
+#: Vaerktoejer der laeser et maal tilbage. Kun dem der baerer `path` kan matche.
+_READBACK_TOOLS: frozenset[str] = frozenset({"read_file", "verify_file_contains"})
+
+
+def _run_stratum(run_id: str) -> str:
+    """Hvilken slags koersel en haendelse hoerer til. `other` = ukendt ophav."""
+    if run_id.startswith("visible-"):
+        return "visible"
+    if run_id.startswith("autonomous-"):
+        return "autonomous"
+    return "other"
+
+
+def _readback_rate(events: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+    """Ren funktion: hvor mange filmutationer blev laest tilbage paa SAMME sti.
+
+    Kun et senere kald i SAMME koersel taeller. En laesning i en anden koersel
+    beviser ikke at aendringen blev kontrolleret, og en laesning FOER
+    mutationen beviser det slet ikke.
+    """
+    by_run: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for created_at, payload in events:
+        rid = str(payload.get("run_id") or "")
+        if not rid:
+            continue
+        by_run.setdefault(rid, []).append((created_at, payload))
+
+    total = {"mutations": 0, "with_path": 0, "read_back": 0}
+    strata: dict[str, dict[str, int]] = {}
+
+    for rid, items in by_run.items():
+        bucket = strata.setdefault(_run_stratum(rid), {"with_path": 0, "read_back": 0})
+        items.sort(key=lambda kv: kv[0])
+        for i, (_ts, payload) in enumerate(items):
+            if str(payload.get("tool") or "") not in _FILE_MUTATION_TOOLS:
+                continue
+            total["mutations"] += 1
+            path = str(payload.get("path") or "")
+            if not path:
+                continue
+            total["with_path"] += 1
+            bucket["with_path"] += 1
+            for _ts2, later in items[i + 1:]:
+                if str(later.get("tool") or "") not in _READBACK_TOOLS:
+                    continue
+                other = str(later.get("path") or "")
+                if other and (
+                    other == path or other.endswith(path) or path.endswith(other)
+                ):
+                    total["read_back"] += 1
+                    bucket["read_back"] += 1
+                    break
+
+    rate = (total["read_back"] / total["with_path"]) if total["with_path"] else None
+    return {
+        "mutations": total["mutations"],
+        "with_path": total["with_path"],
+        "read_back": total["read_back"],
+        "rate": rate,
+        "by_stratum": strata,
+    }
+
+
+def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
+    """Maal om aendrede filer blev laest tilbage paa samme sti inden for vinduet.
+
+    `rate` er None naar ingen filmutation baerer en sti — det betyder «ikke
+    maalt», ikke «0 %». `by_stratum` deler paa synlige og autonome koersler,
+    saa et fald i den ene ikke kan skjules af den anden.
+    """
+    import json as _json
+
+    empty = {
+        "window_hours": hours,
+        "mutations": 0,
+        "with_path": 0,
+        "read_back": 0,
+        "rate": None,
+        "by_stratum": {},
+    }
+
+    cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+    try:
+        from core.runtime.db import connect
+
+        with connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT created_at, payload_json
+                FROM events
+                WHERE kind = 'tool.completed'
+                  AND created_at >= ?
+                ORDER BY created_at ASC
+                """,
+                (cutoff,),
+            ).fetchall()
+    except Exception as exc:
+        logger.debug("r2_readback: events-opslag fejlede: %s", exc)
+        return {**empty, "error": "db"}
+
+    events: list[tuple[str, dict[str, Any]]] = []
+    for created_at, payload_json in rows:
+        try:
+            payload = _json.loads(payload_json or "{}")
+        except (ValueError, TypeError):  # ikke-JSON kan ikke baere et vaerktoejsnavn
+            continue
+        if isinstance(payload, dict):
+            events.append((str(created_at), payload))
+    return {**empty, **_readback_rate(events)}

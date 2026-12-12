@@ -596,6 +596,12 @@ class FabricatedClaim:
 
 
 # pattern_name, regex, required-any-of tool-categories
+#
+# MÅLT 12/12-2026: fem af ti navne heri fandtes ikke i produktet —
+# `git_commit`, `edit`, `delete_file`, `pytest`, `run_tests` — mens den
+# ægte commit-vej (`commit_attributed`) manglede. Konsekvens: «jeg har
+# committet» blev flagged som fabrikeret i 4 af 4 tilfælde hvor commit'en
+# faktisk var kørt. Ordlisten må kun navngive værktøjer der findes;
 _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
     # "fixet er live" / "patchen er live"
     (
@@ -605,7 +611,8 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"\b(?:is\s+now\s+)?(?:fixed|patched|deployed)\b",
             re.IGNORECASE,
         ),
-        ("git_commit", "edit_file", "bash", "edit", "operator_bash"),
+        ("commit_attributed", "edit_file", "write_file", "bash", "bash_session_run",
+         "operator_bash"),
     ),
     # "committet" / "har committed" / "pushed"
     (
@@ -614,7 +621,7 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"\b(?:har\s+|jeg\s+har\s+)?(?:committet|commit'?ed|committed|pushed|deployed)\b",
             re.IGNORECASE,
         ),
-        ("git_commit", "bash", "operator_bash"),
+        ("commit_attributed", "bash", "bash_session_run", "operator_bash"),
     ),
     # "tests grønne" / "alle tests passes"
     (
@@ -624,7 +631,7 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"\ball\s+tests?\s+(?:pass|green)\b",
             re.IGNORECASE,
         ),
-        ("bash", "operator_bash", "pytest", "run_tests"),
+        ("bash", "bash_session_run", "operator_bash"),
     ),
     # "verificeret live" / "verified working"
     (
@@ -634,7 +641,8 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"\b(?:bekræftet|verificeret)\s+at\s+det\s+virker\b",
             re.IGNORECASE,
         ),
-        ("bash", "operator_bash", "edit_file", "git_commit", "read_file"),
+        ("verify_file_contains", "bash", "bash_session_run", "operator_bash",
+         "edit_file", "read_file", "db_query"),
     ),
     # "har slettet/fjernet/tilføjet/ændret/skrevet X"
     (
@@ -644,7 +652,9 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"[a-zæøåA-ZÆØÅ_./0-9-]+",
             re.IGNORECASE,
         ),
-        ("edit_file", "edit", "bash", "operator_bash", "delete_file", "write_file"),
+        ("edit_file", "write_file", "bash", "bash_session_run", "operator_bash",
+         "memory_upsert_section", "flag_side_task", "update_side_task",
+         "publish_file", "remember_this"),
     ),
     # "har genstartet jarvis-api/server/service"
     (
@@ -654,7 +664,7 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"(?:jarvis|api|service|server|daemon)",
             re.IGNORECASE,
         ),
-        ("bash", "operator_bash"),
+        ("bash", "bash_session_run", "operator_bash", "restart_self"),
     ),
 ]
 

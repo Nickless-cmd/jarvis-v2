@@ -4057,12 +4057,28 @@ async def _stream_visible_run(
                         _hp_resolved = True   # ved vi det ikke, siger vi ingenting
                         try:
                             from core.services.hollow_promise_round import note_outcome as _hp_out
+                            # Navnene med, ikke kun antallet: `resolved` siger
+                            # «et værktøj blev kaldt», og uden navnene kan ingen
+                            # senere måling afgøre om det var det rigtige (målt
+                            # 12/12-2026: 83 % resolved mod 1,4 % faktisk
+                            # opfølgning — forskellen var usynlig i payloaden).
+                            _hp_navne: list[str] = []
+                            for _tc in (_a_tool_calls or []):
+                                _n = None
+                                if isinstance(_tc, dict):
+                                    _fn = _tc.get("function")
+                                    if isinstance(_fn, dict):
+                                        _n = _fn.get("name")
+                                    _n = _n or _tc.get("name")
+                                if _n:
+                                    _hp_navne.append(str(_n))
                             _hp_resolved = _hp_out(
                                 run_id=run.run_id, provider=str(_active_provider or ""),
                                 model=str(_active_model or ""), round_index=_agentic_round + 1,
                                 session_id=str(run.session_id or ""),
                                 forced=bool(_hollow_forced_this_round),
-                                tool_calls=len(_a_tool_calls or []))
+                                tool_calls=len(_a_tool_calls or []),
+                                tool_names=_hp_navne)
                         except Exception:
                             pass
                         # ── BEGGE TVUNGNE FORSØG SLOG FEJL (2026-09-07) ─────────

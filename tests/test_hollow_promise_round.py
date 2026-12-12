@@ -55,3 +55,40 @@ def test_beskeden_er_den_samme_uanset_model():
 def test_beskeden_siger_at_der_blev_forsoegt_igen():
     # Ellers lyder det som om han gav op med det samme.
     assert "ekstra forsøg" in hollow_promise_note("")
+
+
+def test_outcome_baerer_vaerktoejsnavnene(monkeypatch):
+    """`resolved` er et TAL — navnene er det der gør det efterprøvbart.
+
+    Målt 12/12-2026: værnet rapporterede 83 % resolved mens 1,4 % af løfterne
+    faktisk blev fulgt op. Forskellen var usynlig fordi kun antallet blev gemt.
+    """
+    from core.services import hollow_promise_round as hpr
+
+    sendt = []
+    monkeypatch.setattr(hpr, "_publish", lambda kind, payload: sendt.append((kind, payload)))
+
+    resolved = hpr.note_outcome(
+        run_id="r1", provider="deepseek", model="m", round_index=1, session_id="s1",
+        forced=True, tool_calls=2, tool_names=["read_file", "bash"],
+    )
+
+    assert resolved is True
+    kind, payload = sendt[0]
+    assert kind == "runtime.hollow_promise_outcome"
+    assert payload["tool_calls"] == 2
+    assert payload["tool_names"] == ["read_file", "bash"]
+
+
+def test_outcome_uden_navne_er_tom_liste_ikke_fejl(monkeypatch):
+    """Ældre kaldere sender intet — de skal ikke kaste, og feltet skal være tomt."""
+    from core.services import hollow_promise_round as hpr
+
+    sendt = []
+    monkeypatch.setattr(hpr, "_publish", lambda kind, payload: sendt.append((kind, payload)))
+
+    assert hpr.note_outcome(
+        run_id="r2", provider="p", model="m", round_index=0, session_id="s2",
+        forced=False, tool_calls=0,
+    ) is False
+    assert sendt[0][1]["tool_names"] == []

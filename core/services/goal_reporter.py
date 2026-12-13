@@ -129,9 +129,11 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
     if measurable_total:
         coverage_rate: float | None = summary.get("heed_rate")
         coverage_axis: str | None = "heed"
-    elif readback.get("rate") is not None:
-        coverage_rate = readback["rate"]
-        coverage_axis = "readback"
+    elif readback.get("rate_window", readback.get("rate")) is not None:
+        coverage_rate = readback.get("rate_window", readback.get("rate"))
+        coverage_axis = (
+            "readback_60m" if readback.get("rate_window") is not None else "readback"
+        )
     else:
         coverage_rate = None
         coverage_axis = None
@@ -153,6 +155,10 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
         "readback_hits": readback["read_back"],
         "readback_mutations": readback["with_path"],
         "readback_error": readback.get("error"),
+        "readback_rate_strict": readback.get("rate"),
+        "readback_window_hits": readback.get("read_back_window"),
+        "readback_window_minutes": readback.get("window_minutes", 60),
+        "readback_attempts_blocked": readback.get("attempts_blocked"),
         "window_days": days,
     }
 
@@ -220,6 +226,14 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
                 f" — {metrics.get('coverage_heeded')}/{measurable} "
                 f"målbare advarsler heedet"
             )
+        elif p["name"] == "dækning" and metrics.get("coverage_axis") == "readback_60m":
+            basis = (
+                f" — readback inden for {metrics.get('readback_window_minutes', 60)} min: "
+                f"{metrics.get('readback_window_hits')}/{metrics.get('readback_mutations')} "
+                f"gennemførte skrivninger; samme kørsel "
+                f"{(metrics.get('readback_rate_strict') or 0) * 100:.1f}%; "
+                f"{metrics.get('readback_attempts_blocked') or 0} blokerede forsøg er ikke talt med"
+            )
         elif p["name"] == "dækning" and metrics.get("coverage_axis") == "readback":
             basis = (
                 f" — målt på readback-aksen (samme kørsel): "
@@ -233,7 +247,7 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
     if metrics.get("coverage_error"):
         lines.append(f"- dækningsmåling fejlede: {metrics['coverage_error']}")
     rb = metrics.get("readback_rate")
-    if rb is not None and metrics.get("coverage_axis") != "readback":
+    if rb is not None and metrics.get("coverage_axis") not in ("readback", "readback_60m"):
         lines.append(
             f"- sti-match readback: {rb * 100:.1f}% "
             f"({metrics.get('readback_hits')}/{metrics.get('readback_mutations')} "

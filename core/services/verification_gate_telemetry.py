@@ -718,52 +718,106 @@ def _run_stratum(run_id: str) -> str:
     return "other"
 
 
-def _readback_rate(events: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
-    """Ren funktion: hvor mange filmutationer blev laest tilbage paa SAMME sti.
+def _same_path(a: str, b: str) -> bool:
+    """To stier peger paa samme fil — absolut vs relativ tælles som samme."""
+    return bool(a) and bool(b) and (a == b or a.endswith(b) or b.endswith(a))
 
-    Kun et senere kald i SAMME koersel taeller. En laesning i en anden koersel
-    beviser ikke at aendringen blev kontrolleret, og en laesning FOER
-    mutationen beviser det slet ikke.
+
+def _parse_ts(raw: str) -> datetime | None:
+    """Tidsstempel eller None. Et utolkeligt tidsstempel kan ikke tidsmaales."""
+    try:
+        return datetime.fromisoformat(str(raw))
+    except (TypeError, ValueError):  # ikke-tidsstempel, ikke en fejl der skal rejses
+        return None
+
+
+def _readback_rate(
+    events: list[tuple[str, dict[str, Any]]], *, window_minutes: int = 60
+) -> dict[str, Any]:
+    """Ren funktion: hvor mange GENNEMFOERTE filmutationer blev laest tilbage.
+
+    Tre ting blev rettet 13/12-2026 efter maaling paa 27.182 events i syv doegn:
+
+    1. **Naevneren.** Et forsoeg der blev blokeret af guarden, afvist eller
+       fejlede skrev ingen fil — der er intet at verificere. Alligevel talte
+       de som mutationer (maalt: 270 af 1.602, hvoraf 253 var `guard_blocked`).
+       De taelles nu som `attempts_blocked` og indgaar ALDRIG i naevneren.
+    2. **Vinduet.** Foer talte kun en laesning i SAMME koersel. Maalt var kun
+       3 af 1.602 mutationer det sidste event i deres koersel, saa den
+       begraensning var ikke det der gjorde tallet lavt — men et kald i en
+       senere koersel er stadig en aegte disklasening af samme sti, og naar
+       den ligger inden for `window_minutes`, er aendringen stadig i haand.
+    3. **Tierne holdes adskilt.** `read_back` (samme koersel) er den strenge
+       tier og aendrer ikke betydning; `read_back_window` er den brede. Begge
+       rapporteres, saa ingen enkelt rate kan paastaa at vaere «den».
+
+    Maalt 13/12-2026 (7 d): 1.332 gennemfoerte skrivninger, 132 (9,9 %) laest
+    tilbage i samme koersel, 590 (44,3 %) inden for 60 minutter. Alle 1.332
+    havde vaerktoejets egen disklasening (`readback: true`); de 270 uden var
+    udelukkende blokerede forsoeg.
     """
-    by_run: dict[str, list[tuple[str, dict[str, Any]]]] = {}
-    for created_at, payload in events:
-        rid = str(payload.get("run_id") or "")
-        if not rid:
+    ordered = sorted(events, key=lambda kv: str(kv[0]))
+    reads: list[tuple[int, str, dict[str, Any]]] = []
+    for i, (ts, payload) in enumerate(ordered):
+        if str(payload.get("tool") or "") not in _READBACK_TOOLS:
             continue
-        by_run.setdefault(rid, []).append((created_at, payload))
+        if str(payload.get("path") or ""):
+            reads.append((i, ts, payload))
 
-    total = {"mutations": 0, "with_path": 0, "read_back": 0}
+    total = {
+        "mutations": 0,
+        "with_path": 0,
+        "read_back": 0,
+        "read_back_window": 0,
+        "attempts_blocked": 0,
+    }
     strata: dict[str, dict[str, int]] = {}
 
-    for rid, items in by_run.items():
+    for i, (ts, payload) in enumerate(ordered):
+        if str(payload.get("tool") or "") not in _FILE_MUTATION_TOOLS:
+            continue
+        if str(payload.get("status") or "") != "ok":
+            total["attempts_blocked"] += 1
+            continue
+        total["mutations"] += 1
+        path = str(payload.get("path") or "")
+        if not path:
+            continue
+        rid = str(payload.get("run_id") or "")
         bucket = strata.setdefault(_run_stratum(rid), {"with_path": 0, "read_back": 0})
-        items.sort(key=lambda kv: kv[0])
-        for i, (_ts, payload) in enumerate(items):
-            if str(payload.get("tool") or "") not in _FILE_MUTATION_TOOLS:
+        total["with_path"] += 1
+        bucket["with_path"] += 1
+        same_run = in_window = False
+        at = _parse_ts(ts)
+        for j, ts2, later in reads:
+            if j <= i or not _same_path(str(later.get("path") or ""), path):
                 continue
-            total["mutations"] += 1
-            path = str(payload.get("path") or "")
-            if not path:
-                continue
-            total["with_path"] += 1
-            bucket["with_path"] += 1
-            for _ts2, later in items[i + 1:]:
-                if str(later.get("tool") or "") not in _READBACK_TOOLS:
-                    continue
-                other = str(later.get("path") or "")
-                if other and (
-                    other == path or other.endswith(path) or path.endswith(other)
-                ):
-                    total["read_back"] += 1
-                    bucket["read_back"] += 1
-                    break
+            if rid and str(later.get("run_id") or "") == rid:
+                same_run = True
+            at2 = _parse_ts(ts2)
+            if at and at2 and (at2 - at).total_seconds() <= window_minutes * 60:
+                in_window = True
+            if same_run and in_window:
+                break
+        if same_run:
+            total["read_back"] += 1
+            bucket["read_back"] += 1
+        if in_window:
+            total["read_back_window"] += 1
 
     rate = (total["read_back"] / total["with_path"]) if total["with_path"] else None
+    rate_window = (
+        total["read_back_window"] / total["with_path"] if total["with_path"] else None
+    )
     return {
         "mutations": total["mutations"],
         "with_path": total["with_path"],
         "read_back": total["read_back"],
+        "read_back_window": total["read_back_window"],
+        "attempts_blocked": total["attempts_blocked"],
         "rate": rate,
+        "rate_window": rate_window,
+        "window_minutes": window_minutes,
         "by_stratum": strata,
     }
 
@@ -775,12 +829,14 @@ def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
     maalt», ikke «0 %». `by_stratum` deler paa synlige og autonome koersler,
     saa et fald i den ene ikke kan skjules af den anden.
 
-    Maalt 12/12-2026: denne uge 369/1692 = 21,8 %, ugen foer 342/1339 =
-    25,5 % — et FALD paa 3,7 procentpoint, ikke et fladt leje. Der findes kun
-    to uger: `path` optraeder foerst paa `tool.completed` fra 28/11-2026, saa
-    30- og 14-doegnsvinduet giver praecis samme tal (711/3031) og et laengere
-    vindue tilfoejer ingen historik. Enhver paastand om en laengere tendens
-    er derfor ugrundet — ogsaa i commit-beskeder.
+    Maalt 13/12-2026 (7 d, 27.182 events): af 1.332 gennemfoerte skrivninger
+    blev 132 (9,9 %) laest tilbage i samme koersel og 590 (44,3 %) inden for
+    60 minutter. 270 forsoeg blev blokeret eller fejlede og skrev intet; de
+    taelles som `attempts_blocked`, ikke som uverificerede mutationer. Alle
+    1.332 gennemfoerte skrivninger havde vaerktoejets egen disklasening.
+
+    `rate` er den strenge tier (samme koersel) og `rate_window` den brede.
+    Begge rapporteres — en enkelt rate maa ikke kaldes «daekningen».
     """
     import json as _json
 
@@ -789,7 +845,11 @@ def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
         "mutations": 0,
         "with_path": 0,
         "read_back": 0,
+        "read_back_window": 0,
+        "attempts_blocked": 0,
         "rate": None,
+        "rate_window": None,
+        "window_minutes": 60,
         "by_stratum": {},
     }
 

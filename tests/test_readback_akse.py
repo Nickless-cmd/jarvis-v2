@@ -73,3 +73,57 @@ def test_ingen_maalbare_giver_none_ikke_nul():
     assert r["mutations"] == 1
     assert r["with_path"] == 0
     assert r["rate"] is None
+
+
+# ── Nævneren og vinduet (13/12-2026) ────────────────────────────────────────
+# Målt i den levende base: 270 af 1.602 "mutationer" var blokerede eller fejlede
+# forsøg der aldrig skrev en fil. De hører ikke i nævneren.
+
+def _ev_status(tool: str, run_id: str, path: str, status: str, ts: str = "2026-12-12T10:00:00+00:00"):
+    return (ts, {"tool": tool, "run_id": run_id, "status": status, "path": path})
+
+
+def test_blokeret_forsoeg_er_ikke_en_mutation():
+    evs = [
+        _ev_status("edit_file", "visible-a", "/x/a.py", "guard_blocked"),
+        _ev("read_file", "visible-a", "/x/a.py", "2026-12-12T10:00:05+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["mutations"] == 0
+    assert r["with_path"] == 0
+    assert r["attempts_blocked"] == 1
+    assert r["rate"] is None
+
+
+def test_gennemfoert_skrivning_efter_blokeret_forsoeg_taeller():
+    evs = [
+        _ev_status("edit_file", "visible-a", "/x/a.py", "guard_blocked"),
+        _ev_status("edit_file", "visible-a", "/x/a.py", "ok", "2026-12-12T10:00:02+00:00"),
+        _ev("read_file", "visible-a", "/x/a.py", "2026-12-12T10:00:09+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["mutations"] == 1
+    assert r["attempts_blocked"] == 1
+    assert r["read_back"] == 1
+    assert r["rate"] == 1.0
+
+
+def test_laesning_i_anden_koersel_inden_for_vinduet_taeller_i_window_tier():
+    evs = [
+        _ev("write_file", "visible-a", "/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _ev("read_file", "visible-b", "/x/a.py", "2026-12-12T10:30:00+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["read_back"] == 0, "samme-kørsel-tier er uændret streng"
+    assert r["read_back_window"] == 1
+    assert r["rate_window"] == 1.0
+
+
+def test_laesning_efter_vinduet_taeller_ikke_i_window_tier():
+    evs = [
+        _ev("write_file", "visible-a", "/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _ev("read_file", "visible-b", "/x/a.py", "2026-12-12T11:30:00+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["read_back_window"] == 0
+    assert r["rate_window"] == 0.0

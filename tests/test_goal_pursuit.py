@@ -383,3 +383,96 @@ def test_ukendt_baseline_akse_slaar_ikke_alarm(isolated_runtime):
 
     assert ev["moved_goal"] is True, "uden en kendt baseline er der intet skift at afvise"
     assert ev["outcome"] == "moved"
+
+
+# ── Reporterens dom må ikke drukne i mine egne målinger (13/12-2026) ─────────
+#
+# Målt i drift: `goal_reporter` skrev «→ N% — sat af det svageste led: X» i
+# 23 af 25 noter, men `derive_next_step` læste kun de tre nyeste updates uanset
+# kilde. Mine egne `measurement`-noter (8 af de seneste 8) skubbede reporterens
+# note ud, `weakest` blev tom, og generatoren faldt til `hint`-grenen — hvor
+# hint er MIN EGEN sætning fra forrige runde. Resultatet var 156 skridt hvor
+# 71,8% endte som no_movement, og hver titel var en genbrugt sætning.
+# Uden prioriteringen nedenfor fejler denne test.
+
+def test_reporterens_svageste_led_vinder_over_nyere_maale_noter():
+    goal = {"goal_id": "g1", "title": "Bevis pålidelighed over tid", "progress_pct": 57}
+    recent = [
+        {"source": "measurement", "note": "Runde 6 — målte aksen igen, ingen ændring."},
+        {"source": "measurement", "note": "Runde 5 — undersøgte vinduet."},
+        {"source": "measurement", "note": "Runde 4 — kiggede på nævneren."},
+        {
+            "source": "goal_reporter",
+            "note": "→ 57% — sat af det svageste led: dækning",
+        },
+    ]
+    prev = [
+        {
+            "step_id": "s-prev",
+            "status": "evaluated",
+            "outcome": "no_movement",
+            "step_title": "Forrige skridt",
+            "next_step_hint": "Skift vinkel og prøv igen",
+        }
+    ]
+    out = goal_pursuit.derive_next_step(goal, recent_updates=recent, previous_steps=prev)
+    # Skridtet skal ramme det MÅLTE svage led — ikke genbruge hintet.
+    assert "dækning" in out["step_title"]
+    assert "Afprøv ny vinkel" not in out["step_title"]
+    assert "dækning" in out["rationale"]
+
+
+def test_uden_reporter_note_falder_den_tilbage_paa_hintet():
+    """Modstykket: findes der ingen reporter-dom, må generatoren gerne bruge hintet.
+
+    Rettelsen må ikke gøre `weakest` til noget den ikke er.
+    """
+    goal = {"goal_id": "g2", "title": "Bevis pålidelighed over tid", "progress_pct": 57}
+    recent = [{"source": "measurement", "note": "Runde 6 — ingen ændring."}]
+    prev = [
+        {
+            "step_id": "s-prev",
+            "status": "evaluated",
+            "outcome": "no_movement",
+            "step_title": "Forrige skridt",
+            "next_step_hint": "Undersøg vinduet",
+        }
+    ]
+    out = goal_pursuit.derive_next_step(goal, recent_updates=recent, previous_steps=prev)
+    assert "Undersøg vinduet" in out["step_title"]
+
+
+# ── «Runde N» skal være forsøgsnummeret, ikke vinduesstørrelsen ─────────────
+#
+# `previous_steps` hentes med limit=5. Uden `attempt_total` blev «runde N»
+# derfor altid 5 — mens målet havde 156 skridt. Tallet stod i titlen på hver
+# tur i Bjørns kø.
+
+def test_runde_nummer_kommer_fra_historikken_ikke_vinduet():
+    goal = {"goal_id": "g3", "title": "Bevis pålidelighed over tid", "progress_pct": 57}
+    prev = [
+        {"step_id": f"s{i}", "status": "evaluated", "outcome": "no_movement",
+         "step_title": f"Skridt {i}"}
+        for i in range(4)
+    ]
+    uden = goal_pursuit.derive_next_step(goal, recent_updates=[], previous_steps=prev)
+    assert "runde 5" in uden["step_title"]          # vinduesstørrelse — den gamle adfærd
+
+    med = goal_pursuit.derive_next_step(
+        goal, recent_updates=[], previous_steps=prev, attempt_total=156
+    )
+    assert "runde 157" in med["step_title"]          # det faktiske forsøgsnummer
+
+
+def test_count_pursuit_steps_taeller_hele_historikken(isolated_runtime):
+    goal = long_horizon_goals.create_goal(
+        title="Tæl skridt", description="test", created_by="test"
+    )
+    gid = goal["goal_id"]
+    for i in range(7):
+        db_goal_pursuit.create_pursuit_step(
+            goal_id=gid, step_title=f"Skridt {i}", rationale=""
+        )
+    assert db_goal_pursuit.count_pursuit_steps(gid) == 7
+    # Vinduet på 5 må ikke sætte tallet.
+    assert len(db_goal_pursuit.list_pursuit_steps(goal_id=gid, limit=5)) == 5

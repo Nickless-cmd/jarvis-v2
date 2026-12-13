@@ -143,6 +143,7 @@ def derive_next_step(
     *,
     recent_updates: list[dict[str, Any]] | None = None,
     previous_steps: list[dict[str, Any]] | None = None,
+    attempt_total: int | None = None,
 ) -> dict[str, str]:
     """Udled ét konkret, afgrænset og handlingsorienteret arbejdsskridt for målet.
 
@@ -154,14 +155,33 @@ def derive_next_step(
     latest_note = str(goal.get("latest_note") or "")
     pct = int(goal.get("progress_pct") or 0)
 
+    # `goal_reporter` er den ENESTE kilde der skriver den målte dom
+    # («→ N% — sat af det svageste led: X»). Målt 13/12-2026: 23 af 25
+    # reporter-noter bærer den, men de bliver skubbet ud af vinduet af mine
+    # egne `measurement`-noter (8 af de seneste 8 var measurement). Uden
+    # denne prioritering faldt generatoren til `hint`-grenen og genbrugte sin
+    # EGEN forrige sætning som næste instruks — 156 skridt, 71,8% no_movement.
+    reporter_notes = [
+        str(u.get("note") or "")
+        for u in (recent_updates or [])
+        if str(u.get("source") or "") == "goal_reporter"
+    ]
     update_notes = [str(u.get("note") or "") for u in (recent_updates or [])[:3]]
-    weakest = _extract_weakest_criterion(latest_note, *update_notes, description)
+    weakest = _extract_weakest_criterion(
+        *(reporter_notes + [latest_note] + update_notes + [description])
+    )
 
     evaluated_prev = [
         s for s in (previous_steps or []) if str(s.get("status") or "") == "evaluated"
     ]
     latest_eval = evaluated_prev[0] if evaluated_prev else None
-    attempt_num = len(evaluated_prev) + 1
+    # `previous_steps` er et VINDUE, ikke historikken. Uden `attempt_total`
+    # bliver «runde N» lig med vinduesstørrelsen (altid 5) i stedet for det
+    # faktiske forsøgsnummer — og det tal står i titlen på hver tur.
+    if attempt_total is not None:
+        attempt_num = max(int(attempt_total) + 1, len(evaluated_prev) + 1)
+    else:
+        attempt_num = len(evaluated_prev) + 1
 
     if latest_eval is not None:
         prev_outcome = str(latest_eval.get("outcome") or "")
@@ -584,11 +604,14 @@ def run_goal_pursuit_cycle(
             }
 
     previous_steps = db_goal_pursuit.list_pursuit_steps(goal_id=gid, limit=5)
-    recent_updates = db_goals.list_goal_updates(gid, limit=5)
+    # 25, ikke 5: reporterens note skal kunne findes selv om mine egne
+    # målinger ligger øverst. Den nyeste reporter-note lå 13/12 på plads 8.
+    recent_updates = db_goals.list_goal_updates(gid, limit=25)
     derived = derive_next_step(
         goal,
         recent_updates=recent_updates,
         previous_steps=previous_steps,
+        attempt_total=db_goal_pursuit.count_pursuit_steps(gid),
     )
     registered = register_pursuit_step(
         goal,

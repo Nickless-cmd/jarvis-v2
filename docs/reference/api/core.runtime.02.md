@@ -318,7 +318,8 @@ _SQLite-lager for Active Pursuit — fra langsigtet mål til arbejdsskridt og ev
 | function | `get_open_pursuit_step` | `(goal_id=…)` | Returnér seneste åbne skridt — for ét mål eller på tværs af alle mål. | [src](../../../core/runtime/db_goal_pursuit.py#L173) |
 | function | `list_pursuit_steps` | `(*, goal_id=…, status=…, limit=…)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L199) |
 | function | `record_pursuit_evaluation` | `(*, step_id, evaluated_progress_pct, progress_delta, initiative_status, moved_goal, outcome, evaluation_note, next_step_hint, new_status=…)` | Gem målingen af om skridtet flyttede målet, samt næste-skridt-hint til næste tur. | [src](../../../core/runtime/db_goal_pursuit.py#L225) |
-| function | `count_progress_updates` | `(goal_id)` | Antal målte fremskridtsopdateringer (``progress_delta IS NOT NULL``) for et mål. | [src](../../../core/runtime/db_goal_pursuit.py#L281) |
+| function | `count_pursuit_steps` | `(goal_id)` | Antal pursuit-skridt NOGENSINDE oprettet for målet. | [src](../../../core/runtime/db_goal_pursuit.py#L281) |
+| function | `count_progress_updates` | `(goal_id)` | Antal målte fremskridtsopdateringer (``progress_delta IS NOT NULL``) for et mål. | [src](../../../core/runtime/db_goal_pursuit.py#L299) |
 
 ## `core/runtime/db_goals.py`
 _Long-horizon goals store — persistent objectives Jarvis carries across sessions._

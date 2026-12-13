@@ -278,6 +278,24 @@ def record_pursuit_evaluation(
     return get_pursuit_step(step_id)
 
 
+def count_pursuit_steps(goal_id: str) -> int:
+    """Antal pursuit-skridt NOGENSINDE oprettet for målet.
+
+    Målt 13/12-2026: `derive_next_step` udledte «runde N» af hvor mange
+    evaluerede skridt der var i vinduet (`list_pursuit_steps(limit=5)`), ikke
+    af historikken. Målet havde 156 skridt, men hvert nyt skridt hed «runde 5»
+    — fordi vinduet var fem. Tallet var altså vinduesstørrelsen, ikke
+    forsøgsnummeret, og det stod i titlen på hver tur i Bjørns kø.
+    """
+    with db_core.connect() as conn:
+        _ensure_tables(conn)
+        row = conn.execute(
+            "SELECT COUNT(*) AS c FROM goal_pursuit_steps WHERE goal_id = ?",
+            (str(goal_id),),
+        ).fetchone()
+    return int(row["c"] if row else 0)
+
+
 def count_progress_updates(goal_id: str) -> int:
     """Antal målte fremskridtsopdateringer (``progress_delta IS NOT NULL``) for et mål."""
     from core.runtime.db_goals import _ensure_tables as ensure_goals_tables

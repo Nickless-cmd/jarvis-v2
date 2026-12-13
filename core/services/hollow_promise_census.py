@@ -45,10 +45,10 @@ _MODEL_FOR_MSG = """(
 _TOOLS_SINCE_USER = """(
     SELECT COUNT(*) FROM chat_messages t
     WHERE t.session_id = m.session_id AND t.role = 'tool'
-      AND t.created_at > (
+      AND t.created_at > COALESCE((
             SELECT MAX(u.created_at) FROM chat_messages u
             WHERE u.session_id = m.session_id AND u.role = 'user'
-              AND u.created_at < m.created_at)
+              AND u.created_at < m.created_at), '')
       AND t.created_at < m.created_at)"""
 
 _CENSUS_SQL = f"""

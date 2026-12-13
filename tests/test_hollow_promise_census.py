@@ -208,3 +208,37 @@ def test_escaped_er_et_loft_naar_kilderne_er_enige(db):
     r = hpc.census(24)
     assert r["escaped"] == 3
     assert r["sources_consistent"] is True
+
+
+# ── Den autonome tur har ingen bruger at måle «før» imod (13/12-2026) ────────
+# MÅLT i drift (7 døgn, 1.181 assistantsvar): 137 flag med den gamle grænse.
+# 114 af dem lå i sessioner UDEN nogen bruger-række, og 103 af dem tilhørte
+# runs der kaldte værktøjer (tool.completed findes for run_id'et).
+# Årsagen er aritmetisk, ikke en vurdering: `MAX(u.created_at)` over nul
+# brugermeddelelser er NULL, og `t.created_at > NULL` er NULL — så COUNT blev
+# 0 uanset hvor mange værktøjer kørslen faktisk kaldte. Autonome kørsler blev
+# dermed pr. konstruktion dømt som «ingen værktøjskald».
+# Korrigeret grænse (COALESCE til ''): 8 af 69 i stedet for 137 af 409.
+
+def _autonom_tur(c, session, model, minut, svar, med_vaerktoej):
+    """En kørsel uden brugermeddelelse — sådan ser auto-heartbeat ud."""
+    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?)",
+              (f"run-{minut}", model, _tid(minut), _tid(minut + 1)))
+    if med_vaerktoej:
+        c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+                  (f"t{minut}", session, "tool", "[resultat]", _tid(minut, 20), "bjorn"))
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+              (f"a{minut}", session, "assistant", svar, _tid(minut, 40), "bjorn"))
+    c.commit()
+
+
+def test_autonom_tur_der_kaldte_vaerktoejer_er_ikke_tom(db):
+    """Uden denne gren dømmer folketællingen hver autonom kørsel som tom."""
+    _autonom_tur(db, "auto-1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=True)
+    assert hpc.census(24)["hollow_total"] == 0
+
+
+def test_autonom_tur_helt_uden_vaerktoejer_er_stadig_tom(db):
+    """Retningen må ikke blive «alt autonome er fint» — intet kald er intet kald."""
+    _autonom_tur(db, "auto-2", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    assert hpc.census(24)["hollow_total"] == 1

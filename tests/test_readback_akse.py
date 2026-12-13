@@ -127,3 +127,75 @@ def test_laesning_efter_vinduet_taeller_ikke_i_window_tier():
     r = _readback_rate(evs)
     assert r["read_back_window"] == 0
     assert r["rate_window"] == 0.0
+
+
+# ── Test-kanalen: verifikation der ikke går gennem read_file ────────────────
+# Målt 13/12-2026 på 1.344 gennemførte skrivninger i syv døgn: 577 blev aldrig
+# genlæst på stien, men 395 af dem (68,5 %) havde en pytest-kørsel i SAMME run
+# inden 60 min. Aksen så kun read_file/verify_file_contains og kaldte dem
+# uverificerede. Test-kanalen er en PROXY — den beviser at ændringen gik ind i
+# en verifikationsløkke, ikke at netop den fil blev assertet — og derfor er den
+# sin egen tier, aldrig «dækningen» alene.
+
+
+def _sh(run_id: str, command: str, ts: str, status: str = "ok"):
+    return (ts, {"tool": "bash", "run_id": run_id, "status": status, "command": command})
+
+
+def test_pytest_i_samme_koersel_taeller_som_verifikation():
+    evs = [
+        _ev("write_file", "visible-a", "/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _sh("visible-a", "pytest tests/test_a.py -q", "2026-12-12T10:00:20+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["read_back_window"] == 0, "ingen read_file — den strenge tier er urørt"
+    assert r["read_back_by_test_run"] == 1
+    assert r["verified_any"] == 1
+    assert r["residual"] == 0
+    assert r["rate_with_test"] == 1.0
+
+
+def test_pytest_i_andet_koersel_taeller_ikke():
+    evs = [
+        _ev("write_file", "visible-a", "/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _sh("visible-b", "pytest tests/test_a.py -q", "2026-12-12T10:00:20+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["read_back_by_test_run"] == 0
+    assert r["residual"] == 1
+    assert r["rate_residual"] == 1.0
+
+
+def test_pytest_efter_vinduet_taeller_ikke():
+    evs = [
+        _ev("write_file", "visible-a", "/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _sh("visible-a", "pytest tests/test_a.py -q", "2026-12-12T11:30:00+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["read_back_by_test_run"] == 0
+    assert r["residual"] == 1
+
+
+def test_union_ikke_sum_naar_begge_kanaler_rammer_samme_mutation():
+    """En mutation verificeret to gange er ÉN verificeret mutation."""
+    evs = [
+        _ev("write_file", "visible-a", "/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _ev("read_file", "visible-a", "/x/a.py", "2026-12-12T10:00:05+00:00"),
+        _sh("visible-a", "pytest -q", "2026-12-12T10:00:20+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["read_back_window"] == 1
+    assert r["read_back_by_test_run"] == 1
+    assert r["verified_any"] == 1, "union — ikke summen af de to kanaler"
+    assert r["residual"] == 0
+
+
+def test_blokeret_forsoeg_er_ikke_en_mutation_i_nogen_kanal():
+    evs = [
+        ("2026-12-12T10:00:00+00:00", {"tool": "write_file", "run_id": "visible-a", "status": "guard_blocked", "path": "/x/a.py"}),
+        _sh("visible-a", "pytest -q", "2026-12-12T10:00:20+00:00"),
+    ]
+    r = _readback_rate(evs)
+    assert r["with_path"] == 0
+    assert r["attempts_blocked"] == 1
+    assert r["rate_with_test"] is None, "ingen målbar mutation = «ikke målt», ikke 0 %"

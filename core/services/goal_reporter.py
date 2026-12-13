@@ -159,6 +159,11 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
         "readback_window_hits": readback.get("read_back_window"),
         "readback_window_minutes": readback.get("window_minutes", 60),
         "readback_attempts_blocked": readback.get("attempts_blocked"),
+        "readback_by_test_run": readback.get("read_back_by_test_run"),
+        "readback_verified_any": readback.get("verified_any"),
+        "readback_residual": readback.get("residual"),
+        "readback_rate_with_test": readback.get("rate_with_test"),
+        "readback_rate_residual": readback.get("rate_residual"),
         "window_days": days,
     }
 
@@ -234,6 +239,20 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
                 f"{(metrics.get('readback_rate_strict') or 0) * 100:.1f}%; "
                 f"{metrics.get('readback_attempts_blocked') or 0} blokerede forsøg er ikke talt med"
             )
+            # To kanaler mere maales, men de bærer IKKE scoren: en pytest-koersel
+            # i samme run er en proxy (den beviser at ændringen gik ind i en
+            # verifikationsloekke, ikke at filen blev assertet). Naar residualet
+            # er det handlede tal, skal det staa i noten — ikke i procenten.
+            _wt = metrics.get("readback_rate_with_test")
+            _res = metrics.get("readback_residual")
+            _resr = metrics.get("readback_rate_residual")
+            if _wt is not None:
+                _res_txt = "—" if _resr is None else f"{_resr * 100:.1f}%"
+                basis += (
+                    f"; med test-kanalen {_wt * 100:.1f}%"
+                    f"; residual {_res} skrivninger ({_res_txt})"
+                    " — proxien tæller ikke i scoren"
+                )
         elif p["name"] == "dækning" and metrics.get("coverage_axis") == "readback":
             basis = (
                 f" — målt på readback-aksen (samme kørsel): "

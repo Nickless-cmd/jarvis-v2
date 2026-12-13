@@ -708,6 +708,11 @@ _FILE_MUTATION_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file"})
 #: Vaerktoejer der laeser et maal tilbage. Kun dem der baerer `path` kan matche.
 _READBACK_TOOLS: frozenset[str] = frozenset({"read_file", "verify_file_contains"})
 
+# Shell-vaerktoejer der kan baere en testkoersel. Bruges KUN til test-kanalen.
+_SHELL_TOOLS: frozenset[str] = frozenset(
+    {"bash", "bash_session_run", "operator_bash", "operator_bash_session_run"}
+)
+
 
 def _run_stratum(run_id: str) -> str:
     """Hvilken slags koersel en haendelse hoerer til. `other` = ukendt ophav."""
@@ -764,11 +769,28 @@ def _readback_rate(
         if str(payload.get("path") or ""):
             reads.append((i, ts, payload))
 
+    # Test-kanalen: en pytest-koersel i SAMME run laeser de filer den daekker.
+    # Den er en PROXY — den beviser at aendringen gik ind i en
+    # verifikationsloekke, ikke at netop den fil blev assertet. Derfor er den
+    # sin egen tier og maa aldrig kaldes «daekningen» alene.
+    test_runs: list[tuple[int, str, str]] = []
+    for i, (ts, payload) in enumerate(ordered):
+        if str(payload.get("tool") or "") not in _SHELL_TOOLS:
+            continue
+        if str(payload.get("status") or "") != "ok":
+            continue
+        cmd = str(payload.get("command") or payload.get("cmd") or "")
+        if "pytest" not in cmd:
+            continue
+        test_runs.append((i, ts, str(payload.get("run_id") or "")))
+
     total = {
         "mutations": 0,
         "with_path": 0,
         "read_back": 0,
         "read_back_window": 0,
+        "read_back_by_test_run": 0,
+        "verified_any": 0,
         "attempts_blocked": 0,
     }
     strata: dict[str, dict[str, int]] = {}
@@ -799,24 +821,47 @@ def _readback_rate(
                 in_window = True
             if same_run and in_window:
                 break
+        by_test = False
+        if rid and at:
+            for j, ts3, run3 in test_runs:
+                if j <= i or run3 != rid:
+                    continue
+                at3 = _parse_ts(ts3)
+                if at3 and (at3 - at).total_seconds() <= window_minutes * 60:
+                    by_test = True
+                    break
+        if by_test:
+            total["read_back_by_test_run"] += 1
         if same_run:
             total["read_back"] += 1
             bucket["read_back"] += 1
         if in_window:
             total["read_back_window"] += 1
+        if in_window or by_test:
+            total["verified_any"] += 1
 
     rate = (total["read_back"] / total["with_path"]) if total["with_path"] else None
     rate_window = (
         total["read_back_window"] / total["with_path"] if total["with_path"] else None
     )
+    residual = total["with_path"] - total["verified_any"]
+    rate_with_test = (
+        total["verified_any"] / total["with_path"] if total["with_path"] else None
+    )
+    rate_residual = residual / total["with_path"] if total["with_path"] else None
     return {
         "mutations": total["mutations"],
         "with_path": total["with_path"],
         "read_back": total["read_back"],
         "read_back_window": total["read_back_window"],
+        "read_back_by_test_run": total["read_back_by_test_run"],
+        "verified_any": total["verified_any"],
+        "residual": residual,
         "attempts_blocked": total["attempts_blocked"],
         "rate": rate,
         "rate_window": rate_window,
+        "rate_with_test": rate_with_test,
+        "rate_residual": rate_residual,
         "window_minutes": window_minutes,
         "by_stratum": strata,
     }
@@ -846,9 +891,14 @@ def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
         "with_path": 0,
         "read_back": 0,
         "read_back_window": 0,
+        "read_back_by_test_run": 0,
+        "verified_any": 0,
+        "residual": 0,
         "attempts_blocked": 0,
         "rate": None,
         "rate_window": None,
+        "rate_with_test": None,
+        "rate_residual": None,
         "window_minutes": 60,
         "by_stratum": {},
     }

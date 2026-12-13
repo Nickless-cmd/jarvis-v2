@@ -231,7 +231,7 @@ def _previous_eval() -> dict[str, Any] | None:
     return None
 
 
-def _score_novelty(nu: list[str], foer: list[str]) -> tuple[int, str]:
+def _score_novelty(nu: list[str], foer: list[str] | None) -> tuple[int, str]:
     """Gav dette slag noget ANDET end det forrige?
 
     Et system der gør præcis det samme hver gang, er ikke produktivt — det
@@ -240,11 +240,19 @@ def _score_novelty(nu: list[str], foer: list[str]) -> tuple[int, str]:
     selv). Uden et forrige slag at måle mod gives fuld kredit; det første
     straffes ikke.
     """
-    if not foer:
+    if foer is None:
         # 3/11-2026: gav før fuld kredit. Målt: et helt tomt slag (intet sweep,
         # intet at reagere på, ingen handlinger) scorede 45 alene på dette led.
         # Kan vi ikke måle, giver vi hverken credit eller straf — leddet er 0.
         return 0, "intet forrige slag at sammenligne med"
+    if not foer:
+        # 13/12-2026: `not foer` dækkede BEGGE tilstande — ingen forrige post og
+        # en forrige post uden handlinger — og skrev «intet forrige slag» i dem
+        # begge. Målt i den levende historik: 575 af 3.000 poster bar den note,
+        # og i alle 575 fandtes det forrige slag; det var bare tomt. Noten er
+        # data nogen læser senere, og den påstod noget usandt om systemet.
+        # Scoren er uændret (0 i begge grene) — kun diagnosen bliver sand.
+        return 0, "forrige slag udrettede intet at være ny i forhold til"
     if not nu:
         return 0, "ingen handlinger at være ny med"
     nye = set(nu) - set(foer)
@@ -339,9 +347,13 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
 
     # 4. Nyhed — slagets egne handlinger mod det forrigeslags.
     forrige = _previous_eval()
-    nyhed_point, nyhed_note = _score_novelty(
-        actions, [str(a) for a in ((forrige or {}).get("actions") or [])]
+    # None = ingen forrige post; [] = forrige post fandtes, men udrettede intet.
+    # Forskellen er ikke kosmetisk: den ene er en førstegangs-tilstand, den anden
+    # er en gentaget tomhed, og noten skal kunne skelnes af en der læser den.
+    forrige_handlinger = (
+        None if forrige is None else [str(a) for a in (forrige.get("actions") or [])]
     )
+    nyhed_point, nyhed_note = _score_novelty(actions, forrige_handlinger)
     score += nyhed_point
     notes.append(f"nyhed: {nyhed_note} → {nyhed_point}p")
 

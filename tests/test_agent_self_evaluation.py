@@ -535,3 +535,47 @@ def test_hvert_point_i_scoren_er_maskinlaesbart_fra_noterne():
             f"{navn}: noterne summerer til {sum(point)}, men scoren er "
             f"{r['score']} — et led skriver sit point uden '→ Np': {r['notes']}"
         )
+
+
+# ── Nyheds-leddet: «ingen forrige post» og «tom forrige post» er to tilstande ──
+# Målt 13/12-2026 i den levende historik (3.000 poster): 575 bar noten «intet
+# forrige slag at sammenligne med», og i ALLE 575 fandtes det forrige slag — det
+# var bare tomt. `not foer` dækkede begge tilstande, så noten påstod noget usandt
+# om systemet. Scoren var og er 0 i begge grene; det er diagnosen der rettes.
+
+
+def test_ingen_forrige_post_giver_den_ene_note():
+    from core.services.agent_self_evaluation import _score_novelty
+
+    point, note = _score_novelty(["a"], None)
+    assert point == 0
+    assert "intet forrige slag" in note
+
+
+def test_tom_forrige_post_giver_en_anden_note():
+    from core.services.agent_self_evaluation import _score_novelty
+
+    point, note = _score_novelty(["a"], [])
+    assert point == 0
+    assert "intet forrige slag" not in note, (
+        "noten påstår at slaget mangler, men det findes — det var bare tomt"
+    )
+    assert "udrettede intet" in note
+
+
+def test_en_rigtig_forrige_post_taeller_nyhed():
+    from core.services.agent_self_evaluation import _score_novelty
+
+    point, note = _score_novelty(["a", "b"], ["a"])
+    assert point > 0
+    assert "nye" in note
+
+
+def test_forste_slag_efter_historikstart_skelnes_fra_tomt_slag():
+    """Kaldestien: `_previous_eval()` giver None, ikke []. Værnet er at den
+    faktiske note i den gemte post afhænger af hvilken af de to der indtraf."""
+    from core.services.agent_self_evaluation import _score_novelty
+
+    _, foerste = _score_novelty(["dispatch udførte x"], None)
+    _, tomt_forrige = _score_novelty(["dispatch udførte x"], [])
+    assert foerste != tomt_forrige

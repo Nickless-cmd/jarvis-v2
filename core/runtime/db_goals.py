@@ -21,6 +21,18 @@ from core.runtime.db import connect
 VALID_STATUSES = {"active", "paused", "completed", "abandoned"}
 
 
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, decl: str) -> None:
+    """Tilføj en kolonne til en tabel der allerede findes.
+
+    ``CREATE TABLE IF NOT EXISTS`` gør intet ved en base der findes i forvejen,
+    så en ny kolonne kræver en ALTER. Tabel- og kolonnenavnene her er konstanter
+    i denne fil, ikke input.
+    """
+    cols = {str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})")}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+
+
 def _ensure_tables(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
@@ -54,10 +66,16 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
             note TEXT NOT NULL,
             progress_delta INTEGER,
             source TEXT,
+            axis TEXT,
             FOREIGN KEY (goal_id) REFERENCES long_horizon_goals(goal_id)
         )
         """
     )
+    # `axis` (13/12-2026): hvilken nævner `progress_pct` blev målt på. Uden den
+    # er rækkefølgen 20 → 27 → 55 → 56 udefinerbar for enhver læser — også mig
+    # selv en uge senere: tre af springene kom fra en omdefineret nævner, ikke
+    # fra ændret adfærd.
+    _ensure_column(conn, "long_horizon_goal_updates", "axis", "TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_goal_updates_goal "
         "ON long_horizon_goal_updates (goal_id, created_at DESC)"
@@ -116,15 +134,24 @@ def append_goal_update(
     progress_delta: int | None = None,
     source: str | None = None,
     new_status: str | None = None,
+    axis: str | None = None,
+    absolute_progress: int | None = None,
 ) -> dict[str, Any] | None:
-    """Append a progress note and optionally bump progress/status."""
+    """Append a progress note and optionally bump progress/status.
+
+    ``axis`` navngiver nævneren tallet blev målt på. ``absolute_progress``
+    sætter tallet direkte i stedet for at lægge et delta til: bruges når aksen
+    er skiftet, hvor et delta ville påstå en bevægelse der ikke skete.
+    """
     goal = get_goal(goal_id)
     if not goal:
         return None
     update_id = _new_id("gup")
     now = _now_iso()
     new_progress = int(goal.get("progress_pct") or 0)
-    if progress_delta is not None:
+    if absolute_progress is not None:
+        new_progress = max(0, min(100, int(absolute_progress)))
+    elif progress_delta is not None:
         new_progress = max(0, min(100, new_progress + int(progress_delta)))
     status = goal.get("status") or "active"
     completed_at = goal.get("completed_at")
@@ -142,8 +169,8 @@ def append_goal_update(
         conn.execute(
             """
             INSERT INTO long_horizon_goal_updates (
-                update_id, goal_id, created_at, note, progress_delta, source
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                update_id, goal_id, created_at, note, progress_delta, source, axis
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 update_id,
@@ -152,6 +179,7 @@ def append_goal_update(
                 note.strip(),
                 progress_delta,
                 source,
+                (str(axis).strip() or None) if axis is not None else None,
             ),
         )
         conn.execute(
@@ -175,6 +203,26 @@ def append_goal_update(
         )
         conn.commit()
     return get_goal(goal_id)
+
+
+def _last_axis(goal_id: str) -> str | None:
+    """Nævneren for den seneste opdatering der NAVNGAV en akse.
+
+    ``None`` betyder «ikke registreret» — ikke «uændret». Rækker fra før
+    13/12-2026 har ingen akse og må derfor hverken bekræfte eller afvise et
+    skift; en tom baseline slår aldrig alarm.
+    """
+    with connect() as conn:
+        _ensure_tables(conn)
+        row = conn.execute(
+            "SELECT axis FROM long_horizon_goal_updates "
+            "WHERE goal_id = ? AND axis IS NOT NULL AND axis <> '' "
+            "ORDER BY created_at DESC LIMIT 1",
+            (goal_id,),
+        ).fetchone()
+    if not row:
+        return None
+    return str(row[0] or "") or None
 
 
 def get_goal(goal_id: str) -> dict[str, Any] | None:

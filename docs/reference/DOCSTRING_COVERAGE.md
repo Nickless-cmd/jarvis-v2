@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11899/21404 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11901/21406 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 11899/21404 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 998 | 1763 | 56% |
+| `core.runtime` | 1000 | 1765 | 56% |
 | `core.services` | 8087 | 14636 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -573,15 +573,15 @@ Generated from source. 11899/21404 functions/methods documented (55%). The list 
 - `core/runtime/db_external_pool.py` :: `new_delegation_id` (L100)
 - `core/runtime/db_external_pool.py` :: `update` (L154)
 - `core/runtime/db_fts.py` :: `fts5_available` (L74)
-- `core/runtime/db_goal_pursuit.py` :: `get_pursuit_step` (L143)
-- `core/runtime/db_goal_pursuit.py` :: `list_pursuit_steps` (L181)
-- `core/runtime/db_goals.py` :: `count_goals` (L311)
-- `core/runtime/db_goals.py` :: `create_goal` (L75)
-- `core/runtime/db_goals.py` :: `delete_goal` (L298)
-- `core/runtime/db_goals.py` :: `get_goal` (L180)
-- `core/runtime/db_goals.py` :: `list_goal_updates` (L213)
-- `core/runtime/db_goals.py` :: `list_goals` (L192)
-- `core/runtime/db_goals.py` :: `update_goal_fields` (L254)
+- `core/runtime/db_goal_pursuit.py` :: `get_pursuit_step` (L161)
+- `core/runtime/db_goal_pursuit.py` :: `list_pursuit_steps` (L199)
+- `core/runtime/db_goals.py` :: `count_goals` (L359)
+- `core/runtime/db_goals.py` :: `create_goal` (L93)
+- `core/runtime/db_goals.py` :: `delete_goal` (L346)
+- `core/runtime/db_goals.py` :: `get_goal` (L228)
+- `core/runtime/db_goals.py` :: `list_goal_updates` (L261)
+- `core/runtime/db_goals.py` :: `list_goals` (L240)
+- `core/runtime/db_goals.py` :: `update_goal_fields` (L302)
 - `core/runtime/db_governance.py` :: `create_tool_intent_approval_request` (L80)
 - `core/runtime/db_governance.py` :: `expire_tool_intent_approval_request` (L223)
 - `core/runtime/db_governance.py` :: `get_runtime_contract_file_write` (L337)

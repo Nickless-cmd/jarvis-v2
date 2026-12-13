@@ -25274,9 +25274,17 @@
       "created_at_formats": []
     },
     "long_horizon_goal_updates": {
-      "digest": "f4:5a:ad:4a:88:3a:6a:e7:2b:e1:80:7a:9a:50:67:46:54:f1:53:fb:3d:9c:ac:d1:40:85:62:22:13:c8:fd:a1",
+      "digest": "be:65:48:61:36:e0:4b:18:24:e3:46:7c:f0:85:8b:00:d1:be:a5:1d:32:e6:e4:53:ca:08:5b:b6:5a:49:76:49",
       "schema": {
         "columns": [
+          {
+            "name": "axis",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
           {
             "name": "created_at",
             "type": "TEXT",

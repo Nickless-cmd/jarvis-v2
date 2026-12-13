@@ -431,3 +431,88 @@ def test_noten_navngiver_readback_aksen_naar_gaten_ikke_kan_maale(monkeypatch):
     )
     assert "readback-aksen" in note
     assert "0/0" not in note
+
+
+# ── Akse-skift: et spring hen over en ny nævner er ikke adfærd ──────────────
+# Målt 13/12-2026 på det levende mål: 20 → 27 → 55 → 56 på 65 minutter. Alle
+# fire tal var ægte målinger, men tre af springene kom fra at nævneren blev
+# omdefineret (heed → readback). Uden en akse på rækken er den slags spring
+# uskelnelig fra fremgang — også for mig selv en uge senere.
+
+
+def _metrics(axis):
+    return {
+        "tick_score": 90.0,
+        "coverage_rate": 0.5,
+        "coverage_axis": axis,
+        "adherence": None,
+        "window_days": 7,
+    }
+
+
+def test_akse_skift_giver_intet_delta_men_absolut_tal(monkeypatch):
+    monkeypatch.setattr(gr, "collect_metrics", lambda *, days=7: _metrics("readback_60m"))
+    monkeypatch.setattr(
+        gr, "_find_goal", lambda *, title_fragment: {"goal_id": "goal_x", "progress_pct": 20}
+    )
+
+    import core.runtime.db_goals as dbg
+
+    monkeypatch.setattr(dbg, "_last_axis", lambda goal_id: "heed")
+    written = {}
+
+    def fake_append(**kw):
+        written.update(kw)
+        return {"progress_pct": kw.get("absolute_progress")}
+
+    monkeypatch.setattr(dbg, "append_goal_update", fake_append)
+
+    res = gr.report_goal_metrics()
+
+    assert written["progress_delta"] is None, "et akse-skift må ikke bogføres som bevægelse"
+    assert written["axis"] == "readback_60m"
+    assert written["absolute_progress"] == res["to_progress"]
+    assert res["axis_skift"] is True
+    assert "AKSE SKIFTET: heed → readback_60m" in res["note"]
+
+
+def test_samme_akse_giver_delta_som_foer(monkeypatch):
+    monkeypatch.setattr(gr, "collect_metrics", lambda *, days=7: _metrics("heed"))
+    monkeypatch.setattr(
+        gr, "_find_goal", lambda *, title_fragment: {"goal_id": "goal_x", "progress_pct": 20}
+    )
+
+    import core.runtime.db_goals as dbg
+
+    monkeypatch.setattr(dbg, "_last_axis", lambda goal_id: "heed")
+    written = {}
+    monkeypatch.setattr(
+        dbg, "append_goal_update", lambda **kw: written.update(kw) or {"progress_pct": 62}
+    )
+
+    res = gr.report_goal_metrics()
+
+    assert res["axis_skift"] is False
+    assert written["progress_delta"] == res["to_progress"] - 20
+    assert written["absolute_progress"] is None
+
+
+def test_ukendt_forrige_akse_giver_delta(monkeypatch):
+    """Ingen registreret akse = ingen påstand om skift. Rækker fra før 13/12."""
+    monkeypatch.setattr(gr, "collect_metrics", lambda *, days=7: _metrics("readback_60m"))
+    monkeypatch.setattr(
+        gr, "_find_goal", lambda *, title_fragment: {"goal_id": "goal_x", "progress_pct": 20}
+    )
+
+    import core.runtime.db_goals as dbg
+
+    monkeypatch.setattr(dbg, "_last_axis", lambda goal_id: None)
+    written = {}
+    monkeypatch.setattr(
+        dbg, "append_goal_update", lambda **kw: written.update(kw) or {"progress_pct": 62}
+    )
+
+    res = gr.report_goal_metrics()
+
+    assert res["axis_skift"] is False
+    assert written["progress_delta"] == res["to_progress"] - 20

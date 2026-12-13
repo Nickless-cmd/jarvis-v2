@@ -255,6 +255,11 @@ def register_pursuit_step(
 
     baseline_pct = int(goal.get("progress_pct") or 0)
     baseline_updates = db_goal_pursuit.count_progress_updates(goal_id)
+    # Nævneren skridtet starter på. Uden den kan evalueringen ikke se forskel på
+    # et mål der flyttede sig, og et mål der blev målt på noget andet.
+    from core.runtime.db_goals import _last_axis
+
+    baseline_axis = _last_axis(goal_id) or ""
 
     step = db_goal_pursuit.create_pursuit_step(
         goal_id=goal_id,
@@ -262,6 +267,7 @@ def register_pursuit_step(
         rationale=rationale,
         baseline_progress_pct=baseline_pct,
         baseline_update_count=baseline_updates,
+        baseline_axis=baseline_axis,
     )
 
     init_priority = _map_priority(goal.get("priority"))
@@ -360,16 +366,28 @@ def evaluate_pursuit_step(
 
     current_pct = int(goal.get("progress_pct") or 0)
     progress_delta = current_pct - baseline_pct
+
+    from core.runtime.db_goals import _last_axis
+
+    baseline_axis = str(step.get("baseline_axis") or "")
+    current_axis = _last_axis(goal_id) or ""
+    # Et spring hen over et akse-skift er ikke fremgang (målt 13/12-2026: tre
+    # skridt fik +7, +28 og +1 for omdefineringer, ikke for adfærd). Begge akser
+    # skal være kendt — en tom baseline betyder «ukendt», ikke «uændret».
+    axis_skift = bool(baseline_axis and current_axis and baseline_axis != current_axis)
     goal_status = str(goal.get("status") or "active")
     current_updates = db_goal_pursuit.count_progress_updates(goal_id)
     new_progress_updates = max(0, current_updates - baseline_updates)
     goal_completed = goal_status == "completed"
-    moved_goal = (progress_delta > 0) or (goal_completed and current_pct >= baseline_pct)
+    moved_goal = ((progress_delta > 0) and not axis_skift) or (
+        goal_completed and current_pct >= baseline_pct
+    )
     age_h = _age_hours(step.get("created_at"), now=now)
 
     ready = (
         force
         or moved_goal
+        or axis_skift
         or goal_status in _NON_ACTIVE_GOAL_STATUSES
         or init_status in _TERMINAL_INITIATIVE_STATUSES
         or new_progress_updates > 0
@@ -390,6 +408,16 @@ def evaluate_pursuit_step(
             f"Målet blev fuldført ({baseline_pct}% → {current_pct}%, delta {progress_delta:+d}%)."
         )
         next_step_hint = "Målet er fuldført — vælg næste aktive mål."
+    elif axis_skift and progress_delta > 0:
+        outcome = "axis_redefined"
+        evaluation_note = (
+            f"Nævneren blev omdefineret ({baseline_axis} → {current_axis}) mens skridtet "
+            f"var åbent. Springet {baseline_pct}% → {current_pct}% "
+            f"({progress_delta:+d}) er ikke adfærd og tælles ikke som fremgang."
+        )
+        next_step_hint = (
+            "Mål igen på den nye akse uden at skifte nævner, og lad et nyt skridt bære fremgangen."
+        )
     elif moved_goal:
         outcome = "moved"
         suffix = f" Udførelse: {_clip(action_summary, 120)}." if action_summary else ""

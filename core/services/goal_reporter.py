@@ -327,7 +327,24 @@ def report_goal_metrics(
 
     current = int(goal.get("progress_pct") or 0)
     new = progress["progress_pct"]
-    delta = None if new is None else new - current
+    axis = metrics.get("coverage_axis")
+
+    from core.runtime.db_goals import _last_axis
+
+    prev_axis = _last_axis(goal["goal_id"])
+    # Akse-skift (målt 13/12-2026): 20 → 27 → 55 → 56 på 65 minutter kom fra tre
+    # omdefineringer af nævneren, ikke fra ændret adfærd. Et delta hen over et
+    # skift er derfor ikke et fremskridt: tallet sættes absolut, og springet
+    # navngives i noten, så loggen ikke påstår en bevægelse der ikke skete.
+    axis_skift = bool(prev_axis and axis and prev_axis != axis)
+
+    delta = None if new is None or axis_skift else new - current
+    absolute = new if axis_skift else None
+    if axis_skift:
+        note = (
+            f"AKSE SKIFTET: {prev_axis} → {axis}. Springet {current}% → {new}% er en "
+            "omdefineret nævner, ikke adfærd — derfor intet delta.\n" + note
+        )
 
     if dry_run:
         return {
@@ -338,6 +355,9 @@ def report_goal_metrics(
             "to_progress": new,
             "note": note,
             "metrics": metrics,
+            "axis": axis,
+            "prev_axis": prev_axis,
+            "axis_skift": axis_skift,
         }
 
     from core.runtime.db_goals import append_goal_update
@@ -346,6 +366,8 @@ def report_goal_metrics(
         goal_id=goal["goal_id"],
         note=note,
         progress_delta=delta,
+        absolute_progress=absolute,
+        axis=axis,
         source="goal_reporter",
     )
     return {
@@ -357,4 +379,7 @@ def report_goal_metrics(
         "note": note,
         "metrics": metrics,
         "progress_pct_after": (updated or {}).get("progress_pct"),
+        "axis": axis,
+        "prev_axis": prev_axis,
+        "axis_skift": axis_skift,
     }

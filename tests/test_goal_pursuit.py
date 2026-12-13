@@ -298,3 +298,88 @@ def test_heartbeat_sections_injicerer_goal_pursuit_linje(isolated_runtime):
     section = _heartbeat_living_context_line({})
     assert "goal_pursuit:" in section
     assert step1["initiative_id"] in section
+
+
+def test_akse_skift_taeller_ikke_som_fremgang(isolated_runtime):
+    """Et spring hen over et omdefineret nævner er ikke fremgang.
+
+    Målt 13/12-2026 på det levende mål: tre skridt fik +7, +28 og +1 fordi
+    nævneren skiftede (heed → readback), ikke fordi adfærden ændrede sig.
+    Springet skal stadig stå i rækken som et MÅLT spring — men ikke som
+    ``moved``, for det er den påstand løkken bygger videre på.
+    """
+    goal = long_horizon_goals.create_goal(title="Akse-test", priority=100, created_by="test")
+    gid = goal["goal_id"]
+
+    db_goals.append_goal_update(
+        goal_id=gid, note="heed: 20%", progress_delta=20, axis="heed", source="goal_reporter"
+    )
+    step = db_goal_pursuit.create_pursuit_step(
+        goal_id=gid,
+        step_title="Mål det svageste led",
+        baseline_progress_pct=20,
+        baseline_axis="heed",
+    )
+
+    # Nævneren omdefineres, og tallet springer 20 → 55 uden at adfærden ændres.
+    db_goals.append_goal_update(
+        goal_id=gid,
+        note="readback: 55%",
+        absolute_progress=55,
+        axis="readback_60m",
+        source="goal_reporter",
+    )
+
+    ev = goal_pursuit.evaluate_pursuit_step(step["step_id"], force=True)
+
+    assert ev["evaluated"] is True
+    assert ev["moved_goal"] is False, "et akse-skift må ikke meldes som fremgang"
+    assert ev["outcome"] == "axis_redefined"
+    assert ev["step"]["progress_delta"] == 35, "springet skal stadig være målt"
+    assert "omdefineret" in ev["step"]["evaluation_note"]
+    assert "heed" in ev["step"]["evaluation_note"]
+
+
+def test_samme_akse_taeller_som_fremgang(isolated_runtime):
+    """Kontrol: uden akse-skift er det samme spring stadig fremgang."""
+    goal = long_horizon_goals.create_goal(title="Akse-kontrol", priority=100, created_by="test")
+    gid = goal["goal_id"]
+
+    db_goals.append_goal_update(
+        goal_id=gid, note="heed: 20%", progress_delta=20, axis="heed", source="goal_reporter"
+    )
+    step = db_goal_pursuit.create_pursuit_step(
+        goal_id=gid,
+        step_title="Mål det svageste led",
+        baseline_progress_pct=20,
+        baseline_axis="heed",
+    )
+    db_goals.append_goal_update(
+        goal_id=gid, note="heed: 55%", absolute_progress=55, axis="heed", source="goal_reporter"
+    )
+
+    ev = goal_pursuit.evaluate_pursuit_step(step["step_id"], force=True)
+
+    assert ev["moved_goal"] is True
+    assert ev["outcome"] == "moved"
+
+
+def test_ukendt_baseline_akse_slaar_ikke_alarm(isolated_runtime):
+    """En tom baseline betyder «ukendt», ikke «uændret» — rækker fra før 13/12."""
+    goal = long_horizon_goals.create_goal(title="Akse-ukendt", priority=100, created_by="test")
+    gid = goal["goal_id"]
+
+    db_goals.append_goal_update(
+        goal_id=gid, note="20%", progress_delta=20, source="goal_reporter"
+    )
+    step = db_goal_pursuit.create_pursuit_step(
+        goal_id=gid, step_title="Mål noget", baseline_progress_pct=20
+    )
+    db_goals.append_goal_update(
+        goal_id=gid, note="55%", absolute_progress=55, axis="readback_60m", source="goal_reporter"
+    )
+
+    ev = goal_pursuit.evaluate_pursuit_step(step["step_id"], force=True)
+
+    assert ev["moved_goal"] is True, "uden en kendt baseline er der intet skift at afvise"
+    assert ev["outcome"] == "moved"

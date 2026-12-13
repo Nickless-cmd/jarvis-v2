@@ -311,6 +311,41 @@ class EventBus:
             for row in rows
         ]
 
+    def recent_by_kind(self, kind: str, *, limit: int = 50) -> list[dict[str, Any]]:
+        """Seneste events af PRÆCIS én kind.
+
+        ``recent()`` giver de seneste N events uanset kind, så et loft på N
+        dækker et ukendt tidsrum: målt 13/12-2026 var 200 events = 6,7 min
+        under drift-load, hvoraf kun 17 var ``tool.completed``. En læser der
+        filtrerer på kind bagefter (som ``verification_gate._scan``) fik
+        derfor et vindue der var kortere end det den bad om — uden at det var
+        synligt i svaret. Filtrér i SQL, så loftet tæller de rækker læseren
+        faktisk bruger.
+        """
+        kind_clean = str(kind or "").strip()
+        if not kind_clean:
+            return []
+        with connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, kind, payload_json, created_at
+                FROM events
+                WHERE kind = ?
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (kind_clean, max(int(limit), 1)),
+            ).fetchall()
+        return [
+            self._deserialize_row(
+                event_id=int(row["id"]),
+                kind=row["kind"],
+                payload_json=row["payload_json"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
     def recent_by_family(self, family: str, *, limit: int = 50) -> list[dict[str, Any]]:
         family_clean = str(family or "").strip()
         if not family_clean:

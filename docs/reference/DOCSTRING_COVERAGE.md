@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11902/21407 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11904/21408 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -23,12 +23,12 @@ Generated from source. 11902/21407 functions/methods documented (55%). The list 
 | `core.context` | 77 | 105 | 73% |
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
-| `core.eventbus` | 25 | 43 | 58% |
+| `core.eventbus` | 26 | 44 | 59% |
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1000 | 1765 | 56% |
-| `core.services` | 8088 | 14637 | 55% |
+| `core.services` | 8089 | 14637 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -355,10 +355,10 @@ Generated from source. 11902/21407 functions/methods documented (55%). The list 
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
 - `core/eventbus/bus.py` :: `EventBus.recent` (L293)
-- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L314)
-- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L339)
-- `core/eventbus/bus.py` :: `EventBus.subscribe` (L361)
-- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L369)
+- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L349)
+- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L374)
+- `core/eventbus/bus.py` :: `EventBus.subscribe` (L396)
+- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L404)
 - `core/eventbus/events.py` :: `Event.create` (L393)
 - `core/eventbus/events.py` :: `Event.family` (L389)
 - `core/eventbus/events.py` :: `Event.from_record` (L399)

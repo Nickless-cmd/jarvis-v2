@@ -575,9 +575,18 @@ def _suggested_verify(tool: str) -> str | None:
 
 
 def _recent_events(minutes: int = _LOOKBACK_MINUTES) -> list[dict[str, Any]]:
+    """De seneste ``tool.completed``-events inden for vinduet.
+
+    Filtreret i SQL, ikke bagefter: ``_scan`` bruger kun ``tool.completed``,
+    så et loft over ALLE events gjorde vinduet kortere end det lovede.
+    Målt 13/12-2026: 306 events i 10 minutter, hvoraf 17 var
+    ``tool.completed`` — de 200 rå rækker dækkede 6,7 minutter, og de
+    resterende 3,3 minutter var usynlige for gaten. Med kind-filtret tæller
+    loftet de rækker læseren faktisk bruger.
+    """
     try:
         from core.eventbus.bus import event_bus
-        events = event_bus.recent(limit=_LOOKBACK_EVENTS)
+        events = event_bus.recent_by_kind("tool.completed", limit=_LOOKBACK_EVENTS)
     except Exception:
         return []
     cutoff = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()

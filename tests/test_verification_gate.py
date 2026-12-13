@@ -850,3 +850,39 @@ class TestShellTargets:
 
     def test_flag_og_shell_syntaks_er_ikke_maal(self) -> None:
         assert _shell_targets("touch -c $(pwd)/x") == []
+
+
+def test_recent_events_henter_kun_tool_completed(monkeypatch):
+    """Vinduet skal filtrere på kind i SQL, ikke bagefter.
+
+    Målt 13/12-2026: 306 events i 10 minutter, hvoraf 17 var
+    ``tool.completed``. De 200 rå rækker dækkede 6,7 minutter, så gaten
+    vurderede et kortere vindue end det den bad om — uden at det var synligt.
+    """
+    kaldt: dict = {}
+
+    class _Bus:
+        def recent_by_kind(self, kind, *, limit=50):
+            kaldt["kind"] = kind
+            kaldt["limit"] = limit
+            return [
+                {
+                    "kind": "tool.completed",
+                    "created_at": datetime.now(UTC).isoformat(),
+                    "payload": {"tool": "write_file", "status": "ok"},
+                }
+            ]
+
+        def recent(self, limit=50):  # pragma: no cover - må ikke bruges
+            kaldt["recent_kaldt"] = True
+            return []
+
+    monkeypatch.setattr("core.eventbus.bus.event_bus", _Bus())
+    from core.services.verification_gate import _LOOKBACK_EVENTS, _recent_events
+
+    events = _recent_events(minutes=10)
+
+    assert kaldt.get("kind") == "tool.completed"
+    assert kaldt.get("limit") == _LOOKBACK_EVENTS
+    assert "recent_kaldt" not in kaldt
+    assert len(events) == 1

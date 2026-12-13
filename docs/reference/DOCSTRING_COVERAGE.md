@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11896/21401 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11897/21402 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11896/21401 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 998 | 1763 | 56% |
-| `core.services` | 8084 | 14633 | 55% |
+| `core.services` | 8085 | 14634 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -1343,7 +1343,7 @@ Generated from source. 11896/21401 functions/methods documented (55%). The list 
 - `core/services/embodied_state.py` :: `build_embodied_state_prompt_section` (L91)
 - `core/services/embodied_state.py` :: `build_embodied_state_surface` (L13)
 - `core/services/embodied_state.py` :: `collect_host_facts` (L157)
-- `core/services/emergence.py` :: `summarize_patterns` (L432)
+- `core/services/emergence.py` :: `summarize_patterns` (L479)
 - `core/services/emergent_goals.py` :: `build_emergent_goals_surface` (L70)
 - `core/services/emergent_goals.py` :: `generate_emergent_goal_from_experience` (L18)
 - `core/services/emergent_signal_tracking.py` :: `build_runtime_emergent_signal_surface` (L185)

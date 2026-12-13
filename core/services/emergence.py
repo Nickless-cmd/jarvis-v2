@@ -12,7 +12,7 @@ Fire candidate-typer (samme som original):
   1. issue_cluster_incident — gentagne tool.error/incident events
   2. capability_growth_procedures — stigende cognitive_procedures
   3. direction_drift_decisions — flere recent behavioral_decisions
-  4. unifying_problem_blocking — gentagne blocked/denied events
+  4. unifying_problem_blocking — FLERE UAFHÆNGIGE blocked/denied-kilder
 
 Hver candidate scores via apophenia_guard og persisteres i ny tabel
 emergent_patterns. Status er én af: candidate, upgraded, downgraded,
@@ -115,21 +115,62 @@ def _count_by_kind_prefix(events: list[dict[str, Any]], prefix: str) -> int:
     )
 
 
-def _count_blocked(events: list[dict[str, Any]]) -> int:
-    """Count events that look like blocked/denied signals."""
-    n = 0
+def _blocked_signals(events: list[dict[str, Any]]) -> dict[str, int]:
+    """Antal blocked/rejected-signaler pr. KILD (kind) — ikke pr. forekomst.
+
+    Målt 13/12-2026 på den ægte base: de 2.400 nyeste events spændte 2 timer og
+    5 minutter — 0,17 % af de 1.414.715 events som «21 døgn»-vinduet påstod at
+    dække. Ti af dem var `heartbeat.initiative_rejected`, og tælleren gav
+    «9 blocked/rejected signals suggest a shared root issue» med confidence
+    0,81 og status `upgraded`.
+
+    Men de ti er ÉN mekanisme: initiativ-filteret. Det afviser 99-130 gange i
+    døgnet, hver dag, med vilkår som «aktiv-synlig-tur» og «spørgsmål». Det er
+    filteret der virker — ikke et symptom. Et FÆLLES rodproblem kræver mindst
+    to uafhængige kilder; mange gentagelser af én kilde er per definition ét
+    problem, ikke et fælles.
+
+    Derfor tælles der pr. kind. De 21 døgn indeholder 21 forskellige
+    blocked-agtige kinds (inbox_gate, nexus.operation_denied,
+    read_before_write_guard, …), så kravet kan opfyldes — men ikke af ét
+    filter alene.
+    """
+    ud: dict[str, int] = {}
     for e in events:
-        kind = str(e.get("kind") or "").lower()
-        if "blocked" in kind or "denied" in kind or "rejected" in kind:
-            n += 1
+        kind = str(e.get("kind") or "").strip()
+        lav = kind.lower()
+        if "blocked" in lav or "denied" in lav or "rejected" in lav:
+            ud[kind] = ud.get(kind, 0) + 1
             continue
         payload = e.get("payload") or {}
         if not isinstance(payload, dict):
             continue
         decision = str(payload.get("decision") or "").strip().lower()
         if decision in {"blocked", "deny", "denied", "reject"}:
-            n += 1
-    return n
+            noegle = f"{kind}#decision={decision}"
+            ud[noegle] = ud.get(noegle, 0) + 1
+    return ud
+
+
+def _window_span_minutes(events: list[dict[str, Any]]) -> float:
+    """Hvor mange minutter events-listen FAKTISK dækker.
+
+    Vinduet er et rækkeantal (`limit=2400`), ikke en tid. Uden denne måling kan
+    en summary påstå «21 days» om to timers historie.
+    """
+    ts: list[datetime] = []
+    for e in events:
+        try:
+            ts.append(datetime.fromisoformat(str(e.get("created_at") or "")))
+        except (TypeError, ValueError):
+            # En række uden læsbar tidsstempel kan ikke indgå i spændet. Den
+            # springes over, så spændet bliver SMALLERE end virkeligheden —
+            # aldrig større. Retningen er valgt: et for lille spænd gør
+            # summary'en forsigtig, et for stort gør den til en løgn.
+            continue
+    if len(ts) < 2:
+        return 0.0
+    return (max(ts) - min(ts)).total_seconds() / 60.0
 
 
 def _fetch_procedures_count(*, window_days: int = 21) -> int:
@@ -243,16 +284,22 @@ def _detect_candidates(*, window_days: int = 21) -> list[EmergenceCandidate]:
             )
         )
 
-    # 4. Unifying blocked problem
-    blocked = _count_blocked(events)
-    if blocked >= 4:
+    # 4. Unifying blocked problem — kræver FLERE uafhængige kilder.
+    blocked_by_kind = _blocked_signals(events)
+    if len(blocked_by_kind) >= 3:
+        top = sorted(blocked_by_kind.items(), key=lambda kv: -kv[1])
+        span_min = _window_span_minutes(events)
         candidates.append(
             EmergenceCandidate(
                 pattern_key="unifying_problem_blocking",
                 title="Hidden Unifying Problem",
-                summary=f"{blocked} blocked/rejected signals suggest a shared root issue.",
-                evidence_count=blocked,
-                base_confidence=min(0.9, 0.32 + (blocked / 22.0)),
+                summary=(
+                    f"{len(blocked_by_kind)} distinct blocked/rejected sources in a "
+                    f"{span_min:.0f}-minute window (top: "
+                    f"{', '.join(k for k, _ in top[:3])}) — possible shared root issue."
+                ),
+                evidence_count=len(blocked_by_kind),
+                base_confidence=min(0.9, 0.32 + (len(blocked_by_kind) / 22.0)),
                 competing_explanations=["temporary_policy_strictness"],
                 confounders=[],
             )

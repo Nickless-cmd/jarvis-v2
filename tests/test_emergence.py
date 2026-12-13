@@ -270,3 +270,117 @@ def test_en_bank_MED_brug_foder_kandidaten(procedure_db, monkeypatch):
     keys = {c.pattern_key for c in em._detect_candidates(window_days=21)}
 
     assert "capability_growth_procedures" in keys
+
+
+# ── Hidden Unifying Problem: én mekanisme er ikke et fælles rodproblem ──────
+#
+# Målt 13/12-2026: mønsteret stod med confidence 0,81 og status `upgraded` på
+# «9 blocked/rejected signals suggest a shared root issue». De ni var ALLE
+# `heartbeat.initiative_rejected` fra de sidste to timer — initiativ-filteret,
+# som afviser 99-130 gange i døgnet, hver dag, med vilkår som
+# «aktiv-synlig-tur» og «spørgsmål». Filteret virker; det er ikke et symptom.
+# Tælleren tæller nu KILDER, ikke forekomster.
+
+
+def _blocked_evt(kind: str, *, minutes_ago: float = 1.0, decision: str = "") -> dict:
+    payload: dict = {"reason": "x"}
+    if decision:
+        payload["decision"] = decision
+    ts = (datetime.now(UTC) - timedelta(minutes=minutes_ago)).isoformat()
+    return {"kind": kind, "payload": payload, "created_at": ts}
+
+
+@pytest.fixture
+def kun_blocked(monkeypatch):
+    """Isolér kandidat 4: de tre andre kilder skal tie."""
+    monkeypatch.setattr(em, "_fetch_procedures_count", lambda **k: 0)
+    monkeypatch.setattr(em, "_fetch_decisions_count", lambda **k: 0)
+
+    def _set(events):
+        monkeypatch.setattr(em, "_fetch_recent_events", lambda **k: events)
+
+    return _set
+
+
+def test_ti_afvisninger_fra_samme_mekanisme_er_ikke_et_moenster(kun_blocked):
+    """Præcis dette gav conf 0,81 og `upgraded` — og det er filterets normaldrift."""
+    kun_blocked(
+        [_blocked_evt("heartbeat.initiative_rejected", minutes_ago=i) for i in range(10)]
+    )
+
+    keys = [c.pattern_key for c in em._detect_candidates()]
+
+    assert "unifying_problem_blocking" not in keys, keys
+
+
+def test_tre_uafhaengige_kilder_giver_kandidat(kun_blocked):
+    kun_blocked(
+        [
+            _blocked_evt("inbox_gate.blocked", minutes_ago=9),
+            _blocked_evt("nexus.operation_denied", minutes_ago=5),
+            _blocked_evt("read_before_write_guard.blocked", minutes_ago=0),
+        ]
+    )
+
+    kand = [
+        c
+        for c in em._detect_candidates()
+        if c.pattern_key == "unifying_problem_blocking"
+    ]
+
+    assert len(kand) == 1
+    assert kand[0].evidence_count == 3, "antal KILDER, ikke antal forekomster"
+    assert "9-minute window" in kand[0].summary, kand[0].summary
+    assert "inbox_gate.blocked" in kand[0].summary
+
+
+def test_to_kilder_er_under_taersklen(kun_blocked):
+    kun_blocked(
+        [
+            _blocked_evt("inbox_gate.blocked", minutes_ago=5),
+            _blocked_evt("nexus.operation_denied", minutes_ago=1),
+        ]
+    )
+
+    assert "unifying_problem_blocking" not in [
+        c.pattern_key for c in em._detect_candidates()
+    ]
+
+
+def test_payload_decision_taelles_som_kilde(kun_blocked):
+    """Den anden detektionsgren (payload.decision) må ikke forsvinde."""
+    kun_blocked(
+        [
+            _blocked_evt("tool.security_check", decision="blocked", minutes_ago=5),
+            _blocked_evt("inbox_gate.blocked", minutes_ago=3),
+            _blocked_evt("nexus.operation_denied", minutes_ago=1),
+        ]
+    )
+
+    kand = [
+        c
+        for c in em._detect_candidates()
+        if c.pattern_key == "unifying_problem_blocking"
+    ]
+
+    assert len(kand) == 1
+    assert kand[0].evidence_count == 3
+
+
+def test_span_maalers_i_minutter_ikke_dage(kun_blocked):
+    """Vinduet er et rækkeantal — summary må ikke påstå 21 døgn om to timer."""
+    kun_blocked(
+        [
+            _blocked_evt("a.blocked", minutes_ago=120),
+            _blocked_evt("b.denied", minutes_ago=60),
+            _blocked_evt("c.rejected", minutes_ago=0),
+        ]
+    )
+
+    kand = [
+        c
+        for c in em._detect_candidates()
+        if c.pattern_key == "unifying_problem_blocking"
+    ][0]
+
+    assert "120-minute window" in kand.summary, kand.summary

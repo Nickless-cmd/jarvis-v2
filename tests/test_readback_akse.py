@@ -199,3 +199,80 @@ def test_blokeret_forsoeg_er_ikke_en_mutation_i_nogen_kanal():
     assert r["with_path"] == 0
     assert r["attempts_blocked"] == 1
     assert r["rate_with_test"] is None, "ingen målbar mutation = «ikke målt», ikke 0 %"
+
+
+# ── Slutversionen, ikke mellemtilstanden (13/12-2026) ───────────────────────
+# Målt i drift: de 44,5 % tæller HVER skrivning, også de mellemliggende i en
+# redigeringsløkke. På de 464 filer der blev skrevet i vinduet havde kun 61
+# (13,1 %) deres SIDSTE skrivning læst tilbage inden 60 min. En readback af en
+# mellemtilstand er ikke en verifikation af resultatet — den korrelerer endda
+# negativt med omskrivning (87,8 % mod 39,4 %). Derfor måles slutversionen
+# særskilt, og den brede tier må ikke kaldes «dækningen» alene.
+from core.services.verification_gate_telemetry import _final_state_rate
+
+
+def _w(path, ts, run="run-a", status="ok"):
+    return (ts, {"tool": "write_file", "path": path, "run_id": run, "status": status})
+
+
+def _r(path, ts, run="run-a"):
+    return (ts, {"tool": "read_file", "path": path, "run_id": run, "status": "ok"})
+
+
+def _t(ts, run="run-a"):
+    return (ts, {"tool": "bash_session_run", "run_id": run, "status": "ok",
+                 "command": "pytest tests/ -q"})
+
+
+def test_final_state_taeller_kun_sidste_skrivning():
+    """Læst efter første skrivning, men IKKE efter den sidste → ikke verificeret."""
+    evs = [
+        _w("/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _r("/x/a.py", "2026-12-12T10:05:00+00:00"),
+        _w("/x/a.py", "2026-12-12T10:10:00+00:00"),
+    ]
+    r = _final_state_rate(evs)
+    assert r["files"] == 1
+    assert r["read_back"] == 0, "mellemtilstanden blev læst — slutversionen blev ikke"
+    assert r["rate_final"] == 0.0
+
+
+def test_final_state_laest_efter_sidste_skrivning():
+    evs = [
+        _w("/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _w("/x/a.py", "2026-12-12T10:10:00+00:00"),
+        _r("/x/a.py", "2026-12-12T10:12:00+00:00"),
+    ]
+    r = _final_state_rate(evs)
+    assert r["files"] == 1 and r["read_back"] == 1
+    assert r["rate_final"] == 1.0
+
+
+def test_final_state_union_med_testkoersel():
+    """En pytest i samme run efter sidste skrivning tæller i unionen, ikke i read_back."""
+    evs = [
+        _w("/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _t("2026-12-12T10:20:00+00:00"),
+    ]
+    r = _final_state_rate(evs)
+    assert r["read_back"] == 0
+    assert r["by_test_run"] == 1
+    assert r["verified_any"] == 1
+    assert r["rate_final"] == 0.0 and r["rate_final_any"] == 1.0
+
+
+def test_final_state_blokeret_forsoeg_er_ikke_en_fil():
+    """Et guard-blokeret forsøg skrev ingen fil — der er ingen slutversion at måle."""
+    evs = [_w("/x/a.py", "2026-12-12T10:00:00+00:00", status="guard_blocked")]
+    r = _final_state_rate(evs)
+    assert r["files"] == 0
+    assert r["rate_final"] is None, "ingen filer = ikke målt, ikke 0 %"
+
+
+def test_final_state_ude_for_vinduet_taeller_ikke():
+    evs = [
+        _w("/x/a.py", "2026-12-12T10:00:00+00:00"),
+        _r("/x/a.py", "2026-12-12T12:30:00+00:00"),  # 150 min senere
+    ]
+    r = _final_state_rate(evs, window_minutes=60)
+    assert r["read_back"] == 0

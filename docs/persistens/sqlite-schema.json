@@ -22714,9 +22714,17 @@
       ]
     },
     "goal_pursuit_steps": {
-      "digest": "88:6c:19:fd:d5:c8:de:e6:f4:ea:a1:eb:21:3c:9d:35:ba:5b:37:fe:80:24:7b:dd:29:e5:c4:48:fd:1d:7c:9e",
+      "digest": "35:ee:5c:09:df:2f:eb:c6:cb:84:c6:d9:9f:4c:bc:ed:2d:17:72:5e:25:38:0f:ec:1f:09:40:56:f0:e7:e4:67",
       "schema": {
         "columns": [
+          {
+            "name": "baseline_axis",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
           {
             "name": "baseline_progress_pct",
             "type": "INTEGER",

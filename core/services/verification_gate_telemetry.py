@@ -867,6 +867,80 @@ def _readback_rate(
     }
 
 
+def _final_state_rate(
+    events: list[tuple[str, dict[str, Any]]], *, window_minutes: int = 60
+) -> dict[str, Any]:
+    """Ren funktion: blev filens SLUTVERSION verificeret — ikke en mellemtilstand.
+
+    Maalt 13/12-2026 (7 d, 27.159 tool-events): de 44,5 % i `rate_window`
+    taeller HVER skrivning, ogsaa de mellemliggende i en redigeringsloekke.
+    Maalt paa de 464 filer der blev skrevet i vinduet i stedet: 61 (13,1 %)
+    havde deres sidste skrivning laest tilbage inden for 60 min, mens 335
+    (72,2 %) havde en pytest-koersel i samme run. Unionen var 348 (75,0 %);
+    for repo-kilde (.py/.ts/.tsx) 88,1 %.
+
+    En readback af en MELLEMTILSTAND er ikke en verifikation af resultatet.
+    Den korrelerer endda negativt med omskrivning — 87,8 % af de laeste
+    skrivninger blev omskrevet inden 6 timer mod 39,4 % af de ulaeste, ogsaa
+    naar der kontrolleres for loekkestoerrelse. En fil der laeses tilbage er
+    typisk en fil der stadig redigeres. Derfor maales slutversionen saerskilt,
+    og den maa ikke erstattes af den brede tier: de svarer paa to spoergsmaal.
+
+    `files` er distinkte stier. `read_back` og `by_test_run` er hver sin kanal,
+    `verified_any` er unionen, `residual` er filer uden nogen af dem.
+    """
+    ordered = sorted(events, key=lambda kv: str(kv[0]))
+
+    reads_by_path: dict[str, list[tuple[int, datetime | None]]] = {}
+    test_runs: list[tuple[int, datetime | None, str]] = []
+    last_write: dict[str, tuple[int, datetime | None, str]] = {}
+
+    for i, (ts, payload) in enumerate(ordered):
+        tool = str(payload.get("tool") or "")
+        if tool in _READBACK_TOOLS:
+            path = str(payload.get("path") or "")
+            if path:
+                reads_by_path.setdefault(path, []).append((i, _parse_ts(ts)))
+            continue
+        if tool in _SHELL_TOOLS and str(payload.get("status") or "") == "ok":
+            cmd = str(payload.get("command") or payload.get("cmd") or "")
+            if "pytest" in cmd:
+                test_runs.append((i, _parse_ts(ts), str(payload.get("run_id") or "")))
+            continue
+        if tool in _FILE_MUTATION_TOOLS and str(payload.get("status") or "") == "ok":
+            path = str(payload.get("path") or "")
+            if path:
+                last_write[path] = (i, _parse_ts(ts), str(payload.get("run_id") or ""))
+
+    read_back = by_test = verified = 0
+    for path, (i, at, rid) in last_write.items():
+        got_read = any(
+            j > i and at2 and at and (at2 - at).total_seconds() <= window_minutes * 60
+            for j, at2 in reads_by_path.get(path, [])
+        )
+        got_test = False
+        if rid and at:
+            for j, at3, run3 in test_runs:
+                if j > i and run3 == rid and at3 and (at3 - at).total_seconds() <= window_minutes * 60:
+                    got_test = True
+                    break
+        read_back += 1 if got_read else 0
+        by_test += 1 if got_test else 0
+        verified += 1 if (got_read or got_test) else 0
+
+    files = len(last_write)
+    return {
+        "files": files,
+        "read_back": read_back,
+        "by_test_run": by_test,
+        "verified_any": verified,
+        "residual": files - verified,
+        "rate_final": (read_back / files) if files else None,
+        "rate_final_any": (verified / files) if files else None,
+        "window_minutes": window_minutes,
+    }
+
+
 def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
     """Maal om aendrede filer blev laest tilbage paa samme sti inden for vinduet.
 
@@ -901,6 +975,7 @@ def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
         "rate_residual": None,
         "window_minutes": 60,
         "by_stratum": {},
+        "final_state": {},
     }
 
     cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
@@ -930,4 +1005,5 @@ def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
             continue
         if isinstance(payload, dict):
             events.append((str(created_at), payload))
-    return {**empty, **_readback_rate(events)}
+    measured = _readback_rate(events)
+    return {**empty, **measured, "final_state": _final_state_rate(events)}

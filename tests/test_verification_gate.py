@@ -709,6 +709,69 @@ def test_verified_mutation_path_not_surfaced():
     assert result["unverified_paths"] == []
 
 
+def test_parring_kraever_at_readback_kommer_efter_mutationen():
+    """En readback der lå FØR mutationen er intet bevis for den.
+
+    Målt 13/12-2026: `unverified_effective` var `max(0, mutationer - strict -
+    light)` — en global pulje uden både rækkefølge og mål. Ordens-parring
+    alene ændrede intet (0 i både 1 og 7 døgn), så rækkefølgen skal prøves
+    eksplicit her, ellers kan den snige sig ind igen.
+    """
+    events = [
+        _evt("read_file", minutes_ago=5.0, extra_payload={"path": "/tmp/foer.md"}),
+        _evt("write_file", minutes_ago=1.0, extra_payload={"path": "/tmp/foer.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+
+
+def test_parring_kraever_at_readback_rammer_samme_maal():
+    """En readback af en ANDEN fil verificerer ikke denne skrivning.
+
+    Det var den gamle forms kernefejl: puljen var global, så en læsning af
+    hvad som helst ophævede en skrivning til hvad som helst. Med 12x flere
+    readbacks end mutationer blev tallet derfor altid 0.
+    """
+    events = [
+        _evt("write_file", minutes_ago=3.0, extra_payload={"path": "/tmp/skrevet.md"}),
+        _evt("read_file", minutes_ago=1.0, extra_payload={"path": "/tmp/anden.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+    assert "/tmp/skrevet.md" in result["unverified_paths"]
+
+
+def test_parring_med_samme_maal_efter_mutationen_er_verificeret():
+    """Den modsatte vej: samme fil, læst bagefter — så er der kigget tilbage."""
+    events = [
+        _evt("write_file", minutes_ago=3.0, extra_payload={"path": "/tmp/skrevet.md"}),
+        _evt("read_file", minutes_ago=1.0, extra_payload={"path": "/tmp/skrevet.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 0
+
+
+def test_maalloes_mutation_falder_tilbage_til_ordensparring():
+    """Uden et mål kan parringen ikke afgøre OM readbacken ramte.
+
+    Målt 13/12-2026: 1.350 af 1.475 mutationer over syv døgn er mål-løse, og
+    de er næsten alle `bash`. Uden en fallback ville gaten advare om 1.350
+    mutationer den ikke kan sige noget om — støj der gør advarslen værdiløs.
+    Fallback'en er den svagere påstand: der ER kigget tilbage, vi kan bare
+    ikke se på hvad.
+    """
+    events = [
+        _evt("bash", minutes_ago=2.0, extra_payload={"mutating": True, "exit_code": 1}),
+        _evt("read_file", minutes_ago=1.0, extra_payload={"path": "/tmp/x.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 0
+
+
 def test_section_names_path_and_correct_param():
     """Sektionen skal give den eksekverbare form — inkl. det RIGTIGE parameter-navn.
 

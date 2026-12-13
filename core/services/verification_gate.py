@@ -830,6 +830,83 @@ def _shell_targets(command: str) -> list[str]:
     return sorted(rene)
 
 
+def _item_targets(item: dict[str, Any]) -> set[str]:
+    """Stier et event peger på — samme udledning for mutation og readback.
+
+    Uden dette kunne parringen kun sammenligne tid, og tid alene kan ikke
+    afgøre om en readback ramte den fil mutationen skrev.
+    """
+    pl = item.get("payload") or {}
+    ud: set[str] = set()
+    for noegle in ("path", "verify_target"):
+        vaerdi = str(pl.get(noegle) or "").strip()
+        if vaerdi:
+            ud.add(os.path.normpath(vaerdi))
+    kommando = str(pl.get("command") or "")
+    if kommando:
+        ud.update(_shell_targets(kommando))
+    return ud
+
+
+def _pair_unverified(
+    mutations: list[dict[str, Any]],
+    strict_verifies: list[dict[str, Any]],
+    light_verifies: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Mutationer uden en SENERE readback der rammer samme mål.
+
+    Baggrund (målt 13/12-2026 på 26.998 events over syv døgn): tallet var
+    ``max(0, mutationer - strict - light)`` — en GLOBAL pulje uden hensyn til
+    rækkefølge eller mål. Med 1.475 mutationer mod 18.320 readbacks kunne
+    subtraktionen aldrig blive positiv: én readback af fil A ophævede en
+    uskrevet skrivning til fil B. Resultatet var ``unverified_effective = 0``
+    i hvert eneste vindue, gaten der aldrig fyrede, og en dækningsrate der pr.
+    konstruktion ikke kunne antage en værdi (``measurable_total = 0``).
+
+    Målt hvad de tre politikker giver på de samme syv døgn:
+
+    - global subtraktion: 0   (den gamle form)
+    - ordens-parring:     0   (enhver mutation har ALTID en readback efter sig)
+    - mål-parring:     1.441  (34 parret, 1.350 uden eget mål)
+
+    Ordens-parring alene er derfor værdiløs — den ændrer intet, fordi
+    readback-puljen er 12x større end mutations-puljen. Kun målet kan skelne.
+
+    Fallback for de mål-løse (1.350 af 1.475, især ``bash``): kan vi ikke
+    udlede et mål, kan vi heller ikke afgøre OM en readback ramte — så tæller
+    en senere readback som et kig tilbage. Det er en SVAGERE påstand end
+    mål-parringen, og den står her som netop det. Uden fallback'en ville
+    gaten advare om 1.350 mutationer den ikke kan sige noget om.
+
+    ``>=`` og ikke ``>``: et verify-event og et mutation-event kan bære samme
+    tidsstempel (begge stammer fra samme tur), og så er rækkefølgen ikke
+    afgjort af tiden. Vi vælger den milde læsning — en tvetydig rækkefølge må
+    ikke give en advarsel.
+    """
+    readbacks = strict_verifies + light_verifies
+    nyeste: str = ""
+    pr_maal: dict[str, str] = {}
+    for v in readbacks:
+        ts = str(v.get("ts") or "")
+        if ts > nyeste:
+            nyeste = ts
+        for t in _item_targets(v):
+            if ts > pr_maal.get(t, ""):
+                pr_maal[t] = ts
+
+    uverificeret: list[dict[str, Any]] = []
+    for m in mutations:
+        ts = str(m.get("ts") or "")
+        maal = _item_targets(m)
+        if maal:
+            ramt = any(pr_maal.get(t, "") >= ts for t in maal)
+        else:
+            ramt = nyeste >= ts
+        if not ramt:
+            uverificeret.append(m)
+    return uverificeret
+
+
 def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str, Any]:
     """Return verification-gate signals for the recent window."""
     events = _recent_events(minutes=minutes)
@@ -847,9 +924,11 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
 
     # Strict-only count: mutations without an explicit verify_* call
     unverified_strict = max(0, len(mutations) - len(strict_verifies))
-    # Effective count: mutations without ANY readback (strict OR light)
-    unverified_effective = max(
-        0, len(mutations) - len(strict_verifies) - len(light_verifies)
+    # Effective count: mutationer uden en senere readback PÅ SAMME MÅL.
+    # Se `_pair_unverified` for hvorfor en global subtraktion gjorde tallet
+    # strukturelt nul.
+    unverified_effective = len(
+        _pair_unverified(mutations, strict_verifies, light_verifies)
     )
 
     suggestions: list[str] = []

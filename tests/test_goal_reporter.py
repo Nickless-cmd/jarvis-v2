@@ -335,3 +335,99 @@ def test_tidsaksen_er_selvstaendigt_reaktionsfelt(monkeypatch):
     assert m["reaction_verified"] == 5
     assert m["reaction_surfaces"] == 31
     assert "heed_rate" not in m  # det gamle navn for tids-raten er væk
+
+
+# ── Dækningen skal kunne antage en værdi ────────────────────────────────────
+# Målt 13/12-2026: gatens heed-rate er 0/0 i hvert vindue (measurable_total=0),
+# så `compute_progress` gav None og målet stod fast på 20 % i 36 timer, mens
+# readback-aksen målte 21,8 %. Fallbacken vælger den akse der KAN måle, og
+# bærer valget videre som `coverage_axis` så noten kan navngive det.
+
+
+def _metrics_patches(monkeypatch, *, heed, measurable, readback):
+    monkeypatch.setattr(
+        "core.services.verification_gate_telemetry.get_telemetry_summary",
+        lambda *, hours=24: {
+            "heed_rate": heed,
+            "measurable_total": measurable,
+            "heeded_total": 0,
+        },
+    )
+    monkeypatch.setattr(
+        "core.services.verification_gate_telemetry.measure_outcome_axis",
+        lambda *, hours=24: {"rate": None, "verified": 0, "surfaces": 0},
+    )
+    monkeypatch.setattr(
+        "core.services.verification_gate_telemetry.measure_readback_axis",
+        lambda *, hours=24: readback,
+    )
+    monkeypatch.setattr(
+        "core.services.agent_self_evaluation.tick_quality_summary",
+        lambda *, days=7: {"avg_score": 95.0},
+    )
+    monkeypatch.setattr(
+        "core.services.agent_self_evaluation.decision_adherence_summary",
+        lambda: {"score": None},
+    )
+
+
+def test_daekningen_falder_tilbage_paa_readback_naar_gaten_ikke_kan_maale(monkeypatch):
+    _metrics_patches(
+        monkeypatch,
+        heed=None,
+        measurable=0,
+        readback={"rate": 0.5, "read_back": 50, "with_path": 100},
+    )
+    m = gr.collect_metrics(days=7)
+    assert m["coverage_axis"] == "readback"
+    assert m["coverage_rate"] == 0.5
+    p = gr.compute_progress(tick_score=m["tick_score"], coverage_rate=m["coverage_rate"])
+    assert p["progress_pct"] == 62  # 0,5/0,8 = 0,625 — hverken 0 eller None
+    assert p["weakest"] == "dækning"
+
+
+def test_heed_raten_vinder_naar_gaten_har_maal(monkeypatch):
+    """Fallbacken må ikke overskrive en ægte heed-rate, selv når readback er højere."""
+    _metrics_patches(
+        monkeypatch,
+        heed=0.25,
+        measurable=4,
+        readback={"rate": 0.9, "read_back": 90, "with_path": 100},
+    )
+    m = gr.collect_metrics(days=7)
+    assert m["coverage_axis"] == "heed"
+    assert m["coverage_rate"] == 0.25
+
+
+def test_uden_baade_heed_og_readback_er_daekningen_none(monkeypatch):
+    _metrics_patches(
+        monkeypatch,
+        heed=None,
+        measurable=0,
+        readback={"rate": None, "read_back": 0, "with_path": 0},
+    )
+    m = gr.collect_metrics(days=7)
+    assert m["coverage_axis"] is None
+    assert m["coverage_rate"] is None
+    assert gr.compute_progress(tick_score=95.0, coverage_rate=None)["progress_pct"] is None
+
+
+def test_noten_navngiver_readback_aksen_naar_gaten_ikke_kan_maale(monkeypatch):
+    """Noten må ikke påstå en heed-rate der ikke findes.
+
+    Målt 13/12-2026: noten skrev «0/0 målbare advarsler heedet» om et tal der
+    kom fra readback-aksen — en påstand om en nævner der er tom.
+    """
+    _metrics_patches(
+        monkeypatch,
+        heed=None,
+        measurable=0,
+        readback={"rate": 0.5, "read_back": 50, "with_path": 100},
+    )
+    m = gr.collect_metrics(days=7)
+    m["window_days"] = 7
+    note = gr._format_note(
+        m, gr.compute_progress(tick_score=m["tick_score"], coverage_rate=m["coverage_rate"])
+    )
+    assert "readback-aksen" in note
+    assert "0/0" not in note

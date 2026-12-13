@@ -16,8 +16,13 @@ led der bestemmer — ikke gennemsnittet. Målet er ikke i mål før begge er de
 R2-kriteriet vejes på MÅL-aksen (`get_telemetry_summary`: heed_rate =
 heeded/measurable over advarsler der bærer et `targets`), ikke på
 tids-aksen. `measure_outcome_axis` matcher kun på tid (1:1) og rapporteres
-derfor som «reaktion» ved siden af — den tæller ikke i scoren. Uden en målbar
-advarsel (measurable_total == 0) er dækningen None, og der gives ingen score.
+derfor som «reaktion» ved siden af — den tæller ikke i scoren.
+
+Er heed-raten ikke målbar (measurable_total == 0), måles kriteriet i stedet på
+readback-aksen — samme spørgsmål, stillet til de hændelser der bærer en sti.
+Uden den fallback stod målet fast: målt 13/12-2026 havde gaten nul målbare
+advarsler i hvert vindue, mens readback-aksen målte 21,8 %. Hvilken akse der
+gav tallet bæres videre som `coverage_axis`, så noten kan sige det.
 """
 from __future__ import annotations
 
@@ -113,9 +118,28 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
 
     readback = measure_readback_axis(hours=days * 24)
 
+    # Daekningen skal kunne antage en vaerdi, ellers staar maalet fast for evigt.
+    # Gatens heed-rate kraever advarsler der baerer et `targets`, og den pulje er
+    # tom pr. konstruktion: fil-mutationer ankommer selv-verificerede, og
+    # bash-mutationer baerer ikke en sti (maalt 13/12-2026: measurable_total = 0
+    # i hvert vindue, 0 af 465 surfaces med targets). Er heed-raten ikke
+    # maalbar, maales kriteriet paa readback-aksen — den stiller praecis det
+    # spoergsmaal kriteriet hedder, paa de haendelser der baerer en sti.
+    measurable_total = summary.get("measurable_total") or 0
+    if measurable_total:
+        coverage_rate: float | None = summary.get("heed_rate")
+        coverage_axis: str | None = "heed"
+    elif readback.get("rate") is not None:
+        coverage_rate = readback["rate"]
+        coverage_axis = "readback"
+    else:
+        coverage_rate = None
+        coverage_axis = None
+
     return {
         "tick_score": tick_score,
-        "coverage_rate": summary.get("heed_rate"),
+        "coverage_rate": coverage_rate,
+        "coverage_axis": coverage_axis,
         "coverage_measurable": summary.get("measurable_total"),
         "coverage_heeded": summary.get("heeded_total"),
         "coverage_error": coverage_error,
@@ -196,6 +220,12 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
                 f" — {metrics.get('coverage_heeded')}/{measurable} "
                 f"målbare advarsler heedet"
             )
+        elif p["name"] == "dækning" and metrics.get("coverage_axis") == "readback":
+            basis = (
+                f" — målt på readback-aksen (samme kørsel): "
+                f"{metrics.get('readback_hits')}/{metrics.get('readback_mutations')} "
+                f"filmutationer, fordi gaten har 0 målbare advarsler"
+            )
         lines.append(
             f"- {p['name']}: {p['measured']:g}{p['unit']} "
             f"(mål ≥{p['target']:g}{p['unit']}) {ok}{basis}"
@@ -203,7 +233,7 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
     if metrics.get("coverage_error"):
         lines.append(f"- dækningsmåling fejlede: {metrics['coverage_error']}")
     rb = metrics.get("readback_rate")
-    if rb is not None:
+    if rb is not None and metrics.get("coverage_axis") != "readback":
         lines.append(
             f"- sti-match readback: {rb * 100:.1f}% "
             f"({metrics.get('readback_hits')}/{metrics.get('readback_mutations')} "

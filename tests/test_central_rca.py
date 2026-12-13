@@ -208,3 +208,75 @@ def test_gate_med_identisk_besked_siger_det_den_har_maalt(db):
 
     directive = kaldt[0][0][1]
     assert "samme begrundelse" in directive, directive
+
+
+# ── Eksternt blokeret hændelse: synlighed, ikke en forpligtelse (13/12-2026) ──
+#
+# Målt i drift: `infra/pfsense_security/security` stod med 9 uløste incidents —
+# alle severity=info, alle med beskeden «… BLOKERET af pfSense». Det er ikke en
+# fejl: internettet scanner konstant, og `expire_orphan_incidents` lukker dem
+# efter 6 timer, så hviletilstanden er «scan-rate × 6 timer» ≈ 9-10. Alligevel
+# landede `record_rca` hver gang «Grav i infra/pfsense_security — 9 uløste
+# incidents af typen «security»», som pr. konstruktion ALDRIG kunne indfries.
+# Adherence faldt til 33 % (imperativ band) på netop den beslutning.
+# `kind="security"` skrives fra præcis ét sted (infra_sense.py:602) og betyder
+# altid «et eksternt scan som pfSense allerede har blokeret».
+
+
+def test_ekstern_blokeret_scan_lander_ikke_forpligtelse(db):
+    rows = [_inc(i, "info", "infra", "pfsense_security", kind="security",
+                 msg=f"brute_force fra 157.240.200.{i}: 30 blokke — BLOKERET af pfSense")
+            for i in range(1, 10)]
+    kaldt = []
+
+    def _fake_land(*a, **kw):
+        kaldt.append((a, kw))
+        return {"applied": True, "decision_id": "dec_fejl"}
+
+    with mock.patch("core.runtime.db_central_incidents.list_central_incidents", return_value=rows), \
+            mock.patch("core.runtime.db_central_incidents.count_unresolved", return_value=9), \
+            mock.patch("core.services.central_consequence.land_decision", side_effect=_fake_land):
+        out = rca.record_rca()
+
+    assert not kaldt, f"en blokeret ekstern hændelse må ikke blive en forpligtelse: {kaldt}"
+    assert "landing" not in out
+    skip = out.get("skipped") or {}
+    assert skip.get("nerve") == "pfsense_security", out
+    assert skip.get("unresolved") == 9
+    assert "blokeret" in (skip.get("reason") or ""), "grunden skal stå i klartekst"
+
+
+def test_ekstern_blokeret_scan_er_stadig_synlig(db):
+    """Værn mod at rettelsen bliver tavshed: gruppen skal stadig findes og bære
+    sit tal — den skal bare ikke lande en forpligtelse."""
+    rows = [_inc(i, "info", "infra", "pfsense_security", kind="security")
+            for i in range(1, 10)]
+    with mock.patch("core.runtime.db_central_incidents.list_central_incidents", return_value=rows):
+        grupper = rca.recurring_nerves()
+    assert len(grupper) == 1, grupper
+    g = grupper[0]
+    assert g["handled"] is True
+    assert g["enforcement"] is False
+    assert g["unresolved"] == 9
+
+
+def test_rigtig_info_fejl_lander_stadig(db):
+    """Over-suppression er den nære fejl: `syslogd_dead` er OGSÅ severity=info,
+    men den er en ÆGTE fejl. Den skal fortsat lande en forpligtelse — ellers har
+    jeg byttet en falsk forpligtelse for en tavs fejl."""
+    rows = [_inc(i, "info", "infra", "pfsense_syslog", kind="syslogd_dead")
+            for i in range(1, 5)]
+    kaldt = []
+
+    def _fake_land(*a, **kw):
+        kaldt.append((a, kw))
+        return {"applied": True, "decision_id": "dec_ok"}
+
+    with mock.patch("core.runtime.db_central_incidents.list_central_incidents", return_value=rows), \
+            mock.patch("core.runtime.db_central_incidents.count_unresolved", return_value=4), \
+            mock.patch("core.services.central_consequence.land_decision", side_effect=_fake_land):
+        out = rca.record_rca()
+
+    assert kaldt, "en ægte info-fejl skal stadig lande"
+    assert "Grav i" in kaldt[0][0][1], kaldt[0][0][1]
+    assert "landing" in out

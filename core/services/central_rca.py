@@ -196,12 +196,25 @@ def recurring_nerves(*, min_unresolved: int = 3, limit: int = 5) -> list[dict[st
             "same_message": len(msgs) == 1,
             "distinct_messages": len(msgs),
             "enforcement": kind == "gate_enforce" and sev == "info",
+            # (13/12-2026) Samme klasse som `enforcement`, men uden en adfærd at ændre:
+            # en EKSTERN hændelse som et forsvar ALLEREDE har håndteret. Målt i drift:
+            # `infra/pfsense_security/security` stod med 9 uløste, alle severity=info,
+            # alle med beskeden «… BLOKERET af pfSense». `kind="security"` skrives fra
+            # præcis ét sted (infra_sense.py:602) og betyder altid netop det.
+            #
+            # Antallet er ikke en fejlrate: internettet scanner konstant, og
+            # `expire_orphan_incidents` lukker dem efter 6 timer — så hviletilstanden er
+            # «scan-rate × 6 timer» ≈ 9-10, ikke nul. En forpligtelse om at «grave i» den
+            # kan derfor ALDRIG indfries, og adherence faldt til 33 % (imperativ band) på
+            # netop den beslutning. Synlighed er rigtigt; en bindende forpligtelse er løgn.
+            "handled": kind == "security" and sev == "info",
             "oldest_id": min(int(r.get("id") or 0) for r in group),
             "severity": sev,
             "message": str(group[0].get("message") or "")[:160],
         })
     # Ægte fejl før fungerende værn; derefter efter antal og alvor.
-    out.sort(key=lambda d: (bool(d["enforcement"]), -int(d["unresolved"]),
+    out.sort(key=lambda d: (bool(d["enforcement"] or d.get("handled")),
+                            -int(d["unresolved"]),
                             -_SEVERITY_RANK.get(str(d["severity"]), 0)))
     return out[:limit]
 
@@ -253,6 +266,22 @@ def record_rca(*, trigger: str = "cadence", last_visible_at: str = "") -> dict[s
                              f"{top['distinct_messages']} FORSKELLIGE beskeder. At vagten "
                              f"virker er maalt; at begrundelsen er den samme er det IKKE. "
                              f"Seneste: {top['message']}")
+            elif top.get("handled"):
+                # (13/12-2026) Et forsvar der ALLEREDE har haandteret haendelsen: pfSense
+                # blokerede scannet. Der er intet at grave i og ingen adfaerd at aendre —
+                # saa der landes INGEN forpligtelse. Den skal stadig SES: `_observe`
+                # baerer den til Centralens feed, og `skipped` baerer den til kalderen.
+                # Tavshed ville vaere det modsatte problem (jf. dec_cbbe38f54815).
+                out["skipped"] = {
+                    "cluster": top["cluster"],
+                    "nerve": top["nerve"],
+                    "kind": top["kind"],
+                    "unresolved": n,
+                    "reason": ("ekstern haendelse som forsvaret allerede har blokeret — "
+                               "synlighed, ikke en forpligtelse; antallet er "
+                               "scan-rate x udloebsvinduet, ikke en fejlrate"),
+                }
+                _observe("handled_external", out["skipped"])
             else:
                 samlet = ("med identisk besked" if top["same_message"]
                           else f"med {top['distinct_messages']} forskellige beskeder")

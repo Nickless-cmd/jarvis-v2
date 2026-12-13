@@ -220,7 +220,7 @@ _Self-RCA — så Jarvis kan grave ÉN fejl til bunds i stedet for at starte på
 | function | `build_rca_surface` | `()` | Uløste incidents + næste at grave i + seneste RCA'er + følt linje. Self-safe. | [src](../../../core/services/central_rca.py#L131) |
 | function | `_norm_msg` | `(s)` | Besked uden tal og tidsstempler — så to forekomster af SAMME fejl ligner hinanden. | [src](../../../core/services/central_rca.py#L148) |
 | function | `recurring_nerves` | `(*, min_unresolved=…, limit=…)` | Grupper af uløste incidents der deler en FEJLSIGNATUR — ikke blot et sted. READ-ONLY. | [src](../../../core/services/central_rca.py#L153) |
-| function | `record_rca` | `(*, trigger=…, last_visible_at=…)` | Cadence: observér uløst-antal + næste-mål — og lad et GENTAGET mønster lande. | [src](../../../core/services/central_rca.py#L209) |
+| function | `record_rca` | `(*, trigger=…, last_visible_at=…)` | Cadence: observér uløst-antal + næste-mål — og lad et GENTAGET mønster lande. | [src](../../../core/services/central_rca.py#L222) |
 
 ## `core/services/central_realtime.py`
 _Real-time Central-surface til owner-vinduet i jarvis-desk (code mode)._

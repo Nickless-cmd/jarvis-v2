@@ -460,10 +460,10 @@ _Verification gate — advisory check on destructive/mutation actions._
 | function | `_shell_targets` | `(command)` | Stier en shell-kommando skriver til — udledt af kommandoen selv. | [src](../../../core/services/verification_gate.py#L794) |
 | function | `_item_targets` | `(item)` | Stier et event peger på — samme udledning for mutation og readback. | [src](../../../core/services/verification_gate.py#L833) |
 | function | `_pair_unverified` | `(mutations, strict_verifies, light_verifies)` | Mutationer uden en SENERE readback der rammer samme mål. | [src](../../../core/services/verification_gate.py#L851) |
-| function | `evaluate_verification_gate` | `(*, minutes=…)` | Return verification-gate signals for the recent window. | [src](../../../core/services/verification_gate.py#L910) |
-| function | `_observe_verification_decision` | `(*, passed, failed, unverified)` | Egress-frit Central-observe af verifikations-gatens beslutning (§7.2). | [src](../../../core/services/verification_gate.py#L1007) |
-| function | `verification_gate_section` | `(*, record=…)` | Format gate signals as a prompt-awareness section, or None. | [src](../../../core/services/verification_gate.py#L1033) |
-| function | `_exec_verification_status` | `(args)` | — | [src](../../../core/services/verification_gate.py#L1144) |
+| function | `evaluate_verification_gate` | `(*, minutes=…)` | Return verification-gate signals for the recent window. | [src](../../../core/services/verification_gate.py#L919) |
+| function | `_observe_verification_decision` | `(*, passed, failed, unverified)` | Egress-frit Central-observe af verifikations-gatens beslutning (§7.2). | [src](../../../core/services/verification_gate.py#L1016) |
+| function | `verification_gate_section` | `(*, record=…)` | Format gate signals as a prompt-awareness section, or None. | [src](../../../core/services/verification_gate.py#L1042) |
+| function | `_exec_verification_status` | `(args)` | — | [src](../../../core/services/verification_gate.py#L1153) |
 
 ## `core/services/verification_gate_telemetry.py`
 _R2 verification gate telemetry — track whether warnings get heeded._

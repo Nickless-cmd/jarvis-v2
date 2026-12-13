@@ -863,14 +863,23 @@ def _pair_unverified(
     i hvert eneste vindue, gaten der aldrig fyrede, og en dækningsrate der pr.
     konstruktion ikke kunne antage en værdi (``measurable_total = 0``).
 
-    Målt hvad de tre politikker giver på de samme syv døgn:
+    Målt hvad politikkerne giver på de samme syv døgn (27.021 events,
+    1.475 mutationer, 18.340 light):
 
-    - global subtraktion: 0   (den gamle form)
-    - ordens-parring:     0   (enhver mutation har ALTID en readback efter sig)
-    - mål-parring:     1.441  (34 parret, 1.350 uden eget mål)
+    - global subtraktion: 0
+    - ordens-parring:     0
+    - mål-parring:        0   (125 af 125 mål-bærende mutationer parret)
+    - mål-parring med skriveværktøjerne (edit_file, write_file, bash,
+      bash_session_run) fjernet fra læse-puljen: 0
 
-    Ordens-parring alene er derfor værdiløs — den ændrer intet, fordi
-    readback-puljen er 12x større end mutations-puljen. Kun målet kan skelne.
+    Ingen af dem flytter tallet, og årsagen er ikke puljens størrelse: over et
+    syv-døgns vindue bliver hver fil der skrives OGSÅ læst senere, så parringen
+    finder altid en readback. Gaten kan derfor ikke fyre i et langt vindue — og
+    i det korte (200 events ≈ 6-16 min) er der ingen mutationer at vurdere. Der
+    findes ikke et vindue hvor begge betingelser er opfyldt samtidig.
+
+    Formen her er stadig den rigtige — pr. mutation frem for én global pulje —
+    men den er IKKE det der låser dækningskriteriet. Det gør vinduet.
 
     Fallback for de mål-løse (1.350 af 1.475, især ``bash``): kan vi ikke
     udlede et mål, kan vi heller ikke afgøre OM en readback ramte — så tæller

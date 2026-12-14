@@ -378,7 +378,7 @@ Generated from source. 11924/21427 functions/methods documented (55%). The list 
 - `core/identity/runtime_candidates.py` :: `build_runtime_candidate_write_history` (L264)
 - `core/identity/runtime_candidates.py` :: `candidate_apply_readiness` (L359)
 - `core/identity/runtime_candidates.py` :: `total_pending_runtime_candidates` (L257)
-- `core/identity/runtime_contract.py` :: `build_runtime_contract_state` (L82)
+- `core/identity/runtime_contract.py` :: `build_runtime_contract_state` (L84)
 - `core/identity/user_db.py` :: `create_user` (L84)
 - `core/identity/user_db.py` :: `find_user_by_email` (L108)
 - `core/identity/user_db.py` :: `get_user` (L103)

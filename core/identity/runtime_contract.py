@@ -26,11 +26,13 @@ CANONICAL_WORKSPACE_FILES = (
 DERIVED_RUNTIME_FILES = (
     "memory/daily/",
     "memory/curated/",
-    "runtime/RUNTIME_CAPABILITIES.md",
-    "runtime/RUNTIME_FEEDBACK.md",
-    "runtime/CHRONICLE.md",
-    "runtime/HEARTBEAT_STATE.json",
+    "CHRONICLE.md",
 )
+# The chronicle is created on first use; the layered memory directories are
+# bootstrapped. Feedback and runtime/CHRONICLE are candidate write targets,
+# not guaranteed artifacts; capabilities are runtime data, and heartbeat
+# state lives under shared/ (workspace_paths.heartbeat_state_path).
+OPTIONAL_DERIVED_RUNTIME_FILES = frozenset({"CHRONICLE.md"})
 
 REFERENCE_ONLY_FILES: tuple[str, ...] = ()
 # Previously pointed at docs/runtime_contract/reference_old/ which held
@@ -100,7 +102,7 @@ def build_runtime_contract_state(name: str = "default") -> dict[str, object]:
             loaded_by_default=False,
             activation="inspect-only",
             writer="runtime-only",
-        )
+        ) | {"optional": rel_path in OPTIONAL_DERIVED_RUNTIME_FILES}
         for rel_path in DERIVED_RUNTIME_FILES
     ]
     reference_files = [
@@ -191,7 +193,8 @@ def build_runtime_contract_state(name: str = "default") -> dict[str, object]:
     }
 
     canonical_present = sum(1 for item in canonical_files if item["present"])
-    derived_present = sum(1 for item in derived_files if item["present"])
+    required_derived = [item for item in derived_files if not item["optional"]]
+    derived_present = sum(1 for item in required_derived if item["present"])
     active_modes = sum(1 for item in prompt_modes.values() if item["status"] == "active")
 
     pending_write_count = total_pending_runtime_candidates(pending_writes)
@@ -213,7 +216,7 @@ def build_runtime_contract_state(name: str = "default") -> dict[str, object]:
             "canonical_present": canonical_present,
             "canonical_expected": len(canonical_files),
             "derived_present": derived_present,
-            "derived_expected": len(derived_files),
+            "derived_expected": len(required_derived),
             "prompt_modes_declared": len(prompt_modes),
             "prompt_modes_active": active_modes,
             "pending_write_count": pending_write_count,

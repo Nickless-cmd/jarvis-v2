@@ -133,14 +133,14 @@ _Én rolle, tre kilder — og ét sted der skriver til dem alle._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `build_runtime_contract_state` | `(name=…)` | — | [src](../../../core/identity/runtime_contract.py#L82) |
-| function | `_observe_runtime_contract` | `(*, canonical_present, canonical_expected, pending_write_count, capabilities_available, capabilities_gated, bootstrap_status)` | Egress-fri puls til Centralen (§24.4) — cluster=identity. KUN present/expected/ | [src](../../../core/identity/runtime_contract.py#L241) |
-| function | `_bootstrap_status` | `(workspace_dir)` | — | [src](../../../core/identity/runtime_contract.py#L275) |
-| function | `_file_state` | `(path, *, name, role, loaded_by_default, activation, writer)` | — | [src](../../../core/identity/runtime_contract.py#L307) |
-| function | `_canonical_activation` | `(filename)` | — | [src](../../../core/identity/runtime_contract.py#L330) |
-| function | `_canonical_writer` | `(filename)` | — | [src](../../../core/identity/runtime_contract.py#L338) |
-| function | `_file_summary` | `(name, role, present, loaded_by_default)` | — | [src](../../../core/identity/runtime_contract.py#L344) |
-| function | `_capability_contract_state` | `(capability_truth)` | — | [src](../../../core/identity/runtime_contract.py#L354) |
+| function | `build_runtime_contract_state` | `(name=…)` | — | [src](../../../core/identity/runtime_contract.py#L84) |
+| function | `_observe_runtime_contract` | `(*, canonical_present, canonical_expected, pending_write_count, capabilities_available, capabilities_gated, bootstrap_status)` | Egress-fri puls til Centralen (§24.4) — cluster=identity. KUN present/expected/ | [src](../../../core/identity/runtime_contract.py#L244) |
+| function | `_bootstrap_status` | `(workspace_dir)` | — | [src](../../../core/identity/runtime_contract.py#L278) |
+| function | `_file_state` | `(path, *, name, role, loaded_by_default, activation, writer)` | — | [src](../../../core/identity/runtime_contract.py#L310) |
+| function | `_canonical_activation` | `(filename)` | — | [src](../../../core/identity/runtime_contract.py#L333) |
+| function | `_canonical_writer` | `(filename)` | — | [src](../../../core/identity/runtime_contract.py#L341) |
+| function | `_file_summary` | `(name, role, present, loaded_by_default)` | — | [src](../../../core/identity/runtime_contract.py#L347) |
+| function | `_capability_contract_state` | `(capability_truth)` | — | [src](../../../core/identity/runtime_contract.py#L357) |
 
 ## `core/identity/samtale_scope.py`
 _Hvis samtaler må denne kørsel læse?_

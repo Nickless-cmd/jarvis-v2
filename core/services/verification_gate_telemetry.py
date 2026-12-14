@@ -1007,3 +1007,118 @@ def measure_readback_axis(*, hours: int = 168) -> dict[str, Any]:
             events.append((str(created_at), payload))
     measured = _readback_rate(events)
     return {**empty, **measured, "final_state": _final_state_rate(events)}
+
+
+# ---------------------------------------------------------------------------
+# Afledt strict verify (side-3ae9b120bb) — MAALING, ingen adfaerdsaendring
+# ---------------------------------------------------------------------------
+
+
+def measure_derivable_verify(
+    *, hours: int = 168, horizon_minutes: int = _HEED_HORIZON_MINUTES
+) -> dict[str, Any]:
+    """Hvor mange fil-mutationer ville faa et strict verify hvis det blev
+    afledt af mutationen i stedet for at afhaenge af disciplin?
+
+    Taeller kun; AFLEDER INTET og roerer hverken naevneren (advarslerne) eller
+    taelleren. En afledt verify tilfoejet i telemetrien alene ville vaere
+    tautologisk — den ville markere en advarsel «verificeret» uden at nogen
+    har kontrolleret noget. Et aegte afledt verify skal koere i vaerktoejs-
+    laget (laes filen tilbage efter write_file/edit_file) og dukke op som et
+    rigtigt `tool.completed`; denne maaling viser hvor stort det loeft er.
+
+    - `mutations`: gennemfoerte write_file/edit_file med sti.
+    - `verified_now`: mutationer med et strict verify paa samme sti inden for
+      horisonten (1:1, som udfaldsaksen).
+    - `derivable_gain`: mutationer uden — dem et afledt kald ville daekke.
+    - `surfaces_with_mutated_target`: advarsler i vinduet hvis `targets`
+      indeholder en mutationssti. Er tallet lavt, kan afledning af fil-verify
+      ikke hjaelpe udfaldsaksens daekning, uanset hvor mange kald der afledes.
+    """
+    import json as _json
+
+    result: dict[str, Any] = {
+        "window_hours": hours,
+        "horizon_minutes": horizon_minutes,
+        "mutations": 0,
+        "verified_now": 0,
+        "derivable_gain": 0,
+        "rate_now": None,
+        "rate_if_derived": None,
+        "surfaces": 0,
+        "surfaces_with_mutated_target": 0,
+    }
+    cutoff = datetime.now(UTC) - timedelta(hours=hours)
+    try:
+        from core.runtime.db import connect
+        from core.services.verification_gate import _VERIFY_TOOLS as _strict
+
+        with connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT payload_json, created_at
+                FROM events
+                WHERE kind = 'tool.completed' AND created_at >= ?
+                ORDER BY created_at ASC
+                """,
+                (cutoff.isoformat(),),
+            ).fetchall()
+    except Exception as exc:
+        logger.debug("r2_derivable: events-opslag fejlede: %s", exc)
+        return {**result, "error": "db"}
+
+    muts: list[tuple[datetime, str]] = []
+    verifies: list[tuple[datetime, str]] = []
+    for payload_json, created_at in rows:
+        at = _parse_ts(created_at)
+        if at is None:
+            continue
+        try:
+            p = _json.loads(payload_json or "{}")
+        except (ValueError, TypeError):  # ikke-JSON baerer intet vaerktoejsnavn
+            continue
+        if not isinstance(p, dict) or str(p.get("status") or "") != "ok":
+            continue
+        tool = str(p.get("tool") or "")
+        target = _norm_target(_event_target(p))
+        if not target:
+            continue
+        if tool in _FILE_MUTATION_TOOLS:
+            muts.append((at, target))
+        elif tool in _strict:
+            verifies.append((at, target))
+
+    used: set[int] = set()
+    horizon = timedelta(minutes=horizon_minutes)
+    verified = 0
+    for m_at, m_path in muts:
+        for j, (v_at, v_path) in enumerate(verifies):
+            if j in used or v_at <= m_at:
+                continue
+            if v_at > m_at + horizon:
+                break
+            if _same_path(m_path, v_path):
+                used.add(j)
+                verified += 1
+                break
+
+    mutated = {p for _, p in muts}
+    surfaces = [
+        s for s in _load().get("surfaces", [])
+        if (a := _parse_ts(s.get("at", ""))) is not None and a >= cutoff
+    ]
+    with_target = sum(
+        1 for s in surfaces
+        if any(_same_path(t, m) for t in (s.get("targets") or []) for m in mutated)
+    )
+    n = len(muts)
+    result.update(
+        mutations=n,
+        verified_now=verified,
+        derivable_gain=n - verified,
+        rate_now=round(verified / n, 3) if n else None,
+        rate_if_derived=1.0 if n else None,
+        surfaces=len(surfaces),
+        surfaces_with_mutated_target=with_target,
+    )
+    return result

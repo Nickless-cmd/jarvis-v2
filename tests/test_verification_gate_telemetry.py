@@ -874,3 +874,47 @@ class TestSectionViserAegteDaekning:
         assert section is not None
         assert "R2-gate" in section
         assert "uanset mål: " not in section
+
+
+class TestMeasureDerivableVerify:
+    @staticmethod
+    def _row(tool, when, path, status="ok"):
+        import json as _json
+
+        return (_json.dumps({"tool": tool, "status": status, "path": path}), when.isoformat())
+
+    def test_counts_verified_and_gain_one_to_one(self, _fake_state_store, monkeypatch):
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {"surfaces": [], "reactions": []}
+        _patch_events(monkeypatch, [
+            self._row("write_file", now - timedelta(minutes=300), "/a.py"),
+            self._row("edit_file", now - timedelta(minutes=290), "/b.py"),
+            self._row("write_file", now - timedelta(minutes=280), "/c.py"),
+            self._row("verify_file_contains", now - timedelta(minutes=270), "/a.py"),
+            self._row("verify_file_contains", now - timedelta(minutes=10), "/c.py"),  # >240 min
+            self._row("write_file", now - timedelta(minutes=5), "/d.py", status="error"),
+        ])
+        r = vgt.measure_derivable_verify(hours=24)
+        assert r["mutations"] == 3
+        assert r["verified_now"] == 1
+        assert r["derivable_gain"] == 2
+        assert r["rate_now"] == 0.333
+
+    def test_surfaces_with_mutated_target(self, _fake_state_store, monkeypatch):
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({"at": (now - timedelta(minutes=5)).isoformat(), "targets": ["/a.py"]}),
+                _surface({"at": (now - timedelta(minutes=4)).isoformat(), "targets": ["svc"]}),
+            ],
+            "reactions": [],
+        }
+        _patch_events(monkeypatch, [self._row("write_file", now - timedelta(minutes=9), "/a.py")])
+        r = vgt.measure_derivable_verify(hours=24)
+        assert r["surfaces"] == 2
+        assert r["surfaces_with_mutated_target"] == 1
+
+    def test_empty(self, _fake_state_store, monkeypatch):
+        _patch_events(monkeypatch, [])
+        r = vgt.measure_derivable_verify(hours=24)
+        assert r["mutations"] == 0 and r["rate_now"] is None

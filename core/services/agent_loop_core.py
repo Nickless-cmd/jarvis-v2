@@ -861,6 +861,23 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
                 "scout_retries": scout_retries, "action_retries": action_retries,
                 "write_calls": write_calls, "final_text": final_text}
 
+    def budget_reached() -> bool:
+        """Kontrollér tokenloftet efter enhver modelrunde, også uden tool-calls."""
+        nonlocal incomplete, stop_reason
+        _budget_hook = getattr(io, "over_budget", None)
+        if not callable(_budget_hook):
+            return False
+        try:
+            grund = str(_budget_hook(rounds, total_input, total_output, total_cost) or "")
+        except Exception:  # noqa: BLE001 — en IO der ikke kan maale spaerrer ikke arbejdet
+            logger.debug("over_budget fejlede — koerslen fortsaetter", exc_info=True)
+            return False
+        if not grund:
+            return False
+        incomplete = True
+        stop_reason = grund
+        return True
+
     def run_calls(calls: list[dict], round_calls: list[dict]) -> bool:
         """Udfoer kald i raekkefoelge. ``True`` hvis loekken skal stoppe nu.
 
@@ -894,19 +911,8 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
         io.after_round(rounds, round_calls)
         # H4 (7/12-2026): budgettet var en port ved modelskift, ikke en loebende graense —
         # ét forsoeg kunne bruge hele loftet og mere til, og ingen stoppede det. Hooket er
-        # valgfrit (workeren har det ikke), og en fejl i det doeraer aldrig runnet.
-        _budget_hook = getattr(io, "over_budget", None)
-        if callable(_budget_hook):
-            try:
-                _grund = str(_budget_hook(rounds, total_input, total_output, total_cost) or "")
-            except Exception:  # noqa: BLE001 — en IO der ikke kan maale spaerrer ikke arbejdet
-                logger.debug("over_budget fejlede — koerslen fortsaetter", exc_info=True)
-                _grund = ""
-            if _grund:
-                incomplete = True
-                stop_reason = _grund
-                return True
-        return False
+        # valgfrit for aeldre IO-implementeringer, og en fejl i det doeraer aldrig runnet.
+        return budget_reached()
 
     try:
         if resume:
@@ -960,6 +966,11 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
             final_text = str(result.get("text") or "")
             tool_calls = list(result.get("tool_calls") or [])
             if not tool_calls:
+                # H4b (14/12-2026): ``run_calls`` ejer kun runder MED tool-calls. Tekst-only
+                # runder gik derfor direkte til scout-/delivery-retry uden budgetkontrol og
+                # kunne starte endnu et dyrt modelkald efter at tokenloftet var naaet.
+                if budget_reached():
+                    break
                 promised = _promises_action(final_text)
                 unanswered = _unanswered_questions(prompt, final_text)
                 if scout and scout_retries < 1 and (total_tool_calls == 0 or promised or unanswered):

@@ -62,13 +62,17 @@ def _refuse(code: str, why: str, **extra: Any) -> dict[str, Any]:
 
 def record_review(*, owner_user_id: str, builder_assignment_id: str, reviewer_assignment_id: str,
                   verdict: str, notes: str = "") -> dict[str, Any]:
-    """Record a reviewer's verdict bound to the builder's CURRENT diff hash (computed here, not claimed)."""
+    """Record a reviewer's verdict bound to the revision the reviewer was HANDED (F05).
+
+    The hash is frozen at dispatch (``agent_review_basis``) and re-verified here against the
+    worktree, so a reviewer that read D1 can never have its verdict recorded against D2.
+    """
     verdict = str(verdict or "").strip().lower()
     if verdict not in VERDICTS:
         return {"status": "error", "code": "INVALID", "error": f"verdict skal være en af {sorted(VERDICTS)}"}
     try:
         wt = ai._retained_worktree(owner_user_id, builder_assignment_id)
-        diff_hash = ai._snapshot(wt)["diff_sha256"]
+        current_hash = ai._snapshot(wt)["diff_sha256"]
     except Exception as exc:  # returneres som fejl til kalderen
         return {"status": "error", "code": "NO_WORKTREE", "error": str(exc)[:200]}
     conn = _conn()
@@ -87,23 +91,38 @@ def record_review(*, owner_user_id: str, builder_assignment_id: str, reviewer_as
                 "error": "reviewer skal være en reviewer-agent startet af Jarvis"}
     if r["status"] != "completed":
         return {"status": "error", "code": "REVIEW_NOT_DONE", "error": f"reviewen er {r['status']}"}
+    basis = appr.get_review_basis(reviewer_assignment_id=reviewer_assignment_id)
+    if basis is None:
+        return {"status": "error", "code": "REVIEW_NOT_VERIFIED",
+                "error": "reviewet har ingen frosset revision — start det via review_agent_work"}
+    if basis["builder_assignment_id"] != builder_assignment_id:
+        return {"status": "error", "code": "REVIEW_TARGET_MISMATCH",
+                "error": "review-basis peger på en anden builder"}
+    if current_hash != basis["diff_sha256"]:
+        return {"status": "error", "code": "STALE_REVIEW",
+                "error": "worktree'en er ændret siden revieweren fik den udleveret — start et nyt review"}
     rid = f"rev-{uuid.uuid4().hex[:14]}"
     conn.execute("INSERT INTO agent_integration_reviews VALUES (?,?,?,?,?,?,?)",
-                 (rid, builder_assignment_id, reviewer_assignment_id, diff_hash, verdict,
+                 (rid, builder_assignment_id, reviewer_assignment_id, basis["diff_sha256"], verdict,
                   str(notes or "")[:500], _now_iso()))
     conn.commit()
-    return {"status": "ok", "review_id": rid, "diff_sha256": diff_hash, "verdict": verdict}
+    return {"status": "ok", "review_id": rid, "diff_sha256": basis["diff_sha256"], "verdict": verdict}
 
 
 def _review_ok(builder_assignment_id: str, diff_hash: str) -> tuple[bool, str, str]:
     """Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides."""
-    row = _conn().execute(
-        "SELECT review_id, verdict FROM agent_integration_reviews WHERE builder_assignment_id=? AND diff_sha256=? "
+    conn = _conn()
+    row = conn.execute(
+        "SELECT review_id, reviewer_assignment_id, verdict FROM agent_integration_reviews "
+        "WHERE builder_assignment_id=? AND diff_sha256=? "
         "ORDER BY created_at DESC, rowid DESC LIMIT 1", (builder_assignment_id, diff_hash)).fetchone()
     if row is None:
         return False, "", "ingen review af denne revision"
     if row["verdict"] != POSITIVE:
         return False, row["review_id"], f"seneste review er «{row['verdict']}», ikke approved"
+    basis = appr.get_review_basis(reviewer_assignment_id=row["reviewer_assignment_id"])
+    if basis is None or basis["diff_sha256"] != diff_hash:
+        return False, row["review_id"], "reviewet er ikke bundet til en dokumenteret revision"
     return True, row["review_id"], ""
 
 

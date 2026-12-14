@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11919/21424 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11921/21426 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 11919/21424 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1003 | 1769 | 56% |
+| `core.runtime` | 1005 | 1771 | 56% |
 | `core.services` | 8099 | 14647 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -426,12 +426,12 @@ Generated from source. 11919/21424 functions/methods documented (55%). The list 
 - `core/plugins/base_plugin.py` :: `get_status` (L110)
 - `core/runtime/bootstrap.py` :: `ensure_runtime_dirs` (L32)
 - `core/runtime/bootstrap.py` :: `ensure_settings_file` (L38)
-- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L566)
+- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L605)
 - `core/runtime/db_agent_approvals.py` :: `ensure_approval_tables` (L46)
-- `core/runtime/db_agent_approvals.py` :: `get` (L166)
-- `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L170)
-- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L598)
-- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L537)
+- `core/runtime/db_agent_approvals.py` :: `get` (L205)
+- `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L209)
+- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L637)
+- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L576)
 - `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L156)
 - `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L64)
 - `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L151)

@@ -111,6 +111,19 @@ def ensure_approval_tables(conn: sqlite3.Connection) -> None:
                  "ON agent_integration_reviews(builder_assignment_id, diff_sha256)")
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS agent_review_basis (
+            reviewer_assignment_id TEXT PRIMARY KEY,
+            builder_assignment_id TEXT NOT NULL,
+            builder_run_id TEXT NOT NULL DEFAULT '',
+            diff_sha256 TEXT NOT NULL,
+            requirements_sha256 TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_agent_review_basis_builder "
+                 "ON agent_review_basis(builder_assignment_id, diff_sha256)")
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS agent_approval_audit (
             audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
             approval_id TEXT NOT NULL,
@@ -120,6 +133,32 @@ def ensure_approval_tables(conn: sqlite3.Connection) -> None:
             at TEXT NOT NULL
         )
         """)
+
+
+def freeze_review_basis(*, reviewer_assignment_id: str, builder_assignment_id: str,
+                        builder_run_id: str = "", diff_sha256: str, requirements_sha256: str = "") -> dict[str, Any]:
+    """Bind en reviewers kommende dom til den revision den FAKTISK fik udleveret (F05, 14/12-2026).
+
+    ``record_review`` harhede den NUVÆRENDE worktree ved domsregistrering. Ændrede worktree'en
+    sig mellem udleveringen og dommen, blev dommen bundet til en revision revieweren aldrig
+    så — og integrationen kunne godkendes på den. Her fryses hashen i DISPATCH-øjeblikket.
+    """
+    conn = _conn()
+    conn.execute(
+        "INSERT OR REPLACE INTO agent_review_basis "
+        "(reviewer_assignment_id, builder_assignment_id, builder_run_id, diff_sha256, "
+        "requirements_sha256, created_at) VALUES (?,?,?,?,?,?)",
+        (reviewer_assignment_id, builder_assignment_id, builder_run_id, diff_sha256,
+         requirements_sha256, _now_iso()))
+    conn.commit()
+    return {"status": "ok", "reviewer_assignment_id": reviewer_assignment_id, "diff_sha256": diff_sha256}
+
+
+def get_review_basis(*, reviewer_assignment_id: str) -> dict[str, Any] | None:
+    """Den frosne revision en reviewer fik udleveret, eller None (legacy uden dokumenteret binding)."""
+    r = _conn().execute("SELECT * FROM agent_review_basis WHERE reviewer_assignment_id=?",
+                        (reviewer_assignment_id,)).fetchone()
+    return dict(r) if r is not None else None
 
 
 def _iso(dt: datetime) -> str:

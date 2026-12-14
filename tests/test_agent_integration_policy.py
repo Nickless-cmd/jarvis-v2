@@ -40,6 +40,10 @@ def pe(ig, tmp_path, monkeypatch):  # noqa: F811
 
     def review(builder, verdict="approved", name="rev1"):
         r = reviewer(name)
+        wt = ig.I_._retained_worktree(O, builder["assignment_id"])
+        ig.appr_.freeze_review_basis(
+            reviewer_assignment_id=r["assignment_id"], builder_assignment_id=builder["assignment_id"],
+            builder_run_id="", diff_sha256=ig.I_._snapshot(wt)["diff_sha256"])
         return pol.record_review(owner_user_id=O, builder_assignment_id=builder["assignment_id"],
                                  reviewer_assignment_id=r["assignment_id"], verdict=verdict)
     ig.review = review
@@ -282,3 +286,50 @@ def test_wide_branch_changed_after_the_request_is_refused(pe):
     os.remove(os.path.join(wt["path"], "b.txt"))               # sletning efter anmodningen
     out = decide(pe, r)
     assert out["code"] == "DIFF_CHANGED" and status(pe, r) == "pending"
+
+
+# --- F05 (14/12-2026): dommen bindes til den revision revieweren FAKTISK fik udleveret ---
+
+def test_review_without_frozen_basis_is_refused(pe):
+    acc, _ = pe.finished()
+    r = pe.reviewer("rev1")
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "REVIEW_NOT_VERIFIED"
+
+
+def test_review_of_a_revision_the_worktree_no_longer_holds_is_stale(pe):
+    acc, wt = pe.finished()
+    r = pe.reviewer("rev1")
+    d1 = pe.I_._snapshot(pe.I_._retained_worktree(O, acc["assignment_id"]))["diff_sha256"]
+    pe.appr_.freeze_review_basis(reviewer_assignment_id=r["assignment_id"],
+                                 builder_assignment_id=acc["assignment_id"], diff_sha256=d1)
+    open(os.path.join(wt["path"], "ny.py"), "w").write("print('aendret efter udleveringen')\n")   # D2
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "STALE_REVIEW"
+
+
+def test_review_basis_pointing_at_another_builder_is_refused(pe):
+    acc, _ = pe.finished()
+    r = pe.reviewer("rev1")
+    d1 = pe.I_._snapshot(pe.I_._retained_worktree(O, acc["assignment_id"]))["diff_sha256"]
+    pe.appr_.freeze_review_basis(reviewer_assignment_id=r["assignment_id"],
+                                 builder_assignment_id="asg-en-anden", diff_sha256=d1)
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "REVIEW_TARGET_MISMATCH"
+
+
+def test_legacy_review_without_basis_does_not_authorize_integration(pe):
+    acc, _ = pe.finished()
+    r = pe.ask(acc)
+    rev = pe.reviewer("rev1")
+    d1 = pe.I_._snapshot(pe.I_._retained_worktree(O, acc["assignment_id"]))["diff_sha256"]
+    # en legacy-række: skrevet direkte i tabellen uden en frosset basis
+    pe.appr_._conn().execute(
+        "INSERT INTO agent_integration_reviews VALUES (?,?,?,?,?,?,?)",
+        ("rev-legacy", acc["assignment_id"], rev["assignment_id"], d1, "approved", "", "2026-12-14T00:00:00Z"))
+    pe.appr_._conn().commit()
+    out = decide(pe, r)
+    assert out["code"] == "REVIEW_MISSING_OR_NEGATIVE" and status(pe, r) == "pending"

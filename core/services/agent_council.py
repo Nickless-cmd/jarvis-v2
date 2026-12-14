@@ -512,4 +512,20 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     if out.get("status") == "accepted":
         out["reviews_assignment_id"] = b["assignment_id"]
         out["evidence"] = {"diff_chars": len(diff), "has_changes": bool(changes), "builder_claim_included": bool(claim)}
+        # F05 (14/12-2026): bind the reviewer's coming verdict to the revision it is
+        # handed NOW. record_review used to hash the CURRENT worktree at verdict time,
+        # so a reviewer that read D1 could have its verdict recorded against D2.
+        from core.runtime import db_agent_approvals as _appr
+        from core.services import agent_integration as _ai
+        try:
+            _wt_now = _ai._retained_worktree(owner_user_id, b["assignment_id"])
+            _hash = _ai._snapshot(_wt_now)["diff_sha256"]
+            _run = str(json.loads(b["outcome_json"] or "{}").get("last_run_id") or "")
+            _appr.freeze_review_basis(
+                reviewer_assignment_id=str(out.get("assignment_id") or ""),
+                builder_assignment_id=b["assignment_id"], builder_run_id=_run,
+                diff_sha256=_hash,
+                requirements_sha256=hashlib.sha256(requirements.encode("utf-8")).hexdigest())
+        except Exception:  # noqa: BLE001 — uden frosset basis afviser record_review (fail-closed)
+            logger.warning("review-basis kunne ikke fryses for %s", out.get("assignment_id"), exc_info=True)
     return out

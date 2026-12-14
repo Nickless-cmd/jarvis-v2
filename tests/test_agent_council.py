@@ -633,6 +633,41 @@ def test_revieweren_faar_besked_naar_worktreen_ikke_findes(rv):
     assert "KODEN LIGGER HER" not in prompt
 
 
+def test_review_supplerer_aeldre_tom_commitliste_med_faktisk_worktree_commit(rv, tmp_path):
+    import subprocess
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", *args],
+            cwd=tmp_path, text=True, stderr=subprocess.DEVNULL,
+        ).strip()
+
+    git("init", "-q")
+    (tmp_path / "x").write_text("base", encoding="utf-8")
+    git("add", "x")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    (tmp_path / "x").write_text("changed", encoding="utf-8")
+    git("add", "x")
+    git("commit", "-qm", "builder")
+    commit = git("rev-parse", "HEAD")
+    b = rv.builder(changes='{"commits": []}')
+    conn = rv.cn.c_._conn()
+    conn.execute(
+        "INSERT INTO agent_worktrees (worktree_id, assignment_id, agent_id, owner_user_id, target, "
+        "repo_path, base_commit, branch, path, gitdir, status, created_at, updated_at) "
+        "VALUES ('wt-commits', ?, ?, ?, 'runtime-container', ?, ?, 'agent/x', ?, ?, "
+        "'retained', '2026-12-14T00:00:00Z', '2026-12-14T00:00:00Z')",
+        (b["assignment_id"], b["agent_id"], O, str(tmp_path), base, str(tmp_path), str(tmp_path / ".git")))
+    conn.commit()
+    assert rv.review(b["assignment_id"])["status"] == "accepted"
+    rv.cn.run_all()
+    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][0]
+    assert '{"commits": []}' in prompt  # immutable historic artifact
+    assert "NUVAERENDE COMMITS I BUILDERENS WORKTREE" in prompt
+    assert commit in prompt
+
+
 # --- F01/F03 (14/12-2026): review-noeglen binder evidensgrundlaget og et nyt forsoeg ---
 
 def test_a_changed_diff_is_a_new_review_request_not_a_replay(rv):

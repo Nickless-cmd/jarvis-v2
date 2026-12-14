@@ -380,6 +380,10 @@ def snapshot_for_assignment(*, assignment_id: str) -> dict[str, Any] | None:
         files = g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
         agd.import_agent_work(wt["repo_path"], wt["path"], wt["branch"], assignment_id)
         commits = agd.commits_since(wt["repo_path"], wt["base_commit"], assignment_id)
+        # CLI builders can commit in the linked worktree instead of the
+        # sandbox's private gitdir. Both histories belong in the evidence.
+        linked_commits = g.commits_since(wt["gitdir"], wt["path"], wt["base_commit"])
+        commits = list(dict.fromkeys([*commits, *linked_commits]))
     except g.GitError as exc:
         logger.warning("kunne ikke laese aendringerne i %s", wt["worktree_id"], exc_info=True)
         _set(wt["worktree_id"], status="retained", retained_at=_now_iso(), last_error=str(exc)[:300])

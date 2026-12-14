@@ -477,6 +477,24 @@ def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "
     return got.get("content", "") if got.get("status") == "ok" else f"[{name}: {got.get('status')}]"
 
 
+def _linked_commits_for_review(worktree: dict[str, Any]) -> str:
+    """Current linked-branch commits, separate from the immutable snapshot."""
+    if worktree.get("status") != "retained":
+        return ""
+    path = str(worktree.get("path") or "")
+    gitdir = str(worktree.get("gitdir") or "")
+    base = str(worktree.get("base_commit") or "")
+    if not path or not gitdir or not base or not os.path.isdir(path):
+        return ""
+    try:
+        from core.services import agent_worktree_git as git
+        commits = git.commits_since(gitdir, path, base)
+    except Exception:
+        logger.warning("kunne ikke læse worktree-commits til review", exc_info=True)
+        return ""
+    return "\n".join(commits)
+
+
 def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assignment_id: str, requirements: str,
                     parent_run_id: str = "", budget_tokens: int = 0, idempotency_key: str = "",
                     parent_agent_id: str = "jarvis") -> dict[str, Any]:
@@ -533,12 +551,20 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     evidence.append("FAKTISKE AENDRINGER (diff):\n" + (diff or "(ingen diff-artefakt - arbejdet kan ikke efterproeves)"))
     if changes:
         evidence.append(f"AENDREDE FILER OG COMMITS:\n{changes}")
+    # Older snapshots counted only the private gitdir. Preserve that artifact,
+    # but show the independently observed linked-branch history with its source.
+    linked_commits = _linked_commits_for_review(_wt)
+    if linked_commits:
+        evidence.append("NUVAERENDE COMMITS I BUILDERENS WORKTREE (observeret ved review; "
+                        "ikke en erstatning for snapshot):\n" + linked_commits[:6000])
     evidence.append("BUILDERENS EGEN KONKLUSION - en PAASTAND du skal efterproeve mod diffen, ikke sandhed:\n"
                     + (claim[:MEMBER_SUMMARY_CHARS] or "(ingen)"))
     # F03 (14/12-2026): evidensgrundlaget bindes i noeglen. Samme krav mod en aendret
     # diff er en ANDEN anmodning - ikke et replay af den gamle dom.
-    _evidence_sha = hashlib.sha256(
-        "\x00".join((_diff_full, _changes_full, claim)).encode("utf-8")).hexdigest()
+    _evidence_parts = [_diff_full, _changes_full, claim]
+    if linked_commits:
+        _evidence_parts.append(linked_commits)
+    _evidence_sha = hashlib.sha256("\x00".join(_evidence_parts).encode("utf-8")).hexdigest()
     # F01 (14/12-2026): et terminalt FEJLET review med identiske argumenter returnerede
     # den gamle assignment uden ny worker. Er det forrige forsoeg terminalt fejlet,
     # taelles et nyt forsoeg op - en ny noegle, ikke en genaabning af det gamle.

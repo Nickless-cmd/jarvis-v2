@@ -220,6 +220,23 @@ def test_terminal_settlement_delivers_diff_files_and_keeps_the_worktree_unmerged
     assert open(os.path.join(wt.repo_, "a.txt")).read() == "a\n"              # hovedgrenen er roert ikke
 
 
+def test_snapshot_includes_commit_from_the_linked_worktree(wt):
+    from core.runtime import db_agent_artifacts as art
+    from core.runtime.db_agent_runtime import update_agent_registry_entry
+
+    w, _ = wt.prov()
+    _work(w)
+    sh("git", "add", "--", "a.txt", "ny.py", cwd=w["path"])
+    sh("git", "commit", "-qm", "builder work", cwd=w["path"])
+    commit = sh("git", "rev-parse", "HEAD", cwd=w["path"]).strip()
+    update_agent_registry_entry("a1", status="completed")
+    (result,) = wt.c_.list_pending_results(owner_user_id="bjorn", origin_session_id="s1")
+    run_id = json.loads(result["payload_json"])["last_run_id"]
+    changes = json.loads(art.read_artifact(owner_user_id="bjorn", ref=f"{run_id}/changes.json")["content"])
+    assert changes["commits"] == [commit]
+    assert wt.head() == w["base_commit"]
+
+
 def test_the_artifacts_are_only_readable_by_the_owner(wt):
     from core.runtime import db_agent_artifacts as art
     from core.runtime.db_agent_runtime import update_agent_registry_entry

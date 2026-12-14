@@ -44,6 +44,24 @@ def test_missing_coverage_gives_no_score():
     assert p["progress_pct"] is None  # tick alene må ikke bære målet
 
 
+def test_kriterier_viser_ugentlig_horisont_og_hvert_sit_resultat():
+    p = gr.compute_progress(tick_score=78.9, coverage_rate=0.161)
+    note = gr._format_note({"window_days": 7}, p)
+    assert all(part["window_days"] == 7 for part in p["parts"])
+    assert "rullende vindue 7 d" in note
+    assert "tick-kvalitet: 78.9/100 (mål ≥75/100) ✓" in note
+    assert "dækning: 16.1% (mål ≥80%) ✗" in note
+    assert p["progress_pct"] == 20
+
+
+def test_alternativ_horisont_kaldes_ikke_ugentlig():
+    p = gr.compute_progress(tick_score=70.7, coverage_rate=0.012, window_days=30)
+    note = gr._format_note({"window_days": 30}, p)
+    assert all(part["window_days"] == 30 for part in p["parts"])
+    assert "vindue 30 d; standard 7 d" in note
+    assert "Ugentlig måling" not in note
+
+
 def test_report_writes_update_to_the_goal(monkeypatch):
     written: dict = {}
     monkeypatch.setattr(

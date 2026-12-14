@@ -31,14 +31,18 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Målets egne kriterier, ordret fra beskrivelsen:
-#   "Tick-kvalitet skal op over 75. R2 heed-rate over 80%."
-# R2-tærsklen gælder nu dækningen: andelen af advarsler der blev verificeret.
+# Reporterens kanoniske sammenligningsvindue er de seneste syv døgn for både
+# tick og dækning, svarende til den ugentlige reporterkadence. Andre vinduer
+# kan undersøges eksplicit, men må ikke præsenteres som den ugentlige måling.
+# Målbeskrivelsen i DB nævner stadig den pensionerede heed-rate; reporteren
+# bruger dækning. Den forskel skal afklares, ikke omskrives som identitet.
+DEFAULT_WINDOW_DAYS = 7
 TICK_TARGET = 75.0
 COVERAGE_TARGET = 80.0
 # Tredje akse (side-5793a8d040): andelen af løfte-vagtens tvungne runder der
-# endte med NUL værktøjskald. Omvendt retning — lavere er bedre. Baseline
-# 11,0 % (30/273, 4-11/12-2026); målet er sat til 5 % som første ambition.
+# endte med NUL værktøjskald. Omvendt retning — lavere er bedre. Sammenlignelig
+# baseline er 25/265 tvungne runder (9,4 %, 4-11/12); 30/273 medtog også
+# ikke-tvungne. Målet er sat til 5 % som første ambition.
 HOLLOW_TARGET = 5.0
 
 # Målet findes på titel-fragment frem for et hardcodet id, så en genskabelse af
@@ -61,7 +65,7 @@ def _criterion_fulfilment(measured: float | None, target: float) -> float | None
         return None
 
 
-def measure_hollow_promise_axis(*, days: int = 7) -> dict[str, Any]:
+def measure_hollow_promise_axis(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
     """Andel tvungne løfte-runder (forced=1) der endte uløst med tool_calls=0.
 
     Kun events med forced=1 tæller — i både tæller og nævner — så aksen ikke
@@ -109,7 +113,7 @@ def _find_goal(*, title_fragment: str) -> dict[str, Any] | None:
     return None
 
 
-def collect_metrics(*, days: int = 7) -> dict[str, Any]:
+def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
     """Læs tallene. Et manglende tal bliver None.
 
     Adherence hører ikke til dette måls kriterier, men måles med her fordi det
@@ -220,8 +224,10 @@ def compute_progress(
     tick_score: float | None,
     coverage_rate: float | None,
     hollow_rate: float | None = None,
+    window_days: int = DEFAULT_WINDOW_DAYS,
 ) -> dict[str, Any]:
-    """progress_pct + de enkelte kriterier. Svageste led bestemmer.
+    """progress_pct + de enkelte kriterier. Svageste led bestemmer, fordi
+    målet først er opfyldt når alle målte krævede kriterier er opfyldt.
 
     `coverage_rate` kommer som 0..1 fra udfaldsaksen og ganges op til procent.
     Er den None, er progress_pct None: tick-kvalitet alene må ikke bære målet.
@@ -235,12 +241,14 @@ def compute_progress(
             "measured": None if tick_score is None else round(float(tick_score), 1),
             "target": TICK_TARGET,
             "unit": "/100",
+            "window_days": window_days,
         },
         {
             "name": "dækning",
             "measured": None if coverage_rate is None else round(float(coverage_rate) * 100, 1),
             "target": COVERAGE_TARGET,
             "unit": "%",
+            "window_days": window_days,
         },
     ]
 
@@ -251,6 +259,7 @@ def compute_progress(
             "target": HOLLOW_TARGET,
             "unit": "%",
             "lower_is_better": True,
+            "window_days": window_days,
         })
 
     fulfilments: list[float] = []
@@ -278,8 +287,11 @@ def compute_progress(
 
 def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
     """Én kort note til update-loggen — tallene, ikke fortællingen om dem."""
-    days = metrics.get("window_days", 7)
-    lines = [f"Ugentlig måling (vindue {days} d):"]
+    days = metrics.get("window_days", DEFAULT_WINDOW_DAYS)
+    if days == DEFAULT_WINDOW_DAYS:
+        lines = [f"Ugentlig måling (rullende vindue {days} d):"]
+    else:
+        lines = [f"Måling (rullende vindue {days} d; standard {DEFAULT_WINDOW_DAYS} d):"]
     measurable = metrics.get("coverage_measurable")
     for p in progress["parts"]:
         if p["measured"] is None:
@@ -380,7 +392,7 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
 
 def report_goal_metrics(
     *,
-    days: int = 7,
+    days: int = DEFAULT_WINDOW_DAYS,
     dry_run: bool = False,
     goal_title_fragment: str = GOAL_TITLE_FRAGMENT,
 ) -> dict[str, Any]:
@@ -390,6 +402,7 @@ def report_goal_metrics(
         tick_score=metrics["tick_score"],
         coverage_rate=metrics["coverage_rate"],
         hollow_rate=metrics.get("hollow_rate"),
+        window_days=metrics.get("window_days", days),
     )
     note = _format_note(metrics, progress)
 

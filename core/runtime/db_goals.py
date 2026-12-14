@@ -76,6 +76,13 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
     # selv en uge senere: tre af springene kom fra en omdefineret nævner, ikke
     # fra ændret adfærd.
     _ensure_column(conn, "long_horizon_goal_updates", "axis", "TEXT")
+    # `progress_measured` (14/12-2026): progress_pct er INTEGER NOT NULL, så
+    # «dækningen kan ikke måles» kunne ikke skrives — den gamle 20 stod fast og
+    # læste som en måling. 0 = ikke målt (progress_pct er da en neutral 0, ikke
+    # et tal); 1 = målt. Eksisterende rækker er målte.
+    _ensure_column(
+        conn, "long_horizon_goals", "progress_measured", "INTEGER NOT NULL DEFAULT 1"
+    )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_goal_updates_goal "
         "ON long_horizon_goal_updates (goal_id, created_at DESC)"
@@ -136,23 +143,37 @@ def append_goal_update(
     new_status: str | None = None,
     axis: str | None = None,
     absolute_progress: int | None = None,
+    measured: bool = True,
 ) -> dict[str, Any] | None:
     """Append a progress note and optionally bump progress/status.
 
     ``axis`` navngiver nævneren tallet blev målt på. ``absolute_progress``
     sætter tallet direkte i stedet for at lægge et delta til: bruges når aksen
     er skiftet, hvor et delta ville påstå en bevægelse der ikke skete.
+
+    ``measured=False`` markerer målet «ikke målt»: progress_pct nulstilles til
+    en neutral 0 og ``progress_measured`` sættes til 0, så den gamle procent
+    ikke længere læses som en måling. Et senere kald med delta/absolut tal
+    sætter målet som målt igen (delta regnes fra 0 mens målet er «ikke målt»).
+    En ren note uden tal rører ikke flaget.
     """
     goal = get_goal(goal_id)
     if not goal:
         return None
     update_id = _new_id("gup")
     now = _now_iso()
-    new_progress = int(goal.get("progress_pct") or 0)
-    if absolute_progress is not None:
+    was_measured = int(goal.get("progress_measured", 1) if goal.get("progress_measured") is not None else 1)
+    new_progress = int(goal.get("progress_pct") or 0) if was_measured else 0
+    new_measured = was_measured
+    if not measured:
+        new_progress = 0
+        new_measured = 0
+    elif absolute_progress is not None:
         new_progress = max(0, min(100, int(absolute_progress)))
+        new_measured = 1
     elif progress_delta is not None:
         new_progress = max(0, min(100, new_progress + int(progress_delta)))
+        new_measured = 1
     status = goal.get("status") or "active"
     completed_at = goal.get("completed_at")
     if new_status and new_status in VALID_STATUSES:
@@ -161,7 +182,7 @@ def append_goal_update(
             completed_at = now
         if status == "active":
             completed_at = None
-    if new_progress >= 100 and status == "active":
+    if new_measured and new_progress >= 100 and status == "active":
         status = "completed"
         completed_at = completed_at or now
     with connect() as conn:
@@ -186,6 +207,7 @@ def append_goal_update(
             """
             UPDATE long_horizon_goals
                SET progress_pct = ?,
+                   progress_measured = ?,
                    status = ?,
                    completed_at = ?,
                    latest_note = ?,
@@ -194,6 +216,7 @@ def append_goal_update(
             """,
             (
                 new_progress,
+                new_measured,
                 status,
                 completed_at,
                 note.strip()[:500],

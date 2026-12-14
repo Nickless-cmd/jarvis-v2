@@ -403,10 +403,10 @@ def _kør_noop(isolated_runtime, monkeypatch, asg, *, reason, tekst=None, tool_c
     return a["status"], json.loads(a["outcome_json"] or "{}")
 
 
-def test_unverifiable_judge_unavailable_er_completed(isolated_runtime, monkeypatch):
+def test_unverifiable_judge_unavailable_er_agent_no_write(isolated_runtime, monkeypatch):
     status, udfald = _kør_noop(isolated_runtime, monkeypatch, "asg-ju", reason="judge_unavailable")
-    assert status == "completed", udfald
-    assert udfald.get("error_code") != "AGENT_NO_WRITE"
+    assert status == "failed", udfald
+    assert udfald.get("error_code") == "AGENT_NO_WRITE"
 
 
 def test_unverifiable_mandate_truncated_er_stadig_agent_no_write(isolated_runtime, monkeypatch):

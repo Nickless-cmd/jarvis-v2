@@ -28,13 +28,21 @@ _Async LLM enrichment for private memory pipeline layers._
 | function | `_response_cache_get` | `(key)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L348) |
 | function | `_response_cache_put` | `(key, text)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L361) |
 | function | `call_cheap_llm` | `(system_prompt, user_message)` | Public alias for _call_cheap_llm so other services can reuse it. | [src](../../../core/memory/inner_llm_enrichment.py#L373) |
-| function | `_call_cheap_llm` | `(system_prompt, user_message)` | Call Groq-first LLM with local Ollama fallback. | [src](../../../core/memory/inner_llm_enrichment.py#L382) |
-| function | `_build_inner_llm_body` | `(*, provider, model, system_prompt, user_message)` | Build the openai-compat chat-completion body for inner enrichment. | [src](../../../core/memory/inner_llm_enrichment.py#L491) |
-| function | `_call_remote_chat` | `(*, target, system_prompt, user_message, timeout)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L531) |
-| function | `_call_ollama_chat` | `(*, model, base_url, system_prompt, user_message, timeout)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L609) |
-| function | `_observe_enrichment` | `(*, enriched, reused, failed)` | Egress-fri puls til Centralen (§24.4) — cluster=cognition. KUN antal lag | [src](../../../core/memory/inner_llm_enrichment.py#L715) |
-| function | `_enrich_worker` | `(*, run_id, inner_note_payload, growth_note_payload, inner_voice_payload, recent_chat_context)` | Sequentially enrich 3 layers via cheap LLM, updating DB in-place. | [src](../../../core/memory/inner_llm_enrichment.py#L730) |
-| function | `enrich_private_layers_async` | `(*, run_id, inner_note_payload, growth_note_payload, inner_voice_payload, recent_chat_context)` | Fire-and-forget: spawn daemon thread to enrich private layer payloads via LLM. | [src](../../../core/memory/inner_llm_enrichment.py#L849) |
+| function | `_call_cheap_llm` | `(system_prompt, user_message, *, max_output_tokens=…)` | Call Groq-first LLM with local Ollama fallback. | [src](../../../core/memory/inner_llm_enrichment.py#L382) |
+| function | `_build_inner_llm_body` | `(*, provider, model, system_prompt, user_message, max_output_tokens=…)` | Build the openai-compat chat-completion body for inner enrichment. | [src](../../../core/memory/inner_llm_enrichment.py#L499) |
+| function | `_call_remote_chat` | `(*, target, system_prompt, user_message, timeout, max_output_tokens=…)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L540) |
+| function | `_call_ollama_chat` | `(*, model, base_url, system_prompt, user_message, timeout, max_output_tokens=…)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L620) |
+| function | `_batch_mode` | `()` | 'on' | 'shadow' | 'off'. Default OFF; self-safe ved enhver flag-fejl. | [src](../../../core/memory/inner_llm_enrichment.py#L769) |
+| function | `_build_batch_prompt` | `(system_prompt, user_messages)` | Byg (system, user) til ét batch-kald med nummererede sektioner. | [src](../../../core/memory/inner_llm_enrichment.py#L783) |
+| function | `_parse_batch_response` | `(text, count)` | Parse JSON-array-svar til {id: tekst}. Kun gyldige, entydige id'er. | [src](../../../core/memory/inner_llm_enrichment.py#L813) |
+| function | `_sanitize_for_kind` | `(kind, text)` | Sanitér et svar med kind'ens egen sanitizer; '' hvis ugyldigt. | [src](../../../core/memory/inner_llm_enrichment.py#L858) |
+| function | `_observe_batch` | `(*, mode, items, fallbacks, agreed)` | Egress-fri puls til Centralen — KUN skalarer, aldrig noteindhold. | [src](../../../core/memory/inner_llm_enrichment.py#L877) |
+| function | `_flush_batch` | `(key)` | Send én kø som ét batch-kald (eller ærlig fallback pr. item). | [src](../../../core/memory/inner_llm_enrichment.py#L897) |
+| function | `_enqueue_batch_item` | `(item)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L976) |
+| function | `_enrich_call` | `(kind, system_prompt, user_message)` | Enkeltkald, shadow-batch eller batch efter flag. Default: enkeltkald. | [src](../../../core/memory/inner_llm_enrichment.py#L996) |
+| function | `_observe_enrichment` | `(*, enriched, reused, failed)` | Egress-fri puls til Centralen (§24.4) — cluster=cognition. KUN antal lag | [src](../../../core/memory/inner_llm_enrichment.py#L1048) |
+| function | `_enrich_worker` | `(*, run_id, inner_note_payload, growth_note_payload, inner_voice_payload, recent_chat_context)` | Sequentially enrich 3 layers via cheap LLM, updating DB in-place. | [src](../../../core/memory/inner_llm_enrichment.py#L1063) |
+| function | `enrich_private_layers_async` | `(*, run_id, inner_note_payload, growth_note_payload, inner_voice_payload, recent_chat_context)` | Fire-and-forget: spawn daemon thread to enrich private layer payloads via LLM. | [src](../../../core/memory/inner_llm_enrichment.py#L1182) |
 
 ## `core/memory/memory_md_writer.py`
 _One writer for MEMORY.md-style section files (memory repair 2026-09-04, R7)._

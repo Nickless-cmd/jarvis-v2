@@ -11,8 +11,8 @@ To kilder, med vilje:
    hvad der blev GREBET, og om nudget virkede.
 2. **Folketællingen** (denne fil) — en indikator, målt uafhængigt af værnet
    ved at sammenholde `chat_messages` med `visible_runs`. En tur tæller som tom
-   hvis der ikke blev kaldt ét eneste værktøj mellem brugerens besked og svaret,
-   OG svaret lover en handling.
+   hvis der ikke blev kaldt ét eneste værktøj mellem turens bruger-/run-grænse
+   og svaret, OG svaret lover en handling.
 
 Forskellen mellem de to er IKKE en ægte mængdedifference (populationerne
 overlapper kun delvist og er ikke run-matchet), så `escaped` er `None`.
@@ -179,7 +179,7 @@ def census(hours: int = 24) -> dict[str, Any]:
 
 
 def _guard_counts(grænse: str) -> dict[str, int]:
-    """Hvad værnet selv greb, fra dets egne events. Self-safe."""
+    """Globale guard-tal; event-payloaden bærer endnu intet workspace. Self-safe."""
     ud = {"detected": 0, "resolved": 0}
     try:
         with connect() as conn:

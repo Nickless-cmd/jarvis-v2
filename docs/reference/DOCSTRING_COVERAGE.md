@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11940/21444 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11952/21458 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -25,10 +25,10 @@ Generated from source. 11940/21444 functions/methods documented (55%). The list 
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 27 | 45 | 60% |
 | `core.identity` | 85 | 175 | 48% |
-| `core.memory` | 55 | 142 | 38% |
+| `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1771 | 56% |
-| `core.services` | 8114 | 14660 | 55% |
+| `core.services` | 8119 | 14666 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -446,7 +446,7 @@ Generated from source. 11940/21444 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
 - `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L36)
 - `core/runtime/db_agent_capacity.py` :: `is_external_owner` (L32)
-- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1598)
+- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1595)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
 - `core/runtime/db_agent_council.py` :: `find_by_key` (L120)
@@ -854,7 +854,7 @@ Generated from source. 11940/21444 functions/methods documented (55%). The list 
 - `core/services/agent_sandbox.py` :: `bwrap_path` (L58)
 - `core/services/agent_sandbox.py` :: `pids_limit_disabled` (L136)
 - `core/services/agent_sandbox.py` :: `python_prefixes` (L65)
-- `core/services/agent_self_evaluation.py` :: `stale_goals_section` (L557)
+- `core/services/agent_self_evaluation.py` :: `stale_goals_section` (L644)
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)
 - `core/services/agent_skill_library.py` :: `list_skill_mutations` (L217)
 - `core/services/agent_task_facade.py` :: `derive` (L297)
@@ -1904,8 +1904,8 @@ Generated from source. 11940/21444 functions/methods documented (55%). The list 
 - `core/services/reasoning_continuity.py` :: `ContinuityReport.as_dict` (L149)
 - `core/services/reasoning_escalation.py` :: `build_reasoning_escalation_surface` (L232)
 - `core/services/reasoning_interceptor.py` :: `intercept_round` (L161)
-- `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L230)
-- `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L205)
+- `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L354)
+- `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L329)
 - `core/services/reboot_repository_check.py` :: `check_repository` (L15)
 - `core/services/recall.py` :: `empty_message` (L299)
 - `core/services/recall_observability.py` :: `emit_recall_outcome` (L14)

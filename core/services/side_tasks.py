@@ -1107,14 +1107,22 @@ def fuldt_mandat(side_task_id: str, *, sendt: str = "") -> dict[str, Any]:
     if fuld.startswith(sendt):
         return {"prompt": fuld + hale, "grund": "projektion_af_mandatet",
                 "note": "", "fuld_laengde": len(fuld)}
-    # Kalderen har sendt en anden tekst. Den vinder — men agenten skal vide at
-    # der findes et større mandat bag posten.
+    # Kalderen har sendt en anden tekst. Den vinder — men agenten har ingen
+    # værktøj til at læse posten (14/12-2026: executor skrev «list_side_tasks
+    # findes ikke i mine værktøjer»), så en pegning er en død henvisning.
+    # Teksten selv — titel, prompt, evidens — bindes derfor ind i konteksten.
+    titel = str(post.get("title") or "").strip()
+    evidens = str(post.get("evidence") or "").strip()
     note = (
         f"[Runtime: sideopgave {sid} baerer et fuldt mandat paa {len(fuld)} tegn. "
-        "Opgaven ovenfor er kalderens instruks; mandatet er den bredere ramme."
+        "Opgaven ovenfor er kalderens instruks; mandatet nedenfor er den bredere ramme. "
+        "Du har ikke et værktøj til at slå posten op — teksten staar her."
         + (" Mandatet er markeret UFLDSTAENDIGT — halen findes ikke; gæt den ikke."
            if ufuldstaendig else "")
         + "]"
+        + (f"\n\nSideopgave-titel: {titel}" if titel else "")
+        + f"\n\nSideopgave-prompt ({sid}):\n{fuld}"
+        + (f"\n\nSideopgave-evidens:\n{evidens}" if evidens else "")
     )
     return {"prompt": sendt, "grund": "anden_tekst_peger", "note": note,
             "fuld_laengde": len(fuld)}

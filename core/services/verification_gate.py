@@ -882,11 +882,8 @@ def _pair_unverified(
     Formen her er stadig den rigtige — pr. mutation frem for én global pulje —
     men den er IKKE det der låser dækningskriteriet. Det gør vinduet.
 
-    Fallback for de mål-løse (1.350 af 1.475, især ``bash``): kan vi ikke
-    udlede et mål, kan vi heller ikke afgøre OM en readback ramte — så tæller
-    en senere readback som et kig tilbage. Det er en SVAGERE påstand end
-    mål-parringen, og den står her som netop det. Uden fallback'en ville
-    gaten advare om 1.350 mutationer den ikke kan sige noget om.
+    Uden et mål kan en vilkårlig senere læsning ikke bevise opfølgning.
+    En indbygget positiv readback er derimod evidens på selve mutationseventet.
 
     ``>=`` og ikke ``>``: et verify-event og et mutation-event kan bære samme
     tidsstempel (begge stammer fra samme tur), og så er rækkefølgen ikke
@@ -894,24 +891,22 @@ def _pair_unverified(
     ikke give en advarsel.
     """
     readbacks = strict_verifies + light_verifies
-    nyeste: str = ""
     pr_maal: dict[str, str] = {}
     for v in readbacks:
+        if v.get("status") != "ok":
+            continue
         ts = str(v.get("ts") or "")
-        if ts > nyeste:
-            nyeste = ts
         for t in _item_targets(v):
             if ts > pr_maal.get(t, ""):
                 pr_maal[t] = ts
 
     uverificeret: list[dict[str, Any]] = []
     for m in mutations:
+        if (m.get("payload") or {}).get("readback") is True:
+            continue
         ts = str(m.get("ts") or "")
         maal = _item_targets(m)
-        if maal:
-            ramt = any(pr_maal.get(t, "") >= ts for t in maal)
-        else:
-            ramt = nyeste >= ts
+        ramt = bool(maal) and any(pr_maal.get(t, "") >= ts for t in maal)
         if not ramt:
             uverificeret.append(m)
     return uverificeret
@@ -921,6 +916,12 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
     """Return verification-gate signals for the recent window."""
     events = _recent_events(minutes=minutes)
     scan = _scan(events)
+    from core.services.verification_gate_denominators import classify_denominators
+
+    file_mutations, shell_actions = classify_denominators(
+        events, file_tools=_MUTATION_TOOLS_FILE | _MUTATION_TOOLS_MEMORY,
+        shell_tools=_MUTATION_TOOLS_SHELL,
+    )
     mutations = scan["mutations"]
     strict_verifies = scan["strict_verifies"]
     light_verifies = scan["light_verifies"]
@@ -937,9 +938,14 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
     # Effective count: mutationer uden en senere readback PÅ SAMME MÅL.
     # Se `_pair_unverified` for hvorfor en global subtraktion gjorde tallet
     # strukturelt nul.
-    unverified_effective = len(
-        _pair_unverified(mutations, strict_verifies, light_verifies)
-    )
+    # En shellhandling uden identificerbart mål er ukendt, ikke et match og
+    # heller ikke bevis for en uverificeret fil. Hold den separat fra gaten.
+    unknown_shell = [m for m in shell_actions if not _item_targets(m)]
+    comparable = [m for m in mutations
+                  if m["tool"] not in _MUTATION_TOOLS_SHELL or _item_targets(m)]
+    unverified_mutations = _pair_unverified(comparable, strict_verifies, light_verifies)
+    unverified_effective = len(unverified_mutations)
+    file_unverified = _pair_unverified(file_mutations, strict_verifies, light_verifies)
 
     suggestions: list[str] = []
     for tool, count in sorted(by_tool.items(), key=lambda kv: -kv[1]):
@@ -959,7 +965,7 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
     # advarslen handler om. Nyeste først, dedupliceret.
     unverified_paths: list[str] = []
     _seen_paths: set[str] = set()
-    for m in sorted(mutations, key=lambda x: str(x.get("ts") or ""), reverse=True):
+    for m in sorted(unverified_mutations, key=lambda x: str(x.get("ts") or ""), reverse=True):
         p = str((m.get("payload") or {}).get("path") or "").strip()
         if p and p not in _seen_paths:
             _seen_paths.add(p)
@@ -974,13 +980,13 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
     # `warned_targets` være tom pr. konstruktion, `measurable_total` altid 0,
     # og R2-raten kunne ikke antage en værdi.
     _shell_target_set: set[str] = set()
-    for i in mutations:
+    for i in unverified_mutations:
         pl = i.get("payload") or {}
         if str(pl.get("tool") or "") in _MUTATION_TOOLS_SHELL:
             _shell_target_set.update(_shell_targets(str(pl.get("command") or "")))
     warned_targets = sorted({
         str(p.get("path") or p.get("verify_target"))
-        for p in ((i.get("payload") or {}) for i in mutations + failed)
+        for p in ((i.get("payload") or {}) for i in unverified_mutations + failed)
         if p.get("path") or p.get("verify_target")
     } | _shell_target_set)
 
@@ -990,6 +996,11 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
         "unverified_paths": unverified_paths,
         "warned_targets": warned_targets,
         "mutation_count": len(mutations),
+        "file_mutation_count": len(file_mutations),
+        "file_heeded_count": len(file_mutations) - len(file_unverified),
+        "file_unverified_count": len(file_unverified),
+        "shell_action_count": len(shell_actions),
+        "shell_unmeasurable_count": len(unknown_shell),
         "verify_count": len(strict_verifies),               # back-compat
         "strict_verify_count": len(strict_verifies),
         "light_verify_count": len(light_verifies),

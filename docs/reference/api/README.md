@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21442 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21443 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -67,10 +67,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21442 functions/
 - [`core.services.30`](core.services.30.md) — `session_view` … `smith_noise_veto`
 - [`core.services.31`](core.services.31.md) — `social_labilizer` … `temporal_recurrence_signal_tracking`
 - [`core.services.32`](core.services.32.md) — `temporal_rhythm` … `tool_shell_hooks`
-- [`core.services.33`](core.services.33.md) — `tool_tagger` … `visible_content_phases`
-- [`core.services.34`](core.services.34.md) — `visible_delivery` … `visible_run_segment_settlement`
-- [`core.services.35`](core.services.35.md) — `visible_run_steers` … `wakeup_staleness`
-- [`core.services.36`](core.services.36.md) — `wakeup_ticker` … `world_model_signal_tracking`
+- [`core.services.33`](core.services.33.md) — `tool_tagger` … `visible_chat_quality`
+- [`core.services.34`](core.services.34.md) — `visible_content_phases` … `visible_run_segment_exit`
+- [`core.services.35`](core.services.35.md) — `visible_run_segment_settlement` … `wakeup_dispatcher`
+- [`core.services.36`](core.services.36.md) — `wakeup_staleness` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

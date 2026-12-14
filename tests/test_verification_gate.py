@@ -399,6 +399,11 @@ def test_fil_mutation_med_indbygget_readback_taeller_som_verify():
     s = _scan(events)
     assert len(s["mutations"]) == 0
     assert len(s["light_verifies"]) == 1
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["file_mutation_count"] == 1
+    assert result["file_heeded_count"] == 1
+    assert result["file_unverified_count"] == 0
 
 
 def test_fil_mutation_uden_readback_taeller_som_mutation():
@@ -761,15 +766,21 @@ def test_parring_med_samme_maal_efter_mutationen_er_verificeret():
     assert result["unverified_effective"] == 0
 
 
-def test_maalloes_mutation_falder_tilbage_til_ordensparring():
-    """Uden et mål kan parringen ikke afgøre OM readbacken ramte.
+def test_advarsel_baerer_kun_maal_som_stadig_mangler_opfoelgning():
+    events = [
+        _evt("write_file", minutes_ago=3, extra_payload={"path": "/tmp/a"}),
+        _evt("write_file", minutes_ago=2, extra_payload={"path": "/tmp/b"}),
+        _evt("read_file", minutes_ago=1, extra_payload={"path": "/tmp/a"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+    assert result["unverified_paths"] == ["/tmp/b"]
+    assert result["warned_targets"] == ["/tmp/b"]
 
-    Målt 13/12-2026: 1.350 af 1.475 mutationer over syv døgn er mål-løse, og
-    de er næsten alle `bash`. Uden en fallback ville gaten advare om 1.350
-    mutationer den ikke kan sige noget om — støj der gør advarslen værdiløs.
-    Fallback'en er den svagere påstand: der ER kigget tilbage, vi kan bare
-    ikke se på hvad.
-    """
+
+def test_maalloes_mutation_kan_ikke_verificeres_af_vilkaarlig_laesning():
+    """Uden et fælles mål kan en vilkårlig læsning ikke bevise opfølgning."""
     events = [
         _evt("bash", minutes_ago=2.0, extra_payload={"mutating": True, "exit_code": 1}),
         _evt("read_file", minutes_ago=1.0, extra_payload={"path": "/tmp/x.md"}),
@@ -777,6 +788,33 @@ def test_maalloes_mutation_falder_tilbage_til_ordensparring():
     with patch("core.services.verification_gate._recent_events", return_value=events):
         result = evaluate_verification_gate()
     assert result["unverified_effective"] == 0
+    assert result["shell_action_count"] == 1
+    assert result["shell_unmeasurable_count"] == 1
+
+
+def test_fil_og_shell_taelles_hver_for_sig():
+    events = [
+        _evt("write_file", extra_payload={"path": "/tmp/a"}),
+        _evt("bash", extra_payload={"mutating": True, "command": "git commit 2>/dev/null"}),
+        _evt("bash", extra_payload={"mutating": False, "command": "git status"}),
+        _evt("memory_upsert_section", extra_payload={"path": "/tmp/memory"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["file_mutation_count"] == 2
+    assert result["file_unverified_count"] == 2
+    assert result["shell_action_count"] == 1
+
+
+def test_fejlet_verify_er_ikke_opfoelgning():
+    events = [
+        _evt("write_file", minutes_ago=3, extra_payload={"path": "/tmp/a"}),
+        _evt("verify_file_contains", status="failed", minutes_ago=1, extra_payload={"path": "/tmp/a"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+    assert result["file_unverified_count"] == 1
 
 
 def test_section_names_path_and_correct_param():

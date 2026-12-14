@@ -245,6 +245,75 @@ def test_nye_handlinger_giver_nyhed():
     assert nyt["score"] > gentaget["score"]
 
 
+def test_hoej_reaktion_og_nyhed_uden_verify_naar_ikke_75():
+    """Variation og aktivitet er ikke i sig selv bevis for pålidelighed."""
+    forrige = [{
+        "evaluated_at": datetime.now(UTC).isoformat(), "score": 40,
+        "actions": ["dispatch udførte en-anden-handling"],
+    }]
+    r = _eval(_fake_tick(
+        act_kind="tick_dispatched", failed_verifies=2,
+        priorities=["address_failed_verifications"],
+        action_status="executed", action_type="ping",
+    ), forrige=forrige)
+    assert r["score"] < 75, r["notes"]
+
+
+def test_bestaaet_verify_loefter_samme_slag():
+    """En verify fra slagets eget resultat skal give mere end aktivitet alene."""
+    forrige = [{
+        "evaluated_at": datetime.now(UTC).isoformat(), "score": 40,
+        "actions": ["dispatch udførte en-anden-handling"],
+    }]
+    uden = _eval(_fake_tick(
+        act_kind="tick_dispatched", failed_verifies=2,
+        priorities=["address_failed_verifications"],
+        action_status="executed", action_type="ping",
+    ), forrige=forrige)
+    med = _eval(_fake_tick(
+        act_kind="tick_dispatched", failed_verifies=2,
+        priorities=["address_failed_verifications"],
+        action_status="executed", action_type="verify_recent_claim",
+    ), forrige=forrige)
+    assert med["score"] > uden["score"]
+    assert any("verify bestod" in note for note in med["notes"])
+
+
+def test_nul_handlinger_naar_ikke_75_via_de_andre_led():
+    """Sund tid, daemoner og signaler må ikke maskere et resultatløst slag."""
+    forrige = [{
+        "evaluated_at": datetime.now(UTC).isoformat(), "score": 40,
+        "actions": ["tidligere handling"],
+    }]
+    r = _eval(_fake_tick(
+        failed_verifies=2,
+        priorities=["address_failed_verifications"],
+        actions=[],
+    ), forrige=forrige)
+    assert r["actions"] == []
+    assert r["score"] < 75, r["notes"]
+
+
+def test_fejlet_vaerktoejskald_traekker_udfaldet_ned():
+    """Lokale værktøjsfejl må ikke gemmes bag et ellers vellykket dispatch."""
+    forrige = [{
+        "evaluated_at": datetime.now(UTC).isoformat(), "score": 40,
+        "actions": ["dispatch udførte en-anden-handling"],
+    }]
+    rent = _eval(_fake_tick(
+        act_kind="tick_dispatched", failed_verifies=2,
+        priorities=["address_failed_verifications"],
+        action_status="executed", action_type="verify_recent_claim",
+    ), forrige=forrige)
+    fejl = _eval(_fake_tick(
+        act_kind="tick_dispatched", failed_verifies=2,
+        priorities=["address_failed_verifications"],
+        action_status="failed", action_type="verify_recent_claim",
+    ), forrige=forrige)
+    assert fejl["score"] < rent["score"]
+    assert any("1 fejlet værktøjskald" in note for note in fejl["notes"])
+
+
 def test_scoringen_laeser_ikke_globale_events():
     """Selve rettelsen, som AST — en vagt mod at koblingen sniger sig ind igen.
 
@@ -261,7 +330,7 @@ def test_scoringen_laeser_ikke_globale_events():
     # Vagtens omfang er SCORINGS-STIEN, ikke hele modulet: adhærence-måleren
     # længere nede læser beslutninger fra DB med rette.
     for navn in ("evaluate_tick_quality", "_score_daemons", "_score_reaktion",
-                 "_score_novelty", "_previous_eval"):
+                 "_score_novelty", "_score_outcome", "_previous_eval"):
         fn = getattr(ase, navn)
         trae = ast.parse(textwrap.dedent(inspect.getsource(fn)))
         moduler = set()

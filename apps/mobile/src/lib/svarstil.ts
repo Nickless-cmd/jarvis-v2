@@ -2,7 +2,7 @@ import { apiFetch } from './apiClient'
 import type { ApiConfig } from './types'
 
 /** Svarstil pr. bruger — serveren gemmer den og minder Jarvis om den hver tur. */
-export type Svarstil = 'balanced' | 'concise' | 'detailed' | 'technical'
+export type Svarstil = 'balanced' | 'concise' | 'detailed' | 'technical' | 'adhd'
 export type ChatStyle = {
   tone: 'adaptive' | 'warm' | 'direct' | 'playful'
   emoji: 'adaptive' | 'rare' | 'expressive'
@@ -22,6 +22,7 @@ export const SVARSTILE: Array<{ value: Svarstil; navn: string; forklaring: strin
   { value: 'concise', navn: 'Kort', forklaring: 'Korte, tætte svar uden indledning' },
   { value: 'detailed', navn: 'Uddybende', forklaring: 'Ræsonnement, kanttilfælde og eksempler' },
   { value: 'technical', navn: 'Teknisk', forklaring: 'Kode, stier og file:linje frem for prosa' },
+  { value: 'adhd', navn: 'ADHD-venlig', forklaring: 'Handling først, nummererede trin, kort slutbesked' },
 ]
 
 export async function hentSvarstil(config: ApiConfig): Promise<Svarstil> {

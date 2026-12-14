@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+from pathlib import Path
 from typing import Any, Final
 
 logger = logging.getLogger(__name__)
@@ -36,7 +38,7 @@ __all__ = [
     "rum_for_anmodning", "rum_for_tur",
 ]
 
-STILE: Final[tuple[str, ...]] = ("balanced", "concise", "detailed", "technical")
+STILE: Final[tuple[str, ...]] = ("balanced", "concise", "detailed", "technical", "adhd")
 STANDARD: Final[str] = "balanced"
 
 # Samtaletonen er et supplement til output_style, ikke endnu en længdevælger.
@@ -67,6 +69,34 @@ _HINTS: Final[dict[str, str]] = {
     "technical": ("Output style: TECHNICAL. Lean into code, types, exact paths, file:line references. "
                   "Less narrative prose, more concrete artifacts."),
 }
+
+
+# «adhd» er ayghri/i-have-adhd (MIT) vendoret 1:1 — se vendored/i_have_adhd/SOURCE.md. Teksten staar i en fil
+# for sig, ikke her, saa den kan sammenlignes byte for byte med originalen (testen pinner dens sha256).
+_ADHD_SKILL = Path(__file__).parent / "vendored" / "i_have_adhd" / "SKILL.md"
+
+# Det ENESTE Jarvis-specifikke, efter skill-teksten og aldrig inde i den. To ting originalen ikke kan vide:
+# sproget, og at «stop adhd mode» her er en indstilling og ikke noget Jarvis selv kan slaa fra — stilen
+# genindsprøjtes hver tur, saa et «ja, slukket» ville vaere falsk allerede naeste svar.
+_ADHD_ADAPTER: Final[str] = (
+    "Jarvis runtime notes (outside the skill text): write in the user's language, which is Danish for this user. "
+    "This mode is the user's Svarstil setting, re-applied every turn. If the reader says 'stop adhd mode' or "
+    "'normal mode', do not claim it is off: say in one line that Svarstil must be set to Normal in settings."
+)
+
+
+def _adhd_hint() -> str:
+    """Skill-brødteksten uden frontmatter, plus adapteren. Tom hvis filen mangler (så en brækket pakke aldrig
+    giver en tom påmindelse der ligner en aktiv stil)."""
+    try:
+        raw = _ADHD_SKILL.read_text(encoding="utf-8")
+    except OSError:
+        logger.warning("output_style: adhd-skill kunne ikke læses fra %s", _ADHD_SKILL)
+        return ""
+    # Frontmatter er kun en blok der LUKKES; en uafsluttet fence er ikke frontmatter (samme regel som upstream-hooken).
+    m = re.match(r"---\n.*?\n---\n", raw, re.DOTALL)
+    krop = raw[m.end():] if m else raw
+    return krop.strip() + "\n\n" + _ADHD_ADAPTER
 
 
 def _noegle(rum: str) -> str:
@@ -192,4 +222,5 @@ def saet_chat_style(rum: str, updates: dict[str, Any]) -> dict[str, str]:
 
 def hint_for_bruger(rum: str) -> str:
     """Påmindelsen til denne tur — tom for standarden."""
-    return _HINTS.get(hent_stil(rum), "")
+    stil = hent_stil(rum)
+    return _adhd_hint() if stil == "adhd" else _HINTS.get(stil, "")

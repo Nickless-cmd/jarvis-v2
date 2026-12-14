@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11912/21419 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11913/21420 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -20,7 +20,7 @@ Generated from source. 11912/21419 functions/methods documented (55%). The list 
 | `core.channels` | 0 | 0 | 0% |
 | `core.cli` | 0 | 72 | 0% |
 | `core.coding_lane` | 9 | 10 | 90% |
-| `core.context` | 77 | 105 | 73% |
+| `core.context` | 78 | 106 | 73% |
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 26 | 44 | 59% |
@@ -348,7 +348,7 @@ Generated from source. 11912/21419 functions/methods documented (55%). The list 
 - `core/cli/visible_output.py` :: `visible_run_section` (L37)
 - `core/context/kompaktering.py` :: `log_komprimering` (L237)
 - `core/context/kompaktering.py` :: `seneste_log` (L291)
-- `core/context/output_style.py` :: `saet_stil` (L129)
+- `core/context/output_style.py` :: `saet_stil` (L159)
 - `core/context/tool_result_lifecycle.py` :: `get_cold_floor` (L243)
 - `core/costing/ledger.py` :: `recent_costs` (L267)
 - `core/costing/ledger.py` :: `telemetry_summary` (L247)

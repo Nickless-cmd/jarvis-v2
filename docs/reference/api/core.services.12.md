@@ -142,27 +142,27 @@ _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_er_testfil` | `(sti)` | — | [src](../../../core/services/delivery_verdict.py#L131) |
-| function | `_test_uddrag` | `(root, changed_files)` | Læs et uddrag af de ændrede TESTFILER. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L136) |
-| function | `_anden_kodetilstand` | `(a, b)` | Om to målinger er taget på forskellige kodetilstande. | [src](../../../core/services/delivery_verdict.py#L167) |
-| function | `assess_test_state` | `(tests)` | Afgør testtilstanden TIDSLIGT: seneste verificerede udfald pr. testidentitet. | [src](../../../core/services/delivery_verdict.py#L186) |
-| function | `gather_delivery_evidence` | `(*, mandate, provider, model, delivery_text, changed_files=…, files_measured=…, test_results=…, unresolved_actions=…, read_evidence=…, stream_parsed=…, root=…)` | Saml de fakta dommen skal bygge på. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L283) |
-| function | `_evidensblok` | `(ev)` | Den målte evidens som tekst — uden at gøre et fravær til et nul. | [src](../../../core/services/delivery_verdict.py#L334) |
-| function | `_som_data` | `(tekst)` | Pak tekst fra agenten eller et værktøj ind som DATA. | [src](../../../core/services/delivery_verdict.py#L435) |
-| function | `_prompt` | `(ev)` | — | [src](../../../core/services/delivery_verdict.py#L450) |
-| function | `_judge_cap_usd` | `()` | Dommerens dagsloft. Kaster hvis konfigurationen ikke kan læses. | [src](../../../core/services/delivery_verdict.py#L529) |
-| function | `_judge_spend_today` | `()` | Dommerens EGET bogførte forbrug i dag — målt på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L538) |
-| function | `judge_budget_state` | `()` | Har dommeren et godkendt budget at betale af? Fail-closed. | [src](../../../core/services/delivery_verdict.py#L556) |
-| function | `_ollama_base_url` | `()` | Ollamas adresse. Kan overstyres med env, ellers husets egen helper. | [src](../../../core/services/delivery_verdict.py#L586) |
-| function | `_ollama_model_is_local` | `(model)` | Er modellen faktisk hentet ned på daemonen — eller er den en fjern-proxy? | [src](../../../core/services/delivery_verdict.py#L600) |
-| function | `judge_provider_is_free` | `()` | Kører dommeren på en model der ikke trækker penge ud af huset? | [src](../../../core/services/delivery_verdict.py#L630) |
-| function | `_call_judge_ollama` | `(prompt, *, timeout_s)` | Kald dommeren på ollama-daemonen og bogfør kaldet på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L658) |
-| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L718) |
-| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L758) |
-| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L833) |
-| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L849) |
-| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L890) |
-| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L953) |
+| function | `_er_testfil` | `(sti)` | — | [src](../../../core/services/delivery_verdict.py#L138) |
+| function | `_test_uddrag` | `(root, changed_files)` | Læs et uddrag af de ændrede TESTFILER. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L143) |
+| function | `_anden_kodetilstand` | `(a, b)` | Om to målinger er taget på forskellige kodetilstande. | [src](../../../core/services/delivery_verdict.py#L174) |
+| function | `assess_test_state` | `(tests)` | Afgør testtilstanden TIDSLIGT: seneste verificerede udfald pr. testidentitet. | [src](../../../core/services/delivery_verdict.py#L193) |
+| function | `gather_delivery_evidence` | `(*, mandate, provider, model, delivery_text, changed_files=…, files_measured=…, test_results=…, unresolved_actions=…, read_evidence=…, stream_parsed=…, root=…)` | Saml de fakta dommen skal bygge på. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L290) |
+| function | `_evidensblok` | `(ev)` | Den målte evidens som tekst — uden at gøre et fravær til et nul. | [src](../../../core/services/delivery_verdict.py#L341) |
+| function | `_som_data` | `(tekst)` | Pak tekst fra agenten eller et værktøj ind som DATA. | [src](../../../core/services/delivery_verdict.py#L442) |
+| function | `_prompt` | `(ev)` | — | [src](../../../core/services/delivery_verdict.py#L457) |
+| function | `_judge_cap_usd` | `()` | Dommerens dagsloft. Kaster hvis konfigurationen ikke kan læses. | [src](../../../core/services/delivery_verdict.py#L536) |
+| function | `_judge_spend_today` | `()` | Dommerens EGET bogførte forbrug i dag — målt på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L545) |
+| function | `judge_budget_state` | `()` | Har dommeren et godkendt budget at betale af? Fail-closed. | [src](../../../core/services/delivery_verdict.py#L563) |
+| function | `_ollama_base_url` | `()` | Ollamas adresse. Kan overstyres med env, ellers husets egen helper. | [src](../../../core/services/delivery_verdict.py#L593) |
+| function | `_ollama_model_is_local` | `(model)` | Er modellen faktisk hentet ned på daemonen — eller er den en fjern-proxy? | [src](../../../core/services/delivery_verdict.py#L607) |
+| function | `judge_provider_is_free` | `()` | Kører dommeren på en model der ikke trækker penge ud af huset? | [src](../../../core/services/delivery_verdict.py#L637) |
+| function | `_call_judge_ollama` | `(prompt, *, timeout_s)` | Kald dommeren på ollama-daemonen og bogfør kaldet på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L665) |
+| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L725) |
+| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L765) |
+| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L840) |
+| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L856) |
+| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L897) |
+| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L960) |
 
 ## `core/services/delta_trace.py`
 _Delta-sporet: hvor i kæden bliver streamen klumpet? (3/10-2026)_

@@ -365,9 +365,9 @@ _Porten for en 0-diff leverance: ét run, bekræftet udfald, positiv dom._
 |---|---|---|---|---|
 | function | `afsluttende_run` | `(conn, assignment_id)` | Assignmentets sidste forsøg. Vælges ÉN gang pr. settlement. | [src](../../../core/runtime/db_agent_noop_gate.py#L19) |
 | function | `noop_afvisning` | `(conn, *, assignment_id, run, full)` | Hvorfor dette 0-diff run IKKE er en leverance. Tom streng betyder godkendt. | [src](../../../core/runtime/db_agent_noop_gate.py#L30) |
-| function | `_er_cli` | `(run, payload)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L85) |
-| function | `_registry_provider` | `(run_id)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L92) |
-| function | `_doem_native` | `(conn, assignment_id, run, payload, kald, tekst)` | Spørg den eksisterende dommer og gem dommen på runnet, så udfaldet bærer den. | [src](../../../core/runtime/db_agent_noop_gate.py#L101) |
+| function | `_er_cli` | `(run, payload)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L96) |
+| function | `_registry_provider` | `(run_id)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L103) |
+| function | `_doem_native` | `(conn, assignment_id, run, payload, kald, tekst)` | Spørg den eksisterende dommer og gem dommen på runnet, så udfaldet bærer den. | [src](../../../core/runtime/db_agent_noop_gate.py#L112) |
 
 ## `core/runtime/db_agent_outcome_unknown.py`
 _Tilstandsbesked ved ``outcome_unknown`` og dens afgoerelse (agent-contract-v1 G, spec 6, 9 og 12.2)._

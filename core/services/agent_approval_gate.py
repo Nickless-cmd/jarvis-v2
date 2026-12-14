@@ -170,6 +170,39 @@ def _path_inside_roots(value: str, roots: list[str]) -> bool:
                for root in roots)
 
 
+def _worktree_read_inside_mandate(value: str, assignment: dict[str, Any],
+                                 mandate: dict[str, Any], roots: list[str]) -> bool:
+    """Validate the sandbox alias against both the assignment and its repo scope."""
+    if value != "/work" and not value.startswith("/work/"):
+        return False
+    if mandate.get("tool_policy") != "worktree-write":
+        return False
+    parts = value[len("/work"):].lstrip("/").split("/")
+    if ".." in parts:
+        return False
+    try:
+        from core.services import agent_worktrees
+        wt = agent_worktrees.get_for_assignment(
+            owner_user_id=str(assignment.get("owner_user_id") or ""),
+            assignment_id=str(assignment.get("assignment_id") or ""),
+        )
+        if not wt or wt.get("status") != "active" or wt.get("agent_id") != assignment.get("agent_id"):
+            return False
+        worktree, repo = str(wt.get("path") or ""), str(wt.get("repo_path") or "")
+        if not os.path.isabs(worktree) or not os.path.isdir(worktree) or not os.path.isabs(repo):
+            return False
+        suffix = os.path.join(*parts)
+        # Check both physical worktree confinement and the corresponding repo
+        # path: neither a symlink nor a narrower mandate may be bypassed.
+        candidate = os.path.join(repo, suffix)
+        return (_path_inside_roots(os.path.join(worktree, suffix), [worktree])
+                and _path_inside_roots(candidate, [repo])
+                and _path_inside_roots(candidate, roots))
+    except Exception:
+        logger.warning("kunne ikke verificere agentens worktree-rod", exc_info=True)
+        return False
+
+
 def _mandate_verdict(*, mandate: dict[str, Any], assignment: dict[str, Any],
                       name: str, arguments: dict[str, Any]) -> tuple[str, str]:
     """Return (inside|child_exceeded|original_exceeded, mechanical reason)."""
@@ -216,9 +249,14 @@ def _mandate_verdict(*, mandate: dict[str, Any], assignment: dict[str, Any],
                 f"side-effect {effect} overstiger {mandate.get('granted_side_effect')}")
     roots = [str(r) for r in mandate.get("workspace_roots") or []]
     for key, value in arguments.items():
-        if effect != "worktree-write" and key in _PATH_KEYS and isinstance(value, str) \
-                and not _path_inside_roots(value, roots):
-            return "child_exceeded", f"stien i {key} ligger uden for workspace-roden"
+        if effect != "worktree-write" and key in _PATH_KEYS and isinstance(value, str):
+            is_alias = (name == "read_file" and key == "path" and
+                        mandate.get("tool_policy") == "worktree-write" and
+                        (value == "/work" or value.startswith("/work/")))
+            inside = (_worktree_read_inside_mandate(value, assignment, mandate, roots)
+                      if is_alias else _path_inside_roots(value, roots))
+            if not inside:
+                return "child_exceeded", f"stien i {key} ligger uden for workspace-roden"
     return "inside", ""
 
 

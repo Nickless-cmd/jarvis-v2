@@ -159,3 +159,24 @@ def test_agentens_goal_baerer_hele_mandatet(lager):
 def test_uden_side_task_er_goal_uaendret(lager):
     plan = _derive("Bare en almindelig opgave", "")
     assert plan["goal"] == "Bare en almindelig opgave"
+
+
+# ── 5. en anden tekst: agenten faar TEKSTEN, ikke en doed henvisning ──
+# Maalt 14/12-2026 (side-fcf518be36): executoren fik «brug list_side_tasks»,
+# havde intet saadant vaerktoej, og arbejdede paa titlen alene.
+
+
+def test_anden_tekst_goal_baerer_sideopgavens_titel_prompt_og_evidens(lager):
+    sid = _post(lager, evidence="Maalt: AGENT_NO_WRITE i run-42")
+    plan = _derive("Brug list_side_tasks og find id'erne.", sid)
+    goal = plan["goal"]
+    assert goal.startswith("Brug list_side_tasks og find id'erne.")  # kalderen vinder
+    assert "Sideopgave-titel: Integritet" in goal
+    assert "Halen maa ikke forsvinde" in goal  # promptens hale, ikke kun laengden
+    assert "AGENT_NO_WRITE i run-42" in goal
+
+
+def test_anden_tekst_note_indeholder_mandatteksten(lager):
+    sid = _post(lager)
+    ud = side_tasks.fuldt_mandat(sid, sendt="Undersøg kun validator-laget.")
+    assert MANDAT in ud["note"]

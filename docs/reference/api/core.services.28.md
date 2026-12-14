@@ -708,8 +708,8 @@ _Predictive self-model — frequencies, not aspirations._
 | function | `_age_hours` | `(made_at)` | — | [src](../../../core/services/self_model_predictive.py#L463) |
 | function | `_score_record` | `(p, now)` | Afgør én v2-records skæbne: pending | scored | insufficient | void. | [src](../../../core/services/self_model_predictive.py#L470) |
 | function | `_calibration` | `(scored)` | Kalibrering: passerer den udtalte sandsynlighed med virkeligheden? | [src](../../../core/services/self_model_predictive.py#L516) |
-| function | `score_predictions` | `(min_age_hours=…)` | Scor modne forudsigelser i deres eget adskilte fremtidsvindue. | [src](../../../core/services/self_model_predictive.py#L547) |
-| function | `build_self_model_predictive_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/self_model_predictive.py#L644) |
+| function | `score_predictions` | `(min_age_hours=…, *, persist=…)` | Scor modne forudsigelser i deres eget adskilte fremtidsvindue. | [src](../../../core/services/self_model_predictive.py#L547) |
+| function | `build_self_model_predictive_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/self_model_predictive.py#L645) |
 
 ## `core/services/self_model_signal_tracking.py`
 

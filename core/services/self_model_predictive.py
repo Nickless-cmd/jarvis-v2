@@ -544,7 +544,7 @@ def _calibration(scored: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def score_predictions(min_age_hours: float = 24.0) -> dict[str, Any]:
+def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> dict[str, Any]:
     """Scor modne forudsigelser i deres eget adskilte fremtidsvindue.
 
     ``min_age_hours`` er bevaret for eksisterende kaldere, men er ikke
@@ -554,6 +554,7 @@ def score_predictions(min_age_hours: float = 24.0) -> dict[str, Any]:
 
     Returnerer accuracy (ramte vi retningen), Brier (hvor skarp sandsynligheden
     var) og kalibreringsbøtter. Begge er None når intet endnu er scoret.
+    ``persist=False`` beregner samme resultat uden at gemme scoringer.
     """
     try:
         preds = _load_predictions()
@@ -610,7 +611,7 @@ def score_predictions(min_age_hours: float = 24.0) -> dict[str, Any]:
             # Skør enkelt-record forgifter aldrig hele scoringen.
             continue
 
-    if newly_scored or newly_void:
+    if persist and (newly_scored or newly_void):
         _save_predictions(preds)
 
     scored_v2 = [

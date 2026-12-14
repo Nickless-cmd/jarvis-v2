@@ -549,15 +549,48 @@ def test_adherence_none_giver_aldrig_100():
     assert "adherence" in p["unmeasured"]
 
 
+def test_umaalt_tick_giver_ikke_100():
+    p = gr.compute_progress(tick_score=None, coverage_rate=0.95, adherence=90.0)
+    assert p["progress_pct"] == 99
+    assert "tick-kvalitet" in p["unmeasured"]
+
+
 def test_manglende_daekning_med_adherence_regner_over_maalte_led():
     p = gr.compute_progress(tick_score=80.0, coverage_rate=None, adherence=83.0)
     assert p["progress_pct"] is not None
     adh = next(x for x in p["parts"] if x["name"] == "adherence")
-    assert p["progress_pct"] == round(100 * adh["fulfilment"]) == 100
+    assert round(100 * adh["fulfilment"]) == 100
+    assert p["progress_pct"] == 99  # missing coverage cannot complete the goal
     assert p["unmeasured"] == ["dækning"]
     note = gr._format_note({"window_days": 7}, p)
     assert "dækning: ingen måling" in note
     assert "ikke målt: dækning" in note
+
+
+def test_umaalt_daekning_afslutter_ikke_maal(isolated_runtime, monkeypatch):
+    from core.runtime import db_goals
+
+    goal = db_goals.create_goal(title="Bevis pålidelighed")
+    monkeypatch.setattr(gr, "collect_metrics", lambda *, days=7: {
+        "tick_score": 95.0, "coverage_rate": None, "adherence": 90.0,
+        "window_days": days,
+    })
+    result = gr.report_goal_metrics()
+    assert result["to_progress"] == 99
+    assert db_goals.get_goal(goal["goal_id"])["status"] == "active"
+
+
+def test_dry_run_gemmer_ikke_prediktionsscoring(isolated_runtime, monkeypatch):
+    from core.runtime import db_goals
+    from core.services import self_model_predictive as predictive
+
+    db_goals.create_goal(title="Bevis pålidelighed")
+    monkeypatch.setattr(predictive, "_load_predictions", lambda: [{"v": 1}])
+    writes = []
+    monkeypatch.setattr(predictive, "_save_predictions", writes.append)
+    result = gr.report_goal_metrics(dry_run=True)
+    assert result["status"] == "ok"
+    assert writes == []
 
 
 def test_adherence_foelger_efter_den_tredje_hollow_akse():

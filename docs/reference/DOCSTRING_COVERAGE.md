@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11935/21439 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11936/21440 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11935/21439 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1771 | 56% |
-| `core.services` | 8110 | 14656 | 55% |
+| `core.services` | 8111 | 14657 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -890,11 +890,11 @@ Generated from source. 11935/21439 functions/methods documented (55%). The list 
 - `core/services/agent_worktree_gitdir.py` :: `work_ref` (L62)
 - `core/services/agent_worktrees.py` :: `allowed_workspace_roots` (L94)
 - `core/services/agent_worktrees.py` :: `ensure_worktree_tables` (L60)
-- `core/services/agent_worktrees.py` :: `get` (L196)
-- `core/services/agent_worktrees.py` :: `get_for_assignment` (L200)
+- `core/services/agent_worktrees.py` :: `get` (L213)
+- `core/services/agent_worktrees.py` :: `get_for_assignment` (L217)
 - `core/services/agent_worktrees.py` :: `quota_status` (L140)
 - `core/services/agent_worktrees.py` :: `worktree_root` (L90)
-- `core/services/agent_worktrees.py` :: `writes_allowed` (L342)
+- `core/services/agent_worktrees.py` :: `writes_allowed` (L359)
 - `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L508)
 - `core/services/agentic_checkpoints.py` :: `clear_run` (L132)
 - `core/services/agentic_checkpoints.py` :: `clear_session` (L495)

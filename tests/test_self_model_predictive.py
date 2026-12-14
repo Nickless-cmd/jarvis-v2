@@ -52,3 +52,14 @@ def test_section_viser_brier_naar_der_er_data(monkeypatch):
     out = smp.predictive_self_model_section()
     assert "0.5 hit-rate (n=4)" in out
     assert "Brier=0.31" in out
+def test_score_predictions_can_compute_without_persisting(monkeypatch):
+    from core.services import self_model_predictive as predictive
+
+    monkeypatch.setattr(predictive, "_load_predictions", lambda: [{"v": 1}])
+    writes = []
+    monkeypatch.setattr(predictive, "_save_predictions", writes.append)
+    result = predictive.score_predictions(persist=False)
+    assert result["void"] == 1
+    assert writes == []
+    predictive.score_predictions()
+    assert len(writes) == 1

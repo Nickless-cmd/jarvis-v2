@@ -150,7 +150,8 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
     try:
         from core.services.self_model_predictive import score_predictions
 
-        _pred = score_predictions() or {}
+        # Metrics and dry runs must not persist prediction scoring as a side effect.
+        _pred = score_predictions(persist=False) or {}
         prediction_accuracy = _pred.get("accuracy")
         prediction_n = int(_pred.get("n") or 0)
     except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
@@ -261,7 +262,8 @@ def compute_progress(
 
     Et led uden måling trækker ikke hele scoren til None — de målte led afgør,
     og None-leddene står i `unmeasured`. Tick-kvalitet alene bærer aldrig
-    målet, og manglende adherence kapper scoren ved 99.
+    målet, og manglende tick-kvalitet, adherence eller dækning kapper scoren
+    ved 99, så et umålt krav ikke kan afslutte målet.
     """
     pred_counts = prediction_accuracy is not None and int(prediction_n or 0) >= PREDICTION_MIN_N
     parts: list[dict[str, Any]] = [
@@ -323,7 +325,7 @@ def compute_progress(
 
     cov_or_adh = coverage_rate is not None or adherence is not None
     progress: int | None = round(100 * min(fulfilments)) if fulfilments and cov_or_adh else None
-    if progress is not None and adherence is None:
+    if progress is not None and (tick_score is None or adherence is None or coverage_rate is None):
         progress = min(progress, 99)
     # Selv-prediktionen er et valgfrit led: ikke-målt tæller ikke som mangel.
     unmeasured = [

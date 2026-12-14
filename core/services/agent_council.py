@@ -16,6 +16,7 @@ PAASTAND der skal efterproeves, aldrig som sandhed.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from typing import Any
@@ -34,6 +35,19 @@ MEMBER_GOAL_HEAD = ("Du er raadsmedlem {i} af {n} ({role}). Giv din SELVSTAENDIG
                     "nedenfor og din egen opgave. Du kender ikke de andre medlemmers svar; det er meningen. "
                     "Angiv konfidens og hvad du ikke kunne verificere.")
 _err = svc._err
+
+
+def _review_key(assignment_id: str, requirements: str, budget_tokens: int) -> str:
+    """Idempotens-noeglen skal beskrive ANMODNINGEN, ikke maalet.
+
+    Maalt 14/12-2026: noeglen var ``review:<builder>`` alene. Et review der doede
+    paa budgettet kunne derfor aldrig gentages - samme noegle med et hoejere budget
+    gav ``IDEMPOTENCY_CONFLICT``, og samme noegle med samme argumenter replay'ede
+    den FEJLEDE koersel som om den var et review. Et review af en given diff er en
+    ny anmodning hver gang kravene eller budgettet aendrer sig.
+    """
+    raw = f"{assignment_id}\x00{requirements}\x00{budget_tokens}"
+    return f"review:{assignment_id}:{hashlib.sha256(raw.encode()).hexdigest()[:12]}"
 
 
 def _digest(topic: str, members: list[dict[str, str]]) -> str:
@@ -471,7 +485,8 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         goal="Gennemgaa builderens arbejde UAFHAENGIGT: opfylder de faktiske aendringer kravet? Afvis paastande "
              "diffen ikke daekker, og list konkrete mangler.",
         description="\n\n".join(evidence), expected_result="dom (godkendt/afvist) med konkrete fund pr. krav",
-        budget_tokens=budget_tokens, idempotency_key=idempotency_key or f"review:{b['assignment_id']}")
+        budget_tokens=budget_tokens,
+        idempotency_key=idempotency_key or _review_key(b["assignment_id"], requirements, budget_tokens))
     if out.get("status") == "accepted":
         out["reviews_assignment_id"] = b["assignment_id"]
         out["evidence"] = {"diff_chars": len(diff), "has_changes": bool(changes), "builder_claim_included": bool(claim)}

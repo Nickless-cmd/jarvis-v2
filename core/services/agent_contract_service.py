@@ -253,9 +253,52 @@ def _digest(**parts: Any) -> str:
 
 
 def _accept_view(acc: dict[str, Any]) -> dict[str, Any]:
-    return {"status": "accepted", "agent_id": acc["agent_id"], "assignment_id": acc["assignment_id"],
-            "run_id": acc.get("run_id", ""), "assignment_status": acc.get("status", "queued"),
-            "replayed": bool(acc.get("replayed")), "contract_version": CONTRACT_VERSION}
+    """Accept-svaret. ``status`` er KONTRAKTENS svar (accepteret), ikke udfaldet.
+
+    F02 (14/12-2026): et replay af et TERMINALT assignment svarede ``accepted`` med
+    ``assignment_status='failed'`` og udelod run_id — en historisk accept laes som en
+    aktiv koersel. Udfaldet baeres nu af ``execution_status`` (terminal/active),
+    ``initial_run_id`` og ``last_run_id``, og ``error_code``/``review_verdict`` er
+    med naar de findes. ``status`` og ``replayed`` er uaendrede for kompatibilitet.
+    """
+    st = acc.get("status", "queued")
+    terminal = st in ASSIGNMENT_TERMINAL
+    out = {"status": "accepted", "agent_id": acc["agent_id"], "assignment_id": acc["assignment_id"],
+           "run_id": acc.get("run_id", ""), "assignment_status": st,
+           "execution_status": "terminal" if terminal else "active",
+           "replayed": bool(acc.get("replayed")), "contract_version": CONTRACT_VERSION}
+    if acc.get("initial_run_id") is not None:
+        out["initial_run_id"] = acc.get("initial_run_id") or ""
+    if acc.get("last_run_id") is not None:
+        out["last_run_id"] = acc.get("last_run_id") or ""
+    if acc.get("error_code"):
+        out["error_code"] = acc["error_code"]
+    if terminal:
+        out["review_verdict"] = acc.get("review_verdict")
+    return out
+
+
+def _replay_view(prior: dict[str, Any]) -> dict[str, Any]:
+    """Replay af et EKSISTERENDE assignment — laes udfaldet fra raekken, ikke antag det.
+
+    F02: baade foerste og afsluttende run returneres separat, saa en terminal
+    assignment ikke kan forveksles med en aktiv execution.
+    """
+    aid = prior["assignment_id"]
+    runs = c._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=? ORDER BY attempt_no", (aid,)).fetchall()
+    ids = [r["run_id"] for r in runs]
+    try:
+        outcome = json.loads(prior.get("outcome_json") or "{}")
+    except ValueError:
+        outcome = {}
+    return _accept_view({
+        "agent_id": prior["agent_id"], "assignment_id": aid, "status": prior["status"],
+        "run_id": ids[0] if ids else "", "initial_run_id": ids[0] if ids else "",
+        "last_run_id": str(outcome.get("last_run_id") or (ids[-1] if ids else "")),
+        "error_code": str(outcome.get("error_code") or ""),
+        "review_verdict": outcome.get("delivery_verdict") or outcome.get("review_verdict"),
+        "replayed": True})
 
 
 def _capacity_error(owner: str, parent: str) -> dict[str, Any] | None:
@@ -481,9 +524,7 @@ def dispatch_agent(
     if prior is not None:
         if prior["request_digest"] != digest:
             return _err("IDEMPOTENCY_CONFLICT", idempotency_key)
-        return {**_accept_view({"agent_id": prior["agent_id"], "assignment_id": prior["assignment_id"],
-                                "status": prior["status"], "replayed": True}),
-                "route": replay_route(prior["assignment_id"])}
+        return {**_replay_view(prior), "route": replay_route(prior["assignment_id"])}
     if (unavailable := _worker_unavailable()):
         did = _record_refusal(
             owner_user_id=owner_user_id, code=unavailable["code"], detail=unavailable["error"],
@@ -690,8 +731,7 @@ def followup_agent(
     if prior is not None:
         if prior["request_digest"] != digest:
             return _err("IDEMPOTENCY_CONFLICT", idempotency_key)
-        return _accept_view({"agent_id": prior["agent_id"], "assignment_id": prior["assignment_id"],
-                             "status": prior["status"], "replayed": True})
+        return _replay_view(prior)
     if (unavailable := _worker_unavailable()):
         return unavailable
     if (full := _capacity_error(owner_user_id, agent["parent_agent_id"] or "jarvis")):

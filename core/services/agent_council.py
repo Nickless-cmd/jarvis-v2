@@ -38,7 +38,8 @@ MEMBER_GOAL_HEAD = ("Du er raadsmedlem {i} af {n} ({role}). Giv din SELVSTAENDIG
 _err = svc._err
 
 
-def _review_key(assignment_id: str, requirements: str, budget_tokens: int) -> str:
+def _review_key(assignment_id: str, requirements: str, budget_tokens: int,
+                evidence_sha256: str = "", attempt: int = 0) -> str:
     """Idempotens-noeglen skal beskrive ANMODNINGEN, ikke maalet.
 
     Maalt 14/12-2026: noeglen var ``review:<builder>`` alene. Et review der doede
@@ -46,8 +47,18 @@ def _review_key(assignment_id: str, requirements: str, budget_tokens: int) -> st
     gav ``IDEMPOTENCY_CONFLICT``, og samme noegle med samme argumenter replay'ede
     den FEJLEDE koersel som om den var et review. Et review af en given diff er en
     ny anmodning hver gang kravene eller budgettet aendrer sig.
+
+    F03 (14/12-2026): evidensgrundlaget (diff, filliste, claim) laa i description og
+    digest men IKKE i noeglen. Samme krav mod en AENDRET diff gav derfor enten
+    IDEMPOTENCY_CONFLICT eller - hvis aendringen laa efter uddragsgraensen - et
+    foraeldet replay af den gamle dom. ``evidence_sha256`` binder grundlaget.
+
+    F01 (14/12-2026): et TERMINALT fejlet review med identiske argumenter returnerede
+    den gamle assignment uden ny worker. ``attempt`` er 0 for den foerste anmodning og
+    taelles op af kalderen naar det forrige forsoeg er terminalt fejlet - et nyt forsoeg
+    er en NY noegle, ikke en genaabning af det gamle assignment.
     """
-    raw = f"{assignment_id}\x00{requirements}\x00{budget_tokens}"
+    raw = f"{assignment_id}\x00{requirements}\x00{budget_tokens}\x00{evidence_sha256}\x00{attempt}"
     return f"review:{assignment_id}:{hashlib.sha256(raw.encode()).hexdigest()[:12]}"
 
 
@@ -444,9 +455,16 @@ def _wake_parent_on(c: dict[str, Any], synthesis_assignment_id: str) -> bool:
 # --------------------------------------------------------------- review-kaeden
 
 
-def _read(owner: str, assignment_id: str, name: str, limit: int) -> str:
-    row = _conn().execute("SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? AND owner_user_id=? "
-                          "ORDER BY created_at DESC LIMIT 1", (assignment_id, name, owner)).fetchone()
+def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "") -> str:
+    """Læs et artefakt. Med ``run_id`` er builderens AFSLUTTENDE run autoritativ (F04, 14/12-2026);
+    uden den falder vi tilbage til nyeste række efter ``created_at``."""
+    if run_id:
+        row = _conn().execute(
+            "SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? AND owner_user_id=? AND run_id=? "
+            "LIMIT 1", (assignment_id, name, owner, run_id)).fetchone()
+    else:
+        row = _conn().execute("SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? AND owner_user_id=? "
+                              "ORDER BY created_at DESC LIMIT 1", (assignment_id, name, owner)).fetchone()
     if row is None:
         return ""
     got = art.read_artifact(owner_user_id=owner, ref=art.artifact_ref(row["run_id"], name), limit=limit)
@@ -467,13 +485,17 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         return _err("INVALID_SCOPE", "ukendt builder-assignment")
     if b["status"] not in ASSIGNMENT_TERMINAL:
         return _err("INVALID_TRANSITION", f"builderen er ikke faerdig ({b['status']})")
-    diff = _read(owner_user_id, b["assignment_id"], "diff.patch", EVIDENCE_DIFF_CHARS)
-    changes = _read(owner_user_id, b["assignment_id"], "changes.json", 6000)
     try:
-        claim = str(json.loads(b["outcome_json"] or "{}").get("summary") or "")
+        _outcome = json.loads(b["outcome_json"] or "{}")
     except ValueError:
         logger.warning("ulaeseligt outcome for builder %s", b["assignment_id"])
-        claim = ""
+        _outcome = {}
+    # F04 (14/12-2026): diff, filliste og claim skal komme fra builderens AFSLUTTENDE run,
+    # ikke fra den nyeste artefakt-række efter created_at (kan være et tidligere forsøg).
+    _run = str(_outcome.get("last_run_id") or "")
+    claim = str(_outcome.get("summary") or "")
+    diff = _read(owner_user_id, b["assignment_id"], "diff.patch", EVIDENCE_DIFF_CHARS, run_id=_run)
+    changes = _read(owner_user_id, b["assignment_id"], "changes.json", 6000, run_id=_run)
     evidence = [f"KRAV TIL ARBEJDET:\n{requirements}"]
     # Revieweren skal kunne LÆSE koden, ikke lede efter den. Uden denne sti fik den
     # kun diffen som tekst og brugte sit budget på `find / -iname "*jarvis*"` og
@@ -501,6 +523,26 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         evidence.append(f"AENDREDE FILER OG COMMITS:\n{changes}")
     evidence.append("BUILDERENS EGEN KONKLUSION - en PAASTAND du skal efterproeve mod diffen, ikke sandhed:\n"
                     + (claim[:MEMBER_SUMMARY_CHARS] or "(ingen)"))
+    # F03 (14/12-2026): evidensgrundlaget bindes i noeglen. Samme krav mod en aendret
+    # diff er en ANDEN anmodning - ikke et replay af den gamle dom.
+    _evidence_sha = hashlib.sha256(
+        "\x00".join((diff, changes, claim)).encode("utf-8")).hexdigest()
+    # F01 (14/12-2026): et terminalt FEJLET review med identiske argumenter returnerede
+    # den gamle assignment uden ny worker. Er det forrige forsoeg terminalt fejlet,
+    # taelles et nyt forsoeg op - en ny noegle, ikke en genaabning af det gamle.
+    _attempt = 0
+    if not idempotency_key:
+        _prev = c.find_assignment_by_key(
+            owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+            operation="dispatch",
+            idempotency_key=_review_key(b["assignment_id"], requirements, budget_tokens, _evidence_sha, 0))
+        while _prev is not None and _prev["status"] in ASSIGNMENT_TERMINAL and _prev["status"] != "completed":
+            _attempt += 1
+            _prev = c.find_assignment_by_key(
+                owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+                operation="dispatch",
+                idempotency_key=_review_key(b["assignment_id"], requirements, budget_tokens,
+                                            _evidence_sha, _attempt))
     out = svc.dispatch_agent(
         owner_user_id=owner_user_id, origin_session_id=origin_session_id, parent_run_id=parent_run_id,
         role="reviewer", tool_policy="read-only-runtime",
@@ -508,7 +550,8 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
              "diffen ikke daekker, og list konkrete mangler.",
         description="\n\n".join(evidence), expected_result="dom (godkendt/afvist) med konkrete fund pr. krav",
         budget_tokens=budget_tokens,
-        idempotency_key=idempotency_key or _review_key(b["assignment_id"], requirements, budget_tokens))
+        idempotency_key=idempotency_key or _review_key(
+            b["assignment_id"], requirements, budget_tokens, _evidence_sha, _attempt))
     if out.get("status") == "accepted":
         out["reviews_assignment_id"] = b["assignment_id"]
         out["evidence"] = {"diff_chars": len(diff), "has_changes": bool(changes), "builder_claim_included": bool(claim)}
@@ -520,7 +563,6 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         try:
             _wt_now = _ai._retained_worktree(owner_user_id, b["assignment_id"])
             _hash = _ai._snapshot(_wt_now)["diff_sha256"]
-            _run = str(json.loads(b["outcome_json"] or "{}").get("last_run_id") or "")
             _appr.freeze_review_basis(
                 reviewer_assignment_id=str(out.get("assignment_id") or ""),
                 builder_assignment_id=b["assignment_id"], builder_run_id=_run,

@@ -628,3 +628,49 @@ def test_revieweren_faar_besked_naar_worktreen_ikke_findes(rv):
     assert "KODEN:" in prompt
     assert "findes ikke" in prompt
     assert "KODEN LIGGER HER" not in prompt
+
+
+# --- F01/F03 (14/12-2026): review-noeglen binder evidensgrundlaget og et nyt forsoeg ---
+
+def test_a_changed_diff_is_a_new_review_request_not_a_replay(rv):
+    """F03: samme krav mod en AENDRET diff maa ikke replay'e den gamle dom."""
+    b = rv.builder(diff="diff --git a/x b/x\n+foerste")
+    a1 = rv.review(b["assignment_id"])
+    assert a1["status"] == "accepted" and a1["replayed"] is False
+    # builderen faar en ny diff (samme assignment, aendret artefakt)
+    from core.runtime import db_agent_artifacts as art
+    run = rv.cn.c_._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
+    art.write_artifact(name="diff.patch", data="diff --git a/x b/x\n+anden linje",
+                        agent_id=b["agent_id"], run_id=run, assignment_id=b["assignment_id"], owner_user_id=O)
+    a2 = rv.review(b["assignment_id"])
+    assert a2["status"] == "accepted" and a2["replayed"] is False
+    assert a2["assignment_id"] != a1["assignment_id"]
+
+
+def test_an_identical_review_request_still_replays(rv):
+    """F03 modproeve: uaendret grundlag skal stadig vaere et replay."""
+    b = rv.builder()
+    a1, a2 = rv.review(b["assignment_id"]), rv.review(b["assignment_id"])
+    assert a2["assignment_id"] == a1["assignment_id"] and a2["replayed"] is True
+
+
+def test_a_terminal_failed_review_can_get_a_new_attempt(rv):
+    """F01: et terminalt FEJLET review med identiske argumenter skal kunne forsoeges igen.
+
+    Fejlen maa opstaa UNDER koerslen (revieweren doer paa budgettet) - et allerede
+    ``completed`` assignment er uforanderligt og kan ikke tvinges til ``failed``.
+    """
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"])
+    assert a1["status"] == "accepted"
+    # revieweren fejler under koerslen: dens assignment bliver terminalt failed
+    rv.cn.c_.commit_terminal_outcome(assignment_id=a1["assignment_id"], status="failed",
+                                     summary="budgettet slap op", error_code="BUDGET_EXHAUSTED",
+                                     only_from=("queued", "active", "waiting"))
+    row = rv.cn.c_.get_assignment(assignment_id=a1["assignment_id"], owner_user_id=O)
+    assert row["status"] == "failed", row["status"]
+    a2 = rv.review(b["assignment_id"])
+    assert a2["status"] == "accepted" and a2["replayed"] is False
+    assert a2["assignment_id"] != a1["assignment_id"]
+

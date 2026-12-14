@@ -205,32 +205,17 @@ def _build_influence_trace(
                 f"last-council ({_conclusion['mode']}, topic={_conclusion['topic'][:60]!r}): "
                 f"{_conclusion['summary'][:200]}"
             )
-        _activation_path = _cfg_dir / "council_activation.json"
-        _activation: dict = {}
-        if _activation_path.exists():
-            try:
-                _activation = _json.loads(_activation_path.read_text())
-            except Exception:
-                pass
-        _sensitivity = str(_activation.get("sensitivity") or "balanced")
-        _auto_convene = bool(_activation.get("auto_convene", True))
-        if _auto_convene:
-            _guidance_map = {
-                "conservative": (
-                    "Use convene_council for any non-trivial decision. "
-                    "Use quick_council_check before most actions."
-                ),
-                "balanced": (
-                    "Use convene_council for significant decisions (identity, memory rewrites, multi-step plans). "
-                    "Use quick_council_check for uncertain moderate actions."
-                ),
-                "minimal": (
-                    "Use convene_council only for critical or irreversible decisions."
-                ),
-            }
-            _guidance = _guidance_map.get(_sensitivity, "")
-            if _guidance:
-                inputs_present.append(f"council-guidance ({_sensitivity}): {_guidance}")
+        # RAADS-VEJLEDNINGEN ER FJERNET 7/10-2026.
+        #
+        # Den laeste `council_activation.json` og lagde en linje i prompten der
+        # sagde «Use convene_council …» / «Use quick_council_check …». Begge
+        # vaerktoejer er vaek med den blinde indkaldelse, saa vejledningen bad
+        # ham om at kalde noget der ikke findes — netop foer de beslutninger
+        # den kaldte vigtigst.
+        #
+        # Laesningen af den SENESTE konklusion ovenfor staar: `council_runtime`
+        # er bevaret som laeseflade, og arkivet er sandt selv om det nu er
+        # frosset.
     except Exception:
         pass
 
@@ -546,6 +531,21 @@ def _build_influence_trace(
         except Exception:
             pass
 
+    # Bruger-HENSYN (25/10-2026) — handlingsrelevante hensyn med varig/situationel
+    # levetid. Egen cadence på 60 min, og dedup gør anden kørsel gratis: målt
+    # 25/10 gav første kørsel mod 477 Lært-linjer 60 modelkald, anden gav 0.
+    if _dm.is_enabled("user_hensyn"):
+        try:
+            from core.services.user_hensyn import tick_user_hensyn
+            _uh_result = _hb._daemon_tick_with_deadline(
+                "user_hensyn",
+                tick_user_hensyn,
+                deadline_seconds=25.0,
+            )
+            _dm.record_daemon_tick("user_hensyn", _uh_result or {})
+        except Exception:  # en hensyns-kørsel må aldrig vælte heartbeat-tikket
+            pass
+
     # Emotion Repair Bridge daemon — tovejskobling emotion↔selvreparation
     if _dm.is_enabled("emotion_repair_bridge"):
         try:
@@ -577,7 +577,10 @@ def _build_influence_trace(
             _style_signals: list[str] = []
             _last_runs = recent_visible_runs(limit=1)
             if _last_runs:
+                from core.services.visible_preview_crypto import er_laesbar
                 _preview = str(_last_runs[0].get("text_preview") or "")
+                if not er_laesbar(_preview):
+                    _preview = ""
                 _style_signals.append("short" if len(_preview.split()) < 100 else "long")
                 _style_signals.append("code_heavy" if "```" in _preview else "prose_heavy")
                 _dk = sum(1 for w in ["jeg", "er", "og", "det", "at", "en"] if w in _preview.lower())
@@ -715,7 +718,7 @@ def _build_influence_trace(
     # De 6 gamle daemons er PENSIONERET (default_enabled=False) → deres tick-blokke
     # ovenfor no-op'er via is_enabled. Familien kalder de gamle daemons' generering
     # (skip_event_gate=True) og bevarer alle outputs — især _latest_wonder
-    # (load-bearing for convene_judge/proactivity_bridge/visible_inner_life). En
+    # (load-bearing for the persisted wonder surface and visible prompt). En
     # bredere deadline end somatic fordi et enkelt member kan lave ét LLM-kald
     # (cadence sikrer sjældent >1 generering pr. tick). Self-safe: crasher aldrig.
     if _dm.is_enabled("cluster_innervoice"):
@@ -724,7 +727,12 @@ def _build_influence_trace(
             _iv_cluster_result = _hb._daemon_tick_with_deadline(
                 "cluster_innervoice", tick_cluster_innervoice, deadline_seconds=25.0,
             )
-            _dm.record_daemon_tick("cluster_innervoice", _iv_cluster_result or {})
+            if _iv_cluster_result is not None:
+                # None = fristen ramte og tråden blev orphandet. Familien skriver
+                # sit eget spor selv (se cluster_family_scheduler), så vi må ikke
+                # overskrive det med en tom summary her. Samme rettelse som
+                # decision_review fik 18/9 (d6c9dd918).
+                _dm.record_daemon_tick("cluster_innervoice", _iv_cluster_result)
             # Surface the freshly-produced inner-voice outputs into the trace, as
             # the retired daemons' own tick blocks used to.
             try:
@@ -1194,33 +1202,12 @@ def _build_influence_trace(
         except Exception:
             pass
 
-    if _dm.is_enabled("autonomous_council"):
-        try:
-            from core.services.autonomous_council_daemon import tick_autonomous_council_daemon
-            _ac_result = _hb._daemon_tick_with_deadline(
-                "autonomous_council", tick_autonomous_council_daemon, deadline_seconds=30.0,
-            )
-            _dm.record_daemon_tick("autonomous_council", _ac_result or {})
-        except Exception:
-            pass
-
     # C5 — event-trigger SHADOW-meter FLYTTET 2026-07-14 til den ubetingede daemon-sektion
     # i heartbeat_runtime (% 6 ≈ 3 min). Var HER inde i _build_influence_trace, men den bygges
     # kun på den fulde (aktivitets-drevne) heartbeat-sti → tavs hele natten (kun 1 durable sample
     # på 24t). Nu tikker den uanset idle, så et fuldt 24t θ-vindue akkumulerer. Se daemon_manager
     # _REGISTRY["event_trigger_shadow"].
 
-    if _dm.is_enabled("council_memory"):
-        try:
-            from core.services.council_memory_daemon import tick_council_memory_daemon
-            _recent_ctx = " ".join(inputs_present[:5])
-            _cm_result = _hb._daemon_tick_with_deadline(
-                "council_memory", tick_council_memory_daemon,
-                recent_context=_recent_ctx, deadline_seconds=20.0,
-            )
-            _dm.record_daemon_tick("council_memory", _cm_result or {})
-        except Exception:
-            pass
 
 
 
@@ -1271,8 +1258,26 @@ def _build_influence_trace(
     if _dm.is_enabled("decision_review"):
         try:
             from core.services.decision_review_daemon import tick as _dr_tick
+            # 30 s → 90 s (9/11-2026).
+            #
+            # `_MAX_REVIEW_PER_TICK` er 5, og hver dom er et LLM-kald på ~9 s
+            # — altså ~45 s for en fuld tick. Med 30 s ramte deadlinen HVER
+            # gang: tråden blev orphandet og `_dr_result` var None, så
+            # `last_result_summary` stod tom.
+            #
+            # Det er OBSERVABILITY, ikke funktion. Den nemme slutning er
+            # forkert: dommene blev skrevet alligevel, fordi en orphandet
+            # tråd fortsætter til den er færdig. Målt samme dag: 2.592 domme,
+            # den nyeste få minutter gammel. «Scoren blev aldrig skrevet» var
+            # min egen forkerte diagnose.
+            #
+            # Det der VAR brudt: 22 af 70 beslutninger stod med
+            # `adherence_score = NULL` — ikke fordi de ikke blev bedømt (de
+            # havde 79 domme), men fordi `unknown` ikke tæller og
+            # `_MIN_VERDICTS` kræver 3. Rettet i gaten, som nu læser NULL som
+            # «ikke målt» i stedet for «perfekt».
             _dr_result = _hb._daemon_tick_with_deadline(
-                "decision_review", _dr_tick, deadline_seconds=30.0,
+                "decision_review", _dr_tick, deadline_seconds=90.0,
             )
             if _dr_result is not None:
                 # None = deadlinen ramte og tråden blev orphandet. Daemonen

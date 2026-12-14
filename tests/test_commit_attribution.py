@@ -30,11 +30,19 @@ def _attribution(**overrides: str) -> CommitAttribution:
 
 
 def test_initial_actor_registry_is_exact() -> None:
-    assert set(ACTOR_REGISTRY) == {"bjorn", "jarvis", "codex", "opus"}
+    assert set(ACTOR_REGISTRY) == {
+        "bjorn",
+        "jarvis",
+        "codex",
+        "opus",
+        "claude",
+        "agy",
+        "muse",
+    }
     assert ACTOR_REGISTRY["bjorn"].actor_type == "human"
     assert all(
         ACTOR_REGISTRY[name].actor_type == "agent"
-        for name in ("jarvis", "codex", "opus")
+        for name in ("jarvis", "codex", "opus", "claude", "agy", "muse")
     )
 
 
@@ -137,3 +145,126 @@ def test_render_tolerates_non_trailer_line_in_existing_block() -> None:
     ):
         with pytest.raises(AttributionError, match="Actor must appear"):
             render_attributed_message("fix: x", _attribution())
+
+
+def _besked_med_run_id(run_id: str) -> str:
+    return f"""fix: x
+
+Actor: jarvis
+Actor-Type: agent
+Run-ID: {run_id}
+Session-ID: none
+Origin: interactive
+Approved-By: bjorn
+"""
+
+
+@pytest.mark.parametrize(
+    "placeholder",
+    [
+        "RUNIDPLACEHOLDER",
+        "manual-RUNIDPLACEHOLDER",
+        "manual-20261024T135845Z-PLACEHOLDER",  # pragma: allowlist secret
+        "RUN_IDPLACEHOLDER",
+        "__RID__",
+        "__RUNID__",  # den faktisk observerede historiske værdi
+        "__RUN_ID__",  # variant der også findes i historikken
+        "manual-20261019T154210Z-COMMITHEX",
+    ],
+)
+def test_skabelon_markør_som_run_id_afvises(placeholder: str) -> None:
+    """En skabelon-markør er ikke en kørsel og må ikke passere som provenance.
+
+    Målt 24/10-2026 på Run-ID-traileren over de sidste 300 commits
+    (populationen ved `ba2109749`, læst fra RÅ committekst — `%(trailers:...)`
+    falder ud for den ene commit hvis besked består af trailerlinjer uden
+    subject/body-adskillelse):
+
+        280  kanoniske `manual-<ts>-<hex8>`
+         14  skabelonmarkører fundet af den oprindelige regex
+          1  `manual-<ts>-COMMITHEX` — også en skabelon, men usynlig for den
+         ---- så 15 skabelonmarkører i alt
+          5  øvrige legitime formater
+        ---
+        300
+
+    De 14 fordelte sig som `RUNIDPLACEHOLDER` (6), `__RID__` (4),
+    `RUN_IDPLACEHOLDER` (1), `manual-...-PLACEHOLDER` (1), `__RUNID__` (1) og
+    `manual-RUNIDPLACEHOLDER` (1). Hele historikken rummer 18. De gik igennem
+    fordi `validate_trailers` kun krævede at feltet var til stede og ikke-tomt,
+    ikke at det navngav en faktisk kørsel.
+
+    Rettelser 24/10-2026: den første udgave hævdede 21 — en sum af markører
+    PLUS fem legitime id'er uden `manual-`-præfiks. Den brugte også
+    `__RUN_ID__` som den observerede værdi; den faktiske historiske er
+    `__RUNID__` (begge er nu testtilfælde). Og den regnede `COMMITHEX` med i
+    "14", selvom den oprindelige regex ikke fandt den.
+    """
+    errors = validate_commit_message(_besked_med_run_id(placeholder))
+
+    assert any("Run-ID" in error for error in errors), (
+        f"skabelon-markøren {placeholder!r} blev accepteret som Run-ID: {errors}"
+    )
+
+
+@pytest.mark.parametrize(
+    "legitimt",
+    [
+        "manual-20261024T135845Z-dff5f576",
+        "manual-20261024T135845Z-mobile",
+        "manual-20261024T135845Z-merge",
+        "visible-f795573ccd15412298eb8d7d1a2b3c",
+        "tool-discovery-nudge-abc12345",
+        "01a0b937-3129-75a2-9c21-6a6d3f8e2b1c",
+        "autonomous-abc123",
+    ],
+)
+def test_legitime_run_id_formater_afvises_ikke(legitimt: str) -> None:
+    """Vagten må ikke ramme de tusindvis af legitime varianter i historikken.
+
+    Målt i hele historikken (rå `%B` ved ba2109749): 3363× `manual-<ts>-<hex8>`
+    plus varianter som `-mobile`, `-merge`, `visible-*`,
+    `tool-discovery-nudge-*` og UUID-formede id'er. En streng
+    format-validering ville afvise dem; vagten skal kun ramme
+    skabelon-markørerne.
+    """
+    errors = validate_commit_message(_besked_med_run_id(legitimt))
+
+    assert not any("Run-ID" in error for error in errors), (
+        f"legitimt Run-ID {legitimt!r} blev afvist: {errors}"
+    )
+
+
+def test_placeholder_hex_i_run_id_afvises() -> None:
+    """`a1b2c3d4` stod i 17 commits og gik gennem som en unik koersel.
+
+    Maalt 20/11-2026 med `git log --all`: baade 16687fdf6 og 265415d73 bar
+    den samme hale. Traileren findes for at kunne spore HVEM der gjorde
+    hvad; en konstant der ligner en tilfaeldig hex kan ikke svare paa det.
+    Vagten skal afvise den OG slippe en aegte koersel igennem — ellers er
+    den bare en streng der altid siger nej.
+    """
+    # Hookens vej er en BESKED (git commit -F), ikke et renderet objekt.
+    # `render_attributed_message` afviser den allerede ved opbygningen —
+    # det er den anden af to indgange og skal ogsaa maales.
+    skabelon = (
+        "fix: x\n\n"
+        "Actor: jarvis\n"
+        "Actor-Type: agent\n"
+        "Run-ID: manual-20261120T023626Z-a1b2c3d4\n"
+        "Session-ID: none\n"
+        "Origin: interactive\n"
+        "Approved-By: bjorn\n"
+    )
+    fejl = validate_commit_message(skabelon)
+    assert any("placeholder hex" in f for f in fejl), fejl
+
+    with pytest.raises(AttributionError):
+        render_attributed_message(
+            "fix: x", _attribution(run_id="manual-20261120T023626Z-a1b2c3d4")
+        )
+
+    aegte = render_attributed_message(
+        "fix: x", _attribution(run_id=new_manual_run_id())
+    )
+    assert validate_commit_message(aegte) == ()

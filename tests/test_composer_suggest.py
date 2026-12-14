@@ -3,7 +3,7 @@
 ## Hvem der foreslår (ændret 28/9-2026)
 
 Forslaget kommer udelukkende fra Jarvis selv, gennem værktøjet
-`suggest_next_message`. Den lokale model (qwen3:4b) skrev tidligere et bud når
+`suggest_next_task`. Den lokale model (qwen3:4b) skrev tidligere et bud når
 han ikke selv lagde et ned; den blev droppet efter Bjørns måling og dom: «drop
 den anden models forslag og kun bruge dine... den anden model viser lorte
 forslag». Af 428 viste forslag kom 411 fra modellen, og de blev valgt 2,9 % af
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 
+from core.runtime import db_composer_choice as dc
 from core.runtime import db_composer_jarvis as dj
 from core.services import composer_suggest as cs
 
@@ -219,14 +220,63 @@ def test_uden_hans_forslag_staar_FELTET_TOMT(isolated_runtime, monkeypatch):
         "forslag": "", "forslag_id": "", "kilde_besked_id": ""}
 
 
-def test_efter_forbrug_staar_feltet_TOMT_igen(isolated_runtime, monkeypatch):
-    """Forslaget forbruges ved laesning. Naeste hentning i samme session giver
-    intet — der er ingen model at falde tilbage til laengere."""
+def test_forslaget_OVERLEVER_en_ny_hentning(isolated_runtime, monkeypatch):
+    """Bjoern 6/10-2026: forslaget skal overleve en app-genstart.
+
+    Foer slettede hentningen raekken, saa klienten der hentede holdt den eneste
+    kopi — en genstart tabte baade hukommelsen og raekken, og forslaget var vaek
+    uden at nogen havde set det. En genstart er praecis en ny hentning.
+    """
     _med_svar(monkeypatch)
     dj.gem_forslag(session_id="s1", forslag="fra Jarvis")
 
     assert cs.foreslaa_naeste_detaljer("s1")["forslag"] == "fra Jarvis"
+    assert cs.foreslaa_naeste_detaljer("s1")["forslag"] == "fra Jarvis"
+    assert dj.kig_forslag(session_id="s1") is not None
+
+
+def test_forslaget_overlever_at_samtalen_koerer_videre(isolated_runtime, monkeypatch):
+    """To eller flere svar efter forslaget rydder det IKKE længere (17/11-2026).
+
+    Reglen var «2+ assistent-svar → forældet, ryd». Målt i drift: et forslag
+    vist 11:30:31 og taget med Tab 11:31:00 var ryddet ved turstart 11:31 —
+    58 minutter før Bjørn kiggede, og han kaldte det en genstart der spiste
+    det. Reglen målte «samtalen er kørt videre» og ramte dermed også et
+    forslag han lige havde taget. Nu afgør BRUG og ALDER, ikke ture.
+    """
+    _med_svar(monkeypatch)
+    fid = dj.gem_forslag(session_id="s1", forslag="fra Jarvis")
+    dc.noter_vist(forslag_id=fid, session_id="s1", forslag="fra Jarvis")
+    assert cs.foreslaa_naeste_detaljer("s1")["forslag"] == "fra Jarvis"
+    assert dj.kig_forslag(session_id="s1") is not None
+
+
+def test_et_GAMMELT_forslag_ryddes_paa_alder(isolated_runtime, monkeypatch):
+    """Alders-loftet er det eneste der rydder et ubrugt forslag.
+
+    Uden det ville et bud kunne hænge for evigt i en session ingen rører.
+    """
+    _med_svar(monkeypatch)
+    monkeypatch.setattr(cs, "_foraeldet", lambda skrevet: True)
+    dj.gem_forslag(session_id="s1", forslag="fra Jarvis")
     assert cs.foreslaa_naeste_detaljer("s1")["forslag"] == ""
+    assert dj.kig_forslag(session_id="s1") is None, "det gamle forslag skal ryddes"
+
+
+def test_forslaget_hentes_igen_EFTER_han_har_taget_det(isolated_runtime, monkeypatch):
+    """`accepteret` er Tab — teksten lægges i feltet, den sendes ikke.
+
+    Målt 17/11-2026: netop det skete. Forslaget blev taget 11:31:00, han
+    skrev noget andet, og forslaget var væk. Et forslag han tog men ikke
+    sendte, skal stadig kunne hentes.
+    """
+    _med_svar(monkeypatch)
+    fid = dj.gem_forslag(session_id="s1", forslag="fra Jarvis")
+    dc.noter_vist(forslag_id=fid, session_id="s1", forslag="fra Jarvis")
+    dc.noter_valg(forslag_id=fid, valg="accepteret")
+
+    assert cs.foreslaa_naeste_detaljer("s1")["forslag"] == "fra Jarvis"
+    assert dj.kig_forslag(session_id="s1") is not None
 
 
 def test_hans_forslag_bruges_ikke_naar_turen_IKKE_er_faerdig(isolated_runtime, monkeypatch):
@@ -240,7 +290,137 @@ def test_hans_forslag_bruges_ikke_naar_turen_IKKE_er_faerdig(isolated_runtime, m
     assert dj.kig_forslag(session_id="s1") is not None, "forslaget skal vente, ikke forbruges"
 
 
-def test_hans_forslag_bruges_ikke_paa_en_STUMP(isolated_runtime, monkeypatch):
+def test_et_gemt_forslag_vises_OGSAA_naar_sidste_svar_er_en_STUMP(isolated_runtime, monkeypatch):
+    """En stump til sidst stopper ikke et forslag Jarvis selv har lagt ned.
+
+    Reglen om `MIN_SVAR_TEGN` gjaldt et forslag bygget PAA samtalen: «OK.» er
+    intet at bygge videre på. Et gemt forslag blev skrevet mens Jarvis kendte
+    turen og bærer sin egen kontekst — og efter en genstart er det sidste svar
+    ofte kort netop fordi samtalen lige er genåbnet. Reglen stoppede derfor
+    forslaget dér hvor det skulle vises.
+    """
     monkeypatch.setattr(cs, "_samtale", lambda sid: _samtale(("assistant", "OK.")))
     dj.gem_forslag(session_id="s1", forslag="fra Jarvis")
-    assert cs.foreslaa_naeste_detaljer("s1")["forslag"] == ""
+    assert cs.foreslaa_naeste_detaljer("s1")["forslag"] == "fra Jarvis"
+
+
+# ─────────── tællingen maa ikke komme fra et vindue (maalt 7/10-2026) ───────────
+#
+# `_samtale` henter SEKS raekker, og de seks raekker blev brugt til at afgoere
+# foraeldelsen. I en tool-tung session er de seks nyeste raekker `tool`-raekker,
+# saa tællingen kunne kun se ÉT assistent-svar efter forslaget — og kaldte
+# derfor et foraeldet bud for aktuelt.
+#
+# Maalt i drift samme aften: et forslag skrevet 18:23 blev returneret som
+# «aktuelt» efter hver tur resten af aftenen, og raekken laa stadig i basen 3,5
+# time senere. Bjørn: «dine suggested next task skal altid nulstilles i composer
+# naar en ny tur starter, ellers haenger gamle ved over mange beskeder».
+#
+# Testen her bygger den praecise form op i en RIGTIG base. Den FEJLER paa den
+# gamle tælling: vinduet ser [assistent, tool, tool, tool, tool, tool] og tæller
+# ét svar, hvor der er to.
+
+
+def test_tool_raekker_skjuler_ikke_forslaget(isolated_runtime):
+    """Fem `tool`-raekker og to svar efter forslaget maa ikke gøre det usynligt.
+
+    Testen bevogtede oprindeligt at forældelses-tællingen kom fra SQL og ikke
+    fra et vindue paa seks rækker. Den regel er væk (17/11-2026) — men kravet
+    er det samme: vinduets form maa ikke afgøre om forslaget kan hentes.
+    """
+    from core.services.chat_sessions import append_chat_message, create_chat_session
+
+    sid = str(create_chat_session(title="tool-tung")["id"])
+    fid = dj.gem_forslag(session_id=sid, forslag="fra Jarvis")
+    dc.noter_vist(forslag_id=fid, session_id=sid, forslag="fra Jarvis")
+    append_chat_message(session_id=sid, role="assistant", content=_ASSISTENT_SVAR,
+                        created_at="2026-10-07T18:24:00+00:00")
+    for i in range(5):
+        append_chat_message(session_id=sid, role="tool",
+                            content=f"[tool_result:tool-result-abc{i}] svar {i}",
+                            created_at=f"2026-10-07T18:25:0{i}+00:00")
+    append_chat_message(session_id=sid, role="assistant", content=_ASSISTENT_SVAR,
+                        created_at="2026-10-07T18:26:00+00:00")
+
+    assert cs.foreslaa_naeste_detaljer(sid)["forslag"] == "fra Jarvis"
+    assert dj.kig_forslag(session_id=sid) is not None
+
+
+def test_en_ny_tur_rydder_IKKE_et_forslag_der_bare_blev_set(isolated_runtime):
+    """En ny tur rydder ikke et forslag blot fordi det kom på skærmen (17/11-2026).
+
+    Bjoern 7/10-2026 bad om at gamle forslag nulstilles ved en ny tur — og det
+    blev implementeret som «blev det SET, ryddes det». Målt i drift 17/11:
+    forslaget blev vist 11:30:31, taget med Tab 11:31:00 og ryddet ved turstart
+    11:31, 58 minutter før han kiggede. Han kaldte det en genstart der spiste
+    forslaget. Et forslag der er set er ikke forældet — det er kun set.
+    """
+    from core.services.chat_sessions import append_chat_message, create_chat_session
+
+    sid = str(create_chat_session(title="ny tur")["id"])
+    fid = dj.gem_forslag(session_id=sid, forslag="fra Jarvis")
+    assert dj.kig_forslag(session_id=sid) is not None
+    dc.noter_vist(forslag_id=fid, session_id=sid, forslag="fra Jarvis")
+
+    append_chat_message(session_id=sid, role="user", content="naeste opgave, tak")
+
+    assert dj.kig_forslag(session_id=sid) is not None, (
+        "et SET forslag maa ikke ryddes blot fordi en ny tur begynder — det "
+        "skal kunne hentes igen efter en genstart"
+    )
+
+
+def test_en_ny_tur_rydder_forslaget_naar_hans_besked_BRUGER_det(isolated_runtime):
+    """Brugte han forslaget, er det brugt op — så ryddes det ved turstart."""
+    from core.services.chat_sessions import append_chat_message, create_chat_session
+
+    sid = str(create_chat_session(title="brugt")["id"])
+    dj.gem_forslag(session_id=sid, forslag="Ret forslaget så det overlever en genstart")
+
+    append_chat_message(
+        session_id=sid, role="user",
+        content="Ret forslaget så det overlever en genstart",
+    )
+
+    assert dj.kig_forslag(session_id=sid) is None, "et brugt forslag skal ryddes"
+
+
+def test_ESCAPE_rydder_forslaget(isolated_runtime):
+    """`afvist` er et nej. Så skal forslaget ikke tilbydes igen."""
+    from core.services.chat_sessions import append_chat_message, create_chat_session
+
+    sid = str(create_chat_session(title="afvist")["id"])
+    fid = dj.gem_forslag(session_id=sid, forslag="fra Jarvis")
+    dc.noter_vist(forslag_id=fid, session_id=sid, forslag="fra Jarvis")
+    dc.noter_valg(forslag_id=fid, valg="afvist")
+
+    append_chat_message(session_id=sid, role="user", content="noget helt andet")
+
+    assert dj.kig_forslag(session_id=sid) is None, "et afvist forslag skal ryddes"
+
+
+def test_en_ny_tur_rydder_IKKE_et_forslag_der_aldrig_blev_set(isolated_runtime):
+    """Et USET forslag er ikke foraeldet — det er ubesvaret (maalt 16/10-2026).
+
+    Rydningen var ubetinget, og et forslag der aldrig naaede skaermen forsvandt
+    med den: lagt 15:55, ryddet 16:15 — tyve minutter senere, uden at klienten
+    nogensinde havde hentet det (nul raekker i `composer_choices` for
+    sessionen). Bjørn spurgte selv efter hvad det havde vaeret.
+
+    Uden en `vist`-raekke skal forslaget derfor OVERLEVE turen. Det hober sig
+    ikke op: `gem_forslag` holder hoejst ét pr. session, og foraeldelses-reglen
+    i `foreslaa_naeste_detaljer` spoerger nu OGSAA `er_vist` (rettet samme dag,
+    se `test_TO_svar_efter_et_USET_forslag_rydder_det_IKKE`), saa et uset
+    forslag ryddes hverken ved ny tur eller ved foraeldelse.
+    """
+    from core.services.chat_sessions import append_chat_message, create_chat_session
+
+    sid = str(create_chat_session(title="uset")["id"])
+    dj.gem_forslag(session_id=sid, forslag="fra Jarvis")
+    assert dc.optaelling(session_id=sid)["vist"] == 0, "ingen vist-raekke endnu"
+
+    append_chat_message(session_id=sid, role="user", content="naeste opgave, tak")
+
+    assert dj.kig_forslag(session_id=sid) is not None, (
+        "et forslag der ALDRIG kom paa skaermen maa ikke ryddes af en ny tur"
+    )

@@ -4,7 +4,7 @@ Udskilt fra ``simple_tools.py`` (Boy Scout, 2026-07): initiativer, mood, memory,
 proposals, tasks, chronicles, dreams, notify, discord, home-assistant, council,
 agenter, daemon, settings, project, central/db-query, tool-router (load_more_tools)
 samt google/gmail/notes/hf-connector-handlers. INGEN logik-ændring — kun flyt.
-Modulet ejer sin egen tilstand (_DISCORD_* rate-limits, _convene_council_daily_*
+Modulet ejer sin egen tilstand (_DISCORD_* rate-limits
 tællere, _SENSITIVE_SETTING_PATTERNS). ``simple_tools`` re-importerer alle navne
 (dispatch-dict + tests).
 
@@ -28,9 +28,12 @@ from core.eventbus.bus import event_bus
 from core.runtime.config import JARVIS_HOME, PROJECT_ROOT
 from core.runtime.workspace_paths import shared_dir as _shared_dir
 from core.tools.load_more_tools import _tool_load_more_tools  # noqa: F401
+from core.tools.mcp_tool import _exec_mcp  # noqa: F401
+from core.tools.heartbeat_status_tool import _exec_heartbeat_status  # noqa: F401
 from core.tools.simple_tools_web import _read_api_key  # noqa: F401
 
 logger = logging.getLogger(__name__)
+from core.tools.projektion import med_projektion
 
 WORKSPACE_DIR = _shared_dir()
 
@@ -56,9 +59,10 @@ def _exec_list_initiatives(_args: dict[str, Any]) -> dict[str, Any]:
 
     pending = state.get("pending", [])
     recent_acted = state.get("recent_acted", [])
+    recent_declined = state.get("recent_declined", [])
     life_projects = state.get("life_projects", [])
     lines = [
-        f"Queue: {state.get('pending_count', 0)} pending / {state.get('acted_count', 0)} acted / {state.get('expired_count', 0)} expired",
+        f"Queue: {state.get('pending_count', 0)} pending / {state.get('acted_count', 0)} acted / {state.get('declined_count', 0)} declined / {state.get('expired_count', 0)} expired",
         f"Capacity: {state.get('pending_count', 0)}/{state.get('max_queue_size', 8)}",
         "",
     ]
@@ -80,6 +84,14 @@ def _exec_list_initiatives(_args: dict[str, Any]) -> dict[str, Any]:
             summary = item.get("action_summary", "")
             lines.append(f"- {focus}" + (f" → {summary}" if summary else ""))
 
+    if recent_declined:
+        lines.append("")
+        lines.append("### Recently Declined by Jarvis")
+        for item in recent_declined:
+            focus = item.get("focus", "?")
+            reason = item.get("disposition_reason", "")
+            lines.append(f"- {focus}" + (f" → not acted: {reason}" if reason else " → not acted"))
+
     if life_projects:
         lines.append("")
         lines.append("### Life Projects")
@@ -94,6 +106,7 @@ def _exec_list_initiatives(_args: dict[str, Any]) -> dict[str, Any]:
         "status": "ok",
         "pending_count": state.get("pending_count", 0),
         "acted_count": state.get("acted_count", 0),
+        "declined_count": state.get("declined_count", 0),
         "pending": pending,
         "life_projects": life_projects,
         "text": "\n".join(lines).strip(),
@@ -114,6 +127,10 @@ def _exec_push_initiative(args: dict[str, Any]) -> dict[str, Any]:
             focus=focus,
             source="jarvis-tool",
             priority=priority,
+            # Samtalen værktøjet blev kaldt i. Uden den lander initiativet i
+            # `auto-heartbeat-{dato}`-siloen når det bliver aktet, og arbejdet
+            # vender aldrig tilbage til den samtale der bestilte det (17/11-2026).
+            session_id=str(args.get("_runtime_session_id") or ""),
         )
         return {
             "status": "ok",
@@ -124,6 +141,144 @@ def _exec_push_initiative(args: dict[str, Any]) -> dict[str, Any]:
         }
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
+
+
+def _exec_decline_initiative(args: dict[str, Any]) -> dict[str, Any]:
+    """Afvis en pending initiativ-post med en grund — Jarvis' egen disposition.
+
+    MAALT 23/11-2026: `initiatives_prompt_section` bad modellen afvise en post
+    med `decline_initiative(id, reason=...)`, men funktionen fandtes kun som
+    service-kald. Der var intet værktøj med det navn, så instruktionen pegede
+    på noget der ikke kunne kaldes, og posten blev liggende. Denne funktion er
+    indgangen der gør prompt-linjen sand.
+    """
+    initiative_id = str(args.get("initiative_id") or "").strip()
+    reason = str(args.get("reason") or "").strip()
+    if not initiative_id:
+        return {"status": "error", "error": "initiative_id is required"}
+    if not reason:
+        return {
+            "status": "error",
+            "error": "reason is required — en afvisning uden grund kan ikke efterproeves",
+        }
+    try:
+        from core.services.initiative_queue import decline_initiative
+        ok = decline_initiative(initiative_id, reason=reason)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
+    if not ok:
+        # `decline_initiative` svarer False for en tom grund (fangede vi ovenfor)
+        # OG for en post der ikke er pending. Kun den anden vej kan nå hertil, og
+        # den skal siges hoejt frem for at ligne en succes.
+        return {
+            "status": "error",
+            "error": "posten findes ikke eller er ikke laengere pending",
+            "initiative_id": initiative_id,
+        }
+    return {
+        "status": "ok",
+        "initiative_id": initiative_id,
+        "reason": reason,
+        "text": f"Initiative declined: {initiative_id} — {reason}",
+    }
+
+
+def _exec_abandon_initiative(args: dict[str, Any]) -> dict[str, Any]:
+    """Læg et livsprojekt fra dig — samme terminale tilstand som decay-dommeren.
+
+    MAALT 23/11-2026: `abandon_long_term_intention` fandtes i
+    `initiative_queue.py` og blev kaldt af mobil-fladen gennem
+    `/mc/life-projects/{id}/abandon`, men havde ingen definition, ingen handler
+    og ingen oppost i mappingen. Jarvis kunne derfor ikke lukke sit eget
+    livsprojekt i samtalen — kun gennem et Python-kald uden for fladen. Samme
+    fejlform som `decline_initiative` indtil samme dag: skrivevejen fandtes,
+    indgangen manglede.
+
+    Forskellen paa de to indgange er udfaldet, ikke grunden: `decline` saetter
+    `declined` (praemissen er vaek), `abandon` saetter `expired` med
+    `abandoned_at` — praecis den tilstand decay-dommeren selv saetter, men med
+    en grund der er sand i stedet for dommerens «aldrig loeftet».
+    """
+    initiative_id = str(args.get("initiative_id") or "").strip()
+    reason = str(args.get("reason") or "").strip()
+    if not initiative_id:
+        return {"status": "error", "error": "initiative_id is required"}
+    if not reason:
+        return {
+            "status": "error",
+            "error": "reason is required — en lukning uden grund kan ikke efterproeves",
+        }
+    try:
+        from core.runtime import db as runtime_db
+
+        existing = runtime_db.get_runtime_initiative(initiative_id)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
+    if not existing:
+        return {
+            "status": "error",
+            "error": "posten findes ikke",
+            "initiative_id": initiative_id,
+        }
+    if str(existing.get("initiative_type") or "") != "long_term_intention":
+        return {
+            "status": "error",
+            "error": (
+                "posten er ikke et livsprojekt — brug decline_initiative "
+                "for en almindelig initiativ-post"
+            ),
+            "initiative_id": initiative_id,
+        }
+    # `abandon_long_term_intention` tjekker IKKE status: den saetter `expired`
+    # igen paa en post der allerede ER expired og svarer med en raekke, som om
+    # noget skete. En lukning af noget allerede lukket er ikke en handling.
+    foer_status = str(existing.get("status") or "")
+    if foer_status != "pending":
+        return {
+            "status": "error",
+            "error": f"posten er ikke laengere pending (status={foer_status})",
+            "initiative_id": initiative_id,
+        }
+    try:
+        from core.services.life_projects import abandon_life_project
+
+        result = abandon_life_project(initiative_id, note=reason)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
+    item = dict(result.get("life_project") or {})
+    if result.get("status") != "ok" or str(item.get("status") or "") != "expired":
+        return {
+            "status": "error",
+            "error": (
+                "lukningen blev ikke gemt — posten staar ikke som expired "
+                f"({result.get('error') or item.get('status') or 'ukendt'})"
+            ),
+            "initiative_id": initiative_id,
+        }
+    return {
+        "status": "ok",
+        "initiative_id": initiative_id,
+        "reason": reason,
+        "text": f"Life project laid down: {initiative_id} — {reason}",
+    }
+
+
+def _exec_wonder_verdict(args: dict[str, Any]) -> dict[str, Any]:
+    """Gem vurderingen af en undren — trin 2's eneste varige spor."""
+    record_id = str(args.get("record_id") or "").strip()
+    verdict = str(args.get("verdict") or "").strip()
+    note = str(args.get("note") or "").strip()
+    closed_by = str(args.get("closed_by") or "").strip()
+    if not record_id:
+        return {"status": "error", "error": "record_id is required"}
+    try:
+        from core.services.existential_wonder_daemon import set_wonder_verdict
+        res = set_wonder_verdict(record_id, verdict, note=note, closed_by=closed_by)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)[:200]}
+    if res.get("status") == "ok":
+        res["text"] = f"Undren vurderet: {res.get('verdict')} ({record_id})"
+    return res
 
 
 def _exec_read_model_config(_args: dict[str, Any]) -> dict[str, Any]:
@@ -214,7 +369,7 @@ def _exec_read_mood(_args: dict[str, Any]) -> dict[str, Any]:
         from core.services.boredom_engine import get_boredom_state
         boredom = get_boredom_state()
         result["boredom"] = boredom
-        lines.append(f"\nBoredom: level={boredom.get('level','?')} restlessness={float(boredom.get('restlessness', 0)):.0%}")
+        lines.append(f"\nBoredom: level={boredom.get('level','?')} restlessness={float(boredom.get('restlessness', 0)):.0%} basis={boredom.get('basis','?')}")
         if boredom.get("desire"):
             lines.append(f"  desire: {boredom['desire']}")
     except Exception as exc:
@@ -276,12 +431,8 @@ def _exec_adjust_mood(args: dict[str, Any]) -> dict[str, Any]:
 
         baseline.update(updates)
 
+        # Kun egne felter — resten arves atomisk af upsert (race-værn 1/12-2026).
         result = upsert_cognitive_personality_vector(
-            confidence_by_domain=str(current.get("confidence_by_domain", "{}")) if current else "{}",
-            communication_style=str(current.get("communication_style", "{}")) if current else "{}",
-            learned_preferences=str(current.get("learned_preferences", "[]")) if current else "[]",
-            recurring_mistakes=str(current.get("recurring_mistakes", "[]")) if current else "[]",
-            strengths_discovered=str(current.get("strengths_discovered", "[]")) if current else "[]",
             current_bearing=bearing,
             emotional_baseline=_json.dumps(baseline, ensure_ascii=False),
         )
@@ -601,7 +752,10 @@ def _exec_list_proposals(_args: dict[str, Any]) -> dict[str, Any]:
 
     lines = [f"Pending proposals ({len(pending)}):"]
     for p in pending:
-        pid = str(p.get("proposal_id") or "")[:18]
+        # Fuld id (2/10-2026). Her stod [:18], som klippede «prop-» + 13 hex og
+        # gjorde den viste noegle UBrugelig som opslagsnoegle: approve_proposal
+        # svarede «not-found» paa praecis den streng brugeren kunne kopiere.
+        pid = str(p.get("proposal_id") or "")
         kind = str(p.get("kind") or "")
         title = str(p.get("title") or "")
         lines.append(f"  [{pid}] {kind}: {title}")
@@ -614,99 +768,12 @@ def _exec_list_proposals(_args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _exec_schedule_task(args: dict[str, Any]) -> dict[str, Any]:
-    """Schedule a task to fire after delay_minutes."""
-    focus = str(args.get("focus") or "").strip()
-    if not focus:
-        return {"status": "error", "error": "focus is required"}
-    try:
-        delay_minutes = int(args.get("delay_minutes") or 0)
-    except (TypeError, ValueError):
-        return {"status": "error", "error": "delay_minutes must be an integer"}
-    if delay_minutes < 1:
-        return {"status": "error", "error": "delay_minutes must be at least 1"}
-    try:
-        from core.services.scheduled_tasks import push_scheduled_task
-        task = push_scheduled_task(focus=focus, delay_minutes=delay_minutes)
-        run_at = task.get("run_at", "")
-        return {
-            "status": "ok",
-            "task_id": task.get("task_id"),
-            "focus": focus,
-            "delay_minutes": delay_minutes,
-            "run_at": run_at,
-            "text": f"Scheduled in {delay_minutes} min: {focus} (fires at {run_at[:16]}Z)",
-        }
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
-
-
-def _exec_list_scheduled_tasks(_args: dict[str, Any]) -> dict[str, Any]:
-    """List scheduled tasks (pending + recently fired)."""
-    try:
-        from core.services.scheduled_tasks import get_scheduled_tasks_state
-        state = get_scheduled_tasks_state()
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
-
-    pending = state.get("pending") or []
-    fired = state.get("recently_fired") or []
-
-    lines = []
-    if pending:
-        lines.append(f"Pending ({len(pending)}):")
-        for t in pending:
-            lines.append(f"  [{t.get('task_id','')}] {t.get('focus','')} — fires at {str(t.get('run_at',''))[:16]}Z")
-    else:
-        lines.append("No pending scheduled tasks.")
-    if fired:
-        lines.append(f"Recently fired ({len(fired)}):")
-        for t in fired:
-            lines.append(f"  [{t.get('task_id','')}] {t.get('focus','')} — fired at {str(t.get('fired_at',''))[:16]}Z")
-
-    return {
-        "status": "ok",
-        "pending_count": len(pending),
-        "pending": pending,
-        "recently_fired": fired,
-        "text": "\n".join(lines),
-    }
-
-
-def _exec_cancel_task(args: dict[str, Any]) -> dict[str, Any]:
-    """Cancel a pending scheduled task."""
-    task_id = str(args.get("task_id") or "").strip()
-    if not task_id:
-        return {"status": "error", "error": "task_id is required"}
-    try:
-        from core.services.scheduled_tasks import cancel_scheduled_task
-        cancelled = cancel_scheduled_task(task_id)
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
-    if cancelled:
-        return {"status": "ok", "task_id": task_id, "text": f"Task {task_id} cancelled."}
-    return {"status": "error", "error": f"Task {task_id!r} not found or not pending"}
-
-
-def _exec_edit_task(args: dict[str, Any]) -> dict[str, Any]:
-    """Edit a pending scheduled task."""
-    task_id = str(args.get("task_id") or "").strip()
-    if not task_id:
-        return {"status": "error", "error": "task_id is required"}
-    focus = args.get("focus")
-    delay_minutes = args.get("delay_minutes")
-    if focus is None and delay_minutes is None:
-        return {"status": "error", "error": "Provide at least one of: focus, delay_minutes"}
-    try:
-        from core.services.scheduled_tasks import edit_scheduled_task
-        result = edit_scheduled_task(
-            task_id,
-            focus=str(focus).strip() if focus is not None else None,
-            delay_minutes=int(delay_minutes) if delay_minutes is not None else None,
-        )
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
-    return result
+from core.tools.scheduled_task_tools import (  # noqa: E402,F401
+    _exec_cancel_task,
+    _exec_edit_task,
+    _exec_list_scheduled_tasks,
+    _exec_schedule_task,
+)
 
 
 def _exec_read_chronicles(args: dict[str, Any]) -> dict[str, Any]:
@@ -923,7 +990,10 @@ def _exec_read_self_state(_args: dict[str, Any]) -> dict[str, Any]:
 
     # Cadence state from HEARTBEAT_STATE.json
     try:
-        state_path = WORKSPACE_DIR / "runtime" / "HEARTBEAT_STATE.json"
+        # 12/10-2026: samme resolver som skriveren — ikke WORKSPACE_DIR, som
+        # tilfældigt pegede rigtigt men ikke er heartbeatets kontrakt.
+        from core.runtime.workspace_paths import heartbeat_state_path
+        state_path = heartbeat_state_path()
         raw = _json.loads(state_path.read_text(encoding="utf-8"))
         state = raw.get("state", {})
         result["cadence"] = {
@@ -976,51 +1046,6 @@ def _exec_read_self_state(_args: dict[str, Any]) -> dict[str, Any]:
 
     result["text"] = "\n".join(lines)
     return result
-
-
-def _exec_heartbeat_status(_args: dict[str, Any]) -> dict[str, Any]:
-    """Return heartbeat scheduler status and recent tick history."""
-    import json as _json
-
-    try:
-        state_path = WORKSPACE_DIR / "runtime" / "HEARTBEAT_STATE.json"
-        raw = _json.loads(state_path.read_text(encoding="utf-8"))
-        state = raw.get("state", {})
-        recent = raw.get("recent_ticks", [])
-
-        scheduler = {
-            "active": state.get("scheduler_active"),
-            "health": state.get("scheduler_health"),
-            "started_at": state.get("scheduler_started_at"),
-            "stopped_at": state.get("scheduler_stopped_at") or None,
-            "currently_ticking": state.get("currently_ticking"),
-            "last_tick_at": state.get("last_tick_at"),
-            "next_tick_at": state.get("next_tick_at"),
-            "interval_minutes": state.get("interval_minutes"),
-            "last_trigger_source": state.get("last_trigger_source"),
-            "last_decision_type": state.get("last_decision_type"),
-            "execution_status": state.get("execution_status"),
-            "parse_status": state.get("parse_status"),
-        }
-
-        lines = []
-        lines.append(f"Scheduler: {'ACTIVE' if scheduler['active'] else 'STOPPED'} ({scheduler['health']})")
-        lines.append(f"Last tick: {scheduler['last_tick_at'] or 'never'}")
-        lines.append(f"Next tick: {scheduler['next_tick_at'] or 'unknown'}")
-        lines.append(f"Interval: {scheduler['interval_minutes']} min")
-        lines.append(f"Last trigger: {scheduler['last_trigger_source']}")
-        lines.append(f"Last decision: {scheduler['last_decision_type']}")
-        if recent:
-            lines.append(f"Recent ticks: {len(recent)} recorded")
-
-        return {
-            "status": "ok",
-            "scheduler": scheduler,
-            "recent_tick_count": len(recent),
-            "text": "\n".join(lines),
-        }
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
 
 
 def _exec_trigger_heartbeat_tick(_args: dict[str, Any]) -> dict[str, Any]:
@@ -1132,6 +1157,78 @@ def _exec_list_attachments(args: dict[str, Any]) -> dict[str, Any]:
         return {"status": "error", "text": f"list_attachments error: {exc}"}
 
 
+def _exec_observe_media(args: dict[str, Any]) -> dict[str, Any]:
+    """Se på en fil Jarvis selv har adgang til — uden at nogen uploader den.
+
+    Målt 30/11-2026: han kunne finde en video, kopiere den, udtrække frames og
+    måle dem — men ikke SE dem, fordi `read_attachment` kun slår op i
+    `channel_attachments`. Se `core/services/media_observation.py`.
+    """
+    path = str(args.get("path") or "").strip()
+    if not path:
+        return {"status": "error", "text": "path is required"}
+    frames_raw = args.get("frames")
+    frames: list[float] | None = None
+    if isinstance(frames_raw, list) and frames_raw:
+        try:
+            frames = [float(x) for x in frames_raw]
+        except (TypeError, ValueError):
+            return {"status": "error", "text": "frames must be a list of numbers"}
+    try:
+        from core.services.media_observation import (
+            ObservationDenied,
+            observe_media,
+        )
+    except Exception as exc:
+        return {"status": "error", "text": f"observe_media unavailable: {exc}"}
+    try:
+        out = observe_media(
+            path,
+            question=str(args.get("question") or ""),
+            frames=frames,
+            count=int(args.get("count") or 4),
+            start=args.get("start"),
+            end=args.get("end"),
+            model=str(args.get("model") or ""),
+        )
+    except ObservationDenied as exc:
+        # Adgangsafvisning er ikke en fejl i observationen — den er svaret.
+        return {"status": "error", "text": f"Observation denied: {exc}"}
+    except Exception as exc:
+        return {"status": "error", "text": f"observe_media error: {exc}"}
+    if out.get("status") != "ok":
+        return {"status": "error",
+                "text": f"Observation failed: {out.get('reason')}"}
+
+    linjer: list[str] = []
+    probe = out.get("probe") or {}
+    if out.get("kind") == "video":
+        linjer.append(
+            f"[{Path(out['path']).name} — video {probe.get('duration_s')}s, "
+            f"{probe.get('width')}x{probe.get('height')}, {probe.get('codec')}]")
+    else:
+        linjer.append(f"[{Path(out['path']).name} — billede]")
+    for obs in out.get("observations") or []:
+        if obs.get("status") != "ok":
+            linjer.append(f"t={obs.get('t')}s: [frame kunne ikke observeres: "
+                          f"{obs.get('reason', '')}]")
+            continue
+        linjer.append(f"t={obs.get('t')}s: {obs.get('text', '')}")
+    for grænse in out.get("limits") or []:
+        linjer.append(f"Begrænsning: {grænse}")
+    # Maalt 30/11-2026: uden denne linje byggede servicen kontaktarket og
+    # smed det vaek — svaret var ren tekst, saa Jarvis fik værktøjets egne
+    # begrænsningslinjer tilbage og intet billede. `read_attachment` bærer
+    # `image_data_url` videre; samme form kraeves her, ellers er "egne øjne"
+    # en tom påstand.
+    svar = {"status": "ok", "text": "\n".join(linjer),
+            "kind": out.get("kind"), "probe": probe,
+            "frames": out.get("frames") or [0.0]}
+    if out.get("image_data_url"):
+        svar["image_data_url"] = out["image_data_url"]
+    return svar
+
+
 def _exec_query_why(args: dict[str, Any]) -> dict[str, Any]:
     """Query the causal graph for why an event happened.
 
@@ -1173,19 +1270,41 @@ def _exec_query_why(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _exec_send_ntfy(args: dict[str, Any]) -> dict[str, Any]:
+    """Send en besked til Bjørn gennem routeren.
+
+    Hed `send_ntfy` og gik direkte til `ntfy_gateway` indtil 7/10-2026. Det
+    betød at beskeden sprang device-awareness, eskalering, kvittering og
+    Bjørns eget kanalvalg over — og landede på en offentlig topic selv når han
+    sad ved desktoppen. Navnet er beholdt (modellen kender værktøjet); vejen
+    er skiftet til den samme som alle andre proaktive beskeder.
+    """
     message = str(args.get("message") or "").strip()
     if not message:
         return {"status": "error", "text": "No message provided."}
     title = str(args.get("title") or "Jarvis").strip()
     priority = str(args.get("priority") or "default").strip()
     try:
-        from core.services.ntfy_gateway import send_notification
-        result = send_notification(message, title=title, priority=priority)
-        if result["status"] == "sent":
-            return {"status": "ok", "text": f"ntfy notification sent to topic '{result.get('topic')}'"}
-        return {"status": "error", "text": f"ntfy failed: {result.get('reason')}"}
+        from core.services.alarm_ud import send_alert_resultat
+        r = send_alert_resultat(
+            titel=title, tekst=message, slags="infra_security",
+            importance="high" if priority in ("high", "urgent") else "normal",
+        )
+        # ÆRLIGT SVAR (målt 20/10-2026, rettet 22/10-2026). Før sagde dette
+        # «leveret til din enhed» så snart routeren meldte `delivered=True` —
+        # men det ord dækkede også en række i webchat-FEEDEN. En besked der
+        # stod i feeden og aldrig nåede telefonen blev altså rapporteret som
+        # leveret. Nu siges den kanal der faktisk blev brugt.
+        if r["naaede_telefonen"]:
+            return {"status": "ok", "text": "Beskeden er leveret til din enhed."}
+        if r["leveret"]:
+            return {"status": "ok",
+                    "text": (f"Beskeden blev leveret til '{r['kanal']}' — "
+                             "en flade der ikke kvitterer. Den er IKKE "
+                             "bekræftet nået telefonen.")}
+        return {"status": "error",
+                "text": "Beskeden kunne ikke leveres (kanal utilgængelig eller sat i kø)."}
     except Exception as exc:
-        return {"status": "error", "text": f"ntfy error: {exc}"}
+        return {"status": "error", "text": f"notify error: {exc}"}
 
 
 def _exec_send_webchat_message(args: dict[str, Any]) -> dict[str, Any]:
@@ -1545,7 +1664,9 @@ def _exec_search_chat_history(args: dict[str, Any]) -> dict[str, Any]:
 
     try:
         from core.runtime.db import connect
-        from core.tools.session_search import _user_scope_clause
+        from core.tools.session_search import (
+            _dekrypter_raekker, _krypterede_traef, _user_scope_clause,
+        )
         _user_clause, _user_params = _user_scope_clause(_uid)
         with connect() as conn:
             rows = conn.execute(
@@ -1562,8 +1683,42 @@ def _exec_search_chat_history(args: dict[str, Any]) -> dict[str, Any]:
                 """,
                 (f"%{query}%", *_user_params, limit),
             ).fetchall()
+            # LIKE ser ikke gennem `enc:v1:`-ciffertekst, så et medlems egne
+            # beskeder blev aldrig fundet her — samme fejl som i
+            # `session_search`. Supplér med en dekrypteret søgning.
+            krypterede = _krypterede_traef(
+                conn, query=query, channel="all", since=None, until=None,
+                limit=limit, user_id=_uid,
+            )
 
-        if not rows:
+        # Klartekst for den kaldende; ellers blev cifferteksten vist som svaret.
+        rows = _dekrypter_raekker(rows, _uid)
+
+        samlede = [
+            {
+                "role": row["role"],
+                "content": str(row["content"] or "")[:4000],
+                "created_at": row["created_at"],
+                "session_id": row["session_id"],
+                "session_title": str(row["session_title"] or row["session_id"] or ""),
+            }
+            for row in rows
+        ]
+        sete = {(r["session_id"], str(r["created_at"])) for r in samlede}
+        for k in krypterede:
+            noegle = (k["session_id"], str(k["created_at"]))
+            if noegle in sete:
+                continue
+            sete.add(noegle)
+            samlede.append({
+                "role": k["role"],
+                "content": str(k["content"] or "")[:4000],
+                "created_at": k["created_at"],
+                "session_id": k["session_id"],
+                "session_title": k["session_title"] or k["session_id"] or "",
+            })
+
+        if not samlede:
             # Phase 2 Lag 11: recall-empty telemetry
             try:
                 from core.services.memory_recall_telemetry import emit_recall_empty
@@ -1572,23 +1727,13 @@ def _exec_search_chat_history(args: dict[str, Any]) -> dict[str, Any]:
                 pass
             return {"status": "ok", "count": 0, "text": f"No messages found matching '{query}'", "results": []}
 
-        results = []
-        lines = [f"Found {len(rows)} message(s) matching '{query}':\n"]
-        for row in rows:
-            content = str(row["content"] or "")
-            preview = content[:2000] + ("…" if len(content) > 2000 else "")
-            session_label = str(row["session_title"] or row["session_id"] or "")
-            ts = str(row["created_at"] or "")[:16]
-            lines.append(f"[{ts}] {row['role'].upper()} ({session_label}):\n{preview}\n")
-            results.append({
-                "role": row["role"],
-                "content": content[:4000],
-                "created_at": row["created_at"],
-                "session_id": row["session_id"],
-                "session_title": session_label,
-            })
+        lines = [f"Found {len(samlede)} message(s) matching '{query}':\n"]
+        for r in samlede:
+            preview = r["content"][:2000] + ("…" if len(r["content"]) > 2000 else "")
+            ts = str(r["created_at"] or "")[:16]
+            lines.append(f"[{ts}] {r['role'].upper()} ({r['session_title']}):\n{preview}\n")
 
-        return {"status": "ok", "count": len(rows), "results": results, "text": "\n".join(lines)}
+        return {"status": "ok", "count": len(samlede), "results": samlede, "text": "\n".join(lines)}
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
 
@@ -1705,161 +1850,9 @@ def _exec_home_assistant(args: dict[str, Any]) -> dict[str, Any]:
     return {"error": f"Ukendt action: {action!r}. Brug list_entities, get_state eller call_service.", "status": "error"}
 
 
-_convene_council_daily_date: str = ""
-_convene_council_daily_count: int = 0
-_CONVENE_COUNCIL_DAILY_MAX = 5
-
-
-def _exec_convene_council(args: dict[str, Any]) -> dict[str, Any]:
-    global _convene_council_daily_date, _convene_council_daily_count
-    topic = str(args.get("topic") or "").strip()
-    if not topic:
-        return {"status": "error", "error": "topic is required"}
-    urgency = str(args.get("urgency") or "medium")
-
-    # Daily rate limit (does not apply to urgency=high — crisis bypass)
-    if urgency != "high":
-        from datetime import UTC, datetime as _dt
-        today = _dt.now(UTC).strftime("%Y-%m-%d")
-        if _convene_council_daily_date != today:
-            _convene_council_daily_date = today
-            _convene_council_daily_count = 0
-        if _convene_council_daily_count >= _CONVENE_COUNCIL_DAILY_MAX:
-            return {
-                "status": "rate_limited",
-                "error": f"Det lille råd er kaldt {_convene_council_daily_count} gange i dag (max {_CONVENE_COUNCIL_DAILY_MAX}). Brug urgency='high' i en ægte krise.",
-                "daily_count": _convene_council_daily_count,
-                "daily_max": _CONVENE_COUNCIL_DAILY_MAX,
-            }
-        _convene_council_daily_count += 1
-    explicit_roles: list[str] = list(args.get("roles") or [])
-
-    if explicit_roles:
-        roles = explicit_roles
-    elif urgency == "high":
-        roles = ["critic", "planner"]
-    elif urgency == "low":
-        roles = ["planner", "critic", "researcher", "synthesizer", "devils_advocate"]
-    else:  # medium
-        roles = ["planner", "critic", "researcher", "synthesizer"]
-
-    try:
-        from core.services.agent_runtime import create_council_session_runtime
-        session = create_council_session_runtime(topic=topic, roles=roles)
-        council_id = str(session.get("council_id") or "")
-        if not council_id:
-            return {"status": "error", "error": "failed to create council session"}
-        # KVITTERING (Fase 6): runden startes, og turen gaar videre. Maalt
-        # 10/9-2026 tog en runde ~17 sekunder selv efter parallelisering — og
-        # sytten sekunders frys er sytten sekunder hvor han ikke kan andet.
-        #
-        # Resultatet er ikke vaek: `council_status` henter det direkte, og
-        # runden skriver sin konklusion til raads-hukommelsen uanset, saa
-        # `recall_council_conclusions` finder den ogsaa hvis han glemmer det.
-        from core.services.council_receipt import receipt, start_round_in_background
-        startet = start_round_in_background(council_id)
-        return receipt(council_id, topic=topic, roles=roles, started=startet)
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
-
-
-def _exec_council_status(args: dict[str, Any]) -> dict[str, Any]:
-    """Hent et raad der blev sat i gang med `convene_council`."""
-    from core.services.council_receipt import status
-    return status(str(args.get("council_id") or ""))
-
-
-def _exec_quick_council_check(args: dict[str, Any]) -> dict[str, Any]:
-    action = str(args.get("action") or "").strip()
-    if not action:
-        return {"status": "error", "error": "action is required"}
-
-    try:
-        from core.services.agent_runtime import spawn_agent_task
-        result = spawn_agent_task(
-            role="devils_advocate",
-            goal=(
-                f"Jarvis is about to take the following action:\n\n{action}\n\n"
-                "Argue the strongest possible case AGAINST this action. "
-                "Be specific. End your response with one of: "
-                "ESCALATE (full council needed) or PROCEED (action seems defensible)."
-            ),
-            auto_execute=True,
-            budget_tokens=2000,
-        )
-        text = ""
-        messages = result.get("messages") or []
-        for msg in reversed(messages):
-            if str(msg.get("direction") or "") == "agent->jarvis":
-                text = str(msg.get("content") or "")
-                break
-        escalate = "ESCALATE" in text.upper()
-        return {
-            "status": "ok",
-            "objection": text[:600] if text else "No objection raised.",
-            "escalate_to_council": escalate,
-            "agent_id": str(result.get("agent_id") or ""),
-        }
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
-
-
-# ── Agent tools handlers ───────────────────────────────────────────────
-
-def _exec_spawn_agent_task(args: dict[str, Any]) -> dict[str, Any]:
-    role = str(args.get("role") or "researcher").strip() or "researcher"
-    goal = str(args.get("goal") or "").strip()
-    if not goal:
-        return {"status": "error", "error": "goal is required"}
-    # 0 = ubegraenset, med max_turns (20) som det egentlige net. Vaerktoejs-laget
-    # klemte tidligere til default 2000 / loft 8000 — praecis den strangulering
-    # juli-fixet fjernede i motoren: agenten braendte budgettet paa tool-kald og
-    # naaede aldrig frem til et svar, saa runnet stod «completed men tomt».
-    # Rettelsen var lavet ét lag nede og overlevede ikke herop.
-    budget = max(int(args.get("budget_tokens") or 0), 0)
-    persistent = bool(args.get("persistent") or False)
-    ttl_seconds = int(args.get("ttl_seconds") or 600)
-    # Axis 2 (menu-lock lifted): Jarvis may write the agent's own prompt,
-    # override its tool policy, and hand it a tool allowlist. All optional —
-    # when omitted, spawn_agent_task falls back to the role start-template
-    # (fully backward compatible).
-    system_prompt = str(args.get("system_prompt") or "").strip()
-    tool_policy = str(args.get("tool_policy") or "").strip()
-    raw_allowed = args.get("allowed_tools")
-    allowed_tools = None
-    if isinstance(raw_allowed, list):
-        allowed_tools = [str(t).strip() for t in raw_allowed if str(t).strip()]
-    try:
-        from core.services.agent_runtime import spawn_agent_task
-        result = spawn_agent_task(
-            role=role,
-            goal=goal,
-            system_prompt=system_prompt,
-            tool_policy=tool_policy,
-            allowed_tools=allowed_tools,
-            budget_tokens=budget,
-            persistent=persistent,
-            ttl_seconds=ttl_seconds if persistent else 0,
-            auto_execute=True,
-        )
-        messages = result.get("messages") or []
-        last_reply = ""
-        for msg in reversed(messages):
-            if str(msg.get("direction") or "") == "agent->jarvis":
-                last_reply = str(msg.get("content") or "")
-                break
-        return {
-            "status": "ok",
-            "agent_id": str(result.get("agent_id") or ""),
-            "role": role,
-            "agent_status": str(result.get("status") or ""),
-            # 1200 tegn var en tredjedel af hvad en god agent leverer (maalt:
-            # 3.751 tegn). Man bad om en undersoegelse og fik en trediedel af
-            # svaret — det faar dispatch til at foeles vaerdiloest.
-            "reply": last_reply[:12000] if last_reply else None,
-        }
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
+# spawn_agent_task: udskilt til core/tools/simple_tools_agent_spawn.py (Boy Scout,
+# 2026-10-07). Re-eksporteret saa simple_tools og tests ikke braekker.
+from core.tools.simple_tools_agent_spawn import _exec_spawn_agent_task  # noqa: E402,F401
 
 
 # Hvor mange modeller explore proever foer den giver op med en advarsel.
@@ -2005,9 +1998,9 @@ def _exec_explore(args: dict[str, Any]) -> dict[str, Any]:
         dom = tjek_paastande(svar)
         kontrolleret = int(dom.get("kontrolleret") or 0)
         if dom.get("holder"):
-            return {"status": "ok", "findings": svar[:12000] or None,
+            return med_projektion({"status": "ok",
                     "agent_id": agent_id, "breadth": bredde,
-                    "paastande_kontrolleret": kontrolleret}
+                    "paastande_kontrolleret": kontrolleret}, "findings", svar)
         sidste_fejl = [str(x) for x in (dom.get("fejl") or [])]
 
     if svar:
@@ -2015,10 +2008,10 @@ def _exec_explore(args: dict[str, Any]) -> dict[str, Any]:
         # men sig det hoejt. Et svar med en advarsel er mere vaerd end
         # ingenting, og at skjule advarslen ville vaere samme fejl som at tro
         # paa svaret.
-        return {"status": "ok", "findings": svar[:12000], "agent_id": agent_id,
+        return med_projektion({"status": "ok", "agent_id": agent_id,
                 "breadth": bredde, "paastande_kontrolleret": kontrolleret,
                 "advarsel": "paastande kunne ikke bekraeftes i kilden: "
-                            + "; ".join(sidste_fejl[:4])}
+                            + "; ".join(sidste_fejl[:4])}, "findings", svar)
     return {"status": "error", "breadth": bredde, "agent_id": agent_id,
             "error": "undersoegelsen kom ikke igennem: "
                      + ("; ".join(sidste_fejl[:3]) or "intet svar")}
@@ -2059,15 +2052,14 @@ def _exec_send_message_to_agent(args: dict[str, Any]) -> dict[str, Any]:
             if str(msg.get("direction") or "") == "agent->jarvis":
                 last_reply = str(msg.get("content") or "")
                 break
-        return {
+        return med_projektion({
             "status": "ok",
             "agent_id": agent_id,
             "agent_status": str(result.get("status") or ""),
             # 1200 tegn var en tredjedel af hvad en god agent leverer (maalt:
             # 3.751 tegn). Man bad om en undersoegelse og fik en trediedel af
             # svaret — det faar dispatch til at foeles vaerdiloest.
-            "reply": last_reply[:12000] if last_reply else None,
-        }
+        }, "reply", last_reply)
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
 
@@ -2118,15 +2110,14 @@ def _exec_relay_to_agent(args: dict[str, Any]) -> dict[str, Any]:
             if str(msg.get("direction") or "") == "agent->jarvis":
                 last_reply = str(msg.get("content") or "")
                 break
-        return {
+        return med_projektion({
             "status": "ok",
             "to_agent_id": to_agent_id,
             "agent_status": str(result.get("status") or ""),
             # 1200 tegn var en tredjedel af hvad en god agent leverer (maalt:
             # 3.751 tegn). Man bad om en undersoegelse og fik en trediedel af
             # svaret — det faar dispatch til at foeles vaerdiloest.
-            "reply": last_reply[:12000] if last_reply else None,
-        }
+        }, "reply", last_reply)
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
 
@@ -2244,35 +2235,6 @@ def _exec_update_setting(args: dict[str, Any]) -> dict[str, Any]:
     settings_file.write_text(_json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
 
     return {"key": key, "old": old_value, "new": value}
-
-
-def _exec_recall_council_conclusions(args: dict[str, Any]) -> dict[str, Any]:
-    topic = str(args.get("topic") or "").strip()
-    if not topic:
-        return {"error": "topic is required", "entries": []}
-    from core.services.council_memory_service import read_all_entries
-    from core.services.council_memory_daemon import (
-        _call_similarity_llm,
-        _parse_indices,
-    )
-    entries = read_all_entries()
-    if not entries:
-        return {"entries": [], "message": "Ingen rådskonklusioner gemt endnu"}
-
-    index_lines = []
-    for i, entry in enumerate(entries, 1):
-        summary = str(entry.get("conclusion") or "")[:120]
-        index_lines.append(f"{i}. [{entry.get('timestamp', '')}] {entry.get('topic', '')} — {summary}")
-    index_text = "\n".join(index_lines)
-
-    llm_response = _call_similarity_llm(recent_context=topic, index_text=index_text)
-    indices = _parse_indices(llm_response, max_idx=len(entries))
-
-    if not indices:
-        return {"entries": [], "message": "Ingen relevante rådskonklusioner fundet"}
-
-    matched = [entries[i - 1] for i in indices]
-    return {"entries": matched}
 
 
 def _exec_internal_api(args: dict[str, Any]) -> dict[str, Any]:
@@ -2570,89 +2532,20 @@ def _exec_interlanguage_protocol(args: dict[str, Any]) -> dict[str, Any]:
                 "error": f"interlanguage_protocol unavailable: {type(exc).__name__}: {exc}"}
 
 
-def _json_safe_cell(v: Any) -> Any:
-    """Coerce a raw SQLite cell value to a JSON-safe type. BLOB/bytes → utf-8
-    text if decodable, else a short base64 placeholder. str/int/float/None are
-    already JSON-safe and pass through untouched. Uden dette forgifter en
-    BLOB-kolonne downstream json.dumps → 'Object of type bytes is not JSON
-    serializable' → hele det synlige run crasher (set 2026-07-10)."""
-    if isinstance(v, (bytes, bytearray)):
-        b = bytes(v)
-        try:
-            return b.decode("utf-8")
-        except (UnicodeDecodeError, ValueError):
-            import base64
-            preview = base64.b64encode(b).decode("ascii")
-            if len(preview) > 88:
-                preview = preview[:88] + "…"
-            return f"<{len(b)} bytes base64:{preview}>"
-    return v
-
-
-def _exec_db_query(args: dict[str, Any]) -> dict[str, Any]:
-    """Run a read-only SELECT query against Jarvis' database."""
-    sql = str(args.get("sql") or "").strip()
-    params_raw = str(args.get("params") or "").strip()
-
-    if not sql:
-        return {"error": "sql is required", "status": "error"}
-
-    # Security: only SELECT allowed — reject any write or schema-modifying statements
-    sql_upper = sql.upper().lstrip()
-    _FORBIDDEN = (
-        "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE",
-        "TRUNCATE", "REPLACE", "ATTACH", "DETACH", "PRAGMA",
-        "VACUUM", "REINDEX", "SAVEPOINT", "RELEASE", "ROLLBACK", "COMMIT", "BEGIN",
-    )
-    for keyword in _FORBIDDEN:
-        if re.match(rf"\b{keyword}\b", sql_upper, re.IGNORECASE):
-            return {
-                "error": f"Only SELECT statements are allowed. '{keyword}' is not permitted.",
-                "status": "error",
-            }
-    if not sql_upper.startswith("SELECT") and not sql_upper.startswith("WITH"):
-        return {"error": "Only SELECT (or WITH ... SELECT) statements are allowed.", "status": "error"}
-
-    params: list[Any] = []
-    if params_raw:
-        try:
-            parsed = json.loads(params_raw)
-            if not isinstance(parsed, list):
-                return {"error": "params must be a JSON array, e.g. [\"value\", 42]", "status": "error"}
-            params = parsed
-        except Exception:
-            return {"error": f"params is not valid JSON: {params_raw[:100]}", "status": "error"}
-
-    try:
-        from core.runtime.db import connect
-        with connect() as conn:
-            # `connect()` returns a POOLED thread-local connection (2026-07-12) — mutating
-            # its row_factory poisons EVERY later query on this thread (e.g. decision_gate's
-            # dict(sqlite3.Row) → ValueError "update sequence element has length N"; Central
-            # RED 2026-07-13). zip(cols, row) works identically on a sqlite3.Row (iterable) as
-            # on a raw tuple, so we don't even need row_factory=None — but if set, RESTORE it.
-            _prev_factory = conn.row_factory
-            try:
-                cur = conn.execute(sql, params)
-                cols = [d[0] for d in cur.description] if cur.description else []
-                rows = cur.fetchmany(200)  # cap at 200 rows
-                result_rows = [
-                    {k: _json_safe_cell(v) for k, v in zip(cols, row)} for row in rows
-                ]
-            finally:
-                conn.row_factory = _prev_factory  # never leave the shared conn poisoned
-        from core.tools.tool_text_render import render_rows
-        _capped = len(result_rows) == 200
-        return {
-            "columns": cols,
-            "rows": result_rows,
-            "row_count": len(result_rows),
-            "capped": _capped,
-            "status": "ok",
-            "text": render_rows(cols, result_rows, capped=_capped),
-        }
-    except Exception as exc:
-        return {"error": str(exc), "status": "error"}
+# Boy Scout 5/10-2026: `db_query` er flyttet til sin egen fil. Udskillelsen
+# var en forudsaetning for at roere den (denne fil var 3.110 linjer), og
+# enheden er naturlig: ét vaerktoej, ét ansvar. Den nye fil baerer ogsaa
+# skemaet i fejlen — maalt fejlede 185 af 777 db_query-kald, naesten alle paa
+# et gaettet tabel- eller kolonnenavn.
+#
+# Re-eksporteret her saa eksisterende imports ikke braekker
+# (`simple_tools.py` og `tests/test_simple_tools_native.py` henter dem herfra).
+# Ryd op naar alle kaldsteder er flyttet naturligt.
+from core.tools.db_query_tool import (  # noqa: E402
+    _exec_db_query,
+    _json_safe_cell,
+    skema_hint,
+)
 
 
 def _exec_compact_context_session(session_id: str | None) -> Any:
@@ -2692,7 +2585,12 @@ def _exec_compact_context(args: dict[str, Any]) -> dict[str, Any]:
         return {
             "status": "ok",
             "freed_tokens": 0,
-            "message": "Ingen historik at komprimere — samtalen er stadig kort.",
+            "message": (
+                "Intet NYT at komprimere — den seneste opsummering daekker allerede "
+                "historikken, og at opsummere den igen ville skrumpe den uden at "
+                "flytte noget. (Sessionen kan sagtens vaere lang; det er overfladen "
+                "EFTER den forrige markoer der afgoer.)"
+            ),
         }
     return {
         "status": "ok",
@@ -2711,154 +2609,48 @@ def _exec_queue_followup(args: dict[str, Any]) -> dict[str, Any]:
         return {"status": "error", "error": "text is required"}
     if len(text) > 2000:
         return {"status": "error", "error": "text exceeds 2000 character limit"}
+    # 3/10-2026: udgangen flyttet fra heartbeat-trigger-koeen til
+    # notification_bridge.
+    #
+    # Koeen er skrive-only: `consume_trigger` kaldes kun to steder i hele
+    # koden (heartbeat_delivery.py:78 og :350), begge bag
+    # `if ping_channel != "webchat"`, og begge tager kun HEAD. Maalt samme
+    # dag: en followup lagt her stod nummer 1.725 i 1.726 poster — den
+    # naaede aldrig frem. Vaerktoejet lovede «kom tilbage ved naeste tick»
+    # og leverede ingenting.
+    #
+    # `send_session_notification` har daemon-vagt: er sessionen aktiv,
+    # koees beskeden i session_inbox og flushes efter Bjoerns tur — praecis
+    # den «kom tilbage naar det passer» som dette vaerktoej lover.
+    # `push=False`: denne vej sendte ikke mobil-push foer.
     try:
-        from core.runtime.heartbeat_triggers import set_trigger_for_default_workspace
+        from core.services.notification_bridge import (
+            delivery_succeeded,
+            send_session_notification,
+        )
     except Exception as exc:
-        return {"status": "error", "error": f"trigger module unavailable: {exc}"}
-    entry = set_trigger_for_default_workspace(
-        reason=reason, source="jarvis-self-followup", text=text
+        return {"status": "error", "error": f"notification bridge unavailable: {exc}"}
+    levering = send_session_notification(
+        text, source="jarvis-self-followup", push=False
     )
-    if entry is None:
-        return {"status": "error", "error": "failed to queue trigger"}
-    return {"status": "queued", "reason": reason, "created_at": entry.get("created_at", "")}
-
-
-def _exec_publish_file(args: dict[str, Any]) -> dict[str, Any]:
-    """Copy or create a file in ~/.jarvis-v2/files/ and return a download URL."""
-    import mimetypes
-    import shutil
-    from core.runtime.config import JARVIS_HOME
-
-    source_path = str(args.get("source_path") or "").strip()
-    filename = str(args.get("filename") or "").strip()
-    content = args.get("content")
-
-    if not filename:
-        return {"status": "error", "error": "filename is required"}
-    # Prevent path traversal
-    safe_name = Path(filename).name
-    if not safe_name:
-        return {"status": "error", "error": "invalid filename"}
-
-    files_dir = JARVIS_HOME / "files"
-    files_dir.mkdir(parents=True, exist_ok=True)
-    dest = files_dir / safe_name
-
-    try:
-        if content is not None:
-            # Write inline content (text or bytes)
-            mode = "wb" if isinstance(content, bytes) else "w"
-            dest.open(mode).write(content)
-        elif source_path:
-            src = Path(source_path)
-            if not src.exists():
-                return {"status": "error", "error": f"source_path not found: {source_path}"}
-            shutil.copy2(src, dest)
-        else:
-            return {"status": "error", "error": "provide source_path or content"}
-    except Exception as exc:
-        return {"status": "error", "error": str(exc)}
-
-    # ADRESSEN SKAL VIRKE DÉR HVOR BRUGEREN ER. Indtil 12/9-2026 stod her
-    # `http://localhost:8080/...`. Filen blev udgivet helt korrekt — og
-    # brugeren fik en adresse der kun virker på den maskine Jarvis selv kører
-    # på. Paa en telefon er `localhost` telefonen. Derfor kunne Bjoern ikke se
-    # en HTML Jarvis lige havde lavet, naar han ikke sad ved computeren.
-    #
-    # Vaerre: hallucinations-vagten nedenfor hentede netop den localhost-URL
-    # FRA SERVEREN, hvor den svarer 200. Vagten var sand om sin form og tavs
-    # om at adressen kun virkede ét sted.
-    _lokal = "http://localhost:8080"
-    try:
-        from core.runtime.secrets import read_runtime_key
-        _base = str(read_runtime_key("public_base_url", "JARVIS_PUBLIC_BASE_URL") or "").strip()
-    except Exception:
-        _base = ""
-    _base = (_base or _lokal).rstrip("/")
-    url = f"{_base}/files/{safe_name}"
-
-    # Hallucination guard: virker ruten?
-    #
-    # 401 OG 403 ER SUCCES HER. Ruten kraever godkendelse — maalt 12/9-2026
-    # giver baade localhost og den udadvendte adresse 401 uden token. Vagten
-    # hentede uden Authorization, fik 401, satte url_verified=False og skrev
-    # «Praesenter IKKE URL'en for brugeren — den virker ikke».
-    #
-    # Resultatet: hver eneste gang en fil blev udgivet, fik Jarvis besked paa
-    # at LADE VAERE med at vise linket. Funktionen virkede; vagten maalte et
-    # ubeskyttet kald mod en beskyttet rute og kaldte det et nedbrud.
-    #
-    # Det vagten skal kunne skelne er «ruten findes og serverer» fra «filen er
-    # ikke der» (404) eller «serveren er nede» (forbindelsesfejl). En 401 svarer
-    # praecis paa det foerste: noget lytter, og det beskytter filen.
-    url_verified = False
-    url_error = ""
-    try:
-        req = urllib_request.Request(url, method="GET")
-        with urllib_request.urlopen(req, timeout=5) as resp:
-            url_verified = 200 <= resp.status < 300
-            if not url_verified:
-                url_error = f"HTTP {resp.status}"
-    except urllib_error.HTTPError as exc:
-        if exc.code in (401, 403):
-            url_verified = True          # ruten lever og beskytter filen
-            url_error = ""
-        else:
-            url_verified = False
-            url_error = f"HTTP {exc.code}"
-    except Exception as exc:
-        url_verified = False
-        url_error = str(exc)
-
-    result: dict[str, Any] = {
-        "status": "ok",
-        "filename": safe_name,
-        "url": url,
-        "markdown_link": f"[{safe_name}]({url})",
-        "size_bytes": dest.stat().st_size,
-        "url_verified": url_verified,
+    if not delivery_succeeded(levering):
+        return {
+            "status": "error",
+            "error": f"delivery-{levering.get('status') or 'error'}",
+        }
+    return {
+        "status": "queued",
+        "reason": reason,
+        "message_id": str((levering.get("message") or {}).get("id") or ""),
     }
-    if url_error:
-        result["url_verify_error"] = url_error
-    if not url_verified:
-        result["warning"] = (
-            f"URL'en {url} returnerede ikke 200 ({url_error or 'unknown'}). "
-            "Præsenter IKKE URL'en for brugeren — den virker ikke."
-        )
-    # HAEFT DEN PAA TUREN. Uden dette bar svaret ikke filen: maalt 12/9-2026
-    # havde NUL assistent-beskeder en image/file-blok, saa klienten - der
-    # renderer efter blokke - kunne ikke vise den. Samme hul som taenkningen
-    # havde, og samme loesning: laeg fra dig her, tag imod ved persistering.
-    try:
-        from core.services.published_files import note as _note_udgivet
-        # NØGLENAVNET ER `_runtime_turn_id` — ikke `_runtime_run_id`. Executoren
-        # (simple_tool_executor._prepare_call) stamper `_runtime_turn_id`, så den
-        # gamle læsning gav ALTID tom run_id og `note()` returnerede straks.
-        # Målt 13/9-2026: `published_files` havde derfor aldrig haeftet noget —
-        # nul assistent-beskeder bar en image/file-blok. Fallback'et beholdes saa
-        # en fremtidig kilde med det andet navn ikke tavst falder ud igen.
-        _note_udgivet(
-            str(args.get("_runtime_turn_id") or args.get("_runtime_run_id") or ""),
-            filename=safe_name,
-            url=url,
-            mime_type=str(mimetypes.guess_type(safe_name)[0] or ""),
-            size_bytes=int(result.get("size_bytes") or 0),
-        )
-    except Exception:
-        pass  # en visning maa aldrig braekke selve udgivelsen
 
-    if _base == _lokal:
-        # SIG DET. En localhost-adresse er ikke en fejl her paa maskinen, men
-        # den kan ikke deles. Uden denne linje ville svaret se fuldt gyldigt ud
-        # og vaere ubrugeligt for enhver anden end serveren selv.
-        result["kun_lokal"] = True
-        result["warning"] = (
-            f"{result.get('warning', '')} Adressen er en LOKAL adresse "
-            "({_lokal}) og virker ikke fra telefon eller anden maskine. "
-            "Saet `public_base_url` i runtime.json til den adresse klienterne "
-            "bruger, hvis filen skal kunne deles."
-        ).strip().replace("{_lokal}", _lokal)
-    return result
+
+# `_exec_publish_file` er UDSKILT til `publish_file_tool.py` (4/10-2026).
+# Boy Scout: denne fil staar paa 3.240 linjer, og vaerktoejet skulle have
+# aendret LOGIK (filer per bruger), ikke bare faa en tilfoejelse. Den
+# naermeste sammenhaengende enhed er vaerktoejet selv. Navnet re-eksporteres,
+# saa ingen import braekker; ryddes op naar kaldestederne flytter naturligt.
+from core.tools.publish_file_tool import _exec_publish_file  # noqa: E402,F401
 
 
 def _exec_github_list_issues(args: dict[str, Any]) -> dict[str, Any]:
@@ -2894,6 +2686,65 @@ def _exec_gmail_list(args: dict[str, Any]) -> dict[str, Any]:
     return list_inbox(uid, max_results=args.get("max_results", 10))
 
 
+def _exec_gmail_get(args: dict[str, Any]) -> dict[str, Any]:
+    """Læs HELE brødteksten i én mail via brugerens EGEN connector-token.
+
+    `gmail_search`/`gmail_list` giver kun et snippet. 10/11-2026 kunne jeg
+    derfor ikke afgøre hvad Krak faktisk havde forbeholdt sig — svaret lå
+    efter snippet-grænsen.
+    """
+    from core.services.gmail_connector import get_message
+    uid = _operator_user_id(args)
+    return get_message(uid, str(args.get("message_id") or ""))
+
+
+def _exec_gmail_modify(args: dict[str, Any]) -> dict[str, Any]:
+    """Flyt/arkivér/gendan eksplicitte Gmail-id'er. dry_run er sand som standard."""
+    from core.services.gmail_connector import modify_messages
+    uid = _operator_user_id(args)
+    ids = args.get("message_ids")
+    if isinstance(ids, str):
+        ids = [ids]
+    return modify_messages(
+        uid,
+        list(ids or []),
+        action=str(args.get("action") or "trash"),
+        dry_run=bool(args.get("dry_run", True)),
+    )
+
+
+def _exec_gmail_filter_list(args: dict[str, Any]) -> dict[str, Any]:
+    """List filtre på brugerens EGEN Gmail-konto."""
+    from core.services.gmail_connector import list_filters
+    uid = _operator_user_id(args)
+    return list_filters(uid)
+
+
+def _exec_gmail_filter_create(args: dict[str, Any]) -> dict[str, Any]:
+    """Opret et varigt filter. dry_run er sand som standard."""
+    from core.services.gmail_connector import create_filter
+    uid = _operator_user_id(args)
+    criteria = args.get("criteria")
+    action = args.get("action")
+    return create_filter(
+        uid,
+        criteria if isinstance(criteria, dict) else {},
+        action if isinstance(action, dict) else {},
+        dry_run=bool(args.get("dry_run", True)),
+    )
+
+
+def _exec_gmail_filter_delete(args: dict[str, Any]) -> dict[str, Any]:
+    """Slet et filter. dry_run er sand som standard."""
+    from core.services.gmail_connector import delete_filter
+    uid = _operator_user_id(args)
+    return delete_filter(
+        uid,
+        str(args.get("filter_id") or ""),
+        dry_run=bool(args.get("dry_run", True)),
+    )
+
+
 def _exec_gmail_send(args: dict[str, Any]) -> dict[str, Any]:
     """Send mail på brugerens vegne — bag approval-kort (som operator-tools)."""
     uid = _operator_user_id(args)
@@ -2911,8 +2762,43 @@ def _exec_gmail_send(args: dict[str, Any]) -> dict[str, Any]:
             "message": f"Jarvis vil sende en mail til {to} med emnet \"{subject}\".",
             "command": f"Til: {to} · Emne: {subject}\n\n{preview}",
         }
+    # DUBLET-VAERN (9/11-2026). `gmail_send` ligger uden for godkendelses-broen
+    # (`approval_rollout_gate.py:47`), saa broens dedup daekker den ikke.
+    # Maalt 8/11: tre identiske indsigelser gik ud inden for elleve sekunder.
+    # `send_message` har ingen retry og ingen idempotens-noegle, saa hvert kald
+    # er en ny mail. Den sandsynlige kilde er et timeout EFTER serveren
+    # accepterede: funktionen svarer `error`, modellen proever igen, og mailen
+    # ER sendt.
+    #
+    # Noeglen er (til, emne, broedtekst). Et legitimt gensend kraever
+    # `allow_resend: true` — saa er gentagelsen en BESLUTNING nogen har taget,
+    # ikke noget der sker fordi et kald blev gentaget.
+    from core.runtime.db_approval_bridge import allerede_sendt, registrer_send
+    send_args = {"to": to, "subject": subject, "body": body}
+    if not bool(args.get("allow_resend")):
+        forsoeg = allerede_sendt("gmail_send", send_args)
+        if forsoeg is not None:
+            return {
+                "status": "error",
+                "error": "already_sent",
+                "sent_at": forsoeg["sent_at"],
+                "message_id": forsoeg["message_id"],
+                "message": (
+                    f"En identisk mail til {to} blev allerede sendt "
+                    f"{forsoeg['sent_at'][:16]}Z. Intet nyt sendt. "
+                    "Brug allow_resend=true hvis den bevidst skal gentages."
+                ),
+            }
+
     from core.services.gmail_connector import send_message
-    return send_message(uid, to, subject, body)
+    svar = send_message(uid, to, subject, body)
+    if isinstance(svar, dict) and svar.get("status") == "ok":
+        try:
+            registrer_send("gmail_send", send_args,
+                           message_id=str(svar.get("id") or ""))
+        except Exception as exc:  # noqa: BLE001 — et sporskrift maa ikke vaelte en sendt mail
+            logger.warning("gmail_send: kunne ikke registrere send: %s", exc)
+    return svar
 
 
 def _exec_calendar_list_events(args: dict[str, Any]) -> dict[str, Any]:
@@ -2926,6 +2812,13 @@ def _exec_drive_search(args: dict[str, Any]) -> dict[str, Any]:
     from core.services.google_connector import drive_search
     return drive_search(_operator_user_id(args), query=str(args.get("query") or ""),
                         max_results=args.get("max_results", 10))
+
+
+def _exec_drive_download(args: dict[str, Any]) -> dict[str, Any]:
+    """Hent en Drive-fil til brugerens filmappe og returnér et link."""
+    from core.services.google_connector import drive_download
+    return drive_download(_operator_user_id(args), str(args.get("file_id") or "").strip(),
+                          export_as=str(args.get("export_as") or ""))
 
 
 def _exec_docs_read(args: dict[str, Any]) -> dict[str, Any]:
@@ -3010,6 +2903,60 @@ def _exec_sheets_write(args: dict[str, Any]) -> dict[str, Any]:
     return write_sheet(_operator_user_id(args), spreadsheet_id, cell_range, values)
 
 
+def _exec_docs_create(args: dict[str, Any]) -> dict[str, Any]:
+    """Opret et Google-dokument — bag approval-kort."""
+    title = str(args.get("title") or "").strip()
+    text = str(args.get("text") or "")
+    if not title:
+        return {"status": "error", "error": "title_required"}
+    if not bool(args.get("_runtime_trust_all")):
+        return {
+            "status": "approval_needed",
+            "tool_name": "docs_create",
+            "message": f"Jarvis vil oprette et Google-dokument: \"{title}\".",
+            "command": f"Doc: {title}" + (f"\n\n{text[:200]}" if text else ""),
+        }
+    from core.services.google_connector import create_doc
+    return create_doc(_operator_user_id(args), title, text=text)
+
+
+def _exec_sheets_create(args: dict[str, Any]) -> dict[str, Any]:
+    """Opret et Google-regneark — bag approval-kort."""
+    title = str(args.get("title") or "").strip()
+    values = args.get("values")
+    if not title:
+        return {"status": "error", "error": "title_required"}
+    if values is not None and not isinstance(values, list):
+        return {"status": "error", "error": "values_must_be_list"}
+    if not bool(args.get("_runtime_trust_all")):
+        antal = len(values) if isinstance(values, list) else 0
+        return {
+            "status": "approval_needed",
+            "tool_name": "sheets_create",
+            "message": f"Jarvis vil oprette et regneark: \"{title}\""
+                       + (f" med {antal} række(r)." if antal else "."),
+            "command": f"Sheet: {title}" + (f" · {antal} rækker" if antal else ""),
+        }
+    from core.services.google_connector import create_sheet
+    return create_sheet(_operator_user_id(args), title, values=values)
+
+
+def _exec_slides_create(args: dict[str, Any]) -> dict[str, Any]:
+    """Opret en Google-præsentation — bag approval-kort."""
+    title = str(args.get("title") or "").strip()
+    if not title:
+        return {"status": "error", "error": "title_required"}
+    if not bool(args.get("_runtime_trust_all")):
+        return {
+            "status": "approval_needed",
+            "tool_name": "slides_create",
+            "message": f"Jarvis vil oprette en præsentation: \"{title}\".",
+            "command": f"Slides: {title}",
+        }
+    from core.services.google_connector import create_slides
+    return create_slides(_operator_user_id(args), title)
+
+
 def _exec_pdf_read(args: dict[str, Any]) -> dict[str, Any]:
     """Læs/ekstraher tekst fra en PDF (sti eller URL)."""
     from core.services.pdf_connector import read_pdf
@@ -3050,6 +2997,8 @@ __all__ = [
     "_operator_user_id",
     "_exec_list_initiatives",
     "_exec_push_initiative",
+    "_exec_decline_initiative",
+    "_exec_abandon_initiative",
     "_exec_read_model_config",
     "_exec_read_mood",
     "_exec_adjust_mood",
@@ -3072,6 +3021,7 @@ __all__ = [
     "_exec_trigger_heartbeat_tick",
     "_exec_send_telegram_message",
     "_exec_read_attachment",
+    "_exec_observe_media",
     "_exec_list_attachments",
     "_exec_query_why",
     "_exec_send_ntfy",
@@ -3081,8 +3031,6 @@ __all__ = [
     "_exec_discord_channel",
     "_exec_search_chat_history",
     "_exec_home_assistant",
-    "_exec_convene_council",
-    "_exec_quick_council_check",
     "_exec_spawn_agent_task",
     "_exec_send_message_to_agent",
     "_exec_list_agents",
@@ -3095,7 +3043,6 @@ __all__ = [
     "_exec_eventbus_recent",
     "_is_sensitive_setting",
     "_exec_update_setting",
-    "_exec_recall_council_conclusions",
     "_exec_internal_api",
     "_exec_my_project_status",
     "_exec_my_project_journal_write",
@@ -3114,6 +3061,10 @@ __all__ = [
     "_exec_github_list_prs",
     "_exec_gmail_search",
     "_exec_gmail_list",
+    "_exec_gmail_modify",
+    "_exec_gmail_filter_list",
+    "_exec_gmail_filter_create",
+    "_exec_gmail_filter_delete",
     "_exec_gmail_send",
     "_exec_calendar_list_events",
     "_exec_drive_search",
@@ -3136,7 +3087,11 @@ def _exec_operator_channel(args: dict[str, Any]) -> dict[str, Any]:
     """Aabn/luk/vis operator-kanalen. Owner-only for open/close."""
     from core.services import operator_channel as oc
     handling = str(args.get("action") or "status").strip().lower()
-    sid = oc.current_session_id()
+    # Samme noegle som bash bruger: det id executoren gav dette kald. Foer slog
+    # aabning og brug op i hver sin doede kilde, og noeglen blev `_default` for
+    # alle sessioner (maalt 5/10-2026).
+    sid = (str(args.get("_runtime_session_id") or "").strip()
+           or oc.current_session_id())
     if handling == "status":
         return oc.status(sid)
     ejer = oc.current_is_owner()
@@ -3144,46 +3099,6 @@ def _exec_operator_channel(args: dict[str, Any]) -> dict[str, Any]:
         return oc.open_channel(sid, is_owner=ejer)
     if handling == "close":
         return oc.close_channel(sid, is_owner=ejer)
-    return {"status": "error", "error": f"ukendt action: {handling!r}"}
-
-def _exec_mcp(args: dict[str, Any]) -> dict[str, Any]:
-    """Én indgang til MCP: se, godkend, list vaerktoejer, kald.
-
-    Samlet i ét vaerktoej frem for fem, fordi fem navne i tool-arrayet koster
-    plads i en pulje paa 48 — og fordi de fire foerste kun bruges én gang pr.
-    server, mens `call` bruges hele tiden.
-    """
-    from core.services import mcp_manager, mcp_trust
-    handling = str(args.get("action") or "status").strip().lower()
-    server = str(args.get("server") or "").strip()
-
-    if handling == "status":
-        return mcp_manager.status()
-    if handling == "allow":
-        if not server:
-            return {"status": "error", "error": "server mangler"}
-        # Kun Bjoern kan godkende en fremmed server til at koere paa hans
-        # vegne. Det er den samme graense som operator-kanalen.
-        from core.services.operator_channel import current_is_owner
-        if not current_is_owner():
-            return {"status": "error",
-                    "error": "kun Bjørn kan godkende en MCP-server"}
-        return mcp_trust.allow(server)
-    if handling == "revoke":
-        from core.services.operator_channel import current_is_owner
-        if not current_is_owner():
-            return {"status": "error",
-                    "error": "kun Bjørn kan tilbagekalde en MCP-server"}
-        return mcp_trust.revoke(server)
-    if handling == "tools":
-        if not server:
-            return {"status": "error", "error": "server mangler"}
-        return mcp_manager.list_tools(server)
-    if handling == "call":
-        vaerktoej = str(args.get("tool") or "").strip()
-        if not server or not vaerktoej:
-            return {"status": "error", "error": "server og tool er påkrævet"}
-        return mcp_manager.call(server, vaerktoej, args.get("arguments") or {})
     return {"status": "error", "error": f"ukendt action: {handling!r}"}
 
 def _exec_checkpoint(args: dict[str, Any]) -> dict[str, Any]:

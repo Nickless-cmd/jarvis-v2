@@ -84,6 +84,7 @@ def tick_cache_maintenance_daemon() -> dict[str, object]:
         events_pruned = 0
         telemetry_pruned: dict[str, object] = {}
         versioned_pruned: dict[str, object] = {}
+        cadence_pruned: dict[str, int] = {}
         try:
             from core.services.events_retention import (
                 prune_old_events, prune_telemetry_tables, prune_versioned_tables,
@@ -93,6 +94,18 @@ def tick_cache_maintenance_daemon() -> dict[str, object]:
             versioned_pruned = prune_versioned_tables()
         except Exception:
             pass
+
+        # Kadence-journalen havde en prune-funktion der KUN blev kaldt fra en
+        # test. Målt 16/11-2026: 231.645 rækker og ~19.000/dag, nul
+        # produktionskald — samme figur som `cheap_lane_route_decisions`, der
+        # blev 45 % af databasen i september fordi ingen havde sat den på
+        # listen. Den kobles her frem for på en egen liste, så den følger den
+        # kørsel der allerede rydder op.
+        try:
+            from core.runtime.db_cadence_journal import prune_cadence_decisions
+            cadence_pruned = prune_cadence_decisions()
+        except Exception as exc:  # noqa: BLE001 — best-effort oprydning, men den skal ses
+            _log.warning("kadence-oprydning fejlede: %s", exc)
 
         # State-fil-rotation: de operationelle JSON-filer i ~/.jarvis-v2/state
         # havde aldrig fået ryddet (målt 30-08: plan_proposals havde 400 poster
@@ -152,6 +165,19 @@ def tick_cache_maintenance_daemon() -> dict[str, object]:
         except Exception as exc:
             _log.debug("cleanup_old_results fejlede: %s", exc)
 
+        # Daemon-output-loggen. `daemon_output_log_cleanup` blev kaldt fra ÉN
+        # heartbeat-gren, og den gren kunne aldrig fyres fordi den manglede i
+        # whitelisten — saa oprydningen kørte i praksis aldrig. Da grenen blev
+        # fjernet 17/11-2026 stod funktionen helt uden kalder, og loggen ville
+        # vokse frit. Samme mønster som de tre poster ovenfor: bygget, men
+        # aldrig tilsluttet noget der faktisk kører.
+        daemon_log_pruned = 0
+        try:
+            from core.runtime.db import daemon_output_log_cleanup
+            daemon_log_pruned = daemon_output_log_cleanup(max_age_days=7)
+        except Exception as exc:
+            _log.debug("daemon_output_log_cleanup fejlede: %s", exc)
+
         # Forældreløse balancer-slots: profiler der aldrig vælges (backup-mapper,
         # provider-navngivne profiler). Målt 01-09: 166 af 264 poster var inert
         # historik, så state-filen så dobbelt så stor ud som virkeligheden.
@@ -176,11 +202,13 @@ def tick_cache_maintenance_daemon() -> dict[str, object]:
             "events_pruned": events_pruned,
             "telemetry_pruned": telemetry_pruned,
             "versioned_pruned": versioned_pruned,
+            "cadence_pruned": cadence_pruned,
             "state_files_pruned": state_files_pruned,
             "orphan_uploads": orphan_uploads,
             "orphan_slots": orphan_slots,
             "rotated_logs": rotated_logs,
             "tool_results_pruned": tool_results_pruned,
+            "daemon_log_pruned": daemon_log_pruned,
             "uden_politik": uden_politik,
             "wal_checkpoint": wal_checkpoint,
         }

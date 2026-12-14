@@ -48,7 +48,7 @@ def append_message(session_id: str, *, role: str, content: str,
                    workspace_name: str = "", reasoning_content: str = "",
                    git_sha: str = "", content_json: Any = None,
                    message_id: str | None = None,
-                   owner: str = "chat") -> dict[str, Any]:
+                   owner: str = "chat", run_id: str = "") -> dict[str, Any]:
     """Skriv én besked gennem ledgeren og lad projektoren lave rækken.
 
     Kaster hvis skriveretten ikke kunne tages, eller hvis skrivningen fejlede.
@@ -79,6 +79,7 @@ def append_message(session_id: str, *, role: str, content: str,
                 "reasoning_content": str(reasoning_content or ""),
                 "git_sha": str(git_sha or ""),
                 "content_json": content_json, "created_at": ts,
+                "run_id": str(run_id or ""),
             },
         })
         # `close()` flusher OG projicerer. Fejler flushen, kaster den — og det

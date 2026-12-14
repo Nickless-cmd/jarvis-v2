@@ -1,0 +1,192 @@
+/* Skrift i chatten følger den lyse, rolige læsning fra referencen. */
+.chatview .jarvis-body,
+.chatview .raekkevisning {
+  color: var(--fg-1);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.chatview .jarvis-body p { margin-bottom: 0.85em; }
+.chatview .jarvis-body h1 { font-size: 1.5em; }
+.chatview .jarvis-body h2 { font-size: 1.3em; }
+.chatview .jarvis-body h3 { font-size: 1.15em; }
+.chatview .native-rich { margin-block: 1.1em 1.35em; }
+
+/* Ord-for-ord-halen optager sin endelige plads fra første frame. Kun paint /
+ * compositing-egenskaber animeres: opacity, color og transform. */
+.streaming-word-tail {
+  --streaming-tail-duration: 220ms;
+  /* Farven har sin EGEN varighed (23/11-2026, Bjørn: «ord for ord animationen
+   * køre så hurtigt det næsten virker klumperne … ikke 5 ord, 2 max 3»).
+   *
+   * MÅLT i Chromium 23/11-2026 på den ægte MarkdownRenderer, pacing ~40 tegn
+   * hver 100 ms. Talt som «ord hvis farve ikke er slutfarven, pr. frame»:
+   *
+   *   220 ms + delay 99   median 6 ord   maks 11
+   *   220 ms + delay 0    median 4        maks 9
+   *   160 ms + delay 0    median 3        maks 7
+   *   120 ms + delay 40   median 3        maks 8
+   *    90 ms + delay 0    median 2        maks 5
+   *
+   * Antallet styres af hvor længe ordet er i en ikke-slutfarve — altsaa
+   * VARIGHEDEN, ikke kurvens form. (Derfor maaler 70 % accent-hold og jaevn
+   * glidning samme antal: de varer lige laenge.) Opacity-animationen skal
+   * blive paa 220 ms, ellers popper ordet ind i stedet for at tone frem —
+   * derfor er de to varigheder splittet.
+   *
+   * 120 ms er 7 frames: stadig en glidning, ikke et hop. */
+  --streaming-tail-color-duration: 120ms;
+  --streaming-tail-color-delay: 40ms;
+  --streaming-tail-part-offset: 30ms;
+  --streaming-tail-easing: cubic-bezier(0.25, 0.1, 0.25, 1);
+  /* Slutfarven er den arvede brodtekst-farve, ikke en graa. GPT's variant
+   * `Neutral` er den eneste der lander i `#8f8f8f`; `Normal` og `Snappy`
+   * lander i `color-text-prose`. En graa slutfarve efterlod de tre sidste ord
+   * permanent daempede — det er den "blaa der ikke holder". */
+  color: var(--fg-1);
+  animation:
+    streaming-word-opacity var(--streaming-tail-duration) var(--streaming-tail-easing)
+      calc(var(--streaming-tail-order, 0) * var(--streaming-tail-part-offset)) both,
+    streaming-word-color var(--streaming-tail-color-duration, var(--streaming-tail-duration))
+      var(--streaming-tail-easing)
+      calc(var(--streaming-tail-color-delay) + var(--streaming-tail-order, 0) * var(--streaming-tail-part-offset)) both;
+}
+
+/* Fire punkter ved 0/6/12/15 % af varigheden, med GPT's eget easing pr.
+ * segment. Teksten er fuldt synlig efter 15 % — resten af varigheden er den
+ * tid ordet venter paa at naeste ord lander. */
+@keyframes streaming-word-opacity {
+  0% { opacity: var(--streaming-tail-opacity-start, 0); transform: translateY(0.08em);
+       animation-timing-function: cubic-bezier(0, 0, 0.58, 1); }
+  6% { opacity: var(--streaming-tail-opacity-early, 0.18); transform: translateY(0.06em);
+       animation-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1); }
+  12% { opacity: var(--streaming-tail-opacity-mid, 0.72); transform: translateY(0.02em);
+       animation-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1); }
+  15% { opacity: var(--streaming-tail-opacity-end, 1); transform: translateY(0); }
+  100% { opacity: var(--streaming-tail-opacity-end, 1); transform: translateY(0); }
+}
+
+/* Ordets ankomstfarve er PALETTENS accent — ikke GPT's faste blaa.
+ *
+ * MÅLT 20/11-2026 (Bjørn: «farven er stadig blaa» derefter «farven skal foelge
+ * farve paletten valgt i desk»): `#3a83f7` var hardkodet fra GPT's `Snappy`-
+ * variant, saa ordet blev blaat uanset om Bjørn havde valgt groen, teal, lilla,
+ * rav, blaa eller rose.
+ *
+ * SKAERPET 20/11-2026 (Bjørn: «palettes farve … skal den vaere skarpere»):
+ * foerste udgave brugte `--accent-text`, som paa LYS flade er den moerknede
+ * variant (`#3d7f5c` mod `#6ee7a8`). Ordets ankomst saa derfor daempet ud.
+ * Her bruges `--accent` — palettens rene, umoerknede farve — og en kort gloed
+ * i SAMME farve goer ankomsten markant uden at roere slutfarven, som stadig
+ * er brodtekstens `--fg-1`. Gloeden doer efter 55 % af varigheden, saa ordet
+ * staar rent naar naeste ord lander. */
+/* JÆVN GLIDNING (23/11-2026, Bjørn: «ord for ord animationen køre så hurtigt
+ * det næsten virker klumperne»).
+ *
+ * MÅLT i Chromium på den ægte komponent: den tidligere kurve holdt accent-
+ * farven i 70 % af varigheden og brugte de sidste 30 % på overgangen. Ved
+ * 220 ms var det 154 ms hold og 66 ms overgang — fire frames. Farven stod
+ * STILLE i 50 af 54 samplede frames og sprang 101/765 i én frame. Det er et
+ * hop, ikke en glidning, og det er det Bjørn ser som «klumper».
+ *
+ * Nu glider farven jævnt gennem hele varigheden. Med 120 ms er det syv
+ * frames — samme blødhed som før, men uden at ordet hænger i accent. */
+@keyframes streaming-word-color {
+  0% { color: var(--accent); }
+  100% { color: var(--fg-1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streaming-word-tail {
+    animation: none;
+    opacity: 1;
+    color: var(--fg-1);
+    transform: none;
+  }
+}
+
+/* ── Fladens ankomst (29/10-2026, Bjørn: «kode boksen … og så blink») ──
+ *
+ * Paceren springer nu over en komplet `jarvis-ui`-fence, så fladen lander i
+ * ét hug i stedet for at vokse frem som en kodeboks. Et spring uden en
+ * overgang læses som et blink, så den glider de sidste 10 px op mens den
+ * fader ind. Varigheden er kort med vilje: over ~250 ms føles fladen som om
+ * den tøver med at vise noget den allerede har.
+ *
+ * Animationen er bundet til `.flade-ankomst`, hvis `key` er fladens INDHOLD —
+ * se `NativeRichBlock`. Uden den binding ville den fyre ved hver re-render.
+ *
+ * Tallene står som variabler, så de kan justeres uden at røre logikken.
+ */
+.flade-ankomst {
+  --flade-ankomst-ms: 180ms;
+  --flade-ankomst-px: 10px;
+  animation: flade-ankomst var(--flade-ankomst-ms) ease-out both;
+}
+
+@keyframes flade-ankomst {
+  from { opacity: 0; transform: translateY(var(--flade-ankomst-px)); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Reduced motion: ingen bevægelse, kun synlighed. */
+@media (prefers-reduced-motion: reduce) {
+  .flade-ankomst {
+    animation-name: flade-ankomst-ren;
+    animation-duration: var(--flade-ankomst-ms);
+  }
+}
+
+@keyframes flade-ankomst-ren {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Placeholder for veje UDEN om paceren: persisteret besked, replay og
+ * genindlæsning. Rå JSON i en kodeboks viser halve data som om det var
+ * indhold — her står der i stedet at fladen er på vej. */
+.flade-pending {
+  display: flex;
+  align-items: center;
+  min-height: 2.6em;
+  margin-block: 1.1em 1.35em;
+  padding: 0.55em 0.8em;
+  border: 1px dashed var(--border-1, rgba(255, 255, 255, 0.14));
+  border-radius: var(--radius-md);
+}
+
+.flade-status {
+  margin-block: -0.6em 1em;
+  font-size: 12px;
+  color: var(--fg-3, var(--fg-2));
+  opacity: 0.8;
+}
+
+.flade-pending-tekst {
+  font-size: 13px;
+  color: var(--fg-2);
+  opacity: 0.85;
+}
+
+/* 30/10-2026: den tredje vej. En flade der ikke kunne tegnes på en FÆRDIG
+ * besked. Hverken spinner (intet forberedes) eller rå JSON (den er ikke
+ * indhold). Bevidst uden ramme og uden accent-farve: det er en note om
+ * formen, ikke en fejl i svaret — en rød boks ville påstå mere end der skete. */
+.flade-utilgaengelig {
+  margin-block: 0.9em 1.1em;
+  padding-left: 0.75em;
+  border-left: 2px solid var(--border-1, rgba(255, 255, 255, 0.14));
+}
+
+.flade-utilgaengelig-tekst {
+  font-size: 12.5px;
+  color: var(--fg-2);
+  opacity: 0.7;
+  font-style: italic;
+}
+
+/* Bevar mørkt tema, men gør sessionsnavne og navigation lettere at læse. */
+.sidebar .session-item { color: var(--fg-1); }
+.sidebar .sidebar-label { color: var(--fg-2); opacity: 1; }
+.sidebar .sidebar-nav-row { color: var(--fg-1); }

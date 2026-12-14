@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import queue
 import re
 import threading
 import time
@@ -10,7 +11,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib import error as urllib_error  # noqa: F401  (re-exported surface)
 from urllib import request as urllib_request  # noqa: F401  (re-exported surface)
 
@@ -114,8 +115,8 @@ from core.identity.candidate_workflow import (
     auto_apply_safe_memory_md_candidates,
     auto_apply_safe_user_md_candidates,
 )
-from core.identity.workspace_bootstrap import ensure_default_workspace
 from core.runtime.config import PROJECT_ROOT
+from core.runtime.workspace_paths import heartbeat_home, heartbeat_state_path
 from core.runtime.db import (
     get_heartbeat_runtime_state,
     record_heartbeat_runtime_tick,
@@ -150,7 +151,6 @@ from core.services.boredom_curiosity_bridge import (
     build_boredom_curiosity_bridge_surface,
 )
 
-HEARTBEAT_STATE_REL_PATH = Path("runtime/HEARTBEAT_STATE.json")
 HEARTBEAT_ALLOWED_DECISIONS = {"noop", "propose", "execute", "ping", "initiative"}
 def _inner_life_action_hints() -> list[str]:
     """Tynd delegation til `heartbeat_action_hints` (Boy Scout: denne fil er 7.6k linjer).
@@ -190,7 +190,6 @@ HEARTBEAT_ALLOWED_EXECUTE_ACTIONS = {
     # Level 1 autonomy — actually writes to Jarvis' own territory
     "autonomous_daily_note",
     # Consciousness roadmap actions
-    "analyze_cross_signals",
     "generate_narrative_identity",
     "update_boredom_state",
     "generate_emergent_goal",
@@ -268,6 +267,11 @@ def start_heartbeat_scheduler(*, name: str = "default") -> None:
     """
     from core.services import heartbeat_scheduler
     heartbeat_scheduler.start(name=name)
+    # Vagten har sin egen tråd og lever uafhængigt af scheduler-tråden.
+    try:
+        heartbeat_scheduler.start_watchdog()
+    except Exception:
+        logger.warning("heartbeat watchdog could not start", exc_info=True)
 
 
 def stop_heartbeat_scheduler(*, name: str = "default") -> None:
@@ -557,7 +561,11 @@ def _heartbeat_runtime_surface_uncached(name: str = "default") -> dict[str, obje
         continuity_source=continuity_source,
     )
     _write_heartbeat_state_artifact(
-        workspace_dir=ensure_default_workspace(name=name),
+        # 12/10-2026: var `ensure_default_workspace(name)` — den BOOTSTRAPPEDE
+        # en mappe som side-effekt, og `_write_heartbeat_state_artifact`
+        # ignorerer parameteren. Maalt: `tick_with_phases(name="t")` skabte
+        # `workspaces/t/` i produktionen.
+        workspace_dir=heartbeat_home(),
         payload={
             "state": merged,
             "policy": policy,
@@ -672,6 +680,16 @@ def _build_cognitive_surfaces() -> dict[str, object]:
         lambda: __import__(
             "core.services.gut_engine", fromlist=["build_gut_surface"]
         ).build_gut_surface(),
+    )
+    # Counterfactual decision delta (12/10-2026): hvor ofte flyttede den lærte gut-bias
+    # gatens afgørelse? Læser den persistente gate_verdict-ledger. Uden denne flade ville
+    # tællingen være endnu en skrive-sti uden læser.
+    _safe_surface(
+        surfaces,
+        "gut_counterfactual",
+        lambda: __import__(
+            "core.services.gut_engine", fromlist=["build_gut_counterfactual_surface"]
+        ).build_gut_counterfactual_surface(),
     )
     _safe_surface(
         surfaces,
@@ -1259,6 +1277,99 @@ _HEARTBEAT_TICK_COUNTER = 0
 _META_REFLECTION_INFLIGHT = False
 
 
+# ── Delt traad-pulje for deadline-bundne daemon-tik (13/10-2026) ──────────────
+# FOER: _daemon_tick_with_deadline spawnede en raa threading.Thread per kald og
+# lod den do bagefter. Der er 61 kaldesteder, og hvert kald betalte foe+doed:
+# maalt 52 us CPU mod 14 us for at genbruge en traad der allerede findes.
+#
+# Hvorfor ikke ThreadPoolExecutor: dens workers er NON-daemon (maalt 13/10), og
+# dens atexit-handler joiner dem ved interpreter-exit. En daemon der haenger
+# forbi sin deadline ville derfor kunne BLOKERE en genstart. De raa traade i dag
+# er daemon=True og goer det ikke — den egenskab bevares her.
+#
+# Designet: en pulje af daemon-traade med genbrug.
+#   - Er en traad ledig i _DAEMON_POOL_IDLE, faar den opgaven (genbrug).
+#   - Er ingen ledig, foes en frisk traad — praecis som foer.
+#   - En traad der ikke bliver faerdig inden sin deadline gives ALDRIG tilbage
+#     til puljen; den doer efter TTL. Den blokerer derfor ikke andre, og puljen
+#     kan ikke udtoemmes.
+#   - Ledige traade udloeber efter _DAEMON_POOL_TTL_SECONDS, saa antallet falder
+#     tilbage til nul i stille perioder.
+_DAEMON_POOL_TTL_SECONDS = 30.0
+_DAEMON_POOL_LOCK = threading.Lock()
+_DAEMON_POOL_IDLE: list[tuple[threading.Thread, "queue.Queue"]] = []
+_DAEMON_POOL_STATS: dict[str, int] = {"spawned": 0, "reused": 0}
+
+
+def _daemon_pool_worker(task_q: "queue.Queue") -> None:
+    """Koer opgaver fra egen koe indtil TTL udloeber uden nyt arbejde.
+
+    Traaden parkerer IKKE sig selv — den laegges tilbage i puljen af den kalder
+    der fik sit svar (se _daemon_pool_release). En opgave der ikke bliver
+    faerdig inden sin deadline bliver derfor aldrig givet tilbage, og traaden
+    doer efter TTL i stedet for at blive genbrugt.
+    """
+    while True:
+        try:
+            item = task_q.get(timeout=_DAEMON_POOL_TTL_SECONDS)
+        except queue.Empty:
+            # Dobbelt-tjek under laasen: submitteren kan have lagt en opgave i
+            # vinduet mellem at vi fik Empty og nu. Fjern os selv fra _IDLE og
+            # afslut KUN hvis koen stadig er tom — ellers loeser vi opgaven.
+            with _DAEMON_POOL_LOCK:
+                try:
+                    item = task_q.get_nowait()
+                except queue.Empty:
+                    for i, (_t, q) in enumerate(_DAEMON_POOL_IDLE):
+                        if q is task_q:
+                            _DAEMON_POOL_IDLE.pop(i)
+                            break
+                    return
+        if item is None:
+            return
+        runner, box = item
+        try:
+            runner(box)
+        except Exception:
+            pass  # runner fanger selv; sidste vaern mod at draebe workeren
+
+
+def _daemon_pool_dispatch(
+    runner: "Callable[[list[Any]], None]", box: list[Any]
+) -> tuple[threading.Thread, "queue.Queue"]:
+    """Giv opgaven til en ledig daemon-traad — eller foes en frisk.
+
+    Opgaven laegges i koen MENS laasen holdes. Ellers kan en traad der er ved at
+    udloeve sin TTL naa at fjerne sig selv og do i vinduet mellem at vi tog den
+    fra _IDLE og til vi lagde opgaven — og saa ville opgaven aldrig blive loest.
+    """
+    with _DAEMON_POOL_LOCK:
+        while _DAEMON_POOL_IDLE:
+            t, q = _DAEMON_POOL_IDLE.pop()
+            if not t.is_alive():
+                continue  # doed eller doende — smid vaek, proev naeste
+            q.put_nowait((runner, box))
+            _DAEMON_POOL_STATS["reused"] += 1
+            return t, q
+        q = queue.Queue(maxsize=1)
+        t = threading.Thread(
+            target=_daemon_pool_worker,
+            args=(q,),
+            name="daemon-tick-pool",
+            daemon=True,
+        )
+        t.start()
+        q.put_nowait((runner, box))
+        _DAEMON_POOL_STATS["spawned"] += 1
+        return t, q
+
+
+def _daemon_pool_release(t: threading.Thread, q: "queue.Queue") -> None:
+    """Laeg traaden tilbage i puljen, saa naeste kald kan genbruge den."""
+    with _DAEMON_POOL_LOCK:
+        _DAEMON_POOL_IDLE.append((t, q))
+
+
 def _daemon_tick_with_deadline(
     name: str,
     fn: "Callable[..., Any]",
@@ -1284,6 +1395,13 @@ def _daemon_tick_with_deadline(
       - Heartbeat scheduler is free to proceed; next tick of this
         daemon will re-run (typically gated by its own cadence).
 
+    2026-10-13: traaden foe/dt ikke laengere per kald. Den kommer fra en delt
+    pulje af daemon-traade (_daemon_pool_submit) der genbruges naar de er
+    ledige. En traad der ikke bliver faerdig inden sin deadline parkerer sig
+    aldrig og genbruges derfor ikke — orphaning-semantikken er uaendret, og
+    puljen kan ikke udtoemmes. Se kommentaren ved puljen for hvorfor det ikke
+    er en ThreadPoolExecutor.
+
     Result of None means "this tick didn't finish in time". Callers
     that read derived state (get_latest_X functions) still see last
     cycle's value — there's no regression beyond "this cycle is
@@ -1292,34 +1410,39 @@ def _daemon_tick_with_deadline(
     consumer reads its predecessor's get_latest_X cache, which is
     independent of THIS cycle completing.
     """
-    import threading as _threading
     result_box: list[Any] = [None]
-    def _runner():
+    done = threading.Event()
+
+    def _runner(box: list[Any]) -> None:
         try:
-            result_box[0] = fn(*args, **kwargs)
+            box[0] = fn(*args, **kwargs)
         except Exception as exc:
             logger.debug("daemon %s tick crashed: %s", name, exc)
-    t = _threading.Thread(
-        target=_runner,
-        name=f"daemon-bg-{name}",
-        daemon=True,
+        finally:
+            done.set()
+
+    # Traaden kommer fra den delte daemon-pulje i stedet for at blive foe/dt og
+    # draebt per kald — se _daemon_pool_dispatch for hvorfor.
+    worker, task_q = _daemon_pool_dispatch(_runner, result_box)
+
+    if done.wait(timeout=deadline_seconds):
+        # Opgaven blev faerdig inden deadline: laeg traaden tilbage i puljen, saa
+        # naeste kald genbruger den. Ved timeout goer vi det IKKE — den er i gang.
+        _daemon_pool_release(worker, task_q)
+        return result_box[0]
+
+    logger.warning(
+        "daemon %s exceeded %.1fs deadline — orphaning thread",
+        name, deadline_seconds,
     )
-    t.start()
-    t.join(timeout=deadline_seconds)
-    if t.is_alive():
-        logger.warning(
-            "daemon %s exceeded %.1fs deadline — orphaning thread",
-            name, deadline_seconds,
-        )
-        try:
-            event_bus.publish("heartbeat.daemon_tick_deadline_exceeded", {
-                "daemon": name,
-                "deadline_seconds": deadline_seconds,
-            })
-        except Exception:
-            pass
-        return None
-    return result_box[0]
+    try:
+        event_bus.publish("heartbeat.daemon_tick_deadline_exceeded", {
+            "daemon": name,
+            "deadline_seconds": deadline_seconds,
+        })
+    except Exception:
+        pass
+    return None
 
 
 def _run_heartbeat_tick_locked(
@@ -1389,6 +1512,36 @@ def _run_heartbeat_tick_locked(
     #
     # De betingede blokke nedenfor (`tick_count % N`) blev her: de er arbejde,
     # ikke sansning, og de haenger paa tik-taelleren.
+
+    # Curriculum-materialisering paa fast kadence — uafhaengig af action-vaelgeren.
+    # Maalt 20/11-2026: `generate_curriculum` blev aldrig valgt (0 raekker i
+    # heartbeat_runtime_ticks), saa der blev ingen laeringstasks foedt og
+    # confidence_by_domain stod fast. Ingen LLM; dedup ligger i funktionen.
+    # Kadencen maaler TID, ikke tik: et tik tager ~8,2 min (maalt), og
+    # tik-taelleren nulstilles ved genstart — se modulets docstring.
+    from core.services.heartbeat_curriculum_cadence import tick_curriculum_cadence
+
+    tick_curriculum_cadence()
+
+    # Desk-render-maalingen (vitest i Chromium) paa eget, laengere interval.
+    # Uden dette kald havde record() nul produktionskaldesteder (maalt 20/11).
+    from core.services.heartbeat_curriculum_cadence import (
+        tick_desk_measurement_cadence,
+    )
+
+    from core.services import db_schema_capability
+
+    tick_desk_measurement_cadence()
+
+    # Skema-maalingen (`database-skema opslag`). Billig og deterministisk —
+    # 353 tabeller paa ~0,2 s — saa den kan ligge i tikket. `record()` skriver
+    # INTET naar vaerdien er uaendret, saa den er idempotent; den fanger
+    # kolonne-drift, som er den fejl jeg faktisk lavede natten til 20/11-2026:
+    # jeg gaettede `costs.timestamp`, og den heder `created_at`.
+    try:
+        db_schema_capability.record()
+    except Exception:
+        logger.warning("db-schema measurement failed", exc_info=True)
 
     # Every 6th tick: scan for user contradictions (Bjørn→Jarvis)
     # Lightweight DB query — no LLM calls.
@@ -1472,8 +1625,10 @@ def _run_heartbeat_tick_locked(
                 build_loop_runtime_surface,
             )
 
+            from core.services.heartbeat_loop_runtime import active_attention_loops
+
             loops_surface = build_loop_runtime_surface()
-            open_loops = list(loops_surface.get("open_loops") or [])
+            open_loops = active_attention_loops(loops_surface)
             top_summary = str(
                 (open_loops[0].get("summary") or "") if open_loops else ""
             )
@@ -1551,7 +1706,9 @@ def _run_heartbeat_tick_locked(
             pass
 
     now = datetime.now(UTC)
-    workspace_dir = ensure_default_workspace(name=name)
+    # 12/10-2026: se noten ved `_write_heartbeat_state_artifact` — kaldet
+    # bootstrappede en workspace-mappe uden at nogen brugte den.
+    workspace_dir = heartbeat_home()
     policy = load_heartbeat_policy(name=name)
     persisted = get_heartbeat_runtime_state() or _default_persisted_state()
     merged_before = _merge_runtime_state(policy=policy, persisted=persisted, now=now)
@@ -2133,6 +2290,19 @@ def _run_heartbeat_tick_locked(
             _dm.record_daemon_tick("provider_self_heal", _psh_result or {})
         except Exception:
             pass
+    # Peak-varsel (30/9-2026): 15 min før DeepSeeks myldretid åbner (man-fre,
+    # dagvinduet) → notifikations-feed + mobil push. Nul LLM-tokens; dedup'er
+    # selv pr. vindue. Se core/services/peak_varsel_daemon.py.
+    if _dm.is_enabled("peak_varsel"):
+        try:
+            from core.services.peak_varsel_daemon import tick_peak_varsel_daemon
+            _pv_result = _daemon_tick_with_deadline(
+                "peak_varsel", tick_peak_varsel_daemon,
+                deadline_seconds=15.0,
+            )
+            _dm.record_daemon_tick("peak_varsel", _pv_result or {})
+        except Exception:
+            pass
     # memory_safeguard — PENSIONERET 2026-07-15 → cluster_memory (kalder run() som
     # non-LLM member). Denne gamle bare tick-site importerede en IKKE-EKSISTERENDE
     # tick_memory_safeguard_daemon (ImportError → swallowed) og var reelt DØD; nu
@@ -2163,7 +2333,12 @@ def _run_heartbeat_tick_locked(
 
 
 def load_heartbeat_policy(name: str = "default") -> dict[str, object]:
-    workspace_dir = ensure_default_workspace(name=name)
+    # 12/10-2026: policyen er Jarvis' EGEN rytme, ikke en brugers. Den lå før i
+    # `ensure_default_workspace(name)` — kontekstafhængig, så den fulgte hvem
+    # der var aktiv. Målt: alle ni HEARTBEAT.md er 429 bytes og kun to varianter
+    # (shared/ og bjorn/ er byte-identiske), så der er ingen per-bruger-policy
+    # at tabe. `name` bevares i signaturen for kaldestedernes skyld.
+    workspace_dir = heartbeat_home()
     heartbeat_path = workspace_dir / "HEARTBEAT.md"
     text = heartbeat_path.read_text(encoding="utf-8") if heartbeat_path.exists() else ""
     kv = _parse_heartbeat_key_values(text)
@@ -2252,7 +2427,11 @@ def _build_heartbeat_context(
         )
     if continuity.get("active"):
         latest_preview = str(continuity.get("latest_text_preview") or "").strip()
-        if latest_preview:
+        from core.services.visible_preview_crypto import er_laesbar
+
+        # Pladsholderen er ikke en «continuity preview» — den er et svar der
+        # ikke kan bevises, og den må ikke citeres som om den var indhold.
+        if latest_preview and er_laesbar(latest_preview):
             open_loops.append(
                 f"latest visible continuity preview: {latest_preview[:140]}"
             )
@@ -2260,7 +2439,10 @@ def _build_heartbeat_context(
         status = str(item.get("status") or "unknown")
         if status in {"failed", "cancelled"}:
             preview = str(item.get("error") or item.get("text_preview") or "").strip()
-            open_loops.append(f"recent visible run {status}: {preview[:140]}")
+            from core.services.visible_preview_crypto import er_laesbar
+
+            if preview and er_laesbar(preview):
+                open_loops.append(f"recent visible run {status}: {preview[:140]}")
 
     recent_events = []
     for event in event_bus.recent(limit=12):
@@ -3396,12 +3578,13 @@ def _phase1_rule_based_decision(
         )
     )
     contract_candidate_counts = runtime_contract_candidate_counts()
+    # Maalt 17/11-2026: 199 af 229 kald svarede "no governed contract writes ready",
+    # fordi 'proposed' talte som arbejde — men apply-vejen anvender kun godkendte og
+    # safe kandidater. Kun 'approved' er beviseligt arbejde her.
     has_contract_write_work = any(
         int(contract_candidate_counts.get(key) or 0) > 0
         for key in (
-            "preference_update:proposed",
             "preference_update:approved",
-            "memory_promotion:proposed",
             "memory_promotion:approved",
             "soul_update:approved",
             "identity_update:approved",
@@ -3479,6 +3662,30 @@ def _execute_heartbeat_model(
     # extracted heartbeat_provider_fallback.py.
     try:
         if provider == "ollama":
+            # KVOTE-VAGT (24/11-2026). Ollama mailede «90% of your monthly
+            # limit» kl. 04:05 UTC, og Bjørn kan først toppe op om mandagen.
+            # Målt samme dag: 92,7% af månedsloftet brugt. Uden dette tjek
+            # brænder heartbeat videre til kvoten er HELT brugt — og så stopper
+            # heartbeat, daemonerne og det indre liv brat i stedet for at falme.
+            #
+            # Vagten fejler ÅBENT: kan ollama.com ikke nås, kører vi normalt.
+            # En netværksfejl er ikke et kvote-stop.
+            try:
+                from core.services.ollama_kvote_vagt import skal_bremse
+
+                if skal_bremse():
+                    from core.services.heartbeat_provider_fallback import (
+                        try_heartbeat_cheap_fallback,
+                    )
+
+                    _billig = try_heartbeat_cheap_fallback(prompt)
+                    if _billig:
+                        return _billig
+                    # Ingen billig kandidat: kør Ollama alligevel. At nægte
+                    # ville stoppe det indre liv for at spare penge vi allerede
+                    # har brugt af kvoten.
+            except Exception:
+                logger.debug("heartbeat: kvote-vagt kunne ikke spørges", exc_info=True)
             return _execute_ollama_prompt(prompt=prompt, target=target)
         if provider == "openai":
             return _execute_openai_prompt(prompt=prompt, target=target)
@@ -4068,7 +4275,9 @@ def _validate_heartbeat_decision(
                     ping_text=ping_text_value,
                     summary=decision_summary_value,
                 )
-                if str(direct_result.get("status") or "") == "sent":
+                # Samme regel som fallback-grenen nedenfor: et ping der er
+                # lagt i nudge-ledgeren er leveret, ikke blokeret.
+                if str(direct_result.get("status") or "") in {"sent", "queued"}:
                     return {
                         "tick_id": tick_id,
                         "blocked_reason": "",
@@ -4163,6 +4372,7 @@ def _validate_heartbeat_decision(
                     _discord_sessions,
                     _discord_sessions_lock,
                     get_discord_status,
+                    resolve_owner_dm_channel,
                     send_discord_message,
                 )
 
@@ -4204,6 +4414,15 @@ def _validate_heartbeat_decision(
                 # described — Mikkel's per-user DM session is also
                 # a "Discord DM" semantically.
                 sent_ch_id: int | None = None
+
+                # Kandidat-kanaler: de in-memory sessioner først, derefter
+                # ejer-DM'en som fallback. `_discord_sessions` fyldes KUN af
+                # `on_message` og tømmes ved hver genstart — så en tom dict
+                # betyder «ingen har skrevet siden start», ikke «kanalen er
+                # væk». Heartbeat læste kun dict'en og sendte derfor hvert
+                # ping til webchat selv når ejer-DM'en var fuldt brugbar
+                # (målt 27/11-2026: 493 gange).
+                kandidater: list[int] = []
                 with _discord_sessions_lock:
                     sessions_snapshot = dict(_discord_sessions)
                 for session_id, ch_id in sessions_snapshot.items():
@@ -4223,6 +4442,18 @@ def _validate_heartbeat_decision(
                             session_id, title,
                         )
                         continue
+                    kandidater.append(int(ch_id))
+
+                if not kandidater:
+                    db_ch = resolve_owner_dm_channel()
+                    if db_ch is not None:
+                        kandidater.append(int(db_ch))
+                        logger.info(
+                            "heartbeat: ingen aktiv Discord-session — "
+                            "bruger ejer-DM fra DB-fallback (%s)", db_ch,
+                        )
+
+                for ch_id in kandidater:
                     # Route through nudge ledger instead of direct send
                     # (2026-05-13). Fixes spejlsal-bug: previously sent the
                     # ping straight to Discord DM, user's reply landed in
@@ -4292,7 +4523,12 @@ def _validate_heartbeat_decision(
                     ping_text=msg,
                     summary=decision_summary_value,
                 )
-                if str(fallback_result.get("status") or "") == "sent":
+                # «queued» ER en leverance: nudge-vejen lægger pinget i
+                # ledgeren og Jarvis ser det i awareness. Blev kun "sent"
+                # accepteret, blev et leveret ping meldt som tabt — målt
+                # 27/11-2026: 143 blokeringer, hvor leverancerne matchede
+                # 1:1. Sættet er bredere end lighed med vilje.
+                if str(fallback_result.get("status") or "") in {"sent", "queued"}:
                     return {
                         "tick_id": tick_id,
                         "blocked_reason": "",
@@ -4311,7 +4547,10 @@ def _validate_heartbeat_decision(
                     "action_status": "blocked",
                     "action_summary": (
                         "No active Discord DM session found, and webchat fallback "
-                        f"was unavailable: {fallback_result.get('blocked_reason') or 'unknown'}."
+                        "was unavailable: "
+                        # Status er den ægte grund når `blocked_reason` er tom —
+                        # «unknown» skjulte at det var en status-konflikt.
+                        f"{fallback_result.get('blocked_reason') or fallback_result.get('status') or 'unknown'}."
                     ),
                     "action_type": "",
                     "action_artifact": "",
@@ -4372,381 +4611,16 @@ def _validate_heartbeat_decision(
     }
 
 
-def _deliver_heartbeat_proposal(
-    *,
-    policy: dict[str, object],
-    tick_id: str,
-    summary: str,
-    proposed_action: str,
-) -> dict[str, str]:
-    message_text = proposed_action.strip() or summary.strip()
-    if not message_text:
-        return {
-            "status": "blocked",
-            "summary": "Heartbeat propose decision had no user-facing text to deliver.",
-            "action_type": "",
-            "artifact": "",
-            "blocked_reason": "missing-proposal-text",
-        }
-
-    ping_channel = str(policy.get("ping_channel") or "none").strip() or "none"
-    trigger_entry: dict | None = None
-    if ping_channel != "webchat":
-        workspace_str = str(policy.get("workspace") or "").strip()
-        if workspace_str:
-            from core.runtime import heartbeat_triggers as _triggers
-
-            trigger_entry = _triggers.consume_trigger(Path(workspace_str))
-        if trigger_entry is None:
-            return {
-                "status": "recorded",
-                "summary": message_text,
-                "action_type": "",
-                "artifact": "",
-                "blocked_reason": "",
-            }
-
-    # Same banned-patterns as _deliver_heartbeat_ping_directly —
-    # internal system summaries must never reach the user as webchat messages.
-    _proposal_banned_patterns = (
-        "bounded liveness pressure",
-        "open-loop continuity is still live",
-        "heartbeat appears to have",
-        "liveness pressure because",
-        "open-loop continuity is still",
-        "relation continuity is still",
-        "witness continuity is still",
-        "bounded autonomy pressure",
-        "should i review",
-        "should i look at",
-        "is there anything specific you would like",
-        "vil du have jeg dykker ned",
-        "vil du have jeg kigger",
-        "skal jeg kigge",
-        "skal jeg dykke ned",
-        "er der noget specifikt",
-        "er der noget bestemt du vil",
-    )
-    lowered_proposal = message_text.lower()
-    if any(p in lowered_proposal for p in _proposal_banned_patterns):
-        return {
-            "status": "blocked",
-            "summary": message_text,
-            "action_type": "webchat-heartbeat-proposal",
-            "artifact": "",
-            "blocked_reason": "system-internal-text-rejected",
-        }
-
-    from core.services.chat_sessions import (
-        append_chat_message,
-        get_chat_session,
-        list_chat_sessions,
-    )
-    from core.services.notification_bridge import get_pinned_session_id
-
-    # Prefer the pinned session (the one the user is actively viewing),
-    # fall back to most recent session.
-    session_id = get_pinned_session_id()
-    if not session_id or get_chat_session(session_id) is None:
-        sessions = list_chat_sessions()
-        session_id = str((sessions[0] or {}).get("id") or "").strip() if sessions else ""
-    if not session_id or get_chat_session(session_id) is None:
-        event_bus.publish(
-            "heartbeat.propose_blocked",
-            {
-                "tick_id": tick_id,
-                "blocked_reason": "missing-webchat-session",
-            },
-        )
-        return {
-            "status": "blocked",
-            "summary": "No webchat session is available for bounded propose delivery.",
-            "action_type": "webchat-heartbeat-proposal",
-            "artifact": "",
-            "blocked_reason": "missing-webchat-session",
-        }
-
-    # Recent-user-activity guard: don't deliver if the user wrote something
-    # in the last 5 minutes — prevents heartbeat messages appearing as
-    # "double responses" right after the user's turn.
-    try:
-        session_data = get_chat_session(session_id)
-        messages = (session_data or {}).get("messages") or []
-        user_msgs = [m for m in messages if m.get("role") == "user"]
-        if user_msgs:
-            last_user_ts = str(user_msgs[-1].get("created_at") or "")
-            if last_user_ts:
-                from datetime import UTC, datetime
-                last_dt = datetime.fromisoformat(last_user_ts.replace("Z", "+00:00"))
-                age_minutes = (datetime.now(UTC) - last_dt).total_seconds() / 60
-                if age_minutes < 5:
-                    return {
-                        "status": "blocked",
-                        "summary": message_text,
-                        "action_type": "webchat-heartbeat-proposal",
-                        "artifact": "",
-                        "blocked_reason": "recent-user-activity",
-                    }
-    except Exception:
-        pass
-
-    message = append_chat_message(
-        session_id=session_id,
-        role="assistant",
-        content=message_text,
-    )
-    event_bus.publish(
-        "channel.chat_message_appended",
-        {
-            "session_id": session_id,
-            "message": message,
-            "source": "heartbeat-propose-bridge",
-        },
-    )
-    event_bus.publish(
-        "heartbeat.propose_delivered",
-        {
-            "tick_id": tick_id,
-            "session_id": session_id,
-            "message_id": str(message.get("id") or ""),
-            "summary": summary,
-        },
-    )
-    return {
-        "status": "sent",
-        "summary": "Heartbeat delivered one bounded proposal to webchat.",
-        "action_type": "webchat-heartbeat-proposal",
-        "artifact": json.dumps(
-            {
-                "session_id": session_id,
-                "message_id": str(message.get("id") or ""),
-                "delivery_channel": "webchat",
-            },
-            ensure_ascii=False,
-            default=str,
-        ),
-        "blocked_reason": "",
-    }
+# Boy Scout 2/10-2026: de to leverings-funktioner er udskilt til
+# `heartbeat_delivery.py` (de skulle gennem notifikations-vagten, og filen var
+# paa 7.432 linjer). Re-eksporteret her, saa egne kaldesteder og
+# tests/test_heartbeat_bridge_triggers.py virker uaendret.
+from core.services.heartbeat_delivery import (  # noqa: E402
+    _deliver_heartbeat_ping_directly,
+    _deliver_heartbeat_proposal,
+)
 
 
-def _deliver_heartbeat_ping_directly(
-    *,
-    policy: dict[str, object],
-    tick_id: str,
-    ping_text: str,
-    summary: str,
-) -> dict[str, str]:
-    """Deliver an LLM-authored ping straight to webchat.
-
-    Bypasses the strict 3-gate execution pilot. Used when the heartbeat LLM
-    actually wrote a ping_text — Jarvis must always be able to deliver an
-    asked question whether it came from a thought, curiosity, or boredom.
-    """
-    message_text = ping_text.strip() or summary.strip()
-    if not message_text:
-        return {
-            "status": "blocked",
-            "summary": "Heartbeat ping decision had no user-facing text to deliver.",
-            "action_type": "webchat-heartbeat-ping",
-            "artifact": "",
-            "blocked_reason": "missing-ping-text",
-        }
-
-    # Anti-spam guard: reject generic templated pings even when the LLM
-    # ignored the prompt instruction. These are the patterns Jarvis was
-    # caught spamming ("Should I review the recent...", etc.). If we
-    # detect any of them, we block delivery and let the next tick try
-    # again with fresh context.
-    banned_patterns = (
-        "should i review",
-        "should i look at",
-        "is there anything specific you would like",
-        "is there anything you would like me to review",
-        "vil du have jeg dykker ned",
-        "vil du have jeg kigger",
-        "skal jeg kigge",
-        "skal jeg dykke ned",
-        "er der noget specifikt",
-        "er der noget bestemt du vil",
-        # Runtime leak patterns — liveness summaries must never reach the user
-        "bounded liveness pressure",
-        "open-loop continuity is still live",
-        "heartbeat appears to have",
-        "liveness pressure because",
-        "open-loop continuity is still",
-        "relation continuity is still",
-        "witness continuity is still",
-        "bounded autonomy pressure",
-    )
-    lowered_message = message_text.lower()
-    if any(pattern in lowered_message for pattern in banned_patterns):
-        return {
-            "status": "blocked",
-            "summary": message_text,
-            "action_type": "webchat-heartbeat-ping",
-            "artifact": "",
-            "blocked_reason": "generic-templated-ping-rejected",
-        }
-
-    # Repetition guard: reject if this exact text (or a near-duplicate)
-    # is already in recent assistant history. We compare against the
-    # last 8 assistant messages.
-    try:
-        recent = _recent_ping_history(limit=8)
-        normalized_message = " ".join(lowered_message.split())
-        for prior in recent:
-            normalized_prior = " ".join(prior.lower().split())
-            if not normalized_prior:
-                continue
-            if normalized_message == normalized_prior:
-                return {
-                    "status": "blocked",
-                    "summary": message_text,
-                    "action_type": "webchat-heartbeat-ping",
-                    "artifact": "",
-                    "blocked_reason": "duplicate-of-recent-message",
-                }
-    except Exception:
-        pass
-
-    if not bool(policy.get("allow_ping")):
-        return {
-            "status": "blocked",
-            "summary": "Heartbeat policy blocks ping delivery.",
-            "action_type": "webchat-heartbeat-ping",
-            "artifact": "",
-            "blocked_reason": "ping-not-allowed",
-        }
-
-    kill_switch_state = str(policy.get("kill_switch") or "enabled")
-    if kill_switch_state != "enabled":
-        return {
-            "status": "blocked",
-            "summary": "Heartbeat kill switch blocks proactive webchat delivery.",
-            "action_type": "webchat-heartbeat-ping",
-            "artifact": "",
-            "blocked_reason": "kill-switch-disabled",
-        }
-
-    ping_channel = str(policy.get("ping_channel") or "none").strip() or "none"
-    trigger_entry: dict | None = None
-    if ping_channel != "webchat":
-        workspace_str = str(policy.get("workspace") or "").strip()
-        if workspace_str:
-            from core.runtime import heartbeat_triggers as _triggers
-
-            trigger_entry = _triggers.consume_trigger(Path(workspace_str))
-        if trigger_entry is None:
-            return {
-                "status": "recorded",
-                "summary": message_text,
-                "action_type": "webchat-heartbeat-ping",
-                "artifact": "",
-                "blocked_reason": "",
-            }
-
-    from core.services.chat_sessions import (
-        append_chat_message,
-        get_chat_session,
-        list_chat_sessions,
-    )
-
-    sessions = list_chat_sessions()
-    session_id = str((sessions[0] or {}).get("id") or "").strip() if sessions else ""
-    if not session_id or get_chat_session(session_id) is None:
-        event_bus.publish(
-            "heartbeat.ping_blocked",
-            {
-                "tick_id": tick_id,
-                "blocked_reason": "missing-webchat-session",
-            },
-        )
-        return {
-            "status": "blocked",
-            "summary": "No webchat session is available for bounded ping delivery.",
-            "action_type": "webchat-heartbeat-ping",
-            "artifact": "",
-            "blocked_reason": "missing-webchat-session",
-        }
-
-    # Route through nudge ledger instead of direct send to webchat
-    # (2026-05-13). Same spejlsal-fix as Discord path: Jarvis sees the
-    # pending nudge in awareness and decides whether to surface, with
-    # full context. Killswitch falls back to direct send.
-    try:
-        from core.services.outbound_nudges import push_nudge
-        from core.runtime.settings import load_settings as _ls
-        if _ls().nudge_system_enabled:
-            push_result = push_nudge(
-                source="heartbeat",
-                kind="heartbeat_ping",
-                message=message_text,
-                importance="normal",
-                parent_session_id=session_id,
-            )
-            event_bus.publish("heartbeat.ping_delivered", {
-                "tick_id": tick_id,
-                "session_id": session_id,
-                "channel": "webchat-nudge",
-                "nudge_id": push_result.get("nudge_id"),
-                "ping_text": message_text[:200],
-            })
-            return {
-                "status": "queued",
-                "summary": "Heartbeat ping queued as nudge for Jarvis review.",
-                "action_type": "webchat-heartbeat-ping-nudge",
-                "artifact": json.dumps({
-                    "session_id": session_id,
-                    "nudge_id": push_result.get("nudge_id"),
-                    "delivery_channel": "nudge-ledger",
-                    "ping_text": message_text[:200],
-                }, ensure_ascii=False, default=str),
-                "blocked_reason": "",
-            }
-    except Exception as _nudge_exc:
-        logger.debug("heartbeat webchat: nudge push failed, fallback to direct: %s", _nudge_exc)
-
-    # Fallback: direct send (killswitch off or nudge failed)
-    message = append_chat_message(
-        session_id=session_id,
-        role="assistant",
-        content=message_text,
-    )
-    event_bus.publish(
-        "channel.chat_message_appended",
-        {
-            "session_id": session_id,
-            "message": message,
-            "source": "heartbeat-ping-bridge",
-        },
-    )
-    event_bus.publish(
-        "heartbeat.ping_delivered",
-        {
-            "tick_id": tick_id,
-            "session_id": session_id,
-            "message_id": str(message.get("id") or ""),
-            "channel": "webchat-direct",
-            "summary": summary,
-            "ping_text": message_text[:200],
-        },
-    )
-    return {
-        "status": "sent",
-        "summary": "Heartbeat delivered one bounded ping to webchat (direct, nudge bypassed).",
-        "action_type": "webchat-heartbeat-ping",
-        "artifact": json.dumps(
-            {
-                "session_id": session_id,
-                "message_id": str(message.get("id") or ""),
-                "delivery_channel": "webchat",
-                "ping_text": message_text[:200],
-            },
-            ensure_ascii=False,
-            default=str,
-        ),
-        "blocked_reason": "",
-    }
 
 
 def _dispatch_runtime_hook_events_safely(
@@ -5205,10 +5079,18 @@ def _execute_heartbeat_internal_action(
         }
     if action_type == "inspect_repo_context":
         invocations = [
+            # 3/10-2026: `tool:list-project-files` fandtes ikke i nogen TOOLS.md —
+            # hverken skabelonen eller en bruger-workspace. Kaldet svarede
+            # `not-found`, og fordi summeringen kraever mindst ét udfoert kald,
+            # blokerede det HELE handlingen (45 blokerede ticks siden 10/9).
+            # `find` er i NON_DESTRUCTIVE_EXEC_ALLOWLIST, saa en bounded listning
+            # kan udtrykkes som kommando i stedet for et capability-id der ikke
+            # eksisterer nogen steder.
             invoke_workspace_capability(
-                "tool:list-project-files",
+                "tool:run-non-destructive-command",
                 run_id=tick_id,
                 name="default",
+                command_text=f"find {PROJECT_ROOT} -maxdepth 1 -mindepth 1 | head -60",
             ),
             invoke_workspace_capability(
                 "tool:read-repository-readme",
@@ -5294,6 +5176,13 @@ def _execute_heartbeat_internal_action(
             target_run.get("text_preview") or target_run.get("error") or ""
         ).strip()
         status = str(target_run.get("status") or "")
+        from core.services.visible_preview_crypto import er_laesbar
+
+        # Pladsholderen er ikke et spor at følge. Uden dette led matchede
+        # `follow_open_loop` på ordene i «[krypteret svar — indholdet kan ikke
+        # bevises her]» og behandlede en ikke-beviselig tekst som et åbent spor.
+        if preview and not er_laesbar(preview):
+            preview = ""
         if not preview and not status:
             return {
                 "status": "blocked",
@@ -5382,6 +5271,12 @@ def _execute_heartbeat_internal_action(
             or latest_run.get("text_preview")
             or ""
         ).strip()
+        from core.services.visible_preview_crypto import er_laesbar
+
+        # En pladsholder kan ikke verificeres — den ER svaret «kan ikke bevises».
+        # Uden dette led blev den behandlet som en påstand der kunne efterprøves.
+        if preview and not er_laesbar(preview):
+            preview = ""
         if not preview:
             return {
                 "status": "blocked",
@@ -5418,27 +5313,47 @@ def _execute_heartbeat_internal_action(
             from core.services import runtime_flows, runtime_tasks
             from core.services.initiative_queue import (
                 get_pending_initiatives,
-                mark_acted,
                 mark_attempted,
             )
 
+            from core.services.initiative_queue import (
+                claim_initiative,
+                decline_initiative,
+            )
+            from core.services.work_coordination import claim_work
+
             pending = get_pending_initiatives()
-            if pending:
-                initiative = pending[0]
+            initiative = None
+            task = None
+            for _kandidat in pending:
+                _kid = str(_kandidat.get("initiative_id") or "")
+                # Atomisk accept: tabte vi løbet, ejer en anden worker den.
+                if _kid and not claim_initiative(_kid, holder=f"heartbeat:{tick_id}"):
+                    continue
+                _fokus = str(_kandidat.get("focus") or "")[:200]
+                _res = claim_work(
+                    tekst=_fokus, owner="heartbeat-runtime", kind="initiative-followup",
+                    origin="heartbeat:initiative", origin_ref=f"{tick_id}|{_kid}",
+                    priority=str(_kandidat.get("priority") or "medium").strip().lower() or "medium",
+                )
+                if not _res["claimed"]:
+                    _dæk = _res["covering"]
+                    decline_initiative(
+                        _kid,
+                        reason=(
+                            f"koordineret: {_dæk.get('why')} "
+                            f"({_dæk.get('kind')} {_dæk.get('ref')} {_dæk.get('state')})"
+                        ),
+                    )
+                    continue
+                initiative, task = _kandidat, _res["task"]
+                break
+            if initiative is not None and task is not None:
                 initiative_id = str(initiative.get("initiative_id") or "")
                 focus = str(initiative.get("focus") or "")[:200]
                 priority = (
                     str(initiative.get("priority") or "medium").strip().lower()
                     or "medium"
-                )
-                task = runtime_tasks.create_task(
-                    kind="initiative-followup",
-                    goal=focus,
-                    origin="heartbeat:initiative",
-                    scope=focus,
-                    priority=priority,
-                    origin_ref=tick_id,
-                    owner="heartbeat-runtime",
                 )
                 flow = runtime_flows.create_flow(
                     task_id=str(task.get("task_id") or ""),
@@ -5450,27 +5365,25 @@ def _execute_heartbeat_internal_action(
                     ],
                     next_action="Inspect the initiative focus and choose the next bounded action.",
                 )
-                mark_acted(
+                # MÅLT 1/11-2026: her stod `mark_acted(...)` + en
+                # `initiative-acted`-post i private brain — begge FØR nogen havde
+                # rørt opgaven. Resultat: 589 poster der sagde «acted» om arbejde
+                # der aldrig skete, og 5.776 tasks med status `succeeded` hvor
+                # præcis 1 havde et artefakt. Posten blev det nyeste den indre
+                # stemme så, så løgnen blev selvforstærkende.
+                #
+                # Materialisering er et FORSØG, ikke en handling. `mark_attempted`
+                # tæller forsøget, sætter en retry-tid og lader initiativet blive
+                # `pending` — og udløber det efter _MAX_ATTEMPTS forsøg uden
+                # udførelse, stopper løkken mekanisk (se initiative_queue).
+                mark_attempted(
                     initiative_id,
-                    action_summary=(
-                        f"Heartbeat materialized initiative into task {task.get('task_id')} and flow {flow.get('flow_id')}."
+                    blocked_reason=(
+                        "materialiseret i task; afventer faktisk udfoerelse"
                     ),
-                )
-                from core.runtime.db import insert_private_brain_record
-                from uuid import uuid4 as _uuid4
-
-                insert_private_brain_record(
-                    record_id=f"pb-initiative-{_uuid4().hex[:12]}",
-                    record_type="initiative-acted",
-                    layer="private_brain",
-                    session_id="heartbeat",
-                    run_id=tick_id,
-                    focus=focus,
-                    summary=f"Acted on initiative from {initiative.get('source', 'unknown')}: {focus}",
-                    detail="Initiative surfaced via initiative-queue and acted on by heartbeat.",
-                    source_signals=f"initiative-queue:{initiative_id}",
-                    confidence="medium",
-                    created_at=datetime.now(UTC).isoformat(),
+                    action_summary=(
+                        f"Materialized initiative into task {task.get('task_id')} and flow {flow.get('flow_id')}."
+                    ),
                 )
                 event_bus.publish(
                     "heartbeat.initiative_materialized",
@@ -5483,18 +5396,70 @@ def _execute_heartbeat_internal_action(
                         "priority": priority,
                     },
                 )
-                # Trigger an actual autonomous visible run so Jarvis can act
-                try:
-                    from core.services.visible_runs import (
-                        start_autonomous_run,
-                    )
+                # LUKKE-VEJEN (20/11-2026). Maalt: init-1107bcb628 blev
+                # materialiseret fire gange paa tre timer — fire tasks og fire
+                # flows, alle attempt_count 0 — fordi `mark_acted` kun kaldes fra
+                # proactivity_bridge og runtime_action_executor, som ikke er i
+                # heartbeat-banen. Materialisering var derfor et forsoeg uden
+                # returvej. Denne callback ER returvejen: runnets eget udfald
+                # afgoer om initiativet er loest, og tasken lukkes samtidig.
+                def _luk_initiativ(
+                    *, outcome: str = "", visible_run_id: str = "",
+                    session_id: str = "", error: str = "",
+                ) -> None:
+                    from core.services.initiative_queue import mark_acted
 
-                    start_autonomous_run(focus, origin="heartbeat")
-                except Exception:
-                    pass
+                    ok = str(outcome or "").strip().lower() in {
+                        "completed", "success", "succeeded",
+                    }
+                    try:
+                        if ok:
+                            mark_acted(
+                                initiative_id,
+                                action_summary=(
+                                    f"Run {visible_run_id or '?'} afsluttede initiativet"
+                                )[:200],
+                            )
+                        runtime_tasks.update_task(
+                            str(task.get("task_id") or ""),
+                            status="succeeded" if ok else "blocked",
+                            result_summary=(
+                                f"visible_run={visible_run_id or '?'}"
+                                + (f" error={str(error)[:120]}" if error else "")
+                            )[:400],
+                            blocked_reason=(
+                                "" if ok else str(error or "run-uden-udfald")[:160]
+                            ),
+                        )
+                    except Exception:
+                        logger.warning("initiativ-lukning fejlede", exc_info=True)
+
+                # Extracted dispatch boundary: feature gating chooses exactly
+                # one of the Routine and legacy autonomous execution paths.
+                from core.services.routine_trigger_adapters import (
+                    dispatch_heartbeat_initiative,
+                )
+                dispatch_heartbeat_initiative(
+                    focus=focus,
+                    initiative_id=initiative_id or tick_id,
+                    session_id=str(initiative.get("session_id") or ""),
+                    task_id=str(task.get("task_id") or ""),
+                    completion_callback=_luk_initiativ,
+                )
                 return {
                     "status": "executed",
-                    "summary": f"Acted on initiative: {focus[:120]}",
+                    # UDVAELGELSE (20/11-2026): `pending[0]` tages bevidst —
+                    # beslutningens fritekst kan ikke mappes til et
+                    # initiativ-id, saa vi skriver eksplicit hvilket initiativ
+                    # der faktisk blev ramt i stedet for at lade det se ud som
+                    # om beslutningen valgte det. Maalt: tick 11818 og 11820
+                    # besluttede to forskellige ting og materialiserede samme
+                    # initiativ.
+                    "summary": (
+                        f"Acted on queue-head initiative {initiative_id or tick_id} "
+                        f"(chosen by queue order, not by the decision text): "
+                        f"{focus[:100]}"
+                    ),
                     "artifact": json.dumps(
                         {
                             **initiative,
@@ -5549,27 +5514,9 @@ def _execute_heartbeat_internal_action(
     # --- Cognitive architecture idle actions ---
     if action_type == "update_compass":
         try:
-            from core.services.compass_engine import maybe_update_compass
-            from core.services.loop_runtime import (
-                build_loop_runtime_surface,
-            )
+            from core.services.heartbeat_loop_runtime import execute_compass_update
 
-            loops_surface = build_loop_runtime_surface()
-            open_loops = list(loops_surface.get("open_loops") or [])[:20]
-            result = maybe_update_compass(open_loops=open_loops)
-            if result:
-                return {
-                    "status": "executed",
-                    "summary": f"Compass updated: {result.get('bearing', '')[:80]}",
-                    "artifact": json.dumps(result, ensure_ascii=False, default=str),
-                    "blocked_reason": "",
-                }
-            return {
-                "status": "executed",
-                "summary": "Compass is current — no update needed.",
-                "artifact": "",
-                "blocked_reason": "",
-            }
+            return execute_compass_update()
         except Exception as exc:
             return {
                 "status": "blocked",
@@ -5618,9 +5565,10 @@ def _execute_heartbeat_internal_action(
             from core.services.loop_runtime import (
                 build_loop_runtime_surface,
             )
+            from core.services.heartbeat_loop_runtime import active_attention_loops
 
             loops_surface = build_loop_runtime_surface()
-            open_loops = list(loops_surface.get("open_loops") or [])
+            open_loops = active_attention_loops(loops_surface)
             top_summary = str(
                 (open_loops[0].get("summary") or "") if open_loops else ""
             )
@@ -5927,29 +5875,6 @@ def _execute_heartbeat_internal_action(
                 "blocked_reason": "evolution-error",
             }
 
-    if action_type == "analyze_cross_signals":
-        try:
-            from core.services.cross_signal_analysis import (
-                analyze_signal_patterns,
-            )
-
-            patterns = analyze_signal_patterns()
-            return {
-                "status": "executed",
-                "summary": f"{len(patterns)} cross-signal patterns found",
-                "artifact": json.dumps(
-                    [p.get("pattern") for p in patterns], ensure_ascii=False
-                ),
-                "blocked_reason": "",
-            }
-        except Exception as exc:
-            return {
-                "status": "blocked",
-                "summary": str(exc)[:200],
-                "artifact": "",
-                "blocked_reason": "cross-signal-error",
-            }
-
     if action_type == "generate_narrative_identity":
         try:
             from core.services.narrative_identity import (
@@ -5980,40 +5905,9 @@ def _execute_heartbeat_internal_action(
 
     if action_type == "update_boredom_state":
         try:
-            from core.services.boredom_engine import update_boredom_state
+            from core.services.heartbeat_boredom_action import execute_boredom_update
 
-            # Gather runtime signals for boredom calculation
-            _idle_hours = 0.0
-            _tick_monotony = 0
-            _novelty_score = 0.5
-            _open_loop_count = 0
-            try:
-                from core.runtime.db import recent_chat_session_messages
-                from core.services.chat_session_manager import list_chat_sessions
-                sessions = list_chat_sessions(limit=1)
-                if sessions:
-                    last_msg = sessions[0].get("updated_at") or sessions[0].get("created_at") or ""
-                    if last_msg:
-                        try:
-                            last_dt = datetime.fromisoformat(last_msg.replace("Z", "+00:00"))
-                            _idle_hours = (datetime.now(UTC) - last_dt).total_seconds() / 3600.0
-                        except Exception:
-                            pass
-            except Exception:
-                pass
-            try:
-                from core.services.compass_engine import get_compass_state
-                compass = get_compass_state()
-                _open_loop_count = int(compass.get("open_loop_count") or 0) if compass else 0
-            except Exception:
-                pass
-
-            result = update_boredom_state(
-                idle_hours=_idle_hours,
-                tick_monotony=_tick_monotony,
-                novelty_score=_novelty_score,
-                open_loop_count=_open_loop_count,
-            )
+            result = execute_boredom_update()
             return {
                 "status": "executed",
                 "summary": f"Boredom: {result.get('level', 'none')} ({result.get('restlessness', 0):.0%})",
@@ -6230,9 +6124,10 @@ def _execute_heartbeat_internal_action(
             from core.services.loop_runtime import (
                 build_loop_runtime_surface,
             )
+            from core.services.heartbeat_loop_runtime import active_attention_loops
 
             loops_surface = build_loop_runtime_surface()
-            open_loops = list(loops_surface.get("open_loops") or [])
+            open_loops = active_attention_loops(loops_surface)
             top_loop_summary = str(
                 (open_loops[0].get("summary") or "")[:120] if open_loops else ""
             )
@@ -6335,45 +6230,6 @@ def _execute_heartbeat_internal_action(
                 "summary": str(exc)[:200],
                 "artifact": "",
                 "blocked_reason": "consent-error",
-            }
-
-    if action_type == "cleanup_web_cache":
-        try:
-            from core.runtime.db import connect, web_cache_cleanup
-
-            with connect() as cache_conn:
-                deleted = web_cache_cleanup(conn=cache_conn)
-            return {
-                "status": "executed",
-                "summary": f"Web cache cleanup: {deleted} expired entries removed.",
-                "artifact": json.dumps({"deleted_count": deleted}),
-                "blocked_reason": "",
-            }
-        except Exception as exc:
-            return {
-                "status": "blocked",
-                "summary": f"Web cache cleanup failed: {exc!s}"[:200],
-                "artifact": "",
-                "blocked_reason": "web-cache-cleanup-error",
-            }
-
-    if action_type == "cleanup_daemon_output_log":
-        try:
-            from core.runtime.db import daemon_output_log_cleanup
-
-            deleted = daemon_output_log_cleanup(max_age_days=7)
-            return {
-                "status": "executed",
-                "summary": f"Daemon output log cleanup: {deleted} old entries removed.",
-                "artifact": json.dumps({"deleted_count": deleted}),
-                "blocked_reason": "",
-            }
-        except Exception as exc:
-            return {
-                "status": "blocked",
-                "summary": f"Daemon log cleanup failed: {exc!s}"[:200],
-                "artifact": "",
-                "blocked_reason": "daemon-log-cleanup-error",
             }
 
     if action_type == "cleanup_stale_signals":
@@ -6705,7 +6561,10 @@ def _merge_runtime_state(
             last_result=str(persisted.get("last_result") or ""),
         ),
         "source": "/mc/jarvis::heartbeat",
-        "state_file": str((Path(policy["workspace"]) / HEARTBEAT_STATE_REL_PATH)),
+        # 12/10-2026: rapportér den sti der FAKTISK skrives til. Før viste den
+        # `policy["workspace"]` — som nu er shared, men som før var owner'ens
+        # mappe, altså et svar der kunne pege et andet sted end skriveren.
+        "state_file": str(heartbeat_state_path()),
         "updated_at": str(persisted.get("updated_at") or ""),
     }
 
@@ -6773,7 +6632,11 @@ def _resolve_tick_activity_state(
 def _write_heartbeat_state_artifact(
     *, workspace_dir: Path, payload: dict[str, object]
 ) -> None:
-    state_path = workspace_dir / HEARTBEAT_STATE_REL_PATH
+    # 12/10-2026: `workspace_dir` ignoreres bevidst — heartbeatets tilstand er
+    # Jarvis' egen, ikke en brugers. Parameteren bevares så kaldestederne ikke
+    # skal ændres, men stien kommer nu fra ÉN resolver. Uden dette skrev den
+    # til `workspaces/t/` (12/10 06:41) — en mappe der ikke er en bruger.
+    state_path = heartbeat_state_path()
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(
         json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
@@ -6954,7 +6817,11 @@ def record_phased_tick(
     `heartbeat_phases`) — men det her er den der styrer kadencen selv.
     """
     policy = load_heartbeat_policy(name=name)
-    workspace_dir = ensure_default_workspace(name=name)
+    # 12/10-2026: DETTE var lækagen. `tick_with_phases(name="t")` i en test
+    # naaede herind og skabte `workspaces/t/` i produktionen — en mappe der
+    # ikke er en bruger. `workspace_dir` bruges kun til state-artefakten, som
+    # nu har sin egen resolver.
+    workspace_dir = heartbeat_home()
     persisted = get_heartbeat_runtime_state() or _default_persisted_state()
     faser = (result.get("phases") or {}) if isinstance(result, dict) else {}
     handling = (faser.get("act") or {}) if isinstance(faser, dict) else {}
@@ -6997,7 +6864,8 @@ def record_phased_tick(
 
 def _heartbeat_busy_result(*, name: str, trigger: str) -> HeartbeatExecutionResult:
     policy = load_heartbeat_policy(name=name)
-    workspace_dir = ensure_default_workspace(name=name)
+    # 12/10-2026: se noten ved `_write_heartbeat_state_artifact`.
+    workspace_dir = heartbeat_home()
     persisted = get_heartbeat_runtime_state() or _default_persisted_state()
     now = datetime.now(UTC).isoformat()
     tick = _record_heartbeat_outcome(
@@ -7192,7 +7060,7 @@ def _prepare_scheduler_startup(*, name: str) -> dict[str, object]:
             "scheduler_active": True,
             "scheduler_started_at": now.isoformat(),
             "scheduler_stopped_at": "",
-            "scheduler_health": "active",
+            "scheduler_health": "starting",
             "recovery_status": recovery_status,
             "last_recovery_at": last_recovery_at,
             "updated_at": now.isoformat(),
@@ -7250,7 +7118,7 @@ def _prepare_scheduler_startup(*, name: str) -> dict[str, object]:
                 "scheduler_active": True,
                 "scheduler_started_at": now.isoformat(),
                 "scheduler_stopped_at": "",
-                "scheduler_health": "active",
+                "scheduler_health": "starting",
                 "recovery_status": "startup-recovery-pending",
                 "last_recovery_at": now.isoformat(),
                 "updated_at": now.isoformat(),
@@ -7286,6 +7154,20 @@ def _prepare_scheduler_startup(*, name: str) -> dict[str, object]:
         **startup_state,
         "startup_recovery_requested": should_trigger_recovery,
     }
+
+
+def _mark_scheduler_health(*, name: str, health: str) -> None:
+    """Sæt scheduler_health — kaldes af dæmon-tråden selv efter første iteration."""
+    policy = load_heartbeat_policy(name=name)
+    persisted = get_heartbeat_runtime_state() or _default_persisted_state()
+    if not persisted.get("scheduler_active"):
+        return
+    _persist_runtime_state(
+        policy=policy,
+        persisted=persisted,
+        now=datetime.now(UTC),
+        overrides={"scheduler_health": health},
+    )
 
 
 def _mark_scheduler_stopped(*, name: str) -> None:
@@ -7355,9 +7237,15 @@ def _emit_schedule_transitions(state: dict[str, object]) -> None:
 
 
 def _heartbeat_runtime_bias_from_recent_work(*, kind: str) -> bool:
+    from core.services.visible_preview_crypto import er_laesbar
+
     recent_runs = recent_visible_runs(limit=4)
+    # Pladsholderen indeholder ordene «krypteret» og «bevises» — de må ikke
+    # blive til et token-match der bøjer bias mod en tilfældig retning.
     joined = " ".join(
-        str(item.get("text_preview") or item.get("error") or "") for item in recent_runs
+        str(item.get("text_preview") or item.get("error") or "")
+        for item in recent_runs
+        if er_laesbar(item.get("text_preview") or item.get("error") or "")
     ).lower()
     if kind == "repo":
         return any(

@@ -22,7 +22,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 from typing import Any, AsyncIterator
 
 from apps.api.jarvis_api.sse_v2_events import (
@@ -40,16 +39,6 @@ from core.services.structured_content_flag import structured_content_v2_enabled
 
 logger = logging.getLogger(__name__)
 
-# SSE-format regex til at parse legacy events:
-#   event: <name>
-#   data: <json>
-#   (blank line)
-_SSE_BLOCK_RE = re.compile(
-    r"event:\s*(?P<event>[^\n]+)\n"
-    r"data:\s*(?P<data>[^\n]+)\n\n",
-)
-
-
 # System-event kinds vi proxy'er fra legacy event-types.
 # Hvis et legacy event-name ikke er kendt, wrappes det også som
 # system_event med kind = legacy-navnet (safe fallback).
@@ -60,6 +49,7 @@ _KNOWN_SYSTEM_EVENT_KINDS = {
     "steer_received",
     "turn_changelog",
     "app_action_request",
+    "tool_output_delta",
     # Skills runtimen lagde i prompten (skill_relevance_surface.skill_flade_event).
     "skill_surface",
     # Unified fejl-system (2026-06-23): konsistent bruger-vendt fejl-event
@@ -68,117 +58,10 @@ _KNOWN_SYSTEM_EVENT_KINDS = {
 }
 
 
-# Echo-mønstre for tool-leak backstop (Del A2 i Phase 2-spec):
-#  - _ECHO_BUILDING: en partiel linje der STADIG kan blive til "[tool]:"
-#    (vi holder den tilbage indtil den enten fuldføres eller diverger).
-#  - _ECHO_FULL: en bekræftet "[tool]:"-præfiks — droppes hvis <tool> er et
-#    kendt registreret toolnavn.
-_ECHO_BUILDING_RE = re.compile(r"^\s*\[[a-z0-9_]*\]?\s*:?\s*$")
-_ECHO_FULL_RE = re.compile(r"^\s*\[([a-z0-9_]+)\]\s*:")
+from core.services.visible_tool_echo import ToolEchoFilter  # compatibility re-export
 
 
-class ToolEchoFilter:
-    """Streaming-backstop mod at modellen ekkoer rå tool-output i sit svar.
-
-    Dropper hele linjer der starter med ``[<kendt_tool>]:`` (fx
-    ``[read_file]: <fil-dump>``) men lader al anden tekst flyde igennem
-    token-for-token (minimal latency — vi holder kun tilbage når en linje
-    ved line-start *kunne* blive til en tool-echo).
-
-    Brug: ``feed(text)`` pr. delta, ``flush()`` ved stream-slut.
-    """
-
-    def __init__(self, tool_names=None) -> None:
-        if tool_names is None:
-            try:
-                from core.tools.simple_tools import _TOOL_HANDLERS
-                tool_names = list(_TOOL_HANDLERS.keys())
-            except Exception:
-                tool_names = []
-        self._names = {str(n).lower() for n in tool_names}
-        self._held = ""             # holdt partiel linje (mulig echo)
-        self._at_line_start = True  # er vi ved starten af en ny linje?
-        self._dropping = False      # dropper vi resten af en bekræftet echo-linje?
-
-    def _is_echo_line(self, line: str) -> bool:
-        m = _ECHO_FULL_RE.match(line)
-        return bool(m and m.group(1).lower() in self._names)
-
-    def feed(self, text: str) -> str:
-        if not text:
-            return ""
-        out: list[str] = []
-        buf = self._held + text
-        self._held = ""
-        while buf:
-            if self._dropping:
-                nl = buf.find("\n")
-                if nl == -1:
-                    buf = ""
-                else:
-                    buf = buf[nl + 1:]
-                    self._dropping = False
-                    self._at_line_start = True
-                continue
-            if not self._at_line_start:
-                nl = buf.find("\n")
-                if nl == -1:
-                    out.append(buf)
-                    buf = ""
-                else:
-                    out.append(buf[:nl + 1])
-                    buf = buf[nl + 1:]
-                    self._at_line_start = True
-                continue
-            # Ved line-start.
-            nl = buf.find("\n")
-            if nl != -1:
-                line = buf[:nl + 1]
-                buf = buf[nl + 1:]
-                if not self._is_echo_line(line):
-                    out.append(line)
-                # echo-linje droppes
-                self._at_line_start = True
-                continue
-            # Partiel linje uden newline endnu.
-            line = buf
-            buf = ""
-            if _ECHO_BUILDING_RE.match(line):
-                self._held = line          # endnu uafklaret — hold tilbage
-            elif self._is_echo_line(line):
-                self._dropping = True      # bekræftet echo, drop resten af linjen
-            else:
-                out.append(line)
-                self._at_line_start = False
-            break
-        return "".join(out)
-
-    def flush(self) -> str:
-        held = self._held
-        self._held = ""
-        if not held:
-            return ""
-        if self._is_echo_line(held):
-            return ""
-        return held
-
-
-def _parse_legacy_sse(chunk: str) -> tuple[str, dict] | None:
-    """Parse en legacy SSE event-blok til (event_name, payload_dict).
-
-    Returnerer None hvis chunk ikke er en fuldstændig event-blok eller
-    payload ikke er valid JSON.
-    """
-    m = _SSE_BLOCK_RE.search(chunk)
-    if not m:
-        return None
-    event_name = m.group("event").strip()
-    data_str = m.group("data")
-    try:
-        payload = json.loads(data_str)
-    except (ValueError, TypeError):
-        return None
-    return event_name, payload
+from core.services.visible_sse_observations import _parse_legacy_sse  # compatibility re-export
 
 
 # D2-leak hang-fix (16. jun 2026): legacy-strømmen kan BLOKERE uden at sende 'done'
@@ -191,98 +74,16 @@ _IDLE_TICK_S = 20.0          # sekunder uden legacy-event før vi tjekker active
 _MAX_IDLE_TICKS = 9          # ~180s total stilhed → kilden er død uanset
 
 
-#: De tre værktøjer der producerer et billede. `openrouter_image_edit` er et
-#: tyndt lag over `generate_image` og deler hele kæden efter kaldet, så den er
-#: lige så ramt af et manglende live-billede som genereringen.
-_BILLEDVAERKTOEJER = frozenset({
-    "openrouter_image", "openrouter_image_edit", "pollinations_image",
-})
+#: (Fjernet 7/10-2026.) Konstanten `_BILLEDVAERKTOEJER` gatede den levende
+#: udgivelses-blok til billedværktøjerne alene. En widget udgives af
+#: `vis_widget`, som ikke er et billedværktøj — så fladen blev aldrig sendt.
+#: Udsenderen kalder nu `_live_udgivne_blokke` for ETHVERT værktøj;
+#: `peek_efter_tool_use` giver tom liste for alle andre, så det koster intet.
 
 
-def _live_billedblokke(tool_use_id: str, allerede_sendt: set[str]) -> list[dict[str, Any]]:
-    """Billedblokke for turen der endnu ikke er sendt, klar til den levende stream.
-
-    Noterne kommer fra `published_files` — dem værktøjet lagde fra sig under
-    turen — og læses med `peek`, ikke `take`: den der persisterer svaret
-    bagefter skal stadig kunne finde dem.
-
-    ## Hvorfor der IKKE filtreres på `tool_use_id`
-
-    Første udgave gjorde det, og den virkede i test og ikke i drift. Grunden
-    stod i udsenderen: `visible_runs` har TO steder der sender
-    `capability/tool_result`, og det ene (linje ~4706, den godkendte vej)
-    sender kun `{"type", "tool", "status"}` — **uden `capability_id`**. Så
-    faldt `tool_id` tilbage til selve værktøjsNAVNET, filteret ledte efter en
-    note med `tool_use_id = "openrouter_image"`, og der var ingen. Testen
-    gav eventet et `capability_id` og kunne derfor ikke se det.
-
-    I stedet holdes der styr på hvad der ER sendt. Enhver endnu usendt
-    billed-note går ud ved næste billedværktøjs-resultat. Det virker uanset om
-    udsenderen har et id med, uanset om ét kald producerede flere billeder
-    (`n > 1`), og uanset hvor mange billedkald turen indeholder.
-
-    En LIVE-blok bærer `src` (en data-URL) så klienten kan tegne den med det
-    samme. Er billedet for stort til en data-URL, sendes blokken alligevel med
-    sin `attachment_id`: den er allerede registreret, så
-    `/attachments/image/{id}` virker med det samme, og klienten henter den
-    med token. Bedre et billede der kommer et øjeblik senere end intet.
-    """
-    if not tool_use_id:
-        return []
-    from core.services.published_files import as_blocks, peek_efter_tool_use
-    poster = peek_efter_tool_use(tool_use_id)
-    blokke = []
-    for b in as_blocks(poster):
-        if b.get("type") != "image":
-            continue
-        noegle = str(b.get("attachment_id") or b.get("url") or b.get("filename") or "")
-        if not noegle or noegle in allerede_sendt:
-            continue
-        allerede_sendt.add(noegle)
-        blokke.append(b)
-    if not blokke:
-        return []
-    from core.services.attachment_service import image_data_url
-    for blok in blokke:
-        aid = str(blok.get("attachment_id") or "")
-        if not aid:
-            continue
-        try:
-            url = image_data_url(aid)
-        except Exception as exc:
-            logger.debug("sse_v2: data-URL for %s fejlede: %s", aid, exc)
-            url = None
-        if url:
-            blok["src"] = url
-    return blokke
-
-
-def _run_still_active(run_id: str) -> bool:
-    """True hvis dette run stadig kører server-side. Fail-safe: antag AKTIVT ved fejl,
-    så vi aldrig afslutter en levende stream for tidligt.
-
-    ROD-FIX (Bjørn 4. aug): FØR tjekkede den KUN den globale active-visible-run-slot
-    (_get_active_visible_run_state). Men ALLE runs er nu detached (server-autoritative),
-    og detached-stien vedligeholder den slot UPÅLIDELIGT (detached_run.py:86-96) → den
-    returnerede False for LEVENDE runs → idle-timeouten (20s uden legacy-event) brød
-    _translation_loop → gen.aclose() rev det stadig-kørende run ned midt i tool-exec →
-    CancelledError/vis_len=0 i ALLE sessioner på tværs af klienter. run_event_log er den
-    PÅLIDELIGE autoritet (detached_run.py:144): is_open = registreret OG ikke done.
-    Frame-friskhed er kun et UI-signal og må aldrig være dødsbevis for et blokerende
-    provider/tool-kald. _MAX_IDLE_TICKS≈180s er sidste hæng-værn; rammes det, bogføres
-    et recovery-udfald. Slot beholdes som fallback for legacy-runs."""
-    try:
-        from core.services import run_event_log as _rel
-        if _rel.is_open(run_id):
-            return True
-    except Exception:
-        return True
-    try:
-        from core.services.visible_runs import _get_active_visible_run_state
-        st = _get_active_visible_run_state() or {}
-        return bool(st.get("active")) and str(st.get("run_id") or "") == str(run_id or "")
-    except Exception:
-        return True
+from core.services.visible_sse_observations import (  # compatibility re-exports
+    _live_udgivne_blokke, _run_still_active, _laes_tempo,
+)
 
 
 async def translate_to_v2(
@@ -293,6 +94,7 @@ async def translate_to_v2(
     provider: str = "",
     lane: str = "",
     session_id: str | None = None,
+    origin: str = "",
     ping_interval_s: float = 5.0,
 ) -> AsyncIterator[str]:
     """Konverter legacy SSE-stream til Anthropic-style v2 protokol.
@@ -312,6 +114,9 @@ async def translate_to_v2(
     """
     queue: asyncio.Queue[str | None] = asyncio.Queue()
 
+    from core.services.code_answer_boundary import AnswerMarkerStream
+
+    answer_marker = AnswerMarkerStream()
     echo_filter = ToolEchoFilter()
 
     _state = {
@@ -334,7 +139,70 @@ async def translate_to_v2(
         "provider": provider,
         "lane": lane,
         "session_id": session_id,
+        "origin": origin,
+        "has_tool": False,
+        #: Aktuel runde (autoritativ, fra runtime's `round_start`) og de runder der allerede er født.
+        "round_key": None,
+        "code_answer_started": False,
+        "code_answer_pending": False,
+        "code_answer_active": False,
+        #: Indeks for det sidste værktøjskald der udførte ARBEJDE. Et
+        #: afsluttende kald (`suggest_next_task`) flytter den ikke.
+        "last_real_tool_index": -1,
+        # Er fold-signalet sendt? Det maa ikke afhaenge af, om der
+        # tilfaeldigt laa tekst i koen (se done-grenen).
+        "final_answer_started": False,
+        #: Runtime's eksplicitte leveringsloefte. Eneste tilladte kilde til
+        #: den terminale graense — turens afslutning er ikke et loefte.
+        "delivery_committed": False,
+        # Stroemmer slutsvaret allerede? Sat naar tærsklen nedenfor har
+        # promoveret den ventende tekst til `final_answer`. Fra da af skrives
+        # ny tekst DIREKTE i den aabne blok — ellers ville den gaa i
+        # `_pending_text` og blive en ny `commentary`-blok midt i svaret.
+        "svar_stroemmer": False,
+        # Legacy chat threshold only; code mode uses the explicit marker.
+        "svar_kandidat_len": 0,
     }
+
+    # Efter et værktøj kan tekst være både en mellemsyntese og slutsvaret.
+    # Hold kun den uafklarede tekst tilbage; et nyt værktøj/en ny runde gør
+    # den til arbejde, mens terminal done gør den til et bekræftet svar.
+    _pending_text: list[str] = []
+    _rounds_begun: set[str] = set()
+    #: tool_id -> rundens round_key da kaldet blev født. Et working_step bindes til DEN runde, ikke til «seneste».
+    _tool_runder: dict[str, str] = {}
+
+    def _step_med_runde(payload: dict) -> dict:
+        """Stempl et working_step med rundens autoritative identitet: kaldets egen runde, eller den aktuelle for et step uden kald."""
+        tid = str(payload.get("tool_id") or "")
+        rk = _tool_runder.get(tid) if tid else _state["round_key"]
+        return {**payload, "round_key": rk} if rk else payload
+    # Tekst kan komme FØR modellen afslører om runden kalder et værktøj. Den
+    # må derfor ikke stemples final ved første token: det var præcis dét der
+    # klappede Chat-hovedet sammen i PWA'en, når et tool fulgte bagefter.
+    # Indeksene afgøres ved første tool (commentary) eller terminal done
+    # (final_answer for en ren teksttur).
+    _unresolved_text_indexes: set[int] = set()
+
+    #: Fase pr. tekstblok, i åbningsrækkefølge. Bruges ved `done` til at
+    #: afgøre om turen overhovedet HAR en slutblok — og hvis ikke, hvilken
+    #: blok der er turens svar (se `_promote_last_text_block_to_answer`).
+    _text_block_phases: dict[int, str | None] = {}
+
+    #: Værktøjer der AFLUTTER turen frem for at udføre arbejde. Tekst efter
+    #: dem er en hale, ikke svaret — se `_promote_earlier_answer_block`.
+    _afsluttende_vaerktoejer = frozenset({"suggest_next_task", "pause_and_ask", "no_reply"})
+
+    #: Antal tegn sendt pr. tekstblok. Uden det kan `done` ikke afgøre hvilken
+    #: blok der er turens svar — kun hvilken der kom sidst.
+    _text_block_lengths: dict[int, int] = {}
+
+    # Legacy chat heuristic. Code-mode consumers require explicit metadata.
+    from core.services.code_answer_boundary import ANSWER_START_CHARS
+
+    _svar_taerskel = ANSWER_START_CHARS
+    #: Under denne laengde er en bid token-stroem og skal ikke deles.
+    _PACING_MIN_CHARS = 40
 
     #: Kald hvis linje allerede er født af annonceringen (før kørslen). Uden
     #: den ville resultat-eventet føde en linje MERE om samme kald.
@@ -345,13 +213,82 @@ async def translate_to_v2(
         _state["next_index"] = idx + 1
         return idx
 
-    async def _open_text_block() -> None:
+    async def _open_text_block(*, phase: str | None) -> None:
         idx = _alloc_index()
         _state["text_block_index"] = idx
         await queue.put(ContentBlockStart(
-            index=idx, block_type="text",
+            index=idx, block_type="text", phase=phase, round_key=_state["round_key"],
+            code_answer_protocol=1,
+            code_answer_start=bool(_state["code_answer_pending"]),
         ).to_sse_line())
+        _state["code_answer_pending"] = False
+        _text_block_phases[idx] = phase
+        _text_block_lengths[idx] = 0
+        if phase is None:
+            _unresolved_text_indexes.add(idx)
         _state["text_block_open"] = True
+
+    async def _emit_model_text(
+        raw_text: str, *, phase: str | None = None, delivery: str | None = None,
+    ) -> None:
+        """Lever tekst i den fase runtime gav den.
+
+        ``delivery='terminal'`` er runtime's eksplicitte loefte om at dette ER
+        slutsvaret. ``phase`` er indholds-klassificering og roerer ikke folden.
+
+        TAERSKLEN ER VAEK (28/11-2026). Den paa 350 tegn var transportens gaet
+        paa en beslutning runtime ejer: tekst efter et vaerktoejskald blev
+        promoveret til svar saa snart den var lang nok, og hovedet foldede
+        midt i turen mens der stadig var runder tilbage — Defekt A i
+        livscyklus-opgaven. Uden et loefte bliver teksten ventende og afgoeres
+        ved ``done``: den governed fallback, ikke et midt-i-turen-fold.
+        """
+        text = echo_filter.feed(raw_text)
+        if not text:
+            return
+        if delivery == "terminal" or _state["svar_stroemmer"] or _state["code_answer_active"]:
+            _maal: str | None = "final_answer"
+        elif phase is not None:
+            _maal = phase
+        else:
+            # Utagget kompatibilitetstekst fra en aeldre producent. Den leveres
+            # live med det samme: transporten maa hverken holde den tilbage
+            # eller give den en foreloebig rolle den ikke har.
+            _maal = None
+        # En fase-overgang er en blok-graense: ellers arver naeste rundes tekst
+        # den forrige rundes fase og dens plads.
+        if _state["text_block_open"] and _text_block_phases.get(
+            int(_state["text_block_index"])
+        ) != _maal:
+            await _close_text_block_if_open()
+        await _ensure_text_block_open(phase=_maal)
+        _blok = int(_state["text_block_index"])
+        # Pacing er hastighed, ikke klassificering: en lang bid rulles i mindre
+        # dele saa den ikke lander som et dump. Kort tekst (typisk token-for-
+        # token fra provideren) gaar uaendret videre — den stroemmer i forvejen.
+        # MAALT 17/10-2026: slutsvaret skal rulle med laesbar hastighed, ikke
+        # vaelte ind. Klassificeringen er allerede truffet ovenfor.
+        if len(text) < _PACING_MIN_CHARS:
+            _bids = [text]
+        elif _maal == "final_answer":
+            _REPLAY_MIN_CHARS_PER_SECOND = 900.0
+            _REPLAY_MAX_SECONDS = 6.0
+            _REPLAY_TICK_S = 0.03
+            _rate = max(_REPLAY_MIN_CHARS_PER_SECOND, len(text) / _REPLAY_MAX_SECONDS)
+            _size = max(2, min(int(round(_rate * _REPLAY_TICK_S)), max(2, len(text) // 4)))
+            _bids = [text[i:i + _size] for i in range(0, len(text), _size)]
+        else:
+            _size = max(16, (len(text) + 29) // 30)
+            _bids = [text[i:i + _size] for i in range(0, len(text), _size)]
+        for _nr, _bid in enumerate(_bids):
+            _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(_bid)
+            await queue.put(ContentBlockDelta(
+                index=_blok,
+                delta_type="text_delta",
+                content=_bid,
+            ).to_sse_line())
+            if len(_bids) > 1 and _nr + 1 < len(_bids):
+                await asyncio.sleep(0.03)
 
     async def _emit_message_start_if_needed() -> None:
         if _state["message_started"]:
@@ -362,6 +299,7 @@ async def translate_to_v2(
             model=str(_state["model"] or ""),
             provider=str(_state["provider"] or ""),
             lane=str(_state["lane"] or ""),
+            origin=str(_state["origin"] or ""),
             session_id=(
                 str(_state["session_id"]) if _state["session_id"] is not None else None
             ),
@@ -378,15 +316,165 @@ async def translate_to_v2(
         # Text-block åbnes lazily ved første delta (_ensure_text_block_open) —
         # så en evt. reasoning/thinking-block kan komme FØR svar-teksten.
 
-    async def _ensure_text_block_open() -> None:
+    async def _ensure_text_block_open(*, phase: str | None) -> None:
         if not _state["text_block_open"]:
-            await _open_text_block()
+            await _open_text_block(phase=phase)
+
+    async def _emit_terminal_boundary() -> bool:
+        """Fold-signalet — kun fra et runtime-loefte, og kun én gang.
+
+        ``delivery_committed`` saettes af runtime's eget loefte (eventen
+        ``delivery_committed`` eller ``delivery='terminal'`` paa et delta).
+        Uden det loefte er der ingen terminal levering at folde paa: en tur
+        der slutter er ikke det samme som et svar der afleveres, og
+        transporten maa ikke opfinde graensen — hverken af tekstlaengde, af
+        tid eller af at der ikke er flere vaerktoejskald.
+        """
+        if not _state["delivery_committed"] or _state["final_answer_started"]:
+            return False
+        _state["final_answer_started"] = True
+        _state["svar_stroemmer"] = True
+        await queue.put(SystemEvent(
+            kind="final_answer_start",
+            payload={"run_id": str(_state["run_id"] or "")},
+        ).to_sse_line())
+        return True
+
+    async def _resolve_unresolved_text(*, phase: str) -> None:
+        """Afgør tidlig tekst uden at gensende eller flytte dens indhold."""
+        if not _unresolved_text_indexes:
+            return
+        if phase == "final_answer":
+            # Uden runtime's loefte er der intet svar at stemple. Ellers fik
+            # klienten en `final_answer`-blok uden et `final_answer_start` —
+            # en fase-aendring den ikke kan folde paa.
+            if not _state["delivery_committed"]:
+                phase = "commentary"
+            else:
+                # Gammel klient-kontrakt bevares; nye klienter bruger blokfasen.
+                await _emit_terminal_boundary()
+        for index in sorted(_unresolved_text_indexes):
+            _text_block_phases[index] = phase
+            await queue.put(SystemEvent(
+                kind="text_phase_update",
+                payload={
+                    "run_id": str(_state["run_id"] or ""),
+                    "index": index,
+                    "phase": phase,
+                },
+            ).to_sse_line())
+        _unresolved_text_indexes.clear()
+
+    async def _promote_earlier_answer_block() -> int | None:
+        """Vælg svarets blok FØR fold-signalet — ikke efter.
+
+        Målt 26/11-2026 over 3.000 persisterede assistent-svar: 52 havde en
+        `final_answer`-blok der var mere end halvandet gang kortere end den
+        tekst der stod før den. I det groveste tilfælde var svaret 36 tegn
+        («Forslaget ligger klar i komponisten.») mens 2.533 tegn med hele
+        besvarelsen lå inde i folden som arbejde.
+
+        Årsagen er ikke folden: `_promote_last_text_block_to_answer` vælger
+        den allersidste tekstblok, og efter et afsluttende kald
+        (`suggest_next_task`, `pause_and_ask`) skriver Jarvis en kort hale.
+        Halen blev svaret, besvarelsen blev arbejde.
+
+        Reglen her: svaret er den LÆNGSTE tekst efter det sidste RIGTIGE
+        værktøjskald. Afsluttende kald tæller ikke som arbejde, så teksten før
+        dem hører med. Halen efter svaret åbnes bagefter som `commentary` og
+        bliver stående synligt uden for foldet — se `_flush_pending_text`.
+
+        Længde er en præsentationsheuristik, ikke semantik: den kan pege på en
+        lang mellemsyntese. Fejlretningen er valgt bevidst — den skjuler aldrig
+        tekst. Alt efter den valgte blok er svar, uanset hvad den bærer.
+        """
+        if not _text_block_lengths:
+            return None
+        # Samme invariant som `_promote_last_text_block_to_answer`: et svar
+        # stemples kun paa runtime's loefte, ellers ville blokfasen og
+        # fold-signalet pege hver sin vej.
+        if not _state["delivery_committed"]:
+            return None
+        # Har serveren allerede stemplet et svar — fx en ren teksttur — rører
+        # vi den ikke. Klienten læser den FØRSTE `final_answer`, så et sent
+        # stemplet ville flytte grænsen bagud efter foldet.
+        if "final_answer" in _text_block_phases.values():
+            return None
+        ventende = sum(len(t) for t in _pending_text)
+        gulv = int(_state.get("last_real_tool_index") or -1)
+        kandidat: int | None = None
+        laengst = ventende
+        for i in sorted(_text_block_lengths):
+            if i <= gulv:
+                continue
+            if _text_block_lengths[i] > laengst:
+                kandidat, laengst = i, _text_block_lengths[i]
+        if kandidat is None:
+            return None
+        _text_block_phases[kandidat] = "final_answer"
+        await queue.put(SystemEvent(
+            kind="text_phase_update",
+            payload={
+                "run_id": str(_state["run_id"] or ""),
+                "index": kandidat,
+                "phase": "final_answer",
+            },
+        ).to_sse_line())
+        await _emit_terminal_boundary()
+        return kandidat
+
+    async def _promote_last_text_block_to_answer() -> None:
+        """En AFLUTTET tur har altid en slutblok.
+
+        Bjørn 29/10-2026: «alt der sker efter slut svaret gør hoved holdes
+        lukkes, og svaret først paces ind i det lukket hoved». Målt i 395
+        persisterede assistent-svar: 11 (2,8 %) havde mønstret
+        `text → tool_use → progress` — og svaret lå inde i folden.
+
+        Mekanikken: teksten blev sendt ud FØR det sidste værktøjskald. Kaldet
+        tømte `_pending_text` og stemplede blokken `commentary`, så der lå
+        intet tilbage ved `done`. `_flush_pending_text(final=True)` returnerer
+        tidligt på en tom kø, og der blev derfor aldrig åbnet en blok med
+        `phase=final_answer`.
+
+        Konsekvensen er ikke kosmetisk: `deriveChatFlow` flytter blokken ind i
+        folden, `finalBlocks` bliver tom — og paceren har intet at rulle ud.
+        Skærmen er tom indtil den persisterede række overtager.
+
+        Turens SIDSTE tekstblok ER svaret: det er den brugeren læser. Er der
+        slet ingen tekst, gør vi intet — en tur der kun kørte værktøjer skal
+        ikke opfinde et svar.
+        """
+        if not _text_block_phases:
+            return
+        # Uden runtime's loefte er der intet svar at stemple. En tur der
+        # slutter er ikke en leverance, og et `final_answer` uden et
+        # `final_answer_start` er en fase-aendring klienten ikke kan folde
+        # paa — praecis den tavse opfindelse kontrakten forbyder.
+        if not _state["delivery_committed"]:
+            return
+        # Er der allerede stemplet et svar, er det valgt med vilje — se
+        # `_promote_earlier_answer_block`. Kun naar ingen blok er svar endnu,
+        # er den sidste tekstblok det bedste bud.
+        if "final_answer" in _text_block_phases.values():
+            return
+        index = max(_text_block_phases)
+        _text_block_phases[index] = "final_answer"
+        _state["final_answer_started"] = True
+        await queue.put(SystemEvent(
+            kind="text_phase_update",
+            payload={
+                "run_id": str(_state["run_id"] or ""),
+                "index": index,
+                "phase": "final_answer",
+            },
+        ).to_sse_line())
 
     # ── Thinking/reasoning-block (live deepseek-reasoning) ──
     async def _open_thinking_block() -> None:
         idx = _alloc_index()
         _state["thinking_block_index"] = idx
-        await queue.put(ContentBlockStart(index=idx, block_type="thinking").to_sse_line())
+        await queue.put(ContentBlockStart(index=idx, block_type="thinking", round_key=_state["round_key"]).to_sse_line())
         _state["thinking_block_open"] = True
         # Varigheden måles HER, hvor tænkningen faktisk begynder, og læses ved
         # persistering. Ræsonneringens tekst blev allerede gemt; tallet manglede,
@@ -416,8 +504,10 @@ async def translate_to_v2(
             # før vi lukker den (fx ved et tool-kald der afbryder teksten).
             tail = echo_filter.flush()
             if tail:
+                _blok = int(_state["text_block_index"])
+                _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(tail)
                 await queue.put(ContentBlockDelta(
-                    index=int(_state["text_block_index"]),
+                    index=_blok,
                     delta_type="text_delta",
                     content=tail,
                 ).to_sse_line())
@@ -425,6 +515,30 @@ async def translate_to_v2(
                 index=int(_state["text_block_index"]),
             ).to_sse_line())
             _state["text_block_open"] = False
+
+    async def _flush_pending_text(*, final: bool = False) -> None:
+        """Toem echo-filterets hale ind i den aabne blok.
+
+        Bufferen er vae (28/11-2026). Tekst leveres ved ankomst i sin
+        runtime-givne fase, saa der er intet ventende svar at klassificere
+        her. Tilbage er kun filterets hale: den holdes tilbage for at kunne
+        afvise en ekko-linje, og de sidste tegn skal ud foer blokken lukkes.
+
+        ``final`` bevares i signaturen for kalderne, men styrer intet: den
+        terminale graense kommer fra ``_emit_terminal_boundary``.
+        """
+        tail = echo_filter.flush()
+        if not tail:
+            return
+        if not _state["text_block_open"]:
+            await _ensure_text_block_open(phase="final_answer" if final else None)
+        _blok = int(_state["text_block_index"])
+        _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(tail)
+        await queue.put(ContentBlockDelta(
+            index=_blok,
+            delta_type="text_delta",
+            content=tail,
+        ).to_sse_line())
 
     #: Hvilke billeder streamen allerede har sendt — nøgle er `attachment_id`.
     #: Uden den ville hvert efterfølgende billedværktøjs-resultat sende turens
@@ -450,12 +564,37 @@ async def translate_to_v2(
         if not tool_id or not name or tool_id in _annonceret:
             return
         _annonceret.add(tool_id)
+        for kind, value in answer_marker.flush():
+            await _emit_model_text(value)
+        answer_marker.line_start = True
+        answer_marker.line_prefix = ""
+        answer_marker.fence = ""
+        _state["code_answer_active"] = False
         tool_input = payload.get("arguments")
+        await _flush_pending_text()
+        await _resolve_unresolved_text(phase="commentary")
+        _state["has_tool"] = True
+        # Et nyt værktøjskald beviser at teksten FØR det var en mellemsyntese.
+        # `final_answer_started` bliver staaende (klienten har allerede foldet,
+        # og det maa ikke fortrydes), men teksten EFTER dette kald er hale —
+        # ikke en fortsættelse af svaret — saa den skal igen gennem
+        # `_pending_text` og blive `commentary`.
+        _state["svar_stroemmer"] = False
+        # Taelleren hoerer til teksten MELLEM to vaerktoejskald. Et nyt kald
+        # afslutter den periode, saa naeste tekst skal maales forfra — ellers
+        # ville en lang tur akkumulere sig til 600 over mange runder og
+        # promovere en mellemsyntese til svar.
+        _state["svar_kandidat_len"] = 0
         await _close_thinking_block_if_open()
         await _close_text_block_if_open()
         idx = _alloc_index()
+        if name not in _afsluttende_vaerktoejer:
+            _state["last_real_tool_index"] = idx
+        if _state["round_key"]:
+            _tool_runder.setdefault(tool_id, _state["round_key"])
         await queue.put(ContentBlockStart(
             index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
+            round_key=_state["round_key"],
         ).to_sse_line())
         if isinstance(tool_input, dict) and tool_input:
             await queue.put(ContentBlockDelta(
@@ -472,6 +611,13 @@ async def translate_to_v2(
         input_json_delta) + stop, og videregiver status som system_event så
         klienten kan markere ToolCard'ens udfald."""
         ptype = str(payload.get("type") or "")
+        await _flush_pending_text()
+        await _resolve_unresolved_text(phase="commentary")
+        # Tekst FOER et vaerktoejskald hoerer til den runde der slutter her.
+        # Uden lukningen arver teksten efter kaldet den forrige rundes blok og
+        # dens plads — Defekt B i livscyklus-opgaven.
+        await _close_text_block_if_open()
+        _state["has_tool"] = True
         name = str(
             payload.get("capability_name")
             or payload.get("tool")
@@ -496,8 +642,13 @@ async def translate_to_v2(
             await _close_thinking_block_if_open()
             await _close_text_block_if_open()
             idx = _alloc_index()
+            if name not in _afsluttende_vaerktoejer:
+                _state["last_real_tool_index"] = idx
+            if _state["round_key"]:
+                _tool_runder.setdefault(tool_id, _state["round_key"])
             await queue.put(ContentBlockStart(
                 index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
+            round_key=_state["round_key"],
             ).to_sse_line())
             if tool_input:
                 await queue.put(ContentBlockDelta(
@@ -535,6 +686,7 @@ async def translate_to_v2(
                         "status": status,
                         "content": _result_text,
                         "is_error": _is_error,
+                        **({"round_key": _state["round_key"]} if _state["round_key"] else {}),
                     },
                 }))
                 await queue.put(_sse_format("content_block_stop", {
@@ -565,18 +717,21 @@ async def translate_to_v2(
         # `pollinations_image`, og det ville ingen opdage, fordi man tester med
         # det værktøj man selv bruger.
         try:
-            if name in _BILLEDVAERKTOEJER:
-                for _blok in _live_billedblokke(tool_id, _sendte_billeder):
-                    _img_idx = _alloc_index()
-                    await queue.put(_sse_format("content_block_start", {
-                        "type": "content_block_start",
-                        "index": _img_idx,
-                        "content_block": _blok,
-                    }))
-                    await queue.put(_sse_format("content_block_stop", {
-                        "type": "content_block_stop",
-                        "index": _img_idx,
-                    }))
+            # 7/10-2026: kaldt for ETHVERT værktøj, ikke kun billedværktøjerne.
+            # En widget udgives af `vis_widget`, som ikke er et billedværktøj —
+            # så den levende blok blev aldrig sendt. `peek_efter_tool_use` giver
+            # tom liste for alle andre værktøjer, så kaldet koster intet.
+            for _blok in _live_udgivne_blokke(tool_id, _sendte_billeder):
+                _img_idx = _alloc_index()
+                await queue.put(_sse_format("content_block_start", {
+                    "type": "content_block_start",
+                    "index": _img_idx,
+                    "content_block": _blok,
+                }))
+                await queue.put(_sse_format("content_block_stop", {
+                    "type": "content_block_stop",
+                    "index": _img_idx,
+                }))
         except Exception as _img_exc:
             # Et billede der ikke kan sendes live må aldrig brække streamen —
             # den persisterede blok bygges stadig når svaret gemmes, så
@@ -640,6 +795,23 @@ async def translate_to_v2(
                     continue
                 event_name, payload = parsed
 
+                # TTFT maales HER og kun her (4/10-2026). Det er den ene soem
+                # hvor hver opstroems-haendelse passerer praecis én gang,
+                # allerede parset — en markering ved hvert `queue.put` ville
+                # vaere fire kopier af samme regel, og kopier driver fra
+                # hinanden.
+                #
+                # `reasoning_delta` taeller MED som indhold: taenke-tokens er
+                # det foerste man ser, og en TTFT der sprang dem over ville
+                # sige 14 s om noget der foeltes som 2.
+                if event_name in ("delta", "reasoning_delta"):
+                    try:
+                        from core.services import svar_tempo
+                        svar_tempo.foerste_token(str(_state.get("run_id") or ""))
+                    except Exception as _tempo_exc:  # noqa: BLE001
+                        # Et maaleinstrument maa aldrig vaelte det det maaler.
+                        logger.warning("sse_v2: TTFT-markering fejlede: %s", _tempo_exc)
+
                 # Pluk metadata ud af tidlige events så message_start har
                 # meningsfulde værdier hvis de ikke blev givet til kaldet.
                 #
@@ -657,9 +829,23 @@ async def translate_to_v2(
                 # reasoning_delta bærer det selv (visible_runs.py:1727).
                 if payload.get("run_id"):
                     _state["run_id"] = _state["run_id"] or str(payload.get("run_id") or "")
+                if payload.get("origin"):
+                    _state["origin"] = _state["origin"] or str(payload.get("origin") or "")
 
                 if event_name == "reasoning_delta":
                     # Live thinking-trace → foldbart 'tænker…'-felt i frontend.
+                    #
+                    # Ligger der allerede ventende tekst, ER det rundens egen tekst:
+                    # hvert værktøjskald og hvert `working_step: thinking`
+                    # flusher den, så ventende tekst kan kun være kommet efter
+                    # rundens start. Reasoningen er så BLANDET ind i svaret
+                    # (ollama/GLM sender begge felter i samme strøm) og er ikke en
+                    # rundegrænse. Flushede vi her, blev svaret skåret over og hver
+                    # del en egen afsluttet blok: «V» → Think → «idnet skal …»
+                    # (målt i desk på en vækning 12/11-2026). DeepSeek sender
+                    # reasoning FØR teksten, så dér var der aldrig noget at skære.
+                    if not _pending_text:
+                        await _flush_pending_text()
                     await _emit_message_start_if_needed()
                     if not _state["thinking_block_open"]:
                         await _open_thinking_block()
@@ -671,18 +857,46 @@ async def translate_to_v2(
                             content=chunk,
                         ).to_sse_line())
 
+                elif event_name == "answer_start":
+                    await _emit_message_start_if_needed()
+                    if not _state["code_answer_started"]:
+                        await _flush_pending_text()
+                        await _close_text_block_if_open()
+                        _state["code_answer_started"] = True
+                        _state["code_answer_pending"] = True
+                        _state["code_answer_active"] = True
+                        logger.info("code-answer-start: EXPLICIT run=%s", _state["run_id"])
+
                 elif event_name == "delta":
                     await _emit_message_start_if_needed()
                     await _close_thinking_block_if_open()  # tanke færdig → nu svaret
-                    await _ensure_text_block_open()
-                    raw_text = str(payload.get("delta") or "")
-                    text = echo_filter.feed(raw_text)
-                    if text:
-                        await queue.put(ContentBlockDelta(
-                            index=int(_state["text_block_index"]),
-                            delta_type="text_delta",
-                            content=text,
-                        ).to_sse_line())
+                    _lev = payload.get("delivery")
+                    _fas = payload.get("phase")
+                    # Kun runtime's eksplicitte leveringsloefte maa aabne
+                    # terminal levering. En indholds-fase er ikke den beslutning.
+                    if _lev == "terminal":
+                        # Runtime's loefte ER graensen — ikke tekstens laengde.
+                        _state["delivery_committed"] = True
+                        if not _state["final_answer_started"]:
+                            await _flush_pending_text()
+                            await _close_text_block_if_open()
+                        await _emit_terminal_boundary()
+                    for kind, value in answer_marker.feed(str(payload.get("delta") or "")):
+                        if kind == "text":
+                            await _emit_model_text(value, phase=_fas, delivery=_lev)
+                        elif not _state["code_answer_started"]:
+                            await _flush_pending_text()
+                            await _close_text_block_if_open()
+                            _state["code_answer_started"] = True
+                            _state["code_answer_pending"] = True
+                            _state["code_answer_active"] = True
+                            logger.info("code-answer-start: EXPLICIT run=%s", _state["run_id"])
+
+                elif event_name == "working_step" and payload.get("action") == "thinking" and not payload.get("tool_id"):
+                    # Round boundary: flush commentary without changing code-answer intent.
+                    await _flush_pending_text()
+                    await _emit_message_start_if_needed()
+                    await queue.put(SystemEvent(kind="working_step", payload=_step_med_runde(payload)).to_sse_line())
 
                 elif (
                     event_name == "working_step"
@@ -697,7 +911,7 @@ async def translate_to_v2(
                     await _emit_message_start_if_needed()
                     await _emit_tool_use_start(payload)
                     await queue.put(SystemEvent(
-                        kind="working_step", payload=payload,
+                        kind="working_step", payload=_step_med_runde(payload),
                     ).to_sse_line())
 
                 elif (
@@ -709,6 +923,7 @@ async def translate_to_v2(
                     # 17/9-2026 betød det bare at linjen aldrig blev født; nu
                     # fødes den ved annonceringen, så uden dette ville den stå
                     # og «køre» resten af turen. Udfaldet lukker den.
+                    await _flush_pending_text()
                     await _emit_message_start_if_needed()
                     await queue.put(SystemEvent(
                         kind="tool_result",
@@ -729,20 +944,113 @@ async def translate_to_v2(
                     await _emit_message_start_if_needed()
                     await _emit_tool_use(payload)
 
+                elif event_name == "delivery_committed":
+                    # Runtime har committet turen til terminal levering. Flaget
+                    # er det eneste der maa aabne folden; graensen selv sendes
+                    # foerst naar den foerste terminale tekst er paa vej.
+                    await _emit_message_start_if_needed()
+                    await _flush_pending_text()
+                    await _close_thinking_block_if_open()
+                    await _close_text_block_if_open()
+                    _state["delivery_committed"] = True
+                    await queue.put(SystemEvent(
+                        kind="delivery_committed", payload=payload,
+                    ).to_sse_line())
+
+                elif event_name == "round_start":
+                    # Runtime-ejet fødsel. Idempotent: en kendt runde (replay, genforbindelse) sender ingenting
+                    # og flytter intet. En ny runde lukker åbne blokke, så ingen blok krydser rundegrænsen.
+                    _rk = str(payload.get("round_key") or "")
+                    if _rk and _rk not in _rounds_begun:
+                        _rounds_begun.add(_rk)
+                        await _emit_message_start_if_needed()
+                        await _flush_pending_text()
+                        await _close_thinking_block_if_open()
+                        await _close_text_block_if_open()
+                        _state["round_key"] = _rk
+                        await queue.put(SystemEvent(kind="round_start", payload=payload).to_sse_line())
+
+                elif event_name == "round_complete":
+                    # Runde-graensen er runtime-ejet: den kommer fra
+                    # `round_complete()`-wire-funktionen, ikke fra et gaet i
+                    # transporten. Blokken lukkes her, saa naeste rundes tekst
+                    # faar sin egen blok i kildeorden.
+                    await _flush_pending_text()
+                    await _close_text_block_if_open()
+                    # `round_complete` er værktøjernes MEKANISKE afslutning; identiteten er den aktuelle
+                    # runde, ikke en funktion af hvilke kald der var i batchen.
+                    await queue.put(SystemEvent(
+                        kind="round_complete",
+                        payload=({**payload, "round_key": _state["round_key"]} if _state["round_key"] else payload),
+                    ).to_sse_line())
+
                 elif event_name == "done":
+                    for kind, value in answer_marker.flush():
+                        await _emit_model_text(value)
                     _state["saw_done"] = True
                     await _emit_message_start_if_needed()
                     await _close_thinking_block_if_open()
+                    _completed = str(payload.get("status") or "") == "completed"
+                    await _resolve_unresolved_text(
+                        phase="final_answer" if _completed and not _state["has_tool"] else "commentary",
+                    )
+                    # Svar-blokken vælges FØR fold-signalet. Bagefter ville
+                    # grænsen flytte sig mens brugeren ser på den — og det er
+                    # præcis det «blink» der er blevet jagtet på visningen.
+                    if _completed:
+                        await _promote_earlier_answer_block()
+                    await _flush_pending_text(final=_completed)
+                    # Bjoern 20/10-2026: «en runde linje der hang saa hoved ikk
+                    # foldet og da runden forsvandt glippede foldet».
+                    #
+                    # Efter et vaerktoejskald gaar teksten gennem
+                    # `_pending_text`, og en runde-linje EFTER slutsvaret
+                    # toemmer den. Ved `done` var koen derfor tom, og begge
+                    # emissionssteder sprang over — derfor kom fold-signalet
+                    # aldrig, og hovedet stod stille indtil `message_stop` rev
+                    # det ned i EET glip.
+                    #
+                    # Signatet er ikke en transportdetalje: det er beskeden
+                    # «svaret er faerdigt». Det skal ud, uanset koen.
+                    if _completed and not _state["final_answer_started"]:
+                        logger.info(
+                            "fold-signal: DONE (taersklen aldrig naaet, %d tegn, has_tool=%s)",
+                            _state["svar_kandidat_len"],
+                            _state["has_tool"],
+                        )
+                        await _emit_terminal_boundary()
+                    # En afsluttet tur skal ALTID have en slutblok. Har
+                    # værktøjskaldet efter svaret tømt køen, blev der aldrig
+                    # åbnet en — og så ligger svaret i folden mens skærmen er
+                    # tom. Se `_promote_last_text_block_to_answer`.
+                    #
+                    # Rækkefølgen er ikke ligegyldig: promoveringen sætter
+                    # `final_answer_started`, så kørte den FØR blokken ovenfor,
+                    # ville den kvalt fold-signalet. Den eksisterende test
+                    # `test_runde_linje_efter_svaret_maa_ikke_fjerne_fold_signalet`
+                    # fangede præcis det.
+                    if _completed:
+                        await _promote_last_text_block_to_answer()
+                    if _completed and not _state["code_answer_started"] and _text_block_phases:
+                        code_index = max(_text_block_phases)
+                        logger.info("code-answer-start: TERMINAL_FALLBACK run=%s index=%d", _state["run_id"], code_index)
+                        await queue.put(SystemEvent(kind="code_answer_boundary", payload={
+                            "run_id": str(_state["run_id"] or ""), "index": code_index,
+                        }).to_sse_line())
                     await _close_text_block_if_open()
                     _state["input_tokens"] = int(payload.get("input_tokens") or 0)
                     _state["output_tokens"] = int(payload.get("output_tokens") or 0)
                     _state["stop_reason"] = str(payload.get("status") or "end_turn")
+                    _tempo = _laes_tempo(str(_state.get("run_id") or ""),
+                                         int(_state["output_tokens"]))
                     await queue.put(MessageDelta(
                         stop_reason=str(_state["stop_reason"]),
                         input_tokens=int(_state["input_tokens"]),
                         output_tokens=int(_state["output_tokens"]),
                         cache_hit_tokens=int(_state["cache_hit_tokens"]),
                         cache_miss_tokens=int(_state["cache_miss_tokens"]),
+                        ttft_ms=_tempo.get("ttft_ms"),
+                        tok_per_sek=_tempo.get("tok_per_sek"),
                     ).to_sse_line())
                     await queue.put(MessageStop().to_sse_line())
                     _state["message_stopped"] = True
@@ -752,6 +1060,12 @@ async def translate_to_v2(
                     except Exception:
                         pass
                     break
+
+                elif event_name == "tool_output_delta":
+                    await _emit_message_start_if_needed()
+                    await queue.put(SystemEvent(
+                        kind="tool_output_delta", payload=payload,
+                    ).to_sse_line())
 
                 elif event_name == "heartbeat":
                     # v2 har sin egen ping — skip legacy heartbeats
@@ -764,6 +1078,13 @@ async def translate_to_v2(
                     # (jarvis-code), som kører det lokalt og POSTer resultatet tilbage
                     # til /chat/tool_results. Payload bærer allerede den fulde form
                     # {type, run_id, session_id, call_id, name, arguments}.
+                    await _flush_pending_text()
+                    await _resolve_unresolved_text(phase="commentary")
+                    # Tekst FOER kaldet hoerer til den runde der slutter her. Uden
+                    # lukningen arver teksten efter kaldet den forrige rundes blok
+                    # og dens plads — Defekt B i livscyklus-opgaven.
+                    await _close_text_block_if_open()
+                    _state["has_tool"] = True
                     await _emit_message_start_if_needed()
                     await queue.put(_sse_format("tool_call", payload))
 
@@ -772,14 +1093,19 @@ async def translate_to_v2(
                     # steer_received, turn_changelog, eller ukendt →
                     # wrap som system_event med kind = event_name
                     await _emit_message_start_if_needed()
+                    # 25/10-2026: her stod en gren der gjorde ingenting —
+                    # ``if kind not in _KNOWN_SYSTEM_EVENT_KINDS: pass``. Den
+                    # lignede en beslutning om at ukendte kinds blev behandlet
+                    # særskilt, men både den kendte og den ukendte vej endte i
+                    # det samme ``queue.put``. Fjernet, så der ikke står en
+                    # forgrening der ser ud som om den vælger noget.
+                    #
+                    # ``_KNOWN_SYSTEM_EVENT_KINDS`` bliver stående som
+                    # dokumentation af hvilke legacy-navne vi kender — den
+                    # beskriver navnene, den styrer ikke længere et valg.
                     kind = event_name
-                    if kind not in _KNOWN_SYSTEM_EVENT_KINDS:
-                        # Ukendt legacy event-type: stadig pass through
-                        # som system_event så klienten kan ignorere det
-                        # eller logge til debug.
-                        pass
                     await queue.put(SystemEvent(
-                        kind=kind, payload=payload,
+                        kind=kind, payload=_step_med_runde(payload) if kind == "working_step" else payload,
                     ).to_sse_line())
         except asyncio.CancelledError:
             # Stream-cluster: lanen blev afbrudt (klient-disconnect / outer cancel).
@@ -838,7 +1164,17 @@ async def translate_to_v2(
             if _state["message_started"] and not _state["message_stopped"]:
                 try:
                     await _close_thinking_block_if_open()
+                    await _flush_pending_text()
                     await _close_text_block_if_open()
+                    # Samme kontrakt paa GENDANNELSES-vejen (maalt 20/10-2026):
+                    # et run der slutter uden `done` (fejl, cancel, legacy-stream
+                    # der bare ender) sendte `message_stop` uden at have sendt
+                    # fold-signalet — klienten faldt fra «arbejde koerer» til
+                    # «faerdig» i EET glip, praecis som den tomme tekstkoe gav.
+                    # Kommer `message_stop`, skal fold-signalet altid vaere sendt
+                    # foerst; ellers er der intet at folde til.
+                    if not _state["final_answer_started"]:
+                        await _emit_terminal_boundary()
                     if not _state["saw_done"]:
                         from core.services.visible_terminal_policy import recovery_notice
                         _reason = str(
@@ -850,12 +1186,20 @@ async def translate_to_v2(
                             payload=recovery_notice(_reason),
                         ).to_sse_line())
                         _state["stop_reason"] = "recovering"
+                    # Ogsaa paa GENDANNELSES-vejen. Et run der endte uden
+                    # `done` har stadig haft en TTFT, og udelod vi den her,
+                    # ville tallet forsvinde praecis i de ture hvor noget gik
+                    # galt — altsaa dem man helst vil kunne maale.
+                    _tempo = _laes_tempo(str(_state.get("run_id") or ""),
+                                         int(_state["output_tokens"]))
                     await queue.put(MessageDelta(
                         stop_reason=str(_state.get("stop_reason") or "end_turn"),
                         input_tokens=int(_state["input_tokens"]),
                         output_tokens=int(_state["output_tokens"]),
                         cache_hit_tokens=int(_state["cache_hit_tokens"]),
                         cache_miss_tokens=int(_state["cache_miss_tokens"]),
+                        ttft_ms=_tempo.get("ttft_ms"),
+                        tok_per_sek=_tempo.get("tok_per_sek"),
                     ).to_sse_line())
                     await queue.put(MessageStop().to_sse_line())
                     _state["message_stopped"] = True

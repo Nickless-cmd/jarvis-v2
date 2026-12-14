@@ -22,11 +22,16 @@ _TRUTHY = {"1", "true", "yes", "on"}
 _FALSY = {"0", "false", "no", "off"}
 
 HOLLOW_PROMISE_NUDGE = (
-    "Du lovede lige at handle, men du kaldte INTET værktøj i denne tur. "
-    "Kald værktøjet NU for at gøre det du sagde — eller sig ærligt og konkret "
-    "hvorfor du ikke kan (hvad blokerer). Ingen flere tomme løfter om at "
-    "'gøre det nu' uden at gøre det."
+    "Dit sidste svar annoncerede en ny handling uden et efterfølgende værktøjskald. "
+    "Tidligere værktøjskald i samme run tæller stadig som udført arbejde. "
+    "Det du allerede har skrevet står for brugeren: gentag det ikke og omskriv det ikke. "
+    "Hvis der faktisk mangler en handling, kald det relevante værktøj og skriv bagefter kun det "
+    "der er nyt; ellers afslut uden at gentage arbejdet. Er der intet nyt, så skriv ikke "
+    "svaret igen."
 )
+# (10/12-2026) Før stod her «ellers afslut … og forklar kort hvorfor». Den tvungne runde svarede
+# med hele slutsvaret igen — målt: ét svar skrevet tre gange i én tur. Vagten kører EFTER at
+# teksten er streamet og svargrænsen sendt, så dens afhjælpning må aldrig være en ny besvarelse.
 
 # Løfte-om-imminent-handling (dansk + engelsk). Bevidst SNÆVERT: selv + handlings-verbum +
 # nu-adverbium — ikke passivt/hypotetisk — for at undgå falske positive på normale svar.
@@ -115,7 +120,7 @@ _SPEECH_ACT_VERB = (
 
 # «jeg» inden for få ord fra verbet — i begge retninger, så ordstillingen er fri.
 _FIRST_PERSON_ACTION = [
-    re.compile(rf"\bjeg\s+(?:\w+\s+){{0,2}}{_ACTION_VERB}\b", re.IGNORECASE),
+    re.compile(rf"\bjeg\s+(?:(?!ikke\b)\w+\s+){{0,2}}{_ACTION_VERB}\b", re.IGNORECASE),
     re.compile(rf"\b{_ACTION_VERB}\s+jeg\b", re.IGNORECASE),
     # Konstruktionen baerer loeftet: «lad mig <hvadsomhelst>» — undtagen talehandlinger.
     # «lad me» er ikke en tastefejl fra Bjørn — det er MODELLEN. En svag model
@@ -130,12 +135,39 @@ _DEFERRED_TEXT_RE = [re.compile(p, re.IGNORECASE) for p in _DEFERRED_TEXT_PATTER
 
 # Billig negativ-guard: slutter svaret på et spørgsmål → afventer brugeren (ikke tom løfte).
 _QUESTION_TAIL = re.compile(r"[?]\s*$")
+_COMPLETED_TAIL = re.compile(
+    r"\b(?:er|blev|har)\s+(?:udført|gjort|rettet|løst|færdig|committet|pushet|testet)\b"
+    r"|\b(?:intet|ikke)\b[^.]{0,80}\bmere\b",
+    re.IGNORECASE,
+)
 
 
 def _last_sentence(text: str) -> str:
     """Sidste hele sætning. Løftet står dér — det er dét man efterlades med."""
     parts = [p for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p.strip()]
     return parts[-1] if parts else text.strip()
+
+
+_NEGATOR = re.compile(r"\b(?:ikke|aldrig|ingen|intet)\b", re.IGNORECASE)
+
+
+def _first_person_promise(tail: str) -> bool:
+    """Første-persons-mønsteret, men et NÆGTET udsagn er ikke et løfte.
+
+    «Jeg kalder den ikke grøn, før den er faldet til bunds» er en afvisning, ikke en annoncering —
+    men ``jeg kalder`` matcher verbet, og nægtelsen står EFTER det (lookaheadet ``(?!ikke)`` ser
+    kun foran). Målt på CT105 26/11-10/12: 45 af 204 træf på dette mønster var nægtede eller
+    betingede («jeg kalder det ikke virkende før det er målt», «gør jeg det på dit ord — ikke på
+    eget initiativ»). Hvert falsk træf tvang en værktøjsrunde (tool_choice=required), og
+    modellen skrev så sit slutsvar igen. 10/12 blev ét svar skrevet tre gange på den måde.
+    Nægtelsen skal stå i samme sætning, tæt på verbet.
+    """
+    for rx in _FIRST_PERSON_ACTION:
+        for match in rx.finditer(tail):
+            window = re.split(r"[.!?]", tail[match.end():match.end() + 45], maxsplit=1)[0]
+            if not _NEGATOR.search(window):
+                return True
+    return False
 
 
 def is_promise_of_action(text: str) -> bool:
@@ -148,6 +180,13 @@ def is_promise_of_action(text: str) -> bool:
             return False
         if _QUESTION_TAIL.search(t):     # spørgsmål-hale = afventer bruger, ikke løfte
             return False
+        tail = _last_sentence(t)
+        # Et tidligere løfte er ikke stadig åbent, når den sidste sætning
+        # beskriver afsluttet arbejde. Bevar dog et NYT løfte i selve halen.
+        if (_COMPLETED_TAIL.search(tail)
+                and not any(rx.search(tail) for rx in _PROMISE_RE)
+                and not _first_person_promise(tail)):
+            return False
         if any(rx.search(t) for rx in _PROMISE_RE):
             return True
         # Kun den SIDSTE sætning tæller. Et svar der undervejs siger «jeg
@@ -159,8 +198,7 @@ def is_promise_of_action(text: str) -> bool:
         # men «Jeg kigger på filen … alle tre er rettet» er også kort, og dét
         # ER en beretning. Reglen blev stående; det var den ØDELAGTE dansk i
         # sidste sætning der lukkede hullet (se `lad m(ig|e)` ovenfor).
-        tail = _last_sentence(t)
-        return any(rx.search(tail) for rx in _FIRST_PERSON_ACTION)
+        return _first_person_promise(tail)
     except Exception:
         return False
 

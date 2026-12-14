@@ -27,25 +27,29 @@ def preferences_get() -> dict[str, Any]:
     runtime restarts and apply across sessions.
     """
     # Svarstilen er PR. ARBEJDSRUM (19/9-2026) — se core.context.output_style.
-    from core.context.output_style import hent_stil, rum_for_anmodning
+    from core.context.output_style import hent_chat_style, hent_stil, rum_for_anmodning
     from core.runtime.config import CONFIG_DIR
-    stil = hent_stil(rum_for_anmodning())
+    rum = rum_for_anmodning()
+    stil = hent_stil(rum)
+    chat_style = hent_chat_style(rum)
     p = Path(CONFIG_DIR) / "jarvisx_prefs.json"
     if not p.is_file():
-        return {"output_style": stil, "tool_permissions": {}}
+        return {"output_style": stil, "chat_style": chat_style, "tool_permissions": {}}
     import json as _json
     try:
         data = _json.loads(p.read_text(encoding="utf-8"))
         return {
             "output_style": stil,
+            "chat_style": chat_style,
             "tool_permissions": data.get("tool_permissions") if isinstance(data.get("tool_permissions"), dict) else {},
         }
     except Exception:
-        return {"output_style": stil, "tool_permissions": {}}
+        return {"output_style": stil, "chat_style": chat_style, "tool_permissions": {}}
 
 
 class PreferencesUpdate(BaseModel):
     output_style: str | None = None
+    chat_style: dict[str, str] | None = None
     tool_permissions: dict[str, str] | None = None
 
 
@@ -69,6 +73,13 @@ def preferences_set(payload: PreferencesUpdate) -> dict[str, Any]:
             current["output_style"] = saet_stil(rum_for_anmodning(), payload.output_style)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
+    chat_style = None
+    if payload.chat_style is not None:
+        from core.context.output_style import rum_for_anmodning, saet_chat_style
+        try:
+            chat_style = saet_chat_style(rum_for_anmodning(), payload.chat_style)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
     if payload.tool_permissions is not None:
         # Validate values
         valid = {}
@@ -80,6 +91,8 @@ def preferences_set(payload: PreferencesUpdate) -> dict[str, Any]:
     p.write_text(_json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
     if stil:
         current["output_style"] = stil
+    if chat_style is not None:
+        current["chat_style"] = chat_style
     return {"status": "ok", "preferences": current}
 
 
@@ -255,24 +268,29 @@ def get_tool_result(result_id: str) -> dict[str, Any]:
     Used by JarvisX's inline expand-card on `[tool_result:...]` refs in
     chat. Returns the raw stored payload so the UI can detect kind
     (edit_file → diff, bash → terminal, read_file → syntax-highlighted)
-    and render accordingly.
+    and render accordingly. Adgangen er bundet til den autoritative
+    runtime-identitet, ikke til kendskab til result_id.
     """
-    from core.runtime.config import TOOL_RESULTS_DIR
+    from core.identity.workspace_context import current_user_id
+    from core.services.tool_result_store import get_tool_result as _hent
+
     safe_id = result_id.strip()
     if not safe_id.replace("-", "").replace("_", "").isalnum():
         raise HTTPException(status_code=400, detail="invalid result_id")
-    p = (TOOL_RESULTS_DIR / f"{safe_id}.json").resolve()
-    try:
-        p.relative_to(Path(TOOL_RESULTS_DIR).resolve())
-    except ValueError:
-        raise HTTPException(status_code=400, detail="path escape")
-    if not p.is_file():
+    # Adgangen afgoeres af tool_result_stores eksisterende ejer-tjek mod den
+    # autoritative runtime-identitet -- ikke af om klienten kender id'et.
+    # En naegtet hentning svarer 404 som en ukendt, saa et gaet paa et id
+    # ikke kan bekreftes gennem rutens svar.
+    spoerger = str(current_user_id() or "").strip()
+    # FAIL-CLOSED: uden en verificeret identitet i runtime-konteksten er
+    # kendskab til result_id den eneste adgangskontrol der er tilbage — og et
+    # gæt er ikke en autorisation. 404 frem for 403, så svaret ikke bekræfter
+    # at id'et findes.
+    if not spoerger:
         raise HTTPException(status_code=404, detail="result not found")
-    import json as _json
-    try:
-        data = _json.loads(p.read_text(encoding="utf-8"))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"parse failed: {exc}")
+    data = _hent(safe_id, user_id=spoerger)
+    if data is None:
+        raise HTTPException(status_code=404, detail="result not found")
     return data
 
 

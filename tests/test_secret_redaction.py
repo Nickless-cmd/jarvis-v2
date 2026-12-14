@@ -109,3 +109,68 @@ def test_ordet_bearer_i_prosa_maskeres_ikke(tekst):
     havde med et filnavn."""
     from core.services.secret_redaction import redact
     assert redact(tekst) == tekst
+
+
+# ── R3 (review 7/12-2026): tre hemmelighedstyper der slap igennem ─────────────
+# Alle værdier er opdigtede og bygges af dele, så .secrets.baseline ikke flagger.
+_DISCORD = "MTIzNDU2" + "EKSEMPEL1234567890" + "." + "GabcDE" + "." + "EKSEMPEL" + "x" * 20
+_AWS_SECRET = "wJalrXUtnFEMI" + "/K7MDENG/bPxRfiC" + "YEKSEMPELKE"  # pragma: allowlist secret
+
+
+@pytest.mark.parametrize("tekst, hemmelig", [
+    (f"DISCORD_TOKEN={_DISCORD}", _DISCORD),
+    (f"bot token {_DISCORD} slut", _DISCORD),
+    ("postgres://admin:" + "EKSEMPELpw123" + "@db.internal:5432/x", "EKSEMPELpw123"),
+    ("redis://:" + "EKSEMPELpw456" + "@cache:6379", "EKSEMPELpw456"),
+    (f"secret {_AWS_SECRET}", _AWS_SECRET),
+    (f"aws_secret_access_key = {_AWS_SECRET}", _AWS_SECRET),
+])
+def test_r3_discord_url_credentials_og_aws_secret_maskeres(tekst, hemmelig):
+    ud = redact(tekst)
+    assert hemmelig not in ud
+    assert "[hemmelighed fjernet]" in ud
+    assert contains_secret(tekst)
+
+
+def test_r3_url_credentials_bevarer_vaert_og_bruger():
+    ud = redact("postgres://admin:" + "EKSEMPELpw123" + "@db.internal:5432/x")
+    assert ud.startswith("postgres://admin:")
+    assert "@db.internal:5432/x" in ud
+
+
+@pytest.mark.parametrize("ufarlig", [
+    "https://example.com/path",                      # URL uden credentials
+    "mailto:bjorn@example.com",
+    "version 1.2.3 af pakken",
+    "eyJhbGciOiJ" + "IUzI1NiJ9.eyJzdWIiOiIx" + "MjM0In0.sig",  # JWT håndteres af bearer-mønstret
+])
+def test_r3_nye_moenstre_rammer_ikke_ufarligt(ufarlig):
+    assert redact(ufarlig) == ufarlig
+
+
+# ── R9 (review 7/12-2026): redaktion skal ske på VÆRDIERNE, ikke på JSON ──────
+from core.services.secret_redaction import redact_structure  # noqa: E402
+
+_NOEGLE = "sk-" + "EKSEMPEL1234567890abcdef"
+
+
+@pytest.mark.parametrize("foran", ["\n", "\t", "linje1\n", "a\tb\n"])
+def test_r9_redact_structure_maskerer_efter_linjeskift_og_tab(foran):
+    """json.dumps skriver \\n som to tegn, så `\\bsk-` stod efter bogstavet n."""
+    for tekst in (f"{foran}{_NOEGLE}", f"{foran}api_key=EKSEMPELvaerdi123456"):
+        ud = redact_structure({"excerpt": tekst})
+        assert "EKSEMPEL" not in ud["excerpt"]
+        assert "[hemmelighed fjernet]" in ud["excerpt"]
+
+
+def test_r9_redact_structure_gaar_gennem_indlejring_og_bevarer_resten():
+    data = {
+        "path": "core/x.py", "n": 3, "ok": True, "none": None,
+        "read_evidence": [{"excerpt": f"# config\n{_NOEGLE}\nresten"}],
+        "dybt": {"a": ("x", f"\npassword: EKSEMPELhemmelig123")},
+    }
+    ud = redact_structure(data)
+    assert ud["path"] == "core/x.py" and ud["n"] == 3 and ud["ok"] is True and ud["none"] is None
+    assert "resten" in ud["read_evidence"][0]["excerpt"]
+    assert "EKSEMPEL" not in str(ud)
+    assert data["read_evidence"][0]["excerpt"].count("EKSEMPEL") == 1, "inddata må ikke muteres"

@@ -22,10 +22,13 @@ actions. That's a separate decision after we have data.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shlex
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+from core.tools.tool_call_telemetry import VERIFY_TEXT_GRAENSE
 
 logger = logging.getLogger(__name__)
 
@@ -143,10 +146,244 @@ def sqlite_kald_er_laesning(sql: str) -> bool:
 
 # Write-redirect til en rigtig fil (ikke /dev/null eller fd-dup) → mutation.
 _WRITE_REDIRECT = re.compile(r">>?\s*(?!/dev/null|&)\S")
-_SEG_SPLIT = re.compile(r"&&|\|\||;|\|")
 
 
-def shell_command_is_mutating(command: str) -> bool:
+def _uden_anfoersel(tekst: str) -> str:
+    """Erstat hvert anførselstegns-span med `Q`.
+
+    Målt 12/10-2026: `grep "a\\|b" fil` blev delt ved `\\|` INDE i
+    anførselstegnene, så andet segment hed `b" fil` — en ukendt kommando, og
+    hele kaldet blev talt som mutation. To læsende grep-kald blev nægtet af
+    den grund. Samme blindhed ramte redirect-tjekket: `grep "a > b" fil` så
+    ud som en skrivning.
+
+    Masken bevarer token-strukturen, så `.split()` og subkommando-detektion
+    virker uændret: `grep "a\\|b" fil` bliver `grep Q fil`.
+    """
+    ud: list[str] = []
+    i = 0
+    n = len(tekst)
+    while i < n:
+        ch = tekst[i]
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            while i < n and tekst[i] != quote:
+                if tekst[i] == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                i += 1
+            i += 1  # den afsluttende quote
+            ud.append("Q")
+            continue
+        ud.append(ch)
+        i += 1
+    return "".join(ud)
+
+
+def _opdel_segmenter(c: str) -> list[str]:
+    """Opdel på shell-separatorer UDEN FOR anførselstegn.
+
+    `&&`, `||`, `;` og `|` skiller kun når de står uden for quotes. Den RÅ
+    tekst bevares i segmenterne, så `shlex.split` i sqlite3-grenen fortsat
+    ser de rigtige anførselstegn.
+    """
+    ud: list[str] = []
+    buf: list[str] = []
+    i = 0
+    n = len(c)
+    while i < n:
+        ch = c[i]
+        if ch in ("'", '"'):
+            quote = ch
+            buf.append(ch)
+            i += 1
+            while i < n and c[i] != quote:
+                if c[i] == "\\" and i + 1 < n:
+                    buf.append(c[i])
+                    buf.append(c[i + 1])
+                    i += 2
+                    continue
+                buf.append(c[i])
+                i += 1
+            if i < n:
+                buf.append(c[i])
+                i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            # Escaped separator uden for quotes: `\\|` er en LITERAL pipe.
+            buf.append(ch)
+            buf.append(c[i + 1])
+            i += 2
+            continue
+        if ch in ("&", "|", ";"):
+            if ch in ("&", "|") and i + 1 < n and c[i + 1] == ch:
+                i += 2
+            else:
+                i += 1
+            ud.append("".join(buf))
+            buf = []
+            continue
+        buf.append(ch)
+        i += 1
+    ud.append("".join(buf))
+    return ud
+
+
+# ── ssh: hvad er en fjern-læsning? ──────────────────────────────────────────
+#
+# 24/10-2026: `ssh` blev kontekst-følsom som `sed` og `sqlite3`. Før stod den
+# hverken i `_RO_CMDS` eller i `_RO_SUBCMD`, så enhver værtsinspektion
+# (`ssh root@10.0.0.36 'cat /etc/pve/lxc/105.conf'`) blev talt som mutation —
+# og brændte R2.5-loftet midt i en måling, hvorefter bash blev blokeret.
+#
+# Retningen er den samme som de to andre: kun en fjernkommando der SELV er
+# ren læsning slipper igennem. Alt andet er en mutation.
+
+#: Flag der gør kaldet til noget andet end en fjernkommando: port- og
+#: socket-forwarding, agent-forwarding, kontrol-sockets, baggrundskørsel og
+#: spring af fjernkommandoen helt over.
+_SSH_FORBUDTE_FLAG: frozenset[str] = frozenset({
+    "-L", "-R", "-D", "-W", "-O", "-S", "-M", "-A", "-f", "-N",
+})
+
+#: Flag der tager et argument, så argumentet ikke må læses som vært.
+_SSH_FLAG_MED_ARG: frozenset[str] = frozenset({
+    "-b", "-c", "-E", "-e", "-F", "-I", "-i", "-J", "-l", "-m",
+    "-o", "-P", "-p", "-Q", "-w",
+})
+
+
+def _ssh_remote_kommando(seg: str) -> list[str] | None:
+    """Udtræk fjernkommandoen fra et ssh-kald — eller `None` hvis kaldet ikke
+    entydigt er en læsning.
+
+    `None` betyder ALTID «behandl som mutation». Det er den konservative vej:
+    en fjernkommando vi ikke kan læse, en interaktiv shell, eller et
+    forwarding-flag må ikke kunne snige sig ind bag en læsning.
+    """
+    try:
+        stykker = shlex.split(seg)
+    except ValueError:
+        return None  # uafbalancerede anførselstegn → tvivl er en mutation
+    navne = [t.rsplit("/", 1)[-1] for t in stykker]
+    if "ssh" not in navne:
+        return None
+    rest = stykker[navne.index("ssh") + 1:]
+    j = 0
+    vaert_fundet = False
+    while j < len(rest):
+        t = rest[j]
+        if t == "--":
+            # `--` betyder «slut på flag»: næste token er VÆRTEN, ikke en
+            # fjernkommando. Uden dette sprang `ssh -- host` vært-tokenet over
+            # og læste `host` som fjernkommando — og da `host` selv er en
+            # read-only DNS-kommando, blev en interaktiv shell talt som læsning.
+            # Målt 24/10-2026; det er den farlige retning (falsk negativ).
+            j += 1
+            vaert_fundet = j < len(rest)
+            j += 1
+            break
+        if t.startswith("-"):
+            # Forwarding, agent-forwarding, kontrol-sockets og baggrunds-
+            # kørsel gør kaldet til noget andet end en fjernkommando.
+            if any(t == f or t.startswith(f) for f in _SSH_FORBUDTE_FLAG):
+                return None
+            if t in _SSH_FLAG_MED_ARG:
+                # `-o LocalForward=...` bærer forwarding som et direktiv, ikke
+                # som et flag — den skal fanges på værdien.
+                if t == "-o" and j + 1 < len(rest):
+                    opt = rest[j + 1].lower()
+                    if any(k in opt for k in (
+                        "forward", "proxycommand", "localcommand",
+                        "permitlocalcommand", "controlmaster", "controlpath",
+                    )):
+                        return None
+                j += 2
+                continue
+            j += 1
+            continue
+        vaert_fundet = True
+        j += 1
+        break
+    if not vaert_fundet:
+        return None
+    fjern = rest[j:]
+    return fjern or None
+
+
+def _ssh_er_laesning(seg: str, dybde: int) -> bool:
+    """Er ssh-kaldet en ren læsning? Kun hvis fjernkommandoen selv er det."""
+    if dybde >= 4:
+        return False  # for dyb indpakning → konservativt en mutation
+    fjern = _ssh_remote_kommando(seg)
+    if not fjern:
+        # Interaktiv shell eller kun en vært: man kan gøre hvad som helst der.
+        return False
+    return not shell_command_is_mutating(" ".join(fjern), _dybde=dybde + 1)
+
+
+# ── python / pytest / curl: læsning eller mutation? ─────────────────────────
+#
+# 26/10-2026. Målt mod de faktiske kommandoer fra en arbejdsrunde: FEM slags
+# beviseligt læsende arbejde blev talt som mutation og brændte R2.5-loftet —
+# så `bash` blev blokeret midt i en måling, netop fordi jeg verificerede.
+#
+#   python3 - <<'PY' … SELECT … PY     → MUT   (ren DB-læsning)
+#   python3 -c "…print(1)"             → MUT   (ren læsning)
+#   pytest tests/ -q                   → MUT   (den ULTIMATIVE verifikation!)
+#   python3 -m pytest …                → MUT
+#   curl -s http://localhost/health    → MUT   (GET)
+#
+# Retningen er den samme som for `sed`, `sqlite3` og `ssh`: kun det der SELV er
+# beviseligt læsning slipper igennem. Alt andet er fortsat en mutation.
+_PY_SKRIVE_RE = re.compile(
+    r"\b(?:INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|TRUNCATE|VACUUM|ATTACH)\b"
+    r"|\bcommit\s*\(\s*\)"
+    r"|\.write\s*\(|\bos\.remove\b|\bos\.unlink\b|\bshutil\.\w+"
+    r"|\bopen\s*\([^)]*['\"][wa]\+?['\"]"
+    r"|\bsubprocess\b|\bgit\s+(?:commit|push|reset|checkout|add)\b"
+    r"|\bshutil\.rmtree\b|\bPath\([^)]*\)\.write_text\b",
+    re.IGNORECASE,
+)
+
+
+def _python_er_laesning(args: list[str], hel_segment: str) -> bool:
+    """Er dette python-kald beviseligt en læsning?
+
+    `-m pytest` er en testkørsel og tæller ALTID som læsning — den er selve
+    verifikationen. Alt andet (`-c`, heredoc, script-sti) kræver at indholdet
+    er fri for skrive-mønstre; i tvivl er svaret nej.
+    """
+    if "-m" in args:
+        i = args.index("-m")
+        modul = args[i + 1] if i + 1 < len(args) else ""
+        return modul in {"pytest", "unittest", "py.test"}
+    if "-c" in args or "<<" in hel_segment or "-" in args:
+        return not _PY_SKRIVE_RE.search(hel_segment)
+    # `python3 script.py` — scriptet kan gøre hvad som helst. Konservativt nej.
+    return False
+
+
+def _curl_er_laesning(args: list[str]) -> bool:
+    """Kun en ren GET uden data-, upload- eller output-flag er en læsning."""
+    skrivende = {"-d", "--data", "--data-raw", "--data-binary", "--data-urlencode",
+                 "-F", "--form", "-T", "--upload-file", "-o", "--output",
+                 "-X", "--request", "-O", "--remote-name"}
+    for i, a in enumerate(args):
+        if a in skrivende:
+            # -X GET er stadig en læsning; -X POST er ikke.
+            if a in {"-X", "--request"}:
+                metode = args[i + 1].upper() if i + 1 < len(args) else ""
+                if metode in {"GET", "HEAD", "OPTIONS"}:
+                    continue
+            return False
+        if a.startswith("-d") or a.startswith("--data"):
+            return False
+    return True
+
+
+def shell_command_is_mutating(command: str, *, _dybde: int = 0) -> bool:
     """True hvis et shell-kald reelt ændrer state; False for read-only.
 
     Konservativ: ukendt kommando → True (mutation). Skærer kun kendt read-only
@@ -154,10 +391,13 @@ def shell_command_is_mutating(command: str) -> bool:
     c = (command or "").strip()
     if not c:
         return False
-    if _WRITE_REDIRECT.search(c):
-        return True
-    for seg in _SEG_SPLIT.split(c):
-        toks = seg.split()
+    for seg in _opdel_segmenter(c):
+        # Redirect-tjekket er ogsaa anfoerselstegns-foelsomt: `grep "a > b" fil`
+        # skriver intet, og foer ramte den gren den som en mutation.
+        maske = _uden_anfoersel(seg)
+        if _WRITE_REDIRECT.search(maske):
+            return True
+        toks = maske.split()
         i = 0
         # spring env-assignments + wrappere over (FOO=bar sudo nohup time exec)
         while i < len(toks) and (
@@ -204,6 +444,31 @@ def shell_command_is_mutating(command: str) -> bool:
                     sqlite_kald_er_laesning(a) for a in argumenter[1:]):
                 continue
             return True
+        if cmd == "ssh":
+            # Kontekst-følsom som `sed` og `sqlite3` (24/10-2026): en LÆSENDE
+            # host-undersøgelse (`ssh host 'grep …'`) tæller ikke som mutation.
+            # Før faldt ssh til «ukendt kommando → mutation», så hver
+            # værtsinspektion brændte R2.5-loftet og blokerede bash midt i en
+            # måling. Forwarding, interaktiv shell og sammensatte
+            # fjernkommandoer er fortsat mutationer — `_ssh_er_laesning`
+            # returnerer kun True når fjernkommandoen selv er ren læsning.
+            #
+            # `seg` gives videre MED citationstegn: shlex skal kunne se dem.
+            if _ssh_er_laesning(seg, _dybde):
+                continue
+            return True
+        if cmd in {"pytest", "py.test"}:
+            # En testkørsel ER verifikationen. At tælle den som mutation gjorde
+            # det umuligt at verificere uden at brænde loftet (målt 26/10-2026).
+            continue
+        if cmd in {"python", "python3"}:
+            if _python_er_laesning(toks[i + 1:], seg):
+                continue
+            return True
+        if cmd == "curl":
+            if _curl_er_laesning(toks[i + 1:]):
+                continue
+            return True
         if cmd in _RO_CMDS:
             continue
         return True  # ukendt kommando → konservativt en mutation
@@ -212,10 +477,33 @@ def shell_command_is_mutating(command: str) -> bool:
 # Tools that *change state* (file/repo/system/config/memory/comms) and should
 # ideally be paired with a verify before the model claims success.
 _MUTATION_TOOLS_FILE: frozenset[str] = frozenset({
-    "write_file", "edit_file", "publish_file", "stage_edit_file",
+    # Staging is a proposal, not a write to the target file. Applying a batch
+    # is a separate operation; do not report the proposal as a file mutation.
+    "write_file", "edit_file", "publish_file",
 })
 _MUTATION_TOOLS_SHELL: frozenset[str] = frozenset({
     "bash", "bash_session_run",
+})
+
+#: Exit-koder der betyder at kommandoen ALDRIG kørte færdig: den blev ikke
+#: fundet, kunne ikke startes, nåede sin tidsgrænse eller blev dræbt.
+#:
+#: Målt 17/11-2026 på 25.921 bash-events: 3.005 kald havde exit != 0, men kun
+#: 70 af dem var denne slags. Resten var 1 og 2, og DE ER TVETYDIGE: `grep` og
+#: `rg` returnerer 1 når de ikke finder noget, `diff` når filerne er forskellige
+#: — det er et gyldigt svar, ikke en fejl. Præcis samme kode kommer fra en
+#: python-heredoc der rejser, og fra pytest der fejler. Ét tal kan ikke skelne
+#: dem, så en advarsel der tæller alle 3.005 ville være støj der druknede de 70
+#: der faktisk betyder «målingen blev aldrig lavet».
+_SHELL_EXIT_KUNNE_IKKE_KOERE: frozenset[int] = frozenset({
+    124,  # timeout(1) nåede sin grænse
+    125,  # selve timeout(1) fejlede
+    126,  # filen kunne ikke eksekveres
+    127,  # kommandoen findes ikke
+    130,  # dræbt med SIGINT
+    137,  # dræbt med SIGKILL
+    143,  # dræbt med SIGTERM
+    255,  # ssh/remote-fejl — exit uden for 0-254
 })
 _MUTATION_TOOLS_SERVICE: frozenset[str] = frozenset({
     "control_daemon", "restart_overdue_daemons",
@@ -276,7 +564,6 @@ _LIGHT_VERIFY_TOOLS: frozenset[str] = frozenset({
 ALL_VERIFY_TOOLS: frozenset[str] = _VERIFY_TOOLS | _LIGHT_VERIFY_TOOLS
 
 _LOOKBACK_MINUTES = 10
-_LOOKBACK_EVENTS = 200
 _MAX_WARNINGS_SURFACED = 4
 
 
@@ -289,17 +576,54 @@ def _suggested_verify(tool: str) -> str | None:
 
 
 def _recent_events(minutes: int = _LOOKBACK_MINUTES) -> list[dict[str, Any]]:
+    """De seneste ``tool.completed``-events inden for vinduet.
+
+    Tidsgrænsen og kind anvendes i SQL. Et fast antal ville forkorte vinduet
+    under høj belastning, selv når kind filtreres først.
+    """
     try:
         from core.eventbus.bus import event_bus
-        events = event_bus.recent(limit=_LOOKBACK_EVENTS)
+        cutoff = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
+        return event_bus.by_kind_since("tool.completed", since=cutoff)
     except Exception:
         return []
-    cutoff = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
-    out: list[dict[str, Any]] = []
-    for e in events:
-        if str(e.get("created_at", "")) >= cutoff:
-            out.append(e)
-    return out
+
+
+def _paastand(item: dict[str, Any]) -> tuple[str, str, str] | None:
+    """Hvad en verify påstod: (værktøj, mål, forventning). ``None`` = ukendt.
+
+    Uden mål, eller med en forventning der kan være klippet i eventet, kan to
+    verifies ikke bevises at gælde det samme.
+    """
+    payload = item["payload"]
+    maal = str(payload.get("path") or payload.get("verify_target") or "")
+    forventet = str(payload.get("verify_expected") or "")
+    if not maal or len(forventet) >= VERIFY_TEXT_GRAENSE:
+        return None
+    return (item["tool"], maal, forventet)
+
+
+def _staaende_fejl(
+    failed: list[dict[str, Any]], strict: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Fejlede verifies der IKKE siden er bestået på samme påstand.
+
+    Før talte hver fejl i hele vinduet, også når den var rettet og bekræftet:
+    én rød verify holdt R2.5 blokeret med nul uverificerede mutationer. Samme
+    regel som ``delivery_verdict.assess_test_state``: det seneste udfald pr.
+    identitet afgør. En «filen mangler som ventet» (``verify_exists`` False)
+    er en anden påstand og afløser intet.
+    """
+    bestaaet: dict[tuple[str, str, str], str] = {}
+    for v in strict:
+        noegle = _paastand(v)
+        if v["status"] != "ok" or noegle is None:
+            continue
+        if v["payload"].get("verify_exists") is False:
+            continue
+        bestaaet[noegle] = max(v["ts"], bestaaet.get(noegle, ""))
+    # En ukendt påstand (None) findes aldrig i `bestaaet` og bliver stående.
+    return [f for f in failed if bestaaet.get(_paastand(f), "") <= f["ts"]]
 
 
 def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -313,6 +637,10 @@ def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
     strict_verifies: list[dict[str, Any]] = []
     light_verifies: list[dict[str, Any]] = []
     failed_verifies: list[dict[str, Any]] = []
+    failed_shell: list[dict[str, Any]] = []
+    #: Shell-kald med exit != 0 hvor koden er TVETYDIG (`grep` uden match er et
+    #: svar, ikke en fejl). Tælles for at kunne ses — advares der ikke om.
+    nonzero_shell: list[dict[str, Any]] = []
 
     for e in events:
         if str(e.get("kind", "")) != "tool.completed":
@@ -342,6 +670,38 @@ def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
                 # (19/9-2026, da R2.5 begyndte at håndhæve).
                 light_verifies.append(item)
                 continue
+            # Shell-mutationer bærer deres eget bevis i `exit_code` (17/11-2026).
+            # `bash` er ugens største mutationstype (24.504 kald) og den eneste
+            # uden et verify_*-værktøj: `_suggested_verify("bash")` returnerer
+            # None, så advarslen kunne sige «12× bash» uden at tilbyde en vej
+            # ud. Målt: 10.174 af 12.895 shell-mutationer havde exit_code=0 —
+            # kommandoen kørte og rapporterede succes — men gaten havde NUL
+            # referencer til feltet og talte dem alle som uverificerede.
+            #
+            # Det er en LIGHT-verifikation, ikke en strict: exit 0 beviser at
+            # kommandoen ikke fejlede, ikke at udfaldet er det rigtige. En
+            # `sed -i` kan returnere 0 og skrive noget forkert. Derfor tælles
+            # den som «kiggede tilbage», aldrig som «verificeret».
+            if tool in _MUTATION_TOOLS_SHELL:
+                kode = payload.get("exit_code")
+                if kode == 0:
+                    light_verifies.append(item)
+                    continue
+                if isinstance(kode, int) and kode != 0:
+                    # Kommandoen FEJLEDE, men `status` er 'ok' fordi værktøjet
+                    # selv kørte fint. Målt 17/11-2026: 1.872 shell-mutationer
+                    # med exit != 0 blev talt som vellykkede mutationer, og
+                    # ingen test dækkede det.
+                    #
+                    # MEN ikke alle ikke-nul-koder er fejl (målt samme dag på
+                    # 25.921 events): `grep` uden match og `diff` med forskel
+                    # returnerer 1 som et gyldigt svar. Kun de koder hvor
+                    # kommandoen aldrig kørte færdig advares der om; resten
+                    # tælles, så de kan ses, uden at fylde advarslen.
+                    if kode in _SHELL_EXIT_KUNNE_IKKE_KOERE:
+                        failed_shell.append(item)
+                    else:
+                        nonzero_shell.append(item)
             # Fil-mutationer der SELV bærer et readback fra disken er
             # verificeret i samme kald. Siden cf2f6b3f8 (10/9-2026) læser
             # edit_file/write_file filen tilbage og lægger resultatet i sit
@@ -351,8 +711,15 @@ def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
             # den vigtigste grund til at heed-raten stod stille: metrikken
             # målte en adfærd vi med vilje havde fjernet (målt 19/9-2026).
             if tool in _MUTATION_TOOLS_FILE:
-                _res = payload.get("result")
-                if isinstance(_res, dict) and _res.get("readback") is True:
+                # Feltet hedder `readback` og ligger paa payloaden — ikke i
+                # en `result`-noegle. Frem til 17/11-2026 laeste denne gren
+                # `payload["result"]`, som `byg_completed_payload` aldrig
+                # saetter, saa grenen var doed: 2.186 skrivninger bar et
+                # readback i deres svar, nul naaede hertil, og hver eneste
+                # blev talt som uverificeret. En vagt hvis betingelse intet
+                # kan opfylde maaler ingenting — den skal pege paa det felt
+                # producenten faktisk udgiver.
+                if payload.get("readback") is True:
                     light_verifies.append(item)
                     continue
             mutations.append(item)
@@ -362,18 +729,205 @@ def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
         "verifies": strict_verifies,           # back-compat key
         "strict_verifies": strict_verifies,
         "light_verifies": light_verifies,
-        "failed_verifies": failed_verifies,
+        "failed_verifies": _staaende_fejl(failed_verifies, strict_verifies),
+        "failed_shell": failed_shell,
+        "nonzero_shell": nonzero_shell,
     }
+
+
+#: Kommandoer hvor ALLE ikke-flag-argumenter er stier. Bevidst konservativ:
+#: en kommando vi ikke kender her giver ingen target — ikke et gæt.
+_PATH_ARG_COMMANDS: frozenset[str] = frozenset({"mv", "cp", "rm", "tee", "touch"})
+
+#: Redirect og ``sed -i`` er de to former der skriver til en fil uden at
+#: kommandoen selv står i listen ovenfor.
+_REDIRECT_RE = re.compile(r">>?\s*([^\s;&|<>]+)")
+_SED_INPLACE_RE = re.compile(r"\bsed\s+(?:-[a-zA-Z]*i[a-zA-Z]*)\b(.*)")
+
+#: Heredoc-kroppe er KODE, ikke kommando (12/12-2026). ``cat > fil <<'EOF'``
+#: med JS/Python i kroppen gav falske targets: ``_REDIRECT_RE`` læste kroppens
+#: ``>`` som en shell-redirect. Målt over 2.221 fejlende bash-kald: tokens som
+#: ``x``, ``=``, ``str:`` og ``b.type`` pegede på filer der ikke findes.
+_HEREDOC_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
+
+#: Targets en senere readback ALDRIG kan ramme: enheder og proc.
+_NON_FILE_PREFIXES: tuple[str, ...] = ("/dev/", "/proc/")
+
+#: Tegn der beviser at token ikke er en sti — shell-syntaks eller redirect-rester.
+#: ``2>/dev/null`` nåede tidligere igennem som target fra ``rm -f x 2>/dev/null``.
+_SHELL_SYNTAX: frozenset[str] = frozenset('(){}`$"\'><|&;\\')
+
+
+def _strip_heredoc_bodies(command: str) -> str:
+    """Fjern heredoc-kroppe; behold kommandolinjen der bærer redirectet."""
+    lines = (command or "").splitlines()
+    kept: list[str] = []
+    i = 0
+    while i < len(lines):
+        kept.append(lines[i])
+        m = _HEREDOC_RE.search(lines[i])
+        if m:
+            tag = m.group(1)
+            i += 1
+            while i < len(lines) and lines[i].strip() != tag:
+                i += 1
+        i += 1
+    return "\n".join(kept)
+
+
+def _is_file_target(token: str) -> bool:
+    """Kan dette token være en fil et senere kald kan læse tilbage?
+
+    Målt 12/12-2026: af 998 udledte targets var 535 ``/dev/null`` og 58
+    shell-syntaks. 67 % af målene kunne pr. konstruktion ikke matches, så
+    advarslen pegede på noget andet end det den advarede om.
+    """
+    if not token or token in {"&1", "&2", "&0"}:
+        return False
+    if token.startswith("-"):
+        return False
+    if token.startswith(_NON_FILE_PREFIXES):
+        return False
+    return ("/" in token or "." in token) and not any(ch in _SHELL_SYNTAX for ch in token)
+
+
+
+def _shell_targets(command: str) -> list[str]:
+    """Stier en shell-kommando skriver til — udledt af kommandoen selv.
+
+    HVORFOR (12/12-2026): ``bash`` bærer ALDRIG ``payload.path`` (målt: 0 af
+    14.148 kald over syv døgn), og efter readback- og exit_code-grenene er
+    shell-mutationer den ENESTE klasse der når ``mutations``. Uden et mål her
+    var ``warned_targets`` tom pr. konstruktion, ``measurable_total`` altid 0,
+    og R2-raten kunne ikke antage en værdi. Kommandoen bærer stien — den skal
+    blot læses. Konservativ med vilje: hellere tom end et gæt. Citater omkring
+    en sti fjernes ikke; en quoted sti giver derfor ingen target, hvilket er
+    den sikre fejlretning.
+    """
+    command = _strip_heredoc_bodies(command)
+    stier: list[str] = []
+    for raw in _REDIRECT_RE.findall(command):
+        stier.append(raw)
+    m = _SED_INPLACE_RE.search(command)
+    if m:
+        tokens = [t for t in m.group(1).split() if not t.startswith(("-", "+"))]
+        # sidste token er filen; udtrykket kommer før den
+        if len(tokens) >= 2:
+            stier.append(tokens[-1])
+    for segment in re.split(r"[;&|]+", command or ""):
+        tokens = segment.strip().split()
+        if not tokens:
+            continue
+        base = tokens[0].rsplit("/", 1)[-1]
+        if base in _PATH_ARG_COMMANDS:
+            for t in tokens[1:]:
+                if not t.startswith(("-", "+")):
+                    stier.append(t)
+    rene = {
+        os.path.normpath(x) if x.startswith("/") else x
+        for x in stier
+        if _is_file_target(x)
+    }
+    return sorted(rene)
+
+
+def _item_targets(item: dict[str, Any]) -> set[str]:
+    """Stier et event peger på — samme udledning for mutation og readback.
+
+    Uden dette kunne parringen kun sammenligne tid, og tid alene kan ikke
+    afgøre om en readback ramte den fil mutationen skrev.
+    """
+    pl = item.get("payload") or {}
+    ud: set[str] = set()
+    for noegle in ("path", "verify_target"):
+        vaerdi = str(pl.get(noegle) or "").strip()
+        if vaerdi:
+            ud.add(os.path.normpath(vaerdi))
+    kommando = str(pl.get("command") or "")
+    if kommando:
+        ud.update(_shell_targets(kommando))
+    return ud
+
+
+def _pair_unverified(
+    mutations: list[dict[str, Any]],
+    strict_verifies: list[dict[str, Any]],
+    light_verifies: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Mutationer uden en SENERE readback der rammer samme mål.
+
+    Baggrund (målt 13/12-2026 på 26.998 events over syv døgn): tallet var
+    ``max(0, mutationer - strict - light)`` — en GLOBAL pulje uden hensyn til
+    rækkefølge eller mål. Med 1.475 mutationer mod 18.320 readbacks kunne
+    subtraktionen aldrig blive positiv: én readback af fil A ophævede en
+    uskrevet skrivning til fil B. Resultatet var ``unverified_effective = 0``
+    i hvert eneste vindue, gaten der aldrig fyrede, og en dækningsrate der pr.
+    konstruktion ikke kunne antage en værdi (``measurable_total = 0``).
+
+    Målt hvad politikkerne giver på de samme syv døgn (27.021 events,
+    1.475 mutationer, 18.340 light):
+
+    - global subtraktion: 0
+    - ordens-parring:     0
+    - mål-parring:        0   (125 af 125 mål-bærende mutationer parret)
+    - mål-parring med skriveværktøjerne (edit_file, write_file, bash,
+      bash_session_run) fjernet fra læse-puljen: 0
+
+    Ingen af dem flytter tallet, og årsagen er ikke puljens størrelse: over et
+    syv-døgns vindue bliver hver fil der skrives OGSÅ læst senere, så parringen
+    finder altid en readback. Gaten kan derfor ikke fyre i et langt vindue — og
+    i det korte (200 events ≈ 6-16 min) er der ingen mutationer at vurdere. Der
+    findes ikke et vindue hvor begge betingelser er opfyldt samtidig.
+
+    Formen her er stadig den rigtige — pr. mutation frem for én global pulje —
+    men den er IKKE det der låser dækningskriteriet. Det gør vinduet.
+
+    Uden et mål kan en vilkårlig senere læsning ikke bevise opfølgning.
+    En indbygget positiv readback er derimod evidens på selve mutationseventet.
+
+    ``>=`` og ikke ``>``: et verify-event og et mutation-event kan bære samme
+    tidsstempel (begge stammer fra samme tur), og så er rækkefølgen ikke
+    afgjort af tiden. Vi vælger den milde læsning — en tvetydig rækkefølge må
+    ikke give en advarsel.
+    """
+    readbacks = strict_verifies + light_verifies
+    pr_maal: dict[str, str] = {}
+    for v in readbacks:
+        if v.get("status") != "ok":
+            continue
+        ts = str(v.get("ts") or "")
+        for t in _item_targets(v):
+            if ts > pr_maal.get(t, ""):
+                pr_maal[t] = ts
+
+    uverificeret: list[dict[str, Any]] = []
+    for m in mutations:
+        if (m.get("payload") or {}).get("readback") is True:
+            continue
+        ts = str(m.get("ts") or "")
+        maal = _item_targets(m)
+        ramt = bool(maal) and any(pr_maal.get(t, "") >= ts for t in maal)
+        if not ramt:
+            uverificeret.append(m)
+    return uverificeret
 
 
 def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str, Any]:
     """Return verification-gate signals for the recent window."""
     events = _recent_events(minutes=minutes)
     scan = _scan(events)
+    from core.services.verification_gate_denominators import classify_denominators
+
+    file_mutations, shell_actions = classify_denominators(
+        events, file_tools=_MUTATION_TOOLS_FILE | _MUTATION_TOOLS_MEMORY,
+        shell_tools=_MUTATION_TOOLS_SHELL,
+    )
     mutations = scan["mutations"]
     strict_verifies = scan["strict_verifies"]
     light_verifies = scan["light_verifies"]
     failed = scan["failed_verifies"]
+    failed_shell = scan.get("failed_shell") or []
+    nonzero_shell = scan.get("nonzero_shell") or []
 
     by_tool: dict[str, int] = {}
     for m in mutations:
@@ -381,10 +935,17 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
 
     # Strict-only count: mutations without an explicit verify_* call
     unverified_strict = max(0, len(mutations) - len(strict_verifies))
-    # Effective count: mutations without ANY readback (strict OR light)
-    unverified_effective = max(
-        0, len(mutations) - len(strict_verifies) - len(light_verifies)
-    )
+    # Effective count: mutationer uden en senere readback PÅ SAMME MÅL.
+    # Se `_pair_unverified` for hvorfor en global subtraktion gjorde tallet
+    # strukturelt nul.
+    # En shellhandling uden identificerbart mål er ukendt, ikke et match og
+    # heller ikke bevis for en uverificeret fil. Hold den separat fra gaten.
+    unknown_shell = [m for m in shell_actions if not _item_targets(m)]
+    comparable = [m for m in mutations
+                  if m["tool"] not in _MUTATION_TOOLS_SHELL or _item_targets(m)]
+    unverified_mutations = _pair_unverified(comparable, strict_verifies, light_verifies)
+    unverified_effective = len(unverified_mutations)
+    file_unverified = _pair_unverified(file_mutations, strict_verifies, light_verifies)
 
     suggestions: list[str] = []
     for tool, count in sorted(by_tool.items(), key=lambda kv: -kv[1]):
@@ -392,14 +953,60 @@ def evaluate_verification_gate(*, minutes: int = _LOOKBACK_MINUTES) -> dict[str,
         if verify and count > 0:
             suggestions.append(f"{count}× {tool} → overvej {verify}")
 
+    # Konkrete stier til de uverificerede mutationer (10/12-2026).
+    # HVORFOR: `suggestions` sagde «4× write_file → overvej verify_file_contains»,
+    # men verify_file_contains KRÆVER `path` — og gaten udtrak aldrig stien, selv
+    # om mutationseventet bærer den (målt: 400 af 400 write_file-events havde
+    # `path`). Anbefalingen pegede altså på et værktøj hvis påkrævede argument
+    # jeg ikke fik oplyst. Målt effekt: strict_heed_rate = 0,0 over 72 timer —
+    # nul strict-verifies efter en advarsel, nogensinde. En anbefaling man ikke
+    # kan udføre ud fra det man får at vide, bliver ikke fulgt.
+    # `mutations` indeholder KUN de uverificerede, så stierne her er præcis dem
+    # advarslen handler om. Nyeste først, dedupliceret.
+    unverified_paths: list[str] = []
+    _seen_paths: set[str] = set()
+    for m in sorted(unverified_mutations, key=lambda x: str(x.get("ts") or ""), reverse=True):
+        p = str((m.get("payload") or {}).get("path") or "").strip()
+        if p and p not in _seen_paths:
+            _seen_paths.add(p)
+            unverified_paths.append(p)
+    unverified_paths = unverified_paths[:_MAX_WARNINGS_SURFACED]
+
+    # Alle mål advarslen handler om (ucappet) — R2-telemetrien kræver at et
+    # senere kald rammer et af dem, før advarslen tæller som fulgt.
+    # Shell-mutationer bærer ingen `path` (målt 12/12-2026: 0 af 14.148
+    # bash-kald over syv døgn). Efter readback- og exit_code-grenene er de
+    # den ENESTE klasse der når `mutations` — så uden en udledt sti ville
+    # `warned_targets` være tom pr. konstruktion, `measurable_total` altid 0,
+    # og R2-raten kunne ikke antage en værdi.
+    _shell_target_set: set[str] = set()
+    for i in unverified_mutations:
+        pl = i.get("payload") or {}
+        if str(pl.get("tool") or "") in _MUTATION_TOOLS_SHELL:
+            _shell_target_set.update(_shell_targets(str(pl.get("command") or "")))
+    warned_targets = sorted({
+        str(p.get("path") or p.get("verify_target"))
+        for p in ((i.get("payload") or {}) for i in unverified_mutations + failed)
+        if p.get("path") or p.get("verify_target")
+    } | _shell_target_set)
+
     return {
         "status": "ok",
         "window_minutes": minutes,
+        "unverified_paths": unverified_paths,
+        "warned_targets": warned_targets,
         "mutation_count": len(mutations),
+        "file_mutation_count": len(file_mutations),
+        "file_heeded_count": len(file_mutations) - len(file_unverified),
+        "file_unverified_count": len(file_unverified),
+        "shell_action_count": len(shell_actions),
+        "shell_unmeasurable_count": len(unknown_shell),
         "verify_count": len(strict_verifies),               # back-compat
         "strict_verify_count": len(strict_verifies),
         "light_verify_count": len(light_verifies),
         "failed_verify_count": len(failed),
+        "failed_shell_count": len(failed_shell),
+        "nonzero_shell_count": len(nonzero_shell),
         "unverified_count": unverified_strict,              # back-compat
         "unverified_strict": unverified_strict,
         "unverified_effective": unverified_effective,
@@ -466,11 +1073,12 @@ def verification_gate_section(*, record: bool = False) -> str | None:
     """
     result = evaluate_verification_gate()
     failed = result.get("failed_verifies") or []
+    failed_shell = result.get("failed_shell") or []
     unverified_effective = int(result.get("unverified_effective") or 0)
     unverified_strict = int(result.get("unverified_strict") or 0)
     suggestions = result.get("suggestions") or []
 
-    if not failed and unverified_effective <= 0:
+    if not failed and not failed_shell and unverified_effective <= 0:
         _observe_verification_decision(passed=True, failed=0, unverified=0)
         return None
 
@@ -490,6 +1098,7 @@ def verification_gate_section(*, record: bool = False) -> str | None:
                 unverified_count=unverified_effective,
                 mutation_count=int(result.get("mutation_count") or 0),
                 verify_count=int(result.get("strict_verify_count") or 0),
+                targets=result.get("warned_targets") or [],
             )
         except Exception:
             pass
@@ -503,6 +1112,21 @@ def verification_gate_section(*, record: bool = False) -> str | None:
         for f in failed:
             reason = f.get("reason") or "se eventbus for detaljer"
             lines.append(f"  - {f['tool']}: {reason}")
+    if failed_shell:
+        # En kommando der aldrig kørte færdig er ikke en vellykket mutation.
+        # Frem til 17/11-2026 blev den talt som `status='ok'` og forsvandt i
+        # mutations-tallet. Kun de koder hvor kommandoen ikke kunne gennemføres
+        # (ikke fundet, dræbt, timeout) står her — `exit 1` fra `grep` uden
+        # match er et svar, ikke en fejl, og hører ikke i en advarsel.
+        lines.append(
+            f"❌ {len(failed_shell)} shell-kommando(er) kunne ikke køre færdig "
+            f"i sidste {result['window_minutes']} min — de blev ikke fundet, "
+            f"nåede en tidsgrænse eller blev dræbt:"
+        )
+        for s in failed_shell[:_MAX_WARNINGS_SURFACED]:
+            kode = (s.get("payload") or {}).get("exit_code")
+            cmd = str((s.get("payload") or {}).get("command") or "")[:80]
+            lines.append(f"  - {s['tool']} (exit {kode}): {cmd}")
     if unverified_effective > 0:
         strict = int(result.get("strict_verify_count") or 0)
         light = int(result.get("light_verify_count") or 0)
@@ -522,6 +1146,18 @@ def verification_gate_section(*, record: bool = False) -> str | None:
             top_tools = sorted(by_tool.items(), key=lambda kv: -kv[1])[:_MAX_WARNINGS_SURFACED]
             for tool, count in top_tools:
                 lines.append(f"  - {count}× {tool}")
+
+        # Den konkrete vej ud (10/12-2026). Uden en sti er «overvej
+        # verify_file_contains» ikke eksekverbar: værktøjet kræver `path`, og
+        # parameteren hedder `expected_substring` — ikke `expected`. Skriver jeg
+        # det forkerte navn, falder den ærligt tilbage til «exists check only»,
+        # altså et svagere bevis end advarslen bad om. Derfor står både sti og
+        # parameter-navn ordret her, så anbefalingen kan kopieres uden gæt.
+        for p in (result.get("unverified_paths") or [])[:_MAX_WARNINGS_SURFACED]:
+            lines.append(
+                f"  - konkret: verify_file_contains(path='{p}', "
+                f"expected_substring='<en linje du netop skrev>')"
+            )
 
     return "Verification gate:\n" + "\n".join(lines)
 

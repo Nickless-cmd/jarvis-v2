@@ -27,6 +27,9 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from core.runtime.state_store import load_json
+from core.services import scoped_recall_policy
+
 logger = logging.getLogger(__name__)
 
 
@@ -34,15 +37,15 @@ _DEFAULT_LOOKBACK_DAYS = 14
 _HARD_CUTOFF_DAYS = 30
 
 
-def _all_observations() -> list[dict[str, Any]]:
+def _all_observations(user_id: str | None = None) -> list[dict[str, Any]]:
     """Read full observation log from Layer 1 storage."""
     try:
-        from core.runtime.state_store import load_json
+        scoped_user = str(user_id or scoped_recall_policy.require_private_scope()).strip()
         records = load_json("agent_observations", [])
         if not isinstance(records, list):
             return []
-        return records
-    except Exception:
+        return [record for record in records if record.get("user_id") == scoped_user]
+    except Exception:  # Missing scope or corrupt optional state fails closed to no rows.
         return []
 
 
@@ -75,11 +78,17 @@ def cross_agent_recall(
     min_score: float = 0.2,
 ) -> dict[str, Any]:
     """Find relevant observations from OTHER agents matching the query."""
+    if not scoped_recall_policy.recall_enabled():
+        return scoped_recall_policy.disabled_result("cross_agent_recall")
+    try:
+        user_id = scoped_recall_policy.require_private_scope()
+    except scoped_recall_policy.MissingRecallScope:  # Cross-agent private recall needs a principal.
+        return {"status": "ok", "results": [], "count": 0, "reason": "missing user scope"}
     query = (query or "").strip()
     if not query or len(query) < 4:
         return {"status": "ok", "results": [], "count": 0, "reason": "query too short"}
 
-    records = _all_observations()
+    records = _all_observations(user_id)
     if not records:
         return {"status": "ok", "results": [], "count": 0, "reason": "no observations recorded"}
 
@@ -186,3 +195,51 @@ CROSS_AGENT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
 ]
 
 
+def build_cross_agent_memory_surface() -> dict[str, Any]:
+    """Mission Control-surface: hvad ligger der i den delte observations-log?
+
+    Kun TÆL og tidsstempler — aldrig indhold: loggen er privat pr. bruger
+    (`scoped_recall_policy`), og en operatør-flade må ikke omgå den. Læser
+    `agent_observations` direkte; `_all_observations` kræver en privat scope og
+    sluger fejl til «ingen rækker».
+    """
+    base = {"mode": "cross-agent-memory"}
+    try:
+        records = load_json("agent_observations", None)
+    except Exception as exc:  # load_json kaster normalt aldrig, men en ulæselig log skal melde sig
+        return {**base, "active": False, "signals": {},
+                "reason": f"agent_observations kunne ikke læses: {type(exc).__name__}: {exc}"[:300],
+                "summary": "observations-log ulæselig"}
+    if records is None:
+        return {**base, "active": False, "signals": {},
+                "reason": "state/agent_observations.json findes ikke (eller er korrupt — se state_store-loggen)",
+                "summary": "ingen observationer gemt"}
+    if not isinstance(records, list):
+        return {**base, "active": False, "signals": {},
+                "reason": f"agent_observations har uventet type {type(records).__name__}, forventet list",
+                "summary": "observations-log har forkert form"}
+    rows = [r for r in records if isinstance(r, dict)]
+    if not rows:
+        return {**base, "active": False, "signals": {"malformed": len(records)},
+                "reason": "agent_observations er tom", "summary": "ingen observationer gemt"}
+    cutoff_fresh = (datetime.now(UTC) - timedelta(days=_DEFAULT_LOOKBACK_DAYS)).isoformat()
+    roles: dict[str, int] = {}
+    for r in rows:
+        role = str(r.get("role") or "")
+        roles[role] = roles.get(role, 0) + 1
+    fresh = sum(1 for r in rows if str(r.get("recorded_at", "")) >= cutoff_fresh)
+    stale = sum(1 for r in rows if r.get("stale"))
+    last = max(str(r.get("recorded_at") or "") for r in rows) or None
+    return {
+        "active": True, **base,
+        "signals": {
+            "observations": len(rows), "malformed": len(records) - len(rows),
+            "users": len({str(r.get("user_id") or "") for r in rows}),
+            "roles": dict(sorted(roles.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "fresh_in_lookback": fresh, "lookback_days": _DEFAULT_LOOKBACK_DAYS,
+            "marked_stale": stale, "last_recorded_at": last,
+            "recall_enabled": bool(scoped_recall_policy.recall_enabled()),
+        },
+        "summary": (f"{len(rows)} observationer fra {len(roles)} roller, {fresh} friske "
+                    f"({_DEFAULT_LOOKBACK_DAYS}d); seneste {last or 'aldrig'}"),
+    }

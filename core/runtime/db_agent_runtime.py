@@ -9,6 +9,7 @@ CRUD functions themselves (never by init_db), so the cluster is self-contained.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from core.runtime.db_core import connect, _now_iso
@@ -41,11 +42,20 @@ def _ensure_agent_runtime_tables(conn: sqlite3.Connection) -> None:
     # Fase 9: hvad GJALDT der for koerslen. Foer havde agent_runs 19 kolonner
     # og ikke ét politik-felt — ingen koersel kunne bagefter sige hvilke
     # vaerktoejer den saa eller om bash var i sandkasse.
+    # 27/10-2026: `_agent_run_row_to_dict` laeser fire kolonner som denne
+    # funktion IKKE oprettede. Den LEVENDE base havde dem (lagt til med ALTER
+    # andre steder), men en FRISK base gjorde ikke — og saa kastede
+    # `row["artifact_path"]` IndexError, ikke KeyError. Schema-drift: en frisk
+    # base skal kunne koere praecis den samme kode som den levende.
     for _c, _t in [("policy_hash", "TEXT NOT NULL DEFAULT ''"),
-                   ("policy_json", "TEXT NOT NULL DEFAULT ''")]:
+                   ("policy_json", "TEXT NOT NULL DEFAULT ''"),
+                   ("assignment_id", "TEXT NOT NULL DEFAULT ''"),
+                   ("artifact_path", "TEXT NOT NULL DEFAULT ''"),
+                   ("error_code", "TEXT NOT NULL DEFAULT ''"),
+                   ("error_phase", "TEXT NOT NULL DEFAULT ''")]:
         try:
             conn.execute(f"ALTER TABLE agent_runs ADD COLUMN {_c} {_t}")
-        except sqlite3.OperationalError:
+        except sqlite3.OperationalError:  # kolonnen findes allerede — det forventede udfald
             pass
 
     conn.execute(
@@ -215,6 +225,24 @@ def _ensure_agent_runtime_tables(conn: sqlite3.Connection) -> None:
         """
     )
 
+    # 27/10-2026: kolonnerne tilfoejes IGEN her — efter tabellerne er oprettet.
+    # Foerste pass (oeverst i funktionen) rammer kun en base hvor `agent_runs`
+    # allerede findes; paa en FRISK base fejler hver ALTER med «no such table»
+    # og bliver slugt, og saa oprettede CREATE TABLE kun de 19 oprindelige
+    # kolonner. Resultatet var schema-drift: den LEVENDE base havde
+    # `artifact_path`, en frisk gjorde ikke, og projiceringen kastede
+    # IndexError. Maalt 27/10-2026.
+    for _c, _t in [("policy_hash", "TEXT NOT NULL DEFAULT ''"),
+                   ("policy_json", "TEXT NOT NULL DEFAULT ''"),
+                   ("assignment_id", "TEXT NOT NULL DEFAULT ''"),
+                   ("artifact_path", "TEXT NOT NULL DEFAULT ''"),
+                   ("error_code", "TEXT NOT NULL DEFAULT ''"),
+                   ("error_phase", "TEXT NOT NULL DEFAULT ''")]:
+        try:
+            conn.execute(f"ALTER TABLE agent_runs ADD COLUMN {_c} {_t}")
+        except sqlite3.OperationalError:  # kolonnen findes allerede — det forventede udfald
+            pass
+
 
 def create_agent_registry_entry(
     *,
@@ -350,7 +378,7 @@ def update_agent_registry_entry(
             values.append(denne_proces()
                           if status in ("starting", "active", "blocked")
                           else "")
-        except Exception:
+        except Exception:  # noqa: BLE001 — en ulaeselig proces-ejer maa ikke vaelte opdateringen
             pass
     if next_wake_at is not None:
         fields.append("next_wake_at = ?")
@@ -387,6 +415,22 @@ def update_agent_registry_entry(
             tuple(values),
         )
         conn.commit()
+    if status is not None:
+        try:  # agent-contract-v1 (A2): terminal status fastlægger assignmentets udfald
+            from core.runtime.db_agent_contract import settle_agent_status
+            settle_agent_status(agent_id=agent_id, registry_status=status)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning(
+                "settle_agent_status fejlede for %s", agent_id, exc_info=True)
+    if tokens_burned_delta:
+        try:
+            from core.services.agent_budget import reconcile_agent_consumption
+            reconcile_agent_consumption(agent_id)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning(
+                "sen agentbudget-afregning fejlede for %s", agent_id, exc_info=True)
     return get_agent_registry_entry(agent_id)
 
 
@@ -451,7 +495,7 @@ def create_agent_run(
         from core.services.effective_policy import snapshot
         _pol = snapshot()
         _pol_hash = str(_pol.get("policy_hash") or "")
-    except Exception:
+    except Exception:  # noqa: BLE001 — et manglende politik-snapshot maa ikke blokere skrivningen
         pass
     import json as _json
     with connect() as conn:
@@ -466,6 +510,13 @@ def create_agent_run(
                 policy_hash, policy_json
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(run_id) DO UPDATE SET
+                status=excluded.status, execution_mode=excluded.execution_mode,
+                provider=excluded.provider, model=excluded.model,
+                input_summary=excluded.input_summary,
+                input_payload_json=excluded.input_payload_json,
+                started_at=excluded.started_at, updated_at=excluded.updated_at,
+                policy_hash=excluded.policy_hash, policy_json=excluded.policy_json
             """,
             (
                 run_id,
@@ -492,6 +543,12 @@ def create_agent_run(
             ),
         )
         conn.commit()
+    try:  # agent-contract-v1 (A2): bind runnet til agentens åbne assignment
+        from core.runtime.db_agent_contract import adopt_run
+        adopt_run(agent_id=agent_id, run_id=run_id)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning("adopt_run fejlede for %s", run_id, exc_info=True)
     return get_agent_run(run_id) or {}
 
 
@@ -508,6 +565,105 @@ def get_agent_run(run_id: str) -> dict[str, object] | None:
     return _agent_run_row_to_dict(row)
 
 
+def persisted_usage(run_id: str) -> dict[str, float]:
+    """De tokens der ALLEREDE staar paa runnet — H4, 7/12-2026.
+
+    ``over_budget`` skriver de akkumulerede tal efter hver runde, saa de findes paa
+    disken FOER runnet slutter. Fejl-stien brugte dem ikke: et run der kastede blev
+    bogfoert med 0/0, og ``cumulative_usage`` saa intet forbrug — budgettet var
+    blindt for praecis de runs der var fejlet. ``WorkerError`` baerer kun ``code``
+    og ``detail`` (``agent_worker_runner.py:50``), saa tallene kan ikke baeres
+    gennem undtagelsen; de skal laeses der hvor de allerede er skrevet.
+
+    Skriver aldrig, og en ulaeselig raekke svarer nuller — kaldestedet falder da
+    tilbage til det resultat det selv har.
+    """
+    _tom = {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT input_tokens, output_tokens, cost_usd FROM agent_runs "
+                "WHERE run_id = ? LIMIT 1", (run_id,)).fetchone()
+    except Exception:  # noqa: BLE001 — en ulaeselig raekke svarer nuller, saa kaldestedet falder tilbage
+        return dict(_tom)
+    if row is None:
+        return dict(_tom)
+    return {
+        "input_tokens": int(row["input_tokens"] or 0),
+        "output_tokens": int(row["output_tokens"] or 0),
+        "cost_usd": float(row["cost_usd"] or 0.0),
+    }
+
+
+def bump_agent_run_usage(
+    run_id: str,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cost_usd: float,
+) -> dict[str, object] | None:
+    """Skriv forbruget MONOTONT — en lavere sum maa aldrig overskrive en hoejere.
+
+    ``_persist_usage`` og ``over_budget`` skriver begge den AKKUMULEREDE sum, ikke et
+    delta. Maalt 7/12-2026: to IO-instanser paa samme run-id, hvor den anden starter
+    paa nul, skrev 7/9 over en raekke der stod paa 92/308. Forbruget forsvandt dermed
+    fra ``cumulative_usage`` — den sum budget-porten laeser — og budgettet blev blindt
+    for det igen, praecis den fejl de to skrivesteder blev bygget til at fjerne.
+
+    Der findes ingen situation hvor et run har BRUGT faerre tokens end det der allerede
+    er bogfoert, saa skrivningen er monoton pr. kolonne. Den ligger i SQL (``MAX``) og
+    ikke i Python, fordi en laes-saa-skriv i to trin har et vindue hvor to instanser
+    begge laeser den gamle vaerdi og den sidste vinder.
+
+    Returnerer den re-læste raekke, eller ``None`` hvis run_id ikke findes.
+    """
+    try:
+        with connect() as conn:
+            _ensure_agent_runtime_tables(conn)
+            conn.execute(
+                "UPDATE agent_runs SET "
+                "input_tokens  = MAX(COALESCE(input_tokens, 0), ?), "
+                "output_tokens = MAX(COALESCE(output_tokens, 0), ?), "
+                "cost_usd      = MAX(COALESCE(cost_usd, 0.0), ?), "
+                "updated_at    = ? "
+                "WHERE run_id = ?",
+                (int(input_tokens), int(output_tokens), float(cost_usd),
+                 _now_iso(), run_id),
+            )
+            conn.commit()
+    except Exception:  # noqa: BLE001 — en manglende skrivning maa ikke vaelte turen
+        import logging
+        logging.getLogger(__name__).debug(
+            "kunne ikke bumpe forbrug for %s", run_id, exc_info=True)
+        return None
+    return get_agent_run(run_id)
+
+
+_LATE_TERMINAL_RUN_STATUSES = frozenset({"failed", "cancelled", "timed_out"})
+
+
+def _terminal_outcome_for_run(run_id: str) -> dict[str, object] | None:
+    """Assignmentets terminale udfald for runnet — ellers None (intet assignment,
+    ikke terminalt, eller ulæseligt). Skriver aldrig; fejler aldrig højlydt."""
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT a.status AS status, a.outcome_json AS outcome_json "
+                "FROM agent_runs r JOIN agent_assignments a ON a.assignment_id = r.assignment_id "
+                "WHERE r.run_id = ? LIMIT 1", (run_id,)).fetchone()
+        if row is None or not row["outcome_json"]:
+            return None
+        from core.runtime.db_agent_contract import ASSIGNMENT_TERMINAL
+        if row["status"] not in ASSIGNMENT_TERMINAL:
+            return None
+        outcome = json.loads(row["outcome_json"])
+        if str(outcome.get("status") or "") not in _LATE_TERMINAL_RUN_STATUSES:
+            return None
+        return outcome
+    except Exception:  # noqa: BLE001 — et ulaeseligt udfald betyder «intet udfald», som foer
+        return None
+
+
 def update_agent_run(
     run_id: str,
     *,
@@ -521,12 +677,36 @@ def update_agent_run(
     cost_usd: float | None = None,
     provider_status: str | None = None,
     failure_reason: str | None = None,
+    error_code: str | None = None,
+    error_phase: str | None = None,
+    artifact_path: str | None = None,
 ) -> dict[str, object] | None:
     """Patch selected columns of one agent_runs row and return the updated dict.
 
     Only the non-None keyword args are written (updated_at is always bumped).
     Returns the re-read row dict, or None if run_id does not exist.
+
+    26/10-2026: `error_code` og `error_phase` tilfoejet. Maalt paa
+    `asg-b0e20bf925564962`: outbox'en fik `AGENT_INCOMPLETE`/`delivery` af
+    `settle_agent_status`, men `agent_runs`-raekken blev skrevet af spawn'ens
+    exception-handler, som hverken kendte eller kunne skrive de to felter. Samme
+    koersel stod derfor med to sandheder: outbox'en sagde "leverance", raekken
+    sagde ingenting. Fasen er det spor den naeste mig soeger i — den skal staa
+    samme sted som fejlen.
     """
+    # 24/11-2026: assignmentets terminale udfald (= result.json) er den ENE terminale
+    # sandhed. Maalt paa `run-6380f18859a141ab`: annullering lukkede assignmentet og
+    # skrev result.json (cancelled/CANCELLED/recovery) FOER workerens fejlhandler
+    # naaede hertil; dens sene skrivning (failed/CLI_BACKEND_FAILED/execution)
+    # efterlod rækken og artefakten uenige. Et sent terminalt run-write under et
+    # allerede terminalt assignment afledes derfor fra udfaldet; den observerede
+    # aarsag bevares i `failure_reason`.
+    if status in _LATE_TERMINAL_RUN_STATUSES:
+        _udfald = _terminal_outcome_for_run(run_id)
+        if _udfald:
+            status = str(_udfald.get("status") or status)
+            error_code = str(_udfald.get("error_code") or "")
+            error_phase = str(_udfald.get("error_phase") or "")
     fields = ["updated_at = ?"]
     values: list[object] = [_now_iso()]
     for name, value in (
@@ -540,6 +720,9 @@ def update_agent_run(
         ("cost_usd", cost_usd),
         ("provider_status", provider_status),
         ("failure_reason", failure_reason),
+        ("error_code", error_code),
+        ("error_phase", error_phase),
+        ("artifact_path", artifact_path),
     ):
         if value is None:
             continue
@@ -642,8 +825,14 @@ def list_agent_messages(
     agent_id: str = "",
     limit: int = 200,
     tail: bool = False,
+    since: str = "",
+    kinds: tuple[str, ...] = (),
 ) -> list[dict[str, object]]:
     """Return agent_messages rows as dicts, oldest-created first, capped at limit.
+
+    `since` keeps rows with created_at >= since (inclusive, so a tie on the
+    timestamp is never lost - the caller dedups by message_id). `kinds` keeps
+    only those message kinds.
 
     `tail=True` keeps the NEWEST `limit` rows instead of the oldest — still
     returned oldest-first. Prompt building needs the tail; display callers
@@ -666,6 +855,12 @@ def list_agent_messages(
     if agent_id:
         query.append("AND agent_id = ?")
         params.append(agent_id)
+    if since:
+        query.append("AND created_at >= ?")
+        params.append(since)
+    if kinds:
+        query.append("AND kind IN (%s)" % ",".join("?" * len(kinds)))
+        params.extend(kinds)
     # `tail=True` vaelger de NYESTE `limit` beskeder — men leverer dem stadig
     # aeldst-foerst, saa kalderen ser en samtale, ikke en baglaens liste.
     # Uden det mistede en lang traad praecis det nyeste: prompt-byggeren bad om
@@ -706,6 +901,9 @@ def create_agent_tool_call(
                 result_preview, started_at, finished_at, created_at
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(tool_call_id) DO UPDATE SET
+                status=excluded.status, result_preview=excluded.result_preview,
+                finished_at=excluded.finished_at, arguments_json=excluded.arguments_json
             """,
             (
                 tool_call_id,
@@ -1141,6 +1339,11 @@ def _agent_registry_row_to_dict(row: sqlite3.Row) -> dict[str, object]:
         # Uden denne linje findes kolonnen, men INGEN kan laese den —
         # samme fejl som `kind` i godkendelses-broen.
         "runtime_owner": str(row["runtime_owner"] or ""),
+        # agent-contract-v1: kolonnerne findes først når kontrakt-skemaet er sikret.
+        "owner_user_id": (str(row["owner_user_id"]) if "owner_user_id" in row.keys()
+                          else "legacy_unscoped"),
+        "owner_session_id": (str(row["owner_session_id"])
+                             if "owner_session_id" in row.keys() else ""),
         "failure_count": int(row["failure_count"]),
         "last_error": str(row["last_error"]),
         "context_json": str(row["context_json"]),
@@ -1157,7 +1360,7 @@ def _json_or_empty(raa: object) -> dict:
     try:
         v = _json.loads(str(raa or "") or "{}")
         return v if isinstance(v, dict) else {}
-    except Exception:
+    except Exception:  # noqa: BLE001 — ugyldig JSON er «ingen data», ikke en fejl der skal op
         return {}
 
 
@@ -1183,6 +1386,18 @@ def _agent_run_row_to_dict(row: sqlite3.Row) -> dict[str, object]:
         # Tredje gang i dag: en ALTER uden denne linje giver en kolonne INGEN
         # kan laese. Se `kind` i godkendelses-broen og `runtime_owner`.
         "policy_hash": str(row["policy_hash"] or ""),
+        # 27/10-2026: FJERDE gang — samme fejlform, samme fil. `artifact_path` er
+        # den kolonne der peger paa selve leverancen, og `error_code`/`error_phase`
+        # er dem der siger HVORFOR en koersel fejlede. Alle tre fandtes i
+        # schemaet, blev skrevet til DB — og faldt derefter ud her, fordi denne
+        # projektion er den ENESTE vej fra raekken til en flade. Maalt:
+        # `artifact_path` var tom i 1613 af 1613 raekker, og `error_code` kunne
+        # ikke ses paa nogen koersel der blev laest gennem dict'en. En kolonne
+        # der ikke projiceres er en kolonne ingen kan laese.
+        "artifact_path": str(row["artifact_path"] or ""),
+        "error_code": str(row["error_code"] or ""),
+        "error_phase": str(row["error_phase"] or ""),
+        "assignment_id": str(row["assignment_id"] or ""),
         "policy": _json_or_empty(row["policy_json"]),
         "created_at": str(row["created_at"]),
         "updated_at": str(row["updated_at"]),

@@ -21,12 +21,18 @@ const faner = vi.fn(async () => [
   { id: 2, url: 'https://eksempel.dk/b', titel: '', aktiv: false, kanTilbage: false, kanFrem: false, henter: false },
 ])
 
-function broPaa() {
+const launchLaes = vi.fn(async () => [
+  { navn: 'ui', kommando: 'npm run dev', port: 5173, cwd: 'apps/jarvis-desk' },
+  { navn: 'desk', kommando: 'npm run dev:desk', port: 5174, cwd: 'apps/jarvis-desk' },
+])
+
+function broPaa(medLaunch = true) {
   ;(window as unknown as { jarvisDesk?: unknown }).jarvisDesk = {
     browser: {
       saetRect, saetSynlig, faner, vaelg: vi.fn(), luk: vi.fn(),
       aabn, naviger, tilbage, frem, genindlaes,
     },
+    ...(medLaunch ? { launch: { laes: launchLaes } } : {}),
   }
 }
 
@@ -44,7 +50,7 @@ describe('JarvisBrowserPanel', () => {
 
   it('siger fra uden desk-broen i stedet for at tegne et tomt hul', () => {
     render(<JarvisBrowserPanel aaben />)
-    expect(screen.getByText(/kraever desk-appen/i)).toBeTruthy()
+    expect(screen.getByText(/kræver desk-appen/i)).toBeTruthy()
   })
 
   it('melder hullets rektangel til main — ellers ved visningen ikke hvor den skal ligge', async () => {
@@ -87,6 +93,10 @@ describe('JarvisBrowserPanel', () => {
     broPaa()
     render(<JarvisBrowserPanel aaben />)
     const felt = await screen.findByLabelText('Adresse') as HTMLInputElement
+    // Vent paa at fanen er laest. Foer `aktiv` findes, gaar Enter til `aabn`
+    // — ikke `naviger` — saa testen maalte en anden vej end den den hedder.
+    // Samme race som knapperne: elementet findes foer tilstanden goer.
+    await waitFor(() => expect(felt.value).toBe('https://eksempel.dk/a'))
     // Fokus foerst — det er dét der holder pollet fra at aede tastningen, og
     // det er ogsaa det en bruger goer. Uden fokus er vaernet ikke i kraft.
     felt.focus()
@@ -110,14 +120,20 @@ describe('JarvisBrowserPanel', () => {
   it('gør pilen grå når historikken ikke fører nogen steder', async () => {
     broPaa()
     render(<JarvisBrowserPanel aaben />)
-    expect(await screen.findByLabelText('Tilbage')).toBeEnabled()
+    await waitFor(() => expect(screen.getByLabelText('Tilbage')).toBeEnabled())
     expect(screen.getByLabelText('Frem')).toBeDisabled()
   })
 
   it('kalder tilbage og genindlæs på den aktive fane', async () => {
     broPaa()
     render(<JarvisBrowserPanel aaben />)
-    fireEvent.click(await screen.findByLabelText('Tilbage'))
+    // Vent paa at fanen har meldt sin historik. Begge knapper er DISABLED
+    // indtil da (`disabled={!aktiv?.kanTilbage}` / `!aktiv`), og et klik paa
+    // en disabled knap kalder ingen handler. `findByLabelText` giver elementet
+    // med det samme — ogsaa mens det er doedt — saa klikket kunne ramme forbi.
+    // Maalt 5/10-2026: fejlede paa CI's langsommere runner, groen lokalt.
+    await waitFor(() => expect(screen.getByLabelText('Tilbage')).toBeEnabled())
+    fireEvent.click(screen.getByLabelText('Tilbage'))
     fireEvent.click(screen.getByLabelText('Genindlæs'))
     await waitFor(() => expect(tilbage).toHaveBeenCalled())
     expect(genindlaes).toHaveBeenCalled()
@@ -159,5 +175,81 @@ describe('JarvisBrowserPanel', () => {
     render(<JarvisBrowserPanel aaben onClose={onClose} />)
     fireEvent.click(screen.getByLabelText('Luk'))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('viser dev-server-liste fra launch-broen i tom-tilstand og åbner via play-knap', async () => {
+    faner.mockResolvedValueOnce([])
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    expect(await screen.findByText('ui')).toBeTruthy()
+    expect(screen.getByText(':5173')).toBeTruthy()
+    expect(screen.getByText('desk')).toBeTruthy()
+    expect(screen.getByText(':5174')).toBeTruthy()
+    expect(screen.getByText(/Kør en server for at forhåndsvise din app/i)).toBeTruthy()
+    expect(screen.getByText(/Rediger listen i \.claude\/launch\.json\./i)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Åbn desk på port 5174'))
+    await waitFor(() => expect(aabn).toHaveBeenCalledWith('http://localhost:5174'))
+  })
+
+  it('falder tilbage til «Ingen faner endnu» når launch-broen giver tom liste', async () => {
+    faner.mockResolvedValueOnce([])
+    launchLaes.mockResolvedValueOnce([])
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    expect(await screen.findByText('Ingen faner endnu. Skriv en adresse ovenfor.')).toBeTruthy()
+  })
+
+  it('har placeholder «Skriv en URL» i adressefeltet', async () => {
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    const felt = await screen.findByLabelText('Adresse')
+    expect(felt.getAttribute('placeholder')).toBe('Skriv en URL')
+  })
+
+  it('kopierer aktiv URL via inline-knappen i adresselinjen og deaktiverer uden aktiv fane', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    faner.mockResolvedValueOnce([])
+    broPaa()
+    const { unmount } = render(<JarvisBrowserPanel aaben />)
+    const kopierTom = await screen.findByLabelText('Kopiér URL')
+    expect(kopierTom).toBeDisabled()
+    unmount()
+
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    await waitFor(() => expect(screen.getByLabelText('Kopiér URL')).toBeEnabled())
+    fireEvent.click(screen.getByLabelText('Kopiér URL'))
+    expect(writeText).toHaveBeenCalledWith('https://eksempel.dk/a')
+  })
+
+  it('viser «⋯»-menu med «Åbn i ekstern browser» og «Kopiér URL», deaktiveret uden aktiv fane', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+
+    faner.mockResolvedValueOnce([])
+    broPaa()
+    const { unmount } = render(<JarvisBrowserPanel aaben />)
+    fireEvent.click(await screen.findByLabelText('Flere handlinger'))
+    expect(screen.getByRole('menuitem', { name: 'Åbn i ekstern browser' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: 'Kopiér URL' })).toBeDisabled()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    unmount()
+
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    await waitFor(() => expect(screen.getByLabelText('Kopiér URL')).toBeEnabled())
+    fireEvent.click(screen.getByLabelText('Flere handlinger'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Åbn i ekstern browser' }))
+    expect(openSpy).toHaveBeenCalledWith('https://eksempel.dk/a', '_blank')
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    fireEvent.click(screen.getByLabelText('Flere handlinger'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Kopiér URL' }))
+    expect(writeText).toHaveBeenCalledWith('https://eksempel.dk/a')
+    openSpy.mockRestore()
   })
 })

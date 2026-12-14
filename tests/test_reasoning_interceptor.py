@@ -52,6 +52,11 @@ def test_run_detectors_aggregates_worst_via_central(monkeypatch):
                         lambda t, c: Verdict("fact_gate", _D.YELLOW, "claim", action="warn"))
     monkeypatch.setattr("core.services.reasoning_detectors.standing_orders_on_reasoning",
                         lambda t, c: None)
+    # 6/12-2026: tone-detektoren er ANKRET — den kører når fact_gate har fyret, og
+    # kalder et rigtigt LLM. Testen måler aggregeringen, ikke tone, så den stubbes
+    # væk; ellers rammer testen netværket og fejler af en grund den ikke måler.
+    monkeypatch.setattr("core.services.reasoning_detectors.tone_on_reasoning",
+                        lambda t, c: None)
     out = ri.intercept_round(run_id="r", round_num=1, reasoning_text="The DB has 4231 rows.",
                              tool_calls_this_run=[], ctx={})
     assert out.grade is _D.YELLOW and "fact_gate" in out.triggers

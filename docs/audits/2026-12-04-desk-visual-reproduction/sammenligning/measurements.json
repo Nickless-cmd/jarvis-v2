@@ -1,0 +1,932 @@
+{
+  "timestamp": "2026-12-04T18:51:55.034Z",
+  "liveApiTarget": "http://127.0.0.1:8080",
+  "shots": {
+    "10": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-10.png",
+      "bytes": 209302,
+      "sha": "5583a557fc909272",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 571,
+          "top": 45,
+          "bottom": 1076,
+          "width": 281,
+          "height": 1031,
+          "centerX": 431
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 555,
+          "top": 605,
+          "bottom": 756,
+          "width": 249,
+          "height": 151,
+          "centerX": 431
+        },
+        "dock": {
+          "left": 571,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 869,
+          "height": 1031,
+          "centerX": 1006
+        },
+        "envCol": {
+          "left": 572,
+          "right": 955,
+          "top": 45,
+          "bottom": 1076,
+          "width": 383,
+          "height": 1031,
+          "centerX": 764
+        },
+        "toolsCol": {
+          "left": 955,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 485,
+          "height": 1031,
+          "centerX": 1198
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "11": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-11.png",
+      "bytes": 183603,
+      "sha": "afe4663bfaebe2f3",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 571,
+          "top": 45,
+          "bottom": 1076,
+          "width": 281,
+          "height": 1031,
+          "centerX": 431
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 555,
+          "top": 605,
+          "bottom": 756,
+          "width": 249,
+          "height": 151,
+          "centerX": 431
+        },
+        "dock": {
+          "left": 571,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 869,
+          "height": 1031,
+          "centerX": 1006
+        },
+        "envCol": {
+          "left": 572,
+          "right": 955,
+          "top": 45,
+          "bottom": 1076,
+          "width": 383,
+          "height": 1031,
+          "centerX": 764
+        },
+        "toolsCol": {
+          "left": 955,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 485,
+          "height": 1031,
+          "centerX": 1198
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "12": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-12.png",
+      "bytes": 127052,
+      "sha": "5450ff2adf0fe5b0",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 571,
+          "top": 45,
+          "bottom": 1076,
+          "width": 281,
+          "height": 1031,
+          "centerX": 431
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 555,
+          "top": 605,
+          "bottom": 756,
+          "width": 249,
+          "height": 151,
+          "centerX": 431
+        },
+        "dock": {
+          "left": 571,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 869,
+          "height": 1031,
+          "centerX": 1006
+        },
+        "envCol": {
+          "left": 572,
+          "right": 955,
+          "top": 45,
+          "bottom": 1076,
+          "width": 383,
+          "height": 1031,
+          "centerX": 764
+        },
+        "toolsCol": {
+          "left": 955,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 485,
+          "height": 1031,
+          "centerX": 1198
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "01": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-01.png",
+      "bytes": 95628,
+      "sha": "899d88ce115c5678",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 1027,
+          "top": 45,
+          "bottom": 1076,
+          "width": 737,
+          "height": 1031,
+          "centerX": 659
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 1011,
+          "top": 607,
+          "bottom": 722,
+          "width": 705,
+          "height": 115,
+          "centerX": 659
+        },
+        "dock": {
+          "left": 1027,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 413,
+          "height": 1031,
+          "centerX": 1234
+        },
+        "envCol": {
+          "left": 1028,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 412,
+          "height": 1031,
+          "centerX": 1234
+        },
+        "toolsCol": null,
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "02": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-02.png",
+      "bytes": 118543,
+      "sha": "7de667fd57636946",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 1027,
+          "top": 45,
+          "bottom": 1076,
+          "width": 737,
+          "height": 1031,
+          "centerX": 659
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 1011,
+          "top": 607,
+          "bottom": 722,
+          "width": 705,
+          "height": 115,
+          "centerX": 659
+        },
+        "dock": {
+          "left": 1027,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 413,
+          "height": 1031,
+          "centerX": 1234
+        },
+        "envCol": {
+          "left": 1028,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 412,
+          "height": 1031,
+          "centerX": 1234
+        },
+        "toolsCol": null,
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "03": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-03.png",
+      "bytes": 133285,
+      "sha": "f192d84eda36addb",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 1027,
+          "top": 45,
+          "bottom": 1076,
+          "width": 737,
+          "height": 1031,
+          "centerX": 659
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 1011,
+          "top": 607,
+          "bottom": 722,
+          "width": 705,
+          "height": 115,
+          "centerX": 659
+        },
+        "dock": {
+          "left": 1027,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 413,
+          "height": 1031,
+          "centerX": 1234
+        },
+        "envCol": {
+          "left": 1028,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 412,
+          "height": 1031,
+          "centerX": 1234
+        },
+        "toolsCol": null,
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      },
+      "envScroll": {
+        "before": 0,
+        "after": 292,
+        "clientHeight": 1031,
+        "scrollHeight": 1323
+      }
+    },
+    "04": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-04.png",
+      "bytes": 92979,
+      "sha": "03b105ed893c8bd5",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 864,
+          "top": 45,
+          "bottom": 1076,
+          "width": 574,
+          "height": 1031,
+          "centerX": 577
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 848,
+          "top": 628,
+          "bottom": 743,
+          "width": 542,
+          "height": 115,
+          "centerX": 577
+        },
+        "dock": {
+          "left": 864,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 576,
+          "height": 1031,
+          "centerX": 1152
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 865,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 575,
+          "height": 1031,
+          "centerX": 1153
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "05": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-05.png",
+      "bytes": 82815,
+      "sha": "ff163a67fafdc4bb",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 864,
+          "top": 45,
+          "bottom": 1076,
+          "width": 574,
+          "height": 1031,
+          "centerX": 577
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 848,
+          "top": 628,
+          "bottom": 743,
+          "width": 542,
+          "height": 115,
+          "centerX": 577
+        },
+        "dock": {
+          "left": 864,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 576,
+          "height": 1031,
+          "centerX": 1152
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 865,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 575,
+          "height": 1031,
+          "centerX": 1153
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "06": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-06.png",
+      "bytes": 243539,
+      "sha": "3bd3fb367bfa1208",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 864,
+          "top": 45,
+          "bottom": 1076,
+          "width": 574,
+          "height": 1031,
+          "centerX": 577
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 848,
+          "top": 628,
+          "bottom": 743,
+          "width": 542,
+          "height": 115,
+          "centerX": 577
+        },
+        "dock": {
+          "left": 864,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 576,
+          "height": 1031,
+          "centerX": 1152
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 865,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 575,
+          "height": 1031,
+          "centerX": 1153
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "07": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-07.png",
+      "bytes": 93478,
+      "sha": "d7ea9a9d55c86ade",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 571,
+          "top": 45,
+          "bottom": 1076,
+          "width": 281,
+          "height": 1031,
+          "centerX": 431
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 555,
+          "top": 605,
+          "bottom": 756,
+          "width": 249,
+          "height": 151,
+          "centerX": 431
+        },
+        "dock": {
+          "left": 571,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 869,
+          "height": 1031,
+          "centerX": 1006
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 572,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 868,
+          "height": 1031,
+          "centerX": 1006
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "08": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-08.png",
+      "bytes": 81228,
+      "sha": "465e4c91a4c10053",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 919,
+          "top": 45,
+          "bottom": 1076,
+          "width": 629,
+          "height": 1031,
+          "centerX": 605
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 903,
+          "top": 618,
+          "bottom": 733,
+          "width": 597,
+          "height": 115,
+          "centerX": 605
+        },
+        "dock": {
+          "left": 919,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 521,
+          "height": 1031,
+          "centerX": 1180
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 920,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 520,
+          "height": 1031,
+          "centerX": 1180
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "09": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/skud/skud-09.png",
+      "bytes": 201791,
+      "sha": "44c6c208bf3a2e54",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 571,
+          "top": 45,
+          "bottom": 1076,
+          "width": 281,
+          "height": 1031,
+          "centerX": 431
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 555,
+          "top": 605,
+          "bottom": 756,
+          "width": 249,
+          "height": 151,
+          "centerX": 431
+        },
+        "dock": {
+          "left": 571,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 869,
+          "height": 1031,
+          "centerX": 1006
+        },
+        "envCol": {
+          "left": 572,
+          "right": 955,
+          "top": 45,
+          "bottom": 1076,
+          "width": 383,
+          "height": 1031,
+          "centerX": 764
+        },
+        "toolsCol": {
+          "left": 955,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 485,
+          "height": 1031,
+          "centerX": 1198
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    }
+  },
+  "dynamicChecks": {
+    "activeChatConversation": {
+      "baseline": {
+        "convW": 1150,
+        "centerDeltaPx": 0,
+        "overlapPx": 0
+      },
+      "withBrowser": {
+        "convW": 574,
+        "dockW": 576,
+        "centerDeltaPx": 0,
+        "overlapPx": 0
+      },
+      "maximizedDockW": 1150,
+      "restored": {
+        "convSameNode": true,
+        "transcriptSameNode": true,
+        "scrollTopAfter": 0
+      }
+    },
+    "baseline0Panels": {
+      "viewport": {
+        "width": 1440,
+        "height": 1076
+      },
+      "head": {
+        "left": 290,
+        "right": 1440,
+        "top": 0,
+        "bottom": 45,
+        "width": 1150,
+        "height": 45,
+        "centerX": 865
+      },
+      "conv": {
+        "left": 290,
+        "right": 1440,
+        "top": 45,
+        "bottom": 1076,
+        "width": 1150,
+        "height": 1031,
+        "centerX": 865
+      },
+      "transcriptWrap": null,
+      "composer": {
+        "left": 475,
+        "right": 1255,
+        "top": 578,
+        "bottom": 693,
+        "width": 780,
+        "height": 115,
+        "centerX": 865
+      },
+      "dock": null,
+      "envCol": null,
+      "toolsCol": null,
+      "overlapPx": 0,
+      "rightOverflowPx": 0,
+      "composerClipPx": 0,
+      "centerDeltaPx": 0
+    },
+    "resizing": {
+      "toolsWidthBefore": 485,
+      "toolsWidthAfter": 470,
+      "convWidthBefore": 281,
+      "convWidthAfter": 281,
+      "centerDeltaAfterDrag": 0,
+      "overlapAfterDrag": 0,
+      "termHeightBefore": 514,
+      "termHeightAfter": 654
+    },
+    "maximizeRestore": {
+      "maximizedDockWidth": 1150,
+      "convSameNode": true,
+      "termSameNode": true,
+      "scrollTopAfter": null
+    },
+    "narrowViewport900": {
+      "viewport": {
+        "width": 900,
+        "height": 800
+      },
+      "head": {
+        "left": 290,
+        "right": 900,
+        "top": 0,
+        "bottom": 45,
+        "width": 610,
+        "height": 45,
+        "centerX": 595
+      },
+      "conv": {
+        "left": 290,
+        "right": 571,
+        "top": 45,
+        "bottom": 800,
+        "width": 281,
+        "height": 755,
+        "centerX": 431
+      },
+      "transcriptWrap": null,
+      "composer": {
+        "left": 306,
+        "right": 555,
+        "top": 467,
+        "bottom": 618,
+        "width": 249,
+        "height": 151,
+        "centerX": 431
+      },
+      "dock": {
+        "left": 571,
+        "right": 900,
+        "top": 45,
+        "bottom": 800,
+        "width": 329,
+        "height": 755,
+        "centerX": 736
+      },
+      "envCol": {
+        "left": 572,
+        "right": 722,
+        "top": 45,
+        "bottom": 800,
+        "width": 150,
+        "height": 755,
+        "centerX": 647
+      },
+      "toolsCol": {
+        "left": 722,
+        "right": 900,
+        "top": 45,
+        "bottom": 800,
+        "width": 178,
+        "height": 755,
+        "centerX": 811
+      },
+      "overlapPx": 0,
+      "rightOverflowPx": 0,
+      "composerClipPx": 0,
+      "centerDeltaPx": 0
+    }
+  },
+  "videoPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/sammenligning/dynamic-layout-demo.webm"
+}

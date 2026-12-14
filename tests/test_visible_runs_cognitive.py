@@ -120,3 +120,146 @@ def test_async_cognitive_update_preserves_session_for_cadence(monkeypatch):
     )
 
     assert captured["session_id"] == "session-real"
+
+
+def test_cognitive_kaeden_koerer_kun_en_gang_pr_run(monkeypatch):
+    """Et run maa ikke betale for den tunge cognitive-kaede to gange.
+
+    ``set_last_visible_run_outcome`` kaldes fra ni terminale stier, og et
+    autonomt run kan ramme mere end én. Maalt 7/12-2026 i ``costs``: 1639
+    personality_vector-kald fordelt paa kun 13 run-id'er — op til fire kald pr.
+    run med sekunders mellemrum, $8,01 paa en uge. Signalet er per-run, saa
+    den anden koersel er ren spild.
+    """
+    import threading
+
+    from core.services import visible_runs
+
+    kald: list[dict] = []
+
+    class _InlineThread:
+        def __init__(self, *, target, **_kwargs):
+            self._target = target
+
+        def start(self):
+            self._target()
+
+    monkeypatch.setattr(threading, "Thread", _InlineThread)
+    monkeypatch.setattr(
+        visible_runs,
+        "_run_visible_cadence_updates",
+        lambda **values: kald.append(values),
+        raising=False,
+    )
+    monkeypatch.setattr(visible_runs, "_COGNITIVE_SEEN", {}, raising=False)
+
+    def _kald(run_id: str) -> None:
+        visible_runs._update_cognitive_systems_async(
+            run_id=run_id,
+            session_id="session-real",
+            model="visible-model",
+            user_message="Inspect the model runtime",
+            assistant_response="Inspected.",
+            outcome_status="completed",
+        )
+
+    _kald("run-samme")
+    _kald("run-samme")
+    _kald("run-samme")
+    assert len(kald) == 1, f"kaeden koerte {len(kald)} gange for samme run"
+
+    # Et ANDET run skal stadig behandles — vagten maa ikke blive en bremse.
+    _kald("run-andet")
+    assert len(kald) == 2, "et nyt run blev fejlagtigt sprunget over"
+
+
+def test_post_run_kaeden_koerer_kun_en_gang_pr_run(isolated_runtime, monkeypatch):
+    """HELE post-run-kaeden — ogsaa de private lag — kun én gang pr. run.
+
+    ``set_last_visible_run_outcome`` kaldes fra ni terminale stier, og hvert
+    kald starter sin egen daemon-traad. Foer vagten koerte
+    ``write_private_terminal_layers`` ubeskyttet hver gang, mens kun
+    cognitive-delen blev fanget. Maalt 7/12-2026: op til fire kald pr. run,
+    478 ``daemon``-raekker bogfoert dobbelt.
+    """
+    from core.services import visible_runs_outcomes as vro
+
+    private: list[str] = []
+    kognitiv: list[str] = []
+
+    class _Run:
+        run_id = "run-post-run-samme"
+        session_id = "session-real"
+        provider = "deepseek"
+        model = "deepseek-v4-flash"
+        lane = "primary"
+        user_id = "1246415163603816499"
+        tool_scope = ""
+
+    monkeypatch.setattr(vro, "_POST_RUN_SEEN", {}, raising=False)
+    monkeypatch.setattr(vro._vr, "get_visible_run_controller", lambda _rid: None)
+    monkeypatch.setattr(
+        vro._vr, "_get_visible_run_control",
+        lambda _rid: {"current_user_message_preview": "sporgsmaal"})
+    monkeypatch.setattr(
+        vro, "write_private_terminal_layers",
+        lambda **kw: private.append(str(kw.get("run_id"))), raising=False)
+    monkeypatch.setattr(
+        vro._vr, "_update_cognitive_systems_async",
+        lambda **kw: kognitiv.append(str(kw.get("run_id"))), raising=False)
+
+    def _kald(run) -> None:
+        vro._persist_visible_run_outcome(
+            run, status="completed",
+            finished_at="2026-12-07T11:00:00Z", text_preview="Et svar.")
+
+    run = _Run()
+    _kald(run)
+    _kald(run)
+    _kald(run)
+    assert len(private) == 1, f"private lag koerte {len(private)} gange for samme run"
+    assert len(kognitiv) == 1, f"cognitive-kaeden koerte {len(kognitiv)} gange for samme run"
+
+    andet = _Run()
+    andet.run_id = "run-post-run-andet"
+    _kald(andet)
+    assert len(private) == 2, "et nyt run blev fejlagtigt sprunget over"
+    assert len(kognitiv) == 2, "et nyt run blev fejlagtigt sprunget over"
+
+
+def test_uaegte_kald_optager_ikke_pladsen(isolated_runtime, monkeypatch):
+    """En koersel der aldrig naaede modellen maa ikke blokere et senere aegte kald."""
+    from core.services import visible_runs_outcomes as vro
+
+    private: list[str] = []
+
+    class _Run:
+        run_id = "run-no-model-foerst"
+        session_id = "session-real"
+        provider = "deepseek"
+        model = "deepseek-v4-flash"
+        lane = "primary"
+        user_id = "1246415163603816499"
+        tool_scope = ""
+
+    monkeypatch.setattr(vro, "_POST_RUN_SEEN", {}, raising=False)
+    monkeypatch.setattr(vro._vr, "get_visible_run_controller", lambda _rid: None)
+    monkeypatch.setattr(
+        vro._vr, "_get_visible_run_control",
+        lambda _rid: {"current_user_message_preview": "sporgsmaal"})
+    monkeypatch.setattr(
+        vro, "write_private_terminal_layers",
+        lambda **kw: private.append(str(kw.get("run_id"))), raising=False)
+    monkeypatch.setattr(
+        vro._vr, "_update_cognitive_systems_async", lambda **kw: None, raising=False)
+
+    run = _Run()
+    vro._persist_visible_run_outcome(
+        run, status="completed", finished_at="2026-12-07T11:00:00Z",
+        text_preview="", no_model_call=True)
+    assert private == [], "et kald uden modelkontakt skrev private lag"
+
+    vro._persist_visible_run_outcome(
+        run, status="completed", finished_at="2026-12-07T11:00:01Z",
+        text_preview="Et aegte svar.")
+    assert len(private) == 1, "det aegte kald blev blokeret af det uaegte"

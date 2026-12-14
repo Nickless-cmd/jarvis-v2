@@ -3,6 +3,16 @@ import { erKodeSamtale } from '../lib/sessionGroups'
 import { listSessions, getSession, createSession, renameSession, deleteSession, setSessionFlags, setSessionWorkspace, releaseSessionWorkspace, type ChatSession, type ChatMessage } from '../lib/api'
 import { parsePauseAsk } from '../lib/pauseAsk'
 import { denseBlocks } from '../lib/blockHelpers'
+import { delerSuffix } from '../lib/transcriptFilter'
+
+/** Nøglen hvor den sidste samtale i en given mode ligger.
+ *
+ *  `jarvis-desk:activeSession` (uden mode) er den GAMLE nøgle og bevares: den
+ *  bærer samtalen over en genstart, og den skal en opgradering ikke rive væk.
+ *  De to mode-nøgler er det NYE spor, der gør et fladeskift i stand til at
+ *  skifte samtale med — se `skiftMode`.
+ */
+const modeKey = (mode: 'chat' | 'code') => `jarvis-desk:activeSession:${mode}`
 
 type ClientStatus =
   | 'optimistic_user'
@@ -12,6 +22,10 @@ type ClientStatus =
 
 export interface LocalMessage extends ChatMessage {
   clientStatus?: ClientStatus
+  /** Blokkene som SERVEREN gemte dem (31/10-2026). Baeres videre uaendret saa
+   *  en `approval_request`-raekke kan vise sin egen status i stedet for at
+   *  blive laest som en almindelig besked. */
+  content_json?: unknown
 }
 
 export interface SessionContextValue {
@@ -22,11 +36,25 @@ export interface SessionContextValue {
   /** Tom naar alt er vel. Ellers: beskederne blev IKKE hentet, og det der staar
    *  paa skaermen er ikke samtalen (Codex' punkt 2, 21/9-2026). */
   loadFejl: string
+  /** Er den aktive samtale ikke længere tilgængelig for denne klient?
+   *  404 fra serveren betyder «findes ikke for dig». Uden for Desk er årsagen
+   *  næsten altid at Remote Control blev slået fra i Desk (5/12-2026); for Desk
+   *  betyder det at samtalen er slettet. Serveren svarer 404 og ikke 403 netop
+   *  for at en klient uden for huset ikke kan skelne — så fladen siger hvad den
+   *  ved: samtalen kan ikke længere hentes her, og pollingen er stoppet. */
+  ikkeDelt: boolean
   /** Hent den aktive samtales beskeder igen efter en fejlet indlaesning. */
   genindlaes: () => void
   select: (id: string) => void
   /** Ryd aktiv samtale → greeting-skærm (session oprettes først ved første send). */
   newChat: () => void
+  /** Skift mellem chat og code OG tag den rigtige samtale med.
+   *
+   *  `activeId` er ÉN fælles samtale for begge flader, så et rent fladeskift lod
+   *  samtalen stå: chat-fladen viste en kode-samtale indtil man selv valgte en
+   *  anden (Bjørn 18/10-2026: «skifter chatview ikk med før man vælger en
+   *  samtale»). Derfor huskes den sidste samtale pr. mode. */
+  skiftMode: (fra: 'chat' | 'code', til: 'chat' | 'code') => void
   create: (title: string, kind?: 'chat' | 'code') => Promise<ChatSession>
   rename: (id: string, title: string) => Promise<void>
   remove: (id: string) => Promise<void>
@@ -70,6 +98,7 @@ export function SessionProvider({
   const [messages, setMessages] = useState<LocalMessage[]>([])
   const [loading, setLoading] = useState(false)
   const [loadFejl, setLoadFejl] = useState('')
+  const [ikkeDelt, setIkkeDelt] = useState(false)
   const lastListLoadAtRef = useRef(0)
 
   const loadSessions = useCallback(async () => {
@@ -120,7 +149,14 @@ export function SessionProvider({
     // Sidebarens klik gør præcis det samme opslag (`workspace_kind` sat →
     // code); at gøre noget andet her ville være to definitioner af det samme.
     const s = sessions.find((x) => x.id === gemt)
-    if (s) onRestore?.(erKodeSamtale(s) ? 'code' : 'chat')
+    if (s) {
+      const mode = erKodeSamtale(s) ? 'code' : 'chat'
+      // Så den gendannede samtale også er pladsen i sin mode: uden det ville
+      // det første fladeskift efter en genstart gå til en ny chat, selvom man
+      // lige stod i samtalen.
+      try { localStorage.setItem(modeKey(mode), gemt) } catch { /* ignore */ }
+      onRestore?.(mode)
+    }
     // `select` udelades: den gendannes ved hver config-ændring og ville koere
     // gendannelsen igen. `gendannetRef` gør den til en engangs-handling.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -158,6 +194,11 @@ export function SessionProvider({
   const select = useCallback((id: string) => {
     setActiveId(id)
     try { localStorage.setItem('jarvis-desk:activeSession', id) } catch { /* ignore */ }
+    // Et nyt VALG af samtalen er et nyt forsøg: ryd afvisnings-mærket, så et
+    // 403 ikke låser samtalen for evigt hvis adgangen er blevet rettet (fx
+    // ejeren har delt den, eller brugeren er skiftet). Pollingen må ikke selv
+    // rydde det — kun et bevidst valg.
+    afvistRef.current.delete(id)
     if (loadedRef.current === id) return // allerede loaded → behold lokale beskeder
     const prevLoaded = loadedRef.current
     loadedRef.current = id
@@ -165,6 +206,7 @@ export function SessionProvider({
     if (prevLoaded !== null && prevLoaded !== id) setMessages([])
     setLoading(true)
     setLoadFejl('')
+    setIkkeDelt(false)
     getSession(config, id)
       // Merge med NUVÆRENDE lokale beskeder (ikke []) — så en optimistisk
       // besked tilføjet imens overlever (mergeServer bevarer optimistic_user).
@@ -175,8 +217,26 @@ export function SessionProvider({
       // Uden denne stod samtalen TOM naar hentningen fejlede — nøjagtig som en
       // ny samtale. Vi rydder loadedRef igen, saa «Prøv igen» faktisk henter
       // paa ny i stedet for at ramme «allerede loaded»-genvejen ovenfor.
-      .catch(() => {
+      .catch((e: unknown) => {
         loadedRef.current = prevLoaded
+        // 403 = «ikke din samtale». Det er ikke en manglende hentning der kan
+        // prøves igen — det er et nej. Vi siger det som det er, og mærker
+        // samtalen afvist så pollingen ikke hamrer løs på den (8/10-2026).
+        if ((e as { statusCode?: number | null })?.statusCode === 403) {
+          afvistRef.current.add(id)
+          setLoadFejl('Du har ikke adgang til denne samtale.')
+          return
+        }
+        // 404 = samtalen findes ikke for DENNE klient (Remote Control slået fra
+        // i Desk, 5/12-2026). Samme endelige svar som 403 — se
+        // `refreshActiveSession`. Uden grenen her ramte den FØRSTE hentning
+        // den generiske fejl, og fladen påstod at samtalen var i stykker i
+        // stedet for at sige at den ikke længere er delt.
+        if ((e as { statusCode?: number | null })?.statusCode === 404) {
+          afvistRef.current.add(id)
+          setIkkeDelt(true)
+          return
+        }
         setLoadFejl('Samtalens beskeder kunne ikke hentes. Det du ser her er ikke hele samtalen.')
       })
       .finally(() => setLoading(false))
@@ -195,15 +255,84 @@ export function SessionProvider({
     try { localStorage.removeItem('jarvis-desk:activeSession') } catch { /* ignore */ }
   }, [])
 
+  // Bjørn 18/10-2026: «hvis jeg skifter fra code mode til chat mode skifter
+  // chatview ikk til enten den sidste aktive session i chat mode eller ny chat
+  // skærmen, og omvendt».
+  //
+  // Årsagen er at `activeId` er FÆLLES for begge flader. Fladeskiftet rørte
+  // den ikke, så man stod i chat med en kode-samtale (og omvendt) indtil man
+  // selv valgte en anden. Mobilen har samme fejl: `saveLastSession` gemmer ÉN
+  // plads `{id, kode}`, så et fladeskift overskriver den med den samme samtale.
+  //
+  // Løsningen er to spor. Den samtale man FORLADER gemmes under sin egen mode,
+  // og den nye mode åbner sin egen plads — eller en ny chat, hvis den ikke har
+  // en endnu. Samtalen slås op i `sessions`, så en slettet samtale ikke
+  // genopstår som en tom flade med et 404 bag sig.
+  const skiftMode = useCallback((fra: 'chat' | 'code', til: 'chat' | 'code') => {
+    if (fra === til) return
+    let husket: string | null = null
+    try {
+      // Den man FORLADER gemmes under sin egen mode. Den man skifter TIL slås
+      // op i sit eget spor — og det spor skal også opdateres, ellers pegede det
+      // stadig på den samtale man forlod, og næste skift ville føre tilbage til
+      // den i stedet for til den man faktisk var i. (Målt 18/10-2026: chat →
+      // code → chat landede på den forkerte, fordi code-sporet aldrig blev
+      // skrevet.)
+      if (activeId) localStorage.setItem(modeKey(fra), activeId)
+      husket = localStorage.getItem(modeKey(til))
+    } catch { /* ignore */ }
+    if (husket && sessions.some((s) => s.id === husket)) {
+      select(husket)
+      return
+    }
+    newChat()
+  }, [activeId, sessions, select, newChat])
+
+  // Samtaler serveren har AFVIST (403) for denne bruger. Uden denne blev en
+  // fremmed samtale hentet igen hvert 1,5 sekund i det uendelige: `refreshMessages`
+  // kaldes af begge views' poll-loop, og `refreshActiveSession` havde ingen catch,
+  // så hver runde gav en ubehandlet rejection og et nyt 403-kald. Målt 8/10-2026:
+  // ~50 identiske 403'er i træk fra Michelles IP på én fremmed samtale.
+  //
+  // Et 403 er et ENDELIGT svar — det bliver ikke anderledes af at spørge igen.
+  // Vi husker afvisningen pr. samtale-id, holder op med at polle den, og lader
+  // `select()` rydde mærket når brugeren selv vælger samtalen på ny.
+  const afvistRef = useRef(new Set<string>())
+
   const refreshActiveSession = useCallback(async () => {
     if (!activeId) return
+    if (afvistRef.current.has(activeId)) return // afvist → spørg ikke igen
     const etag = etagBySessionRef.current.get(activeId)
-    const snapshot = etag
-      ? await getSession(config, activeId, { ifNoneMatch: etag })
-      : await getSession(config, activeId)
-    if (!snapshot) return
-    if (snapshot.etag) etagBySessionRef.current.set(activeId, snapshot.etag)
-    setMessages((local) => mergeServer(local, snapshot.messages))
+    try {
+      const snapshot = etag
+        ? await getSession(config, activeId, { ifNoneMatch: etag })
+        : await getSession(config, activeId)
+      if (!snapshot) return
+      if (snapshot.etag) etagBySessionRef.current.set(activeId, snapshot.etag)
+      setMessages((local) => mergeServer(local, snapshot.messages))
+    } catch (e) {
+      // 403 = «ikke din samtale». Det er ikke en netværksfejl der går over, og
+      // det skal ikke se ud som om samtalen er tom. Vi viser den ægte besked og
+      // stopper pollingen af netop denne samtale.
+      const status = (e as { statusCode?: number | null })?.statusCode
+      if (status === 403) {
+        afvistRef.current.add(activeId)
+        setLoadFejl('Du har ikke adgang til denne samtale.')
+        return
+      }
+      // 404 = samtalen findes ikke for DENNE klient. Et endeligt svar som 403:
+      // at spørge igen giver det samme, og imens stod samtalen på skærmen som
+      // om den stadig var tilgængelig. Uden denne gren faldt 404 i
+      // «forbigående fejl»-grenen nedenfor og blev pollet i det uendelige.
+      if (status === 404) {
+        afvistRef.current.add(activeId)
+        setIkkeDelt(true)
+        return
+      }
+      // Andre fejl (netværk, 5xx) er forbigående: næste poll forsøger igen.
+      // Vi kaster ikke videre — en ubehandlet rejection i et 1,5-sekunders loop
+      // er støj, ikke et signal.
+    }
   }, [config, activeId])
 
   const refresh = useCallback(async () => {
@@ -221,14 +350,21 @@ export function SessionProvider({
   }, [loadSessions, refreshActiveSession])
 
   const create = useCallback(async (title: string, kind: 'chat' | 'code' = 'chat') => {
-    const sess = await createSession(config, title, kind)
+    // Ny samtale arver tilladelses-niveauet fra den man staar i. Serveren har
+    // ingen anden kilde: uden `activeId` foedes samtalen som `ask`, og desks
+    // PermissionContext overskriver dermed «fuld adgang» i det oejeblik den
+    // vaelges. Maalt 9/11-2026: en code-samtale oprettet to minutter efter at
+    // den forrige var sat til trust, stod `ask` og rejste syv kort for rene
+    // laesekald. Arven er fail-closed i serveren (ukendt foraelder → `ask`),
+    // saa et tomt `activeId` giver praecis den gamle adfaerd.
+    const sess = await createSession(config, title, kind, activeId)
     const titled = { ...sess, title: sess.title || title } // server kan returnere tom titel
     loadedRef.current = titled.id // markér som loaded (tom) FØR activeId-skift → select skipper fetch
     setSessions((prev) => [titled, ...prev])
     setActiveId(titled.id)
     setMessages([])
     return titled
-  }, [config])
+  }, [config, activeId])
 
   const rename = useCallback(async (id: string, title: string) => {
     await renameSession(config, id, title)
@@ -309,8 +445,8 @@ export function SessionProvider({
   }, [])
 
   const value = useMemo<SessionContextValue>(
-    () => ({ sessions, activeId, messages, loading, loadFejl, genindlaes, select, newChat, create, rename, remove, setPinned, setArchived, setWorkspace, releaseWorkspace, refresh, refreshMessages, appendOptimistic, reconcile }),
-    [sessions, activeId, messages, loading, loadFejl, genindlaes, select, newChat, create, rename, remove, setPinned, setArchived, setWorkspace, releaseWorkspace, refresh, refreshMessages, appendOptimistic, reconcile],
+    () => ({ sessions, activeId, messages, loading, loadFejl, ikkeDelt, genindlaes, select, newChat, skiftMode, create, rename, remove, setPinned, setArchived, setWorkspace, releaseWorkspace, refresh, refreshMessages, appendOptimistic, reconcile }),
+    [sessions, activeId, messages, loading, loadFejl, ikkeDelt, genindlaes, select, newChat, skiftMode, create, rename, remove, setPinned, setArchived, setWorkspace, releaseWorkspace, refresh, refreshMessages, appendOptimistic, reconcile],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
@@ -373,6 +509,17 @@ function compactMessage(message: ChatMessage): ChatMessage {
  */
 function mergeServer(local: LocalMessage[], server: ChatMessage[]): LocalMessage[] {
   server = server.map(compactMessage)
+  // En brugerboble skrevet af SYSTEMET er ikke en brugerboble (Bjørn 15/11-2026:
+  // «Kun fjern bruger beskeden der skrives af systemet. Hvis brugeren selv
+  // skriver skal den blive stående»). Rutinens opgave-linje skrives af runneren
+  // med tomt `user_id`. Målt i den levende base: 170 rutine-rækker har tomt
+  // felt, mens ALLE 7.948 bruger-rækker i Bjørns egne samtaler har hans id —
+  // reglen skjuler derfor intet han selv har skrevet.
+  //
+  // Kun den EKSPLICIT tomme streng rammes. En optimistisk lokal besked har
+  // `user_id: undefined`, og den skal blive stående indtil serveren bekræfter
+  // den — ellers forsvandt hans eget ord i det øjeblik han sendte det.
+  server = server.filter((m) => !(m.role === 'user' && m.user_id === ''))
   const serverIds = new Set(server.map((m) => m.id))
   const serverUserTexts = new Set(
     server.filter((m) => m.role === 'user').map(userText).filter(Boolean),
@@ -459,17 +606,80 @@ function mergeServer(local: LocalMessage[], server: ChatMessage[]): LocalMessage
   const serverAsstTexts = new Set(
     server.filter((m) => m.role === 'assistant').map(assistantNorm).filter(Boolean),
   )
+  // Tekst-matchet var et BYTE-match. Serveren omskriver blokkene ved
+  // persistering (`_with_thinking_block`, `_med_udgivne_filer`,
+  // `_normaliser_tekstblokke`), saa et svar der ER det samme kan give en anden
+  // streng — og naar `run_id` samtidig er "" («uvist», jf.
+  // `besked_run_kobling.run_for()`) og turen slutter paa en tool-raekke, stod
+  // broen VED SIDEN AF serverens kopi. Maalt 29/10-2026: 2 assistent-raekker.
+  //
+  // `""` betyder «uvist», ALDRIG «et andet run». Faldbacken skal derfor vaere
+  // tekst-matchet — men det skal dele afslutning, ikke bytes. Samme tolerance
+  // som `transcriptFilter.udenAktivRun` bruger; den bor ét sted.
+  const delerSvar = (tekst: string): boolean => {
+    if (!tekst) return false
+    if (serverAsstTexts.has(tekst)) return true
+    for (const t of serverAsstTexts) if (delerSuffix(t, tekst)) return true
+    return false
+  }
+  // RUN-ID FØRST (Bjørn 2026-10-06, "Jeg ser 2 runs i tråden med samme svar").
+  //
+  // Tekst-matchet ovenfor er `assistantNorm` = whitespace-kollaps af de
+  // sammenkædede `text`-blokke. Men serveren OMSKRIVER og OMORDNER blokkene når
+  // den persisterer (`_with_thinking_block`, `_med_udgivne_filer`,
+  // `_indsaet_ved_deres_vaerktoej`, plus en guard der kan sanitere en
+  // tool-echo-leak). Flytter en text-blok sig, giver `join('')` en anden streng
+  // → intet match → broen blev holdt VED SIDEN AF serverens kopi.
+  //
+  // Og `serverCaughtUp` redder den ikke: tool-rækker persisteres (målt 7.974
+  // `tool_use` + 7.974 `tool_result` mod 4.849 `text` i 400 beskeder), så i en
+  // flerrunde-tool-tur står transcriptet midlertidigt
+  // [...assistant(svar), tool, tool] og flaget er falsk. Det er præcis det
+  // vindue 29/6-kommentaren nedenfor beskriver.
+  //
+  // Serveren sender nu `run_id` med på de beskeder den VED hvem der skrev, og
+  // broens eget id er `a-<run_id>` (se ChatView). Det er en præcis nøgle, og den
+  // kan ikke brækkes af en omskrivning.
+  const serverAsstRuns = new Set(
+    server.filter((m) => m.role === 'assistant')
+      .map((m) => String(m.run_id ?? '')).filter(Boolean),
+  )
+  // "" naar broen ikke baerer et run (ældre bro, eller et andet id-skema) —
+  // og "" maa ALDRIG kunne matche, derfor `filter(Boolean)` ovenfor.
+  const broRun = (m: LocalMessage): string =>
+    m.id.startsWith('a-') ? m.id.slice(2) : ''
   for (const lm of local) {
     if (serverIds.has(lm.id)) continue
     if (lm.clientStatus === 'optimistic_user') {
       if (serverCaughtUp) continue // svaret er persisteret → bruger-beskeden er det også
-      if (serverUserTexts.has(userText(lm))) continue // serveren har allerede samme tekst
+      // Serveren har samme tekst — men ved GENSSEND har den ALLEREDE den gamle
+      // kopi, så et rent sæt-match dropper den NYE optimistiske for tidligt
+      // (Bjørn 12/11-2026: «to ens beskeder»). Tæl i stedet: først når serveren
+      // har FLERE kopier af teksten end vi allerede har bekræftet, er den nye
+      // kommet med — ellers er den optimistiske stadig en bro der skal vises.
+      const tekst = userText(lm)
+      if (tekst && serverUserTexts.has(tekst)) {
+        const bekraeftet = local.filter((x) => x.clientStatus === 'server_confirmed'
+          && x.role === 'user' && userText(x) === tekst).length
+        const paaServer = server.filter((x) => x.role === 'user' && userText(x) === tekst).length
+        if (paaServer > bekraeftet) continue
+      }
       result.push(lm) // bruger-besked serveren endnu ikke har → behold som bro
     } else if (lm.clientStatus === 'server_missing_keep_stream') {
-      // Drop broen hvis serveren allerede har persisteret SAMME svar (run-dedup
-      // på indhold) ELLER turen er fuldt færdig (serverCaughtUp). Ellers behold.
+      // Drop broen hvis serveren har persisteret SAMME run (præcist), eller
+      // samme svar (tekst-match, for broer uden run-id), eller turen er fuldt
+      // færdig (serverCaughtUp). Ellers behold.
       // (Broens tool-blokke er allerede re-injiceret i serverens kopi via localToolsByNorm ovenfor.)
-      const persisted = serverCaughtUp || serverAsstTexts.has(assistantNorm(lm))
+      //
+      // Rækkefølgen er med vilje: run-id'et er den eneste af de tre der ikke kan
+      // give et falsk svar. Tekst-matchet beholdes som fallback, fordi kortet i
+      // `besked_run_kobling` er tomt efter en server-genstart — så uden det ville
+      // rettelsen gøre dubletten PERMANENT i netop det tilfælde.
+      const samme_run = (() => {
+        const r = broRun(lm)
+        return !!r && serverAsstRuns.has(r)
+      })()
+      const persisted = samme_run || serverCaughtUp || delerSvar(assistantNorm(lm))
       if (!persisted) result.push(lm) // bro indtil serveren persisterer svaret
     }
     // persisteret → drop placeholder; serverens rensede besked (nu m. re-injicerede tool-blokke) vises

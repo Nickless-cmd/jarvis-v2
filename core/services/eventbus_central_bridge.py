@@ -446,6 +446,11 @@ PRIVATE_NO_EGRESS_ROUTES: dict[str, tuple[str, str]] = {
     "shutdown_window": ("cognition", "shutdown_window"),
     "memory_safeguard": ("memory", "memory_safeguard"),
     "workspace_memory": ("memory", "workspace_memory"),
+    # 3/12-2026 (agent-fund, asg-78ad58aa0f524b05): 16 live nexus.*-eventtyper blev
+    # skrevet i events-tabellen og DROPPET her, fordi "nexus" stod i hverken
+    # FAMILY_ROUTES eller denne tabel (maalt som bridge_unrouted_families: nexus).
+    # Beskeder fra eksterne principaler kan baere tekst -> egress-frit, som "communication".
+    "nexus": ("collaboration", "nexus"),
 }
 
 # Dokumenteret liste over families der BEVIDST holdes dark i M0 (privatlags-isolation,
@@ -558,6 +563,7 @@ PRIVATE_FAMILIES_EXCLUDED_M0: frozenset[str] = frozenset({
     "memory_safeguard", "workspace_memory",
     "agent", "agent_skill", "watcher", "bro_broker", "cache_maintenance",
     "memory_pruning", "signal_decay", "rule_engine", "oauth", "operator",
+    "nexus",
 })
 
 _BRIDGE_NERVE = "eventbus_bridge"

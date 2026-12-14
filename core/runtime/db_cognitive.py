@@ -129,15 +129,27 @@ def _ensure_cognitive_personality_vector_table(conn: sqlite3.Connection) -> None
 
 def upsert_cognitive_personality_vector(
     *,
-    confidence_by_domain: str = "{}",
-    communication_style: str = "{}",
-    learned_preferences: str = "[]",
-    recurring_mistakes: str = "[]",
-    strengths_discovered: str = "[]",
-    current_bearing: str = "",
-    emotional_baseline: str = "{}",
-) -> dict[str, object]:
+    fence: "tuple[str, str, int] | None" = None,
+    confidence_by_domain: str | None = None,
+    communication_style: str | None = None,
+    learned_preferences: str | None = None,
+    recurring_mistakes: str | None = None,
+    strengths_discovered: str | None = None,
+    current_bearing: str | None = None,
+    emotional_baseline: str | None = None,
+) -> dict[str, object] | None:
     """Insert a new personality-vector version (auto-incremented from the latest).
+
+    Et felt der IKKE sendes (None) arves fra den seneste række — ellers fra sin
+    tomme default. Det er racen-værnet (1/12-2026): tre stille skrivere ændrer
+    kun ét felt hver (confidence_by_domain eller emotional_baseline), men læste
+    før HELE rækken og skrev alle felter tilbage fra den læsning. En pensioneret
+    `recurring_mistakes`-post kunne dermed genoplives af en skriver der havde
+    læst sin snapshot FØR pensionen (målt: v57727 pensionerede, v57728 2,3 s
+    senere gen-emittede posten uden vector_updated-event). Nu sender de stille
+    skrivere kun deres eget felt, og resten arves ATOMMISK inde i samme
+    transaktion som læser den seneste række — så en forældet kopi aldrig kan
+    vinde over en nyere.
 
     Writes a fresh versioned row and invalidates the cognitive-state cache so the
     change surfaces in the next prompt assembly. Returns {vector_id, version,
@@ -146,20 +158,48 @@ def upsert_cognitive_personality_vector(
     now = _now_iso()
     with connect() as conn:
         _ensure_cognitive_personality_vector_table(conn)
+        if fence is not None:
+            from core.runtime.db_core import fence_effect_guard
+            if not fence_effect_guard(conn, *fence):
+                conn.rollback()
+                return None
         existing = conn.execute(
             "SELECT * FROM cognitive_personality_vectors ORDER BY version DESC LIMIT 1"
         ).fetchone()
         new_version = (int(existing["version"]) + 1) if existing else 1
         vector_id = f"pv-{new_version}"
+
+        # Arv-semantikken er eksplicit, ikke en locals()-loop: hvert felt får
+        # enten sin eksplicitte værdi, den seneste rækkes værdi, eller tom.
+        conf = confidence_by_domain
+        if conf is None:
+            conf = str(existing["confidence_by_domain"]) if existing else "{}"
+        comm = communication_style
+        if comm is None:
+            comm = str(existing["communication_style"]) if existing else "{}"
+        lp = learned_preferences
+        if lp is None:
+            lp = str(existing["learned_preferences"]) if existing else "[]"
+        rm = recurring_mistakes
+        if rm is None:
+            rm = str(existing["recurring_mistakes"]) if existing else "[]"
+        sd = strengths_discovered
+        if sd is None:
+            sd = str(existing["strengths_discovered"]) if existing else "[]"
+        cb = current_bearing
+        if cb is None:
+            cb = str(existing["current_bearing"]) if existing else ""
+        eb = emotional_baseline
+        if eb is None:
+            eb = str(existing["emotional_baseline"]) if existing else "{}"
+
         conn.execute(
             """INSERT INTO cognitive_personality_vectors
                (vector_id, version, confidence_by_domain, communication_style,
                 learned_preferences, recurring_mistakes, strengths_discovered,
                 current_bearing, emotional_baseline, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (vector_id, new_version, confidence_by_domain, communication_style,
-             learned_preferences, recurring_mistakes, strengths_discovered,
-             current_bearing, emotional_baseline, now),
+            (vector_id, new_version, conf, comm, lp, rm, sd, cb, eb, now),
         )
     # Event-bro (#3, 2026-06-30): personality_vector er det centrale signal for
     # Jarvis' indre tilstand. Alle opdaterere (council/emotion_repair/adjust_mood/
@@ -175,15 +215,16 @@ def upsert_cognitive_personality_vector(
     return {"vector_id": vector_id, "version": new_version, "updated_at": now}
 
 
-def get_latest_cognitive_personality_vector() -> dict[str, object] | None:
-    """Return the highest-version personality-vector row as a dict, or None if none exist."""
-    with connect() as conn:
-        _ensure_cognitive_personality_vector_table(conn)
-        row = conn.execute(
-            "SELECT * FROM cognitive_personality_vectors ORDER BY version DESC LIMIT 1"
-        ).fetchone()
-    if row is None:
-        return None
+def _personality_vector_from_row(row: sqlite3.Row) -> dict[str, object]:
+    """Én row-mapper for BEGGE læsere.
+
+    HVORFOR (23/11-2026, maalt). `list_cognitive_personality_vectors` havde sin
+    egen kopi af mappingen og var drevet fra `get_latest`: den udelod
+    `learned_preferences`, `recurring_mistakes` og `strengths_discovered`. En
+    læser der brugte list-varianten saa en tom liste og konkluderede «alt er
+    rent», mens den nyeste vektor beviseligt havde 16 poster. To kopier af samme
+    mapping divergerer uden at nogen skriver det — derfor én funktion.
+    """
     return {
         "vector_id": row["vector_id"],
         "version": int(row["version"]),
@@ -198,6 +239,18 @@ def get_latest_cognitive_personality_vector() -> dict[str, object] | None:
     }
 
 
+def get_latest_cognitive_personality_vector() -> dict[str, object] | None:
+    """Return the highest-version personality-vector row as a dict, or None if none exist."""
+    with connect() as conn:
+        _ensure_cognitive_personality_vector_table(conn)
+        row = conn.execute(
+            "SELECT * FROM cognitive_personality_vectors ORDER BY version DESC LIMIT 1"
+        ).fetchone()
+    if row is None:
+        return None
+    return _personality_vector_from_row(row)
+
+
 def list_cognitive_personality_vectors(*, limit: int = 20) -> list[dict[str, object]]:
     """Return up to `limit` personality-vector rows (newest version first) as dicts."""
     with connect() as conn:
@@ -206,18 +259,7 @@ def list_cognitive_personality_vectors(*, limit: int = 20) -> list[dict[str, obj
             "SELECT * FROM cognitive_personality_vectors ORDER BY version DESC LIMIT ?",
             (limit,),
         ).fetchall()
-    return [
-        {
-            "vector_id": r["vector_id"],
-            "version": int(r["version"]),
-            "confidence_by_domain": r["confidence_by_domain"],
-            "communication_style": r["communication_style"],
-            "current_bearing": r["current_bearing"],
-            "emotional_baseline": r["emotional_baseline"],
-            "updated_at": r["updated_at"],
-        }
-        for r in rows
-    ]
+    return [_personality_vector_from_row(r) for r in rows]
 
 
 def _ensure_cognitive_taste_profile_table(conn: sqlite3.Connection) -> None:
@@ -239,11 +281,12 @@ def _ensure_cognitive_taste_profile_table(conn: sqlite3.Connection) -> None:
 
 def upsert_cognitive_taste_profile(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     code_taste: str = "{}",
     design_taste: str = "{}",
     communication_taste: str = "{}",
     evidence_count: int = 0,
-) -> dict[str, object]:
+) -> dict[str, object] | None:
     """Insert a new taste-profile version (auto-incremented from the latest).
 
     Returns {profile_id, version, updated_at}.
@@ -251,6 +294,11 @@ def upsert_cognitive_taste_profile(
     now = _now_iso()
     with connect() as conn:
         _ensure_cognitive_taste_profile_table(conn)
+        if fence is not None:
+            from core.runtime.db_core import fence_effect_guard
+            if not fence_effect_guard(conn, *fence):
+                conn.rollback()
+                return None
         existing = conn.execute(
             "SELECT * FROM cognitive_taste_profiles ORDER BY version DESC LIMIT 1"
         ).fetchone()
@@ -533,6 +581,7 @@ def _ensure_cognitive_relationship_texture_table(conn: sqlite3.Connection) -> No
 
 def upsert_cognitive_relationship_texture(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     humor_frequency: float = 0.0,
     inside_references: str = "[]",
     correction_patterns: str = "[]",
@@ -540,7 +589,7 @@ def upsert_cognitive_relationship_texture(
     productive_hours: str = "{}",
     conversation_rhythm: str = "{}",
     unspoken_rules: str = "[]",
-) -> dict[str, object]:
+) -> dict[str, object] | None:
     """Insert a new relationship-texture version (auto-incremented from the latest).
 
     Returns {texture_id, version, updated_at}.
@@ -548,6 +597,11 @@ def upsert_cognitive_relationship_texture(
     now = _now_iso()
     with connect() as conn:
         _ensure_cognitive_relationship_texture_table(conn)
+        if fence is not None:
+            from core.runtime.db_core import fence_effect_guard
+            if not fence_effect_guard(conn, *fence):
+                conn.rollback()
+                return None
         existing = conn.execute(
             "SELECT * FROM cognitive_relationship_textures ORDER BY version DESC LIMIT 1"
         ).fetchone()
@@ -1494,135 +1548,13 @@ def list_cognitive_user_emotional_states(*, limit: int = 20) -> list[dict[str, o
     ]
 
 
-def _ensure_cognitive_experiential_memories_table(conn: sqlite3.Connection) -> None:
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS cognitive_experiential_memories (
-            memory_id TEXT NOT NULL,
-            session_id TEXT NOT NULL DEFAULT '',
-            run_id TEXT NOT NULL DEFAULT '',
-            narrative TEXT NOT NULL DEFAULT '',
-            user_mood TEXT NOT NULL DEFAULT 'neutral',
-            jarvis_mood TEXT NOT NULL DEFAULT 'neutral',
-            key_lesson TEXT NOT NULL DEFAULT '',
-            emotion_arc TEXT NOT NULL DEFAULT '',
-            topic TEXT NOT NULL DEFAULT '',
-            importance REAL NOT NULL DEFAULT 0.5,
-            decay_score REAL NOT NULL DEFAULT 0.0,
-            reinforcement_count INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY (memory_id)
-        )
-        """
-    )
-
-
-def insert_cognitive_experiential_memory(
-    *,
-    memory_id: str,
-    session_id: str = "",
-    run_id: str = "",
-    narrative: str = "",
-    user_mood: str = "neutral",
-    jarvis_mood: str = "neutral",
-    key_lesson: str = "",
-    emotion_arc: str = "",
-    topic: str = "",
-    importance: float = 0.5,
-) -> dict[str, object]:
-    """Insert or replace an experiential memory keyed by memory_id (INSERT OR REPLACE).
-
-    decay_score and reinforcement_count are initialised to 0; narrative/key_lesson/
-    topic are truncated. Returns {memory_id, topic, created_at}.
-    """
-    now = _now_iso()
-    with connect() as conn:
-        _ensure_cognitive_experiential_memories_table(conn)
-        conn.execute(
-            """INSERT OR REPLACE INTO cognitive_experiential_memories
-               (memory_id, session_id, run_id, narrative, user_mood, jarvis_mood,
-                key_lesson, emotion_arc, topic, importance, decay_score,
-                reinforcement_count, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.0, 0, ?, ?)""",
-            (memory_id, session_id, run_id, narrative[:500], user_mood, jarvis_mood,
-             key_lesson[:200], emotion_arc, topic[:100], importance, now, now),
-        )
-    return {"memory_id": memory_id, "topic": topic, "created_at": now}
-
-
-def reinforce_experiential_memory(memory_id: str) -> None:
-    """Bump reinforcement_count by 1 and reset decay_score to 0 for the given memory. Returns None."""
-    now = _now_iso()
-    with connect() as conn:
-        _ensure_cognitive_experiential_memories_table(conn)
-        conn.execute(
-            """UPDATE cognitive_experiential_memories
-               SET reinforcement_count = reinforcement_count + 1,
-                   decay_score = 0.0, updated_at = ?
-               WHERE memory_id = ?""",
-            (now, memory_id),
-        )
-
-
-def list_cognitive_experiential_memories(*, limit: int = 20) -> list[dict[str, object]]:
-    """Return up to `limit` experiential memories (newest first) as dicts."""
-    with connect() as conn:
-        _ensure_cognitive_experiential_memories_table(conn)
-        rows = conn.execute(
-            "SELECT * FROM cognitive_experiential_memories ORDER BY created_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-    return [
-        {
-            "memory_id": r["memory_id"],
-            "narrative": r["narrative"],
-            "user_mood": r["user_mood"],
-            "jarvis_mood": r["jarvis_mood"],
-            "key_lesson": r["key_lesson"],
-            "emotion_arc": r["emotion_arc"],
-            "topic": r["topic"],
-            "importance": float(r["importance"]),
-            "decay_score": float(r["decay_score"]),
-            "reinforcement_count": int(r["reinforcement_count"]),
-            "created_at": r["created_at"],
-        }
-        for r in rows
-    ]
-
-
-def get_experiential_memory_candidates(
-    *, limit: int = 20
-) -> list[dict[str, object]]:
-    """Return candidate memories for LLM-based associative scoring.
-
-    Ordered by importance DESC so the most significant memories surface first.
-    Returns raw candidates without keyword scoring — the LLM does the scoring.
-    """
-    with connect() as conn:
-        _ensure_cognitive_experiential_memories_table(conn)
-        rows = conn.execute(
-            """SELECT memory_id, narrative, topic, emotion_arc, key_lesson,
-                      importance, decay_score, reinforcement_count
-               FROM cognitive_experiential_memories
-               WHERE decay_score < 0.95
-               ORDER BY importance DESC, reinforcement_count DESC
-               LIMIT ?""",
-            (limit,),
-        ).fetchall()
-    return [
-        {
-            "memory_id": r["memory_id"],
-            "narrative": str(r["narrative"] or ""),
-            "topic": str(r["topic"] or ""),
-            "emotion_arc": str(r["emotion_arc"] or ""),
-            "key_lesson": str(r["key_lesson"] or ""),
-            "importance": float(r["importance"]),
-            "decay_score": float(r["decay_score"]),
-            "reinforcement_count": int(r["reinforcement_count"]),
-        }
-        for r in rows
-    ]
+from core.runtime.db_experiential_memory import (  # noqa: E402,F401
+    _ensure_cognitive_experiential_memories_table,
+    get_experiential_memory_candidates,
+    insert_cognitive_experiential_memory,
+    list_cognitive_experiential_memories,
+    reinforce_experiential_memory,
+)
 
 
 def _ensure_cognitive_self_surprises_table(conn: sqlite3.Connection) -> None:

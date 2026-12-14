@@ -66,7 +66,21 @@ STANDARD: dict[str, str] = {
     "approval": "auto",
     "question": "auto",
     "run_failed": "auto",
-    "run_done": "ingen",
+    # 7/11-2026 (Bjoerns ord: «giv den ene opgave til claude og tag den anden
+    # og deploy begge»). Stod paa "ingen" — men det er praecis den slags
+    # brugerne venter paa: «Svar klar i …» er den eneste notifikation der
+    # betyder noget naar man har stillet et spoergsmaal og gaar vaek fra
+    # skaermen. Maalt 7/11: 43 `run_done` i feeden gav NUL push til Mikkel og
+    # Michelle og kun 4 til Bjoern — alle fra rutine-stien, fordi
+    # `_maaske_push` returnerer FOER routeren ved "ingen".
+    #
+    # Stoej-indvendingen er aegte og haandteres et andet sted: 59 % af
+    # `run_done` er svar paa et spoergsmaal stillet under et minut foer
+    # (median 17 s). `_maaske_push` springer derfor pushet over naar runnet
+    # allerede er set live — samme `was_consumed_or_active`-tjek som
+    # `push_dispatcher._dispatch_run_done` bruger. Feeden faar raekken
+    # uanset; det er kun telefonen der ikke ringer til noget man kigger paa.
+    "run_done": "auto",
     "release": "ingen",
     "incident": "ingen",
     "quota": "ingen",
@@ -75,7 +89,22 @@ STANDARD: dict[str, str] = {
     "central_flag": "ingen",         # Centralens egen overvaagning — informativt, sjaeldent akut
     "membrane_breach": "auto",       # altid importance=critical: brud paa den beskyttede kerne
     "infra_security": "auto",        # altid importance=high: vaert/net i fare
-    "keymaker_key_earned": "ingen",  # "en mulighed, ikke et brud" (central_keymaker.py)
+    # 6/10-2026 (Bjoerns ord: «tag ruten til auto»). Stod paa "ingen" med
+    # begrundelsen «en mulighed, ikke et brud» — rigtigt for ren information,
+    # forkert for en besked der VENTER paa svar: tre optjente noegler stod
+    # pending i 88 dage, fordi "ingen" stopper leveringen i routerens tidlige
+    # udgang.
+    #
+    # Og filen modsagde sig selv: kommentaren ved `hent()` nedenfor siger om
+    # praecis denne slags at den «ikke er feedens bord, IKKE fordi den er
+    # fravalgt» og at fald-tilbage «skal vaere "auto" … ikke "ingen"». Den
+    # implicitte adfaerd FOER den bevidste standard var ogsaa "auto". Raekken
+    # her overskrev altsaa husets egen politik.
+    #
+    # Volumen er ikke indvendingen: 4 noegler paa 3 maaneder (~1,3/md), og
+    # `_varsl_ejer` sender med importance="normal", saa den vaekker ingen om
+    # natten.
+    "keymaker_key_earned": "auto",
     "moltbook_mention": "ingen",     # social omtale, ikke tidskritisk
 }
 

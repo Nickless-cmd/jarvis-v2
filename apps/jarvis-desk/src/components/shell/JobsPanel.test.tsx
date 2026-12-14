@@ -1,10 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 
 const listJobs = vi.fn()
 const stopJob = vi.fn()
 const pauseJob = vi.fn()
 const resumeJob = vi.fn()
+const removeJob = vi.fn()
+const startJobsStream = vi.fn()
+let streamHandlers: { onEvent: (event: unknown) => void; onError: (error: Error) => void }
+const abortJobsStream = vi.fn()
+vi.mock('../../lib/jobsStream', () => ({
+  startJobsStream: (...args: unknown[]) => startJobsStream(...args),
+}))
 vi.mock('../../lib/jobsApi', async () => {
   const rigtig = await vi.importActual<typeof import('../../lib/jobsApi')>('../../lib/jobsApi')
   return {
@@ -14,7 +21,15 @@ vi.mock('../../lib/jobsApi', async () => {
     stopJob: (...a: unknown[]) => stopJob(...a),
     pauseJob: (...a: unknown[]) => pauseJob(...a),
     resumeJob: (...a: unknown[]) => resumeJob(...a),
+    removeJob: (...a: unknown[]) => removeJob(...a),
   }
+})
+// Kontrakt-agenterne (G) har egne tests i JobsPanel.agents.test.tsx; her er listen tom, så de gamle
+// forventninger om jobs-kilderne står uændret.
+const getKontraktOverblik = vi.fn()
+vi.mock('../../lib/agentContractApi', async () => {
+  const rigtig = await vi.importActual<typeof import('../../lib/agentContractApi')>('../../lib/agentContractApi')
+  return { ...rigtig, getKontraktOverblik: (...a: unknown[]) => getKontraktOverblik(...a) }
 })
 const removeProcess = vi.fn()
 vi.mock('../../lib/processesApi', async () => {
@@ -54,12 +69,30 @@ const FAERDIG = {
 }
 
 beforeEach(() => {
+  streamHandlers = undefined as unknown as typeof streamHandlers
+  abortJobsStream.mockReset()
+  startJobsStream.mockReset().mockImplementation((_config, handlers) => {
+    streamHandlers = handlers
+    return { abort: abortJobsStream }
+  })
+  getKontraktOverblik.mockReset().mockResolvedValue({
+    status: 'ok', agents: [], groups: [], contract_version: 'agent-contract-v1',
+    capability: { enabled: true, reason: '', contract_version: 'agent-contract-v1' },
+    counts: { active: 0, queued: 0, waiting: 0, blocked: 0, attention: 0, open: 0 },
+  })
   listJobs.mockReset().mockResolvedValue({ jobs: [SERVER, MIN_MASKINE, FAERDIG], bridge_ok: true })
   stopJob.mockReset().mockResolvedValue(undefined)
   pauseJob.mockReset().mockResolvedValue(undefined)
   resumeJob.mockReset().mockResolvedValue(undefined)
+  removeJob.mockReset().mockResolvedValue(undefined)
   removeProcess.mockReset().mockResolvedValue(undefined)
 })
+
+// Timer-oprydning (10/10-2026): de to poll-tests slaar fake timers til. Fejler
+// en af dem paa sin assertion, naar `vi.useRealTimers()` i dens egen krop ikke
+// at koere — og fake timers laekkede da ind i de otte naeste tests. Maalt: ni
+// fejl i stedet for een. Oprydningen hoerer her, ikke i testens hale.
+afterEach(() => { vi.useRealTimers() })
 
 describe('JobsPanel', () => {
   it('viser job fra BEGGE maskiner', async () => {
@@ -88,7 +121,25 @@ describe('JobsPanel', () => {
     render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
     await waitFor(() => expect(listJobs).toHaveBeenCalled())
     // Med færdige, ellers ville «Færdige»-sektionen altid være tom.
-    expect(listJobs).toHaveBeenCalledWith(cfg, true)
+    // Tredje argument er samtalen (8/10-2026): uden den viste panelet HELE
+    // maskinens arbejde, så en anden samtales builds stod her som ens egne.
+    // Uden `sessionId`-prop er den `undefined` — og så hentes alt, som før.
+    expect(listJobs).toHaveBeenCalledWith(cfg, true, undefined)
+  })
+
+  it('sender SAMTALEN med, så panelet ikke viser en anden samtales job', async () => {
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} sessionId="chat-7" />)
+    await waitFor(() => expect(listJobs).toHaveBeenCalled())
+    expect(listJobs).toHaveBeenCalledWith(cfg, true, 'chat-7')
+  })
+
+  it('en tom samtale med job på maskinen siger det højt', async () => {
+    // Samtalen har ingen EGNE job, men maskinen kører. «Ingenting kører» ville
+    // være usandt — og det er præcis den forskel panelet findes for at sige.
+    listJobs.mockResolvedValue({ jobs: [], bridge_ok: true, uspecificeret: 3 })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} sessionId="chat-7" />)
+    expect(await screen.findByText(/Ingen job i denne samtale\. 3 kører på maskinen\./))
+      .toBeInTheDocument()
   })
 
   it('en død bro er IKKE en tom liste', async () => {
@@ -143,16 +194,30 @@ describe('JobsPanel', () => {
     await waitFor(() => expect(taeller).toHaveBeenCalledWith(2))   // FAERDIG tæller ikke med
   })
 
-  it('«Ryd færdige» siger hvad den IKKE kunne rydde', async () => {
+  it('«Ryd færdige» rydder BEGGE maskiner', async () => {
+    // 12/10-2026 (Bjørn: «ret ryd-knappen så den også fjerner jobs på min
+    // maskine»). Før ryddede knappen kun supervisorens register og SAGDE at
+    // operatørens shells ikke kunne fjernes. Nu går sletningen over broen —
+    // samme vej som stop-knappen.
     listJobs.mockResolvedValue({
       jobs: [FAERDIG, { ...MIN_MASKINE, status: 'exited', exit_code: 0 }], bridge_ok: true,
     })
     render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Ryd færdige' }))
-    // Operatørens shells er filer på hans maskine; der findes ingen rute til
-    // at slette dem. Knappen må ikke se ud som om den tog dem alle.
-    expect(await screen.findByText(/1 shell\(s\) på din maskine kan ikke ryddes/)).toBeInTheDocument()
+    await waitFor(() => expect(removeJob).toHaveBeenCalledTimes(1))
+    expect(removeJob).toHaveBeenCalledWith(
+      cfg, expect.objectContaining({ id: MIN_MASKINE.id, kilde: 'operator' }))
     expect(removeProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('et job der nægtes meldes frem — ikke som en tavs succes', async () => {
+    removeJob.mockRejectedValue(new Error('jobbet kører stadig'))
+    listJobs.mockResolvedValue({
+      jobs: [{ ...MIN_MASKINE, status: 'exited', exit_code: 0 }], bridge_ok: true,
+    })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ryd færdige' }))
+    expect(await screen.findByText(/1 kunne ikke ryddes/)).toBeInTheDocument()
   })
 })
 
@@ -168,22 +233,117 @@ describe('tilstande der ikke er «kører» eller «exit N»', () => {
 })
 
 describe('JobsPanel — belastningen på broen', () => {
-  it('starter ikke et nyt opslag mens det forrige er undervejs', async () => {
-    // Hvert opslag koerer en kommando paa Bjoerns maskine over broen. Er den
-    // langsom, ville en poll hvert 5. sekund lægge kald i kø hos ham.
+  it('åbner én stream og stopper den ved unmount', async () => {
+    const view = render(<JobsPanel config={cfg} isOwner onClose={() => {}} sessionId="chat-7" />)
+    await waitFor(() => expect(startJobsStream).toHaveBeenCalledTimes(1))
+    expect(startJobsStream.mock.calls[0]?.[1]).toMatchObject({ sessionId: 'chat-7' })
+    view.unmount()
+    expect(abortJobsStream).toHaveBeenCalledTimes(1)
+  })
+
+  it('henter igen mens panelet er åbent — en genrejst bro forsvinder af sig selv', async () => {
+    // Målt 17/11-2026: serveren svarede `bridge_ok: true` mens panelet fortsat
+    // skrev «Kan ikke se din maskine». Tilstanden blev sat én gang og genrejst
+    // aldrig, fordi intet kaldte `hent()` igen — brugeren måtte lukke og åbne
+    // panelet. Strømmen kan ikke redde det: hub'ens publish-filter leverer kun
+    // events for ÉGEN session, og broens tilstand bor i `/api/jobs`.
     vi.useFakeTimers()
-    let slip: ((v: unknown) => void) | null = null
-    listJobs.mockImplementation(() => new Promise((r) => { slip = r }))
+    listJobs.mockResolvedValue({ jobs: [], bridge_ok: false })
     render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
-    expect(listJobs).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.getByText(/Kan ikke se din maskine/)).toBeInTheDocument()
 
-    await vi.advanceTimersByTimeAsync(15000)      // tre polls ville vaere fyret
-    expect(listJobs).toHaveBeenCalledTimes(1)
+    listJobs.mockResolvedValue({ jobs: [], bridge_ok: true })
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(screen.queryByText(/Kan ikke se din maskine/)).not.toBeInTheDocument()
+  })
 
-    slip!({ jobs: [], bridge_ok: true })
-    await vi.advanceTimersByTimeAsync(5000)
-    expect(listJobs).toHaveBeenCalledTimes(2)     // og saa maa den igen
-    vi.useRealTimers()
+  it('et nyt kvitteringskrav dukker op uden at panelet genåbnes', async () => {
+    // Samme rod: agent-kontrakten findes ikke i job-strømmen, så et run der
+    // begynder at kræve kvittering blev først synligt ved en frisk mount.
+    vi.useFakeTimers()
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.queryByTestId('ac-opmaerksomhed')).not.toBeInTheDocument()
+
+    getKontraktOverblik.mockResolvedValue({
+      status: 'ok', groups: [], contract_version: 'agent-contract-v1',
+      capability: { enabled: true, reason: '', contract_version: 'agent-contract-v1' },
+      counts: { active: 1, queued: 0, waiting: 0, blocked: 0, attention: 1, open: 1 },
+      agents: [{
+        agent_id: 'agent-kvitter', parent_agent_id: '', role: 'executor',
+        goal: 'Byg klienten', council_id: '', children: 0,
+        lifecycle_status: 'active', target: '', assignment_id: 'a1',
+        assignment_status: 'accepted', origin_session_id: 'chat-7', run_id: 'r1',
+        run_status: 'waiting', attempts: 1, bucket: 'attention', attention: true,
+        reason: 'kræver kvittering', error: null, started_at: '', finished_at: '',
+        duration_s: 1, updated_at: '', heartbeat: null, tokens: 0, cost_usd: null,
+        route: null, last_message: null, summary: '', pending_approvals: 1,
+      }],
+    })
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(screen.getByTestId('ac-opmaerksomhed')).toBeInTheDocument()
+  })
+
+  it('stream-output opdaterer kortet og terminal fejl viser årsagen', async () => {
+    listJobs.mockResolvedValue({ jobs: [{ ...SERVER, job_key: 'tool:x', kilde: 'tool' }], bridge_ok: true })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    await waitFor(() => expect(startJobsStream).toHaveBeenCalled())
+    fireEvent.click(await screen.findByRole('button', { name: /Vis output for grid-bot/ }))
+    act(() => streamHandlers.onEvent({
+      cursor: 2, type: 'job_output', job_key: 'tool:x', source: 'tool', session_id: '',
+      payload: { seq: 1, chunk: 'bygger nu\n' },
+    }))
+    expect(await screen.findByText('bygger nu')).toBeInTheDocument()
+    act(() => streamHandlers.onEvent({
+      cursor: 3, type: 'job_finished', job_key: 'tool:x', source: 'tool', session_id: '',
+      payload: { status: 'error', exit_code: 2, result_text: 'exit code 2: fil mangler' },
+    }))
+    expect(await screen.findByText('exit code 2: fil mangler')).toBeInTheDocument()
+  })
+
+  it('«Færdige» folder sig IKKE ud af sig selv når et job fejler', async () => {
+    // 12/10-2026 (Bjørn): «færdige opgaver folder sig ud af sig selv, og kun
+    // nogen gange folder det sammen igen». Auto-ekspanderingen er væk; fejlen
+    // ses i stedet som et tal på selve hovedet, så UI'et ikke rykker sig.
+    listJobs.mockResolvedValue({ jobs: [{ ...SERVER, job_key: 'tool:x', kilde: 'tool' }], bridge_ok: true })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    await waitFor(() => expect(startJobsStream).toHaveBeenCalled())
+    act(() => streamHandlers.onEvent({
+      cursor: 2, type: 'job_finished', job_key: 'tool:x', source: 'tool', session_id: '',
+      payload: { status: 'error', exit_code: 2, result_text: 'exit code 2: fil mangler' },
+    }))
+    expect(await screen.findByText('1 fejlet')).toBeInTheDocument()
+    expect(screen.queryByText('exit code 2: fil mangler')).not.toBeInTheDocument()
+  })
+
+  it('uret tikker videre mellem snapshots', async () => {
+    // 12/10-2026 (Bjørn): «tiden skal opdateres korrekt istedet for den kun
+    // opdatere hvert 10. sekund». Serveren melder `sekunder` ved snapshot;
+    // panelet ankrer tallet og tæller selv videre derfra.
+    vi.useFakeTimers()
+    listJobs.mockResolvedValue({ jobs: [SERVER], bridge_ok: true })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.getByText('3t 6m 18s')).toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(screen.getByText('3t 6m 19s')).toBeInTheDocument()
+  })
+
+  it('viser at et stille job stadig kører, når output foldes ud', async () => {
+    listJobs.mockResolvedValue({ jobs: [{ ...SERVER, job_key: 'tool:x', kilde: 'tool' }], bridge_ok: true })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Vis output for grid-bot/ }))
+    expect(screen.getByText('Kører stadig · intet output endnu')).toBeInTheDocument()
+  })
+
+  it('en terminal streamfejl laver præcis én snapshot-recovery', async () => {
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    await waitFor(() => expect(startJobsStream).toHaveBeenCalledTimes(1))
+    expect(listJobs).toHaveBeenCalledTimes(1)
+    act(() => streamHandlers.onError(new Error('nede')))
+    await waitFor(() => expect(listJobs).toHaveBeenCalledTimes(2))
+    expect(screen.getByText(/live jobstrøm afbrudt/i)).toBeInTheDocument()
   })
 })
 
@@ -280,5 +440,52 @@ describe('åbne shell-sessioner', () => {
     await waitFor(() => expect(screen.getByText('19m 20s')).toBeTruthy())
     fireEvent.click(screen.getByLabelText(/^Stop /))
     await waitFor(() => expect(stopJob).toHaveBeenCalled())
+  })
+})
+
+describe('værktøjskald i panelet (3/10-2026)', () => {
+  // Bjørn: «alle hans opgaver/bash commandoer bliver vist i baggrunds panelet...
+  // det sker ikk på vores?». Rækkerne kommer fra `_tool_jobs` og har `can_stop:
+  // false` — der findes ingen rute der kan stoppe et kald inde i et run.
+  beforeEach(() => { listJobs.mockReset(); stopJob.mockReset() })
+
+  const KALD = {
+    id: 'bash#1791053261', kilde: 'tool' as const,
+    navn: 'Kører hele testsuiten',
+    kommando: 'bash · npm test -- --run', status: 'running', pid: null,
+    sekunder: 137, exit_code: null, can_pause: false, can_stop: false,
+  }
+  const KALD_HANS = {
+    ...KALD, id: 'operator_bash#2', kilde: 'tool_operator' as const,
+    navn: 'Kigger i hjemmemaper', sekunder: 45,
+  }
+
+  it('viser kaldet med titel, maskine og ur', async () => {
+    listJobs.mockResolvedValue({ jobs: [KALD, KALD_HANS], bridge_ok: true })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    expect(await screen.findByText('Kører hele testsuiten')).toBeInTheDocument()
+    // Hvert kald sit ur — to rækker må ikke dele ét tal.
+    expect(screen.getByText('2m 17s')).toBeInTheDocument()
+    expect(screen.getByText('45s')).toBeInTheDocument()
+    // To kald, to maskiner: den ene må ikke falde igennem til «Server».
+    expect(screen.getByText('Din maskine')).toBeInTheDocument()
+  })
+
+  it('tilbyder HVERKEN stop eller pause på et værktøjskald', async () => {
+    // Panelet tegner ellers en stop-knap på hver kørende række. Uden
+    // `can_stop` fik rækken en knap der så levende ud og gjorde ingenting.
+    listJobs.mockResolvedValue({ jobs: [KALD], bridge_ok: true })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    await screen.findByText('Kører hele testsuiten')
+    expect(screen.queryByRole('button', { name: /^Stop / })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Pause / })).not.toBeInTheDocument()
+  })
+
+  it('en række UDEN can_stop beholder sin stop-knap', async () => {
+    // Feltet er en tilføjelse: de hidtidige kilder har det ikke, og de skal
+    // ikke miste knappen fordi et nyt felt kom til.
+    listJobs.mockResolvedValue({ jobs: [{ ...MIN_MASKINE, can_stop: undefined }], bridge_ok: true })
+    render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
+    expect(await screen.findByRole('button', { name: /^Stop Bygger klienten/ })).toBeInTheDocument()
   })
 })

@@ -76,6 +76,93 @@ def test_prompt_evolution_builds_bounded_proposal_from_runtime_inputs() -> None:
     assert artifact["canonical_key"].startswith("runtime-prompt-evolution:focus-nudge:")
 
 
+def test_prompt_evolution_deduplicates_by_fragment_not_loop_text(isolated_runtime) -> None:
+    runtime_mod = isolated_runtime.prompt_evolution_runtime
+    db = isolated_runtime.db
+    now = datetime.now(UTC)
+
+    base_inputs = {
+        "dream_articulation": {},
+        "dream_influence": {},
+        "self_model_surface": {
+            "items": [{"canonical_key": "self-model:improving:prompt-shape"}],
+            "summary": {"active_count": 1, "current_signal": "Prompt shape"},
+        },
+        "inner_voice_state": {
+            "last_result": {"inner_voice_created": True, "focus": "Stay bounded."},
+        },
+        "emergent_surface": {},
+        "embodied_state": {"state": "steady"},
+        "adaptive_learning": {
+            "learning_engine_mode": "reinforce",
+            "reinforcement_target": "prompt-shape",
+        },
+        "guided_learning": {
+            "learning_mode": "practice",
+            "learning_focus": "planning",
+        },
+        "adaptive_reasoning": {},
+        "now": now,
+    }
+
+    def build(loop_text: str, *, learning_focus: str = "planning") -> dict[str, object]:
+        inputs = {
+            **base_inputs,
+            "guided_learning": {
+                "learning_mode": "practice",
+                "learning_focus": learning_focus,
+            },
+            "loop_runtime": {
+                "summary": {
+                    "loop_count": 1,
+                    "current_loop": loop_text,
+                    "current_status": "active",
+                },
+            },
+        }
+        return dict(
+            runtime_mod.build_prompt_evolution_from_inputs(**inputs)["artifact"]
+            or {}
+        )
+
+    def persist(artifact: dict[str, object], proposal_id: str) -> None:
+        db.upsert_runtime_self_authored_prompt_proposal(
+            proposal_id=proposal_id,
+            proposal_type=str(artifact["proposal_type"]),
+            canonical_key=str(artifact["canonical_key"]),
+            status="fresh",
+            title="Prompt evolution regression",
+            summary="Regression candidate",
+            rationale="Test semantic deduplication.",
+            source_kind="internal-runtime-prompt-evolution",
+            confidence="medium",
+            evidence_summary="test",
+            support_summary="test",
+            support_count=1,
+            session_count=1,
+            created_at=now.isoformat(),
+            updated_at=now.isoformat(),
+            candidate_fragment=str(artifact["candidate_fragment"]),
+        )
+
+    first = build("First volatile loop")
+    same_fragment = build("Completely different volatile loop")
+    different_fragment = build("Third volatile loop", learning_focus="verification")
+
+    assert first["candidate_fragment"] == same_fragment["candidate_fragment"]
+    assert first["candidate_fragment"] != different_fragment["candidate_fragment"]
+
+    persist(first, "proposal-first")
+    persist(same_fragment, "proposal-same-fragment")
+    rows_after_duplicate = db.list_runtime_self_authored_prompt_proposals(limit=10)
+    assert len(rows_after_duplicate) == 1
+    assert rows_after_duplicate[0]["proposal_id"] == "proposal-first"
+
+    persist(different_fragment, "proposal-different-fragment")
+    rows_after_distinct = db.list_runtime_self_authored_prompt_proposals(limit=10)
+    assert len(rows_after_distinct) == 2
+
+
 def test_prompt_evolution_learning_changes_proposal_direction() -> None:
     from core.services import prompt_evolution_runtime as runtime_mod
 
@@ -355,3 +442,37 @@ def test_mission_control_runtime_and_endpoint_expose_prompt_evolution(isolated_r
     assert runtime["runtime_prompt_evolution"]["boundary"] == "not-memory-not-identity-not-action-not-applied-prompt"
     assert self_model["prompt_evolution"]["candidate_fragment"].startswith("Keep the inner line plain")
     assert self_model["prompt_evolution"]["summary"]["proposal_truth"] == "proposal-only"
+
+
+def test_claim_uden_referencepunkt_faelder_ikke(isolated_runtime, monkeypatch) -> None:
+    """Et manglende referencepunkt er information, ikke en fejl.
+
+    MAALT 12/11-2026 kl. 06:48-06:50: producenten fejlede tre tik i traek med
+    "unsupported operand type(s) for -: 'datetime.datetime' and 'NoneType'".
+
+    Vejen dertil: `_last_run_at` er en modul-global der er TOM efter en
+    genstart, mens kravet ligger i DB'en fordi den anden proces (jarvis-api)
+    har leaset producenten. Claim-grenen sendte derfor `reference=None` ind i
+    `_blocked`, som regnede `now - reference`. Resultatet var at HELE koerslen
+    blev kastet vaek — ikke bare det ene felt.
+
+    Testen holder fast at grenen svarer i stedet for at kaste, og at det
+    ukendte forloeb rapporteres aerligt som 0 frem for et gaet.
+    """
+    from core.services.cadence_claims import ClaimResult
+    from core.services import prompt_evolution_runtime as runtime_mod
+
+    monkeypatch.setattr(runtime_mod, "_last_run_at", "")
+    monkeypatch.setattr(
+        runtime_mod,
+        "claim_producer",
+        lambda *a, **k: ClaimResult(claimed=False, reason="claimed-elsewhere"),
+    )
+
+    result = runtime_mod.run_prompt_evolution_runtime(
+        trigger="heartbeat", last_visible_at=""
+    )
+
+    assert result["cadence_state"] == "claimed-elsewhere"
+    assert result["daemon_ran"] is False
+    assert result["elapsed_minutes"] == 0

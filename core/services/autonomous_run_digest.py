@@ -60,21 +60,66 @@ def _slags_af(session_id: str) -> str:
     return "Autonom"
 
 
+_MIN_SAETNING = 60
+
+
+def _luk_markdown(t: str) -> str:
+    """Fjern en uafsluttet markdown-token fra halen.
+
+    Maalt 9/11-2026: de referater Bjoern fik, indeholdt `**` og backtick der
+    aldrig blev lukket («Posten `visib», «Felt-te…»), fordi klippet faldt inde
+    i markdown'en. En aaben token er ikke et forkortet citat — den er en
+    skaaret konstruktion, og den skal fjernes, ikke vises.
+    """
+    while True:
+        if t.count("`") % 2 == 1:
+            t = t[: t.rfind("`")].rstrip()
+            continue
+        if t.count("**") % 2 == 1:
+            t = t[: t.rfind("**")].rstrip()
+            continue
+        return t
+
+
+def _klippet_paent(t: str) -> str:
+    """Trim halen til sidste HELE ord og markér at noget blev skaaret."""
+    mellemrum = t.rfind(" ")
+    if mellemrum > _MIN_SAETNING:
+        t = t[:mellemrum]
+    t = t.rstrip(" ,;:—–-")
+    return (t + " …") if t else t
+
+
 def _foerste_afsnit(tekst: str) -> str:
     """Hans egen konklusion, ikke hele udskriften.
 
-    Foerste hele saetning(er) op til `_MAKS_UDDRAG` tegn — klippet ved et
-    saetningsskel, saa referatet ikke selv ender midt i et ord. Det var én af
-    de laekager der stod i den proaktive kanal.
+    Klippet ved et saetningsskel; findes der intet saadant efter
+    `_MIN_SAETNING`, klippes der ved sidste hele ord. Aldrig midt i et ord, og
+    aldrig inde i en markdown-token.
+
+    Maalt 9/11-2026 (fix): den gamle fallback klippede raat ved 220 tegn. Alle
+    seks seneste referater endte midt i et ord, og `**`/backtick stod aabent.
     """
     t = " ".join(str(tekst or "").split()).strip()
     if not t:
         return ""
-    if len(t) <= _MAKS_UDDRAG:
-        return t
-    klip = t[:_MAKS_UDDRAG]
-    skel = max(klip.rfind(". "), klip.rfind("! "), klip.rfind("? "))
-    return (klip[:skel + 1] if skel > 60 else klip.rstrip()) + ("" if skel > 60 else " …")
+    klippet = False
+    if len(t) > _MAKS_UDDRAG:
+        klip = t[:_MAKS_UDDRAG]
+        skel = max(klip.rfind(". "), klip.rfind("! "), klip.rfind("? "))
+        if skel > _MIN_SAETNING:
+            t = klip[: skel + 1]
+        else:
+            t = _klippet_paent(klip)
+            klippet = True
+    foer = t
+    t = _luk_markdown(t)
+    if t != foer:
+        t = _klippet_paent(t)
+        klippet = True
+    if klippet and not t.endswith("…"):
+        t = t + " …"
+    return t
 
 
 def _pænt_vaerktoej(navn: str) -> str:
@@ -127,7 +172,27 @@ def post_referat(
     aendrede_filer: list[str] | None = None,
     committet: bool = False,
 ) -> str:
-    """Skriv referatet i hans sidst aktive samtale. Returnerer session_id ('' = intet skrevet).
+    """Læg referatet i INDBOKKEN. Returnerer postens kilde-id ('' = intet skrevet).
+
+    ## Hvorfor ikke chatten (ændret 13/11-2026)
+
+    Før skrev denne gennem `send_session_notification` til den sidst aktive
+    samtale. Målt: **18 baggrundsrun i døgnet gav 18 «🌙 Hjerteslag»-klumper
+    midt i samtalen.** Bjørn: «jeg er sku lidt i tvivl om hjeret slaget bruges
+    rigtigt» — og det var han, fordi fladen kaldte to forskellige ting det
+    samme: den ægte puls (`heartbeat.phased_tick`) og post-run-rapporter der
+    ikke havde noget med samtalen at gøre.
+
+    Rapporten hører i indbakken, fordi indbakken har et VÆRN: den kan sige
+    «der er noget nyt» i stedet for at dumpe indhold. Chatten er stedet hvor
+    vi taler — ikke en log vi begge skal læse os igennem.
+
+    ## Kontrakten
+
+    Kildetypen er `digest`, som staar i `IKKE_GATENDE_KILDETYPER`: posten er
+    SYNLIG i prompten under «REFERATER (til orientering)» men kan aldrig
+    naegte en mutation. `importance="normal"` med vilje — et referat skal
+    ikke fortrænge en post der faktisk kræver noget.
 
     Self-safe og tavs: et referat der ikke naar frem maa aldrig kunne vaelte
     afslutningen af en koersel.
@@ -147,16 +212,42 @@ def post_referat(
             if not tekst:
                 return ""
 
-        from core.services.proactivity_bridge import _sidst_aktive_samtale
-        sid = _sidst_aktive_samtale()
-        if not sid:
-            return ""     # ingen frisk samtale → referatet ville ligge i en silo igen
+        from core.services.inbox_state import _ejer_id, registrer_kilde
 
-        from core.services.chat_sessions import append_chat_message
-        append_chat_message(session_id=sid, role="assistant", content=tekst,
-                            workspace_name="default")
-        logger.info("autonomous_run_digest: referat for %s → %s", run_id[:12], sid)
-        return sid
+        ejer = _ejer_id()
+        if not ejer:
+            # Uden en ejer kan posten ikke placeres — og en post uden ejer
+            # ville havne i den forkerte indbakke. Tavst fravalg er rigtigt
+            # her; kalderen er en afslutnings-hook der ikke maa vaelte.
+            logger.debug("autonomous_run_digest: ingen ejer — referat ikke skrevet")
+            return ""
+
+        from datetime import UTC as _UTC
+        from datetime import datetime as _dt
+        from datetime import timedelta as _td
+
+        kilde_id = f"referat-{run_id}"
+        svar = registrer_kilde(
+            bruger_id=ejer,
+            kildetype="digest",
+            kilde_id=kilde_id,
+            oprettende_run_id=run_id,
+            beskrivelse=tekst[:600],
+            session_id=session_id,
+            importance="normal",
+            # Syv dage: en orientering der er ældre end en uge er historie,
+            # og historie hører i sessionsloggen — ikke i indbakken.
+            expires_at=(_dt.now(_UTC) + _td(days=7)).isoformat(),
+        )
+        status = str((svar or {}).get("status") or "")
+        if status != "ok":
+            logger.warning(
+                "autonomous_run_digest: referat ikke placeret for %s: %s",
+                run_id[:12], svar)
+            return ""
+        logger.info("autonomous_run_digest: referat for %s → indbakke (%s)",
+                    run_id[:12], svar.get("post_id") or svar.get("id") or "ok")
+        return kilde_id
     except Exception:
         logger.debug("autonomous_run_digest: kunne ikke poste referat", exc_info=True)
         return ""

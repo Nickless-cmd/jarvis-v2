@@ -1,0 +1,73 @@
+{
+ "turMs": 69334,
+ "noder": 7,
+ "tomrum": [
+  {
+   "fraMs": 700,
+   "varMs": 6134,
+   "ingenLinjer": true,
+   "sidsteRuntime": "system:working_step"
+  },
+  {
+   "fraMs": 22113,
+   "varMs": 3574,
+   "ingenLinjer": false,
+   "sidsteRuntime": "delta:thinking_delta"
+  },
+  {
+   "fraMs": 29323,
+   "varMs": 5046,
+   "ingenLinjer": false,
+   "sidsteRuntime": "delta:thinking_delta"
+  },
+  {
+   "fraMs": 37196,
+   "varMs": 5592,
+   "ingenLinjer": false,
+   "sidsteRuntime": "delta:thinking_delta"
+  },
+  {
+   "fraMs": 45112,
+   "varMs": 5822,
+   "ingenLinjer": false,
+   "sidsteRuntime": "delta:text_delta"
+  },
+  {
+   "fraMs": 54107,
+   "varMs": 3428,
+   "ingenLinjer": false,
+   "sidsteRuntime": "delta:text_delta"
+  }
+ ],
+ "antalKorteTomrum": 0,
+ "samletTomrumMs": 29596,
+ "forTidligt": [
+  {
+   "id": 12,
+   "rid": "7:round:5",
+   "tidligtMs": 1498
+  }
+ ],
+ "aldrigAktiv": [
+  {
+   "id": 4,
+   "rid": "7:round:1",
+   "foedtMs": 21863
+  },
+  {
+   "id": 6,
+   "rid": "7:round:2",
+   "foedtMs": 29073
+  },
+  {
+   "id": 8,
+   "rid": "7:round:3",
+   "foedtMs": 36946
+  },
+  {
+   "id": 10,
+   "rid": "7:round:4",
+   "foedtMs": 44862
+  }
+ ]
+}

@@ -7,6 +7,30 @@ _Prompt-sections udskilt fra prompt_contract.py for læselighed._
 
 _(no top-level classes or functions)_
 
+## `core/services/prompt_sections/active_runs.py`
+_Active runs — hvad der kører lige nu, ud over mig selv._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_alder_minutter` | `(streng)` | Alder i minutter fra en ISO-streng, eller None hvis den ikke kan læses. | [src](../../../core/services/prompt_sections/active_runs.py#L56) |
+| function | `_kort_alder` | `(minutter)` | — | [src](../../../core/services/prompt_sections/active_runs.py#L69) |
+| function | `_kort_titel` | `(titel, session_id)` | — | [src](../../../core/services/prompt_sections/active_runs.py#L76) |
+| function | `_aktive_kandidater` | `()` | (run_id, control-payload) for hvert flag der står ``active``. | [src](../../../core/services/prompt_sections/active_runs.py#L85) |
+| function | `_levende_runs` | `(run_ids)` | run_id → started_at, men KUN for dem der reelt er ``running``. | [src](../../../core/services/prompt_sections/active_runs.py#L112) |
+| function | `_titler` | `(session_ids)` | — | [src](../../../core/services/prompt_sections/active_runs.py#L135) |
+| function | `active_runs_section` | `(session_id=…)` | Andre sessioner der kører lige nu, eller ``None`` når der ikke gør. | [src](../../../core/services/prompt_sections/active_runs.py#L148) |
+
+## `core/services/prompt_sections/agent_orchestration.py`
+_Jarvis' orkestratorprompt for agenter (leverance F3, spec 7.3)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `peer_section` | `(peer_ids)` | Peer-reglen til en agents prompt. Altid ikke-tom for en kontraktagent. | [src](../../../core/services/prompt_sections/agent_orchestration.py#L86) |
+| function | `_render_orchestrator_section` | `()` | Render den konstante instruktion, hvis motoren er aktiv. | [src](../../../core/services/prompt_sections/agent_orchestration.py#L97) |
+| function | `orchestrator_section` | `()` | Den cache-sene kontrakt; tom når V3 har flyttet eller scope-fravalgt den. | [src](../../../core/services/prompt_sections/agent_orchestration.py#L109) |
+| function | `stable_orchestrator_section` | `()` | Den konstante kontrakt i V3-prefixet; kun code har agentværktøjerne. | [src](../../../core/services/prompt_sections/agent_orchestration.py#L121) |
+| function | `orchestrator_state` | `(*, owner_user_id, session_id)` | Levende, ren LAESE-status for netop denne ejers og sessions agentarbejde, eller "". | [src](../../../core/services/prompt_sections/agent_orchestration.py#L135) |
+
 ## `core/services/prompt_sections/attention_frame.py`
 _Cognitive-frame cache + attention-budget selection for prompts._
 
@@ -70,6 +94,25 @@ _Causal patterns — surface recurring (parent_kind → child_kind) flows._
 | function | `causal_patterns_section` | `()` | Build the recurring-causal-patterns awareness section. ``""`` if none. | [src](../../../core/services/prompt_sections/causal_patterns.py#L141) |
 | function | `invalidate_cache` | `()` | Force next call to rebuild. Useful in tests. | [src](../../../core/services/prompt_sections/causal_patterns.py#L167) |
 
+## `core/services/prompt_sections/chat_mode.py`
+_Stable, scope-specific orientation and conversational baseline._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_scope` | `()` | — | [src](../../../core/services/prompt_sections/chat_mode.py#L18) |
+| function | `_scope_stable_blocks` | `()` | V3 blocks proven stable inside the separately warmed mode prefix. | [src](../../../core/services/prompt_sections/chat_mode.py#L26) |
+| function | `_visible_mode_orientation_instruction` | `(*, compact)` | Describe the effective room without inventing capabilities. | [src](../../../core/services/prompt_sections/chat_mode.py#L45) |
+| function | `_chat_tone_content` | `(*, compact)` | Build the stable chat baseline without deciding its placement. | [src](../../../core/services/prompt_sections/chat_mode.py#L93) |
+| function | `_visible_chat_tone_instruction` | `(*, compact)` | Legacy standalone tone block; V2 folds it into mode orientation. | [src](../../../core/services/prompt_sections/chat_mode.py#L120) |
+
+## `core/services/prompt_sections/code_mode.py`
+_Code-mode-only working contract for the visible engineering lane._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `base_section` | `(*, compact=…)` | Return the stable engineering contract for an explicit code scope. | [src](../../../core/services/prompt_sections/code_mode.py#L27) |
+| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L220) |
+
 ## `core/services/prompt_sections/cross_session_arc.py`
 _Cross-session arc — surface recent named conversations as a temporal arc._
 
@@ -88,6 +131,14 @@ _Dead-skill detector: installed skills never invoked._
 |---|---|---|---|---|
 | function | `dead_skills_section` | `()` | — | [src](../../../core/services/prompt_sections/dead_skills.py#L23) |
 
+## `core/services/prompt_sections/emotion_sections.py`
+_Prompt-sektioner for foelelses-signaler: emotion-koncept-tone og emotion-signal._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_emotion_concept_tone_section` | `()` | Affect-relevant runtime substrate (replaces tone-hint injection). | [src](../../../core/services/prompt_sections/emotion_sections.py#L15) |
+| function | `_emotion_signal_section` | `()` | Aktive emotion concepts som data — giver Jarvis sit eget følelsespanel. | [src](../../../core/services/prompt_sections/emotion_sections.py#L64) |
+
 ## `core/services/prompt_sections/forgetting_nudge.py`
 _Forgetting nudge — reminds Jarvis to consider transience during conversation._
 
@@ -104,28 +155,28 @@ _Det han selv har dannet, og det han bærer uafsluttet._
 | function | `_kort` | `(text, n)` | — | [src](../../../core/services/prompt_sections/formative_state.py#L35) |
 | function | `_vaerdier` | `()` | Værdier han selv har dannet, stærkeste først. | [src](../../../core/services/prompt_sections/formative_state.py#L40) |
 | function | `_graenser` | `()` | Hans egen model af hvad krop, hukommelse og bevidsthed ER for ham. | [src](../../../core/services/prompt_sections/formative_state.py#L61) |
-| function | `_uafsluttet` | `()` | Anger og brud der aldrig blev lukket. | [src](../../../core/services/prompt_sections/formative_state.py#L80) |
-| function | `_om_bjoern` | `()` | — | [src](../../../core/services/prompt_sections/formative_state.py#L126) |
-| function | `formative_state_section` | `()` | Én kompakt sektion. "" når alle kilder er tomme. | [src](../../../core/services/prompt_sections/formative_state.py#L139) |
-| function | `build_formative_state_surface` | `()` | Observationsflade — hvad sektionen ville sige, og hvor meget den fylder. | [src](../../../core/services/prompt_sections/formative_state.py#L147) |
+| function | `_uafsluttet` | `()` | Anger og brud der aldrig blev lukket. | [src](../../../core/services/prompt_sections/formative_state.py#L89) |
+| function | `_om_bjoern` | `()` | — | [src](../../../core/services/prompt_sections/formative_state.py#L135) |
+| function | `formative_state_section` | `()` | Én kompakt sektion. "" når alle kilder er tomme. | [src](../../../core/services/prompt_sections/formative_state.py#L148) |
+| function | `build_formative_state_surface` | `()` | Observationsflade — hvad sektionen ville sige, og hvor meget den fylder. | [src](../../../core/services/prompt_sections/formative_state.py#L156) |
 
 ## `core/services/prompt_sections/heartbeat_sections.py`
 _Heartbeat + future-agent + epistemic prompt sections._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_build_epistemic_layers_line` | `()` | Build compact line summarizing epistemic layer-distribution + wrongness. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L15) |
-| function | `_heartbeat_capability_truth_instruction` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L46) |
-| function | `_future_agent_runtime_truth_instruction` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L61) |
-| function | `_heartbeat_runtime_truth_instruction` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L75) |
-| function | `_heartbeat_living_context_line` | `()` | Add living heartbeat cycle phase + user mood + intermittence + trust-autonomy to heartbeat prompt. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L209) |
-| function | `_lane_identity_clause` | `(lane)` | 0.5 Multi-model identity contract — who is the entity in each lane? | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L511) |
-| function | `_heartbeat_due_summary` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L534) |
-| function | `_heartbeat_continuity_summary` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L552) |
-| function | `_heartbeat_liveness_summary` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L580) |
-| function | `_heartbeat_self_knowledge_section` | `()` | Heartbeat self-knowledge collector. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L599) |
-| function | `_heartbeat_private_brain_section` | `(context)` | Build a bounded private brain excerpt for the heartbeat prompt. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L612) |
-| function | `format_journal_for_heartbeat` | `(*, max_words=…)` | Format the latest creative journal entry for awareness-block injection. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L647) |
+| function | `_build_epistemic_layers_line` | `()` | Build compact line summarizing epistemic layer-distribution + wrongness. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L16) |
+| function | `_heartbeat_capability_truth_instruction` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L47) |
+| function | `_future_agent_runtime_truth_instruction` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L62) |
+| function | `_heartbeat_runtime_truth_instruction` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L76) |
+| function | `_heartbeat_living_context_line` | `(context=…)` | Add living heartbeat cycle phase + user mood + intermittence + trust-autonomy to heartbeat prompt. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L210) |
+| function | `_lane_identity_clause` | `(lane)` | 0.5 Multi-model identity contract — who is the entity in each lane? | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L666) |
+| function | `_heartbeat_due_summary` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L689) |
+| function | `_heartbeat_continuity_summary` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L707) |
+| function | `_heartbeat_liveness_summary` | `(context)` | — | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L735) |
+| function | `_heartbeat_self_knowledge_section` | `()` | Heartbeat self-knowledge collector. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L754) |
+| function | `_heartbeat_private_brain_section` | `(context)` | Build a bounded private brain excerpt for the heartbeat prompt. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L767) |
+| function | `format_journal_for_heartbeat` | `(*, max_words=…)` | Format the latest creative journal entry for awareness-block injection. | [src](../../../core/services/prompt_sections/heartbeat_sections.py#L802) |
 
 ## `core/services/prompt_sections/jarvis_brain.py`
 _Always-on Jarvis Brain summary injection for prompt_contract._
@@ -142,7 +193,7 @@ _Auto-inject of relevant brain fakta into prompt awareness._
 |---|---|---|---|---|
 | function | `_is_contentless_greeting` | `(message)` | True hvis beskeden kun er hilsen/pleasantry uden noget emne at være relevant til. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L32) |
 | function | `_ceiling_from_session_id` | `(session_id)` | Map session_id → visibility ceiling. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L44) |
-| function | `build_brain_facts_section` | `(*, user_message, session_id, top_k=…, threshold=…)` | Return markdown section with top-K relevant fakta, or "" if none. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L87) |
+| function | `build_brain_facts_section` | `(*, user_message, session_id, top_k=…, threshold=…)` | Return markdown section with top-K relevant fakta, or "" if none. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L86) |
 
 ## `core/services/prompt_sections/jarvis_brain_nudge.py`
 _Post-web-search nudge — encourages remember_this after Jarvis uses web tools._
@@ -156,17 +207,18 @@ _Det Jarvis har LÆRT om Bjørn — læsesiden (lærings-sløjfe 2026-09-04, blo
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_terms` | `(text)` | — | [src](../../../core/services/prompt_sections/learned_about_user.py#L54) |
-| function | `lexical_coverage` | `(query, text)` | Andel af beskedens betydningsbærende ord der findes i linjen (0-1). | [src](../../../core/services/prompt_sections/learned_about_user.py#L66) |
-| function | `_read_user_md` | `(workspace_dir)` | — | [src](../../../core/services/prompt_sections/learned_about_user.py#L74) |
-| function | `section_body` | `(text, headings)` | Brødteksten under den første overskrift i ``headings`` — "" hvis ingen. | [src](../../../core/services/prompt_sections/learned_about_user.py#L93) |
-| function | `parse_line` | `(raw)` | Én Lært-linje → {text, date, source}. Suffikset er valgfrit. | [src](../../../core/services/prompt_sections/learned_about_user.py#L113) |
-| function | `learned_lines` | `(workspace_dir)` | Alle linjer i `## Lært`, nyeste sidst (filens rækkefølge). | [src](../../../core/services/prompt_sections/learned_about_user.py#L125) |
-| function | `core_lines` | `(workspace_dir)` | Linjerne i `## Kerne` — dem der altid er i prompten. | [src](../../../core/services/prompt_sections/learned_about_user.py#L138) |
-| function | `note_selected` | `(texts)` | Tæl at disse linjer blev valgt ind. Kuratorens signal. Self-safe. | [src](../../../core/services/prompt_sections/learned_about_user.py#L148) |
-| function | `selection_counts` | `()` | — | [src](../../../core/services/prompt_sections/learned_about_user.py#L167) |
-| function | `select_learned_lines` | `(user_message, *, workspace_dir, max_lines=…, max_chars=…, min_coverage=…, count_selection=…)` | De mest relevante `## Lært`-linjer for det Bjørn lige skrev. | [src](../../../core/services/prompt_sections/learned_about_user.py#L178) |
-| function | `build_learned_section` | `(user_message, *, workspace_dir, max_lines=…, max_chars=…)` | Prompt-linjen til `[HUKOMMELSE]` — "" når intet er relevant. | [src](../../../core/services/prompt_sections/learned_about_user.py#L225) |
+| function | `_terms` | `(text)` | — | [src](../../../core/services/prompt_sections/learned_about_user.py#L71) |
+| function | `lexical_coverage` | `(query, text)` | Andel af beskedens betydningsbærende ord der findes i linjen (0-1). | [src](../../../core/services/prompt_sections/learned_about_user.py#L83) |
+| function | `_read_user_md` | `(workspace_dir)` | — | [src](../../../core/services/prompt_sections/learned_about_user.py#L91) |
+| function | `section_body` | `(text, headings)` | Brødteksten under den første overskrift i ``headings`` — "" hvis ingen. | [src](../../../core/services/prompt_sections/learned_about_user.py#L110) |
+| function | `parse_line` | `(raw)` | Én Lært-linje → {text, date, source}. Suffikset er valgfrit. | [src](../../../core/services/prompt_sections/learned_about_user.py#L130) |
+| function | `learned_lines` | `(workspace_dir)` | Alle linjer i `## Lært`, nyeste sidst (filens rækkefølge). | [src](../../../core/services/prompt_sections/learned_about_user.py#L142) |
+| function | `core_lines` | `(workspace_dir)` | Linjerne i `## Kerne` — dem der altid er i prompten. | [src](../../../core/services/prompt_sections/learned_about_user.py#L155) |
+| function | `note_selected` | `(texts)` | Tæl at disse linjer blev valgt ind. Kuratorens signal. Self-safe. | [src](../../../core/services/prompt_sections/learned_about_user.py#L165) |
+| function | `selection_counts` | `()` | — | [src](../../../core/services/prompt_sections/learned_about_user.py#L184) |
+| function | `select_learned_lines` | `(user_message, *, workspace_dir, max_lines=…, max_chars=…, min_coverage=…, count_selection=…)` | De mest relevante `## Lært`-linjer for det Bjørn lige skrev. | [src](../../../core/services/prompt_sections/learned_about_user.py#L195) |
+| function | `build_profile_section` | `(*, workspace_dir, max_chars=…)` | Biografien: `## Personal` + `## People` — fast i prompten, "" hvis tom. | [src](../../../core/services/prompt_sections/learned_about_user.py#L242) |
+| function | `build_learned_section` | `(user_message, *, workspace_dir, max_lines=…, max_chars=…, header=…)` | Prompt-linjen til `[HUKOMMELSE]` — "" når intet er relevant. | [src](../../../core/services/prompt_sections/learned_about_user.py#L283) |
 
 ## `core/services/prompt_sections/loop_compliance.py`
 _Loop-compliance self-check section._
@@ -182,30 +234,36 @@ _MEMORY.md selection by SECTION for the visible prompt (memory repair 2026-09-04
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_render` | `(section, text, *, max_chars)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L32) |
-| function | `_terms` | `(text)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L41) |
-| function | `_lexical_coverage` | `(query, section, text)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L53) |
-| function | `_memory_md_sections` | `(workspace_dir)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L61) |
-| function | `_focused_excerpt` | `(msg, text, *, max_chars=…)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L94) |
-| function | `_lexical_candidates` | `(msg, workspace_dir, *, limit)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L124) |
-| function | `select_memory_md_sections` | `(user_message, *, workspace_dir, max_sections=…, max_chars=…, min_score=…)` | Return up to ``max_sections`` rendered MEMORY.md sections, most relevant first. | [src](../../../core/services/prompt_sections/memory_md_selection.py#L140) |
+| function | `_mask` | `(text)` | Maskér hemmeligheder i den tekst der FAKTISK naar prompten. | [src](../../../core/services/prompt_sections/memory_md_selection.py#L39) |
+| function | `_render` | `(section, text, *, max_chars)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L69) |
+| function | `_terms` | `(text)` | Termsaettet for en tekst — CACHET (12/10-2026). | [src](../../../core/services/prompt_sections/memory_md_selection.py#L82) |
+| function | `_sektioner_og_vaegte` | `(workspace_dir)` | Sektionerne og deres idf-vaegte, cachet paa filens (mtime, stoerrelse). | [src](../../../core/services/prompt_sections/memory_md_selection.py#L112) |
+| function | `_idf_vaegte` | `(sektioner)` | log(N/df) pr. term over sektionerne. Tom dict naar der er for lidt data. | [src](../../../core/services/prompt_sections/memory_md_selection.py#L135) |
+| function | `_lexical_coverage` | `(query, section, text, *, vaegte=…)` | Hvor meget af forespoergslen daekker denne sektion, 0..1. | [src](../../../core/services/prompt_sections/memory_md_selection.py#L167) |
+| function | `_memory_md_sections` | `(workspace_dir)` | Parse MEMORY.md til (overskrift, tekst) — UDEN at maskere. | [src](../../../core/services/prompt_sections/memory_md_selection.py#L197) |
+| function | `_focused_excerpt` | `(msg, text, *, max_chars=…)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L238) |
+| function | `_lexical_candidates` | `(msg, workspace_dir, *, limit, vaegte=…)` | — | [src](../../../core/services/prompt_sections/memory_md_selection.py#L268) |
+| function | `select_memory_md_sections` | `(user_message, *, workspace_dir, max_sections=…, max_chars=…, min_score=…)` | Return up to ``max_sections`` rendered MEMORY.md sections, most relevant first. | [src](../../../core/services/prompt_sections/memory_md_selection.py#L301) |
 
 ## `core/services/prompt_sections/memory_recall.py`
 _Memory recall section builder — udskilt fra prompt_contract.py (Boy Scout)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_md_line_vecs` | `(user_id=…)` | Cached {linje: vektor} for MEMORY.md. Embeddes ÉN gang pr. mtime i baggrunden. | [src](../../../core/services/prompt_sections/memory_recall.py#L42) |
-| function | `_resolve_user_id` | `(session_id=…)` | Resolve user_id eksplicit (recall-sektionerne kører UDEN current_user_id()-kontekst | [src](../../../core/services/prompt_sections/memory_recall.py#L87) |
-| function | `_memory_md_lines` | `(user_id=…)` | Cached MEMORY.md-LINJER (kun tekst, ingen embedding → nul cold-start-cost). | [src](../../../core/services/prompt_sections/memory_recall.py#L104) |
-| function | `_keywords` | `(text)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L122) |
-| function | `_semantic_dedup_lines` | `(lines, threshold=…)` | Drop linjer der semantisk dublerer en TIDLIGERE beholdt linje (samme budskab, | [src](../../../core/services/prompt_sections/memory_recall.py#L130) |
-| function | `_is_semantic_dup_of_memory` | `(text, user_id=…)` | True hvis `text` semantisk matcher en MEMORY.md-linje (allerede gemt, anden ordlyd). | [src](../../../core/services/prompt_sections/memory_recall.py#L167) |
-| function | `_visible_memory_recall_bundle_section` | `(*, session_id, user_message, compact)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L202) |
-| function | `_private_brain_recall_lines` | `(*, limit)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L233) |
-| function | `_recent_tool_recall_lines` | `(session_id, *, limit)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L260) |
-| function | `_memory_candidate_recall_lines` | `(*, limit, session_id=…)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L296) |
-| function | `_clip_line` | `(value, *, limit)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L356) |
+| function | `_md_vecs_cache_path` | `(user_id=…)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L54) |
+| function | `_load_md_vecs_from_disk` | `(user_id=…)` | Laes linjevektorer fra disk. Tom dict = ingen brugbar cache → fuld bygning. | [src](../../../core/services/prompt_sections/memory_recall.py#L63) |
+| function | `_save_md_vecs_to_disk` | `(vecs, user_id=…)` | Skriv linjevektorer til disk. Self-safe — en fejl her maa aldrig ramme turen. | [src](../../../core/services/prompt_sections/memory_recall.py#L83) |
+| function | `_md_line_vecs` | `(user_id=…)` | Cached {linje: vektor} for MEMORY.md. Embeddes ÉN gang pr. mtime i baggrunden. | [src](../../../core/services/prompt_sections/memory_recall.py#L109) |
+| function | `_resolve_user_id` | `(session_id=…)` | Resolve user_id eksplicit (recall-sektionerne kører UDEN current_user_id()-kontekst | [src](../../../core/services/prompt_sections/memory_recall.py#L188) |
+| function | `_memory_md_lines` | `(user_id=…)` | Cached MEMORY.md-LINJER (kun tekst, ingen embedding → nul cold-start-cost). | [src](../../../core/services/prompt_sections/memory_recall.py#L207) |
+| function | `_keywords` | `(text)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L225) |
+| function | `_semantic_dedup_lines` | `(lines, threshold=…)` | Drop linjer der semantisk dublerer en TIDLIGERE beholdt linje (samme budskab, | [src](../../../core/services/prompt_sections/memory_recall.py#L233) |
+| function | `_is_semantic_dup_of_memory` | `(text, user_id=…)` | True hvis `text` semantisk matcher en MEMORY.md-linje (allerede gemt, anden ordlyd). | [src](../../../core/services/prompt_sections/memory_recall.py#L270) |
+| function | `_visible_memory_recall_bundle_section` | `(*, session_id, user_message, compact)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L305) |
+| function | `_private_brain_recall_lines` | `(*, limit)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L360) |
+| function | `_recent_tool_recall_lines` | `(session_id, *, limit)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L387) |
+| function | `_memory_candidate_recall_lines` | `(*, limit, session_id=…)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L423) |
+| function | `_clip_line` | `(value, *, limit)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L483) |
 
 ## `core/services/prompt_sections/memory_scoring.py`
 _core/services/prompt_sections/memory_scoring.py_
@@ -225,13 +283,21 @@ _MEMORY.md line/section selection for the visible prompt._
 | class | `MemorySectionSelection` | `` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L46) |
 | function | `_track_memory_selection` | `(selection, mode, candidate_count)` | Telemetry lives in prompt_contract (module-level history); lazy import avoids a cycle. | [src](../../../core/services/prompt_sections/memory_selection.py#L58) |
 | function | `_workspace_memory_section` | `(path, *, label, user_message, max_lines, max_chars, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L67) |
-| function | `_today_daily_memory_lines` | `(*, limit=…)` | Read today's daily memory lines for injection into visible prompts. | [src](../../../core/services/prompt_sections/memory_selection.py#L127) |
-| function | `_recent_daily_memory_lines` | `(*, limit=…, days=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L140) |
-| function | `_workspace_memory_entries` | `(path)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L149) |
-| function | `_select_relevant_memory_entries` | `(entries, *, user_message, max_lines, max_chars, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L168) |
-| function | `memory_could_change_answer` | `(user_message, memory_text)` | Cheap gate: inject memory only when it can affect this answer's substance. | [src](../../../core/services/prompt_sections/memory_selection.py#L260) |
-| function | `_filter_answer_changing_memory` | `(user_message, lines)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L280) |
-| function | `_bounded_nl_memory_selection` | `(*, user_message, entries, max_lines, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L284) |
+| function | `_today_daily_memory_lines` | `(*, limit=…)` | Read today's daily memory lines for injection into visible prompts. | [src](../../../core/services/prompt_sections/memory_selection.py#L139) |
+| function | `_recent_daily_memory_lines` | `(*, limit=…, days=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L152) |
+| function | `_workspace_memory_line_count` | `(path)` | Antal linjer der VILLE blive entries — uden at maskere hemmeligheder. | [src](../../../core/services/prompt_sections/memory_selection.py#L161) |
+| function | `_workspace_memory_entries` | `(path)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L186) |
+| function | `_select_relevant_memory_entries` | `(entries, *, user_message, max_lines, max_chars, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L205) |
+| function | `memory_could_change_answer` | `(user_message, memory_text)` | Cheap gate: inject memory only when it can affect this answer's substance. | [src](../../../core/services/prompt_sections/memory_selection.py#L297) |
+| function | `_filter_answer_changing_memory` | `(user_message, lines)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L317) |
+| function | `_bounded_nl_memory_selection` | `(*, user_message, entries, max_lines, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L321) |
+
+## `core/services/prompt_sections/output_discipline.py`
+_Output discipline guidance for visible model prompts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_output_discipline_instruction` | `(*, strength)` | Return the output guidance appropriate to a model's strength. | [src](../../../core/services/prompt_sections/output_discipline.py#L4) |
 
 ## `core/services/prompt_sections/pattern_counterfactuals.py`
 _Surface pattern-counterfactual hypotheses in the prompt._
@@ -288,20 +354,21 @@ _Runtime self-report + self-model prompt sections._
 | function | `_self_model_signal_tracking_section` | `()` | Bridge to self_model_signal_tracking prompt section in visible chat. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L15) |
 | function | `_runtime_resource_signal_section` | `()` | Bridge to runtime_resource_signal in visible support sections. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L32) |
 | function | `_runtime_self_report_instruction` | `(*, user_message, runtime_self_report_context)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L48) |
-| function | `_self_deception_guard_lines` | `(*, question_gate=…, autonomy_pressure=…, open_loops=…)` | Build self-deception guard constraint lines for the visible prompt. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L174) |
-| function | `_visible_self_knowledge_lines` | `()` | Build compact self-knowledge lines for the visible self-report section. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L216) |
-| function | `_runtime_self_report_query_profile` | `(user_message)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L267) |
-| function | `_runtime_self_report_routing_lines` | `(*, query_profile, open_loop_count, current_runtime_state)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L333) |
-| function | `_merge_runtime_self_report_state` | `(*, regulation_state, regulation_pressure, private_tone, private_pressure)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L376) |
-| function | `_runtime_awareness_prompt_surface` | `(*, limit)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L390) |
-| function | `_should_include_self_report` | `(text)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L412) |
+| function | `_self_deception_guard_lines` | `(*, question_gate=…, autonomy_pressure=…, open_loops=…)` | Build self-deception guard constraint lines for the visible prompt. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L175) |
+| function | `_visible_core_state_lines` | `()` | De aktive kernetilstande — lagt FOERST i sektionen. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L217) |
+| function | `_visible_self_knowledge_lines` | `()` | Build compact self-knowledge lines for the visible self-report section. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L258) |
+| function | `_runtime_self_report_query_profile` | `(user_message)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L309) |
+| function | `_runtime_self_report_routing_lines` | `(*, query_profile, open_loop_count, current_runtime_state)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L375) |
+| function | `_merge_runtime_self_report_state` | `(*, regulation_state, regulation_pressure, private_tone, private_pressure)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L418) |
+| function | `_runtime_awareness_prompt_surface` | `(*, limit)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L432) |
+| function | `_should_include_self_report` | `(text)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L454) |
 
 ## `core/services/prompt_sections/section_placement.py`
 _Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L79) |
+| function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L110) |
 
 ## `core/services/prompt_sections/support_signals_section.py`
 _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._
@@ -310,6 +377,26 @@ _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._
 |---|---|---|---|---|
 | function | `byg_support_indhold` | `(support_raw)` | Saml support-blokkene til ÉN sektion med forbeholdet øverst. | [src](../../../core/services/prompt_sections/support_signals_section.py#L33) |
 
+## `core/services/prompt_sections/tail_section_builders.py`
+_Smaa, selvstaendige sektionsbyggere til promptens dynamiske hale._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_clear_central_notices_cache` | `()` | Test/operatør-søm: næste læsning henter et nyt incident-snapshot. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L21) |
+| function | `_alder_tekst` | `(ts, *, nu)` | Kort alder ('23m', '2d 6t') fra en ISO-tidsstempel. Tom streng hvis den ikke kan læses. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L27) |
+| function | `_central_notices_section` | `(session_id=…)` | Centralens aktuelle tilstand med VIGTIGHEDSGRAD — så Jarvis ser den uden at spørge. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L44) |
+| function | `_pending_promises_section` | `(session_id)` | Bjørn-gate (16. jun 2026): rejs Jarvis' åbne fremtids-løfter prominent, så | [src](../../../core/services/prompt_sections/tail_section_builders.py#L127) |
+| function | `_connected_connectors_section` | `()` | Surface brugerens FORBUNDNE plugins/connectors så Jarvis ved han har adgang. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L161) |
+| function | `_open_questions_section` | `(*, limit=…)` | Surface curiosity_daemon._open_questions into the visible prompt. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L209) |
+| function | `_time_pin_section` | `()` | Prominent, unmissable time indicator — placed high in every system prompt. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L241) |
+
+## `core/services/prompt_sections/task_adoption.py`
+_Den korte, faste pegepind til agent-kontraktens ene oprettelsesvej._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `task_adoption_hint` | `()` | Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket. | [src](../../../core/services/prompt_sections/task_adoption.py#L11) |
+
 ## `core/services/prompt_sections/tool_discovery_nudge.py`
 _Peg paa de vaerktoejer han ikke kan se — han kan ikke soege efter det han ikke ved findes._
 
@@ -317,61 +404,76 @@ _Peg paa de vaerktoejer han ikke kan se — han kan ikke soege efter det han ikk
 |---|---|---|---|---|
 | function | `_enabled` | `()` | Kill-switch. **Default OFF** — se maalingen nedenfor. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L48) |
 | function | `_skygge` | `()` | Skygge-tilstand: REGN nudgen ud og LOG den, men injicér den ikke. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L88) |
-| function | `_er_prewarm` | `(session_id)` | Prewarm-ture varmer cachen — de skal ikke koste et embedding-kald. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L132) |
-| function | `_er_internt` | `(beskrivelse)` | Handler vaerktoejet om HANS indre maskineri frem for Bjoerns verden? | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L195) |
-| function | `_er_social` | `(besked)` | Kort OG socialt. Laengden alene raekker ikke — «send en mail til bjorn og | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L201) |
-| function | `_har_handleverbum` | `(besked)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L219) |
-| function | `_registrerede_navne` | `()` | Navne der FAKTISK findes lige nu. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L224) |
-| function | `_katalog_tekst` | `()` | Katalogets klartekst. Tom streng hvis den ikke kan laeses. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L246) |
-| function | `_staar_i_katalog` | `(navn, katalog)` | Staar NAVNET i klartekst i kataloget? Saa behoever han intet nudge. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L256) |
-| function | `_kernens_navne` | `()` | De vaerktoejer der ALTID sendes med — dem behoever han intet nudge om. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L276) |
-| function | `_undertrykt` | `(session_id, navn)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L324) |
-| function | `_husk_nudge` | `(session_id, navn)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L334) |
-| function | `_log_nudge` | `(navn, session_id, score, *, gate=…)` | Fase-1-logging. Uden den kan vi ikke maale om nudgen virker — hverken | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L346) |
-| function | `_korpus` | `()` | Leksikalsk korpus over vaerktoejerne, bygget én gang pr. vaerktoejssaet. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L367) |
-| function | `_matches` | `(besked, kandidater=…)` | Bedste leksikalske bud blandt ``kandidater``, eller ``None``. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L386) |
-| function | `_brugerens_hyppige_ord` | `()` | Ord han bruger hele tiden — spaerret uanset hvor saerkende de er. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L417) |
-| function | `_intent_gate` | `(besked, navn)` | Modellens dom, eller ``False`` hvis den ikke kunne afgives. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L463) |
-| function | `tool_discovery_nudge_section` | `(user_message, session_id=…)` | Prompt-sektion der peger paa ET relevant vaerktoej uden for hans kasse. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L479) |
-| function | `_GULV` | `()` | Laeses ved kaldet, ikke ved import — saa fladen ikke fryser en gammel vaerdi. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L552) |
-| function | `_FAKTOR` | `()` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L558) |
-| function | `build_tool_discovery_nudge_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad nudgen ville sige om denne besked. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L563) |
+| function | `_er_auto_session` | `(session_id)` | Er dette mit eget maskineri frem for en samtale med Bjørn? | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L132) |
+| function | `_er_prewarm` | `(session_id)` | Prewarm-ture varmer cachen — de skal ikke koste et embedding-kald. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L160) |
+| function | `_er_internt` | `(beskrivelse)` | Handler vaerktoejet om HANS indre maskineri frem for Bjoerns verden? | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L223) |
+| function | `_er_social` | `(besked)` | Kort OG socialt. Laengden alene raekker ikke — «send en mail til bjorn og | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L229) |
+| function | `_har_handleverbum` | `(besked)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L247) |
+| function | `_registrerede_navne` | `()` | Navne der FAKTISK findes lige nu. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L252) |
+| function | `_katalog_tekst` | `()` | Katalogets klartekst. Tom streng hvis den ikke kan laeses. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L275) |
+| function | `_staar_i_katalog` | `(navn, katalog)` | Staar NAVNET i klartekst i kataloget? Saa behoever han intet nudge. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L285) |
+| function | `_kernens_navne` | `()` | De vaerktoejer der FAKTISK blev sendt — dem behoever han intet nudge om. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L305) |
+| function | `_undertrykt` | `(session_id, navn)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L366) |
+| function | `_husk_nudge` | `(session_id, navn)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L376) |
+| function | `_log_nudge` | `(navn, session_id, score, *, gate=…)` | Fase-1-logging. Uden den kan vi ikke maale om nudgen virker — hverken | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L388) |
+| function | `_korpus` | `()` | Leksikalsk korpus over vaerktoejerne, bygget én gang pr. vaerktoejssaet. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L409) |
+| function | `_matches` | `(besked, kandidater=…)` | Bedste leksikalske bud blandt ``kandidater``, eller ``None``. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L433) |
+| function | `_brugerens_hyppige_ord` | `()` | Ord han bruger hele tiden — spaerret uanset hvor saerkende de er. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L464) |
+| function | `_intent_gate` | `(besked, navn)` | Modellens dom, eller ``False`` hvis den ikke kunne afgives. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L510) |
+| function | `tool_discovery_nudge_section` | `(user_message, session_id=…)` | Prompt-sektion der peger paa ET relevant vaerktoej uden for hans kasse. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L526) |
+| function | `_GULV` | `()` | Laeses ved kaldet, ikke ved import — saa fladen ikke fryser en gammel vaerdi. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L625) |
+| function | `_FAKTOR` | `()` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L631) |
+| function | `build_tool_discovery_nudge_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad nudgen ville sige om denne besked. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L636) |
 
 ## `core/services/prompt_sections/transcript_sections.py`
 _Transcript rendering + session compaction for prompts._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_tool_results_as_input` | `()` | Skal historiske tool-resultater bæres på USER-siden i stedet for at blive flettet | [src](../../../core/services/prompt_sections/transcript_sections.py#L21) |
-| function | `chat_session_messages_since_last_compact` | `(*args, **kwargs)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L48) |
-| function | `_lifecycle_enabled` | `()` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L53) |
-| function | `_cold_floor_for` | `(session_id)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L61) |
-| function | `recent_chat_session_messages` | `(*args, **kwargs)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L69) |
-| function | `recent_chat_session_messages_by_user_turns` | `(*args, **kwargs)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L74) |
-| function | `visible_session_continuity` | `(*args, **kwargs)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L79) |
-| function | `_visible_session_continuity_instruction` | `()` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L84) |
-| function | `_recent_transcript_section` | `(session_id, *, limit, include)` | Legacy flat-text fallback — used only when structured messages are not viable. | [src](../../../core/services/prompt_sections/transcript_sections.py#L139) |
-| function | `_resolve_speaker_display` | `(user_id)` | Map a chat_messages.user_id (Discord ID, etc.) to et afsender-præfiks med | [src](../../../core/services/prompt_sections/transcript_sections.py#L192) |
-| function | `_build_structured_transcript_messages` | `(session_id, *, limit, include, bivirkninger=…)` | Build structured chat messages from recent transcript. | [src](../../../core/services/prompt_sections/transcript_sections.py#L230) |
-| function | `_round_collapse_enabled` | `()` | Kollaps konsekutive COLD tool-results til ÉT rundesummary. Default OFF. | [src](../../../core/services/prompt_sections/transcript_sections.py#L543) |
-| function | `_tool_name_from_stub` | `(stub)` | Træk tool-navnet ud af en cold-stub. Formatet er | [src](../../../core/services/prompt_sections/transcript_sections.py#L580) |
-| function | `_render_collapsed_round` | `(tool_names)` | Ét deterministisk summary for en sekvens af kollapsede cold-results. | [src](../../../core/services/prompt_sections/transcript_sections.py#L591) |
-| function | `_get_compact_marker_for_transcript` | `(session_id)` | Fetch the most recent compact marker for this session (monkeypatchable). | [src](../../../core/services/prompt_sections/transcript_sections.py#L609) |
-| function | `_make_structured_summariser` | `(focus=…, *, session_id=…)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L652) |
-| function | `_run_session_compaction` | `(session_id, keep_recent, *, low_water_tokens=…, focus=…)` | Baggrundstraaden. Selve arbejdet sker i kompaktering.komprimer_session; | [src](../../../core/services/prompt_sections/transcript_sections.py#L657) |
-| function | `_maybe_auto_compact_session` | `(session_id, current_messages, settings)` | Trigger session compact hvis transcript-tokens overstiger tærsklen — i BAGGRUNDEN. | [src](../../../core/services/prompt_sections/transcript_sections.py#L693) |
+| function | `_prefix_absolute_transcript_time` | `(content, raw_created_at)` | Prefix one utterance with its immutable Copenhagen wall-clock time. | [src](../../../core/services/prompt_sections/transcript_sections.py#L24) |
+| function | `_approval_udfald` | `(item)` | Hvilket udfald baerer et godkendelses-kort? ``pending`` hvis ukendt. | [src](../../../core/services/prompt_sections/transcript_sections.py#L48) |
+| function | `_approval_udfald_tekst` | `(item)` | Én linje der forklarer HVORFOR et tool-svar ligger i historikken. | [src](../../../core/services/prompt_sections/transcript_sections.py#L89) |
+| function | `_efterfoelges_af_tool` | `(window, index)` | Kommer der et ``tool``-svar umiddelbart efter dette kort? | [src](../../../core/services/prompt_sections/transcript_sections.py#L110) |
+| function | `_tool_results_as_input` | `()` | Skal historiske tool-resultater bæres på USER-siden i stedet for at blive flettet | [src](../../../core/services/prompt_sections/transcript_sections.py#L127) |
+| function | `chat_session_messages_since_last_compact` | `(*args, **kwargs)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L154) |
+| function | `_lifecycle_enabled` | `()` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L159) |
+| function | `_cold_floor_for` | `(session_id)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L167) |
+| function | `recent_chat_session_messages` | `(*args, **kwargs)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L175) |
+| function | `recent_chat_session_messages_by_user_turns` | `(*args, **kwargs)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L180) |
+| function | `visible_session_continuity` | `(*args, **kwargs)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L185) |
+| function | `_visible_session_continuity_instruction` | `()` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L190) |
+| function | `_recent_transcript_section` | `(session_id, *, limit, include)` | Legacy flat-text fallback — used only when structured messages are not viable. | [src](../../../core/services/prompt_sections/transcript_sections.py#L245) |
+| function | `_resolve_speaker_display` | `(user_id)` | Map a chat_messages.user_id (Discord ID, etc.) to et afsender-præfiks med | [src](../../../core/services/prompt_sections/transcript_sections.py#L298) |
+| function | `_build_structured_transcript_messages` | `(session_id, *, limit, include, bivirkninger=…)` | Build structured chat messages from recent transcript. | [src](../../../core/services/prompt_sections/transcript_sections.py#L336) |
+| function | `_round_collapse_enabled` | `()` | Kollaps konsekutive COLD tool-results til ÉT rundesummary. Default OFF. | [src](../../../core/services/prompt_sections/transcript_sections.py#L715) |
+| function | `_tool_name_from_stub` | `(stub)` | Træk tool-navnet ud af en cold-stub. Formatet er | [src](../../../core/services/prompt_sections/transcript_sections.py#L752) |
+| function | `_render_collapsed_round` | `(tool_names)` | Ét deterministisk summary for en sekvens af kollapsede cold-results. | [src](../../../core/services/prompt_sections/transcript_sections.py#L763) |
+| function | `_get_compact_marker_for_transcript` | `(session_id)` | Fetch the most recent compact marker for this session (monkeypatchable). | [src](../../../core/services/prompt_sections/transcript_sections.py#L781) |
+| function | `_make_structured_summariser` | `(focus=…, *, session_id=…)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L824) |
+| function | `_run_session_compaction` | `(session_id, keep_recent, *, low_water_tokens=…, focus=…)` | Baggrundstraaden. Selve arbejdet sker i kompaktering.komprimer_session; | [src](../../../core/services/prompt_sections/transcript_sections.py#L829) |
+| function | `_maybe_auto_compact_session` | `(session_id, current_messages, settings)` | Trigger session compact hvis transcript-tokens overstiger tærsklen — i BAGGRUNDEN. | [src](../../../core/services/prompt_sections/transcript_sections.py#L865) |
+
+## `core/services/prompt_sections/visible_capability_truth.py`
+_Scope-aware capability truth for visible prompts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_scope` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L18) |
+| function | `_legacy_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L26) |
+| function | `_visible_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L47) |
+| function | `_visible_capability_id_summary` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L80) |
 
 ## `core/services/prompt_sections/workspace_files.py`
 _Workspace file section helpers — udskilt fra prompt_contract.py (Boy Scout)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_effective_size` | `(path)` | Byte-størrelse af workspace-fil, encryption-aware. | [src](../../../core/services/prompt_sections/workspace_files.py#L32) |
-| function | `_resolve_with_shared_fallback` | `(path)` | Hvis `path` peger på en stub-tynd identitets-fil og shared/<navn> | [src](../../../core/services/prompt_sections/workspace_files.py#L50) |
-| function | `_development_section_text` | `(text)` | Body of a `## Udvikling` section, or "" when absent. | [src](../../../core/services/prompt_sections/workspace_files.py#L83) |
-| function | `_core_section_text` | `(text)` | Body of a `## Kerne` (or `## Core`) section, or "" when absent. | [src](../../../core/services/prompt_sections/workspace_files.py#L103) |
-| function | `_workspace_file_section` | `(path, *, label, max_lines, max_chars)` | — | [src](../../../core/services/prompt_sections/workspace_files.py#L123) |
-| function | `_workspace_guidance_section` | `(path, *, label, max_lines, max_chars)` | — | [src](../../../core/services/prompt_sections/workspace_files.py#L180) |
-| function | `_ws_exists` | `(path)` | Eksistens-tjek encryption-aware (.enc tæller for member-filer). | [src](../../../core/services/prompt_sections/workspace_files.py#L196) |
-| function | `_workspace_optional_file_section` | `(path, *, fallback_path, label, max_lines, max_chars)` | — | [src](../../../core/services/prompt_sections/workspace_files.py#L204) |
+| function | `_effective_size` | `(path)` | Byte-størrelse af workspace-fil, encryption-aware. | [src](../../../core/services/prompt_sections/workspace_files.py#L31) |
+| function | `_resolve_with_shared_fallback` | `(path)` | Brug kun shared/ som fallback for ejerens stub-tynde identitetsfil. | [src](../../../core/services/prompt_sections/workspace_files.py#L49) |
+| function | `_development_section_text` | `(text)` | Body of a `## Udvikling` section, or "" when absent. | [src](../../../core/services/prompt_sections/workspace_files.py#L90) |
+| function | `_core_section_text` | `(text)` | Body of a `## Kerne` (or `## Core`) section, or "" when absent. | [src](../../../core/services/prompt_sections/workspace_files.py#L110) |
+| function | `_workspace_file_section` | `(path, *, label, max_lines, max_chars)` | — | [src](../../../core/services/prompt_sections/workspace_files.py#L130) |
+| function | `_workspace_guidance_section` | `(path, *, label, max_lines, max_chars)` | — | [src](../../../core/services/prompt_sections/workspace_files.py#L187) |
+| function | `_ws_exists` | `(path)` | Eksistens-tjek encryption-aware (.enc tæller for member-filer). | [src](../../../core/services/prompt_sections/workspace_files.py#L203) |
+| function | `_workspace_optional_file_section` | `(path, *, fallback_path, label, max_lines, max_chars)` | — | [src](../../../core/services/prompt_sections/workspace_files.py#L211) |
 

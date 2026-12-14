@@ -15,6 +15,7 @@ from core.services.tool_result_store import (
 )
 from core.runtime.db import connect
 from core.services.chat_crypto import dekrypter_sessionsraekker
+from core.services.chat_session_private_metadata import decrypt_session_text, encrypt_session_text
 from core.runtime.db_core import skriv_med_genforsoeg
 from core.identity.samtale_scope import aktuel_samtale_workspace
 
@@ -74,6 +75,18 @@ def create_chat_session(
     session_id = f"chat-{uuid4().hex}"
     created_at = datetime.now(UTC).isoformat()
     normalized_title = _normalize_title(title) or "New chat"
+    title_origin = "auto" if _er_pladsholder(normalized_title) else "explicit"
+    # Hvem bad om denne samtale? Spørgsmålet stilles HER, hvor svaret findes —
+    # ikke bagefter ud fra hvem der tilfældigvis skrev sidst (19/10-2026).
+    # Tom streng er et ærligt «ved det ikke»: en oprettelse uden for en
+    # request-kontekst (fx en test eller et internt kald) må ikke gætte.
+    from core.identity.workspace_context import current_user_id, current_workspace_name
+    opretter = str(current_user_id() or "").strip()
+    if normalized_title != "New chat":
+        normalized_title = encrypt_session_text(
+            normalized_title, session_id,
+            user_id=opretter, workspace_name=current_workspace_name() or "",
+        )
     # Kun to slags. En ukendt vaerdi bliver til 'chat' frem for at blive skrevet
     # ned: en raekke med kind='kode' (dansk stavning, et tastefejl, hvad som
     # helst) ville vaere usynlig i BEGGE lister, og en samtale man ikke kan
@@ -85,11 +98,13 @@ def create_chat_session(
         conn.execute(
             """
             INSERT INTO chat_sessions (session_id, title, created_at, updated_at,
-                                       workspace_kind, workspace_root, kind)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                                       workspace_kind, workspace_root, kind,
+                                       owner_user_id, title_origin)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (session_id, normalized_title, created_at, created_at,
-             (workspace_kind or None), (workspace_root or None), art),
+             (workspace_kind or None), (workspace_root or None), art, opretter,
+             title_origin),
         )
     # Ledger-kanariefugl (fase 11): er den armet, baerer DENNE session
     # observationsvinduet. Fail-safe — en kanariefugl maa aldrig kunne vaelte
@@ -137,6 +152,45 @@ def get_or_create_named_session(session_id: str, title: str) -> str:
     return session_id
 
 
+def most_recent_session_id_for_user(user_id: str) -> str:
+    """Session_id of the most recently updated session BELONGING to `user_id`.
+
+    Målt 26/10-2026: `most_recent_session_id()` har ingen `WHERE user_id` — den
+    tager den nyeste session i HELE systemet. En rutine der leverede til «den
+    sidst aktive session» skrev derfor til en anden brugers session. Det var
+    grunden til at rutine-leverancen blev gjort session-neutral med vilje; den
+    beslutning var rigtig, men løsningen var at scopet manglede, ikke at
+    sessionen skulle afvises.
+
+    Koblingen er `chat_messages.user_id` + `workspace_name` — IKKE
+    `chat_sessions.owner_user_id`, hvis id-format ikke matcher `users.user_id`
+    (numeriske id'er dér er Discord-id'er). Samme kobling som
+    `list_chat_sessions` bruger.
+
+    Returnerer '' naar brugeren ikke har nogen session — kalderen skal selv
+    afgøre om der saa skal falde tilbage til inbox.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        return ""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT s.session_id
+              FROM chat_sessions s
+             WHERE EXISTS (
+                   SELECT 1 FROM chat_messages m
+                    WHERE m.session_id = s.session_id
+                      AND m.user_id = ?
+             )
+             ORDER BY s.updated_at DESC, s.id DESC
+             LIMIT 1
+            """,
+            (uid,),
+        ).fetchone()
+    return str(row[0]) if row and row[0] else ""
+
+
 def most_recent_session_id() -> str:
     """Lightweight: session_id of the most recently updated session.
 
@@ -174,7 +228,7 @@ def _sikr_flag_kolonner(conn) -> None:
     ved siden af de subselects forespoergslen allerede laver — og langt
     billigere end en cache der lyver.
     """
-    for kolonne in ("pinned", "archived"):
+    for kolonne in ("pinned", "archived", "remote_visible"):
         try:
             conn.execute(f"ALTER TABLE chat_sessions ADD COLUMN {kolonne} INTEGER NOT NULL DEFAULT 0")
         except Exception:
@@ -198,6 +252,18 @@ def _sikr_flag_kolonner(conn) -> None:
             )
         except Exception:
             pass
+    # EJERSKABS-BEVISET (19/10-2026). Bjørn: «stemple ejerskab på sessionen ved
+    # oprettelsen». Indtil nu blev ejeren UDLEDT af den seneste brugerbesked, så
+    # beviset afhang af hvem der tilfældigvis skrev sidst — og et autonomt run
+    # skriver Bjørns id på sin egen prompt. Kolonnen her er stemplet på det
+    # tidspunkt samtalen blev oprettet, hvor vi VED hvem der bad om den.
+    #
+    # Tom streng = ukendt (rækker fra før kolonnen fandtes). De falder tilbage
+    # til den gamle afledning, så ingen historik ændrer ejer ved migreringen.
+    try:
+        conn.execute("ALTER TABLE chat_sessions ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''")
+    except Exception:
+        pass  # findes allerede
 
 
 def set_session_flags(
@@ -245,19 +311,58 @@ def set_session_flags(
     }
 
 
+def set_session_remote_visible(session_id: str, visible: bool) -> dict[str, object]:
+    """Er sessionen synlig i andre klienter end Desk? Standard: nej.
+
+    Bjørn 5/12-2026: «synlig/ikk synlig i andre klient, standard off — brugeren
+    vælger selv, uden udløb». Desk er den centrale flade og ser ALTID alt; dette
+    flag styrer kun hvad PWA og mobil maa baere. Formaalet er dataminimering:
+    telefonen skal ikke loade samtaler den ikke skal have.
+
+    Tilstanden ligger i databasen, ikke i klientens lager — ellers arvede en ny
+    enhed en gammel indstilling, og «standard slukket» gjaldt kun foerste gang.
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return {"status": "error", "error": "session_id mangler"}
+    with connect() as conn:
+        _sikr_flag_kolonner(conn)
+        cur = conn.execute(
+            "UPDATE chat_sessions SET remote_visible = ? WHERE session_id = ?",
+            (1 if visible else 0, sid),
+        )
+        if cur.rowcount != 1:
+            return {"status": "error", "error": f"ukendt samtale: {sid}"}
+    return {"status": "ok", "id": sid, "visible": bool(visible)}
+
+
+def session_remote_visible(session_id: str) -> bool:
+    """Er DENNE session delt med klienter uden for Desk? Ukendt → nej."""
+    sid = str(session_id or "").strip()
+    if not sid:
+        return False
+    with connect() as conn:
+        _sikr_flag_kolonner(conn)
+        row = conn.execute(
+            "SELECT COALESCE(remote_visible, 0) FROM chat_sessions WHERE session_id = ?",
+            (sid,),
+        ).fetchone()
+    return bool(row[0]) if row else False
+
+
 def list_chat_sessions(
     *, user_id: str | None = None, inkluder_arkiverede: bool = False,
-    kind: str | None = None,
+    kind: str | None = None, kun_delte: bool = False,
 ) -> list[dict[str, object]]:
     """List chat sessions, optionally filtered to one user.
 
-    When user_id is given, only returns sessions that have AT LEAST ONE
-    message stamped with that user_id. This is the privacy guard for
-    multi-user JarvisX: Bjørn shouldn't see Mikkel's chats and vice
-    versa. Sessions where no user_id was ever recorded (older webchat
-    rows) are EXCLUDED from a filtered query — they're either ambiguous
-    or owner-only and should be approached explicitly via the unfiltered
-    API.
+    When user_id is given, the SQL first finds sessions with at least one
+    matching user message, then applies the same latest-user/workspace rule as
+    the route access gate. This keeps a mixed historical session from being
+    shown to a user who cannot subsequently open or write in it. Sessions
+    where no user_id was ever recorded (older webchat rows) are EXCLUDED from
+    a filtered query — they're either ambiguous or owner-only and should be
+    approached explicitly via the unfiltered API.
 
     user_id=None preserves the legacy behavior (return everything) so
     Mission Control and other internal callers aren't affected.
@@ -266,15 +371,24 @@ def list_chat_sessions(
     en ny parameter maa ikke stiltiende smalne det Mission Control og de andre
     interne kaldere allerede faar. Kun klienter der beder om én slags, faar én
     slags.
+
+    `kun_delte` (5/12-2026) er den ENE parameter der smalner listen for en
+    klient uden for Desk: kun sessioner brugeren selv har gjort synlige.
+    Default False bevarer den fulde liste for Desk, CLI og alle interne kaldere
+    — en ny parameter maa ikke stiltiende skjule noget for dem der ikke bad om
+    det.
     """
     uid = (user_id or "").strip()
     art = (kind or "").strip().lower()
     art = art if art in ("chat", "code") else ""
     if uid:
+        from core.identity.session_access import identitetsaliaser_for_bruger
+        aliases = identitetsaliaser_for_bruger(uid) or (uid,)
+        alias_marks = ", ".join("?" for _ in aliases)
         with connect() as conn:
             _sikr_flag_kolonner(conn)
             rows = conn.execute(
-                """
+                f"""
                 SELECT
                     s.session_id,
                     s.title,
@@ -282,6 +396,7 @@ def list_chat_sessions(
                     s.updated_at,
                     COALESCE(s.pinned, 0) AS pinned,
                     COALESCE(s.archived, 0) AS archived,
+                    COALESCE(s.remote_visible, 0) AS remote_visible,
                     COALESCE(s.kind, 'chat') AS kind,
                     COALESCE((
                         SELECT content
@@ -295,6 +410,27 @@ def list_chat_sessions(
                         FROM chat_messages m2
                         WHERE m2.session_id = s.session_id
                     ), 0) AS message_count,
+                    -- Den autoritative ejer: STEMPLET først, udledt som
+                    -- faldback — samme rækkefølge som `get_session_owner()`,
+                    -- som adgangsgaten bruger (målt 2/12-2026). Her stod KUN
+                    -- den udledte værdi (seneste brugerbesked), så listen og
+                    -- gaten kunne være uenige om samme samtale: en blandet
+                    -- samtale blev listet uden at kunne åbnes — eller åbnet
+                    -- uden at blive listet. Begge retninger er målt.
+                    COALESCE(
+                        NULLIF(COALESCE(s.owner_user_id, ''), ''),
+                        (
+                            SELECT owner.user_id
+                            FROM chat_messages owner
+                            WHERE owner.session_id = s.session_id
+                              AND owner.role = 'user'
+                              AND owner.user_id IS NOT NULL
+                              AND owner.user_id <> ''
+                            ORDER BY owner.rowid DESC
+                            LIMIT 1
+                        ),
+                        ''
+                    ) AS owner_user_id,
                     s.workspace_kind,
                     -- Projektet. Kolonnen har ligget her hele tiden; den blev
                     -- bare aldrig sendt med, saa sidepanelet kunne ikke gruppere
@@ -305,16 +441,48 @@ def list_chat_sessions(
                     EXISTS (
                         SELECT 1 FROM chat_messages mu
                         WHERE mu.session_id = s.session_id
-                          AND mu.user_id = ?
+                          AND mu.role = 'user'
+                          AND mu.user_id IN ({alias_marks})
                     )
+                    -- Ejer-stemplet tæller OGSÅ (23/10-2026). Uden denne gren
+                    -- faldt en samtale oprettet af et AUTONOMT run ud af
+                    -- ejerens liste: runnet skriver ingen brugerbesked, så
+                    -- EXISTS-grenen var falsk — mens adgangsgaten
+                    -- (`maa_tilgaa_session` → `get_session_owner`) læste
+                    -- `chat_sessions.owner_user_id` FØRST og derfor gav lov.
+                    -- Listen tilbød altså ikke det gaten ville åbne, og
+                    -- Mikkels morgenrutine kunne ikke findes i hans app.
+                    -- Reglen er den SAMME som gaten: stemplet først, og
+                    -- `ejerstempel_tilhoerer_bruger` nedenfor afgør
+                    -- arbejdsrums-aliaserne. Denne gren er kun kandidat-filter.
+                    OR COALESCE(s.owner_user_id, '') IN ({alias_marks})
                 )
                   AND (? = 1 OR COALESCE(s.archived, 0) = 0)
                   AND (? = '' OR COALESCE(s.kind, 'chat') = ?)
+                  -- Remote control gælder KUN kode-sessioner (Bjørn 5/12-2026):
+                  -- chat-sessioner er altid synlige i alle klienter, og kun
+                  -- kode-sessioner kræver at brugeren har gjort dem synlige.
+                  AND (? = 1 OR COALESCE(s.kind, 'chat') <> 'code'
+                       OR COALESCE(s.remote_visible, 0) = 1)
                 ORDER BY COALESCE(s.pinned, 0) DESC, s.updated_at DESC, s.id DESC
                 """,
-                (uid, 1 if inkluder_arkiverede else 0, art, art),
+                (*aliases, *aliases, 1 if inkluder_arkiverede else 0, art, art,
+                 0 if kun_delte else 1),
             ).fetchall()
-        return [_session_summary(dict(row)) for row in rows]
+        # SQL's EXISTS is an efficient candidate filter, but it is not the
+        # ownership rule: a historical row can carry another user's stamp.
+        # Keep this aligned with maa_tilgaa_session(), which uses the latest
+        # stamped USER message and workspace aliases. Assistant/tool rows can
+        # be written by another process identity and never transfer ownership.
+        # Owneren hentes i samme query, så en stor liste ikke giver ét
+        # databaseopslag pr. samtale.
+        from core.identity.session_access import ejerstempel_tilhoerer_bruger
+        owned_rows = [
+            dict(row) for row in rows
+            if ejerstempel_tilhoerer_bruger(str(row["owner_user_id"] or ""), uid)
+        ]
+        summaries = [_session_summary(row) for row in owned_rows]
+        return _without_migrated_autonomous_sessions(summaries)
     with connect() as conn:
         _sikr_flag_kolonner(conn)
         rows = conn.execute(
@@ -326,6 +494,7 @@ def list_chat_sessions(
                 s.updated_at,
                 COALESCE(s.pinned, 0) AS pinned,
                 COALESCE(s.archived, 0) AS archived,
+                COALESCE(s.remote_visible, 0) AS remote_visible,
                 COALESCE(s.kind, 'chat') AS kind,
                 COALESCE((
                     SELECT content
@@ -348,11 +517,31 @@ def list_chat_sessions(
             FROM chat_sessions s
             WHERE (? = 1 OR COALESCE(s.archived, 0) = 0)
               AND (? = '' OR COALESCE(s.kind, 'chat') = ?)
+              -- Remote control gælder KUN kode-sessioner (Bjørn 5/12-2026).
+              AND (? = 1 OR COALESCE(s.kind, 'chat') <> 'code'
+                   OR COALESCE(s.remote_visible, 0) = 1)
             ORDER BY COALESCE(s.pinned, 0) DESC, s.updated_at DESC, s.id DESC
             """,
-            (1 if inkluder_arkiverede else 0, art, art),
+            (1 if inkluder_arkiverede else 0, art, art, 0 if kun_delte else 1),
         ).fetchall()
-    return [_session_summary(dict(row)) for row in rows]
+    summaries = [_session_summary(dict(row)) for row in rows]
+    return _without_migrated_autonomous_sessions(summaries)
+
+
+def _without_migrated_autonomous_sessions(
+    sessions: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Hide applied legacy cutover rows; never infer migration from a prefix."""
+    from core.runtime.db_routines import hidden_migrated_source_ids
+
+    ids = tuple(str(row.get("id") or row.get("session_id") or "") for row in sessions)
+    hidden = hidden_migrated_source_ids(
+        source_kind="autonomous_session", source_ids=ids,
+    )
+    return [
+        row for row in sessions
+        if str(row.get("id") or row.get("session_id") or "") not in hidden
+    ]
 
 
 def _make_snippet(content: str, query: str, width: int = 140) -> str:
@@ -385,6 +574,13 @@ def search_chat_sessions(
     like = f"%{q}%"
     lim = max(1, min(int(limit or 30), 50))
     uid = (user_id or "").strip()
+    if uid:
+        from core.services import chat_crypto
+        if chat_crypto.medlem_for_raekke(user_id=uid):
+            from core.services.chat_session_private_metadata import search_member_sessions
+            return _without_migrated_autonomous_sessions(
+                search_member_sessions(q, uid, lim)
+            )
 
     # BUNDET SØGNING (Bjørn 9. jul, "search_sessions hænger"): den gamle query brugte en KORRELERET
     # EXISTS-subquery PR. session (`content LIKE '%q%'` er ikke-indekserbar → fuld scan af
@@ -449,7 +645,7 @@ def search_chat_sessions(
             "updated_at": d.get("updated_at"),
         }
     out = sorted(by_session.values(), key=lambda r: str(r.get("updated_at") or ""), reverse=True)
-    return out[:lim]
+    return _without_migrated_autonomous_sessions(out[:lim])
 
 
 def session_version(session_id: str) -> str | None:
@@ -682,13 +878,14 @@ def get_chat_session(session_id: str) -> dict[str, object] | None:
             return None
         messages = conn.execute(
             """
-            SELECT message_id, role, content, content_json, created_at
+            SELECT message_id, role, content, content_json, created_at, user_id
             FROM chat_messages
             WHERE session_id = ?
             ORDER BY id ASC
             """,
             (normalized,),
         ).fetchall()
+    messages = dekrypter_sessionsraekker([dict(row) for row in messages], normalized)
     message_items = []
     for row in messages:
         role = str(row["role"])
@@ -720,14 +917,42 @@ def get_chat_session(session_id: str) -> dict[str, object] | None:
                     role, content, row["content_json"], hent_resultat=(role != "tool")
                 )
             )
-        message_items.append({
+        item = {
             "id": str(row["message_id"]),
             "role": role,
             "content": content,
             "content_json": blocks,
             "ts": _time_label(str(row["created_at"])),
             "created_at": str(row["created_at"]),
-        })
+            # HVEM DER SKREV RÆKKEN (15/11-2026). Tom betyder «skrevet af
+            # systemet, ikke af et menneske». Det er sådan rutinens
+            # opgave-linje — opgave/svar-parets første halvdel, skrevet af
+            # `routine_session.append_run` — kan skelnes fra en besked Bjørn
+            # selv skrev i samme session. Målt samme dag: 169 system-rækker
+            # med tomt felt mod 3 med hans id. Uden feltet måtte fladen gætte
+            # ud fra indholdet, og så ville hans EGEN besked forsvinde.
+            "user_id": str(row["user_id"] or ""),
+        }
+        # RUN-ID MED UD (6/10-2026). Klienten holder en bro-kopi af det
+        # streamede svar efter `message_stop` og skal kunne se hvilken af
+        # serverens rækker der ER den — ellers afdublerer den på prosa vi selv
+        # har omskrevet, og brugeren ser samme svar to gange. Se
+        # `besked_run_kobling` for målingen og for hvorfor koblingen bor i
+        # hukommelsen i stedet for i en kolonne.
+        #
+        # Feltet UDELADES når vi ikke ved det (tomt kort efter en genstart), så
+        # klienten kan skelne «uvist» fra «et andet run» og falde tilbage på sit
+        # tekst-match. Et tomt felt der betød «fremmed» ville droppe en bro der
+        # skulle bevares — og så forsvinder svaret i stedet for at stå dobbelt.
+        if role == "assistant":
+            try:
+                from core.services.besked_run_kobling import run_for
+                _rid = run_for(str(row["message_id"]))
+            except Exception:
+                _rid = ""
+            if _rid:
+                item["run_id"] = _rid
+        message_items.append(item)
     summary = _session_summary(
         {
             **dict(session),
@@ -758,6 +983,68 @@ def set_session_workspace(session_id: str, *, kind: str | None, root: str | None
         conn.commit()
 
 
+def _besked_brugte_forslaget(besked: str, forslag: str) -> bool:
+    """Står forslagets tekst i den besked han sendte?
+
+    Sammenligningen er normaliseret (whitespace og store/små bogstaver), men
+    ellers bogstavelig: et forslag han rettede i, tæller ikke som brugt. Det er
+    den forsigtige side — bliver et brugt forslag hængende én gang for meget,
+    er det en linje i feltet; bliver et ubrugt forslag ryddet, er det et tab.
+    """
+    a = " ".join((besked or "").split()).lower()
+    b = " ".join((forslag or "").split()).lower()
+    return bool(a and b and b in a)
+
+
+def _ryd_komponist_forslag(session_id: str, content: str = "") -> None:
+    """Ryd komponistens forslag naar det er BRUGT, AFVIST eller AFLØST.
+
+    ## Omlagt 17/11-2026: rydningen spørger nu om BRUG, ikke om visning
+
+    Bjoern 7/10-2026: «dine suggested next task skal altid nulstilles i
+    composer naar en ny tur starter, ellers haenger gamle ved over mange
+    beskeder». Reglen staar ved magt — men den blev implementeret som «blev
+    det SET, ryddes det», og det gjorde hentningen éngangs.
+
+    Maalt 17/11-2026 i `composer_choices` + `chat_messages`: et forslag blev
+    vist 11:30:31, taget med Tab 11:31:00 og ryddet ved turstart 11:31 — 58
+    minutter før Bjørn kiggede efter det og konstaterede at komponisten var
+    tom. Han kaldte det en genstart der spiste forslaget; det var denne regel.
+    Et forslag der blot er vist er ikke forældet — det er UDELUKKENDE set.
+
+    Rydningen sker derfor nu paa tre vilkaar, og kun dem:
+
+      * `afvist` (Escape) eller `eget` (han skrev selv) — han tog stilling.
+      * hans besked indeholder forslagets tekst — det blev brugt.
+      * et nyere forslag i samme session — `gem_forslag` sletter det gamle.
+
+    Et forslag han hverken brugte eller afviste bliver liggende, saa det kan
+    hentes igen efter en genstart. Det hober sig ikke op: der er højst ét pr.
+    session, og alders-loftet i `foreslaa_naeste_detaljer` rydder det naar det
+    er `FORSLAG_MAKS_ALDER_H` gammelt.
+
+    Fejler afgørelsen, ryddes der IKKE — den sikre side er at rydde for lidt.
+    """
+    from core.runtime.db_composer_choice import valg_for
+    from core.runtime.db_composer_jarvis import kig_forslag, ryd_forslag
+
+    eget = kig_forslag(session_id=session_id)
+    if not eget:
+        return
+    valg = valg_for(forslag_id=str(eget.get("forslag_id") or ""))
+    if valg in ("afvist", "eget"):
+        ryd_forslag(session_id=session_id)
+        return
+    if _besked_brugte_forslaget(content, str(eget.get("forslag") or "")):
+        ryd_forslag(session_id=session_id)
+
+
+# Værktøjer der henter indhold udefra og derfor kan bære indlejret injection.
+_EXTERNAL_CONTENT_TOOLS = frozenset({
+    "web_fetch", "web_scrape", "web_search", "web_fetch_exa", "web_search_exa",
+})
+
+
 def append_chat_message(
     *,
     session_id: str,
@@ -771,13 +1058,24 @@ def append_chat_message(
     workspace_name: str | None = None,
     reasoning_content: str = "",
     content_json: str | None = None,
+    run_id: str | None = None,
 ) -> dict[str, object]:
     normalized_session = (session_id or "").strip()
     if not normalized_session:
         raise ValueError("session_id must not be empty")
     normalized_role = (role or "").strip()
-    if normalized_role not in {"user", "assistant", "tool", "compact_marker"}:
-        raise ValueError("role must be user, assistant, tool, or compact_marker")
+    # `approval_request` er UI-historik, ikke samtaletekst: et godkendelses-
+    # kort der bliver liggende i transcriptet efter reload. Den er bevidst
+    # IKKE en model-rolle — `transcript_sections` springer den over, saa den
+    # aldrig naar prompten (se den fil). Samme praecedens som `compact_marker`:
+    # en raekke i samme tabel, med en anden rolle.
+    if normalized_role not in {
+        "user", "assistant", "tool", "compact_marker", "approval_request",
+    }:
+        raise ValueError(
+            "role must be user, assistant, tool, compact_marker, "
+            "or approval_request"
+        )
     normalized_content = str(content or "").strip()
     if not normalized_content:
         raise ValueError("content must not be empty")
@@ -804,6 +1102,23 @@ def append_chat_message(
                   f"len={len(normalized_content)}", flush=True)
             return _dup
 
+        # En ny TUR starter her — og et forslag fra den forrige tur hoerer ikke
+        # til denne. Bjoern 7/10-2026: «dine suggested next task skal altid
+        # nulstilles i composer naar en ny tur starter, ellers haenger gamle ved
+        # over mange beskeder». Det blev maalt samme aften: et forslag skrevet
+        # 18:23 laa stadig i basen 3,5 time senere og blev returneret som
+        # «aktuelt» efter hver tur, fordi foraeldelses-tjekket kun saa ét svar ad
+        # gangen gennem et vindue paa seks raekker.
+        #
+        # Rydningen hoerer til HER, hvor turen BEGYNDER: det er et faktum og ikke
+        # et gaet paa et tidsvindue. Forslaget skrives MENS turen koerer, altsaa
+        # efter denne raekke — en frisk tur rammes derfor ikke af sin egen
+        # rydning. Fejler den, maa chat-persisteringen ikke maerke det.
+        try:
+            _ryd_komponist_forslag(normalized_session, normalized_content)
+        except Exception:  # en rydning maa ikke kunne vaelte chat-persisteringen
+            pass
+
     # Feel-layer: let incoming user text produce a micro-resonance signal
     # BEFORE meaning-making. Fire-and-forget — never break chat persistence.
     if normalized_role == "user":
@@ -817,7 +1132,7 @@ def append_chat_message(
         try:
             from core.services.user_temperature_engine import run_structural_stream
             run_structural_stream(
-                workspace_id="default",
+                workspace_id=current_workspace_name(),
                 message=normalized_content,
                 message_at=timestamp,
             )
@@ -835,6 +1150,22 @@ def append_chat_message(
         except Exception:
             pass
 
+    # Relationel varme: den følte kvalitet af relationen (tillid/legesyge/omsorg)
+    # blev aldrig fodret — observe_* havde ingen kaldere (målt 7/11-2026), så
+    # trust stod på 0.5 for evigt. Autonome sessioner tæller ikke: ingen partner
+    # er til stede, så Jarvis' egne monologer er ikke omsorg givet til nogen.
+    if normalized_role in ("user", "assistant"):
+        try:
+            from core.services.theory_of_mind import _is_autonomous_session
+            if not _is_autonomous_session(normalized_session):
+                from core.services import relational_warmth
+                if normalized_role == "user":
+                    relational_warmth.observe_incoming_text(normalized_content)
+                else:
+                    relational_warmth.observe_outgoing_text(normalized_content)
+        except Exception:  # varmen er en maaling; fejl maa ikke tabe beskeden
+            pass
+
     if normalized_role == "tool" and not parse_tool_result_reference(normalized_content):
         normalized_tool_name = (tool_name or _infer_tool_name_from_content(normalized_content) or "tool").strip()
         # 5/9-2026: STOREN faar hele resultatet, samtalen faar det klippede.
@@ -842,18 +1173,94 @@ def append_chat_message(
         # inspect the full output»; indtil nu blev kun den klippede tekst gemt,
         # saa midten (i ét maalt tilfaelde 131.200 tegn) fandtes ingen steder.
         _stored = str(full_content or "").strip() or normalized_content
+        # Indlejret prompt-injection i eksternt indhold: scan_tool_output havde ingen
+        # kaldere (målt 7/11-2026), så fundne mønstre nåede aldrig audit-loggen.
+        # Kun scanning + registrering; teksten ændres IKKE.
+        if normalized_tool_name in _EXTERNAL_CONTENT_TOOLS:
+            try:
+                from core.services.abuse_monitor import scan_tool_output
+                scan_tool_output(_stored, source=normalized_tool_name)
+            except Exception:  # scanningen er en registrering; den maa ikke tabe resultatet
+                pass
+        # ── G2: den foerste referenceproducerende vej (8/12-2026) ──────────
+        # Raekkefoelgen er med vilje: referencen skrives FOERST naar der findes
+        # en verificeret runtime-kontekst, og den gamle store er stadig
+        # fallback. `reference_from_tool_result` returnerer None uden en
+        # saadan kontekst (CLI, worker uden transport-graense), og saa sker
+        # praecis det samme som foer — ingen adfaerdsaendring dér.
+        #
+        # Referencen faar sit EGET id (`rr:tool_result:<32 hex>`), som er det
+        # DIL-bindingen og klienthydreringen laeser. Det gamle `tool-result-`
+        # id bevares uaendret, saa alle eksisterende laesere (read_tool_result,
+        # expand-kortet, GET-ruten) virker som foer.
+        # Det KANONISKE resultat: er teksten JSON, gemmes strukturen — ikke
+        # strengen. Uden det kan DIL-bindingen ikke pege ind i resultatet
+        # (`{ref:<id>@<rev>.<sti>}` kraever en sti), og klienten ville staa
+        # med en blob den ikke kan vise felter fra. Teksten bevares uaendret
+        # i den gamle store, saa alle eksisterende laesere er upaavirkede.
+        _ref_payload: object = _stored
+        _ref_media = "text/plain"
+        try:
+            _parsed = json.loads(_stored)
+        except (ValueError, TypeError):  # ikke JSON: teksten ER det kanoniske resultat, og det er gyldigt
+            pass
+        else:
+            if isinstance(_parsed, (dict, list)):
+                _ref_payload = _parsed
+                _ref_media = "application/json"
+        _ref = None
+        try:
+            from core.services.reference_contract import reference_from_tool_result
+
+            _ref = reference_from_tool_result(
+                tool_name=normalized_tool_name,
+                result=_ref_payload,
+                kind="tool_result",
+                media_type=_ref_media,
+                metadata={"tool_name": normalized_tool_name},
+            )
+        except Exception:  # en reference er additiv; fejl maa ikke tabe resultatet
+            _ref = None
+        # G2 (Bjoern 9/12-2026): en post hvor referenceproduktionen blev
+        # FORSOEGT men fejlede maa ikke se ud som en post der aldrig var
+        # kandidat. Uden markeringen tog `read_tool_result` den gamle gren og
+        # leverede hele blobben — praecis den alternative adgangsvej den nye
+        # vej skulle lukke. Markeringen goer at laeseren fejler LUKKET.
+        _ref_attempted = _ref is None and _ref_payload is not _stored
+        _extra = {}
+        if _ref is not None:
+            _extra = {"reference_id": _ref.id, "reference_revision": _ref.revision}
+        elif _ref_attempted:
+            _extra = {"reference_failed": True}
         result_id = save_tool_result(
             normalized_tool_name,
             tool_arguments or {},
             _stored,
             created_at=timestamp,
+            extra_fields=_extra or None,
         )
         normalized_content = build_tool_result_reference(
             result_id,
             tool_name=normalized_tool_name,
             summary=normalized_content,
         )
+        if _ref is not None:
+            # Referencen annonceres i samme blok som det gamle id, saa
+            # klienten kan hydrere uden en ekstra modelinferens.
+            normalized_content += (
+                f"\n[ref:{_ref.id}@{_ref.revision} — {_ref.kind}, "
+                f"{_ref.media_type}, {_ref.bytes} bytes]"
+            )
     message_id = f"message-{uuid4().hex}"
+    # Run-identitet: kalderens eget run (ContextVar sat af koerslen) — en
+    # eksplicit vaerdi vinder. Tom streng = ukendt; aldrig et gaet.
+    _run_id = (run_id or "").strip()
+    if not _run_id:
+        try:
+            from core.services.run_autonomy_context import current_run_id as _crid
+            _run_id = str(_crid() or "").strip()
+        except Exception:
+            _run_id = ""
     # Genforsøg ved kortvarig skrivelås (20/9-2026). Blokken herunder er ÉN
     # transaktion: fejler en sætning, ruller den poolede forbindelse tilbage,
     # og intet er skrevet — derfor er et nyt forsøg sikkert.
@@ -865,7 +1272,7 @@ def append_chat_message(
     def _skriv_raekken() -> tuple[bool, str, str]:
         with connect() as conn:
             exists = conn.execute(
-                "SELECT session_id, title FROM chat_sessions WHERE session_id = ?",
+                "SELECT session_id, title, title_origin FROM chat_sessions WHERE session_id = ?",
                 (normalized_session,),
             ).fetchone()
             if exists is None:
@@ -934,25 +1341,32 @@ def append_chat_message(
                     INSERT INTO chat_messages (message_id, session_id, role, content,
                                                 user_id, workspace_name,
                                                 reasoning_content, content_json, created_at,
-                                                encrypted)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                                encrypted, run_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (message_id, normalized_session, normalized_role, _kr["content"],
                      _user_id, _workspace_name, _kr["reasoning_content"],
-                     _kr["content_json"], timestamp, int(_kr.get("encrypted") or 0)),
+                     _kr["content_json"], timestamp, int(_kr.get("encrypted") or 0),
+                     _run_id),
                 )
 
             next_title = str(exists["title"])
+            next_title_origin = str(exists["title_origin"] or "legacy")
             if normalized_role == "user" and next_title == "New chat":
                 next_title = _normalize_title(normalized_content) or next_title
+                next_title_origin = "first_message"
+                next_title = encrypt_session_text(
+                    next_title, normalized_session,
+                    user_id=_user_id, workspace_name=_workspace_name,
+                )
 
             conn.execute(
                 """
                 UPDATE chat_sessions
-                SET title = ?, updated_at = ?
+                SET title = ?, title_origin = ?, updated_at = ?
                 WHERE session_id = ?
                 """,
-                (next_title, timestamp, normalized_session),
+                (next_title, next_title_origin, timestamp, normalized_session),
             )
 
         return _kanonisk, _user_id, _workspace_name
@@ -971,7 +1385,8 @@ def append_chat_message(
                       content=normalized_content, created_at=timestamp,
                       user_id=_user_id, workspace_name=_workspace_name,
                       reasoning_content=str(reasoning_content or ""),
-                      content_json=content_json, message_id=message_id)
+                      content_json=content_json, message_id=message_id,
+                      run_id=_run_id)
     else:
         # Skygge-skrivning. EFTER commit, aldrig fatal: `chat_messages` er
         # stadig sandheden, og en bruger må ikke miste sin besked fordi et
@@ -982,7 +1397,7 @@ def append_chat_message(
                       created_at=timestamp, user_id=_user_id,
                       workspace_name=_workspace_name,
                       reasoning_content=str(reasoning_content or ""),
-                      content_json=content_json)
+                      content_json=content_json, run_id=_run_id)
 
     besked = {
         "id": message_id,
@@ -1080,8 +1495,10 @@ def _navngiv_fra_foerste_besked(session_id: str, content: str) -> None:
             if not _er_pladsholder(row["title"]):
                 return
             conn.execute(
-                "UPDATE chat_sessions SET title = ? WHERE session_id = ?",
-                (_normalize_title(tekst), session_id))
+                """UPDATE chat_sessions
+                   SET title = ?, title_origin = 'first_message'
+                   WHERE session_id = ?""",
+                (encrypt_session_text(_normalize_title(tekst), session_id), session_id))
             conn.commit()
     except Exception as exc:
         logger.debug("chat_sessions: kunne ikke navngive %s: %s", session_id, exc)
@@ -1090,39 +1507,62 @@ def _navngiv_fra_foerste_besked(session_id: str, content: str) -> None:
 _DEDUP_WINDOW_SECONDS = 900  # 15 min: fanger mirror/retry + perceived-failure-resends
 
 
+#: Rækker der IKKE er et svar på brugerens besked, og som derfor ikke må bryde
+#: dedup-kæden. Målt 7/10-2026: dagens tre dublet-par havde alle ikke-svar
+#: imellem sig — fire `tool`-rækker i det ene, `assistant: "Generation
+#: cancelled."` i det andet — så den gamle «kun den SENESTE række»-regel var
+#: blind præcis når dubletten opstod.
+_DEDUP_SVAR_MARKOERER = ("Generation cancelled.",)
+_DEDUP_KIG = 8
+
+
 def _recent_duplicate_user_message(
     session_id: str, content: str, now_ts: str
 ) -> dict[str, object] | None:
-    """Returnér den seneste besked-række HVIS den er en identisk brugerbesked inden
-    for dedup-vinduet (intet assistent-svar imellem), ellers None. Self-safe."""
+    """Returnér en identisk brugerbesked-række inden for dedup-vinduet, HVIS der
+    ikke ligger et RIGTIGT assistent-svar imellem den og nu, ellers None.
+
+    `tool`-rækker og syntetiske afbrydelses-markører springes over: de er ikke
+    svar på beskeden, og et run der bliver afbrudt midt i en værktøjs-runde
+    skriver dem mellem de to identiske beskeder. Self-safe."""
     with connect() as conn:
-        row = conn.execute(
+        rows = conn.execute(
             """
             SELECT message_id, role, content, reasoning_content, content_json, created_at
             FROM chat_messages
             WHERE session_id = ? AND role != 'compact_marker'
-            ORDER BY id DESC LIMIT 1
+            ORDER BY id DESC LIMIT ?
             """,
-            (session_id,),
-        ).fetchone()
-    if row is None or str(row["role"]) != "user" or str(row["content"]) != content:
-        return None
-    try:
-        prev = datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00"))
-        now = datetime.fromisoformat(str(now_ts).replace("Z", "+00:00"))
-        if (now - prev).total_seconds() > _DEDUP_WINDOW_SECONDS:
-            return None  # for gammel → behandl som ny (sikkerheds-ventil)
-    except Exception:
-        pass  # kan ikke parse tid → seneste er identisk user, dedup konservativt
-    return {
-        "id": str(row["message_id"]),
-        "role": "user",
-        "content": content,
-        "reasoning_content": str(row["reasoning_content"] or ""),
-        "content_json": row["content_json"],
-        "ts": _time_label(str(row["created_at"])),
-        "created_at": str(row["created_at"]),
-    }
+            (session_id, _DEDUP_KIG),
+        ).fetchall()
+    for row in rows:
+        rolle = str(row["role"])
+        tekst = str(row["content"])
+        if rolle == "user":
+            if tekst != content:
+                return None  # en ANDEN brugerbesked → ikke en dublet
+            try:
+                prev = datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00"))
+                now = datetime.fromisoformat(str(now_ts).replace("Z", "+00:00"))
+                if (now - prev).total_seconds() > _DEDUP_WINDOW_SECONDS:
+                    return None  # for gammel → behandl som ny (sikkerheds-ventil)
+            except Exception:
+                pass  # kan ikke parse tid → seneste er identisk user, dedup konservativt
+            return {
+                "id": str(row["message_id"]),
+                "role": "user",
+                "content": content,
+                "reasoning_content": str(row["reasoning_content"] or ""),
+                "content_json": row["content_json"],
+                "ts": _time_label(str(row["created_at"])),
+                "created_at": str(row["created_at"]),
+            }
+        if rolle == "tool":
+            continue  # værktøjs-output er ikke et svar
+        if rolle == "assistant" and tekst.strip() in _DEDUP_SVAR_MARKOERER:
+            continue  # afbrydelses-markør, ikke et svar
+        return None  # et rigtigt assistent-svar imellem → ægte gentagelse
+    return None
 
 
 def _infer_tool_name_from_content(content: str) -> str:
@@ -1169,7 +1609,8 @@ def recent_chat_session_messages(session_id: str, *, limit: int = 12) -> list[di
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT message_id, role, content, created_at, user_id, reasoning_content
+            SELECT message_id, role, content, created_at, user_id, reasoning_content,
+                   content_json
             FROM chat_messages
             WHERE session_id = ? AND role != 'compact_marker'
             ORDER BY id DESC
@@ -1515,17 +1956,34 @@ def recent_chat_tool_messages(session_id: str, *, limit: int = 6) -> list[dict[s
     )
 
 
-def rename_chat_session(session_id: str, *, title: str) -> dict[str, object] | None:
+def rename_chat_session(
+    session_id: str, *, title: str, origin: str = "user",
+    expected_title: str | None = None, expected_origin: str | None = None,
+) -> dict[str, object] | None:
     normalized = (session_id or "").strip()
     new_title = _normalize_title(title) or "New chat"
     if not normalized:
         return None
+    if new_title != "New chat":
+        new_title = encrypt_session_text(new_title, normalized)
     now = datetime.now(UTC).isoformat()
+    title_origin = str(origin or "user").strip() or "user"
     with connect() as conn:
-        conn.execute(
-            "UPDATE chat_sessions SET title = ?, updated_at = ? WHERE session_id = ?",
-            (new_title, now, normalized),
+        where = ["session_id = ?"]
+        params: list[object] = [new_title, title_origin, now, normalized]
+        if expected_title is not None:
+            where.append("title = ?")
+            params.append(expected_title)
+        if expected_origin is not None:
+            where.append("title_origin = ?")
+            params.append(expected_origin)
+        cursor = conn.execute(
+            "UPDATE chat_sessions SET title = ?, title_origin = ?, updated_at = ? "
+            f"WHERE {' AND '.join(where)}",
+            tuple(params),
         )
+        if cursor.rowcount == 0:
+            return None
     return get_chat_session(normalized)
 
 
@@ -1552,12 +2010,15 @@ def delete_chat_session(session_id: str) -> bool:
 
 
 def _session_summary(row: dict[str, object]) -> dict[str, object]:
+    session_id = str(row.get("session_id") or "")
     return {
-        "id": str(row.get("session_id") or ""),
-        "title": str(row.get("title") or "New chat"),
+        "id": session_id,
+        "title": decrypt_session_text(str(row.get("title") or "New chat"), session_id),
         "created_at": str(row.get("created_at") or ""),
         "updated_at": str(row.get("updated_at") or ""),
-        "last_message": _preview_text(str(row.get("last_message") or "")) or "Ready",
+        "last_message": _preview_text(decrypt_session_text(
+            str(row.get("last_message") or ""), session_id,
+        )) or "Ready",
         "message_count": int(row.get("message_count") or 0),
         "workspace_kind": (str(row.get("workspace_kind")) if row.get("workspace_kind") else None),
         # PROJEKTET — stien til arbejdstraeet. Gemt siden begyndelsen, men
@@ -1565,6 +2026,8 @@ def _session_summary(row: dict[str, object]) -> dict[str, object]:
         "workspace_root": (str(row.get("workspace_root")) if row.get("workspace_root") else None),
         "pinned": bool(row.get("pinned") or 0),
         "archived": bool(row.get("archived") or 0),
+        # Er samtalen synlig uden for Desk? Standard nej (5/12-2026).
+        "remote_visible": bool(row.get("remote_visible") or 0),
         # IKKE det samme som `workspace_kind` ovenfor. Den siger HVOR arbejdet
         # koerer (container/workstation); denne siger hvilken FLADE samtalen
         # hoerer til. To felter, to spoergsmaal, naesten samme navn — derfor
@@ -1626,16 +2089,42 @@ def parse_channel_from_session_title(title: str | None) -> tuple[str, str | None
 
 
 def get_session_owner(session_id: str) -> str | None:
-    """Ejeren = user_id paa den seneste besked i sessionen der HAR et stempel.
+    """Hvem ejer samtalen? STEMPLET ved oprettelsen først, afledning som faldback.
+
+    Rækkefølgen er hele pointen (19/10-2026). Indtil nu blev ejeren udelukkende
+    UDLEDT af den seneste brugerbesked med et stempel — og det bevis afhang af
+    hvem der tilfældigvis skrev sidst. Et autonomt run skriver Bjørns id på sin
+    EGEN prompt, så en silo kunne se ud som hans samtale; og en delt samtale
+    kunne skifte ejer ved næste besked.
+
+    ``chat_sessions.owner_user_id`` er stemplet på oprettelsestidspunktet, hvor
+    vi vidste hvem der bad om samtalen. Den er derfor beviset, og besked-rækkerne
+    er kun faldback for historik fra før kolonnen fandtes (tom streng).
+
+    Assistant- og tool-rækker kan blive skrevet af en anden procesidentitet end
+    samtalens bruger. De må derfor aldrig flytte samtalens ejerskab.
     Returnerer None for ustemplede (legacy) sessioner."""
     sid = (session_id or "").strip()
     if not sid:
         return None
     from core.runtime.db import connect
     with connect() as c:
+        try:
+            row = c.execute(
+                "SELECT owner_user_id FROM chat_sessions WHERE session_id=?",
+                (sid,),
+            ).fetchone()
+        except Exception:
+            # Kolonnen findes ikke i denne base endnu (migreringen er doven).
+            # Så er der intet stempel at læse — faldback nedenfor, som før.
+            row = None
+        stemplet = str(row[0] or "").strip() if row else ""
+        if stemplet:
+            return stemplet
         row = c.execute(
             """SELECT user_id FROM chat_messages
-               WHERE session_id=? AND user_id IS NOT NULL AND user_id<>''
+               WHERE session_id=? AND role='user'
+                 AND user_id IS NOT NULL AND user_id<>''
                ORDER BY rowid DESC LIMIT 1""",
             (sid,),
         ).fetchone()
@@ -1667,4 +2156,3 @@ def latest_user_content_json(session_id: str) -> str | None:
         return str(row[0]) if row and row[0] else None
     except Exception:
         return None
-

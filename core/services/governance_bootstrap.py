@@ -81,10 +81,17 @@ def ensure_default_job_handlers() -> list[str]:
     registered: list[str] = []
 
     def _chronicle_refresh_handler(payload: dict[str, Any]) -> dict[str, Any]:
-        """Rebuild the latest chronicle summary entry."""
+        """Rebuild the latest chronicle summary entry.
+
+        12/10-2026: kaldte `build_chronicle_summary`, som ikke findes i modulet.
+        Den funktion der skriver/opdaterer den nyeste chronicle-entry er
+        `maybe_write_chronicle_entry`. Samme tavse fejlklasse som
+        `dream_distillation_sweep`: ImportError'en blev fanget og rapporteret som
+        `status: error`, saa jobbet saa ud som om det koerte.
+        """
         try:
-            from core.services.chronicle_engine import build_chronicle_summary
-            result = build_chronicle_summary() or {}
+            from core.services.chronicle_engine import maybe_write_chronicle_entry
+            result = maybe_write_chronicle_entry() or {}
             return {"status": "ok", "kind": "chronicle_refresh", "result": result}
         except Exception as exc:
             return {"status": "error", "error": str(exc)}
@@ -98,10 +105,21 @@ def ensure_default_job_handlers() -> list[str]:
             return {"status": "error", "error": str(exc)}
 
     def _dream_distillation_handler(payload: dict[str, Any]) -> dict[str, Any]:
-        """Distill pending dreams into consolidated form."""
+        """Distill pending dreams into consolidated form.
+
+        12/10-2026: kaldte `tick_dream_distillation_daemon`, som ikke findes i
+        modulet — den hedder `run_dream_distillation_daemon`. Fejlen var tavs i
+        den forstand at handleren fangede ImportError'en og returnerede
+        `status: error`, saa jobbet saa ud som om det koerte. Den blev foerst
+        synlig da `dream_distillation_sweep` fik en kadence og faktisk fyrede.
+        """
         try:
-            from core.services.dream_distillation_daemon import tick_dream_distillation_daemon
-            return {"status": "ok", "kind": "dream_distillation", "result": tick_dream_distillation_daemon()}
+            from core.services.dream_distillation_daemon import run_dream_distillation_daemon
+            return {
+                "status": "ok",
+                "kind": "dream_distillation",
+                "result": run_dream_distillation_daemon(trigger="periodic-scheduled"),
+            }
         except Exception as exc:
             return {"status": "error", "error": str(exc)}
 
@@ -121,6 +139,57 @@ def ensure_default_job_handlers() -> list[str]:
         except Exception as exc:
             return {"status": "error", "error": str(exc)}
 
+    def _goal_pursuit_handler(payload: dict[str, Any]) -> dict[str, Any]:
+        """Active Pursuit: omsæt aktivt langsigtet mål til arbejdsskridt + evaluér effekt."""
+        try:
+            from core.services.goal_pursuit import run_goal_pursuit_cycle
+            return {"status": "ok", "kind": "goal_pursuit", "result": run_goal_pursuit_cycle()}
+        except Exception as exc:
+            logger.warning("governance_bootstrap: goal_pursuit fejlede: %s", exc, exc_info=True)
+            return {"status": "error", "error": str(exc)}
+
+    def _goal_reporter_handler(payload: dict[str, Any]) -> dict[str, Any]:
+        """Skriv den ugentlige måling og gør ethvert udfald ejer-synligt."""
+        try:
+            from core.services.goal_reporter import report_goal_metrics
+
+            result = report_goal_metrics(days=7)
+        except Exception as exc:
+            result = {"status": "error", "error": str(exc)}
+
+        if str(result.get("status") or "") != "ok":
+            error = str(result.get("error") or "ukendt goal_reporter-fejl")
+            try:
+                from core.services.background_attention import report_background_outcome
+
+                report_background_outcome(
+                    source_kind="goal-reporter",
+                    source_id="weekly-run",
+                    run_id=str(payload.get("job_id") or ""),
+                    status="failed",
+                    severity="high",
+                    summary=f"Den ugentlige goal-måling fejlede: {error}",
+                    suggested_next_step="Kontrollér reporterens datakilder og om målet er aktivt.",
+                    requires_attention=True,
+                    safe_to_continue=True,
+                )
+            except Exception as attention_exc:
+                logger.warning(
+                    "governance_bootstrap: goal_reporter-alarm fejlede: %s",
+                    attention_exc,
+                )
+            return {"status": "error", "error": error}
+
+        try:
+            from core.services.background_attention import report_background_recovered
+
+            report_background_recovered(
+                source_kind="goal-reporter", source_id="weekly-run",
+            )
+        except Exception as exc:
+            logger.warning("governance_bootstrap: goal_reporter recovery fejlede: %s", exc)
+        return {"status": "completed", "details": result}
+
     def _personality_snapshot_handler(payload: dict[str, Any]) -> dict[str, Any]:
         """Take a periodic mood snapshot for personality_drift baseline."""
         try:
@@ -135,6 +204,36 @@ def ensure_default_job_handlers() -> list[str]:
             from core.services.provider_health_check import health_check_all_providers
             return {"status": "ok", "kind": "provider_health_check", "result": health_check_all_providers()}
         except Exception as exc:
+            return {"status": "error", "error": str(exc)}
+
+    def _daemon_health_alert_handler(payload: dict[str, Any]) -> dict[str, Any]:
+        """Vagt for inaktive daemons — den durable indbakke, ikke kun ntfy.
+
+        28/11-2026: værktøjet fandtes men var kaldt nul gange; `daemon_alerts.json`
+        var urørt siden 17/5-2026. Handleren her giver den den kadence den aldrig
+        fik, saa en daemon der holder op med at koere bliver synlig af sig selv.
+        """
+        try:
+            from core.tools.daemon_alert_tools import _exec_daemon_health_alert
+            result = _exec_daemon_health_alert({"notify": True, "channels": ["ntfy"]})
+            return {"status": "ok", "kind": "daemon_health_alert", "result": result}
+        except Exception as exc:
+            logger.warning("governance_bootstrap: daemon_health_alert fejlede: %s", exc)
+            return {"status": "error", "error": str(exc)}
+
+    def _oauth_expiry_handler(payload: dict[str, Any]) -> dict[str, Any]:
+        """Varsl naar et OAuth refresh-token er taet paa at udloeber.
+
+        28/11-2026: `refresh_token_expires_in` blev gemt i hvert token men laest
+        af ingen. Google-forbindelsen doede efter 7 doegn og tog 14.724 fejllinjer
+        med sig, foer nogen saa det. Access-tokenet fornyer sig selv; refresh-
+        tokenet kan kun brugeren forny — derfor skal det siges i tide.
+        """
+        try:
+            from core.services.oauth_expiry_watch import varsle_om_udloeb
+            return {"status": "ok", "kind": "oauth_expiry_watch", "result": varsle_om_udloeb()}
+        except Exception as exc:
+            logger.warning("governance_bootstrap: oauth_expiry_watch fejlede: %s", exc)
             return {"status": "error", "error": str(exc)}
 
     def _auto_improvement_handler(payload: dict[str, Any]) -> dict[str, Any]:
@@ -243,6 +342,26 @@ def ensure_default_job_handlers() -> list[str]:
         except Exception as exc:
             return {"status": "error", "error": str(exc)}
 
+    def _shadow_review_reminder_handler(payload: dict[str, Any]) -> dict[str, Any]:
+        # Paamindelsen om at vi glemmer skygge-vinduer blev selv glemt TO gange:
+        # foerst havde den nul kaldere (fundet 18/9), saa blev den haengt paa en
+        # modul-global taeller der nulstilles ved genstart (fundet 2/10). Her
+        # hviler den paa jobsystemets durable «last seen».
+        try:
+            from core.services.shadow_experiment_registry import (
+                tick_shadow_review_reminder,
+            )
+            return {"status": "ok", "kind": "shadow_review_reminder",
+                    "result": tick_shadow_review_reminder()}
+        except Exception as exc:
+            # Logges, ikke kun returneret. De 20 andre handlere i filen sluger
+            # tavst, og det er netop derfor denne mekanisme kunne ligge doed to
+            # gange uden at nogen saa det. En fejlende paamindelse maa ikke
+            # vaere stille — det er hele dens formaal at vaere det modsatte.
+            logger.warning("governance_bootstrap: shadow_review_reminder fejlede: %s",
+                           exc, exc_info=True)
+            return {"status": "error", "error": str(exc)}
+
     def _concept_baseline_evaluation_handler(payload: dict[str, Any]) -> dict[str, Any]:
         try:
             from core.services.concept_baseline_tracker import evaluate_baseline_drift
@@ -251,14 +370,35 @@ def ensure_default_job_handlers() -> list[str]:
         except Exception as exc:
             return {"status": "error", "error": str(exc)}
 
+    def _session_titling_handler(payload: dict[str, Any]) -> dict[str, Any]:
+        """Navngiv et par sessioner hvis titel stadig er en pladsholder/hilsen.
+
+        13/10-2026: titlen sættes én gang fra den RÅ første besked, så
+        sidebaren hed «hey», «yo», «Godmorgen» — 608 sessioner, målt. Sweepet
+        læser et bundet vindue og henter en rigtig titel fra billig-lanen.
+        """
+        try:
+            from core.services.session_titling import sweep
+            return {"status": "ok", "kind": "session_titling_sweep", "result": sweep()}
+        except Exception as exc:
+            # Tavs fejl her ville skjule at titel-sweepet står stille — præcis
+            # den klasse der lod chronicle_refresh sove i ni dage.
+            logger.warning("governance_bootstrap: session_titling_sweep fejlede: %s", exc)
+            return {"status": "error", "error": str(exc)}
+
     handlers = {
         "chronicle_refresh": _chronicle_refresh_handler,
+        "session_titling_sweep": _session_titling_handler,
         "memory_decay_sweep": _memory_decay_handler,
         "dream_distillation_sweep": _dream_distillation_handler,
         "weekly_manifest_refresh": _weekly_manifest_handler,
+        "goal_reporter": _goal_reporter_handler,
+        "goal_pursuit": _goal_pursuit_handler,
         "goal_synthesis": _goal_synthesis_handler,
         "personality_snapshot": _personality_snapshot_handler,
         "provider_health_check": _provider_health_handler,
+        "daemon_health_alert": _daemon_health_alert_handler,
+        "oauth_expiry_watch": _oauth_expiry_handler,
         "auto_improvement_proposals": _auto_improvement_handler,
         "agent_observation_decay": _agent_observation_decay_handler,
         "wakeup_dispatch": _wakeup_dispatch_handler,
@@ -272,6 +412,7 @@ def ensure_default_job_handlers() -> list[str]:
         "signal_surface_gc": _signal_surface_gc_handler,
         "decision_review": _decision_review_handler,
         "concept_baseline_evaluation": _concept_baseline_evaluation_handler,
+        "shadow_review_reminder": _shadow_review_reminder_handler,
     }
 
     for job_type, handler in handlers.items():

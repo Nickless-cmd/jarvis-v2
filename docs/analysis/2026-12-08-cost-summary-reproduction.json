@@ -1,0 +1,32 @@
+{
+  "synthetic": true,
+  "real_functions": [
+    "core.costing.ledger.record_cost",
+    "core.services.visible_run_cost.bogfoer_koerslens_omkostning"
+  ],
+  "database": ":memory:",
+  "provider_calls": 0,
+  "rows": [
+    {
+      "lane": "agentic_round",
+      "input_tokens": 10000,
+      "output_tokens": 1000,
+      "cost_usd": 0.0007769999999999999
+    },
+    {
+      "lane": "visible",
+      "input_tokens": 10000,
+      "output_tokens": 1000,
+      "cost_usd": 0.0007769999999999999
+    },
+    {
+      "lane": "visible",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0
+    }
+  ],
+  "round_plus_summary_cost_ratio": 2.0,
+  "zero_token_control_cost": 0.0,
+  "limit": "Shows accounting behavior for supplied totals, not proof a production run counted identical provider usage twice or was billed twice."
+}

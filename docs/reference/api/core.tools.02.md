@@ -2,6 +2,362 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/file_tools_exec.py`
+_Fil-tool executors (read_file / write_file / edit_file / read_tool_result /_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ws_read_text` | `(path)` | Læs encryption-aware (member .enc transparent). None hvis intet findes. | [src](../../../core/tools/file_tools_exec.py#L23) |
+| function | `_ws_write_text` | `(path, content)` | Skriv encryption-aware (member → .enc når ENCRYPT_ON_WRITE on). | [src](../../../core/tools/file_tools_exec.py#L29) |
+| function | `_ws_path_exists` | `(path)` | Eksistens encryption-aware: plaintext eller member .enc. | [src](../../../core/tools/file_tools_exec.py#L35) |
+| function | `_record_active_file` | `(path, op, args)` | Live-highlight: notér at Jarvis (i brugerens kontekst) rører `path`, så | [src](../../../core/tools/file_tools_exec.py#L43) |
+| function | `_safe_readback` | `(path)` | Læs filen tilbage — selv-sikker. None = den kunne ikke læses. | [src](../../../core/tools/file_tools_exec.py#L74) |
+| function | `_disk_readback` | `(path, *, start_line, span=…, mark=…)` | Nummereret udsnit af filen som den står på disken EFTER skrivningen. | [src](../../../core/tools/file_tools_exec.py#L87) |
+| function | `_er_stor_almindelig_fil` | `(target)` | En almindelig fil over `MAX_FULD_LAESNING_BYTES`? Krypterede `.enc`-filer og alt | [src](../../../core/tools/file_tools_exec.py#L124) |
+| function | `_noter_laesning_guard` | `(path, args)` | Registrér `path` som LÆST i denne session — nøglen read-before-write-vagten slår op i. | [src](../../../core/tools/file_tools_exec.py#L133) |
+| function | `_noter_laesning` | `(target, args)` | Fælles for begge læsestier: read-before-write-guarden og live-fremhævningen. | [src](../../../core/tools/file_tools_exec.py#L165) |
+| function | `_laes_stor_fil` | `(target, args)` | Læs en STOR fil uden at indlæse den: afvis binære, stream et linjeinterval, ellers | [src](../../../core/tools/file_tools_exec.py#L171) |
+| function | `_exec_read_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L254) |
+| function | `_exec_read_tool_result` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L343) |
+| function | `_exec_read_self_docs` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L437) |
+| function | `_trust_giver_adgang` | `(args)` | Har dette kald adgang til at springe «uden for workspace»-kortet over? | [src](../../../core/tools/file_tools_exec.py#L453) |
+| function | `_exec_write_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L494) |
+| function | `linjetal` | `(gammel, ny, erstatninger)` | (tilføjet, fjernet) for én erstatning ganget op — git-diff-semantik. | [src](../../../core/tools/file_tools_exec.py#L585) |
+| function | `_exec_edit_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L617) |
+
+## `core/tools/force_handlers.py`
+_Force-handlere — værktøjer der kører EFTER et menneske har godkendt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_operator_bash` | `(args)` | Sen import: simple_tools_operator traekker paa broen, som traekker paa | [src](../../../core/tools/force_handlers.py#L54) |
+| function | `_exec_bash` | `(args)` | Facade → ``simple_tools._exec_bash`` (honorér test-patch-søm). | [src](../../../core/tools/force_handlers.py#L69) |
+| function | `_canonicalize_workspace_target` | `(target)` | Sen import: bor i simple_tools, som importerer DENNE fil. En import paa | [src](../../../core/tools/force_handlers.py#L81) |
+| function | `_force_write_file` | `(args)` | Write file bypassing approval (blocked paths still blocked). | [src](../../../core/tools/force_handlers.py#L88) |
+| function | `_force_edit_file` | `(args)` | Edit file bypassing approval (blocked paths still blocked). | [src](../../../core/tools/force_handlers.py#L132) |
+| function | `_force_bash` | `(args)` | Kør bash uden godkendelses-prompt. Blokerede kommandoer stoppes stadig. | [src](../../../core/tools/force_handlers.py#L183) |
+| function | `_force_operator_bash` | `(args)` | Kør operator_bash direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L213) |
+| function | `_force_operator_open_url` | `(args)` | Åbn URL direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L218) |
+| function | `_force_stripe_create_issuing_card` | `(args)` | Opret kortet EFTER at Bjørn har sagt ja. Uden denne ville godkendelsen | [src](../../../core/tools/force_handlers.py#L232) |
+| function | `_force_gmail_send` | `(args)` | Send mailen direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L239) |
+| function | `_force_calendar_create_event` | `(args)` | Opret begivenheden direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L244) |
+| function | `_force_docs_append` | `(args)` | Skriv i dokumentet direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L249) |
+| function | `_force_sheets_write` | `(args)` | Skriv i regnearket direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L254) |
+| function | `_force_docs_create` | `(args)` | Opret dokumentet direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L259) |
+| function | `_force_sheets_create` | `(args)` | Opret regnearket direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L264) |
+| function | `_force_slides_create` | `(args)` | Opret præsentationen direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L269) |
+| function | `_force_operator_write_file` | `(args)` | Skriv filen paa operatoerens maskine direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L274) |
+| function | `_force_operator_edit_file` | `(args)` | Redigér filen paa operatoerens maskine direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L279) |
+| function | `_force_operator_launch_app` | `(args)` | Start program direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L284) |
+| function | `_force_operator_browser_evaluate` | `(args)` | Kør browser-JavaScript direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L289) |
+| function | `_force_operator_kill_process` | `(args)` | Afslut proces direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L294) |
+| function | `_force_operator_record_audio` | `(args)` | Optag lyd direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L299) |
+
+## `core/tools/forgetting_tools.py`
+_Forgetting tools — Lag 11 self-track._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_release_memory` | `(args)` | Hard-delete a memory and leave an absence-marker. | [src](../../../core/tools/forgetting_tools.py#L15) |
+
+## `core/tools/fuzzy_edit.py`
+_Fuzzy tekst-match til fil-redigering — porteret fra jarvis-code._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exact_find` | `(content, old_text)` | All exact-match spans of old_text in content. [] if none. | [src](../../../core/tools/fuzzy_edit.py#L33) |
+| function | `_whitespace_fuzzy_find` | `(content, old_text)` | Match old_text against content with ALL whitespace (on BOTH sides) | [src](../../../core/tools/fuzzy_edit.py#L48) |
+| function | `_indent_insensitive_find` | `(content, old_text)` | Match old_text LINE-BY-LINE ignoring leading indent — each content | [src](../../../core/tools/fuzzy_edit.py#L81) |
+| function | `_reapply_indent` | `(new_text, indent)` | Re-apply `indent` as a leading prefix on every non-blank line of | [src](../../../core/tools/fuzzy_edit.py#L109) |
+| function | `_difflib_fuzzy_find` | `(content, old_text, threshold=…)` | Best-matching line-window in content vs. old_text, by | [src](../../../core/tools/fuzzy_edit.py#L126) |
+| function | `resolve_edit` | `(content, old_text, new_text, replace_all=…)` | Loes et redigerings-oenske mod filens FAKTISKE indhold. | [src](../../../core/tools/fuzzy_edit.py#L159) |
+
+## `core/tools/gate_override_tools.py`
+_Gate-override-værktøj — Jarvis' eksplicitte svar på en gate der tog fejl._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_override_gate` | `(args)` | — | [src](../../../core/tools/gate_override_tools.py#L15) |
+| function | `_exec_gate_override_status` | `(_args)` | — | [src](../../../core/tools/gate_override_tools.py#L30) |
+
+## `core/tools/genstart_vagt.py`
+_I code mode genstarter Jarvis kun sig selv via `restart_self(defer_until_idle=true)`._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fjern_kommentarer` | `(tekst)` | Fjern `# …` til linjeskift, men ikke inde i citater. | [src](../../../core/tools/genstart_vagt.py#L104) |
+| function | `_fjern_heredocs` | `(tekst)` | Heredoc-bodies er data — kun den indledende linje bevares. | [src](../../../core/tools/genstart_vagt.py#L135) |
+| function | `_udtraek_subshells` | `(tekst)` | (indre kommandoer, tekst hvor indholdet er sat ind på plads). | [src](../../../core/tools/genstart_vagt.py#L155) |
+| function | `_segmenter` | `(tekst)` | Del på ; && || | & og linjeskift — uden at røre citater. | [src](../../../core/tools/genstart_vagt.py#L198) |
+| function | `_ord` | `(segment)` | — | [src](../../../core/tools/genstart_vagt.py#L243) |
+| function | `_kommando` | `(segment)` | (kommandonavn, ord efter præfikserne er strippet). | [src](../../../core/tools/genstart_vagt.py#L250) |
+| function | `_c_argument` | `(ord_)` | Argumentet til `-c` i `bash -c '…'` / `sh -lc '…'`. | [src](../../../core/tools/genstart_vagt.py#L278) |
+| function | `_undersoeg` | `(tekst)` | — | [src](../../../core/tools/genstart_vagt.py#L288) |
+| function | `er_jarvis_genstart` | `(command)` | Genstarter, stopper eller dræber kommandoen jarvis-api/jarvis-runtime? | [src](../../../core/tools/genstart_vagt.py#L317) |
+| function | `_i_code_mode` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L322) |
+| function | `_ejer_godkendt` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L327) |
+| function | `afvisning` | `(name, arguments)` | Svaret på et genstartskald der ikke er udskudt — eller None: kør videre. | [src](../../../core/tools/genstart_vagt.py#L332) |
+
+## `core/tools/geolocation_tools.py`
+_Native geolocation-tools til Jarvis — geocode, reverse-geocode, routing,_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_http_get_json` | `(url, *, timeout=…, data=…)` | GET (eller POST hvis data) JSON med Jarvis User-Agent. Kaster ved fejl. | [src](../../../core/tools/geolocation_tools.py#L51) |
+| function | `_http_post_json` | `(url, payload, headers=…, *, timeout=…)` | POST JSON med ekstra headers (Google kræver X-Goog-Api-Key + field mask). | [src](../../../core/tools/geolocation_tools.py#L58) |
+| function | `_google_maps_key` | `()` | Nøglen, eller None når den ikke er sat. | [src](../../../core/tools/geolocation_tools.py#L73) |
+| function | `_google_seconds` | `(value)` | Google sender varighed som '144s' (protobuf-duration), ikke som tal. | [src](../../../core/tools/geolocation_tools.py#L89) |
+| function | `_throttle_nominatim` | `()` | — | [src](../../../core/tools/geolocation_tools.py#L106) |
+| function | `_google_geocode_kald` | `(params, kilde_navn)` | Fælles Google-geocode-kald. Normaliserer svaret til OSM-formen. | [src](../../../core/tools/geolocation_tools.py#L123) |
+| function | `_google_komponent` | `(raa, *typer)` | Træk ét felt ud af Googles address_components efter type. | [src](../../../core/tools/geolocation_tools.py#L169) |
+| function | `_google_geocode` | `(addr)` | — | [src](../../../core/tools/geolocation_tools.py#L185) |
+| function | `_google_reverse_geocode` | `(lat_f, lon_f)` | — | [src](../../../core/tools/geolocation_tools.py#L200) |
+| function | `_osm_geocode` | `(addr)` | — | [src](../../../core/tools/geolocation_tools.py#L217) |
+| function | `_osm_reverse_geocode` | `(lat_f, lon_f)` | — | [src](../../../core/tools/geolocation_tools.py#L236) |
+| function | `_kilde_valg` | `(source)` | Normalisér kilde-navnet. Ukendt input falder til osm, ikke til google. | [src](../../../core/tools/geolocation_tools.py#L259) |
+| function | `geocode` | `(address, source=…)` | Adresse → koordinater. ``source``: 'osm' (standard), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L269) |
+| function | `reverse_geocode` | `(lat, lon, source=…)` | Koordinater → adresse. Samme kildevalg som :func:`geocode`. | [src](../../../core/tools/geolocation_tools.py#L304) |
+| function | `_resolve_point` | `(point)` | Accepter enten 'adresse'-streng eller [lat, lon] / {lat,lon}. | [src](../../../core/tools/geolocation_tools.py#L353) |
+| function | `_osm_route` | `(from_, to, profile=…)` | — | [src](../../../core/tools/geolocation_tools.py#L372) |
+| function | `google_route` | `(from_, to, profile=…)` | Rute via Google Routes API v2. Svarer ærligt hvis nøglen mangler. | [src](../../../core/tools/geolocation_tools.py#L423) |
+| function | `compare_routes` | `(from_, to, profile=…)` | Kør samme rute gennem begge kilder og vis hvor de er uenige. | [src](../../../core/tools/geolocation_tools.py#L481) |
+| function | `route_directions` | `(from_, to, profile=…, source=…)` | Rute A → B. ``source``: 'osm' (standard, gratis), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L528) |
+| function | `_haversine_m` | `(lat1, lon1, lat2, lon2)` | — | [src](../../../core/tools/geolocation_tools.py#L565) |
+| function | `_osm_nearby` | `(lat_f, lon_f, query, radius=…)` | Steder i nærheden via Overpass (OSM). Gratis, ingen nøgle. | [src](../../../core/tools/geolocation_tools.py#L574) |
+| function | `_google_places` | `(lat_f, lon_f, query, radius=…)` | Steder i nærheden via Places API (New). Kræver nøgle; fejler højt uden. | [src](../../../core/tools/geolocation_tools.py#L642) |
+| function | `nearby_search` | `(lat, lon, query, radius=…, source=…)` | Steder i nærheden. ``source``: 'osm' (standard, gratis), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L710) |
+| function | `google_weather` | `(lat, lon)` | Aktuelt vejr fra Google Weather API. Normaliseret til geo-familiens form. | [src](../../../core/tools/geolocation_tools.py#L756) |
+| function | `google_air_quality` | `(lat, lon)` | Aktuel luftkvalitet fra Google Air Quality API. | [src](../../../core/tools/geolocation_tools.py#L827) |
+| function | `_ip_location` | `()` | — | [src](../../../core/tools/geolocation_tools.py#L880) |
+| function | `geolocation_lookup` | `(user_id=…)` | Find en brugers nuværende lokation. Læser delt presence-lokation først; | [src](../../../core/tools/geolocation_tools.py#L893) |
+| function | `exec_geolocation_lookup` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L929) |
+| function | `exec_geocode` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L940) |
+| function | `exec_reverse_geocode` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L944) |
+| function | `exec_route_directions` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L950) |
+| function | `exec_nearby_search` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L958) |
+| function | `exec_google_weather` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L964) |
+| function | `exec_google_air_quality` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L968) |
+
+## `core/tools/git_command_classification.py`
+_Argument-aware classification of read-only Git commands._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_subcommand_tokens` | `(command)` | — | [src](../../../core/tools/git_command_classification.py#L41) |
+| function | `_options_are_read_only` | `(args, allowed)` | Accept flags in ``allowed`` and values attached to/after those flags. | [src](../../../core/tools/git_command_classification.py#L66) |
+| function | `is_read_only_git_command` | `(command)` | Return whether one shell-free Git invocation is semantically read-only. | [src](../../../core/tools/git_command_classification.py#L94) |
+
+## `core/tools/github_pr_tools.py`
+_GitHub PR creation and CI status tools via the per-user connector._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_user_id` | `(args)` | — | [src](../../../core/tools/github_pr_tools.py#L7) |
+| function | `execute_github_create_pr` | `(args)` | — | [src](../../../core/tools/github_pr_tools.py#L15) |
+| function | `execute_github_ci_status` | `(args)` | — | [src](../../../core/tools/github_pr_tools.py#L39) |
+| function | `execute_github_list_prs` | `(args)` | List PRs through the same per-user connector used by the tool catalog. | [src](../../../core/tools/github_pr_tools.py#L106) |
+
+## `core/tools/github_tools.py`
+_Git introspection tools — operates on the Jarvis v2 repo._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_git` | `(args, cwd=…)` | — | [src](../../../core/tools/github_tools.py#L11) |
+| function | `_exec_git_log` | `(args)` | — | [src](../../../core/tools/github_tools.py#L22) |
+| function | `_exec_git_diff` | `(args)` | — | [src](../../../core/tools/github_tools.py#L32) |
+| function | `_exec_git_status` | `(args)` | — | [src](../../../core/tools/github_tools.py#L46) |
+| function | `_exec_git_branch` | `(args)` | — | [src](../../../core/tools/github_tools.py#L54) |
+| function | `_exec_git_blame` | `(args)` | — | [src](../../../core/tools/github_tools.py#L65) |
+
+## `core/tools/goals_tools.py`
+_Long-horizon goals tools — Jarvis-facing CRUD for persistent goals._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_normalize_tags` | `(raw)` | — | [src](../../../core/tools/goals_tools.py#L18) |
+| function | `_exec_goal_create` | `(args)` | — | [src](../../../core/tools/goals_tools.py#L30) |
+| function | `_exec_goal_update` | `(args)` | — | [src](../../../core/tools/goals_tools.py#L55) |
+| function | `_exec_goal_list` | `(args)` | — | [src](../../../core/tools/goals_tools.py#L86) |
+| function | `_exec_goal_get` | `(args)` | — | [src](../../../core/tools/goals_tools.py#L108) |
+
+## `core/tools/graf_tools.py`
+_`vis_graf` — en graf der faktisk kan SES, i baade desk og mobil._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_graf_dir` | `()` | — | [src](../../../core/tools/graf_tools.py#L44) |
+| function | `_exec_vis_graf` | `(args)` | Tegn en graf og laeg den i traaden. Kaster aldrig. | [src](../../../core/tools/graf_tools.py#L49) |
+
+## `core/tools/health_monitor_tools.py`
+_API health monitor tools — Jarvis can watch services and be notified of outages._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_port` | `(navn, standard)` | Processens port fra den etablerede resolver (`jarvisx_bridge`), ellers standarden. | [src](../../../core/tools/health_monitor_tools.py#L14) |
+| function | `_presets` | `()` | De navngivne endpoints, beregnet FRISKT så en ændret port-env slår igennem. | [src](../../../core/tools/health_monitor_tools.py#L30) |
+| function | `_load` | `()` | — | [src](../../../core/tools/health_monitor_tools.py#L49) |
+| function | `_save` | `(data)` | — | [src](../../../core/tools/health_monitor_tools.py#L56) |
+| function | `_ping` | `(url, expected_status=…, timeout=…)` | — | [src](../../../core/tools/health_monitor_tools.py#L61) |
+| function | `_record_check` | `(name, result)` | — | [src](../../../core/tools/health_monitor_tools.py#L90) |
+| function | `_exec_health_check` | `(args)` | — | [src](../../../core/tools/health_monitor_tools.py#L107) |
+| function | `_exec_health_register` | `(args)` | — | [src](../../../core/tools/health_monitor_tools.py#L143) |
+| function | `_exec_health_status` | `(args)` | — | [src](../../../core/tools/health_monitor_tools.py#L167) |
+| function | `_exec_health_history` | `(args)` | — | [src](../../../core/tools/health_monitor_tools.py#L198) |
+
+## `core/tools/heartbeat_status_tool.py`
+_User-facing heartbeat status assembled from runtime state and liveness signals._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_heartbeat_status` | `(_args)` | Return heartbeat scheduler status and recent tick history. | [src](../../../core/tools/heartbeat_status_tool.py#L11) |
+
+## `core/tools/hf_inference_tools.py`
+_Hugging Face Inference API tools — free-tier text-to-video + fallback image gen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hf_token` | `()` | Read HF token from runtime.json (never hardcoded). | [src](../../../core/tools/hf_inference_tools.py#L43) |
+| function | `_auth_headers` | `()` | — | [src](../../../core/tools/hf_inference_tools.py#L55) |
+| function | `_video_dir` | `()` | — | [src](../../../core/tools/hf_inference_tools.py#L66) |
+| function | `_safe_filename` | `(prompt, gen_id, ext)` | — | [src](../../../core/tools/hf_inference_tools.py#L71) |
+| function | `_write_sidecar` | `(path, metadata)` | — | [src](../../../core/tools/hf_inference_tools.py#L79) |
+| function | `generate_video` | `(*, prompt, model=…, num_frames=…, guidance_scale=…, negative_prompt=…, num_inference_steps=…, seed=…, save_dir=…)` | Generate a video via HF serverless inference API. | [src](../../../core/tools/hf_inference_tools.py#L88) |
+| function | `_exec_hf_text_to_video` | `(args)` | — | [src](../../../core/tools/hf_inference_tools.py#L221) |
+| function | `_read_audio_bytes` | `(source)` | Read audio from a local path or HTTP(S) URL. Returns raw bytes. | [src](../../../core/tools/hf_inference_tools.py#L283) |
+| function | `transcribe_audio` | `(*, audio_source, model=…, return_timestamps=…, language=…)` | Transcribe audio via HF Whisper. audio_source can be file path or URL. | [src](../../../core/tools/hf_inference_tools.py#L295) |
+| function | `_exec_hf_transcribe_audio` | `(args)` | — | [src](../../../core/tools/hf_inference_tools.py#L391) |
+| function | `semantic_similarity` | `(*, source, candidates, model=…)` | Compute cosine similarity between source and each candidate via HF. | [src](../../../core/tools/hf_inference_tools.py#L426) |
+| function | `_exec_hf_embed` | `(args)` | Semantic similarity via HF sentence-similarity pipeline. | [src](../../../core/tools/hf_inference_tools.py#L503) |
+| function | `zero_shot_classify` | `(*, text, labels, model=…, multi_label=…)` | Classify text against provided candidate labels via MNLI. | [src](../../../core/tools/hf_inference_tools.py#L552) |
+| function | `_exec_hf_zero_shot_classify` | `(args)` | — | [src](../../../core/tools/hf_inference_tools.py#L620) |
+| function | `_image_to_data_url` | `(source)` | Convert file path / URL / raw-bytes path to a data URL for VLM input. | [src](../../../core/tools/hf_inference_tools.py#L652) |
+| function | `vision_analyze` | `(*, image_source, prompt=…, model=…, max_tokens=…)` | Analyze an image via a vision-language model. image_source = path or URL. | [src](../../../core/tools/hf_inference_tools.py#L666) |
+| function | `_exec_hf_vision_analyze` | `(args)` | — | [src](../../../core/tools/hf_inference_tools.py#L729) |
+
+## `core/tools/identity_pin_tools.py`
+_Identity-pinning — pin a snippet from chronicle/MILESTONES/letters as_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/tools/identity_pin_tools.py#L39) |
+| class | `IdentityPin` | `` | — | [src](../../../core/tools/identity_pin_tools.py#L44) |
+| class | `IdentityPinsState` | `` | — | [src](../../../core/tools/identity_pin_tools.py#L54) |
+| method | `IdentityPinsState.to_dict` | `(self)` | — | [src](../../../core/tools/identity_pin_tools.py#L58) |
+| function | `_load` | `()` | — | [src](../../../core/tools/identity_pin_tools.py#L65) |
+| function | `_save` | `(state)` | — | [src](../../../core/tools/identity_pin_tools.py#L78) |
+| function | `list_pins` | `()` | — | [src](../../../core/tools/identity_pin_tools.py#L87) |
+| function | `add_pin` | `(*, title, content, source=…, pinned_by=…)` | — | [src](../../../core/tools/identity_pin_tools.py#L92) |
+| function | `remove_pin` | `(pin_id)` | — | [src](../../../core/tools/identity_pin_tools.py#L118) |
+| function | `awareness_section` | `()` | Render the pin store as a prompt-awareness block. Used by | [src](../../../core/tools/identity_pin_tools.py#L129) |
+| function | `_exec_pin_identity` | `(args)` | — | [src](../../../core/tools/identity_pin_tools.py#L145) |
+| function | `_exec_list_identity_pins` | `(_args)` | — | [src](../../../core/tools/identity_pin_tools.py#L154) |
+| function | `_exec_unpin_identity` | `(args)` | — | [src](../../../core/tools/identity_pin_tools.py#L158) |
+
+## `core/tools/identity_sketch_tools.py`
+_Tools for Persistent Identity Sketch — read and update._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_read_identity_sketch` | `(args)` | — | [src](../../../core/tools/identity_sketch_tools.py#L12) |
+| function | `_exec_update_identity_sketch` | `(args)` | — | [src](../../../core/tools/identity_sketch_tools.py#L33) |
+
+## `core/tools/inbox_tools.py`
+_De tre indbakke-værktøjer: `inbox`, `inbox_done`, `inbox_drop`._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_bruger` | `()` | Den autentificerede bruger. Tom streng når ingen er bundet. | [src](../../../core/tools/inbox_tools.py#L114) |
+| function | `_tekst` | `(v)` | Visningen som ÉN tekst. Tomme sektioner udelades helt. | [src](../../../core/tools/inbox_tools.py#L162) |
+| function | `_exec_inbox` | `(arguments=…, **_kw)` | Hele visningen. Læser; skriver intet. | [src](../../../core/tools/inbox_tools.py#L187) |
+| function | `_exec_inbox_done` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L210) |
+| function | `_blokeret_for_autonom` | `(post_id, bruger)` | Grund til at NÆGTE en autonom afvisning — ellers tom streng. | [src](../../../core/tools/inbox_tools.py#L230) |
+| function | `_exec_inbox_drop` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L269) |
+
+## `core/tools/jarvis_brain_tools.py`
+_Visible Jarvis' værktøjer til hjernen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now` | `()` | — | [src](../../../core/tools/jarvis_brain_tools.py#L133) |
+| function | `_day_key` | `(now)` | — | [src](../../../core/tools/jarvis_brain_tools.py#L137) |
+| function | `_get_caps` | `()` | Read caps from RuntimeSettings if available, else defaults. | [src](../../../core/tools/jarvis_brain_tools.py#L141) |
+| function | `_exec_remember_this` | `(args)` | Executor for remember_this tool. | [src](../../../core/tools/jarvis_brain_tools.py#L159) |
+| function | `_exec_search_jarvis_brain` | `(args)` | Executor for search_jarvis_brain tool. | [src](../../../core/tools/jarvis_brain_tools.py#L205) |
+| function | `_exec_read_brain_entry` | `(args)` | Executor for read_brain_entry tool. | [src](../../../core/tools/jarvis_brain_tools.py#L218) |
+| function | `_exec_archive_brain_entry` | `(args)` | Executor for archive_brain_entry tool. | [src](../../../core/tools/jarvis_brain_tools.py#L223) |
+| function | `_exec_adopt_brain_proposal` | `(args)` | Executor for adopt_brain_proposal tool. | [src](../../../core/tools/jarvis_brain_tools.py#L231) |
+| function | `_exec_discard_brain_proposal` | `(args)` | Executor for discard_brain_proposal tool. | [src](../../../core/tools/jarvis_brain_tools.py#L239) |
+| function | `remember_this` | `(*, kind, title, content, visibility, domain, session_id, turn_id, related=…, tags=…, source_url=…, source_chronicle=…, importance=…)` | Skriv en post i Jarvis' egen hjerne. | [src](../../../core/tools/jarvis_brain_tools.py#L252) |
+| function | `search_jarvis_brain` | `(*, query=…, date=…, session_visibility_ceiling=…, kinds=…, limit=…, domain=…, tags=…, include_archived=…, min_cosine=…)` | Søg Jarvis' egen hjerne. Returnerer excerpts; brug read_brain_entry for fuld content. | [src](../../../core/tools/jarvis_brain_tools.py#L383) |
+| function | `read_brain_entry` | `(entry_id)` | Hent fuld content for én brain entry. | [src](../../../core/tools/jarvis_brain_tools.py#L476) |
+| function | `_bound_visibility_ceiling` | `()` | Derive the ceiling only from the authenticated request context. | [src](../../../core/tools/jarvis_brain_tools.py#L509) |
+| function | `archive_brain_entry` | `(entry_id, *, reason=…)` | Mark entry as archived and move file to _archive/<kind>/. | [src](../../../core/tools/jarvis_brain_tools.py#L526) |
+| function | `adopt_brain_proposal` | `(proposal_id, edits=…)` | Flyt en pending proposal til den rigtige kind/-mappe og stempel som visible_jarvis. | [src](../../../core/tools/jarvis_brain_tools.py#L538) |
+| function | `discard_brain_proposal` | `(proposal_id, *, reason=…)` | Slet en pending proposal og log reason. | [src](../../../core/tools/jarvis_brain_tools.py#L614) |
+
+## `core/tools/jc_tool_catalog.py`
+_Single source of truth for what jarvis-code (jc) presents as tools._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `alias_for` | `(name)` | runtime_ alias for a colliding tool name. | [src](../../../core/tools/jc_tool_catalog.py#L30) |
+| function | `unalias` | `(name)` | Strip the runtime_ prefix iff it maps to a colliding tool; else unchanged. | [src](../../../core/tools/jc_tool_catalog.py#L35) |
+| function | `is_runtime_alias` | `(name)` | True only for runtime_<one-of-the-four-colliding-tools>. | [src](../../../core/tools/jc_tool_catalog.py#L42) |
+| function | `execution_location` | `(name)` | Hvor et tool med DETTE præsenterede navn eksekverer: | [src](../../../core/tools/jc_tool_catalog.py#L59) |
+| function | `execution_map` | `(defs)` | Kortlæg en liste af tool-defs → {navn: execution_location}. Muterer IKKE | [src](../../../core/tools/jc_tool_catalog.py#L74) |
+| function | `build_jc_catalog_text` | `()` | Jarvis-code-SPECIFIK toolbox-forklaring til prompten (Bjørn: der manglede en | [src](../../../core/tools/jc_tool_catalog.py#L95) |
+| function | `_def_name` | `(d)` | — | [src](../../../core/tools/jc_tool_catalog.py#L120) |
+| function | `_all_native_defs` | `(role)` | Full native tool defs for a role. Wrapped as a module function for test injection. | [src](../../../core/tools/jc_tool_catalog.py#L124) |
+| function | `build_jc_catalog` | `(*, role, unlocked)` | Native-side tool defs jc should present (WITHOUT the 8 local client tools — | [src](../../../core/tools/jc_tool_catalog.py#L130) |
+
+## `core/tools/kaldt_vaerktoej.py`
+_`call_loaded_tool` — en transport, ikke en udfører._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `pak_ud` | `(navn, argumenter)` | Oversæt et dispatcher-kald til det ægte kald. Alt andet går uændret igennem. | [src](../../../core/tools/kaldt_vaerktoej.py#L77) |
+| function | `_laes_argumenter` | `(ydre)` | Find det ægte værktøjs argumenter i dispatcher-kaldet. | [src](../../../core/tools/kaldt_vaerktoej.py#L94) |
+
+## `core/tools/kommando_beskrivelse.py`
+_Jarvis' egen beskrivelse af en kommando — linjen i klienterne._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_norm` | `(s)` | — | [src](../../../core/tools/kommando_beskrivelse.py#L80) |
+| function | `brugbar_beskrivelse` | `(beskrivelse, kommando=…)` | Beskrivelsen hvis den kan stå som linjen, ellers `""`. | [src](../../../core/tools/kommando_beskrivelse.py#L84) |
+
+## `core/tools/load_more_tools.py`
+_Lazy tool schema loader for visible-lane tool pruning._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tool_name` | `(tool_def)` | — | [src](../../../core/tools/load_more_tools.py#L10) |
+| function | `_tool_load_more_tools` | `(arguments)` | Resolve tools to add to the next round and return their full schemas. | [src](../../../core/tools/load_more_tools.py#L15) |
+
+## `core/tools/madopskrift_tools.py`
+_Madopskrifter på dansk — TheMealDB + MyPlate.food med oversættelseslag._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_http_get_json` | `(url, *, timeout=…)` | GET JSON med Jarvis User-Agent. Kaster ved netværks-/parse-fejl. | [src](../../../core/tools/madopskrift_tools.py#L86) |
+| function | `_cheap_lane` | `(prompt)` | Ét kald til cheap-lane. Returnerer tom streng hvis den ikke kan. | [src](../../../core/tools/madopskrift_tools.py#L95) |
+| function | `_split_sammensat` | `(ord)` | Del et dansk sammensat ord i to kendte ordbogsord. | [src](../../../core/tools/madopskrift_tools.py#L109) |
+| function | `oversaet_ord_til_engelsk` | `(ord)` | Dansk mad-ord → engelsk søgeord. Returnerer (engelsk, kilde). | [src](../../../core/tools/madopskrift_tools.py#L130) |
+| function | `oversaet_til_dansk` | `(tekst, *, kontekst=…)` | Engelsk tekst → dansk. Returnerer (tekst, blev_oversat). | [src](../../../core/tools/madopskrift_tools.py#L170) |
+| function | `_ullas_kald` | `(vaerktoej, argumenter)` | Kald Ullas-MCP og returnér den parsede JSON-payload. | [src](../../../core/tools/madopskrift_tools.py#L203) |
+| function | `_ullas_soeg` | `(dansk, *, limit=…)` | Søg i Ullas med det DANSKE ord, uændret. | [src](../../../core/tools/madopskrift_tools.py#L246) |
+| function | `_ullas_hent` | `(ident)` | Hent én Ullas-opskrift. ``ident`` er slug eller numerisk id. | [src](../../../core/tools/madopskrift_tools.py#L269) |
+| function | `_ullas_koleskab` | `(ingredienser, *, limit=…)` | Find danske retter ud fra råvarer. Ét opslag pr. ingrediens, flettet. | [src](../../../core/tools/madopskrift_tools.py#L307) |
+| function | `_themealdb_soeg` | `(engelsk, *, limit=…)` | — | [src](../../../core/tools/madopskrift_tools.py#L330) |
+| function | `_themealdb_hent` | `(meal_id)` | — | [src](../../../core/tools/madopskrift_tools.py#L346) |
+| function | `_myplate_soeg` | `(engelsk, *, limit=…)` | — | [src](../../../core/tools/madopskrift_tools.py#L371) |
+| function | `_myplate_hent` | `(slug)` | — | [src](../../../core/tools/madopskrift_tools.py#L388) |
+| function | `_myplate_koleskab` | `(ingredienser, *, limit=…)` | — | [src](../../../core/tools/madopskrift_tools.py#L411) |
+| function | `_exec_madopskrift` | `(args)` | Slå opskrifter op på dansk. Se ``madopskrift``-definitionen. | [src](../../../core/tools/madopskrift_tools.py#L431) |
+| function | `_soeg` | `(args)` | — | [src](../../../core/tools/madopskrift_tools.py#L461) |
+| function | `_hent` | `(args)` | — | [src](../../../core/tools/madopskrift_tools.py#L561) |
+| function | `_koleskab` | `(args)` | — | [src](../../../core/tools/madopskrift_tools.py#L640) |
+
 ## `core/tools/mail_tools.py`
 _Mail tools for Jarvis — jarvis@srvlab.dk_
 
@@ -11,6 +367,15 @@ _Mail tools for Jarvis — jarvis@srvlab.dk_
 | function | `_exec_send_mail` | `(args)` | Send an email from jarvis@srvlab.dk. | [src](../../../core/tools/mail_tools.py#L27) |
 | function | `_exec_read_mail` | `(args)` | Read recent emails from jarvis@srvlab.dk inbox. | [src](../../../core/tools/mail_tools.py#L70) |
 
+## `core/tools/mandate_tools.py`
+_Mandat-værktøjer — så et mandat holder gennem flere ture._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_mandate_grant` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L18) |
+| function | `_exec_mandate_list` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L48) |
+| function | `_exec_mandate_revoke` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L57) |
+
 ## `core/tools/math_tools.py`
 _Precise math and unit conversion tools using sympy._
 
@@ -19,6 +384,18 @@ _Precise math and unit conversion tools using sympy._
 | function | `_exec_calculate` | `(args)` | — | [src](../../../core/tools/math_tools.py#L37) |
 | function | `_exec_unit_convert` | `(args)` | — | [src](../../../core/tools/math_tools.py#L50) |
 | function | `_exec_percentage` | `(args)` | — | [src](../../../core/tools/math_tools.py#L80) |
+
+## `core/tools/mcp_tool.py`
+_Jarvis-toolindgangen til MCP-register, tillid og MCP Apps._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `exec_mcp` | `(args)` | Se, godkend, list og kald MCP-tools gennem én kompakt toolindgang. | [src](../../../core/tools/mcp_tool.py#L10) |
+
+## `core/tools/media_tool_registry.py`
+_Samlet registrering af medie-værktøjer (Boy Scout-udskillelse fra ``simple_tools``)._
+
+_(no top-level classes or functions)_
 
 ## `core/tools/memory_tools.py`
 _Memory duplicate-check and safe-write tools for MEMORY.md._
@@ -43,6 +420,22 @@ _Kuraterede memory-topic-tools (spec 2026-07-10 Spec B)._
 | function | `_exec_read_memory_topic` | `(args)` | Læs en kurateret memory-topic-fil (pull, LLM-led). Scoped til aktuel bruger. | [src](../../../core/tools/memory_topic_tools.py#L12) |
 | function | `_exec_write_memory_topic` | `(args)` | Skriv/opdatér en kurateret memory-topic (streng bekraeftelse). Scoped til bruger. | [src](../../../core/tools/memory_topic_tools.py#L22) |
 
+## `core/tools/mermaid_tool.py`
+_`render_mermaid` — et diagram der også når telefonen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_generated_dir` | `()` | Samme mappe som `openrouter_image` skriver i — den er allerede synlig. | [src](../../../core/tools/mermaid_tool.py#L68) |
+| function | `_svg_til_png` | `(svg)` | SVG → PNG. Rejser RuntimeError med en brugbar årsag. | [src](../../../core/tools/mermaid_tool.py#L84) |
+| function | `_exec_render_mermaid` | `(args)` | Mermaid-kilde → PNG i tråden, så diagrammet også ses på mobilen. | [src](../../../core/tools/mermaid_tool.py#L114) |
+
+## `core/tools/message_reaction_tools.py`
+_Optional expression in an existing visible turn; never human feedback._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `react_to_message` | `(args)` | — | [src](../../../core/tools/message_reaction_tools.py#L5) |
+
 ## `core/tools/meta_learning_tools.py`
 _Meta-læring tools — Phase 1 (AGI track #3)._
 
@@ -60,20 +453,23 @@ _Mic listen tool — Jarvis hears the room when he actively chooses to._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_normalize_for_match` | `(text)` | Lowercase + replace punctuation with spaces + collapse whitespace. | [src](../../../core/tools/mic_listen_tool.py#L54) |
-| function | `detect_trigger` | `(text)` | Return the action_key of a trigger matched in text, or None. | [src](../../../core/tools/mic_listen_tool.py#L66) |
-| function | `_strip_trigger` | `(text, action_key)` | Remove the matched trigger phrase from the transcript so the remainder | [src](../../../core/tools/mic_listen_tool.py#L78) |
-| function | `_route_trigger` | `(action_key, transcript, metadata)` | Route a detected trigger to the appropriate downstream system. | [src](../../../core/tools/mic_listen_tool.py#L102) |
-| function | `_parec_binary` | `()` | — | [src](../../../core/tools/mic_listen_tool.py#L171) |
-| function | `_recording_dir` | `()` | — | [src](../../../core/tools/mic_listen_tool.py#L178) |
-| function | `_capture_parec` | `(duration)` | Capture from Logitech via parec. Returns raw s16le mono 16kHz bytes. | [src](../../../core/tools/mic_listen_tool.py#L185) |
-| function | `_capture_sounddevice` | `(duration)` | Fallback capture via sounddevice (default input device). | [src](../../../core/tools/mic_listen_tool.py#L207) |
-| function | `_capture_audio` | `(duration)` | Try parec first (NOS X500), then sounddevice fallback. | [src](../../../core/tools/mic_listen_tool.py#L225) |
-| function | `_write_wav` | `(raw_pcm, path)` | Wrap raw s16le mono 16kHz bytes as a WAV file. | [src](../../../core/tools/mic_listen_tool.py#L236) |
-| function | `_transcribe_hf` | `(wav_path, language)` | — | [src](../../../core/tools/mic_listen_tool.py#L247) |
-| function | `_transcribe_local` | `(raw_pcm, language)` | — | [src](../../../core/tools/mic_listen_tool.py#L259) |
-| function | `listen_and_transcribe` | `(*, duration=…, backend=…, language=…, save_recording=…)` | Active mic listen. Captures audio, transcribes, returns text. | [src](../../../core/tools/mic_listen_tool.py#L273) |
-| function | `_exec_mic_listen` | `(args)` | — | [src](../../../core/tools/mic_listen_tool.py#L406) |
+| function | `_normalize_for_match` | `(text)` | Lowercase + replace punctuation with spaces + collapse whitespace. | [src](../../../core/tools/mic_listen_tool.py#L86) |
+| function | `detect_trigger` | `(text)` | Return the action_key of a trigger matched in text, or None. | [src](../../../core/tools/mic_listen_tool.py#L98) |
+| function | `_strip_trigger` | `(text, action_key)` | Remove the matched trigger phrase from the transcript so the remainder | [src](../../../core/tools/mic_listen_tool.py#L110) |
+| function | `_route_trigger` | `(action_key, transcript, metadata)` | Route a detected trigger to the appropriate downstream system. | [src](../../../core/tools/mic_listen_tool.py#L134) |
+| function | `_recording_dir` | `()` | — | [src](../../../core/tools/mic_listen_tool.py#L203) |
+| function | `_preference_rank` | `(name)` | — | [src](../../../core/tools/mic_listen_tool.py#L210) |
+| function | `_probe_level` | `(sd, idx, rate)` | AC rms (int16 units) of a short recording, or None if it cannot record. | [src](../../../core/tools/mic_listen_tool.py#L217) |
+| function | `_pick_by_signal` | `(sd, devices)` | Index of the hardware input with the most signal, or None. | [src](../../../core/tools/mic_listen_tool.py#L242) |
+| function | `_pick_input_device` | `(sd)` | Choose an input device. Returns (index, name, native_rate). | [src](../../../core/tools/mic_listen_tool.py#L282) |
+| function | `_resample_to_16k` | `(samples, native_rate)` | Resample int16 mono samples from ``native_rate`` to 16 kHz. | [src](../../../core/tools/mic_listen_tool.py#L337) |
+| function | `_capture_sounddevice` | `(duration)` | Capture via sounddevice/ALSA at the device's native rate. | [src](../../../core/tools/mic_listen_tool.py#L368) |
+| function | `_capture_audio` | `(duration)` | Capture audio. sounddevice/ALSA is the only path. | [src](../../../core/tools/mic_listen_tool.py#L406) |
+| function | `_write_wav` | `(raw_pcm, path)` | Wrap raw s16le mono 16kHz bytes as a WAV file. | [src](../../../core/tools/mic_listen_tool.py#L416) |
+| function | `_transcribe_hf` | `(wav_path, language)` | — | [src](../../../core/tools/mic_listen_tool.py#L427) |
+| function | `_transcribe_local` | `(raw_pcm, language)` | — | [src](../../../core/tools/mic_listen_tool.py#L439) |
+| function | `listen_and_transcribe` | `(*, duration=…, backend=…, language=…, save_recording=…)` | Active mic listen. Captures audio, transcribes, returns text. | [src](../../../core/tools/mic_listen_tool.py#L453) |
+| function | `_exec_mic_listen` | `(args)` | — | [src](../../../core/tools/mic_listen_tool.py#L590) |
 
 ## `core/tools/monitor_tools.py`
 _Tool wrappers for pinned monitor streams (monitor_streams)._
@@ -84,6 +480,26 @@ _Tool wrappers for pinned monitor streams (monitor_streams)._
 | function | `_exec_monitor_close` | `(args)` | — | [src](../../../core/tools/monitor_tools.py#L22) |
 | function | `_exec_monitor_list` | `(args)` | — | [src](../../../core/tools/monitor_tools.py#L29) |
 
+## `core/tools/nano_banana_tools.py`
+_Nano Banana billedgenerering og -redigering via eksisterende AGY CLI (inkluderet abonnement)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `agy_executable` | `()` | Find AGY CLI eksekverbar via config, PATH eller standardsti. | [src](../../../core/tools/nano_banana_tools.py#L62) |
+| function | `_default_agy_model` | `()` | Læs valgfri konfigureret AGY CLI-model (ingen hårdkodede udfasede id'er). | [src](../../../core/tools/nano_banana_tools.py#L80) |
+| function | `discover_agy_capabilities` | `(*, timeout=…)` | Afdæk AGY CLI-tilgængelighed og aktuelle modeller via ``agy models``. | [src](../../../core/tools/nano_banana_tools.py#L92) |
+| function | `_extract_conversation_id` | `(stdout)` | — | [src](../../../core/tools/nano_banana_tools.py#L160) |
+| function | `_parse_paths_from_response` | `(text)` | Udtræk (paths, model_note) fra AGY-svarets JSON (også hvis indpakket i kodeblok). | [src](../../../core/tools/nano_banana_tools.py#L177) |
+| function | `_allowed_agy_output_roots` | `(conversation_id, workdir)` | — | [src](../../../core/tools/nano_banana_tools.py#L205) |
+| function | `_is_under_any` | `(path, roots)` | — | [src](../../../core/tools/nano_banana_tools.py#L212) |
+| function | `_discover_brain_images` | `(conversation_id)` | — | [src](../../../core/tools/nano_banana_tools.py#L222) |
+| function | `_build_agy_prompt` | `(*, prompt, references, aspect_ratio, resolution, n)` | — | [src](../../../core/tools/nano_banana_tools.py#L236) |
+| function | `_run_agy_subprocess` | `(*, executable, prompt, workdir, model=…, timeout=…)` | — | [src](../../../core/tools/nano_banana_tools.py#L275) |
+| function | `generate_nano_banana_image` | `(*, prompt, references=…, aspect_ratio=…, resolution=…, model=…, n=…, save_dir=…, timeout=…, extra_allowed_ref_roots=…, session_id=…)` | Generér eller redigér billeder via Nano Banana (AGY CLI, inkluderet abonnement). | [src](../../../core/tools/nano_banana_tools.py#L305) |
+| function | `edit_nano_banana_image` | `(*, reference, prompt, aspect_ratio=…, resolution=…, model=…, n=…, save_dir=…, timeout=…, extra_allowed_ref_roots=…, session_id=…)` | Redigér et eksisterende autoriseret billede via Nano Banana (AGY CLI). | [src](../../../core/tools/nano_banana_tools.py#L541) |
+| function | `_exec_nano_banana_image` | `(args)` | — | [src](../../../core/tools/nano_banana_tools.py#L576) |
+| function | `_exec_nano_banana_image_edit` | `(args)` | — | [src](../../../core/tools/nano_banana_tools.py#L613) |
+
 ## `core/tools/native_tool_gate.py`
 _Native-tool lås/lås-op — en runtime allowlist Bjørn styrer._
 
@@ -93,455 +509,27 @@ _Native-tool lås/lås-op — en runtime allowlist Bjørn styrer._
 | function | `is_disabled` | `(name)` | — | [src](../../../core/tools/native_tool_gate.py#L26) |
 | function | `set_tool_disabled` | `(name, disabled)` | Lås (disabled=True) eller lås-op (False) et native tool. Returnerer det nye sæt. | [src](../../../core/tools/native_tool_gate.py#L30) |
 
-## `core/tools/notification_tools.py`
-_Native tools til notifikations-præferencer (notif-routing spec §4)._
+## `core/tools/nexus_post_tool.py`
+_`nexus_post` — Jarvis' egen Nexus-post i ét værktøj._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_uid` | `(args)` | — | [src](../../../core/tools/notification_tools.py#L12) |
-| function | `exec_get_notification_preferences` | `(args)` | — | [src](../../../core/tools/notification_tools.py#L23) |
-| function | `exec_set_notification_preferences` | `(args)` | Args (alle valgfri): global, briefing, reminder, reach_out, team_invite, | [src](../../../core/tools/notification_tools.py#L36) |
+| function | `_mandat` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L87) |
+| function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L93) |
+| function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L105) |
+| function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L114) |
+| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L129) |
+| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L154) |
+| function | `_tjek_ekstra` | `(original, ekstra)` | Fejltekst hvis `besvarer_ogsaa` rummer noget svaret ikke kan dække; ellers ''. | [src](../../../core/tools/nexus_post_tool.py#L170) |
+| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L192) |
+| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L239) |
 
-## `core/tools/notify_out_tools.py`
-_Unified outgoing notification pipeline — ntfy, Discord, Slack, generic webhooks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/tools/notify_out_tools.py#L14) |
-| function | `_save` | `(data)` | — | [src](../../../core/tools/notify_out_tools.py#L21) |
-| function | `_send_ntfy` | `(message, title, priority)` | — | [src](../../../core/tools/notify_out_tools.py#L28) |
-| function | `_send_discord` | `(url, message, title)` | — | [src](../../../core/tools/notify_out_tools.py#L36) |
-| function | `_send_slack` | `(url, message, title)` | — | [src](../../../core/tools/notify_out_tools.py#L49) |
-| function | `_send_generic` | `(url, message, title, extra)` | — | [src](../../../core/tools/notify_out_tools.py#L63) |
-| function | `_dispatch` | `(channel_cfg, message, title, priority)` | — | [src](../../../core/tools/notify_out_tools.py#L80) |
-| function | `_exec_notify_out` | `(args)` | — | [src](../../../core/tools/notify_out_tools.py#L97) |
-| function | `_exec_notify_channel_add` | `(args)` | — | [src](../../../core/tools/notify_out_tools.py#L133) |
-| function | `_exec_notify_channel_list` | `(args)` | — | [src](../../../core/tools/notify_out_tools.py#L157) |
-| function | `_exec_notify_channel_delete` | `(args)` | — | [src](../../../core/tools/notify_out_tools.py#L168) |
-
-## `core/tools/nudge_broend_tools.py`
-_Nudge-brønd tools — Jarvis inspicerer, sender og afviser nudges._
+## `core/tools/no_reply_tools.py`
+_no_reply — det terminale udfald: turen slutter med stilhed og et spor._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_exec_nudge_inspect` | `(args)` | Vis pending nudges. | [src](../../../core/tools/nudge_broend_tools.py#L12) |
-| function | `_exec_nudge_send` | `(args)` | Send en nudge via notify_user (webchat/Discord). | [src](../../../core/tools/nudge_broend_tools.py#L31) |
-| function | `_exec_nudge_dismiss` | `(args)` | Afvis ét eller alle nudges. | [src](../../../core/tools/nudge_broend_tools.py#L87) |
-
-## `core/tools/nudge_tools.py`
-_Tools Jarvis uses to surface or dismiss pending nudges._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_list_pending_nudges` | `(args)` | — | [src](../../../core/tools/nudge_tools.py#L22) |
-| function | `_exec_surface_nudge` | `(args)` | — | [src](../../../core/tools/nudge_tools.py#L31) |
-| function | `_exec_dismiss_nudge` | `(args)` | — | [src](../../../core/tools/nudge_tools.py#L43) |
-
-## `core/tools/openrouter_image_tools.py`
-_OpenRouter billed-generering — Gemini tegner, diffusion maler (målt 12/9-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_credentials` | `()` | Returnér (api_key, profil). Læses fra auth-laget — aldrig hardkodet. | [src](../../../core/tools/openrouter_image_tools.py#L83) |
-| function | `_generated_dir` | `()` | — | [src](../../../core/tools/openrouter_image_tools.py#L126) |
-| function | `_clamp` | `(value, lo, hi)` | — | [src](../../../core/tools/openrouter_image_tools.py#L131) |
-| function | `_safe_filename` | `(prompt, gen_id, ext)` | — | [src](../../../core/tools/openrouter_image_tools.py#L135) |
-| function | `_write_sidecar` | `(image_path, metadata)` | — | [src](../../../core/tools/openrouter_image_tools.py#L143) |
-| function | `_as_reference` | `(source)` | Gør en sti/URL/data-URL til et ``input_references``-element. | [src](../../../core/tools/openrouter_image_tools.py#L153) |
-| function | `_report_cost` | `(usage, *, model, run_id=…)` | Bogfør den FAKTISKE pris fra OpenRouter. Returnerer cost_usd. | [src](../../../core/tools/openrouter_image_tools.py#L188) |
-| function | `_post` | `(body, *, timeout=…)` | Ét POST til billed-endpointet. Kaster aldrig — returnerer fejl-dict. | [src](../../../core/tools/openrouter_image_tools.py#L229) |
-| function | `_save_images` | `(data, *, prompt, model, gen_id, save_dir=…, ekstra=…)` | Dekodér, gem og registrér billederne fra et svar. Delt af begge veje. | [src](../../../core/tools/openrouter_image_tools.py#L267) |
-| function | `generate_image` | `(*, prompt, model=…, aspect_ratio=…, resolution=…, quality=…, output_format=…, n=…, seed=…, references=…, save_dir=…, timeout=…)` | Generér (eller redigér) et billede via OpenRouter. Betalt — se cost_usd. | [src](../../../core/tools/openrouter_image_tools.py#L398) |
-| function | `edit_image` | `(*, reference, prompt, model=…, aspect_ratio=…, resolution=…, n=…, seed=…, save_dir=…, timeout=…)` | Redigér et eksisterende billede: reference + instruktion → nyt billede. | [src](../../../core/tools/openrouter_image_tools.py#L461) |
-| function | `_haeng_paa_turen` | `(args, result)` | Læg det genererede billede på turen, så klienten kan vise det i tråden. | [src](../../../core/tools/openrouter_image_tools.py#L492) |
-| function | `_exec_openrouter_image` | `(args)` | — | [src](../../../core/tools/openrouter_image_tools.py#L530) |
-| function | `_exec_openrouter_image_edit` | `(args)` | — | [src](../../../core/tools/openrouter_image_tools.py#L563) |
-
-## `core/tools/operator_background.py`
-_Baggrunds-shells paa operatoerens maskine — paritet med jarvis-code._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_new_id` | `()` | — | [src](../../../core/tools/operator_background.py#L35) |
-| function | `_valid` | `(shell_id)` | Kun vores egne id'er. Uden det kunne et id smugle sti-fragmenter ind i | [src](../../../core/tools/operator_background.py#L39) |
-| function | `start_async` | `(*, command, user_id, cwd=…, titel=…, timeout_s=…)` | Start en loesrevet baggrunds-shell. Returnerer {shell_id, pid}. | [src](../../../core/tools/operator_background.py#L45) |
-| function | `read_async` | `(*, shell_id, user_id, since=…, timeout_s=…)` | Laes NYT output siden byte-offset `since`. | [src](../../../core/tools/operator_background.py#L83) |
-| function | `kill_async` | `(*, shell_id, user_id, timeout_s=…)` | Draeb en baggrunds-shell. Idempotent: en allerede doed shell er ikke en fejl. | [src](../../../core/tools/operator_background.py#L123) |
-
-## `core/tools/operator_bash_session.py`
-_operator_bash_session — vedvarende-FØLELSE bash-session på operatorens maskine._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/tools/operator_bash_session.py#L26) |
-| function | `_q` | `(s)` | — | [src](../../../core/tools/operator_bash_session.py#L30) |
-| function | `_reap` | `()` | — | [src](../../../core/tools/operator_bash_session.py#L34) |
-| function | `_extract_cwd` | `(out)` | Pluk cwd-markøren ud af stdout og fjern den fra det Jarvis ser. | [src](../../../core/tools/operator_bash_session.py#L41) |
-| function | `_exec_operator_bash_session_open` | `(args)` | — | [src](../../../core/tools/operator_bash_session.py#L52) |
-| function | `_exec_operator_bash_session_run` | `(args)` | — | [src](../../../core/tools/operator_bash_session.py#L66) |
-| function | `_render_text` | `(inner)` | Læsbart output som en `text`-nøgle — og dét er ikke kosmetik. | [src](../../../core/tools/operator_bash_session.py#L123) |
-| function | `_exec_operator_bash_session_close` | `(args)` | — | [src](../../../core/tools/operator_bash_session.py#L162) |
-| function | `_exec_operator_bash_session_list` | `(_args)` | — | [src](../../../core/tools/operator_bash_session.py#L178) |
-
-## `core/tools/operator_tools.py`
-_Operator-side tools — execute on operator's desktop via JarvisX bridge._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_workspace_scoped_args` | `(payload, workspace_root)` | — | [src](../../../core/tools/operator_tools.py#L26) |
-| function | `_bridge_call` | `(*, tool, args, user_id, timeout_s=…)` | Common dispatch helper. Raises RuntimeError on bridge failure. | [src](../../../core/tools/operator_tools.py#L34) |
-| function | `operator_read_file_async` | `(*, path, user_id, workspace_root=…, timeout_s=…)` | Read a file from the operator's desktop. | [src](../../../core/tools/operator_tools.py#L56) |
-| function | `operator_read_file` | `(*, path, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L70) |
-| function | `operator_write_file_async` | `(*, path, content, user_id, timeout_s=…)` | Write content to a file on the operator's desktop. Creates parents | [src](../../../core/tools/operator_tools.py#L77) |
-| function | `operator_file_snapshot_async` | `(*, path, user_id, timeout_s=…)` | Read a bounded text snapshot or an explicit missing-file marker. | [src](../../../core/tools/operator_tools.py#L96) |
-| function | `operator_remove_file_async` | `(*, path, user_id, expected_sha256, expected_mode, timeout_s=…)` | Remove only a newly created file matching its last observed fingerprint. | [src](../../../core/tools/operator_tools.py#L104) |
-| function | `operator_edit_file_async` | `(*, path, old_string, new_string, replace_all=…, user_id, timeout_s=…)` | Find/replace in a file on the operator's desktop. Returns | [src](../../../core/tools/operator_tools.py#L120) |
-| function | `operator_multi_edit_async` | `(*, path, edits, user_id, timeout_s=…)` | Flere redigeringer i ÉN fil, ét bro-kald. Findes ikke i jarvis-code's | [src](../../../core/tools/operator_tools.py#L175) |
-| function | `operator_multi_edit` | `(*, path, edits, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L229) |
-| function | `operator_glob_async` | `(*, pattern, cwd=…, max_results=…, user_id, workspace_root=…, timeout_s=…)` | Find files matching a glob pattern on the operator's desktop. | [src](../../../core/tools/operator_tools.py#L238) |
-| function | `operator_grep_async` | `(*, pattern, path=…, glob=…, case_insensitive=…, max_results=…, user_id, workspace_root=…, timeout_s=…)` | Search for regex pattern in files on the operator's desktop. | [src](../../../core/tools/operator_tools.py#L266) |
-| function | `operator_list_dir_async` | `(*, path, user_id, workspace_root=…, timeout_s=…)` | List directory contents on the operator's desktop. | [src](../../../core/tools/operator_tools.py#L298) |
-| function | `operator_webfetch_async` | `(*, url, method=…, headers=…, body=…, timeout_s=…, user_id)` | Fetch a URL from the operator's local network via the bridge. | [src](../../../core/tools/operator_tools.py#L320) |
-| function | `operator_bash_async` | `(*, command, cwd=…, timeout_s=…, user_id, skip_approval=…)` | Run a shell command on the operator's desktop. | [src](../../../core/tools/operator_tools.py#L356) |
-| function | `operator_screenshot_async` | `(*, user_id, display_id=…, save_path=…, format=…, jpeg_quality=…, timeout_s=…)` | Capture a screenshot of the operator's desktop. | [src](../../../core/tools/operator_tools.py#L396) |
-| function | `operator_open_url_async` | `(*, url, user_id, skip_approval=…, timeout_s=…)` | Open a URL in the operator s default browser. Returns {approved, opened, url}. | [src](../../../core/tools/operator_tools.py#L456) |
-| function | `operator_launch_app_async` | `(*, path, user_id, args=…, cwd=…, skip_approval=…, timeout_s=…)` | Launch an installed app on the operator s machine. | [src](../../../core/tools/operator_tools.py#L476) |
-| function | `operator_mouse_move_async` | `(*, x, y, user_id, smooth=…, timeout_s=…)` | Move the operator s mouse cursor to (x, y) screen coordinates. | [src](../../../core/tools/operator_tools.py#L513) |
-| function | `operator_mouse_click_async` | `(*, user_id, button=…, double=…, x=…, y=…, timeout_s=…)` | Click the mouse on the operator s desktop, optionally moving first. | [src](../../../core/tools/operator_tools.py#L534) |
-| function | `operator_mouse_position_async` | `(*, user_id, timeout_s=…)` | Get the current mouse cursor position on the operator s desktop. | [src](../../../core/tools/operator_tools.py#L561) |
-| function | `operator_keyboard_type_async` | `(*, text, user_id, delay_ms=…, timeout_s=…)` | Type a string into the operator s currently focused window. | [src](../../../core/tools/operator_tools.py#L579) |
-| function | `operator_keyboard_press_async` | `(*, keys, user_id, timeout_s=…)` | Press a single key or a hotkey combination on the operator s keyboard. | [src](../../../core/tools/operator_tools.py#L602) |
-| function | `operator_screen_size_async` | `(*, user_id, timeout_s=…)` | Get the operator s primary display size in pixels. | [src](../../../core/tools/operator_tools.py#L628) |
-| function | `operator_browser_open_async` | `(*, url, user_id, wait_until=…, timeout_ms=…, timeout_s=…)` | Navigate the browser session to URL. First call opens browser. | [src](../../../core/tools/operator_tools.py#L646) |
-| function | `operator_browser_get_text_async` | `(*, user_id, selector=…, max_chars=…, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L660) |
-| function | `operator_browser_get_links_async` | `(*, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L673) |
-| function | `operator_browser_click_async` | `(*, selector, user_id, wait_navigation=…, wait_for_selector=…, timeout_ms=…, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L682) |
-| function | `operator_browser_type_async` | `(*, selector, text, user_id, clear_first=…, delay_ms=…, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L700) |
-| function | `operator_browser_screenshot_async` | `(*, user_id, full_page=…, format=…, jpeg_quality=…, timeout_s=…)` | Screenshot the active browser page. Decoded to a Jarvis-side temp file. | [src](../../../core/tools/operator_tools.py#L718) |
-| function | `operator_browser_evaluate_async` | `(*, script, user_id, skip_approval=…, timeout_s=…)` | Run JS in the page context. Requires approval unless skip_approval. | [src](../../../core/tools/operator_tools.py#L750) |
-| function | `operator_browser_status_async` | `(*, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L764) |
-| function | `operator_browser_close_async` | `(*, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L773) |
-| function | `operator_clipboard_read_async` | `(*, user_id, timeout_s=…)` | Return current clipboard text from the operator's desktop. | [src](../../../core/tools/operator_tools.py#L785) |
-| function | `operator_clipboard_write_async` | `(*, text, user_id, timeout_s=…)` | Replace the operator's clipboard with the given text. | [src](../../../core/tools/operator_tools.py#L803) |
-| function | `operator_list_windows_async` | `(*, user_id, timeout_s=…)` | List open windows on the operator's desktop. Returns {windows: [{title, id}]}. | [src](../../../core/tools/operator_tools.py#L822) |
-| function | `operator_focus_window_async` | `(*, user_id, title_substring=…, handle=…, timeout_s=…)` | Bring a window to the foreground by title substring or handle/id. | [src](../../../core/tools/operator_tools.py#L840) |
-| function | `operator_mouse_scroll_async` | `(*, direction, user_id, amount=…, timeout_s=…)` | Scroll the mouse wheel in the given direction. | [src](../../../core/tools/operator_tools.py#L865) |
-| function | `operator_mouse_drag_async` | `(*, from_x, from_y, to_x, to_y, user_id, button=…, timeout_s=…)` | Drag the mouse from (from_x, from_y) to (to_x, to_y). | [src](../../../core/tools/operator_tools.py#L885) |
-| function | `operator_list_processes_async` | `(*, user_id, filter=…, timeout_s=…)` | List running processes on the operator's machine. Returns {processes: [{pid, name, cpu, memMB}]}. | [src](../../../core/tools/operator_tools.py#L914) |
-| function | `operator_kill_process_async` | `(*, pid, user_id, skip_approval=…, timeout_s=…)` | Kill a process by PID. Requires operator approval unless skip_approval=True. | [src](../../../core/tools/operator_tools.py#L936) |
-| function | `operator_speak_async` | `(*, text, user_id, voice=…, rate=…, timeout_s=…)` | Say text aloud on the operator's machine via TTS (espeak-ng / SAPI). | [src](../../../core/tools/operator_tools.py#L956) |
-| function | `operator_screenshot_window_async` | `(*, user_id, title_substring=…, handle=…, save_path=…, timeout_s=…)` | Capture a specific window on the operator's desktop. | [src](../../../core/tools/operator_tools.py#L980) |
-| function | `operator_find_image_async` | `(*, template_path, user_id, confidence=…, timeout_s=…)` | Template-match a small image inside the current screen. Returns {found, x, y, confidence}. | [src](../../../core/tools/operator_tools.py#L1047) |
-| function | `operator_ocr_region_async` | `(*, x, y, width, height, user_id, lang=…, timeout_s=…)` | Extract text from a screen region using Tesseract OCR. | [src](../../../core/tools/operator_tools.py#L1067) |
-| function | `operator_notify_async` | `(*, title, body, user_id, icon=…, timeout_s=…)` | Show an OS notification toast on the operator's machine via Electron Notification. | [src](../../../core/tools/operator_tools.py#L1096) |
-| function | `operator_watch_folder_async` | `(*, path, user_id, recursive=…, debounce_ms=…, timeout_s=…)` | Start watching a folder for changes on the operator's machine. Returns {watcher_id}. | [src](../../../core/tools/operator_tools.py#L1120) |
-| function | `operator_unwatch_folder_async` | `(*, watcher_id, user_id, timeout_s=…)` | Stop a folder watcher by watcher_id. Returns {stopped: true}. | [src](../../../core/tools/operator_tools.py#L1138) |
-| function | `operator_watch_events_async` | `(*, watcher_id, user_id, max=…, timeout_s=…)` | Poll buffered filesystem events for a watcher. Returns {events: [...]} and clears buffer. | [src](../../../core/tools/operator_tools.py#L1154) |
-| function | `operator_record_audio_async` | `(*, duration_s, user_id, output_path=…, device=…, skip_approval=…, timeout_s=…)` | Record N seconds of microphone audio on the operator's machine. Requires approval. | [src](../../../core/tools/operator_tools.py#L1174) |
-| function | `operator_reminder_async` | `(*, when, message, title=…, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1205) |
-| function | `operator_wakeup_async` | `(*, when, message=…, title=…, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1218) |
-| function | `operator_scheduled_list_async` | `(*, user_id, kind=…, include_fired=…, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1233) |
-| function | `operator_scheduled_cancel_async` | `(*, id, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1246) |
-| function | `operator_process_spawn_async` | `(*, cmd, user_id, cwd=…, label=…, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1259) |
-| function | `operator_process_status_async` | `(*, id, user_id, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1274) |
-| function | `operator_process_output_async` | `(*, id, user_id, since_offset=…, max_bytes=…, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1284) |
-| function | `operator_process_kill_async` | `(*, id, user_id, signal=…, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1296) |
-| function | `operator_process_list_async` | `(*, user_id, include_finished=…, timeout_s=…)` | — | [src](../../../core/tools/operator_tools.py#L1306) |
-| function | `_op_sess_now` | `()` | — | [src](../../../core/tools/operator_tools.py#L1343) |
-| function | `_op_sess_reap` | `()` | — | [src](../../../core/tools/operator_tools.py#L1347) |
-| function | `_op_sess_owner_denied` | `()` | Denial reason if the caller is a real non-owner role, else None. | [src](../../../core/tools/operator_tools.py#L1355) |
-| function | `_op_sess_user_id` | `(args)` | — | [src](../../../core/tools/operator_tools.py#L1371) |
-| function | `_op_dispatch_bash` | `(command, *, user_id, cwd, timeout_s)` | Dispatch a command via the bridge with skip_approval=True (reuses the | [src](../../../core/tools/operator_tools.py#L1376) |
-| function | `_exec_operator_session_open` | `(args)` | Open a persistent operator session. Owner-only. Probes the bridge with a | [src](../../../core/tools/operator_tools.py#L1390) |
-| function | `_exec_operator_session_run` | `(args)` | Run a command in an operator session via the bridge WITHOUT an approval | [src](../../../core/tools/operator_tools.py#L1410) |
-| function | `_exec_operator_session_close` | `(args)` | Close an operator session (owner-only). | [src](../../../core/tools/operator_tools.py#L1451) |
-
-## `core/tools/owner_approval.py`
-_Ejer-godkendelse — «Bjørn har set PRÆCIS denne kommando og sagt ja»._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ejer_godkendt_kald` | `()` | Marker at DETTE kald bærer en menneskelig godkendelse. | [src](../../../core/tools/owner_approval.py#L51) |
-| function | `er_ejer_godkendt` | `()` | Har et menneske godkendt præcis dette kald? | [src](../../../core/tools/owner_approval.py#L66) |
-
-## `core/tools/pause_and_ask_tools.py`
-_pause_and_ask — structured clarification prompts mid-run._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_pause_and_ask` | `(args)` | — | [src](../../../core/tools/pause_and_ask_tools.py#L28) |
-
-## `core/tools/phone_adb.py`
-_ADB over Wi-Fi — ægte skal på telefonen, uden om broen._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_adb_sti` | `()` | — | [src](../../../core/tools/phone_adb.py#L43) |
-| function | `_adresse` | `(args=…)` | Telefonens ``host:port``. Argument slår config, config slår ingenting. | [src](../../../core/tools/phone_adb.py#L47) |
-| function | `_koer_adb` | `(argv, *, timeout_s=…)` | Kør adb og returnér resultatet. Kaster aldrig — fejl er data. | [src](../../../core/tools/phone_adb.py#L59) |
-| function | `_forbundet` | `(adresse)` | Står telefonen som ``device`` (ikke ``offline``/``unauthorized``) i adb? | [src](../../../core/tools/phone_adb.py#L87) |
-| function | `_exec_phone_adb_status` | `(args)` | Hvad adb ser lige nu. Ændrer intet, kræver derfor ingen godkendelse. | [src](../../../core/tools/phone_adb.py#L102) |
-| function | `_exec_phone_adb_connect` | `(args)` | Forbind til telefonen. Kræver at der er parret én gang først. | [src](../../../core/tools/phone_adb.py#L116) |
-| function | `_exec_phone_adb_pair` | `(args)` | Par med telefonen. Koden kommer fra Bjørn og gemmes ikke. | [src](../../../core/tools/phone_adb.py#L133) |
-| function | `_exec_phone_adb_shell` | `(args)` | Kør en kommando på telefonen. **Kræver godkendelse.** | [src](../../../core/tools/phone_adb.py#L159) |
-| function | `_exec_phone_adb_screenshot` | `(args)` | Tag et skærmbillede af telefonen og gem det på runtime-maskinen. | [src](../../../core/tools/phone_adb.py#L186) |
-| function | `_f` | `(navn, beskrivelse, properties, required)` | — | [src](../../../core/tools/phone_adb.py#L242) |
-| function | `_force_phone_adb_shell` | `(args)` | Koer kommandoen direkte efter chat-godkendelse. | [src](../../../core/tools/phone_adb.py#L292) |
-| function | `_force_phone_adb_screenshot` | `(args)` | Tag skaermbilledet direkte efter chat-godkendelse. | [src](../../../core/tools/phone_adb.py#L297) |
-
-## `core/tools/phone_tools.py`
-_Telefon-vaerktoejer — Jarvis' organer paa Bjoerns telefon._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_phone_call` | `(*, tool, args, user_id, timeout_s=…)` | Send et kald til telefonen. Kaster ``RuntimeError`` med en LAESELIG grund. | [src](../../../core/tools/phone_tools.py#L47) |
-| function | `phone_photo_async` | `(*, user_id, kamera=…, gem_sti=…, timeout_s=…)` | Tag et billede. **Kraever at appen er i forgrunden** — kameraet kan ikke | [src](../../../core/tools/phone_tools.py#L112) |
-| function | `phone_location_async` | `(*, user_id, noejagtighed=…, timeout_s=…)` | Hvor telefonen er. Virker ogsaa i baggrunden. | [src](../../../core/tools/phone_tools.py#L126) |
-| function | `phone_record_audio_async` | `(*, user_id, sekunder=…, timeout_s=…)` | Optag lyd fra mikrofonen. Virker ogsaa i baggrunden. | [src](../../../core/tools/phone_tools.py#L139) |
-| function | `phone_speak_async` | `(*, user_id, tekst, sprog=…, timeout_s=…)` | Sig noget hoejt gennem telefonens hoejttaler. | [src](../../../core/tools/phone_tools.py#L160) |
-| function | `phone_bubble_async` | `(*, user_id, tekst, timeout_s=…)` | Vis noget i den flydende boble oven paa andre apps. | [src](../../../core/tools/phone_tools.py#L173) |
-| function | `phone_read_file_async` | `(*, user_id, sti, timeout_s=…)` | Laes en fil i appens eget omraade paa telefonen. | [src](../../../core/tools/phone_tools.py#L187) |
-| function | `phone_write_file_async` | `(*, user_id, sti, indhold, timeout_s=…)` | Skriv en fil i appens eget omraade paa telefonen. | [src](../../../core/tools/phone_tools.py#L198) |
-| function | `phone_list_files_async` | `(*, user_id, sti=…, timeout_s=…)` | Hvad ligger der i appens omraade. | [src](../../../core/tools/phone_tools.py#L210) |
-| function | `phone_share_async` | `(*, user_id, tekst=…, sti=…, timeout_s=…)` | Send noget videre til en anden app via delings-arket. | [src](../../../core/tools/phone_tools.py#L221) |
-| function | `phone_clipboard_read_async` | `(*, user_id, timeout_s=…)` | Hvad der ligger i telefonens udklipsholder. | [src](../../../core/tools/phone_tools.py#L237) |
-| function | `phone_clipboard_write_async` | `(*, user_id, tekst, timeout_s=…)` | Laeg noget i telefonens udklipsholder. | [src](../../../core/tools/phone_tools.py#L247) |
-| function | `_f` | `(navn, beskrivelse, properties, required)` | — | [src](../../../core/tools/phone_tools.py#L268) |
-| function | `_bruger` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L332) |
-| function | `_koer` | `(coro_fn, *, tool_name, timeout_s)` | — | [src](../../../core/tools/phone_tools.py#L337) |
-| function | `_exec_phone_photo` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L342) |
-| function | `_exec_phone_location` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L350) |
-| function | `_exec_phone_record_audio` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L357) |
-| function | `_exec_phone_speak` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L365) |
-| function | `_exec_phone_bubble` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L373) |
-| function | `_exec_phone_read_file` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L379) |
-| function | `_exec_phone_write_file` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L385) |
-| function | `_exec_phone_list_files` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L393) |
-| function | `_exec_phone_share` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L399) |
-| function | `_exec_phone_clipboard_read` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L407) |
-| function | `_exec_phone_clipboard_write` | `(args)` | — | [src](../../../core/tools/phone_tools.py#L413) |
-
-## `core/tools/plan_revise_tool.py`
-_Plan revision tool — revise_plan._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_revise_plan` | `(args)` | Tool handler for revise_plan. | [src](../../../core/tools/plan_revise_tool.py#L27) |
-
-## `core/tools/pollinations_tools.py`
-_Pollinations.ai tools — free, no-auth image + video generation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_api_key` | `()` | Read pollinations API key from runtime.json (never hardcoded). | [src](../../../core/tools/pollinations_tools.py#L83) |
-| function | `_auth_headers` | `()` | — | [src](../../../core/tools/pollinations_tools.py#L95) |
-| function | `_generated_dir` | `()` | — | [src](../../../core/tools/pollinations_tools.py#L103) |
-| function | `_video_dir` | `()` | — | [src](../../../core/tools/pollinations_tools.py#L108) |
-| function | `_clamp` | `(value, lo, hi)` | — | [src](../../../core/tools/pollinations_tools.py#L113) |
-| function | `_safe_filename` | `(prompt, gen_id, ext)` | — | [src](../../../core/tools/pollinations_tools.py#L117) |
-| function | `_write_sidecar` | `(image_path, metadata)` | — | [src](../../../core/tools/pollinations_tools.py#L126) |
-| function | `generate_image` | `(*, prompt, model=…, width=…, height=…, seed=…, nologo=…, enhance=…, save_dir=…)` | Fetch an image from Pollinations and save to disk. Returns result dict. | [src](../../../core/tools/pollinations_tools.py#L135) |
-| function | `_exec_pollinations_image` | `(args)` | — | [src](../../../core/tools/pollinations_tools.py#L248) |
-| function | `generate_video` | `(*, prompt, model=…, duration=…, aspect_ratio=…, audio=…, image_url=…, save_dir=…)` | Generate a video via pollinations.ai. Requires pollinations_api_key | [src](../../../core/tools/pollinations_tools.py#L331) |
-| function | `_hent_video` | `(*, url, model, prompt, save_dir=…)` | Hent, gem og beskriv en video. Faelles for generering og redigering. | [src](../../../core/tools/pollinations_tools.py#L373) |
-| function | `_registrer_video` | `(result, args, *, hvad=…)` | Goer videoen synlig: registrér den, og laeg den paa turen. | [src](../../../core/tools/pollinations_tools.py#L458) |
-| function | `edit_video` | `(*, prompt, video_url, model=…, duration=…, aspect_ratio=…, audio=…)` | Lav en NY video ud fra en eksisterende + en instruktion. | [src](../../../core/tools/pollinations_tools.py#L506) |
-| function | `_exec_pollinations_video_edit` | `(args)` | — | [src](../../../core/tools/pollinations_tools.py#L571) |
-| function | `_exec_pollinations_video` | `(args)` | — | [src](../../../core/tools/pollinations_tools.py#L595) |
-
-## `core/tools/process_supervisor_tools.py`
-_Tool wrappers for the process supervisor._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_process_spawn` | `(args)` | — | [src](../../../core/tools/process_supervisor_tools.py#L15) |
-| function | `_exec_process_list` | `(args)` | — | [src](../../../core/tools/process_supervisor_tools.py#L25) |
-| function | `_exec_process_stop` | `(args)` | — | [src](../../../core/tools/process_supervisor_tools.py#L29) |
-| function | `_exec_process_tail` | `(args)` | — | [src](../../../core/tools/process_supervisor_tools.py#L36) |
-| function | `_exec_process_remove` | `(args)` | — | [src](../../../core/tools/process_supervisor_tools.py#L43) |
-
-## `core/tools/process_tools.py`
-_Process and system health monitoring tools._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_service_status` | `(args)` | — | [src](../../../core/tools/process_tools.py#L8) |
-| function | `_exec_process_list` | `(args)` | — | [src](../../../core/tools/process_tools.py#L28) |
-| function | `_exec_disk_usage` | `(args)` | — | [src](../../../core/tools/process_tools.py#L55) |
-| function | `_exec_memory_usage` | `(args)` | — | [src](../../../core/tools/process_tools.py#L88) |
-| function | `_exec_tail_log` | `(args)` | Read recent journalctl lines for a systemd service. | [src](../../../core/tools/process_tools.py#L112) |
-| function | `_exec_gpu_status` | `(_args)` | Snapshot of NVIDIA GPU state (memory, utilization, processes). | [src](../../../core/tools/process_tools.py#L142) |
-| function | `_exec_run_pytest` | `(args)` | Run a specific pytest target so the model can verify behavior by test. | [src](../../../core/tools/process_tools.py#L177) |
-
-## `core/tools/process_watcher_tools.py`
-_Tool wrappers for the process_watcher service._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_add_process_watch` | `(args)` | — | [src](../../../core/tools/process_watcher_tools.py#L21) |
-| function | `_exec_list_process_watches` | `(_args)` | — | [src](../../../core/tools/process_watcher_tools.py#L33) |
-| function | `_exec_remove_process_watch` | `(args)` | — | [src](../../../core/tools/process_watcher_tools.py#L39) |
-| function | `_exec_set_watch_enabled` | `(args)` | — | [src](../../../core/tools/process_watcher_tools.py#L44) |
-
-## `core/tools/project_notes_tools.py`
-_Tools for project-scoped persistent notes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_resolve_notes_path` | `()` | — | [src](../../../core/tools/project_notes_tools.py#L21) |
-| function | `_exec_read_project_notes` | `(_args)` | — | [src](../../../core/tools/project_notes_tools.py#L31) |
-| function | `_exec_update_project_notes` | `(args)` | — | [src](../../../core/tools/project_notes_tools.py#L58) |
-
-## `core/tools/py_source_guard.py`
-_py_source_guard — vaern mod en tilbagevendende LLM-skrive-artefakt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `guard_py_escapes` | `(content, path)` | Returnér (evt. rettet content, advarsels-note eller None). Se modul-docstring. | [src](../../../core/tools/py_source_guard.py#L22) |
-
-## `core/tools/reasoning_store_tools.py`
-_Reasoning Store tools for Jarvis — Phase 1 Generalized Learning._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_recall_reasoning` | `(args)` | Retrieve stored reasoning conclusions, ranked by relevance. | [src](../../../core/tools/reasoning_store_tools.py#L19) |
-
-## `core/tools/recall_memory_tools.py`
-_Semantic recall tools — Jarvis-facing recall across all memory surfaces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_excerpt_for` | `(record, source_table)` | — | [src](../../../core/tools/recall_memory_tools.py#L29) |
-| function | `_timestamp_for` | `(record, source_table)` | — | [src](../../../core/tools/recall_memory_tools.py#L43) |
-| function | `_exec_recall_memories` | `(args)` | — | [src](../../../core/tools/recall_memory_tools.py#L53) |
-
-## `core/tools/recall_tool.py`
-_`recall` — the one memory-search tool (memory repair 2026-09-04, R5)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_recall` | `(args)` | — | [src](../../../core/tools/recall_tool.py#L52) |
-
-## `core/tools/recurring_scheduler_tools.py`
-_Recurring scheduler tools — Jarvis can schedule repeating tasks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_parse_interval` | `(interval, unit)` | Return interval in minutes, or None on bad input. | [src](../../../core/tools/recurring_scheduler_tools.py#L13) |
-| function | `_exec_schedule_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L27) |
-| function | `_exec_list_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L69) |
-| function | `_exec_cancel_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L85) |
-| function | `_exec_set_recurring_channel` | `(args)` | Sæt leverings-kanal på en recurring task (notif-routing spec §3.5). | [src](../../../core/tools/recurring_scheduler_tools.py#L223) |
-| function | `_exec_set_recurring_weekdays` | `(args)` | Begræns en recurring task til bestemte ugedage. | [src](../../../core/tools/recurring_scheduler_tools.py#L243) |
-
-## `core/tools/restart_self_tools.py`
-_restart_self tool — fire-and-forget service restart that survives process death._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_aktive_koersler` | `(graense=…)` | Hvilke synlige koersler LEVER lige nu? | [src](../../../core/tools/restart_self_tools.py#L79) |
-| function | `_exec_restart_self` | `(args)` | — | [src](../../../core/tools/restart_self_tools.py#L132) |
-| function | `_wait_for_gateway_connected` | `(max_wait=…, interval=…)` | Vent på at Discord gateway er connected efter restart. | [src](../../../core/tools/restart_self_tools.py#L209) |
-| function | `_send_discord_restart_msg` | `(base_msg)` | Send restart-bekræftelse til Bjørn via Discord DM. | [src](../../../core/tools/restart_self_tools.py#L235) |
-| function | `_try_fallback_channels` | `(base_msg)` | Forsøg at sende restart-bekræftelse via Telegram eller ntfy som fallback. | [src](../../../core/tools/restart_self_tools.py#L256) |
-| function | `_claim_restart_file` | `()` | Atomic claim af restart-confirmation-fil — kun én uvicorn worker vinder. | [src](../../../core/tools/restart_self_tools.py#L292) |
-| function | `send_pending_restart_confirmation` | `()` | On startup, check for a pending restart confirmation file and send it. | [src](../../../core/tools/restart_self_tools.py#L323) |
-
-## `core/tools/screen_tool.py`
-_Screen control tool — Jarvis can turn monitors on/off/standby._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_xset_dpms` | `(action)` | Run an xset dpms command and return structured result. | [src](../../../core/tools/screen_tool.py#L35) |
-| function | `_xset_dpms_status` | `()` | Query DPMS status and return structured result. | [src](../../../core/tools/screen_tool.py#L82) |
-| function | `_exec_screen_control` | `(args)` | Execute the screen control tool. | [src](../../../core/tools/screen_tool.py#L119) |
-
-## `core/tools/security_predicates.py`
-_Nummererede security-predikater (spec E, 2026-07-10)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SecurityPredicate` | `` | — | [src](../../../core/tools/security_predicates.py#L14) |
-| function | `evaluate_command` | `(command)` | Første matchende bash-predikat (blocked før destructive) på den normaliserede | [src](../../../core/tools/security_predicates.py#L57) |
-| function | `evaluate_write` | `(resolved_path)` | Første matchende write-predikat (substring) på stien, ellers None. | [src](../../../core/tools/security_predicates.py#L75) |
-| function | `all_predicates` | `()` | — | [src](../../../core/tools/security_predicates.py#L86) |
-| function | `build_security_predicates_surface` | `()` | Central-CLI read-surface: jc raw /central/security-predicates. | [src](../../../core/tools/security_predicates.py#L90) |
-| function | `render_predicates_md` | `()` | Genererer docs/security_predicates.md fra registry'en (kilde = koden). | [src](../../../core/tools/security_predicates.py#L104) |
-
-## `core/tools/semantic_search_tools.py`
-_Semantic code search — natural language queries over the Jarvis codebase._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_extract_definitions` | `(repo_root, dirs)` | Extract function/class definitions with file:line and docstring snippet. | [src](../../../core/tools/semantic_search_tools.py#L15) |
-| function | `_keyword_prefilter` | `(definitions, query, limit=…)` | Quick keyword pre-filter to reduce candidates before expensive scoring. | [src](../../../core/tools/semantic_search_tools.py#L46) |
-| function | `_score_with_llm` | `(query, candidates, top_k)` | Use LLM to rank candidates by semantic relevance to query. | [src](../../../core/tools/semantic_search_tools.py#L62) |
-| function | `_read_context` | `(file, line, context=…)` | — | [src](../../../core/tools/semantic_search_tools.py#L92) |
-| function | `_exec_semantic_search_code` | `(args)` | — | [src](../../../core/tools/semantic_search_tools.py#L103) |
-
-## `core/tools/sensory_tools.py`
-_Sensory archive tools — record and recall sensory experiences._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_record_sensory_memory` | `(args)` | — | [src](../../../core/tools/sensory_tools.py#L18) |
-| function | `_exec_recall_sensory_memories` | `(args)` | — | [src](../../../core/tools/sensory_tools.py#L79) |
-
-## `core/tools/session_search.py`
-_search_sessions tool — cross-channel session search with keyword and semantic modes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_channel_title_filter` | `(channel)` | — | [src](../../../core/tools/session_search.py#L60) |
-| function | `_row_to_result` | `(row, *, match_type)` | — | [src](../../../core/tools/session_search.py#L69) |
-| function | `_user_scope_clause` | `(user_id)` | Privatlivs-guard (multi-user northstar): begræns søgningen til sessions der | [src](../../../core/tools/session_search.py#L86) |
-| function | `_keyword_search` | `(query, *, channel, since, until, limit, user_id=…)` | — | [src](../../../core/tools/session_search.py#L103) |
-| function | `_embed_query` | `(text)` | Embed text via Ollama. Returns None if unavailable. | [src](../../../core/tools/session_search.py#L144) |
-| function | `_cosine_similarity` | `(a, b)` | — | [src](../../../core/tools/session_search.py#L171) |
-| function | `_semantic_search` | `(query, *, channel, since, until, limit, user_id=…)` | — | [src](../../../core/tools/session_search.py#L181) |
-| function | `_merge_results` | `(keyword_results, semantic_results, limit)` | — | [src](../../../core/tools/session_search.py#L238) |
-| function | `exec_search_sessions` | `(args)` | — | [src](../../../core/tools/session_search.py#L262) |
-
-## `core/tools/simple_tools.py`
-_Simple, general-purpose tools for Jarvis visible lane._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `canonical_identity_file_path` | `(name)` | Den ENE fil `name` bor i — samme opslag som prompten bruger til at LÆSE. | [src](../../../core/tools/simple_tools.py#L667) |
-| function | `_canonicalize_workspace_target` | `(target)` | If target's basename is a canonical workspace file, force it to the | [src](../../../core/tools/simple_tools.py#L696) |
-| function | `_emit_security_check` | `(hit, *, target)` | Self-safe audit-emit: et deny/destructive bæres nu med sit nummererede | [src](../../../core/tools/simple_tools.py#L792) |
-| function | `classify_command` | `(command)` | Classify a shell command: 'auto', 'approval', 'destructive', or 'blocked'. | [src](../../../core/tools/simple_tools.py#L806) |
-| function | `classify_file_write` | `(path)` | Classify a file write: 'auto', 'approval', or 'blocked'. | [src](../../../core/tools/simple_tools.py#L895) |
-| function | `execute_tool` | `(name, arguments)` | Execute a tool call — Tools-cluster (Den Intelligente Central, Phase 1). | [src](../../../core/tools/simple_tools.py#L917) |
-| function | `_execute_tool_impl` | `(name, arguments)` | Execute a tool call and return the result. | [src](../../../core/tools/simple_tools.py#L953) |
-| function | `execute_tool_force` | `(name, arguments, *, owner_approved=…)` | Execute tool bypassing approval checks. Only call for user-approved requests. | [src](../../../core/tools/simple_tools.py#L1116) |
-| function | `_execute_tool_force_impl` | `(name, arguments)` | — | [src](../../../core/tools/simple_tools.py#L1149) |
-| function | `_record_tool_outcome_memory` | `(name, arguments, result, *, mode)` | — | [src](../../../core/tools/simple_tools.py#L1239) |
-| function | `_med_samtykke` | `(navn, fn)` | — | [src](../../../core/tools/simple_tools.py#L1937) |
-| function | `get_tool_definitions` | `(role=…, scope=…)` | Return Ollama-compatible tool definitions, filtered by role + scope. | [src](../../../core/tools/simple_tools.py#L2023) |
-| function | `_verify_hint_for` | `(tool, result)` | Build a brief, contextual verify-hint to attach to a mutation's result. | [src](../../../core/tools/simple_tools.py#L2082) |
-| function | `_json_safe_default` | `(o)` | json.dumps default= — GARANTERER at serialisering af et tool-resultat | [src](../../../core/tools/simple_tools.py#L2141) |
-| function | `format_tool_result_for_model` | `(name, result, *, clip=…)` | Format a tool result as text for the model's context. | [src](../../../core/tools/simple_tools.py#L2157) |
-
-## `core/tools/simple_tools_definitions.py`
-_Tool definitions catalog for Jarvis' visible-lane tools._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_til_openai_form` | `(td)` | Anthropic-formet definition → OpenAI-formet. Andet passerer urørt. | [src](../../../core/tools/simple_tools_definitions.py#L3646) |
-| function | `_ensret_tool_definitions` | `(defs)` | — | [src](../../../core/tools/simple_tools_definitions.py#L3663) |
-
-## `core/tools/simple_tools_enforcement.py`
-_Commit-enforcement (repo-state attachment) for Jarvis' tool results._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_repo_state_session_key` | `(session_id)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L21) |
-| function | `_repo_state_get_counter` | `(session_id)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L25) |
-| function | `_repo_state_bump_counter` | `(session_id, delta=…)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L36) |
-| function | `_repo_state_reset_counter` | `(session_id)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L50) |
-| function | `_detect_git_commit_in_bash` | `(command, stdout)` | True when raw Git or the attributed wrapper completed a commit. | [src](../../../core/tools/simple_tools_enforcement.py#L58) |
-| function | `_attach_repo_state` | `(result, *, session_id, bumped=…, bash_command=…)` | Augmenter tool-result med _repo_state-blok. Idempotent ved fejl. | [src](../../../core/tools/simple_tools_enforcement.py#L72) |
-| function | `_enforce_wrapper` | `(tool_name, fn)` | Returner en wrapper der attacher _repo_state efter fn er kørt. | [src](../../../core/tools/simple_tools_enforcement.py#L143) |
-| function | `_commit_enforcement_session_id` | `(args)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L163) |
+| function | `_nyeste_brugerbesked` | `(session_id)` | Den persisterede brugerbesked turen svarer på — eller "" hvis ingen. | [src](../../../core/tools/no_reply_tools.py#L44) |
+| function | `_uafsluttet` | `(session_id)` | Er der noget uafsluttet i denne session? ``""`` = nej. | [src](../../../core/tools/no_reply_tools.py#L72) |
+| function | `_exec_no_reply` | `(args)` | — | [src](../../../core/tools/no_reply_tools.py#L112) |
 

@@ -67,7 +67,9 @@ def _gather_review_inputs() -> dict[str, Any]:
     try:
         with connect() as conn:
             runs = conn.execute(
-                "SELECT run_id, outcome_summary, status, created_at "
+                # Ingen text_preview: det globale review må ikke kopiere
+                # (muligvis andre brugeres) samtaletekst ind i sin prompt.
+                "SELECT run_id, status, started_at "
                 "FROM visible_runs ORDER BY id DESC LIMIT 20"
             ).fetchall()
         inputs["recent_runs"] = [dict(r) for r in runs]
@@ -75,8 +77,8 @@ def _gather_review_inputs() -> dict[str, Any]:
             1 for r in runs if str(r["status"] or "").lower()
             in ("error", "failed", "aborted", "incomplete")
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("self_review: kunne ikke læse visible_runs: %s", exc)
     try:
         with connect() as conn:
             inputs["open_regrets"] = int(conn.execute(
@@ -148,12 +150,12 @@ def _build_review_prompt(inputs: dict[str, Any]) -> str:
         f"Open blind spots: {inputs.get('open_blind_spots') or 0}",
         f"Open ruptures: {inputs.get('open_ruptures') or 0}",
     ]
-    # Include up to 5 run summaries
+    # Up to 5 run outcomes (status and time only)
     run_lines = []
     for r in (inputs.get("recent_runs") or [])[:5]:
         status = str(r.get("status") or "")[:20]
-        outcome = str(r.get("outcome_summary") or "")[:120]
-        run_lines.append(f"- [{status}] {outcome}")
+        started = str(r.get("started_at") or "")[:19]
+        run_lines.append(f"- [{status}] {started}")
     return (
         f"{identity_prompt_prefix()} der laver et kort, ærligt selv-review.\n\n"
         "Tilstand:\n"
@@ -299,10 +301,23 @@ def run_self_review(*, period: str = "ad-hoc") -> dict[str, Any]:
         from core.services.central_core import central as _central_review
         from core.services.gate_review import review_gate as _review_gate
         from core.services.gate_kernel import Decision as _RDec
-        _rv = _central_review().decide(
-            "self_review", {"review": review, "run_id": str(review_id)},
-            _review_gate, cluster="review",
-        )
+        _review_ctx = {"review": review, "run_id": str(review_id)}
+        # Decentralisering (Keymaker), 6/10-2026: med en gyldig noegle resolverer
+        # et GROENT selv-review lokalt i stedet for gennem Centralens chokepoint.
+        #
+        # Vaer aerlig om gevinsten her: 8.722 af `self_review`s verdikter kommer
+        # fra `gate_shadow`s post-output-sweep (én pr. tur), ikke fra DETTE
+        # kaldested, som koerer paa 24t-kadence. Decentralisering her sparer
+        # derfor ~ét round-trip i doegnet. Shadow-stien er bevidst IKKE
+        # decentraliseret: dens eneste formaal ER at optage verdiktet, saa en
+        # lokal genvej dér ville fjerne det den findes for.
+        from core.services.central_decentralization import lokal_groen as _lokal_groen
+        _rv = _lokal_groen("self_review", "review", _review_gate, _review_ctx)
+        if _rv is None:
+            _rv = _central_review().decide(
+                "self_review", _review_ctx,
+                _review_gate, cluster="review",
+            )
         if _rv.decision is _RDec.RED:
             from core.runtime.db_central_incidents import record_central_incident
             record_central_incident(
@@ -345,6 +360,11 @@ def maybe_run_self_review(*, min_hours_between: int = 24) -> dict[str, Any]:
                 return {"outcome": "skipped", "reason": "cadence_not_met"}
         except Exception:
             pass
+    # Reuse this scheduled call, never wake or infer when an emoji is written.
+    from core.services import reaction_review
+    evidence = reaction_review.candidate()
+    if evidence:
+        return reaction_review.run_review(evidence, min_hours_between=min_hours_between)
     review = run_self_review(period="daily")
     return {"outcome": "completed", "review": review}
 
@@ -354,7 +374,7 @@ def list_self_reviews(*, limit: int = 20) -> list[dict[str, Any]]:
     lim = max(1, min(int(limit or 20), 200))
     with connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM cognitive_self_reviews ORDER BY id DESC LIMIT ?",
+            "SELECT * FROM cognitive_self_reviews WHERE period != 'reaction-scoped' ORDER BY id DESC LIMIT ?",
             (lim,),
         ).fetchall()
     out: list[dict[str, Any]] = []

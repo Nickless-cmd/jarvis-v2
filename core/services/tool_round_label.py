@@ -165,6 +165,32 @@ def _navn_og_input(v: dict[str, Any]) -> tuple[str, Any]:
     return str(v.get("name") or v.get("navn") or ""), v.get("input")
 
 
+def _uden_egen_tekst(raa_input: Any) -> Any:
+    """Kaldets input uden de felter hvor Jarvis selv skriver en linje.
+
+    ## Hvorfor dette er et værn og ikke kosmetik
+
+    `_opdigtet` efterprøver etiketten mod `billede`, som bygges af kaldene.
+    Stod `runde_etiket` stadig i inputtet, ville Jarvis' egen påstand være en
+    del af det bevis der skulle afprøve påstanden — og så godkendte værnet
+    præcis det den skulle fange. Målt 18/11-2026: «Rettede fejlen i
+    auth/login.py» slap igennem over et `ls`, fordi stien stod i hans eget felt.
+
+    `description` har samme egenskab: den er også hans egen tekst, ikke et
+    observation af hvad der skete.
+    """
+    if isinstance(raa_input, str):
+        try:
+            raa_input = json.loads(raa_input)
+        except ValueError:
+            return raa_input
+    if not isinstance(raa_input, dict):
+        return raa_input
+    renset = {k: v for k, v in raa_input.items()
+              if k not in (EGEN_ETIKET_FELT, "description")}
+    return renset
+
+
 def byg_prompt(vaerktoejer: list[dict[str, Any]], hensigt: str = "") -> str:
     """Det kompakte billede af runden som modellen får.
 
@@ -172,6 +198,10 @@ def byg_prompt(vaerktoejer: list[dict[str, Any]], hensigt: str = "") -> str:
     sig. At klippe hele blokken under ét ville lade ét stort `bash`-output
     skubbe de øvrige kald ud af billedet, og etiketten ville så beskrive én
     tilfældig del af runden som om den var det hele.
+
+    Billedet er også det `_opdigtet` efterprøver imod, så det må kun indeholde
+    det der faktisk blev gjort — ikke de linjer nogen har skrevet OM det.
+    Se `_uden_egen_tekst`.
     """
     dele: list[str] = []
     if hensigt.strip():
@@ -185,7 +215,7 @@ def byg_prompt(vaerktoejer: list[dict[str, Any]], hensigt: str = "") -> str:
             continue
         dele.append(
             f"Værktøj: {navn}\n"
-            f"Input: {_klip(raa_input, MAKS_PR_VAERKTOEJ)}\n"
+            f"Input: {_klip(_uden_egen_tekst(raa_input), MAKS_PR_VAERKTOEJ)}\n"
             f"Output: {_klip(v.get('result') or v.get('output'), MAKS_PR_VAERKTOEJ)}"
         )
     if resten > 0:
@@ -242,6 +272,7 @@ def _klip_haengende(s: str, blev_klippet: bool) -> str:
     noget faktisk slutter. Var den IKKE klippet, er «og» forfatterens egen
     sætning og skal blive stående.
     """
+    foer_oprydning = s
     if blev_klippet:
         for skel in _LED_SKEL:
             i = s.lower().rfind(skel)
@@ -251,7 +282,16 @@ def _klip_haengende(s: str, blev_klippet: bool) -> str:
     ord_ = s.split()
     while ord_ and ord_[-1].lower().strip(",;:") in _HAENGENDE:
         ord_.pop()
-    return " ".join(ord_)
+    s = " ".join(ord_)
+    # Kunne hverken et led eller et bindeord redde sætningen, står der en
+    # uafsluttet sætning — «Undersøgte hvordan etiketter bliver». Den lyver
+    # ikke, men den ser færdig ud og er det ikke. Målt 18/11-2026: tre af
+    # Jarvis' egne linjer endte sådan. Markeringen koster ét tegn og gør
+    # afkortningen synlig; skete der en oprydning, er sætningen hel og skal
+    # stå uden.
+    if blev_klippet and s == foer_oprydning:
+        s = s.rstrip(" .,;:") + "…"
+    return s
 
 
 def _ryd(s: str) -> str:
@@ -276,7 +316,14 @@ def _ryd(s: str) -> str:
 #: Almindelige ord efterprøves IKKE: krævede vi at hvert ord stod i kaldet,
 #: ville enhver omskrivning blive kasseret, og en etiket der kun må gentage
 #: sit input er ikke en etiket.
-_NAVNAGTIGT = re.compile(r"[A-Za-zÆØÅæøå][\wÆØÅæøå.\-/]*[./_\-][\wÆØÅæøå.\-/]*")
+#:
+#: Bindestreg alene gør IKKE et ord navneagtigt (målt 18/11-2026): på dansk er
+#: den ortografi, ikke en sti-separator. Fem af seks ægte linjer blev kasseret
+#: — «tænke-resuméet», «runde-etiketten», «tool-linjen», «selv-tilliden»,
+#: «etiket-maskineriet» — fordi vægten læste dem som opdigtede filnavne. En
+#: sti med bindestreg har stadig et skråstreg eller en endelse og fanges derfor
+#: fortsat; det er kun det sammensatte ORD der nu slipper igennem.
+_NAVNAGTIGT = re.compile(r"[A-Za-zÆØÅæøå][\wÆØÅæøå.\-/]*[./_][\wÆØÅæøå.\-/]*")
 
 
 def _opdigtet(tekst: str, billede: str) -> str:
@@ -338,6 +385,42 @@ def _er_kommandolinje(s: str) -> bool:
     return False
 
 
+#: Nutids- og bydeformer af de verber huset bruger i en rundelinje.
+#:
+#: Den FÆRDIGE rundes linje beskriver et afsluttet forløb, altså datid. En
+#: nutidsform beskriver noget der sker NU, og en bydeform beskriver noget der
+#: skal gøres — ingen af dem er et forløb. Den KØRENDE rundes linje er en
+#: anden linje og skrives i klienten (`summarizeRound`, «Læser 3 filer»).
+#:
+#: Målt 18/11-2026 over 400 linjer: datid dominerede («Søgte» 110, «Læste» 81,
+#: «Byggede» 48, «Rettede» 43), men «Gør måling til test» stod 11 gange og
+#: «Måler 19/11-fødslen» / «Rørende …» enkelte — alle i den færdige rundes
+#: linje, hvor de lyver om tiden.
+_NUTID_ELLER_BYDE: Final[frozenset[str]] = frozenset({
+    # nutid
+    "søger", "læser", "bygger", "retter", "henter", "kører", "måler",
+    "skriver", "redigerer", "verificerer", "tjekker", "viser", "fjerner",
+    "opdaterer", "deployer", "restarter", "regenererer", "committer",
+    "undersøger", "lukker", "suggererer", "beviser", "bekræfter", "åbner",
+    "lister", "udfører", "gør", "rørende", "skrivende", "læsende",
+    # bydeform
+    "lav", "skriv", "læs", "kør", "ret", "byg", "hent", "fjern", "tjek",
+    "vis", "mål", "find", "søg", "undersøg", "opdater", "list",
+})
+
+
+def _ikke_datid(tekst: str) -> bool:
+    """Står linjen i nutid eller bydeform? Så beskriver den ikke et afsluttet forløb.
+
+    Kun FØRSTE ord afgør det. Et datids-ord længere inde gør ingen skade —
+    linjen er en sætning, og det er dens udsagnsord forrest der sætter tiden.
+    """
+    ord0 = (tekst or "").strip().split()
+    if not ord0:
+        return False
+    return ord0[0].lower().strip(".,;:!?«»\"'") in _NUTID_ELLER_BYDE
+
+
 #: Verber der påstår at runden ÆNDREDE noget.
 _SKRIVE_VERBER: Final[frozenset[str]] = frozenset({
     "redigerede", "rettede", "ændrede", "opdaterede", "tilføjede", "skrev",
@@ -349,7 +432,8 @@ _SKRIVE_VERBER: Final[frozenset[str]] = frozenset({
 _KUN_LAESENDE: Final[frozenset[str]] = frozenset({
     "read_file", "list_dir", "grep", "glob", "search", "find_files",
     "web_search", "web_fetch", "get_weather", "daemon_status",
-    "read_model_config", "recall", "memory_search", "search_memory", "explore",
+    "madopskrift",
+    "read_model_config", "recall", "memory_search", "search_memory",
     "verify_file_contains", "central_query", "bash_output", "search_sessions",
     "analyze_image", "scout_agent",
 })
@@ -370,46 +454,118 @@ def _verbum_lyver(tekst: str, kald: list[dict[str, Any]]) -> bool:
     return bool(navne) and all(n in _KUN_LAESENDE for n in navne)
 
 
+#: Et hex-agtigt token (SHA, hash, id): mindst seks tegn, både cifre og bogstaver. Almindelige ord og versionsnumre rammes ikke.
+_HEX = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,40}\b", re.IGNORECASE)
+
+
+def _opdigtet_hex(tekst: str, billede: str) -> str:
+    """Et hex-token i etiketten der IKKE står i kaldene (en opdigtet SHA). `""` når alt er dækket.
+
+    Målt 2/12-2026 (tur 331191): «PUSH til main, HEAD: 7a3b2c1, fjernede…» over et `git push` hvis SHA var en helt anden. `_opdigtet`
+    ser kun på navne med `.`/`/`/`_`, så et rent hex-token slap forbi.
+    """
+    lav = (billede or "").lower()
+    for m in _HEX.finditer(tekst or ""):
+        if m.group().lower() not in lav:
+            return m.group()
+    return ""
+
+
+def _starter_med_versaler(tekst: str) -> bool:
+    """Første ord er et versalt ord («PUSH»): en kommando eller et mærkat, ikke et datids-verbum."""
+    ord0 = ((tekst or "").strip().split() or [""])[0].strip(".,;:!?«»\"'")
+    return len(ord0) >= 2 and ord0.isalpha() and ord0.isupper()
+
+
+#: Handlinger hvis VERBUM er givet af værktøjet. En etiket der over et commit skriver «Undersøgede hvorfor fejl gentog» (commit-beskeden gengivet
+#: som handling, målt 2/12-2026) siger ikke hvad runden gjorde. Rækkefølge = forrang. Hver familie: (genkendelse, tilladte første ord, reserve).
+_HANDLINGER: Final[tuple[tuple[str, re.Pattern[str], frozenset[str], str], ...]] = (
+    ("push", re.compile(r"\bgit\s+push\b"), frozenset({"pushede", "sendte", "publicerede", "skubbede"}), "Pushede ændringerne"),
+    ("merge", re.compile(r"\bgit\s+merge\b"), frozenset({"flettede", "mergede", "merged"}), "Flettede ændringerne"),
+    ("commit", re.compile(r"\bgit\s+commit\b|\bcommit_attributed\b"), frozenset({"committede", "commitede", "gemte"}), "Committede ændringerne"),
+)
+
+
+def _handling(kald: list[dict[str, Any]]) -> tuple[frozenset[str], str] | None:
+    """Er HVER kald i runden den samme handling (push, merge, commit)? Så er verbet givet; ellers `None` (blandede runder dømmes ikke her)."""
+    fundet: tuple[frozenset[str], str] | None = None
+    for v in kald:
+        navn, raa = _navn_og_input(v)
+        kommando = _input_dict(v).get("command") or ""
+        tekst = f"{navn} {kommando if isinstance(kommando, str) else ''}"
+        traef = [(verber, reserve) for _n, mønster, verber, reserve in _HANDLINGER if mønster.search(tekst)]
+        # Ingen handling, eller en sammensat kommando («git commit && git push»): verbet er ikke givet af værktøjet.
+        if len(traef) != 1 or (fundet is not None and traef[0] != fundet):
+            return None
+        fundet = traef[0]
+    return fundet
+
+
+#: Feltet hvor Jarvis selv kan skrive rundens linje. Det læses fra ETHVERT kald
+#: i runden, så én linje dækker hele forløbet — også når runden har tyve kald.
+#: Navnet er valgt så det ikke kan forveksles med `description`, der beskriver
+#: ÉT kald og vises ved siden af det.
+EGEN_ETIKET_FELT: Final[str] = "runde_etiket"
+
+
+def _input_dict(v: dict[str, Any]) -> dict[str, Any]:
+    """Kaldets argumenter som dict, uanset om de kom som streng eller objekt."""
+    raa = _navn_og_input(v)[1]
+    if isinstance(raa, str):
+        try:
+            raa = json.loads(raa)
+        except ValueError:  # ugyldig JSON = ingen felter, ikke en fejl der skal op
+            return {}
+    return raa if isinstance(raa, dict) else {}
+
+
+def egen_runde_etiket(kald: list[dict[str, Any]]) -> str:
+    """Jarvis' egen linje for runden, hvis han skrev en. Ellers `""`.
+
+    ## Hvorfor feltet findes
+
+    `description` beskriver ÉT kald og bruges kun når runden ER det ene kald
+    (`_har_egen_beskrivelse`). Ved flere kald tegnede klienten den mekaniske
+    gruppelinje, og etiketten blev overladt til den lokale model — så Jarvis'
+    eget sprog om sin egen runde fandtes ikke som mulighed.
+
+    Feltet læses fra ethvert kald i runden, fordi runden er forløbet, ikke
+    kaldet. Skriver han det i det første kald, dækker det hele runden.
+
+    Teksten er IKKE godkendt i kraft af at være hans: `etiket()` sender den
+    gennem samme værn som modellens svar.
+    """
+    for v in kald or []:
+        tekst = _input_dict(v).get(EGEN_ETIKET_FELT)
+        if isinstance(tekst, str) and tekst.strip():
+            return tekst.strip()
+    return ""
+
+
 def _har_egen_beskrivelse(kald: list[dict[str, Any]]) -> bool:
     """Er runden ÉT kald der bærer en brugbar `description`?
 
     Kun ét: over flere kald tegner klienterne den mekaniske gruppelinje
     (Claude Desktops `Cf`), og dér har etiketten stadig noget at sige.
+    `runde_etiket` er undtagelsen — se `egen_runde_etiket`.
     """
     if len(kald) != 1:
         return False
     from core.tools.kommando_beskrivelse import brugbar_beskrivelse
-    raa = _navn_og_input(kald[0])[1]
-    if isinstance(raa, str):
-        try:
-            raa = json.loads(raa)
-        except ValueError:
-            return False
-    if not isinstance(raa, dict):
+    raa = _input_dict(kald[0])
+    if not raa:
         return False
     return bool(brugbar_beskrivelse(raa.get("description"), raa.get("command")))
 
 
-def etiket(vaerktoejer: list[dict[str, Any]], hensigt: str = "") -> str:
-    """Én kort etiket for runden, eller `""`.
+def _doem(ud: str, kald: list[dict[str, Any]], billede: str) -> str:
+    """Kør en færdig tekst gennem værnene. `""` = kasseret.
 
-    Kaster aldrig. En etiket er en overskrift; en tur må aldrig vælte fordi
-    overskriften ikke kunne skrives.
+    Delt af begge forfattere med vilje: en etiket skrevet af Jarvis selv skal
+    kunne afvises på præcis samme måde som en skrevet af den lokale model.
+    Ellers ville «jeg skriver den selv» betyde «jeg godkender den selv», og så
+    forsvandt den eneste uafhængige læser af kaldene.
     """
-    kald = [v for v in (vaerktoejer or []) if _navn_og_input(v)[0]]
-    if not kald:
-        return ""
-    if _har_egen_beskrivelse(kald):
-        # Jarvis skrev selv linjen i kaldet — Claude Desktops vej. En etiket
-        # oven på ville overdøve den, og kaldet til modellen er spildt.
-        return ""
-    billede = byg_prompt(kald, hensigt)
-    try:
-        raa = _kald_model(billede)
-    except Exception:
-        logger.debug("tool_round_label: kald fejlede", exc_info=True)
-        return ""
-    ud = _ryd(raa)
     # Et nøgent verbum er ikke en overskrift. Målt 17/9-2026: modellen svarede
     # «Søgte agent-21cc158c0a274d98ae2e4c0fb56bb57», og klipningen ved 40 tegn
     # åd hele objektet, så der stod «Søgte». Bedre ingen linje end en der ikke
@@ -419,14 +575,77 @@ def etiket(vaerktoejer: list[dict[str, Any]], hensigt: str = "") -> str:
     if _er_kommandolinje(ud):
         logger.info("runde-etiket kasseret — den gentager bare kommandoen: %r", ud)
         return ""
+    if _ikke_datid(ud):
+        logger.info("runde-etiket kasseret — linjen staar i nutid/bydeform, ikke datid: %r", ud)
+        return ""
     if _verbum_lyver(ud, kald):
         logger.info("runde-etiket kasseret — skrive-verbum over en runde der kun laeste: %r", ud)
         return ""
-    fundet = _opdigtet(ud, billede)
+    if _starter_med_versaler(ud):
+        logger.info("runde-etiket kasseret — foerste ord er versalt (en kommando, ikke et verbum): %r", ud)
+        return ""
+    fundet = _opdigtet(ud, billede) or _opdigtet_hex(ud, billede)
     if fundet:
         logger.info("runde-etiket kasseret — %r staar ikke i kaldene: %r", fundet, ud)
         return ""
+    handling = _handling(kald)
+    if handling is not None:
+        verber, reserve = handling
+        ord0 = (ud.strip().split() or [""])[0].lower().strip(".,;:!?«»\"'")
+        if ord0 not in verber:
+            # Verbet er givet af værktøjet. Hellere en sand, kedelig linje end en der beskriver commit-beskeden som om det var handlingen.
+            logger.info("runde-etiket erstattet — verbet %r passer ikke til handlingen: %r", ord0, ud)
+            return reserve
     return ud
+
+
+def etiket(
+    vaerktoejer: list[dict[str, Any]],
+    hensigt: str = "",
+    egen: str = "",
+) -> str:
+    """Én kort etiket for runden, eller `""`.
+
+    Kaster aldrig. En etiket er en overskrift; en tur må aldrig vælte fordi
+    overskriften ikke kunne skrives.
+
+    ## `egen` — Jarvis' egen linje, dømt af værnene
+
+    Runden må ikke selv kunne afgøre hvad der stod om den. Derfor går `egen`
+    gennem PRÆCIS samme klipning og de samme tre værn som modellens svar
+    (`_doem`), og den lokale model kaldes kun hvis linjen bliver kasseret.
+    Jarvis får pennen, ikke fritagelsen.
+
+    Værnene læser `billede`, som bygges af KALDENE — ikke af `egen`. Jarvis
+    kan altså ikke opfinde et navn der «står i hans egen tekst».
+
+    Uden `egen` er adfærden uændret: modellen skriver, værnene dømmer.
+    """
+    kald = [v for v in (vaerktoejer or []) if _navn_og_input(v)[0]]
+    if not kald:
+        return ""
+    # Jarvis' egen linje for HELE runden har forrang over `description`, der kun
+    # beskriver ÉT kald. Uden dette ville et `runde_etiket` han skrev i en runde
+    # med præcis ét kald blive ignoreret i tavshed — feltet ville se ud som om
+    # det virkede, men aldrig gøre det.
+    egen = (egen or "").strip() or egen_runde_etiket(kald)
+    if not egen and _har_egen_beskrivelse(kald):
+        # Jarvis skrev selv linjen i kaldet — Claude Desktops vej. En etiket
+        # oven på ville overdøve den, og kaldet til modellen er spildt.
+        return ""
+    billede = byg_prompt(kald, hensigt)
+    # Den går gennem samme værn som modellens svar — se `_doem`.
+    if egen:
+        doemt = _doem(_ryd(egen), kald, billede)
+        if doemt:
+            return doemt
+        logger.info("runde-etiket: Jarvis' egen linje blev kasseret — falder tilbage paa modellen")
+    try:
+        raa = _kald_model(billede)
+    except Exception:
+        logger.debug("tool_round_label: kald fejlede", exc_info=True)
+        return ""
+    return _doem(_ryd(raa), kald, billede)
 
 
 def tool_use_ids(vaerktoejer: list[dict[str, Any]]) -> list[str]:

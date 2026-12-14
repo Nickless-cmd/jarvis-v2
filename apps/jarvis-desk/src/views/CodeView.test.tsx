@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CodeView } from './CodeView'
 import { skaermFor } from '../lib/skaermRegister'
@@ -12,6 +12,7 @@ import { PermissionProvider } from '../contexts/PermissionContext'
 import * as api from '../lib/api'
 import { usePanel } from '../hooks/usePanel'
 import { PIN_INTERVAL_MS } from '../lib/useChatScroll'
+import { writeRaekkevisning } from '../lib/visningsPref'
 
 interface FakeHandlers {
   onEvent: (e: unknown) => void
@@ -19,9 +20,18 @@ interface FakeHandlers {
 }
 const handlersRef: { current: FakeHandlers | null } = { current: null }
 
+// Testen gælder dobbeltrendering mellem live- og persisteret række, ikke pacing: Code Modes pacer (H 80 %, rAF) omgås, så teksten står straks.
+vi.mock('../lib/usePacedBlocksH80', () => ({ usePacedBlocksH80: (blocks: unknown[]) => blocks }))
 vi.mock('../lib/streamClient', () => ({
   startStream: (_r: unknown, h: FakeHandlers) => { handlersRef.current = h; return { abort: vi.fn(), getRunId: () => 'r1' } },
   StreamError: class extends Error {},
+}))
+// Job-tallet i headeren (8/10-2026). Uden denne mock gik kaldet til den
+// rigtige klient og fejlede tavst — og så kunne ingen test se om viewet
+// sendte SAMTALEN med. Det er hele pointen med testen nedenfor.
+const listJobs = vi.fn().mockResolvedValue({ jobs: [], bridge_ok: true })
+vi.mock('../lib/jobsApi', () => ({
+  listJobs: (...a: unknown[]) => listJobs(...a),
 }))
 vi.mock('../lib/api', () => ({
   listSessions: vi.fn().mockResolvedValue([]),
@@ -29,6 +39,7 @@ vi.mock('../lib/api', () => ({
   getSession: vi.fn().mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' }, messages: [] }),
   createSession: vi.fn(),
   cancelRun: vi.fn(),
+  cancelActiveRun: vi.fn(),
   whoami: vi.fn().mockResolvedValue({ user_id: 'u', display_name: 'Bjørn', role: 'owner' }),
   pingServer: vi.fn().mockResolvedValue(20),
   getVisibleProviders: vi.fn().mockResolvedValue([]),
@@ -48,6 +59,7 @@ vi.mock('../lib/api', () => ({
   hentVentendeGodkendelseOveralt: vi.fn(async () => null),
   warmSession: vi.fn().mockResolvedValue(undefined),
   getGitStatus: vi.fn().mockResolvedValue({ branch: 'main', dirty: 0, added: 0, removed: 0, is_git: true }),
+  steerRun: vi.fn().mockResolvedValue(undefined),
 }))
 
 const cfg = { apiBaseUrl: 'http://t', authToken: 't' }
@@ -82,22 +94,73 @@ const maal = (t: HTMLElement, scrollHeight: number, clientHeight: number, scroll
 describe('CodeView', () => {
   beforeEach(() => {
     localStorage.clear()
+    // Denne fil tester DESK-fladen. Uden broen regner `erDesk()` klienten for
+    // en browser, og saa viser viewet med rette «ingen kode-sessioner er delt»
+    // i stedet for greeting og composer — som er det testene undersoeger.
+    // (5/12-2026: syv tests stod og fejlede paa netop det.)
+    ;(window as unknown as { jarvisDesk?: unknown }).jarvisDesk = {
+      vaert: { hostname: async () => 'CheifOne' },
+    }
     handlersRef.current = null
     vi.mocked(api.getSession).mockResolvedValue({
       session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' }, messages: [], etag: null,
     })
   })
 
-  it('viser aktivitet fra en anden enhed som ikon ved Central i headeren', async () => {
+  it('en browser uden delte kode-sessioner ser hverken navn eller ikoner', async () => {
+    // Tom-tilstanden erstattede kun indholdet; headeren blev staaende med
+    // sessionstitlen og ikonerne. Der er ingen session, saa der er intet navn
+    // at vise — og ingen ikoner der kan aabne noget (Bjørn 5/12-2026).
+    delete (window as unknown as { jarvisDesk?: unknown }).jarvisDesk
+    wrap(<CodeView sessionId={null} userName="B" role="owner" />)
+    expect(await screen.findByText(/Ingen kode-sessioner er delt/i)).toBeInTheDocument()
+    expect(document.querySelector('.chatview-head')).toBeNull()
+    expect(document.querySelector('.chat-title')).toBeNull()
+  })
+
+  it('keeps historical Code messages on the existing row renderer', async () => {
+    writeRaekkevisning(true)
+    vi.mocked(api.getSession).mockResolvedValueOnce({
+      session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' },
+      messages: [{ id: 'a1', role: 'assistant', created_at: '2026-09-16T10:00:00Z', content: [
+        { type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' },
+        { type: 'text', text: 'Kode-svar' },
+      ] }],
+      etag: null,
+    })
+    try {
+      const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+      await screen.findByText('Kode-svar')
+      expect(container.querySelector('.raekkevisning')).toBeInTheDocument()
+      expect(container.querySelector('[data-chat-flow-mode]')).not.toBeInTheDocument()
+    } finally { writeRaekkevisning(false) }
+  })
+
+  it('viser INGEN kørselstal-linje — den er fjernet, og det er tredje gang', () => {
+    // Bjørn 6/10-2026: «fjerne denne linje mellem compose og disclamer: 93
+    // turns 1625 steps / TTFT 25335ms · 22 tok/s / 124K tokens».
+    //
+    // Det er TREDJE afvisning af usage-tal i chatfladen. De to foerste gjaldt
+    // «1,284 tokens · Ran for 41.2s» under hvert svar. Linjen her var samme
+    // slags tal et andet sted, og nu er den vaek — baade visningen, prop'en,
+    // udregningen og CSS'en, saa der ikke staar doed kode der ser levende ud.
+    //
+    // Testen er vendt om frem for slettet: en slettet test siger ingenting til
+    // den naeste der faar den gode idé at vise koerselstal i composeren.
+    // Tallene bor i sessionslinjen.
+    const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    expect(container.querySelector('.composer-tal')).toBeNull()
+  })
+
+  it('viser aktivitet fra en anden enhed i headeren uden at flytte composeren', async () => {
     vi.mocked(api.getActiveRunSessions).mockResolvedValueOnce([
       { session_id: 's1', run_id: 'remote-run', status: 'working' },
     ])
     try {
       const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
       const badge = await screen.findByTestId('anden-enhed', {}, { timeout: 2500 })
-      const headerRight = badge.closest('.chatview-head-right')
-      expect(headerRight).toBeInTheDocument()
-      expect(headerRight?.querySelector('[data-testid="central-badge"]')).toBeInTheDocument()
+      expect(badge.closest('.chatview-head-right')).toBeInTheDocument()
+      expect(badge.closest('.composer-footer-slot')).toBeNull()
       expect(container.querySelector('.takeover-banner')).not.toBeInTheDocument()
     } finally {
       vi.mocked(api.getActiveRunSessions).mockResolvedValue([])
@@ -120,7 +183,8 @@ describe('CodeView', () => {
     })
     try {
       wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
-      expect(await screen.findByText(/Komprimerer kontekst/)).toBeInTheDocument()
+      expect(await screen.findByPlaceholderText(/Komprimerer kontekst/)).toBeInTheDocument()
+      expect(document.querySelector('.composer-area .liveness')).not.toBeInTheDocument()
       expect(await screen.findByText(/15\.000 konteksttokens frigjort/)).toBeInTheDocument()
     } finally {
       vi.mocked(api.getContextUsage).mockResolvedValue({ tokens: 0, compact_at: 130000, effective: 130000, model_window: 0, overhead_tokens: 0, compacting: false, compacted: false })
@@ -144,12 +208,24 @@ describe('CodeView', () => {
   })
 
   it('workstation-knap viser mappe-vælger', () => {
+    // Desk, ikke en browser: `erDesk()` kraever `vaert.hostname`, og uden den
+    // viser CodeView «ingen kode-sessioner er delt» i stedet for vaerktoejet.
+    vi.stubGlobal('jarvisDesk', { pickFolder: vi.fn(), vaert: { hostname: async () => 'CheifOne' } })
     wrap(<CodeView sessionId={null} userName="B" role="owner" />)
     fireEvent.click(screen.getByText('Min computer'))
     expect(screen.getByText('Vælg mappe…')).toBeInTheDocument()
+    vi.unstubAllGlobals()
   })
 
-  it('viser pause_and_ask sammen med approvals over Code-transcriptet', async () => {
+  it('hides local computer choice when running in a browser', () => {
+    vi.stubGlobal('jarvisDesk', undefined)
+    wrap(<CodeView sessionId={null} userName="B" role="owner" />)
+    expect(screen.queryByText('Min computer')).not.toBeInTheDocument()
+  })
+
+  it('viser pause_and_ask over composeren og styrer svaret ind i runet', async () => {
+    // Ændret 9/11-2026 — samme grund som i ChatView: spørgsmålet skal stå fast
+    // over composeren, ikke rulle med transcriptet.
     const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
     await userEvent.type(screen.getByRole('textbox'), 'fortsæt{Enter}')
     const result = JSON.stringify({
@@ -166,11 +242,12 @@ describe('CodeView', () => {
     // Stream-events anvendes én gang pr. frame (lib/useRammeReducer).
     await act(() => new Promise<void>((r) => setTimeout(r, 120)))
 
-    const pauseCard = container.querySelector('.composer-notices .pauseask')
-    const liveness = container.querySelector('.liveness')
-    expect(pauseCard).toBeInTheDocument()
+    expect(container.querySelector('.composer-notices .pauseask')).toBeInTheDocument()
     expect(container.querySelector('.transcript .pauseask')).not.toBeInTheDocument()
-    expect(pauseCard!.compareDocumentPosition(liveness!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(container.querySelector('.composer-area .liveness')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'A' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send svar' }))
+    await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(cfg, 'r1', 'A'))
   })
 
   it('fører historiske kilder fra transcriptet ind i den fælles inspector', async () => {
@@ -218,8 +295,11 @@ describe('CodeView', () => {
     act(() => { reg!.luk('browser') })
 
     expect(document.querySelector('.jbrowser')).not.toBeInTheDocument()
-    // Aabner vi baggrundsjob nu, SKAL den kunne ses.
-    await userEvent.click(screen.getByRole('button', { name: 'Vis/skjul baggrundsjob' }))
+    // Aabner vi baggrundsjob nu, SKAL den kunne ses. Indgangen bor i «⋯»-
+    // menuen siden 4/12-2026 — header-rækken har kun de fem faste paneler
+    // (Environment, Terminal, Changes, Browser, Files), resten er i menuen.
+    await userEvent.click(screen.getByRole('button', { name: 'Flere valg' }))
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Baggrundsjob' }))
     expect(await screen.findByRole('complementary', { name: 'Baggrundsjob' })).toBeInTheDocument()
   })
 
@@ -252,5 +332,272 @@ describe('CodeView', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, PIN_INTERVAL_MS + 80)) })
 
     expect(t.scrollTop).toBe(1800)
+  })
+  it('den levende tur bliver staaende til pacen er faerdig — done maa ikke dumpe resten', async () => {
+    // Bjørn 20/10-2026: «hoved folder korrekt, og pacen køre roligt et par
+    // linjer og bang så lander hele svaret».
+    //
+    // Aarsagen er IKKE paceren — den fortsaetter efter `message_stop` via
+    // `harVaeretLive`. Det er CodeView der river den levende raekke ned i
+    // samme frame som `done` (gaten var `status === 'working'`) og samtidig
+    // reconciler den persisterede raekke med HELE teksten ind i transcriptet.
+    // Chat-laget har `afslutterSvarPacing` + `udenAktivRun`; Code mode havde
+    // ingen af dem — derfor gik det kun ud over code-fladen.
+    const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    await userEvent.type(screen.getByRole('textbox'), 'skriv et langt svar{Enter}')
+
+    const svar = 'A'.repeat(600)
+    act(() => {
+      handlersRef.current?.onRunId('r1')
+      handlersRef.current?.onEvent({ type: 'message_start', message: { id: 'r1', model: 'm', provider: 'p', lane: 'l', session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 } } })
+      handlersRef.current?.onEvent({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+      handlersRef.current?.onEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: svar } })
+    })
+    await act(() => new Promise<void>((r) => setTimeout(r, 150)))
+
+    // Foer `done`: intet er dumpet.
+    const foer = container.querySelector('.transcript')?.textContent ?? ''
+    expect(foer.includes(svar)).toBe(false)
+
+    act(() => {
+      handlersRef.current?.onEvent({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 0, output_tokens: 150 } })
+      handlersRef.current?.onEvent({ type: 'message_stop' })
+    })
+    await act(() => new Promise<void>((r) => setTimeout(r, 80)))
+
+    // Efter `done` maa resten stadig ikke lande i ét hug: pacen skal rulle
+    // faerdig uanset at serveren allerede har leveret hele svaret. Maalt uden
+    // rettelsen: `reconcile` lagde den persisterede raekke ind med alle 600
+    // tegn i samme frame som den levende raekke forsvandt.
+    const efter = container.querySelector('.transcript')?.textContent ?? ''
+    expect(efter.includes(svar)).toBe(false)
+    // ...og den persisterede kopi af SAMME run maa slet ikke tegnes endnu.
+    expect(container.querySelector('[data-rail-id="a-r1"]')).toBeNull()
+  })
+
+
+})
+
+/**
+ * Job-tallet i headeren — samtale-scopet (8/10-2026).
+ *
+ * Tælleren hentede fra `/api/processes`, som kun kender serverens supervisor:
+ * den kunne hverken filtrere på samtale eller se værktøjskald og agenter. Så
+ * kunne headerens tal og panelet under den vise FORSKELLIGE tal for den samme
+ * samtale. Bjørn: «baggrundsjobs panel i desk skal osse være sessions bestemt».
+ *
+ * Testen holder begge dele fast: at kilden er `listJobs`, og at samtalen
+ * følger med i kaldet.
+ */
+describe('CodeView — job-tallet hører til samtalen', () => {
+  beforeEach(() => {
+    listJobs.mockReset()
+    listJobs.mockResolvedValue({ jobs: [], bridge_ok: true })
+  })
+
+  it('henter gennem listJobs med samtalen — ikke gennem /api/processes', async () => {
+    wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    await waitFor(() => expect(listJobs).toHaveBeenCalled())
+    expect(listJobs).toHaveBeenCalledWith(cfg, false, 's1')
+  })
+})
+
+/**
+ * Stop-knappen for ALT arbejde i samtalen (16/11-2026). CodeView var en glemt
+ * kopi af ChatView før 12/11: `streaming` var kun mit eget svar, og stop kaldte
+ * stream.abort() — et no-op for et run klienten ikke selv startede.
+ */
+describe('CodeView — stop for baggrunds-run', () => {
+  const baggrund = (run_id: string) =>
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id, status: 'working' }])
+  beforeEach(() => {
+    vi.mocked(api.cancelRun).mockClear()
+    vi.mocked(api.cancelActiveRun).mockClear()
+  })
+  const ryd = () => vi.mocked(api.getActiveRunSessions).mockResolvedValue([])
+
+  it('viser stop-knappen naar et baggrunds-run kører uden at klienten streamer', async () => {
+    baggrund('remote-run')
+    try {
+      wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+      expect(await screen.findByRole('button', { name: 'Stop' }, { timeout: 2500 })).toBeInTheDocument()
+    } finally { ryd() }
+  })
+
+  it('stop kalder cancel-active naar intet run-id findes', async () => {
+    baggrund('') // serveren oplyser intet run-id
+    try {
+      wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop' }, { timeout: 2500 }))
+      expect(api.cancelActiveRun).toHaveBeenCalledWith(cfg, 's1')
+      expect(api.cancelRun).not.toHaveBeenCalled()
+    } finally { ryd() }
+  })
+
+  it('stop kalder cancelRun med run-id naar id\'et findes', async () => {
+    baggrund('remote-run')
+    try {
+      wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop' }, { timeout: 2500 }))
+      expect(api.cancelRun).toHaveBeenCalledWith(cfg, 'remote-run')
+      expect(api.cancelActiveRun).not.toHaveBeenCalled()
+    } finally { ryd() }
+  })
+})
+
+/**
+ * Den ventende godkendelse står OVER COMPOSEREN (16/11-2026, anden vending).
+ *
+ * 31/10 flyttede kortet ind i transcriptet som primær flade. Målt 16/11:
+ * Bjørn måtte scrolle til toppen af turen for at godkende. Rækken i
+ * transcriptet er historik; det besvarbare kort hører til hvor han skriver.
+ */
+describe('CodeView — ventende godkendelse over composeren', () => {
+  it('tegner kortet over composeren uden persisteret række, ikke i transcriptet', async () => {
+    vi.mocked(api.hentVentendeGodkendelseOveralt).mockResolvedValue(
+      { approvalId: 'ap1', tool: 'exec_command', action: 'rm -rf /tmp/x', sessionId: 's1', expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+    )
+    // En samtale med et spørgsmål — ellers er viewet i tom-tilstand uden transcript.
+    vi.mocked(api.getSession).mockResolvedValue({
+      session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' }, etag: null,
+      messages: [{ id: 'u1', role: 'user', content: [{ type: 'text', text: 'ryd op' }], created_at: '2026-09-16T10:00:00Z' }],
+    })
+    try {
+      const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+      await waitFor(() => expect(container.querySelector('.composer-notices .approvalcard')).toBeInTheDocument(), { timeout: 3000 })
+      expect(container.querySelectorAll('.approvalcard')).toHaveLength(1)
+      expect(container.querySelector('.transcript .approvalcard')).toBeNull()
+    } finally {
+      vi.mocked(api.hentVentendeGodkendelseOveralt).mockResolvedValue(null)
+    }
+  })
+})
+
+/**
+ * Cross-device i CODE MODE (Bjørn 16/11-2026): «to Code Mode-klienter på samme
+ * session» — den passive klient mister run 2 eller blander dets tekst ind i
+ * run 1's besked.
+ *
+ * Fixet i ChatView (5d3b987c7) blev ALDRIG portet hertil: CodeView kaldte
+ * `followRun` uden run-id, dispatchede ikke `follow_start`, og havde ikke
+ * `bgRunId` i effektens deps. Konsekvensen er målt nedenfor — ikke gættet:
+ * med 6-sekunders-latchen på `bgActive` forbliver den sand mellem to runs, så
+ * effekten kører ikke igen, og den passive klient abonnerer kun på det FØRSTE
+ * run. Den arver derefter forrige turs `followState`.
+ *
+ * Testen driver den ægte sti: poll → bgActive → followRun, og måler både at
+ * abonnementet bærer run-id'et, og at et nyt run genstarter det.
+ */
+describe('CodeView — cross-device: to runs på samme session', () => {
+  type FollowKald = { onEvent: (e: unknown) => void; onDone: (r: string) => void; runId?: string | null }
+  const kald: FollowKald[] = []
+  /** Kaldet nr. `i` — kaster hvis det ikke findes, så en manglende genstart
+   *  melder sig som en konkret fejl i stedet for `undefined` på en property. */
+  const kaldet = (i: number): FollowKald => {
+    const k = kald[i]
+    if (!k) throw new Error(`followRun blev kun kaldt ${kald.length} gang(e) — forventede mindst ${i + 1}`)
+    return k
+  }
+
+  beforeEach(() => {
+    kald.length = 0
+    vi.mocked(api.followRun).mockImplementation(((_c: unknown, _s: unknown, onEvent: FollowKald['onEvent'], onDone: FollowKald['onDone'], runId?: string | null) => {
+      kald.push({ onEvent, onDone, runId })
+      return { abort: vi.fn() }
+    }) as never)
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([])
+  })
+
+  const tur = (runId: string, tekst: string) => [
+    { type: 'message_start', message: { id: runId, model: 'm', provider: 'p', lane: 'l', origin: '', usage: { input_tokens: 0, output_tokens: 0 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '', phase: 'final_answer' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: tekst } },
+  ]
+
+  it('binder abonnementet til run-id og genstarter det når et NYT run tager over', async () => {
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
+    wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+
+    await waitFor(() => expect(kald.length).toBe(1), { timeout: 3000 })
+    // (2) run-id'et SKAL med — uden det kan reduceren ikke skelne nyt run fra reconnect.
+    expect(kaldet(0).runId).toBe('run-A')
+
+    // Tur A leverer sit svar ind i followState.
+    act(() => { for (const e of tur('run-A', 'Svar fra tur A.')) kaldet(0).onEvent(e) })
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)))
+
+    // Tur B starter MENS bgActive stadig er sand (6s-latchen) — præcis det
+    // tilfælde hvor den gamle effekt aldrig kørte igen.
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-B', status: 'working' }])
+
+    // (3) bgRunId skal stå i deps, ellers sker der intet her.
+    await waitFor(() => expect(kald.length).toBe(2), { timeout: 4000 })
+    expect(kaldet(1).runId).toBe('run-B')
+
+    // (1) follow_start: tur A's blokke må ikke arves af tur B.
+    act(() => { for (const e of tur('run-B', 'Svar fra tur B.')) kaldet(1).onEvent(e) })
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)))
+
+    // `waitFor` ovenfor venter på at ABONNEMENTET er genstartet — ikke på at
+    // React har committet B's tekst i DOM'en. Læste vi DOM'en synkront her,
+    // kunne vi ramme vinduet mellem `onEvent` og commit: under CI-last fejlede
+    // den derfor tilfældigt med «expected ... to contain 'Svar fra tur B.'».
+    // Vi venter nu på præcis det vi påstår, i stedet for på et sidestykke.
+    const laesSvar = () =>
+      Array.from(document.querySelectorAll('.transcript, [data-live]')).map((n) => n.textContent ?? '').join(' ')
+    await waitFor(() => expect(laesSvar()).toContain('Svar fra tur B.'), { timeout: 3000 })
+
+    // Uden follow_start stod A's tekst tilbage under B — den fejl Bjørn ser.
+    const svar = laesSvar()
+    const bIndex = svar.indexOf('Svar fra tur B.')
+    expect(svar.slice(bIndex + 'Svar fra tur B.'.length)).not.toContain('Svar fra tur A.')
+  })
+
+  it('reconnect midt i SAMME run genstarter ikke turen (samme run-id = no-op)', async () => {
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
+    wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    await waitFor(() => expect(kald.length).toBe(1), { timeout: 3000 })
+
+    act(() => { for (const e of tur('run-A', 'Svar fra tur A.')) kaldet(0).onEvent(e) })
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)))
+
+    // Et netværksbrud: follow-enden melder 'error' mens runnet LEVER. Samme
+    // run-id skal derfor ikke give en frisk tur — kun en genoptaget strøm.
+    act(() => { kaldet(0).onDone('error') })
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
+    await act(() => new Promise<void>((r) => setTimeout(r, 1500)))
+
+    if (kald.length > 1) expect(kaldet(1).runId).toBe('run-A')
+    expect(document.body.textContent).toContain('Svar fra tur A.')
+  })
+
+  /**
+   * Reconciliation-hullet (punkt C i Bjørns opgave, 16/11-2026).
+   *
+   * `udenAktivRun` fik KUN den lokale stream: `stream.activeRunId` og
+   * `liveBlokke(stream)`. For den passive klient er begge tomme — dens levende
+   * tur ligger i `followState`. Så blev den persisterede række for run-A IKKE
+   * skjult mens follow-strømmen tegnede det samme svar, og beskeden stod to
+   * gange på skærmen. Kravet er eksplicit: samme assistentbesked må aldrig
+   * eksistere som to synlige rækker.
+   */
+  it('tegner ikke den persisterede række samtidig med follow-strømmen', async () => {
+    vi.mocked(api.getSession).mockResolvedValue({
+      session: { id: 's1', title: 'T', updated_at: '2026-11-16T10:00:00Z' },
+      messages: [{
+        id: 'a1', role: 'assistant', created_at: '2026-11-16T10:00:00Z',
+        run_id: 'run-A', content: [{ type: 'text', text: 'Svar fra tur A.' }],
+      }],
+      etag: null,
+    })
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
+    wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    await waitFor(() => expect(kald.length).toBe(1), { timeout: 3000 })
+
+    act(() => { for (const e of tur('run-A', 'Svar fra tur A.')) kaldet(0).onEvent(e) })
+    await act(() => new Promise<void>((r) => setTimeout(r, 120)))
+
+    const antal = (document.body.textContent ?? '').split('Svar fra tur A.').length - 1
+    expect(antal).toBe(1)
   })
 })

@@ -30,7 +30,14 @@ ROLE_HOUSEHOLD = frozenset({"owner", "partner"})
 ROLE_MEMBER_LIKE = frozenset({"member", "partner"})
 
 # Alle gyldige roller ét sted, så et nyt trin ikke skal opdages i fem filer.
-VALID_ROLES = frozenset({"owner", "partner", "member", "guest"})
+#
+# `external_peer` (2/12-2026) er en GYLDIG principal-type, men den er hverken
+# husstand eller member-like: en ekstern samarbejdspartner (Nexus) bor ikke i
+# huset og må ikke arve medlems-rettigheder. Den står her fordi `issue_token`
+# afviser roller uden for denne mængde — uden posten kunne en ekstern principal
+# ikke engang autentificeres, og hele fladen ville være uverificerbar gennem
+# transporten. Adgangen kommer fra dens MANDAT, ikke fra rollen.
+VALID_ROLES = frozenset({"owner", "partner", "member", "guest", "external_peer"})
 
 
 def _norm(role: object) -> str:

@@ -10,6 +10,6 @@ export interface SessionHit {
 /** Søg sessioner på titel + besked-indhold (self-scoped på serveren). */
 export async function searchSessions(config: ApiConfig, q: string, limit = 30): Promise<SessionHit[]> {
   const query = encodeURIComponent(q)
-  const d = await apiFetch<{ items: SessionHit[] }>(config, `/api/chat/sessions/search?q=${query}&limit=${limit}`)
+  const d = await apiFetch<{ items: SessionHit[] }>(config, `/chat/sessions/search?q=${query}&limit=${limit}`)
   return d.items ?? []
 }

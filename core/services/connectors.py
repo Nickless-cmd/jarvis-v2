@@ -41,7 +41,10 @@ _CATALOG: list[dict] = [
     {
         "id": "github", "name": "GitHub", "kind": "oauth",
         # Vaerktoejer denne connector laaser op. Se docstringen oeverst.
-        "tools": ["github_list_issues", "github_list_prs"],
+        "tools": [
+            "github_list_issues", "github_list_prs",
+            "github_create_pr", "github_ci_status",
+        ],
         "category": "Udvikling", "icon": "github",
         "desc": "Issues, PRs, kode", "scopes": ["repo", "read:user"],
         "post_connect_hint": "Nu kan jeg kigge i dine GitHub-issues — skal jeg?",
@@ -71,13 +74,27 @@ _CATALOG: list[dict] = [
     {
         "id": "gmail", "name": "Gmail", "kind": "oauth", "provider": "google",
         # Vaerktoejer denne connector laaser op. Se docstringen oeverst.
-        "tools": ["gmail_list", "gmail_search", "gmail_send"],
+        "tools": ["gmail_list", "gmail_search", "gmail_send", "gmail_modify",
+                  "gmail_filter_list", "gmail_filter_create", "gmail_filter_delete"],
         "category": "Google", "icon": "mail", "status": "available",
-        "desc": "Læs, søg og send mails",
-        "scopes": ["gmail.readonly", "gmail.send"],
+        "desc": "Læs, søg, send, ryd op og sæt varige filtre",
+        "scopes": ["gmail.readonly", "gmail.send", "gmail.settings.basic", "gmail.modify"],
         "oauth_scopes": [
             "https://www.googleapis.com/auth/gmail.readonly",
             "https://www.googleapis.com/auth/gmail.send",
+            # Filtre og videresendelsesregler. Uden den kan Jarvis LÆSE postkassen
+            # men ikke rydde den op — og sletning uden et filter kommer igen næste
+            # dag (målt 8/11-2026: myawardwallet.com sendte tre mails samme dag
+            # under tre forskellige afsendernavne, samme domæne).
+            "https://www.googleapis.com/auth/gmail.settings.basic",
+            # Arkivér/papirkurv via batchModify. Uden den findes værktøjet
+            # `gmail_modify` og svarer `gmail_scope_missing` ved hvert kald —
+            # koden var bygget, men scopet aldrig udstedt (målt 25/11-2026:
+            # `modify_messages()` i gmail_connector.py:314 kræver det, mens
+            # connector-definitionen kun erklærede readonly/send/settings).
+            # Selve værktøjet har dry_run=true som standard og tager kun
+            # eksplicitte id'er — det kan ikke rydde bredt ved et uheld.
+            "https://www.googleapis.com/auth/gmail.modify",
         ],
         "post_connect_hint": "Nu kan jeg kigge i din Gmail — skal jeg tjekke din indbakke?",
     },
@@ -94,7 +111,7 @@ _CATALOG: list[dict] = [
     {
         "id": "google-drive", "name": "Google Drive", "kind": "oauth", "provider": "google",
         # Vaerktoejer denne connector laaser op. Se docstringen oeverst.
-        "tools": ["drive_search"],
+        "tools": ["drive_search", "drive_download"],
         "category": "Google", "icon": "hard-drive", "status": "available",
         "desc": "Søg og læs filer",
         "scopes": ["drive.readonly"],
@@ -103,27 +120,27 @@ _CATALOG: list[dict] = [
     {
         "id": "google-docs", "name": "Google Docs", "kind": "oauth", "provider": "google",
         # Vaerktoejer denne connector laaser op. Se docstringen oeverst.
-        "tools": ["docs_read", "docs_append"],
+        "tools": ["docs_read", "docs_append", "docs_create"],
         "category": "Google", "icon": "file-text", "status": "available",
-        "desc": "Læs dokumenter",
+        "desc": "Læs og opret dokumenter",
         "scopes": ["documents"],
         "oauth_scopes": ["https://www.googleapis.com/auth/documents"],
     },
     {
         "id": "google-sheets", "name": "Google Sheets", "kind": "oauth", "provider": "google",
         # Vaerktoejer denne connector laaser op. Se docstringen oeverst.
-        "tools": ["sheets_read", "sheets_write"],
+        "tools": ["sheets_read", "sheets_write", "sheets_create"],
         "category": "Google", "icon": "table", "status": "available",
-        "desc": "Læs regneark",
+        "desc": "Læs og opret regneark",
         "scopes": ["spreadsheets"],
         "oauth_scopes": ["https://www.googleapis.com/auth/spreadsheets"],
     },
     {
         "id": "google-slides", "name": "Google Slides", "kind": "oauth", "provider": "google",
         # Vaerktoejer denne connector laaser op. Se docstringen oeverst.
-        "tools": ["slides_read"],
+        "tools": ["slides_read", "slides_create"],
         "category": "Google", "icon": "presentation", "status": "available",
-        "desc": "Læs præsentationer",
+        "desc": "Læs og opret præsentationer",
         "scopes": ["presentations"],
         "oauth_scopes": ["https://www.googleapis.com/auth/presentations"],
     },
@@ -242,7 +259,34 @@ def _connected(user_id: str, c: dict) -> bool:
         logger.warning("connectors: kunne ikke laese scope for %s — doemmer som "
                        "forbundet paa token-tilstedevaerelse alene", prov, exc_info=True)
         return True
-    return kraevet.issubset(givet)
+    if not kraevet.issubset(givet):
+        return False
+    # Et token der FINDES men er udloebet og ikke kan fornyes, er ikke en
+    # forbindelse — det er en gravsten. Uden dette tjek kan Marketplace aldrig
+    # vise «Forbind» igen, fordi knappen skjules saa snart flaget er groent
+    # (MarketplacePane.tsx: statusPill). Brugeren kan da ikke komme ud af
+    # fejlen selv, og hvert varktoejskald svarer «*_not_connected».
+    #
+    # Maalt 8/11-2026: access-tokenet blev skrevet 09:23Z, virkede til 09:36Z,
+    # og derefter svarede hvert gmail-kald gmail_not_connected resten af dagen
+    # — mens fladen viste «● forbundet», fordi get_fresh_token falder tilbage
+    # til det udloebne token naar fornyelsen ikke kan lade sig goere.
+    #
+    # Tjekket er billigt: get_fresh_token fornyer kun naar tokenet er udloebet,
+    # saa det koster intet netvaerkskald i den raske tilstand.
+    try:
+        import time as _time
+        frisk = get_fresh_token(user_id, prov) or {}
+        udloeb = frisk.get("expires_at")
+        if udloeb and float(udloeb) <= _time.time():
+            logger.warning(
+                "connectors: %s har et udloebet token der ikke kan fornyes — "
+                "doemmer som IKKE forbundet, saa «Forbind» bliver synlig igen", prov)
+            return False
+    except Exception:
+        logger.warning("connectors: kunne ikke afgoere om tokenet for %s er "
+                       "levende — doemmer som forbundet", prov, exc_info=True)
+    return True
 
 
 def oauth_request_for(connector_id: str) -> tuple[str, list[str]] | None:

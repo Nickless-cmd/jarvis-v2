@@ -41,7 +41,10 @@ from core.runtime.db import connect
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["GYLDIGE", "STANDARD", "hent_permission", "saet_permission"]
+__all__ = [
+    "GYLDIGE", "STANDARD", "arv_permission", "hent_permission", "saet_permission",
+    "trust_for_autonomous", "trust_for_session",
+]
 
 GYLDIGE: Final[frozenset[str]] = frozenset({"ask", "trust"})
 #: `ask` er standarden overalt: her, i `visible_runs` og i mobilens
@@ -91,3 +94,128 @@ def saet_permission(session_id: str, mode: str) -> dict[str, object]:
         if cur.rowcount != 1:
             return {"status": "error", "error": f"ukendt samtale: {sid}"}
     return {"status": "ok", "id": sid, "approval_mode": m}
+
+
+def trust_for_session(session_id: str) -> bool:
+    """Skal et run der lander i denne samtale arve fuld adgang?
+
+    ## Hvorfor den findes (Bjørn 21/10-2026)
+
+    «et wakeup er et wakeup, det skal hverken ændre på toolbox eller permissions
+    for sessionen, det skal fortsætte som det allerede er sat i sessionen.»
+
+    Målt samme dag: en vækning landede i en samtale sat til `trust` og fik
+    alligevel et godkendelses-kort — fordi den autonome startvej oprettede
+    `VisibleRun(autonomous=True)` uden at læse samtalens niveau.
+    Kørslen arvede altså spørgsmålet men ikke svaret. Sad Bjørn ikke ved
+    skærmen, udløb kortet, og vækningen var tandløs i en samtale hvor han
+    netop havde givet fuld adgang.
+
+    Niveauet læses fra SAMTALEN — ikke fra en parameter og ikke fra klienten.
+    Der er derfor kun ét svar at arve, og det er det samme som desks ikon viser.
+
+    Fail-closed: en ukendt samtale eller en læsefejl giver `ask`.
+    """
+    return hent_permission(session_id) == "trust"
+
+
+def trust_for_autonomous(session_id: str) -> bool:
+    """Skal et AUTONOMT run arve fuld adgang? (Bjørn 9/11-2026)
+
+    ## Hvorfor den findes
+
+    Bjørn: «så snart din inbox vækker dig eller wakeup så skal jeg sidde og
+    godkende alle bash kommandoer … denne session køre allerede med fuld
+    adgang, det burde fortsætte sådan».
+
+    `trust_for_session` gør det rigtige — den læser niveauet fra samtalen. Men
+    et autonomt run lander ofte i en SYSTEM-SILO (`auto-heartbeat-…`,
+    `auto-inbox-…`, `auto-wakeup-…`). Målt 9/11-2026: siloerne stod `ask`
+    (født sådan, fordi `resolve_autonomous_session` opretter dem uden en
+    forælder), mens Bjørns samtale stod `trust`. Hver enkelt vækning rejste
+    derfor et godkendelses-kort som ingen sad og svarede på.
+
+    En silo er ikke et sted et menneske er — dens eget niveau er meningsløst.
+    Niveauet lånes derfor fra ejerens app-samtale, som er det eneste sted
+    nogen faktisk HAR sat et niveau.
+
+    ## Hvad den ikke gør
+
+    Den rører ikke værktøjssættet: `autonomous_tool_policy.presence_for_run`
+    afgør fortsat hvilke værktøjer et autonomt run må se, og den grænse står.
+    Dette er alene spørgsmålet «skal der rejses et kort».
+
+    Fail-closed hele vejen: en ukendt silo, en manglende ejer-samtale eller en
+    læsefejl giver `ask` — en tvivl skal koste et spørgsmål, ikke en mutation.
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return False
+    try:
+        from core.services.autonomous_sessions import is_system_session
+    except Exception:  # uden klassifikationen gælder samtalens eget svar
+        logger.debug("session_permission: kunne ikke klassificere %s", sid, exc_info=True)
+        return trust_for_session(sid)
+    if not is_system_session(sid):
+        return trust_for_session(sid)
+    try:
+        from core.identity.owner_resolver import resolve_owner_app_session
+
+        ejer = str(resolve_owner_app_session() or "").strip()
+    except Exception:
+        logger.debug("session_permission: kunne ikke finde ejerens samtale",
+                     exc_info=True)
+        return False
+    if not ejer or ejer == sid:
+        return False
+    return trust_for_session(ejer)
+
+
+def arv_permission(ny_session: str, fra_session: str) -> dict[str, object]:
+    """Giv en NY samtale samme niveau som den den blev startet fra.
+
+    ## Hvorfor
+
+    Bjørn 3/10-2026: «composer arver ikk permissions». Målt: en side-opgave
+    startes i en NY samtale (`startSideOpgave` → `createSession`), og den
+    samtale har ingen værdi i `chat_sessions.approval_mode`. `hent_permission`
+    svarer derfor `ask` — og desks `PermissionContext` læser netop serveren når
+    samtalen skifter, så den OVERSKRIVER brugerens lokale «fuld adgang» med
+    `ask`. Han havde givet adgang; den forsvandt i oprettelsen.
+
+    Det er ikke en fejl i klienten. Serveren ER kilden (se filens hoved), og
+    kilden havde intet at svare for en samtale der lige var født.
+
+    ## Hvad arven må og ikke må
+
+    Arven sker KUN ved oprettelse, og kun fra en samtale der findes. Et
+    senere skift i forælderen flytter ikke barnet — ellers kunne et
+    `trust`-klik i én samtale hæve privilegier i en anden, bagudvirkende.
+
+    `ask` arves ikke eksplicit: det ER standarden, så en skrivning ville kun
+    være støj. Arven løfter altså aldrig et niveau ned.
+
+    Returnerer det barnet ender på, og hvorfor — så kalderen kan logge det.
+    Kaster aldrig: en mislykket arv må ikke kunne forhindre at samtalen bliver
+    oprettet. Fail-retningen er `ask`, som er den sikre.
+    """
+    ny = str(ny_session or "").strip()
+    fra = str(fra_session or "").strip()
+    if not ny or not fra or ny == fra:
+        return {"approval_mode": STANDARD, "arvet": False, "grund": "ingen foraelder"}
+    try:
+        foraelder = hent_permission(fra)
+        if foraelder == STANDARD:
+            return {"approval_mode": STANDARD, "arvet": False,
+                    "grund": "foraelderen staar paa standarden"}
+        ud = saet_permission(ny, foraelder)
+        if ud.get("status") == "error":
+            logger.warning("permission-arv afvist for %s fra %s: %s",
+                           ny, fra, ud.get("error"))
+            return {"approval_mode": STANDARD, "arvet": False,
+                    "grund": str(ud.get("error") or "afvist")}
+        logger.info("permission arvet: %s -> %s (fra %s)", foraelder, ny, fra)
+        return {"approval_mode": foraelder, "arvet": True, "fra": fra}
+    except Exception:
+        logger.warning("permission-arv fejlede for %s fra %s", ny, fra, exc_info=True)
+        return {"approval_mode": STANDARD, "arvet": False, "grund": "fejl"}

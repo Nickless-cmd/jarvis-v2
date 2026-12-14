@@ -18,8 +18,24 @@ jobs:
         env:
           PRE_COMMIT_FROM_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
           PRE_COMMIT_TO_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          PRE_COMMIT_REF_TYPE: ${{ github.ref_type }}
         run: |
-          if [[ "$PRE_COMMIT_FROM_REF" =~ ^0+$ ]]; then
+          # Et tag-push har altid nul-SHA i event.before. Tom from-ref betyder
+          # ellers "hele historikken siden baseline" og genvaliderer gamle,
+          # allerede accepterede commits. Validér selve tag-målet i stedet.
+          if [[ "$PRE_COMMIT_REF_TYPE" == "tag" ]]; then
+            export PRE_COMMIT_FROM_REF="${PRE_COMMIT_TO_REF}^"
+          elif [[ "$PRE_COMMIT_FROM_REF" =~ ^0+$ ]]; then
+            export PRE_COMMIT_FROM_REF=""
+          elif ! git merge-base --is-ancestor "$PRE_COMMIT_FROM_REF" "$PRE_COMMIT_TO_REF" 2>/dev/null; then
+            # Force-push: event.before peger paa en tip der ikke laengere er
+            # ancestor — eller som slet ikke findes i den hentede historik.
+            # Rang-udtrykket "<before>..<head>" bliver da ugyldigt, og jobbet
+            # doer paa "fatal: Invalid revision range" i stedet for at maale.
+            # Maalt 10/12-2026: praecis det skete for run 48577281069, mens
+            # samme commit var 8/8 groen i pull_request-koerslen.
+            # Tom from-ref validerer hele raekken siden baseline — praecis det
+            # force-pushet faktisk sendte.
             export PRE_COMMIT_FROM_REF=""
           fi
           python scripts/validate_commit_attribution.py --pre-push
@@ -112,3 +128,152 @@ jobs:
         run: npx tsc --noEmit -p tsconfig.json
       - name: Test
         run: npx vitest run
+
+  # Browser-målingerne (18/11-2026). De er bag et flag fordi `npm test` skal
+  # kunne køre på en maskine uden Playwright-browsere — men DETTE job er det
+  # der gør dem til vagter. Uden det er de filer der aldrig fyrer, og det var
+  # præcis fejlen: `streamingTextTail.layout.maaling` stod skippet fra den
+  # blev skrevet, fordi intet workflow satte flaget. Crossfade-målingen værner
+  # puls-fejlen fra samme dag: fade'en må ikke genstarte på uændret tekst —
+  # jsdom kan ikke se det, Chromium kan. Karakter-målingen (lag 7) værner at
+  # figuren faktisk TEGNER: en `<path>` findes i DOM'en uanset om dens kurve
+  # er degenereret, og `getBBox()` ser ikke en gruppe skubbet ud af billedet.
+  #
+  # Jobbet kører HELE suiten med flaget, ikke en fil-liste — se begrundelsen
+  # ved step'et nedenfor.
+  #
+  # Eget job på 24.04: `ubuntu-latest` er nu 26.04, og Playwright 1.58 kan
+  # ikke installere sine system-afhængigheder der. Målt 18/11-2026:
+  # «Playwright does not support chromium on ubuntu26.04-x64».
+  desk-browser:
+    name: desk (browser-målinger)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/jarvis-desk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/jarvis-desk/package-lock.json
+      - name: Install deps
+        run: npm ci
+      - name: Install browser (Chromium)
+        run: |
+          # Runner-imaget har en Microsoft apt-kilde der svarer 403
+          # (MAALT 27/11-2026: `packages.microsoft.com/ubuntu/24.04/prod`
+          # -> `403 Forbidden`, «repository is no longer signed»). `--with-deps`
+          # koerer `apt-get update` internt, saa HELE browser-installationen
+          # doer paa en kilde vi ikke bruger — jobbet fejlede med
+          # «Failed to install browsers / exit code 100» uden at en eneste
+          # maaling var koert. Vi fjerner kilden foerst i stedet for at droppe
+          # `--with-deps`, saa de afhaengigheder Playwright faktisk skal have
+          # stadig bliver installeret.
+          sudo grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null \
+            | sudo xargs -r rm -f
+          npx playwright install --with-deps chromium
+      # Hele suiten, ikke en fil-liste.
+      #
+      # Fil-listen var selv fejlen: den blev skrevet med de to davaerende filer,
+      # og da den tredje browser-maaling (`KarakterFigur.maaling`) kom til
+      # 18/11-2026, koerte den ikke. Jobbet meldte groent paa 2 filer / 5 tests
+      # mens den nye fil stod `3 skipped` i desk-jobbet — en groen vagt der ikke
+      # blev fyret. Uden en liste kan en ny maaling ikke glemmes; de oevrige
+      # filer koerer blot igen, og det er prisen for at flaget er den eneste
+      # sandhed om hvilke filer der er browser-maalinger.
+      - name: Browser-målinger
+        env:
+          RUN_BROWSER_LAYOUT_MEASUREMENT: "1"
+        run: npx vitest run
+
+  # Klientaccepten: flade, streaming, replay og mobil mod en ISOLERET API.
+  #
+  # Tilføjet 9/12-2026. Orkestratoren (scripts/run_flade_acceptance.py) fandtes
+  # og var grøn — men kun på den maskine hvor nogen huskede at kalde den. Det er
+  # samme fejlform som desk-jobbet blev tilføjet for at fjerne: en vagt der kun
+  # kører når nogen husker den, er ingen vagt. Jobbet kører ÉN runde (ikke to):
+  # den anden runde findes for at fange state-lækage mellem kørsler, og det
+  # måler CI's friske runner ikke bedre end runde 1 gør.
+  #
+  # ubuntu-24.04 af samme grund som desk-browser: Playwright 1.58 kan ikke
+  # installere Chromium på 26.04.
+  #
+  # Artefakterne uploades med `if: always()`: en fejlet accept er præcis den
+  # kørsel hvor api-, vite- og browser-loggen er værd at læse. Uden det står
+  # næste læser med en rød prik og ingen forklaring.
+  flade-accept:
+    name: flade-accept (isoleret klientaccept)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/jarvis-desk/package-lock.json
+      - name: Installer Python-afhængigheder
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Installer desk-afhængigheder og Chromium
+        working-directory: apps/jarvis-desk
+        run: |
+          sudo grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null \
+            | sudo xargs -r rm -f
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Kør accepten
+        run: |
+          python scripts/run_flade_acceptance.py \
+            --runder 1 \
+            --artefakt-dir "$RUNNER_TEMP/flade-accept" \
+            --resultat "$RUNNER_TEMP/flade-accept/resultat.json"
+      - name: Vis resultatet i job-sammenfatningen
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/flade-accept/sammenfatning.md" ]; then
+            cat "$RUNNER_TEMP/flade-accept/sammenfatning.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## flade-accept: ingen sammenfatning — kørslen døde før den blev skrevet" \
+              >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload diagnostiske artefakter
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flade-accept
+          path: ${{ runner.temp }}/flade-accept
+          if-no-files-found: warn
+
+  # Mobil-appen (apps/mobile) havde INGEN CI indtil 23/10-2026: desk blev
+  # lintet, typetjekket og testet på hver push, men mobilen — den app Bjørn
+  # faktisk bruger på telefonen — blev kun opdaget ved at bygge den i hånden.
+  # Samme tre trin som desk, så en brækket mobil-ændring fanges i CI og ikke
+  # på telefonen.
+  mobile:
+    name: mobile (typecheck + test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Install deps
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Test
+        run: npx jest --ci

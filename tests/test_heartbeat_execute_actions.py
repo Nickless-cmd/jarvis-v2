@@ -162,9 +162,18 @@ def test_initiative_queue_persists_across_module_reload(isolated_runtime) -> Non
     assert persisted["focus"] == "Persist this initiative across runtime reload"
 
 
-def test_act_on_initiative_materializes_runtime_work(isolated_runtime) -> None:
+def test_act_on_initiative_materializes_runtime_work(isolated_runtime, monkeypatch) -> None:
     heartbeat_runtime = isolated_runtime.heartbeat_runtime
     import core.services.initiative_queue as initiative_queue
+    from core.services import routine_trigger_adapters
+
+    # The dispatch boundary is covered separately. This test verifies durable
+    # materialization and must not leave a real autonomous model run behind.
+    monkeypatch.setattr(
+        routine_trigger_adapters,
+        "dispatch_heartbeat_initiative",
+        lambda **_kwargs: {"status": "dispatched-for-test"},
+    )
 
     initiative_id = initiative_queue.push_initiative(
         focus="Inspect the current repo thread",
@@ -188,11 +197,20 @@ def test_act_on_initiative_materializes_runtime_work(isolated_runtime) -> None:
     assert task is not None
     assert flow is not None
     assert task["kind"] == "initiative-followup"
-    assert task["origin_ref"] == "heartbeat-tick:test"
+    # origin_ref bærer nu BÅDE tick og initiativ — ellers er relationen
+    # initiativ → opgave tabt, og koordinering kan ikke se hvad opgaven er til.
+    assert task["origin_ref"] == f"heartbeat-tick:test|{initiative_id}"
 
+    # ÆNDRET 1/11-2026: testen krævede at initiativet lå i `recent_acted` straks
+    # efter materialiseringen — altså at et FORSØG blev bogført som en HANDLING.
+    # Målt: 589 `initiative-acted`-poster skrevet før noget arbejde, og 5.776
+    # "succeeded" tasks hvor 1 havde et artefakt. Nu bliver initiativet `pending`
+    # til nogen faktisk udfører det; efter _MAX_ATTEMPTS forsøg udløber det.
     queue_state = initiative_queue.get_initiative_queue_state()
-    assert not any(item["initiative_id"] == initiative_id for item in queue_state["pending"])
-    assert any(item["initiative_id"] == initiative_id for item in queue_state["recent_acted"])
+    assert any(item["initiative_id"] == initiative_id for item in queue_state["pending"]), (
+        "materialisering er et forsøg, ikke en handling — initiativet skal blive pending"
+    )
+    assert not any(item["initiative_id"] == initiative_id for item in queue_state["recent_acted"])
 
 
 def test_phase1_heartbeat_prefers_pending_initiative_when_execute_allowed(
@@ -232,6 +250,10 @@ def test_phase1_heartbeat_prefers_pending_initiative_when_execute_allowed(
 def test_process_contract_writes_applies_safe_and_approved_candidates(
     isolated_runtime,
 ) -> None:
+    # 9/10-2026 (A): skrive-vejen kræver en bundet bruger (fail closed).
+    from core.identity.workspace_context import set_context
+
+    set_context(workspace_name="bjorn", user_id="bjorn-test")
     heartbeat_runtime = isolated_runtime.heartbeat_runtime
     workspace_dir = isolated_runtime.workspace_bootstrap.ensure_default_workspace()
     db = isolated_runtime.db
@@ -395,7 +417,13 @@ def test_manage_runtime_work_materializes_curriculum_tasks(
 
 def test_propose_decision_delivers_message_to_webchat_when_available(
     isolated_runtime,
+    monkeypatch,
 ) -> None:
+    # Leveringen er fail-closed paa ejer-identitet: sessionen skal vaere stemplet
+    # med ejerens id. Testen stiller en ejer og opretter sessionen som ham.
+    ejer = "owner-test-1"
+    monkeypatch.setattr("core.identity.owner_resolver.owner_user_id", lambda: ejer)
+    monkeypatch.setattr("core.identity.workspace_context.current_user_id", lambda: ejer)
     heartbeat_runtime = isolated_runtime.heartbeat_runtime
     chat_sessions = __import__(
         "core.services.chat_sessions",
@@ -501,6 +529,66 @@ def test_active_chat_gate_blocks_ping_when_user_recently_active(
     ]
 
 
+def test_discord_ping_falder_tilbage_til_ejer_dm_naar_sessionen_er_toem(
+    isolated_runtime,
+    monkeypatch,
+) -> None:
+    """MÅLT 27/11-2026: `_discord_sessions` fyldes KUN af `on_message` og
+    tømmes ved hver genstart. Heartbeat læste den direkte, så hvert ping
+    faldt til webchat når ingen havde skrevet siden start — 493 gange —
+    selv om ejer-DM'en var fuldt brugbar. Testen fælder at Discord-grenen
+    bruger ejer-DM'en fra fallbacken når dict'en er tom.
+    """
+    heartbeat_runtime = isolated_runtime.heartbeat_runtime
+    from core.services import discord_config, discord_gateway
+
+    monkeypatch.setattr(
+        heartbeat_runtime, "visible_session_continuity",
+        lambda: {"active": False},
+    )
+    monkeypatch.setattr(
+        heartbeat_runtime, "get_heartbeat_runtime_state", lambda: {},
+    )
+    # Ingen har skrevet på Discord siden genstarten — dict'en er tom.
+    monkeypatch.setattr(discord_gateway, "_discord_sessions", {})
+    monkeypatch.setattr(discord_config, "load_discord_config", lambda: {"enabled": True})
+    monkeypatch.setattr(discord_gateway, "get_discord_status", lambda: {"connected": True})
+    sendt: list[tuple[int, str]] = []
+    monkeypatch.setattr(
+        discord_gateway, "send_discord_message",
+        lambda ch, tekst: sendt.append((ch, tekst)),
+    )
+    monkeypatch.setattr(
+        "core.runtime.settings.load_settings",
+        lambda: type("Settings", (), {"nudge_system_enabled": False})(),
+    )
+
+    result = heartbeat_runtime._validate_heartbeat_decision(
+        decision={
+            "decision_type": "ping",
+            "summary": "Et ping.",
+            "reason": "Noget at sige.",
+            "proposed_action": "",
+            "ping_text": "Jeg fandt noget konkret.",
+            "execute_action": "",
+        },
+        policy={
+            "allow_execute": True,
+            "allow_ping": True,
+            "allow_propose": True,
+            "ping_channel": "discord",
+        },
+        workspace_dir=Path("/tmp/test-workspace"),
+        tick_id="heartbeat-tick:discord-fallback",
+    )
+
+    assert result["ping_result"] == "sent-discord-dm", (
+        "Discord-grenen faldt tilbage til webchat selv om ejer-DM'en findes — "
+        f"resultatet var {result['ping_result']!r}"
+    )
+    assert sendt == [(discord_gateway.OWNER_DM_CHANNEL_ID, "Jeg fandt noget konkret.")]
+
+
 def test_blocked_heartbeat_tick_dispatches_runtime_hooks_from_active_loop(
     isolated_runtime,
     monkeypatch,
@@ -560,7 +648,11 @@ def test_inspect_repo_context_invokes_bounded_repo_capabilities(
     )
 
     assert result["status"] == "executed"
-    assert calls[0][0] == "tool:list-project-files"
+    # 3/10-2026: `tool:list-project-files` fandtes ikke i runtime — kaldet blev
+    # erstattet af en bounded `find`-kommando, saa den foerste handling er nu
+    # ogsaa en kommando (og ikke et capability-id der svarer `not-found`).
+    assert calls[0][0] == "tool:run-non-destructive-command"
+    assert "find" in calls[0][1]
     assert calls[1][0] == "tool:read-repository-readme"
     assert calls[2][0] == "tool:run-non-destructive-command"
     assert "git -C" in calls[2][1]
@@ -711,7 +803,9 @@ def test_manage_runtime_work_orchestrates_hooks_tasks_flows_and_browser_body(
 
     assert result["status"] == "executed"
     assert "hook dispatches" in result["summary"]
-    assert task_updates[0]["task_id"] == "task-1"
+    # Heartbeat observerer tasks; kun task_worker må claime dem (ellers
+    # låses de fast i `running` uden at blive udført).
+    assert task_updates == []
     assert flow_updates[0]["flow_id"] == "flow-1"
 
 
@@ -777,3 +871,57 @@ def test_chronicle_engine_error_reports_blocked(isolated_runtime, monkeypatch) -
 
     assert result["status"] == "blocked", result
     assert result["blocked_reason"] == "chronicle-error"
+
+
+def test_kun_proposed_er_ikke_contract_write_arbejde(
+    isolated_runtime,
+    monkeypatch,
+) -> None:
+    """Maalt 17/11-2026: 199 af 229 kald svarede "no governed contract writes
+    ready". Aarsagen var at 'proposed' talte som arbejde, men apply-vejen
+    anvender kun godkendte og safe kandidater. Kun 'approved' er beviseligt
+    arbejde — ellers brænder hvert slag et model-kald paa at konstatere tomhed.
+    """
+    heartbeat_runtime = isolated_runtime.heartbeat_runtime
+
+    monkeypatch.setattr(
+        heartbeat_runtime,
+        "runtime_contract_candidate_counts",
+        lambda: {"preference_update:proposed": 7, "memory_promotion:proposed": 3},
+    )
+
+    result = heartbeat_runtime._execute_heartbeat_model(
+        prompt="heartbeat test",
+        target={"provider": "phase1-runtime", "model": "phase1-runtime"},
+        policy={"allow_execute": True},
+        open_loops=[],
+        liveness={
+            "liveness_summary": "",
+            "liveness_pressure": "low",
+            "liveness_threshold_state": "quiet-threshold",
+        },
+    )
+
+    payload = json.loads(result["text"])
+    assert payload["execute_action"] != "process_contract_writes", (
+        "kun 'proposed' kandidater maa ikke vaekke contract-write-dispatch"
+    )
+
+
+def test_analyze_cross_signals_er_ikke_laengere_et_heartbeat_slag(
+    isolated_runtime,
+) -> None:
+    """Maalt 17/11-2026: 650 kald med 9 unikke artefakter, de sidste identiske
+    ('high_recurrence_habit' gentaget). Slaget var statisk stoj. Det er fjernet
+    fra heartbeat-repertoiret; modulet selv bestaar til Mission Control.
+    """
+    heartbeat_runtime = isolated_runtime.heartbeat_runtime
+
+    assert "analyze_cross_signals" not in heartbeat_runtime.HEARTBEAT_ALLOWED_EXECUTE_ACTIONS
+
+    result = heartbeat_runtime._execute_heartbeat_internal_action(
+        action_type="analyze_cross_signals",
+        tick_id="heartbeat-tick:test",
+        workspace_dir=Path("/tmp/test-workspace"),
+    )
+    assert result["blocked_reason"] == "unsupported-execute-action"

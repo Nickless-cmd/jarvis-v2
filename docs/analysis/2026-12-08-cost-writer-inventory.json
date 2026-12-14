@@ -1,0 +1,337 @@
+{
+  "revision": "f7ed1473e",
+  "python_files_parsed": 2214,
+  "parse_errors": [],
+  "resolved_direct_ledger_calls": [
+    {
+      "path": "core/tools/openrouter_image_tools.py",
+      "line": 204,
+      "function": "_report_cost",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "apps/api/jarvis_api/routes/anthropic_compat.py",
+      "line": 119,
+      "function": "_book_usage",
+      "callee": "record_cost",
+      "keywords": [
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/cheap_lane_balancer.py",
+      "line": 957,
+      "function": "call_balanced",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "reasoning_tokens"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/costing/video_budget.py",
+      "line": 709,
+      "function": "settle_video_reservation",
+      "callee": "record_cost",
+      "keywords": [],
+      "has_kwargs": true,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/memory/inner_llm_enrichment.py",
+      "line": 586,
+      "function": "_call_remote_chat",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/daemon_llm.py",
+      "line": 268,
+      "function": "quality_daemon_llm_call",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "reasoning_tokens",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/daemon_llm.py",
+      "line": 525,
+      "function": "_daemon_llm_call_impl",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/cheap_provider_runtime_selection.py",
+      "line": 964,
+      "function": "_execute_cheap_lane_via_pool_impl",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "reasoning_tokens"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/vision_backend.py",
+      "line": 207,
+      "function": "_record_cost",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/visible_run_cost.py",
+      "line": 65,
+      "function": "bogfoer_koerslens_omkostning",
+      "callee": "record_cost",
+      "keywords": [
+        "attempt_id",
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "producer",
+        "provider",
+        "purpose",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {
+        "attempt_id": "str(_ident.get('attempt_id') or '') or (f'turn-{_rid}' if _rid else '')",
+        "producer": "str(_ident.get('producer') or '') or 'visible_run'",
+        "purpose": "str(_ident.get('purpose') or '') or 'user_turn'"
+      }
+    },
+    {
+      "path": "core/services/visible_delivery_adapters.py",
+      "line": 54,
+      "function": "stream_openai_delivery",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/non_visible_lane_execution.py",
+      "line": 376,
+      "function": "execute_with_role_or_fallback",
+      "callee": "record_cost",
+      "keywords": [
+        "attempt_id",
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "producer",
+        "provider",
+        "purpose",
+        "reasoning_tokens"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {
+        "attempt_id": "str(_ident.get('attempt_id') or '') or new_attempt_id()",
+        "producer": "str(_ident.get('producer') or '') or 'agentic_execution'",
+        "purpose": "str(_ident.get('purpose') or '') or str(lane or '')"
+      }
+    },
+    {
+      "path": "core/services/visible_followup_adapters.py",
+      "line": 1326,
+      "function": "stream_followup",
+      "callee": "record_cost",
+      "keywords": [
+        "attempt_id",
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "producer",
+        "provider",
+        "purpose",
+        "reasoning_tokens",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {
+        "attempt_id": "str(_ident_ag.get('attempt_id') or '') or new_attempt_id()",
+        "producer": "str(_ident_ag.get('producer') or '') or 'visible_run'",
+        "purpose": "'agentic_round'"
+      }
+    },
+    {
+      "path": "core/services/prompt_relevance_backend.py",
+      "line": 214,
+      "function": "_call_openai_compat_relevance",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/ollama_usage.py",
+      "line": 96,
+      "function": "bogfoer_ollama_kald_status",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/session_prewarm.py",
+      "line": 282,
+      "function": "warm_session_prefix",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "cost_usd",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "user_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    },
+    {
+      "path": "core/services/heartbeat_provider_fallback.py",
+      "line": 164,
+      "function": "execute_openai_compat_heartbeat_prompt",
+      "callee": "record_cost",
+      "keywords": [
+        "cache_hit_tokens",
+        "cache_miss_tokens",
+        "input_tokens",
+        "lane",
+        "model",
+        "output_tokens",
+        "provider",
+        "run_id"
+      ],
+      "has_kwargs": false,
+      "identity_arguments": {}
+    }
+  ],
+  "provider_request_note_static_calls": [],
+  "limits": "Static imported-name inventory, not dynamic runtime coverage or exhaustive provider call inventory. ContextVars and kwargs can supply identity implicitly. Function-local alias shadowing is not flow-analyzed."
+}

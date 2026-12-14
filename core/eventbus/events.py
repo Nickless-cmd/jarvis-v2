@@ -4,12 +4,43 @@ from typing import Any
 
 ALLOWED_EVENT_FAMILIES = {
     "runtime",
+    "task_continuation",  # in-session continuation of an authorised task: authorised/staged/started/stopped
     "tool",
     "channel",
     "memory",
     "heartbeat",
     "cost",
     "reasoning",  # reasoning_store.capture_conclusion (#159) — var latent afvist
+    # Fire familier der publicerede uden at stå her (målt 3/10-2026): hvert kald
+    # kastede "Unsupported event family", og hver kaldested slugte det i sin egen
+    # `except`. Telemetrien forsvandt i tavshed — samme fejl som #159. Fundet ved
+    # at måle ALLE publish-familier mod registret, ikke kun den ene jeg ledte efter.
+    "skill_gate",  # visible_runs.py — skill-gate-nudgen
+    # Indbakken (Opgave 4 og 7, 3/10-2026). To familier, fordi de har to
+    # ejere: `inbox` er postens livscyklus (inbox_state), `inbox_gate` er
+    # gatens beslutninger. De skal kunne abonneres hver for sig.
+    #
+    # Jeg glemte dem, og min EGEN advarselslinje fangede det: hele Opgave 7s
+    # spor publicerede i tavshed, og maalingen ville have vist nul i ugevis.
+    # Det er praecis den fejlklasse publish_scan.py blev skrevet for — og det
+    # var den samme dag jeg laeste dens docstring.
+    "inbox",
+    "inbox_gate",
+    # BEMÆRK: "central" står IKKE her med vilje. Det er egress-membranen
+    # (§24.4, Rådet 1/7-2026): `central.observe()` kan bære private tanke-strenge,
+    # og garantien er at `central` ikke er en registreret familie — så Event.create
+    # afviser `central.observed` FØR writer-kø og subscribers. Håndhævet af
+    # tests/test_central_egress_invariant.py. Målt 3/10-2026: central_absorb.py
+    # publicerer derfor `central.learn`/`cluster.flag` i tavshed — det er prisen
+    # for membranen, ikke en fejl. Skal de kunne publiceres, kræver det en
+    # anden familie (fx `central_governance`) — ikke at denne åbnes.
+    "connector",  # connectors.py (connector.<event>)
+    # Visuelle observationer (media_observation, 30/11-2026). Uden denne linje
+    # blev `vision.observation` afvist med "Unsupported event family" og faldt
+    # i `_record_observation`s egen except — den durable post var en påstand.
+    # Samme fejlklasse som de fire familier ovenfor, målt 3/10-2026.
+    "vision",
+    "candidate_review_digest",  # candidate_review_digest.py
     "approvals",
     "council",
     "swarm",
@@ -27,6 +58,9 @@ ALLOWED_EVENT_FAMILIES = {
     "affect_modulation", # affekt-modulator (affect_modulation.active) — ændrer max_tool_calls/pause, var uregistreret
     "completion_satisfaction",  # belønnings-signal (completion_satisfaction.detected) — var uregistreret
     "trading",           # governance: grid_bot (rigtige penge) — var uregistreret + emitterede intet
+    "execution",         # execution_reconciliation._publish_reconciled_event (execution.reconciled) —
+                         # agent-arbejde 10/12-2026 landede kaldstedet uden familien; publish() raisede
+                         # og blev slugt i funktionens egen `except`, saa afstemningen var tavs.
     # ── Blinde vinkler lukket 6. jul (multi-agent audit) — var latent afvist ──
     "compaction",        # compact_ground_truth.validation_failed — fabrikeret-hukommelse-detektion (metadata-only)
     "process_watcher",   # process_watcher.match — publish RAISEDE FØR (familie ikke registreret) → watches aldrig set
@@ -110,6 +144,12 @@ ALLOWED_EVENT_FAMILIES = {
     "private_brain",
     "session_distillation",
     "life_projects",  # life_projects.reassessment_due — var latent afvist → daemon crashede (1. jul)
+    # Nexus — den afgrænsede samarbejdsflade for eksterne principaler
+    # (2/12-2026). Uden denne linje blev `nexus.proposal_submitted` afvist med
+    # "Unsupported event family" og faldt i `_publish`s egen except: forslaget
+    # blev gemt, men sporet af HVEM der indsendte det forsvandt i tavshed.
+    # Samme fejlklasse som de fire familier målt 3/10-2026.
+    "nexus",
     # Generative autonomy (2026-04-29 — Jarvis-built foundation + Spor-1)
     "pressure",
     "impulse",
@@ -259,6 +299,83 @@ ALLOWED_EVENT_FAMILIES = {
     #    blev lukket, men eventet naaede ALDRIG bussen. Fandt vagten
     #    tests/test_publish_scan.py::test_ingen_NYE_utilsluttede_familier. ──
     "central_instrument",
+    # ── 3. okt 2026: SJETTE gang samme moenster (prompt 4/9, tool_discovery 6/9,
+    #    r2_5_gate 19/9, app 20/9, central_instrument 29/9).
+    #    `mobile.stream_tempo` blev publiceret fra
+    #    apps/api/jarvis_api/routes/presence.py:76 (opus 1/10, 791a00e3f) men
+    #    familien stod ikke her → hvert ping med stream-tempo kastede ValueError,
+    #    og kaldestedets `except` slugte den i en logger.warning. Maalt 3/10:
+    #    NUL mobile.*-events nogensinde — hele maale-featureen har vaeret tavs
+    #    siden den landede. Fundet ved at tjekke CI efter en tag-push: vagten
+    #    var ROED i to doegn, 30+ ci-koersler i traek, uden at nogen saa det. ──
+    "mobile",
+    # 9/10-2026: autonomous_tool_policy.blocked — simple_tool_executor publicerer
+    # når en autonom kørsel blokeres fra at bruge et værktøj (agent-dispatch etc.).
+    # Governance-telemetri, ikke privat indre liv → kun her, ikke i PRIVATE-ruter.
+    "autonomous_tool_policy",
+    # ── 25. okt 2026: SYVENDE gang samme mønster (prompt 4/9, tool_discovery 6/9,
+    #    r2_5_gate 19/9, app 20/9, central_instrument 29/9, mobile 3/10).
+    #    Codex' autonomi-arbejde landede med to nye familier der aldrig blev
+    #    registreret: `background.attention` (inbox_idle_waker → background_attention.py:46)
+    #    og `autonomous_budget.blocked` (simple_tool_executor.py:99). Begge kald
+    #    ligger i `try/except: pass`, så hvert eneste event kastede ValueError og
+    #    forsvandt i tavshed — PRÆCIS den fejlklasse filens egne kommentarer
+    #    advarer om seks gange ovenfor. Fandt vagten i CI (main rød siden 14:08).
+    #    Det gør den autonome del usynlig netop når den skal kunne ses: uden
+    #    `background` kunne ingen idle-vækning spores, og uden `autonomous_budget`
+    #    ville et opbrugt budget se ud som en kørsel der bare ikke gjorde noget.
+    "background",          # inbox_idle_waker — baggrundsstart/attention-beslutninger
+    "autonomous_budget",   # simple_tool_executor — budget-håndhævelse ved autonom kørsel
+    # ── 29. okt 2026: OTTENDE gang samme mønster (prompt 4/9, tool_discovery 6/9,
+    #    r2_5_gate 19/9, app 20/9, central_instrument 29/9, mobile 3/10,
+    #    background+autonomous_budget 25/10).
+    #    `prompt_evolution.proposal_applied` publiceres fra
+    #    core/services/autonomy_proposal_queue.py:776, som landede 28/10 med
+    #    apply-vejen (6bd59418e) — uden at familien blev registreret her.
+    #    publish() kastede ValueError, og kaldestedets `except Exception: pass`
+    #    slugte den, så hver anvendt prompt-mutation var usynlig i telemetrien.
+    #    Familien bærer proposal_id + target_file + mutation_id: strukturel
+    #    governance-metadata, ikke tanke-indhold → kun her, ikke i PRIVATE-ruter
+    #    (samme vurdering som `prompt` 4/9 og `autonomous_tool_policy` 9/10).
+    #    Fundet af vagten (tests/test_publish_scan.py) — main var rød i to døgn.
+    "prompt_evolution",    # autonomy_proposal_queue — en prompt-mutation blev anvendt
+    # ── 29. okt 2026: NIENDE gang samme mønster — men med en ekstra vridning
+    #    der gjorde det usynligt for vagten selv.
+    #    `_emit_read_before_write_guard_event` (read_before_write_guard.py:456)
+    #    publicerer `read_before_write_guard.<udfald>` via en F-STRENG. Den
+    #    statiske scanner i tests/test_publish_scan.py ser kun string-literals
+    #    (dens docstring siger det selv: «f"{cluster}.flag" kan ikke afgøres
+    #    statisk»), så familien kom aldrig i baselinen og vagten kunne ikke
+    #    fælde den. Oveni havde funktionen NUL kaldere — så spørgsmålet «bliver
+    #    vagten for ivrig?» kunne ikke besvares: der var ingen spor at måle på.
+    #    Målt i den levende DB: nul guard-events blandt 854.376 rækker.
+    #    Familien bærer sti, filnavn, session og udfald — governance-metadata
+    #    om en vagt, ikke tanke-indhold → kun her, ikke i PRIVATE-ruter.
+    "read_before_write_guard",  # read_before_write_guard.{blocked,allowed,new_file}
+    # ── 6. nov 2026: TIENDE gang samme moenster — og denne gang var det mig,
+    #    i samme tur hvor jeg byggede maalingen for at afskaffe tavshed.
+    #    `push_dispatcher._push_to_web` loggede kun FEJL: en vellykket web-push
+    #    efterlod intet spor, og «nul abonnementer» var helt tavst — saa
+    #    spoergsmaalet «fik hun den?» kunne ikke besvares af nogen, heller ikke
+    #    mig. Jeg tilfoejede events-skrivning, men `push` stod ikke her, saa HVERT
+    #    publish kastede «Unsupported event family», og min egen
+    #    `except Exception: pass` slugte det. MAALT: nul raekker i events efter en
+    #    ende-til-ende-proeve — mens koden saa rigtig ud, 12 tests var groenne og
+    #    mutationstesten faldt korrekt. Telemetri der ikke kan lande er vaerre end
+    #    ingen telemetri: den ser ud som om nogen maaler.
+    #    Payload er metadata-only (user_id, vaert, aarsagskode, kind, run_id) —
+    #    ALDRIG endpoint-URL, titel eller broedtekst.
+    "push",  # push_dispatcher — push.web_sent / push.web_failed / push.web_skipped
+    # ── 25. nov 2026: ELVTE gang. `work_coordination.record_decision` publicerede
+    #    `coordination.decision` ved HVERT koordinerings-valg — og familien stod
+    #    ikke her, saa Event.create kastede, og kaldestedets `except` skrev en
+    #    warning der ikke havde nogen destination. Resultatet var at
+    #    §8-maalevaerktoejet meldte «0 ville vaere en loegn»: der fandtes nul
+    #    events, ikke fordi koordineringen ikke koerte, men fordi hvert eneste
+    #    publish blev afvist foer det naaede writer-koeen.
+    #    IKKE privat: payload er beslutning + aarsag + emne + daekning — telemetri
+    #    om ARBEJDE, ikke om hans indre. Derfor kun her, ikke i de to private lister.
+    "coordination",  # work_coordination.record_decision — coordination.decision
 }
 
 

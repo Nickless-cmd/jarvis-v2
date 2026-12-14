@@ -36,6 +36,14 @@ When you touch a file **over 2000 lines** (adding >20 lines or changing logic), 
 ## TDD workflow
 Write the failing test → run it (confirm it fails) → minimal implementation → run it (confirm it passes) → commit. Small, frequent commits.
 
+## Capability and prompt reconciliation
+When a change affects a tool, route, authorization rule, mode, capability, or prompt contract, include this check in the same review:
+- Verify the actual runtime exposure and scope; a spec, mode name, or tool available elsewhere does not establish availability in this request.
+- Check the owning prompt/tool metadata and operational guidance for stale, duplicated, or conflicting claims; update only the affected scope.
+- Add or update a positive-path and a negative/scope test. Keep declared, implemented, tested, deployed, and live-verified status distinct in the change evidence.
+
+This is a review checklist, not a new runtime registry or model job. Pending capabilities remain pending until their runtime path is verified.
+
 ## Commits & PRs
 - Branch off `main`; commit/push only when the work is ready and requested.
 - Stage only intended paths and commit through `scripts/commit_with_attribution.py`.

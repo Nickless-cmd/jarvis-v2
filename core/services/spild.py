@@ -88,12 +88,50 @@ def gem(tekst: str, *, session_id: str = "", vaerktoej: str = "") -> str:
         return ""
 
 
+def gem_med_reference(
+    tekst: str, *, session_id: str = "", vaerktoej: str = ""
+) -> tuple[str, str]:
+    """Som ``gem``, men indholdet bliver ogsaa en autoriseret reference.
+
+    Returnerer ``(sti, reference_id)``. Referencen giver klienten den fulde
+    tekst og modellen en afgraenset projektion, saa spildfilen ikke er den
+    eneste vej til indholdet. Fejler reference-skrivningen, er stien stadig
+    gyldig — spild er en fallback, ikke en forudsætning.
+    """
+    sti = gem(tekst, session_id=session_id, vaerktoej=vaerktoej)
+    if not sti:
+        return "", ""
+    try:
+        from core.services.reference_contract import reference_from_tool_result
+
+        ref = reference_from_tool_result(
+            tool_name=str(vaerktoej or "spill"),
+            result=str(tekst or ""),
+            kind="spill",
+            media_type="text/plain",
+            logical_id=sti,
+        )
+        return sti, (ref.id if ref is not None else "")
+    except Exception:  # referencen er additiv; stien er stadig gyldig
+        return sti, ""
+
+
 def henvisning(sti: str, *, vist: int, i_alt: int) -> str:
-    """Den tekst der erstatter halen. Siger hvad der mangler OG hvor det er."""
+    """Den tekst der erstatter halen. Siger hvad der mangler OG hvor det er.
+
+    Noten bærer sin udløbsdato: den står i gemt historik længe efter, at
+    filen er ryddet, og må ikke blive ved med at påstå, at halen "IKKE er
+    væk", når retentionen har slettet den.
+    """
     mangler = max(0, int(i_alt) - int(vist))
+    udloeb = time.strftime(
+        "%Y-%m-%d", time.localtime(time.time() + OPBEVARING_DAGE * 86400)
+    )
     return (
         f"\n\n[De første {vist} tegn står ovenfor. De resterende {mangler} er "
         f"IKKE væk — hele resultatet ({i_alt} tegn) ligger i {sti}. "
+        f"Filen ryddes {udloeb} (opbevaring {OPBEVARING_DAGE} dage); "
+        f"efter den dato er halen væk. "
         f"Læs eller grep i den fil hvis du mangler noget derfra.]"
     )
 

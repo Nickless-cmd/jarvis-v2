@@ -1,0 +1,31 @@
+{
+  "titel": "Code Mode-prøven: main Code-standard, H 80 % og Chat Mode gennem produktionsvejen, 1/12-2026",
+  "kode": {
+    "commit": "git:b37f771349973c3e56b55e817868d7b49e6e5f13",
+    "note": "maalt via vite.proeve.config.ts (port 5392) med harness-filerne som committet her"
+  },
+  "scenarier": [
+    "kort (som video 1)",
+    "lang (som video 2)",
+    "traengt (efterslæb: leveringen er hurtigere end visningen)"
+  ],
+  "filer": [
+    {
+      "fil": "<scenarie>-<code|h80|chat>.json.gz",
+      "rolle": "rå data: log, pace-frames, DOM-frames pr. rAF (gunzip -c for JSON)"
+    },
+    {
+      "fil": "proeve-analyse.txt",
+      "rolle": "proeve.analyse.mjs: rate, skridt, milepæle"
+    },
+    {
+      "fil": "proeve-motor.txt",
+      "rolle": "proeve.motor.mjs: genafspilning gennem motoren mod målt vist længde"
+    },
+    {
+      "fil": "kontinuitet-analyse.txt",
+      "rolle": "kontinuitet.analyse.mjs: runde-livscyklus, layout, scroll, fold"
+    }
+  ],
+  "verifikation": "sha256sum -c SHA256SUMS"
+}

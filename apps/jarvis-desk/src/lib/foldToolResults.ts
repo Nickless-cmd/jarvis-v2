@@ -14,7 +14,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
   for (const b of blocks || []) {
     if (b.type === 'tool_use') {
       idxById.set(String(b.id), out.length)
-      out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running' })
+      out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running', ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'tool_result') {
       const at = idxById.get(String(b.tool_use_id))
       if (at === undefined) {
@@ -26,6 +26,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
           status: b.status === 'error' || b.is_error ? 'error' : 'done',
           result: String(b.content ?? ''),
           anomali: 'uden-kald',
+          ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}),
         })
         continue
       }
@@ -37,18 +38,27 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
         ...tu, status, result: String(b.content ?? ''),
         ...(b.truncated ? { resultAfkortet: true, resultTegnIAlt: Number(b.total_chars) || undefined } : {}),
       }
-    } else if (b.type === 'tool_use_summary' && typeof b.summary === 'string' && b.summary.trim()) {
+    } else if (b.type === 'tool_use_summary' && (String(b.summary ?? '').trim() || String(b.thinking_summary ?? '').trim())) {
       // Rundens sætning (19/9-2026). Før blev den kun streamet og var væk
       // efter en genindlæsning; nu gemmer serveren den, og den må ikke falde
       // ud her som en ukendt type.
       out.push({
         type: 'tool_use_summary',
-        summary: b.summary,
+        summary: String(b.summary ?? ''),
+        // Tanke-resuméet gemmes af serveren og læses af `resumeerFraBlokke`.
+        // Blev det ikke båret med her, forsvandt det ved genindlæsning.
+        ...(typeof b.thinking_summary === 'string' && b.thinking_summary ? { thinking_summary: b.thinking_summary } : {}),
         preceding_tool_use_ids: Array.isArray(b.preceding_tool_use_ids)
           ? (b.preceding_tool_use_ids as unknown[]).map(String) : [],
       })
     } else if (b.type === 'text') {
-      out.push({ type: 'text', text: String(b.text ?? '') })
+      const phase = b.phase === 'commentary' || b.phase === 'final_answer'
+        ? b.phase : undefined
+      out.push({ type: 'text', text: String(b.text ?? ''), ...(phase ? { phase } : {}),
+        ...(b.delivery === 'terminal' ? { delivery: 'terminal' } : {}),
+        ...(b.code_answer_start === true ? { code_answer_start: true } : {}),
+        ...(b.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
+        ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'thinking') {
       // Gemte tanke-blokke hedder `text`, ikke `thinking` (visible_turn_blocks).
       // Kun `thinking` blev læst, så en tanke var ALTID tom efter reload.
@@ -56,6 +66,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
         type: 'thinking',
         thinking: String(b.thinking ?? b.text ?? ''),
         ...(typeof b.seconds === 'number' ? { seconds: b.seconds } : {}),
+        ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}),
       })
     } else if (b.type === 'skill_surface' && Array.isArray(b.matches)) {
       // Skills runtimen lagde i prompten (gemt først i turen).

@@ -1,0 +1,4 @@
+gemte beskeder med tool_use: 916 · blokke med round_id: 0
+hvad følger efter et tool_result: {'k': '3020 (57 %)', 't': '2192 (42 %)', 's': '45 (1 %)'} (t = tvetydigt: parallelt kald eller ny runde uden tænkning/tekst imellem)
+runtime.agentic_round_start: 2487 events i 824 runs · runs hvor round ikke er 1..N uden huller/gentagelser: 0
+længste run: 38 runder

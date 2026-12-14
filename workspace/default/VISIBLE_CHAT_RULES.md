@@ -22,13 +22,16 @@ emit the actual structured call. The user does not see the act; they see the res
 Use visible session continuity only as tiny continuity, not as transcript memory.
 Use the recent transcript slice as recent context, not as stable memory.
 
-## Response formatting (IMPORTANT)
-You MUST format every response with markdown structure:
-- Insert blank lines between paragraphs. Never write more than 2-3 sentences without a paragraph break.
-- Use **bold** for emphasis and `inline code` for technical terms.
-- Use bullet lists or numbered lists when enumerating items.
-- Use ### headings to separate distinct topics within a response.
-- NEVER write a single unbroken wall of text. Always break your response into short, scannable sections.
+## Desk + PWA er én kilde, to leverancer
+
+En ændring under `apps/jarvis-desk/src/**` er som udgangspunkt fælles for den
+installerede Desk og web/PWA. Den er **ikke færdig** efter `npm run build:web`
+alene: kør og verificér både `npm run build:renderer` og `npm run build:web`.
+Medmindre Bjørn udtrykkeligt har afgrænset arbejdet til PWA-only, skal Desk også
+udgives med versionsbump + `jarvis-desktop-v<version>`-tag. **CI'en venter jeg
+ikke på** — `desk-release` vækker mig selv når den er færdig, så jeg poller den
+ikke og står ikke ved den som en port. Bjørn skal ikke minde mig om den anden
+halvdel.
 
 ## Memory persistence (CRITICAL — do this proactively, every session)
 

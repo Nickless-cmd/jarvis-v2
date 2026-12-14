@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 
+from core.services.prompt_protected_sections import find_spans
+
 
 # ── Lean agentic-round-prompt (spec §4.7, I7) ────────────────────────────────
 #
@@ -28,8 +30,10 @@ import os
 #   BEHOLD:  system-beskeden (identitet-kerne + tool-katalog-linje + tool-output-
 #            hygiejne — Jarvis' STEMME), HELE samtale-historikken, den oprindelige
 #            bruger-opgave, ALLE tool-exchanges (de ligger i ``exchanges``, røres
-#            ALDRIG her), og de 2 load-bearing anti-løgn-rækker.
-#   DROP:    den per-turn-dynamiske hale (alt fra det første heavy-marker og frem).
+#            ALDRIG her), de 2 load-bearing anti-løgn-rækker og den kompakte,
+#            bruger-specifikke chat-stil.
+#   DROP:    den per-turn-dynamiske hale (alt fra det første heavy-marker og frem),
+#            UNDTAGEN de navngivne sektioner i ``prompt_protected_sections``.
 #
 # De 2 load-bearing anti-løgn-rækker (spec §4.7) BEVARES eksplicit:
 #   1. ``⚖️ FØR DU SVARER`` (behavioral anchor) — extraheres fra halen og re-appendes.
@@ -55,11 +59,21 @@ _LEAN_TAIL_START_MARKERS: tuple[str, ...] = (
     "[AWARENESS]",
 )
 
-# De 2 load-bearing anti-løgn-rækker — bevares ALTID i lean-prompten.
-# Behavioral anchor (anti-fabrikation) ligger i halen → extraheres + re-appendes.
-# Match på prefiks (teksten efter kan variere let på tværs af versioner).
+# Load-bearing blokke bevares ALTID i lean-prompten. Behavioral anchor
+# (anti-fabrikation) og den kompakte, bruger-specifikke samtalestil ligger i
+# halen → extraheres + re-appendes. Den sidste skal overleve, fordi modellen
+# ofte formulerer det bruger-synlige svar EFTER et tool-kald; uden den skifter
+# stemmen netop i afslutningsrunden. Match på prefiks, så indholdet kan udvikle
+# sig uden at lean-transformen skal kende alle profilværdier.
 _LEAN_KEEP_ROW_PREFIXES: tuple[str, ...] = (
     "⚖️ Before you answer",   # behavioral anchor (audit #3, 2026-07-22; was "⚖️ FØR DU SVARER")
+    "## Chatmode: denne brugers samtalestil",
+    # 24/10-2026: chat-reglerne er samlet til ÉT hierarki (niveau 1-5) i stedet
+    # for fire løse blokke. Hele hierarkiet er bevidst én blok uden tomme linjer
+    # internt, så dette ene præfiks bevarer det SAMLET gennem lean-runder — uden
+    # det skiftede stemmen netop i den runde hvor svaret formuleres, efter det
+    # sidste værktøjskald.
+    "## Chatmode: hvordan jeg taler",
 )
 
 
@@ -84,18 +98,33 @@ def _lean_strip_user_message(text: str) -> tuple[str, bool, int]:
             _cut = _i
     if _cut == -1:
         return text, False, 0
+    # Beskyttede sektioner findes på deres registrerede indhold, ikke på markører.
+    # Står en markør INDE i en beskyttet sektion, flyttes grænsen til dens start,
+    # så sektionen aldrig klippes midt over.
+    _spans = find_spans(text)
+    for _start, _end in _spans:
+        if _start < _cut < _end:
+            _cut = _start
     _head = text[:_cut].rstrip()
-    _tail = text[_cut:]
     # Bevar de load-bearing anti-løgn-rækker fra halen (behavioral anchor).
+    # Beskyttede sektioner beholdes hele (de kan selv indeholde tomme linjer);
+    # mellemrummene imellem dem filtreres på præfiks. Rækkefølgen bevares.
     _kept_rows: list[str] = []
-    for _block in _split_on_double_newline(_tail):
-        _b = _block.strip()
-        if not _b:
-            continue
-        for _pref in _LEAN_KEEP_ROW_PREFIXES:
-            if _b.startswith(_pref):
+
+    def _keep_prefixed(_gap: str) -> None:
+        for _block in _split_on_double_newline(_gap):
+            _b = _block.strip()
+            if _b.startswith(_LEAN_KEEP_ROW_PREFIXES):
                 _kept_rows.append(_b)
-                break
+
+    _pos = _cut
+    for _start, _end in _spans:
+        if _start < _cut:
+            continue
+        _keep_prefixed(text[_pos:_start])
+        _kept_rows.append(text[_start:_end])
+        _pos = _end
+    _keep_prefixed(text[_pos:])
     _lean = _head
     if _kept_rows:
         _lean = (_head + "\n\n" + "\n\n".join(_kept_rows)).strip() if _head else "\n\n".join(_kept_rows)
@@ -107,7 +136,8 @@ def _lean_strip_user_message(text: str) -> tuple[str, bool, int]:
         if _pref in text and _pref not in _lean:
             return text, False, 0
     _dropped = max(0, len(text) - len(_lean))
-    return _lean, True, _dropped
+    # Intet skåret (alt efter grænsen er beskyttet) → uændret.
+    return (_lean, True, _dropped) if _dropped else (text, False, 0)
 
 
 def build_lean_base_messages(
@@ -117,7 +147,8 @@ def build_lean_base_messages(
 
     Drop den tunge per-turn-hale fra beskeden lige før den aktuelle user-turn
     (eller fra selve user-turnen for legacy payloads); behold system-
-    beskeden (identitet/tools/stemme), historikken, opgaven og de 2 anti-løgn-rækker.
+    beskeden (identitet/tools/stemme), historikken, opgaven, de 2 anti-løgn-rækker
+    og brugerens kompakte chat-stil.
     ``exchanges`` (tool-resultater) ligger UDENFOR ``base_messages`` og røres ALDRIG.
 
     Returnerer ``(lean_messages, metrics)``. ``metrics`` bærer char-reduktionen

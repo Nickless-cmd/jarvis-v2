@@ -55,7 +55,13 @@ def test_standard_er_tavs_undtagen_det_der_haster(isolated_runtime) -> None:
     assert v.kanal_for("bjorn", "question") == "auto"
     assert v.kanal_for("bjorn", "run_failed") == "auto"
     assert v.kanal_for("bjorn", "release") == "ingen"
-    assert v.kanal_for("bjorn", "run_done") == "ingen"
+    # 7/11-2026 (Bjoerns beslutning): `run_done` stod paa "ingen" og naaede
+    # derfor ALDRIG telefonen — maalt samme dag var der 43 raekker i feeden,
+    # nul push til Mikkel og Michelle og kun 4 til Bjoern (alle fra
+    # rutine-stien). «Svar klar» er praecis den slags man gaar fra skaermen
+    # og venter paa. Stoejen haandteres i `_maaske_push`, som springer pushet
+    # over naar runnet allerede er set live.
+    assert v.kanal_for("bjorn", "run_done") == "auto"
 
 
 def test_eget_valg_slaar_standarden(isolated_runtime) -> None:
@@ -186,6 +192,13 @@ def test_reach_out_har_faaet_en_standard_igen(isolated_runtime) -> None:
 
 # ── De seks router-ejede slags har hver en bevidst STANDARD (samme opgave) ──
 def test_de_seks_router_slags_har_bevidste_standarder(isolated_runtime) -> None:
+    """`keymaker_key_earned` flyttede fra "ingen" til "auto" 6/10-2026 (Bjoerns
+    beslutning). Grunden staar her saa den ikke bliver vendt tilbage som en
+    oprydning: "ingen" stopper leveringen i routerens tidlige udgang, og tre
+    OPTJENTE noegler stod derfor pending i 88 dage uden at ejeren blev spurgt.
+    `hent()`s egen kommentar i modulet siger ogsaa at fald-tilbage for netop
+    denne slags «skal vaere "auto" … ikke "ingen"», saa raekken modsagde husets
+    politik. De fem oevrige er uaendrede."""
     from core.services import notifikations_valg as v
 
     forventet = {
@@ -193,7 +206,7 @@ def test_de_seks_router_slags_har_bevidste_standarder(isolated_runtime) -> None:
         "central_flag": "ingen",
         "membrane_breach": "auto",
         "infra_security": "auto",
-        "keymaker_key_earned": "ingen",
+        "keymaker_key_earned": "auto",
         "moltbook_mention": "ingen",
     }
     for slags, kanal in forventet.items():

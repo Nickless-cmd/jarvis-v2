@@ -55,11 +55,16 @@ def _sessions_since(last_iso: str | None) -> int:
     if not last_iso:
         return _MIN_SESSIONS_SINCE  # aldrig dreamt → lad tid/idle afgøre
     try:
+        from core.identity.samtale_scope import aktuel_samtale_workspace
         from core.runtime.db import connect
+        ws = aktuel_samtale_workspace()
+        if not ws:
+            return 0
         with connect() as c:
             row = c.execute(
-                "SELECT COUNT(DISTINCT session_id) FROM chat_messages WHERE created_at > ?",
-                (str(last_iso),),
+                "SELECT COUNT(DISTINCT session_id) FROM chat_messages "
+                "WHERE workspace_name = ? AND created_at > ?",
+                (ws, str(last_iso)),
             ).fetchone()
         return int(row[0]) if row and row[0] is not None else _MIN_SESSIONS_SINCE
     except Exception as exc:
@@ -225,7 +230,8 @@ def _gather_fragments() -> list[dict[str, Any]]:
             if dt < cutoff:
                 continue
             text = str(r.get("text_preview") or "")
-            if text:
+            from core.services.visible_preview_crypto import er_laesbar
+            if text and er_laesbar(text):
                 fragments.append({"source": "chat", "text": text, "at": ts})
     except Exception:
         pass
@@ -425,7 +431,8 @@ def _query_fragmented_memories(
         from core.runtime.db import recent_visible_runs
         for run in recent_visible_runs(limit=30) or []:
             preview = str(run.get("text_preview") or "").strip()
-            if preview:
+            from core.services.visible_preview_crypto import er_laesbar
+            if preview and er_laesbar(preview):
                 combined = preview.lower()
                 if any(tok.lower() in combined for tok in theme_tokens):
                     _add(preview[:200], "chat", "medium")
@@ -626,6 +633,7 @@ def _produce_dream_artifacts(
         "dream_note": False,
         "hypothesis": False,
         "chronicle": False,
+        "carry_over": False,
     }
 
     hypothesis = str(synthesis.get("dream_hypothesis") or "").strip()
@@ -673,6 +681,28 @@ def _produce_dream_artifacts(
             produced["hypothesis"] = True
         except Exception as exc:
             logger.warning("dream_consolidation: hypothesis creation failed: %s", exc)
+
+    # 1b. Punkt 2 (15/10-2026): før hypotesen videre til carry-over-systemet.
+    # Uden dette havde `adopt_dream()` nul produktionskaldere, så
+    # DREAM_CARRY.json blev aldrig skrevet af driften — og den liste som
+    # `maybe_auto_promote_dreams()` itererer HVERT hjerteslag var derfor altid
+    # tom. Forbrugeren kørte; producenten fandtes ikke. Konsolideringen er det
+    # sted hypotesen faktisk opstår, så det er her den skal adopteres.
+    if hypothesis:
+        try:
+            from core.services.dream_carry_over import adopt_dream
+            from core.services.dream_domains import domaene_for_tur
+
+            adopt_dream(
+                dream_id=f"dream-{consolidation_id}",
+                domain=domaene_for_tur(hypothesis),  # drømmens eget indhold; None = intet domæne
+                content=hypothesis,
+                confidence=confidence,
+                source_memories=[consolidation_id],
+            )
+            produced["carry_over"] = True
+        except Exception as exc:
+            logger.warning("dream_consolidation: adopt_dream failed: %s", exc)
 
     # 2. Chronicle fragment — write to dreams dir for next chronicle cycle
     if chronicle_frag or insight:
@@ -796,6 +826,7 @@ def consolidate_now() -> dict[str, Any] | None:
             "hypothesis": bool(artifacts.get("hypothesis")),
             "chronicle": bool(artifacts.get("chronicle")),
             "dream_note": bool(artifacts.get("dream_note")),
+            "reason": (synthesis or {}).get("reason", ""),
         },
     }
     data = _load()

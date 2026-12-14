@@ -32,13 +32,15 @@ working for every symbol):
 
 from __future__ import annotations
 
+from core.services.run_trailing import runtime_instruction_message
+
 import json  # noqa: F401 — re-exported for backward-compat (pre-split facade symbol)
 import logging
 import os
 import threading
 import time  # noqa: F401 — re-exported for backward-compat (pre-split facade symbol)
 from dataclasses import dataclass  # noqa: F401 — re-exported (pre-split facade symbol)
-from typing import Iterator, Protocol, runtime_checkable  # noqa: F401 — Protocol/runtime_checkable re-exported
+from typing import Callable, Iterator, Protocol, runtime_checkable  # noqa: F401 — Protocol/runtime_checkable re-exported
 
 # Re-export shared failure taxonomy (some callers import these from here).
 from core.services.stream_failure_kind import (  # noqa: F401
@@ -79,6 +81,9 @@ from core.services.visible_followup_lean import (  # noqa: F401
     agentic_lean_prompt_enabled,
     build_lean_base_messages,
 )
+from core.services.deepseek_messages_adapter import (  # noqa: F401
+    DeepSeekMessagesFollowupAdapter,
+)
 from core.services.visible_followup_adapters import (  # noqa: F401
     _OLLAMA_MAX_FOLLOWUP_EXCHANGES,
     _OLLAMA_MAX_TOOL_RESULT_CHARS,
@@ -110,6 +115,9 @@ _ADAPTERS: dict[str, FollowupAdapter] = {
     "nvidia-nim": OpenAICompatFollowupAdapter(provider_id="nvidia-nim"),
     "sambanova": OpenAICompatFollowupAdapter(provider_id="sambanova"),
     "deepseek": OpenAICompatFollowupAdapter(provider_id="deepseek"),
+    # DeepSeek officielle Anthropic Messages-rute (DSH: x-api-key + /v1/messages
+    # med native thinking-blokke og signatur-replay).
+    "deepseek-official": DeepSeekMessagesFollowupAdapter(),
     # Codex Responses API — own adapter (function_call/function_call_output replay)
     # so gpt-5.4-mini / gpt-5.x can complete agentic tool-calling turns.
     "openai-codex": CodexFollowupAdapter(),
@@ -142,6 +150,7 @@ def stream_visible_followup(
     session_id: str = "",
     autonomous: bool = False,
     trailing_messages: list[dict] | None = None,
+    delivery_only: bool = False,
 ) -> Iterator[FollowupEvent]:
     """Dispatch to the provider's follow-up adapter; yield FollowupEvents.
 
@@ -158,13 +167,21 @@ def stream_visible_followup(
     For unsupported providers a single :class:`FollowupFailed` is yielded so
     the caller can record a trace event and fall back cleanly.
     """
+    if delivery_only and (tool_definitions or tool_choice != "none"):
+        raise ValueError("delivery-only transport requires tools disabled")
     # Fejl-injektions-hook (Fase 0) — STRENGT prod-no-op når intet er registreret
     # (returnerer None øjeblikkeligt). Test/repro-script registrerer via inject_fault().
     _injected = _maybe_inject_fault(round_index)
     if _injected is not None:
         yield from _injected
         return
-    adapter = _ADAPTERS.get((provider or "").strip().lower())
+    normalized = (provider or "").strip().lower()
+    adapter = _ADAPTERS.get(normalized)
+    if adapter is None and delivery_only:
+        from core.services.cheap_provider_catalogue import _OPENAI_COMPATIBLE_PROVIDERS
+        if normalized in _OPENAI_COMPATIBLE_PROVIDERS:
+            # Delivery must not register a new tool-enabled work provider.
+            adapter = OpenAICompatFollowupAdapter(provider_id=normalized)
     if adapter is None:
         yield FollowupFailed(
             round_index=round_index,
@@ -175,6 +192,11 @@ def stream_visible_followup(
             http_status=None,
         )
         return
+    from core.tools.tool_scoping import current_tool_scope
+    if current_tool_scope() == "code":
+        from core.services.prompt_sections.code_mode import CODE_ANSWER_PRESENTATION
+        trailing_messages = [*(trailing_messages or []),
+                             {"role": "system", "content": CODE_ANSWER_PRESENTATION}]
     # thinking_mode: ollama (think=False / reasoning_effort) OG openai-compat
     # (DeepSeek: thinking enabled/disabled + reasoning_effort som request-params).
     # Før nåede den kun ollama → DeepSeek-følgerunder, #1453-rescue og syntese
@@ -190,23 +212,50 @@ def stream_visible_followup(
         # den samme runde saa forskellig ud alt efter udbyder.
         trailing_messages=list(trailing_messages or []),
     )
-    if isinstance(adapter, (OllamaFollowupAdapter, OpenAICompatFollowupAdapter)):
+    if isinstance(
+        adapter,
+        (OllamaFollowupAdapter, OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter),
+    ):
         _kwargs["thinking_mode"] = thinking_mode
-    # Temperatur/top_p honoreres af de to sampling-providere (ollama + openai-
-    # compat). Codex/Copilot-adapterne tager dem ikke → send kun hvor de findes.
-    if isinstance(adapter, (OllamaFollowupAdapter, OpenAICompatFollowupAdapter)):
+    # Temperatur/top_p honoreres af sampling-providerne (ollama + openai-compat +
+    # deepseek-official). Codex/Copilot-adapterne tager dem ikke → send kun hvor de findes.
+    if isinstance(
+        adapter,
+        (OllamaFollowupAdapter, OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter),
+    ):
         if temperature is not None:
             _kwargs["temperature"] = temperature
         if top_p is not None:
             _kwargs["top_p"] = top_p
     # tool_choice="none" tvinger prosa UDEN at fjerne tools-arrayet → [system,tools]-
-    # prefixet forbliver byte-stabilt på tværs af runder (cache-fix). Kun openai-
-    # compat (deepseek-stien) honorerer det i payloaden.
-    if isinstance(adapter, OpenAICompatFollowupAdapter) and tool_choice is not None:
+    # prefixet forbliver byte-stabilt på tværs af runder (cache-fix). Kun udbydere
+    # der er målt til at adlyde flaget (`finalize_tool_policy`) beholder tools;
+    # hos alle andre (fx ollama, hvor `tool_choice` ikke engang når payloaden)
+    # fjernes `tool_definitions` fysisk. Uden dette blev synthese-pausen på
+    # ollama en tavs no-op (tools=106, tool_choice droppet) som kørte direkte
+    # ind i `loop_control` RED (målt 27/11 og 3/12-2026: autonomous-adc638cc,
+    # autonomous-ffae3871, autonomous-bd00b1f5).
+    if tool_choice == "none" and _kwargs.get("tool_definitions"):
+        from core.services import provider_adapter as _pa_fin
+        _fin_plan = _pa_fin.request_options_for_profile(
+            _pa_fin.resolve_profile(normalized, model),
+            tool_choice=tool_choice,
+            has_tools=True,
+            strict=False,
+        )
+        if _fin_plan.strip_tools_on_finalize:
+            _kwargs["tool_definitions"] = None
+    if isinstance(adapter, (OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter)) and tool_choice is not None:
         _kwargs["tool_choice"] = tool_choice
-    # Cache-telemetri-kontekst (kun openai-compat-adapteren bruger det i dag).
-    if isinstance(adapter, OpenAICompatFollowupAdapter):
+    # Run-identiteten skal følge worker-tråden eksplicit. ContextVar-fallbacken
+    # kan ikke bevare den på tværs af trådgrænsen.
+    if isinstance(
+        adapter,
+        (OllamaFollowupAdapter, OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter),
+    ):
         _kwargs["run_id"] = run_id
+    # Den øvrige cache-telemetri-kontekst bruges kun af openai-compat og deepseek-official.
+    if isinstance(adapter, (OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter)):
         _kwargs["session_id"] = session_id
         _kwargs["autonomous"] = autonomous
     yield from adapter.stream_followup(**_kwargs)
@@ -241,11 +290,14 @@ def synthesize_nonthinking_rescue(
     stien så event-loopet ikke blokeres. Self-safe: kaster aldrig."""
     try:
         _pid = (provider or "").strip().lower()
-        # Kun DeepSeek thinking-modeller rammes af #1453. Andre providere (eller
-        # deepseek-chat selv) har ikke bug'en → ingen rescue (undgå dobbelt-svar).
-        if _pid != "deepseek":
-            return ""
-        if model not in ("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-reasoner"):
+        # Kun chat-completions-routes der kraever reasoning-replay rammes af
+        # #1453-protokollen (afgjort fra HarnessProfile, ikke en hardkodet streng).
+        from core.services import provider_adapter as _pa_res
+        _res_profile = _pa_res.resolve_profile(_pid, model)
+        if (
+            _res_profile.api_family != "chat-completions"
+            or _res_profile.requires_reasoning_replay != "required"
+        ):
             return ""
         # Siden alias-pensioneringen 24/7 findes intet chat-alias at swappe til:
         # non-thinking er et REQUEST-param som adapteren sætter ud fra
@@ -301,6 +353,7 @@ def synthesize_final_answer(
     model: str,
     base_messages: list[dict],
     exchanges: list["ToolExchange"],
+    on_delta: Callable[[str], None] | None = None,
 ) -> str:
     """HARNESS-FINALIZE lag 2b (Bjørn 4. jul, provider-AGNOSTISK): ét tool-FRIT
     syntese-kald der TVINGER prosa fra HVILKEN SOM HELST model/lane, når den
@@ -343,13 +396,26 @@ def synthesize_final_answer(
         except Exception:
             pass
         # Eksplicit finalize-instruktion (append-only → cache-prefix urørt).
-        _finalize_msgs = list(base_messages) + [{
-            "role": "user",
-            "content": (
-                "Skriv nu dit endelige svar til brugeren i prosa, baseret på "
-                "værktøjs-resultaterne ovenfor. Kald IKKE værktøjer — opsummer "
-                "hvad du fandt og svar direkte."),
-        }]
+        # Chat er en samtale, ikke en arbejdsrapport. Den tekniske synthese skal
+        # stadig levere tekst, men maa ikke genindfoere den terminale stemme som
+        # chat-kontrakten netop fjerner. Code/cowork beholder den gamle ordlyd.
+        try:
+            from core.tools.tool_scoping import current_tool_scope
+            _chat_finalize = current_tool_scope() == "chat"
+        except Exception:
+            _chat_finalize = False
+        _finalize_instruction = (
+            "Skriv nu den næste synlige chattekst til brugeren, baseret på "
+            "værktøjs-resultaterne ovenfor. Kald IKKE værktøjer. Svar direkte "
+            "med din egen læsning; teksten afslutter denne tekniske tur, men den "
+            "skal ikke lyde som en rapportfinale eller mekanisk opsummering."
+            if _chat_finalize else
+            "Skriv nu dit endelige svar til brugeren i prosa, baseret på "
+            "værktøjs-resultaterne ovenfor. Kald IKKE værktøjer — opsummer "
+            "hvad du fandt og svar direkte."
+        )
+        _finalize_msgs = list(base_messages) + [runtime_instruction_message(
+            _finalize_instruction)]
         _delta_parts: list[str] = []
         _done_text = ""
         for _ev in stream_visible_followup(
@@ -365,6 +431,8 @@ def synthesize_final_answer(
         ):
             if isinstance(_ev, FollowupDelta):
                 _delta_parts.append(_ev.delta)
+                if on_delta and _ev.delta:
+                    on_delta(_ev.delta)
             elif isinstance(_ev, FollowupDone):
                 _done_text = str(_ev.text or "")
             elif isinstance(_ev, FollowupFailed):
@@ -429,7 +497,7 @@ def synthesize_continuation(
         )
         _cont_msgs = list(base_messages) + [
             {"role": "assistant", "content": partial_text},
-            {"role": "user", "content": _instruction},
+            runtime_instruction_message(_instruction),
         ]
         _delta_parts: list[str] = []
         _done_text = ""
@@ -542,40 +610,133 @@ def provider_failover_enabled() -> bool:
         return False
 
 
-def pick_failover_target(
-    current_provider: str, current_model: str
-) -> tuple[str, str] | None:
-    """Vælg en kendt-pålidelig fallback-provider for RESTEN af denne tur (S6/§11.2).
+def plan_failover_target(
+    current_provider: str,
+    current_model: str,
+    *,
+    has_tools: bool = True,
+    has_exchanges: bool = True,
+    candidate: tuple[str, str] | None = None,
+):
+    """Evaluér capability-kompatibilitet for failover via :mod:`provider_adapter`.
 
-    Returnerer ``(provider, model)`` eller ``None`` hvis ingen meningsfuld failover
-    findes (fx vi er ALLEREDE på fallback'en → undgå at faile over til os selv,
-    eller fallback'ens EGEN breaker er åben → den er også død).
+    Returnerer en :class:`core.services.provider_adapter.FailoverDecision`
+    (aldrig tavst ``None`` uden aarsag). Hvis failover afvises pga. samme
+    provider, aaben breaker, manglende adapter eller uafklarede/inkompatible
+    capabilities i :class:`HarnessProfile`, er ``decision.allowed == False``
+    med eksplicit ``reason`` og ``unresolved_capabilities``.
+    """
+    from core.services import provider_adapter as _pa
 
-    Default-målet er ``ollama``/``deepseek-v4.1-flash:cloud`` — samme model, men via
-    den GRATIS ollama-cloud-sti (Bjørns free-tier) i stedet for betalt deepseek
-    direkte. Self-safe: enhver fejl → None (→ graceful exhaustion)."""
+    cur_p = (current_provider or "").strip().lower()
+    fb_p, fb_m = candidate if candidate is not None else (
+        _FAILOVER_FALLBACK_PROVIDER, _FAILOVER_FALLBACK_MODEL,
+    )
+    fb_p = (fb_p or "").strip().lower()
+    src_profile = _pa.resolve_profile(cur_p, current_model)
+    dst_profile = _pa.resolve_profile(fb_p, fb_m)
+
+    if cur_p == fb_p:
+        return _pa.FailoverDecision(
+            allowed=False,
+            source_profile=src_profile,
+            target_profile=dst_profile,
+            reason=f"allerede på fallback-provider ({fb_p}) — ingen self-failover",
+            continuity_mode="blocked",
+            resume_strategy="blocked",
+        )
+
+    if fb_p not in {p.strip().lower() for p in supported_followup_providers()}:
+        return _pa.FailoverDecision(
+            allowed=False,
+            source_profile=src_profile,
+            target_profile=dst_profile,
+            reason=f"mål-provider ({fb_p}) har ingen registreret followup-adapter",
+            continuity_mode="blocked",
+            resume_strategy="blocked",
+        )
+
     try:
-        cur_p = (current_provider or "").strip().lower()
-        fb_p = _FAILOVER_FALLBACK_PROVIDER.strip().lower()
-        # Allerede på fallback'en (samme provider) → ingen meningsfuld failover.
-        if cur_p == fb_p:
-            return None
-        # Fallback'en skal selv være en understøttet followup-provider.
-        try:
-            if fb_p not in {p.strip().lower() for p in supported_followup_providers()}:
-                return None
-        except Exception:
-            pass
-        # Fallback'ens EGEN breaker åben → den er også død; ingen failover.
-        try:
-            from core.services import provider_circuit_breaker as _cb
-            if _cb.pp_is_open(fb_p):
-                return None
-        except Exception:
-            pass
-        return (_FAILOVER_FALLBACK_PROVIDER, _FAILOVER_FALLBACK_MODEL)
+        from core.services import provider_circuit_breaker as _cb
+        if _cb.pp_is_open(fb_p):
+            return _pa.FailoverDecision(
+                allowed=False,
+                source_profile=src_profile,
+                target_profile=dst_profile,
+                reason=f"mål-provider ({fb_p}) har åben circuit-breaker",
+                continuity_mode="blocked",
+                resume_strategy="blocked",
+            )
     except Exception:
+        pass
+
+    return _pa.evaluate_failover(
+        src_profile,
+        dst_profile,
+        has_tools=has_tools,
+        has_exchanges=has_exchanges,
+        strict=False,
+    )
+
+
+def pick_failover_target(
+    current_provider: str,
+    current_model: str,
+    *,
+    has_tools: bool = True,
+    has_exchanges: bool = True,
+) -> tuple[str, str] | None:
+    """Vælg en capability-verificeret fallback-provider for RESTEN af denne tur.
+
+    Styrer failover via :func:`plan_failover_target` og :class:`HarnessProfile`.
+    Returnerer ``(provider, model)`` når målet er tilladt og alle påkrævede
+    capabilities er afklarede; logger årsagen synligt og returnerer ``None``
+    hvis failover er blokeret (samme provider, åben breaker eller uafklarede/
+    inkompatible capabilities — aldrig et tavst gæt).
+    """
+    try:
+        decision = plan_failover_target(
+            current_provider,
+            current_model,
+            has_tools=has_tools,
+            has_exchanges=has_exchanges,
+        )
+        if not decision.allowed:
+            if decision.unresolved_capabilities:
+                _log.warning(
+                    "provider-failover blokeret (%s -> %s): %s [unresolved=%s]",
+                    decision.source_profile.id,
+                    decision.target_profile.id,
+                    decision.reason,
+                    ",".join(decision.unresolved_capabilities),
+                )
+            return None
+        return (decision.target_profile.provider, decision.target_profile.resolved_model)
+    except Exception as exc:
+        _log.warning("provider-failover planlægning fejlede: %s", exc)
         return None
+
+
+def apply_failover_exchanges(
+    exchanges: list[ToolExchange],
+    *,
+    from_provider: str,
+    from_model: str,
+    to_provider: str,
+    to_model: str,
+    has_tools: bool = True,
+    strict: bool = False,
+):
+    """Oversæt ``exchanges`` ved failover ud fra kilde- og mål-profil."""
+    from core.services import provider_adapter as _pa
+
+    return _pa.adapt_exchanges_for_failover(
+        exchanges,
+        source_profile=_pa.resolve_profile(from_provider, from_model),
+        target_profile=_pa.resolve_profile(to_provider, to_model),
+        has_tools=has_tools,
+        strict=strict,
+    )
 
 
 # ── Fejl-injektions-harness (Fase 0, P7) — TEST-ONLY, prod-no-op ─────────────
@@ -722,10 +883,21 @@ def _yield_injected_fault(fault: dict, round_index: int) -> Iterator[FollowupEve
         # Fase 1 retry-harness: et CLEAN done der lykkes på retry-attempt'et
         # (simulerer at det forbigående blip er væk anden gang). Yielder en
         # delta + done så turen kan fortsætte (recovered).
+        #
+        # TEKSTEN SKAL MED I ``FollowupDone.text`` — ikke kun som delta.
+        # ``Done.text`` er den AUTORITATIVE rundetekst (adapterne sætter den til
+        # "".join(deltas); se synthesize_nontinking_rescue's kontrakt ovenfor).
+        # Målt 8/10-2026: med ``text=""`` så drain-løkken et svar UDEN indhold,
+        # fandt ingen tool-kald og gik videre til NÆSTE runde — hvor modellen blev
+        # kaldt igen og gentog svaret. Persisteringen blev
+        # ``'DET-ÆGTE-SVAR\n\nDET-ÆGTE-SVAR'``, og
+        # ``test_PRIMARY_partial_then_drop_retry_survives_no_dup`` stod rød på
+        # «ingen dobbelt-persist». Retry'en virkede hele tiden; det var den tomme
+        # Done der sendte turen en runde for langt.
         _txt = str(fault.get("recover_text") or "")
         if _txt:
             yield FollowupDelta(delta=_txt)
-        yield FollowupDone(text="")
+        yield FollowupDone(text=_txt)
         return
     if shape == FAULT_CLEAN_FAIL_BEFORE_DELTA:
         # (a) HTTP 502-klasse FØR nogen delta — clean fail, ingen partiel tekst.

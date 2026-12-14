@@ -5,6 +5,7 @@ import threading as _threading_mod
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from core.services.prompt_section_accounting import note as _audit_note
 
 from core.services.chat_sessions import (
     chat_session_messages_since_last_compact,
@@ -29,6 +30,22 @@ from core.services.prompt_relevance_backend import (
 from core.services.prompt_sections.memory_selection import (  # noqa: F401
     MemorySectionSelection,
 )
+from core.services.prompt_sections.output_discipline import _output_discipline_instruction
+
+# Modulniveau-pool (13/10-2026). FØR: en ny ThreadPoolExecutor(max_workers=6)
+# blev oprettet INDE i _build_visible_chat_prompt_assembly_impl, per kald, og
+# lukket med shutdown(wait=False) til sidst. Hvert kald fødte og dræbte seks
+# tråde; målt 13/10 lå 45 % af runtime-processens CPU i tråde der ikke længere
+# fandtes, og spidserne fik blæseren op. Poolen lever nu hele processens levetid.
+#
+# BEVIDST en EGEN pool, ikke delt med cognitive_state_assemblys
+# "cognitive-state"-pool: de to nestes (denne pool kører
+# _safe_build_cognitive_state_for_prompt → build_cognitive_state_for_prompt,
+# som bruger den anden pool). Delte de pool, kunne 6 ydre opgaver optage alle
+# 6 pladser mens de ventede på indre opgaver der aldrig fik en plads → deadlock.
+_ASSEMBLY_EXECUTOR = ThreadPoolExecutor(
+    max_workers=6, thread_name_prefix="prompt-assembly"
+)
 
 _RELEVANCE_DECISION_HISTORY: list[dict[str, object]] = []
 _RELEVANCE_DECISION_HISTORY_LIMIT = 8
@@ -39,6 +56,12 @@ _RELEVANCE_DECISION_HISTORY_LIMIT = 8
 # cachebar prefix (2026-06-13, deepseek cache-fix lever #3). Unik nok til aldrig
 # at optræde i rigtigt prompt-indhold.
 DYNAMIC_TAIL_SENTINEL = "⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧"
+
+# Boy Scout 6/10-2026: assembly-telemetrien er flyttet til
+# `core/services/prompt_assembly_telemetri.py`. Der er INTET at re-eksportere —
+# `_label_of` var en nested funktion og de oevrige var lokale variabler, saa
+# ingen kunne importere dem herfra i forvejen. Det nye modul laeser til gengaeld
+# sentinel'en HERFRA, og importeres derfor dovent paa kaldestedet.
 
 
 def _track_relevance_decision(decision: PromptRelevanceDecision) -> None:
@@ -210,7 +233,6 @@ from core.runtime.db import (
     recent_visible_runs,
     visible_session_continuity,
 )
-from core.runtime.config import PROJECT_ROOT
 from core.tools.workspace_capabilities import load_workspace_capabilities
 
 DEFAULT_EXCLUDED_FILES = (
@@ -232,6 +254,7 @@ class PromptAssembly:
     # When populated, these should be inserted as separate chat messages between
     # the system prompt and the current user message — NOT as flat text in system.
     transcript_messages: list[dict[str, str]] | None = None
+    section_audit: dict | None = None  # measurement only; never rendered
 
 
 @dataclass(slots=True)
@@ -302,10 +325,8 @@ def _permissive_relevance(mode: str = "visible_chat") -> "PromptRelevanceDecisio
         backend_status="phase_timeout")
 
 
-MEMORY_GROUP_HEADER = (
-    "[HUKOMMELSE] — det du husker om dette emne (MEMORY.md, din hjerne, recall). "
-    "Brug det når det er relevant; sig det hvis noget her modsiger samtalen."
-)
+from core.services.prompt_feedback_tail import MEMORY_GROUP_HEADER, append_memory_group, append_reaction_feedback
+
 
 
 @dataclass(slots=True)
@@ -326,12 +347,21 @@ class InnerVisiblePromptBridgeDecision:
     subordinate: bool
 
 
-def _safe_build_cognitive_state_for_prompt(*, compact: bool) -> str | None:
+def _safe_build_cognitive_state_for_prompt(
+    *, compact: bool, session_id: str | None = None,
+) -> str | None:
     try:
         from core.services.cognitive_state_assembly import (
             build_cognitive_state_for_prompt,
         )
-        return build_cognitive_state_for_prompt(compact=compact)
+        from core.services import prompt_section_stale_cache as _snapshot_cache
+        return _snapshot_cache.get_or_refresh(
+            _snapshot_cache.context_key(
+                "cognitive_state", session_id=session_id,
+                variant="compact" if compact else "full",
+            ),
+            lambda: build_cognitive_state_for_prompt(compact=compact),
+        )
     except Exception:
         return None
 
@@ -359,29 +389,9 @@ def _honesty_rules_section(*, compact: bool) -> str:
     return ""
 
 
-_CURATED_LINE_RE = re.compile(r"^\s*-\s*\[(.+?)\]\(curated/(.+?)\.md\)(?:\s*—\s*(.*))?$")
-
-
-def _compact_curated_index(raw: str) -> str:
-    """Render the stored curated INDEX.md compactly for the prompt (audit #2,
-    2026-07-22). The store keeps '- [title](curated/slug.md) — hook' lines; the
-    hook is the topic body's first line at write-time, so it's usually broken
-    markdown (table headers, '**', mid-sentence) — pure noise in the prompt, and
-    the slug is duplicated inside the markdown link. We re-emit '- title · slug'
-    (title = the human hint, slug = the read_memory_topic key). ~48% smaller with
-    zero topic loss. Lines that don't match the pattern pass through unchanged."""
-    out: list[str] = []
-    for line in raw.splitlines():
-        if not line.strip():
-            continue
-        m = _CURATED_LINE_RE.match(line)
-        if not m:
-            out.append(line.rstrip())
-            continue
-        title = (m.group(1) or "").strip()
-        slug = (m.group(2) or "").strip()
-        out.append(f"- {title} · {slug}" if title and title != slug else f"- {slug}")
-    return "\n".join(out)
+from core.services.prompt_curated_index import (  # re-export legacy helpers
+    _CURATED_LINE_RE, _compact_curated_index,
+)
 
 
 # Budget for kontekst mellem sessioner (fase 10). MAALT 10/9-2026: indekset
@@ -442,6 +452,10 @@ def _curated_memory_index_section(name: str = "default") -> str:
         idx = _compact_curated_index(read_topic_index(name=name)).strip()
         if not idx:
             return ""
+        from core.services.prompt_chat_slim import use_slim_block, current_mode
+        if use_slim_block("curated_index", mode=current_mode()):
+            from core.services.prompt_curated_index import fold_archive_series
+            idx = fold_archive_series(idx)
         idx, udeladt = _budgetter_index(idx)
         hale = ""
         if udeladt:
@@ -492,6 +506,24 @@ def build_visible_stable_prefix(
     """
     workspace_dir = ensure_default_workspace(name=name)
     parts: list[str] = []
+
+    # HVILKET rum prompten bygges i — SKAL stå først, og SKAL være identisk med
+    # live-stien (`build_visible_chat_prompt_assembly`). Målt 22/10-2026:
+    # uden den her divergerer warmer-prefixet fra live ved FØRSTE tegn, og så
+    # rammer en forvarmet cache aldrig den tur den skulle varme op til.
+    # `test_warmer_prefix_is_byte_identical_prefix_of_live` er vagten.
+    _mode_orientation = _visible_mode_orientation_instruction(compact=compact)
+    if _mode_orientation:
+        parts.append(_mode_orientation)
+
+    # TONEN i rummet — samme krav om byte-identitet som orienteringen ovenfor.
+    # Den bygges kun ved scope=chat, så code mode-præfikset er uændret.
+    # Rækkefølgen er målt: live-stien indsætter orienteringen FORREST via
+    # `FORREST_SEKTIONER` og tonen derefter, så her skal tonen følge efter —
+    # ellers indledes warmer-prefikset med «## Tone (chat)» og rammer aldrig.
+    _chat_tone = _visible_chat_tone_instruction(compact=compact)
+    if _chat_tone:
+        parts.append(_chat_tone)
 
     lane = "local" if compact else "visible"
     parts.append(_lane_identity_clause(lane))
@@ -548,7 +580,8 @@ def build_visible_stable_prefix(
     # Quick Facts — moved AFTER the identity core (audit #3, 2026-07-22): the
     # identity files establish who Jarvis is FIRST, then the stable reference facts
     # (URLs, paths, logins, hosts). Byte-identical position with the live path.
-    quick_facts = _quick_facts_section(workspace_dir=workspace_dir)
+    from core.services.prompt_chat_slim import current_mode
+    quick_facts = _quick_facts_section(workspace_dir=workspace_dir, mode=current_mode())
     if quick_facts:
         parts.append(quick_facts)
 
@@ -556,6 +589,49 @@ def build_visible_stable_prefix(
     _mem_index = _curated_memory_index_section(name)
     if _mem_index:
         parts.append(_mem_index)
+
+    # Milepæle + capability truth — de sidste to stabile sektioner før
+    # hale-markøren. Målt 14/11-2026: de lå i live-prompten men IKKE i
+    # prefixet, så varmeren stoppede 1.959 tegn før den cachebare grænse og
+    # lod præcis det stykke stå koldt hver gang. Begge er deterministiske af
+    # workspace/scope — de hører i præfikset, ikke i halen.
+    #
+    # Rækkefølgen er målt mod `build_visible_chat_prompt_assembly`: milepæle
+    # (via `life_milestones`) kommer først, capability truth (via
+    # `placer_sektioner`) derefter. Bytter man dem, er prefixet ikke længere
+    # et præfiks af live, og så rammer den varmede cache ingenting.
+    try:
+        from core.services.life_milestones import build_life_history_prompt_section
+        _milestones = build_life_history_prompt_section()
+        if _milestones:
+            parts.append(_milestones)
+    except Exception:  # en sektion maa ikke vaelte prompt-bygningen
+        pass
+
+    _capability_truth = _visible_capability_truth_instruction(compact=compact)
+    if _capability_truth:
+        parts.append(_capability_truth)
+
+    # Output-disciplinen er deterministisk af scope + modelstyrke og ligger i
+    # live-stien lige efter capability truth, før hale-markøren. Uden den her
+    # stoppede varmeren 5.364 tegn før den cachebare grænse (målt 9/12-2026),
+    # så præcis det stykke stod koldt hver gang. Samme krav som milepæle og
+    # capability truth ovenfor: byte-identisk position med live-stien.
+    try:
+        from core.services.model_trust import model_strength as _ms
+        _od_strength = _ms(model or "")
+    except Exception:
+        _od_strength = "weak"
+    try:
+        from core.tools import tool_scoping as _ts
+        _od_scope = str(_ts.current_tool_scope() or "").strip().lower()
+    except Exception:
+        _od_scope = ""
+    _od_section = _output_discipline_instruction(
+        strength=_od_strength, scope=_od_scope
+    )
+    if _od_section:
+        parts.append(_od_section)
 
     return "\n\n".join(part for part in parts if part).strip()
 
@@ -604,9 +680,13 @@ def _device_presence_line(user_id: str) -> str:
 #
 # Hvad en længere TTL faktisk risikerer: at tidskontekst og presence er op til
 # 180s gamle INDE i én tur. Turen begyndte netop dengang, så det er den rigtige
-# afvejning. Keyed lookups only; never load-bearing.
-_ASSEMBLY_TURN_CACHE: dict = {}
-_ASSEMBLY_TURN_TTL_S = 180.0
+# afvejning. Keyed lookups only; never load-bearing. Storage and policy live in
+# the extracted cohesive unit; aliases preserve the old diagnostic seam.
+from core.services import prompt_assembly_runtime as _assembly_runtime
+from core.services import prompt_assembly_turn_cache as _assembly_turn_cache
+
+_ASSEMBLY_TURN_CACHE = _assembly_turn_cache._CACHE
+_ASSEMBLY_TURN_TTL_S = _assembly_turn_cache.TTL_S
 
 # recall_before_act non-blocking cache (2026-07-23, latency critical-path fix). The
 # main thread used to JOIN up to 4s (typ. ~1.5s) on this recall — the single biggest
@@ -620,25 +700,7 @@ from core.services.prompt_memory_recall import (
 )
 
 
-def _latest_user_msg_id(session_id: str | None) -> int:
-    """Cheap indexed lookup of the newest USER message id for the session. It's the SAME
-    for round 0 and the post-tool rebuild of one turn (tool_calls are assistant/tool rows,
-    not user rows) → intra-turn reuse hits. A NEW user message (even identical text like
-    'ja') gets a new id → a new cache key → NO stale cross-turn reuse. Returns 0 on any
-    error (caller then skips the cache and builds fresh — never serve stale)."""
-    sid = (session_id or "").strip()
-    if not sid:
-        return 0
-    try:
-        from core.services.chat_sessions import connect
-        with connect() as conn:
-            row = conn.execute(
-                "SELECT MAX(id) AS m FROM chat_messages WHERE session_id = ? AND role = 'user'",
-                (sid,),
-            ).fetchone()
-        return int(row["m"]) if row and row["m"] is not None else 0
-    except Exception:
-        return 0
+_latest_user_msg_id = _assembly_runtime.latest_user_msg_id
 
 
 def build_visible_chat_prompt_assembly(
@@ -649,33 +711,19 @@ def build_visible_chat_prompt_assembly(
     session_id: str | None = None,
     name: str = "default",
     runtime_self_report_context: dict[str, object] | None = None,
+    caller_phase: str = "initial",
 ) -> PromptAssembly:
     """Turn-scoped cached wrapper — see _ASSEMBLY_TURN_CACHE. Reuses round 0's assembly for
     the post-tool rebuild so a tool turn assembles ONCE, not twice. Keyed on the newest USER
     message id (NOT the text) so a repeated short reply never reuses a stale assembly."""
-    import time as _t_cache
-    _luid = _latest_user_msg_id(session_id)
-    if _luid <= 0:
-        # No safe turn-key → build fresh (never risk a stale cross-turn assembly).
-        return _build_visible_chat_prompt_assembly_impl(
-            provider=provider, model=model, user_message=user_message,
-            session_id=session_id, name=name,
-            runtime_self_report_context=runtime_self_report_context,
-        )
-    _key = (str(session_id or ""), _luid, provider, model, name)
-    _now = _t_cache.monotonic()
-    _hit = _ASSEMBLY_TURN_CACHE.get(_key)
-    if _hit is not None and (_now - _hit[0]) < _ASSEMBLY_TURN_TTL_S:
-        return _hit[1]
-    _res = _build_visible_chat_prompt_assembly_impl(
+    return _assembly_runtime.build_with_turn_cache(
+        builder=_build_visible_chat_prompt_assembly_impl,
+        latest_message_id=_latest_user_msg_id(session_id),
         provider=provider, model=model, user_message=user_message,
         session_id=session_id, name=name,
         runtime_self_report_context=runtime_self_report_context,
+        caller_phase=caller_phase,
     )
-    if len(_ASSEMBLY_TURN_CACHE) > 64:
-        _ASSEMBLY_TURN_CACHE.clear()
-    _ASSEMBLY_TURN_CACHE[_key] = (_now, _res)
-    return _res
 
 
 def _build_visible_chat_prompt_assembly_impl(
@@ -734,6 +782,14 @@ def _build_visible_chat_prompt_assembly_impl(
     import time as _t_mod
     import sys as _sys_mod
     _t_assembly_start = _t_mod.monotonic()
+    # Hvad lavede maskinen IMENS? Uden det kan en maaling ikke skelne
+    # «assemblyen er blevet tung» fra «boksen var optaget» — se
+    # core/services/assembly_load_probe.
+    try:
+        from core.services import assembly_load_probe as _alp
+        _last_probe = _alp.start()
+    except Exception:  # noqa: BLE001 — en maaling maa aldrig vaelte en tur
+        _alp, _last_probe = None, None
     try:
         from core.services import turn_trace as _tt
         if session_id != "__prewarm__":
@@ -749,7 +805,11 @@ def _build_visible_chat_prompt_assembly_impl(
     import threading as _threading_mod
     _phase_timings_lock = _threading_mod.Lock()
 
-    executor = ThreadPoolExecutor(max_workers=6, thread_name_prefix="prompt-assembly")
+    # CPU per builder — grundlaget for at skille CPU-bundet fra I/O-bundet.
+    _phase_cpu: dict[str, int] = {}
+    # Poolen er modulniveau (_ASSEMBLY_EXECUTOR) — se kommentaren ved dens
+    # definition for hvorfor den ikke oprettes her.
+    executor = _ASSEMBLY_EXECUTOR
 
     def _measured_submit(_name: str, _fn, *args, **kwargs):
         """Submit fn to executor with self-measuring wall-clock timing.
@@ -761,12 +821,19 @@ def _build_visible_chat_prompt_assembly_impl(
         """
         def _wrapped():
             _t = _t_mod.monotonic()
+            # CPU for DENNE traad, ikke processen: det er forskellen paa
+            # «builderen regnede» og «builderen ventede». `thread_time()` er
+            # per-traad; `process_time()` ville taelle alle de andre med og
+            # gøre hver builder til at se CPU-tung ud.
+            _c = _t_mod.thread_time()
             try:
                 return _fn(*args, **kwargs)
             finally:
                 _elapsed = int((_t_mod.monotonic() - _t) * 1000)
+                _cpu = int((_t_mod.thread_time() - _c) * 1000)
                 with _phase_timings_lock:
                     _phase_timings[_name] = _elapsed
+                    _phase_cpu[_name] = _cpu
                 if _tt is not None:
                     _tt.mark("section", f"future:{_name}", _elapsed)
         # KRITISK (16.jul): kopiér caller'ens contextvars ind i worker-tråden. UDEN dette
@@ -780,40 +847,9 @@ def _build_visible_chat_prompt_assembly_impl(
         return executor.submit(_ctx.run, _wrapped)
 
     def _timed_result(_future, _name: str, *, default=None, max_s: float | None = None):
-        """Resolve a future MED hård deadline (Bjørn 2026-06-23, CUT-OFF-RODEN).
-
-        Hænget flytter mellem ALLE phase-futures (frame/cognitive_state/recall/
-        relevance) fordi de hver laver et ollama/LLM-kald der kø'er 28-91s når ollama
-        er optaget af det synlige svar. Med --workers 1 fryser ÉN hængende future hele
-        API'en → cut-off. Cap derfor HVER future: hænger den >deadline, brug `default`
-        (sektionen springes over — berigelse, ikke load-bearing) og fortsæt turen.
-        Synlig i Centralen via prompt/phase_timeout. Ægte exceptions propagerer som før.
-
-        _future=None (adaptiv assembly: builden blev sprunget over for denne tur-type)
-        → returnér default med det samme; ingen build, ingen ventetid.
-        """
-        if _future is None:
-            return default
-        import concurrent.futures as _cf
-        # Globalt budget: cap mod RESTEN af _ASSEMBLY_BUDGET_S, ikke 10s pr. future.
-        # Flere sekventielle faser lagde sig før sammen til 16-26s selvom hver var
-        # <10s. Nu: når totalbudgettet er brugt, returnerer resterende futures default
-        # straks → hele assembly capper hårdt (~12s) uanset hvor mange der hænger.
-        _elapsed = _t_mod.monotonic() - _t_assembly_start
-        _timeout = _phase_timeout(_elapsed, max_s=max_s)
-        try:
-            return _future.result(timeout=_timeout)
-        except _cf.TimeoutError:
-            try:
-                from core.services.central_core import central
-                central().observe({
-                    "cluster": "prompt", "nerve": "phase_timeout",
-                    "phase": _name, "timeout_s": round(_timeout, 1),
-                    "elapsed_s": round(_elapsed, 1),
-                })
-            except Exception:
-                pass
-            return default
+        from core.services.prompt_future_resolution import resolve_future
+        return resolve_future(_future, _name, started=_t_assembly_start,
+                              phase_timeout=_phase_timeout, default=default, max_s=max_s)
 
     frame_fn = _micro_cognitive_frame_section if compact else _cognitive_frame_section
 
@@ -841,7 +877,8 @@ def _build_visible_chat_prompt_assembly_impl(
         _skip_cog_build = False
     future_cognitive_state = None if (_cog_live or _skip_cog_build) else _measured_submit(
         "cognitive_state",
-        _safe_build_cognitive_state_for_prompt, compact=compact,
+        _safe_build_cognitive_state_for_prompt,
+        compact=compact, session_id=session_id,
     )
     # Skill-opslaget koster ~750 ms (semantisk match mod alle installerede
     # skills). Det submittes HER så det overlapper memory_selection (~1500 ms)
@@ -861,6 +898,14 @@ def _build_visible_chat_prompt_assembly_impl(
     )
     future_tool_discovery = _measured_submit(
         "tool_discovery_nudge", tool_discovery_nudge_section, user_message, session_id,
+    )
+    # PTC-toolboxen: modellen kan ikke kalde et vaerktoej hun ikke ved findes.
+    # Maalt 8/12-2026 kostede PTC-vejen 2,5x den klassiske, fordi toolboxen
+    # aldrig blev erklaeret og modellen gaettede paa navne og signaturer.
+    # Sektionen er ren strengbygning — intet modelkald, intet embedding.
+    from core.services.prompt_sections.ptc_toolbox import ptc_toolbox_section
+    future_ptc_toolbox = _measured_submit(
+        "ptc_toolbox", ptc_toolbox_section, user_message, session_id,
     )
     future_self_state = _measured_submit("self_state", _safe_build_self_state_block)
     future_frame = _measured_submit("frame", frame_fn)
@@ -926,6 +971,14 @@ def _build_visible_chat_prompt_assembly_impl(
 
     capability_truth = _visible_capability_truth_instruction(compact=compact)
     # capability_truth is added via budget-controlled section below
+    # Mode-orientering: HVILKET RUM jeg er i. Bygges her, før prompten samles,
+    # fordi `set_tool_scope()` allerede er kørt (visible_runs.py:1091) — dataene
+    # findes, det var kun læseren der manglede.
+    mode_orientation = _visible_mode_orientation_instruction(compact=compact)
+    # Tonen — kun chat mode. Ligger som sin egen sektion fordi regelfilen
+    # (8.919 tegn forsigtighed) ellers ville overdøve den. Se funktionens
+    # docstring for den målte grund.
+    chat_tone = _visible_chat_tone_instruction(compact=compact)
     capability_ids_line = _visible_capability_id_summary()
 
     # Harness Part 1 — tiered output discipline. Both tiers get synthesize/stop; strong lanes (earned
@@ -933,9 +986,21 @@ def _build_visible_chat_prompt_assembly_impl(
     # its own budget-controlled section below (next to capability_truth).
     try:
         from core.services.model_trust import model_strength as _model_strength
-        _output_discipline = _output_discipline_instruction(strength=_model_strength(model or ""))
+        _od_strength = _model_strength(model or "")
     except Exception:
-        _output_discipline = _output_discipline_instruction(strength="weak")
+        _od_strength = "weak"
+    # Scope afgør om de to blokke der duplikeres af `code_mode.py` regel 15-16
+    # skal med. I code mode bærer kontrakten dem allerede; i chat mode findes
+    # kontrakten ikke. Målt 9/12-2026: sektionen blev droppet i 100 % af
+    # prompterne fordi den manglede en budget-post — se `attention_budget.py`.
+    try:
+        from core.tools import tool_scoping as _tool_scoping
+        _od_scope = str(_tool_scoping.current_tool_scope() or "").strip().lower()
+    except Exception:
+        _od_scope = ""
+    _output_discipline = _output_discipline_instruction(
+        strength=_od_strength, scope=_od_scope
+    )
 
     visible_rules = _visible_chat_rules_instruction(workspace_dir=workspace_dir)
     if visible_rules:
@@ -1001,7 +1066,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # identity files establish who Jarvis is FIRST, then the always-on stable
     # reference facts (URLs, paths, logins, hosts). Bypasses the relevance filter
     # so known facts always reach the model. Byte-identical position with the warmer.
-    quick_facts = _quick_facts_section(workspace_dir=workspace_dir)
+    from core.services.prompt_chat_slim import current_mode
+    quick_facts = _quick_facts_section(workspace_dir=workspace_dir, mode=current_mode())
     if quick_facts:
         parts.append(quick_facts)
         conditional_files.append("QUICK_FACTS.md")
@@ -1021,7 +1087,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # Compact lane gets a shorter version.
     try:
         from core.services.continuity import build_wake_up_block
-        wake_block = build_wake_up_block()
+        from core.services.prompt_chat_slim import current_mode
+        wake_block = build_wake_up_block(mode=current_mode())
         if wake_block:
             # I HALEN, ikke i praefikset. Maalt 28/9-2026: blokken baerer
             # «Quick return (0 min since last session)» og mood-vaerdier, og
@@ -1073,12 +1140,29 @@ def _build_visible_chat_prompt_assembly_impl(
     # per-tur-token og ikke et cache-brud.
     # Sektioner budgettet ALDRIG maa klippe: identitets-pins han selv har valgt,
     # og de gates der aendrer hans adfaerd frem for blot at oplyse ham.
-    _NEVER_DROP_LABELS = (
-        "pinned identity context",
-        "decision adherence gate",
-        "loop-compliance self-check",
-    )
-    _AWARENESS_BUDGET = 9000  # chars; ~2.2 KT max for the whole awareness block
+    # Listen bor i prompt_protected_sections, saa budgettet her og lean-
+    # transformen paa runde >=2 ikke kan vaere uenige. "ptc toolbox" er
+    # forudsaetningen for at et run_code-program kan skrives; mandatet er
+    # myndighed, ikke berigelse.
+    from core.services import prompt_protected_sections as _protected
+    _NEVER_DROP_LABELS = _protected.PROTECTED_SECTION_NAMES
+    # 2026-10-15: haevet 9.000 -> 20.000 efter en MAALT tur (ikke et gaet).
+    # Maalt gennem den aegte bygger: med loftet haevet ender `_used` paa 17.341
+    # tegn, og ved 9.000 blev otte sektioner droppet i HVER tur — agent
+    # orchestration (2.118), visible session continuity (1.333), cognitive
+    # frame (852), cognitive state (799), central hypotheses (875), rule
+    # engine conclusions (738), self state (401), own initiatives (175).
+    # 21 drop-hændelser paa 6 timer, de samme sektioner hver gang.
+    #
+    # HVORFOR det skete: decision-adherence-gaten (1.974 tegn) staar paa
+    # _NEVER_DROP_LABELS og springer loftet — den blev tilfoejet ved 10.387 og
+    # blokerede ALT derefter. Drop-tjekket er foerst-til-moelle PR. SEKTION,
+    # ikke vaegtet: en stor sektion kan tabe til to smaa der kommer efter.
+    #
+    # 20.000 daekker den maalte fulde blok med ~2.7k tegns margin (indbakken
+    # svinger) uden at aabne for ubegraenset vaekst. Prisen er ~+11k tegn
+    # (~2.7k tokens) pr. tur; halen er ucachet, saa det er ren per-tur-token.
+    _AWARENESS_BUDGET = 20000  # chars; ~5 KT max for the whole awareness block
 
     # P3.5 (2026-04-29): awareness categories — instead of 30+ flat sections,
     # group by purpose so the model sees a small number of named lanes.
@@ -1222,6 +1306,9 @@ def _build_visible_chat_prompt_assembly_impl(
         _cpc = None
         _turn_type_l2 = "samtale"
 
+    from core.services.prompt_chat_slim import current_mode, section_visible
+    _slim_mode = current_mode()
+
     def _awareness_add(priority: int, label: str, content: str | None) -> None:
         _now = _t_mod.monotonic()
         _elapsed_ms = int((_now - _last_awareness_t[0]) * 1000)
@@ -1229,10 +1316,15 @@ def _build_visible_chat_prompt_assembly_impl(
         _last_awareness_t[0] = _now
         if _tt is not None and _elapsed_ms > 5:
             _tt.mark("section", label, _elapsed_ms)
+        if not section_visible(label, mode=_slim_mode):
+            _audit_note(label, "awareness-gate", "excluded", content, reason="scope-or-observer")
+            _dropped_disabled.append(label)
+            return
         # Prompt-cluster: live on/off pr. sektion (override vinder over hardcoded blacklist).
         if not _prompt_observer.section_enabled(
                 label, blacklisted=label in _DIAGNOSTIC_NOISE_LABELS,
                 overrides=_section_overrides):
+            _audit_note(label, "awareness-gate", "excluded", content, reason="scope-or-observer")
             _dropped_disabled.append(label)
             _prompt_observer.observe_discarded_content(label, content)
             return
@@ -1241,12 +1333,15 @@ def _build_visible_chat_prompt_assembly_impl(
         if _cpc is not None:
             try:
                 if not _cpc.should_include(_turn_type_l2, label):
+                    _audit_note(label, "awareness-gate", "excluded", content, reason="composer")
                     _dropped_disabled.append(label)
                     return
             except Exception:
                 pass
         if not content:
+            _audit_note(label, "awareness-gate", "empty", content)
             return
+        _audit_note(label, "awareness-gate", "selected", content)
         _awareness.append((priority, label, content))
 
     # ── Tail-anchored dynamiske sektioner (2026-06-13, cache-fix) ──────
@@ -1264,11 +1359,17 @@ def _build_visible_chat_prompt_assembly_impl(
     _dyn_memory_recall: list[str] = []
 
     def _tail_add(label: str, content: str | None) -> None:
+        if not section_visible(label, mode=_slim_mode):
+            _audit_note(label, "tail-gate", "excluded", content, reason="scope-or-observer")
+            _dropped_disabled.append(label)
+            return
         if not content:
+            _audit_note(label, "tail-gate", "empty", content)
             return
         if _cpc is not None:
             try:
                 if not _cpc.should_include_tail(_turn_type_l2, label):
+                    _audit_note(label, "tail-gate", "excluded", content, reason="composer")
                     _dropped_disabled.append(label)
                     return
             except Exception:
@@ -1276,9 +1377,11 @@ def _build_visible_chat_prompt_assembly_impl(
         if not _prompt_observer.section_enabled(
                 label, blacklisted=label in _TAIL_NOISE_LABELS,
                 overrides=_section_overrides):
+            _audit_note(label, "tail-gate", "excluded", content, reason="scope-or-observer")
             _dropped_disabled.append(label)
             _prompt_observer.observe_discarded_content(label, content)
             return
+        _audit_note(label, "tail-gate", "selected", content)
         _tail_dynamic.append(content)
         derived_inputs.append(f"{label} (tail-anchored)")
 
@@ -1292,6 +1395,22 @@ def _build_visible_chat_prompt_assembly_impl(
     # — Jarvis konfronteres med uindfriede løfter før alt andet. Dynamisk →
     # cache-sikkert her. None hvis ingen åbne løfter.
     _awareness_add(0, "åbne løfter (Bjørn-gate)", _pending_promises_section(session_id))
+    # Indbakken (3/10-2026) — SAMME klasse som løfterne ovenfor: det han selv
+    # har startet, og det eneste der kan nægte en mutation. Derfor priority 0,
+    # lige ved siden af dem.
+    #
+    # Dette er den LÆSER hele kæden manglede. Opgave 14's e2e målte det:
+    # «led 4: PROMPTEN baerer indbakken — FEJL», og Opgave 0 målte det samme
+    # fra den anden side (0 tokens ventende tilstand). Uden denne linje er
+    # lager, visning, gate og værktøjer korrekte og uden virkning.
+    #
+    # I HALEN, ikke i prefixet: indbakken ændrer sig hver tur, og et skiftende
+    # prefix kostede målt 92 % → 26 % cache-hit.
+    try:
+        from core.services.inbox_prompt_section import inbox_prompt_section
+        _awareness_add(0, "indbakke", inbox_prompt_section())
+    except Exception as _e:
+        _sec_err("indbakke", _e)
     if current_pull_hint:
         _awareness_add(1, "current pull (inner desire)", current_pull_hint)
     # Indre liv (2026-06-22): protected entity-bearing block — latest inner
@@ -1299,9 +1418,37 @@ def _build_visible_chat_prompt_assembly_impl(
     # from the diagnostic awareness budget below so it is never evicted.
     try:
         from core.services.visible_inner_life import build_inner_life_section
-        _awareness_add(1, "indre liv", build_inner_life_section())
+        from core.services import prompt_section_stale_cache as _snapshot_cache
+        _awareness_add(1, "indre liv", _snapshot_cache.get_or_refresh(
+            _snapshot_cache.context_key("inner_life", session_id=session_id),
+            build_inner_life_section,
+        ))
     except Exception as _e:
         _sec_err("indre liv", _e)
+    # Kryds-lag-indsigelse (4/11-2026, anden runde): EGEN sektion, ikke en del af
+    # «indre liv». Målt samme dag: den blok har chat-vægt 0.1 og skæres derfor
+    # helt i samtale-scope — oppositionen fik en linje i blokken, men nåede
+    # aldrig en almindelig chat-prompt. Den er ikke telemetri OM systemet; den
+    # er en efterprøvelig indsigelse mod hvad jeg selv gjorde i denne kørsel.
+    # Derfor hører den blandt selvet, som kerne-selv gør.
+    try:
+        from core.services.visible_inner_life import build_opposition_line
+        _awareness_add(1, "kryds-lag-indsigelse", build_opposition_line())
+    except Exception as _e:
+        _sec_err("kryds-lag-indsigelse", _e)
+    # Genfundet minde (7/11-2026): EGEN sektion, ikke en linje i «indre liv».
+    # Målt samme dag: den blok har chat-vægt 0.1 mod tærsklen 0.3 og skæres
+    # derfor helt i en ren samtaletur — den kanal hvor et gammelt minde er mest
+    # værd. Samme flytning som oppositionen fik 4/11. Indholdet er KONTEKST
+    # («brug det hvis det har betydning»), ikke en replik jeg skal sige højt:
+    # en mekanisk selvfortælling ville være teater. Dedup ligger i kilden —
+    # pick_resurfacing_candidate springer alt over der er rørt eller genfundet
+    # for nyligt, så det samme minde ikke injiceres igen uden grund.
+    try:
+        from core.services.visible_inner_life import build_resurfaced_memory_section
+        _awareness_add(1, "genfundet minde", build_resurfaced_memory_section())
+    except Exception as _e:
+        _sec_err("genfundet minde", _e)
     # Levende selvmodel (2026-09-19): hans træk med dato og kilde. Bag flaget
     # selvmodel_enabled og kun for ejeren; dynamisk → halen, ikke cache-præfikset.
     try:
@@ -1321,6 +1468,19 @@ def _build_visible_chat_prompt_assembly_impl(
                        build_session_topics_prompt_section(session_id=session_id))
     except Exception as _e:
         _sec_err("session topics (always-on)", _e)
+    # Rutiner jeg har gjort før (13/11-2026). Dette er den LÆSER procedure-
+    # banken manglede: `match_procedures_for_text` havde nul kaldere i hele
+    # træet, så `hit_count` kunne per definition ikke stige — og tælleren i
+    # `emergence.py` kræver netop `hit_count > 0`. Banken blev fyldt og vist,
+    # men aldrig læst der hvor den kunne gøre en forskel. Et match er et
+    # forslag, ikke en ordre; derfor priority 4, ikke 0.
+    if user_message:
+        try:
+            from core.services.procedure_bank_pipeline import procedures_prompt_section
+            _awareness_add(4, "rutiner jeg har gjort før",
+                           procedures_prompt_section(user_message))
+        except Exception as _e:
+            _sec_err("rutiner jeg har gjort før", _e)
 
     # Eventbus wake-up digest — DEFERRED to tail (just before time pin).
     # 2026-05-26 (Claude): empirically the only within-session cache breaker
@@ -1367,12 +1527,30 @@ def _build_visible_chat_prompt_assembly_impl(
     except Exception as _e:
         _sec_err("midway user messages", _e)
 
+    # Agent Smiths modstemme — hans EGEN linje, ikke ensemblets statiske one-liner.
+    # (13/11-2026) `agent_smith_prompt_section` blev bygget til halen men havde NUL
+    # kaldere: hans eskalerede linje naaede aldrig en prompt. Maalt: 0 referencer
+    # uden for modulet selv. Den kobles her, foer ensemblet, fordi hans linje baerer
+    # den konkrete fangst (fx «1350x tavs &&-fejl») og ensemblet kun en label.
+    try:
+        from core.services.central_agent_smith import agent_smith_prompt_section
+        _awareness_add(5, "agent smith", agent_smith_prompt_section())
+    except Exception as _e:
+        _sec_err("agent smith", _e)
+
     # Matrix-ensemblet — hans indre karakterer, med deres EGNE ord i stedet for et tal.
     # Prio 6: lige efter pending nudges, før identity-pins. Sektionen er None når ingen
     # har noget at sige, så de kommer og går efter behov. Relevansen ligger i hver
     # karakters egen `check` mod en levende surface; eskaleringen i unaddressed-tælleren.
     try:
-        from core.services.central_matrix_ensemble import build_matrix_voices_section
+        from core.services.central_matrix_ensemble import (
+            build_matrix_voices_section,
+            tick_matrix_lifecycle,
+        )
+        # Æld behovet op FØR stemmerne bygges: et behov ældes af at bestå, ikke af
+        # at blive nævnt. Uden dette kan en karakter nagle i det uendelige ved at
+        # blive ved med at blive vist — og en karakter der aldrig går, er staffage.
+        tick_matrix_lifecycle()
         _awareness_add(6, "matrix ensemble voices", build_matrix_voices_section())
     except Exception as _e:
         _sec_err("matrix ensemble voices", _e)
@@ -1386,7 +1564,7 @@ def _build_visible_chat_prompt_assembly_impl(
     # Central-notices (spec 2026-06-23 §2): medium-niveau incidents Jarvis bør se da han
     # altid er ved systemet (severe ntfy'es, low er trace-only). Tom = 0 tokens. Prio 10.
     try:
-        _awareness_add(10, "central notices", _central_notices_section())
+        _awareness_add(10, "central notices", _central_notices_section(session_id))
     except Exception as _e:
         _sec_err("central notices", _e)
 
@@ -1511,35 +1689,27 @@ def _build_visible_chat_prompt_assembly_impl(
     except Exception as _e:
         _sec_err("output style preference", _e)
 
-    # Markdown-formatering. En backend-normalizer retter inline-struktur, men en
-    # nudge reducerer hvor ofte den skal arbejde + holder rå kanal-tekst pæn.
-    _awareness_add(7, "markdown formatting", (
-        "Formatering: brug RIGTIGE linjeskift i markdown. Hvert listepunkt på sin "
-        "egen linje (\\n- punkt), og afsnit adskilt af en blank linje. Skriv ALDRIG "
-        "en hel liste eller flere afsnit som én lang linje med ' - ' inline — det "
-        "rendrer som sammenklistret tekst."
-    ))
-
     # Tool-echo-leak. Når du har kaldt et værktøj, så FORTOLK resultatet med dine
     # egne ord — gentag ALDRIG den rå tool-output som prosa i dit svar. Linjer der
     # starter med '[tool_navn]:' eller '[tool_result:...]' er interne markører og
     # må aldrig stå i din synlige besked til brugeren.
-    # Adoptions-loeftestangen (6/9-2026). `explore` var bygget, synligt i alle
-    # scopes og alligevel ubrugt: bedt om at finde SSRF-vaernet lavede han 13
-    # bash-kald, 6 soegninger og 4 fil-laesninger — og konkluderede FORKERT at
-    # vaernet ikke fandtes, mens filen laa der. Maalt bredere: 36 dispatch-
-    # koersler i systemets samlede levetid, 35 fra én fejlfindings-session.
-    #
-    # Tilgaengelighed er ikke adoption. Vaerktoejslisten var ikke problemet, saa
-    # loeftestangen er her. Sidste saetning er lige saa vigtig som de foerste:
-    # uden den bliver `explore` en omvej naar han allerede ved hvor filen er.
-    _awareness_add(8, "scout before reading wide", (
-        "Kraever svaret at du laeser paa tvaers af FLERE filer, saa send "
-        "`scout_agent` (foer `explore`) afsted i stedet for at laese dem selv. "
-        "Den kommer tilbage med fund og linjenumre, og du beholder din kontekst. "
-        "Ved du allerede hvilken fil det er, saa laes den selv. Skal der SKRIVES "
-        "kode af flere agenter: `dispatch_code_mode_task`."
-    ))
+    # Agent-adoption er udskilt fra denne 4.000+-linjers assembly efter Boy
+    # Scout-reglen. Den maa kun pege paa kontraktens ene oprettelsesvej.
+    from core.services.prompt_sections.task_adoption import task_adoption_hint
+    _awareness_add(8, "delegate bounded work with Task", task_adoption_hint())
+
+    # agent-contract-v1 (F3): konstant orkestratorsektion, tom naar motoren er slukket.
+    from core.services.prompt_sections.agent_orchestration import orchestrator_section
+    _awareness_add(8, "agent orchestration", orchestrator_section())
+    # agent-contract-v1 (G5): LEVENDE agenttilstand ved turstart. Dynamisk (skifter fra tur til tur) =>
+    # kun i den uncachede hale via _tail_add - aldrig i det cachede praefiks (se section_placement).
+    try:
+        from core.identity.workspace_context import current_user_id as _ag_uid
+        from core.services.prompt_sections.agent_orchestration import orchestrator_state
+        _tail_add("agent status", orchestrator_state(owner_user_id=str(_ag_uid() or ""),
+                                                     session_id=session_id or ""))
+    except Exception as _e:
+        _sec_err("agent status", _e)
 
     _awareness_add(7, "no tool-result echo", (
         "Tool-resultater: efter et værktøjskald, sammenfat resultatet med dine EGNE "
@@ -1551,8 +1721,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # værktøjskald: tekst efter er «svaret», tekst før er «arbejde». Målt på en
     # ægte tur: hele analysen (med et spørgsmål til Bjørn) stod FØR et
     # `remember_this`, og kvitteringen «Gemt —» blev vist som svaret. Reglen er
-    # en FORM-regel som markdown-linjen ovenfor, ikke en adfærdsegenskab — og
-    # den er den eneste mekanisme der rammer FØR bruddet. Om den virker måles
+    # en rækkefølge-regel, og den er den eneste mekanisme der rammer FØR
+    # bruddet. Om den virker måles
     # af Centralen (`svar_efter_kald`), ikke af min egen forsikring.
     _awareness_add(7, "rækkefølge: svar sidst", (
         "Rækkefølge: læg interne kald (`remember_this`, `set_flag`, `goal_create`) "
@@ -1613,6 +1783,15 @@ def _build_visible_chat_prompt_assembly_impl(
     except Exception as _e:
         _sec_err("resume-after-interrupt notice", _e)
     try:
+        from core.services.in_flight_runs import stopped_prompt_section
+        _awareness_add(
+            11,
+            "stopped-mid-work notice",
+            stopped_prompt_section(session_id),
+        )
+    except Exception as _e:
+        _sec_err("stopped-mid-work notice", _e)
+    try:
         from core.services.plan_proposals import pending_plan_section
         _awareness_add(15, "pending plan awaiting approval", pending_plan_section(session_id))
     except Exception as _e:
@@ -1664,13 +1843,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # brugt i tests. Han optager lyd hver time, transskriberer den og har 255
     # audio-raekker i Sansernes Arkiv, uden at ét lydsignal naaede prompten.
     # Maalt: 415 tegn indhold, bl.a. rummets atmosfaere og «min sag».
-    try:
-        from core.services.prompt_sections.private_layer_sections import (
-            _visible_visual_memory_section,
-        )
-        _tail_add("senses and continuity", _visible_visual_memory_section())
-    except Exception as _e:
-        _sec_err("senses and continuity", _e)
+    from core.services.prompt_sensory_state import append_sensory_context
+    append_sensory_context(mode=_slim_mode, add=_tail_add, on_error=_sec_err)
     try:
         from core.services.clarification_classifier import clarification_prompt_section
         _awareness_add(25, "clarification ambiguity flag", clarification_prompt_section(user_message))
@@ -1722,9 +1896,28 @@ def _build_visible_chat_prompt_assembly_impl(
     except Exception as _e:
         _sec_err("formative state", _e)
     try:
+        # `max_s` tilfoejet 4/10-2026. Den var UCAPPET, og maalt over 12 timer
+        # (89 ture) er fordelingen laaang i halen:
+        #
+        #     median 311 ms · p75 717 · p90 1.688 · MAX 14.905
+        #
+        # Builderen er 99 % ventetid — maalt forhold cpu/vaegur = 0,01 — saa
+        # halen er et opslag der haenger, ikke arbejde der tager tid.
+        #
+        # Det er praecis den fejlform juli-rettelsen loeste for recall og
+        # embeddings: «Ét langsomt embed-kald froes HELE turen i ~30 s. Cap
+        # dem: mister sektionen for DEN tur frem for at fryse svaret.»
+        # `skill_relevance` kom bare aldrig med i den rettelse — den var 1 af
+        # 11 resolves uden deadline.
+        #
+        # Samme loft som de andre varme resolves, saa der ikke opstaar en
+        # anden sandhed om hvor laenge en sektion maa vente. Maalt pris: 7,9 %
+        # af turene mister sektionen (den er berigelse, ikke baerende — og
+        # `default=""` var allerede valgt med den begrundelse).
         _awareness_add(
             20, "relevant skills",
-            _timed_result(future_skill_relevance, "skill_relevance", default=""),
+            _timed_result(future_skill_relevance, "skill_relevance",
+                          default="", max_s=_HOT_RESOLVE_CAP_S),
         )
     except Exception as _e:
         _sec_err("relevant skills", _e)
@@ -1735,6 +1928,13 @@ def _build_visible_chat_prompt_assembly_impl(
         )
     except Exception as _e:
         _sec_err("tool discovery nudge", _e)
+    try:
+        _awareness_add(
+            22, "ptc toolbox",
+            _timed_result(future_ptc_toolbox, "ptc_toolbox", default=""),
+        )
+    except Exception as _e:
+        _sec_err("ptc toolbox", _e)
     try:
         from core.services.decision_adherence_gate import decision_adherence_section
         _awareness_add(25, "decision adherence gate", decision_adherence_section())
@@ -1750,6 +1950,18 @@ def _build_visible_chat_prompt_assembly_impl(
         _awareness_add(24, "forgetting nudge", forgetting_nudge_section(session_id))
     except Exception as _e:
         _sec_err("forgetting nudge", _e)
+    try:
+        # Aktivt mandat fra Bjørn (3/12-2026): han skulle gentage «du har fuld
+        # mandat» hver tur, fordi myndigheden boede i en tur-instruks. Nu bor
+        # den i lageret og læses ind her indtil den udløber. Prioritet 0 fordi
+        # det er myndighed, ikke berigelse — den må ikke budgeteres væk.
+        # Sektionen har INGEN nedtælling (kun fast udløbstidspunkt), så den er
+        # byte-identisk indtil mandatet skifter tilstand; ellers ville den
+        # invalidere præfikset hver tur.
+        from core.services.session_mandate import section as _mandate_section
+        _awareness_add(0, "mandat (Bjørn)", _mandate_section(session_id))
+    except Exception as _e:
+        _sec_err("mandat (Bjørn)", _e)
     try:
         # Wire forward-chaining symbolic rule_engine into prompt (2026-05-08).
         # Engine + 36 rules existed since 8860301 but weren't reaching the LLM.
@@ -1828,6 +2040,18 @@ def _build_visible_chat_prompt_assembly_impl(
         _awareness_add(18, "cross-session arc", cross_session_arc_section())
     except Exception as _e:
         _sec_err("cross-session arc", _e)
+    try:
+        # Active runs — hvad der kører NU, ud over mig selv (28/10-2026).
+        # Arc'en ovenfor giver fortiden; intet gav nutiden, og 28/10 skrev jeg
+        # «skal jeg skrive til ham?» om en agent der var MIG i en anden session.
+        # Prioritet 17 = lige over arc'en (18), fordi NU slår DA; under fejl og
+        # narrative-now, som skal have budgettet først. Kryds-verificerer mod
+        # visible_runs.status, fordi `active`-flaget kan stå fast (målt: 1241
+        # minutter gammelt flag på et run der var væk).
+        from core.services.prompt_sections.active_runs import active_runs_section
+        _awareness_add(17, "active runs", active_runs_section(session_id))
+    except Exception as _e:
+        _sec_err("active runs", _e)
     try:
         # ── Proactivity-cluster: R2/R2.5 verifikations-disciplin GENNEM Centralen ──
         # Konsolideret GRADERET gate (R2 blød = YELLOW @ slot 23, R2.5 hård = RED @
@@ -1957,8 +2181,33 @@ def _build_visible_chat_prompt_assembly_impl(
         # egne impulser mens han talte med Bjørn. Bjørne-drømme-initiativet blev
         # rejst 130 gange på fire måneder uden nogensinde at blive til en samtale.
         # Se initiatives_prompt_section() for hele rod-årsagen.
+        #
+        # TAIL-ANCHORED (23/11-2026) — og grunden er IKKE cachen.
+        # `_awareness_add` lyder som «præfikset», men awareness-laget flushes ind
+        # i `_dyn_tail` (se `_dyn_tail.extend(_awareness_buffer)`), altså EFTER
+        # `DYNAMIC_TAIL_SENTINEL` — samme hale som `_tail_add` skriver til.
+        # Maalt 23/11-2026 i en bygget prompt: sektionen laa paa tegn 11.479 med
+        # `_awareness_add` og 12.078 med `_tail_add`; begge efter sentinel (7.166).
+        # Flytningen er derfor cache-neutral, og en test der sammenligner
+        # praefiks-hashes kan ikke se forskellen.
+        #
+        # Den reelle forskel er BUDGETTET: awareness-laget har et loft paa
+        # `_AWARENESS_BUDGET` (6.000 tegn) og alt undtagen pinnet identitet kan
+        # evictes, mens `_tail_add` ingen budget-konkurrence har. En post han
+        # selv har rejst maa ikke tabe en pladskamp til en diagnostik-linje —
+        # den er en impuls han skal kunne tale om, ikke baggrundsstoej.
         from core.services.initiative_queue import initiatives_prompt_section
-        _awareness_add(34, "own initiatives", initiatives_prompt_section())
+        _initiativ_tekst = initiatives_prompt_section()
+        _tail_add("own initiatives", _initiativ_tekst)
+        # Én linje pr. build — OGSÅ når køen er tom. Målt 23/11-2026: posten
+        # init-9f35375313 blev taget af proactivity_bridge 16 minutter efter den
+        # blev født, og der fandtes INTET spor af om sektionen nogensinde var
+        # injiceret: `derived_inputs` lever kun i PromptAssembly-objektet og
+        # persisteres ingen steder. Uden denne linje kan «injiceret med indhold»
+        # ikke skelnes fra «aldrig kaldt» — samme tavshed som desk_pacing havde.
+        import logging as _init_logging
+        _init_logging.getLogger(__name__).info(
+            "initiativ-sektion: tegn=%d", len(_initiativ_tekst or ""))
     except Exception as _e:
         _sec_err("own initiatives", _e)
     try:
@@ -2075,18 +2324,9 @@ def _build_visible_chat_prompt_assembly_impl(
         )
     except Exception as _e:
         _sec_err("curiosity consolidation (weekly)", _e)
-    # Meta-læring Phase 2 (2026-05-13) — active hypotheses Jarvis is testing
-    try:
-        from core.services.meta_learning_hypotheses import (
-            format_active_hypotheses_for_awareness,
-        )
-        _awareness_add(
-            41,
-            "active hypotheses (meta-learning)",
-            format_active_hypotheses_for_awareness() or None,
-        )
-    except Exception as _e:
-        _sec_err("active hypotheses (meta-learning)", _e)
+    # Meta-learning keeps its legacy producer outside slim Chat.
+    from core.services.prompt_meta_learning import append_meta_learning
+    append_meta_learning(mode=_slim_mode, add=_awareness_add, on_error=_sec_err)
     # Lag 3 (2026-07-02) — Centralens SELV-GENEREREDE governed hypoteser om Jarvis selv (observe-only)
     try:
         from core.services.central_hypothesis_generator import (
@@ -2158,7 +2398,10 @@ def _build_visible_chat_prompt_assembly_impl(
         _sec_err("upcoming scheduled tasks", _e)
     try:
         from core.services.side_tasks import side_tasks_prompt_section
-        _awareness_add(80, "flagged side-tasks", side_tasks_prompt_section())
+        # session_id med (3/10-2026): uden den kan afsnittet ikke sige at DENNE
+        # samtale er arbejdet paa opgaven — og saa blev den aldrig lukket.
+        _awareness_add(80, "flagged side-tasks",
+                       side_tasks_prompt_section(session_id))
     except Exception as _e:
         _sec_err("flagged side-tasks", _e)
 
@@ -2236,6 +2479,8 @@ def _build_visible_chat_prompt_assembly_impl(
         # derfor tabt fra HVER visible prompt — samme bug-klasse som 2026-07-06-noten
         # advarer om, blot for sektioner der ikke kan tilføjes før flushen.
         nonlocal _used, _last_category
+        _audit_note(_label, "awareness-placement", "considered", _content)
+        _protected.register(_label, _content)
         _category = _awareness_category_for(_label)
         if _category == "indre":
             _inner_buffer.append(_content)
@@ -2261,6 +2506,7 @@ def _build_visible_chat_prompt_assembly_impl(
         # dem, ikke omvendt.
         _never_drop = _label in _NEVER_DROP_LABELS
         if not _never_drop and _used > 0 and _used + _needed > _AWARENESS_BUDGET:
+            _audit_note(_label, "awareness-budget", "excluded", _content, reason="budget")
             _dropped.append(_label)
             return
         # Audit #3 (2026-07-22): keep the category header ATTACHED to its first
@@ -2283,6 +2529,15 @@ def _build_visible_chat_prompt_assembly_impl(
     # Alt op til her er flushet; sektioner tilføjet SENERE (de fire tunge tail-deferred)
     # flushes supplerende neden for, før bufferne forbruges ind i _dyn_tail.
     _awareness_flushed_upto = len(_awareness)
+    # Eksponeringen er foerst maalt NU. `_awareness_add` har tre gates EFTER
+    # kaldestedet — section_enabled, should_include og tom-indhold — plus
+    # budget-loftet nedenfor. Uden denne bekræftelse beskriver ``included`` i
+    # runtime_opposition_arms kun en HENSIGT, ikke hvad modellen fik.
+    try:
+        from core.services.visible_inner_life import confirm_opposition_exposure
+        confirm_opposition_exposure("kryds-lag-indsigelse" in derived_inputs)
+    except Exception as _e:
+        _sec_err("kryds-lag-indsigelse (exposure)", _e)
     if _dropped:
         derived_inputs.append(f"awareness budget dropped: {', '.join(_dropped)}")
         # HVAD BLEV KLEMT UD DENNE TUR — skrevet ud, ikke kun registreret.
@@ -2319,7 +2574,7 @@ def _build_visible_chat_prompt_assembly_impl(
     # after the flush, and were silently dropped.)
 
     chronicle_section = _visible_chronicle_context_section()
-    if chronicle_section:
+    if chronicle_section and section_visible("chronicle", mode=_slim_mode):
         # I HALEN: den baerer «(0 dage siden)» og et humoer-tal pr. post, og
         # begge skifter. Samme maaling som vaekke-blokken ovenfor.
         _dyn_tail.append(chronicle_section)
@@ -2500,11 +2755,16 @@ def _build_visible_chat_prompt_assembly_impl(
 
     budget_profile = "visible_compact" if compact else "visible_full"
 
-    continuity_content = (
-        _visible_session_continuity_instruction()
-        if relevance.include_continuity
-        else None
-    )
+    if relevance.include_continuity:
+        from core.services import prompt_section_stale_cache as _snapshot_cache
+        continuity_content = _snapshot_cache.get_or_refresh(
+            _snapshot_cache.context_key(
+                "visible_session_continuity", session_id=session_id,
+            ),
+            _visible_session_continuity_instruction,
+        )
+    else:
+        continuity_content = None
     # 2026-05-22 (Claude): defer visible session continuity to tail. Live
     # cache diff found it broke prefix at byte ~16,299 with churning
     # latest_finished_at timestamps + recent-session topic list. The model
@@ -2623,6 +2883,8 @@ def _build_visible_chat_prompt_assembly_impl(
     _awareness_flushed_upto = len(_awareness)
 
     raw_sections = {
+        "mode_orientation": mode_orientation,
+        "chat_tone": chat_tone,
         "capability_truth": capability_truth,
         "output_discipline": _output_discipline,
         "cognitive_frame": frame_content,
@@ -2643,8 +2905,21 @@ def _build_visible_chat_prompt_assembly_impl(
         sections=raw_sections,
     )
 
+    # V2: orienteringen er det cachebare prefiks' forreste blok og SKAL være
+    # byte-identisk med warmerens (`build_visible_stable_prefix`), som ikke går
+    # gennem budgettet. Målt 5/11-2026: orienteringen er ~22,6 k tegn, budgettet
+    # klipper den til 19 k (14,5 k compact) midt i en sektion, og så er warmer-
+    # prefikset ikke et prefix af live — den varmede cache rammes aldrig, uden at
+    # noget fejler. Budgettet har allerede regnet pladsen med; vi erstatter kun
+    # det klippede indhold med det fulde. Legacy (V1) er uændret.
+    from core.services.prompt_mode_layout import mode_layout_v2_enabled
+    if mode_orientation and mode_layout_v2_enabled():
+        selected = {**selected, "mode_orientation": mode_orientation}
+
     # Assemble budget-selected sections in priority order
     _section_labels = {
+        "mode_orientation": "current mode orientation (chat vs code — what is expected here)",
+        "chat_tone": "chat-mode tone (natural reaction, adaptive form, no mechanical hook)",
         "capability_truth": "runtime capability and safety truth",
         "output_discipline": "tiered output discipline (synthesize/stop; conciseness on strong lanes)",
         "cognitive_frame": (
@@ -2734,13 +3009,20 @@ def _build_visible_chat_prompt_assembly_impl(
     # Awareness står nu lige før Jarvis' tur — stadig i "handlings-mode", bare
     # tættere på selve turen. Måles via R2-gate strict/light-efterlevelse.
 
-    executor.shutdown(wait=False)
+    # INGEN shutdown her: poolen er delt på modulniveau (_ASSEMBLY_EXECUTOR) og
+    # skal leve videre til næste tur. Alle futures resolves ovenfor via
+    # _timed_result/.result().
 
     _mark("after_assembly_complete")
     _total_ms = int((_t_mod.monotonic() - _t_assembly_start) * 1000)
     if _tt is not None:
         _tt.mark("assembly_end", "assembly complete", _total_ms)
     _phases_str = " ".join(f"{k}_ms={v}" for k, v in sorted(_phase_timings.items()))
+    # `<navn>_cpu=` ved siden af `<navn>_ms=`: forholdet mellem de to er
+    # klassifikationen. Naer 1 = CPU-bundet (hoerer serielt), naer 0 =
+    # I/O-bundet (hoerer i puljen, hvor ventetiden kan overlappe).
+    _phases_str += " " + " ".join(
+        f"{k}_cpu={v}" for k, v in sorted(_phase_cpu.items()))
     # Compute sync-gap deltas between consecutive landmarks (work that the
     # main thread did while parallel futures ran). _sync_landmarks keys
     # are wall-clock-from-start, so deltas show elapsed-since-prev.
@@ -2763,8 +3045,10 @@ def _build_visible_chat_prompt_assembly_impl(
             _gaps.append(f"sync_{_name}_ms={_delta}")
             _prev_t = _sync_landmarks[_name]
     _gaps_str = " ".join(_gaps)
+    _last_str = _alp.afslut(_last_probe) if _alp is not None else ""
     print(
-        f"prompt-assembly-timing total_ms={_total_ms} {_phases_str} {_gaps_str}",
+        f"prompt-assembly-timing total_ms={_total_ms} {_last_str} "
+        f"{_phases_str} {_gaps_str}",
         file=_sys_mod.stderr,
         flush=True,
     )
@@ -2890,17 +3174,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # som en ny sektion: det er samme kontrakt, og den ville ellers konkurrere
     # mod 22k tegn cognitive_state et andet sted i prompten. Must stay in the head so it survives the
     # lean transform and applies to ALL agentic rounds. Static → cache-safe.
-    _dyn_tail.append(
-        "🎬 WORKFLOW (every round): before calling tools, first write one short "
-        "sentence on what you are about to do and why. Then call EVERY tool that "
-        "step needs — all at once, in the same round. Two file reads, a grep and "
-        "a bash check that do not depend on each other belong in ONE round, not "
-        "four. Only split when a call genuinely needs the previous result. "
-        "After a round of tool "
-        "results: write one short synthesis of what you found and what it means "
-        "BEFORE starting the next round. Never run a round silently — Bjørn must be "
-        "able to follow your thinking as you go, not just see the final result."
-    )
+    from core.services.prompt_workflow_contract import workflow_narration_contract
+    _dyn_tail.append(workflow_narration_contract())
     derived_inputs.append("workflow/narration contract (action contract)")
 
     # ── Per-turn-dynamisk hale → flyttes til BRUGER-beskeden (2026-06-13, lever #3)
@@ -2926,49 +3201,23 @@ def _build_visible_chat_prompt_assembly_impl(
     if _self_buffer:
         _dyn_tail.extend(_self_buffer)
         derived_inputs.append("felt-state / self (background, pre-diagnostics)")
-    # ── ZONE B: BACKGROUND STATE. Self-model telemetry (audit #3, 2026-07-22 —
-    # moved here from the head of the tail). Was three separate parts (predictive
-    # 14d + self-evaluation 7d + development sense) that repeated tick-quality AND
-    # decision-adherence twice and led with doom-framing ("📉 degrading"). Bjørn:
-    # good data, but Jarvis *lives* in it. Now ONE compact block AFTER his inner
-    # voice — he meets himself first, then his metrics as background. tick-quality
-    # stated ONCE (richer 14d view), growth pulse folded in, framed "data about you,
-    # not who you are". self_evaluation_section() still CALLED for its side effects
-    # (tick_quality.alarm + reasoning capture — only caller) but duplicate text dropped.
+    # FLADE-PAAMINDELSE (5/11-2026): én linje naar forrige svar bar en
+    # sammenligningstabel uden flade. Dynamisk med vilje — den hoerer i halen,
+    # ikke i den cachebare prefix. Skrevet ved svar-finaliseringen i
+    # visible_runs.py; den retter intet, den minder om et vaerktoej.
     try:
-        _self_lines: list[str] = []
-        try:
-            from core.services.self_model_predictive import predictive_self_model_section
-            _emp = predictive_self_model_section()
-            if _emp:
-                # Overlap removal (audit #3, 2026-07-22): crisis is already stated
-                # by [SELF-MONITOR] (7d, more recent/actionable). Drop the 30-day
-                # crisis line here so the same phenomenon isn't reported twice.
-                _emp = "\n".join(
-                    ln for ln in _emp.splitlines()
-                    if "Crises last 30 days" not in ln
-                )
-                if _emp.strip():
-                    _self_lines.append(_emp)
-        except Exception:
-            pass
-        # Growth pulse (development_sense) intentionally NOT shown here (audit #3,
-        # 2026-07-22): the same declining-growth signal is already carried by his
-        # felt self-narrative ("vækst-kompas peger mod visnen") in the felt-state
-        # block. One expression of it, his own — not a duplicated decline metric.
-        try:
-            from core.services.agent_self_evaluation import self_evaluation_section
-            self_evaluation_section()  # side-effects only; duplicate text dropped
-        except Exception:
-            pass
-        if _self_lines:
-            _dyn_tail.append(
-                "🧭 Self-signals (background telemetry — data about you, not who "
-                "you are; note it, don't dwell on it):\n" + "\n".join(_self_lines)
-            )
-            derived_inputs.append("self-model merged (empirical + growth, background)")
+        _flade_linje = _flade_paamindelse_section()
+        if _flade_linje:
+            _dyn_tail.append(_flade_linje)
+            derived_inputs.append("flade-paamindelse (feedback)")
     except Exception:
         pass
+    # Self-signals are assembled separately; both producers remain live.
+    from core.services.prompt_self_signals import build_self_signals
+    _self_signals = build_self_signals(mode=_slim_mode)
+    if _self_signals:
+        _dyn_tail.append(_self_signals)
+        derived_inputs.append("self-model merged (empirical + growth, background)")
     # Hele awareness-laget (reasoning/verifikation/kalibrering m.m.) — flyttet hertil
     # fra system-prompten (lever #4) så det ikke cap'er cachen før historikken.
     if _awareness_buffer:
@@ -3008,11 +3257,19 @@ def _build_visible_chat_prompt_assembly_impl(
     try:
         from core.services.prompt_sections.learned_about_user import (
             build_learned_section as _bls_learned,
+            build_profile_section as _bps_profile,
         )
         _learned_text = _bls_learned(user_message, workspace_dir=workspace_dir)
         if _learned_text:
             _dyn_memory_recall.append(_learned_text)
             derived_inputs.append("learned about user (memory group)")
+        # 15/11-2026: `## Personal` + `## People` havde nul læsere — familien og
+        # de biografiske fakta var usynlige medmindre brain tilfældigt dækkede
+        # dem. Fast sektion med eget budget, uafhængig af Lært-tærsklen.
+        _profile_text = _bps_profile(workspace_dir=workspace_dir)
+        if _profile_text:
+            _dyn_memory_recall.append(_profile_text)
+            derived_inputs.append("user profile personal+people (memory group)")
     except Exception as _e:
         _sec_err("learned about user", _e)
     # Bruger-modellen (kommunikationsstil, målt hvert 10. minut) nåede kun
@@ -3025,6 +3282,22 @@ def _build_visible_chat_prompt_assembly_impl(
             derived_inputs.append("user model (memory group)")
     except Exception as _e:
         _sec_err("user model", _e)
+    # ── BRUGER-HENSYN (25/10-2026) ──────────────────────────────────────────
+    # `## Kerne` injiceres fast og `## Lært` relevans-udvalgt, men et HENSYN som
+    # «foreslå ikke kød — medmindre han selv spørger om madvaner» findes ikke som
+    # kategori nogen af stederne: det er en handling, ikke en biografisk note.
+    # `user_model_daemon` måler kun stil. Sektionen har varig/situationel levetid
+    # og bærer sin egen grænse, så den ikke bliver et absolut forbud.
+    # Denne fil er FÆLLES for chat og code — derfor virker hensynene i begge
+    # laner uden en særskilt kobling pr. mode.
+    try:
+        from core.services.user_hensyn import byg_hensyn_sektion as _bhs
+        _hensyn_text = _bhs()
+        if _hensyn_text:
+            _dyn_memory_recall.append(_hensyn_text)
+            derived_inputs.append("user hensyn (memory group)")
+    except Exception as _e:
+        _sec_err("user hensyn", _e)
     # Redesign 4/9: én "Siden sidst"-linje når en proaktiv kandidat er relevant.
     try:
         from core.services.proactive_candidates import build_since_last_line as _bsl
@@ -3067,9 +3340,22 @@ def _build_visible_chat_prompt_assembly_impl(
             )
     except Exception as _e:
         _sec_err("current-turn decision action", _e)
-    if _dyn_memory_recall:
-        _dyn_tail.append(MEMORY_GROUP_HEADER)
-    _dyn_tail.extend(_dyn_memory_recall)
+    # Trin 2 i undren-kaeden (Bjoern 3/11-2026): spoergsmaalet skal MOEDES, ikke
+    # sendes. Det ligger her — foer hukommelsesgruppen — fordi det er en
+    # vurdering jeg skal foretage FOER jeg svarer, ikke et minde jeg slaar op.
+    # Blokken er cache-stabil: den aendrer sig kun naar en undren rejses eller
+    # vurderes, ikke med brugerens besked. Self-safe → ingen sektion.
+    try:
+        from core.services.existential_wonder_daemon import build_wonder_prompt_section
+
+        _wonder_text = build_wonder_prompt_section()
+        if _wonder_text:
+            _dyn_tail.append(_wonder_text)
+            derived_inputs.append("undren (user-msg tail)")
+    except Exception as _e:
+        _sec_err("undren", _e)
+    append_memory_group(_dyn_tail, _dyn_memory_recall, session_id, _sec_err)
+    append_reaction_feedback(_dyn_tail, session_id, derived_inputs, _sec_err)
     # ── OPERATIONAL group: per-turn dynamic ops (model-pools, subagent completions,
     # recent self-changes, daily notes, background events) + device presence (below).
     # Grouped here so operational context reads as one block, not scattered.
@@ -3200,6 +3486,24 @@ def _build_visible_chat_prompt_assembly_impl(
             derived_inputs.append("tool catalog (compact, tail)")
     except Exception:
         pass
+    # Myldretids-badge (30/9-2026, på Bjørns opfordring): DeepSeek koster det
+    # DOBBELTE i myldretiden (UTC 01-04 + 06-10, man-fre). Badgen er TAVS i
+    # off-peak, varsler VARSEL_MINUTTER (15) før vinduet, og er stor mens det
+    # står åbent. 26/10-2026: her stod «30 min» — det var den gamle værdi fra
+    # før 1/10, hvor de to konstanter blev slået sammen til én.
+    # Den blokerer intet — se core/services/peak_hours.py for hvorfor.
+    # Ligger lige før time-pin'en, så de to tids-blokke læses sammen.
+    try:
+        from core.services.peak_hours import peak_badge as _peak_badge
+        _peak_text = _peak_badge()
+        if _peak_text:
+            _dyn_tail.append(_peak_text)
+            derived_inputs.append("peak-hours badge (tail)")
+    except Exception as _peak_exc:  # badgen må ALDRIG kunne vælte en tur
+        import logging as _peak_logging
+        _peak_logging.getLogger(__name__).warning(
+            "peak_hours: badge sprang over: %s", _peak_exc
+        )
     _dyn_tail.append(_time_pin_section())
     derived_inputs.append("time pin (user-msg tail)")
     # Matrix-stemmerne er flyttet til en ÆGTE awareness-sektion (se prio 6 ovenfor).
@@ -3208,6 +3512,30 @@ def _build_visible_chat_prompt_assembly_impl(
     #     pending nudges") og pegede på beskeder der blev skrevet 1600 linjer SENERE end
     #     nudge-sektionen blev læst — de kunne aldrig nå den prompt de tilhørte;
     #   · Matrix Sign-Off, som Bjørn har bekræftet var ment som en joke.
+    # ── RULLET TILBAGE 4/10-2026, maalt ──────────────────────────────────
+    #
+    # Fire hale-sektioner blev flyttet herop fordi de var BYTE-IDENTISKE over
+    # 99 ture. Maalt efter flytningen, 120 kald mod 2.571 i doegnet foer:
+    #
+    #     FOER    7.673 miss/kald   5,65 %
+    #     EFTER  12.184 miss/kald   8,93 %      ← +59 %
+    #
+    # Aarsagen stod i vagtens egen linje: «stabile=3» paa en tur hvor der
+    # ellers stod «stabile=4». `FORBUNDNE APPS` bygges kun naar brugeren HAR
+    # forbundne plugins — maalt 86 af 99 ture.
+    #
+    # Et praefiks der nogle gange har fire sektioner og andre gange tre, er et
+    # praefiks der ikke matcher. Hver gang sektionen kommer eller gaar,
+    # invalideres alt efter den — inklusive de 120.064 tokens samtalehistorik.
+    #
+    # Fejlen i analysen: jeg maalte hvad sektionerne INDEHOLDT (1 distinkt
+    # udgave hver) og overs:aa om de var TIL STEDE (86/99). «Uaendret indhold»
+    # og «altid til stede» er to forskellige egenskaber, og cachen kraever
+    # begge.
+    #
+    # Hale-positionen er derfor rigtig for alt betinget: dér koster en
+    # sektions komme-og-gaa kun sektionen selv. Det er samme konklusion som
+    # 30/9-kommentaren naaede for tool-kataloget.
     if _dyn_tail:
         parts.append(DYNAMIC_TAIL_SENTINEL)
         parts.extend(_dyn_tail)
@@ -3215,81 +3543,48 @@ def _build_visible_chat_prompt_assembly_impl(
     _assembled_text = "\n\n".join(part for part in parts if part).strip()
     _total_chars = len(_assembled_text)
     _approx_tokens = _total_chars // 4  # rough heuristic — close enough for triage
-    _per_part_chars = [len(p) for p in parts if p]
-    # NAVNET AFLEDES AF INDHOLDET, ikke af et indeks i en parallel liste.
-    #
-    # Den gamle udgave zippede `derived_inputs` mod `parts` på indeks — men de
-    # to lister vokser IKKE i takt (25 `parts.append` mod 42
-    # `derived_inputs.append` i samme funktion, plus `extend`). Hvert navn sad
-    # derfor på et vilkårligt andet stykke, og telemetrien har peget forkert så
-    # længe den har eksisteret. Den fejl er værre end ingen måling: et kort der
-    # peger forkert får en til at skære det forkerte sted.
-    #
-    # Tegnet på at noget var galt: `quick_facts` blev målt til 7051 tegn, mens
-    # dens egen builder har et loft på 1800.
-    #
-    # Første linje af et stykke ER dets overskrift i praksis, og den kan ikke
-    # komme ud af trit med sit eget indhold.
-    def _label_of(text: str) -> str:
-        head = (text or "").lstrip().split("\n", 1)[0].strip()
-        head = head.lstrip("#").strip().rstrip(":").strip()
-        return (head[:48] or "(uden overskrift)").replace(" ", "_")
-
-    _ranked = sorted(
-        ((_label_of(part), len(part)) for part in parts if part),
-        key=lambda kv: kv[1], reverse=True,
-    )
-    _largest = _ranked[:8]
+    # Telemetrien er udskilt til `prompt_assembly_telemetri` (Boy Scout 6/10-2026).
+    # Den udleder navne af indholdet, rangordner, udsender `prompt.assembly_size`
+    # — nu MED halens tegn, saa en beskaering af den ucachede hale kan maales i
+    # stedet for diskuteres — skriver de to journal-linjer og afleverer
+    # sektionerne til impact-telemetrien. Self-safe hele vejen.
     try:
-        from core.eventbus.bus import event_bus
-        event_bus.publish("prompt.assembly_size", {
-            "mode": "visible_chat",
-            "compact": compact,
-            "total_chars": _total_chars,
-            "approx_tokens": _approx_tokens,
-            "part_count": len(_per_part_chars),
-            "largest_sections": [
-                {"label": label, "chars": chars} for label, chars in _largest if chars > 0
-            ],
-            "assembly_ms": _total_ms,
-        })
-    except Exception:
-        pass
-    print(
-        f"prompt-assembly-size chars={_total_chars} approx_tokens={_approx_tokens} "
-        f"parts={len(_per_part_chars)}",
-        file=_sys_mod.stderr,
-        flush=True,
-    )
-    # Fordelingen på ÉN linje, så et døgns journal kan summeres uden at parse
-    # flere linjer sammen. Nul-dele tages med: en del der altid er tom er lige
-    # så interessant som en der fylder.
-    # I ASSEMBLY-RÆKKEFØLGE, ikke sorteret efter størrelse.
-    #
-    # Størrelsen siger hvad der fylder; RÆKKEFØLGEN siger hvad der ødelægger
-    # cachen. DeepSeek matcher fra begyndelsen, så en del der skifter størrelse
-    # — eller kommer og går — forskyder alt EFTER sig. Ligger den tidligt, er
-    # hele præfikset tabt hver tur; ligger den sidst, koster den ingenting.
-    # Sorterer man listen, kan man ikke se forskel på de to tilfælde.
-    print(
-        "prompt-assembly-parts " + " ".join(
-            f"{_label_of(part)}={len(part)}" for part in parts if part
-        ),
-        file=_sys_mod.stderr,
-        flush=True,
-    )
-
-    # Impact-telemetri (prompt.section_answer_impact): husk sektionerne HER, hvor
-    # _label_of er defineret. Den oprindelige placering (før transcript/katalog)
-    # kaldte den nested def før den var bundet → UnboundLocalError, fanget stille
-    # → 0 events nogensinde (verificeret live 4/9 efter to ægte ture).
-    try:
-        from core.services.prompt_section_impact import remember_prompt_sections
-        remember_prompt_sections(
+        from core.services.prompt_assembly_telemetri import rapporter_assembly
+        rapporter_assembly(
+            parts,
+            assembled_text=_assembled_text,
+            compact=compact,
             session_id=session_id or "",
-            sections=[(_label_of(part), part) for part in parts if part],
+            assembly_ms=_total_ms,
         )
-    except Exception:
+    except Exception:  # telemetri maa aldrig vaelte en prompt-build
+        pass
+
+    # Prompt-manifest (2/12-2026): én sektionsversion pr. TUR, dedupliceret på
+    # indhold. Svarer på «var beslutning X i min kontekst?» fra evidens frem for
+    # kodesti — det spørgsmål `agent_run_prompts` besvarer for agent-kørsler.
+    # Målt før byggeriet: prefixen skifter ikke mellem runder (median cache-miss
+    # 957 tokens), så én version pr. tur rækker; rækkefølgen bæres af manifestet.
+    try:
+        from core.services.prompt_assembly_telemetri import label_of as _label_of
+        from core.services.visible_prompt_manifest import gem_sektioner, gem_tur
+        from core.services.run_autonomy_context import current_run_id as _crid
+        # Kun synlige ture (2/12-2026). Lageret svarer paa «hvad byggede HANS svar
+        # paa?», og en autonom tur har ingen bruger der kan stille spoergsmaalet.
+        # Maalt foer filteret: 4 autonome mod 3 synlige ture, 55 % af tegnene —
+        # de ville dominere baade panelet og rekonstruktionen. Filteret sidder her
+        # og ikke i tabellerne, saa historikken bevares og valget kan fortrydes.
+        _rid = str(_crid() or "")
+        if _rid.startswith("visible-"):
+            _manifest = gem_sektioner([(_label_of(p), p) for p in parts if p])
+            if _manifest:
+                gem_tur(
+                    run_id=_rid,
+                    session_id=session_id or "",
+                    provider=provider, model=model,
+                    manifest=_manifest, total_chars=_total_chars,
+                )
+    except Exception:  # observabilitet maa aldrig vaelte en prompt-build
         pass
 
     # TEMP-DIAG: gated system-prompt dump (touch /tmp/jarvis-prompt-dump), rotates
@@ -3326,6 +3621,8 @@ def _build_visible_chat_prompt_assembly_impl(
         parts=len([p for p in parts if p]),
     )
 
+    from core.services.prompt_section_accounting import final_parts
+    final_parts(parts)
     return PromptAssembly(
         mode="visible_chat",
         text=_assembled_text,
@@ -3438,46 +3735,23 @@ def build_heartbeat_prompt_assembly(
         parts.append(due_summary)
         derived_inputs.append("due schedules and open-loop summary")
 
-    # --- Budget-controlled runtime sections ---
-    hb_ctx = heartbeat_context or {}
-    raw_sections = {
-        "capability_truth": _heartbeat_capability_truth_instruction(hb_ctx),
-        "continuity": _heartbeat_continuity_summary(hb_ctx),
-        "liveness": _heartbeat_liveness_summary(hb_ctx),
-        "private_brain": _heartbeat_private_brain_section(hb_ctx),
-        "self_knowledge": _heartbeat_self_knowledge_section(),
-        "cognitive_frame": _cognitive_frame_section(),
-        # These are visible-only; supply None for correct budget omission
-        "self_report": None,
-        "support_signals": None,
-        "inner_visible_bridge": None,
-    }
-
-    selected, attention_trace_obj = _run_budget_selection(
-        profile="heartbeat",
-        sections=raw_sections,
+    # Boy Scout extraction: the complete heartbeat budget unit now lives in a
+    # focused module; callbacks retain the established test/monkeypatch seams.
+    from core.services.prompt_sections.heartbeat_budget import (
+        append_heartbeat_budget_sections,
     )
-
-    _hb_labels = {
-        "capability_truth": "compact capability truth",
-        "continuity": "optional compact continuity summary",
-        "liveness": "bounded heartbeat liveness support",
-        "private_brain": "bounded private brain continuity context",
-        "self_knowledge": "bounded runtime self-knowledge map",
-        "cognitive_frame": "bounded cognitive frame (mode, salience, affordances)",
-    }
-    for sec_name in (
-        "capability_truth",
-        "cognitive_frame",
-        "private_brain",
-        "self_knowledge",
-        "continuity",
-        "liveness",
-    ):
-        content = selected.get(sec_name)
-        if content:
-            parts.append(content)
-            derived_inputs.append(_hb_labels.get(sec_name, sec_name))
+    attention_trace_obj = append_heartbeat_budget_sections(
+        context=heartbeat_context or {},
+        parts=parts,
+        derived_inputs=derived_inputs,
+        capability_truth_builder=_heartbeat_capability_truth_instruction,
+        continuity_builder=_heartbeat_continuity_summary,
+        liveness_builder=_heartbeat_liveness_summary,
+        private_brain_builder=_heartbeat_private_brain_section,
+        self_knowledge_builder=_heartbeat_self_knowledge_section,
+        cognitive_frame_builder=_cognitive_frame_section,
+        run_budget_selection=_run_budget_selection,
+    )
 
     return PromptAssembly(
         mode="heartbeat",
@@ -3995,11 +4269,13 @@ def _channel_context_section(session_id: str | None) -> str | None:
     """
     if not session_id:
         return None
-    from core.services.chat_sessions import get_chat_session, parse_channel_from_session_title
-    session = get_chat_session(session_id)
-    if not session:
+    from core.services.chat_sessions import parse_channel_from_session_title
+    from core.services.session_header import get_session_title
+    # Kun titlen — `get_chat_session` ville læse hele samtalen (300 ms pr. kald).
+    raw_title = get_session_title(session_id)
+    if raw_title is None:
         return None
-    title = str(session.get("title") or "").strip()
+    title = str(raw_title or "").strip()
     channel_type, channel_detail = parse_channel_from_session_title(title)
     if channel_type == "unknown":
         return None
@@ -4074,12 +4350,26 @@ def _visible_chat_rules_instruction(*, workspace_dir: Path) -> str | None:
     # the model saw them — leading to "silent lying" patterns where the
     # model emitted text-form tool calls or promised actions without
     # executing them.
-    return _workspace_optional_file_section(
+    #
+    # Bumped 30 → 60 (18/10-2026): de 47 arbejdsregler fra Claude-importen
+    # blev målt mod den ÆGTE prompt og kun 2 af dem fandtes der. 45 er derfor
+    # skrevet ind i filen som én destilleret linje hver — målefælder, DB,
+    # deploy, UI. Filen er nu 35 linjer, så loftet på 30 klippede fem regler
+    # væk uden en lyd. `max_chars` er pr. LINJE, ikke total (målt i
+    # _workspace_file_section), så 2000 er rigeligt til én regel.
+    text = _workspace_optional_file_section(
         workspace_dir / "VISIBLE_CHAT_RULES.md",
         fallback_path=TEMPLATE_DIR / "VISIBLE_CHAT_RULES.md",
         label="Visible chat guidance rules",
-        max_lines=30,
+        max_lines=60,
         max_chars=2000,
+    )
+    from core.services.prompt_mode_layout import filter_visible_rules
+    from core.tools.tool_scoping import current_tool_scope
+
+    return filter_visible_rules(
+        text,
+        scope=str(current_tool_scope() or "").strip().lower(),
     )
 
 
@@ -4094,249 +4384,85 @@ def _self_correction_nudges_section(*, compact: bool) -> str:
     return ""
 
 
-def _output_discipline_instruction(*, strength: str) -> str:
-    """Tiered output discipline (harness Part 1). BOTH tiers get 'synthesize & stop' (safe for weak —
-    it helps them STOP); STRONG additionally gets conciseness caps (they would truncate weak lanes).
-    Does NOT repeat the self-correction / tool-honesty blocks — those stay as their own sections.
-    `strength` from model_trust.model_strength(); anything but 'strong' → weak tier. Self-safe."""
-    lines = [
-        "Output discipline:",
-        "- After each tool result, consider: do I have enough to answer? If yes, synthesize your",
-        "  findings and respond directly — do not keep calling tools when you already have the answer.",
-        "- Finish your sentence with punctuation before a tool call — never cut off mid-word.",
-        "- Tool results are for you — refer to them in your own words, never reproduce them verbatim.",
-    ]
-    if str(strength) == "strong":
-        lines += [
-            "- Go straight to the point. Try the simplest approach first without going in circles. Do not overdo it.",
-            "- Keep text between tool calls to ≤25 words. Keep final responses to ≤100 words unless the task genuinely requires more.",
-        ]
-    return "\n".join(lines)
+def _flade_paamindelse_section() -> str | None:
+    """Én linje når forrige svar bar en sammenligningstabel uden flade.
 
+    Feedback, ikke censur: den retter intet og afviser intet. Kilden er
+    ``state_store``-nøglen ``flade_paamindelse``, skrevet ved svar-
+    finaliseringen i ``visible_runs``. Tom når forrige svar brugte en flade,
+    eller når det slet ikke havde en tabel der fortjente en.
 
-def _central_notices_section() -> str | None:
-    """Medium-niveau Central-notices til Jarvis (spec 2026-06-23 §2). IKKE severe (dem
-    ntfy'er Centralen), IKKE low (dem er trace-only). Kompakt: max 3, max 1 pr. nerve.
-    Returnerer None (tom sektion) når ingen notices → brænder 0 tokens. Selv-sikker."""
-    try:
-        from core.runtime.db_central_incidents import list_central_incidents
-        incidents = list_central_incidents(unresolved_only=True, limit=40)
-        medium = [
-            i for i in incidents
-            if str(i.get("severity")) == "error"        # ikke "severe"
-            and str(i.get("kind")) != "fail_open"        # ikke sikkerhed
-        ]
-        if not medium:
-            return None
-        seen: set[str] = set()
-        lines: list[str] = []
-        for i in medium[:12]:
-            nerve = f"{i.get('cluster')}/{i.get('nerve')}"
-            if nerve in seen:
-                continue
-            seen.add(nerve)
-            lines.append(f"  • {nerve}: {str(i.get('message') or '')[:80]}")
-            if len(lines) >= 3:
-                break
-        if not lines:
-            return None
-        return "[CENTRAL-NOTICE] medium:\n" + "\n".join(lines)
-    except Exception:
-        return None  # selv-sikker: crash = tom sektion, ikke crashet prompt
-
-
-def _pending_promises_section(session_id: str | None) -> str | None:
-    """Bjørn-gate (16. jun 2026): rejs Jarvis' åbne fremtids-løfter prominent, så
-    han konfronteres med dem NÆSTE tur i stedet for at glide. None hvis ingen.
-
-    Det manglende ansvarligheds-stykke i lie-crisis'en: unfinished_intent fanger
-    løftet i selve turen, men intet holdt ham ansvarlig på tværs af ture. Læser
-    `promise_ledger.pending_promises`. Placeres øverst i den DYNAMISKE assembly."""
-    sid = (session_id or "").strip()
-    if not sid:
-        return None
-    try:
-        from core.services.promise_ledger import pending_promises
-        pend = pending_promises(sid)
-    except Exception:
-        return None
-    if not pend:
-        return None
-    lines = [f'- "{str(p.get("text", "")).strip()}"' for p in pend[-3:] if p.get("text")]
-    if not lines:
-        return None
-    return (
-        "⚠️ ÅBNE LØFTER (Bjørn-gate) — i de seneste ture sagde du at du ville gøre "
-        "følgende. FØR du svarer noget andet: har du FAKTISK gjort det med værktøjer "
-        "i denne tur? Hvis ja, vis beviset (commit-hash fra git log, test-output). "
-        "Hvis nej, så GØR det nu — eller sig ærligt og kort at du ikke har gjort det "
-        "endnu. Ingen flere 'jeg gør det'-løfter uden handling:\n" + "\n".join(lines)
-    )
-
-
-def _connected_connectors_section() -> str | None:
-    """Surface brugerens FORBUNDNE plugins/connectors så Jarvis ved han har adgang.
-
-    Bjørn 17. jun: "vi skal være sikre på at de apps der er connectet faktisk vises
-    for ham så han ved han har adgang og hvordan han skal bruge dem." Læser
-    connectors.list_for_user(current_user_id) og lister kun OAuth-connectors der er
-    BÅDE connected OG enabled (de lokale som computer-use kender han allerede via tools).
+    Målt 5/11-2026: 578 af 591 tabel-svar var ren prosa mens ``vaelg_flade``
+    blev kaldt 111 gange i alt. Værktøjet virker — det bliver bare ikke kaldt,
+    og det her er den billigste kur: én linje i den dynamiske hale, ikke en
+    omskrivning af svaret.
     """
     try:
-        from core.identity.workspace_context import current_user_id
-        from core.services.connectors import list_for_user
-        uid = (current_user_id() or "").strip()
-        if not uid:
-            return None
-        items = list_for_user(uid)
-    except Exception:
+        from core.runtime import state_store
+
+        data = state_store.load_json("flade_paamindelse", {})
+        linje = str((data or {}).get("linje") or "").strip()
+    except Exception:  # fail-open: en påmindelse må aldrig koste en prompt
         return None
-    # Per-connector "sådan bruger du den"-hint (tool-navne). Udvid efterhånden.
-    _HINTS = {
-        "github": "kald github_list_issues(repo='ejer/navn') eller github_list_prs(repo=…)",
-        "gmail": "kald gmail_search(query='is:unread') eller gmail_list() — brugerens egen indbakke",
-        "google-calendar": "kald calendar_list_events() — brugerens kommende aftaler",
-        "google-drive": "kald drive_search(query=…) — brugerens egne Drive-filer",
-        "google-docs": "kald docs_read(document_id=…) — læs et Google-dokument",
-        "google-sheets": "kald sheets_read(spreadsheet_id=…, range='Ark1!A1:D20')",
-        "google-slides": "kald slides_read(presentation_id=…)",
-    }
-    lines: list[str] = []
-    for c in items:
-        if c.get("kind") != "oauth":
-            continue
-        if not (c.get("connected") and c.get("enabled")):
-            continue
-        hint = _HINTS.get(str(c.get("id") or ""))
-        name = str(c.get("name") or c.get("id") or "")
-        lines.append(f"- {name}: forbundet" + (f" — {hint}" if hint else ""))
-    if not lines:
+    if not linje:
         return None
-    return (
-        "🔌 FORBUNDNE APPS (plugins) — brugeren har forbundet disse i Marketplace, og "
-        "du HAR adgang til dem lige nu via dine værktøjer. Brug dem når det er relevant "
-        "i stedet for at sige at du ikke kan:\n" + "\n".join(lines)
+    return f"🖼 FLADE: {linje}"
+
+
+# Smaa hale-sektionsbyggere er flyttet til prompt_sections/tail_section_builders.py (Boy Scout, 2026-10-07;
+# filen var 4.833 linjer). Re-eksporteret, saa eksisterende imports og tests virker uaendret.
+from core.services.prompt_sections.tail_section_builders import (  # noqa: E402,F401
+    _central_notices_section,
+    _connected_connectors_section,
+    _open_questions_section,
+    _pending_promises_section,
+    _time_pin_section,
+)
+
+
+
+# QUICK_FACTS loading and capacity reporting live in their own cohesive module
+# (extracted from this 4k-line contract without changing output bytes).
+from core.services.prompt_quick_facts import (  # noqa: E402,F401
+    QUICK_FACTS_WARN_RATIO,
+    _quick_facts_last_reported,
+    _quick_facts_sections,
+    _quick_facts_capacity_notice as _qf_capacity_notice,
+    _report_quick_facts_pressure as _qf_report,
+    quick_facts_section as _build_quick_facts_section,
+)
+
+def _report_quick_facts_pressure(msg: str, severity: str) -> None:
+    _qf_report(msg, severity)
+
+def _quick_facts_capacity_notice(
+    text: str, *, max_chars: int, cut_at: int | None,
+) -> str | None:
+    return _qf_capacity_notice(
+        text, max_chars=max_chars, cut_at=cut_at,
+        reporter=_report_quick_facts_pressure,
+    )
+
+def _quick_facts_section(
+    *, workspace_dir: Path, max_chars: int = 20000, mode: str | None = None,
+) -> str | None:
+    return _build_quick_facts_section(
+        workspace_dir=workspace_dir, max_chars=max_chars,
+        reporter=_report_quick_facts_pressure,
+        mode=mode,
     )
 
 
-def _open_questions_section(*, limit: int = 5) -> str | None:
-    """Surface curiosity_daemon._open_questions into the visible prompt.
-
-    The daemon collects questions Jarvis wondered about but didn't pursue
-    (gaps in thoughts, "ved ikke", "..."). Without surfacing them they die
-    in the buffer. Showing the recent N gives the model a chance to bring
-    one up if it's relevant to the current turn.
-    """
-    try:
-        from core.services.curiosity_daemon import _open_questions
-        questions = list(_open_questions)[:limit]
-    except Exception:
-        return None
-    if not questions:
-        return None
-    # Compact: show count + first question only; full list via search_memory
-    if len(questions) <= 2:
-        bullets = "\n".join(f"- {q}" for q in questions)
-        return (
-            "Open questions you're carrying (use search_memory for more):\n"
-            f"{bullets}"
-        )
-    first = questions[0]
-    return (
-        f"Open questions: {len(questions)} unresolved (first: \"{first[:80]}\"). "
-        "Use search_memory for full list."
-    )
+from core.services.prompt_sections.chat_mode import (  # noqa: E402,F401
+    _visible_chat_tone_instruction,
+    _visible_mode_orientation_instruction,
+)
 
 
-def _time_pin_section() -> str:
-    """Prominent, unmissable time indicator — placed high in every system prompt.
-
-    Returns a bold-marked block with exact UTC + local Copenhagen time. The
-    model MUST use this when answering any time-related question.
-
-    2026-05-22 (Claude): rewrote from manual UTC+2 offset to ZoneInfo. The
-    original had three bugs that — ironically — made the Lying Engine's
-    Lag 1 itself lie about time:
-      1. Hardcoded `local_offset = 2` → wrong by 1h all winter (CET, UTC+1).
-      2. Midnight-cross: `local_day = now.day` ignored that wrapping past
-         24h flips the calendar day forward.
-      3. Year-cross: month/year similarly never updated when local time
-         crossed New Year while UTC was still on Dec 31.
-
-    Now uses `zoneinfo.ZoneInfo("Europe/Copenhagen")` — DST + day + month +
-    year all derive correctly from astimezone().
-    """
-    from datetime import UTC, datetime as _dt
-    from zoneinfo import ZoneInfo
-
-    now_utc = _dt.now(UTC)
-    local = now_utc.astimezone(ZoneInfo("Europe/Copenhagen"))
-    tz_abbrev = local.strftime("%Z")  # CEST in summer, CET in winter
-    utc_str = now_utc.strftime("%Y-%m-%d %H:%M")
-    # Use English month for international parsability (Jarvis' prompt sprog
-    # is mixed Danish/English; "May" parses the same regardless of language layer).
-    local_date = local.strftime("%d. %B %Y")
-    local_time = local.strftime("%H:%M")
-    return (
-        "⏰═══════════════════════════════════⏰\n"
-        f"⏰ DANSK TID — {local_time} {tz_abbrev}, {local_date} ⏰\n"
-        "⏰═══════════════════════════════════⏰\n"
-        "Use PRECISELY this timestamp if you mention time/date in your answer.\n"
-        "Don't guess — read above. It's your one true time reference."
-    )
-
-
-def _quick_facts_section(*, workspace_dir: Path, max_chars: int = 1800) -> str | None:
-    """Always-on facts block. Unlike MEMORY.md, this is NOT relevance-filtered —
-    stable references (URLs, paths, logins, hosts) must always be in view so
-    Jarvis doesn't re-discover them locally every session."""
-    from core.services.secret_redaction import read_for_prompt
-    path = workspace_dir / "QUICK_FACTS.md"
-    try:
-        raw = read_for_prompt(path)
-    except Exception:
-        return None
-    if raw is None:
-        return None
-    text = raw.strip()
-    if not text:
-        return None
-    if len(text) > max_chars:
-        text = text[: max_chars - 1].rstrip() + "…"
-    return (
-        "Quick Facts (altid gældende — tjek her FØR du leder lokalt eller på nettet):\n"
-        f"{text}"
-    )
-
-
-def _visible_capability_truth_instruction(*, compact: bool) -> str | None:
-    lines = [
-        "Runtime tool calling:",
-        "- You have tools available via native function calling. Use them directly.",
-        "- Core tools include read_file, write_file, edit_file, search, find_files, bash, web_fetch, and web_search.",
-        "- CRITICAL: ALWAYS use the actual tool call mechanism. NEVER simulate tool usage in text.",
-        "- When you need to write a file, CALL write_file. Do NOT say 'I will write' — just call the tool.",
-        "- When you need to run a command, CALL bash. Do NOT describe the command — call it.",
-        "- Safe workspace paths are auto-approved by runtime; blocked or risky paths require user approval or return error.",
-        "- The runtime handles all permissions and approvals automatically. You never need to ask the user.",
-        "- If you need information, use tools proactively. Do not guess from fragments.",
-        "- If a task needs multiple reads, call multiple tools. Continue autonomously instead of asking permission.",
-        "- If the user asks for code analysis, read concrete code files — not just README or directory listings.",
-        "- Project root (source code): " + str(PROJECT_ROOT),
-        "- IMPORTANT: Your live workspace files (SOUL.md, MEMORY.md, USER.md, STANDING_ORDERS.md, SKILLS.md, etc.) "
-        "are at ~/.jarvis-v2/shared/ — NOT inside the project root. "
-        "The project contains a workspace/ template directory but those are NOT your live files. "
-        "Always use ~/.jarvis-v2/shared/ when reading or writing your own identity/memory files.",
-    ]
-    return "\n".join(lines)
-
-
-def _visible_capability_id_summary() -> str | None:
-    lines = [
-        "Available tools: read_file, write_file, edit_file, search, find_files, bash, web_fetch, web_search.",
-        "Call multiple tools in one turn when exploring. Continue autonomously for read-only tasks.",
-    ]
-    return "\n".join(lines)
+from core.services.prompt_sections.visible_capability_truth import (  # noqa: E402,F401
+    _visible_capability_id_summary,
+    _visible_capability_truth_instruction,
+)
 
 
 def _local_model_behavior_instruction(*, workspace_dir: Path) -> str | None:
@@ -4490,154 +4616,13 @@ def _agreement_streak_section() -> str | None:
         return None
 
 
-def _emotion_concept_tone_section() -> str | None:
-    """Affect-relevant runtime substrate (replaces tone-hint injection).
-
-    Design: "Giv mig dataen, ikke dommen" (2026-05-07). Instead of telling
-    Jarvis which tone-tags are active ("warmth", "doubt"), we show him the
-    raw events that affect-coding would have read. He infers his own state.
-
-    Killswitch: ``prompt_affect_substrate_enabled`` (default True). The
-    legacy tone-hint path is gated behind ``prompt_affect_tone_hints_enabled``
-    (default False) — flip both to roll back instantly without code changes.
-    """
-    try:
-        from core.runtime.settings import load_settings
-        s = load_settings()
-        substrate_enabled = bool(getattr(s, "prompt_affect_substrate_enabled", True))
-        tone_hints_enabled = bool(getattr(s, "prompt_affect_tone_hints_enabled", False))
-    except Exception:
-        substrate_enabled, tone_hints_enabled = True, False
-
-    if substrate_enabled:
-        try:
-            from core.services.affect_modulation import compute_affect_substrate
-            lines = compute_affect_substrate()
-        except Exception:
-            lines = []
-        if lines:
-            return (
-                "## Nylige affektivt-relevante events\n"
-                + "\n".join(f"- {ln}" for ln in lines)
-            )
-        return None
-
-    if tone_hints_enabled:
-        try:
-            from core.services.affect_modulation import compute_affect_tone_hints
-            hints = compute_affect_tone_hints()
-        except Exception:
-            return None
-        if not hints:
-            return None
-        return (
-            "## Aktive emotion concepts\n"
-            + "\n".join(f"- {h}" for h in hints)
-        )
-
-    return None
-
-
-def _emotion_signal_section() -> str | None:
-    """Aktive emotion concepts som data — giver Jarvis sit eget følelsespanel.
-
-    I stedet for at blive fortalt hvad han føler (tone-hints), eller kun se
-    rå events (substrat), ser han her det systemet *har registreret* som
-    aktive emotionelle signaler — og kan selv vurdere om de passer.
-
-    Design: "Giv mig dataen, lad mig dømme" (2026-05-08). Tre lag:
-    1. Aktive emotion concepts med intensitet og retning
-    2. Påvirkning på Lag-1 akser (confidence, curiosity, frustration, fatigue)
-    3. Affekt-modulerede adfærdsparametre (search_depth, max_tool_calls, etc.)
-
-    Killswitch: ``prompt_emotion_signal_section_enabled`` (default True).
-    """
-    try:
-        from core.runtime.settings import load_settings
-        s = load_settings()
-        enabled = bool(getattr(s, "prompt_emotion_signal_section_enabled", True))
-    except Exception:
-        enabled = True
-
-    if not enabled:
-        return None
-
-    lines: list[str] = []
-
-    # Lag 1: active emotion concepts
-    try:
-        from core.services.emotion_concepts import (
-            get_active_emotion_concepts,
-            get_lag1_influence_deltas,
-        )
-        concepts = get_active_emotion_concepts()
-        if concepts:
-            lines.append("Registrerede emotionelle signaler (system-estimat, ikke autoritativt):")
-            for c in concepts:
-                name = str(c.get("concept", "?"))
-                intensity = float(c.get("intensity", 0.0))
-                direction = str(c.get("direction", "steady"))
-                cluster = _EMOTION_CONCEPT_CLUSTER.get(name, "")
-                tag = f" [{cluster}]" if cluster else ""
-                arrow = "↑" if direction == "rising" else ("↓" if direction == "falling" else "→")
-                lines.append(f"  - {name} {intensity:.2f} {arrow}{tag}")
-    except Exception:
-        pass
-
-    # Lag 2: Lag-1 influence deltas
-    try:
-        deltas = get_lag1_influence_deltas()
-        active_deltas = {k: round(v, 2) for k, v in deltas.items() if abs(v) > 0.01}
-        if active_deltas:
-            lines.append(f"  ↳ Lag-1 påvirkning: {active_deltas}")
-    except Exception:
-        pass
-
-    # Lag 3: affect-modulated params (may be adjusted by emotion concepts behind the scenes)
-    try:
-        from core.services.affect_modulation import (
-            DEFAULTS as _AFFECT_DEFAULTS,
-            compute_affect_modulated_params,
-        )
-        overrides = compute_affect_modulated_params()
-        active_overrides = {
-            k: v for k, v in overrides.items()
-            if v != _AFFECT_DEFAULTS.get(k)
-        }
-        if active_overrides:
-            lines.append(f"  ↳ Adfærd justeret: {active_overrides}")
-    except Exception:
-        pass
-
-    if len(lines) < 2:  # just the intro line with nothing after
-        return None
-
-    # Append invitation to reflect
-    lines.append(
-        "Giv gerne besked hvis noget ikke føles rigtigt — "
-        "signalet er dit, dommen er din."
-    )
-
-    return "\n".join(lines)
-
-
-# Cluster lookup for emotion signal display
-_EMOTION_CONCEPT_CLUSTER: dict[str, str] = {
-    "joy": "glæde", "wonder": "glæde", "delight": "glæde",
-    "excitement": "glæde", "playfulness": "glæde", "pride": "glæde",
-    "accomplishment": "glæde", "gratitude": "glæde",
-    "confusion": "uro", "doubt": "uro", "shame": "uro",
-    "frustration_blocked": "uro", "tension": "uro", "stuck": "uro",
-    "overwhelm": "uro", "loneliness": "uro",
-    "warmth": "social", "tenderness": "social", "trust_deep": "social",
-    "belonging": "social", "empathy": "social", "awe": "social",
-    "acceptance": "social",
-    "insight": "regulering", "surprise": "regulering",
-    "curiosity_narrow": "regulering", "competence": "regulering",
-    "calm": "regulering", "relief": "regulering",
-    "anticipation": "regulering", "resolve": "regulering",
-    "caution": "regulering", "vigilance": "regulering",
-}
+# Foelelses-signal-sektionerne er udskilt til prompt_sections/emotion_sections.py
+# (Boy Scout, 2026-10-07); re-importeret under de oprindelige private navne.
+from core.services.prompt_sections.emotion_sections import (  # noqa: E402,F401
+    _EMOTION_CONCEPT_CLUSTER,
+    _emotion_concept_tone_section,
+    _emotion_signal_section,
+)
 
 
 def _experience_substrate_section(

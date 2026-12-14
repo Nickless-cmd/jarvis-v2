@@ -32,6 +32,7 @@ class TestMessageStart:
         evt = MessageStart(
             run_id="visible-abc", model="deepseek-v4-flash",
             provider="deepseek", lane="primary", session_id="chat-xyz",
+            origin="wakeup",
         )
         name, payload = _parse_sse(evt.to_sse_line())
         assert name == "message_start"
@@ -39,6 +40,7 @@ class TestMessageStart:
         assert payload["message"]["id"] == "visible-abc"
         assert payload["message"]["model"] == "deepseek-v4-flash"
         assert payload["message"]["session_id"] == "chat-xyz"
+        assert payload["message"]["origin"] == "wakeup"
         assert payload["message"]["usage"]["input_tokens"] == 0
 
     def test_session_id_optional(self):
@@ -47,6 +49,7 @@ class TestMessageStart:
         )
         _, payload = _parse_sse(evt.to_sse_line())
         assert payload["message"]["session_id"] is None
+        assert payload["message"]["origin"] == ""
 
 
 class TestContentBlockStart:
@@ -57,6 +60,12 @@ class TestContentBlockStart:
         assert payload["index"] == 0
         assert payload["content_block"]["type"] == "text"
         assert payload["content_block"]["text"] == ""
+        assert "phase" not in payload["content_block"]
+
+    def test_text_block_phase(self):
+        evt = ContentBlockStart(index=0, block_type="text", phase="commentary")
+        _, payload = _parse_sse(evt.to_sse_line())
+        assert payload["content_block"]["phase"] == "commentary"
 
     def test_thinking_block(self):
         evt = ContentBlockStart(index=1, block_type="thinking")
@@ -171,3 +180,23 @@ class TestSystemEvent:
         _, payload = _parse_sse(evt.to_sse_line())
         assert payload["kind"] == "capability"
         assert payload["payload"]["auto"] is True
+
+    def test_reply_skipped_er_dokumenteret_kind(self):
+        evt = SystemEvent(kind="reply_skipped", payload={
+            "reason": "ren kvittering: 'tak'",
+            "reaction": "🙏",
+            "message_id": "m-123",
+            "reaction_registered": True,
+        })
+        linje = evt.to_sse_line()
+        assert '"kind": "reply_skipped"' in linje
+        assert '"reaction_registered": true' in linje
+
+    def test_reply_skipped_uden_registrering_paastaar_ingen_reaktion(self):
+        evt = SystemEvent(kind="reply_skipped", payload={
+            "reason": "ren kvittering: 'tak'",
+            "reaction": "",
+            "message_id": "m-123",
+            "reaction_registered": False,
+        })
+        assert json.loads(evt.to_sse_line().split("data: ", 1)[1])["payload"]["reaction"] == ""

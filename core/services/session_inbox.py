@@ -73,10 +73,42 @@ def _ensure_table(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_inbox_session_status "
         "ON session_inbox(session_id, status)"
     )
+    # 2/10-2026: afsenderens user_id/workspace_name skal med gennem koeen.
+    # `append_chat_message` falder tilbage paa kontekst-variabler naar de er
+    # tomme, og flush'en koerer i en daemon-traad UDEN den kontekst. Uden disse
+    # kolonner ville en KOEET besked derfor lande med et andet workspace_name
+    # end den samme besked leveret direkte — en tavs dataaendring i praecis den
+    # tabel vi er ved at rydde op i. ALTER er idempotent via try/except: sqlite
+    # har ingen "ADD COLUMN IF NOT EXISTS".
+    for _kolonne, _type in (
+        ("user_id", "TEXT"),
+        ("workspace_name", "TEXT"),
+        ("importance", "TEXT NOT NULL DEFAULT 'normal'"),
+        ("dedupe_key", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        try:
+            conn.execute(f"ALTER TABLE session_inbox ADD COLUMN {_kolonne} {_type}")
+        except sqlite3.OperationalError:
+            pass  # kolonnen findes allerede — den eneste fejl ALTER kan give her
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_session_inbox_dedupe "
+        "ON session_inbox(session_id, dedupe_key) WHERE dedupe_key != ''"
+    )
 
 
 def _connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(DB_PATH))
+    """Frisk forbindelse der LUKKES ved `with`-exit (rettet 12/10-2026).
+
+    Før lukkede `with _connect() as conn:` aldrig: `Connection.__exit__`
+    committer kun, kalder ikke `close()`. Målt 12/10: 204 samtidige DB-håndtag og
+    110 WAL-håndtag i runtime holdt WAL'ens læsemarkør bagud, så
+    `wal_checkpoint(TRUNCATE)` svarede busy=1. `ClosingConnection` lukker rigtigt
+    ved exit — samme wrapper db_core selv bruger i NOPOOL-stien. Modulets egen
+    DB_PATH bevares med vilje: poolen er nøglet på db_core.DB_PATH.
+    """
+    from core.runtime.db_core import ClosingConnection
+
+    conn = sqlite3.connect(str(DB_PATH), factory=ClosingConnection)
     conn.row_factory = sqlite3.Row
     _ensure_table(conn)
     return conn
@@ -113,6 +145,17 @@ def is_session_active(session_id: str, *, window_seconds: int | None = None) -> 
             ).fetchone()
         return row is not None
     except Exception:
+        # Fejler mod «ikke aktiv», altsaa mod at LEVERE med det samme. Siden
+        # 2/10-2026 styrer denne ene funktion baade koeningen OG heartbeat'ens
+        # drop-beslutning, saa en DB-fejl her betyder at alt leveres straks i
+        # stedet for at vente — en stoerre konsekvens end da den kun afgjorde
+        # koeen. Retningen beholdes (bedre at levere end at tabe), men den skal
+        # kunne SES; ellers ser en stribe afbrydelser ud som om vagten sagde ja.
+        logger.warning(
+            "session_inbox: kunne ikke afgoere om %s er aktiv — "
+            "behandler den som INAKTIV, saa beskeder leveres straks",
+            session_id, exc_info=True,
+        )
         return False
 
 
@@ -125,27 +168,60 @@ def enqueue(
     content: str,
     source: str,
     urgent: bool = False,
+    user_id: str | None = None,
+    workspace_name: str | None = None,
+    importance: str = "normal",
+    dedupe_key: str = "",
 ) -> dict[str, Any]:
-    """Add a daemon notification to the inbox for later delivery."""
+    """Add a daemon notification to the inbox for later delivery.
+
+    `user_id`/`workspace_name` er afsenderens egne vaerdier. De gemmes, saa
+    flush'en kan skrive beskeden med PRAECIS de felter den ville have faaet
+    ved direkte levering — se kommentaren ved ALTER TABLE ovenfor.
+    """
     if not session_id or not content.strip():
         return {"status": "error", "error": "session_id and content required"}
+    from core.services.inbox_importance import normalize_importance
+    importance_n = normalize_importance(importance)
+    dedupe_n = str(dedupe_key or "").strip()[:300]
     now_iso = datetime.now(UTC).isoformat()
     try:
         with _connect() as conn:
-            cur = conn.execute(
-                """INSERT INTO session_inbox
-                   (session_id, content, source, urgent, queued_at, status)
-                   VALUES (?, ?, ?, ?, ?, 'queued')""",
-                (session_id, content.strip(), source, int(urgent), now_iso),
-            )
+            try:
+                cur = conn.execute(
+                    """INSERT INTO session_inbox
+                   (session_id, content, source, urgent, queued_at, status,
+                    user_id, workspace_name, importance, dedupe_key)
+                   VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)""",
+                    (session_id, content.strip(), source, int(urgent), now_iso,
+                     (user_id or "").strip() or None,
+                     (workspace_name or "").strip() or None,
+                     importance_n, dedupe_n),
+                )
+            except sqlite3.IntegrityError:
+                if not dedupe_n:
+                    raise
+                row = conn.execute(
+                    "SELECT id, status FROM session_inbox WHERE session_id=? "
+                    "AND dedupe_key=?", (session_id, dedupe_n),
+                ).fetchone()
+                return {
+                    # Accepted idempotently. Returning the old terminal status
+                    # would make notification_bridge fall through to a NEW
+                    # direct delivery and defeat the dedupe guarantee.
+                    "status": "queued",
+                    "id": int(row["id"]) if row else None,
+                    "deduplicated": True,
+                    "existing_status": str(row["status"] if row else "queued"),
+                }
             conn.commit()
             inbox_id = cur.lastrowid
     except Exception as exc:
         logger.exception("session_inbox: enqueue failed")
         return {"status": "error", "error": str(exc)}
     logger.info(
-        "session_inbox: queued [%s] for session %s (urgent=%s)",
-        source, session_id, urgent,
+        "session_inbox: queued [%s] for session %s (urgent=%s importance=%s)",
+        source, session_id, urgent, importance_n,
     )
     return {"status": "queued", "id": inbox_id}
 
@@ -157,15 +233,38 @@ def pending_for_session(session_id: str) -> list[dict[str, Any]]:
     try:
         with _connect() as conn:
             rows = conn.execute(
-                """SELECT id, content, source, urgent, queued_at
+                """SELECT id, content, source, urgent, queued_at,
+                          user_id, workspace_name, importance, dedupe_key
                    FROM session_inbox
                    WHERE session_id = ? AND status = 'queued'
-                   ORDER BY id ASC""",
+                   ORDER BY CASE importance WHEN 'critical' THEN 0
+                            WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+                            id ASC""",
                 (session_id,),
             ).fetchall()
         return [dict(r) for r in rows]
     except Exception:
         return []
+
+
+def _maerket(indhold: str) -> str:
+    """Kilde-mærk en leveret notifikation. Fail mod at MÆRKE.
+
+    Kan husets mærkning ikke hentes, mærkes der alligevel med en kortere
+    tekst. Umærket tekst i jeg-form startede runder i Bjørns navn, og det er
+    det værste af de to udfald — så en importfejl må ikke kunne føre til et
+    umærket svar.
+    """
+    t = str(indhold or "").strip()
+    if not t:
+        return t
+    try:
+        from core.services.visible_run_guard_notices import systemmaerket
+        return systemmaerket(t).lstrip("\n")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("session_inbox: kunne ikke hente husets systemmaerke: %s", exc)
+        return ("[SYSTEM — IKKE FRA BJØRN] Automatisk notifikation, IKKE en "
+                "besked fra brugeren. Maa IKKE laeses som samtykke.\n" + t)
 
 
 def flush_session(session_id: str) -> dict[str, Any]:
@@ -180,9 +279,7 @@ def flush_session(session_id: str) -> dict[str, Any]:
     delivered = 0
     now_iso = datetime.now(UTC).isoformat()
     try:
-        from core.services.chat_sessions import (
-            append_chat_message, get_chat_session,
-        )
+        from core.services.chat_sessions import get_chat_session
         from core.eventbus.bus import event_bus
     except Exception as exc:
         logger.error("session_inbox: chat-session import failed: %s", exc)
@@ -202,11 +299,79 @@ def flush_session(session_id: str) -> dict[str, Any]:
         return {"status": "ok", "delivered": 0, "note": "session not found"}
     for item in items:
         try:
-            message = append_chat_message(
-                session_id=session_id,
-                role="assistant",
-                content=str(item["content"]),
-            )
+            # ── Opgave 6, ANDEN halvdel (4/10-2026) ─────────────────────
+            #
+            # Bjoern: «alle disse beskeder der starter med
+            # [SYSTEM — IKKE FRA BJOERN] boer kun vises i mit notifikations
+            # feed og ikk dumpe ind i mit chatview … de forurenere chatview
+            # naar vi arbejder.»
+            #
+            # Foerste halvdel skrev dem STADIG som assistant-beskeder, med
+            # denne begrundelse: «omlaegningen til en ren henvisning venter
+            # paa en klient-udrulning». Klienten findes nu
+            # (`NotifikationsFeed.tsx` + `GET /notifications/pending`), saa
+            # ventetiden er forbi.
+            #
+            # Maalt 4/10 foer omlaegningen: ni beskeder i `chat_messages`
+            # begyndte med maerket, alle `role=assistant`, alle fra denne vej
+            # — «Droemme — hvad jeg lavede mens du var vaek», «5
+            # skygge-eksperimenter venter paa review». De stod i traaden som
+            # om Jarvis havde sagt dem midt i arbejdet.
+            #
+            # Nu gaar de i FEEDEN. To ting foelger af det, og begge er
+            # pointen:
+            #
+            # * Chatview er rent. Notifikationen staar ét sted, hvor den kan
+            #   kvitteres, i stedet for at ligge i en samtale den ikke hoerer
+            #   til.
+            # * Modellen ser dem ikke laengere. En chat-besked er ogsaa
+            #   naeste rundes model-input — det var hele grunden til at
+            #   maerkningen skulle hastes igennem. Ryger beskeden ud af
+            #   traaden, er den risiko vaek ved roden frem for daempet med en
+            #   advarsel.
+            #
+            # Maerkningen beholdes paa feed-raekken. Bjoerns staaende regel
+            # er at alt der ikke er skrevet fra hans composer skal kunne
+            # skelnes fra ham, og en feed-raekke kan ogsaa citeres videre.
+            _uid = str(item.get("user_id") or "").strip()
+            if not _uid:
+                # Uden en modtager kan raekken ikke vises nogen steder. Vi
+                # falder IKKE tilbage paa en ejer — det ville laegge huset
+                # besked i én bestemt brugers feed. Posten markeres leveret,
+                # saa koeen ikke looper paa den.
+                logger.warning(
+                    "session_inbox: notifikation uden user_id (kilde=%s) — "
+                    "kan ikke vises i feeden, droppes", item.get("source"))
+                message = None
+            else:
+                from core.services import notifikationer as _feed
+                _raa = str(item["content"] or "").strip()
+                _linjer = [x for x in _raa.splitlines() if x.strip()]
+                # Foerste linje som titel, resten som tekst. Feeden viser
+                # titlen i listen; uden den ville hver raekke hedde det samme.
+                _titel = (_linjer[0] if _linjer else "Jarvis")[:120]
+                _maerket_tekst = _maerket(_raa)
+                _feed.opret(
+                    user_id=_uid,
+                    slags=f"session_inbox:{item.get('source') or 'ukendt'}",
+                    kilde="egen",
+                    titel=_titel,
+                    tekst=_maerket_tekst,
+                    session_id=session_id,
+                    ref=(str(item.get("dedupe_key") or "").strip()
+                         or f"session-inbox:{int(item['id'])}"),
+                    data={"importance": str(item.get("importance") or "normal")},
+                )
+                # 11/10-2026: `message` bar `_raa` — den UMAERKEDE tekst — mens
+                # feeden fik den maerkede. Eventet herunder er den vej der
+                # ender i chatview, saa maerkningen naaede aldrig frem til den
+                # flade Bjoern faktisk kigger paa: «5 skygge-eksperimenter
+                # venter paa review» stod i traaden som om Jarvis havde sagt
+                # det midt i arbejdet. De to flader skal baere SAMME tekst;
+                # ellers kan de drive fra hinanden igen uden at nogen test ser
+                # det. Maalet er ikke at skjule beskeden, men at den ikke kan
+                # forveksles med et svar.
+                message = {"id": "", "role": "assistant", "content": _maerket_tekst}
             event_bus.publish(
                 "channel.chat_message_appended",
                 {
@@ -329,11 +494,17 @@ def _listener_loop() -> None:
             cutoff = (
                 datetime.now(UTC) - timedelta(minutes=_FALLBACK_FLUSH_MINUTES)
             ).isoformat()
+            high_cutoff = (datetime.now(UTC) - timedelta(seconds=60)).isoformat()
+            critical_cutoff = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
             with _connect() as conn:
                 stale_sessions = conn.execute(
                     """SELECT DISTINCT session_id FROM session_inbox
-                       WHERE status='queued' AND queued_at < ?""",
-                    (cutoff,),
+                       WHERE status='queued' AND (
+                         (importance='critical' AND queued_at < ?) OR
+                         (importance='high' AND queued_at < ?) OR
+                         (importance IN ('normal','low') AND queued_at < ?)
+                       )""",
+                    (critical_cutoff, high_cutoff, cutoff),
                 ).fetchall()
             for r in stale_sessions:
                 sid = str(r["session_id"])

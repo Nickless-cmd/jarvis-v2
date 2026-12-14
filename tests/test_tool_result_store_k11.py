@@ -41,7 +41,7 @@ def test_ejeren_loeftes_ud_af_runtime_noeglerne():
     rid = S.save_tool_result("bash", {"command": "ls",
                                       "_runtime_user_id": "bjorn",
                                       "_runtime_session_id": "s1"}, "ud")
-    d = S.get_tool_result(rid)
+    d = S.get_tool_result(rid, user_id="bjorn")
     assert d["owner_user_id"] == "bjorn" and d["session_id"] == "s1"
 
 
@@ -51,7 +51,7 @@ def test_runtime_noeglerne_gemmes_IKKE():
     rid = S.save_tool_result("bash", {"command": "ls",
                                       "_runtime_user_id": "bjorn",
                                       "_runtime_trust_all": True}, "ud")
-    args = S.get_tool_result(rid)["arguments"]
+    args = S.get_tool_result(rid, user_id="bjorn")["arguments"]
     assert args == {"command": "ls"}
     raa = (S.TOOL_RESULTS_DIR / f"{rid}.json").read_text(encoding="utf-8")
     assert "_runtime_trust_all" not in raa
@@ -72,10 +72,21 @@ def test_en_ANDEN_bruger_naegtes(caplog):
     assert "naegtede hentning" in caplog.text
 
 
-def test_uden_spoerger_tjekkes_der_ikke():
-    """Interne kaldere uden bruger-kontekst maa stadig laese."""
+def test_uden_spoerger_naegtes_naar_posten_har_ejer(caplog):
+    """P6 (agent-review 8/12-2026): en post MED ejer maa ikke laeses af en
+    spoerger der ikke er identificeret.
+
+    Foer gled `None` igennem som «bibliotekets default», saa en model uden
+    runtime-id kunne hente en anden brugers raadata ved at kende id'et. Denne
+    test paastod tidligere det MODSATTE; reglen er nyere (f83648939) end
+    testen (7a05f1a90), og reglen er den gaeldende kontrakt.
+    """
     rid = S.save_tool_result("bash", {"_runtime_user_id": "bjorn"}, "ud")
-    assert S.get_tool_result(rid) is not None
+    with caplog.at_level(logging.WARNING):
+        assert S.get_tool_result(rid) is None
+    assert "spoergeren er ikke identificeret" in caplog.text
+    # Legacy uden ejer er upaavirket — se testen nedenfor.
+    assert S.get_tool_result(rid, user_id="bjorn") is not None
 
 
 def test_LEGACY_uden_ejer_slipper_igennem():

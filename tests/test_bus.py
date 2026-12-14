@@ -12,9 +12,30 @@ import threading
 import time
 from types import SimpleNamespace
 from typing import Any
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pathlib import Path
+
+
+def test_verification_window_keeps_more_than_200_events(event_bus):
+    from core.runtime.db import connect
+    from core.services.verification_gate import _recent_events
+
+    now = datetime.now(UTC)
+    rows = [
+        ("tool.completed", '{"tool":"write_file","status":"ok"}',
+         (now - timedelta(seconds=i * 60 / 105)).isoformat())
+        for i in range(1040)
+    ]
+    rows += [("tool.completed", "{}", (now - timedelta(minutes=11)).isoformat()),
+             ("runtime.started", "{}", now.isoformat())]
+    with connect() as conn:
+        conn.executemany("INSERT INTO events(kind,payload_json,created_at) VALUES (?,?,?)", rows)
+        conn.commit()
+    events = _recent_events(minutes=10)
+    assert len(events) == 1040
+    assert min(e["created_at"] for e in events) < (now - timedelta(minutes=9)).isoformat()
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +109,8 @@ def event_bus(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, request) -> Any:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 kind TEXT NOT NULL,
                 payload_json TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                actor_json TEXT
             )
             """
         )
@@ -216,6 +238,134 @@ class TestPublishAndFlush:
         assert any(
             "timed out" in msg for msg in caplog.messages
         ), "Expected timeout warning"
+
+
+    def test_flush_kan_ikke_springe_over_koeen(self):
+        """REGRESSION (Bjørn, 12/11-2026): seq-tallet var ikke bevis for at alt var skrevet.
+
+        `_write_seq >= _publish_seq` kunne blive sandt uden at et eneste event var
+        persisteret, i to tilfælde: et DROPPET event sprang `_write_seq` frem til
+        sit eget seq (så 10.000 accepterede + 1 droppet så ud som «alt skrevet»),
+        og writer-tråden rykkede den også når en batch blev spillet til
+        dead-letter. Her står `_write_seq` præcis som den gamle måling ville
+        tolke som færdig, mens tre events er uafgjorte: flush() skal vente.
+        """
+        from core.eventbus.bus import EventBus
+
+        b = EventBus.__new__(EventBus)  # uden __init__: ingen writer-tråd
+        b._seq_lock = threading.Lock()
+        b._publish_seq = 3
+        b._write_seq = 3  # ser ud som «alt skrevet»
+        b._pending = 3  # men tre events er stadig uafgjorte
+        b._writer_queue = queue.Queue()
+
+        start = time.monotonic()
+        b.flush(timeout=0.3)
+        brugt = time.monotonic() - start
+        assert brugt >= 0.25, (
+            "flush() returnerede på seq-tallet selvom tre events var uafgjorte"
+        )
+
+    def test_flush_returnerer_naar_intet_er_uafgjort(self):
+        """Positiv kontrol: er der intet i flugt, må flush() ikke vente.
+
+        Uden den ville den foregående test også være grøn hvis flush() altid
+        ventede til timeout — så beviste den intet om tælleren.
+        """
+        from core.eventbus.bus import EventBus
+
+        b = EventBus.__new__(EventBus)
+        b._seq_lock = threading.Lock()
+        b._publish_seq = 3
+        b._write_seq = 3
+        b._pending = 0
+        b._writer_queue = queue.Queue()
+
+        start = time.monotonic()
+        b.flush(timeout=1.0)
+        assert time.monotonic() - start < 0.2, "flush() ventede uden uafgjorte events"
+
+    def test_pending_er_oeket_foer_eventet_bliver_synligt(self):
+        """RÆKKEFØLGEN ER BEVISET (Bjørn, 12/11-2026): tælleren skal op FØR køen.
+
+        Før blev `_pending` øget EFTER `put_nowait`. Writer-tråden kunne derfor
+        hente eventet, skrive det og decrementere (clampet til nul) i vinduet
+        mellem de to linjer — og så stod tælleren permanent på 1, mens flush()
+        ventede til timeout på et event der for længst var committet.
+
+        Testen gennemtvinger netop det interleaving: den læser `_pending` i det
+        øjeblik eventet bliver synligt i køen. Er den 0 dér, kan writer-tråden
+        nå at se det usynligt-talt, og race'en er tilbage.
+        """
+        from core.eventbus.bus import EventBus
+
+        b = EventBus.__new__(EventBus)  # uden __init__: ingen writer-tråd
+        b._seq_lock = threading.Lock()
+        b._publish_seq = 0
+        b._write_seq = 0
+        b._pending = 0
+
+        set_ved_put: list[int] = []
+
+        class _Koe:
+            def put_nowait(self, item):
+                # Læses på det præcise tidspunkt hvor writer-tråden ville kunne
+                # se eventet. Det er hele målingen.
+                set_ved_put.append(b._pending)
+
+            def qsize(self):
+                return 0
+
+        b._writer_queue = _Koe()
+
+        seq = b.publish("runtime.test_race", {"x": 1})
+
+        assert seq == 1, "eventet skulle være accepteret"
+        assert set_ved_put == [1], (
+            f"tælleren stod på {set_ved_put} da eventet blev synligt — "
+            "writer-tråden kan nå at decrementere før den blev øget"
+        )
+        assert b.pending_count() == 1
+
+    def test_drop_ruller_taelleren_tilbage(self):
+        """Et droppet event blev aldrig synligt — tælleren må ikke blive stående.
+
+        Med `_pending += 1` flyttet op FØR kø-indsættelsen er der nu en vej hvor
+        tælleren øges og indsættelsen fejler. Uden tilbagerulning ville flush()
+        vente på et event der aldrig kommer.
+        """
+        from core.eventbus.bus import EventBus
+
+        b = EventBus.__new__(EventBus)
+        b._seq_lock = threading.Lock()
+        b._publish_seq = 0
+        b._write_seq = 0
+        b._pending = 0
+        b._dropped_total = 0
+        b._writer_queue = queue.Queue(maxsize=1)
+        b._writer_queue.put_nowait({"optaget": True})  # køen er nu fuld
+
+        assert b.publish("runtime.test_drop", {"x": 1}) is None
+        assert b.pending_count() == 0, (
+            "tælleren stod tilbage på et event der blev droppet"
+        )
+
+    def test_taelleren_klampes_ikke_tavst(self):
+        """KILDE-VAGT: `max(0, ...)` i nedtællingen gjorde et invariantbrud usynligt.
+
+        Klampen var ikke kosmetisk — den var årsagen til at race'en kunne stå i
+        produktion uden at nogen så den: tælleren blev «rigtig» ved at blive
+        klippet, ikke ved at blive talt rigtigt. Et brud skal logges.
+        """
+        from pathlib import Path
+
+        kilde = Path("core/eventbus/bus.py").read_text(encoding="utf-8")
+        assert "self._pending = max(0, self._pending - len(batch))" not in kilde, (
+            "klampen er tilbage — den skjuler et invariantbrud i stedet for at melde det"
+        )
+        assert "pending-invariant brudt" in kilde, (
+            "bruddet skal rapporteres i loggen, ikke ties ihjel"
+        )
 
 
 class TestSubscribe:
@@ -507,3 +657,207 @@ class TestEdgeCases:
         assert count >= expected - 10, (
             f"Only got {count}/{expected} concurrent events"
         )
+
+
+# ---------------------------------------------------------------------------
+# Dead-letter: en batch der ikke kan committes SPILLES til disk, kastes ikke
+# ---------------------------------------------------------------------------
+
+import sqlite3  # noqa: E402
+
+
+def _dead_letter_fil(tmp_db: Path) -> Path:
+    return tmp_db.parent / "eventbus_dead_letter.jsonl"
+
+
+class TestDeadLetter:
+    """Målt 6/10-2026: før dette blev en batch der fejlede to gange KASTET.
+
+    Rækken nåede hverken events-tabellen eller abonnenterne, og hverken
+    krydsproces-relæet (krydsproces.py) eller poll-vejene (recent_since_id)
+    kunne genskabe den — de læser alle tabellen hvor rækken aldrig kom. Tabet
+    var derfor endeligt. Målt i journalen: 60 events på tre døgn, klumpet i ét
+    46-minutters vindue hvor ~3,6 % af trafikken faldt — heraf ~8 bærende
+    (chat-beskeder, beslutningsbrud, godkendelser).
+    """
+
+    def _spild(self, bus, monkeypatch, antal: int = 1) -> None:
+        """Tving publishes gennem den fejlede skrive-vej (retry → spill)."""
+
+        def _boom(_batch):
+            raise sqlite3.OperationalError("database is locked")
+
+        monkeypatch.setattr(bus, "_write_events_batch", _boom)
+        for i in range(antal):
+            bus.publish("alpha.spild", {"i": i})
+        bus.flush()
+
+    def test_fejlet_skrivning_spilles_til_disk_i_stedet_for_at_kastes(
+        self, event_bus, monkeypatch, tmp_path
+    ):
+        self._spild(event_bus, monkeypatch, antal=3)
+
+        fil = _dead_letter_fil(tmp_path / "jarvis.db")
+        assert fil.exists(), "batchen skal være spillet til disk, ikke kastet"
+        linjer = [
+            linje for linje in fil.read_text(encoding="utf-8").splitlines() if linje.strip()
+        ]
+        assert len(linjer) == 3
+        assert all(json.loads(linje)["kind"] == "alpha.spild" for linje in linjer)
+
+    def test_intet_spilles_naar_skrivningen_lykkes(self, event_bus, tmp_path):
+        event_bus.publish("alpha.fin", {"ok": True})
+        event_bus.flush()
+
+        fil = _dead_letter_fil(tmp_path / "jarvis.db")
+        assert not fil.exists(), "en vellykket skrivning må ikke efterlade en fil"
+
+    def test_drain_genindlaeser_events_med_deres_aegte_tid(
+        self, event_bus, monkeypatch, tmp_path
+    ):
+        from core.runtime.db import connect
+
+        aegte = event_bus._write_events_batch
+        self._spild(event_bus, monkeypatch, antal=2)
+        monkeypatch.setattr(event_bus, "_write_events_batch", aegte)
+
+        fil = _dead_letter_fil(tmp_path / "jarvis.db")
+        spillede = [
+            json.loads(linje)
+            for linje in fil.read_text(encoding="utf-8").splitlines()
+            if linje.strip()
+        ]
+        assert len(spillede) == 2
+
+        antal = event_bus._drain_dead_letter()
+        assert antal == 2
+
+        with connect() as conn:
+            rows = conn.execute(
+                "SELECT kind, payload_json, created_at FROM events ORDER BY id"
+            ).fetchall()
+        assert len(rows) == 2
+        assert all(r["kind"] == "alpha.spild" for r in rows)
+        # Tiden er den OPRINDELIGE, ikke drain-tidspunktet.
+        assert [r["created_at"] for r in rows] == [s["created_at"] for s in spillede]
+        assert fil.read_text(encoding="utf-8").strip() == "", "filen skal tømmes"
+
+    def test_drain_beholder_resten_naar_skrivningen_stadig_fejler(
+        self, event_bus, monkeypatch, tmp_path
+    ):
+        self._spild(event_bus, monkeypatch, antal=2)  # _boom står stadig
+
+        antal = event_bus._drain_dead_letter()
+        assert antal == 0
+
+        fil = _dead_letter_fil(tmp_path / "jarvis.db")
+        resterende = [
+            linje for linje in fil.read_text(encoding="utf-8").splitlines() if linje.strip()
+        ]
+        assert len(resterende) == 2, "intet må gå tabt når drain fejler"
+
+    def test_stats_taeller_spild_og_drain(self, event_bus, monkeypatch, tmp_path):
+        aegte = event_bus._write_events_batch
+        self._spild(event_bus, monkeypatch, antal=2)
+        monkeypatch.setattr(event_bus, "_write_events_batch", aegte)
+
+        foer = event_bus.dead_letter_stats()
+        assert foer["spilled_total"] == 2
+        assert foer["drained_total"] == 0
+        assert foer["pending_bytes"] > 0
+
+        event_bus._drain_dead_letter()
+
+        efter = event_bus.dead_letter_stats()
+        assert efter["spilled_total"] == 2
+        assert efter["drained_total"] == 2
+        assert efter["pending_bytes"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Tavse fejlveje (30/11-2026): drop-tæller, subscriber-overflow, korrupte linjer
+# ---------------------------------------------------------------------------
+
+
+class TestSilentFailurePaths:
+    def test_droppet_event_taelles_i_dead_letter_stats(self, event_bus, monkeypatch):
+        import core.eventbus.bus as bus_mod
+
+        b = event_bus
+        b.flush()
+        # Fuld kø uden at writer kan dræne: erstat midlertidigt med en fuld kø.
+        original = b._writer_queue
+        fuld = queue.Queue(maxsize=1)
+        fuld.put_nowait({"optaget": True})
+        monkeypatch.setattr(b, "_writer_queue", fuld)
+        try:
+            assert b.dead_letter_stats()["dropped_total"] == 0
+            assert b.publish("alpha.drop", {}) is None
+            assert b.publish("alpha.drop", {}) is None
+            assert b.dead_letter_stats()["dropped_total"] == 2
+        finally:
+            monkeypatch.setattr(b, "_writer_queue", original)
+        assert bus_mod  # modul importeret
+
+    def test_subscriber_overflow_taelles_logges_og_stalder_ikke(
+        self, event_bus, monkeypatch, caplog
+    ):
+        import core.eventbus.bus as bus_mod
+
+        monkeypatch.setattr(bus_mod, "_SUBSCRIBER_QUEUE_MAXSIZE", 2)
+        b = event_bus
+        sub = b.subscribe()
+        assert sub.maxsize == 2
+        with caplog.at_level("WARNING", logger="core.eventbus.bus"):
+            for i in range(5):
+                b._notify_subscribers({"kind": "alpha.x", "i": i})
+        assert sub.qsize() == 2
+        stats = b.dead_letter_stats()
+        assert stats["subscriber_overflow_total"] == 3
+        assert stats["max_subscriber_queue_depth"] == 2
+        assert any("abonnent-kø FULD" in r.getMessage() for r in caplog.records)
+
+    def test_unsubscribe_leverer_sentinel_til_fuld_koe(self, event_bus, monkeypatch):
+        import core.eventbus.bus as bus_mod
+
+        monkeypatch.setattr(bus_mod, "_SUBSCRIBER_QUEUE_MAXSIZE", 1)
+        sub = event_bus.subscribe()
+        event_bus._notify_subscribers({"kind": "alpha.x"})
+        event_bus.unsubscribe(sub)  # må ikke kaste queue.Full
+        assert sub.get_nowait() is None
+
+    def test_korrupt_dead_letter_linje_karantaenes_ikke_slettes(
+        self, event_bus, tmp_path, caplog
+    ):
+        fil = _dead_letter_fil(tmp_path / "jarvis.db")
+        god = json.dumps(
+            {
+                "kind": "alpha.god",
+                "payload": {},
+                "payload_json": "{}",
+                "created_at": "2026-11-30T00:00:00+00:00",
+                "caused_by": None,
+                "edge_kind": "triggered",
+            }
+        )
+        fil.write_text("{ikke json\n" + god + "\n", encoding="utf-8")
+        with caplog.at_level("WARNING", logger="core.eventbus.bus"):
+            assert event_bus._drain_dead_letter() == 1
+        karantaene = fil.with_name("eventbus_dead_letter.corrupt.jsonl")
+        assert "{ikke json" in karantaene.read_text(encoding="utf-8")
+        assert event_bus.dead_letter_stats()["corrupt_total"] == 1
+        assert any("korrupte" in r.getMessage() for r in caplog.records)
+
+    def test_get_current_event_fejl_logges_og_taelles(
+        self, event_bus, monkeypatch, caplog
+    ):
+        import core.eventbus.context as ctx
+
+        def _boom():
+            raise RuntimeError("ctx kaput")
+
+        monkeypatch.setattr(ctx, "get_current_event", _boom)
+        with caplog.at_level("WARNING", logger="core.eventbus.bus"):
+            event_bus.publish("alpha.ctx", {})
+        assert event_bus.dead_letter_stats()["causal_context_errors_total"] == 1
+        assert any("kausalkæden" in r.getMessage() for r in caplog.records)

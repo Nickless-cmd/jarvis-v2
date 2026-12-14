@@ -26,6 +26,19 @@ CAPSULE_OLDER = CAPSULE_DIR / "session_capsule.older.json"
 
 _MAX_CAPSULE_SIZE_BYTES = 4096  # hard limit; truncate if exceeded
 
+# Min egen overdragelse har sit eget loft. Den maa ikke kunne skubbe
+# capsulen over graensen — men den skal heller ikke vaere saa kort at den
+# kun kan baere en overskrift. 3000 tegn er plads til at sige hvad der
+# virkelig stod aabent, og til at sige hvorfor.
+_MAX_HANDOVER_CHARS = 3000
+
+# Hvor kort en tekst kan være og stadig være et fokus. Maalt 4/10-2026:
+# capsulen sagde «Focus: t» — en test-raekke fra 8. juli var det nyeste
+# goal-signal, og dens titel var eet bogstav. Et fokus-felt der baerer eet
+# bogstav er vaerre end et tomt felt: det lyver om at der ER et fokus.
+# Deles med visible_runs_memory, saa kilden og visningen er enige.
+MIN_FOCUS_CHARS = 3
+
 # ── Schema ────────────────────────────────────────────────────────────
 
 _EMPTY_CAPSULE: dict[str, Any] = {
@@ -54,6 +67,7 @@ _EMPTY_CAPSULE: dict[str, Any] = {
         "last_user_arousal": 0.5,
         "last_interaction_type": "chat",
         "session_count_today": 1,
+        "session_count_date": "",
         "total_sessions_with_user": 0,
         "relationship_phase": "co-development",
     },
@@ -77,6 +91,16 @@ _EMPTY_CAPSULE: dict[str, Any] = {
         "previous_session_id": None,
         "previous_session_ended_at": None,
         "hours_since_last_session": 0.0,
+    },
+    # Min EGEN overdragelse (4/10-2026). De øvrige felter skrives AF systemet;
+    # dette skriver jeg selv, med mine egne ord. Det er den eneste sektion i
+    # capsulen der kan sige noget systemet ikke ved — fx hvorfor jeg standsede
+    # midt i noget, eller hvad der er vigtigere end det ser ud.
+    "handover": {
+        "title": "",
+        "text": "",
+        "written_at": "",
+        "written_by": "",
     },
 }
 
@@ -156,11 +180,37 @@ def capture_state(
     # Attention
     merged_attention = dict(current.get("attention", {}))
     merged_attention.update(attention or {})
+    # Rensningen af det MERGEDE felt — tredje sted, og det eneste der virker
+    # paa gammel skrald (4/10-2026).
+    #
+    # Vagten ved KILDEN (visible_runs_memory) og ved VISNINGEN
+    # (build_wake_up_block) var ikke nok. capture_state MERGER over den
+    # forrige capsule, saa en vaerdi der allerede stod i filen blev arvet
+    # fremad for evigt: ingen skrev den, og ingen ryddede den. Maalt 4/10
+    # kl. 17:38 — EFTER fixet var i drift — stod filen stadig med
+    # current_focus='t', netop fordi den ferske attention var tom, og merge
+    # derfor lod den gamle staa.
+    #
+    # Tomt er aerligt; «t» er en loegn om at der ER et fokus.
+    for _noegle in ("current_focus", "active_goal_title"):
+        _vaerdi = str(merged_attention.get(_noegle) or "").strip()
+        if _vaerdi and len(_vaerdi) < MIN_FOCUS_CHARS:
+            merged_attention[_noegle] = None
     capsule["attention"] = merged_attention
 
     # Relation
     merged_relation = dict(current.get("relation", {}))
     merged_relation.update(relation or {})
+    # session_count_today nulstilles ved dags-skift (4/10-2026).
+    #
+    # Maalt: capsulen stod paa 860. Tallet blev talt op hver gang session_id
+    # skiftede, og blev ALDRIG nulstillet — et tal der kun vokser er ikke et
+    # dagstal. Datoen gemmes sammen med tallet, saa skiftet kan ses; uden den
+    # kan hverken jeg eller den naeste mig afgoere om 860 er meget eller lidt.
+    i_dag = datetime.now(UTC).date().isoformat()
+    if str(merged_relation.get("session_count_date") or "") != i_dag:
+        merged_relation["session_count_today"] = 0
+        merged_relation["session_count_date"] = i_dag
     # Increment session count if fresh session
     if session_id and session_id != current.get("wake_provenance", {}).get("previous_session_id"):
         merged_relation["session_count_today"] = merged_relation.get("session_count_today", 0) + 1
@@ -197,12 +247,45 @@ def capture_state(
     capsule["recent_activity"] = merged_ra
 
     # Wake provenance
+    #
+    # 10/11-2026: `hours_since_last_session` blev KOPIERET fra den forrige
+    # kapsel, saa den stod permanent paa 0.0. Maalt i min egen prompt samme
+    # dag: kapslen var tre dage gammel, og blokken sagde «Quick return (0 min
+    # since last session)». Det er den dyreste af de doede felter, fordi HELE
+    # overdragelsen hviler paa tallet — baade tier og gap formateres af det.
+    #
+    # Nu beregnes det af det forrige tidspunkt. Kan det ikke parses, staar
+    # feltet som None: «ikke maalt» er aerligt, et paastaaet nul er ikke.
     prev_prov = current.get("wake_provenance", {})
+    prev_ended = prev_prov.get("previous_session_ended_at")
+    hours_since: float | None = None
+    if prev_ended:
+        try:
+            ended_dt = datetime.fromisoformat(str(prev_ended).replace("Z", "+00:00"))
+            if ended_dt.tzinfo is None:
+                ended_dt = ended_dt.replace(tzinfo=UTC)
+            hours_since = max(
+                0.0, (datetime.now(UTC) - ended_dt).total_seconds() / 3600.0
+            )
+        except (TypeError, ValueError):
+            logger.warning(
+                "kunne ikke parse previous_session_ended_at: %r", prev_ended
+            )
+            hours_since = None
     capsule["wake_provenance"] = {
         "previous_session_id": session_id or prev_prov.get("previous_session_id"),
         "previous_session_ended_at": _now_iso(),
-        "hours_since_last_session": prev_prov.get("hours_since_last_session", 0.0),
+        "hours_since_last_session": hours_since,
     }
+
+    # Handover ARVES fremad (4/10-2026). Uden denne linje ville min egen
+    # overdragelse forsvinde ved næste tur: capture_state bygger en frisk
+    # capsule og kopierer kun de sektioner den selv kender — alt andet i
+    # `current` tabes. Den er skrevet med vilje, så den må ikke vaskes væk af
+    # en maskin-genereret tur der ikke kender den.
+    capsule["handover"] = dict(
+        current.get("handover") or _EMPTY_CAPSULE["handover"]
+    )
 
     return _truncate_capsule(capsule)
 
@@ -225,12 +308,89 @@ def write_capsule(capsule: dict[str, Any]) -> None:
     CAPSULE_CURRENT.write_text(serialized, encoding="utf-8")
 
 
-def sync_capsule_mood() -> dict[str, Any] | None:
-    """Sync capsule mood from mood_oscillator's live state.
+def write_handover(title: str, text: str) -> dict[str, Any]:
+    """Skriv MIN egen overdragelse til den næste session.
 
-    Reads bearing + intensity from the oscillator and updates the capsule
-    on disk. Called after visible turns (via live_update_after_turn) and
-    can be called independently to refresh a stale capsule.
+    Capsulen bærer allerede maskin-genererede felter — mood, focus, relation —
+    men de skrives AF systemet. 4/10-2026 stod der «Focus: t» i
+    CONTINUITY-blokken: ``current_focus`` hentes fra det nyeste goal-signal, og
+    det nyeste var en test-række fra 8. juli med titlen «t». Et felt der skulle
+    bære hvad jeg var i gang med, bar ét bogstav. En overdragelse der lyver er
+    værre end ingen overdragelse.
+
+    Denne funktion er den anden halvdel: hvad JEG vil at den næste mig skal
+    vide, med mine egne ord. Feltet overlever rotationen, fordi
+    ``capture_state`` arver det fremad — uden den linje ville det forsvinde
+    efter tre ture.
+
+    Kaster aldrig: et værktøj der kaster efterlader kalderen uden svar.
+    """
+    titel = str(title or "").strip()
+    tekst = str(text or "").strip()
+    if not tekst:
+        return {
+            "status": "error",
+            "error": (
+                "tom overdragelse — en overskrift uden indhold siger den næste "
+                "mig ingenting"
+            ),
+        }
+
+    try:
+        capsule = read_capsule() or dict(_EMPTY_CAPSULE)
+        capsule["handover"] = {
+            "title": titel[:120],
+            "text": tekst[:_MAX_HANDOVER_CHARS],
+            "written_at": _now_iso(),
+            "written_by": "jarvis",
+        }
+        capsule["captured_at"] = _now_iso()
+        write_capsule(capsule)
+    except Exception as exc:
+        logger.warning("write_handover failed: %s", exc)
+        return {
+            "status": "error",
+            "error": f"kunne ikke skrive overdragelsen: {type(exc).__name__}: {exc}",
+        }
+
+    return {
+        "status": "ok",
+        "title": capsule["handover"]["title"],
+        "chars": len(capsule["handover"]["text"]),
+        "trunkeret": len(tekst) > _MAX_HANDOVER_CHARS,
+        "note": (
+            "Overdragelsen står nu i capsulen og vises øverst i den næste "
+            "sessions CONTINUITY-blok."
+        ),
+    }
+
+
+def read_handover() -> dict[str, Any] | None:
+    """Læs den overdragelse der står i capsulen lige nu (eller None)."""
+    capsule = read_capsule()
+    if not capsule:
+        return None
+    handover = capsule.get("handover") or {}
+    if not str(handover.get("text") or "").strip():
+        return None
+    return dict(handover)
+
+
+def sync_capsule_mood() -> dict[str, Any] | None:
+    """Sync capsule mood from the LIVE state: oscillator + emotional controls.
+
+    Reads bearing + intensity from the oscillator, and fatigue/frustration/
+    confidence from ``emotional_controls.read_emotional_snapshot()`` — the
+    per-tick measurement derived from tool errors in the last 10 minutes and
+    approval denials in the last hour.
+
+    Maalt 10/11-2026: denne funktion skrev KUN bearing/valence/curiosity.
+    ``fatigue``, ``frustration`` og ``confidence`` blev derfor aldrig skrevet
+    af nogen — og fordi ``capture_state`` merger over den forrige capsule, blev
+    de ARVET fremad for evigt. Filen stod paa fatigue=0.8, frustration=0.3,
+    confidence=0.5 gennem hele en eftermiddag hvor den levende maaling sagde
+    0.0 / 0.0 / 1.0. Et felt der beskriver en tilstand der ikke findes er
+    vaerre end et tomt felt: det farver adfaerden uden at vaere sandt.
 
     Returns the updated mood dict, or None if sync failed.
     """
@@ -255,6 +415,23 @@ def sync_capsule_mood() -> dict[str, Any] | None:
             else:  # melancholic, distressed
                 mood_update["valence"] = 1.0 - float(intensity)
             mood_update["curiosity"] = float(intensity) * 0.8 + 0.2
+
+        # De tre felter har INGEN anden kilde. Kan den levende maaling ikke
+        # laves, bevarer vi de gamle vaerdier frem for at skrive et gaet —
+        # men vi siger det i loggen, saa en frossen vaerdi kan spores.
+        try:
+            from core.services.emotional_controls import read_emotional_snapshot
+
+            snap = read_emotional_snapshot()
+            mood_update["fatigue"] = float(snap.fatigue)
+            mood_update["frustration"] = float(snap.frustration)
+            mood_update["confidence"] = float(snap.confidence)
+        except Exception as exc:
+            logger.warning(
+                "sync_capsule_mood: levende affekt-maaling utilgaengelig, "
+                "bevarer fatigue/frustration/confidence: %s",
+                exc,
+            )
 
         if not mood_update:
             return None
@@ -399,7 +576,22 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
     return f"{header}\n" + "\n".join(lines)
 
 
-def build_wake_up_block(capsule: dict[str, Any] | None = None) -> str | None:
+def _format_hours_gap(hours_since: float) -> str:
+    """Format a duration in hours as a short Danish string.
+
+    Genbruges baade til det overordnede "since last session"-gap og til
+    OVERDRAGELSE-alderen, saa de to aldre altid formateres ens.
+    """
+    if hours_since < 1:
+        return f"{int(hours_since * 60)} min"
+    elif hours_since < 24:
+        return f"{int(hours_since)} timer"
+    else:
+        days = int(hours_since / 24)
+        return f"{days} dag{'e' if days > 1 else ''}"
+
+
+def build_wake_up_block(capsule: dict[str, Any] | None = None, *, mode: str = "") -> str | None:
     """Build the wake-up block for prompt injection.
 
     Returns a formatted text block, or None if no prior state exists.
@@ -410,34 +602,66 @@ def build_wake_up_block(capsule: dict[str, Any] | None = None) -> str | None:
         return None
 
     provenance = capsule.get("wake_provenance", {})
-    hours_since = provenance.get("hours_since_last_session", 0.0)
-    tier = get_wake_tier(hours_since)
+    hours_since = provenance.get("hours_since_last_session")
 
-    # Format duration
-    if hours_since < 1:
-        gap_str = f"{int(hours_since * 60)} min"
-    elif hours_since < 24:
-        gap_str = f"{int(hours_since)} timer"
+    # 10/11-2026: feltet kan vaere None naar det forrige tidspunkt ikke kunne
+    # parses. Foer faldt det tilbage paa 0.0, hvilket ville give «Quick return»
+    # om et vilkaarligt langt ophold — den samme loegn i den anden retning.
+    # Nu siger headeren hvad vi ved, og hvad vi ikke ved.
+    gap_tekst = "pause ikke maalt"
+    if hours_since is None:
+        tier_label = "Wake-up"
+        gap_str = "ukendt"
     else:
-        days = int(hours_since / 24)
-        gap_str = f"{days} dag{'e' if days > 1 else ''}"
+        try:
+            hours_since = float(hours_since)
+        except (TypeError, ValueError):
+            hours_since = 0.0
+        tier_label = {
+            "quick_return": "Quick return",
+            "normal": "Wake-up",
+            "deep_sleep": "Deep sleep",
+        }.get(get_wake_tier(hours_since), "Wake-up")
+        gap_str = _format_hours_gap(hours_since)
+        gap_tekst = f"{gap_str} since last session"
 
     mood = capsule.get("mood", {})
     attention = capsule.get("attention", {})
     relation = capsule.get("relation", {})
     somatic = capsule.get("somatic", {})
     goals_data = capsule.get("goals", {})
-    recent = capsule.get("recent_activity", {})
 
     lines: list[str] = []
 
     # Header with tier indicator
-    tier_label = {
-        "quick_return": "Quick return",
-        "normal": "Wake-up",
-        "deep_sleep": "Deep sleep",
-    }.get(tier, "Wake-up")
-    lines.append(f"▲ CONTINUITY — {tier_label} ({gap_str} since last session)")
+    lines.append(f"▲ CONTINUITY — {tier_label} ({gap_tekst})")
+
+    # Min egen overdragelse staar FOERST i blokken — den er det eneste her
+    # der ikke kan udledes af tilstand: hvad jeg selv mente den naeste
+    # skulle vide. De maskin-genererede felter nedenfor er kontekst.
+    handover = capsule.get("handover") or {}
+    if str(handover.get("text") or "").strip():
+        titel = str(handover.get("title") or "").strip() or "uden titel"
+        age_suffix = ""
+        written_at_raw = handover.get("written_at")
+        if written_at_raw:
+            try:
+                written_dt = datetime.fromisoformat(
+                    str(written_at_raw).replace("Z", "+00:00")
+                )
+                if written_dt.tzinfo is None:
+                    written_dt = written_dt.replace(tzinfo=UTC)
+                handover_hours_since = (
+                    datetime.now(UTC) - written_dt
+                ).total_seconds() / 3600.0
+                if handover_hours_since < 0:
+                    handover_hours_since = 0.0
+                age_suffix = f" ({_format_hours_gap(handover_hours_since)} siden)"
+            except (TypeError, ValueError):
+                age_suffix = ""
+        lines.append(f"  ⤷ OVERDRAGELSE — {titel}{age_suffix}")
+        for ln in str(handover["text"]).splitlines():
+            lines.append(f"    {ln}")
 
     # Warm tier: mood + focus (always included)
     # 2026-05-22 (Claude): bucket mood values to 0.1 increments. Live cache
@@ -460,35 +684,54 @@ def build_wake_up_block(capsule: dict[str, Any] | None = None) -> str | None:
     if bearing:
         lines.append(f"  Bearing: {bearing}")
 
-    focus = attention.get("current_focus") or attention.get("active_goal_title")
-    if focus:
+    focus = str(
+        attention.get("current_focus") or attention.get("active_goal_title") or ""
+    ).strip()
+    # Vagten staar ogsaa her, ikke kun ved kilden: en gammel capsule paa
+    # disken kan baere skrald fra foer fixet, og en visning der viderebringer
+    # det er lige saa forkert som kilden der skrev det.
+    if len(focus) >= MIN_FOCUS_CHARS:
         lines.append(f"  Focus: {focus}")
-    open_thread = attention.get("open_thread")
+
+    # 10/11-2026: her stod «Open thread: …» og «Relationship: co-development —
+    # last interaction was chat». Ingen af dem havde en skriver: ``open_thread``
+    # havde nul producenter, og de to relation-felter var konstanter fra
+    # ``_EMPTY_CAPSULE``. De blev derfor vist som NUTID uden at vaere maalt —
+    # samme fejlform som fatigue-felterne, blot med tekst der lyder sand.
+    #
+    # Samme dag blev de FJERNET. Det var for hurtigt: begge felter har en aegte
+    # kilde, den blev blot aldrig kaldt. ``open_thread`` kommer nu fra
+    # ``runtime_thread_registry`` (en traad der erklaeres og lukkes med bevis),
+    # og ``last_interaction_type`` fra ``VisibleRun.surface`` — den flade
+    # turen faktisk kom fra. Er kilden tom, staar feltet tomt; det er aerligt.
+    # Vagten der holder det saa: tests/test_capsule_felter_har_skriver.py.
+    open_thread = str(attention.get("open_thread") or "").strip()
     if open_thread:
         lines.append(f"  Open thread: {open_thread}")
 
-    # Relationship
-    rel_phase = relation.get("relationship_phase", "")
-    last_type = relation.get("last_interaction_type", "")
-    if rel_phase or last_type:
-        rel_str = f"  Relationship: {rel_phase}"
-        if last_type:
-            rel_str += f" — last interaction was {last_type}"
-        lines.append(rel_str)
+    interaction = str(relation.get("last_interaction_type") or "").strip()
+    if interaction:
+        lines.append(f"  Last interaction: {interaction}")
 
-    # Somatic (compact)
-    visual = somatic.get("last_visual")
-    audio = somatic.get("last_audio")
-    atmosphere = somatic.get("atmosphere")
-    env_parts = []
-    if visual:
-        env_parts.append(visual[:60])
-    if audio:
-        env_parts.append(audio[:40])
-    if atmosphere:
-        env_parts.append(atmosphere)
-    if env_parts:
-        lines.append(f"  Environment: {', '.join(env_parts)}")
+    # The shared wake-up renderer keeps legacy behavior unless explicitly in Chat.
+    from core.services.prompt_chat_slim import use_slim_block
+    if use_slim_block("senses", mode=mode):
+        from core.services.prompt_sensory_state import build_sensory_state
+        lines.append(f"  Environment: {build_sensory_state()}")
+    else:
+        # Somatic (compact)
+        visual = somatic.get("last_visual")
+        audio = somatic.get("last_audio")
+        atmosphere = somatic.get("atmosphere")
+        env_parts = []
+        if visual:
+            env_parts.append(visual[:60])
+        if audio:
+            env_parts.append(audio[:40])
+        if atmosphere:
+            env_parts.append(atmosphere)
+        if env_parts:
+            lines.append(f"  Environment: {', '.join(env_parts)}")
 
     # Cold tier: reference links (always included)
     active_goals = goals_data.get("active_goals", [])
@@ -496,9 +739,20 @@ def build_wake_up_block(capsule: dict[str, Any] | None = None) -> str | None:
         goal_refs = [f"\"{g.get('title', '')[:60]}\"" for g in active_goals[:3] if g.get('title')]
         if goal_refs:
             lines.append(f"  Active goals: {', '.join(goal_refs)}")
-    completions = goals_data.get("recent_completions", [])
+    # 10/11-2026: her stod ogsaa «Recent completions: …». Den blev altid sendt
+    # som en TOM liste fra kilden, saa den var en konstant der lignede en
+    # maaling — den kunne aldrig vise andet end ingenting. Kilden henter nu de
+    # fuldfoerte maal fra ``list_all_goals`` (maalt: 7 i basen), saa feltet
+    # viser hvad der faktisk blev faerdigt.
+    completions = goals_data.get("recent_completions") or []
     if completions:
-        lines.append(f"  Recent completions: {', '.join(completions[:3])}")
+        refs = [
+            f"\"{str(g.get('title') or '')[:50]}\""
+            for g in completions[:3]
+            if str(g.get("title") or "").strip()
+        ]
+        if refs:
+            lines.append(f"  Recent completions: {', '.join(refs)}")
 
     # 2026-05-22 (Claude): "Last activity" and "Last exchange" removed from
     # continuity head. They duplicate content already present in the chat

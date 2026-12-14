@@ -1,0 +1,67 @@
+
+=== kort-code.json — kort / code — pace-frames 1866, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min 48 · median 1876 · max 3542 · størst skridt pr. frame 6206.6 %, p99 130.1 %
+største vækst i én DOM-frame i en tekstnode (efter første frame): 29 tegn
+  rækker i fold: fra 614 ms til 34505 ms
+
+=== kort-h80.json — kort / h80 — pace-frames 1956, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min 142 · median 144 · max 145 · størst skridt pr. frame 0.1 %, p99 0.1 %
+  message_stop               @ 38604 ms: 145 → 145 tegn/s (18/18 frames)
+største vækst i én DOM-frame i en tekstnode (efter første frame): 4 tegn
+  rækker i fold: fra 610 ms til 34517 ms
+
+=== kort-chat.json — kort / chat — pace-frames 2023, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min Infinity · median NaN · max -Infinity · størst skridt pr. frame 0.0 %, p99 NaN %
+største vækst i én DOM-frame i en tekstnode (efter første frame): 5 tegn
+  rækker i fold: fra 610 ms til 34518 ms
+
+=== lang-code.json — lang / code — pace-frames 2432, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min 48 · median 1893 · max 3034 · størst skridt pr. frame 4256.2 %, p99 93.6 %
+største vækst i én DOM-frame i en tekstnode (efter første frame): 29 tegn
+  rækker i fold: fra 612 ms til 43941 ms
+
+=== lang-h80.json — lang / h80 — pace-frames 2474, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min 144 · median 154 · max 186 · størst skridt pr. frame 1.5 %, p99 0.2 %
+  R2:tool-faerdig            @ 31812 ms: 154 → 154 tegn/s (18/15 frames)
+  R2:round_complete          @ 31812 ms: 154 → 154 tegn/s (18/15 frames)
+  message_stop               @ 50528 ms: 169 → 168 tegn/s (18/18 frames)
+største vækst i én DOM-frame i en tekstnode (efter første frame): 5 tegn
+  rækker i fold: fra 610 ms til 43939 ms
+
+=== lang-chat.json — lang / chat — pace-frames 2594, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min Infinity · median NaN · max -Infinity · størst skridt pr. frame 0.0 %, p99 NaN %
+største vækst i én DOM-frame i en tekstnode (efter første frame): 6 tegn
+  rækker i fold: fra 610 ms til 43936 ms
+
+=== traengt-code.json — traengt / code — pace-frames 731, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min 49 · median 2040 · max 3571 · størst skridt pr. frame 6894.0 %, p99 406.3 %
+  message_stop               @ 10975 ms: 3013 → 1694 tegn/s (18/18 frames)
+største vækst i én DOM-frame i en tekstnode (efter første frame): 118 tegn
+  rækker i fold: fra 615 ms til 10881 ms
+
+=== traengt-h80.json — traengt / h80 — pace-frames 1175, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min 144 · median 249 · max 390 · størst skridt pr. frame 1.6 %, p99 1.3 %
+  R1:tool-faerdig            @  5278 ms: 144 → 144 tegn/s (18/18 frames)
+  R1:round_complete          @  5278 ms: 144 → 144 tegn/s (18/18 frames)
+  R2:tool-faerdig            @  6991 ms: 173 → 174 tegn/s (18/18 frames)
+  R2:round_complete          @  6991 ms: 173 → 174 tegn/s (18/18 frames)
+  R3:tool-faerdig            @  8834 ms: 204 → 196 tegn/s (18/18 frames)
+  R3:round_complete          @  8834 ms: 204 → 196 tegn/s (18/18 frames)
+  finale:final_answer_start  @ 10476 ms: 236 → 247 tegn/s (18/18 frames)
+  message_stop               @ 10976 ms: 283 → 350 tegn/s (18/18 frames)
+største vækst i én DOM-frame i en tekstnode (efter første frame): 8 tegn
+  rækker i fold: fra 610 ms til 14951 ms
+
+=== traengt-chat.json — traengt / chat — pace-frames 821, fejl 0 ===
+vist faldt 0× · mål faldt 0×
+rate (tegn/s) med backlog: min Infinity · median NaN · max -Infinity · størst skridt pr. frame 0.0 %, p99 NaN %
+største vækst i én DOM-frame i en tekstnode (efter første frame): 37 tegn
+  rækker i fold: fra 611 ms til 11319 ms

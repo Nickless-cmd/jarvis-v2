@@ -1,0 +1,86 @@
+/* Arbejde 2.0 — fælles side-grammar. Mål: referencebilledet 2026-12-04, skaleret
+ * ×1,28 (billedets sidebar 226 px → appens 290 px). Farver kun fra tokens.css. */
+.arbejde-side {
+  --side-bredde-max: 1120px;
+  --side-luft: 12px;
+  width: min(100%, var(--side-bredde-max));
+  margin: 0 auto;
+  padding: 24px var(--side-luft) 48px;
+  color: var(--fg-1);
+  container-type: inline-size;
+}
+.arbejde-hoved { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+.arbejde-hoved-tekst { flex: 1; min-width: 0; }
+.arbejde-titellinje { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.arbejde-titellinje h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; }
+.arbejde-hoved p { margin: 6px 0 0; font-size: 14px; color: var(--fg-2); }
+.arbejde-status { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.arbejde-status i { width: 8px; height: 8px; border-radius: var(--radius-cirkel); background: var(--fg-3); }
+.arbejde-status--ro i { background: var(--ok); }
+.arbejde-status--ro b { color: var(--ok); }
+.arbejde-status--fejl i { background: var(--error-fg); }
+.arbejde-status--ukendt i { background: var(--warn-fg); }
+.arbejde-status--ukendt b { color: var(--warn-fg); }
+
+.arbejde-faner { display: flex; gap: 6px; margin-bottom: 20px; overflow-x: auto; }
+.arbejde-fane { padding: 7px 14px; font: inherit; font-size: 13px; color: var(--fg-2); background: none;
+  border: 1px solid var(--line); border-radius: var(--radius-md); cursor: pointer; white-space: nowrap; }
+.arbejde-fane[aria-selected="true"] { background: var(--bg-4); color: var(--fg-1); border-bottom-color: var(--accent); }
+
+.arbejde-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 26px; }
+@container (max-width: 640px) { .arbejde-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.arbejde-stat { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 12px;
+  background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.arbejde-ikon { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0;
+  border-radius: var(--radius-sm); background: var(--bg-3); color: var(--fg-1); }
+.arbejde-ikon--accent { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.arbejde-ikon--warn { color: var(--warn-fg); background: color-mix(in srgb, var(--warn-fg) 14%, transparent); }
+.arbejde-ikon--error { color: var(--error-fg); background: color-mix(in srgb, var(--error-fg) 14%, transparent); }
+.arbejde-stat-tekst { display: flex; flex-direction: column; min-width: 0; }
+.arbejde-stat-tekst strong { font-size: 16px; font-weight: 650; }
+.arbejde-stat-tekst span { font-size: 13px; color: var(--fg-2); }
+.arbejde-stat-tekst em { font-size: 11.5px; font-style: normal; color: var(--warn-fg); }
+
+.arbejde-sektion { margin-bottom: 22px; scroll-margin-top: 24px; }
+.arbejde-sektion-hoved { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.arbejde-sektion h2, .arbejde-fold h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.arbejde-sektion h2 span, .arbejde-fold h2 span { font-weight: 400; }
+.arbejde-se-alle { display: inline-flex; align-items: center; gap: 4px; padding: 0; font: inherit; font-size: 12px;
+  color: var(--accent-text); background: none; border: 0; cursor: pointer; }
+.arbejde-kort { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.arbejde-sektion .arbejde-kort { padding: 0 12px; }
+.arbejde-tom { margin: 0; padding: 10px 0; font-size: 13px; color: var(--fg-3); }
+
+.arbejde-sektion .arbejde-kort > * + * { border-top: 1px solid var(--line); }
+.arbejde-raekke { display: flex; align-items: center; gap: 14px; min-height: 34px; font-size: 13px; }
+.arbejde-raekke > svg { flex-shrink: 0; }
+.arbejde-raekke--hoej { min-height: 48px; }
+.arbejde-raekke-tekst { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.arbejde-raekke-linje { flex: 1; min-width: 0; }
+.arbejde-raekke-tekst > *, .arbejde-raekke-linje { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arbejde-raekke-tekst small { font-size: 12px; color: var(--fg-3); }
+.arbejde-tid { font-size: 12px; color: var(--fg-3); white-space: nowrap; }
+.arbejde-maerke { padding: 2px 9px; font-size: 11px; color: var(--accent-text); border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.arbejde-knap { min-width: 40px; height: 30px; padding: 0 12px; font: inherit; font-size: 12.5px; color: var(--fg-1);
+  background: none; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
+.arbejde-knap:hover { background: var(--bg-3); }
+.arbejde-knap--primaer, .arbejde-knap--primaer:hover { min-width: 68px; background: var(--accent);
+  border-color: var(--accent); color: var(--on-accent); }
+.arbejde-detalje { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 10px 30px;
+  font-size: 12.5px; color: var(--fg-2); }
+.arbejde-detalje p, .arbejde-detalje pre { flex-basis: 100%; margin: 0; }
+
+.arbejde-folder { display: grid; gap: 8px; }
+.arbejde-fold { scroll-margin-top: 24px; }
+.arbejde-fold summary { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px;
+  cursor: pointer; list-style: none; }
+.arbejde-fold summary::-webkit-details-marker { display: none; }
+.arbejde-fold h2 { white-space: nowrap; }
+.arbejde-fold-resume { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: center; font-size: 12.5px; color: var(--fg-3); }
+.arbejde-fold-pil { flex-shrink: 0; transition: transform var(--dur-fast) var(--ease-out); }
+.arbejde-fold[open] .arbejde-fold-pil { transform: rotate(90deg); }
+.arbejde-fold-indhold { padding: 4px 14px 10px; border-top: 1px solid var(--line); }
+.arbejde-tilbage { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px;
+  color: var(--fg-2); background: none; border: 0; cursor: pointer; }

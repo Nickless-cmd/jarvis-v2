@@ -115,6 +115,7 @@ def execute_with_role_or_fallback(
     messages: list[dict] | None = None,
     tools: list[dict] | None = None,
     lane: str = "cheap",
+    owner_user_id: str | None = None,
 ) -> dict[str, object]:
     """Run the message on the role's preferred provider/model first, fall
     through to the cheap-lane chain on failure.
@@ -141,9 +142,22 @@ def execute_with_role_or_fallback(
     behaviour is fully preserved. The cheap-lane *fallback* is
     intentionally text-only (no tools) — a failover degrades gracefully
     rather than replaying tool state on a fresh provider.
+
+    ``owner_user_id`` (agent-contract-v1 D): sat for en agent med autentificeret ejer. Rettigheden
+    kontrolleres her, VED providerkaldet, og der er INGEN tavs failover: svigter modellen, rejses
+    ``ModelCallFailed``, saa kalderen vaelger naeste kandidat i den gemte rute (synligt, ikke skjult).
+    ``None`` = den gamle adfaerd uaendret.
     """
     primary_provider = (provider or "").strip()
     primary_model = (model or "").strip()
+    strict_owner = owner_user_id
+    if strict_owner is not None:
+        from core.services.agent_model_policy import guard_call
+        from core.services.agent_model_router import ModelCallFailed
+        guard_call(owner_user_id=strict_owner, provider=primary_provider, model=primary_model)
+        if not primary_provider or not primary_model:
+            raise ModelCallFailed("agenten har ingen model", provider=primary_provider,
+                                  model=primary_model)
     # Effective prompt for token-estimation / text-only fallback paths.
     #
     # ── DEN TOMME PROMPT (Bjørn 7/9-2026) ───────────────────────────────────
@@ -165,6 +179,9 @@ def execute_with_role_or_fallback(
     # the caller needs them. Falls through to cheap_lane chain which has
     # tool-supporting providers (nvidia-nim, openrouter, etc).
     if requires_tools and primary_provider in _PROVIDERS_WITHOUT_TOOL_SUPPORT:
+        if strict_owner is not None:
+            raise ModelCallFailed("udbyderen kan ikke kalde vaerktoejer", provider=primary_provider,
+                                  model=primary_model)
         try:
             from core.eventbus.bus import event_bus
             event_bus.publish(
@@ -182,9 +199,20 @@ def execute_with_role_or_fallback(
 
     # Circuit breaker: skip primary if it's been failing repeatedly.
     # Prevents wasting 5+ seconds per call on a known-dead endpoint.
+    _breaker_open = False
     try:
         from core.services.provider_circuit_breaker import should_skip as _cb_should_skip
-        if _cb_should_skip(primary_provider, primary_model):
+        _breaker_open = bool(_cb_should_skip(primary_provider, primary_model))
+    except Exception:
+        # breaker-tilstanden kunne ikke laeses: kald providerne som hidtil (fail-open er den gamle adfaerd)
+        logger.debug("circuit breaker kunne ikke laeses for %s/%s", primary_provider, primary_model,
+                     exc_info=True)
+    if _breaker_open and strict_owner is not None:
+        # uden for try: en agent med ejer faar en synlig fejl, ikke et tavst skift til anden model
+        raise ModelCallFailed("circuit breaker er aaben", provider=primary_provider,
+                              model=primary_model)
+    try:
+        if _breaker_open:
             try:
                 from core.eventbus.bus import event_bus
                 event_bus.publish(
@@ -265,6 +293,9 @@ def execute_with_role_or_fallback(
             )
         except Exception:
             pass
+        if strict_owner is not None:
+            raise ModelCallFailed(f"{type(exc).__name__}: {str(exc)[:160]}",
+                                  provider=primary_provider, model=primary_model) from exc
         skip = frozenset(_PROVIDERS_WITHOUT_TOOL_SUPPORT) if requires_tools else frozenset()
         _fb = execute_cheap_lane_via_pool(message=_prompt_for_estimate,
                                           skip_providers=skip, lane=lane)
@@ -294,6 +325,13 @@ def execute_with_role_or_fallback(
             )
         except Exception:
             logger.debug("kunne ikke bogfoere faldback-epoken", exc_info=True)
+        if isinstance(_fb, dict):
+            _fb["model_substitution"] = {
+                "requested": f"{primary_provider}/{primary_model}",
+                "actual": _observeret_navn(_fb, primary_provider),
+                "actual_provider": str(_fb.get("provider") or ""),
+                "reason": f"{type(exc).__name__}: {str(exc)[:160]}",
+            }
         return _fb
 
     # Primary succeeded — clear any prior failure tracking.
@@ -318,32 +356,46 @@ def execute_with_role_or_fallback(
 
     output_tokens = int(result.get("output_tokens") or _estimate_tokens(result.get("text") or ""))
     input_tokens = int(result.get("input_tokens") or _estimate_tokens(_prompt_for_estimate))
-    # A4b: the primary-direct path is the ONLY execution site with no
-    # downstream record_cost (the pool fallback logs its own row). Log the
-    # costs ledger row HERE so this path is no longer a hole, attributed to
-    # the caller's lane. record_cost is the accounting chokepoint (auto-prices
-    # deepseek, fires the egress observer). try/except — never break the call.
-    try:
-        from core.costing.ledger import record_cost
-        record_cost(
-            lane=lane,
-            provider=primary_provider,
-            model=primary_model,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            cost_usd=float(result.get("cost_usd") or 0.0),
-            cache_hit_tokens=int(
-                result.get("cache_hit_tokens")
-                or result.get("prompt_cache_hit_tokens") or 0
-            ),
-            cache_miss_tokens=int(
-                result.get("cache_miss_tokens")
-                or result.get("prompt_cache_miss_tokens") or 0
-            ),
-            reasoning_tokens=int(result.get("reasoning_tokens") or 0),
-        )
-    except Exception:
-        pass
+    # A4b: generic adapters (bl.a. DeepSeek) har intet downstream record_cost,
+    # så bogfør dem her med kalderens lane. Native Ollama ejer allerede sin
+    # bogføring og markerer resultatet; den må ikke få endnu en række her.
+    # try/except — regnskab må aldrig bryde provider-kaldet.
+    cost_recorded = bool(result.get("cost_recorded"))
+    if not cost_recorded:
+        try:
+            from core.costing.ledger import record_cost
+            from core.services.inference_identity import (
+                current_identity, new_attempt_id,
+            )
+            # NØGLEN BÆRES EKSPLICIT (7/12-2026): denne sti kaldes fra en
+            # executor-tråd, og uden et eksplicit felt blev rækken «kørselsløs» —
+            # målt i drift: to `primary`-rækker med tom run_id og tom attempt_id,
+            # selv om kaldet skete inde i en synlig tur. Hvert fysisk kald er sit
+            # eget forsøg, så en frisk nøgle er den ærlige standard her.
+            _ident = current_identity()
+            record_cost(
+                lane=lane,
+                provider=primary_provider,
+                model=primary_model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                cost_usd=float(result.get("cost_usd") or 0.0),
+                cache_hit_tokens=int(
+                    result.get("cache_hit_tokens")
+                    or result.get("prompt_cache_hit_tokens") or 0
+                ),
+                cache_miss_tokens=int(
+                    result.get("cache_miss_tokens")
+                    or result.get("prompt_cache_miss_tokens") or 0
+                ),
+                reasoning_tokens=int(result.get("reasoning_tokens") or 0),
+                attempt_id=str(_ident.get("attempt_id") or "") or new_attempt_id(),
+                producer=str(_ident.get("producer") or "") or "agentic_execution",
+                purpose=str(_ident.get("purpose") or "") or str(lane or ""),
+            )
+            cost_recorded = True
+        except Exception:
+            pass
     return {
         "lane": "cheap",
         "provider": primary_provider,
@@ -358,6 +410,7 @@ def execute_with_role_or_fallback(
         "input_tokens": int(result.get("input_tokens") or _estimate_tokens(_prompt_for_estimate)),
         "output_tokens": output_tokens,
         "cost_usd": float(result.get("cost_usd") or 0.0),
+        "cost_recorded": cost_recorded,
     }
 
 
@@ -1016,6 +1069,31 @@ def _execute_lane(*, message: str, truth: dict[str, object]) -> dict[str, object
         )
         output_tokens = _estimate_tokens(text)
     elif provider == "codex-cli":
+        # 2026-12-14: codex-cli deler de andre CLI-ruters 5-timers-kvote, men
+        # var den eneste dispatch-flade uden preflight (fundet i
+        # kvotedækningstjek 12/12-2026). Samme kontrakt som claude_dispatch:
+        # fail-open ved målefejl ligger i quota_preflight selv; her blokeres
+        # kun ved allow=False, og afvisningen bærer failure_kind=
+        # "quota_exhausted", så den kan skælnes fra en kodefejl.
+        from core.services.dispatch_quota import quota_preflight
+
+        preflight = quota_preflight("codex")
+        if not preflight["allow"]:
+            return {
+                "lane": lane,
+                "provider": provider,
+                "model": model,
+                "status": "error",
+                "execution_mode": f"provider-router-{lane}-lane",
+                "source": str(target.get("source") or ""),
+                "text": "",
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "cost_usd": 0.0,
+                "error": f"quota_exhausted: {preflight.get('reason') or 'quota exhausted'}",
+                "failure_kind": "quota_exhausted",
+                "resets_at": preflight.get("resets_at"),
+            }
         data = _execute_codex_cli(
             message=message,
             model=model,

@@ -167,8 +167,11 @@ def _call_local_ollama(prompt: str) -> dict | None:
     try:
         import httpx
         from core.services.semantic_memory import _ollama_base_url
-        base = _ollama_base_url()
-        model = _resolve_local_chat_model() or "qwen2.5:7b-instruct"
+        model, router_base = _resolve_local_chat_target()
+        model = model or "qwen2.5:7b-instruct"
+        # Routerens host først: embed-hosten (11435) har ingen chat-modeller.
+        # Fallback bevarer den gamle vej hvis routeren intet siger om base_url.
+        base = router_base or _ollama_base_url()
         # Verificér model-tilgængelighed (kort timeout) — undgå hæng på manglende model.
         try:
             tags = httpx.get(f"{base}/api/tags", timeout=5.0).json().get("models") or []
@@ -195,7 +198,25 @@ def _call_local_ollama(prompt: str) -> dict | None:
                 if resp.status_code != 200:
                     logger.warning("ollama HTTP %s (forsøg %d)", resp.status_code, attempt + 1)
                     return None
-                text = str((resp.json().get("message") or {}).get("content") or "")
+                data = resp.json()
+                text = str((data.get("message") or {}).get("content") or "")
+                from core.services.ollama_usage import bogfoer_ollama_kald
+
+                input_tokens = int(data.get("prompt_eval_count") or 0)
+                output_tokens = int(data.get("eval_count") or 0)
+                # Inline (ikke import fra visible_model_ollama: cirkulær, fejler i frisk proces — se adf3296bf).
+                _tot = max(0, int(input_tokens or 0))
+                cache_hit = max(0, min(int(data.get("prompt_eval_cached_count") or 0), _tot))
+                cache_miss = _tot - cache_hit
+                bogfoer_ollama_kald(
+                    provider="ollama",
+                    model=model,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    cache_hit_tokens=cache_hit,
+                    cache_miss_tokens=cache_miss,
+                    lane="brain_daemon",
+                )
                 return _parse_json_loose(text)
             except httpx.TimeoutException as exc:
                 last_exc = exc
@@ -208,17 +229,34 @@ def _call_local_ollama(prompt: str) -> dict | None:
         return None
 
 
-def _resolve_local_chat_model() -> str | None:
-    """Find configured local-lane chat model from provider router (best-effort)."""
+def _resolve_local_chat_target() -> tuple[str | None, str | None]:
+    """Find configured local-lane chat model + HOST from provider router.
+
+    Returnerer `(model, base_url)`. Base_url er afgørende og ikke kosmetik:
+    `_ollama_base_url()` peger med vilje på den dedikerede EMBED-host
+    (127.0.0.1:11435, kun `nomic-embed-text`), mens routerens "local"-lane peger
+    på GPU-ollama'en (127.0.0.1:11434) hvor chat-modellerne ligger.
+
+    Målt i drift 11/10-2026: koden kastede `base_url` væk og beholdt kun modellen,
+    så hvert brain-job spurgte embed-hosten om en chat-model, fik
+    "har: ['nomic-embed-text:latest']" og sprang over. Summary-filen stod frosset
+    i 17 dage (24/9 → 11/10) mens indekset voksede med ~150 poster i døgnet.
+    """
     try:
         from core.runtime.provider_router import resolve_provider_router_target
         target = resolve_provider_router_target(lane="local")
         if str(target.get("provider", "")).lower() == "ollama":
             m = str(target.get("model") or "").strip()
-            return m or None
+            b = str(target.get("base_url") or "").strip()
+            return (m or None, b or None)
     except Exception:
         pass
-    return None
+    return (None, None)
+
+
+def _resolve_local_chat_model() -> str | None:
+    """Bagudkompatibel wrapper: kun modellen. Se `_resolve_local_chat_target`."""
+    return _resolve_local_chat_target()[0]
 
 
 def _parse_json_loose(text: str) -> dict | None:
@@ -361,6 +399,13 @@ def run_theme_consolidation_if_active() -> int:
 # ---------------------------------------------------------------------------
 
 
+#: Tegn-loft for posterne i summary-prompten. Målt 11/10-2026: uden loft listede
+#: prompten alle 15.434 aktive poster = 1.312.557 tegn (~328.139 tokens), hvilket
+#: intet kontekstvindue rummer — modellen svarede aldrig, og summary-filen frøs fra
+#: 24/9. 12.000 tegn (~3.000 tokens) rummer ~156 poster, de mest saliente først.
+_SUMMARY_MAX_CHARS = 12000
+
+
 _SUMMARY_PROMPT = """\
 Du genererer en kompakt opsummering af Jarvis' egen vidensjournal.
 Den vises i toppen af hans bevidsthed som "ting jeg ved nu".
@@ -397,7 +442,8 @@ def regenerate_summary(*, target_visibility: str = "personal") -> int:
     try:
         rows = conn.execute(
             "SELECT title, kind, domain, visibility FROM brain_index "
-            "WHERE status='active' ORDER BY domain, kind"
+            "WHERE status='active' "
+            "ORDER BY salience_base DESC, salience_bumps DESC, updated_at DESC"
         ).fetchall()
     finally:
         conn.close()
@@ -406,10 +452,24 @@ def regenerate_summary(*, target_visibility: str = "personal") -> int:
     if not eligible:
         return 0
 
-    bullet_lines = "\n".join(
-        f"- [{kind}/{domain}] {title}" for title, kind, domain, _ in eligible
-    )
-    prompt = _SUMMARY_PROMPT.format(entries_summary=bullet_lines)
+    # LOFT (målt 11/10-2026): uden dette listede prompten ALLE aktive poster.
+    # Med 15.434 aktive blev den 1.312.557 tegn (~328.139 tokens) — langt over
+    # noget kontekstvindue, så modellen svarede aldrig og summary-filen frøs fra
+    # 24/9. En "kompakt opsummering" kan ikke bygges ved at liste alt: vi tager
+    # de mest saliente poster og stopper når tegn-budgettet er brugt.
+    valgte: list[str] = []
+    brugt = 0
+    for title, kind, domain, _vis in eligible:
+        linje = f"- [{kind}/{domain}] {title}"
+        if brugt + len(linje) + 1 > _SUMMARY_MAX_CHARS:
+            break
+        valgte.append(linje)
+        brugt += len(linje) + 1
+
+    if not valgte:
+        return 0
+
+    prompt = _SUMMARY_PROMPT.format(entries_summary="\n".join(valgte))
 
     # Privacy routing
     if target_visibility == "public_safe":
@@ -431,7 +491,9 @@ def regenerate_summary(*, target_visibility: str = "personal") -> int:
     tmp = out_path.with_suffix(".tmp")
     tmp.write_text(summary_md, encoding="utf-8")
     tmp.replace(out_path)
-    return len(eligible)
+    # Antallet der FAKTISK kom med — ikke alle eligible. Med loftet er de to tal
+    # ikke længere ens, og returværdien skal ikke lyve om hvad der blev opsummeret.
+    return len(valgte)
 
 
 # ---------------------------------------------------------------------------
@@ -452,6 +514,7 @@ def auto_archive_low_salience() -> int:
     """
     from datetime import datetime, timezone
     from core.services import jarvis_brain
+    from core.services.brain_archive import er_undtaget
 
     now = datetime.now(timezone.utc)
     conn = jarvis_brain.connect_index()
@@ -471,6 +534,8 @@ def auto_archive_low_salience() -> int:
             entry = jarvis_brain.read_entry(entry_id)
         except Exception:
             continue
+        if er_undtaget(entry):
+            continue  # dagbøger glemmes ikke automatisk (brain_archive)
         eff = jarvis_brain.compute_effective_salience(entry, now)
         if eff >= _AUTO_ARCHIVE_THRESHOLD:
             continue
@@ -527,12 +592,16 @@ def b4_catchup_infer_once(*, batch_size: int = None) -> int:
     conn = jarvis_brain.connect_index()
     try:
         rows = conn.execute(
-            """SELECT id FROM brain_index
+            """SELECT id, file_hash, path FROM brain_index
                WHERE status = 'active'
                  AND id NOT IN (
                    SELECT from_id FROM brain_temporal_edges
                    UNION
                    SELECT to_id FROM brain_temporal_edges
+                 )
+                 AND (
+                   temporal_attempt_file_hash IS NULL
+                   OR temporal_attempt_file_hash != file_hash
                  )
                LIMIT ?""",
             (batch_size,),
@@ -540,19 +609,37 @@ def b4_catchup_infer_once(*, batch_size: int = None) -> int:
     finally:
         conn.close()
 
-    entry_ids = [r[0] for r in rows]
-    if not entry_ids:
+    if not rows:
         return 0
 
     processed = 0
-    for eid in entry_ids:
+    completed: list[tuple[str, str, str]] = []
+    for eid, file_hash, rel_path in rows:
+        # infer_temporal_edges() behandler en manglende fil som et tomt resultat.
+        # Det må ikke blive et permanent "forsøgt"-mærke ved et midlertidigt
+        # mount-problem; orphan-oprydningen tager den reelle slette-sag.
+        if not (jarvis_brain._workspace_root() / rel_path).exists():
+            continue
         try:
             jarvis_brain.infer_temporal_edges(eid)
             processed += 1
+            completed.append((file_hash, eid, file_hash))
         except Exception as exc:
             logger.warning("b4_catchup_infer: inference failed for %s: %s", eid, exc)
+    if completed:
+        conn = jarvis_brain.connect_index()
+        try:
+            conn.executemany(
+                """UPDATE brain_index
+                   SET temporal_attempt_file_hash = ?
+                   WHERE id = ? AND file_hash = ?""",
+                completed,
+            )
+            conn.commit()
+        finally:
+            conn.close()
     if processed:
-        logger.info("b4_catchup_infer: processed %s / %s entries", processed, len(entry_ids))
+        logger.info("b4_catchup_infer: processed %s / %s entries", processed, len(rows))
     return processed
 
 

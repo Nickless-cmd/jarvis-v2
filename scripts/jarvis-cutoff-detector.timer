@@ -1,0 +1,11 @@
+[Unit]
+Description=Aktiv timer for tavse cutoffs (service hviler inactive mellem scans)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+AccuracySec=20s
+Unit=jarvis-cutoff-detector.service
+
+[Install]
+WantedBy=timers.target

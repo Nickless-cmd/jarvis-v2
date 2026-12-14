@@ -10,6 +10,22 @@ const ALLOWED_LINK_SCHEMES = new Set(['http:', 'https:', 'mailto:'])
  *  Blokerer javascript:, file:, data:, blob:, custom schemes + malformet URL. */
 export function safeLinkHref(raw: string): string | null {
   if (!raw) return null
+  // Interne pseudo-hrefs (fx `#side-opgave=side-xxxx`, `#agent=asg-…`,
+  // `#fil=sti/fil.ts`) peger ikke på en ekstern ressource — de styrer kun
+  // UI-tilstand i appen selv, og skal derfor IKKE afvises af URL-parseren som
+  // kun kender http/https/mailto.
+  //
+  // 27/10-2026: listen var ÉN regex for side-opgaver. Da agent-, worktree-,
+  // wake-, run- og fil-referencer blev tilføjet, faldt de allesammen ud her og
+  // blev gjort døde UDEN en fejl nogen steder — et link der bliver en <span> er
+  // tavst. Derfor er reglen nu generaliseret, men stadig lukket: kun de kendte
+  // præfikser, kun tegn der kan indgå i et id eller en sti, og intet scheme.
+  if (/^#(?:side-opgave|agent|worktree|wake|run|fil)=[\w./-]{1,120}$/i.test(raw)) return raw
+  // Samme-dokument-anker (`#user-content-fn-1`): fodnotereferencer og
+  // backreferences fra remark-gfm. Kun et rent fragment af id-tegn — intet
+  // scheme, intet `=`, ingen `/` eller `:` — så det aldrig kan pege uden for
+  // dokumentet eller kollidere med de interne `#kind=id`-referencer ovenfor.
+  if (/^#[\w-]{1,120}$/.test(raw)) return raw
   let url: URL
   try {
     url = new URL(raw)

@@ -25,6 +25,14 @@ from core.services.text_clip import clip_text
 logger = logging.getLogger(__name__)
 
 _STATE_KEY = "identity_sketch"
+
+# Model-felterne findes pr. LANE i RuntimeSettings (settings.py:19-20, 61-62,
+# 68-69). Der er intet samlet `model`/`provider`-felt — det er hele grunden til
+# at skitsen tidligere skrev en hardkodet literal.
+_MODEL_LANES = ("visible", "heartbeat", "autonomous")
+# Hvilken lane der beskriver «nu»: heartbeat er den der kører i baggrunden.
+# visible er tom når den ikke er konfigureret, så den er sidste valg.
+_LANE_PRIORITY = ("heartbeat", "autonomous", "visible")
 _PROMPT_TEMPLATE = """Du er Jarvis' identitetssketch-generator. Din opgave er at skrive en kort,
 naturlig tekst (~150-250 ord) der besvarer: "Hvem er Jarvis lige nu?"
 
@@ -109,6 +117,29 @@ def update_identity_sketch(trigger: str = "auto") -> dict[str, Any]:
 # ── Internal helpers ──────────────────────────────────────────────────
 
 
+def _lane_models(settings: Any) -> dict[str, dict[str, str]]:
+    """Læs model+provider pr. lane fra et RuntimeSettings-objekt.
+
+    Kun felter der FAKTISK findes på objektet læses (`hasattr`), og tomme/
+    «None»-værdier udelades. Der er ingen default-model: et manglende felt
+    skal give et manglende signal, ikke en plausibel literal.
+    """
+    lanes: dict[str, dict[str, str]] = {}
+    for lane in _MODEL_LANES:
+        name_field = f"{lane}_model_name"
+        provider_field = f"{lane}_model_provider"
+        if not (hasattr(settings, name_field) and hasattr(settings, provider_field)):
+            continue
+        model = str(getattr(settings, name_field) or "").strip()
+        provider = str(getattr(settings, provider_field) or "").strip()
+        if model.lower() in ("", "none", "null"):
+            continue
+        if provider.lower() in ("none", "null"):
+            provider = ""
+        lanes[lane] = {"model": model, "provider": provider}
+    return lanes
+
+
 def _gather_signals() -> dict[str, Any]:
     """Collect live signals for sketch generation. Gracefully handles failures."""
     signals: dict[str, Any] = {}
@@ -120,15 +151,32 @@ def _gather_signals() -> dict[str, Any]:
     except Exception:
         signals["name"] = "Jarvis"
 
-    # Model config
+    # Model config — læs de tre LANE-felter, ikke et felt der ikke findes.
+    #
+    # Målt 10/12-2026: her stod `getattr(settings, "model", "deepseek-v4-flash")`
+    # og `getattr(settings, "provider", "deepseek")`. `RuntimeSettings` har
+    # hverken `model` eller `provider` (verificeret med hasattr: begge False),
+    # så begge getattr ramte ALTID defaulten — og skitsen skrev en hardkodet
+    # literal som om den var målt. Bevis: state/identity_sketch.json v1165 stod
+    # med "deepseek-v4-flash"/"deepseek" mens runtime kørte
+    # "deepseek-v4.1-flash:cloud" via "ollama" (heartbeat-lanen).
+    #
+    # Ingen default her: mangler feltet, udelades lanen, og `model`/`provider`
+    # bliver slet ikke sat. Så kan en fremtidig felt-omdøbning ikke gemme sig
+    # bag en plausibel literal igen.
     try:
         from core.runtime.settings import load_settings
-        settings = load_settings()
-        signals["model"] = str(getattr(settings, "model", "deepseek-v4-flash"))
-        signals["provider"] = str(getattr(settings, "provider", "deepseek"))
-    except Exception:
-        signals["model"] = "deepseek-v4-flash"
-        signals["provider"] = "deepseek"
+
+        lanes = _lane_models(load_settings())
+        signals["models"] = lanes
+        valgt = next((lane for lane in _LANE_PRIORITY if lane in lanes), None)
+        if valgt:
+            signals["model_lane"] = valgt
+            signals["model"] = lanes[valgt]["model"]
+            signals["provider"] = lanes[valgt]["provider"]
+    except Exception as exc:
+        logger.debug("identity_sketch: kunne ikke læse model-laner (%s)", exc)
+        signals["models"] = {}
 
     # Runtime age (from first commit 2026-04-17)
     try:
@@ -161,13 +209,29 @@ def _gather_signals() -> dict[str, Any]:
     except Exception:
         signals["energy"] = "moderate"
 
-    # Active goals (top 3)
+    # Active goals (top 3) — langtidshorizont-butikken, ikke legacy-JSON.
+    #
+    # Målt 10/12-2026: her stod `from core.services.autonomous_goals import
+    # list_goals`. Det er det gamle fil-baserede lager (`_load()`, prioriteter
+    # som "critical"/"high"), mens de aktive mål ligger i `db_goals` og læses
+    # via `long_horizon_goals` — den butik `goals_tools.py` bruger. Resultatet
+    # var `"goals": []` i v1165 trods aktivt mål goal_f49be41158cf (priority
+    # 100, progress 10). Samme fejlform som stale-mål-vagten (28/10-2026).
     try:
-        from core.services.autonomous_goals import list_goals
-        active = list_goals(status="active", parent_id="any", limit=3) or []
-        signals["goals"] = [g.get("title", "") for g in active]
-    except Exception:
-        signals["goals"] = []
+        from core.services.long_horizon_goals import list_active_goals
+
+        aktive = list_active_goals(limit=3) or []
+        signals["goals"] = [
+            str(g.get("title") or "").strip()
+            for g in aktive
+            if str(g.get("title") or "").strip()
+        ]
+        signals["goals_measured"] = True
+    except Exception as exc:
+        # Bevidst INGEN tom liste: «målt tom» og «kunne ikke måles» må ikke
+        # se ens ud i skitsen.
+        logger.debug("identity_sketch: kunne ikke læse aktive mål (%s)", exc)
+        signals["goals_measured"] = False
 
     # Recent events (last 5)
     try:
@@ -205,7 +269,7 @@ def _generate_sketch_text(signals: dict[str, Any]) -> str:
     Falls back to a template-generated text if compact_llm is unavailable.
     """
     name = signals.get("name", "Jarvis")
-    model = signals.get("model", "deepseek-v4-flash")
+    model = _model_line(signals)
     age = signals.get("age_days")
     mood = signals.get("mood", {})
     goals = signals.get("goals", [])
@@ -213,7 +277,14 @@ def _generate_sketch_text(signals: dict[str, Any]) -> str:
     sensory = signals.get("sensory", "")
     chronicle = signals.get("chronicle", "")
 
-    goal_text = "; ".join(goals) if goals else "ingen specifikke mål"
+    # «målt tom» og «kunne ikke måles» må ikke se ens ud i PROMPTEN heller —
+    # signalet bevarer forskellen i goals_measured, og teksten siger den.
+    if goals:
+        goal_text = "; ".join(goals)
+    elif signals.get("goals_measured") is False:
+        goal_text = "ikke målt (mål-kilden svarede ikke)"
+    else:
+        goal_text = "ingen specifikke mål"
     event_text = "; ".join(
         f"{e.get('kind')}: {str(e.get('summary', ''))[:60]}"
         for e in events[:3]
@@ -247,10 +318,26 @@ def _generate_sketch_text(signals: dict[str, Any]) -> str:
     return _fallback_sketch(signals)
 
 
+def _model_line(signals: dict[str, Any]) -> str:
+    """Model-linjen til prompten — uden hardkodet default-model.
+
+    Er modellen ikke målt, siger linjen det. En plausibel literal ville gøre
+    et manglende signal identisk med et målt.
+    """
+    model = str(signals.get("model") or "").strip()
+    if not model:
+        return "ukendt (ikke målt)"
+    lane = signals.get("model_lane")
+    provider = signals.get("provider")
+    if lane or provider:
+        return f"{model} (lane={lane or '?'}, provider={provider or '?'})"
+    return model
+
+
 def _fallback_sketch(signals: dict[str, Any]) -> str:
     """Simple fallback sketch when compact_llm is unavailable."""
     name = signals.get("name", "Jarvis")
-    model = signals.get("model", "?")
+    model = str(signals.get("model") or "en ukendt model")
     age = signals.get("age_days")
     mood = signals.get("mood", {})
     goals = signals.get("goals", [])

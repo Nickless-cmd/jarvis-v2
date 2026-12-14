@@ -595,7 +595,51 @@ class FabricatedClaim:
     actual_tools: tuple[str, ...]
 
 
+# ── Negation og attribution (side-81783a270c) ───────────────────────────
+# En match er kun MIN påstand hvis den hverken er negeret, citeret eller
+# tillagt en anden. Vinduet er ca. 40 tegn FØR matchet, afskåret ved
+# sætningsgrænsen så en «ikke» i forrige sætning ikke frikender denne.
+_NEGATION_WINDOW = 40
+_NEGATION_RE = re.compile(
+    r"\b(?:ikke|aldrig|ingen|ikke\s+endnu|hverken|nej)\b", re.IGNORECASE
+)
+_ATTRIBUTION_RE = re.compile(
+    r"\b(?:du|dig|agent\w*|reporter\w*|executor\w*|peer\w*|bjørn|han|hun)\b"
+    r"[^.!?\n]{0,25}$",
+    re.IGNORECASE,
+)
+
+
+def _sentence_before(text: str, start: int) -> str:
+    window = text[max(0, start - _NEGATION_WINDOW):start]
+    cut = max(window.rfind(c) for c in ".!?\n")
+    return window[cut + 1:] if cut >= 0 else window
+
+
+def _inside_quote(text: str, start: int) -> bool:
+    before = text[:start]
+    return (before.count("«") > before.count("»")) or before.count('"') % 2 == 1
+
+
+def classify_claim_match(text: str, match: "re.Match[str]") -> str:
+    """'own' | 'negated' | 'attributed' | 'quoted' for et match i text."""
+    if _inside_quote(text, match.start()):
+        return "quoted"
+    before = _sentence_before(text, match.start())
+    if _NEGATION_RE.search(before):
+        return "negated"
+    if _ATTRIBUTION_RE.search(before):
+        return "attributed"
+    return "own"
+
+
 # pattern_name, regex, required-any-of tool-categories
+#
+# MÅLT 12/12-2026: fem af ti navne heri fandtes ikke i produktet —
+# `git_commit`, `edit`, `delete_file`, `pytest`, `run_tests` — mens den
+# ægte commit-vej (`commit_attributed`) manglede. Konsekvens: «jeg har
+# committet» blev flagged som fabrikeret i 4 af 4 tilfælde hvor commit'en
+# faktisk var kørt. Ordlisten må kun navngive værktøjer der findes;
 _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
     # "fixet er live" / "patchen er live"
     (
@@ -605,7 +649,8 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"\b(?:is\s+now\s+)?(?:fixed|patched|deployed)\b",
             re.IGNORECASE,
         ),
-        ("git_commit", "edit_file", "bash", "edit", "operator_bash"),
+        ("commit_attributed", "edit_file", "write_file", "bash", "bash_session_run",
+         "operator_bash"),
     ),
     # "committet" / "har committed" / "pushed"
     (
@@ -614,7 +659,7 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"\b(?:har\s+|jeg\s+har\s+)?(?:committet|commit'?ed|committed|pushed|deployed)\b",
             re.IGNORECASE,
         ),
-        ("git_commit", "bash", "operator_bash"),
+        ("commit_attributed", "bash", "bash_session_run", "operator_bash"),
     ),
     # "tests grønne" / "alle tests passes"
     (
@@ -624,7 +669,7 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"\ball\s+tests?\s+(?:pass|green)\b",
             re.IGNORECASE,
         ),
-        ("bash", "operator_bash", "pytest", "run_tests"),
+        ("bash", "bash_session_run", "operator_bash"),
     ),
     # "verificeret live" / "verified working"
     (
@@ -634,7 +679,8 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"\b(?:bekræftet|verificeret)\s+at\s+det\s+virker\b",
             re.IGNORECASE,
         ),
-        ("bash", "operator_bash", "edit_file", "git_commit", "read_file"),
+        ("verify_file_contains", "bash", "bash_session_run", "operator_bash",
+         "edit_file", "read_file", "db_query"),
     ),
     # "har slettet/fjernet/tilføjet/ændret/skrevet X"
     (
@@ -644,7 +690,9 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"[a-zæøåA-ZÆØÅ_./0-9-]+",
             re.IGNORECASE,
         ),
-        ("edit_file", "edit", "bash", "operator_bash", "delete_file", "write_file"),
+        ("edit_file", "write_file", "bash", "bash_session_run", "operator_bash",
+         "memory_upsert_section", "flag_side_task", "update_side_task",
+         "publish_file", "remember_this"),
     ),
     # "har genstartet jarvis-api/server/service"
     (
@@ -654,7 +702,7 @@ _WORK_CLAIM_PATTERNS: list[tuple[str, re.Pattern, tuple[str, ...]]] = [
             r"(?:jarvis|api|service|server|daemon)",
             re.IGNORECASE,
         ),
-        ("bash", "operator_bash"),
+        ("bash", "bash_session_run", "operator_bash", "restart_self"),
     ),
 ]
 
@@ -678,7 +726,11 @@ def detect_fabricated_work_claims(
     actual_lower = {str(n).lower() for n in (tool_call_names or [])}
     findings: list[FabricatedClaim] = []
     for name, pattern, required in _WORK_CLAIM_PATTERNS:
-        match = pattern.search(text)
+        match = next(
+            (m for m in pattern.finditer(text)
+             if classify_claim_match(text, m) == "own"),
+            None,
+        )
         if not match:
             continue
         required_lower = {r.lower() for r in required}

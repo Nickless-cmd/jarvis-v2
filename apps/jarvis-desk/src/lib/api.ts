@@ -11,6 +11,8 @@ import { StreamError } from './streamClient'
 import type { ContentBlock } from './sseProtocol'
 import { messageToBlocks } from './normalizeMessage'
 import { sharedRead } from './sharedRead'
+import { AKTIVE_RUNS_LOFT_SYNLIG_MS } from './ro'
+import { reportUnauthorized } from './authEvents'
 
 export interface ChatSession {
   id: string
@@ -43,6 +45,28 @@ export interface ChatMessage {
   content: ContentBlock[]       // ændret fra string — understøtter tool_use/image
   created_at: string
   parent_id?: string | null     // branch-søm
+  /** Hvem der skrev rækken. TOM betyder «skrevet af systemet» — rutinens
+   *  opgave-linje har tomt felt, mens en besked Bjørn selv skrev i samme
+   *  session har hans id. Rutinefladen skjuler netop systemets linje og
+   *  beholder hans egen (15/11-2026). */
+  user_id?: string
+  /** Run'et der skrev beskeden. Serveren sender det KUN når den ved det, så
+   *  `undefined` betyder «uvist» — aldrig «et andet run». Bruges til at droppe
+   *  bro-kopien præcist i stedet for at sammenligne prosa serveren selv har
+   *  omskrevet; se `mergeServer` og `core/services/besked_run_kobling.py`. */
+  run_id?: string
+  /** Blokkene praecis som SERVEREN gemte dem (31/10-2026).
+   *
+   *  `content` er allerede normaliseret til render-blokke, og den
+   *  normalisering KAN ikke baere felter som `approval_id` og `status` —
+   *  den er bygget til tekst, billeder og vaerktoejskald. En
+   *  `approval_request`-raekke har derfor brug for den raa form ved siden af.
+   *
+   *  MAALT 31/10: uden dette felt faldt `m.content_json` til `undefined` i
+   *  BEGGE views. Historik-grenen tegnede et TOMT kort, og fallbacken blev
+   *  aldrig undertrykt — saa godkendelsen forsvandt fra PWA'en mens APK'en
+   *  (gamle bundle) stadig viste den. */
+  content_json?: unknown
 }
 
 export interface CompactionStats {
@@ -54,6 +78,8 @@ export interface CompactionStats {
 
 export interface WhoAmI {
   user_id: string
+  /** Stabilt database-id. `user_id` kan stadig være et eksternt Discord-id. */
+  canonical_user_id?: string
   display_name: string
   /** Rollerne fra `users.json` (samme opslag som `/api/whoami` bruger).
    *  `partner` er husstanden — Bjørn er `owner`, Michelle er `partner`,
@@ -113,6 +139,23 @@ export async function serverForklaring(res: Response): Promise<string> {
 }
 
 declare const __DESK_VERSION__: string | undefined
+declare const __BUILD_ID__: string | undefined
+
+/**
+ * Build-id bagt ind ved build (git-sha). Adskiller sig fra versionsnummeret,
+ * som ikke ændrer sig mellem to builds af samme udgivelse.
+ *
+ * 25/10-2026 (målt): `__DESK_VERSION__` var 0.6.263 i både det gamle og det nye
+ * build, så den kunne ikke afgøre om en klient kørte den nye kode. Det kunne
+ * git-sha'en. Kaster aldrig — i test findes konstanten ikke.
+ */
+export function klientBuildId(): string {
+  try {
+    return typeof __BUILD_ID__ === 'string' ? __BUILD_ID__.trim() : ''
+  } catch {
+    return ''
+  }
+}
 
 /**
  * Fortæl serveren hvilken udgave der kører.
@@ -128,7 +171,14 @@ declare const __DESK_VERSION__: string | undefined
 export function klientHoveder(): Record<string, string> {
   try {
     const v = typeof __DESK_VERSION__ === 'string' ? __DESK_VERSION__.trim() : ''
-    return v ? { 'X-Jarvis-Klient': 'desk', 'X-Jarvis-Klientversion': v } : {}
+    if (!v) return {}
+    const hoveder: Record<string, string> = {
+      'X-Jarvis-Klient': (window as Window & { jarvisDesk?: unknown }).jarvisDesk ? 'desk' : 'web',
+      'X-Jarvis-Klientversion': v,
+    }
+    const byg = klientBuildId()
+    if (byg) hoveder['X-Jarvis-Build'] = byg
+    return hoveder
   } catch {
     return {}
   }
@@ -210,6 +260,7 @@ export async function apiFetch<T>(
           : await res.json()) as T
       }
       if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) reportUnauthorized()
         throw new StreamError('auth', `HTTP ${res.status}`, {
           retryable: false,
           statusCode: res.status,
@@ -269,6 +320,33 @@ export async function apiFetch<T>(
   }
 
   throw lastError ?? new StreamError('unknown', 'Ukendt fejl', {})
+}
+
+/** MCP Apps-hostbro. Iframen får aldrig tokenet; kun denne forælder kalder
+ * den allerede godkendte server gennem Jarvis API. */
+export async function callMcpAppTool(
+  config: ApiConfig,
+  server: string,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  return apiFetch<Record<string, unknown>>(
+    config,
+    `/account/mcp/${encodeURIComponent(server)}/apps/call`,
+    { method: 'POST', body: { tool, arguments: args } },
+  )
+}
+
+export async function readMcpAppResource(
+  config: ApiConfig,
+  server: string,
+  uri: string,
+): Promise<Record<string, unknown>> {
+  return apiFetch<Record<string, unknown>>(
+    config,
+    `/account/mcp/${encodeURIComponent(server)}/apps/resource`,
+    { method: 'POST', body: { uri } },
+  )
 }
 
 export async function listSessions(
@@ -366,6 +444,9 @@ export async function getSession(
     created_at: m.created_at,
     parent_id: m.parent_id ?? null,
     content: messageToBlocks(m),
+    // Ra formen med videre. Uden den kan en `approval_request`-raekke ikke
+    // vise sin egen status, og fallbacken kan ikke se at raekken findes.
+    content_json: m.content_json,
   }))
   return { session, messages, etag }
 }
@@ -377,11 +458,15 @@ export async function createSession(
   // code-session lavet her skal også være en code-session dér — ellers står
   // den i chat-listen på mobilen og mangler i code-listen.
   kind: 'chat' | 'code' = 'chat',
+  // Hvilken samtale den nye ARVER tilladelses-niveau fra (3/10-2026). Uden
+  // den fik en ny samtale `ask` fra serveren, og PermissionContext overskrev
+  // brugerens «fuld adgang» i samme øjeblik samtalen blev valgt.
+  inheritFrom?: string | null,
 ): Promise<ChatSession> {
   // Serveren returnerer { session: {...} } — unwrap så .id ikke bliver undefined.
   const raw = await apiFetch<{ session: ChatSession } | ChatSession>(config, '/chat/sessions', {
     method: 'POST',
-    body: { title, kind },
+    body: inheritFrom ? { title, kind, inherit_from: inheritFrom } : { title, kind },
   })
   return (raw as { session?: ChatSession }).session ?? (raw as ChatSession)
 }
@@ -587,6 +672,37 @@ export async function fetchBlobWithAuth(config: ApiConfig, url: string): Promise
   return res.blob()
 }
 
+/** En reference som en ABSOLUT adresse. `/files/x` → `https://api…/files/x`.
+ *
+ *  Findes fordi både Jarvis' browser og Bjørns egen skal have en hel URL:
+ *  en relativ sti ville de slå op mod sig selv. Målt 4/10-2026 var det netop
+ *  den fejl der gjorde udgivne filer uåbnelige.
+ */
+export function absolutApiUrl(config: ApiConfig, sti: string): string {
+  try {
+    return new URL(sti, config.apiBaseUrl).toString()
+  } catch {
+    return ''
+  }
+}
+
+/** Bed serveren om et kortlivet signeret link til én udgivet fil.
+ *
+ *  Til Bjørns EGEN browser, som ikke kan bære en `Authorization`-header.
+ *  Linket lever 60 sekunder og gælder kun det filnavn der blev signeret —
+ *  se `core/services/file_links.py` for hvorfor begge led er med.
+ */
+export async function hentSigneretFilLink(
+  config: ApiConfig, filnavn: string,
+): Promise<string> {
+  const r = await apiFetch<{ status?: string; url?: string }>(
+    config, '/files/link', { method: 'POST', body: { filename: filnavn } },
+  )
+  const sti = String(r?.url || '').trim()
+  if (!sti) throw new StreamError('unknown', 'serveren gav intet link', { retryable: false })
+  return absolutApiUrl(config, sti)
+}
+
 /** Trigger en browser-download af en blob under dens rigtige navn. */
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
@@ -748,13 +864,21 @@ export async function denyTool(config: ApiConfig, approvalId: string): Promise<v
  *  Delt læsning: Sidebar, TakeoverHost, ChatView og CodeView poller alle denne (hver med
  *  eget interval) → 95 req/min mod backenden. sharedRead kollapser dem til ét kald pr.
  *  TTL, og bakker hårdt af mens et run streamer (se sharedRead). */
-export interface ActiveRunSession { session_id: string; run_id: string; status: string }
+export interface ActiveRunSession {
+  session_id: string
+  run_id: string
+  status: string
+  /** Sat af serveren: «autonom» for en baggrundssession, ellers «samtale». */
+  kind?: string
+  /** Læsbart navn — «Hjerteslag» frem for `auto-heartbeat-20261115`. */
+  label?: string
+}
 
 export async function getActiveRunSessions(config: ApiConfig): Promise<ActiveRunSession[]> {
   const data = await sharedRead(
     `active-runs:${config.apiBaseUrl}`,
     () => apiFetch<{ session_ids: string[]; sessions?: ActiveRunSession[] }>(config, '/chat/active-runs'),
-    { ttlMs: 2_000, streamingTtlMs: 10_000 },
+    { ttlMs: 2_000, streamingTtlMs: 10_000, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS },
   )
   return data.sessions ?? (data.session_ids ?? []).map((session_id) => ({ session_id, run_id: '', status: 'working' }))
 }
@@ -837,16 +961,57 @@ export async function getCentralProviders(
   return apiFetch(config, '/central/providers')
 }
 
-/** Jarvis Mind-hub (Centralen som ÉT samlingspunkt). Uden section → index af alle faner. */
-export interface MindIndexEntry { section: string; label: string; ready: boolean }
+/** Jarvis Mind-hub (Centralen som ÉT samlingspunkt). Uden section → index af alle faner.
+ *
+ *  `tabs` bærer undertab-strukturen fra hub-indexet (tom for sektioner uden). Den
+ *  kommer fra serveren i stedet for at være hardcodet her: ellers ville fane-træet
+ *  bo to steder og kunne drive fra hinanden. */
+export interface MindTabEntry { tab: string; label: string }
+export interface MindIndexEntry {
+  section: string
+  label: string
+  ready: boolean
+  tabs?: MindTabEntry[]
+}
 export async function getMindIndex(config: ApiConfig): Promise<{ index: MindIndexEntry[] }> {
   return apiFetch(config, '/central/mind')
 }
-/** Én Jarvis Mind-sektions projektion (læst fra Centralens cachede kilde — ét ground truth). */
+/** Én Jarvis Mind-sektions projektion (læst fra Centralens cachede kilde — ét ground truth).
+ *  `tab` vælger en undertab (fx `mind` + `sjael`): hver gruppe er sin egen projektion, så
+ *  payloaden bliver 2-36 KB i stedet for de 110 KB hele surfaces-dicten fylder. */
 export async function getMindSection(
-  config: ApiConfig, section: string,
+  config: ApiConfig, section: string, tab?: string,
 ): Promise<Record<string, unknown>> {
-  return apiFetch(config, `/central/mind?section=${encodeURIComponent(section)}`)
+  const q = new URLSearchParams({ section })
+  if (tab) q.set('tab', tab)
+  return apiFetch(config, `/central/mind?${q.toString()}`)
+}
+
+export interface MatrixKarakterUdfald {
+  outcome: string
+  tekst: string
+  tone: 'ok' | 'warn' | 'bad' | 'neutral' | 'ukendt'
+}
+export interface MatrixKarakter {
+  name: string
+  funktion: string
+  priority: number
+  cooldown_minutes: number
+  effektiv_cooldown_minutes: number
+  last_run_at: string | null
+  udfald: MatrixKarakterUdfald | null
+  udfald_at: string | null
+}
+export interface MatrixKarakterer {
+  active: boolean
+  tempo: number
+  antal: number
+  karakterer: MatrixKarakter[]
+}
+/** Matrix-karaktererne, filtreret ud af cadence-registret SERVER-SIDE (listen
+ *  hardkodes aldrig her — se core/services/matrix_karakterer.py). */
+export async function getMatrixKarakterer(config: ApiConfig): Promise<MatrixKarakterer> {
+  return apiFetch(config, '/mc/matrix-karakterer')
 }
 
 const BESLUTNINGS_RUTER: Record<string, string> = {
@@ -927,62 +1092,142 @@ export async function toggleCentralNerve(config: ApiConfig, nerve: string, enabl
   return apiFetch(config, `/central/nerve/${encodeURIComponent(nerve)}/toggle?enabled=${enabled}`, { method: 'POST' })
 }
 
-/** Token-stream det aktive autonome run i en session (desk-pickup af wakeup).
- *  GET SSE → v2-events til onEvent. Kortlivet (ingen reconnect): når runnet er
- *  færdigt lukker serveren, og onDone kaldes. Lader ChatView vise Jarvis'
- *  wakeup-svar token-for-token i stedet for at "dumpe" det ind. */
+export type FollowEndReason = 'terminal' | 'idle' | 'reconcile' | 'error'
+
+export interface FollowRunControl {
+  abort(): void
+  getOffset(): number
+  getRunId(): string | null
+}
+
+/** Passiv GET-follow med global frame-cursor. Starter aldrig et model-run. */
 export function followRun(
   config: ApiConfig,
   sessionId: string,
   onEvent: (ev: import('./sseProtocol').StreamEvent) => void,
-  onDone: () => void,
+  onDone: (reason: FollowEndReason) => void,
   runId?: string | null,
-): { abort: () => void } {
-  const ctrl = new AbortController()
+): FollowRunControl {
+  let ctrl: AbortController | null = null
+  let aborted = false
+  let generation = 0
+  let offset = 0
+  let currentRunId = runId ?? null
+  let finished = false
+  let attempt = 0
+
+  const finish = (reason: FollowEndReason) => {
+    if (finished || aborted) return
+    finished = true
+    onDone(reason)
+  }
+  const pause = (ms: number, myGeneration: number) => new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(!aborted && generation === myGeneration), ms)
+    if (aborted) { clearTimeout(timer); resolve(false) }
+  })
+
   const run = async () => {
-    const url = new URL(
-      runId
-        ? `/chat/runs/${encodeURIComponent(runId)}/subscribe?from_idx=0`
-        : `/chat/sessions/${encodeURIComponent(sessionId)}/live`,
-      config.apiBaseUrl,
-    ).toString()
-    const headers: Record<string, string> = { Accept: 'text/event-stream' }
-    if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
-    let resp: Response
-    try { resp = await fetch(url, { method: 'GET', headers, signal: ctrl.signal }) } catch { onDone(); return }
-    if (runId && resp.status === 404) {
-      onEvent({ type: 'message_stop' })
-      onDone()
-      return
-    }
-    if (!resp.ok || !resp.body) { onDone(); return }
-    const reader = resp.body.getReader()
-    const dec = new TextDecoder()
-    let buf = ''
-    try {
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buf += dec.decode(value, { stream: true })
-        let i: number
-        while ((i = buf.indexOf('\n\n')) !== -1) {
-          const block = buf.slice(0, i); buf = buf.slice(i + 2)
-          if (!block.trim()) continue
-          let data = ''
-          for (const line of block.split('\n')) {
-            if (line.startsWith('data:')) data += (data ? '\n' : '') + line.slice(5).trimStart()
-          }
-          if (!data) continue
-          try { onEvent(JSON.parse(data) as import('./sseProtocol').StreamEvent) } catch { /* skip malformet */ }
-        }
+    while (!aborted && !finished) {
+      const myGeneration = ++generation
+      ctrl = new AbortController()
+      const path = currentRunId
+        ? `/chat/runs/${encodeURIComponent(currentRunId)}/subscribe?from_idx=${offset}`
+        : `/chat/sessions/${encodeURIComponent(sessionId)}/live`
+      const url = new URL(path, config.apiBaseUrl).toString()
+      const headers: Record<string, string> = { Accept: 'text/event-stream' }
+      if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
+      let resp: Response
+      try {
+        resp = await fetch(url, { method: 'GET', headers, signal: ctrl.signal })
+      } catch {
+        if (aborted || generation !== myGeneration) return
+        attempt += 1
+        if (attempt > 6) { finish('error'); return }
+        if (!await pause(Math.min(250 * 2 ** (attempt - 1), 5000), myGeneration)) return
+        continue
       }
-    } catch { /* aborted/network */ } finally {
-      try { reader.releaseLock() } catch { /* noop */ }
-      onDone()
+      if (aborted || generation !== myGeneration) return
+      const responseRunId = resp.headers.get('x-run-id')
+      if (responseRunId) currentRunId = responseRunId
+      if (resp.status === 204) { finish('idle'); return }
+      if (resp.status === 404 || resp.status === 410) { finish('reconcile'); return }
+      if (resp.status === 401 || resp.status === 403) {
+        if (resp.status === 401) reportUnauthorized()
+        finish('error')
+        return
+      }
+      if (resp.status === 503) {
+        attempt += 1
+        if (attempt > 6) { finish('error'); return }
+        if (!await pause(Math.min(250 * 2 ** (attempt - 1), 5000), myGeneration)) return
+        continue
+      }
+      if (!resp.ok || !resp.body) { finish('error'); return }
+
+      const reader = resp.body.getReader()
+      const dec = new TextDecoder()
+      let buf = ''
+      let sawStop = false
+      try {
+        for (;;) {
+          const { value, done } = await reader.read()
+          if (done) break
+          if (aborted || generation !== myGeneration) return
+          buf += dec.decode(value, { stream: true })
+          let i: number
+          while ((i = buf.indexOf('\n\n')) !== -1) {
+            const block = buf.slice(0, i); buf = buf.slice(i + 2)
+            if (!block.trim()) continue
+            let data = ''
+            for (const line of block.split('\n')) {
+              if (line.startsWith('data:')) data += (data ? '\n' : '') + line.slice(5).trimStart()
+            }
+            if (!data) continue
+            let event: import('./sseProtocol').StreamEvent
+            try { event = JSON.parse(data) as import('./sseProtocol').StreamEvent } catch { continue }
+            if (aborted || generation !== myGeneration) return
+            if (event.type === 'system_event' && event.kind === 'relay_gap') {
+              const raw = event as unknown as { resume_idx?: unknown; payload?: { resume_idx?: unknown } }
+              const resume = Number(raw.resume_idx ?? raw.payload?.resume_idx)
+              if (Number.isFinite(resume) && resume >= 0) offset = resume
+            } else if (event.type !== 'ping') {
+              offset += 1
+            }
+            // Nyt autoritativt indhold beviser fremgang. Retry-loftet beskytter
+            // mod en ubrudt fejlspiral, ikke mod mange adskilte netværksbrud i
+            // et langt run.
+            if (event.type !== 'ping') attempt = 0
+            onEvent(event)
+            if (event.type === 'message_stop') {
+              sawStop = true
+              finish('terminal')
+              break
+            }
+          }
+          if (sawStop) break
+        }
+      } catch {
+        if (aborted || generation !== myGeneration) return
+      } finally {
+        try { reader.releaseLock() } catch { /* noop */ }
+      }
+      if (sawStop || finished || aborted) return
+      attempt += 1
+      if (attempt > 6) { finish('error'); return }
+      if (!await pause(Math.min(250 * 2 ** (attempt - 1), 5000), myGeneration)) return
     }
   }
   void run()
-  return { abort: () => ctrl.abort() }
+  return {
+    abort: () => {
+      if (aborted) return
+      aborted = true
+      generation += 1
+      ctrl?.abort()
+    },
+    getOffset: () => offset,
+    getRunId: () => currentRunId,
+  }
 }
 
 /** Kontekst-tærskler til composer-ringen (#9). compact_at = autocompact-punkt. */
@@ -1120,12 +1365,40 @@ export async function cancelRun(config: ApiConfig, runId: string): Promise<void>
   }
 }
 
+/** Stop det run der kører for SESSIONEN — uden at klienten kender et run-id.
+ *  Fallback for stop-knappen når runnet er startet af en anden enhed / en
+ *  vækning og vi hverken har en lokal stream eller et run-id fra active-runs.
+ *  Serveren slår selv runnet op (POST /chat/sessions/{id}/cancel-active).
+ *  Best-effort som cancelRun. */
+export async function cancelActiveRun(config: ApiConfig, sessionId: string): Promise<void> {
+  const url = new URL(`/chat/sessions/${encodeURIComponent(sessionId)}/cancel-active`, config.apiBaseUrl).toString()
+  const headers: Record<string, string> = {}
+  if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
+  try {
+    await fetch(url, { method: 'POST', headers })
+  } catch {
+    // best-effort: netværksfejl ignoreres
+  }
+}
+
+/** Mid-flight steer (3/10-2026): injicér en bruger-besked i et KØRENDE run.
+ *  Agent-loopet samler den op ved næste runde-grænse — det afbryder derfor
+ *  ikke turen. Bruges af køens «Send nu». Spejler mobilens `steerRun`;
+ *  serveren svarer {ok, run_id, queued} og 404 hvis runnet ikke er aktivt. */
+export async function steerRun(config: ApiConfig, runId: string, content: string): Promise<void> {
+  await apiFetch(config, `/chat/runs/${encodeURIComponent(runId)}/steer`, {
+    method: 'POST',
+    body: { content },
+  })
+}
+
 /** Hent authentificeret bruger + rolle. Serveren returnerer felterne
  *  user_id / user_display_name / role — normaliseres her til WhoAmI. */
 export async function whoami(config: ApiConfig): Promise<WhoAmI> {
-  const raw = await apiFetch<{ user_id?: string; user_display_name?: string; role?: string }>(config, '/api/whoami')
+  const raw = await apiFetch<{ user_id?: string; canonical_user_id?: string; user_display_name?: string; role?: string }>(config, '/api/whoami')
   return {
     user_id: raw.user_id ?? '',
+    canonical_user_id: raw.canonical_user_id ?? '',
     display_name: raw.user_display_name ?? '',
     role: (raw.role as WhoAmI['role']) ?? 'guest',
   }
@@ -1186,10 +1459,24 @@ export interface PendingNotification {
  */
 export async function hentVentendeGodkendelseOveralt(
   config: ApiConfig,
-): Promise<{ approvalId: string; tool: string; action: string; sessionId: string } | null> {
+): Promise<{ approvalId: string; tool: string; action: string; sessionId: string; expiresAt: string } | null> {
   try {
-    const r = await apiFetch<{ approval?: { approval_id?: string; tool?: string; arguments?: Record<string, unknown>; session_id?: string } | null }>(
-      config, '/chat/approvals/pending', { retries: 0 },
+    const r = await sharedRead(
+      `approvals-pending:${config.apiBaseUrl}`,
+      // Kast videre ved fejl i stedet for at returnere et tomt svar: `null` er
+      // en GYLDIG vaerdi for sharedRead og bliver derfor cachet — saa en enkelt
+      // netvaerksfejl frøs «intet kort» i hele TTL-vinduet. Maalt 9/11-2026.
+      async () => {
+        const svar = await apiFetch<{ approval?: { approval_id?: string; tool?: string; arguments?: Record<string, unknown>; session_id?: string; expires_at?: string } | null }>(
+          config, '/chat/approvals/pending', { retries: 0 },
+        )
+        if (!svar || typeof svar !== 'object') throw new Error('tomt svar fra /chat/approvals/pending')
+        return svar
+      },
+      // Kortere TTL end StreamContexts 4-sekunders poll (9/11-2026): kollapser
+      // kun overlap mellem faner. Et kort der venter må aldrig skjules af en
+      // cache — derfor halv TTL og ingen forlængelse under streaming.
+      { ttlMs: 2_000, streamingTtlMs: 2_000 },
     )
     const a = r?.approval
     if (!a?.approval_id) return null
@@ -1198,6 +1485,10 @@ export async function hentVentendeGodkendelseOveralt(
     return {
       approvalId: a.approval_id, tool: a.tool || 'tool', action: linje,
       sessionId: String(a.session_id || ''),
+      // Fristen regnes på SERVEREN (`udloeb_tid`) — samme grænse som
+      // `_er_udloebet` håndhæver. Klienten må ikke have sin egen idé om
+      // hvornår kortet dør; så ville de to kunne blive uenige.
+      expiresAt: String(a.expires_at || ''),
     }
   } catch {
     return null   // intet kort er et gyldigt svar; en fejl må ikke vise et falsk kort

@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { ReactNode } from 'react'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { SessionProvider, mergeServer } from './SessionContext'
-import { getSession } from '../lib/api'
+import { getSession, createSession } from '../lib/api'
 import { useSessions } from '../hooks/useSessions'
 
 const userMsg = (id: string, text: string) => ({ id, role: 'user' as const, content: [{ type: 'text' as const, text }], created_at: 'now', parent_id: null })
@@ -10,11 +10,39 @@ const asstMsg = (id: string, text: string) => ({ id, role: 'assistant' as const,
 const toolMsg = (id: string) => ({ id, role: 'tool' as const, content: [{ type: 'text' as const, text: 'tool-resultat' }], created_at: 'now', parent_id: null })
 
 describe('mergeServer afdublering', () => {
+  /** Bjørn 15/11-2026: «Kun fjern bruger beskeden der skrives af systemet.
+   *  Hvis brugeren selv skriver skal den blive stående». Skelnen er `user_id`:
+   *  runneren skriver rutinens opgave-linje med tomt felt, mennesket skriver
+   *  sit eget id. Reglen ligger her fordi ALLE flader — også ChatView — henter
+   *  deres beskeder gennem denne funktion. */
+  it('skjuler en bruger-besked som systemet skrev, men beholder brugerens egen', () => {
+    const server = [
+      { ...userMsg('srv-sys', 'SYSTEM-OPGAVE: tjek vejret'), user_id: '' },
+      { ...asstMsg('srv-a', 'Det regner.') },
+      { ...userMsg('srv-egen', 'kan du tjekke igen?'), user_id: 'bjorn' },
+    ]
+
+    const merged = mergeServer([], server)
+
+    expect(merged.some((m) => m.id === 'srv-sys')).toBe(false)
+    expect(merged.some((m) => m.id === 'srv-egen')).toBe(true)
+    // Assistentens svar er urørt — kun ROLLEN 'user' med tomt felt rammes.
+    expect(merged.some((m) => m.id === 'srv-a')).toBe(true)
+  })
+
+  it('fjerner ikke den optimistiske besked — den har intet user_id endnu', () => {
+    const local = [{ ...userMsg('u-42', 'mit eget ord'), clientStatus: 'optimistic_user' as const }]
+
+    const merged = mergeServer(local, [])
+
+    expect(merged.some((m) => m.id === 'u-42')).toBe(true)
+  })
+
   it('fjerner tomme blokindeks fra hentede beskeder før de vises', () => {
     const server = [{ ...asstMsg('a-hole', 'svar'),
-      content: [null, { type: 'text', text: 'svar' }] as never }]
+      content: [null, { type: 'text' as const, text: 'svar' }] as never }]
     const merged = mergeServer([], server)
-    expect(merged[0]!.content).toEqual([{ type: 'text', text: 'svar' }])
+    expect(merged[0]!.content).toEqual([{ type: 'text' as const, text: 'svar' }])
   })
 
   it('beholder array- og beskedreferencer når serverens transcript er uændret', () => {
@@ -81,7 +109,7 @@ describe('mergeServer afdublering', () => {
       clientStatus: 'server_missing_keep_stream' as const,
       content: [
         { type: 'tool_use', id: 'tu-1', name: 'bash', input: {}, status: 'done', result: 'ok' },
-        { type: 'text', text: 'svaret' },
+        { type: 'text' as const, text: 'svaret' },
       ] as unknown as { type: 'text'; text: string }[],
     }
     const server = [userMsg('srv-u', 'spm'), asstMsg('srv-a', 'svaret')] // server = KUN tekst
@@ -107,7 +135,7 @@ describe('mergeServer afdublering', () => {
       clientStatus: 'server_missing_keep_stream' as const,
       content: [
         { type: 'tool_use', id: 'ask-1', name: 'pause_and_ask', input: {}, status: 'done', result: pauseResult },
-        { type: 'text', text: 'Jeg venter på dit valg.' },
+        { type: 'text' as const, text: 'Jeg venter på dit valg.' },
       ] as unknown as { type: 'text'; text: string }[],
     }
     // Persistenslaget kan allerede have et andet tool-kort og kan normalisere
@@ -119,7 +147,7 @@ describe('mergeServer afdublering', () => {
         ...asstMsg('srv-a', 'Jeg afventer dit valg.'),
         content: [
           { type: 'tool_use', id: 'other-1', name: 'read_file', input: {}, status: 'done', result: 'ok' },
-          { type: 'text', text: 'Jeg afventer dit valg.' },
+          { type: 'text' as const, text: 'Jeg afventer dit valg.' },
         ] as unknown as { type: 'text'; text: string }[],
       },
     ]
@@ -142,7 +170,7 @@ describe('mergeServer afdublering', () => {
       clientStatus: 'server_missing_keep_stream' as const,
       content: [
         { type: 'tool_use', id: 'tu-1', name: 'bash', input: {}, status: 'done', result: 'ok' },
-        { type: 'text', text: 'svaret' },
+        { type: 'text' as const, text: 'svaret' },
       ] as unknown as { type: 'text'; text: string }[],
     }
     const server = [userMsg('srv-u', 'spm'), asstMsg('srv-a', 'svaret')] // KUN tekst
@@ -197,7 +225,7 @@ describe('mergeServer afdublering', () => {
       { id: 'srv-a', role: 'assistant' as const, created_at: 'now', parent_id: null,
         content: [
           { type: 'tool_use', id: 'toolu_1', name: 'bash', input: {}, status: 'done', result: 'ok' },
-          { type: 'text', text: 'svaret' },
+          { type: 'text' as const, text: 'svaret' },
         ] as unknown as { type: 'text'; text: string }[] },
     ]
     const merged = mergeServer([], server)
@@ -223,7 +251,7 @@ describe('SessionContext reconcile', () => {
     const { result } = renderHook(() => useSessions(), { wrapper })
     await act(async () => { result.current.select('s1') })
     act(() => {
-      result.current.appendOptimistic({ id: 'u-1', role: 'user', content: [{ type: 'text', text: 'hej' }], created_at: 'now', parent_id: null })
+      result.current.appendOptimistic({ id: 'u-1', role: 'user', content: [{ type: 'text' as const, text: 'hej' }], created_at: 'now', parent_id: null })
     })
     expect(result.current.messages.some((m) => m.id === 'u-1')).toBe(true)
   })
@@ -232,7 +260,7 @@ describe('SessionContext reconcile', () => {
     const { result } = renderHook(() => useSessions(), { wrapper })
     await act(async () => { result.current.select('s1') })
     act(() => {
-      result.current.reconcile({ id: 'a-temp', role: 'assistant', content: [{ type: 'text', text: 'svar' }], created_at: 'now', parent_id: null })
+      result.current.reconcile({ id: 'a-temp', role: 'assistant', content: [{ type: 'text' as const, text: 'svar' }], created_at: 'now', parent_id: null })
     })
     // server-load returnerer tom (race) — beskeden må IKKE forsvinde
     await act(async () => { await result.current.refresh() })
@@ -245,6 +273,107 @@ describe('SessionContext reconcile', () => {
   it('loads sessions on mount', async () => {
     const { result } = renderHook(() => useSessions(), { wrapper })
     await waitFor(() => expect(result.current.sessions.length).toBe(1))
+  })
+})
+
+// ── Tilladelses-arven ved «ny samtale» (9/11-2026) ───────────────────────
+//
+// Maalt i drift: en code-samtale oprettet 13:01:33 stod `ask`, selv om den
+// forrige var sat til `trust` to minutter tidligere. Den rejste syv
+// godkendelses-kort for rene laesekald. Aarsagen var ikke serveren — den læser
+// `inherit_from` korrekt — men at `create()` kaldte `createSession` uden
+// foraelderen, saa feltet var tomt og arven (som findes og er testet i
+// `test_session_permission.py`) aldrig blev brugt. En mekanisme hvis
+// indgangsbetingelse intet kunne opfylde.
+describe('SessionContext create — tilladelses-arven', () => {
+  beforeEach(() => { vi.clearAllMocks() })
+
+  it('sender den aktive samtale med, saa den nye kan arve fuld adgang', async () => {
+    const { result } = renderHook(() => useSessions(), { wrapper })
+    await act(async () => { result.current.select('s1') })
+    await act(async () => { await result.current.create('Ny', 'code') })
+    expect(createSession).toHaveBeenCalledWith(cfg, 'Ny', 'code', 's1')
+  })
+
+  it('sender ingen foraelder naar ingen samtale er valgt — serveren svarer saa ask', async () => {
+    const { result } = renderHook(() => useSessions(), { wrapper })
+    await act(async () => { await result.current.create('Ny', 'chat') })
+    expect(createSession).toHaveBeenCalledWith(cfg, 'Ny', 'chat', null)
+  })
+})
+
+/**
+ * Bjørn 18/10-2026: «hvis jeg skifter fra code mode til chat mode skifter
+ * chatview ikk til enten den sidste aktive session i chat mode eller ny chat
+ * skærmen, og omvendt».
+ *
+ * `activeId` er fælles for begge flader, så et rent fladeskift lod samtalen stå.
+ * Testen kræver at fladen tager sin EGEN samtale med — og at en mode uden en
+ * husket samtale lander på den NYE chat, ikke på den man kom fra.
+ */
+describe('skiftMode — samtalen følger fladen', () => {
+  beforeEach(() => {
+    // Nøglerne er delte mellem tests (jsdom'en lever videre). Uden ryddet
+    // localStorage ville en husket samtale fra en tidligere test lække ind.
+    localStorage.clear()
+  })
+
+  // `mockResolvedValue` erstatter mockens implementering for RESTEN af filen,
+  // ikke kun for denne test. Uden denne genopretning arver de ældre
+  // gendannelses-tests nedenfor min to-samtale-liste og timer ud på et id de
+  // aldrig fik. Målt 18/10-2026: to tests der ellers var grønne.
+  afterEach(async () => {
+    const { listSessions } = await import('../lib/api')
+    vi.mocked(listSessions).mockResolvedValue([{ id: 's1', title: 'T', updated_at: 'x' }] as never)
+  })
+
+  it('tager den sidste samtale i den mode man kommer TIL — ikke den man forlod', async () => {
+    const { listSessions } = await import('../lib/api')
+    vi.mocked(listSessions).mockResolvedValue([
+      { id: 'c1', title: 'Chat', updated_at: 'x', kind: 'chat' },
+      { id: 'k1', title: 'Kode', updated_at: 'x', kind: 'code' },
+    ] as never)
+
+    const { result } = renderHook(() => useSessions(), { wrapper })
+    await waitFor(() => expect(result.current.sessions.length).toBe(2))
+
+    // Stå i chat-samtalen.
+    await act(async () => { result.current.select('c1') })
+    expect(result.current.activeId).toBe('c1')
+
+    // Skift til code: ingen kode-samtale husket endnu → NY chat, ikke c1.
+    await act(async () => { result.current.skiftMode('chat', 'code') })
+    expect(result.current.activeId).toBeNull()
+
+    // Vælg kode-samtalen, og skift tilbage: nu skal c1 komme igen.
+    await act(async () => { result.current.select('k1') })
+    await act(async () => { result.current.skiftMode('code', 'chat') })
+    expect(result.current.activeId).toBe('c1')
+  })
+
+  it('genopstår ikke på en slettet samtale — den falder tilbage til ny chat', async () => {
+    const { listSessions } = await import('../lib/api')
+    vi.mocked(listSessions).mockResolvedValue([
+      { id: 'c1', title: 'Chat', updated_at: 'x', kind: 'chat' },
+    ] as never)
+
+    const { result } = renderHook(() => useSessions(), { wrapper })
+    await waitFor(() => expect(result.current.sessions.length).toBe(1))
+
+    // Husk en samtale i code-sporet som ikke findes i listen længere.
+    localStorage.setItem('jarvis-desk:activeSession:code', 'slettet-kode-samtale')
+    await act(async () => { result.current.select('c1') })
+    await act(async () => { result.current.skiftMode('chat', 'code') })
+
+    expect(result.current.activeId).toBeNull()
+  })
+
+  it('gør intet når man bliver i samme mode', async () => {
+    const { result } = renderHook(() => useSessions(), { wrapper })
+    await waitFor(() => expect(result.current.sessions.length).toBe(1))
+    await act(async () => { result.current.select('s1') })
+    await act(async () => { result.current.skiftMode('chat', 'chat') })
+    expect(result.current.activeId).toBe('s1')
   })
 })
 
@@ -397,5 +526,207 @@ describe('en fejlet hentning maa ikke ligne en tom samtale', () => {
     await act(async () => { result.current.genindlaes() })
     await waitFor(() => expect(result.current.messages).toHaveLength(1))
     expect(result.current.loadFejl).toBe('')
+  })
+})
+
+// ── RUN-ID SOM PRÆCIS NØGLE (Bjørn 6/10-2026) ──────────────────────────────
+//
+// «Jeg ser 2 runs i tråden med samme svar.» Dubletten stod IKKE i databasen —
+// ligheden mellem svarparrene i vinduet var 1-12 %. Det var bro-kopien der blev
+// stående, fordi afdubleringen var et BYTE-match på en prosa serveren selv har
+// skrevet om. Mobilens kommentar navngav forskellen samme dag: serveren
+// persisterer alle text-blokke UNDTAGEN den første, mens broen joiner dem alle.
+describe('mergeServer: run-id slaar tekst-matchet', () => {
+  const bro = (runId: string, tekst: string) => ({
+    id: `a-${runId}`,
+    role: 'assistant' as const,
+    content: [{ type: 'text' as const, text: tekst }],
+    created_at: '2026-10-06T17:00:00Z',
+    parent_id: null,
+    clientStatus: 'server_missing_keep_stream' as const,
+  })
+
+  it('dropper broen naar run-id matcher, OGSAA naar teksten er forskellig', () => {
+    // Serverens kopi mangler den foerste text-blok (den maalte asymmetri), og
+    // turen slutter paa en tool-raekke, saa serverCaughtUp er falsk. Begge de
+    // gamle veje fejler her — det er praecis dubletten paa skaermen.
+    const server = [
+      { id: 'message-1', role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: 'ANDEN DEL af svaret' }],
+        created_at: '2026-10-06T17:00:01Z', parent_id: null,
+        run_id: 'visible-bd1727a4' },
+      { id: 'message-2', role: 'tool' as const, content: [],
+        created_at: '2026-10-06T17:00:02Z', parent_id: null },
+    ]
+    const merged = mergeServer([bro('visible-bd1727a4', 'FOERSTE DEL. ANDEN DEL af svaret')], server)
+    expect(merged.filter((m) => m.role === 'assistant')).toHaveLength(1)
+    expect(merged.find((m) => m.id === 'a-visible-bd1727a4')).toBeUndefined()
+  })
+
+  it('BEHOLDER broen naar run-id ligger paa et ANDET run', () => {
+    const server = [
+      { id: 'message-1', role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: 'et helt andet svar' }],
+        created_at: '2026-10-06T17:00:01Z', parent_id: null,
+        run_id: 'visible-et-andet-run' },
+      { id: 'message-2', role: 'tool' as const, content: [],
+        created_at: '2026-10-06T17:00:02Z', parent_id: null },
+    ]
+    const merged = mergeServer([bro('visible-bd1727a4', 'mit svar')], server)
+    expect(merged.find((m) => m.id === 'a-visible-bd1727a4')).toBeDefined()
+  })
+
+  it('BEHOLDER broen naar serveren ikke sender run_id (tomt kort efter genstart)', () => {
+    // Fallbacken skal bevares: uden den var dubletten blevet PERMANENT netop
+    // i det tilfaelde hvor kortet er tomt.
+    const server = [
+      { id: 'message-1', role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: 'ANDEN DEL af svaret' }],
+        created_at: '2026-10-06T17:00:01Z', parent_id: null },
+      { id: 'message-2', role: 'tool' as const, content: [],
+        created_at: '2026-10-06T17:00:02Z', parent_id: null },
+    ]
+    const merged = mergeServer([bro('visible-bd1727a4', 'FOERSTE DEL. ANDEN DEL af svaret')], server)
+    expect(merged.find((m) => m.id === 'a-visible-bd1727a4')).toBeDefined()
+  })
+
+  it('et tomt run_id paa serveren matcher ALDRIG en bro', () => {
+    const server = [
+      { id: 'message-1', role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: 'andet' }],
+        created_at: '2026-10-06T17:00:01Z', parent_id: null, run_id: '' },
+      { id: 'message-2', role: 'tool' as const, content: [],
+        created_at: '2026-10-06T17:00:02Z', parent_id: null },
+    ]
+    // broen har et id der IKKE starter med 'a-' -> intet run at matche paa
+    const uden = { ...bro('x', 'mit svar'), id: 'noget-andet' }
+    const merged = mergeServer([uden], server)
+    expect(merged.find((m) => m.id === 'noget-andet')).toBeDefined()
+  })
+
+  // ── 29/10-2026: "" betyder «uvist», og tekst-matchet skal bære beslutningen ──
+  //
+  // `besked_run_kobling.run_for()` siger eksplicit at "" betyder «uvist» —
+  // ALDRIG «et andet run» — og at klienten derfor skal falde tilbage på sit
+  // tekst-match. Men matchet var et BYTE-match (`assistantNorm`), og serveren
+  // omskriver blokkene ved persistering (`_with_thinking_block`,
+  // `_med_udgivne_filer`, `_normaliser_tekstblokke`). Faldt både run-id og
+  // byte-match bort, stod broen VED SIDEN AF serverens kopi: to svar på
+  // skærmen. Testen her pinner at faldbacken bruger samme suffix-tolerance som
+  // `transcriptFilter` allerede gør — så "" + omskrevet tekst ikke længere er
+  // et blindt punkt.
+  it('dropper broen naar run_id er tomt OG persisteringen omskrev teksten', () => {
+    const svar =
+      'Det endelige svar staar her og er langt nok til at taelle som et rigtigt svar. ' +
+      'Det fortsaetter over flere linjer, praecis som svarene i den virkelige flade, ' +
+      'og slutter med en saetning der kun findes i dette ene svar.'
+    // Serverens kopi mangler den FOERSTE text-blok — den maalte asymmetri.
+    // Derfor er `assistantNorm` forskellig, selv om det er SAMME svar.
+    const server = [
+      { id: 'message-1', role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: svar }],
+        created_at: '2026-10-29T14:00:01Z', parent_id: null, run_id: '' },
+      // Turen slutter paa en tool-raekke -> serverCaughtUp er falsk.
+      { id: 'message-2', role: 'tool' as const, content: [],
+        created_at: '2026-10-29T14:00:02Z', parent_id: null },
+    ]
+    const merged = mergeServer([bro('visible-29okt', `Foerste afsnit af arbejdsteksten. ${svar}`)], server)
+    expect(merged.filter((m) => m.role === 'assistant')).toHaveLength(1)
+    expect(merged.find((m) => m.id === 'a-visible-29okt')).toBeUndefined()
+  })
+
+  it('beholder broen naar run_id er tomt og teksten er et HELT andet svar', () => {
+    // Den anden side af samme regel: uden tekst-match er broen et distinkt
+    // svar og maa ikke skjules — ellers forsvinder svaret fra skaermen.
+    const server = [
+      { id: 'message-1', role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: 'Et helt andet svar om noget ganske andet, som ikke deler afslutning med broen overhovedet.' }],
+        created_at: '2026-10-29T14:00:01Z', parent_id: null, run_id: '' },
+      { id: 'message-2', role: 'tool' as const, content: [],
+        created_at: '2026-10-29T14:00:02Z', parent_id: null },
+    ]
+    const merged = mergeServer([bro('visible-29okt-b', 'Svaret paa det spoergsmaal jeg selv stillede, med sin helt egen afslutning paa sagen.')], server)
+    expect(merged.find((m) => m.id === 'a-visible-29okt-b')).toBeDefined()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 403 paa en fremmed samtale maa ikke blive et evigt poll-loop (8/10-2026)
+// ---------------------------------------------------------------------------
+describe('403 paa en fremmed samtale', () => {
+  // Maalt 8/10-2026: Michelle aabnede en samtale der ikke var hendes, og
+  // klienten hentede den igen ~50 gange i traek. `refreshMessages` kaldes af
+  // begge views' poll-loop hvert 1,5 sekund, og `refreshActiveSession` havde
+  // INGEN catch — hver runde gav en ubehandlet rejection og et nyt 403-kald.
+  //
+  // Et 403 er et ENDELIGT svar. Klienten skal spoerge én gang, vise den aegte
+  // besked, og holde op.
+  beforeEach(() => localStorage.clear())
+
+  const fremmed403 = () => Object.assign(new Error('HTTP 403'), {
+    category: 'auth', retryable: false, statusCode: 403,
+  })
+
+  it('spoerger KUN én gang — pollingen holder op efter afvisningen', async () => {
+    const { getSession } = await import('../lib/api')
+    const session = vi.mocked(getSession)
+    session.mockClear()
+    session.mockRejectedValue(fremmed403())
+
+    const { result } = renderHook(() => useSessions(), { wrapper })
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    await act(async () => { result.current.select('s1') })
+    await waitFor(() => expect(result.current.loadFejl).toMatch(/ikke adgang/))
+
+    const efterSelect = session.mock.calls.length
+    // Ti poll-runder — som views' 1,5-sekunders loop ville kalde dem.
+    for (let i = 0; i < 10; i += 1) {
+      await act(async () => { await result.current.refreshMessages() })
+    }
+
+    // Ingen af de ti runder maa have spoergt igen.
+    expect(session.mock.calls.length).toBe(efterSelect)
+  })
+
+  it('et nyt VALG af samtalen proever igen — afvisningen laaser ikke for evigt', async () => {
+    const { getSession } = await import('../lib/api')
+    const session = vi.mocked(getSession)
+    session.mockClear()
+    session.mockRejectedValueOnce(fremmed403())
+      .mockResolvedValue({
+        session: { id: 's1', title: 'T', updated_at: 'x' },
+        messages: [userMsg('u-1', 'nu virker det')],
+      } as never)
+
+    const { result } = renderHook(() => useSessions(), { wrapper })
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    await act(async () => { result.current.select('s1') })
+    await waitFor(() => expect(result.current.loadFejl).toMatch(/ikke adgang/))
+
+    // Brugeren vaelger samtalen igen — det er et nyt forsoeg.
+    await act(async () => { result.current.select('s1') })
+    await waitFor(() => expect(result.current.messages).toHaveLength(1))
+  })
+
+  it('en netvaerksfejl laaser IKKE — naeste poll forsoeger igen', async () => {
+    // Modstykket: kun 403 er endeligt. En forbigaaende fejl skal ikke
+    // efterlade samtalen permanent tom.
+    const { getSession } = await import('../lib/api')
+    const session = vi.mocked(getSession)
+    session.mockClear()
+    session.mockRejectedValueOnce(Object.assign(new Error('offline'), {
+      category: 'network', retryable: true, statusCode: null,
+    }))
+      .mockResolvedValue({
+        session: { id: 's1', title: 'T', updated_at: 'x' },
+        messages: [userMsg('u-1', 'kom tilbage')],
+      } as never)
+
+    const { result } = renderHook(() => useSessions(), { wrapper })
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    await act(async () => { result.current.select('s1') })
+    await act(async () => { await result.current.refreshMessages() })
+
+    await waitFor(() => expect(result.current.messages).toHaveLength(1))
   })
 })

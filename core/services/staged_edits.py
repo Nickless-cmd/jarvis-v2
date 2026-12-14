@@ -1,4 +1,4 @@
-"""Staged edits — compose multi-file changes, review, then commit atomically.
+"""Staged edits — compose multi-file changes, review, then commit.
 
 Background:
     Today edit_file / write_file write to disk immediately. That's the
@@ -8,7 +8,7 @@ Background:
       stage_edit_file(...)         ← repeated for each file
       stage_edit_file(...)
       list_staged_edits()          ← review unified diff for the batch
-      commit_staged_edits()        ← atomic apply (rolls back on failure)
+      commit_staged_edits()        ← apply, with best-effort rollback on failure
             — or —
       discard_staged_edits()       ← throw the batch away
 
@@ -21,18 +21,21 @@ Storage:
       ~/.jarvis-v2/state/staged_edits/{session_id}.json
     Falls back to a "_default" session if none is bound on the request.
 
-Atomicity:
+Rollback:
     On commit, edits are applied in stage order. On the first failure
     we attempt to roll back already-applied files using their stored
     old_content. We don't try to be clever about deletions — if a
-    rollback can't restore (file system error, permissions), we leave
-    the partial state and surface a clear error.
+    rollback can't safely restore (including an out-of-band change), we
+    leave the partial state and surface a clear error. External writers do
+    not share our lock, so conflict checks are not a filesystem transaction.
 """
 from __future__ import annotations
 
 import difflib
 import json
 import logging
+import os
+import stat
 import threading
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -149,6 +152,20 @@ def _make_diff(path: str, old: str, new: str) -> str:
             n=3,
         )
     )
+
+
+def _replace_existing(path: Path, expected: str, replacement: str) -> None:
+    """Replace an existing regular file only while its content matches."""
+    fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r+", encoding="utf-8", errors="replace") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise RuntimeError("target is not a regular file")
+        current = fh.read()
+        if current != expected:
+            raise RuntimeError("file changed out of band since stage time")
+        fh.seek(0)
+        fh.write(replacement)
+        fh.truncate()
 
 
 # ── Public API ────────────────────────────────────────────────────
@@ -343,16 +360,13 @@ def commit_staged(
             try:
                 p = Path(e.path)
                 p.parent.mkdir(parents=True, exist_ok=True)
-                # Conflict detection — if the file changed out of band
-                # since we staged, refuse rather than overwrite silently.
-                if e.file_existed and p.is_file():
-                    current = p.read_text(encoding="utf-8", errors="replace")
-                    if current != e.old_content:
-                        raise RuntimeError(
-                            f"file changed out of band since stage time "
-                            f"(was {len(e.old_content)} bytes, now {len(current)} bytes)"
-                        )
-                p.write_text(e.new_content, encoding="utf-8")
+                if e.file_existed:
+                    _replace_existing(p, e.old_content, e.new_content)
+                else:
+                    # Exclusive creation also rejects dangling symlinks and
+                    # files created after staging, without overwriting them.
+                    with p.open("x", encoding="utf-8") as fh:
+                        fh.write(e.new_content)
                 applied.append(e)
                 results.append({
                     "stage_id": e.stage_id,
@@ -380,10 +394,13 @@ def commit_staged(
             for ap in reversed(applied):
                 try:
                     if ap.file_existed:
-                        Path(ap.path).write_text(ap.old_content, encoding="utf-8")
+                        _replace_existing(Path(ap.path), ap.new_content, ap.old_content)
                         rollback_results.append({"stage_id": ap.stage_id, "status": "rolled-back"})
                     else:
-                        Path(ap.path).unlink(missing_ok=True)
+                        path = Path(ap.path)
+                        if path.is_symlink() or path.read_text(encoding="utf-8", errors="replace") != ap.new_content:
+                            raise RuntimeError("file changed since staged commit; refusing rollback")
+                        path.unlink()
                         rollback_results.append({"stage_id": ap.stage_id, "status": "rolled-back-deleted"})
                 except Exception as exc:
                     rollback_results.append({

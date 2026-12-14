@@ -12,24 +12,36 @@ eksisterende ``from core.tools.simple_tools import TOOL_DEFINITIONS`` virker.
 from __future__ import annotations
 
 from typing import Any
+from core.tools.message_reaction_tools import MESSAGE_REACTION_TOOL_DEFINITIONS
 
-from core.tools.kommando_beskrivelse import BESKRIVELSE_PARAM
+from core.tools.kommando_beskrivelse import BESKRIVELSE_PARAM, RUNDE_ETIKET_PARAM
 from core.tools.browser_tools import (BROWSER_TOOL_DEFINITIONS)
-from core.tools.comfyui_tools import (COMFYUI_TOOL_DEFINITIONS)
-from core.tools.pollinations_tools import (POLLINATIONS_TOOL_DEFINITIONS)
-from core.tools.openrouter_image_tools import (OPENROUTER_IMAGE_TOOL_DEFINITIONS)
+from core.tools.media_tool_registry import (
+    COMFYUI_TOOL_DEFINITIONS,
+    MEDIA_TOOL_DEFINITIONS,
+    MERMAID_TOOL_DEFINITIONS,
+    NANO_BANANA_TOOL_DEFINITIONS,
+    OPENROUTER_IMAGE_TOOL_DEFINITIONS,
+    POLLINATIONS_TOOL_DEFINITIONS,
+    VEO_VIDEO_TOOL_DEFINITIONS,
+)
+from core.tools.graf_tools import (GRAF_TOOL_DEFINITIONS)
+from core.tools.surface_tools import (SURFACE_TOOL_DEFINITIONS)
+from core.tools.widget_tools import (WIDGET_TOOL_DEFINITIONS)
 from core.tools.hf_inference_tools import (HF_INFERENCE_TOOL_DEFINITIONS)
 from core.tools.mic_listen_tool import (MIC_LISTEN_TOOL_DEFINITIONS)
 from core.tools.screen_tool import (SCREEN_TOOL_DEFINITIONS)
 from core.tools.voice_journal_tool import (VOICE_JOURNAL_TOOL_DEFINITIONS)
 from core.tools.wake_word_tool import (WAKE_WORD_TOOL_DEFINITIONS)
 from core.tools.restart_self_tools import (RESTART_SELF_TOOL_DEFINITIONS)
+from core.tools.agent_contract_tools import AGENT_CONTRACT_TOOL_DEFINITIONS
 from core.tools.mail_tools import (MAIL_TOOL_DEFINITIONS)
 from core.tools.github_tools import (GITHUB_TOOL_DEFINITIONS)
 from core.services.github_connector import (GITHUB_CONNECTOR_TOOL_DEFINITIONS)
 from core.services.gmail_connector import (GMAIL_CONNECTOR_TOOL_DEFINITIONS)
 from core.services.google_connector import (GOOGLE_CONNECTOR_TOOL_DEFINITIONS)
 from core.services.pdf_connector import (PDF_CONNECTOR_TOOL_DEFINITIONS)
+from core.tools.document_create_tools import (DOCUMENT_CREATE_TOOL_DEFINITIONS)
 from core.services.notes_connector import (NOTES_CONNECTOR_TOOL_DEFINITIONS)
 from core.services.hf_connector import (HF_CONNECTOR_TOOL_DEFINITIONS)
 from core.tools.reasoning_store_tools import (REASONING_STORE_TOOL_DEFINITIONS)
@@ -52,12 +64,15 @@ from core.tools.worktree_tools import (WORKTREE_TOOL_DEFINITIONS)
 from core.tools.identity_pin_tools import (IDENTITY_PIN_TOOL_DEFINITIONS)
 from core.tools.ui_panel_tools import (UI_PANEL_TOOL_DEFINITIONS)
 from core.tools.state_flag_tools import (STATE_FLAG_TOOL_DEFINITIONS)
+from core.tools.breach_check_tools import (BREACH_CHECK_TOOL_DEFINITIONS)
 from core.tools.think_language_tools import (THINK_LANGUAGE_TOOL_DEFINITIONS)
 from core.tools.composer_suggest_tools import (COMPOSER_SUGGEST_TOOL_DEFINITIONS)
+from core.tools.no_reply_tools import (NO_REPLY_TOOL_DEFINITIONS)
 from core.tools.gate_override_tools import (GATE_OVERRIDE_TOOL_DEFINITIONS)
 from core.tools.app_control_tool import (APP_CONTROL_TOOL_DEFINITIONS)
 from core.tools.desk_view_tools import (DESK_VIEW_TOOL_DEFINITIONS)
 from core.tools.desk_browser_tools import (DESK_BROWSER_TOOL_DEFINITIONS)
+from core.tools.desktop_tools import (DESKTOP_TOOL_DEFINITIONS)
 from core.tools.agent_todo_tools import (AGENT_TODO_TOOL_DEFINITIONS)
 from core.tools.monitor_tools import (MONITOR_TOOL_DEFINITIONS)
 from core.tools.verify_tools import (VERIFY_TOOL_DEFINITIONS)
@@ -100,6 +115,10 @@ from core.services.agent_skill_library import (AGENT_SKILL_TOOL_DEFINITIONS)
 from core.services.agent_observation_compressor import (AGENT_OBSERVATION_TOOL_DEFINITIONS)
 from core.services.cross_agent_memory import (CROSS_AGENT_TOOL_DEFINITIONS)
 from core.services.self_wakeup import (SELF_WAKEUP_TOOL_DEFINITIONS)
+from core.services.session_spawn import (SESSION_TOOL_DEFINITIONS)
+from core.services.handover_tools import (HANDOVER_TOOL_DEFINITIONS)
+from core.tools.inbox_tools import (INBOX_TOOL_DEFINITIONS)
+from core.tools.nexus_post_tool import (NEXUS_POST_TOOL_DEFINITIONS)
 from core.services.wakeup_dispatcher import (WAKEUP_DISPATCHER_TOOL_DEFINITIONS)
 from core.services.crisis_marker_detector import (CRISIS_MARKER_TOOL_DEFINITIONS)
 from core.services.identity_drift_proposer import (IDENTITY_DRIFT_TOOL_DEFINITIONS)
@@ -112,8 +131,14 @@ from core.tools.health_monitor_tools import (HEALTH_MONITOR_TOOL_DEFINITIONS)
 from core.tools.sensory_tools import (SENSORY_TOOL_DEFINITIONS)
 from core.tools.recall_memory_tools import (RECALL_MEMORY_TOOL_DEFINITIONS)
 from core.tools.recall_tool import RECALL_TOOL_DEFINITIONS
+from core.tools.repo_recall_tool import REPO_RECALL_TOOL_DEFINITIONS
 from core.tools.goals_tools import (GOAL_TOOL_DEFINITIONS)
 from core.tools.decisions_tools import (DECISION_TOOL_DEFINITIONS)
+from core.tools.mandate_tools import (MANDATE_TOOL_DEFINITIONS)
+from core.tools.personality_retire_tools import (PERSONALITY_RETIRE_TOOL_DEFINITIONS)
+from core.tools.ci_subscribe_tools import (CI_SUBSCRIBE_TOOL_DEFINITIONS)
+from core.tools.project_progress_tools import PROJECT_PROGRESS_TOOL_DEFINITIONS
+from core.tools.thread_lifecycle_tools import THREAD_LIFECYCLE_TOOL_DEFINITIONS
 from core.tools.composites_tools import (COMPOSITE_TOOL_DEFINITIONS)
 from core.tools.visual_memory_tool import (VISUAL_MEMORY_TOOL_DEFINITIONS)
 from core.tools.jarvis_brain_tools import (JARVIS_BRAIN_TOOL_DEFINITIONS)
@@ -134,6 +159,10 @@ from core.tools.nudge_broend_tools import (NUDGE_BROEND_TOOL_DEFINITIONS)
 from core.tools.coding_lane_tools import (CODING_LANE_TOOL_DEFINITIONS)
 from core.tools.identity_sketch_tools import (IDENTITY_SKETCH_TOOL_DEFINITIONS)
 from core.tools.session_search import TOOL_DEFINITION as _SESSION_SEARCH_TOOL_DEF
+from core.tools.commit_attributed_tool import (
+    COMMIT_ATTRIBUTED_TOOL_DEFINITIONS,
+    COMMIT_ATTRIBUTED_TOOL_HANDLERS,
+)
 
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
@@ -183,7 +212,11 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "read_file",
-            "description": "Read any file on the system by absolute path. Use for code, config, logs, workspace files — anything.",
+            "description": (
+                "Read any file on the system by absolute path. Use for code, config, logs, "
+                "workspace files — anything. Large files are truncated; pass start_line and "
+                "end_line to read a specific range instead of guessing."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -191,6 +224,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "string",
                         "description": "Absolute file path to read",
                     },
+                    "start_line": {
+                        "type": "integer",
+                        "description": (
+                            "Optional 1-based first line to return. Use with end_line to read "
+                            "the middle of a large file — the whole file is otherwise truncated."
+                        ),
+                    },
+                    "end_line": {
+                        "type": "integer",
+                        "description": "Optional 1-based last line to return (inclusive).",
+                    },
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["path"],
             },
@@ -213,6 +258,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "string",
                         "description": "Absolute file path on the operator's desktop (e.g. /home/bs/document.txt)",
                     },
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["path"],
             },
@@ -233,6 +279,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "properties": {
                     "path": {"type": "string", "description": "Absolute file path on the operator's desktop"},
                     "content": {"type": "string", "description": "Full file contents (string)"},
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["path", "content"],
             },
@@ -255,6 +302,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "old_string": {"type": "string", "description": "Exact text to find (literal, not regex)"},
                     "new_string": {"type": "string", "description": "Replacement text"},
                     "replace_all": {"type": "boolean", "description": "Replace every occurrence (default false = error if more than one match)"},
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["path", "old_string", "new_string"],
             },
@@ -392,6 +440,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "required": ["old_string", "new_string"],
                         },
                     },
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["path", "edits"],
             },
@@ -502,6 +551,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                     # Jarvis' egen linje i klienterne — se kommando_beskrivelse.
                     "description": BESKRIVELSE_PARAM,
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                     "cwd": {
                         "type": "string",
                         "description": "Working directory (defaults to operator's home)",
@@ -512,43 +562,6 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                 },
                 "required": ["command", "description"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "task",
-            "description": (
-                "Dispatch a nested subagent for a bounded, well-scoped sub-task. "
-                "The subagent runs LOCALLY in jarvis-code with its own tool budget "
-                "and its own message history, and can never exceed your approval "
-                "mode; it returns only its final summary as the tool result, so "
-                "your own context stays clean. Use it to delegate focused "
-                "exploration or research — e.g. subagent_type='explorer' to search "
-                "the codebase — rather than doing it inline. Only available in "
-                "jarvis-code (client-local execution)."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "description": {
-                        "type": "string",
-                        "description": "Short task label (3-5 words).",
-                    },
-                    "prompt": {
-                        "type": "string",
-                        "description": "The full task/instructions for the subagent.",
-                    },
-                    "subagent_type": {
-                        "type": "string",
-                        "description": (
-                            "Kind of subagent: 'explorer' (read-only search/exploration) "
-                            "or 'general' (default). Optional."
-                        ),
-                    },
-                },
-                "required": ["description", "prompt"],
             },
         },
     },
@@ -1483,6 +1496,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "string",
                         "description": "Full file content to write",
                     },
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["path", "content"],
             },
@@ -1513,6 +1527,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "integer",
                         "description": "Assert exactly this many matches; fail otherwise.",
                     },
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["path", "old_text", "new_text"],
             },
@@ -1537,6 +1552,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "glob": {"type": "string", "description": "File glob filter, e.g. '*.py' or '**/*.tsx'."},
                     "multiline": {"type": "boolean", "description": "Enable multiline (. matches newline)."},
                     "ignore_case": {"type": "boolean", "description": "Case-insensitive search."},
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["pattern"],
             },
@@ -1559,6 +1575,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "description": "Glob pattern: '*.py', 'test_*.py', or '**/*.md' for recursive.",
                     },
                     "path": {"type": "string", "description": "Directory to search in (default: project root)."},
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["pattern"],
             },
@@ -1578,6 +1595,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                     # Jarvis' egen linje i klienterne — se kommando_beskrivelse.
                     "description": BESKRIVELSE_PARAM,
+                    "runde_etiket": RUNDE_ETIKET_PARAM,
                 },
                 "required": ["command", "description"],
             },
@@ -1675,13 +1693,101 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_weather",
-            "description": "Get current weather and short forecast for a city. Defaults to the user's location (Svendborg, Denmark) if no city given. Always returns Celsius.",
+            "description": (
+                "Vejr for et sted: nu, resten af dagen, prognose, døgn og luftkvalitet. "
+                "Default er brugerens placering (Svendborg, Danmark). Returnerer Celsius "
+                "med mindre units='imperial'. mode='all' (standard) giver nu + RESTEN AF "
+                "DAGEN (fra nu til midnat) + døgn + luftkvalitet — altså hele dagens "
+                "forløb. 'today' giver kun resten af dagen; 'current' kun nu; 'hourly' "
+                "3-timers prognose fremad; 'daily' kun døgn. Sæt date='YYYY-MM-DD' for "
+                "ÉN bestemt dag (fx 'hvordan bliver lørdag?') inden for 5 døgn. "
+                "Prognosen har 3-timers opløsning."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "city": {
                         "type": "string",
-                        "description": "City name, e.g. 'Copenhagen' or 'London, UK'. Omit to use user's default location.",
+                        "description": "By, fx 'Copenhagen' eller 'London, UK'. Udelad for brugerens placering.",
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["all", "current", "today", "hourly", "daily"],
+                        "description": "Hvor meget der returneres. Standard 'all' (nu + resten af dagen + døgn + luft).",
+                    },
+                    "date": {
+                        "type": "string",
+                        "description": "Én bestemt dag som YYYY-MM-DD, inden for 5 døgn. Filtrerer prognosen til den dag — hele dagen, ikke kun fremad.",
+                    },
+                    "hours": {
+                        "type": "integer",
+                        "description": "Hvor mange timer prognosen dækker i 'hourly' (1-48, standard 24).",
+                    },
+                    "days": {
+                        "type": "integer",
+                        "description": "Hvor mange døgn der opsummeres (1-5, standard 3).",
+                    },
+                    "units": {
+                        "type": "string",
+                        "enum": ["metric", "imperial"],
+                        "description": "metric = Celsius (standard), imperial = Fahrenheit.",
+                    },
+                    "lang": {
+                        "type": "string",
+                        "description": "Sprog for vejrbeskrivelsen, fx 'da' (standard) eller 'en'.",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "madopskrift",
+            "description": (
+                "Slå madopskrifter op på DANSK. Kilderne er engelsksprogede "
+                "(TheMealDB + MyPlate.food, begge nøglefri), så værktøjet "
+                "oversætter både søgeordet og svaret. Der findes ingen dansk "
+                "opskrift-API — dette er vejen til danske opskrifter. "
+                "handling='soeg' finder retter på et dansk ord; 'hent' giver "
+                "den fulde opskrift med ingredienser og fremgangsmåde på "
+                "dansk; 'koleskab' tager en ingrediensliste og finder retter "
+                "der bruger dem."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "handling": {
+                        "type": "string",
+                        "enum": ["soeg", "hent", "koleskab"],
+                        "description": (
+                            "'soeg' (standard) = find retter på et dansk ord. "
+                            "'hent' = fuld opskrift fra et id. "
+                            "'koleskab' = retter ud fra en ingrediensliste."
+                        ),
+                    },
+                    "soegning": {
+                        "type": "string",
+                        "description": (
+                            "Dansk mad-ord, fx 'kartoffel', 'kylling', "
+                            "'blomkålssuppe'. Sammensatte ord håndteres."
+                        ),
+                    },
+                    "id": {
+                        "type": "string",
+                        "description": (
+                            "Id fra et søgeresultat, fx 'themealdb:52965' "
+                            "eller 'myplate:chicken-soup-soul'. Kræves ved "
+                            "handling='hent'."
+                        ),
+                    },
+                    "ingredienser": {
+                        "type": "string",
+                        "description": (
+                            "Kommasepareret liste til handling='koleskab', "
+                            "fx 'kylling, ris, løg'."
+                        ),
                     },
                 },
                 "required": [],
@@ -1692,20 +1798,29 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_exchange_rate",
-            "description": "Get current currency exchange rates.",
+            "description": (
+                "Valutakurser og konvertering. Giver kurser fra base til alle andre "
+                "valutaer (eller et udvalg), plus det konverterede beløb og den "
+                "omvendte kurs. Standard base er DKK. Historiske kurser er IKKE "
+                "tilgængelige på denne plan — kun gældende kurs nu."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "base": {
                         "type": "string",
-                        "description": "Base currency code, e.g. 'DKK', 'USD', 'EUR'",
+                        "description": "Base-valuta, fx 'DKK', 'USD', 'EUR'. Standard 'DKK'.",
                     },
                     "targets": {
                         "type": "string",
-                        "description": "Comma-separated target currency codes, e.g. 'USD,EUR,GBP'. Omit for top 10 currencies.",
+                        "description": "Kommaseparerede valutakoder, fx 'USD,EUR,GBP'. Udelad for alle.",
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Beløb der konverteres fra base (standard 1). Fx 500 for 'hvad koster 500 kroner i euro'.",
                     },
                 },
-                "required": ["base"],
+                "required": [],
             },
         },
     },
@@ -1727,11 +1842,12 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "geocode",
-            "description": "Convert an address to coordinates (lat/lon) via OpenStreetMap Nominatim. E.g. 'Toftegårdsvej 12, Svendborg' -> {lat, lon, display_name}.",
+            "description": "Convert an address to coordinates (lat/lon). source='osm' (default, free, no key) uses OpenStreetMap Nominatim; source='google' uses Google Geocoding API (needs google_maps_api_key, 10k free calls/month) and is more accurate on Danish addresses; source='compare' runs both and reports afvigelse_m — the distance between the two answers in METRES, so you can judge whether they actually disagree. Use 'compare' when an address is ambiguous.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "address": {"type": "string", "description": "Free-form address or place name."},
+                    "source": {"type": "string", "enum": ["osm", "google", "compare"], "description": "Which geocoder. Default 'osm' (free, no key)."},
                 },
                 "required": ["address"],
             },
@@ -1741,7 +1857,58 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "reverse_geocode",
-            "description": "Convert coordinates to a street address via Nominatim. E.g. (55.86, 10.39) -> 'Toftegårdsvej, 5700 Svendborg'.",
+            "description": "Convert coordinates to a street address. source='osm' (default, free) uses Nominatim; source='google' uses Google Geocoding API (needs key, better on Danish addresses); source='compare' runs both and reports whether they agree on road and postcode. E.g. (55.86, 10.39) -> 'Toftegårdsvej, 5700 Svendborg'.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "lat": {"type": "number", "description": "Latitude."},
+                    "lon": {"type": "number", "description": "Longitude."},
+                    "source": {"type": "string", "enum": ["osm", "google", "compare"], "description": "Which geocoder. Default 'osm' (free, no key)."},
+                },
+                "required": ["lat", "lon"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "route_directions",
+            "description": "Get directions A -> B. from/to may be addresses (geocoded automatically) or [lat,lon]. Returns distance_km, duration_min and turn-by-turn steps. source='osm' (default, free, no key) uses OSRM; source='google' uses Google Routes API (needs google_maps_api_key in runtime.json); source='compare' runs both and reports distance_delta_km / duration_delta_min / sources_agree. Use 'compare' when address quality is in doubt or the two sources may disagree.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "from": {"type": "string", "description": "Start: address string or 'lat,lon'."},
+                    "to": {"type": "string", "description": "Destination: address string or 'lat,lon'."},
+                    "profile": {"type": "string", "description": "driving | cycling | walking. Default driving.", "enum": ["driving", "cycling", "walking"]},
+                    "source": {"type": "string", "description": "osm (default, free) | google (needs key) | compare (both + delta).", "enum": ["osm", "google", "compare"]},
+                },
+                "required": ["from", "to"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "nearby_search",
+            "description": "Find places near coordinates. source='osm' (default, free, no key) uses OpenStreetMap Overpass — but that public endpoint is often at capacity (HTTP 502) and then returns an error; source='google' uses Google Places API (New, needs key, unlimited free on the IDs-Only SKU) and is far more reliable plus knows 200M places; source='compare' runs both and reports fælles/kun_osm/kun_google — how many places they agree on. E.g. nearest fuel/pharmacy/supermarket/restaurant/atm/train station. Returns name, type, distance_m, sorted nearest-first.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "lat": {"type": "number", "description": "Latitude of the search center."},
+                    "lon": {"type": "number", "description": "Longitude of the search center."},
+                    "query": {"type": "string", "description": "What to find: e.g. 'tankstation', 'pharmacy', 'supermarket', 'apotek', 'togstation', or a place name."},
+                    "radius": {"type": "integer", "description": "Search radius in meters (default 1500, max 20000 for osm / 50000 for google)."},
+                    "source": {"type": "string", "enum": ["osm", "google", "compare"], "description": "Which source. Default 'osm' (free, no key, but often 502). 'google' is the reliable one."},
+                },
+                "required": ["lat", "lon", "query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "google_weather",
+            "description": "Current weather from Google Weather API for a coordinate (needs google_maps_api_key; 10k free calls/month, then $0.15/1000 — 33x cheaper than geocoding). Returns temp_c, feels_like_c, description, wind_ms, wind_gust_ms, humidity_pct, precip_prob_pct, timezone. Use when you want the same numbers Google itself shows; get_weather (Open-Meteo) is the free default and needs no key.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -1755,33 +1922,15 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
-            "name": "route_directions",
-            "description": "Get directions A -> B via OSRM. from/to may be addresses (geocoded automatically) or [lat,lon]. Returns distance_km, duration_min and turn-by-turn steps.",
+            "name": "google_air_quality",
+            "description": "Current air quality from Google Air Quality API for a coordinate (needs key; 10k free calls/month). Returns the Universal AQI (aqi), its category in Danish, the dominant pollutant, and all available indexes. Use for 'is the air bad today' / pollen-adjacent questions.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "from": {"type": "string", "description": "Start: address string or 'lat,lon'."},
-                    "to": {"type": "string", "description": "Destination: address string or 'lat,lon'."},
-                    "profile": {"type": "string", "description": "driving | cycling | walking. Default driving.", "enum": ["driving", "cycling", "walking"]},
+                    "lat": {"type": "number", "description": "Latitude."},
+                    "lon": {"type": "number", "description": "Longitude."},
                 },
-                "required": ["from", "to"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "nearby_search",
-            "description": "Find places near coordinates via OpenStreetMap Overpass. E.g. nearest fuel/pharmacy/supermarket/restaurant/atm. Returns name, type, distance_m, sorted nearest-first.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "lat": {"type": "number", "description": "Latitude of the search center."},
-                    "lon": {"type": "number", "description": "Longitude of the search center."},
-                    "query": {"type": "string", "description": "What to find: e.g. 'tankstation', 'pharmacy', 'supermarket', or a place name."},
-                    "radius": {"type": "integer", "description": "Search radius in meters (default 1500, max 20000)."},
-                },
-                "required": ["lat", "lon", "query"],
+                "required": ["lat", "lon"],
             },
         },
     },
@@ -1789,24 +1938,46 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_news",
-            "description": "Search for recent news articles on a topic using NewsAPI.",
+            "description": (
+                "Nyheder via NewsAPI. Dansk er standard, og query er VALGFRI — uden "
+                "den søges der bredt på danske nyheder, så «hvad sker der i verden» "
+                "virker. Kan afgrænses til et datointerval og sorteres efter "
+                "udgivelsestid, relevans eller popularitet."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "Topic or keywords to search for",
+                        "description": "Emne eller nøgleord. Udelad for en bred dansk nyhedssøgning.",
                     },
                     "language": {
                         "type": "string",
-                        "description": "Language code: 'da' (Danish), 'en' (English), etc. Default 'en'.",
+                        "description": "Sprogkode: 'da' (dansk, standard), 'en', osv.",
+                    },
+                    "from_date": {
+                        "type": "string",
+                        "description": "Tidligste udgivelsesdato, YYYY-MM-DD.",
+                    },
+                    "to_date": {
+                        "type": "string",
+                        "description": "Seneste udgivelsesdato, YYYY-MM-DD.",
+                    },
+                    "sort_by": {
+                        "type": "string",
+                        "enum": ["publishedAt", "relevancy", "popularity"],
+                        "description": "Sortering. Standard 'publishedAt' (nyeste først).",
+                    },
+                    "domains": {
+                        "type": "string",
+                        "description": "Kommaseparerede domæner, fx 'dr.dk,tv2.dk'. Valgfrit.",
                     },
                     "max_results": {
                         "type": "integer",
-                        "description": "Number of articles to return (default 5, max 10)",
+                        "description": "Antal artikler (standard 10, maks 100).",
                     },
                 },
-                "required": ["query"],
+                "required": [],
             },
         },
     },
@@ -1814,13 +1985,23 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "wolfram_query",
-            "description": "Query Wolfram Alpha for mathematical calculations, unit conversions, scientific facts, statistics, and precise factual answers. Use this for anything requiring computation or exact numerical answers.",
+            "description": (
+                "Wolfram Alpha: beregninger, enhedskonvertering, videnskabelige fakta, "
+                "statistik og præcise tal. mode='short' (standard) giver ét kort svar; "
+                "mode='pods' giver de fulde sektioner med enheder og kilde — brug den "
+                "når svaret skal forklares, ikke bare oplyses."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "The question or calculation, e.g. 'integral of x^2', 'speed of light in km/h', 'population of Denmark'",
+                        "description": "Spørgsmålet eller beregningen, fx 'integral of x^2', 'speed of light in km/h', 'population of Denmark'",
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["short", "pods"],
+                        "description": "'short' = ét kort svar (hurtig). 'pods' = fulde sektioner med enheder og kontekst.",
                     },
                 },
                 "required": ["query"],
@@ -1896,6 +2077,48 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "decline_initiative",
+            "description": "Decline a pending initiative of your own because its premise is gone or it cannot be verified. A reason is mandatory: a declined post must never look like an action, an expiry, or an unexplained disappearance.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "initiative_id": {
+                        "type": "string",
+                        "description": "The initiative_id of the pending post (from list_initiatives)",
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "Why it is not being acted on — the premise that is gone, or what cannot be verified",
+                    },
+                },
+                "required": ["initiative_id", "reason"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "abandon_initiative",
+            "description": "Lay down one of your own life projects (a long-term intention) without deleting its record. Sets status to expired with the reason you give — the same terminal state the decay judge would set, but now, and with a true reason instead of its 'never lifted'. Use it when a life-long direction is not something that can be run to completion and closed like a task. A reason is mandatory.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "initiative_id": {
+                        "type": "string",
+                        "description": "The initiative_id of the pending life project (from list_initiatives)",
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "Why it is being laid down — a reason that can be checked afterwards",
+                    },
+                },
+                "required": ["initiative_id", "reason"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "push_initiative",
             "description": "Add a task or goal to your initiative queue for autonomous heartbeat execution. The heartbeat scheduler will pick it up and act on it within the next tick cycle.",
             "parameters": {
@@ -1911,6 +2134,46 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                 },
                 "required": ["focus"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "wonder_verdict",
+            "description": (
+                "Gem din vurdering af en undren du selv har rejst. Uden et gemt "
+                "udfald er undren stadig aaben — ogsaa hvis du valgte ikke at dele den."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "record_id": {
+                        "type": "string",
+                        "description": "Undrenens id, som vist i UNDREN-sektionen",
+                    },
+                    "verdict": {
+                        "type": "string",
+                        "description": (
+                            "vurderet-ikke-delt | taget-nu | parkeret | besvaret"
+                        ),
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "Kort om hvad du kom frem til — isaer ved besvaret/taget-nu",
+                    },
+                    "closed_by": {
+                        "type": "string",
+                        "description": (
+                            "Hvem/hvad lukkede undren: 'bjorn' (han svarede), "
+                            "'minde' (et minde flyttede den) eller 'selv' (du "
+                            "lukkede den selv). Paakraevet for alle udfald undtagen "
+                            "vurderet-ikke-delt. Selv-lukning af besvaret/taget-nu "
+                            "kraever desuden en note der peger paa hvad der aendrede sig."
+                        ),
+                    },
+                },
+                "required": ["record_id", "verdict"],
             },
         },
     },
@@ -2141,7 +2404,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "schedule_task",
-            "description": "Schedule a reminder or task to fire at a future time. After delay_minutes, a notification will appear in your chat session so you can act on it. Use this to set future reminders, follow-ups, or time-delayed actions.",
+            "description": "Schedule a reminder or task to fire at a future time. It is stored locally and, when Google Tasks is connected, mirrored there so the reminder remains visible if Jarvis is offline. Google failures are reported without discarding the local reminder.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -2400,7 +2663,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "send_ntfy",
-            "description": "Send a push notification to Bjørn's phone via ntfy (jarvis-heartbeat topic). Best for short alerts, reminders, and silent background notifications. Very fast and reliable.",
+            "description": "Send a push notification to Bjørn's phone through the configured ntfy channel. Best for short alerts, reminders, and silent background notifications. Very fast and reliable.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -2535,6 +2798,69 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                 },
                 "required": ["attachment_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "observe_media",
+            "description": (
+                "Se på en fil du selv har adgang til — et billede eller en video — "
+                "uden at nogen uploader den. Bruges når du har produceret eller "
+                "fundet materiale under dit arbejde (skærmbilleder fra tests, "
+                "videoframes, grafer, genererede billeder) og skal SE det, ikke "
+                "blot måle det. Video behandles som et FORLØB: du vælger enten "
+                "eksplicitte tidsstempler i `frames` (tæt sampling omkring en "
+                "hændelse) eller `count` + `start`/`end` for jævn fordeling. "
+                "Svaret skelner mellem målte tekniske egenskaber og hvad der "
+                "faktisk blev set, og siger selv hvad det IKKE dækker — et sæt "
+                "frames er øjeblikke, ikke en observation af bevægelse. "
+                "Kun filer under autoriserede rødder (uploads/, workspaces/, "
+                "genereret-mappen) må observeres; andre afvises."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Absolut sti til filen (billede eller video).",
+                    },
+                    "question": {
+                        "type": "string",
+                        "description": (
+                            "Hvad du vil vide om materialet. Vær konkret — "
+                            "'er der grå padding i kanten?', 'hvilken lane er "
+                            "rød?'. Uden den får du en generisk beskrivelse."
+                        ),
+                    },
+                    "frames": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "description": (
+                            "Video: eksplicitte tidsstempler i sekunder, fx "
+                            "[33, 34, 35, 36, 37]. Vinder over count/start/end. "
+                            "Maks 12."
+                        ),
+                    },
+                    "count": {
+                        "type": "integer",
+                        "description": "Video: antal jævnt fordelte frames (default 4, maks 12).",
+                    },
+                    "start": {
+                        "type": "number",
+                        "description": "Video: start på vinduet i sekunder (default 0).",
+                    },
+                    "end": {
+                        "type": "number",
+                        "description": "Video: slut på vinduet i sekunder (default filens varighed).",
+                    },
+                    "model": {
+                        "type": "string",
+                        "description": "Valgfri. Ellers bruges de øjne der er valgt lige nu.",
+                    },
+                },
+                "required": ["path"],
             },
         },
     },
@@ -2680,94 +3006,6 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "service_data": {
                         "type": "object",
                         "description": "(call_service) Extra service parameters, e.g. {\"brightness\": 200} or {\"temperature\": 22}.",
-                    },
-                },
-                "required": ["action"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "convene_council",
-            "description": (
-                "Fan out several agents with DISTINCT perspectives on a question, then "
-                "synthesise their positions. This is not a separate 'council system' — "
-                "it is one shape of your own dispatch: you decide whether a question needs "
-                "WORK (one agent, spawn_agent_task) or PERSPECTIVES (this), and you "
-                "CONSTRUCT the roles that fit THIS specific question — e.g. a security "
-                "critic, the user's advocate, a refuter, a long-term-consequences lens. "
-                "Roles are born from the question and die with it; there is no fixed set. "
-                "Use when a decision genuinely benefits from being pulled at from several "
-                "angles: identity changes, ambiguous tradeoffs, lasting consequences."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "topic": {
-                        "type": "string",
-                        "description": "The decision or question to deliberate. Be specific.",
-                    },
-                    "urgency": {
-                        "type": "string",
-                        "enum": ["low", "medium", "high"],
-                        "description": "low=full deliberation (5 roles), medium=4 roles, high=critic+planner only",
-                    },
-                    "roles": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": (
-                            "Construct the perspectives that fit THIS question — give each "
-                            "agent a distinct lens (e.g. 'security-critic', 'user-advocate', "
-                            "'refuter', 'first-principles'). Prefer constructing your own over "
-                            "the generic defaults; omit only when generic deliberation is fine."
-                        ),
-                    },
-                },
-                "required": ["topic"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "council_status",
-            "description": (
-                "Hent et raad du satte i gang med convene_council. Indkaldelsen "
-                "svarer med det samme og venter IKKE paa deliberationen — brug "
-                "dette naar du er klar til at laese resultatet. Er raadet ikke "
-                "faerdigt endnu, faar du dets nuvaerende tilstand og medlemmer. "
-                "Glemmer du at hente, skriver raadet alligevel sin konklusion "
-                "til hukommelsen; recall_council_conclusions finder den."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "council_id": {
-                        "type": "string",
-                        "description": "Raads-id'et fra convene_council.",
-                    },
-                },
-                "required": ["council_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "quick_council_check",
-            "description": (
-                "Run a single Devil's Advocate agent to stress-test a decision before acting. "
-                "Faster and cheaper than a full council. Use this for moderate-risk decisions "
-                "where you want a sanity check without full deliberation. "
-                "Returns the objection raised (if any) and whether escalation to full council is recommended."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "action": {
-                        "type": "string",
-                        "description": "The action or decision you are about to take.",
                     },
                 },
                 "required": ["action"],
@@ -3088,23 +3326,6 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
-            "name": "recall_council_conclusions",
-            "description": "Retrieve past council deliberations relevant to a given topic. Returns full transcripts and conclusions.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "topic": {
-                        "type": "string",
-                        "description": "Topic or question to match against past council deliberations",
-                    },
-                },
-                "required": ["topic"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
             "name": "internal_api",
             "description": (
                 "Call Jarvis' own internal API directly (same process, no external auth). "
@@ -3406,15 +3627,17 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     _SESSION_SEARCH_TOOL_DEF,
     # --- Browser tools (Playwright) ---
     *BROWSER_TOOL_DEFINITIONS,
-    *COMFYUI_TOOL_DEFINITIONS,
-    *POLLINATIONS_TOOL_DEFINITIONS,
-    *OPENROUTER_IMAGE_TOOL_DEFINITIONS,
+    *MEDIA_TOOL_DEFINITIONS,
+    *GRAF_TOOL_DEFINITIONS,
+    *WIDGET_TOOL_DEFINITIONS,
+    *SURFACE_TOOL_DEFINITIONS,
     *HF_INFERENCE_TOOL_DEFINITIONS,
     *MIC_LISTEN_TOOL_DEFINITIONS,
     *SCREEN_TOOL_DEFINITIONS,
     *VOICE_JOURNAL_TOOL_DEFINITIONS,
     *WAKE_WORD_TOOL_DEFINITIONS,
     *RESTART_SELF_TOOL_DEFINITIONS,
+    *AGENT_CONTRACT_TOOL_DEFINITIONS,
     *MAIL_TOOL_DEFINITIONS,
     *VISUAL_MEMORY_TOOL_DEFINITIONS,
     *JARVIS_BRAIN_TOOL_DEFINITIONS,
@@ -3424,6 +3647,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     *GMAIL_CONNECTOR_TOOL_DEFINITIONS,
     *GOOGLE_CONNECTOR_TOOL_DEFINITIONS,
     *PDF_CONNECTOR_TOOL_DEFINITIONS,
+    *DOCUMENT_CREATE_TOOL_DEFINITIONS,
     *NOTES_CONNECTOR_TOOL_DEFINITIONS,
     *HF_CONNECTOR_TOOL_DEFINITIONS,
     *MATH_TOOL_DEFINITIONS,
@@ -3454,14 +3678,22 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     # kendte scope. Modulet og dets handler bevares for bagudkompatibilitet.
     # *UI_PANEL_TOOL_DEFINITIONS,
     *STATE_FLAG_TOOL_DEFINITIONS,
+    *BREACH_CHECK_TOOL_DEFINITIONS,
     *THINK_LANGUAGE_TOOL_DEFINITIONS,
     *COMPOSER_SUGGEST_TOOL_DEFINITIONS,
+    *NO_REPLY_TOOL_DEFINITIONS,
+    *MESSAGE_REACTION_TOOL_DEFINITIONS,
     *GATE_OVERRIDE_TOOL_DEFINITIONS,
     *APP_CONTROL_TOOL_DEFINITIONS,
     # Jarvis styrer desk-vinduet indefra — Claude Desktops ccd_view (19/9-2026).
     *DESK_VIEW_TOOL_DEFINITIONS,
     # Jarvis' EGEN browser inde i desk (21/9-2026) — otte handlinger over broen.
     *DESK_BROWSER_TOOL_DEFINITIONS,
+    # Jarvis' EGEN Linux-desktop (5/11-2026) — samme flade Bjorn ser i panelet,
+    # med wait, zoom og cursor_position som Anthropics computer-toolset.
+    *DESKTOP_TOOL_DEFINITIONS,
+    # Commit uden shell — beskeden er et JSON-argument (30/10-2026).
+    *COMMIT_ATTRIBUTED_TOOL_DEFINITIONS,
     *AGENT_TODO_TOOL_DEFINITIONS,
     *MONITOR_TOOL_DEFINITIONS,
     *VERIFY_TOOL_DEFINITIONS,
@@ -3504,6 +3736,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     *AGENT_OBSERVATION_TOOL_DEFINITIONS,
     *CROSS_AGENT_TOOL_DEFINITIONS,
     *SELF_WAKEUP_TOOL_DEFINITIONS,
+    *SESSION_TOOL_DEFINITIONS,
+    *HANDOVER_TOOL_DEFINITIONS,
+    *INBOX_TOOL_DEFINITIONS,
+    *NEXUS_POST_TOOL_DEFINITIONS,
     *WAKEUP_DISPATCHER_TOOL_DEFINITIONS,
     *CRISIS_MARKER_TOOL_DEFINITIONS,
     *IDENTITY_DRIFT_TOOL_DEFINITIONS,
@@ -3517,8 +3753,17 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     *RECALL_MEMORY_TOOL_DEFINITIONS,
     # 2026-09-04 (memory repair, R5): ét recall-tool over alle kilder.
     *RECALL_TOOL_DEFINITIONS,
+    # 2026-10-23: dokumentations-søgning som SEPARAT spor (egen pulje, eget
+    # indeks). Ligger ikke i memory-indekset, så det kan ikke fortrænge
+    # Jarvis' egne noter i auto-recall.
+    *REPO_RECALL_TOOL_DEFINITIONS,
     *GOAL_TOOL_DEFINITIONS,
     *DECISION_TOOL_DEFINITIONS,
+    *MANDATE_TOOL_DEFINITIONS,
+    *PERSONALITY_RETIRE_TOOL_DEFINITIONS,
+    *CI_SUBSCRIBE_TOOL_DEFINITIONS,
+    *PROJECT_PROGRESS_TOOL_DEFINITIONS,
+    *THREAD_LIFECYCLE_TOOL_DEFINITIONS,
     *COMPOSITE_TOOL_DEFINITIONS,
     *SKILL_ENGINE_TOOL_DEFINITIONS,
     *WORLD_MODEL_TOOL_DEFINITIONS,
@@ -3643,33 +3888,39 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
 # Dedup-reglen er SIDST-VINDER, fordi handler-dict'en registreres sidst-vinder:
 # definitionen skal beskrive den handler der faktisk kører.
 
-def _til_openai_form(td: dict[str, Any]) -> dict[str, Any]:
-    """Anthropic-formet definition → OpenAI-formet. Andet passerer urørt."""
-    if td.get("function"):
-        return td if td.get("type") == "function" else {"type": "function", **td}
-    if not td.get("name"):
-        return td
-    return {
-        "type": "function",
-        "function": {
-            "name": td["name"],
-            "description": td.get("description", ""),
-            "parameters": td.get("input_schema") or td.get("parameters")
-            or {"type": "object", "properties": {}},
-        },
-    }
-
-
-def _ensret_tool_definitions(defs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    ensrettet = [_til_openai_form(t) for t in defs]
-    sidste: dict[str, int] = {}
-    for i, t in enumerate(ensrettet):
-        navn = (t.get("function") or {}).get("name")
-        if navn:
-            sidste[navn] = i
-    beholdt = set(sidste.values())
-    return [t for i, t in enumerate(ensrettet)
-            if i in beholdt or not (t.get("function") or {}).get("name")]
+from core.tools.tool_definition_normalization import _til_openai_form, _ensret_tool_definitions
 
 
 TOOL_DEFINITIONS = _ensret_tool_definitions(TOOL_DEFINITIONS)
+
+
+#: Runde-etiketten monteres ogsaa paa session-shellene. Deres definitioner bor i
+#: deres egne moduler, som er stdlib-only paa modulniveau — `bash_session` koerer
+#: ogsaa som selvstaendig daemon, og en `core.`-import i toppen ville braekke den
+#: naar den startes som script. Derfor monteres feltet her, efter ensretningen,
+#: hvor kataloget er den endelige form.
+_SESSION_RUN_TOOLS = (
+    "bash_session_run",
+    "operator_bash_session_run",
+    "operator_session_run",
+)
+
+
+def _tilfoej_runde_etiket(
+    defs: list[dict[str, Any]], navne: tuple[str, ...],
+) -> list[dict[str, Any]]:
+    """Giv de navngivne vaerktoejer `runde_etiket`, hvis de ikke har det.
+
+    Et navn der ikke findes i kataloget springes over: kataloget er sammensat
+    af mange moduler, og en flyttet definition skal ikke vaelte hele skemaet.
+    """
+    for t in defs:
+        f = t.get("function") or {}
+        if f.get("name") not in navne:
+            continue
+        props = (f.get("parameters") or {}).setdefault("properties", {})
+        props.setdefault("runde_etiket", RUNDE_ETIKET_PARAM)
+    return defs
+
+
+TOOL_DEFINITIONS = _tilfoej_runde_etiket(TOOL_DEFINITIONS, _SESSION_RUN_TOOLS)

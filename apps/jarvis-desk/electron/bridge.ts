@@ -37,6 +37,7 @@ import { promises as fsp } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { InvocationLedger } from './invocationLedger.js'
 import { platform as osPlatform } from 'node:os'
 import {
   dialog,
@@ -98,9 +99,10 @@ export async function approvalRace(
   const choice = await Promise.race([dialogPromise, timeoutPromise])
   return choice.response === acceptButtonIndex
 }
-import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
+import { asyncSpawn } from './asyncSpawn.js'
+import { BridgeOutputLimiter } from './bridgeOutputBackpressure.js'
 
 // Module-level reference to the currently-connected bridge's config so
 // handlers (operator_speak, anything else that needs to call back into
@@ -212,6 +214,21 @@ function fileLog(msg: string): void {
   } catch {}
 }
 
+/**
+ * Skriv en bro-hændelse til `bridge.log` UDEFRA (main.ts).
+ *
+ * Målt på Bjørn 8/10-2026: broen lukkede 05:58:40 med `client_stop` og kom
+ * aldrig igen. Appen kørte videre i ni timer uden bro, og i hele `bridge.log`
+ * står der ikke ét ord om hvorfor — fordi `bootstrapBridge`s eneste
+ * fejlhåndtering er `console.warn`, og appens stdout gemmes ingen steder.
+ *
+ * Loggen her er den ENESTE kilde når broen tier. Alt der kan efterlade den
+ * stoppet skal derfor skrive HER, ikke i konsollen.
+ */
+export function broLog(msg: string): void {
+  fileLog(msg)
+}
+
 export interface BridgeConfig {
   /** Jarvis-runtime base URL, e.g. "http://10.0.0.39" */
   apiBaseUrl: string
@@ -225,7 +242,13 @@ export interface BridgeConfig {
   log?: (msg: string) => void
 }
 
-type ToolHandler = (args: Record<string, unknown>) => Promise<unknown> | unknown
+interface ToolExecutionContext {
+  emitOutput: (delta: { stream: 'stdout' | 'stderr'; seq: number; chunk: string; truncated?: boolean }) => void
+}
+type ToolHandler = (
+  args: Record<string, unknown>,
+  context?: ToolExecutionContext,
+) => Promise<unknown> | unknown
 
 /** Lightweight glob → regex, supports **, *, ?. Handles bash-style patterns. */
 function globToRegex(pattern: string): RegExp {
@@ -413,58 +436,6 @@ function* walkDir(root: string, max: number): Generator<string> {
       }
     }
   }
-}
-
-// ── Async spawn helper — does NOT block the event loop ──────────────
-// Critical for WebSocket health: asyncSpawn does not block Node's event loop,
-// so ping/pong fails and the server closes the connection mid-command.
-interface AsyncSpawnResult {
-  stdout: string
-  stderr: string
-  status: number | null
-  signal: string | null
-  timed_out: boolean
-  error?: string
-}
-async function asyncSpawn(
-  cmd: string,
-  args: string[],
-  opts: { cwd?: string; timeout?: number; maxBuffer?: number } = {},
-): Promise<AsyncSpawnResult> {
-  return new Promise((resolve) => {
-    const child = spawn(cmd, args, {
-      cwd: opts.cwd,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      shell: false,
-    })
-    const stdoutBuf: Buffer[] = []
-    const stderrBuf: Buffer[] = []
-    child.stdout?.on('data', (d: Buffer) => stdoutBuf.push(d))
-    child.stderr?.on('data', (d: Buffer) => stderrBuf.push(d))
-
-    let timedOut = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    if (opts.timeout && opts.timeout > 0) {
-      timer = setTimeout(() => {
-        timedOut = true
-        child.kill('SIGTERM')
-      }, opts.timeout)
-    }
-
-    child.on('close', (code, sig) => {
-      if (timer) clearTimeout(timer)
-      const maxBuf = opts.maxBuffer ?? 5 * 1024 * 1024
-      let stdout = Buffer.concat(stdoutBuf).toString('utf8')
-      let stderr = Buffer.concat(stderrBuf).toString('utf8')
-      if (stdout.length > maxBuf) stdout = stdout.slice(0, maxBuf)
-      if (stderr.length > maxBuf) stderr = stderr.slice(0, maxBuf)
-      resolve({ stdout, stderr, status: code, signal: sig, timed_out: timedOut })
-    })
-    child.on('error', (err) => {
-      if (timer) clearTimeout(timer)
-      resolve({ stdout: '', stderr: '', status: null, signal: null, timed_out: false, error: err.message })
-    })
-  })
 }
 
 /** Built-in handlers — Phase 1+2: read/write/edit/glob/grep/list_dir. */
@@ -660,7 +631,7 @@ const handlers: Record<string, ToolHandler> = {
     }
   },
 
-  operator_bash: async (args) => {
+  operator_bash: async (args, context) => {
     const command = String(args.command ?? '').trim()
     if (!command) throw new Error('command is required')
     const cwd = args.cwd ? resolveOperatorPath(args.cwd) : homedir()
@@ -674,7 +645,7 @@ const handlers: Record<string, ToolHandler> = {
       cwd,
       timeout: timeoutS * 1000,
       maxBuffer: 5 * 1024 * 1024, // 5 MB stdout cap
-    })
+    }, context?.emitOutput)
 
     return {
       platform: osPlatform(),
@@ -683,6 +654,13 @@ const handlers: Record<string, ToolHandler> = {
       stderr: (result.stderr ?? '').slice(0, 50_000),
       exit_code: result.status,
       timed_out: result.timed_out,
+      _timing: {
+        route: 'operator_bridge',
+        dispatch_to_spawn_ms: result.dispatch_to_spawn_ms,
+        first_output_ms: result.first_output_ms,
+        process_ms: result.process_ms,
+        had_output: result.had_output,
+      },
     }
   },
 
@@ -2543,6 +2521,15 @@ export class JarvisXBridge {
     setTimeout(() => this.connect(), wait)
   }
 
+  private _ledger: InvocationLedger | null = null
+
+  private invocationLedger(): InvocationLedger {
+    if (!this._ledger) {
+      this._ledger = new InvocationLedger(join(homedir(), '.config', 'jarvisx', 'agent-invocations.json'))
+    }
+    return this._ledger
+  }
+
   private send(msg: unknown): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return
     try {
@@ -2561,6 +2548,7 @@ export class JarvisXBridge {
       const correlation_id = String(msg.correlation_id ?? '')
       const tool = String(msg.tool ?? '')
       const args = (msg.args as Record<string, unknown>) || {}
+      const streamOutput = Boolean(msg.stream_output)
       const invokeMode = String(msg.mode ?? '').toLowerCase()
       this.log(`tool_invoke tool=${tool} mode=${invokeMode || '(legacy)'} args=${JSON.stringify(args).slice(0, 120)}`)
       // §17.6.1: kun code-mode anmodninger eksekveres LOKALT. chat/cowork må ikke
@@ -2587,6 +2575,28 @@ export class JarvisXBridge {
         })
         this.log(`  → replied unknown_tool`)
         return
+      }
+      // agent-contract-v1 E: et agent-kald bærer et stabilt invocation_id. Bogen skrives FØR handleren
+      // kører, og et id vi har set før køres aldrig igen — svaret genudleveres (også for en læsning).
+      const agentInv = (msg.agent_invocation as Record<string, unknown> | undefined) || undefined
+      const invId = agentInv ? String(agentInv.invocation_id ?? '') : ''
+      if (invId) {
+        const begun = this.invocationLedger().begin(invId, tool)
+        if (begun.kind === 'seen') {
+          const e = begun.entry
+          if (e.state === 'completed') {
+            let replay: unknown = e.result
+            try { replay = JSON.parse(String(e.result ?? 'null')) } catch { /* behold teksten */ }
+            this.send({ type: 'tool_result', correlation_id, status: 'ok', result: replay, error: null, replayed: true })
+          } else if (e.state === 'failed') {
+            this.send({ type: 'tool_result', correlation_id, status: 'error', result: null, error: String(e.error ?? 'failed') })
+          } else {
+            this.send({ type: 'tool_result', correlation_id, status: 'error', result: null,
+              error: `invocation_${e.state}: kaldet er set før og køres ikke igen` })
+          }
+          this.log(`  → invocation ${invId} set før (${e.state}) — ikke kørt igen`)
+          return
+        }
       }
       // Halo'en (21/9-2026): rører dette værktøj skærmen — mus, tastatur,
       // udklipsholder eller fokus — lyser kanten op, så Bjørn kan se at Jarvis
@@ -2616,6 +2626,19 @@ export class JarvisXBridge {
         // gav klienten derfor op FØR serveren: kommandoen fuldførte,
         // `handler_timeout` gik tilbage, og svaret faldt på gulvet uden at
         // nogen kaldte det en fejl. Loftet SKAL ligge over serverens maksimum.
+        const outputLimiter = new BridgeOutputLimiter()
+        const executionContext: ToolExecutionContext | undefined = streamOutput
+          ? {
+              emitOutput: (delta) => {
+                const bounded = outputLimiter.next(delta, this.ws?.bufferedAmount ?? 0)
+                if (bounded) this.send({
+                  type: 'tool_output_delta',
+                  correlation_id,
+                  ...bounded,
+                })
+              },
+            }
+          : undefined
         const SERVER_MAX_COMMAND_MS = 300_000
         const SERVER_DISPATCH_SLACK_MS = 25_000
         const HANDLER_GRACE_MS = 10_000
@@ -2627,7 +2650,7 @@ export class JarvisXBridge {
           HANDLER_CEILING_MS,  // 335 s — over serverens maksimale 325 s
         )
         const result = await Promise.race([
-          handler(args),
+          handler(args, executionContext),
           new Promise((_, reject) =>
             setTimeout(
               () =>
@@ -2642,12 +2665,21 @@ export class JarvisXBridge {
             ),
           ),
         ])
+        let terminalResult = result
+        let timing: unknown = undefined
+        if (result && typeof result === 'object' && '_timing' in result) {
+          const { _timing, ...withoutTiming } = result as Record<string, unknown>
+          terminalResult = withoutTiming
+          timing = _timing
+        }
+        if (invId) this.invocationLedger().finish(invId, true, terminalResult)
         this.send({
           type: 'tool_result',
           correlation_id,
           status: 'ok',
-          result,
+          result: terminalResult,
           error: null,
+          ...(timing ? { timing } : {}),
           mode: invokeMode || 'code',
           local_execution: true,
         })
@@ -2655,6 +2687,7 @@ export class JarvisXBridge {
         this.log(`  → replied ok (${preview})`)
       } catch (e) {
         const err = e instanceof Error ? e.message : String(e)
+        if (invId) this.invocationLedger().finish(invId, false, err)
         this.send({
           type: 'tool_result',
           correlation_id,
@@ -2667,6 +2700,13 @@ export class JarvisXBridge {
       return
     }
 
+    if (mtype === 'invocation_status_query') {
+      // Serveren spørger efter reconnect: hvad skete der med disse agent-kald? Svaret kommer kun fra bogen.
+      const ids = Array.isArray(msg.invocation_ids) ? (msg.invocation_ids as unknown[]).map(String) : []
+      this.send({ type: 'invocation_status_report', reports: this.invocationLedger().report(ids) })
+      this.log(`recv invocation_status_query (${ids.length}) → sent report`)
+      return
+    }
     if (mtype === 'ping') {
       this.send({ type: 'pong' })
       this.log('recv ping → sent pong')

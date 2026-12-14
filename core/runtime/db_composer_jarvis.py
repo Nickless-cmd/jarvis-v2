@@ -18,21 +18,40 @@ HANS linje står alene. Det er den asymmetri der mangler i komponisten.
 
 Jarvis kan ikke skrive i et felt der endnu ikke er tomt — forslaget hører til
 den NÆSTE besked, og den findes ikke mens han taler. Han lægger det derfor
-ned mens han er i turen (`suggest_next_message`), og komponisten henter det
+ned mens han er i turen (`suggest_next_task`), og komponisten henter det
 når feltet er tomt og svaret er færdigt.
 
-## Hvorfor ÉN række pr. forslag, og hvorfor den forbruges
+## Hvorfor ÉN række pr. forslag — og hvorfor den IKKE længere forbruges
 
-Forslaget hører til ÉN tur. Lå det og ventede, ville næste turs slutning
-kunne gribe et forældet forslag — skrevet til en samtale der er kørt videre.
-Derfor forbruges det ved læsning (`tag_forslag`): hentet er hentet, og næste
-hentning falder tilbage til den lokale model. Et forslag der bliver hentet
-to gange (to vinduer) giver ét rigtigt og ét fra qwen — det er den rigtige
-pris, for det forkerte ville være at vise ham noget der ikke passer længere.
+Forslaget hører til ÉN tur. Lå det og ventede, ville næste turs slutning kunne
+gribe et forældet forslag — skrevet til en samtale der er kørt videre.
+
+Det blev oprindeligt løst ved at SLETTE rækken ved læsning: hentet var hentet.
+Men den løsning havde en pris Bjørn fandt 6/10-2026: **forslaget overlevede
+ikke en app-genstart.** Klienten der hentede det holdt den eneste kopi, så en
+genstart tabte både hukommelsen og rækken — og forslaget var væk uden at nogen
+havde set det.
+
+Forældelsen afgøres nu på TID i stedet for på sletning. Rækken bærer
+`skrevet_at`, og forslaget skrives MENS turen kører — altså før svaret
+persisteres. Så:
+
+  * 0 assistent-beskeder efter `skrevet_at` → turen er ikke landet endnu.
+    Forslaget er stadig på vej og gemmes.
+  * 1 → forslaget hører til det svar der står nederst. AKTUELT.
+  * 2 eller flere → samtalen er kørt videre. FORÆLDET, og rækken ryddes.
+
+Det giver begge egenskaber: et forældet bud kan ikke gribes, OG en genstart
+taber ikke et forslag han ikke har set. To vinduer får nu begge det RIGTIGE
+forslag i stedet for at det ene fik et fald-tilbage.
+
+`tag_forslag` er bevaret for kaldere der stadig vil forbruge éngangs, men
+komponist-vejen bruger `kig_forslag` + `ryd_forslag`.
 """
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from core.runtime.db_core import _now_iso, connect, skriv_med_genforsoeg
@@ -160,6 +179,27 @@ def tag_forslag(*, session_id: str) -> dict[str, str] | None:
     return skriv_med_genforsoeg(_tag)
 
 
+def ryd_forslag(*, session_id: str) -> int:
+    """Slet sessionens forslag. Returnerer antal slettede raekker.
+
+    Bruges naar et forslag er FORAELDET (samtalen er koert videre) — ikke naar
+    det er hentet. Se `foreslaa_naeste_detaljer` for hvorfor hentningen ikke
+    laengere sletter.
+    """
+    sid = (session_id or "").strip()
+    if not sid:
+        return 0
+
+    def _ryd() -> int:
+        with connect() as conn:
+            _sikr_tabel(conn)
+            n = conn.execute(f"DELETE FROM {_TABEL} WHERE session_id = ?", (sid,))
+            conn.commit()
+            return int(n.rowcount or 0)
+
+    return skriv_med_genforsoeg(_ryd)
+
+
 def kig_forslag(*, session_id: str) -> dict[str, str] | None:
     """Det nyeste forslag UDEN at forbruge det — til bekræftelse efter skriv."""
     sid = (session_id or "").strip()
@@ -174,3 +214,71 @@ def kig_forslag(*, session_id: str) -> dict[str, str] | None:
             (sid,),
         ).fetchone()
     return dict(raekke) if raekke else None
+
+
+#: Hvor længe et autonomt forslag stadig må tilbydes i en anden session.
+#: MÅLT 30/10-2026: 8 forslag skrevet i `auto-*`-kørsler, **6 aldrig vist**.
+#: `gem_forslag` binder forslaget til den session det blev skrevet i, og
+#: `kig_forslag` slår kun op i DEN — så et forslag fra en autonom kørsel kunne
+#: aldrig nå Bjørns chat. Konkret offer: `cj-81581b5da64948fa` («Godkend
+#: gentagelses-porten i Mission Control», 30/10 kl. 04:00) og
+#: `cj-e3dac326c0fb4327` (24/10, samme ærinde) lå begge usete. Forslaget der
+#: skulle få ham til at godkende porten nåede aldrig frem.
+AUTONOM_FORSLAG_MAKS_ALDER_H: int = 24
+
+
+def kig_forslag_til_klient(*, session_id: str) -> dict[str, str] | None:
+    """Forslaget klienten skal vise: eget først, ellers et USET autonomt.
+
+    ## Beslutning (30/10-2026)
+
+    Et autonomt forslag må gerne hentes i Bjørns chat-session. Grunden er at
+    `session_id` beskriver HVOR Jarvis kørte, ikke HVEM forslaget er til — og
+    hele tabellen findes for at nå ham. At binde leverancen til afsenderens
+    sessions-id var en teknisk detalj der fik et tilbud til at forsvinde.
+
+    ## Garantierne der bevares
+
+    * **Eget forslag vinder altid.** Er der et forslag i hans egen session,
+      returneres det, uanset hvad der ligger i `auto-*`. Et gammelt autonomt
+      bud kan derfor aldrig fortrænge et nyere han selv fik.
+    * **Kun USETE forslag.** `er_vist` spørges pr. række; et forslag han
+      allerede har set på skærmen tilbydes ikke igen.
+    * **Kun friske.** Ældre end `AUTONOM_FORSLAG_MAKS_ALDER_H` droppes — ellers
+      ville et bud fra 24/10 dukke op midt i en samtale i dag og pege på
+      arbejde der for længst er kørt videre.
+    * **De 11 usete rækker røres ikke.** Beslutning `dec_cb38687f3917`: vi
+      sletter ikke det Bjørn ikke bad om. De bliver blot hentbare.
+    """
+    eget = kig_forslag(session_id=session_id)
+    if eget:
+        return eget
+
+    sid = (session_id or "").strip()
+    # Er vi SELV i en autonom kørsel, er der ingen Bjørn at vise noget til —
+    # og et auto-forslag må ikke arve et andet auto-forslags bud.
+    if not sid or sid.startswith("auto-"):
+        return None
+
+    graense = (datetime.now(UTC) - timedelta(hours=AUTONOM_FORSLAG_MAKS_ALDER_H)).isoformat()
+    with connect() as conn:
+        _sikr_tabel(conn)
+        raekker = conn.execute(
+            f"SELECT forslag_id, forslag, kilde_besked_id, skrevet_at "
+            f"FROM {_TABEL} WHERE session_id LIKE 'auto-%' AND skrevet_at >= ? "
+            f"ORDER BY skrevet_at DESC, rowid DESC LIMIT 20",
+            (graense,),
+        ).fetchall()
+
+    from core.runtime.db_composer_choice import er_vist
+    for raekke in raekker:
+        try:
+            if er_vist(forslag_id=str(raekke["forslag_id"])):
+                continue
+        except Exception:
+            # Kan vi ikke afgøre om det er set, behandler vi det som USET —
+            # samme sikre side som `foreslaa_naeste_detaljer` vælger: hellere
+            # tilbyde et bud for meget end at tabe et han aldrig fik.
+            logger.debug("kig_forslag_til_klient: kunne ikke afgøre set/uset", exc_info=True)
+        return dict(raekke)
+    return None

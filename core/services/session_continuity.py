@@ -227,7 +227,7 @@ def _gather_carry_context() -> dict[str, Any]:
     try:
         with connect() as conn:
             row = conn.execute(
-                "SELECT lessons_json FROM cognitive_self_reviews "
+                "SELECT lessons_json FROM cognitive_self_reviews WHERE period != 'reaction-scoped' "
                 "ORDER BY id DESC LIMIT 1"
             ).fetchone()
         if row:

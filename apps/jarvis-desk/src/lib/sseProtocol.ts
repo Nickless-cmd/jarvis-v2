@@ -16,6 +16,7 @@ export interface MessageStartEvent {
     provider: string
     lane: string
     session_id: string | null
+    origin?: string
     usage: { input_tokens: number; output_tokens: number }
   }
 }
@@ -24,10 +25,10 @@ export interface ContentBlockStartEvent {
   type: 'content_block_start'
   index: number
   content_block:
-    | { type: 'text'; text: string }
-    | { type: 'thinking'; thinking: string }
-    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-    | { type: 'tool_result'; tool_use_id: string; status: string; content: string; is_error?: boolean }
+    | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_protocol?: number; code_answer_start?: boolean; delivery?: 'terminal'; round_key?: string }
+    | { type: 'thinking'; thinking: string; round_key?: string }
+    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown>; round_key?: string }
+    | { type: 'tool_result'; tool_use_id: string; status: string; content: string; is_error?: boolean; round_key?: string }
     // Billede UNDER kørslen (27/9-2026). Samme konvolut som `tool_result`:
     // ingen ny event-type, kun en blok mere `content_block_start` kan bære.
     // LIVE har den `src` (data-URL) og tegnes straks; er billedet for stort
@@ -42,6 +43,40 @@ export interface ContentBlockStartEvent {
         url?: string
         filename?: string
         mime_type?: string
+        kilde?: string
+        tool_use_id?: string
+      }
+    // UDGIVET fil eller video UNDER kørslen (7/10-2026). Samme konvolut og
+    // samme reference-felter som `image` — kun typen er forskellig.
+    //
+    // Uden dem her kunne reduceren ikke engang sammenligne på typen: en widget
+    // er `text/html` → `file`, og den faldt til jorden i den levende strøm.
+    // Den dukkede først op når tråden blev genindlæst fra `content_json`.
+    | {
+        type: 'file'
+        src?: string
+        alt?: string
+        attachment_id?: string
+        url?: string
+        // PÅKRÆVET, ikke valgfri: `as_blocks` springer poster uden filnavn over,
+        // og tilstandstypen `ContentBlock` kræver den. Gjorde jeg den valgfri
+        // her, kunne reduceren ikke tildele blokken til tilstanden.
+        filename: string
+        mime_type?: string
+        size_bytes?: number
+        kilde?: string
+        tool_use_id?: string
+        mcp_app?: McpAppDescriptor
+      }
+    | {
+        type: 'video'
+        src?: string
+        alt?: string
+        attachment_id?: string
+        url?: string
+        filename?: string
+        mime_type?: string
+        size_bytes?: number
         kilde?: string
         tool_use_id?: string
       }
@@ -69,6 +104,12 @@ export interface MessageDeltaEvent {
     output_tokens: number
     cache_hit_tokens: number
     cache_miss_tokens: number
+    /** TTFT i millisekunder, maalt paa SERVEREN (`core/services/svar_tempo`).
+     *  Udelades naar den ikke kunne maales — derfor valgfri, ikke 0. */
+    ttft_ms?: number
+    /** Output-tokens per sekund, maalt fra FOERSTE token til sidste — ikke
+     *  over hele turen, saa en lang TTFT ikke straffer skrivehastigheden. */
+    tok_per_sek?: number
   }
 }
 
@@ -133,8 +174,18 @@ export type StreamEvent =
 
 // ─── Rendret form (ikke wire-form). Bruges af reducer + rich-rendering. ───
 
+export type AssistantTextPhase = 'commentary' | 'final_answer'
+
 export type ContentBlock =
-  | { type: 'text'; text: string }
+  /**
+   * `blokId` er blokkens UFORANDERLIGE identitet, stemplet af reduceren da
+   * blokken blev født (`${runId}:${indeks}`). Den findes, fordi identiteten
+   * ikke må udledes af noget der ændrer sig: teksten vokser under pacing,
+   * `phase` kan sættes senere, og positionen i den projicerede liste
+   * forskubber sig når huller udfyldes eller en skill-flade præpendes.
+   * Persisterede blokke har den ikke — deres liste er til gengæld frossen.
+   */
+  | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_start?: boolean; code_answer_protocol?: number; blokId?: string; delivery?: 'terminal'; roundKey?: string }
   /**
    * `seconds`: målt varighed. Gemte beskeder har serverens tal; live sætter
    * reduceren den, når næste blok starter. `startet`: klientens ur da blokken
@@ -142,8 +193,27 @@ export type ContentBlock =
    * når runderne grupperes eller svaret bliver færdigt, og så startede uret
    * forfra og «Tænkte i xx s» forsvandt (Bjørn 17/9-2026).
    */
-  | { type: 'thinking'; thinking: string; seconds?: number; startet?: number }
+  | { type: 'thinking'; thinking: string; seconds?: number; startet?: number; blokId?: string; roundKey?: string }
   | { type: 'skill_surface'; matches: SkillMatchInfo[]; primary: boolean }
+  /**
+   * Et godkendelses-kort, flettet ind i den TUR det hoerte til (31/10-2026).
+   *
+   * Blokken findes IKKE i serverens `content_json`. Den laegges paa af
+   * `lib/godkendelseIFolden.ts`, som grupperer de persisterede
+   * `approval_request`-raekker (pending + afgoerelse) til ÉN linje og flytter
+   * den ind i assistent-turens arbejde — saa den ligger i folden sammen med
+   * vaerktoejskaldene i stedet for som en selvstaendig besked midt i samtalen.
+   */
+  | {
+      type: 'approval'
+      approval_id: string
+      tool: string
+      action: string
+      status: string
+      risk?: string
+      decided_by?: string
+      decided_at?: string
+    }
   | {
       // Rundens sætning, gemt i beskeden — Claude Desktops egen form
       // (19/9-2026). Hæfter sig på sine kald via ids, ikke på en plads.
@@ -160,7 +230,22 @@ export type ContentBlock =
       input: Record<string, unknown>
       partialJson?: string
       status?: 'running' | 'done' | 'error'
+      /** Runden er afsluttet — projiceret paa vaerktoejs-identitet, ikke status. */
+      roundComplete?: boolean
+      /** Runde-identitet projiceret af reduceren; lader tidslinjen gruppere uden
+       *  at gaette ud fra raekkefoelge eller status. (Aldrig sat; erstattet af `roundKey`.) */
+      roundId?: string
+      /** AUTORITATIV rundeidentitet fra runtime (`<run>:round:<n>`), stemplet ved blokkens fødsel
+       *  og bevaret gennem persistens. Fraværende på ældre servere/beskeder. */
+      roundKey?: string
       result?: string
+      /** Flygtigt terminal-output mens kaldet kører. Slutresultatet er stadig
+       *  kanonisk og rydder disse felter ved settlement. */
+      liveOutput?: string
+      /** Seneste accepterede sekvensnummer; ældre/replayede frames ignoreres. */
+      liveOutputSeq?: number
+      /** Serveren droppede frames, eller klientens rullende 64-KiB loft ramte. */
+      liveOutputTruncated?: boolean
       /** Serveren sendte kun begyndelsen af et langt resultat; resten hentes
        *  med GET /chat/messages/{id}/tool-result/{tool_use_id}. */
       resultAfkortet?: boolean
@@ -193,6 +278,56 @@ export type ContentBlock =
       mime_type?: string
       kilde?: string
       tool_use_id?: string
+    }
+  | {
+      /**
+       * Et medie-kald som en PART — født ved `tool_use`, død som `done`.
+       *
+       * ## Hvorfor den findes (18/11-2026)
+       *
+       * Indtil nu var billed-arbejdet AFledt: `BlocksRenderer` kaldte
+       * `levendeBilledArbejde(block.tools)` og tegnede en animation mens
+       * kaldet kørte. Den forsvandt i samme øjeblik kaldet sluttede — og
+       * billedet ankom som en separat blok på et NYT indeks, som
+       * `chatFlowModel.isDelivery` derefter flyttede til bunden. Resultatet
+       * var det Bjørn beskrev: «billeder havner i top eller bund».
+       *
+       * Parten her bærer hele livscyklussen på ÉN plads: den fødes når
+       * værktøjskaldet starter, reserverer sin plads hvis aspektet er kendt,
+       * og fyldes når billedet ankommer. Den flyttes aldrig.
+       *
+       * Den er IKKE i serverens `content_json` — den bygges af
+       * `streamReducer` ud fra `tool_use` + de `image`-blokke der bærer
+       * samme `tool_use_id`. Det er med vilje: en ny wire-type ville ramme
+       * `default: return null` i en ældre klient, og så forsvandt billedet
+       * helt i stedet for at ligge det forkerte sted.
+       */
+      type: 'image_generation_call'
+      /** `tool_use_id` — stabil på tværs af live og persisteret visning. */
+      id: string
+      /** Værktøjets navn, til etiketten (`openrouter_image` m.fl.). */
+      navn: string
+      status: 'running' | 'done' | 'error'
+      /** Hvor mange billeder kaldet bad om. Ukendt → 1. */
+      forventet_antal: number
+      /** Kun når kaldet SELV oplyste det (`aspect_ratio`). Målt 18/11-2026:
+       *  42 % af vores billeder er 9:16 og 20 % er 16:9, så et median-gæt
+       *  ville være forkert i 58 % af tilfældene. Ukendt → ingen reserveret
+       *  højde, kun en container med fast max-højde. */
+      aspekt?: string
+      /** Billederne i ankomst-rækkefølge. Tom mens status er `running`.
+       *  Felterne spejler `image`-blokken med vilje — samme reference-vej. */
+      billeder: Array<{
+        src?: string
+        alt?: string
+        attachment_id?: string
+        url?: string
+        filename?: string
+        mime_type?: string
+        kilde?: string
+      }>
+      /** Klientens ur da kaldet startede — til «Genererer… 8 s». */
+      startet?: number
     }
   | {
       // Video. SAMME reference-felter som `image`, med vilje: en video hentes
@@ -229,6 +364,9 @@ export type ContentBlock =
       size_bytes?: number
       /** `published` = Jarvis lagde den ud selv. */
       kilde?: string
+      tool_use_id?: string
+      /** Findes kun på en genereret MCP Apps HTML-resource. */
+      mcp_app?: McpAppDescriptor
     }
   | {
       // Fladt persisteret progress-element (spec 2026-07-09 §5). Bærer den
@@ -252,6 +390,13 @@ export type ContentBlock =
       hint?: string
       status: 'running' | 'done' | 'error'
     }
+
+export interface McpAppDescriptor {
+  server: string
+  tool: string
+  arguments: Record<string, unknown>
+  result: Record<string, unknown>
+}
 
 /** Lightweight type-guard: et objekt med en string `type` er et StreamEvent. */
 export function isStreamEvent(value: unknown): value is StreamEvent {

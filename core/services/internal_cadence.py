@@ -28,6 +28,7 @@ Design constraints:
 from __future__ import annotations
 
 import logging
+import queue
 import threading
 import time
 from dataclasses import dataclass, field
@@ -47,6 +48,12 @@ _SCHEDULER_THREAD: Optional[threading.Thread] = None
 _SCHEDULER_STOP = threading.Event()
 _SCHEDULER_INTERVAL_S = 60  # tick once per minute; producers self-cool
 
+# 120 producenter deler samme minuttik, og 19 af dem har præcis 10 minutters
+# cooldown. Uden et loft synkroniseres de efter opstart og lander i samme sekund
+# igen hvert tiende minut. Loftet udsætter kun resten til næste tick; de stemples
+# ikke som kørt og kan derfor ikke gå tabt.
+_MAX_DISPATCHES_PER_TICK = 12
+
 
 # ---------------------------------------------------------------------------
 # Producer registration
@@ -65,7 +72,7 @@ class ProducerSpec:
 @dataclass(slots=True)
 class ProducerTickResult:
     name: str
-    status: str  # "ran" | "cooling_down" | "visible_grace" | "blocked" | "error" | "skipped"
+    status: str  # ran | deferred | cooling_down | visible_grace | blocked | error | skipped
     reason: str
     result: dict[str, object] | None = None
 
@@ -83,8 +90,13 @@ def register_producer(spec: ProducerSpec) -> None:
 
 
 def deregister_producer(name: str) -> None:
-    """Remove a producer from the cadence layer."""
+    """Remove a producer from the cadence layer.
+
+    Stopper også dens worker (18/10-2026): en afmeldt producer må ikke
+    efterlade en levende tråd med en åben DB-forbindelse.
+    """
     _producers.pop(name, None)
+    _stop_worker(name)
 
 
 # ---------------------------------------------------------------------------
@@ -127,7 +139,25 @@ def _evaluate_producer(
     for dep in spec.depends_on:
         if dep in ran_this_tick:
             continue
+        # DEN HOLDBARE TILSTAND ER AUTORITETEN — ogsaa her (5/11-2026).
+        # Cooldown-grenen nedenfor læser `cadence_claims` som fallback, men
+        # DENNE gren læste kun `_last_run_at`, som er en hukommelses-ordbog der
+        # tømmes ved genstart. Maalt 4/11-2026: efter en genstart stod 12
+        # producers i hele indre-liv-kæden (sleep_consolidation, witness_daemon,
+        # inner_voice_daemon, dream_articulation, self_critique_runtime,
+        # ontological_revision, dream_distillation, creative_journal, finitude
+        # …) permanent som `dependency-not-met:brain_continuity`, selv om
+        # brain_continuity HAVDE et holdbart claim fra 15:49 samme dag. Kæden
+        # kunne derfor kun åbne i det ene tick efter opstart hvor forælder og
+        # barn tilfældigvis var due samtidig — altsaa reelt aldrig.
         _dep_last = _last_run_at.get(dep)
+        try:
+            from core.services.cadence_claims import last_success_at as _holdbar_dep
+            _dep_vedvarende = _holdbar_dep(dep)
+            if _dep_vedvarende and (not _dep_last or _dep_vedvarende > _dep_last):
+                _dep_last = _dep_vedvarende
+        except Exception:
+            pass  # kan vi ikke laese den, gaelder cachen
         if not _dep_last:
             return "blocked", f"dependency-not-met:{dep}"
         try:
@@ -198,11 +228,129 @@ _i_flugt: dict[str, threading.Thread] = {}
 _i_flugt_laas = threading.Lock()
 
 
-def stadig_i_flugt(navn: str) -> bool:
-    """Kører en tidligere, timet-ud kørsel af producenten stadig?
+# ---------------------------------------------------------------------------
+# Persistente producer-workers (18/10-2026)
+# ---------------------------------------------------------------------------
+#
+# HVORFOR (målt 18/10-2026): `_run_producer_bounded` startede en NY tråd ved
+# hver kørsel. `core.runtime.db_core._conn_pool` er `threading.local()`, så
+# hver tråd åbnede sin egen SQLite-forbindelse — og `sqlite3` nægter at lade
+# en anden tråd lukke den. `_sweep_orphaned_pool_connections` kunne derfor
+# kun rydde BOGHOLDERIET, ikke forbindelsen, så hver kørsel efterlod en
+# levende forbindelse i poolen. Målt: 9.912 pool-fødsler på 16 timer (~10 i
+# minuttet), hver med en WAL-åbning + PRAGMA×2 — det var de CPU-spikes der
+# blev læst som «uvicorn på 100 %».
+#
+# Med ÉN fast tråd pr. producer åbnes forbindelsen én gang og genbruges, så
+# fødslerne falder fra ~10/minut til antallet af producenter.
+#
+# Timeout-semantikken er UÆNDRET: kalderen venter højst `timeout_s` og giver
+# op; workeren kører videre, og `stadig_i_flugt` afviser at stable endnu en
+# kørsel ovenpå. Forskellen er at der ikke længere følger en ny tråd og en
+# ny forbindelse med hver kørsel.
 
-    Rydder op undervejs: er tråden død, glemmes den, så registret ikke vokser.
+
+class _ProducerWorker:
+    """Én persistent dæmon-tråd pr. producer, med kø og ledigheds-flag."""
+
+    __slots__ = ("name", "_traad", "_koe", "_ledig", "_submit_laas", "_luk")
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self._koe: queue.Queue = queue.Queue()
+        self._ledig = threading.Event()
+        self._ledig.set()                      # ledig indtil første job
+        self._submit_laas = threading.Lock()
+        self._luk = False
+        self._traad = threading.Thread(
+            target=self._loop, name=f"cadence-prod-{name}", daemon=True
+        )
+        self._traad.start()
+
+    @property
+    def busy(self) -> bool:
+        """Kører et job lige nu?"""
+        return not self._ledig.is_set()
+
+    def alive(self) -> bool:
+        return self._traad.is_alive() and not self._luk
+
+    def submit(self, job: Callable[[], None]) -> bool:
+        """Læg job i køen. False = workeren er optaget af den forrige kørsel."""
+        with self._submit_laas:
+            if not self._ledig.is_set():
+                return False
+            self._ledig.clear()
+            self._koe.put(job)
+            return True
+
+    def _loop(self) -> None:
+        while True:
+            job = self._koe.get()
+            if job is None:
+                return
+            try:
+                job()
+            finally:
+                self._ledig.set()
+
+    def stop(self) -> None:
+        """Luk workeren: luk dens DB-forbindelse i dens EGEN tråd, og stop."""
+        self._luk = True
+        try:
+            self._koe.put(_luk_denne_traads_forbindelse)
+            self._koe.put(None)
+        except Exception:  # en koe der ikke kan tage imod ved shutdown er ikke til at handle paa
+            pass
+
+
+def _luk_denne_traads_forbindelse() -> None:
+    """Kører i worker-tråden: luk den thread-lokale pool-forbindelse."""
+    try:
+        from core.runtime.db_core import close_pooled_connection
+        close_pooled_connection()
+    except Exception:  # forbindelsen kan allerede vaere lukket — det ER maalet
+        pass
+
+
+_workers: dict[str, _ProducerWorker] = {}
+_workers_laas = threading.Lock()
+
+
+def _get_worker(navn: str) -> _ProducerWorker:
+    with _workers_laas:
+        w = _workers.get(navn)
+        if w is None or not w.alive():
+            w = _ProducerWorker(navn)
+            _workers[navn] = w
+        return w
+
+
+def _stop_worker(navn: str) -> None:
+    with _workers_laas:
+        w = _workers.pop(navn, None)
+    if w is not None:
+        w.stop()
+
+
+def stadig_i_flugt(navn: str) -> bool:
+    """Kører en tidligere kørsel af producenten stadig?
+
+    MED PERSISTENTE WORKERS (18/10-2026) er svaret «er workeren optaget?» —
+    tråden dør aldrig, så tråd-liveness kan ikke længere bruges som mål. Den
+    gamle tråd-vej beholdes som fallback for kaldere der sætter `_i_flugt`
+    direkte.
+
+    Rydder op undervejs, så registret ikke vokser.
     """
+    with _workers_laas:
+        w = _workers.get(navn)
+    if w is not None:
+        if w.busy:
+            return True
+        with _i_flugt_laas:
+            _i_flugt.pop(navn, None)
+        return False
     with _i_flugt_laas:
         t = _i_flugt.get(navn)
         if t is None:
@@ -218,16 +366,44 @@ def _noter_i_flugt(navn: str, t: threading.Thread) -> None:
         _i_flugt[navn] = t
 
 
+def _rapporter_sen_succes(navn: str) -> None:
+    """En koersel der blev faerdig EFTER kalderen opgav, er stadig en succes.
+
+    Maalt 22/11-2026: sampleren laa paa vippen — 75,0 s og lige igennem, eller
+    76 s og sprunget over. Naar `ferdig.wait()` gav op, blev `box["r"]` laest
+    ALDRIG, saa `report_background_recovered` blev aldrig kaldt og posten
+    kunne ikke lukke sig selv. En sen succes forsvandt i tavshed — og det er
+    praecis den vej der lod posterne ophobe sig.
+    """
+    try:
+        from core.services.background_attention import report_background_recovered
+
+        report_background_recovered(
+            source_kind="cadence-producer", source_id=navn,
+        )
+    except Exception:
+        logger.debug("sen succes kunne ikke lukke posten", exc_info=True)
+
+
 def _run_producer_bounded(spec, *, trigger: str, last_visible_at: str, timeout_s: float):
-    """Kør en producer i sin EGEN dæmon-tråd med en hård timeout.
+    """Kør en producer i sin EGEN persistente worker-tråd med en hård timeout.
 
     ROD-FIX (Bjørn 2026-06-17): producers kørte synkront i scheduler-tråden uden
     timeout. Én producer der hang i et LLM-kald (inner_voice/dreams/witness) frøs
     HELE cadence-loopet for evigt → warmer + alle private-lag-producers døde.
     Nu kan én hængende producer ikke vælte de andre — den timeout'er og loopet
-    fortsætter. Den hængende tråd er daemon (dør med processen).
+    fortsætter.
+
+    GENBRUG AF DB-FORBINDELSEN (18/10-2026): tråden er ikke ny pr. kørsel. Det er
+    den samme worker hver gang, så dens thread-lokale SQLite-forbindelse genbruges
+    i stedet for at en frisk fødes (og aldrig kan lukkes) pr. kørsel.
     """
     box: dict[str, object] = {}
+    ferdig = threading.Event()
+    #: Sat af kalderen naar den opgiver at vente. Workeren laeser den EFTER et
+    #: vellykket run_fn-kald, saa en sen succes bliver rapporteret i stedet for
+    #: at forsvinde (22/11-2026).
+    opgivet = threading.Event()
 
     def _target() -> None:
         # Tag hvilken producer der kører NU, så cheap-lane-kald i run_fn (samme tråd) kan
@@ -239,6 +415,8 @@ def _run_producer_bounded(spec, *, trigger: str, last_visible_at: str, timeout_s
             pass
         try:
             box["r"] = spec.run_fn(trigger=trigger, last_visible_at=last_visible_at)
+            if opgivet.is_set():
+                _rapporter_sen_succes(spec.name)
         except BaseException as exc:  # noqa: BLE001 — videregiv til kalderen
             box["e"] = exc
         finally:
@@ -247,16 +425,23 @@ def _run_producer_bounded(spec, *, trigger: str, last_visible_at: str, timeout_s
                 _pn2.clear_producer()
             except Exception:
                 pass
+            ferdig.set()
 
-    t = threading.Thread(target=_target, name=f"cadence-prod-{spec.name}", daemon=True)
-    t.start()
-    t.join(timeout_s)
-    if t.is_alive():
-        # Tråden lever videre — «sprunget over» er kun sandt for OS. Noteres
-        # her, så `_evaluate_producer` kan nægte at starte endnu en af samme
-        # slags. Ellers blev en producent der er for langsom til sin egen
-        # timeout startet igen ved HVERT tik.
-        _noter_i_flugt(spec.name, t)
+    worker = _get_worker(spec.name)
+    if not worker.submit(_target):
+        # Workeren er optaget: den forrige kørsel kører endnu (typisk fordi den
+        # timede ud). Samme kontrakt som før — næste tik ser «i_flugt» i stedet
+        # for at stable endnu en kørsel ovenpå.
+        _noter_i_flugt(spec.name, worker._traad)
+        raise TimeoutError(
+            f"producer '{spec.name}' koerer stadig fra forrige tik — sprunget over"
+        )
+    if not ferdig.wait(timeout_s):
+        # Jobbet kører videre i workeren. `stadig_i_flugt` afviser at starte en
+        # ny, indtil det er færdigt. `opgivet` fortæller workeren at dens
+        # resultat ikke bliver læst — så skal den selv rapportere succesen.
+        opgivet.set()
+        _noter_i_flugt(spec.name, worker._traad)
         raise TimeoutError(f"producer '{spec.name}' overskred {timeout_s:.0f}s — sprunget over")
     if "e" in box:
         raise box["e"]  # type: ignore[misc]
@@ -311,6 +496,8 @@ def run_cadence_tick(
     grace_names: list[str] = []
     ran_names: list[str] = []
     error_names: list[str] = []
+    deferred_names: list[str] = []
+    dispatches = 0
 
     for spec in ordered:
         status, reason = _evaluate_producer(
@@ -323,6 +510,15 @@ def run_cadence_tick(
 
         if status == "due":
             due_names.append(spec.name)
+            if dispatches >= _MAX_DISPATCHES_PER_TICK:
+                deferred_names.append(spec.name)
+                results.append(ProducerTickResult(
+                    name=spec.name,
+                    status="deferred",
+                    reason="tick-dispatch-budget",
+                ))
+                continue
+            dispatches += 1
             # Dispatch — tidsbundet, så én hængende producer ikke fryser cadencen.
             try:
                 _prod_t0 = time.monotonic()
@@ -335,6 +531,13 @@ def run_cadence_tick(
                     logger.warning("cadence producer '%s' tog %.1fs", spec.name, _prod_dt)
                 ran_this_tick.add(spec.name)
                 _last_run_at[spec.name] = now_iso
+                # Udfaldet (`outcome`) ligger kun i svaret; gem det holdbart så
+                # Desk kan vise hvad producenten SENEST gjorde. Self-safe.
+                try:
+                    from core.services.matrix_karakterer import noter_udfald
+                    noter_udfald(spec.name, result, at=now_iso)
+                except Exception:
+                    logger.debug("udfald kunne ikke noteres", exc_info=True)
                 # Samme maerke, holdbart. Uden dette overlever nedkoelingen
                 # ikke en genstart — og en producent der lige har koert, ville
                 # koere igen med det samme.
@@ -344,6 +547,28 @@ def run_cadence_tick(
                 except Exception:
                     logger.warning("kunne ikke bogfoere kadence-koerslen '%s' "
                                    "holdbart", spec.name, exc_info=True)
+                # SUCCES-GRENEN (27/10-2026). Fejl-grenen nedenfor projicerer
+                # til indbakken, men der fandtes ingen vej TILBAGE: en producer
+                # der timede ud ÉN gang efterlod en post der gatede indtil
+                # nogen ryddede den i hånden. Målt 27/10:
+                # `central_hypothesis_sampler` overskred 75 s kl. 13:32, kørte
+                # fint på 50 s og 32 s bagefter — og posten stod stadig `aaben`
+                # kl. 15:30. En post der beskriver en tilstand skal lukke sig
+                # selv når tilstanden er væk. Self-safe: uden en åben post er
+                # kaldet en enkelt læsning og ingen skrivning.
+                try:
+                    from core.services.background_attention import (
+                        report_background_recovered,
+                    )
+
+                    report_background_recovered(
+                        source_kind="cadence-producer", source_id=spec.name,
+                    )
+                except Exception:
+                    logger.debug(
+                        "cadence-succes kunne ikke lukke en gammel post",
+                        exc_info=True,
+                    )
                 ran_names.append(spec.name)
                 results.append(ProducerTickResult(
                     name=spec.name,
@@ -386,6 +611,28 @@ def run_cadence_tick(
                     _cpo.observe_cadence_liveness(spec.name, "error", None)
                 except Exception:
                     pass
+                # Den fælles afslutningskontrakt: en producer-fejl må ikke kun
+                # leve i cadence-loggen/Centralens tæller. Stabilt source_id
+                # betyder at gentagelser opdaterer samme indbakke-sag.
+                try:
+                    from core.services.background_attention import report_background_outcome
+
+                    report_background_outcome(
+                        source_kind="cadence-producer",
+                        source_id=spec.name,
+                        status="blocked" if isinstance(exc, TimeoutError) else "failed",
+                        severity="high",
+                        summary=(
+                            f"Cadence-producer {spec.name} "
+                            f"{'overskred tidsgrænsen' if isinstance(exc, TimeoutError) else 'fejlede'} "
+                            f"({type(exc).__name__})."
+                        ),
+                        suggested_next_step="Undersøg producerens seneste log og health før genforsøg.",
+                        requires_attention=True,
+                        safe_to_continue=not isinstance(exc, TimeoutError),
+                    )
+                except Exception:  # attention reporting must not mask the producer failure
+                    logger.warning("cadence-fejl kunne ikke projiceres til indbakken", exc_info=True)
         elif status == "cooling_down":
             cooling_names.append(spec.name)
             results.append(ProducerTickResult(
@@ -418,6 +665,52 @@ def run_cadence_tick(
     _last_tick_at = now_iso
     _last_tick_results = results
 
+    # Beslutningsjournal (5/11-2026). Indtil nu levede tick'ets fravalg kun i
+    # `_last_tick_results` — en liste der overskrives ved næste tick. En
+    # producer der ALDRIG blev kørt efterlod derfor præcis ét spor: et
+    # manglende claim, fordi `note_producer_ran` kun skrives i succesgrenen.
+    # «Hvorfor kørte min selvmodel ikke i går?» kunne kun besvares med
+    # simulation — og simulationen brugte hverken `visible_grace` eller den
+    # faktiske `last_visible_at`, så den «beviste» noget om forhold der ikke
+    # ligner driften. Nu skrives hver beslutning, også fravalget.
+    # Self-safe: en journal må aldrig vælte cadencen der kalder den.
+    try:
+        from core.runtime.db_cadence_journal import record_cadence_decisions
+
+        _journal: list[dict[str, object]] = []
+        for _r in results:
+            _spec = _producers.get(_r.name)
+            _due_since = ""
+            # Kun meningsfuldt for det der IKKE blev kørt: «hvornår blev den
+            # klar?» = sidste kørsel + cooldown. For en kørt producer ville
+            # det være nu + cooldown, altså ikke en ventetid.
+            if _r.status != "ran" and _spec is not None:
+                _sidste = _last_run_at.get(_r.name, "")
+                if _sidste:
+                    try:
+                        _due_since = (
+                            datetime.fromisoformat(_sidste)
+                            + timedelta(minutes=float(_spec.cooldown_minutes))
+                        ).isoformat()
+                    except (ValueError, TypeError):
+                        _due_since = ""
+            _journal.append({
+                "producer": _r.name,
+                "status": _r.status,
+                "reason": _r.reason,
+                "priority": int(_spec.priority) if _spec is not None else 0,
+                "due_since": _due_since,
+                "last_visible_at": last_visible_at_iso,
+            })
+        record_cadence_decisions(
+            _journal,
+            tick_id=now_iso,
+            dispatch_budget=_MAX_DISPATCHES_PER_TICK,
+            now=now,
+        )
+    except Exception:
+        logger.debug("cadence-journal kunne ikke skrives", exc_info=True)
+
     # Observability event
     event_bus.publish(
         "heartbeat.cadence_tick",
@@ -432,6 +725,7 @@ def run_cadence_tick(
             "blocked": blocked_names,
             "errors": error_names,
             "i_flugt": i_flugt_names,
+            "deferred": deferred_names,
         },
     )
 
@@ -458,6 +752,7 @@ def run_cadence_tick(
         "blocked": blocked_names,
         "errors": error_names,
         "i_flugt": i_flugt_names,
+            "deferred": deferred_names,
         "results": [
             {
                 "name": r.name,
@@ -504,6 +799,7 @@ def get_cadence_state() -> dict[str, object]:
             "visible_grace": [r.name for r in _last_tick_results if r.status == "visible_grace"],
             "blocked": [r.name for r in _last_tick_results if r.status == "blocked"],
             "errors": [r.name for r in _last_tick_results if r.status == "error"],
+            "deferred": [r.name for r in _last_tick_results if r.status == "deferred"],
         },
     }
 
@@ -678,6 +974,18 @@ def _scheduler_loop() -> None:
             )
         except Exception as exc:
             logger.warning("cadence scheduler loop error: %s", exc)
+            try:
+                from core.services.background_attention import report_background_outcome
+
+                report_background_outcome(
+                    source_kind="cadence-scheduler", source_id="main-loop",
+                    status="failed", severity="critical",
+                    summary=f"Cadence-schedulerens hovedloop fejlede ({type(exc).__name__}).",
+                    suggested_next_step="Undersøg scheduler-loggen; interne producers kan være forsinkede.",
+                    requires_attention=True, safe_to_continue=False,
+                )
+            except Exception:  # attention reporting must not mask the scheduler failure
+                logger.warning("scheduler-fejl kunne ikke projiceres til indbakken", exc_info=True)
         _SCHEDULER_STOP.wait(_SCHEDULER_INTERVAL_S)
     logger.info("cadence scheduler loop exited")
 

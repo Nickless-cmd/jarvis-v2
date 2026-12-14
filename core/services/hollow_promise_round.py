@@ -63,13 +63,22 @@ def note_detected(*, run_id: str, provider: str, model: str, round_index: int, s
 
 
 def note_outcome(*, run_id: str, provider: str, model: str, round_index: int, session_id: str,
-                 forced: bool, tool_calls: int) -> bool:
-    """Persist the outcome of the round after a hollow promise. Returns resolved."""
+                 forced: bool, tool_calls: int, tool_names: list[str] | None = None) -> bool:
+    """Persist the outcome of the round after a hollow promise. Returns resolved.
+
+    ``resolved`` betyder KUN «der blev kaldt mindst ét værktøj» — ikke at løftet
+    blev indfriet. Målt 12/12-2026: værnet rapporterede 186/223 resolved (83 %),
+    mens den faktiske opfølgning var 1 af 70 mulige (1,4 %). Forskellen kan ikke
+    afgøres af et TAL, så ``tool_names`` gemmes nu med. Uden navnene kan ingen
+    senere måling skelne «kaldte noget» fra «kaldte det rigtige»; poster skrevet
+    før 12/12 har tom liste og er derfor ikke efterprøvbare.
+    """
     resolved = int(tool_calls or 0) > 0
     _publish("runtime.hollow_promise_outcome", {
         "run_id": str(run_id or ""), "provider": str(provider or ""), "model": str(model or ""),
         "round": int(round_index or 0), "session_id": str(session_id or ""),
         "forced": bool(forced), "tool_calls": int(tool_calls or 0), "resolved": resolved,
+        "tool_names": [str(n) for n in (tool_names or [])],
     })
     try:
         from core.services import followup_observer as _fo
@@ -92,7 +101,7 @@ def hollow_promise_note(model: str = "") -> str:
     en forkert beskyldning ville sende Bjørn ud at skifte model uden grund.
     """
     return (
-        "\n\n_(Jeg sagde hvad jeg ville gøre og kaldte så ingen værktøjer — "
-        "heller ikke da jeg blev tvunget til det, to gange. Der blev altså "
-        "ikke udført noget. Sig til, så tager jeg den forfra.)_"
+        "\n\n_(Efter mit sidste løfte kom der ikke et nyt værktøjskald, heller "
+        "ikke efter et ekstra forsøg. Tidligere arbejde i dette run er stadig "
+        "udført; den annoncerede næste handling er ikke bekræftet.)_"
     )

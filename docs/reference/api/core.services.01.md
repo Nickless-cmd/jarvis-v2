@@ -14,9 +14,9 @@ _Bounded absence awareness._
 | function | `_idle_band` | `(idle_hours)` | — | [src](../../../core/services/absence_awareness.py#L26) |
 | function | `_trim` | `(value, *, limit=…)` | — | [src](../../../core/services/absence_awareness.py#L38) |
 | function | `build_return_context` | `(*, idle_hours=…)` | Collect bounded structural context for resuming after absence. | [src](../../../core/services/absence_awareness.py#L45) |
-| function | `build_return_brief` | `(*, idle_hours=…)` | Build a return brief if user has been absent long enough. | [src](../../../core/services/absence_awareness.py#L94) |
-| function | `build_absence_awareness_surface` | `()` | MC surface for absence awareness. | [src](../../../core/services/absence_awareness.py#L130) |
-| function | `_publish_absence_awareness_transition` | `(payload=…)` | Publish a state-transition event. Called from real transition points | [src](../../../core/services/absence_awareness.py#L166) |
+| function | `build_return_brief` | `(*, idle_hours=…)` | Build a return brief if user has been absent long enough. | [src](../../../core/services/absence_awareness.py#L95) |
+| function | `build_absence_awareness_surface` | `()` | MC surface for absence awareness. | [src](../../../core/services/absence_awareness.py#L131) |
+| function | `_publish_absence_awareness_transition` | `(payload=…)` | Publish a state-transition event. Called from real transition points | [src](../../../core/services/absence_awareness.py#L167) |
 
 ## `core/services/absence_daemon.py`
 _Absence daemon — tracks the *quality* of Jarvis' silence between interactions._
@@ -41,12 +41,12 @@ _Abuse-monitoring (spec 2026-06-21 §5): prompt-injection, manipulation,_
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `scan_for_injection` | `(text)` | Returnér navne på matchede injection-mønstre (tom = rent). | [src](../../../core/services/abuse_monitor.py#L41) |
-| function | `_rl_key` | `(user_id)` | — | [src](../../../core/services/abuse_monitor.py#L57) |
-| function | `check_rate_limit` | `(user_id, *, now=…)` | True hvis brugeren ER inden for grænsen (må fortsætte). False = overskredet. | [src](../../../core/services/abuse_monitor.py#L61) |
-| function | `_throttle_count` | `(user_id)` | — | [src](../../../core/services/abuse_monitor.py#L81) |
-| function | `_notify_owner` | `(summary)` | — | [src](../../../core/services/abuse_monitor.py#L90) |
-| function | `process_incoming` | `(message, *, session_id, user_id)` | Rate-limit + injection-scan på en indgående besked. | [src](../../../core/services/abuse_monitor.py#L104) |
-| function | `scan_tool_output` | `(text, *, source=…)` | Scan eksternt tool-output (web_fetch/web_search) for indlejret injection. | [src](../../../core/services/abuse_monitor.py#L144) |
+| function | `_rl_key` | `(user_id)` | — | [src](../../../core/services/abuse_monitor.py#L61) |
+| function | `check_rate_limit` | `(user_id, *, now=…)` | True hvis brugeren ER inden for grænsen (må fortsætte). False = overskredet. | [src](../../../core/services/abuse_monitor.py#L65) |
+| function | `_throttle_count` | `(user_id)` | — | [src](../../../core/services/abuse_monitor.py#L85) |
+| function | `_notify_owner` | `(summary)` | — | [src](../../../core/services/abuse_monitor.py#L98) |
+| function | `process_incoming` | `(message, *, session_id, user_id)` | Rate-limit + injection-scan på en indgående besked. | [src](../../../core/services/abuse_monitor.py#L115) |
+| function | `scan_tool_output` | `(text, *, source=…)` | Scan eksternt tool-output (web_fetch/web_search) for indlejret injection. | [src](../../../core/services/abuse_monitor.py#L155) |
 
 ## `core/services/account_data_controls.py`
 _Brugerens egne data — tælle, eksportere, slette. Lagvis._
@@ -88,20 +88,20 @@ _Action Router — close the loop: signal → handling._
 | function | `_proactive_messages_today` | `()` | — | [src](../../../core/services/action_router.py#L231) |
 | function | `_last_proactive_ts` | `()` | — | [src](../../../core/services/action_router.py#L240) |
 | function | `_within_cooldown` | `()` | — | [src](../../../core/services/action_router.py#L251) |
-| function | `_send_ntfy` | `(message, *, title=…, priority=…)` | — | [src](../../../core/services/action_router.py#L258) |
-| function | `_reach_out` | `(*, message, channel=…, importance=…, source=…, bypass_nudge=…)` | Send a proactive message. Routes through nudge-broend for Jarvis gatekeeping. | [src](../../../core/services/action_router.py#L268) |
-| function | `_append_proactive` | `(entry)` | — | [src](../../../core/services/action_router.py#L367) |
-| function | `_route_warning` | `(kind, payload)` | — | [src](../../../core/services/action_router.py#L377) |
-| function | `_route_mood` | `(kind, payload)` | — | [src](../../../core/services/action_router.py#L411) |
-| function | `_route_creative` | `(kind, payload)` | — | [src](../../../core/services/action_router.py#L419) |
-| function | `route` | `(event_kind, payload=…)` | Evaluate + execute. Returns decision record. | [src](../../../core/services/action_router.py#L439) |
-| function | `_drain_eventbus` | `(limit=…)` | Pull events from eventbus without blocking; route routable ones. | [src](../../../core/services/action_router.py#L492) |
-| function | `tick` | `(_seconds=…)` | Heartbeat hook — drain eventbus + route + run generative autonomy chain. | [src](../../../core/services/action_router.py#L525) |
-| function | `recent_actions` | `(*, limit=…)` | — | [src](../../../core/services/action_router.py#L609) |
-| function | `recent_proactive` | `(*, limit=…)` | — | [src](../../../core/services/action_router.py#L613) |
-| function | `build_action_router_surface` | `()` | — | [src](../../../core/services/action_router.py#L617) |
-| function | `_surface_summary` | `(actions, proactive_today, proactive_sent_today)` | — | [src](../../../core/services/action_router.py#L649) |
-| function | `build_action_router_prompt_section` | `()` | Tell him quietly what the router has done recently. | [src](../../../core/services/action_router.py#L669) |
+| function | `_send_ntfy` | `(message, *, title=…, priority=…)` | Driftsbesked gennem routeren — device-aware, med ntfy som sidste udvej. | [src](../../../core/services/action_router.py#L258) |
+| function | `_reach_out` | `(*, message, channel=…, importance=…, source=…, bypass_nudge=…)` | Send a proactive message. Routes through nudge-broend for Jarvis gatekeeping. | [src](../../../core/services/action_router.py#L279) |
+| function | `_append_proactive` | `(entry)` | — | [src](../../../core/services/action_router.py#L378) |
+| function | `_route_warning` | `(kind, payload)` | — | [src](../../../core/services/action_router.py#L388) |
+| function | `_route_mood` | `(kind, payload)` | — | [src](../../../core/services/action_router.py#L422) |
+| function | `_route_creative` | `(kind, payload)` | — | [src](../../../core/services/action_router.py#L430) |
+| function | `route` | `(event_kind, payload=…)` | Evaluate + execute. Returns decision record. | [src](../../../core/services/action_router.py#L450) |
+| function | `_drain_eventbus` | `(limit=…)` | Pull events from eventbus without blocking; route routable ones. | [src](../../../core/services/action_router.py#L503) |
+| function | `tick` | `(_seconds=…)` | Heartbeat hook — drain eventbus + route + run generative autonomy chain. | [src](../../../core/services/action_router.py#L536) |
+| function | `recent_actions` | `(*, limit=…)` | — | [src](../../../core/services/action_router.py#L620) |
+| function | `recent_proactive` | `(*, limit=…)` | — | [src](../../../core/services/action_router.py#L624) |
+| function | `build_action_router_surface` | `()` | — | [src](../../../core/services/action_router.py#L628) |
+| function | `_surface_summary` | `(actions, proactive_today, proactive_sent_today)` | — | [src](../../../core/services/action_router.py#L660) |
+| function | `build_action_router_prompt_section` | `()` | Tell him quietly what the router has done recently. | [src](../../../core/services/action_router.py#L680) |
 
 ## `core/services/active_file_store.py`
 _Live "aktiv fil" — den sti Jarvis senest læste/skrev (file-tree-control-spec)._
@@ -132,14 +132,14 @@ _Aktiv Sansning — Sansernes Arkiv får autonom sansetrang._
 | function | `_compute_desire` | `(state, now)` | Beregn sansetrang (0.0-1.0) baseret på tid og kontekst. | [src](../../../core/services/active_sensing_daemon.py#L167) |
 | function | `_choose_modality` | `(state, now)` | Vælg hvilken sansemodalitet der tilfredsstilles nu. | [src](../../../core/services/active_sensing_daemon.py#L212) |
 | function | `_perform_sensing` | `(modality, state, now)` | Udfør sansningen og skriv til Sansernes Arkiv. | [src](../../../core/services/active_sensing_daemon.py#L255) |
-| function | `_sense_visual` | `(state, now)` | Se rummet på eget initiativ. | [src](../../../core/services/active_sensing_daemon.py#L275) |
-| function | `_sense_audio` | `(state, now)` | Lyt i rummet på eget initiativ — og arkivér indtrykket. | [src](../../../core/services/active_sensing_daemon.py#L304) |
-| function | `_sense_atmosphere` | `(state, now)` | Registrer rummets stemning — kombinerer tilgængelige data. | [src](../../../core/services/active_sensing_daemon.py#L367) |
-| function | `_sense_mixed` | `(state, now)` | Blandet sansning — både se og lyt i samme tur. | [src](../../../core/services/active_sensing_daemon.py#L419) |
-| function | `build_active_sensing_surface` | `()` | Observability surface til Mission Control. | [src](../../../core/services/active_sensing_daemon.py#L471) |
-| function | `_enabled` | `()` | — | [src](../../../core/services/active_sensing_daemon.py#L492) |
-| function | `_load_state` | `()` | — | [src](../../../core/services/active_sensing_daemon.py#L500) |
-| function | `_save_state` | `(state)` | — | [src](../../../core/services/active_sensing_daemon.py#L505) |
+| function | `_sense_visual` | `(state, now, *, arkiver=…)` | Se rummet på eget initiativ. | [src](../../../core/services/active_sensing_daemon.py#L275) |
+| function | `_sense_audio` | `(state, now, *, arkiver=…)` | Lyt i rummet på eget initiativ — og arkivér indtrykket. | [src](../../../core/services/active_sensing_daemon.py#L313) |
+| function | `_sense_atmosphere` | `(state, now)` | Registrer rummets stemning — kombinerer tilgængelige data. | [src](../../../core/services/active_sensing_daemon.py#L408) |
+| function | `_sense_mixed` | `(state, now)` | Blandet sansning — både se og lyt i samme tur. | [src](../../../core/services/active_sensing_daemon.py#L465) |
+| function | `build_active_sensing_surface` | `()` | Observability surface til Mission Control. | [src](../../../core/services/active_sensing_daemon.py#L544) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/active_sensing_daemon.py#L565) |
+| function | `_load_state` | `()` | — | [src](../../../core/services/active_sensing_daemon.py#L573) |
+| function | `_save_state` | `(state)` | — | [src](../../../core/services/active_sensing_daemon.py#L578) |
 
 ## `core/services/adaptive_learning_runtime.py`
 
@@ -236,13 +236,14 @@ _Aesthetic taste daemon — emergent taste from accumulated motif observations._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_seed_from_db` | `()` | Load persisted motifs into memory on first tick. | [src](../../../core/services/aesthetic_taste_daemon.py#L30) |
-| function | `record_choice` | `(mode, style_signals)` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L44) |
-| function | `tick_taste_daemon` | `(*, skip_event_gate=…)` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L56) |
-| function | `get_latest_taste_insight` | `()` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L98) |
-| function | `build_taste_surface` | `()` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L102) |
-| function | `_generate_insight` | `()` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L124) |
-| function | `_store_insight` | `(insight)` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L155) |
+| function | `_seed_from_db` | `()` | Load persisted motifs into memory on first tick. | [src](../../../core/services/aesthetic_taste_daemon.py#L66) |
+| function | `record_choice` | `(mode, style_signals)` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L80) |
+| function | `tick_taste_daemon` | `(*, skip_event_gate=…)` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L92) |
+| function | `get_latest_taste_insight` | `()` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L142) |
+| function | `build_taste_surface` | `()` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L146) |
+| function | `_generate_insight` | `()` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L168) |
+| function | `_is_aesthetic_insight` | `(text)` | Er svaret en førstepersons-præference om FORM — eller lækket agent-tekst? | [src](../../../core/services/aesthetic_taste_daemon.py#L199) |
+| function | `_store_insight` | `(insight)` | — | [src](../../../core/services/aesthetic_taste_daemon.py#L222) |
 
 ## `core/services/affect_modulation.py`
 _Affect-modulated runtime — emotions adjust behavioral parameters._
@@ -361,6 +362,346 @@ _Agency Map surface for Mission Control._
 | function | `_theater_refactor_briefs` | `(limit=…)` | — | [src](../../../core/services/agency_map.py#L335) |
 | function | `_system_cartographer_snapshot` | `()` | — | [src](../../../core/services/agency_map.py#L344) |
 
+## `core/services/agent_activation.py`
+_Aktivering af en persistent agent: ét assignment og én rute pr. aktivering (agent-contract-v1 G, spec 12.1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_record_refusal` | `(**kw)` | Gem afvist aktiveringsbeslutning i ``agent_route_decisions`` uden at maskere afslaget. | [src](../../../core/services/agent_activation.py#L26) |
+| function | `_refuse` | `(agent_id, code, detail, reasons=…, *, decision_id=…)` | Aktiveringen koerer ikke. Aarsagen gemmes synligt; agentens status roeres ikke. | [src](../../../core/services/agent_activation.py#L37) |
+| function | `_slot` | `(agent_id, execution_mode)` | Idempotensnoegle: en planlagt aktivering er sit tidspunkt (saa samme slot aldrig koerer to gange); | [src](../../../core/services/agent_activation.py#L55) |
+| function | `ensure_activation` | `(agent_id, *, execution_mode=…)` | Sikr at aktiveringen har et aabent assignment + en rute. Returnerer ``{"status": ...}``: | [src](../../../core/services/agent_activation.py#L71) |
+| function | `_use_route` | `(agent_id, route)` | — | [src](../../../core/services/agent_activation.py#L159) |
+
+## `core/services/agent_admission_metadata.py`
+_Expose the actual dispatch budget and route without granting extra authority._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `budget_view` | `(effective, requested=…)` | — | [src](../../../core/services/agent_admission_metadata.py#L7) |
+| function | `route_view` | `(route)` | — | [src](../../../core/services/agent_admission_metadata.py#L15) |
+| function | `budget_enforcement` | `(provider)` | Describe runtime accounting, without inventing a provider quota or token cap. | [src](../../../core/services/agent_admission_metadata.py#L23) |
+| function | `replay_route` | `(assignment_id)` | Use the original admission decision on replay, never today's routing policy. | [src](../../../core/services/agent_admission_metadata.py#L44) |
+
+## `core/services/agent_approval_gate.py`
+_Gate i agentens vaerktoejsdispatch: en handling der kraever godkendelse STOPPER foer den udfoeres_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_shell_needs_approval` | `(arguments)` | (kraever, risikoklasse) for et shell-kald, afgjort af KOMMANDOEN. | [src](../../../core/services/agent_approval_gate.py#L56) |
+| function | `requires_approval` | `(tool_name, arguments=…)` | (kraever, risikoklasse). Fail-CLOSED for de faste navne; ukendt metadata -> ingen krav for resten. | [src](../../../core/services/agent_approval_gate.py#L80) |
+| function | `_denied` | `(reason, approval_id=…)` | — | [src](../../../core/services/agent_approval_gate.py#L98) |
+| function | `_mandate_denied` | `(reason, *, name, assignment_id)` | — | [src](../../../core/services/agent_approval_gate.py#L105) |
+| function | `_delegation_effect_class` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L125) |
+| function | `_requested_children` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L139) |
+| function | `_effect_class` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L147) |
+| function | `_path_inside_roots` | `(value, roots)` | — | [src](../../../core/services/agent_approval_gate.py#L163) |
+| function | `_worktree_read_inside_mandate` | `(value, assignment, mandate, roots)` | Validate the sandbox alias against both the assignment and its repo scope. | [src](../../../core/services/agent_approval_gate.py#L173) |
+| function | `_mandate_verdict` | `(*, mandate, assignment, name, arguments)` | Return (inside|child_exceeded|original_exceeded, mechanical reason). | [src](../../../core/services/agent_approval_gate.py#L206) |
+| function | `_parse` | `(tc)` | — | [src](../../../core/services/agent_approval_gate.py#L263) |
+| function | `gate` | `(*, agent, run_id, tc, resume_approval_id=…)` | Se modulbeskrivelsen. ``resume_approval_id`` er den approval det parkerede kald venter paa. | [src](../../../core/services/agent_approval_gate.py#L275) |
+| function | `build_agent_approval_gate_surface` | `()` | Mission Control-surface: hvad har gaten stoppet, og hvorfor blev noget afvist? | [src](../../../core/services/agent_approval_gate.py#L339) |
+
+## `core/services/agent_approval_notify.py`
+_Hvem faar at vide at en approval venter, og hvornaar Jarvis vaekkes (agent-contract-v1 F4c, spec 8.2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `wake_message` | `(approval)` | — | [src](../../../core/services/agent_approval_notify.py#L28) |
+| function | `_stopped` | `(parent_run_id)` | — | [src](../../../core/services/agent_approval_notify.py#L34) |
+| function | `_session_busy` | `(session_id)` | — | [src](../../../core/services/agent_approval_notify.py#L41) |
+| function | `stage` | `(approval)` | Planlaeg vaekningen for en approval (idempotent: ét wake-task-id pr. approval). Returnerer task-id eller "". | [src](../../../core/services/agent_approval_notify.py#L50) |
+| function | `jarvis_kan_afgoere` | `(approval)` | Kan Jarvis afgoere denne selv? Praecis lagerets graense, ikke en kopi af den. | [src](../../../core/services/agent_approval_notify.py#L72) |
+| function | `_notifikation` | `(approval)` | Foed den durable raekke + WS-signalet for et kort der skal til Bjorn. | [src](../../../core/services/agent_approval_notify.py#L89) |
+| function | `on_requested` | `(approval)` | Kaldt naar en approval er oprettet/genfundet som ventende. Vaekker kun en INAKTIV, ikke-stoppet parent. | [src](../../../core/services/agent_approval_notify.py#L104) |
+| function | `_allerede_varslet` | `(approval_id)` | Er der allerede foedt en notifikations-raekke for denne approval? | [src](../../../core/services/agent_approval_notify.py#L133) |
+| function | `eskaler` | `(*, now=…)` | Send kortet til Bjorn for en afgoerelse Jarvis selv skulle have taget. | [src](../../../core/services/agent_approval_notify.py#L146) |
+| function | `ensure_wakes` | `(*, now=…)` | Supervisor-tik: ventende approvals uden vaekning, ældre end GRACE, hvis session er inaktiv og som ikke er | [src](../../../core/services/agent_approval_notify.py#L172) |
+| function | `cancel_wake` | `(approval, reason)` | Aflys en endnu ikke startet vaekning (approvalen er afgjort/annulleret). | [src](../../../core/services/agent_approval_notify.py#L190) |
+| function | `build_agent_approval_notify_surface` | `()` | Mission Control-surface: hvilke agent-approvals er der varslet om? | [src](../../../core/services/agent_approval_notify.py#L199) |
+
+## `core/services/agent_bridge.py`
+_Agenter paa et klient-target: bro-invocations med ukendt udfald (agent-contract-v1 E, spec 8 + 8.1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BridgeHalt` | `` | Et skrivende kald har uafgjort udfald: agentens loop STOPPER og runnet staar i ``outcome_unknown``. | [src](../../../core/services/agent_bridge.py#L60) |
+| function | `idempotency_class` | `(tool)` | — | [src](../../../core/services/agent_bridge.py#L64) |
+| function | `parse_target` | `(target)` | ('container','') eller ('client', id). ``ValueError`` for alt andet. | [src](../../../core/services/agent_bridge.py#L71) |
+| function | `check_client_target` | `(*, owner_user_id, target, writes=…)` | Afvisning (``{"code","detail"}``) eller ``None`` hvis klienten kan tage opgaven NU. | [src](../../../core/services/agent_bridge.py#L83) |
+| function | `allowed_tools_for_client` | `(owner_user_id, target, requested)` | Agentens vaerktoejer paa et klient-target: kun ``operator_*`` som klienten faktisk annoncerer. | [src](../../../core/services/agent_bridge.py#L115) |
+| function | `_identity` | `(agent_id, *, run_id=…)` | Ejer, session, target og aktuelt run - fra DB. ``ContractError`` ved alt ufuldstaendigt. | [src](../../../core/services/agent_bridge.py#L127) |
+| function | `target_of` | `(agent_id)` | ('container','') / ('client', id) for agentens aabne assignment; ('container','') for en legacy-agent. | [src](../../../core/services/agent_bridge.py#L157) |
+| function | `_run` | `(coro, timeout_s)` | Koer en coroutine fra en vilkaarlig traad. Foretraekker serverens hovedloeb (hvor WS'en bor). | [src](../../../core/services/agent_bridge.py#L169) |
+| function | `_invocation_id` | `(run_id, call_id)` | — | [src](../../../core/services/agent_bridge.py#L187) |
+| function | `_clean_args` | `(arguments)` | Myndighed kommer fra serveren. Alt modellen har skrevet med foranstillet underscore fjernes. | [src](../../../core/services/agent_bridge.py#L193) |
+| function | `_tool_error` | `(code, detail, **extra)` | — | [src](../../../core/services/agent_bridge.py#L198) |
+| function | `invoke_tool_call` | `(*, agent, run_id, tc, dispatch=…, sleep=…)` | Udfoer ET agent-vaerktoejskald paa den bundne klient. ``None`` = agenten er ikke paa et klient-target | [src](../../../core/services/agent_bridge.py#L206) |
+| function | `_drive` | `(*, ident, agent_id, row, client_id, tool, args, klass, dispatch, sleep)` | — | [src](../../../core/services/agent_bridge.py#L267) |
+| function | `_loads` | `(text)` | — | [src](../../../core/services/agent_bridge.py#L319) |
+| function | `_halt` | `(ident, row)` | Sæt run + assignment i ``outcome_unknown``/``waiting`` (som lease-reconcileren gør) og returner halten. | [src](../../../core/services/agent_bridge.py#L327) |
+| function | `run_is_halted` | `(run_id)` | — | [src](../../../core/services/agent_bridge.py#L351) |
+| function | `_settle_resolved` | `(row, verdict, *, actor_kind, decided_by)` | Et uafgjort kald er nu afgjort: assignmentet afsluttes via den ENE vej der maa lukke et uvist udfald | [src](../../../core/services/agent_bridge.py#L359) |
+| function | `apply_client_report` | `(*, owner_user_id, client_id, reports)` | Klientens egen status ved reconnect (kaldes af WS-ruten). | [src](../../../core/services/agent_bridge.py#L378) |
+| function | `human_resolve` | `(*, invocation_id, owner_user_id, executed, actor_user_id)` | — | [src](../../../core/services/agent_bridge.py#L390) |
+| function | `status_query_for` | `(owner_user_id, client_id)` | Invocation-id'er klienten skal oplyse status for ved reconnect. | [src](../../../core/services/agent_bridge.py#L399) |
+
+## `core/services/agent_bridge_dispatch.py`
+_Fastlaast bro-dispatch til EN bestemt klient (agent-contract-v1 E, spec 8)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_err` | `(code, **extra)` | — | [src](../../../core/services/agent_bridge_dispatch.py#L29) |
+| function | `_local_conn` | `(user_id, client_id)` | — | [src](../../../core/services/agent_bridge_dispatch.py#L33) |
+| function | `client_info` | `(user_id, client_id)` | Klientens annoncerede tilstand (lokalt eller via presence fra den anden proces), eller None. | [src](../../../core/services/agent_bridge_dispatch.py#L38) |
+| function | `dispatch_pinned` | `(*, user_id, client_id, tool, args, timeout_s, extra=…, allow_cross_process=…)` | Send ``tool`` til netop ``client_id``. Aldrig failover til en anden klient. Rejser ikke. | [src](../../../core/services/agent_bridge_dispatch.py#L55) |
+| function | `_forward` | `(*, user_id, client_id, tool, args, timeout_s, extra)` | Til den proces presence siger holder KLIENTEN. Ingen presence -> klienten er ikke forbundet. | [src](../../../core/services/agent_bridge_dispatch.py#L97) |
+
+## `core/services/agent_budget.py`
+_Authoritative token budgets for delegated agents._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BudgetState` | `` | The authority state of a parent token pool. | [src](../../../core/services/agent_budget.py#L21) |
+| class | `BudgetSnapshot` | `` | Measured budget components; ``None`` means unknown/not finite, never zero. | [src](../../../core/services/agent_budget.py#L31) |
+| method | `BudgetSnapshot.as_dict` | `(self)` | — | [src](../../../core/services/agent_budget.py#L43) |
+| function | `ensure_schema` | `(conn)` | Add agent-token fields to the existing execution-budget schema. | [src](../../../core/services/agent_budget.py#L52) |
+| function | `_authorized_by` | `(value)` | — | [src](../../../core/services/agent_budget.py#L102) |
+| function | `authorize_run_budget` | `(run_id, *, allocated_tokens=…, unlimited=…, authorized_by)` | Persist explicit owner/runtime authority for a root run token pool. | [src](../../../core/services/agent_budget.py#L107) |
+| function | `_reservation_totals` | `(conn, parent_agent_id, parent_run_id, *, agent_exists)` | — | [src](../../../core/services/agent_budget.py#L167) |
+| function | `_snapshot_in_tx` | `(conn, parent_agent_id, parent_run_id)` | — | [src](../../../core/services/agent_budget.py#L186) |
+| function | `budget_snapshot` | `(parent_agent_id, parent_run_id)` | — | [src](../../../core/services/agent_budget.py#L263) |
+| function | `reserve` | `(*, parent_agent_id, parent_run_id, reservation_id, requested_tokens, decision=…)` | Atomically reserve up to the currently available authoritative tokens. | [src](../../../core/services/agent_budget.py#L270) |
+| function | `release` | `(reservation_id)` | Release an active reservation after dispatch was refused. | [src](../../../core/services/agent_budget.py#L374) |
+| function | `bind_in_tx` | `(conn, reservation_id, assignment_id)` | Bind during assignment admission using the caller's transaction. | [src](../../../core/services/agent_budget.py#L393) |
+| function | `bind` | `(reservation_id, assignment_id)` | Adopt a replayed/pre-upgrade assignment into its reservation. | [src](../../../core/services/agent_budget.py#L413) |
+| function | `reconcile_agent_consumption` | `(agent_id)` | Refresh a settled reservation when usage arrives after cancellation. | [src](../../../core/services/agent_budget.py#L437) |
+| function | `settle_assignment_in_tx` | `(conn, assignment_id, agent_id)` | Settle an assignment reservation on the caller's open transaction. | [src](../../../core/services/agent_budget.py#L465) |
+| function | `release_assignment_in_tx` | `(conn, assignment_id)` | Release only after the caller proved the bound assignment never started. | [src](../../../core/services/agent_budget.py#L520) |
+
+## `core/services/agent_cli_agy.py`
+_Antigravity CLI (``agy``) som tredje CLI-rute for ``Task`` — kommando og output._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `AgyOutputError` | `` | Outputtet var ikke en gyldig ``agy`` stream-json, eller kørslen mislykkedes. | [src](../../../core/services/agent_cli_agy.py#L68) |
+| function | `bwrap_executable` | `()` | — | [src](../../../core/services/agent_cli_agy.py#L72) |
+| function | `_writable_state_dirs` | `()` | De mapper ``agy`` selv skriver i — uden dem kan den ikke starte. | [src](../../../core/services/agent_cli_agy.py#L76) |
+| function | `agy_command` | `(executable, model, root, prompt, *, writes, bwrap=…, resume_id=…)` | Kommandolinjen for én ``agy``-session i ``root``. | [src](../../../core/services/agent_cli_agy.py#L90) |
+| function | `parse_stream` | `(stdout, *, conversation_hint=…)` | ``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results, session_id}``. | [src](../../../core/services/agent_cli_agy.py#L125) |
+
+## `core/services/agent_cli_backend.py`
+_Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends for ``Task``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `CliBackendError` | `` | — | [src](../../../core/services/agent_cli_backend.py#L72) |
+| method | `CliBackendError.__init__` | `(self, message, *, error_code=…, error_phase=…, provider_status=…)` | — | [src](../../../core/services/agent_cli_backend.py#L73) |
+| function | `_is_quota_failure_text` | `(text)` | — | [src](../../../core/services/agent_cli_backend.py#L93) |
+| function | `_invalidate_quota_cache` | `(provider)` | Ryd preflight-cachen for backenden efter et observeret 429/kvote-afslag. | [src](../../../core/services/agent_cli_backend.py#L101) |
+| function | `_cli_failure` | `(provider, returncode, stdout, stderr)` | — | [src](../../../core/services/agent_cli_backend.py#L111) |
+| function | `_changed_files` | `(root, *, writes)` | Mål worktreens ændrede filer. Returnerer ``(filer, målt)``. | [src](../../../core/services/agent_cli_backend.py#L131) |
+| function | `_aendrer_kode` | `(kall)` | — | [src](../../../core/services/agent_cli_backend.py#L181) |
+| function | `_test_identitet` | `(kommando)` | Testens identitet: de mål (fil::test / fil) kommandoen peger på. | [src](../../../core/services/agent_cli_backend.py#L186) |
+| function | `_test_udfald` | `(uses, results)` | Udled testkald og deres udfald fra strømmens værktøjsspor. | [src](../../../core/services/agent_cli_backend.py#L201) |
+| function | `_uafklarede_handlinger` | `(uses, results)` | Kald der aldrig fik et resultat — hverken succes eller fiasko. | [src](../../../core/services/agent_cli_backend.py#L262) |
+| function | `_laes_evidens` | `(uses, results)` | Kilder der blev LÆST, med et uddrag af hvad værktøjet faktisk svarede. | [src](../../../core/services/agent_cli_backend.py#L286) |
+| function | `_spor_fra_stdout` | `(provider, stdout)` | Værktøjssporet fra en (muligvis afbrudt) strøm. Kaster aldrig. | [src](../../../core/services/agent_cli_backend.py#L361) |
+| function | `_skriv_abort_checkpoint` | `(*, provider, run_id, assignment_id, model, mandate, root, writes, stdout, session_id, grund)` | Gem det durable spor for et run der afbrydes. | [src](../../../core/services/agent_cli_backend.py#L388) |
+| function | `parse_preference` | `(value)` | Returner en CLI-rute for de dokumenterede aliases, ellers ``None``. | [src](../../../core/services/agent_cli_backend.py#L447) |
+| function | `is_cli_provider` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L464) |
+| function | `cli_route` | `(value)` | Den ENESTE fortolkning af en rute-streng — brug denne, ikke en raa sammenligning. | [src](../../../core/services/agent_cli_backend.py#L468) |
+| function | `resolve_executable` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L494) |
+| function | `_claude_spawn_env` | `(provider)` | Miljoeet CLI-processen startes med. Claude skal have SIT EGET token med. | [src](../../../core/services/agent_cli_backend.py#L505) |
+| function | `_codex_git_env` | `(provider, root, *, writes=…)` | Git-variabler for codex-ruten, saa dens git bruger agentens PRIVATE gitdir. | [src](../../../core/services/agent_cli_backend.py#L543) |
+| function | `_identitet_til_barn` | `()` | Baer foraelderens inferens-identitet ind i CLI-barnets miljoe — fase 3. | [src](../../../core/services/agent_cli_backend.py#L571) |
+| function | `admission_reason` | `(provider)` | Tom streng betyder at CLI-ruten kan optages i Task-rutekæden. | [src](../../../core/services/agent_cli_backend.py#L603) |
+| function | `_assignment` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L620) |
+| function | `reviewed_worktree` | `(reviewer_assignment_id, owner_user_id)` | Absolut sti til den worktree en reviewer skal læse, eller ``""``. | [src](../../../core/services/agent_cli_backend.py#L629) |
+| function | `_working_root` | `(agent, assignment)` | — | [src](../../../core/services/agent_cli_backend.py#L656) |
+| function | `_prompt` | `(prompt, *, writes)` | — | [src](../../../core/services/agent_cli_backend.py#L681) |
+| function | `_cli_tools_for_policy` | `(policy)` | Oversæt en ``tool_policy`` til claude-CLI'ens ``--tools``-liste. | [src](../../../core/services/agent_cli_backend.py#L698) |
+| function | `_command` | `(provider, executable, model, root, prompt, *, policy, output_path, resume_id=…)` | — | [src](../../../core/services/agent_cli_backend.py#L780) |
+| function | `_cancelled` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L911) |
+| function | `_stop` | `(proc)` | — | [src](../../../core/services/agent_cli_backend.py#L918) |
+| function | `_claude_text` | `(stdout)` | Læs CLI'ens stdout — både `stream-json` (én JSON pr. linje) og `json`. | [src](../../../core/services/agent_cli_backend.py#L929) |
+| function | `_codex_tool_items` | `(stdout)` | Afsluttede værktøjs-items fra ``codex exec --json`` som (tool_uses, tool_results). | [src](../../../core/services/agent_cli_backend.py#L958) |
+| function | `_codex_terminal_failure` | `(stdout)` | Terminal fejl i ``codex exec --json``, eller ``None``. | [src](../../../core/services/agent_cli_backend.py#L1048) |
+| function | `_codex_session_id` | `(stdout)` | Codex' egen tråd-identitet fra ``thread.started``, eller ``""``. | [src](../../../core/services/agent_cli_backend.py#L1104) |
+| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L1138) |
+| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L1150) |
+| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L1245) |
+| function | `_expired_error` | `(code)` | ``write_denial``-koden som CLI-fejl. Fristen faar samme etiket som loekkens deadline-stop. | [src](../../../core/services/agent_cli_backend.py#L1305) |
+| function | `_validate_cli_lease` | `(assignment_id)` | Reject stale or mismatched authority before preparing a child process. | [src](../../../core/services/agent_cli_backend.py#L1315) |
+| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L1337) |
+
+## `core/services/agent_cli_claude_result.py`
+_Interpret Claude terminal metadata independently of intermediate tool outcomes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `terminal_failure` | `(result)` | Return bounded terminal diagnostics, or None for a non-error result. | [src](../../../core/services/agent_cli_claude_result.py#L7) |
+
+## `core/services/agent_cli_evidence.py`
+_Konservativ klassifikation af shell-kommandoer i CLI-evidenssporet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_real_start` | `(tokens, index)` | Spring ``VAR=x`` og kendte wrappers (sudo, env, time …) over foran kommandoen. | [src](../../../core/services/agent_cli_evidence.py#L49) |
+| function | `_git_subcommand` | `(seg)` | Første ikke-flag efter ``git`` — og ``-C <sti>``/``-c k=v`` har et argument. | [src](../../../core/services/agent_cli_evidence.py#L58) |
+| function | `_start_writes` | `(tokens)` | Skriver en kommando, der står som kommandostart, ud fra navn og flag? | [src](../../../core/services/agent_cli_evidence.py#L73) |
+| function | `_tokens` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L105) |
+| function | `_command_starts` | `(tokens)` | — | [src](../../../core/services/agent_cli_evidence.py#L116) |
+| function | `command_reads_files` | `(command)` | Returnér kun sand for kendte, read-only filkommandoer. | [src](../../../core/services/agent_cli_evidence.py#L130) |
+| function | `_segment` | `(tokens, start)` | — | [src](../../../core/services/agent_cli_evidence.py#L227) |
+| function | `_is_assignment` | `(token)` | — | [src](../../../core/services/agent_cli_evidence.py#L236) |
+| function | `_segment_runs_tests` | `(seg)` | — | [src](../../../core/services/agent_cli_evidence.py#L241) |
+| function | `command_runs_tests` | `(command)` | Sand kun når en testkørsel står som et KOMMANDOSTART i kommandolinjen. | [src](../../../core/services/agent_cli_evidence.py#L263) |
+| function | `_has_write` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L281) |
+| function | `classify_command` | `(command)` | ``read`` | ``test`` | ``write`` | ``mixed`` | ``other`` for en shell-kommando. | [src](../../../core/services/agent_cli_evidence.py#L301) |
+| function | `_reads_besides_tests` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L316) |
+| function | `classify_tool_call` | `(name, tool_input)` | Kanonisk operation for et native værktøjskald. | [src](../../../core/services/agent_cli_evidence.py#L327) |
+| function | `tool_path` | `(tool_input)` | — | [src](../../../core/services/agent_cli_evidence.py#L348) |
+| function | `tool_line_range` | `(tool_input)` | Linjeområde som værktøjet selv angav (strukturerede felter), ellers ``None``. | [src](../../../core/services/agent_cli_evidence.py#L356) |
+
+## `core/services/agent_contract_bridge.py`
+_Binder spawn_agent_task til agent-contract-v1 (leverance A2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `resolve_owner_and_session` | `(context)` | — | [src](../../../core/services/agent_contract_bridge.py#L18) |
+| function | `bind_new_agent` | `(*, agent_id, parent_agent_id, goal, persistent, context, budget_tokens=…, max_turns=…, result_contract=…, idempotency_key=…, request_digest=…, target=…, operation=…, expected_result=…, deadline_at=…, budget_decision=…)` | Opret agentens første assignment. Kaster aldrig: dispatch må ikke dø af bindingen. | [src](../../../core/services/agent_contract_bridge.py#L32) |
+| function | `_bind_persistent` | `(agent_id, owner, session)` | En persistent agent faar sin autentificerede ejer og oprindelsessession, men INTET assignment: de | [src](../../../core/services/agent_contract_bridge.py#L72) |
+| function | `_write_assignment_artifact` | `(agent_id, owner, acc, goal, parent_agent_id, context, target)` | ``assignment.json`` for foerste run (§9). Bedste-indsats: et manglende artefakt | [src](../../../core/services/agent_contract_bridge.py#L91) |
+
+## `core/services/agent_contract_projection.py`
+_Desks projektion af agentkontrakten (agent-contract-v1 G, spec 10)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `invalidate_feed_cache` | `(owner_user_id=…)` | Kasser det cachede feed (for én ejer, eller alle). | [src](../../../core/services/agent_contract_projection.py#L48) |
+| function | `classify` | `(assignment_status, run_status)` | Bucket for ét assignment, afledt af assignment- og seneste run-status. Ren funktion. | [src](../../../core/services/agent_contract_projection.py#L70) |
+| function | `_needs_attention` | `(bucket, acknowledged)` | — | [src](../../../core/services/agent_contract_projection.py#L92) |
+| function | `_clean_owner` | `(owner_user_id)` | — | [src](../../../core/services/agent_contract_projection.py#L98) |
+| function | `safe_text` | `(value, limit=…)` | Begraenset og redigeret tekst til et kort: kontroltegn vaek, hemmeligheder maskeret, afkortet. | [src](../../../core/services/agent_contract_projection.py#L103) |
+| function | `_ts` | `(value)` | — | [src](../../../core/services/agent_contract_projection.py#L116) |
+| function | `_seconds` | `(start, end, now)` | — | [src](../../../core/services/agent_contract_projection.py#L124) |
+| function | `_all` | `(sql, args=…)` | — | [src](../../../core/services/agent_contract_projection.py#L132) |
+| function | `_json_object` | `(raw, field)` | — | [src](../../../core/services/agent_contract_projection.py#L136) |
+| function | `_outcome` | `(raw)` | — | [src](../../../core/services/agent_contract_projection.py#L145) |
+| function | `_latest_assignments` | `(owner, agent_id=…)` | Ejerens SENESTE assignment pr. agent (LEFT JOIN: en agent uden assignment er stadig en raekke). | [src](../../../core/services/agent_contract_projection.py#L151) |
+| function | `_run_facts` | `(owner)` | Seneste runstatus, antal forsoeg, forbrug og seneste fejl pr. assignment - EN forespoergsel. | [src](../../../core/services/agent_contract_projection.py#L169) |
+| function | `_leases` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L188) |
+| function | `_routes` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L194) |
+| function | `_outbox` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L206) |
+| function | `_pending_approvals` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L211) |
+| function | `_last_messages` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L219) |
+| function | `_error` | `(run, outcome, agent_error, bucket)` | Fejlaarsagen: runnets praecise fase/kode, ellers det fastlagte udfald. Aldrig opdigtet. | [src](../../../core/services/agent_contract_projection.py#L227) |
+| function | `_reason` | `(bucket, pending, err)` | Hvorfor staar den her - en fast tekst pr. bucket, aldrig udledt af agentens ord. | [src](../../../core/services/agent_contract_projection.py#L239) |
+| function | `_row` | `(g, *, facts, leases, routes, outbox, pend, msgs, refs, now, children)` | — | [src](../../../core/services/agent_contract_projection.py#L257) |
+| function | `_build_rows` | `(owner, agent_id=…)` | — | [src](../../../core/services/agent_contract_projection.py#L304) |
+| function | `_counts` | `(rows)` | — | [src](../../../core/services/agent_contract_projection.py#L318) |
+| function | `_groups` | `(rows)` | Et raad er en gruppering af almindelige agentruns - ingen egen sandhed. | [src](../../../core/services/agent_contract_projection.py#L330) |
+| function | `_capability` | `()` | — | [src](../../../core/services/agent_contract_projection.py#L347) |
+| function | `overview` | `(owner_user_id, *, scope=…, session_id=…)` | Liste + taellere. ``panel``: aabne runs + fejl/afbrydelse der ikke er kvitteret (succes forsvinder). | [src](../../../core/services/agent_contract_projection.py#L353) |
+| function | `agent_detail` | `(owner_user_id, agent_id)` | Alt inspectoren viser om EN agent. ``None`` = findes ikke FOR DENNE EJER (ingen skelnen til 'forbudt'). | [src](../../../core/services/agent_contract_projection.py#L374) |
+| function | `_approval_views` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L424) |
+| function | `read_artifact` | `(owner_user_id, agent_id, run_id, name, *, offset=…, limit=…, session_id=…)` | Fuldt output. Samme svar for 'findes ikke' og 'tilhoerer en anden' - ingen orakel. Er ``session_id`` | [src](../../../core/services/agent_contract_projection.py#L432) |
+| function | `_card_title` | `(r)` | — | [src](../../../core/services/agent_contract_projection.py#L453) |
+| function | `_agent_card` | `(r)` | — | [src](../../../core/services/agent_contract_projection.py#L457) |
+| function | `feed` | `(owner_user_id)` | Kort til notifikationsfeedet: een reference pr. assignment + een pr. ventende approval. Hydreret fra | [src](../../../core/services/agent_contract_projection.py#L479) |
+| function | `_build_feed` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L490) |
+| function | `mark_read` | `(owner_user_id, ref_kind, ref_id)` | — | [src](../../../core/services/agent_contract_projection.py#L516) |
+| function | `_acknowledge_results` | `(owner, assignment_id)` | Flyt assignmentets outbox-beskeder til ``acknowledged``. | [src](../../../core/services/agent_contract_projection.py#L523) |
+| function | `acknowledge` | `(owner_user_id, assignment_id)` | Kvitter en TERMINAL assignment. En aaben (inkl. ``outcome_unknown``) kan ikke kvitteres vaek - den skal | [src](../../../core/services/agent_contract_projection.py#L544) |
+| function | `_session_of` | `(owner, agent_id)` | Sessionen for en handling - fra DB (agentens oprindelse), ALDRIG fra klienten. '' = ukendt agent. | [src](../../../core/services/agent_contract_projection.py#L566) |
+| function | `_unknown` | `(detail=…)` | — | [src](../../../core/services/agent_contract_projection.py#L579) |
+| function | `send_message` | `(owner_user_id, agent_id, content)` | Menneskelig besked til agenten. Maerket som menneske + audit-id (spec 5), aldrig som parent-instruks. | [src](../../../core/services/agent_contract_projection.py#L584) |
+| function | `followup` | `(owner_user_id, agent_id, goal, *, idempotency_key=…)` | — | [src](../../../core/services/agent_contract_projection.py#L600) |
+| function | `stop` | `(owner_user_id, agent_id, note=…)` | Stop-anmodning. Svaret er ``stop_requested`` - aldrig et lovet ``cancelled``; det afgoeres af projektionen. | [src](../../../core/services/agent_contract_projection.py#L612) |
+| function | `close` | `(owner_user_id, agent_id)` | — | [src](../../../core/services/agent_contract_projection.py#L625) |
+| function | `_receipt` | `(kind, out, *, delivered=…)` | Acceptkvittering adskilt fra faktisk effekt. ``confirmed`` er ALTID False her: bekraeftelsen er den | [src](../../../core/services/agent_contract_projection.py#L636) |
+
+## `core/services/agent_contract_service.py`
+_agent-contract-v1: den ene motor bag dispatch og styring af agenter (leverance F1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_resolve_worktree_base` | `(workspace, explicit=…)` | Den KONKRETE revision en agents worktree skal dannes fra. | [src](../../../core/services/agent_contract_service.py#L45) |
+| function | `capability_enabled` | `()` | Fail-CLOSED: enhver laesefejl er `False`. Starter slukket (§12.4). | [src](../../../core/services/agent_contract_service.py#L75) |
+| function | `set_capability` | `(enabled, *, role=…)` | Taend/sluk. At TAENDE er en ejerbeslutning; at slukke (kill switch) er altid tilladt. | [src](../../../core/services/agent_contract_service.py#L86) |
+| function | `capability_status` | `()` | Faelles sandhed for admission, vaerktoejsudvalg, prompt og Desk. | [src](../../../core/services/agent_contract_service.py#L95) |
+| function | `_err` | `(code, detail=…, phase=…)` | — | [src](../../../core/services/agent_contract_service.py#L105) |
+| function | `_guard` | `(owner, session, *, control=…)` | ``control=True`` er styring af ALLEREDE accepteret arbejde (stop, luk, besked, vent): kill switchen blokerer | [src](../../../core/services/agent_contract_service.py#L110) |
+| function | `_recursive_external_refusal` | `(owner, parent_agent_id)` | En ekstern principals agent maa ikke selv delegere (ingen rekursion, fase 1). | [src](../../../core/services/agent_contract_service.py#L125) |
+| function | `_owned_agent` | `(agent_id, owner)` | Agenten, men KUN hvis den tilhoerer ejeren. En andens agent er `None`. | [src](../../../core/services/agent_contract_service.py#L140) |
+| function | `_run_in_background` | `(fn)` | Start agentens loekke uden at blokere kalderen. Kontekst foelger med. | [src](../../../core/services/agent_contract_service.py#L148) |
+| function | `_start_execution` | `(agent_id)` | Start only after the durable scheduler wins an active worker slot. | [src](../../../core/services/agent_contract_service.py#L161) |
+| function | `_registrer_ventekontrakt` | `(*, owner_user_id, origin_session_id, parent_run_id, assignment_id)` | En dispatch skal VAEKKE foraelderen naar barnet er faerdigt (17/10-2026). | [src](../../../core/services/agent_contract_service.py#L185) |
+| function | `_drain_ready_queue` | `()` | Reclaim worker slots after parked/completed jobs and after process restart. | [src](../../../core/services/agent_contract_service.py#L214) |
+| function | `resume_after_restart` | `()` | Resume durable contract work once during runtime startup. | [src](../../../core/services/agent_contract_service.py#L224) |
+| function | `_signal_feed` | `()` | Meld nye/aendrede agentreferencer til Desk. Best effort: supervisor-tikket gensender (G). | [src](../../../core/services/agent_contract_service.py#L242) |
+| function | `_digest` | `(**parts)` | — | [src](../../../core/services/agent_contract_service.py#L251) |
+| function | `_accept_view` | `(acc)` | Accept-svaret. ``status`` er KONTRAKTENS svar (accepteret), ikke udfaldet. | [src](../../../core/services/agent_contract_service.py#L255) |
+| function | `_replay_view` | `(prior)` | Replay af et EKSISTERENDE assignment — laes udfaldet fra raekken, ikke antag det. | [src](../../../core/services/agent_contract_service.py#L281) |
+| function | `_capacity_error` | `(owner, parent)` | — | [src](../../../core/services/agent_contract_service.py#L304) |
+| function | `_worker_unavailable` | `()` | Ny kontraktopgave maa ikke accepteres uden en isoleret worker. | [src](../../../core/services/agent_contract_service.py#L316) |
+| function | `_record_refusal` | `(**kw)` | Gem afvist dispatch-beslutning i ``agent_route_decisions`` uden at maskere afslaget. | [src](../../../core/services/agent_contract_service.py#L329) |
+| function | `_with_decision_id` | `(err, decision_id)` | — | [src](../../../core/services/agent_contract_service.py#L340) |
+| function | `dispatch_agent` | `(*, owner_user_id, origin_session_id, goal, parent_run_id=…, parent_agent_id=…, role=…, description=…, tool_policy=…, allowed_tools=…, target=…, budget_tokens=…, max_turns=…, expected_result=…, model=…, idempotency_key=…, writes=…, workspace=…, model_required=…, context_mode=…, context_excerpt=…, accept_fork_switch=…, reasoning_effort=…, wake_parent=…, requested_budget_tokens=…, deadline_at=…, mandate=…, budget_decision=…, base_commit=…)` | Accepter en afgraenset opgave til en ny agent og returner id'er STRAKS. | [src](../../../core/services/agent_contract_service.py#L346) |
+| function | `followup_agent` | `(*, owner_user_id, origin_session_id, agent_id, goal, parent_run_id=…, budget_tokens=…, expected_result=…, idempotency_key=…, operation=…, wake_parent=…)` | Ny opgave til SAMME agent-id: nyt assignment, nyt run. Ikke til en lukket agent. | [src](../../../core/services/agent_contract_service.py#L719) |
+| function | `send_message` | `(*, owner_user_id, origin_session_id, agent_id, content, sender=…, parent_run_id=…, idempotency_key=…)` | Information/styring til barnets aktuelle opgave, eller - er barnet ledigt - en | [src](../../../core/services/agent_contract_service.py#L816) |
+| function | `peer_agent_ids` | `(agent_id, owner)` | De ANDRE agenter i samme assignment-træ som `agent_id`: samme ejer og enten samme | [src](../../../core/services/agent_contract_service.py#L850) |
+| function | `send_agent_to_agent` | `(*, owner_user_id, origin_session_id, sender_agent_id, agent_id, content)` | En AGENT skriver til en anden agent i SAMME træ (`direction='agent->agent'`). | [src](../../../core/services/agent_contract_service.py#L876) |
+| function | `_inbox_text` | `(row)` | `[fra <afsender>] <indhold>` - agenten skal kunne se hvem der skrev. | [src](../../../core/services/agent_contract_service.py#L914) |
+| function | `make_inbox_drain` | `(agent_id, *, since=…)` | En `drain_inbox` til `run_tool_loop`: ny post til `agent_id` siden sidst, ellers []. | [src](../../../core/services/agent_contract_service.py#L927) |
+| function | `interrupt_agent` | `(*, owner_user_id, origin_session_id, agent_id, note=…)` | Anmod om stop af den aktuelle tur. `stop_requested`, aldrig et lovet `cancelled`. | [src](../../../core/services/agent_contract_service.py#L955) |
+| function | `_acknowledge_terminal` | `(*, agent_id, owner_user_id)` | Kvitter agentens TERMINALE assignments. Returnerer dem der faktisk blev kvitteret. | [src](../../../core/services/agent_contract_service.py#L972) |
+| function | `close_agent` | `(*, owner_user_id, origin_session_id, agent_id)` | Graceful lukning: `closing` straks (afviser nye opgaver); `closed` naar eget run og | [src](../../../core/services/agent_contract_service.py#L989) |
+| function | `settle_closing` | `(agent_id, owner_user_id)` | `closing` -> `closed`, naar agentens eget assignment og alle boerns er terminale. | [src](../../../core/services/agent_contract_service.py#L1012) |
+| function | `list_agents` | `(*, owner_user_id, origin_session_id=…, status=…, limit=…)` | Ejerens agenter (aldrig en andens): status, rolle, target, ubehandlede resultater. | [src](../../../core/services/agent_contract_service.py#L1030) |
+| function | `wait_agents` | `(*, owner_user_id, origin_session_id, assignment_ids, condition=…, timeout_seconds=…, wake_if_run_ends=…, parent_run_id=…, include_output=…, output_offset=…)` | Vent paa assignments. `timeout_seconds` blokerer kortvarigt (max 120 s); er betingelsen | [src](../../../core/services/agent_contract_service.py#L1059) |
+| function | `_attach_outputs` | `(view, owner_user_id, offset)` | Fuldt output (``final.txt``) for terminale assignments, via den ejer-kontrollerede | [src](../../../core/services/agent_contract_service.py#L1109) |
+| function | `_surface_worktree_decisions` | `()` | Gør bevarede worktrees UDEN beslutning synlige som en post i indbakken. | [src](../../../core/services/agent_contract_service.py#L1134) |
+| function | `supervise` | `()` | Supervisor-taek: udloeb approvals, genoptag parkerede agenter hvis approval er afgjort, overtag udloebne | [src](../../../core/services/agent_contract_service.py#L1199) |
+| function | `approval_view` | `(r)` | Det en klient/en model maa se: sikker visning + digest, ALDRIG de raa argumenter. | [src](../../../core/services/agent_contract_service.py#L1251) |
+| function | `list_approvals` | `(*, owner_user_id, status=…, origin_session_id=…)` | — | [src](../../../core/services/agent_contract_service.py#L1259) |
+| function | `decide_approval` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, actor_session_id=…)` | Afgoer en approval (kun et menneske, jf. db_agent_approvals.decide) og genoptager straks det parkerede | [src](../../../core/services/agent_contract_service.py#L1269) |
+| function | `decide_approval_as_parent` | `(*, approval_id, decision, digest, note=…)` | Jarvis afgoer en af SINE EGNE agenters vaerktoejskald - uden et menneske imellem (14/10-2026). | [src](../../../core/services/agent_contract_service.py#L1306) |
+| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id)` | Jarvis beder om integration af et kodeassignments arbejde. Opretter KUN en approval - han kan ikke | [src](../../../core/services/agent_contract_service.py#L1334) |
+
+## `core/services/agent_council.py`
+_Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 11)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_review_key` | `(assignment_id, requirements, budget_tokens, evidence_sha256=…, attempt=…, parent_run_id=…)` | Idempotens-noeglen skal beskrive ANMODNINGEN, ikke maalet. | [src](../../../core/services/agent_council.py#L41) |
+| function | `_digest` | `(topic, members)` | — | [src](../../../core/services/agent_council.py#L71) |
+| function | `_validate` | `(members)` | — | [src](../../../core/services/agent_council.py#L75) |
+| function | `_room_for` | `(owner, parent, n)` | — | [src](../../../core/services/agent_council.py#L90) |
+| function | `convene` | `(*, owner_user_id, origin_session_id, topic, facts, members, parent_run_id=…, parent_agent_id=…, budget_tokens=…, idempotency_key=…, synthesis_role=…, derived_plans=…)` | Indkald et raad. Accepteres helt eller slet ikke; svaret er ids, ikke et resultat. | [src](../../../core/services/agent_council.py#L100) |
+| function | `_abandon` | `(owner, session, cid, started, frm)` | Intet halvt raad: afbryd de medlemmer der allerede er startet og luk raadet. | [src](../../../core/services/agent_council.py#L175) |
+| function | `_interrupt_orphan_members` | `(owner, session, cid)` | Afbryd medlemmer der blev sendt afsted for et raad der aldrig blev samlet. | [src](../../../core/services/agent_council.py#L197) |
+| function | `_view` | `(c, *, replayed=…)` | — | [src](../../../core/services/agent_council.py#L220) |
+| function | `_outcomes` | `(owner, members)` | — | [src](../../../core/services/agent_council.py#L228) |
+| function | `synthesis_goal` | `(topic, outcomes)` | Syntesens opgave, delt i ``(instruktion, datagrundlag)``. | [src](../../../core/services/agent_council.py#L247) |
+| function | `_dispatch_synthesis` | `(c, outcomes)` | Syntesen gaar gennem ``derive()``, saa den faar sit EGET gemte mandat. | [src](../../../core/services/agent_council.py#L289) |
+| function | `advance` | `()` | Supervisor-taek: opret syntesen for raad hvis medlemmer alle er terminale, og luk raad hvis syntese er faerdig. | [src](../../../core/services/agent_council.py#L345) |
+| function | `_wake_parent_on_stalled` | `(c)` | Vaek parenten naar et raad er markeret ``stalled`` — praecis én gang. | [src](../../../core/services/agent_council.py#L415) |
+| function | `_wake_parent_on` | `(c, synthesis_assignment_id)` | Parenten vaekkes naar SYNTESEN er terminal (ikke ved hvert medlem). | [src](../../../core/services/agent_council.py#L437) |
+| function | `_read` | `(owner, assignment_id, name, limit, run_id=…)` | Læs et artefakt. Med ``run_id`` er builderens AFSLUTTENDE run autoritativ (F04, 14/12-2026); | [src](../../../core/services/agent_council.py#L464) |
+| function | `_linked_commits_for_review` | `(worktree)` | Current linked-branch commits, separate from the immutable snapshot. | [src](../../../core/services/agent_council.py#L480) |
+| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L498) |
+
+## `core/services/agent_delivery_continuation.py`
+_Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_delivery_continue` | `(agent_id, result)` | Send agenten tilbage med dommerens feedback som ny opgave. | [src](../../../core/services/agent_delivery_continuation.py#L21) |
+| function | `_fortsaettelser_brugt` | `(*, owner_user_id, origin_session_id, agent_id, assignment_id=…)` | Hvor mange fortsættelser dommen allerede har udløst for DENNE opgave. | [src](../../../core/services/agent_delivery_continuation.py#L125) |
+| function | `_delivery_verdict_outcome` | `(agent_id, result)` | Omsæt leverance-dommen til et run-udfald — og udfør dens handling. | [src](../../../core/services/agent_delivery_continuation.py#L177) |
+
 ## `core/services/agent_dispatch.py`
 _Agent dispatch orchestrator for code mode (spec §19)._
 
@@ -371,312 +712,56 @@ _Agent dispatch orchestrator for code mode (spec §19)._
 | function | `scan_skills_before_dispatch` | `(skill_contents)` | Kør skill_scanner på hver skill der vil eksekvere lokalt (§19.8). Blokerer | [src](../../../core/services/agent_dispatch.py#L74) |
 | function | `dispatch_code_mode_task` | `(task, *, inline=…, executor_count=…, skill_contents=…, user_id=…, dry_run=…)` | Orchestrér en code-mode-opgave (§19.4). | [src](../../../core/services/agent_dispatch.py#L87) |
 
-## `core/services/agent_message_receipt.py`
-_En besked til et barn maa ikke fryse foraelderens tur — Fase 6._
+## `core/services/agent_fork_policy.py`
+_Kontekstvalg for en agent: fresh eller fork, og hvad et modelskift koster (agent-contract-v1 G, spec 7.1)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_completion_besked` | `(agent_id, resultat, vurdering=…)` | Den tekst der leveres naar baggrundsbarnet lander. | [src](../../../core/services/agent_message_receipt.py#L46) |
-| function | `_foraelder_session` | `(agent_id)` | Den samtale der startede barnet, fra barnets egen kontekst — eller "". | [src](../../../core/services/agent_message_receipt.py#L65) |
-| function | `_book_completion_wakeup` | `(agent_id, resultat, vurdering=…)` | LEVER baggrundsbarnets sene svar med det samme — uden 60-sekunders-gulvet. | [src](../../../core/services/agent_message_receipt.py#L80) |
-| function | `send_med_kvittering` | `(*, agent_id, content, role=…, kind=…, execution_mode=…, taalmodighed_s=…)` | Send beskeden, vent kort, og giv enten svaret eller en kvittering. | [src](../../../core/services/agent_message_receipt.py#L139) |
-| function | `_koer_med_taalmodighed` | `(agent_id, udfoer, taalmodighed_s, efterbehandling=…)` | Kør barnet i en tråd med forælderens kontekst; svar eller kvittér. | [src](../../../core/services/agent_message_receipt.py#L163) |
-| function | `kvittering` | `(agent_id, *, taalmodighed_s=…)` | Hvad der er ACCEPTERET — ikke hvad der blev svaret. | [src](../../../core/services/agent_message_receipt.py#L238) |
-| function | `spawn_med_kvittering` | `(*, taalmodighed_s=…, efterbehandling=…, **spawn_kwargs)` | Spawn en agent, vent kort, returner enten resultat eller kvittering. | [src](../../../core/services/agent_message_receipt.py#L257) |
+| class | `ForkRefused` | `` | En fork der ville koste en ny behandling af hele konteksten og ikke er accepteret. | [src](../../../core/services/agent_fork_policy.py#L35) |
+| method | `ForkRefused.__init__` | `(self, detail, options)` | — | [src](../../../core/services/agent_fork_policy.py#L40) |
+| class | `InvalidContext` | `` | Ugyldigt kontekstvalg (ukendt mode, ugyldig effort). | [src](../../../core/services/agent_fork_policy.py#L45) |
+| function | `same_model` | `(provider_a, model_a, provider_b, model_b)` | Samme provider OG samme serverede model. DeepSeeks kanoniske og legacy flash-navn er den samme model | [src](../../../core/services/agent_fork_policy.py#L56) |
+| function | `parent_route` | `(parent_run_id)` | Parentens faktiske rute og effort fra dens varige run-post. Ukendt = tomme felter (aldrig gaettet). | [src](../../../core/services/agent_fork_policy.py#L67) |
+| function | `snapshot_parent_turns` | `(*, owner_user_id, session_id)` | Tidspunktssnapshot af sessionens AFSLUTTEDE ture: alt til og med den sidste assistentbesked. Den | [src](../../../core/services/agent_fork_policy.py#L84) |
+| function | `_redact` | `(text)` | — | [src](../../../core/services/agent_fork_policy.py#L113) |
+| function | `context_cost` | `(provider, model, tokens, *, cached)` | Hvad ``tokens`` kontekst koster paa denne rute. ``cached`` = antaget cachetraef. | [src](../../../core/services/agent_fork_policy.py#L125) |
+| function | `effort_options` | `(provider, model)` | Hvilke effort-niveauer modellen faktisk kan styres paa. Tomt = ingen styrbar effort (modellens standard). | [src](../../../core/services/agent_fork_policy.py#L141) |
+| function | `resolve_effort` | `(*, parent, provider, model, requested=…)` | Agentens effektive reasoning effort. Arves fra parenten KUN naar den effektive rute er parentens egen; | [src](../../../core/services/agent_fork_policy.py#L147) |
+| function | `effort_after_failover` | `(decision, provider, model)` | Efter et failover er ruten en anden: en arvet effort falder tilbage til den nye models standard; et | [src](../../../core/services/agent_fork_policy.py#L164) |
+| function | `_promotable` | `(route, parent, owner)` | Indeks i kaeden for en kandidat der ER parentens model, ligger i hovedets eget lag og er tilladt for | [src](../../../core/services/agent_fork_policy.py#L179) |
+| function | `plan_context` | `(*, owner_user_id, session_id, parent_run_id, route, context_mode=…, context_excerpt=…, accept_fork_switch=…, reasoning_effort=…)` | Beslut konteksten. Returnerer ``(plan, route)``; ``route`` er den uaendrede eller - ved | [src](../../../core/services/agent_fork_policy.py#L196) |
+| function | `plan_view` | `(plan)` | Det kalderen ser: vejen, den ekstra kontekstomkostning og effort - aldrig selve snapshottet. | [src](../../../core/services/agent_fork_policy.py#L261) |
+| function | `prompt_block` | `(fork)` | Teksten til agentens opgavelag: parentens afsluttede ture (data) eller det udvalgte uddrag. | [src](../../../core/services/agent_fork_policy.py#L269) |
 
-## `core/services/agent_model_fitness.py`
-_Er denne model egnet til agent-arbejde? Svaret bygger på MÅLINGER._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_registret` | `()` | — | [src](../../../core/services/agent_model_fitness.py#L42) |
-| function | `dom` | `(provider, model, *, poster=…)` | 'egnet' | 'uegnet' | 'ukendt'. Kaster aldrig. | [src](../../../core/services/agent_model_fitness.py#L50) |
-| function | `_dom` | `(provider, model, poster)` | — | [src](../../../core/services/agent_model_fitness.py#L64) |
-| function | `er_blokeret` | `(provider, model, *, rolle=…)` | True kun når vi har MÅLT at modellen ikke duer til værktøjs-arbejde. | [src](../../../core/services/agent_model_fitness.py#L83) |
-| function | `bedste_egnede` | `(*, undtagen=…)` | Den højest scorende målte model der bestod `follows`. ('','') hvis ingen. | [src](../../../core/services/agent_model_fitness.py#L90) |
-| function | `egnede_modeller` | `(*, undtagen=…, maks=…, kraever_vaerktoejer=…)` | Målte, egnede modeller — bedste først. Til rotation. | [src](../../../core/services/agent_model_fitness.py#L114) |
-
-## `core/services/agent_observation_compressor.py`
-_Agent observation compressor — Mastra-style intra-session compression._
+## `core/services/agent_integration.py`
+_Integration af en kodeagents arbejde - foerste forbruger af approval-flowet (agent-contract-v1 F4d, spec 8.1/8.2)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/agent_observation_compressor.py#L62) |
-| function | `compress_agent_run` | `(*, agent_id, role, goal, raw_output, proposer=…)` | Run cheap-lane LLM summarisation, store as agent_observation. | [src](../../../core/services/agent_observation_compressor.py#L66) |
-| function | `list_agent_observations` | `(*, role=…, agent_id=…, days_back=…, limit=…)` | — | [src](../../../core/services/agent_observation_compressor.py#L133) |
-| function | `get_agent_observation` | `(obs_id)` | — | [src](../../../core/services/agent_observation_compressor.py#L168) |
-| function | `mark_stale_observations` | `(*, days=…)` | Mark records older than N days as stale (for decay tracking). | [src](../../../core/services/agent_observation_compressor.py#L178) |
-| function | `_exec_compress_agent_run` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L200) |
-| function | `_exec_list_agent_observations` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L210) |
-| function | `_exec_get_agent_observation` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L222) |
+| function | `_is_generated_doc` | `(path)` | Er stien en deterministisk genereret artefakt der ikke hoerer i en agent-diff? | [src](../../../core/services/agent_integration.py#L59) |
+| function | `_retained_worktree` | `(owner_user_id, assignment_id)` | — | [src](../../../core/services/agent_integration.py#L66) |
+| function | `_snapshot` | `(wt)` | Hvad der staar i worktree'et NU: diff-hash + filer. Samme beregning ved anmodning og ved udfoerelse. | [src](../../../core/services/agent_integration.py#L75) |
+| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id)` | Opret (eller genfind) approvalen. Kaster ``ContractError`` ved ukendt/ugyldigt worktree. | [src](../../../core/services/agent_integration.py#L84) |
+| function | `_result_message` | `(approval, payload)` | Fortael parenten hvordan det gik, via den samme udbakke som agentresultater (ét svar pr. approval). | [src](../../../core/services/agent_integration.py#L102) |
+| function | `execute_approved` | `(approval)` | Udfoer en GODKENDT integration. Bruger approvalen foerst (hoejst én gang). | [src](../../../core/services/agent_integration.py#L120) |
+| function | `_record_outcome` | `(approval, outcome)` | Skriv ``integrated`` (med commit-sha) eller ``failed`` (med fejlkode + aarsag) og log ét journal-spor. | [src](../../../core/services/agent_integration.py#L162) |
+| function | `reconcile_unterminated` | `(*, min_age_s=…)` | Forbrugte integrationer uden terminal post (f.eks. processen doede midt i udfoerelsen) faar ``failed``. | [src](../../../core/services/agent_integration.py#L178) |
+| function | `reconcile_integrated` | `()` | Stempl ``decided/integrated`` paa retained worktrees hvis arbejde FAKTISK er i target-ref. | [src](../../../core/services/agent_integration.py#L197) |
+| function | `_attributed_message` | `(message, approval)` | Saet de seks attribution-trailere paa en commit-besked fra integrations-flowet. | [src](../../../core/services/agent_integration.py#L220) |
+| function | `_merge` | `(wt, approval, args, head)` | Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base). | [src](../../../core/services/agent_integration.py#L245) |
+| function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L315) |
 
-## `core/services/agent_outcomes_log.py`
-_Agent Outcomes Log — persists solo-agent task completions to AGENT_OUTCOMES.md._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_log_file` | `()` | — | [src](../../../core/services/agent_outcomes_log.py#L16) |
-| function | `append_agent_outcome` | `(*, agent_id, name, goal, outcome, execution_mode=…)` | Append a completed agent outcome to AGENT_OUTCOMES.md. | [src](../../../core/services/agent_outcomes_log.py#L23) |
-| function | `get_recent_agent_outcomes` | `(limit=…)` | Return the most recent agent outcomes (newest-first). | [src](../../../core/services/agent_outcomes_log.py#L47) |
-| function | `build_agent_outcomes_prompt_lines` | `(limit=…)` | Return compact prompt lines for recent agent outcomes. | [src](../../../core/services/agent_outcomes_log.py#L57) |
-| function | `build_agent_outcomes_surface` | `(limit=…)` | Build structured surface dict for runtime_self_model and MC. | [src](../../../core/services/agent_outcomes_log.py#L70) |
-| function | `_parse_entries` | `(content)` | — | [src](../../../core/services/agent_outcomes_log.py#L83) |
-| function | `_parse_single_entry` | `(block)` | — | [src](../../../core/services/agent_outcomes_log.py#L96) |
-| function | `_extract_section` | `(block, heading)` | — | [src](../../../core/services/agent_outcomes_log.py#L129) |
-
-## `core/services/agent_pool_router.py`
-_Agent-pool router (spec §4 + §5.5). Tyndt lag over central_route så agenter_
+## `core/services/agent_integration_policy.py`
+_Standing policy: Jarvis approves NORMAL integration of his own agents' work (side-4818f75209)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `route_agent_task` | `(*, kind=…, min_tokens=…, quality_threshold=…, allow_paid=…, exclude=…)` | Vælg (provider, model) for en agent-task via central_route. Aldrig tør. | [src](../../../core/services/agent_pool_router.py#L15) |
-| function | `_load_task_scores` | `(provider, model)` | Nuværende task_scores for (provider, model) fra runtime-state. {} ved intet. | [src](../../../core/services/agent_pool_router.py#L66) |
-| function | `_save_task_scores` | `(provider, model, scores)` | — | [src](../../../core/services/agent_pool_router.py#L77) |
-| function | `update_task_score` | `(*, provider, model, kind, outcome_quality, lr=…)` | §4.4 kvalitets-læring: EMA-opdatér task_score for (model, kind) fra et | [src](../../../core/services/agent_pool_router.py#L85) |
-
-## `core/services/agent_pool_surface.py`
-_Agent-puljen — en LET liste man kan filtrere i._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_rows` | `(sql, params=…)` | — | [src](../../../core/services/agent_pool_surface.py#L37) |
-| function | `agent_liste` | `(*, status=…, rolle=…, soeg=…, limit=…, offset=…)` | Agenterne med deres koersels-tal. Ét opslag, filtrerbart, sideinddelt. | [src](../../../core/services/agent_pool_surface.py#L43) |
-| function | `_varighed` | `(start, slut)` | Sekunder mellem to tidsstempler. 0 naar vi ikke kan regne det ud. | [src](../../../core/services/agent_pool_surface.py#L118) |
-| function | `pool_opsummering` | `(timer=…)` | Puljens tilstand: hvor mange, hvilke roller, hvad koster de, hvor er graenserne. | [src](../../../core/services/agent_pool_surface.py#L132) |
-| function | `seneste_arbejde` | `(limit=…)` | De nyeste koersler paa tvaers af agenter — «hvad sker der lige nu». | [src](../../../core/services/agent_pool_surface.py#L188) |
-
-## `core/services/agent_relay.py`
-_Agent relay — direct A→B messaging between sub-agents._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `relay_message` | `(*, from_agent_id, to_agent_id, content, kind=…)` | Send a message from agent A to agent B. | [src](../../../core/services/agent_relay.py#L25) |
-| function | `relay_to_role` | `(*, from_agent_id, council_id, role, content, kind=…)` | Send to whoever in this council holds the given role. | [src](../../../core/services/agent_relay.py#L82) |
-| function | `_exec_relay_message` | `(args)` | — | [src](../../../core/services/agent_relay.py#L107) |
-| function | `_exec_relay_to_role` | `(args)` | — | [src](../../../core/services/agent_relay.py#L116) |
-
-## `core/services/agent_runtime.py`
-_Agent runtime — sub-agents, councils, swarms (facade)._
-
-_(no top-level classes or functions)_
-
-## `core/services/agent_runtime_base.py`
-_Agent runtime — shared foundation (imports, constants, role templates, helpers)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_facade` | `()` | Return the facade module so monkeypatch-through-facade is honored. | [src](../../../core/services/agent_runtime_base.py#L63) |
-| function | `_role_needs_tools` | `(role)` | — | [src](../../../core/services/agent_runtime_base.py#L86) |
-| function | `agent_tools_enabled` | `()` | Read the reversible ``agent_tools_enabled`` runtime-state flag. | [src](../../../core/services/agent_runtime_base.py#L110) |
-| function | `set_agent_tools_enabled` | `(enabled, *, role=…)` | Flip the ``agent_tools_enabled`` flag. Returns the CURRENT value. | [src](../../../core/services/agent_runtime_base.py#L125) |
-| function | `_build_agent_tools_payload` | `(allowed_tools, *, ceiling=…)` | Build an OpenAI-compat tools array from an agent's allowed_tools. | [src](../../../core/services/agent_runtime_base.py#L145) |
-| function | `_execute_agent_tool_call` | `(tool_call, *, agent_id)` | Execute one model-issued tool call through the guarded dispatcher. | [src](../../../core/services/agent_runtime_base.py#L184) |
-| function | `_run_agent_tool_loop` | `(*, agent, prompt, requires_tools, run_id=…)` | Run an agent turn WITH a real tools array + tool-execution loop. | [src](../../../core/services/agent_runtime_base.py#L229) |
-| function | `_role_prompt` | `(intro, *, tools=…, structured=…)` | Compose a role intro with the shared discipline blocks. ``tools`` adds the | [src](../../../core/services/agent_runtime_base.py#L470) |
-| function | `tools_for_policy` | `(policy)` | Concrete tool-name allowlist for a tool_policy. Unknown/empty → []. | [src](../../../core/services/agent_runtime_base.py#L514) |
-| function | `_now_iso` | `()` | — | [src](../../../core/services/agent_runtime_base.py#L642) |
-| function | `_json_loads` | `(raw, fallback)` | — | [src](../../../core/services/agent_runtime_base.py#L646) |
-
-## `core/services/agent_runtime_council.py`
-_Agent runtime — council & swarm collective rounds._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_trim` | `(text, limit=…)` | Forkort en position synligt. Selve reglen bor i `text_clip`. | [src](../../../core/services/agent_runtime_council.py#L50) |
-| function | `_parse_percent_confidence` | `(text)` | — | [src](../../../core/services/agent_runtime_council.py#L61) |
-| function | `_extract_confidence` | `(text)` | — | [src](../../../core/services/agent_runtime_council.py#L79) |
-| function | `_extract_vote` | `(text)` | — | [src](../../../core/services/agent_runtime_council.py#L96) |
-| function | `_format_peer_context` | `(messages, *, target_agent_id=…, limit=…)` | — | [src](../../../core/services/agent_runtime_council.py#L110) |
-| function | `_detect_swarm_conflicts` | `(outputs)` | Detect disagreements across swarm/council outputs. | [src](../../../core/services/agent_runtime_council.py#L121) |
-| function | `_load_council_model_config` | `()` | Read ~/.jarvis-v2/config/council_models.json, return role_models list. | [src](../../../core/services/agent_runtime_council.py#L142) |
-| function | `create_council_session_runtime` | `(*, topic, roles=…, owner_agent_id=…, member_models=…)` | — | [src](../../../core/services/agent_runtime_council.py#L155) |
-| function | `create_swarm_session_runtime` | `(*, topic, roles=…, owner_agent_id=…, member_models=…)` | — | [src](../../../core/services/agent_runtime_council.py#L205) |
-| function | `post_council_message` | `(*, council_id, content, kind=…, role=…)` | — | [src](../../../core/services/agent_runtime_council.py#L255) |
-| function | `_derive_initiative` | `(synthesis, *, topic=…)` | Distil a short, actionable initiative string from a synthesis. | [src](../../../core/services/agent_runtime_council.py#L278) |
-| function | `_augment_council_surface` | `(council_id, *, conclusion, initiative=…)` | Build the collective-round return dict with conclusion + initiative. | [src](../../../core/services/agent_runtime_council.py#L308) |
-| function | `_run_collective_round` | `(council_id, *, mode)` | Run one collective (council or swarm) round to a conclusion. | [src](../../../core/services/agent_runtime_council.py#L327) |
-| function | `_close_council_agents` | `(council_id)` | Mark all council member agents as completed to release spawn slots. | [src](../../../core/services/agent_runtime_council.py#L674) |
-| function | `_build_council_role_prefixed_summary` | `(members)` | — | [src](../../../core/services/agent_runtime_council.py#L697) |
-| function | `run_council_round` | `(council_id)` | Run one council round and ALWAYS close the session afterwards. | [src](../../../core/services/agent_runtime_council.py#L708) |
-| function | `run_swarm_round` | `(council_id)` | Run one swarm round and ALWAYS close the session afterwards. | [src](../../../core/services/agent_runtime_council.py#L725) |
-
-## `core/services/agent_runtime_spawn.py`
-_Agent runtime — spawn, execution, messaging, scheduling & lifecycle._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_maybe_relay_watcher_signal` | `(*, agent_id, name, text)` | Emit watcher.signal event when output contains notable content. | [src](../../../core/services/agent_runtime_spawn.py#L53) |
-| function | `_spawn_depth_for` | `(parent_agent_id)` | Return depth for a new child agent (parent_depth + 1). | [src](../../../core/services/agent_runtime_spawn.py#L78) |
-| function | `_scout_maa_betale` | `(role, tool_policy)` | Må denne agent vælge blandt de BETALTE udbydere? | [src](../../../core/services/agent_runtime_spawn.py#L111) |
-| function | `spawn_agent_task` | `(*, role, goal, system_prompt=…, tool_policy=…, allowed_tools=…, parent_agent_id=…, persistent=…, ttl_seconds=…, budget_tokens=…, max_turns=…, context=…, result_contract=…, execution_mode=…, auto_execute=…, council_id=…, provider=…, respekter_model=…, model=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L136) |
-| function | `_agent_thread_id` | `(agent_id)` | — | [src](../../../core/services/agent_runtime_spawn.py#L400) |
-| function | `_format_messages` | `(messages, *, limit=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L409) |
-| function | `_result_contract_text` | `(contract)` | — | [src](../../../core/services/agent_runtime_spawn.py#L422) |
-| function | `_handle_agent_spawn_calls` | `(*, text, parent_agent_id)` | Parse spawn_agent JSON blocks from agent response, execute them, return (cleaned_text, note, tokens_used). | [src](../../../core/services/agent_runtime_spawn.py#L429) |
-| function | `_build_agent_prompt` | `(*, agent, messages, execution_mode, extra_instruction=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L490) |
-| function | `execute_agent_task` | `(*, agent_id, thread_id=…, execution_mode=…)` | Koer et barns arbejde. | [src](../../../core/services/agent_runtime_spawn.py#L514) |
-| function | `_execute_agent_task_impl` | `(*, agent_id, thread_id=…, execution_mode=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L530) |
-| function | `send_message_to_agent` | `(*, agent_id, content, role=…, kind=…, execution_mode=…, auto_execute=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L941) |
-| function | `send_peer_message` | `(*, from_agent_id, to_agent_id, content, kind=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L969) |
-| function | `_council_thread_id` | `(council_id)` | — | [src](../../../core/services/agent_runtime_spawn.py#L997) |
-| function | `schedule_agent_task` | `(*, agent_id, schedule_kind=…, delay_seconds=…, schedule_expr=…, activate=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1001) |
-| function | `cleanup_stale_agents` | `(*, waiting_timeout_minutes=…, failed_timeout_minutes=…, active_timeout_minutes=…, starting_timeout_minutes=…, blocked_timeout_minutes=…, max_per_run=…)` | Auto-cancel agents hanging in non-terminal states for too long. | [src](../../../core/services/agent_runtime_spawn.py#L1039) |
-| function | `run_due_agent_schedules` | `(*, limit=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1244) |
-| function | `_check_spawn_limits` | `()` | — | [src](../../../core/services/agent_runtime_spawn.py#L1288) |
-| function | `_check_budget_and_expire` | `(agent_id, *, tokens_used)` | Expire agent if it has exceeded its token budget. Returns True if expired. | [src](../../../core/services/agent_runtime_spawn.py#L1297) |
-| function | `_check_max_turns_and_expire` | `(agent_id)` | Expire agent if it has reached its max_turns limit. Returns True if expired. | [src](../../../core/services/agent_runtime_spawn.py#L1336) |
-| function | `_schedule_retry_backoff` | `(agent_id, failure_count)` | Schedule a retry with exponential backoff. Returns delay seconds. | [src](../../../core/services/agent_runtime_spawn.py#L1366) |
-| function | `cancel_agent` | `(agent_id, *, note=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1381) |
-| function | `suspend_agent` | `(agent_id, *, note=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1400) |
-| function | `resume_agent` | `(agent_id)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1417) |
-| function | `expire_agent` | `(agent_id, *, reason=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1436) |
-| function | `promote_agent_result` | `(agent_id, *, note=…)` | File an autonomy proposal to promote the agent's latest result to Jarvis memory. | [src](../../../core/services/agent_runtime_spawn.py#L1458) |
-| function | `_frisk` | `(agent, *, minutter=…)` | Er raekken roert for nylig? Bruges KUN til at afgoere om et tomt | [src](../../../core/services/agent_runtime_spawn.py#L1498) |
-| function | `recover_crashed_agents` | `()` | Called on API startup: reset agents that were mid-execution when the process died. | [src](../../../core/services/agent_runtime_spawn.py#L1515) |
-
-## `core/services/agent_runtime_surfaces.py`
-_Agent runtime — read surfaces (agent + council/swarm projections)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_agent_runtime_surface` | `(limit=…)` | — | [src](../../../core/services/agent_runtime_surfaces.py#L30) |
-| function | `enrich_agent_surface` | `(agent)` | — | [src](../../../core/services/agent_runtime_surfaces.py#L62) |
-| function | `build_agent_detail_surface` | `(agent_id)` | — | [src](../../../core/services/agent_runtime_surfaces.py#L99) |
-| function | `build_council_surface` | `(limit=…)` | — | [src](../../../core/services/agent_runtime_surfaces.py#L106) |
-| function | `enrich_council_surface` | `(session)` | — | [src](../../../core/services/agent_runtime_surfaces.py#L130) |
-| function | `build_council_detail_surface` | `(council_id)` | — | [src](../../../core/services/agent_runtime_surfaces.py#L143) |
-| function | `_progress_label` | `(*, agent, latest_run)` | — | [src](../../../core/services/agent_runtime_surfaces.py#L150) |
-
-## `core/services/agent_self_evaluation.py`
-_Agent self-evaluation — track quality, adherence, goal progress (READ-ONLY)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_trace_kinds_since` | `(since, until)` | Ikke-strukturelle event-arter skrevet i vinduet. Self-safe: [] ved fejl. | [src](../../../core/services/agent_self_evaluation.py#L76) |
-| function | `_previous_eval` | `()` | — | [src](../../../core/services/agent_self_evaluation.py#L97) |
-| function | `_score_traces` | `(antal)` | Bredden af spor. Trapper frem for lineær, så små udsving ikke støjer. | [src](../../../core/services/agent_self_evaluation.py#L108) |
-| function | `_score_novelty` | `(nu, foer)` | Gav dette slag noget ANDET end det forrige? | [src](../../../core/services/agent_self_evaluation.py#L119) |
-| function | `evaluate_tick_quality` | `(*, tick_result)` | Score et slag på hvad det EFTERLOD — ikke på hvilken form det havde. | [src](../../../core/services/agent_self_evaluation.py#L139) |
-| function | `tick_quality_summary` | `(*, days=…)` | Aggregate stats over recent evaluations. | [src](../../../core/services/agent_self_evaluation.py#L235) |
-| function | `detect_stale_goals` | `(*, stale_days=…)` | Find active goals with no recent progress signal. | [src](../../../core/services/agent_self_evaluation.py#L282) |
-| function | `stale_goals_section` | `()` | — | [src](../../../core/services/agent_self_evaluation.py#L305) |
-| function | `decision_adherence_summary` | `()` | Compute adherence over ACTIVE behavioral decisions (the curated kind). | [src](../../../core/services/agent_self_evaluation.py#L318) |
-| function | `_normalize_decision_directive` | `(value)` | — | [src](../../../core/services/agent_self_evaluation.py#L400) |
-| function | `_duplicate_decision_groups` | `(decisions)` | — | [src](../../../core/services/agent_self_evaluation.py#L404) |
-| function | `_adherence_recovery_plan` | `(*, score, low_decisions, duplicate_groups, unreviewed)` | — | [src](../../../core/services/agent_self_evaluation.py#L434) |
-| function | `self_evaluation_section` | `()` | Compact awareness section combining all trackers. | [src](../../../core/services/agent_self_evaluation.py#L462) |
-| function | `_exec_tick_quality_summary` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L539) |
-| function | `_exec_detect_stale_goals` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L543) |
-| function | `_exec_decision_adherence` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L548) |
-
-## `core/services/agent_skill_distiller.py`
-_Agent skill distillation — turns observed outcomes into principles._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_gather_recent_outcomes` | `(role, days=…)` | Pull recent runs/outcomes for this role from agent observations. | [src](../../../core/services/agent_skill_distiller.py#L24) |
-| function | `_build_distill_prompt` | `(role, outcomes)` | — | [src](../../../core/services/agent_skill_distiller.py#L50) |
-| function | `_parse_distillation` | `(text)` | — | [src](../../../core/services/agent_skill_distiller.py#L72) |
-| function | `distill_skills_for_role` | `(role, *, days=…)` | Distill recent outcomes for a role into principles. Appends to skills.md. | [src](../../../core/services/agent_skill_distiller.py#L96) |
-| function | `distill_all_known_roles` | `(*, days=…)` | — | [src](../../../core/services/agent_skill_distiller.py#L133) |
-
-## `core/services/agent_skill_library.py`
-_Agent Skill Library — per-role learned patterns + workflows._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_skills_path` | `(role)` | — | [src](../../../core/services/agent_skill_library.py#L48) |
-| function | `_hash` | `(text)` | — | [src](../../../core/services/agent_skill_library.py#L53) |
-| function | `get_skills` | `(role)` | Read the skills.md for a role. Returns {role, content, exists, path}. | [src](../../../core/services/agent_skill_library.py#L57) |
-| function | `append_skill_observation` | `(*, role, section, observation, proposer=…)` | Append an observation to a section of the role's skills.md. | [src](../../../core/services/agent_skill_library.py#L74) |
-| function | `_record_skill_mutation` | `(*, role, path, before, after, reason, proposer)` | — | [src](../../../core/services/agent_skill_library.py#L140) |
-| function | `rollback_skill_mutation` | `(mutation_id)` | Restore a skills.md to its before-state from a logged mutation. | [src](../../../core/services/agent_skill_library.py#L180) |
-| function | `list_skill_mutations` | `(*, role=…, limit=…)` | — | [src](../../../core/services/agent_skill_library.py#L217) |
-| function | `list_known_roles` | `()` | Return all roles that have a skills.md file. | [src](../../../core/services/agent_skill_library.py#L242) |
-| function | `_exec_get_agent_skills` | `(args)` | — | [src](../../../core/services/agent_skill_library.py#L255) |
-| function | `_exec_append_skill` | `(args)` | — | [src](../../../core/services/agent_skill_library.py#L259) |
-| function | `_exec_rollback_skill_mutation` | `(args)` | — | [src](../../../core/services/agent_skill_library.py#L268) |
-| function | `_exec_list_skill_mutations` | `(args)` | — | [src](../../../core/services/agent_skill_library.py#L272) |
-| function | `_exec_list_known_roles` | `(args)` | — | [src](../../../core/services/agent_skill_library.py#L282) |
-
-## `core/services/agent_todos.py`
-_Per-session todo tracker — Jarvis' working memory for "what am I doing right now"._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `effective_status` | `(todo, now_iso)` | Udledt status: 'expired' hvis expires_at er passeret og todo'en ikke er | [src](../../../core/services/agent_todos.py#L38) |
-| function | `_load_all` | `()` | — | [src](../../../core/services/agent_todos.py#L49) |
-| function | `_save_all` | `(data)` | — | [src](../../../core/services/agent_todos.py#L60) |
-| function | `_session_key` | `(session_id)` | — | [src](../../../core/services/agent_todos.py#L64) |
-| function | `list_todos` | `(session_id)` | — | [src](../../../core/services/agent_todos.py#L68) |
-| function | `set_todos` | `(session_id, items)` | Replace the entire todo list for this session. | [src](../../../core/services/agent_todos.py#L72) |
-| function | `update_todo_status` | `(session_id, todo_id, new_status)` | — | [src](../../../core/services/agent_todos.py#L150) |
-| function | `add_todo` | `(session_id, content)` | — | [src](../../../core/services/agent_todos.py#L196) |
-| function | `create_from_plan` | `(*, plan_id, session_id, steps)` | Append pending todos for each plan step. Idempotent. | [src](../../../core/services/agent_todos.py#L215) |
-| function | `_maybe_dismiss_orphaned_plan` | `(session_id, old_plan_ids, new_todos)` | Dismiss any awaiting_approval plan that no longer has linked todos. | [src](../../../core/services/agent_todos.py#L261) |
-| function | `remove_todo` | `(session_id, todo_id)` | — | [src](../../../core/services/agent_todos.py#L307) |
-| function | `add_cowork_todo` | `(content)` | Opret en todo i den delte cowork-session (Mission Control UI). | [src](../../../core/services/agent_todos.py#L333) |
-| function | `_find_session_for_todo` | `(todo_id)` | — | [src](../../../core/services/agent_todos.py#L338) |
-| function | `update_todo_status_anywhere` | `(todo_id, new_status)` | Skift status på en todo uanset hvilken session den lever i (cowork kender | [src](../../../core/services/agent_todos.py#L345) |
-| function | `remove_todo_anywhere` | `(todo_id)` | Slet en todo uanset hvilken session den lever i. | [src](../../../core/services/agent_todos.py#L354) |
-| function | `set_todo_expiry_anywhere` | `(todo_id, expires_at)` | Sæt/ryd udløbstidspunkt (ISO) på en todo uanset session. None = intet udløb. | [src](../../../core/services/agent_todos.py#L362) |
-| function | `clear_session_todos` | `(session_id)` | — | [src](../../../core/services/agent_todos.py#L379) |
-| function | `todos_prompt_section` | `(session_id)` | Format the active todo list as a prompt block, or None if empty. | [src](../../../core/services/agent_todos.py#L394) |
-
-## `core/services/agent_transcript.py`
-_Per-agent JSONL transcript persistence._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_agent_dir` | `(agent_id)` | — | [src](../../../core/services/agent_transcript.py#L32) |
-| function | `_ensure_dir` | `(agent_id)` | — | [src](../../../core/services/agent_transcript.py#L36) |
-| function | `_now_iso` | `()` | — | [src](../../../core/services/agent_transcript.py#L42) |
-| function | `write_event` | `(agent_id, entry)` | Append one event-line to the agent's transcript.jsonl. | [src](../../../core/services/agent_transcript.py#L50) |
-| function | `write_meta` | `(agent_id, meta)` | Write (or overwrite) the agent's metadata sidecar. | [src](../../../core/services/agent_transcript.py#L67) |
-| function | `write_lifecycle` | `(agent_id, event, *, note=…)` | Convenience: write a lifecycle event (spawned/started/completed/failed/...). | [src](../../../core/services/agent_transcript.py#L75) |
-| function | `write_prompt` | `(agent_id, prompt, *, run_id=…)` | Write the prompt sent to the model. | [src](../../../core/services/agent_transcript.py#L83) |
-| function | `write_result` | `(agent_id, text, *, run_id=…, input_tokens=…, output_tokens=…, cost_usd=…)` | Write the model's result. | [src](../../../core/services/agent_transcript.py#L92) |
-| function | `write_tool_call` | `(agent_id, tool_call_id, name, arguments, *, run_id=…)` | Write a tool call the model requested. | [src](../../../core/services/agent_transcript.py#L106) |
-| function | `write_tool_result` | `(agent_id, tool_call_id, content, *, run_id=…)` | Write the result of a tool execution. | [src](../../../core/services/agent_transcript.py#L118) |
-| function | `write_failure` | `(agent_id, error, *, run_id=…)` | Write a failure/error event. | [src](../../../core/services/agent_transcript.py#L129) |
-| function | `load_transcript` | `(agent_id)` | Load ALL lines from transcript.jsonl as a list of dicts. | [src](../../../core/services/agent_transcript.py#L142) |
-| function | `load_meta` | `(agent_id)` | Load metadata sidecar, or None if missing. | [src](../../../core/services/agent_transcript.py#L151) |
-| function | `load_events_by_kind` | `(agent_id, kind)` | Return only events of a specific kind (e.g. ``"tool_call"``). | [src](../../../core/services/agent_transcript.py#L160) |
-| function | `list_transcripts` | `(limit=…)` | List available agent transcripts with metadata, newest-first. | [src](../../../core/services/agent_transcript.py#L169) |
-| function | `prune_old_transcripts` | `(max_age_days=…)` | Remove transcript directories older than *max_age_days*. | [src](../../../core/services/agent_transcript.py#L193) |
-| function | `write_sidechain` | `(agent_id, role, goal)` | Write a human-readable sidechain.md for quick inspection. | [src](../../../core/services/agent_transcript.py#L215) |
-| function | `resume_from_transcript` | `(agent_id)` | Build a prompt-context dict from the transcript for agent resume. | [src](../../../core/services/agent_transcript.py#L240) |
-| function | `list_agents` | `(limit=…)` | Seneste agenter med transkript, nyeste foerst. | [src](../../../core/services/agent_transcript.py#L303) |
-| function | `read_events` | `(agent_id)` | Alle events for én agent. Tom liste hvis intet transkript. | [src](../../../core/services/agent_transcript.py#L326) |
-| function | `summarize` | `(agent_id, *, max_arg_chars=…, max_result_chars=…)` | Hvad gjorde agenten, og hvad kom der ud af det? | [src](../../../core/services/agent_transcript.py#L343) |
-
-## `core/services/agentic_checkpoints.py`
-_Durable checkpoints for visible agentic loops._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/services/agentic_checkpoints.py#L21) |
-| function | `_load` | `()` | — | [src](../../../core/services/agentic_checkpoints.py#L25) |
-| function | `_save` | `(records)` | — | [src](../../../core/services/agentic_checkpoints.py#L32) |
-| function | `_tool_name` | `(tool_call)` | — | [src](../../../core/services/agentic_checkpoints.py#L43) |
-| function | `_compact_tool_call` | `(tool_call)` | — | [src](../../../core/services/agentic_checkpoints.py#L50) |
-| function | `_compact_result` | `(result)` | — | [src](../../../core/services/agentic_checkpoints.py#L60) |
-| function | `compact_exchange` | `(exchange)` | — | [src](../../../core/services/agentic_checkpoints.py#L68) |
-| function | `save_checkpoint` | `(*, run_id, session_id, user_message, provider, model, round_index, phase, exchanges, partial_text=…, exit_reason=…)` | — | [src](../../../core/services/agentic_checkpoints.py#L78) |
-| function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L113) |
-| function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L124) |
-| function | `clear_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L133) |
-| function | `checkpoint_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L146) |
-
-## `core/services/agentic_tool_cache.py`
-_Small durable cache for read-only agentic tool results._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/services/agentic_tool_cache.py#L31) |
-| function | `_save` | `(records)` | — | [src](../../../core/services/agentic_tool_cache.py#L38) |
-| function | `_file_fingerprint` | `(arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L45) |
-| function | `_signature` | `(tool_name, arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L57) |
-| function | `get_cached_result` | `(tool_name, arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L66) |
-| function | `store_result` | `(*, tool_name, arguments, result_text, status)` | — | [src](../../../core/services/agentic_tool_cache.py#L78) |
+| function | `_verdict_from_delivery` | `(text)` | Udled den faglige dom af reviewerens leverance. | [src](../../../core/services/agent_integration_policy.py#L58) |
+| function | `_reviewer_final_delivery` | `(conn, reviewer_assignment_id)` | Læs reviewerens afsluttende run og den dom dets leverance bærer. | [src](../../../core/services/agent_integration_policy.py#L69) |
+| function | `capability` | `(repo)` | — | [src](../../../core/services/agent_integration_policy.py#L105) |
+| function | `_refuse` | `(code, why, **extra)` | — | [src](../../../core/services/agent_integration_policy.py#L109) |
+| function | `record_review` | `(*, owner_user_id, builder_assignment_id, reviewer_assignment_id, verdict, notes=…)` | Record a reviewer's verdict bound to the revision the reviewer was HANDED (F05). | [src](../../../core/services/agent_integration_policy.py#L113) |
+| function | `_review_ok` | `(builder_assignment_id, diff_hash)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L175) |
+| function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L196) |
+| function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L207) |
 

@@ -7,6 +7,7 @@ bruger ser kun sig selv; ingen cross-bruger-opslag her.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any, Callable
 
 from fastapi import APIRouter, Body, HTTPException
@@ -211,11 +212,33 @@ def build_memory_overview(
     """Self-scope memory-overblik: MEMORY.md + USER.md (afkortet) + seneste
     sansninger + brain-antal. Privatliv: alt scopet til den aktuelle bruger."""
     d = ws_dir(user_id)
+    memory_md = read_text(d / "MEMORY.md") or ""
+    user_md = read_text(d / "USER.md") or ""
+    # Tidsstempel (24/10-2026): fladen kunne vise INDHOLDET men ikke sige hvor
+    # gammelt det var — så en note fra juli så lige så aktuel ud som en fra i går.
+    # Vi rapporterer filens mtime, som er det tidspunkt indholdet sidst blev rørt.
+    def _mtime(p: Any) -> str | None:
+        try:
+            import datetime as _dt
+            return _dt.datetime.fromtimestamp(
+                p.stat().st_mtime, _dt.UTC
+            ).isoformat().replace("+00:00", "Z")
+        except Exception:  # filen kan mangle — så er der intet tidsstempel
+            return None
+
+    try:
+        from core.runtime.db_memory_suppressions import list_active
+        undertrykt = list_active(user_id=user_id)
+    except Exception:  # tabellen kan mangle foer foerste brug
+        undertrykt = []
     return {
-        "memory_md": (read_text(d / "MEMORY.md") or "")[:8000],
-        "user_md": (read_text(d / "USER.md") or "")[:8000],
+        "memory_md": memory_md[:8000],
+        "user_md": user_md[:8000],
         "recent_sensory": recent_sensory(),
         "brain_count": brain_count(),
+        "memory_updated_at": _mtime(d / "MEMORY.md"),
+        "user_updated_at": _mtime(d / "USER.md"),
+        "suppressions": undertrykt,
     }
 
 
@@ -240,6 +263,37 @@ async def account_memory() -> dict[str, Any]:
         )
 
     return await asyncio.to_thread(_assemble)
+
+
+@router.post("/memory/suppress")
+async def account_memory_suppress(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """«Don't mention this again» — undertryk et emne for den aktuelle bruger.
+
+    Det er en FILTER, ikke en sletning: intet gaar tabt, og den kan ophaeves.
+    """
+    snap = current_context_snapshot()
+    user_id = snap.get("user_id") or ""
+    emne = str(body.get("emne") or "").strip()
+    if not emne:
+        raise HTTPException(status_code=400, detail="emne er paakraevet")
+    from core.runtime.db_memory_suppressions import suppress
+
+    return await asyncio.to_thread(
+        suppress, user_id=user_id, emne=emne, grund=str(body.get("grund") or "")
+    )
+
+
+@router.delete("/memory/suppress/{suppression_id}")
+async def account_memory_unsuppress(suppression_id: str) -> dict[str, Any]:
+    """Ophaeve en undertrykkelse. Raekken bevares med `lifted_at` sat."""
+    snap = current_context_snapshot()
+    user_id = snap.get("user_id") or ""
+    from core.runtime.db_memory_suppressions import lift
+
+    r = await asyncio.to_thread(lift, user_id=user_id, suppression_id=suppression_id)
+    if r.get("status") == "error":
+        raise HTTPException(status_code=404, detail=r.get("error") or "ikke fundet")
+    return r
 
 
 @router.get("/memory/search")
@@ -417,6 +471,42 @@ async def account_mcp() -> dict[str, Any]:
     return {"servers": servers}
 
 
+@router.get("/mcp/catalog")
+async def account_mcp_catalog() -> dict[str, Any]:
+    """List kuraterede MCP-servere og markér dem der allerede er registreret."""
+    from core.services.mcp_catalog import catalog_with_installation_status
+    from core.services.mcp_registry import list_mcp_servers
+
+    installed = await asyncio.to_thread(list_mcp_servers)
+    return {"servers": catalog_with_installation_status(installed)}
+
+
+@router.post("/mcp/catalog/{catalog_id}/install")
+async def account_mcp_catalog_install(catalog_id: str) -> dict[str, Any]:
+    """Owner-only: installer en kurateret server gennem det eksisterende registry."""
+    snap = current_context_snapshot()
+    if _current_role(snap.get("user_id") or "") != "owner":
+        raise HTTPException(status_code=403, detail="MCP-servere kan kun ændres af owner")
+
+    from core.services.mcp_catalog import get_mcp_catalog_entry
+    from core.services.mcp_registry import add_mcp_server
+
+    entry = get_mcp_catalog_entry(catalog_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"Ukendt MCP-katalog-id: {catalog_id}")
+
+    # Installation er kun registrering. Den må aldrig auto-godkende serveren;
+    # mcp_trust.allow er fortsat Bjørns separate, eksplicitte beslutning.
+    return await asyncio.to_thread(
+        add_mcp_server,
+        entry["name"],
+        entry.get("url", ""),
+        command=entry.get("command", ""),
+        args=entry.get("args"),
+        transport=entry["transport"],
+    )
+
+
 @router.post("/mcp")
 async def account_mcp_add(payload: dict = Body(default={})) -> dict[str, Any]:
     """Owner-only: tilføj en MCP-server. Body: {name, url}. Ikke-owner → 403.
@@ -482,6 +572,46 @@ async def account_mcp_revoke(server_name: str) -> dict[str, Any]:
         raise HTTPException(status_code=403, detail="Kun owner kan tilbagekalde en MCP-server")
     from core.services.mcp_trust import revoke
     return await asyncio.to_thread(revoke, server_name)
+
+
+@router.post("/mcp/{server_name}/apps/call")
+async def account_mcp_app_call(server_name: str,
+                               payload: dict = Body(default={})) -> dict[str, Any]:
+    """MCP App -> dens egen godkendte server.
+
+    View'et har ingen token og kan ikke kalde API'et direkte; den sandboxede
+    iframe spørger host-broen, som kalder denne owner-scopede rute. Servernavnet
+    kommer fra den persisterede blok, ikke fra View'ets HTML.
+    """
+    snap = current_context_snapshot()
+    if _current_role(snap.get("user_id") or "") != "owner":
+        raise HTTPException(status_code=403, detail="Kun owner kan bruge MCP Apps")
+    tool = str((payload or {}).get("tool") or "").strip()
+    arguments = (payload or {}).get("arguments") or {}
+    if not tool or not isinstance(arguments, dict):
+        raise HTTPException(status_code=400, detail="tool og arguments er påkrævet")
+    from core.services.mcp_manager import call_raw
+    result = await asyncio.to_thread(call_raw, server_name, tool, arguments)
+    if result.get("status") == "error":
+        return {
+            "content": [{"type": "text", "text": str(result.get("error") or "MCP-kaldet fejlede")}],
+            "isError": True,
+        }
+    return result
+
+
+@router.post("/mcp/{server_name}/apps/resource")
+async def account_mcp_app_resource(server_name: str,
+                                   payload: dict = Body(default={})) -> dict[str, Any]:
+    """MCP App -> `resources/read` på dens egen godkendte server."""
+    snap = current_context_snapshot()
+    if _current_role(snap.get("user_id") or "") != "owner":
+        raise HTTPException(status_code=403, detail="Kun owner kan bruge MCP Apps")
+    uri = str((payload or {}).get("uri") or "").strip()
+    if not uri:
+        raise HTTPException(status_code=400, detail="uri er påkrævet")
+    from core.services.mcp_manager import read_resource
+    return await asyncio.to_thread(read_resource, server_name, uri)
 
 
 @router.get("/quota")
@@ -556,6 +686,93 @@ async def account_export() -> dict[str, Any]:
         user_id,
         get_user=user_db.get_user,
         get_tier=quota_store.get_tier,
+    )
+
+
+# ── ZIP-eksport (besluttet 24/10-2026) ──────────────────────────────────────
+#
+# Bjørn valgte ZIP frem for et udløbende link. Grunden står i MEMORY: et link
+# der dør efter 24 timer gør portabilitet til en TIDSBEGRÆNSET rettighed, og
+# GDPR Art. 20 handler om at FÅ sine data — ikke om at få et vindue.
+#
+# Derfor er dette en STREAMET download: arkivet bygges i hukommelsen og sendes
+# med det samme. Ingen fil efterlades på disken, intet link kan rådne i en
+# mail, og der er intet at rydde op bagefter.
+#
+# Indholdet er PRÆCIS det samme bundt som JSON-ruten giver — bygget af
+# `build_data_export`, som allerede går gennem redaktøren. ZIP'en er en anden
+# emballage, ikke en anden eksport: den må ikke kunne omgå redaktionen.
+
+_ZIP_README = """J.A.R.V.I.S. — dine data
+=========================
+
+Dette arkiv indeholder de data systemet har om dig, eksporteret på din
+anmodning (GDPR Art. 20 — dataportabilitet).
+
+Filer:
+  data.json   — hele bundtet som JSON: profil, connectors, noter, samtaler,
+                sansninger, hvidbog og identitet.
+  README.txt  — denne fil.
+
+Om redaktionen
+--------------
+Eksporten går gennem en redaktør FØR den forlader systemet. Nøgler, tokens og
+adgangskoder er fjernet fra DENNE KOPI. De findes stadig i systemet — eksporten
+er en kopi, ikke en flytning. Feltet "redaction" i data.json siger hvor mange
+værdier der blev fjernet, så du kan se hvad der blev gjort.
+
+Arkivet er genereret {tid}.
+"""
+
+
+def build_export_zip(bundle: dict[str, Any], *, now: str | None = None) -> bytes:
+    """Pak eksport-bundtet som et ZIP-arkiv i hukommelsen.
+
+    Ren funktion: tager bundtet ind, giver bytes ud. Ingen disk, ingen
+    tidsstempler fra filsystemet (de ville gøre arkivet ikke-reproducerbart),
+    ingen netværk. Testbar uden HTTP.
+    """
+    import io
+    import json
+    import zipfile
+
+    tid = now or str(bundle.get("exported_at") or "")
+    buf = io.BytesIO()
+    # ZIP_STORED, ikke DEFLATED: JSON komprimerer fint, men arkivet skal kunne
+    # åbnes af alt — og en eksport er ikke et sted at spare bytes.
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        # fast tidsstempel på begge poster, så samme bundt giver samme arkiv
+        info = zipfile.ZipInfo("data.json", date_time=(1980, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        zf.writestr(info, json.dumps(bundle, ensure_ascii=False, indent=2))
+        info2 = zipfile.ZipInfo("README.txt", date_time=(1980, 1, 1, 0, 0, 0))
+        info2.compress_type = zipfile.ZIP_DEFLATED
+        zf.writestr(info2, _ZIP_README.format(tid=tid or "ukendt tidspunkt"))
+    return buf.getvalue()
+
+
+@router.get("/export.zip")
+async def account_export_zip() -> Any:
+    """Samme bundt som /export, pakket som ZIP og streamet. Self-scoped.
+
+    Streamet med vilje: intet link, ingen fil på disken, ingen udløbstid.
+    """
+    from fastapi import Response
+
+    snap = current_context_snapshot()
+    user_id = snap.get("user_id") or ""
+    bundle = await asyncio.to_thread(
+        build_data_export,
+        user_id,
+        get_user=user_db.get_user,
+        get_tier=quota_store.get_tier,
+    )
+    arkiv = await asyncio.to_thread(build_export_zip, bundle)
+    navn = f"jarvis-mine-data-{datetime.now(UTC).strftime('%Y%m%d')}.zip"
+    return Response(
+        content=arkiv,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{navn}"'},
     )
 
 

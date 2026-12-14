@@ -41,6 +41,10 @@ export interface JarvisDeskBridge {
     frem: () => Promise<boolean>
     genindlaes: () => Promise<boolean>
   }
+  /** Dev-server-liste læst fra `<repo-rod>/.claude/launch.json` i main-processen. */
+  launch: {
+    laes: () => Promise<{ navn: string; kommando: string; port: number; cwd?: string }[]>
+  }
   /** Åbn et eksternt link i system-browseren (main filtrerer til http/https/mailto). */
   openExternal: (url: string) => Promise<void>
   /** Læs en lokal billedfil som data-URL. Main læser filen — renderer'en har
@@ -109,6 +113,10 @@ export interface JarvisDeskBridge {
   }
   /** Er maskinen vågen (ikke i sleep)? Til device-presence. */
   isAwake: () => Promise<boolean>
+  /** Klientens eget maskinnavn (ikke serverens). Tom streng hvis ukendt. */
+  vaert: {
+    hostname: () => Promise<string>
+  }
   /** Geolocation-opslag (Nominatim/ip-api) via main — sætter korrekt User-Agent. */
   geo: {
     geocode: (address: string) => Promise<{ lat: number; lon: number; label: string } | null>
@@ -148,6 +156,7 @@ export interface JarvisDeskBridge {
     onReady: (cb: (info: { version?: string }) => void) => () => void
     download: () => Promise<void>
     install: () => Promise<void>
+    installNow: () => Promise<void>
   }
   /** Dependency-doctor: detektér + installér manglende værktøjer (git/gh/node/rg). */
   deps: {
@@ -155,6 +164,13 @@ export interface JarvisDeskBridge {
     install: (tool: string) => Promise<{ ok: boolean; log?: string }>
   }
   platform: NodeJS.Platform
+  /** Widget-dokumentets nonce, sat af main (se `rendererCsp`).
+   *
+   *  En funktion og ikke en vaerdi: vaerdien lever i main-processen, og en
+   *  bro der bar et snapshot ville kunne drive fra den CSP der faktisk blev
+   *  sendt. Findes broen ikke (web, mobil, test), er feltet fravaerende, og
+   *  kalderen falder tilbage til tom — dér er `'unsafe-inline'` stadig aktiv. */
+  widgetNonce: () => Promise<string>
 }
 
 const bridge: JarvisDeskBridge = {
@@ -174,6 +190,9 @@ const bridge: JarvisDeskBridge = {
     frem: () => ipcRenderer.invoke('browser:frem'),
     genindlaes: () => ipcRenderer.invoke('browser:genindlaes'),
   },
+  launch: {
+    laes: () => ipcRenderer.invoke('launch:laes'),
+  },
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   billede: {
     laes: (sti: string) => ipcRenderer.invoke('billede:laes', sti),
@@ -185,6 +204,9 @@ const bridge: JarvisDeskBridge = {
   notifyTaskDone: (title, body) => ipcRenderer.invoke('notify:taskDone', title, body),
   notifyShow: (kind, title, body) => ipcRenderer.invoke('notify:show', kind, title, body),
   isAwake: () => ipcRenderer.invoke('power:isAwake'),
+  vaert: {
+    hostname: () => ipcRenderer.invoke('vaert:hostname'),
+  },
   geo: {
     geocode: (address: string) => ipcRenderer.invoke('geo:geocode', address),
     reverse: (lat: number, lon: number, precise: boolean) => ipcRenderer.invoke('geo:reverse', lat, lon, precise),
@@ -230,12 +252,19 @@ const bridge: JarvisDeskBridge = {
     },
     download: () => ipcRenderer.invoke('update:download'),
     install: () => ipcRenderer.invoke('update:install'),
+    installNow: () => ipcRenderer.invoke('update:install-now'),
   },
   deps: {
     detect: () => ipcRenderer.invoke('dep:detect'),
     install: (tool) => ipcRenderer.invoke('dep:install', tool),
   },
   platform: process.platform,
+  // Widget-noncen skal staa HER og ikke som en tildeling bagefter: `bridge` er
+  // typet ved DEKLARATIONEN, saa et felt der foerst saettes paa linjen efter
+  // opfylder ikke `JarvisDeskBridge`. Maalt 15/10-2026: `tsc -p
+  // electron/tsconfig.json` afviste bygget med TS2741, mens en `tsc` uden `-p`
+  // (kun src/) gik igennem og skjulte det. Kør den KONFIGURATION CI'en kører.
+  widgetNonce: () => ipcRenderer.invoke('widget:nonce'),
   figur: {
     traekStart: (mx: number, my: number) => ipcRenderer.invoke('figur:traekStart', mx, my),
     traek: (mx: number, my: number) => ipcRenderer.invoke('figur:traek', mx, my),

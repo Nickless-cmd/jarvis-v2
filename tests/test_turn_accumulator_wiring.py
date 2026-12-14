@@ -67,7 +67,10 @@ def test_flat_tool_call_shape_flows_to_blocks():
     # tester vi tool/tekst-rækkefølgen.
     non_prog = [b["type"] for b in blocks if b["type"] != "progress"]
     assert non_prog == ["tool_use", "tool_result", "text"]
-    assert {"type": "text", "text": "hej"} in blocks
+    # Tekstblokken baerer ogsaa sin fase (`_mark_text_phases`, indfoert 20/10).
+    # Testen tjekker tekst og fase hver for sig, saa den ikke laaser et felt
+    # den ikke handler om.
+    assert any(b.get("type") == "text" and b.get("text") == "hej" for b in blocks)
     use = next(b for b in blocks if b["type"] == "tool_use")
     assert use == {"type": "tool_use", "id": "c1", "name": "read_file", "input": {"path": "x"}}
     res = next(b for b in blocks if b["type"] == "tool_result")
@@ -193,8 +196,10 @@ def test_build_turn_blocks_appends_progress_after_tool_pairs():
     # Ingen interleave (fallback, fx native batch-tool-exec): tool_use →
     # tool_result → tekst (svaret opsummerer værktøjerne) → progress sidst.
     # Bjørn 10. jul: 6 native tool-kald må IKKE rendre med teksten på index 0.
-    assert types == ["tool_use", "tool_result", "text", "progress"]
-    assert blocks[-1]["tool_use_id"] == "c1"
+    # 30/10-2026 (Bjorn: «knaekket i enden»): spoeret ligger nu FOER svaret, saa
+    # beskeden slutter i tekst. Vaerktoejerne ligger stadig FOERST (10. jul).
+    assert types == ["tool_use", "tool_result", "progress", "text"]
+    assert blocks[-2]["tool_use_id"] == "c1"
 
 
 def test_fallback_native_batch_places_all_tools_before_answer_text():
@@ -259,7 +264,9 @@ def test_multiple_consecutive_tools_not_collapsed():
     ids = [b["id"] for b in blocks if b["type"] == "tool_use"]
     assert ids == ["c1", "c2", "c3"]  # ALLE 3, ikke kun sidste
     assert sum(1 for b in blocks if b["type"] == "tool_result") == 3
-    assert {"type": "text", "text": "Her er svaret."} in blocks  # progress kan følge efter
+    assert any(
+        b.get("type") == "text" and b.get("text") == "Her er svaret." for b in blocks
+    )  # progress kan følge efter
 
 
 def test_answer_text_never_dropped_when_interleave_lacks_text():

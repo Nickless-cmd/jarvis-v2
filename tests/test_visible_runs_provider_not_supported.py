@@ -54,6 +54,15 @@ def _patch_hermetic(monkeypatch) -> None:
 
     monkeypatch.setattr(vr, "stream_visible_model", _fake_stream_model)
     monkeypatch.setattr(vr, "_execute_simple_tool_calls", _fake_exec_tools)
+    # Tool-free terminal delivery (delivery_only=True) uses the governed compat
+    # adapter even when the provider is not in supported_followup_providers().
+    # Stub only delivery_only calls so the test remains hermetic (no network)
+    # while still verifying the agentic work loop never invokes followup.
+    def _fake_delivery_only(**kw):
+        assert kw.get("delivery_only") is True and kw.get("tool_definitions") is None
+        yield vf.FollowupDelta(delta="Færdigt svar.")
+        yield vf.FollowupDone(text="Færdigt svar.")
+    monkeypatch.setattr(vf, "stream_visible_followup", _fake_delivery_only)
     monkeypatch.setattr(vr, "_build_visible_input",
                         lambda *a, **k: [{"role": "user", "content": "hej"}])
     monkeypatch.setattr(vr, "_visible_run_cancelled", lambda _rid: False)
@@ -62,7 +71,10 @@ def _patch_hermetic(monkeypatch) -> None:
     monkeypatch.setattr(
         vr, "_persist_session_assistant_message",
         lambda run, text, **_k: None)
-    monkeypatch.setattr(vr, "record_cost", lambda **_k: None)
+    # 1/10-2026: hovedbogen skrives nu gennem `visible_run_cost`, saa
+    # `visible_runs.record_cost` findes ikke laengere. Patch det rigtige
+    # soem — et navn der ikke bruges ville lade testen tie.
+    monkeypatch.setattr("core.costing.ledger.record_cost", lambda **_k: None)
     monkeypatch.setattr(vr.event_bus, "publish", lambda *a, **k: None)
     monkeypatch.setattr(vr, "_run_memory_postprocess", lambda *a, **k: None)
     monkeypatch.setattr(vr, "_track_runtime_candidates", lambda *a, **k: None)

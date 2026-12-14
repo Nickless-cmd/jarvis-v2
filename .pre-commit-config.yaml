@@ -14,6 +14,12 @@ repos:
               |\.git/.*
               |.*\.ipynb
               |.*/__pycache__/.*
+              # Golden-referencen indeholder SHA-256-fingeraftryk som DESIGN —
+              # hex-strenge med høj entropi. De kan ikke være en hemmelighed, og
+              # de skifter ved hver autoriseret genfangst, så en baseline skulle
+              # audit-godkendes på ny hver gang. Undtagelsen er filens natur, ikke
+              # en lempelse af vagten: alt andet scannes som før.
+              |tests/golden/.*\.json
           )$
 
   # Pre-push only: runs jarvis-runtime startup path (lifespan) without
@@ -59,6 +65,20 @@ repos:
         stages: [pre-commit]
 
       # CT105 is the canonical runtime DB. Other hosts have divergent local DBs.
+      # Pre-commit: de evner den SERVERENDE vaert skal have, skal vaere der.
+      # `assert find_chrome() is not None` laa i en unittest og fejlede i hver
+      # koersel paa udviklermaskinen; otte faste roede gjorde suiten ubrugelig
+      # som vagt dér, og 16 aegte fejl laa usete blandt dem. Testene springer
+      # nu over hvor binaeren mangler — kravet bor her, hvor det kun haandhaeves
+      # paa den vaert der faktisk serverer. Samme `--only-host` som skema-vagten.
+      - id: verify-vaert-evner
+        name: Den serverende vaert skal kunne det den serverer
+        entry: /opt/conda/envs/ai/bin/python scripts/verify_vaert_evner.py --only-host Jarvis
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
       - id: verify-sqlite-schema
         name: SQLite schema og tidsformater må ikke drive på CT105
         entry: /opt/conda/envs/ai/bin/python scripts/verify_sqlite_schema.py --only-host Jarvis --require-db
@@ -104,6 +124,18 @@ repos:
         always_run: true
         stages: [pre-commit]
 
+      # Commit-msg: nye eller ændrede tool-kontrakter skal vurderes mod
+      # prompt/guidelines. En manglende vurdering var fejlformen der gjorde
+      # at værktøjer blev nævnt i prompten uden at være i værktøjssættet.
+      # Nævnes et ændret værktøj i promptlaget, kræves en `Capability:`-linje.
+      - id: verify-capability-reconciliation
+        name: Tool-kontrakt ændret? Vurder prompten og skriv Capability:-linje
+        entry: /opt/conda/envs/ai/bin/python scripts/verify_capability_reconciliation.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [commit-msg]
+
       # Pre-commit: en slugt undtagelse skal kunne forklares.
       # DeepSeek-harness' regel (20/9-2026): «An empty catch names the error
       # and why; keep its try to one statement.» Samme dag slugte en bar
@@ -119,10 +151,30 @@ repos:
         always_run: true
         stages: [pre-commit]
 
+      # Pre-commit: en statuspåstand i MEMORY.md skal kunne efterprøves.
+      # Målt 16/10-2026: 51 overskrifter formulerede sig som nutid uden dato,
+      # og 16 af dem var blevet falske — «STADIG ÅBEN» om arbejde der var
+      # færdigt for uger siden, «afventer genstart» om en genstart der for
+      # længst var sket. Filen læses ind i prompten hver tur, så en forkert
+      # linje koster Bjørn et træk. Skraldespærre mod
+      # docs/guards/memory_status_baseline.json: flere end grundlinjen er en
+      # fejl, færre skrives ind med --skriv-grundlinje.
+      - id: verify-memory-status
+        name: Statuspåstande i MEMORY.md skal have et spor
+        entry: /opt/conda/envs/ai/bin/python scripts/verify_memory_status.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
       # Pre-commit: block kitchen-sink commits (mix of code + scaffolding,
-      # or >20 files across multiple top-level domains). Catches the
-      # 2026-05-25 anti-pattern where Jarvis bundled 8400+ lines of
-      # composio scaffolding into a "spec revision" commit.
+      # or >20 hand-authored files across multiple top-level domains).
+      # Deterministic docs-drift outputs (docs/reference/api/*,
+      # DOCSTRING_COVERAGE.md, API_REFERENCE.md, CAPABILITIES.md,
+      # docs/drift_report.json) are excluded so this gate never deadlocks
+      # against docs-drift-check. Catches the 2026-05-25 anti-pattern where
+      # Jarvis bundled 8400+ lines of composio scaffolding into a "spec
+      # revision" commit.
       - id: enforce-commit-hygiene
         name: Block kitchen-sink commits
         entry: /opt/conda/envs/ai/bin/python scripts/enforce_commit_hygiene.py
@@ -181,6 +233,12 @@ repos:
       - id: commit-attribution-message
         name: Require commit attribution trailers
         entry: /opt/conda/envs/ai/bin/python scripts/validate_commit_attribution.py --message-file
+        language: system
+        stages: [commit-msg]
+
+      - id: verify-commit-test-evidence
+        name: Testtal i commit skal navngive testfiler
+        entry: /opt/conda/envs/ai/bin/python scripts/verify_commit_test_evidence.py
         language: system
         stages: [commit-msg]
 

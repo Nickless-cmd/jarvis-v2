@@ -8,16 +8,22 @@ Behavior-preserving: pure code movement, no logic changes.
 """
 from __future__ import annotations
 
+import asyncio
+import json
 from pathlib import Path
+import threading
 from typing import Any
 
 from core.runtime.jarvisx_auth import require_owner
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from apps.api.jarvis_api.routes.jarvisx_common import _require_owner, logger
 
 router = APIRouter(prefix="/api", tags=["jarvisx"])
+_JOB_PUMPS: dict[str, Any] = {}
+_JOB_PUMPS_LOCK = threading.Lock()
 
 
 # ── Process supervisor surface ────────────────────────────────────
@@ -50,7 +56,10 @@ def tail_managed_process_log(
 
 
 @router.get("/jobs")
-def list_background_jobs(include_done: bool = Query(default=False)) -> dict[str, Any]:
+def list_background_jobs(
+    include_done: bool = Query(default=False),
+    session_id: str = Query(default=""),
+) -> dict[str, Any]:
     """Alle kørende baggrundsopgaver — supervisor OG operatørens egne shells.
 
     To kilder, ét svar. Et panel der kun viste den ene ville være sandt om sin
@@ -60,11 +69,131 @@ def list_background_jobs(include_done: bool = Query(default=False)) -> dict[str,
     `bridge_ok=false` betyder at vi ikke VED hvad der kører på operatørens
     maskine — ikke at der ingenting kører. De to er stik modsat, og klienten
     skal kunne sige forskel.
+
+    `session_id` (8/10-2026): panelet i en samtale viser DEN samtales arbejde.
+    Bjørn: «baggrundsjobs panel i desk skal osse være sessions bestemt... lige
+    nu vises baggrundsjobs fra andre session i panelet». Filteret rammer de
+    kilder der BÆRER en samtale (værktøjskald og kontrakt-agenter); maskinens
+    egne services og åbne shells vises uanset, og `uspecificeret` i svaret
+    siger hvor mange af de viste job der ikke kan henføres til en samtale.
     """
     from core.identity.workspace_context import current_user_id
+
+    return _jobs_snapshot(
+        uid=current_user_id() or "",
+        session_id=session_id,
+        include_done=include_done,
+    )
+
+
+def _jobs_snapshot(*, uid: str, session_id: str, include_done: bool) -> dict[str, Any]:
     from core.services.background_jobs import liste
+
+    return liste(
+        uid=uid,
+        exec_fn=_operator_exec_for_jobs,
+        kun_aktive=not include_done,
+        session_id=session_id,
+    )
+
+
+def _job_source_pump(uid: str):
+    """One source sampler per operator identity, shared by all Desk streams."""
+    from core.services.live_job_sources import LiveJobSourcePump
+
+    key = str(uid or "")
+    with _JOB_PUMPS_LOCK:
+        pump = _JOB_PUMPS.get(key)
+        if pump is None:
+            pump = LiveJobSourcePump(
+                snapshot_reader=lambda: _jobs_snapshot(
+                    uid=key, session_id="", include_done=True,
+                ),
+                user_id=key,
+            )
+            _JOB_PUMPS[key] = pump
+        return pump
+
+
+def _sse_frame(event: str, data: dict[str, Any], cursor: int | None = None) -> str:
+    lines = []
+    if cursor is not None:
+        lines.append(f"id: {cursor}")
+    lines.append(f"event: {event}")
+    lines.append("data: " + json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    return "\n".join(lines) + "\n\n"
+
+
+@router.get("/jobs/stream")
+async def stream_background_jobs(
+    session_id: str = Query(default=""),
+    after: int | None = Query(default=None, ge=0),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+) -> StreamingResponse:
+    """Replayable live stream for the session-scoped Desk jobs projection."""
+    _require_owner()
+    from core.identity.workspace_context import current_user_id
+    from core.services import live_job_events
+
+    resume = after
+    if resume is None and last_event_id:
+        try:
+            resume = max(0, int(last_event_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="ugyldigt Last-Event-ID") from exc
+
     uid = current_user_id() or ""
-    return liste(uid=uid, exec_fn=_operator_exec_for_jobs, kun_aktive=not include_done)
+    subscription = live_job_events.subscribe(session_id=session_id, after=resume)
+    pump = _job_source_pump(uid)
+    pump.add_subscriber()
+
+    async def generate():
+        try:
+            if subscription.needs_snapshot:
+                # Bro-kaldet må IKKE køre på event-loopet. `_operator_exec` sender
+                # opgaven ind i loopet og venter bagefter på den med
+                # `cf_fut.result(timeout=150)` — kaldes det HERFRA, venter loopet på
+                # sig selv, og API'et accepterer ingen forbindelser i op til 150 s.
+                # Målt 11/10-2026: hovedtråden stod i futex_do_wait mens accept-køen
+                # voksede til 466, og Desk kunne ikke komme ind. Trådpoolen er den
+                # eneste vej ud.
+                snapshot = await asyncio.to_thread(
+                    _jobs_snapshot,
+                    uid=uid,
+                    session_id=session_id,
+                    include_done=True,
+                )
+                payload = {
+                    "type": "snapshot",
+                    **snapshot,
+                    "cursor": subscription.snapshot_cursor,
+                }
+                yield _sse_frame("snapshot", payload, subscription.snapshot_cursor)
+            for event in subscription.initial_events:
+                yield _sse_frame(event.event_type, event.as_dict(), event.cursor)
+            while True:
+                try:
+                    event = await asyncio.wait_for(subscription.queue.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    yield _sse_frame(
+                        "heartbeat",
+                        {"type": "heartbeat", "cursor": live_job_events.snapshot_cursor()},
+                    )
+                    continue
+                yield _sse_frame(event.event_type, event.as_dict(), event.cursor)
+        finally:
+            subscription.close()
+            pump.remove_subscriber()
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
 
 
 def _operator_exec_for_jobs(navn: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -92,6 +221,66 @@ def stop_background_job(kilde: str, job_id: str) -> dict[str, Any]:
     """Stop en opgave for altid. Ejer-kun."""
     _require_owner()
     return _signal_job(kilde, job_id, "stop")
+
+
+@router.post("/jobs/{kilde}/{job_id}/remove")
+def remove_background_job(kilde: str, job_id: str) -> dict[str, Any]:
+    """Fjern et FAERDIGT job fra panelet. Ejer-kun."""
+    _require_owner()
+    return _remove_job(kilde, job_id)
+
+
+def _remove_job(kilde: str, job_id: str) -> dict[str, Any]:
+    """Slet det der KAN slettes — og sig nej til resten.
+
+    Kun to kilder har noget at fjerne: supervisoren har sit register, og
+    operatoerens shells er filer paa hans egen maskine. Vaerktoejskald og
+    scout-agenter er ikke beholdere — de forsvinder af sig selv — og en rute
+    der svarede «ok» uden at fjerne noget ville vaere en loegn i panelets navn.
+
+    12/10-2026 (Bjoern: «ret ryd-knappen saa den ogsaa fjerner jobs paa min
+    maskine»): operator-grenen er ny. Filerne ligger i /tmp/jarvis-bg/ og naas
+    over broen — samme vej som stop-knappen.
+    """
+    if kilde == "supervisor":
+        from core.services.process_supervisor import remove_process
+        out = remove_process(job_id)
+        if out.get("status") == "error":
+            raise HTTPException(status_code=400, detail=out.get("error") or "remove failed")
+        return out
+    if kilde == "operator":
+        import re
+        # Samme moenster som `operator_background._valid`. Id'et bliver en del
+        # af en kommandolinje der koerer paa hans maskine.
+        if not re.fullmatch(r"bg_[0-9a-f]{12}", job_id):
+            raise HTTPException(status_code=400, detail="ugyldigt job-id")
+        from core.identity.workspace_context import current_user_id
+        uid = current_user_id() or ""
+        # Et KOERENDE job maa ikke slettes: filerne ER jobbet. Et `rm` paa et
+        # levende job ville fjerne pid-filen mens processen koerte videre uden
+        # at kunne stoppes — samme regel som supervisorens `remove_process`.
+        q = f"/tmp/jarvis-bg/{job_id}"
+        cmd = (
+            f'P=$(cat {q}.pid 2>/dev/null); '
+            f'if [ -n "$P" ] && kill -0 "$P" 2>/dev/null; then echo "koerer"; '
+            f'else rm -f {q}.pid {q}.rc {q}.title {q}.cmd {q}.log && echo "fjernet"; fi'
+        )
+        res = _operator_exec_for_jobs("operator_bash", {"command": cmd, "_user_id": uid})
+        if res.get("status") != "ok":
+            raise HTTPException(status_code=502, detail="broen svarede ikke")
+        ud = str((res.get("result") or {}).get("stdout") or "")
+        if "fjernet" not in ud:
+            raise HTTPException(
+                status_code=400,
+                detail=("jobbet koerer stadig — stop det foerst" if "koerer" in ud
+                        else "kunne ikke fjerne jobbet"))
+        # Bro-svaret er cachet i op til 10 s. Uden dette ville panelets naeste
+        # hentning faa den GAMLE liste og vise jobbet igen — den slags glitch
+        # der faar knappen til at se ud som om den ikke virkede.
+        from core.services.background_jobs import glem_bro_cache
+        glem_bro_cache(uid)
+        return {"status": "ok"}
+    raise HTTPException(status_code=400, detail="ukendt kilde")
 
 
 _SIGNALER = {"pause": "STOP", "resume": "CONT", "stop": "TERM"}
@@ -404,9 +593,20 @@ def operator_wakeup_fired(payload: dict) -> dict:
             # til ren drain (besked "dumpes" ind, men STABILT). Follow-streaming
             # genoptages med translate-i-endpoint-design — se memory
             # project_autonomous_run_followstream.
-            start_autonomous_run(_prompt, session_id=target)
-            _OP_WAKEUP_TIMES.append(now)
-            re_engaged = True
+            # OVERLAP-VÆRNET (12/11-2026). Denne starter gik uden om
+            # `reserve_background_start`, så en operator-wakeup kunne lande
+            # oven i et run der allerede kørte i samme samtale. Rate-limit'en
+            # ovenfor tæller pr. TIME — den ser ikke at nogen taler nu.
+            from core.services.background_start_reservation import (
+                reserve_background_start,
+            )
+            with reserve_background_start(target or "") as reservation:
+                if not reservation.acquired:
+                    skipped = f"overlap: {reservation.reason}"
+                else:
+                    start_autonomous_run(_prompt, session_id=target)
+                    _OP_WAKEUP_TIMES.append(now)
+                    re_engaged = True
     except Exception as exc:
         skipped = str(exc)[:160]
 

@@ -5,6 +5,8 @@ import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { useReducedMotion } from '../lib/useReducedMotion'
 import { summarizeRound, summerDiff, type ToolItem } from '../lib/toolGroup'
 import { LabelSkift } from './LabelSkift'
+import { AnimeretPuls } from './AnimeretPuls'
+import { RullendeUr } from './RullendeTal'
 import { DiffArk } from './DiffArk'
 import { Krop } from './Krop'
 import { ThinkingSummary } from './ThinkingSummary'
@@ -53,6 +55,41 @@ interface Props {
    * antallet af kald.
    */
   tanker?: TankeRaekke[]
+  /**
+   * Sand mens turen kører. Sammen med `sidste` og `svarBegyndt` bærer den
+   * shimmeren gennem hullet mellem to runder — se `visShimmer`.
+   */
+  streaming?: boolean
+  /**
+   * Er dette turens SIDSTE arbejdsrunde? Kun den kan stadig være i gang; alt
+   * før den er overhalet af noget der kom bagefter.
+   */
+  sidste?: boolean
+  /**
+   * Har serveren bekræftet at arbejdsfasen er slut (`final_answer_start`)?
+   *
+   * Udeladt = nej. Den er ikke «der er kommet tekst efter værktøjet» — se
+   * `visShimmer`.
+   */
+  svarBegyndt?: boolean
+  /**
+   * Arbejdslinjens sætning — hvad der kører LIGE NU, i Jarvis' stemme.
+   *
+   * Bygget af `arbejdslinjeTekst(state.workingStep, state.workingAction)`, og
+   * den ERSTATTER rundens sætning mens kaldet kører. Kommandoen forsvinder
+   * igen når forklaringen lander: ét felt med to tilstande, ikke to linjer der
+   * siger næsten det samme (Bjørn 11/10-2026).
+   */
+  arbejdslinje?: string | null
+  /**
+   * Turens starttid i ms — hele TURENS tid, ikke rundens.
+   *
+   * Kommer fra `StreamState.turStart`. Udeladt = ingen klokke, hvilket er
+   * tilfældet for runder der ikke er turens sidste.
+   */
+  turStart?: number | null
+  /** Visuel pacing-pause. Komponenten forbliver monteret, så uret fortsætter. */
+  pacingSkjult?: boolean
 }
 
 /**
@@ -70,8 +107,12 @@ export const SVAR_KLIP = 4000
  * sådan i mobil appen osse»). Tallene er læst i deres CSS/JS; se desk'
  * `LabelSkift.tsx` og ~/cc-tool-linje-prompt-til-claude.md.
  *
- * - **`</>`** står fast foran linjen, også når runden er færdig (Bjørns
- *   valg 19/9-2026 — Claude Desktop viser den kun mens der arbejdes).
+ * - **Mærket i spidsen** skifter: PULSEN mens linjen arbejder, `</>` på de
+ *   færdige runder. `</>` stod oprindeligt fast foran linjen (Bjørns valg
+ *   19/9-2026, som Claude Desktop); den er rundens mærke og kommer tilbage
+ *   når arbejdet er slut (Bjørn 11/10-2026). Signalet er `arbejder` — se
+ *   `visShimmer`-blokken: `running` alene slukkede pulsen i hullet mellem to
+ *   kald, hvor forklaringen lander.
  * - **Labelen** glitrer mens der arbejdes og skifter med kildens overgange.
  * - **Klokken og de tre prikker er flyttet til arbejdslinjen** nederst i
  *   beskeden (Bjørn 30/9-2026). Runden er kort og slukkes undervejs; tal og
@@ -87,7 +128,10 @@ export const SVAR_KLIP = 4000
  * - **Folden**: 200 ms med opacitet; indholdet i en ramme på højst 200 dp,
  *   der selv scroller.
  */
-export const InlineToolGroup = memo(function InlineToolGroup({ items, etiket, aabenFraStart, tanker }: Props) {
+export const InlineToolGroup = memo(function InlineToolGroup({
+  items, etiket, aabenFraStart, tanker, streaming = false, sidste = false, svarBegyndt = false,
+  arbejdslinje = null, turStart = null, pacingSkjult = false,
+}: Props) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const reduced = useReducedMotion()
@@ -98,12 +142,43 @@ export const InlineToolGroup = memo(function InlineToolGroup({ items, etiket, aa
   // flere kald kan stå åbne samtidig — man læser typisk to svar mod hinanden.
   const [aabneSvar, setAabneSvar] = useState<Record<number, boolean>>({})
   const running = items.some((i) => i.running)
+  // Turens ur. Det TIKKER her og ikke i stream-tilstanden: et ur i tilstanden
+  // ville tegne hele træet om hvert kvart sekund, hvor kun denne linje skal
+  // skifte. Starttidspunktet kommer udefra (`turStart`), så tallet er turens —
+  // ikke linjens egen levetid, som var fejlen da det boede i arbejdslinjen.
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (turStart == null) return
+    const iv = setInterval(() => tick((n) => n + 1), 250)
+    return () => clearInterval(iv)
+  }, [turStart])
+  // «Arbejder lige nu» — ÉT signal til BÅDE shimmeren og mærket i spidsen.
+  //
+  // Shimmeren skal leve gennem hullet MELLEM runder.
+  //
+  // Et afsluttet værktøjskald afslutter ikke nødvendigvis Jarvis' runde: han
+  // tænker på den næste. `running` alene slukker i samme sekund sidste kald
+  // får sit resultat — og præcis dér opstod stilheden (Bjørn 3/10-2026:
+  // «shimmer skal fortsætte til første tænke i næste runde, ellers opstår der
+  // et par sekunders stilhed hvor du tænker»).
+  //
+  // Signalet er `svarBegyndt` (serverens `final_answer_start`), IKKE «der er
+  // kommet tekst efter værktøjet»: rundeopsummeringen lander med resultatet og
+  // ville slukke shimmeren i det vindue den skal dække. Desk fik reglen
+  // 3/10 (`RaekkeTranskript.tsx:341`); mobilen havde den ikke.
+  //
+  // Bjørn 11/10-2026: mærket i spidsen læste `running` alene og faldt til
+  // `</>` i netop det hul — «animation vises et split sekund og så skiftes
+  // den når forklaring kommer». To signaler til samme tilstand drev fra
+  // hinanden. Nu læser begge dette ene, og en test binder dem sammen.
+  const arbejder = streaming && sidste && (running || !svarBegyndt)
   const summary = summarizeRound(items)
   const sum = summerDiff(items)
 
   // Entréen — kun når linjen BEGYNDER at arbejde; en genindlæst tråd skal
   // ikke sende hver linje gennem den.
   const entre = useRef(new Animated.Value(running && !reduced ? 0 : 1)).current
+  const pacingSynlighed = useRef(new Animated.Value(1)).current
   useEffect(() => {
     if (!running || reduced) return
     Animated.sequence([
@@ -111,6 +186,15 @@ export const InlineToolGroup = memo(function InlineToolGroup({ items, etiket, aa
       Animated.timing(entre, { toValue: 1, duration: 301, easing: Easing.out(Easing.ease), useNativeDriver: true }),
     ]).start()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    Animated.timing(pacingSynlighed, {
+      toValue: pacingSkjult ? 0 : 1,
+      duration: reduced ? 0 : pacingSkjult ? 160 : 220,
+      easing: pacingSkjult ? Easing.in(Easing.ease) : Easing.out(Easing.ease),
+      useNativeDriver: true,
+    }).start()
+  }, [pacingSkjult, pacingSynlighed, reduced])
 
   // Caret: drejes -90° når foldet, lige når åben (150 ms).
   const drej = useRef(new Animated.Value(0)).current
@@ -124,6 +208,12 @@ export const InlineToolGroup = memo(function InlineToolGroup({ items, etiket, aa
   // Ét kald har ingen detalje at folde ud — så er caret'en et tomt løfte.
   // MEN bærer runden en tanke, er der noget at folde ud alligevel: tanken.
   const expandable = items.length > 1 || harTanker
+  // ÉT felt med to tilstande: kommandoen mens kaldet kører, rundens sætning når
+  // forklaringen lander. `summarizeRound` skriver allerede DATID når intet
+  // kører («Redigerede 3 filer»), så skiftet er netop `running` — der skal
+  // ikke bygges en datids-tabel ved siden af.
+  const hoved = running && arbejdslinje ? arbejdslinje : tekst
+  const sek = turStart == null ? 0 : Math.floor((Date.now() - turStart) / 1000)
 
   const toggle = () => {
     if (!expandable) return
@@ -132,7 +222,13 @@ export const InlineToolGroup = memo(function InlineToolGroup({ items, etiket, aa
   }
 
   return (
-    <Animated.View style={[styles.wrap, { opacity: entre }]}>
+    <Animated.View
+      style={[styles.wrap, { opacity: Animated.multiply(entre, pacingSynlighed) }]}
+      pointerEvents={pacingSkjult ? 'none' : 'auto'}
+      accessibilityElementsHidden={pacingSkjult}
+      importantForAccessibility={pacingSkjult ? 'no-hide-descendants' : 'auto'}
+      testID={streaming && sidste ? 'active-work-line' : undefined}
+    >
       <Pressable
         accessibilityRole={expandable ? 'button' : 'text'}
         accessibilityLabel={tekst}
@@ -141,13 +237,22 @@ export const InlineToolGroup = memo(function InlineToolGroup({ items, etiket, aa
         testID="tool-group"
       >
         <View style={styles.row}>
-          {/* `</>` står fast — også når runden er færdig (Bjørn 19/9-2026:
-              «må gerne komme tilbage»). Claude Desktop viser den kun mens der
-              arbejdes; her er det et bevidst valg, i desk og mobil. */}
+          {/* Mærket i spidsen skifter (Bjørn 11/10-2026): mens linjen ARBEJDER
+              står PULSEN her — samme animerede bevægelse som arbejdslinjen
+              havde — og `</>` kommer tilbage på de færdige runder.
+              `</>` er rundens mærke, ikke bare et «arbejder nu»-tegn; den
+              forsvandt ikke med sammenlægningen.
+
+              Vagt: signalet er `arbejder`, ikke `running`. `running` er sand
+              KUN mens et kald udfører, så mærket skiftede til `</>` i hullet
+              mellem to kald hvor forklaringen lander — pulsen stod et
+              splitsekund. Det er `arbejder` der bærer HELE den aktive linje. */}
           <View style={styles.spark} testID="tool-spark">
-            <Code2 size={16} color={tokens.color.fg2} strokeWidth={1.8} />
+            {arbejder
+              ? <AnimeretPuls size={15} farve={tokens.color.accent} testID="runde-puls" />
+              : <Code2 size={16} color={tokens.color.fg2} strokeWidth={1.8} />}
           </View>
-          <LabelSkift tekst={tekst} arbejder={running} style={styles.summary} farve={tokens.color.fg2} fastIkon />
+          <LabelSkift tekst={hoved} arbejder={arbejder} style={styles.summary} farve={tokens.color.fg2} fastIkon />
           {/* Summen i selve linjen — foldet som standard ville tallene ellers
               kun ses af den der folder ud. Et nul vises ikke. */}
           {sum ? (
@@ -156,10 +261,17 @@ export const InlineToolGroup = memo(function InlineToolGroup({ items, etiket, aa
               {sum.fjernet ? <Text style={[styles.talTekst, styles.minus]}>−{sum.fjernet}</Text> : null}
             </View>
           ) : null}
-          {/* Prikkerne er flyttet til arbejdslinjen (Bjørn 30/9-2026), så
-              cellen viser nu KUN rundens dør — og først når runden er
-              færdig, for før det er der intet at folde ud. */}
-          {!running && expandable ? (
+          {/* Turens tid — HELE turen, ikke runden. Den står efter diffen og
+              før caret'en (Bjørn 11/10-2026), og den fortsætter uændret når
+              runden skifter: det er turen der måles, ikke kaldet. */}
+          {turStart != null ? (
+            <View style={styles.celle} testID="runde-tid">
+              <RullendeUr sek={sek} farve={tokens.color.fg2} tegnFarve={tokens.color.fg3} />
+            </View>
+          ) : null}
+          {/* Caret'en afslutter linjen — også mens runden kører. Før stod den
+              kun på færdige runder, fordi prikkerne delte cellen med den. */}
+          {expandable || running ? (
             <View style={styles.celle} testID="tool-status-caret">
               <Animated.View style={{ transform: [{ rotate: drej.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) }] }}>
                 <ChevronDown size={16} color={tokens.color.fg2} strokeWidth={1.8} />

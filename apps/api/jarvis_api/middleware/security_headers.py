@@ -5,12 +5,21 @@ De fleste er sikre at sætte ubetinget på et JSON/SSE-API; Content-Security-Pol
 er env-gated (`JARVISX_CSP`) fordi en streng `default-src 'none'` ville brække
 evt. HTML/JS som API'et serverer.
 
-`SimpleRateLimitMiddleware` er en in-memory per-IP token-bucket (ingen ekstern
-afhængighed som slowapi). Den er **slået FRA** medmindre `JARVISX_RATE_LIMIT` er
-sat — så et deploy ikke pludselig 429'er live trafik før Bjørn er klar.
+`SimpleRateLimitMiddleware` er en in-memory sliding-window-grænse (ingen ekstern
+afhængighed som slowapi): offentlig trafik tælles pr. IP, mens verificerede
+app-klienter tælles pr. bruger+IP med et højere polling-loft. Den er **slået
+TIL** som standard (ændret 22/10-2026) og kan slås fra med
+`JARVISX_RATE_LIMIT=0`.
+
+Hvorfor standarden blev vendt: målt i drift 22/10-2026 svarede det offentlige
+`api.srvlab.dk` (185.107.14.241:443) på `/api/auth/login` og
+`/api/auth/register` uden nogen grænse — `JARVISX_RATE_LIMIT` var ikke sat, så
+der var nul beskyttelse mod brute force. En sikkerhedsgrænse skal være tændt når
+ingen har taget stilling, ikke slukket.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 import time
 from collections import deque
@@ -26,7 +35,13 @@ _BASE_HEADERS = {
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
     "Referrer-Policy": "no-referrer",
     "X-Permitted-Cross-Domain-Policies": "none",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    # `microphone` og `geolocation` skal være `(self)`, ikke `()`: PWA'en
+    # serveres af dette API paa samme origin (ui_static), og en tom allow-list
+    # slaar dem fra i browseren UANSET at brugeren giver samtykke. Maalt
+    # 12/11-2026: diktering og lokation virkede i Desk (Electron, ingen
+    # header) men fejlede tavst i PWA'en — NotAllowedError uden prompt.
+    # `camera` forbliver lukket: intet i fladen bruger kameraet.
+    "Permissions-Policy": "camera=(), microphone=(self), geolocation=(self)",
 }
 # CSP kun hvis eksplicit slået til (kan brække serveret HTML).
 _CSP = "default-src 'none'; frame-ancestors 'none'"
@@ -87,8 +102,14 @@ def cors_allowed_origins() -> list[str]:
 
 
 def _rate_limit_config() -> tuple[bool, int, float]:
-    """(enabled, max_requests, window_seconds) fra env. Default FRA."""
-    enabled = str(os.environ.get("JARVISX_RATE_LIMIT", "")).strip().lower() in {"1", "true", "yes", "on"}
+    """(enabled, max_requests, window_seconds) fra env. Default TIL.
+
+    Stod som «Default FRA» indtil 22/10-2026. Det betød at en sikkerhedsgrænse
+    var slukket indtil nogen tog stilling — og ingen havde. Kun en eksplicit
+    fra-valg slår den fra nu.
+    """
+    raw = str(os.environ.get("JARVISX_RATE_LIMIT", "")).strip().lower()
+    enabled = raw not in {"0", "false", "no", "off"}
     try:
         max_req = int(os.environ.get("JARVISX_RATE_LIMIT_MAX", "120"))
     except ValueError:
@@ -100,8 +121,79 @@ def _rate_limit_config() -> tuple[bool, int, float]:
     return enabled, max_req, window
 
 
+def _authenticated_rate_limit_max() -> int:
+    """Loft for en gyldigt autentificeret app-klient.
+
+    Desk/PWA holder flere lette statusflader levende samtidig. Det er legitim
+    trafik, men overstiger let den offentlige brute-force-grænse på 120/min.
+    """
+    try:
+        return int(os.environ.get("JARVISX_AUTH_RATE_LIMIT_MAX", "600"))
+    except ValueError:  # Fejlkonfiguration falder sikkert tilbage til standardloftet.
+        return 600
+
+
+def _authenticated_subject(request: Request) -> str:
+    """Verificeret token-subjekt, ellers tom streng (aldrig header-tillid)."""
+    raw = str(request.headers.get("authorization") or "").strip()
+    if not raw.lower().startswith("bearer "):
+        return ""
+    token = raw.split(None, 1)[1].strip()
+    if not token:
+        return ""
+    try:
+        from core.runtime.jarvisx_auth import verify_token
+    except Exception:  # Manglende auth-runtime må aldrig åbne det højere loft.
+        return ""
+    try:
+        claims = verify_token(token)
+    except Exception:  # Ugyldigt/udløbet token skal blive på det stramme offentlige loft.
+        return ""
+    return str((claims or {}).get("sub") or "").strip()
+
+
+def _effektiv_klient_ip(request: Request) -> str:
+    """Den IP der skal tælles på — ikke den socket uvicorn ser.
+
+    Caddy ejer :443 og proxyer til `127.0.0.1:8080`, og uvicorn kører UDEN
+    `--proxy-headers` (målt i `/etc/caddy/Caddyfile` og
+    `/etc/systemd/system/jarvis-api.service`, 22/10-2026). Derfor er
+    `request.client.host` **127.0.0.1 for alle kald, også dem fra internettet**.
+
+    Uden denne funktion ville én grænse ramme alle klienter som én IP: den
+    første der hamrede på login ville lukke for alle andre, og angriberen selv
+    ville slippe igen så snart vinduet gled.
+
+    X-Forwarded-For sættes af Caddy. Vi læser det **sidste** håb og ikke det
+    første: Caddy tilføjer den ægte klient-adresse, så uanset om den overskriver
+    eller appender en medbragt liste, er det sidste element den adresse Caddy
+    selv målte. Et spoofet første-håb kan derfor ikke bruges til at vælge sin
+    egen nøgle — eller til at udgive sig for at være på husets net.
+    """
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        sidste = xff.split(",")[-1].strip()
+        if sidste:
+            return sidste
+    return request.client.host if request.client else "unknown"
+
+
+def _er_lokal_adresse(ip: str) -> bool:
+    """Loopback/privat/link-local = husets egne klienter.
+
+    Desk, runtime-processen og Caddy selv kalder API'et indefra. De skal ikke
+    rammes af en grænse der findes for at bremse internettet — ellers ville
+    Bjørns egen klient blive 429'et af sin egen polling.
+    """
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:  # ikke en IP-streng (fx TestClient's "testclient") — kan ikke vaere husets net
+        return False
+    return bool(a.is_loopback or a.is_private or a.is_link_local)
+
+
 class SimpleRateLimitMiddleware(BaseHTTPMiddleware):
-    """In-memory per-IP sliding-window rate limit. FRA medmindre env slår den til."""
+    """In-memory sliding-window limit for public IPs and verified app users."""
 
     def __init__(self, app) -> None:
         super().__init__(app)
@@ -111,13 +203,18 @@ class SimpleRateLimitMiddleware(BaseHTTPMiddleware):
         enabled, max_req, window = _rate_limit_config()
         if not enabled:
             return await call_next(request)
-        ip = request.client.host if request.client else "unknown"
+        ip = _effektiv_klient_ip(request)
+        if _er_lokal_adresse(ip):
+            return await call_next(request)
+        subject = _authenticated_subject(request)
+        limit = _authenticated_rate_limit_max() if subject else max_req
+        bucket = f"user:{subject}:{ip}" if subject else f"ip:{ip}"
         now = time.monotonic()
-        dq = self._hits.setdefault(ip, deque())
+        dq = self._hits.setdefault(bucket, deque())
         cutoff = now - window
         while dq and dq[0] < cutoff:
             dq.popleft()
-        if len(dq) >= max_req:
+        if len(dq) >= limit:
             return JSONResponse(
                 {"detail": "rate limit exceeded", "error": "too_many_requests"},
                 status_code=429,

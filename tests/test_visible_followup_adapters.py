@@ -606,6 +606,57 @@ def test_ollama_serialize_omits_thinking_when_absent():
     assert "thinking" not in asst
 
 
+def test_ollama_followup_bogfoerer_terminal_eventets_tokens(monkeypatch):
+    from core.runtime import provider_router
+
+    rows: list[dict] = []
+    monkeypatch.setattr(provider_router, "load_provider_router_registry", lambda: {})
+    monkeypatch.setattr(
+        provider_router, "_provider_base_url", lambda **_kw: "https://ollama.test"
+    )
+    monkeypatch.setattr(
+        "core.costing.ledger.record_cost", lambda **kw: rows.append(kw)
+    )
+
+    class _Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def __iter__(self):
+            return iter(
+                [
+                    b'{"message":{"content":"ok"},"prompt_eval_count":1500,'
+                    b'"prompt_eval_cached_count":1100,"eval_count":40,"done":true}\n'
+                ]
+            )
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(vf.urllib_request, "urlopen", lambda *_a, **_kw: _Response())
+
+    events = list(
+        vf.stream_visible_followup(
+            provider="ollama",
+            model="deepseek-v4.1-flash:cloud",
+            base_messages=[{"role": "user", "content": "hi"}],
+            exchanges=[],
+            run_id="visible-ollama-followup",
+        )
+    )
+    assert any(isinstance(event, vf.FollowupDone) for event in events)
+    assert len(rows) == 1
+    assert rows[0]["input_tokens"] == 1500
+    assert rows[0]["output_tokens"] == 40
+    assert rows[0]["cache_hit_tokens"] == 1100
+    assert rows[0]["cache_miss_tokens"] == 400
+    assert rows[0]["cost_usd"] > 0
+    assert rows[0]["run_id"] == "visible-ollama-followup"
+
+
 def test_ollama_normalize_repairs_truncated_arguments():
     """REGRESSION (2026-06-23): et tool-kald cuttet midt i stream'en efterlader en AFKORTET
     arguments-STRENG (fx '{\"path\": \"/foo') → ollama afviser HELE followup-body'en med
@@ -866,8 +917,56 @@ def test_continuation_feeds_partial_and_returns_continuation(
     msgs = list(seen["base_messages"])        # type: ignore[arg-type]
     assert msgs[-2]["role"] == "assistant"
     assert msgs[-2]["content"] == "Svaret blev afkortet her"
-    assert msgs[-1]["role"] == "user"
+    assert msgs[-1]["role"] == "system"
+    assert "ikke en besked fra brugeren" in msgs[-1]["content"]
     assert "Fortsæt PRÆCIS der hvor" in msgs[-1]["content"]
+
+
+def test_final_synthesis_instruction_is_system_not_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = {}
+
+    def _fake_stream(**kwargs):
+        seen.update(kwargs)
+        yield vf.FollowupDone(text="færdigt", reasoning_content="")
+
+    monkeypatch.setattr(vf, "stream_visible_followup", _fake_stream)
+    assert vf.synthesize_final_answer(
+        provider="ollama", model="glm-5.2:cloud",
+        base_messages=[{"role": "user", "content": "ægte besked"}], exchanges=[],
+    ) == "færdigt"
+    assert seen["base_messages"][-1]["role"] == "system"
+    assert "ikke en besked fra brugeren" in seen["base_messages"][-1]["content"]
+
+
+def test_final_synthesis_is_conversational_only_in_chat_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.tools.tool_scoping import tool_scope
+
+    instructions: list[str] = []
+
+    def _fake_stream(**kwargs):
+        instructions.append(str(kwargs["base_messages"][-1]["content"]))
+        yield vf.FollowupDone(text="svar", reasoning_content="")
+
+    monkeypatch.setattr(vf, "stream_visible_followup", _fake_stream)
+    with tool_scope("chat"):
+        vf.synthesize_final_answer(
+            provider="deepseek", model="deepseek-v4-flash",
+            base_messages=[], exchanges=[],
+        )
+    with tool_scope("code"):
+        vf.synthesize_final_answer(
+            provider="deepseek", model="deepseek-v4-flash",
+            base_messages=[], exchanges=[],
+        )
+
+    assert "ikke lyde som en rapportfinale" in instructions[0]
+    assert "næste synlige chattekst" in instructions[0]
+    assert "dit endelige svar" in instructions[1]
+    assert "rapportfinale" not in instructions[1]
 
 
 def test_continuation_swaps_reasoner_to_flash(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1135,6 +1234,24 @@ def test_deepseek_followup_sends_thinking_mode_params_like_first_pass(monkeypatc
         assert "reasoning_effort" not in body
 
 
+def test_deepseek_damped_reasoning_still_sends_followup_request(monkeypatch) -> None:
+    """The damped A/B arm must not fail before the paid follow-up request."""
+    from core.services import raesonnering_eksperiment
+
+    _stub_deepseek_compat(monkeypatch)
+    monkeypatch.setattr(raesonnering_eksperiment, "_procent", lambda: 100)
+    bodies = _sequenced_urlopen(monkeypatch, [_sse(
+        b'data: {"choices":[{"delta":{"content":"done"}}]}',
+        b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}')])
+
+    events = list(vf.stream_visible_followup(
+        provider="deepseek", model="deepseek-v4-flash", run_id="visible-damped",
+        base_messages=[{"role": "user", "content": "hi"}], exchanges=[]))
+
+    assert len(bodies) == 1
+    assert any(isinstance(event, vf.FollowupDone) for event in events)
+
+
 def test_deepseek_v4_pro_followup_sends_no_thinking_params(monkeypatch) -> None:
     _stub_deepseek_compat(monkeypatch)
     bodies = _sequenced_urlopen(monkeypatch, [_sse(
@@ -1308,3 +1425,43 @@ def test_et_navn_ollama_kender_sendes_uaendret(monkeypatch: pytest.MonkeyPatch) 
                                        results=[vf.ToolResult(tool_call_id="x", tool_name="f", content="ok")])],
         ))
     assert captured["body"]["model"] == "qwen3:8b"
+
+
+def test_delivery_only_transport_does_not_activate_cheap_work_continuation(monkeypatch):
+    calls = []
+    def transport(self, **kwargs):
+        calls.append((self.provider_id, kwargs))
+        yield vf.FollowupDone('Grounded delivery.')
+    monkeypatch.setattr(vf.OpenAICompatFollowupAdapter, 'stream_followup', transport)
+    assert 'alibaba' not in vf.supported_followup_providers()
+    ordinary = list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[], exchanges=[]))
+    assert isinstance(ordinary[0], vf.FollowupFailed) and not calls
+    delivered = list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[],
+        exchanges=[], tool_definitions=None, tool_choice='none', delivery_only=True))
+    assert delivered[-1].text == 'Grounded delivery.'
+    assert calls[0][0] == 'alibaba' and calls[0][1]['tool_definitions'] is None
+    assert calls[0][1]['tool_choice'] == 'none'
+    assert 'alibaba' not in vf.supported_followup_providers()
+    import pytest
+    with pytest.raises(ValueError, match='tool'):
+        list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[], exchanges=[],
+            tool_definitions=[{'name':'bash'}], delivery_only=True))
+
+
+@pytest.mark.parametrize('provider', ['ollama', 'alibaba'])
+@pytest.mark.parametrize('tool_choice', [None, 'auto', 'required'])
+def test_delivery_only_requires_explicit_disabled_tools(provider, tool_choice):
+    with pytest.raises(ValueError, match='tools disabled'):
+        list(vf.stream_visible_followup(provider=provider, model='m', base_messages=[],
+            exchanges=[], delivery_only=True, tool_choice=tool_choice))
+
+
+def test_delivery_only_rejects_unknown_transport(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail('unknown provider must not construct a compatible transport')
+    monkeypatch.setattr(vf, 'OpenAICompatFollowupAdapter', unexpected)
+    events = list(vf.stream_visible_followup(provider='unknown-delivery-provider', model='m',
+        base_messages=[], exchanges=[], delivery_only=True, tool_choice='none'))
+    assert len(events) == 1
+    assert isinstance(events[0], vf.FollowupFailed)
+    assert events[0].error == 'unsupported-provider:unknown-delivery-provider'

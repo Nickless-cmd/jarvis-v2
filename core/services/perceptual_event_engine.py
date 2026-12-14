@@ -18,6 +18,17 @@ _STATE_KEY = "perceptual_event_engine"
 _MAX_EVENTS = 80
 _SCAN_LIMIT = 120
 
+#: Prompt-linjen vaelger ikke bare de N nyeste events (5/11-2026). Maalt i den
+#: levende tilstand: 80 events = 40 channel-message, 22 tool-result, 7
+#: tool-error, 5 runtime-completion, 6 sensory-change. Med `events[:limit]` var
+#: sanseindtrykkene et lotteri — de kom kun med naar de tilfaeldigt laa blandt de
+#: fire nyeste, saa 3.750 poster i sensory_memories kunne have nul effekt paa
+#: svaret. Kanal-beskeder er samtidig redundante: samtalen staar allerede i
+#: konteksten, saa «Channel message appended from user» optog pladser uden at
+#: tilfoeje noget. Sanseindtryk faar derfor deres egen kvote.
+_SENSORY_PREFIX = "sensory-change-"
+_PROMPT_SENSORY_QUOTA = 2
+
 # Hvor længe det samme gentagne signal er «set», før det igen tæller som en
 # ændring.
 _VAERKTOEJ_STILHED_MINUTTER = 60
@@ -317,6 +328,46 @@ def record_perceptual_event(
     return _record_perceptual_event(percept, state=_load_state())
 
 
+def _genoptag_ventende_paa_skift(surface: dict[str, object]) -> None:
+    """Trin 5 (5/11-2026): giv hvilende nudges et tilbud naar verden har flyttet sig.
+
+    Uden denne kobling er ``genoptag_ved_skift`` dekoration: den har tests men
+    ingen produktionskalder, saa en nudge der er lagt til hvile vender aldrig
+    tilbage. Percept-laget er det eneste sted hvor et registreret skift
+    faktisk passerer forbi — derfor bor koblingen her og ikke i brønden selv.
+
+    Kaldes KUN ved cache-miss (hvert ~10. sekund), saa den ikke laeser
+    tilstandsfilen ved hver prompt-build.
+    """
+    try:
+        from core.services.nudge_broend import genoptag_ved_skift
+    except Exception:  # noqa: BLE001 — noedstien maa ikke vaelte perceptionen
+        logger.debug("nudge_broend ikke tilgaengelig for trin 5", exc_info=True)
+        return
+    sete: set[str] = set()
+    for key in ("prompt_events", "events"):
+        for percept in list(surface.get(key) or []):
+            if not isinstance(percept, dict):
+                continue
+            if not str(percept.get("change_type") or "").startswith("sensory-change-"):
+                continue
+            pid = str(percept.get("percept_id") or "")
+            if pid and pid in sete:
+                continue
+            if pid:
+                sete.add(pid)
+            try:
+                genoptag_ved_skift(percept)
+            except Exception:  # noqa: BLE001 — ét daarligt percept maa ikke draebe linjen
+                logger.debug("trin 5-genoptagelse fejlede", exc_info=True)
+
+
+def _surface_med_genoptagelse(*, limit: int) -> dict[str, object]:
+    surface = _build_perception_surface_uncached(limit=limit)
+    _genoptag_ventende_paa_skift(surface)
+    return surface
+
+
 def build_perception_surface(*, limit: int = 6, scan: bool = True) -> dict[str, object]:
     if scan:
         observe_recent_changes()
@@ -325,18 +376,94 @@ def build_perception_surface(*, limit: int = 6, scan: bool = True) -> dict[str, 
     return get_timed_runtime_surface(
         "perceptual_event_surface",
         10.0,
-        lambda: _build_perception_surface_uncached(limit=limit),
+        lambda: _surface_med_genoptagelse(limit=limit),
     )
+
+
+def _select_prompt_events(
+    events: list[dict[str, object]], *, limit: int
+) -> list[dict[str, object]]:
+    """Vaelg hvilke events der kommer i prompt-linjen — med kvote til sanserne.
+
+    Sanseindtryk og kanal-beskeder konkurrerer ikke om de samme pladser: sanserne
+    har deres egen kvote, kanal-beskeder er udeladt saa laenge andet kan fylde
+    (samtalen staar allerede i konteksten). Raekkefoelgen bevares — nyeste
+    foerst — saa linjen laeses kronologisk.
+
+    `events` selv er UROERT: den er kontrakten for `build_perception_surface`,
+    hvor kaldere forventer de nyeste events i raekkefoelge.
+    """
+    if limit <= 0 or not events:
+        return []
+    valgt: list[int] = []
+    sete: set[tuple[str, str]] = set()
+    kanal_brugt = False
+
+    def _noegle(e: dict[str, object]) -> tuple[str, str]:
+        return (str(e.get("change_type") or ""), str(e.get("summary") or "")[:80])
+
+    def _tag(i: int) -> None:
+        nonlocal kanal_brugt
+        valgt.append(i)
+        sete.add(_noegle(events[i]))
+        if str(events[i].get("change_type") or "") == "channel-message":
+            kanal_brugt = True
+
+    # 1. Sanseindtryk: egen kvote, saa de ikke afhaenger af at ligge i toppen.
+    for i, e in enumerate(events):
+        if len(valgt) >= min(_PROMPT_SENSORY_QUOTA, limit):
+            break
+        if not str(e.get("change_type") or "").startswith(_SENSORY_PREFIX):
+            continue
+        if _noegle(e) in sete:
+            continue
+        _tag(i)
+
+    # 2. Resten: nyeste IKKE-redundante events. Samme (change_type, summary) to
+    #    gange er én begivenhed set to gange — maalt 5/11-2026 fyldte tre
+    #    identiske «Channel message appended from user» tre af fire pladser,
+    #    altsaa information der allerede staar i samtalen.
+    for i, e in enumerate(events):
+        if len(valgt) >= limit:
+            break
+        if i in valgt:
+            continue
+        if str(e.get("change_type") or "") == "channel-message":
+            continue
+        if _noegle(e) in sete:
+            continue
+        _tag(i)
+
+    # 3. Er der stadig plads, er ÉN kanal-besked bedre end en tom linje — men
+    #    kun én: samtalen selv er den bedre kilde til at der kom en besked.
+    for i, e in enumerate(events):
+        if len(valgt) >= limit:
+            break
+        if i in valgt:
+            continue
+        if _noegle(e) in sete:
+            continue
+        if str(e.get("change_type") or "") == "channel-message" and kanal_brugt:
+            continue
+        _tag(i)
+
+    return [events[i] for i in sorted(valgt)]
 
 
 def build_perception_prompt_section(*, limit: int = 4) -> str | None:
     surface = build_perception_surface(limit=limit)
     if not surface.get("active"):
         return None
+    # Brug den kvote-udvalgte liste, ikke de raa nyeste. `events` er bevaret
+    # uaendret for kaldere der laeser surface direkte.
+    valgte = list(surface.get("prompt_events") or []) or _select_prompt_events(
+        list(surface.get("events") or []), limit=limit
+    )
     lines = ["Perception/change observer:"]
-    if surface.get("directive"):
-        lines.append(f"- directive: {str(surface['directive'])[:140]}")
-    for item in list(surface.get("events") or [])[:limit]:
+    directive = _directive_for_events(valgte) or str(surface.get("directive") or "")
+    if directive:
+        lines.append(f"- directive: {directive[:140]}")
+    for item in valgte[:limit]:
         lines.append(
             f"- {item.get('change_type')}: {str(item.get('summary') or '')[:100]}"
             f" ({item.get('salience')})"
@@ -355,11 +482,13 @@ def _build_perception_surface_uncached(*, limit: int) -> dict[str, object]:
             "events": [],
             "directive": "",
         }
-    directive = _directive_for_events(active)
+    prompt_events = _select_prompt_events(events, limit=max(int(limit), 1))
+    directive = _directive_for_events(prompt_events)
     return {
         "active": True,
         "summary": _summary_for_events(active),
         "events": active,
+        "prompt_events": prompt_events,
         "directive": directive,
         "last_seen_event_id": int(state.get("last_seen_event_id") or 0),
         "updated_at": str(state.get("updated_at") or ""),
@@ -406,15 +535,23 @@ def _record_perceptual_event(
             reinforce_learning_policy(rule)
     except Exception:
         pass
-    try:
-        from core.services.somatic_runtime_body import update_somatic_body
-        update_somatic_body(
-            event_type=str(event.get("change_type") or ""),
-            intensity=0.8 if str(event.get("salience") or "") == "high" else 0.45,
-            detail=str(event.get("summary") or ""),
-        )
-    except Exception:
-        pass
+    # tool-error fra tool.completed tælles allerede direkte i simple_tools
+    # (apply_tool_outcome). Uden denne forgrening blev samme fejl talt to
+    # gange: én gang direkte, én gang via den pollet perception.
+    _dobbelt_talt = (
+        str(event.get("change_type") or "") == "tool-error"
+        and str(event.get("source_kind") or "") == "tool.completed"
+    )
+    if not _dobbelt_talt:
+        try:
+            from core.services.somatic_runtime_body import update_somatic_body
+            update_somatic_body(
+                event_type=str(event.get("change_type") or ""),
+                intensity=0.8 if str(event.get("salience") or "") == "high" else 0.45,
+                detail=str(event.get("summary") or ""),
+            )
+        except Exception:
+            pass
     try:
         from core.services.emotional_memory_engine import capture_emotional_anchor
         capture_emotional_anchor(
@@ -491,6 +628,8 @@ def _directive_for_events(events: list[dict[str, object]]) -> str:
         return "Attend to tool failure as feedback; inspect error/context before retry."
     if "learned-policy-change" in types:
         return "A learned policy changed; let it affect the next action choice."
+    if any(t.startswith(_SENSORY_PREFIX) for t in types):
+        return "A sensory impression changed; let it colour the room you are in before you answer."
     if "channel-message" in types:
         return "A conversational state changed; update social and task context before responding."
     return "Track what changed since the last turn and prefer change-relevant action."

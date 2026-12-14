@@ -168,6 +168,137 @@ def _insert_open_loop(db, *, status: str, signal_type: str, canonical_key: str) 
     )
 
 
+def test_summary_counts_the_table_not_the_truncated_page(isolated_runtime) -> None:
+    tracking = isolated_runtime.open_loop_tracking
+    db = isolated_runtime.db
+    for i in range(12):
+        _insert_open_loop(db, status="open", signal_type=f"open-{i}", canonical_key=f"open:{i}")
+    for i in range(3):
+        _insert_open_loop(db, status="closed", signal_type=f"closed-{i}", canonical_key=f"closed:{i}")
+    _insert_open_loop(db, status="superseded", signal_type="old", canonical_key="old:1")
+
+    surface = tracking._build_runtime_open_loop_signal_surface_uncached(limit=8)
+
+    assert len(surface["items"]) == 8
+    assert surface["summary"]["open_count"] == 12
+    assert surface["summary"]["closed_count"] == 3
+    assert surface["summary"]["superseded_count"] == 1
+
+
+def test_refresh_reaches_old_rows_beyond_the_newest_forty(isolated_runtime) -> None:
+    tracking = isolated_runtime.open_loop_tracking
+    db = isolated_runtime.db
+    old = datetime.now(UTC) - timedelta(days=6)
+    db.upsert_runtime_open_loop_signal(
+        signal_id="old-beyond-page", signal_type="old", canonical_key="old:beyond-page",
+        status="open", title="Old beyond page", summary="old", rationale="test",
+        source_kind="test", confidence="high", evidence_summary="", support_summary="",
+        support_count=1, session_count=1, created_at=old.isoformat(), updated_at=old.isoformat(),
+        status_reason="", run_id="old-run", session_id="old-session",
+    )
+    for i in range(45):
+        _insert_open_loop(db, status="open", signal_type=f"fresh-{i}", canonical_key=f"fresh:{i}")
+
+    result = tracking.refresh_runtime_open_loop_signal_statuses()
+    row = next(x for x in db.list_runtime_open_loop_signals(limit=100)
+               if x["signal_id"] == "old-beyond-page")
+
+    assert result["stale_marked"] == 1
+    assert row["status"] == "stale"
+
+
+def test_completed_source_run_does_not_close_loop_born_after_it(
+    isolated_runtime,
+) -> None:
+    """Målt 5/11-2026: 51/51 lukkede loops var oprettet EFTER deres kilde-kørsel
+    fik terminal status. Betingelsen «kørslen er completed» var derfor opfyldt
+    ved fødslen, og loopet lukkede sig selv uden at nogen havde svaret på det.
+    Kørslens udfald siger intet om loopets indhold — derfor lukker den ikke.
+
+    Testen holder begge retninger: en completed kilde-kørsel må IKKE lukke
+    loopet, og et loop der ikke er berørt inden for inaktivitetsvinduet skal
+    stadig blive stale (den ægte terminale vej).
+    """
+    tracking = isolated_runtime.open_loop_tracking
+    db = isolated_runtime.db
+    with db.connect() as conn:
+        for run_id, status in (("visible-done", "completed"),
+                               ("visible-interrupted", "interrupted")):
+            conn.execute(
+                "INSERT INTO visible_runs "
+                "(run_id, lane, provider, model, status, finished_at) "
+                "VALUES (?, 'visible', 'test', 'test', ?, ?)",
+                (run_id, status, datetime.now(UTC).isoformat()),
+            )
+    # _insert_open_loop sætter created_at = now, altså EFTER kørslens finished_at.
+    # Det er præcis det mønster der blev målt i produktion.
+    _insert_open_loop(db, status="open", signal_type="done",
+                      canonical_key="open-loop:open-loop:visible-done")
+    _insert_open_loop(db, status="open", signal_type="interrupted",
+                      canonical_key="open-loop:open-loop:visible-interrupted")
+
+    result = tracking.refresh_runtime_open_loop_signal_statuses()
+    rows = {row["canonical_key"]: row for row in db.list_runtime_open_loop_signals(limit=20)}
+
+    assert result["auto_closed"] == 0
+    assert rows["open-loop:open-loop:visible-done"]["status"] == "open"
+    assert rows["open-loop:open-loop:visible-interrupted"]["status"] == "open"
+    # Ingen falsk begrundelse må kunne skrives på rækken.
+    assert "completed successfully" not in str(
+        rows["open-loop:open-loop:visible-done"]["status_reason"] or ""
+    )
+
+
+def test_untouched_loop_still_decays_to_stale(isolated_runtime) -> None:
+    """Den ægte terminale vej: fravær af berøring, ikke kørslens udfald."""
+    tracking = isolated_runtime.open_loop_tracking
+    db = isolated_runtime.db
+    old = datetime.now(UTC) - timedelta(days=6)
+    db.upsert_runtime_open_loop_signal(
+        signal_id="loop-never-touched", signal_type="touched",
+        canonical_key="open-loop:open-loop:visible-old",
+        status="open", title="Never touched", summary="old", rationale="test",
+        source_kind="test", confidence="high", evidence_summary="",
+        support_summary="", support_count=1, session_count=1,
+        created_at=old.isoformat(), updated_at=old.isoformat(),
+        status_reason="", run_id="old-run", session_id="old-session",
+    )
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO visible_runs "
+            "(run_id, lane, provider, model, status, finished_at) "
+            "VALUES ('visible-old', 'visible', 'test', 'test', 'completed', ?)",
+            (old.isoformat(),),
+        )
+
+    result = tracking.refresh_runtime_open_loop_signal_statuses()
+    row = next(x for x in db.list_runtime_open_loop_signals(limit=20)
+               if x["signal_id"] == "loop-never-touched")
+
+    assert result["stale_marked"] == 1
+    assert row["status"] == "stale"
+
+
+def test_closed_loop_never_decays_back_to_stale(isolated_runtime) -> None:
+    tracking = isolated_runtime.open_loop_tracking
+    db = isolated_runtime.db
+    old = datetime.now(UTC) - timedelta(days=20)
+    db.upsert_runtime_open_loop_signal(
+        signal_id="closed-stays-closed", signal_type="closed",
+        canonical_key="open-loop:closed:durable", status="closed", title="Closed",
+        summary="closed", rationale="test", source_kind="test", confidence="high",
+        evidence_summary="", support_summary="", support_count=1, session_count=1,
+        created_at=old.isoformat(), updated_at=old.isoformat(), status_reason="done",
+        run_id="old-run", session_id="old-session",
+    )
+
+    tracking.refresh_runtime_open_loop_signal_statuses()
+    row = next(x for x in db.list_runtime_open_loop_signals(limit=20)
+               if x["signal_id"] == "closed-stays-closed")
+
+    assert row["status"] == "closed"
+
+
 def _insert_initiative_tension(
     db,
     *,
@@ -377,6 +508,103 @@ def test_open_loop_surface_forms_persistent_open_loop_for_clear_repeated_pressur
         surface["items"][0]["canonical_key"]
         == "open-loop:persistent-open-loop:danish-concise-calibration"
     )
+
+
+def test_same_topic_in_two_runs_gives_one_row(isolated_runtime) -> None:
+    """Samme emne i to kørsler skal give ÉN række, ikke to.
+
+    Målt 4/11-2026: ``canonical_key`` bærer kørslens run_id (``_run_domain``), så
+    opslaget i ``_upsert_signal`` aldrig matchede en tidligere række. Samme loop
+    blev derfor registreret på ny hver tur. I den levende base gav det 8
+    dublet-familier med 20 rækker, og nul rækker var nogensinde lukket gennem
+    supersede — fordi supersede-mønstret indeholdt kørslens eget run_id.
+    """
+    db = isolated_runtime.db
+    tracking = isolated_runtime.open_loop_tracking
+
+    base = {
+        "signal_type": "open-loop",
+        "status": "open",
+        "title": "Open loop: Development focus: Danish concise calibration",
+        "summary": "A bounded loop around danish concise calibration is still unresolved.",
+        "rationale": "Live pressure in the same domain.",
+        "status_reason": "The bounded thread is still visibly unresolved.",
+        "source_kind": "derived-runtime-open-loop",
+        "confidence": "high",
+        "evidence_summary": "focus evidence | critic evidence",
+        "support_summary": "focus support",
+        "support_count": 2,
+        "session_count": 1,
+    }
+
+    for run in ("visible-run-one", "visible-run-two"):
+        tracking._persist_open_loop_signals(
+            signals=[{**base, "canonical_key": f"open-loop:open-loop:{run}"}],
+            session_id="test-session",
+            run_id=run,
+        )
+
+    rows = [
+        row
+        for row in db.list_runtime_open_loop_signals(limit=20)
+        if str(row.get("status") or "") == "open"
+    ]
+    assert len(rows) == 1, [row.get("canonical_key") for row in rows]
+    # Nøglen beholder sin domæne-form: emnet er identitet ved SKRIVNING, ikke en
+    # erstatning for mødestedet som closure-governance læser tilbage.
+    assert rows[0]["canonical_key"] == "open-loop:open-loop:visible-run-one"
+    # Rækken er set igen i den anden kørsel, ikke dubleret.
+    assert rows[0]["run_id"] == "visible-run-two"
+
+
+def test_different_topics_stay_separate_rows(isolated_runtime) -> None:
+    """Emne-nøglen må ikke smelte to forskellige undersøgelser sammen."""
+    db = isolated_runtime.db
+    tracking = isolated_runtime.open_loop_tracking
+
+    base = {
+        "signal_type": "open-loop",
+        "status": "open",
+        "summary": "A bounded loop is still unresolved.",
+        "rationale": "Live pressure in the same domain.",
+        "status_reason": "The bounded thread is still visibly unresolved.",
+        "source_kind": "derived-runtime-open-loop",
+        "confidence": "high",
+        "evidence_summary": "focus evidence",
+        "support_summary": "focus support",
+        "support_count": 2,
+        "session_count": 1,
+    }
+
+    tracking._persist_open_loop_signals(
+        signals=[
+            {
+                **base,
+                "canonical_key": "open-loop:open-loop:visible-run-one",
+                "title": "Open loop: Kortlægger hvor origin stadig forbruges",
+            }
+        ],
+        session_id="test-session",
+        run_id="visible-run-one",
+    )
+    tracking._persist_open_loop_signals(
+        signals=[
+            {
+                **base,
+                "canonical_key": "open-loop:open-loop:visible-run-two",
+                "title": "Open loop: Kører kontrafaktisk eksperiment gennem gate-kæden",
+            }
+        ],
+        session_id="test-session",
+        run_id="visible-run-two",
+    )
+
+    rows = [
+        row
+        for row in db.list_runtime_open_loop_signals(limit=20)
+        if str(row.get("status") or "") == "open"
+    ]
+    assert len(rows) == 2, [row.get("title") for row in rows]
 
 
 def test_open_loop_surface_forms_softening_loop_for_easing_domain(
@@ -737,3 +965,115 @@ def test_extract_open_loop_candidates_ready_readiness_does_not_raise(
     # Must not raise TypeError: unhashable type: 'dict_keys'.
     candidates = mod._extract_open_loop_candidates()
     assert isinstance(candidates, list)
+
+
+def test_per_turn_loop_keeps_run_id_as_source_run_id_not_as_identity(
+    isolated_runtime,
+) -> None:
+    tracking = isolated_runtime.open_loop_tracking
+    db = isolated_runtime.db
+    signal = {
+        "signal_type": "open-loop",
+        "canonical_key": "open-loop:open-loop:visible-first",
+        "title": "Open loop: something",
+        "summary": "s",
+    }
+
+    tracking._persist_open_loop_signals(signals=[signal], session_id="s", run_id="visible-first")
+    # Samme emne i en senere kørsel: samme række, source_run_id bliver.
+    tracking._persist_open_loop_signals(
+        signals=[{**signal, "canonical_key": "open-loop:open-loop:visible-second"}],
+        session_id="s", run_id="visible-second",
+    )
+
+    rows = db.list_runtime_open_loop_signals(limit=10)
+    assert len(rows) == 1
+    assert rows[0]["thread_id"]
+    assert rows[0]["run_id"] == "visible-second"
+    assert rows[0]["source_run_id"] == "visible-first"
+
+
+# ---------------------------------------------------------------------------
+# Titel-formulering — maalt 3/12-2026 mod de levende data
+# ---------------------------------------------------------------------------
+
+
+def test_loop_title_strips_a_label_that_is_already_in_the_subject() -> None:
+    """Traaden arvede sin titel fra en open-loop-raekke og fik praefikset ovenpaa.
+
+    Maalt i `runtime_open_loop_signals`: én titel lød «Open loop: Open loop: Har
+    maalt processtart …». Indpakkeren laeste ikke sit eget indhold.
+    """
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    title = _loop_title(
+        label="Open loop", subject="Open loop: Har målt processtart og kadence"
+    )
+    assert title == "Open loop: Har målt processtart og kadence"
+    assert title.count("Open loop:") == 1
+
+
+def test_loop_title_strips_repeated_labels_from_every_kind() -> None:
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    assert (
+        _loop_title(
+            label="Closed loop",
+            subject="Open loop: Softening loop: Resthullet er delvist lukket",
+        )
+        == "Closed loop: Resthullet er delvist lukket"
+    )
+
+
+def test_loop_title_removes_truncation_mark_and_cuts_at_a_clause() -> None:
+    """Kilden er en baerings-titel der allerede er klippet med «…»."""
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    title = _loop_title(
+        label="Open loop",
+        subject=(
+            "Resthullet er delvist lukket — referencen i commit-trailere og "
+            "DB-record gør sletning sværere at skjule, men ikke umulig for en …"
+        ),
+    )
+    assert "…" not in title
+    assert not title.rstrip().endswith("—")
+    assert len(title) <= len("Open loop: ") + 88
+
+
+def test_loop_title_cuts_a_long_subject_at_a_word_boundary() -> None:
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    title = _loop_title(
+        label="Open loop",
+        subject="ord " * 60,
+    )
+    assert len(title) <= len("Open loop: ") + 88
+    assert not title.endswith(" ")
+    assert "  " not in title
+
+
+def test_loop_title_falls_back_to_the_domain_when_the_subject_is_empty() -> None:
+    """Et tomt emne maa ikke give en titel der kun er et praefiks."""
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    assert _loop_title(label="Open loop", subject="   ", domain_key="visible-run-abc") == (
+        "Open loop: Visible run abc"
+    )
+    assert _loop_title(label="Open loop", subject="Open loop:") == "Open loop: Open loop"
+
+
+def test_mid_sentence_lowercases_only_the_first_letter() -> None:
+    """`str.lower()` paa hele emnet oedelagde egennavne i summary-feltet."""
+    from core.services.open_loop_signal_tracking import _as_mid_sentence
+
+    assert _as_mid_sentence("Resthullet er delvist lukket") == "resthullet er delvist lukket"
+    assert _as_mid_sentence("DB-record og GPT-analyse") == "dB-record og GPT-analyse"
+
+
+def test_loop_title_is_a_statement_not_a_question() -> None:
+    """Titlen skal vaere et emne — ikke et spoergsmaal og ikke et handlingspaabud."""
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    title = _loop_title(label="Open loop", subject="Skal hente Sonnets branch")
+    assert not title.endswith("?")

@@ -54,6 +54,18 @@ def test_repeat_on_active_lesson_counts_closure(db):
     assert r["last_repeated_at"]
 
 
+def test_repeated_lesson_keeps_first_at_and_updates_example(db):
+    first = L.upsert_lesson(signature="silent chain break example", lesson="gammel kommando",
+                            source=L.SOURCE_TOOL_ERROR, activate=True, now="2026-12-01T10:00:00Z")
+    assert L.get_lesson(first["id"])["lesson"] == "gammel kommando"
+    L.upsert_lesson(signature="silent chain break example", lesson="ny kommando",
+                    source=L.SOURCE_TOOL_ERROR, now="2026-12-02T10:00:00Z")
+    stored = L.get_lesson(first["id"])
+    assert stored["lesson"] == "ny kommando"
+    assert stored["first_at"] == first["first_at"] == "2026-12-01T10:00:00Z"
+    assert stored["repeated_count"] == 1
+
+
 def test_ingen_kilde_aktiveres_straks(db):
     """Hed «correction_is_active_immediately» indtil 7/9-2026.
 

@@ -26,10 +26,16 @@ COVERED_DIRS = ("core/",)
 
 # Few known modules whose tests live in non-standard locations
 KNOWN_MAPPINGS: dict[str, str] = {
+    # C2-triggeren testes efter modulstien (tests/services/), samme moenster
+    # som tool_router nedenfor — testen ligger der og har altid gjort det.
+    "core/services/signal_delta_trigger.py": "tests/services/test_signal_delta_trigger.py",
     "core/services/tool_router.py": "tests/services/test_tool_router.py",
     "core/services/tool_result_store.py": "tests/services/test_tool_result_store.py",
     "core/services/events_retention.py": "tests/services/test_events_retention.py",
     "core/services/cache_maintenance_daemon.py": "tests/services/test_cache_maintenance_daemon.py",
+    # Anthropic-compat oversætteren testes efter modulstien (tests/services/),
+    # samme mønster som tool_router og tool_result_store ovenfor.
+    "core/services/anthropic_translator.py": "tests/services/test_anthropic_translator.py",
     # Cold-tier stub rendering in the structured transcript builder.
     "core/services/prompt_sections/transcript_sections.py": "tests/services/test_transcript_sections_cold.py",
     "core/runtime/workspace_paths.py": "tests/runtime/test_workspace_paths.py",
@@ -41,10 +47,34 @@ KNOWN_MAPPINGS: dict[str, str] = {
     "core/services/recurring_tasks.py": "tests/test_user_scope_154.py",
     "core/services/user_scope.py": "tests/test_user_scope_154.py",
     "core/services/workspace_crypto.py": "tests/test_workspace_cutover.py",
+    # Jarvis' kontinuitets-arbejde (4/10-2026): testene er navngivet efter
+    # FUNKTIONEN, ikke modulet, og det er den rigtige navngivning her —
+    # `test_handover.py` maaler `write_handover` ende til ende, og modulet er
+    # kun den ene halvdel af vejen. Uden linjen blokerede gaten enhver FLETTE
+    # af hans arbejde: en merge gen-stager alt, saa gaten doemte hans filer i
+    # min commit, og hans egen commit havde allerede passeret.
+    "core/services/handover_tools.py": "tests/test_handover.py",
+    # Sessionstitler (13/10-2026): testene ligger i test_session_navngivning.py,
+    # fordi de maaler FUNKTIONEN — navngivningen af en session — og ikke
+    # modulet. Samme grund som handover-linjen ovenfor, og de daekker baade
+    # pladsholder-reglen og titling-sweepet.
+    "core/services/session_titling.py": "tests/test_session_navngivning.py",
     # Boy Scout-split fra db.py — testet via #154-isolation + surfaces.
     "core/runtime/db_autonomy.py": "tests/test_user_scope_154.py",
     "core/runtime/db_private_brain.py": "tests/test_user_scope_154.py",
     "core/runtime/db_scheduled_tasks.py": "tests/test_agent_runtime_phase3_scheduler.py",
+    # (14/11-2026) `stream.py` testes hvor dispatch-testene bor — i
+    # `tests/tools/claude_dispatch/`. Uden linjen blokerede gaten en rettelse
+    # hvis test FILEN faktisk fandtes, blot ikke paa den sti navnekonventionen
+    # pegede paa.
+    "core/tools/claude_dispatch/stream.py": "tests/tools/claude_dispatch/test_stream.py",
+    # Nexus principal-til-principal (3/12-2026): de to moduler er en
+    # operationstabel og et rum-register der testes ende-til-ende gennem
+    # gatewayen i test_nexus_peer_messaging.py — testen maaler FUNKTIONEN
+    # (GPT <-> Claude gennem Nexus), ikke modulet. Maalt: filen importerer
+    # begge moduler og asserterer OPERATIONS hhv. create_room/read_room/post_to_room.
+    "core/services/nexus_ops_peer.py": "tests/test_nexus_peer_messaging.py",
+    "core/services/nexus_peer_rooms.py": "tests/test_nexus_peer_messaging.py",
     "core/services/dream_hypothesis_generator.py": "tests/runtime/test_db_schema_multiuser.py",
     # Group 4: permission scope filters — tests live in tests/multi_user/
     # Mapping added 2026-05-28.
@@ -141,7 +171,7 @@ KNOWN_MAPPINGS: dict[str, str] = {
     # exercised: adapters via the deepseek thinking-param suite (direct
     # import), streaming via the agent/step envelope suite (monkeypatch seam).
     "core/services/cheap_provider_runtime_adapters.py": "tests/services/test_deepseek_thinking_param.py",
-    "core/services/cheap_provider_runtime_streaming.py": "tests/api/test_agent_step_envelope.py",
+    "core/services/cheap_provider_runtime_streaming.py": "tests/test_cheap_provider_runtime_streaming.py",
     # jarvis-code parity Fase 2 Task 3 (2026-07-14) — split god-file modules
     # (agent_runtime.py → agent_runtime_base/spawn/surfaces/council, commit
     # 7e342891) never got their own tests/test_agent_runtime_<name>.py; general
@@ -154,6 +184,10 @@ KNOWN_MAPPINGS: dict[str, str] = {
     # implementeringsplanen (tests/test_notifikationer_lager.py) fordi senere
     # opgaver (hydrering, ruter) lægger flere tests i samme fil-familie.
     "core/services/notifikationer.py": "tests/test_notifikationer_lager.py",
+    # Cost-surface (15/10-2026): testen ligger i tests/services/ efter modulstien,
+    # ikke i tests/ — samme moenster som tool_router ovenfor. Uden linjen blokerede
+    # gaten enhver aendring i filen (fx granted/topped_up-opdelingen).
+    "core/services/central_cost_surface.py": "tests/services/test_central_cost_surface.py",
 }
 
 

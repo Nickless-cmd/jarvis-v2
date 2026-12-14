@@ -74,6 +74,56 @@ def _inner_tick_during_chat_enabled() -> bool:
         return True
 
 
+def _aktive_maal(*, limit: int = 5) -> list[dict[str, Any]]:
+    """Aktive mål fra BEGGE mål-butikker — de kan ikke være usynlige for sansningen.
+
+    MÅLT 29/10-2026: `sense_phase` læste kun `autonomous_goals`. Den butik er en
+    JSON-fil med **3.691 mål, alle i `pending`, nul i `active`** — og der findes
+    ingen kode der promoverer et mål fra pending til active (`update_goal_status`
+    findes, men kaldes kun manuelt). `advance_goals`-grenen i
+    `_identify_priorities` kunne derfor ALDRIG fyre, uanset hvor meget arbejde
+    der lå: hjerteslaget stod på `productive_idle` seks tik i træk (90 minutter)
+    med 5 ventende initiativer i køen.
+
+    Den butik der FAKTISK har aktive mål er `long_horizon_goals` — DB-tabellen
+    som `goal_create`/`goal_update` skriver til (målt: 1 aktiv). Den blev aldrig
+    læst her. Det er samme fejlform som guard-emitteren og Smiths Trin 2: en gren
+    der ser rigtig ud i koden og hvis indgangsbetingelse intet kan opfylde.
+
+    Læser begge og dedup'er på goal_id, så et aktivt mål ikke kan forsvinde ved
+    at bo i den forkerte butik.
+    """
+    maal: list[dict[str, Any]] = []
+    sete: set[str] = set()
+
+    def _tilfoej(rows: Any) -> None:
+        for g in rows or []:
+            if not isinstance(g, dict):
+                continue
+            gid = str(g.get("goal_id") or g.get("id") or "")
+            if gid and gid in sete:
+                continue
+            if gid:
+                sete.add(gid)
+            maal.append({
+                "goal_id": g.get("goal_id") or g.get("id"),
+                "title": g.get("title"),
+                "priority": g.get("priority"),
+            })
+
+    try:
+        from core.services.autonomous_goals import list_goals
+        _tilfoej(list_goals(status="active", parent_id="any", limit=limit))
+    except Exception:  # butikken kan mangle eller kaste — den anden skal stadig læses
+        logger.debug("_aktive_maal: autonomous_goals kunne ikke læses", exc_info=True)
+    try:
+        from core.services.long_horizon_goals import list_active_goals
+        _tilfoej(list_active_goals(limit=limit))
+    except Exception:  # samme: én brækkende butik må ikke gøre sansningen blind
+        logger.debug("_aktive_maal: long_horizon_goals kunne ikke læses", exc_info=True)
+    return maal[:limit]
+
+
 # ── Phase 1: Sense ─────────────────────────────────────────────────────
 
 
@@ -89,24 +139,17 @@ def sense_phase(*, name: str = "default") -> dict[str, Any]:
         from core.services.mood_oscillator import get_current_mood, get_mood_intensity
         signals["mood_name"] = str(get_current_mood() or "")
         signals["mood_intensity"] = float(get_mood_intensity() or 0.0)
-    except Exception:
+    except Exception:  # humøret er en berigelse af signalet, ikke en forudsætning for ticket
         pass
     try:
         from core.services.affective_meta_state import current_temperature_field
         signals["temperature_field"] = str(current_temperature_field() or "")
-    except Exception:
+    except Exception:  # samme: et manglende temperaturfelt må ikke vælte sansningen
         pass
 
-    # Active goals
-    try:
-        from core.services.autonomous_goals import list_goals
-        active = list_goals(status="active", parent_id="any", limit=5)
-        signals["active_goals"] = [
-            {"goal_id": g.get("goal_id"), "title": g.get("title"), "priority": g.get("priority")}
-            for g in active
-        ]
-    except Exception:
-        signals["active_goals"] = []
+    # Active goals — fra BEGGE butikker. Se `_aktive_maal`: den ene butik havde
+    # 3.691 mål i `pending` og nul i `active`, så denne linje var altid tom.
+    signals["active_goals"] = _aktive_maal(limit=5)
 
     # Recent eventbus activity (last hour)
     try:
@@ -183,6 +226,24 @@ def _identify_priorities(signals: dict[str, Any]) -> list[str]:
         priorities.append("compact_context")
     if signals.get("active_goals"):
         priorities.append("advance_goals")
+    else:
+        # 3/11-2026: et TOMT maal-loft er selv et signal.
+        #
+        # Maalt: `long_horizon_goals` havde 8 abandoned + 7 completed og NUL
+        # aktive. Det sidste blev abandoned 09:50:27, og `tick_dispatched`
+        # stoppede samtidig — sidste dispatch kl. 09:49. Derefter var hvert
+        # eneste tik `productive_idle` i otte timer: ikke fordi der intet var
+        # at lave, men fordi dispatch-grenen kraever en prioritet, og den
+        # eneste prioritetskilde der altid var der, var et aktivt maal.
+        #
+        # Koden antog det modsatte. Kommentaren ved `advance_goals`-grenen
+        # nedenfor sagde at `active_goals` "altid er ikke-tom (eet aktivt
+        # maal)" — og den antagelse holdt indtil maalene loeb ud. Saa faldt
+        # hele dispatch-stien tavst tilbage til tomgang uden at nogen sagde
+        # til, og den gren der skulle foreslaa arbejde blev uopnaaelig.
+        #
+        # At maalene er loebet ud er praecis noget der skal handles paa.
+        priorities.append("goal_starvation")
     if int(signals.get("errors_last_hour") or 0) >= 5:
         priorities.append("investigate_errors")
     return priorities
@@ -249,18 +310,38 @@ _MAX_CHAIN_PROPOSALS = 5
 
 
 def _collect_active_goals() -> list[dict[str, Any]]:
-    """Fetch active goals for chain proposal targeting."""
-    try:
-        from core.services.autonomous_goals import list_goals
-        return list_goals(status="active", parent_id="any", limit=5) or []
-    except Exception:
-        return []
+    """Fetch active goals for chain proposal targeting.
+
+    ⚠️ RETTET 29/10-2026. Den læste før kun `autonomous_goals`, hvor intet mål
+    nogensinde blev `active`, så C3-forslagene i `productive_idle` (afsnit 8)
+    aldrig blev dannet — samme døde gren som `sense_phase` havde, og som
+    `_aktive_maal` blev skrevet for at lukke.
+
+    At koble den til uden videre var ikke nok: `_exec_propose_skill_chain` kalder
+    en LLM per mål, og `productive_idle` kører ved hvert ledigt tick (hvert 15.
+    minut). Dedup'en i `_propose_skill_chains_in_idle` sker EFTER kaldet, så den
+    sparer lagring — ikke penge. Gaten der gør omkostningen bæredygtig ligger
+    derfor i den funktion: ét kald pr. NYT aktivt mål.
+    """
+    return _aktive_maal(limit=5)
 
 
 def _propose_skill_chains_in_idle(max_goals: int = 3) -> list[dict[str, Any]]:
     """Propose skill chains for active goals. Time-bounded, never blocks."""
     global _chain_proposals
     goals = _collect_active_goals()[:max_goals]
+    if not goals:
+        return []
+
+    # GATEN (29/10-2026). Et mål der allerede HAR et forslag bliver ikke
+    # foreslået igen. Dedup'en nedenfor kører efter LLM-kaldet — den sparer
+    # lagring, ikke penge — så uden denne linje kaldte hvert ledige tick LLM'en
+    # for det samme mål: op til 192 kald i døgnet for forslag der blev kastet
+    # væk med det samme. Med gaten koster grenen ét kald pr. NYT aktivt mål.
+    allerede_foreslaaet = {
+        str(cp.get("goal_id") or "") for cp in _chain_proposals if cp.get("goal_id")
+    }
+    goals = [g for g in goals if str(g.get("goal_id") or "") not in allerede_foreslaaet]
     if not goals:
         return []
 
@@ -365,13 +446,16 @@ def productive_idle(*, budget_seconds: float = _PRODUCTIVE_IDLE_BUDGET_SECONDS) 
         except Exception:
             pass
 
-    # 3. Surprise detection (anomaly scan)
+    # 3. Surprise detection (anomaly scan). The full dispatch path scans in
+    # `_build_influence_trace`; productive_idle is the mutually exclusive path
+    # for ticks without runnable priorities, so it needs its own scan here.
     if _budget_left():
         try:
-            from core.services.surprise_detector import scan_for_surprises  # type: ignore
-            res = scan_for_surprises()
-            if res and res.get("surprises_detected"):
-                actions.append(f"surprises:{res.get('count', 0)}")
+            from core.services.surprise_detector import check_surprises
+            res = check_surprises()
+            for surprise_kind, count in res.items():
+                if isinstance(count, int) and count > 0:
+                    actions.append(f"surprises:{surprise_kind}={count}")
         except Exception:
             pass
 
@@ -417,13 +501,8 @@ def productive_idle(*, budget_seconds: float = _PRODUCTIVE_IDLE_BUDGET_SECONDS) 
             if cur_fatigue > 0.3:
                 # Stronger decay: 8% per idle tick (vs 3% from passive decay)
                 eb["fatigue"] = max(0.0, cur_fatigue * 0.92)
+                # Kun eget felt — resten arves atomisk af upsert (race-værn 1/12-2026).
                 upsert_cognitive_personality_vector(
-                    confidence_by_domain=str(pv.get("confidence_by_domain", "{}")),
-                    communication_style=str(pv.get("communication_style", "{}")),
-                    learned_preferences=str(pv.get("learned_preferences", "[]")),
-                    recurring_mistakes=str(pv.get("recurring_mistakes", "[]")),
-                    strengths_discovered=str(pv.get("strengths_discovered", "[]")),
-                    current_bearing=str(pv.get("current_bearing", "")),
                     emotional_baseline=_json.dumps(eb, ensure_ascii=False),
                 )
                 actions.append(f"idle_recovery:fatigue {cur_fatigue:.2f}→{eb['fatigue']:.2f}")
@@ -667,6 +746,39 @@ def act_phase(
                 "idle_result": idle_result,
             }
 
+        # C3 — forslag til aktive mål (29/10-2026, MÅLT; præmis rettet 3/11).
+        #
+        # Grenen lå oprindeligt i `productive_idle`. 29/10 blev den flyttet her
+        # med begrundelsen at den var UOPNÅELIG der: `active_goals` var "altid
+        # ikke-tom (ét aktivt mål)", så `_identify_priorities` tilføjede
+        # `advance_goals` hver gang — og `if priorities:` vinder altid over
+        # `productive_idle`.
+        #
+        # Den præmis brød 3/11-2026 kl. 09:50:27, hvor det sidste aktive mål
+        # blev `abandoned`. Siden da var `active_goals` tom, `priorities` tom,
+        # og hvert tik gik til `productive_idle` — otte timer i træk. Så
+        # grenen var ikke uopnåelig; den var afhængig af en antagelse der
+        # kunne holde op med at gælde, uden at nogen opdagede det.
+        #
+        # Rettelsen er i `_identify_priorities`: et tomt mål-loft giver nu
+        # prioriteten `goal_starvation`, så dispatch-stien ikke kan falde
+        # permanent tilbage til tomgang.
+        #
+        # Gaten i `_propose_skill_chains_in_idle` gør kaldet til ét pr. NYT
+        # mål: denne linje koster en DB-læsning pr. tick og en LLM kun når et
+        # mål dukker op første gang.
+        pursuit_result: dict[str, Any] | None = None
+        if "advance_goals" in priorities:
+            try:
+                from core.services.goal_pursuit import run_goal_pursuit_cycle
+                pursuit_result = run_goal_pursuit_cycle()
+            except Exception:
+                logger.warning("act_phase: goal_pursuit fejlede", exc_info=True)
+            try:
+                _propose_skill_chains_in_idle(max_goals=2)
+            except Exception:  # forslag er en berigelse — må ikke vælte ticken
+                logger.debug("act_phase: skill-chain-forslag fejlede", exc_info=True)
+
         # Action warranted — dispatch to existing tick
         try:
             from core.services.heartbeat_runtime import run_heartbeat_tick
@@ -679,18 +791,46 @@ def act_phase(
             # productive_idle so baseline rhythms keep firing.
             if tick_status == "blocked":
                 idle_result = productive_idle()
+                tick_dict = getattr(tick_result, "tick", None) or {}
                 return {
                     "kind": "tick_blocked_then_idle",
                     "trigger": trigger,
                     "had_priorities": bool(priorities),
                     "tick_status": tick_status,
+                    "goal_pursuit": pursuit_result,
+                    "result": {
+                        "tick_status": tick_status,
+                        "action_status": str(tick_dict.get("action_status") or ""),
+                        "action_type": str(tick_dict.get("action_type") or ""),
+                        "action_summary": str(tick_dict.get("action_summary") or ""),
+                        "decision_type": str(tick_dict.get("decision_type") or ""),
+                        "blocked_reason": str(tick_dict.get("blocked_reason") or ""),
+                    },
                     "idle_result": idle_result,
                 }
+            # 3/11-2026: dispatch-grenen returnerede KUN `tick_status`. Scoren
+            # læser `actions`, så et dispatch kunne ikke skelnes fra et
+            # resultatløst et — den fik 0 reaktionspoint uanset udfald, mens
+            # testen brugte en fixture med `actions` som produktionen aldrig
+            # leverer. `HeartbeatExecutionResult.tick` bærer det ægte outcome
+            # (action_status/action_type/action_summary), persisteret i
+            # heartbeat_runtime_ticks. Det bæres nu videre som `result`.
+            tick_dict = getattr(tick_result, "tick", None) or {}
+            outcome = {
+                "tick_status": tick_status,
+                "action_status": str(tick_dict.get("action_status") or ""),
+                "action_type": str(tick_dict.get("action_type") or ""),
+                "action_summary": str(tick_dict.get("action_summary") or ""),
+                "decision_type": str(tick_dict.get("decision_type") or ""),
+                "blocked_reason": str(tick_dict.get("blocked_reason") or ""),
+            }
             return {
                 "kind": "tick_dispatched",
                 "trigger": trigger,
                 "had_priorities": bool(priorities),
                 "tick_status": tick_status,
+                "goal_pursuit": pursuit_result,
+                "result": outcome,
             }
         except Exception as exc:
             logger.warning("act_phase: tick dispatch failed: %s", exc)

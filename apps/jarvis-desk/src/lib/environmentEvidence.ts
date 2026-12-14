@@ -32,10 +32,13 @@ export interface EnvironmentEvidence {
 }
 
 const AGENT_RESULT_TOOLS = new Set([
+  // `Task` er den ENESTE agent-doer siden 10/11-2026. Den manglede her, saa
+  // miljoe-feltet var tomt for netop de agenter der faktisk koerer — maalt
+  // 11/11-2026 paa et rigtigt Task-svar.
+  'Task',
   'scout_agent',
   'explore', // gammelt navn (omdøbt 17/9-2026) — gemte ture bruger det stadig
   'spawn_agent_task',
-  'quick_council_check',
   'dispatch_code_mode_task',
 ])
 
@@ -65,7 +68,7 @@ function goalFrom(input: Record<string, unknown>): string | undefined {
 /**
  * Pak runtimens indpakning af et tool-resultat ud.
  *
- * Et resultat fra explore/spawn_agent_task/quick_council_check når ALDRIG
+ * Et resultat fra explore/spawn_agent_task når ALDRIG
  * klienten som ren JSON. Fire lag kan ligge udenom, og de kan optræde sammen:
  *
  *   ⚠ <advarsel>\n\n        simple_tool_executor.py (soft_warn)
@@ -111,6 +114,24 @@ function textValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
+/** Statusser der beskriver et UDFALD — sande ogsaa efter kaldet er slut. */
+const UDFALDS_STATUS = new Set([
+  'completed', 'succeeded', 'success', 'done', 'finished',
+  'failed', 'error', 'cancelled', 'canceled', 'aborted', 'interrupted',
+  'timed_out', 'timeout', 'expired', 'stuck', 'orphaned',
+])
+
+/** Kun et udfald er sandt om en agent efter dispatch-kaldet er returneret.
+ *
+ * `Task` svarer med det samme og kører videre i minutter: maalt 11/11-2026 bar
+ * 41 Task-kald i én session alle `assignment_status: "queued"`. `queued` staar i
+ * `AKTIVE` i agentSynlighed, saa hver raekke paastod «koerer» resten af
+ * samtalen — ogsaa efter agenten var faerdig eller doed. En koe-status er
+ * HISTORIE, ikke en levetid; nutiden kommer fra projektionen. */
+function udfaldsStatus(value: string | undefined): string | undefined {
+  return value && UDFALDS_STATUS.has(value.toLowerCase()) ? value : undefined
+}
+
 function agentReferences(tool: ToolEvidence): AgentReference[] {
   if (!AGENT_RESULT_TOOLS.has(tool.name)) return []
   // IKKE en tidlig return naar resultatet ikke kan parses: et hegnet, klippet
@@ -128,7 +149,17 @@ function agentReferences(tool: ToolEvidence): AgentReference[] {
       // KUN agent_status. simple_tools.py:2112 filtrerer `status` ud af dumpen,
       // saa den `status` der evt. overlever er TOOLETS — «ok» er ikke en
       // agent-tilstand, og «koerer»-tjekket ville aldrig lyse.
-      status: result ? textValue(result.agent_status) : undefined,
+      //
+      // `Task` bærer sin tilstand i `assignment_status` (maalt 11/11-2026 paa et
+      // rigtigt svar: {agent_id, assignment_id, assignment_status:"queued"}).
+      // Uden det faldt status til undefined — og `agentSkalStaaFremme()` skjuler
+      // netop en tom status, saa agenten forsvandt selv om navnet kom med.
+      //
+      // MEN den status er et OJEBLIKBILLEDE fra dispatch, ikke en levetid — se
+      // `udfaldsStatus`. Kun et udfald er sandt efter kaldet.
+      status: result
+        ? udfaldsStatus(textValue(result.agent_status) ?? textValue(result.assignment_status))
+        : undefined,
       dispatchToolUseId: tool.id,
     })
   }
@@ -142,7 +173,7 @@ function agentReferences(tool: ToolEvidence): AgentReference[] {
         agentId,
         role: textValue(row.role),
         goal: textValue(row.goal) ?? commonGoal,
-        status: textValue(row.status),
+        status: udfaldsStatus(textValue(row.status)),
         dispatchToolUseId: tool.id,
       })
     }

@@ -1,0 +1,21 @@
+import { chromium } from '/tmp/claude-1000/-media-projects-jarvis-v2/3caf21b0-6222-41dc-8efe-b8e50bf7bee8/scratchpad/wt-kandidat/apps/jarvis-desk/node_modules/playwright/index.mjs'
+const b = await chromium.connectOverCDP('http://127.0.0.1:9333')
+const page = b.contexts().flatMap((c) => c.pages()).find((p) => /index\.html$/.test(p.url()))
+const cdp = await page.context().newCDPSession(page); await cdp.send('Performance.enable')
+const m = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]))
+const aktiv = await page.evaluate(() => Boolean(document.querySelector('.rv-arbejdsrunde[data-aktiv-runde]')))
+console.log('aktiv rundelinje nu:', aktiv)
+const vindue = async (navn, css, sek = 6) => {
+  let h; if (css) h = await page.addStyleTag({ content: css })
+  await page.waitForTimeout(400)
+  const a = await m(); await page.waitForTimeout(sek * 1000); const z = await m()
+  if (h) await h.evaluate((e) => e.remove())
+  console.log(navn.padEnd(52), 'layouts/s', ((z.LayoutCount - a.LayoutCount) / sek).toFixed(0).padStart(4), ' hovedtråd', (((z.TaskDuration - a.TaskDuration) / sek) * 100).toFixed(0).padStart(3) + '%', ' layout', (((z.LayoutDuration - a.LayoutDuration) / sek) * 100).toFixed(0).padStart(3) + '%', ' stil', (((z.RecalcStyleDuration - a.RecalcStyleDuration) / sek) * 100).toFixed(0).padStart(3) + '%', ' script', (((z.ScriptDuration - a.ScriptDuration) / sek) * 100).toFixed(0).padStart(3) + '%')
+}
+await vindue('som den er')
+await vindue('alle CSS-animationer slået fra', '*, *::before, *::after { animation: none !important; transition: none !important; }')
+await vindue('kun shimmer + glimt slået fra', '.shimmer, .shimmer *, .rv-ikon-glimt { animation: none !important; }')
+await vindue('den aktive rundelinje skjult (display:none)', '.rv-arbejdsrunde[data-aktiv-runde] { display: none !important; }')
+await vindue('hele den levende besked skjult', '.msg-block:last-of-type { display: none !important; }')
+await vindue('som den er (igen)')
+await b.close()

@@ -65,7 +65,8 @@ def test_full_generation_tick_registers(isolated_runtime):
     assert res2["registered"] == 0 and res2["duplicate"] >= 1
 
 
-def test_grounded_samples_resolve_hypothesis(isolated_runtime):
+def test_grounded_samples_resolve_hypothesis(isolated_runtime, monkeypatch):
+    monkeypatch.setattr("core.services.dream_domains.domaene_for_tur", lambda t, **k: None)
     _seed_edges(isolated_runtime, [("memory.recall_fail", "somatic.stress", 4, "inferred-kind")])
     gen.run_hypothesis_generation_tick()
     hyp_id = gen.list_active_hypotheses()[0]["hyp_id"]
@@ -179,3 +180,177 @@ def test_self_triggered_confirmation_quarantined(isolated_runtime):
     out = gen.record_governed_sample(hyp_id, supports=True, source="run_outcome",
                                      ground_ref="run-x", triggered_by=hyp_id)
     assert out["hyp_status"] == "quarantined"
+
+
+def test_samme_evidens_taeller_kun_en_gang_paa_tvaers_af_kald(isolated_runtime):
+    """VARIG idempotens (målt 4/11-2026).
+
+    Dedup'en i `gov.evaluate()` virker kun INDEN FOR én evaluering. Generatoren indsatte
+    samme observation som en NY række hver gang og brugte den GEMTE confidence som
+    indgang — så samme falsifikation leveret ved to kald gav 0,8 → 0,4 → 0,2. Målt i
+    drift: 4.815 hypoteser havde samme (source, ground_ref) op til 5 gange.
+
+    Testen kræver at kontrakten holder på tværs af separate kald, ikke kun i ét sæt.
+    """
+    _seed_edges(isolated_runtime, [("memory.recall_fail", "somatic.stress", 4, "inferred-kind")])
+    gen.run_hypothesis_generation_tick()
+    hyp_id = gen.list_active_hypotheses()[0]["hyp_id"]
+
+    foerste = gen.record_governed_sample(hyp_id, supports=False, falsifies=True,
+                                         source="run_outcome", ground_ref="run-1")
+    assert foerste["status"] == "ok"
+    conf_efter_foerste = foerste["confidence"]
+
+    # Samme observation igen — to gange. Confidence må IKKE flytte sig.
+    for _ in range(2):
+        igen = gen.record_governed_sample(hyp_id, supports=False, falsifies=True,
+                                          source="run_outcome", ground_ref="run-1")
+        assert igen["status"] == "noop", f"duplikat skulle afvises, fik {igen}"
+        assert igen["reason"] == "duplikat-evidens"
+
+    from core.runtime.db import connect
+    with connect() as c:
+        n = c.execute("SELECT COUNT(*) FROM central_hypothesis_samples WHERE hyp_id=?",
+                      (hyp_id,)).fetchone()[0]
+        conf = c.execute("SELECT confidence FROM central_hypotheses WHERE hyp_id=?",
+                         (hyp_id,)).fetchone()[0]
+    assert n == 1, f"kun ét sample må være gemt, fik {n}"
+    assert conf == conf_efter_foerste, f"confidence flyttede sig: {conf_efter_foerste} → {conf}"
+
+
+def test_forskellige_ground_ref_taeller_hver_for_sig(isolated_runtime):
+    """Modstykket: dedup'en må ikke slå for hårdt. Unik evidens skal stadig virke."""
+    _seed_edges(isolated_runtime, [("memory.recall_fail", "somatic.stress", 4, "inferred-kind")])
+    gen.run_hypothesis_generation_tick()
+    hyp_id = gen.list_active_hypotheses()[0]["hyp_id"]
+
+    a = gen.record_governed_sample(hyp_id, supports=False, falsifies=True,
+                                   source="run_outcome", ground_ref="run-a")
+    b = gen.record_governed_sample(hyp_id, supports=False, falsifies=True,
+                                   source="run_outcome", ground_ref="run-b")
+    assert a["status"] == "ok" and b["status"] == "ok"
+    assert b["confidence"] < a["confidence"], "to unikke falsifikationer skal trække mere end én"
+
+    from core.runtime.db import connect
+    with connect() as c:
+        n = c.execute("SELECT COUNT(*) FROM central_hypothesis_samples WHERE hyp_id=?",
+                      (hyp_id,)).fetchone()[0]
+    assert n == 2
+
+
+# ── Outcome kommer fra EVIDENSEN, ikke fra en confidence-taerskel ─────────────────
+def _insert_dom_hyp(hyp_id: str, *, confidence: float, sample_size: int = 5) -> None:
+    import json as _json
+    from datetime import datetime, timezone
+    from core.runtime.db import connect
+    gen.ensure_schema()
+    now = datetime.now(timezone.utc).isoformat()
+    with connect() as c:
+        c.execute(
+            "INSERT INTO central_hypotheses (hyp_id, source, statement, prediction,"
+            " null_hypothesis, success_criterion, sample_size, ttl_seconds, provenance_json,"
+            " confidence, status, outcome, grounded_samples, created_at, resolved_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (hyp_id, "test", "t", "p", "n", "s", sample_size, 168 * 3600,
+             _json.dumps({"mechanism": "causal_edges", "family": "a->b", "cursor_id": "c1"}),
+             confidence, "active", None, 0, now, None))
+        c.commit()
+
+
+def _dom_row(hyp_id: str) -> dict:
+    from core.runtime.db import connect
+    with connect() as c:
+        r = c.execute("SELECT * FROM central_hypotheses WHERE hyp_id=?", (hyp_id,)).fetchone()
+    return dict(r)
+
+
+def test_stoette_flertal_men_lav_confidence_giver_supported(isolated_runtime):
+    """MAALT 4/11-2026: 16.658 af 32.983 'contradicted' (50,5 %) havde stoette >= modsigelse.
+
+    Den gamle regel var `outcome = 'supported' if verdict.confidence >= 0,5 else 'contradicted'`.
+    En Popper-modsigelse halverer confidence — saa en hypotese med 4 stoettende mod 1 modsigende
+    ender paa ~0,23 og blev stemplet 'modbevist', selv om evidensen IKKE modsagde den (4 > 1).
+    Det er samme fejlform som 0/0 -> 0.0: et tal der ikke maaler det navnet siger.
+    Kontrakten siger "uden lige saa mange der modsiger den".
+
+    (Fem RENE stoettende giver 0,583 og rammer ikke fejlen — derfor skal testen bruge blandet
+    evidens, praecis som de 16.658 i drift har.)
+    """
+    _insert_dom_hyp("hyp-lav-conf", confidence=0.30)
+    for i in range(4):
+        gen.record_governed_sample(
+            "hyp-lav-conf", supports=True, source="world_consequence",
+            ground_ref=f"stott-{i}", triggered_by="world")
+    gen.record_governed_sample(
+        "hyp-lav-conf", supports=False, falsifies=True, source="world_consequence",
+        ground_ref="mod-0", triggered_by="world")
+    row = _dom_row("hyp-lav-conf")
+    assert row["status"] == "resolved"
+    assert row["confidence"] < 0.5, (
+        f"testen rammer ikke fejlen: confidence {row['confidence']} er ikke under taersklen")
+    assert row["outcome"] == "supported", (
+        f"4 stoettende mod 1 modsigende blev doemt {row['outcome']!r} "
+        f"fordi confidence var {row['confidence']} — ikke fordi evidensen modsagde den")
+
+
+def test_flertal_af_modsigelser_giver_contradicted(isolated_runtime):
+    """Modproeven: naar modsigelserne faktisk er flertallet, skal dommen vaere contradicted —
+    ogsaa selv om confidence tilfaeldigvis ligger over 0,5."""
+    _insert_dom_hyp("hyp-mod", confidence=0.90)
+    for i in range(5):
+        gen.record_governed_sample(
+            "hyp-mod", supports=False, falsifies=True, source="world_consequence",
+            ground_ref=f"mod-{i}", triggered_by="world")
+    row = _dom_row("hyp-mod")
+    assert row["outcome"] == "contradicted", (
+        f"fem modsigelser og nul stoettende blev doemt {row['outcome']!r}")
+
+
+def test_jordet_men_retningsneutral_evidens_giver_ingen_dom(isolated_runtime):
+    """MAALT 4/11-2026: 2.896 af 140.775 afgjorte havde 5 jordede observationer hvor INGEN
+    stottede og INGEN modsagde — og blev alligevel stemplet 'supported' (confidence 0,676),
+    fordi den gamle regel kun saa paa tallet.
+
+    En ren `_stott > _mods`-regel ville goere dem til 'contradicted': 0 > 0 er falsk. Det er
+    samme fejlform med modsat fortegn — en dom uden grundlag. Kontrakten kraever at
+    overgangen GENTAGER sig, og en neutral observation siger intet om det. Derfor: ingen dom,
+    hypotesen forbliver aktiv og TTL-sweep'en afgoer senere.
+    """
+    _insert_dom_hyp("hyp-neutral", confidence=0.30)
+    for i in range(5):
+        gen.record_governed_sample(
+            "hyp-neutral", supports=False, falsifies=False, source="world_consequence",
+            ground_ref=f"obs-{i}", triggered_by="world")
+    row = _dom_row("hyp-neutral")
+    assert row["status"] == "active", (
+        f"retningsneutral evidens udloeste status {row['status']!r} — der er intet grundlag "
+        f"for en dom (outcome={row['outcome']!r})")
+    assert row["outcome"] is None, f"dom uden retning: outcome={row['outcome']!r}"
+    assert row["grounded_samples"] == 5, "observationerne skal stadig taelle som jordede"
+
+
+def test_like_mange_paa_begge_sider_giver_ingen_dom(isolated_runtime):
+    """MAALT 4/11-2026: 2.040 af 140.775 havde lige mange stottende og modsigende (fx 2-2)
+    og blev alle stemplet 'contradicted'. Kontrakten siger "uden lige saa mange der modsiger
+    den" — et 3-3-resultat opfylder den ikke, men det MODBEVISER den heller ikke.
+
+    2+2 mod sample_size=4: gaten ER passeret, det er selve retningen der er uafgjort.
+    (Med krav 5 ville det femte sample afgoere sagen foer det sjette kunne indsaettes —
+    hypotesen var allerede resolved, saa det sidste blev afvist som noop.)
+    """
+    _insert_dom_hyp("hyp-lige", confidence=0.50, sample_size=4)
+    for i in range(2):
+        gen.record_governed_sample(
+            "hyp-lige", supports=True, source="world_consequence",
+            ground_ref=f"st-{i}", triggered_by="world")
+    for i in range(2):
+        gen.record_governed_sample(
+            "hyp-lige", supports=False, falsifies=True, source="world_consequence",
+            ground_ref=f"mo-{i}", triggered_by="world")
+    row = _dom_row("hyp-lige")
+    assert row["grounded_samples"] == 4, (
+        f"testen rammer ikke gaten: {row['grounded_samples']} jordede mod krav 4")
+    assert row["status"] == "active", (
+        f"3-3 udloeste status {row['status']!r} (outcome={row['outcome']!r}) — "
+        f"ingen side har flertal")
+    assert row["outcome"] is None

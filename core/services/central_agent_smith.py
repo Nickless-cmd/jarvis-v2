@@ -147,8 +147,17 @@ def score(phrases: list[dict], similarity: float, patterns: list[dict],
     # «du gentager dig selv», men ordene alene kan aldrig baere ham hoejere.
     # Det var netop dét der gik galt 19. aug, hvor ren hyppighed sendte «det er
     # ikke» op paa prioritet 85.
-    s = (0.25 * min(1.0, max(0.0, similarity)) + 0.15 * phrase_term
-         + 0.10 * pattern_term + 0.50 * behaviour_term)
+    # Vaegtene summer til 1,0. Adfaerd har 0,55 og sproget 0,45, og det er ikke
+    # en kosmetisk fordeling: med 0,50/0,50 landede sproget MAXET praecis PAA
+    # stemme-taerskelen (0,5), saa et maalt moenster uden sprogligt sammenfald
+    # gav praecis 0,5 — én flue fra at tie. Maalt 8/10-2026 stod Smiths score
+    # paa 0,371 med `patterns: {}`: sproget alene kunne ikke baere ham, og
+    # adfaerds-oejet var tomt. 0,55 giver ét maalt moenster alene en margin over
+    # taersklen, saa stemmen hoeres naar det gaelder — ogsaa selvom sproget er
+    # helt varieret. Det var netop dét der gik galt 19. aug, hvor ren hyppighed
+    # sendte «det er ikke» op paa prioritet 85.
+    s = (0.20 * min(1.0, max(0.0, similarity)) + 0.15 * phrase_term
+         + 0.10 * pattern_term + 0.55 * behaviour_term)
     return round(min(1.0, s), 3)
 
 
@@ -183,6 +192,7 @@ import logging as _logging
 from datetime import UTC, datetime
 
 from core.services.central_agent_smith_escalation import (
+    _voice as escalation_voice,
     default_config,
     pattern_key,
     step_escalation,
@@ -257,17 +267,87 @@ def assess() -> dict[str, Any]:
 _LADDER_WINDOW_HOURS = 3
 
 
+def _measured_error_patterns(limit: int = 3) -> list[dict[str, Any]]:
+    """Gentagne fejl-moenstre fra `lessons` — ikke kun tomme loefter.
+
+    Smiths foerste adfaerds-oeje taalte kun tomme loefter, og dét signal gik
+    gennem `is_promise_of_action` — et regex over den SIDSTE saetning. Maalt
+    8/10-2026 stod hans `patterns` derfor tomt, mens han samtidig kunne se
+    gentagelsen raat («du har sagt "det er den" i 32 beskeder»). Filteret var
+    flaskehalsen, ikke maalingen.
+
+    `lessons` er den rette kilde frem for endnu et regex: en lektion der er set
+    to gange ER definitionen paa et moenster, og tabellen baerer baade
+    vaerktoejs-fejl (kode) og Bjoerns egne rettelser (alt andet). Vi opfinder
+    ingen ny sandhed — `repeated_count` er allerede maalt og skrevet.
+
+    Self-safe → tom liste.
+    """
+    try:
+        from core.runtime.db import connect
+        with connect() as conn:
+            rows = conn.execute(
+                "SELECT lesson, source, repeated_count FROM lessons "
+                "WHERE repeated_count >= 2 AND status = 'active' "
+                "ORDER BY repeated_count DESC, "
+                "last_repeated_at DESC LIMIT ?",
+                (max(1, int(limit)),)).fetchall()
+    except Exception:  # self-safe: laesefejl giver tom liste, ikke en veltet tur
+        return []
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        try:
+            tekst = " ".join(str(r["lesson"] or "").split())[:60]
+            n = int(r["repeated_count"] or 0)
+            if not tekst or n < 2:
+                continue
+            kilde = str(r["source"] or "ukendt").strip().lower()
+            # `source=regret` maa IKKE baere et moenster alene (rettet 29/10-2026).
+            # En regret er MIN reaktion paa noget — ikke en maalt fejl. Maalt
+            # konsekvens: lektion #38 (source=regret, n=2) om «Bruger afviste
+            # tool-call til bash» blev Trin 3 og armerede standing order #22.
+            # Bjoerns afvisning af et approval-kort er ikke et brudt loefte.
+            # Regret-lessons bliver derfor paa Trin 1 (kommentar) med mindre et
+            # ANDET vaern korroborerer dem via den tunbare kanal.
+            selv_bundet = kilde != "regret"
+            out.append({
+                "kind": "behaviour",
+                "label": f"gentaget fejl: {tekst}",
+                "metric": float(n),
+                "detail": f"{n}× ({kilde})",
+                # `self_bound` saettes kun naar maalingen selv kan baere det. Et
+                # gentaget vaerktoejs-fejl-moenster ER selv-bundet i den forstand
+                # at Jarvis' egen korrektions-vej skrev det; en regret er ikke.
+                # `corroborated` saettes IKKE her — den afgoeres af den tunbare
+                # kanal i `_detected_patterns`, saa et andet vaern faktisk skal
+                # have talt moensteret foer det klatrer.
+                "self_bound": selv_bundet,
+            })
+        except Exception:
+            continue
+    return out
+
+
 def _measured_behaviours() -> list[dict[str, Any]]:
-    """Maalt adfaerd fra folketaellingen over tomme loefter. Self-safe → tom liste."""
+    """Maalt adfaerd: tomme loefter OG gentagne fejl-moenstre. Self-safe → tom liste.
+
+    To kilder, med vilje. Tomme loefter er den SNAEVRE klasse (`is_promise_of_action`
+    kraever et loefte i den sidste saetning); `lessons` er den BREDE — den fanger
+    ogsaa de gentagne fejl der baerer samme moenster uden at vaere et loefte. Den
+    foerste alene var grunden til at Smith stod tavs gennem fire identiske fejl
+    paa ét doegn.
+    """
+    ud: list[dict[str, Any]] = []
     try:
         from core.services.hollow_promise_census import census
         c = census(_LADDER_WINDOW_HOURS)
-        if not c.get("available"):
-            return []
-        turns = sum(int(m.get("turns") or 0) for m in (c.get("models") or []))
-        return behaviour_patterns(int(c.get("hollow_total") or 0), turns)
+        if c.get("available"):
+            turns = sum(int(m.get("turns") or 0) for m in (c.get("models") or []))
+            ud += behaviour_patterns(int(c.get("hollow_total") or 0), turns)
     except Exception:
-        return []
+        pass
+    ud += _measured_error_patterns()
+    return ud
 
 
 def _load_escalation_state() -> dict[str, Any]:
@@ -306,15 +386,29 @@ def _detected_patterns(a: dict[str, Any],
             out[pattern_key("seq", label)] = {"kind": "seq", "label": label,
                                              "metric": float(p.get("in_runs") or 0),
                                              "corroborated": label.lower() in corr}
-    # Maalt adfaerd. Baerer selv `corroborated` — et andet vaern HAR talt den, saa
-    # den gaar gennem den eksisterende berettigelses-port frem for uden om den.
+    # Maalt adfaerd. Baerer IKKE laengere `self_bound`/`corroborated` som hardcodede
+    # sandheder (rettet 29/10-2026). Foer stod der `"self_bound": True,
+    # "corroborated": True` ubetinget, med en kommentar om at moensteret «gaar
+    # gennem den eksisterende berettigelses-port frem for uden om den». Men at
+    # hardcode portens EGNE INPUT til True ER at gaa uden om den: `_is_self_bound`
+    # blev aldrig evalueret for denne kanal. Maalt konsekvens: lektion #38
+    # (source=regret, n=2) — «Bruger afviste tool-call til bash» — blev et Trin
+    # 3-moenster og armerede standing order #22 med ordlyden «du forpligtede dig
+    # til at stoppe …». Det er BJOERNS afvisning af et approval-kort, ikke et
+    # brudt loefte fra Jarvis.
+    #
+    # Nu baerer vi kun det maalte videre. `self_bound` saettes KUN hvis maalingen
+    # selv kan begrunde det (se `_measured_error_patterns`), og `corroborated`
+    # saettes KUN naar et ANDET vaern reelt har flagget labelen — praecis som
+    # phrase- og seq-kanalerne allerede goer. Porten afgoer resten.
     for b in (a.get("behaviours") or []):
         label = str(b.get("label") or "").strip()
         if label:
             out[pattern_key("behaviour", label)] = {
                 "kind": "behaviour", "label": label,
                 "metric": float(b.get("metric") or 0),
-                "self_bound": True, "corroborated": True}
+                "self_bound": bool(b.get("self_bound")),
+                "corroborated": label.lower() in corr}
     return out
 
 
@@ -446,6 +540,62 @@ def _execute_observe(act: dict[str, Any]) -> None:
         pass
 
 
+def _execute_inbox_post(key: str, label: str, kind: str, metric: float) -> None:
+    """Trin 1/KOMMENTÉR: laeg advarslen i INDBOKSEN — ikke kun i prompt-halen.
+
+    Bjoern 8/10-2026: «lad hans advarsel foerst gang ramme inbox, anden gang
+    prompten hvor han er nu og 3 gang eskalere og tvinge adfaerdsmoensteret».
+    Den raekkefoelge er hele pointen: en note i promptens hale kan lades ligge
+    uden konsekvens, og dét gjorde den — Smith mintede nul direktiver i hele
+    systemets historie. En post med `kraever_handling` + `verificeret_ejer=jarvis`
+    tages af `inbox_gate`, som paaminder ved naeste mutation og NÆGTER den efter
+    `inbox_paamindelser_foer_blok` (default 2). To forsoeg, derefter konsekvens —
+    haandhaevet af mekanikken, ikke af et loefte om at huske det.
+
+    Idempotent: `opret_eller_hent` har UNIQUE(bruger_id, kildetype, kilde_id), saa
+    samme moenster genregistreres ikke hver cyklus. Self-safe → None.
+    """
+    try:
+        from core.runtime import db_inbox
+        from core.services.inbox_state import laese_bruger
+        bruger = laese_bruger()
+        if not bruger:
+            # Ingen autentificeret bruger ⇒ ingen post at gate. En post vi ikke
+            # kan tilskrive nogen ville staa i alles visning eller ingens.
+            return
+        db_inbox.opret_eller_hent(
+            bruger_id=bruger,
+            kildetype="agent_smith",
+            kilde_id=str(key),
+            verificeret_ejer=db_inbox.EJER_JARVIS,
+            kraever_handling=True,
+            beskrivelse=(f"Agent Smith: gentaget moenster «{label}» "
+                         f"({int(metric)}×). Bryd det — eller luk posten."),
+        )
+    except Exception:  # self-safe: fejlende indbakke-post maa ikke vaelte eskaleringen
+        return
+
+
+def _execute_inbox_close(key: str) -> None:
+    """Moensteret er løst (eller opgivet) → luk Smiths indbakke-post.
+
+    Uden dette stod Trin 1's forpligtelse aaben for evigt og GATEDE en mutation
+    laenge efter at moensteret var væk — den «doede post der blokerer» som
+    `db_inbox.er_udloebet` blev bygget for at forhindre. Self-safe → None.
+    """
+    try:
+        from core.runtime import db_inbox
+        from core.services.inbox_state import laese_bruger
+        bruger = laese_bruger()
+        if not bruger:
+            return
+        db_inbox.afgoer(bruger_id=bruger, kilde_id=str(key),
+                        ny_status=db_inbox.STATUS_DONE,
+                        grund="Agent Smith: moenster løst")
+    except Exception:  # self-safe: fejlende lukning maa ikke vaelte eskaleringen
+        return
+
+
 def _agent_smith_enforced() -> bool:
     """Trin 3 real-time konfront default OFF (shadow) — modsat gate-default. Læs råt fra
     shared_cache (unset = shadow), som reasoning_interceptor/trinity. Owner flipper
@@ -458,24 +608,47 @@ def _agent_smith_enforced() -> bool:
         if isinstance(val, bool):
             return val
         return False
-    except Exception:
+    except Exception:  # self-safe: flag-opslag fejler aabent
         return False
 
 
 def _execute_arm_confront(pattern_key: str, label: str) -> int | None:
-    """Trin 3/KONFRONTÉR: registrér en standing-order så reasoning-interceptoren fanger Jarvis
-    MENS han er ved at gentage mønstret (FØR tool-exec) og injicerer en korrektion. KUN når
-    gate_enforce.agent_smith er flippet ON (default OFF = shadow: armeret men ikke aktiv).
-    Self-safe → None."""
+    """Trin 3/KONFRONTÉR: gør mønstret virksomt i realtid.
+
+    RETTET 29/10-2026 — den gamle vej kunne per konstruktion ALDRIG ramme.
+    Den skrev en standing order med ``match_key`` = mønsterets label, mens
+    modtageren (``reasoning_detectors.standing_orders_on_reasoning``) gjorde
+    ``if mk in classes`` mod fem FASTE klassenavne (cross_user_share,
+    decision_gate, fact_gate, verification, veto). En label som «gentaget
+    fejl: Bruger afviste tool-call til bash» kan aldrig være ét af dem.
+    Målt i drift: 2 aktive ordrer, nul events der refererer standing orders.
+
+    Det virksomme maskineri fandtes allerede: ``smith_confrontation.
+    smith_confront_on_action`` læser STIGEN SELV (``agent_smith_escalation``,
+    rung ≥ 3, ``seq:``-mønstre) og returnerer RED mod de tool-kald der er på
+    vej — runnet fortsætter, han tvinges til at vælge om. Det har aldrig
+    brug for en standing order.
+
+    Derfor registrerer vi ingen død ordre mere. Vi bekræfter at mønstret står
+    på Trin 3 (så konfrontationen kan se det), og returnerer intet id — der
+    er ingen ordre at deaktivere bagefter.
+
+    ``behaviour:``-mønstre har intet tool-kald at holde; ``hollow_promise_guard``
+    dækker dem. De får ingen arm — det er ikke en mangel, det er dækning.
+
+    Self-safe → None.
+    """
     if not _agent_smith_enforced():
-        return None  # shadow: observ 'ville-konfrontere', men registrér ingen standing-order
+        return None  # shadow: observ 'ville-konfrontere', men gør intet virksomt
+    if not str(pattern_key or "").startswith("seq:"):
+        return None  # intet kald at holde — se docstring
     try:
-        from core.services.standing_orders_registry import add_standing_order
-        return add_standing_order(
-            text=(f"Agent Smith: du forpligtede dig til at stoppe «{label}». Gentag den IKKE — "
-                  f"vælg en anden formulering/tilgang FØR du fortsætter."),
-            match_key=str(label)[:64])
-    except Exception:
+        from core.services import shared_cache
+        # Sporet skrives saa forholdet arm→faktisk hold kan maales bagefter.
+        # Uden det er Trin 3 igen teater: armeret, men uden bevis for effekt.
+        shared_cache.set("smith_confront:armed:%s" % pattern_key, label, ttl_seconds=3600)
+        return None
+    except Exception:  # self-safe: et spoer maa ikke vaelte eskaleringen
         return None
 
 
@@ -509,17 +682,53 @@ def run_escalation_tick(assessment: dict[str, Any] | None = None) -> dict[str, A
                 # ikke kan tie et farligt moenster ihjel.
                 # Se core.services.smith_noise_veto.
                 from core.services.smith_noise_veto import maa_minte
-                maa, grund = maa_minte(act["pattern_key"], act.get("label", ""), cfg)
+                maa, grund = maa_minte(act["pattern_key"], act.get("label", ""), cfg,
+                                       metric=float(act.get("metric") or 0))
                 if not maa:
                     _execute_observe({"type": "observe", "event": "veto",
                                       "pattern_key": act["pattern_key"],
                                       "reason": grund})
+                    # (13/11-2026) Ogsaa her: `step_escalation` er REN og satte
+                    # Trin 2 FOER mint blev forsoegt. Et veto betyder at intet blev
+                    # bundet — saa maa tilstanden ikke sige at der blev det. Maalt:
+                    # rung=2 med 121 cyklusser, decision_id=None og nul raekker i
+                    # behavioral_decisions med source_type='agent_smith'.
+                    _pat = new_state.get("patterns", {}).get(act["pattern_key"])
+                    if isinstance(_pat, dict):
+                        _pat["rung"] = 1
+                        _pat["cycles_at_rung"] = 0
+                    # Vetoet blokerer BINDINGEN, ikke stemmen. En maalt fejl Smith
+                    # ikke maa binde skal han stadig kunne sige — ellers tier vetoet
+                    # ham ihjel om praecis det han blev bygget til at se. Maalt
+                    # 13/11-2026: den 1350x tavse `&&`-fejl blev doemt STOEJ, og
+                    # Smith sagde intet om den i nogen prompt.
+                    if str(act.get("kind") or "") == "behaviour":
+                        actions.append({
+                            "type": "voice", "rung": "comment",
+                            "label": act.get("label", ""),
+                            "line": escalation_voice(
+                                "comment", act.get("label", ""),
+                                float(act.get("metric") or 0),
+                                str(act.get("kind") or "")),
+                        })
                     continue
                 did = _execute_mint(act["pattern_key"], act.get("label", ""),
                                     act.get("kind", "phrase"), float(act.get("metric") or 0))
                 pat = new_state.get("patterns", {}).get(act["pattern_key"])
                 if did and isinstance(pat, dict):
                     pat["decision_id"] = did
+                elif isinstance(pat, dict):
+                    # (13/11-2026) `step_escalation` er REN og satte allerede Trin 2.
+                    # Bliver mintet afvist her — shadow-gate eller veto — findes der
+                    # ingen forpligtelse, og saa maa tilstanden ikke paastaa en.
+                    # Maalt: rung=2 med 121 cyklusser og NUL raekker i
+                    # behavioral_decisions med source_type='agent_smith'. Smith
+                    # «havde bundet sig» uden at noget bandt.
+                    pat["rung"] = 1
+                    pat["cycles_at_rung"] = 0
+                    actions.append({"type": "observe", "event": "bind_refused",
+                                    "pattern_key": act["pattern_key"],
+                                    "reason": "mint_afvist"})
             elif t == "arm_confront":
                 oid = _execute_arm_confront(act["pattern_key"], act.get("label", ""))
                 pat = new_state.get("patterns", {}).get(act["pattern_key"])
@@ -529,10 +738,30 @@ def run_escalation_tick(assessment: dict[str, Any] | None = None) -> dict[str, A
                 _execute_deactivate_order(act["order_id"])
             elif t == "revoke":
                 _execute_revoke(act["decision_id"])
+            elif t == "inbox_post":
+                _execute_inbox_post(act["pattern_key"], act.get("label", ""),
+                                    act.get("kind", "phrase"),
+                                    float(act.get("metric") or 0))
+            elif t == "inbox_close":
+                _execute_inbox_close(act["pattern_key"])
             elif t == "observe":
                 _execute_observe(act)
         _save_escalation_state(new_state)
-        return {"actions": len(actions), "line": top_line(actions),
+        line = top_line(actions)
+        # (13/11-2026) En STAAENDE binding skal siges hver tur, ikke kun i det
+        # oejeblik den blev sat. Maalt: moensteret stod paa Trin 2 med 121
+        # cyklusser og nul voice-actions — `top_line` var tom, saa Smith havde
+        # bundet Jarvis og sagde det ikke. En forpligtelse ingen hoerer er ikke
+        # en forpligtelse.
+        if not line:
+            for _p in (new_state.get("patterns") or {}).values():
+                if int(_p.get("rung") or 1) >= 2 and _p.get("decision_id"):
+                    line = escalation_voice(
+                        "bind", str(_p.get("label") or ""),
+                        float(_p.get("last_metric") or 0),
+                        str(_p.get("kind") or ""))
+                    break
+        return {"actions": len(actions), "line": line,
                 "tracked": len(new_state.get("patterns", {})),
                 "resolved_total": len(new_state.get("resolved", []))}
     except Exception:
@@ -571,6 +800,20 @@ def record_agent_smith(*, trigger: str = "cadence", last_visible_at: str = "") -
                                              # til prompten. Se ovenfor.
                                              "felt_raw": a["felt"],
                                              "rung_line": rung_line,
+                                             # (13/11-2026) De MAALTE fejl, adskilt
+                                             # fra `felt`. `felt` blander n-gram-
+                                             # fraser med maalte fejl, og den
+                                             # blanding var netop sloejfen 7/9.
+                                             # En `behaviour` med self_bound kommer
+                                             # fra `lessons` (maalt repeated_count),
+                                             # ikke fra Smiths egen tekst — den kan
+                                             # derfor ikke vaere hans egen replik.
+                                             "measured": [
+                                                 b for b in (a.get("behaviours") or [])
+                                                 if str(b.get("kind") or "") == "behaviour"
+                                                 and b.get("self_bound")
+                                                 and float(b.get("metric") or 0) >= 2
+                                             ][:3],
                                              "verdict": bool(a["verdict"] or rung_line),
                                              "ts": datetime.now(UTC).isoformat()})
     except Exception:
@@ -604,6 +847,21 @@ def agent_smith_prompt_section() -> str | None:
         rung_line = str(st.get("rung_line") or "").strip()
         if rung_line:
             return f"[AGENT SMITH]\n{rung_line}"
+        # (13/11-2026) Fald tilbage til den bedste MAALTE fejl — ikke til den raa
+        # `felt`. Maalt: den stoerste fejl i systemet var en tavs `&&`-kaede der
+        # broed 1350x, og Smith sagde intet om den i nogen prompt, fordi han kun
+        # talte gennem eskaleringen (som vetoet blokerede). En maalt fejl er ikke
+        # en n-gram-formodning: `repeated_count` staar i `lessons`, skrevet af
+        # Jarvis' egen korrektions-vej. Den kan derfor ikke vaere hans egen replik
+        # — praecis den sloejfe der fik `felt` fjernet 7/9.
+        maalt = st.get("measured") or []
+        if isinstance(maalt, list) and maalt:
+            b = maalt[0] if isinstance(maalt[0], dict) else {}
+            lab = str(b.get("label") or "").replace("gentaget fejl: ", "").strip()
+            n = int(float(b.get("metric") or 0))
+            if lab and n >= 2:
+                return (f"[AGENT SMITH]\nMr. Anderson... «{lab}»: {n} gange. "
+                        f"Du sagde du ville. Du lod vaere. Jeg holder oeje.")
         # Ingen score-gate laengere. Den lod den RAA detektor-linje ind i halen
         # naar score >= 0.5 — uden om berettigelses-reglen fra 19. aug, som
         # netop siger at Smith intet har at sige om moenstre der hverken er

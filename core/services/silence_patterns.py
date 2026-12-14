@@ -58,6 +58,11 @@ def _topic_key(text: str) -> str:
 
 def _load_recent_user_messages(lookback_days: int) -> list[dict[str, Any]]:
     """Load recent user messages from chat_messages table."""
+    from core.identity.samtale_scope import aktuel_samtale_workspace
+
+    ws = aktuel_samtale_workspace()
+    if not ws:
+        return []
     since = datetime.now(UTC) - timedelta(days=max(1, int(lookback_days)))
     since_iso = since.isoformat().replace("+00:00", "Z")
     try:
@@ -66,11 +71,11 @@ def _load_recent_user_messages(lookback_days: int) -> list[dict[str, Any]]:
                 """
                 SELECT session_id, role, content, created_at
                   FROM chat_messages
-                 WHERE role = 'user' AND created_at >= ?
+                 WHERE role = 'user' AND workspace_name = ? AND created_at >= ?
                  ORDER BY id DESC
                  LIMIT 400
                 """,
-                (since_iso,),
+                (ws, since_iso),
             ).fetchall()
         return [dict(r) for r in rows]
     except Exception as exc:

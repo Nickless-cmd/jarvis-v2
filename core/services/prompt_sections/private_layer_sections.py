@@ -87,7 +87,7 @@ def _visible_current_pull_section() -> str | None:
         return None
 
 
-def _visible_visual_memory_section() -> str | None:
+def _visible_visual_memory_section(*, mode: str = "") -> str | None:
     """Lag 6: inject latest visual room memory + ambient sound + echo signals + morning thread.
 
     Combines:
@@ -100,20 +100,25 @@ def _visible_visual_memory_section() -> str | None:
     his physical surroundings AND his felt continuity with yesterday.
     """
     parts: list[str] = []
-    try:
-        from core.services.visual_memory import get_latest_visual_memory_for_prompt
-        v = get_latest_visual_memory_for_prompt()
-        if v:
-            parts.append(v)
-    except Exception:
-        pass
-    try:
-        from core.services.ambient_sound_daemon import get_latest_ambient_sound_for_prompt
-        a = get_latest_ambient_sound_for_prompt()
-        if a:
-            parts.append(a)
-    except Exception:
-        pass
+    from core.services.prompt_chat_slim import use_slim_block
+    if use_slim_block("senses", mode=mode):
+        from core.services.prompt_sensory_state import build_sensory_state
+        parts.append(build_sensory_state())
+    else:
+        try:
+            from core.services.visual_memory import get_latest_visual_memory_for_prompt
+            v = get_latest_visual_memory_for_prompt()
+            if v:
+                parts.append(v)
+        except Exception:
+            pass
+        try:
+            from core.services.ambient_sound_daemon import get_latest_ambient_sound_for_prompt
+            a = get_latest_ambient_sound_for_prompt()
+            if a:
+                parts.append(a)
+        except Exception:
+            pass
     # Music accumulator (Lag #6 Phase 1, added 2026-05-11)
     try:
         from core.services.ambient_sound_daemon import get_music_accumulator_for_prompt

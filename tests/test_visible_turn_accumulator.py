@@ -135,7 +135,12 @@ def test_skill_surface_staar_foerst_i_blokkene():
     acc.note_text()
     blokke = acc.build_blocks("svar")
     assert blokke[0]["type"] == "skill_surface"
-    assert blokke[1] == {"type": "text", "text": "svar"}
+    # Tekstblokken baerer ogsaa sin fase (`_mark_text_phases`, indfoert 20/10).
+    # Testen tjekker tekst og fase hver for sig, saa den ikke laaser et felt
+    # den ikke handler om — den fejlede 26/10-2026 paa netop det.
+    assert blokke[1]["type"] == "text"
+    assert blokke[1]["text"] == "svar"
+    assert blokke[1]["phase"] == "final_answer"
 
 
 def test_uden_skill_surface_ingen_ekstra_blok():
@@ -357,3 +362,258 @@ def test_taenke_resumeet_gemmes_paa_gruppens_blok():
         {"type": "tool_use_summary", "summary": "Rettede login", "preceding_tool_use_ids": ["t1"], "thinking_summary": "Ville tjekke ruten"},
         {"type": "tool_use_summary", "summary": "", "preceding_tool_use_ids": ["t2"], "thinking_summary": "Læste testen først"},
     ]
+
+
+# ── svaret sidst: kald efter den afsluttende besked ─────────────────────────
+
+
+def test_et_kald_efter_svaret_flyttes_op_foer_det():
+    """Kvitteringen må ikke blive svaret.
+
+    Målt 8/10-2026: et internt kald (fx `decision_create`) lå EFTER den
+    afsluttende tekst. Klienten sætter skillerummet ved det sidste
+    værktøjskald, så kvitteringen stod som svaret og beskeden blev et
+    mellemsvar. Uden `_med_svaret_sidst` fejler denne test.
+    """
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_text("Her er svaret.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools(
+        [{"id": "c1", "function": {"name": "decision_create", "arguments": {"directive": "x"}}}],
+        [],
+    )
+    t.note_tool()
+    blokke = t.build_blocks("Her er svaret.")
+    typer = [b["type"] for b in blokke]
+    # Klientens skillerum er det sidste tool_use — svaret skal ligge EFTER det.
+    assert typer.index("text") > max(i for i, x in enumerate(typer) if x == "tool_use")
+    assert blokke[typer.index("text")]["text"] == "Her er svaret."
+
+
+def test_et_svar_UDEN_hale_roeres_ikke():
+    """Er svaret allerede sidst, er listen uændret."""
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_tools([{"id": "c1", "function": {"name": "read_file", "arguments": {"path": "a.py"}}}], [])
+    t.note_tool()
+    t.add_text("Svaret til sidst.")
+    t.note_text()
+    t.close_segment()
+    blokke = t.build_blocks("Svaret til sidst.")
+    typer = [b["type"] for b in blokke]
+    assert typer.index("text") > max(i for i, x in enumerate(typer) if x == "tool_use")
+    assert typer.count("tool_use") == 1
+
+
+def test_et_RIGTIGT_kald_efter_svaret_roeres_IKKE():
+    """Rækkefølgen fortæller turen som den blev til — den må ikke omskrives.
+
+    Kontrakten fra 2026-09-02: et rigtigt værktøj efter teksten ER arbejde der
+    skete i den rækkefølge. Kun bogførings-kald flyttes.
+    """
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_text("Jeg kigger i filen.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools([{"id": "c1", "function": {"name": "read_file", "arguments": {"path": "x.py"}}}], [])
+    t.note_tool()
+    blokke = t.build_blocks("Jeg kigger i filen.")
+    typer = [b["type"] for b in blokke]
+    assert typer.index("text") < typer.index("tool_use"), typer
+
+
+def test_en_tur_UDEN_svar_beholder_halen_bagest():
+    """Uden en tekstblok er der intet svar at beskytte."""
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_tools([{"id": "c1", "function": {"name": "remember_this", "arguments": {}}}], [])
+    t.note_tool()
+    blokke = t.build_blocks("")
+    assert all(b["type"] != "text" for b in blokke)
+    assert blokke[0]["type"] == "tool_use"
+
+
+def test_halens_indbyrdes_raekkefoelge_bevares():
+    """Kun placeringen flyttes — kaldene kommer i den orden de skete."""
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_text("Svaret.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools([{"id": "c1", "function": {"name": "remember_this", "arguments": {}}}], [])
+    t.note_tool()
+    t.add_tools([{"id": "c2", "function": {"name": "suggest_next_task", "arguments": {}}}], [])
+    t.note_tool()
+    blokke = t.build_blocks("Svaret.")
+    navne = [b.get("name") for b in blokke if b["type"] == "tool_use"]
+    assert navne == ["remember_this", "suggest_next_task"]
+    typer = [b["type"] for b in blokke]
+    assert typer.index("text") > max(i for i, x in enumerate(typer) if x == "tool_use")
+
+
+def test_et_blandet_hale_flyttes_ikke():
+    """Er ét af halens kald et rigtigt værktøj, røres listen ikke."""
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_text("Svaret.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools([{"id": "c1", "function": {"name": "read_file", "arguments": {}}}], [])
+    t.note_tool()
+    t.add_tools([{"id": "c2", "function": {"name": "decision_create", "arguments": {}}}], [])
+    t.note_tool()
+    blokke = t.build_blocks("Svaret.")
+    typer = [b["type"] for b in blokke]
+    assert typer.index("text") < typer.index("tool_use"), typer
+
+
+# ── fremtvungne kald: hollow-promise-værnets runde ──────────────────────────
+
+
+def test_et_FREMTVUNGET_kald_flyttes_op_foer_svaret():
+    """Værnets tvungne kald er ikke arbejde Jarvis valgte.
+
+    Målt 9/10-2026: hollow-promise-værnet tvang et kald i 339 af 369 fyringer
+    (``tool_choice="required"``) — overvejende ``bash`` og ``edit_file``, altså
+    rigtige værktøjer som listen over bogførings-kald aldrig fangede. De landede
+    efter hans afsluttende besked, og klientens skillerum flyttede sig ned under
+    dem. Uden ``forced_ids`` fejler denne test.
+    """
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_text("Her er svaret.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools(
+        [{"id": "c1", "function": {"name": "bash", "arguments": {"command": "ls"}}}],
+        [], forced=True,
+    )
+    t.note_tool()
+    blokke = t.build_blocks("Her er svaret.")
+    typer = [b["type"] for b in blokke]
+    assert typer.index("text") > max(i for i, x in enumerate(typer) if x == "tool_use")
+    assert blokke[typer.index("text")]["text"] == "Her er svaret."
+
+
+def test_det_SAMME_kald_uden_tvang_roeres_ikke():
+    """Kontrakten holder: kun tvangen flytter kaldet, ikke værktøjets navn."""
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_text("Jeg kigger i filen.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools(
+        [{"id": "c1", "function": {"name": "bash", "arguments": {"command": "ls"}}}],
+        [], forced=False,
+    )
+    t.note_tool()
+    blokke = t.build_blocks("Jeg kigger i filen.")
+    typer = [b["type"] for b in blokke]
+    assert typer.index("text") < typer.index("tool_use"), typer
+
+
+# ── kaldet i MIDTEN: svar → internt kald → afrunding ───────────────────────
+
+
+def test_et_kald_i_MIDTEN_flyttes_op_foer_svaret():
+    """Den dominerende form — og den den første regel ikke fangede.
+
+    Målt 9/10-2026 i denne samtale: blok 134 var et 2.413-tegns svar, blok
+    135 `suggest_next_task`, og blok 156 en kort afrunding. Ankret på den
+    sidste TEKSTBLOK (afrundingen) fandt ingen hale og flyttede intet, så
+    det rigtige svar blev liggende i «arbejde» mens afrundingen blev
+    «svaret». 9 af 13 fyrede runs havde denne form. Uden den udvidede regel
+    fejler denne test.
+    """
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_tools([{"id": "c1", "function": {"name": "bash", "arguments": {"command": "ls"}}}], [])
+    t.note_tool()
+    t.add_text("Her er det rigtige svar.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools(
+        [{"id": "c2", "function": {"name": "suggest_next_task", "arguments": {}}}], [],
+    )
+    t.note_tool()
+    t.add_text("Kort afrunding.")
+    t.note_text()
+    t.close_segment()
+    blokke = t.build_blocks("")
+    typer = [b["type"] for b in blokke]
+    assert typer.index("text") > max(i for i, x in enumerate(typer) if x == "tool_use"), typer
+    tekster = [b["text"] for b in blokke if b["type"] == "text"]
+    assert tekster == ["Her er det rigtige svar.", "Kort afrunding."], tekster
+
+
+def test_et_RIGTIGT_kald_i_midten_roeres_IKKE():
+    """Kontrakten holder også for det udvidede anker.
+
+    Et rigtigt værktøj efter svaret er arbejde der skete — ankret er det
+    SIDSTE kald Jarvis selv valgte, så en senere rigtig kald blokerer
+    flytningen, selv om der ligger et bogførings-kald efter det.
+    """
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_tools([{"id": "c1", "function": {"name": "bash", "arguments": {}}}], [])
+    t.note_tool()
+    t.add_text("Jeg kigger i filen.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools([{"id": "c2", "function": {"name": "read_file", "arguments": {}}}], [])
+    t.note_tool()
+    t.add_tools([{"id": "c3", "function": {"name": "decision_create", "arguments": {}}}], [])
+    t.note_tool()
+    blokke = t.build_blocks("")
+    typer = [b["type"] for b in blokke]
+    # Teksten bliver hvor den var — efter bash, før read_file.
+    assert typer.index("text") == 1, typer
+    assert typer[2] == "tool_use"
+
+
+def test_svaret_er_final_answer_ogsaa_naar_et_tvunget_kald_flyttes_op():
+    """Fasen skal beskrive den rækkefølge klienten FAAR — ikke den streamede.
+
+    Målt 26/10-2026: ``_build_turn_blocks`` satte fasen mens blokkene endnu stod
+    i stream-rækkefølgen. Flyttede ``_med_interne_kald_foer_svaret`` bagefter et
+    fremtvunget kald op foran svaret, stod svaret pludselig EFTER det sidste
+    kald — men fasen sagde ``commentary``, fordi den var sat før flytningen.
+    Desk lægger alt med ``phase === 'commentary'`` i arbejdsblokken
+    (``chatFlowModel.ts``), så turens eneste svar forsvandt ind i folden og
+    kvitteringen blev det synlige svar.
+
+    Uden ``_mark_text_phases`` efter omorganiseringen fejler denne test.
+    """
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    t = TurnAccumulator()
+    t.add_text("Det er mit endelige svar.")
+    t.note_text()
+    t.close_segment()
+    t.add_tools(
+        [{"id": "c1", "function": {"name": "bash", "arguments": {"command": "ls"}}}],
+        [], forced=True,
+    )
+    t.note_tool()
+    blokke = t.build_blocks("Det er mit endelige svar.")
+    tekster = [b for b in blokke if b.get("type") == "text"]
+    assert tekster, "turen mistede sin tekstblok"
+    assert tekster[-1]["phase"] == "final_answer", (
+        f"svaret blev {tekster[-1]['phase']!r} — desk folder det ind i arbejdet"
+    )
+
+
+def test_mellemsyntesen_forbliver_commentary():
+    """Vagten må ikke gøre AL tekst til svar: syntesen før et kald er arbejde."""
+    from core.services.visible_turn_blocks import _build_turn_blocks
+    blokke = _build_turn_blocks(
+        text="Det endelige svar.",
+        tool_calls=[{"id": "t1", "name": "bash", "input": {}}],
+        tool_results=[{"tool_use_id": "t1", "content": "ok", "status": "done"}],
+        interleave=["text", "tool", "text"],
+        text_segments=["Jeg tjekker lige.", "Det endelige svar."],
+    )
+    tekster = [b for b in blokke if b.get("type") == "text"]
+    assert [b["phase"] for b in tekster] == ["commentary", "final_answer"]

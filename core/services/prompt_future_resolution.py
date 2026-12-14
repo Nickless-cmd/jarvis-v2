@@ -1,0 +1,36 @@
+"""Bounded future resolution extracted from prompt_contract (same deadlines)."""
+from __future__ import annotations
+
+import concurrent.futures
+import time
+
+from core.services.prompt_section_accounting import note
+
+
+def resolve_future(future, name: str, *, started: float, phase_timeout,
+                   default=None, max_s: float | None = None):
+    if future is None:
+        note(name, 'producer', 'not-built', reason='future absent')
+        return default
+    elapsed = time.monotonic() - started
+    timeout = phase_timeout(elapsed, max_s=max_s)
+    try:
+        result = future.result(timeout=timeout)
+    except concurrent.futures.TimeoutError:
+        note(name, 'producer', 'timed-out', default, reason='using existing fallback')
+        try:
+            from core.services.central_core import central
+            central().observe({'cluster': 'prompt', 'nerve': 'phase_timeout',
+                               'phase': name, 'timeout_s': round(timeout, 1),
+                               'elapsed_s': round(elapsed, 1)})
+        except Exception:  # Optional diagnostics must not interrupt inference or expose raw data.
+            pass
+        return default
+    except Exception:  # Optional diagnostics must not interrupt inference or expose raw data.
+        note(name, 'producer', 'error')
+        raise
+    try:
+        note(name, 'producer', 'available' if result else 'empty', result)
+    except Exception:  # Optional diagnostics must not interrupt inference or expose raw data.
+        pass
+    return result

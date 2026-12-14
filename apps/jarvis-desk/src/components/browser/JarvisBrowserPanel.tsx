@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Globe, X, RotateCw, ArrowLeft, ArrowRight, Plus, Maximize2, Minimize2 } from 'lucide-react'
-import { ListeTilstand } from '../feedback/ListeTilstand'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ApiConfig } from '../../lib/tokenRenewal'
+import {
+  openBrowserStream, tilSideKoord, museKnap,
+  type BrowserStream, type StreamInput,
+} from '../../lib/browserStream'
+import {
+  Globe, X, RotateCw, ArrowLeft, ArrowRight, Plus, Maximize2, Minimize2,
+  AppWindow, Play, Copy, Check, MoreHorizontal, ExternalLink, MousePointer2,
+} from 'lucide-react'
+import { laesLaunchServers, type LaunchServer } from '../../lib/launchServers'
 
 interface Fane {
   id: number
@@ -25,8 +33,10 @@ interface Bro {
   genindlaes: () => Promise<boolean>
 }
 
-const bro = (): Bro | undefined =>
+const elektronBro = (): Bro | undefined =>
   (window as unknown as { jarvisDesk?: { browser?: Bro } }).jarvisDesk?.browser
+
+const TOM_FANE: Fane = { id: -1, url: '', titel: '', aktiv: true, kanTilbage: false, kanFrem: false, henter: true }
 
 /** Kort navn til fanen. En fane uden titel skal vise sit værtsnavn, ikke en
  *  hel URL — «github.com» frem for «https://github.com/x/y?z=1#a». */
@@ -61,8 +71,10 @@ function faneNavn(f: Fane): string {
  * ruden kunne åbne about:blank og derefter ingenting. En browser uden
  * adresselinje er et vindue uden håndtag.
  */
-export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
+export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, config }: {
   aaben: boolean
+  /** API-adgang til WS-streamen. Bruges KUN når Electron-broen mangler (PWA). */
+  config?: ApiConfig | null
   /** Fuld visning — samme ⤢ som ændringer og baggrundsjob. */
   fuld?: boolean
   onFuld?: (fuld: boolean) => void
@@ -74,8 +86,90 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
   const [fejl, setFejl] = useState('')
   const [henter, setHenter] = useState(true)
   const [adresse, setAdresse] = useState('')
+  const [launchServers, setLaunchServers] = useState<LaunchServer[]>([])
+  const [kopieret, setKopieret] = useState(false)
+  const [menuAaben, setMenuAaben] = useState(false)
   const holder = useRef<HTMLDivElement | null>(null)
   const adressefelt = useRef<HTMLInputElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const kopierTimer = useRef<number | null>(null)
+
+  // ── PWA-fallback: uden Electron-broen tegnes siden fra en WS-frame-stream ──
+  // Med broen er alt nedenfor inaktivt (webTilstand er false) og `bro()` er
+  // præcis Electron-broen som før.
+  // Primitiver, ikke objektet: kaldere bygger `config` på ny ved hver render, og
+  // det ville lukke og genåbne streamen hele tiden.
+  const apiBase = config?.apiBaseUrl
+  const apiToken = config?.authToken ?? null
+  const cfg = useMemo<ApiConfig | null>(
+    () => (apiBase ? { apiBaseUrl: apiBase, authToken: apiToken } : null),
+    [apiBase, apiToken],
+  )
+  const webTilstand = !elektronBro() && !!cfg
+  const canvas = useRef<HTMLCanvasElement | null>(null)
+  const strom = useRef<BrowserStream | null>(null)
+  const webFaner = useRef<Fane[]>([])
+  const sidsteRect = useRef<{ width: number; height: number } | null>(null)
+  const rammeStr = useRef({ w: 1, h: 1 })
+  const sidsteMus = useRef(0)
+
+  const sendStorrelse = useCallback(() => {
+    const r = sidsteRect.current
+    if (r && r.width >= 100 && r.height >= 100) {
+      strom.current?.send({ t: 'resize', w: Math.round(r.width), h: Math.round(r.height) })
+    }
+  }, [])
+
+  const bro = useCallback((): Bro | undefined => {
+    const e = elektronBro()
+    if (e) return e
+    if (!cfg) return undefined
+    const send = (m: StreamInput) => strom.current?.send(m)
+    const ok = async () => true
+    const web: Bro = {
+      saetRect: async (r) => { sidsteRect.current = r; sendStorrelse(); return true },
+      saetSynlig: ok,
+      faner: async () => webFaner.current,
+      vaelg: async (id) => { send({ t: 'tab', action: 'switch', index: id }); return true },
+      luk: async (id) => { send({ t: 'tab', action: 'close', index: id }); return true },
+      aabn: async (url) => { send({ t: 'tab', action: 'new', url }); return TOM_FANE },
+      naviger: async (url) => { send({ t: 'nav', action: 'goto', url }); return true },
+      tilbage: async () => { send({ t: 'nav', action: 'back' }); return true },
+      frem: async () => { send({ t: 'nav', action: 'forward' }); return true },
+      genindlaes: async () => { send({ t: 'nav', action: 'reload' }); return true },
+    }
+    return web
+  }, [cfg, sendStorrelse])
+
+  useEffect(() => {
+    if (!aaben || !webTilstand || !cfg) return
+    const s = openBrowserStream(cfg, {
+      onFrame: (blob) => {
+        void createImageBitmap(blob).then((bmp) => {
+          const c = canvas.current
+          if (!c) { bmp.close(); return }
+          if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height }
+          rammeStr.current = { w: bmp.width, h: bmp.height }
+          c.getContext('2d')?.drawImage(bmp, 0, 0)
+          bmp.close()
+        }).catch(() => { /* ødelagt frame — næste kommer */ })
+      },
+      onTabs: (f) => { webFaner.current = f; setFaner(f); setFejl(''); setHenter(false) },
+      onStatus: (st) => {
+        if (st === 'open') { setFejl(''); sendStorrelse() }
+        else if (st === 'error') setFejl('Forbindelsen til Jarvis’ browser fejlede.')
+        else setHenter(false)
+      },
+    })
+    strom.current = s
+    return () => { s.close(); strom.current = null }
+  }, [aaben, webTilstand, cfg, sendStorrelse])
+
+  const musKoord = (e: { clientX: number; clientY: number }) => {
+    const c = canvas.current
+    if (!c) return { x: 0, y: 0 }
+    return tilSideKoord(e.clientX, e.clientY, c.getBoundingClientRect(), rammeStr.current.w, rammeStr.current.h)
+  }
 
   const aktiv = faner.find((f) => f.aktiv) ?? null
 
@@ -85,7 +179,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
     if (!el || !b) return
     const r = el.getBoundingClientRect()
     void b.saetRect({ x: r.left, y: r.top, width: r.width, height: r.height })
-  }, [])
+  }, [bro])
 
   // Rektanglet skal meldes ved ENHVER ændring, ikke kun ved åbning: et
   // vinduesresize, et sidepanel der folder ud, en skalering. ResizeObserver
@@ -113,7 +207,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
     void b.saetSynlig(aaben)
     if (aaben) meldRect()
     return () => { void b.saetSynlig(false) }
-  }, [aaben, meldRect])
+  }, [aaben, meldRect, bro])
 
   const hentFaner = useCallback(() => {
     const b = bro()
@@ -125,7 +219,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
           ? `Kunne ikke hente fanerne: ${e.message}`
           : 'Kunne ikke hente fanerne.'))
       .finally(() => setHenter(false))
-  }, [])
+  }, [bro])
 
   useEffect(() => {
     if (!aaben) return
@@ -138,10 +232,57 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
   // feltet. Pollet henter hvert 2. sekund, og uden dette værn ville det
   // overskrive halvfærdig tastning to gange i minuttet.
   const aktivUrl = aktiv?.url ?? ''
+  const harAktivUrl = Boolean(aktiv && aktivUrl && aktivUrl !== 'about:blank')
+
   useEffect(() => {
     if (document.activeElement === adressefelt.current) return
     setAdresse(aktivUrl === 'about:blank' ? '' : aktivUrl)
   }, [aktivUrl, aktiv?.id])
+
+  // Læs dev-server-listen fra .claude/launch.json (via Electron-broen) når panelet
+  // er åbent uden faner, så ændringer i filen slår igennem uden genstart.
+  useEffect(() => {
+    if (!aaben || !bro() || faner.length > 0) return
+    let aktivEffekt = true
+    void laesLaunchServers()
+      .then((list) => { if (aktivEffekt) setLaunchServers(list) })
+      .catch(() => { if (aktivEffekt) setLaunchServers([]) })
+    return () => { aktivEffekt = false }
+  }, [aaben, bro, faner.length])
+
+  useEffect(() => {
+    if (!menuAaben) return
+    const paaKlik = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuAaben(false)
+    }
+    const paaTast = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuAaben(false)
+    }
+    document.addEventListener('mousedown', paaKlik)
+    document.addEventListener('keydown', paaTast)
+    return () => {
+      document.removeEventListener('mousedown', paaKlik)
+      document.removeEventListener('keydown', paaTast)
+    }
+  }, [menuAaben])
+
+  useEffect(() => () => {
+    if (kopierTimer.current !== null) window.clearTimeout(kopierTimer.current)
+  }, [])
+
+  const kopierUrl = useCallback(() => {
+    if (!harAktivUrl) return
+    void navigator.clipboard?.writeText(aktivUrl).catch(() => { /* clipboard utilgængelig */ })
+    setKopieret(true)
+    if (kopierTimer.current !== null) window.clearTimeout(kopierTimer.current)
+    kopierTimer.current = window.setTimeout(() => { setKopieret(false) }, 1400)
+  }, [harAktivUrl, aktivUrl])
+
+  const aabnEkstern = useCallback(() => {
+    if (!harAktivUrl) return
+    window.open(aktivUrl, '_blank')
+    setMenuAaben(false)
+  }, [harAktivUrl, aktivUrl])
 
   const gaaTil = useCallback(() => {
     const b = bro()
@@ -153,7 +294,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
     void Promise.resolve(p)
       .then(hentFaner)
       .catch(() => setFejl(`Kunne ikke åbne ${t}.`))
-  }, [adresse, aktiv, hentFaner])
+  }, [adresse, aktiv, hentFaner, bro])
 
   const handling = useCallback((fn: () => Promise<unknown>, hvad: string) => {
     void fn().then(hentFaner).catch(() => setFejl(`Kunne ikke ${hvad}.`))
@@ -161,21 +302,43 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
 
   if (!aaben) return null
   const b = bro()
-  // Hovedet er FAELLES med de to andre ruder i skinnen — `jobs-head` og
-  // `jobs-close`, ikke egne klasser. De tre staar side om side i samme stak;
-  // en rude med sin egen kant og sine egne knapper ville se laant ud.
-  const hoved = (
-    <div className="jobs-head">
-      <span>Jarvis&apos; browser</span>
+
+  // Browserens kant — 1:1 med referencen (Bjørn 4/12-2026): INGEN overskrift.
+  // Fanerækken bærer både fanerne og panelkontrollerne; navigationen ligger
+  // under den, og startfladen er mørk. Selve siden tegnes fortsat af Electron.
+  const kontrol = (
+    <div className="jbrowser-kontrol">
+      <button type="button" className="jbrowser-ikon" aria-label="Panel-layout" title="Panel-layout"
+        onClick={() => onFuld?.(!fuld)}>
+        <AppWindow size={13} />
+      </button>
+      <div className="jbrowser-menu-boks" ref={menuRef}>
+        <button type="button" className="jbrowser-ikon" aria-label="Flere handlinger"
+          title="Flere handlinger" aria-haspopup="menu" aria-expanded={menuAaben}
+          onClick={() => setMenuAaben((v) => !v)}>
+          <MoreHorizontal size={14} />
+        </button>
+        {menuAaben && (
+          <div className="jbrowser-menu" role="menu">
+            <button type="button" role="menuitem" className="jbrowser-menu-punkt"
+              disabled={!harAktivUrl} onClick={aabnEkstern}>
+              <ExternalLink size={13} /><span>Åbn i ekstern browser</span>
+            </button>
+            <button type="button" role="menuitem" className="jbrowser-menu-punkt"
+              disabled={!harAktivUrl} onClick={() => { kopierUrl(); setMenuAaben(false) }}>
+              <Copy size={13} /><span>Kopiér URL</span>
+            </button>
+          </div>
+        )}
+      </div>
       {onFuld && (
-        <button type="button" className="jobs-close jobs-fuld" onClick={() => onFuld(!fuld)}
-                aria-label={fuld ? 'Formindsk' : 'Fuld visning'}
-                title={fuld ? 'Formindsk' : 'Fuld visning'}>
+        <button type="button" className="jbrowser-ikon" onClick={() => onFuld(!fuld)}
+          aria-label={fuld ? 'Formindsk' : 'Fuld visning'} title={fuld ? 'Formindsk' : 'Fuld visning'}>
           {fuld ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
         </button>
       )}
       {onClose && (
-        <button type="button" className="jobs-close" onClick={onClose} aria-label="Luk">
+        <button type="button" className="jbrowser-ikon" onClick={onClose} aria-label="Luk">
           <X size={14} />
         </button>
       )}
@@ -185,9 +348,15 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
   if (!b) {
     return (
       <aside className="jbrowser" aria-label="Jarvis' browser">
-        {hoved}
+        <div className="jbrowser-faner">
+          <div className="jbrowser-fane aktiv" role="tab" aria-selected>
+            <span className="jbrowser-fane-titel"><Globe size={12} /><span>Ny fane</span></span>
+          </div>
+          <span className="jbrowser-fane-fyld" />
+          {kontrol}
+        </div>
         <p className="jbrowser-tom">
-          Jarvis&apos; browser kraever desk-appen — den findes ikke i en almindelig fane.
+          Jarvis&apos; browser kræver desk-appen — den findes ikke i en almindelig fane.
         </p>
       </aside>
     )
@@ -195,39 +364,36 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
 
   return (
     <aside className="jbrowser" aria-label="Jarvis' browser">
-      {hoved}
       <div className="jbrowser-faner" role="tablist" aria-label="Jarvis faner">
-        <ListeTilstand
-          henter={henter}
-          fejl={Boolean(fejl)}
-          navn="fanerne"
-          antal={faner.length}
-          tomTekst=""
-          onIgen={fejl ? hentFaner : null}
-        >
-          <></>
-        </ListeTilstand>
-        {!fejl && faner.map((f) => (
-          <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
-               aria-selected={f.aktiv}>
-            <button type="button" className="jbrowser-fane-titel"
-                    title={f.url}
-                    onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
-              <Globe size={12} />
-              <span>{faneNavn(f)}</span>
-            </button>
-            <button type="button" className="jbrowser-fane-luk" aria-label={`Luk ${faneNavn(f)}`}
-                    onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
-              <X size={11} />
-            </button>
+        {faner.length === 0 ? (
+          <div className="jbrowser-fane aktiv is-empty-tab" role="tab" aria-selected>
+            <span className="jbrowser-fane-titel"><span>New tab</span></span>
           </div>
-        ))}
+        ) : (
+          faner.map((f) => (
+            <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
+                 aria-selected={f.aktiv}>
+              <button type="button" className="jbrowser-fane-titel"
+                      title={f.url}
+                      onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
+                <Globe size={12} />
+                <span>{faneNavn(f)}</span>
+              </button>
+              <button type="button" className="jbrowser-fane-luk" aria-label={`Luk ${faneNavn(f)}`}
+                      onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
+                <X size={11} />
+              </button>
+            </div>
+          ))
+        )}
         {!fejl && (
           <button type="button" className="jbrowser-ny" aria-label="Ny fane" title="Ny fane"
                   onClick={() => handling(() => b.aabn('about:blank'), 'åbne en fane')}>
-            <Plus size={13} />
+            <Plus size={14} />
           </button>
         )}
+        <span className="jbrowser-fane-fyld" />
+        {kontrol}
       </div>
 
       <div className="jbrowser-nav">
@@ -248,30 +414,128 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose }: {
                 onClick={() => handling(() => b.genindlaes(), 'genindlæse')}>
           {aktiv?.henter ? <X size={14} /> : <RotateCw size={14} />}
         </button>
-        <input
-          ref={adressefelt}
-          className="jbrowser-adresse"
-          type="text"
-          value={adresse}
-          aria-label="Adresse"
-          placeholder="Skriv en adresse eller en søgning"
-          spellCheck={false}
-          onChange={(e) => setAdresse(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); gaaTil() }
-            if (e.key === 'Escape') { setAdresse(aktivUrl === 'about:blank' ? '' : aktivUrl); adressefelt.current?.blur() }
-          }}
-          onFocus={(e) => e.target.select()}
-        />
+        <div className="jbrowser-adresse-boks">
+          <input
+            ref={adressefelt}
+            className="jbrowser-adresse"
+            type="text"
+            value={adresse}
+            aria-label="Adresse"
+            placeholder="Skriv en URL"
+            spellCheck={false}
+            onChange={(e) => setAdresse(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); gaaTil() }
+              if (e.key === 'Escape') { setAdresse(aktivUrl === 'about:blank' ? '' : aktivUrl); adressefelt.current?.blur() }
+            }}
+            onFocus={(e) => e.target.select()}
+          />
+          <button
+            type="button"
+            className="jbrowser-kopier"
+            aria-label="Kopiér URL"
+            title="Kopiér URL"
+            disabled={!harAktivUrl}
+            onClick={kopierUrl}
+          >
+            {kopieret ? <Check size={13} /> : <Copy size={13} />}
+          </button>
+        </div>
+        <button
+          type="button"
+          className="jbrowser-go"
+          aria-label="Gå til adresse"
+          title="Gå til adresse"
+          disabled={!adresse.trim()}
+          onClick={gaaTil}
+        >
+          <MousePointer2 size={14} />
+        </button>
       </div>
 
       {fejl && <p className="jbrowser-fejl" role="alert">{fejl}</p>}
 
       {/* Hullet. Selve siden tegnes af Electron oven paa dette rektangel —
-          derfor må der ikke ligge noget her naar en fane er aabne. */}
+          derfor maa der ikke ligge noget her naar en fane er aabne.
+          I web-tilstand skjules canvas når der ingen faner er, så den mørke
+          startflade altid er synlig (aldrig hvid flade eller skubbet ud). */}
       <div className="jbrowser-hul" ref={holder} data-testid="jbrowser-hul">
+        {webTilstand && (
+          <canvas
+            ref={canvas}
+            data-testid="jbrowser-canvas"
+            tabIndex={0}
+            aria-label="Jarvis' browser"
+            style={{
+              width: '100%',
+              height: '100%',
+              display: faner.length > 0 ? 'block' : 'none',
+              outline: 'none',
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            onMouseMove={(e) => {
+              const nu = performance.now()
+              if (nu - sidsteMus.current < 30) return
+              sidsteMus.current = nu
+              strom.current?.send({ t: 'mouse', kind: 'move', ...musKoord(e) })
+            }}
+            onMouseDown={(e) => {
+              e.currentTarget.focus()
+              strom.current?.send({ t: 'mouse', kind: 'down', button: museKnap(e.button), ...musKoord(e) })
+            }}
+            onMouseUp={(e) => strom.current?.send({ t: 'mouse', kind: 'up', button: museKnap(e.button), ...musKoord(e) })}
+            onWheel={(e) => strom.current?.send({ t: 'mouse', kind: 'wheel', dx: e.deltaX, dy: e.deltaY, ...musKoord(e) })}
+            onKeyDown={(e) => {
+              if (e.ctrlKey || e.metaKey) return
+              e.preventDefault()
+              strom.current?.send({ t: 'key', kind: 'down', key: e.key === ' ' ? 'Space' : e.key })
+            }}
+            onKeyUp={(e) => {
+              if (e.ctrlKey || e.metaKey) return
+              e.preventDefault()
+              strom.current?.send({ t: 'key', kind: 'up', key: e.key === ' ' ? 'Space' : e.key })
+            }}
+            onPaste={(e) => {
+              const text = e.clipboardData.getData('text')
+              if (text) { e.preventDefault(); strom.current?.send({ t: 'text', text }) }
+            }}
+          />
+        )}
         {faner.length === 0 && !henter && !fejl && (
-          <p className="jbrowser-intet">Ingen faner endnu. Skriv en adresse ovenfor.</p>
+          <div className="jbrowser-launch" data-testid="jbrowser-launch">
+            <div className="jbrowser-launch-center">
+              {launchServers.length > 0 ? (
+                <ul className="jbrowser-launch-liste" aria-label="Dev-servere">
+                  {launchServers.map((s) => (
+                    <li key={`${s.navn}:${s.port}`} className="jbrowser-launch-raekke">
+                      <AppWindow size={14} className="jbrowser-launch-ikon" aria-hidden="true" />
+                      <span className="jbrowser-launch-navn">{s.navn}</span>
+                      <span className="jbrowser-launch-port">:{s.port}</span>
+                      <button
+                        type="button"
+                        className="jbrowser-launch-play"
+                        aria-label={`Åbn ${s.navn} på port ${s.port}`}
+                        title={`Åbn http://localhost:${s.port}`}
+                        onClick={() => handling(() => b.aabn(`http://localhost:${s.port}`), `åbne ${s.navn}`)}
+                      >
+                        <Play size={11} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="jbrowser-intet">Ingen faner endnu. Skriv en adresse ovenfor.</p>
+              )}
+            </div>
+            <div className="jbrowser-launch-footer">
+              <p className="jbrowser-launch-tekst">
+                Kør en server for at forhåndsvise din app, eller skriv en URL.
+              </p>
+              <p className="jbrowser-launch-tekst">
+                Rediger listen i .claude/launch.json.
+              </p>
+            </div>
+          </div>
         )}
       </div>
     </aside>

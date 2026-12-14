@@ -131,8 +131,15 @@ def test_ugedags_opgave_fyrer_IKKE_paa_en_dag_den_ikke_har_valgt(tmp_path, monke
     saa vagten med sikkerhed skal slaa til uanset hvornaar testen koeres."""
     _fresh(tmp_path, monkeypatch)
     kaldt: list[dict] = []
-    import core.services.visible_runs as vr
-    monkeypatch.setattr(vr, "start_autonomous_run", lambda **kw: kaldt.append(kw))
+    # ÉN VÆKKER (11/11-2026): recurring-vejen starter ikke længere et run selv —
+    # den afleverer til indbakken. Stubben skal derfor ramme gatewayen, og den
+    # skal svare en KVITTERING: returværdien bæres videre til `_advance`, som
+    # kun må tælle leveringer.
+    import core.services.wake_gateway as wg
+    monkeypatch.setattr(
+        wg, "anmod_om_vaekning",
+        lambda **kw: kaldt.append(kw) or {"status": "queued"},
+    )
 
     nu = datetime.now(UTC)
     andre = ",".join(str(d) for d in range(1, 8) if d != nu.isoweekday())
@@ -160,8 +167,14 @@ def test_ugedags_opgave_fyrer_naar_dagen_ER_valgt(tmp_path, monkeypatch):
     """Det modsatte maa ogsaa gaelde — ellers var «begraens» bare «sluk»."""
     _fresh(tmp_path, monkeypatch)
     kaldt: list[dict] = []
-    import core.services.visible_runs as vr
-    monkeypatch.setattr(vr, "start_autonomous_run", lambda **kw: kaldt.append(kw))
+    # ÉN VÆKKER (11/11-2026): samme søm som tvillingen ovenfor. Kilden starter
+    # ikke længere et run selv — den afleverer til indbakken, og kvitteringen
+    # bæres videre til `_advance`.
+    import core.services.wake_gateway as wg
+    monkeypatch.setattr(
+        wg, "anmod_om_vaekning",
+        lambda **kw: kaldt.append(kw) or {"status": "queued"},
+    )
 
     nu = datetime.now(UTC)
     t = rt.create_recurring_task(focus="medicin", interval_minutes=1440,
@@ -200,3 +213,205 @@ def test_ukendt_ugedag_efterlader_raekken_uaendret(tmp_path, monkeypatch):
         ud = c.execute("SELECT weekdays FROM recurring_tasks WHERE task_id=?",
                        (t["task_id"],)).fetchone()[0]
     assert ud == ""
+
+
+# ── Indbakke-flag (15/10-2026) ───────────────────────────────────────────────
+
+def test_inbox_flag_default_er_0(tmp_path, monkeypatch):
+    """Raekker fra foer kolonnen har flaget 0 — uaendret adfaerd."""
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="medicin", interval_minutes=1440)
+    assert t["inbox_on_complete"] == 0
+    assert rt.skal_i_indbakken(t["task_id"]) is False
+
+
+def test_set_inbox_on_complete_taender_og_slaar_fra(tmp_path, monkeypatch):
+    """Flaget er sandheden i DB — det SLAAS OP, det gaettes ikke."""
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="inspektion", interval_minutes=360)
+    assert rt.set_inbox_on_complete(t["task_id"], True) is True
+    assert rt.skal_i_indbakken(t["task_id"]) is True
+    assert rt.set_inbox_on_complete(t["task_id"], False) is True
+    assert rt.skal_i_indbakken(t["task_id"]) is False
+
+
+def test_create_med_flag_saetter_det_ved_foedslen(tmp_path, monkeypatch):
+    """Opgaven kan oprettes med levering fra start — ikke kun efter et set."""
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="arkiv", interval_minutes=1440,
+                                 inbox_on_complete=True)
+    assert t["inbox_on_complete"] == 1
+    assert rt.skal_i_indbakken(t["task_id"]) is True
+
+
+def test_ukendt_task_id_svarer_false(tmp_path, monkeypatch):
+    """Fail-soft: en ukendt/slettet opgave maa ikke vaelte opslaget."""
+    _fresh(tmp_path, monkeypatch)
+    assert rt.skal_i_indbakken("rec-findes-ikke") is False
+    assert rt.skal_i_indbakken("") is False
+    assert rt.set_inbox_on_complete("rec-findes-ikke", True) is False
+
+
+def test_flaget_overlever_en_ugedags_affyring(tmp_path, monkeypatch):
+    """Flaget hoerer paa raekken — ugedags-gaten maa ikke røre det."""
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="arkiv", interval_minutes=1440,
+                                 weekdays="man-fre")
+    rt.set_inbox_on_complete(t["task_id"], True)
+    rt.set_weekdays(t["task_id"], "1,2,3")
+    assert rt.skal_i_indbakken(t["task_id"]) is True
+
+
+# ── focus-graensen klippede tavst (15/10-2026) ──────────────────────────────
+#
+# `focus` er ikke en titel. Den bliver BRUGERBESKEDEN til det autonome run
+# (`start_autonomous_run(message=focus)`), altsaa selve instruktionen. Den
+# gamle linje `focus[:300]` klippede uden et ord: natrutinens instruktion stod
+# med praecis 300 tegn og sluttede midt i "4. **recall", saa source-linjen laa
+# efter graensen og blev aldrig laest.
+
+def test_focus_paa_301_tegn_kommer_hel_igennem(tmp_path, monkeypatch):
+    _fresh(tmp_path, monkeypatch)
+    instruktion = "x" * 301
+    t = rt.create_recurring_task(focus=instruktion, interval_minutes=1440)
+    assert len(t["focus"]) == 301
+    with db.connect() as c:
+        gemt = c.execute(
+            "SELECT focus FROM recurring_tasks WHERE task_id=?", (t["task_id"],)
+        ).fetchone()[0]
+    assert gemt == instruktion
+
+
+def test_focus_over_graensen_klippes_men_logges(tmp_path, monkeypatch, caplog):
+    _fresh(tmp_path, monkeypatch)
+    instruktion = "y" * (rt._FOCUS_MAX + 50)
+    with caplog.at_level("WARNING", logger="core.services.recurring_tasks"):
+        t = rt.create_recurring_task(focus=instruktion, interval_minutes=1440)
+    assert len(t["focus"]) == rt._FOCUS_MAX
+    assert any("klippet" in r.message for r in caplog.records)
+
+
+# ── Ejerbevis (19/10-2026) ───────────────────────────────────────────────────
+# Routine-migrationen kraever et STRUKTURERET ejerbevis for at flytte en
+# opgave. `recurring_tasks` havde ingen saadan kolonne, saa alle 13 levende
+# opgaver faldt i karantaene med `missing_structured_owner`. Disse tests
+# vogter baade at kolonnen findes OG at den ikke giver ejerskab af sig selv.
+
+
+def test_verified_owner_defaults_tomt_og_giver_ikke_ejerskab(tmp_path, monkeypatch):
+    """En ny opgave maa IKKE kunne migreres: tomt bevis = ingen ejer."""
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="inspektion", interval_minutes=360)
+    with db.connect() as c:
+        v = c.execute(
+            "SELECT verified_owner_user_id FROM recurring_tasks WHERE task_id=?",
+            (t["task_id"],),
+        ).fetchone()[0]
+    assert v == ""
+
+    from core.services.routine_migration import _classify
+
+    owner, reason, evidence = _classify({
+        "source_kind": "recurring",
+        "task_id": t["task_id"],
+        "user_id": "",                 # ingen skaber heller
+        "verified_owner_user_id": "",  # intet bevis
+        "focus": "inspektion",
+    })
+    assert owner is None
+    assert reason == "missing_structured_owner"
+    assert "no_authoritative_recipient" in evidence
+
+
+def test_set_verified_owner_skriver_og_afviser_tomt(tmp_path, monkeypatch):
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="arkiv", interval_minutes=1440)
+    tid = t["task_id"]
+
+    assert rt.set_verified_owner(tid, "canonical-user") is True
+    with db.connect() as c:
+        v = c.execute(
+            "SELECT verified_owner_user_id FROM recurring_tasks WHERE task_id=?", (tid,),
+        ).fetchone()[0]
+    assert v == "canonical-user"
+
+    with pytest.raises(ValueError):
+        rt.set_verified_owner(tid, "   ")
+
+
+def test_migrationen_laeser_kolonnen_naar_den_findes(tmp_path, monkeypatch):
+    """Ledningen skal vaere forbundet: `_source_rows` skal baere beviset med."""
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="arkiv", interval_minutes=1440)
+    rt.set_verified_owner(t["task_id"], "canonical-user")
+
+    from core.runtime.db_core import connect
+    from core.services.routine_migration import _source_rows
+
+    with connect() as c:
+        rows = [r for r in _source_rows(c) if r["source_kind"] == "recurring"]
+    assert rows, "migrationen fandt ingen recurring-raekker"
+    assert rows[0]["verified_owner_user_id"] == "canonical-user"
+
+
+def test_session_rutine_faar_post_uden_inbox_flag(tmp_path, monkeypatch):
+    """En session-rutine SKAL efterlade en post — ellers kan den ikke vaekke.
+
+    Maalt i drift 19/10-2026: alle tre medicin-opgaver stod med
+    `inbox_on_complete=0`. Uden en post findes der intet at loefte for
+    `inbox_idle_waker`, saa svaret endte i `auto-recurring`-siloen — praecis
+    den silo brugeren ikke har adgang til. Valget om at udfoere i brugerens
+    samtale er et loefte om at svaret kommer tilbage til ham.
+    """
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="Morgenmedicin", interval_minutes=1440)
+    tid = t["task_id"]
+
+    # Standard: baggrund, intet flag -> ingen post (uaendret adfaerd)
+    assert rt.skal_i_indbakken(tid) is False
+
+    # Saettes til session -> posten skal opstaa af sig selv
+    assert rt.set_execution_mode(tid, "session") is True
+    assert rt.skal_i_indbakken(tid) is True
+
+
+def test_baggrundsrutine_med_flag_faar_stadig_post(tmp_path, monkeypatch):
+    """Flaget virker uaendret for baggrunds-opgaver — rettelsen maa ikke fjerne det."""
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(
+        focus="Runtime-inspektion", interval_minutes=360, inbox_on_complete=True,
+    )
+    assert rt.skal_i_indbakken(t["task_id"]) is True
+
+
+def test_fejl_rykker_planlaegningen_uden_at_taelle_en_levering(tmp_path, monkeypatch):
+    """Regression 17/11-2026: except-grenen lod ``next_fire_at`` staa stille.
+
+    Maalt: 1.440 fejl i doegnet for én permanent blokeret opgave, fordi raekken
+    blev forfalden for evigt og blev samlet op ved hver poll. En fejling er
+    ingen levering, saa ``fire_count`` og ``last_fired_at`` maa ikke roeres.
+    """
+    _fresh(tmp_path, monkeypatch)
+    t = rt.create_recurring_task(focus="blokeret", interval_minutes=60)
+    tid = t["task_id"]
+    gammel_fire = "2026-11-15T18:48:20.176051+00:00"
+    gammel_levering = "2026-11-01T18:49:12.101284+00:00"
+    with db.connect() as c:
+        c.execute(
+            "UPDATE recurring_tasks SET next_fire_at=?, fire_count=4, last_fired_at=? "
+            "WHERE task_id=?",
+            (gammel_fire, gammel_levering, tid),
+        )
+        c.commit()
+
+    rt._advance_after_error(tid, 60, datetime.now(UTC), gammel_fire)
+
+    with db.connect() as c:
+        row = c.execute(
+            "SELECT next_fire_at, fire_count, last_fired_at FROM recurring_tasks "
+            "WHERE task_id=?",
+            (tid,),
+        ).fetchone()
+    assert row[0] > gammel_fire, "tiden SKAL flyttes, ellers fyrer den hvert minut"
+    assert row[1] == 4, "en fejling er ikke en levering"
+    assert row[2] == gammel_levering, "last_fired_at maa ikke lyve om en levering"

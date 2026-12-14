@@ -256,19 +256,27 @@ def quality_daemon_llm_call(
                 # _execute_openai_compatible_chat returnerer allerede opsummerede
                 # output_tokens (= usage.completion_tokens, som for DeepSeek INKLUDERER
                 # reasoning-tokens) — vi lægger derfor ikke reasoning oveni igen.
-                try:
-                    from core.costing.ledger import record_cost
-                    record_cost(
-                        lane="inner_enrichment", provider=provider, model=model,
-                        input_tokens=int(result.get("input_tokens") or 0),
-                        output_tokens=int(result.get("output_tokens") or 0),
-                        cost_usd=float(result.get("cost_usd") or 0.0),
-                        cache_hit_tokens=int(result.get("cache_hit_tokens") or 0),
-                        cache_miss_tokens=int(result.get("cache_miss_tokens") or 0),
-                        reasoning_tokens=int(result.get("reasoning_tokens") or 0),
-                    )
-                except Exception:
-                    pass
+                if not bool(result.get("cost_recorded")):
+                    try:
+                        from core.costing.ledger import record_cost
+                        # Attribution: samme hul som daemon-lanen havde (målt
+                        # 7/12-2026: 5.625 af 5.699 kald havde tomt run_id,
+                        # $1,38 af lanens $1,40). Tom streng når kaldet sker i
+                        # en tråd uden kørselskontekst — det er ærlig tomhed,
+                        # ikke et opdigtet id.
+                        from core.services.run_autonomy_context import current_run_id
+                        record_cost(
+                            lane="inner_enrichment", provider=provider, model=model,
+                            input_tokens=int(result.get("input_tokens") or 0),
+                            output_tokens=int(result.get("output_tokens") or 0),
+                            cost_usd=float(result.get("cost_usd") or 0.0),
+                            cache_hit_tokens=int(result.get("cache_hit_tokens") or 0),
+                            cache_miss_tokens=int(result.get("cache_miss_tokens") or 0),
+                            reasoning_tokens=int(result.get("reasoning_tokens") or 0),
+                            run_id=str(current_run_id() or ""),
+                        )
+                    except Exception:
+                        pass
                 try:
                     from core.runtime.db import daemon_output_log_insert
                     daemon_output_log_insert(
@@ -317,6 +325,38 @@ def daemon_public_safe_llm_call(
         daemon_name=daemon_name,
         public_safe=True,
     )
+
+
+def _gratis_balancer_foerst() -> bool:
+    """Live kill switch for public-safe-daemons. Fejler ALDRIG.
+
+    True  = brug den almindelige cheap-lane-balancer (ny adfærd).
+    False = brug Ollama-ruten som før (kill switch aktiv).
+
+    Tvivl falder mod GRATIS: falder vi mod betalt, er kill switchen
+    meningsløs — så ville en fejl i flag-læsningen koste penge i stedet
+    for at spare dem. Se ``core/services/daemon_lane_switch.py``.
+    """
+    try:
+        from core.services.daemon_lane_switch import public_safe_free_first
+        return bool(public_safe_free_first())
+    except Exception:  # switch-modulet utilgængeligt => fald mod GRATIS; falder vi mod betalt, er switchen meningsløs
+        return True
+
+
+def _estimer_tokens(text: str) -> int:
+    """Grov token-estimat når provideren ikke returnerer et tal.
+
+    Uden dette ville balancer-kald skrive ``input_tokens=0``, og så kunne
+    ``record_cost`` ikke prissætte rækken — regnskabet ville se tomt ud
+    selvom det blev skrevet. Bedre et estimat end et nul.
+    """
+    try:
+        from core.services.cheap_provider_runtime_adapters import _estimate_tokens
+
+        return int(_estimate_tokens(text) or 0)
+    except Exception:  # adapteren utilgængelig => groft tegnestimat; bedre end nul, som ikke kan prissættes
+        return max(1, len(str(text or "")) // 4)
 
 
 def _daemon_llm_call_impl(
@@ -368,15 +408,35 @@ def _daemon_llm_call_impl(
     _note_call(daemon_name, hit=False)
     text = ""
     provider = ""
+    model = ""
+    result: dict = {}
 
     # 1. Try primary execution path
     try:
         if public_safe:
-            from core.services.cheap_provider_runtime import (
-                execute_public_safe_cheap_lane,
-            )
+            # ── KILL SWITCH (30/10-2026) ──────────────────────────────────
+            # public-safe-puljen indeholder KUN ollama ``:cloud`` — betalte
+            # cloud-modeller bag en localhost-gateway. Målt 30/10: 23,5 % af
+            # alle daemon-kald ramte betalt, og experiential_memory alene
+            # stod for 2.063 af dem på 7 dage (~295/dag) til at score minder.
+            #
+            # Er gratis-flaget slået til (default), sendes daemons på den
+            # almindelige cheap-lane-balancer — samme vej som thought_stream
+            # bruger, hvor kun 4 % af kaldene rammer betalt.
+            #
+            # Kill switch: flip ``daemon_public_safe_free_first`` til false i
+            # runtime.json (eller JARVIS_PUBLIC_SAFE_FREE_FIRST=0). Så går
+            # hvert nyt kald tilbage hertil — uden genstart.
+            if _gratis_balancer_foerst():
+                from core.services.cheap_lane_balancer import call_balanced
 
-            result = execute_public_safe_cheap_lane(message=prompt)
+                result = call_balanced(prompt=prompt, daemon_name=daemon_name)
+            else:
+                from core.services.cheap_provider_runtime import (
+                    execute_public_safe_cheap_lane,
+                )
+
+                result = execute_public_safe_cheap_lane(message=prompt)
         else:
             # Cheap-lane balancer: spread daemon traffic across all
             # eligible (provider, model) slots via weighted random.
@@ -404,7 +464,8 @@ def _daemon_llm_call_impl(
         provider = str(
             result.get("provider") or ("public-safe" if public_safe else "cheap")
         )
-    except Exception:
+        model = str(result.get("model") or "").strip()
+    except Exception:  # primaer lane fejlede => text forbliver tom, og heartbeat-fallbacken tager over nedenfor
         pass
 
     # 2. Fallback to heartbeat model (Ollama / configured provider)
@@ -427,7 +488,54 @@ def _daemon_llm_call_impl(
             )
             text = str(result.get("text") or "").strip()
             provider = str(target.get("provider") or "heartbeat")
+            model = str(target.get("model") or "").strip()
         except Exception:
+            pass
+
+    # ── REGNSKAB (30/10-2026) ────────────────────────────────────────────
+    # Målt: nul lane='daemon'-rækker i costs. 13.495 daemon-kald på 7 dage
+    # var usynlige i hovedbogen — Ollama fakturerede dem, men vi kunne
+    # hverken se hvad de kostede eller hvem der kaldte. record_cost beregner
+    # selv prisen fra pris-tabellen når cost_usd mangler, så vi behøver ikke
+    # kende taksten her. Provider-stier der allerede ejer bogføringen markerer
+    # resultatet og må ikke få en ekstra daemon-række.
+    if text and not bool(result.get("cost_recorded")):
+        try:
+            from core.costing.ledger import record_cost
+            from core.services.inference_identity import attempt as _ident_attempt
+            from core.services.run_autonomy_context import current_run_id
+
+            # MÅLT 7/12-2026: 632 daemon-rækker over en uge havde ALLE tomt
+            # run_id, selv om `record_cost` har taget feltet siden 20/8. Det
+            # gjorde lanen umulig at henføre til en kørsel — og var grunden
+            # til at rækkerne blev læst som dubletter. `current_run_id()`
+            # kaster aldrig og giver "" uden for en kørsel.
+            #
+            # MÅLT 7/12-2026 (fase 3): 3 af 3 daemon-rækker efter genstarten
+            # havde også tom attempt_id og producer — denne vej skrev kun
+            # run_id og gik dermed uden om identitets-kontrakten. Et
+            # daemon-kald får sin EGEN identitet: det er ikke en kørsel og
+            # skal ikke have et kunstigt run-id, men det skal kunne spores
+            # til den daemon der kaldte. `daemon_name` er navnet der allerede
+            # bruges i cache-nøgler og output-log, ikke en etiket jeg påsætter.
+            with _ident_attempt(
+                str(daemon_name or "").strip() or "daemon",
+                "daemon_call",
+            ):
+                record_cost(
+                    lane="daemon",
+                    provider=provider or "unknown",
+                    model=model,
+                    input_tokens=int(result.get("input_tokens") or 0)
+                    or _estimer_tokens(prompt),
+                    output_tokens=int(result.get("output_tokens") or 0)
+                    or _estimer_tokens(text),
+                    cost_usd=float(result.get("cost_usd") or 0.0),
+                    cache_hit_tokens=int(result.get("cache_hit_tokens") or 0),
+                    cache_miss_tokens=int(result.get("cache_miss_tokens") or 0),
+                    run_id=str(current_run_id() or ""),
+                )
+        except Exception:  # regnskab må aldrig vælte et daemon-kald; en manglende række er billigere end et tabt svar
             pass
 
     # Fail-open synlighed (audit 2026-07-04): når BEGGE LLM-lanes (cheap + heartbeat)

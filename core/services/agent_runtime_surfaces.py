@@ -25,6 +25,7 @@ from core.services.agent_runtime_base import (
     list_council_members,
     list_council_sessions,
 )
+from core.services.tool_call_outcome import summarize
 
 
 def build_agent_runtime_surface(limit: int = 100) -> dict[str, object]:
@@ -84,6 +85,11 @@ def enrich_agent_surface(agent: dict[str, object]) -> dict[str, object]:
         "latest_run": latest_run,
         "message_count": len(messages),
         "tool_call_count": len(tool_calls),
+        # Udfaldet er TRE tilstande, ikke to: ok / error / unknown. Uden denne
+        # opgørelse må enhver læser gætte, og «antal kald» siger intet om hvor
+        # mange der faktisk virkede. Kald der stadig kører tælles i ``i_gang``
+        # og indgår aldrig i ``ok``.
+        "tool_call_outcomes": summarize(tool_calls),
         "latest_message": messages[-1] if messages else None,
         "latest_tool_call": tool_calls[0] if tool_calls else None,
         "progress_label": _progress_label(agent=agent, latest_run=latest_run),

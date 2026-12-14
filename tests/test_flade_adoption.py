@@ -1,0 +1,80 @@
+"""Adoption/ekspressivitet (B-skiven) — måler mod en rigtig fil i tmp_path."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from core.services import flade_adoption as fa
+
+BLOK = ('```jarvis-ui\n{"type":"box","title":"t","children":'
+        '[{"type":"stats","items":[{"label":"a","value":"1"}]}]}\n```')
+
+
+@pytest.fixture()
+def log(tmp_path, monkeypatch):
+    sti = tmp_path / "flade_adoption_log.jsonl"
+    monkeypatch.setattr(fa, "_LOG_PATH", sti)
+    monkeypatch.setattr(fa, "_dag_cache", None)
+    return sti
+
+
+def test_udtraek_rekursivt_typer_og_felter():
+    u = fa.udtraek_flader("tekst\n" + BLOK)
+    assert set(u) == {"box", "stats"}
+    assert set(u["box"]) == {"title", "children"}
+    assert set(u["stats"]) == {"items"}
+
+
+def test_uparsebar_blok_markeres():
+    assert "_uparsebar" in fa.udtraek_flader("```jarvis-ui\n{brudt\n```")
+
+
+def test_maal_svar_valg_widget(log):
+    fa.noter_svar("ren prosa")
+    fa.noter_svar(BLOK)
+    fa.noter_svar(BLOK)
+    fa.noter_valg(opgave="sammenlign", valg="comparison", bygget=True, flade="comparison")
+    fa.noter_valg(opgave="sammenlign", valg="comparison", bygget=False, flade="comparison")
+    fa.noter_valg(opgave="smalltalk", valg="prosa", bygget=False, flade=None)
+    fa.noter_widget(titel="w")
+    assert len(log.read_text().splitlines()) == 7
+    m = fa.maal(kendte_typer=frozenset({"box", "stats", "timeline"}))
+    assert (m["svar"], m["med_flade"], m["daekning_pct"]) == (3, 2, 66.7)
+    assert (m["valg_kvalificerende"], m["valg_bygget"], m["adoption_pct"]) == (2, 1, 50.0)
+    assert m["widgets"] == 1
+    assert m["typer"] == {"box": 2, "stats": 2}
+    assert m["felter"]["stats"] == {"items": 2}
+    assert m["aldrig_brugt"] == ["timeline"]
+
+
+def test_dagligt_loft(log, monkeypatch):
+    monkeypatch.setattr(fa, "_MAKS_PR_DAG", 3)
+    for _ in range(10):
+        fa.noter_svar("x")
+    assert len(log.read_text().splitlines()) == 3
+
+
+def test_rotation_naar_sidste_linje_er_fra_i_gaar(log, monkeypatch):
+    log.write_text(json.dumps({"tid": "2020-01-01T00:00:00+00:00", "haendelse": "svar"}) + "\n")
+    monkeypatch.setattr(fa, "_MAKS_FIL_BYTES", 10)
+    fa.noter_svar("x")
+    assert log.with_suffix(".jsonl.1").exists()
+    assert len(log.read_text().splitlines()) == 1
+
+
+def test_korrupt_linje_doeder_ikke(log):
+    log.write_text("ikke json\n")
+    fa.noter_svar(BLOK)
+    assert fa.maal()["med_flade"] == 1
+
+
+def test_noter_svar_skriver_run_id(log, monkeypatch):
+    """Run-id når fil. NB: selve persist-sømmen er ikke kørt i testen."""
+    from types import SimpleNamespace
+    from core.services import visible_runs_outcomes as o
+    run = SimpleNamespace(session_id="", run_id="r1")
+    # uden session returnerer persist tidligt — kald derfor tælleren som sømmen gør
+    fa.noter_svar(BLOK, run_id=run.run_id)
+    assert json.loads(log.read_text().splitlines()[0])["run_id"] == "r1"
+    assert hasattr(o, "_persist_session_assistant_message")

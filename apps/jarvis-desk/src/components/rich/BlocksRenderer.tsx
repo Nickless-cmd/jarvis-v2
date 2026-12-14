@@ -1,12 +1,14 @@
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
-import { groupToolRounds, type RenderBlock } from '../../lib/toolRounds'
+import { groupToolRounds, mergeActiveItem, type RenderBlock } from '../../lib/toolRounds'
 import { denseBlocks } from '../../lib/blockHelpers'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { ToolCard } from './ToolCard'
 import { ToolGroupCard } from './ToolGroupCard'
 import { ImageBlock } from './ImageBlock'
 import { AttachmentBlock } from './AttachmentBlock'
+import { WidgetBlock } from './WidgetBlock'
+import { McpAppBlock } from './McpAppBlock'
 import { VideoBlock } from './VideoBlock'
 import { ThinkingLine } from './ThinkingLine'
 import { SkillLine, SkillSurfaceLine } from './SkillLine'
@@ -14,6 +16,8 @@ import { SKILL_VAERKTOEJER } from '../../lib/skillLinje'
 import { useVisningen, type Visning } from '../../lib/visning'
 import { TankeResumeLinje } from './TankeResumeLinje'
 import { BilledArbejdeAnimation, GeneratedImageGallery, levendeBilledArbejde } from './ImageGeneration'
+import { BilledPart } from './BilledPart'
+import { HistoriskGodkendelse } from './HistoriskGodkendelse'
 
 type ProgressBlock = Extract<ContentBlock, { type: 'progress' }>
 
@@ -124,18 +128,34 @@ export function resumeerFraBlokke(blocks: ContentBlock[]): Record<string, string
   return ud
 }
 
+/** En genereret `text/html` er en widget. Begge betingelser skal holde:
+ *  `kilde: 'generated'` udelukker en UDGIVET html-fil (`publish_file`), som
+ *  Bjørn selv har bedt om at få som fil — den skal stadig være et kort. */
+function erWidget(b: { mime_type?: string; kilde?: string; attachment_id?: string }): boolean {
+  return String(b.mime_type || '').toLowerCase().startsWith('text/html')
+    && String(b.kilde || '') === 'generated'
+    && !!String(b.attachment_id || '').trim()
+}
+
+
 export function BlocksRenderer({
   blocks,
   density,
   streaming,
+  hale,
   rundeEtiketter,
   tankeResumeer,
+  visTankeResumeer = false,
   beskedId,
   config,
+  samletTanke = false,
+  bevarBlokke = false,
 }: {
   blocks: ContentBlock[]
   density: 'compact' | 'full'
   streaming: boolean
+  /** Ruller teksten stadig? Se `MarkdownRenderer.hale`. Udeladt = foelger `streaming`. */
+  hale?: boolean
   /** Beskeden blokkene hører til — så et afkortet værktøjs-resultat kan hentes. */
   beskedId?: string
   config?: ApiConfig
@@ -148,6 +168,22 @@ export function BlocksRenderer({
   rundeEtiketter?: Record<string, string>
   /** Live tænke-resuméer fra streamen (visningen «thinking»). */
   tankeResumeer?: Record<string, string>
+  /** Chat-forløbet viser rundens korte syntese også i normal visning. */
+  visTankeResumeer?: boolean
+  /**
+   * Smelt sammenhængende aktiviteter til ÉN række — chat mode.
+   *
+   * `groupToolRounds` bryder runden ved enhver tekstblok, så et forløb med
+   * mellemtekst bliver en log af linjer. Med dette flag køres
+   * `mergeActiveItem` bagefter, og forløbet bliver én række med detaljerne
+   * bag folden. Se `mergeActiveItem`.
+   *
+   * Kun chat mode sætter den: code mode har sin egen rækkevisning, hvor
+   * synteser bevidst står frit som `syntese`-sektioner.
+   */
+  samletTanke?: boolean
+  /** Code Mode: se `MarkdownRenderer.bevarBlokke`. Udeladt = gammel adfærd. */
+  bevarBlokke?: boolean
 }) {
   const visning = useVisningen()
   // denseBlocks FØRST: fjern sparsomme huller (foldede tool_result-indices) FØR
@@ -162,13 +198,18 @@ export function BlocksRenderer({
   const resumeer = { ...resumeerFraBlokke(taet), ...(tankeResumeer ?? {}) }
   // «Alt» (verbose): ingen gruppering — hvert kald står for sig og åbent.
   const afsluttet = afslutForladteKald(udenEtiketter, streaming)
-  const rendered = coalesceImages(coalesceProgress(visning === 'verbose' ? afsluttet : groupToolRounds(afsluttet)))
+  const grupperet = visning === 'verbose' ? afsluttet : groupToolRounds(afsluttet)
+  // `mergeActiveItem` kører EFTER grupperingen og KUN når fladen beder om det
+  // (chat mode). Rækkefølgen er ikke ligegyldig: grupperingen ejer fejl- og
+  // anomali-undtagelserne, sammenlægningen må ikke kunne pakke dem ind.
+  const forloeb = samletTanke ? mergeActiveItem(grupperet) : grupperet
+  const rendered = coalesceImages(coalesceProgress(forloeb))
   const lastIdx = rendered.length - 1
 
   return (
     <>
       {rendered.map((b, i) => (
-        <BlockView key={i} block={b} density={density} streaming={streaming} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} beskedId={beskedId} config={config} />
+        <BlockView key={i} block={b} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
       ))}
     </>
   )
@@ -178,16 +219,20 @@ function BlockView({
   block,
   density,
   streaming,
+  hale,
   isLast,
   rundeEtiketter,
   tankeResumeer,
   visning,
+  visTankeResumeer,
   beskedId,
   config,
+  bevarBlokke = false,
 }: {
   block: VisibleBlock
   density: 'compact' | 'full'
   streaming: boolean
+  hale?: boolean
   isLast: boolean
   /** Se `BlocksRenderer` — til at hente et afkortet værktøjs-resultat. */
   beskedId?: string
@@ -196,6 +241,9 @@ function BlockView({
   rundeEtiketter?: Record<string, string>
   tankeResumeer?: Record<string, string>
   visning: Visning
+  visTankeResumeer: boolean
+  /** Code Mode: se `MarkdownRenderer.bevarBlokke`. */
+  bevarBlokke?: boolean
 }) {
   switch (block.type) {
     // Narrationen vises KUN mens der streames. Når turen er slut, staar den i
@@ -208,8 +256,15 @@ function BlockView({
       // «Forløb (N)» er afløst af ændringskortet i MessageRow, så det også
       // vises når denne renderer kun får slutteksten i rækkevisning.
       return null
+    // Godkendelsen som ARBEJDE, ikke som samtale (31/10-2026, Bjørn:
+    // «burde disse 2 ikk have ligget inde i det foldet hovede»). Blokken
+    // lægges paa af `lib/godkendelseIFolden.ts`; her tegnes den bare som
+    // den samme linje historikken altid har brugt — uden knapper, med
+    // mindre den matcher den godkendelse der venter lige nu (se dens `live`).
+    case 'approval':
+      return <HistoriskGodkendelse data={block} />
     case 'text':
-      return <MarkdownRenderer text={block.text} streaming={streaming} />
+      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} />
     case 'tool_group':
       {
         // Etiketten daekker HELE runden, saa det foerste kald der har en, er
@@ -217,7 +272,9 @@ function BlockView({
         // sen etiket ville ellers saette sig over de forkerte kald.
         const etik = block.tools.map((t) => rundeEtiketter?.[t.id]).find(Boolean)
         // «Tænkning»: resuméet af tænkningen står OVER gruppen (Claude Desktop §2).
-        const resume = visning === 'thinking' ? block.tools.map((t) => tankeResumeer?.[t.id]).find(Boolean) : undefined
+        const resume = visning === 'thinking' || visTankeResumeer
+          ? block.tools.map((t) => tankeResumeer?.[t.id]).find(Boolean)
+          : undefined
         // Generering ELLER analyse — ét opslag, så et nyt billedværktøj ikke
         // kan blive husket her og glemt de to andre steder.
         const billedArbejde = streaming ? levendeBilledArbejde(block.tools) : null
@@ -249,9 +306,26 @@ function BlockView({
       // Live baerer en data-URL fra streamen; persisteret baerer en reference
       // der skal hentes med token. VideoBlock kender begge veje.
       return <VideoBlock block={block} />
+    case 'image_generation_call':
+      // Parten bærer hele livscyklussen på én plads: animation mens kaldet
+      // kører, billedet når det ankommer. Den er bevidst IKKE i `isDelivery`,
+      // så den bliver hvor den blev født i stedet for at hoppe til bunden.
+      return <BilledPart part={block} />
     case 'image_gallery':
       return <GeneratedImageGallery images={block.images} />
     case 'file':
+      // En GENERERET text/html er en widget, ikke en fil man henter. Grenen
+      // ligger her og ikke i serverens `_bloktype`, fordi en ny bloktype ville
+      // ramme `default: return null` i en ældre desk — og så forsvandt den
+      // helt. Som `file` viser en gammel klient et download-kort: ringere,
+      // men synligt. (Auto-opdateringen er ikke øjeblikkelig.)
+      // Uden config kan dokumentet ikke hentes (token). Så falder den tilbage
+      // til kortet — ringere, men ærligt; en widget der ikke kan hente sit
+      // indhold ville stå som en tom rude.
+      if (config && erWidget(block) && block.mcp_app) {
+        return <McpAppBlock block={block} config={config} />
+      }
+      if (config && erWidget(block)) return <WidgetBlock block={block} config={config} />
       // UDGIVET fil (`publish_file`) eller en vedhæftning. Havde ingen gren
       // før, så den ramte `default: return null` — filen lå i beskeden og nåede
       // aldrig skærmen (målt 15/9-2026).

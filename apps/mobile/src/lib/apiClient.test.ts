@@ -20,7 +20,11 @@ import {
   getActiveRunSnapshot,
   kortModelNavn,
   steerRun,
-  whoami
+  whoami,
+  getMessageReactionPreference,
+  getReactionState,
+  getAssistantReactions,
+  sendMessageReaction,
 } from './apiClient'
 import type { ApiConfig } from './types'
 
@@ -31,6 +35,34 @@ const config: ApiConfig = {
 
 beforeEach(() => {
   global.fetch = jest.fn()
+})
+
+describe('emoji-reaktioner bruger den eksisterende session-scopede API', () => {
+  it('henter egne reaktioner og revisioner efter genindlæsning og filtrerer ugyldige værdier', async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, json: async () => ({ reactions: { m1: '👍', m2: 3 }, revisions: { m1: 1, m3: 4 } }) })
+    await expect(getReactionState(config, 's1')).resolves.toEqual({ reactions: { m1: '👍' }, revisions: { m1: 1, m3: 4 } })
+    expect(global.fetch).toHaveBeenCalledWith('https://api.srvlab.dk/chat/sessions/s1/reaction-state', expect.any(Object))
+  })
+
+  it('henter Jarvis\' reaktioner fra deres egen endpoint', async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, json: async () => ({ reactions: { u1: '🙏' } }) })
+    await expect(getAssistantReactions(config, 's1')).resolves.toEqual({ u1: '🙏' })
+    expect(global.fetch).toHaveBeenCalledWith('https://api.srvlab.dk/chat/sessions/s1/assistant-reactions', expect.any(Object))
+  })
+
+  it('sender set/replace/retract til den eksisterende endpoint med session-scope', async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, json: async () => ({ status: 'ok', reaction: '❤️' }) })
+    await sendMessageReaction(config, 'm/1', '❤️', 's1', 2)
+    expect(global.fetch).toHaveBeenCalledWith('https://api.srvlab.dk/chat/messages/m%2F1/reaction', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ reaction: '❤️', session_id: 's1', expected_revision: 2 }),
+    }))
+  })
+
+  it('overholder den fælles brugerpræference', async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, json: async () => ({ message_reactions_enabled: false }) })
+    await expect(getMessageReactionPreference(config)).resolves.toBe(false)
+    expect(global.fetch).toHaveBeenCalledWith('https://api.srvlab.dk/api/chat-flow/preferences', expect.any(Object))
+  })
 })
 
 it('reads active run snapshots for resumable mobile UI', async () => {

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -280,6 +279,74 @@ def _save_known_sizes(workspace_dir: Path, sizes: dict[str, int]) -> None:
         )
 
 
+# System-regeltekster der SKAL følge templaten. De er ikke medlemmets egne —
+# de er systemets kontrakt med ham (honesty-regler, standing orders, memory-
+# selektion), og de skal derfor opdateres når templaten ændres.
+#
+# Målt 9/10-2026: begge medlemmers .enc var 3,5 måneder bagud (14. juni vs
+# template 1. oktober) — VISIBLE_CHAT_RULES manglede honesty-reglerne, fordi
+# bootstrap ikke gen-sår en fil der findes, og `.enc` tæller som "findes".
+# Uden denne liste sker det igen ved næste template-ændring.
+#
+# BEVIDST SMAL: MEMORY.md og USER.md er medlemmets EGNE og må ALDRIG
+# overskrives. Kun disse tre er systemets.
+_SYSTEM_REGELTEKSTER = (
+    "VISIBLE_CHAT_RULES.md",
+    "VISIBLE_MEMORY_SELECTION.md",
+    "STANDING_ORDERS.md",
+)
+
+
+def _opdater_system_regeltekster(workspace_dir: Path, *, name: str) -> list[str]:
+    """Gen-opdater system-regelteksterne fra templaten når indholdet afviger.
+
+    Kaldes EFTER den normale seeding. Rører KUN filerne i
+    ``_SYSTEM_REGELTEKSTER`` — medlemmets egne filer (MEMORY.md, USER.md,
+    SOUL.md, IDENTITY.md) er urørte.
+
+    Returnerer navnene på de filer der blev opdateret. Sammenligningen sker på
+    det LÆSTE indhold (``read_text_for_path`` læser ``.enc`` transparent), så
+    en krypteret fil måles på sin klartekst — ikke på sin ciffertekst.
+    """
+    from core.services.workspace_crypto import read_text_for_path, write_text_for_path
+
+    opdaterede: list[str] = []
+    for filename in _SYSTEM_REGELTEKSTER:
+        src = TEMPLATE_DIR / filename
+        if not src.exists():
+            continue
+        dest = workspace_dir / filename
+        try:
+            ny = src.read_text(encoding="utf-8")
+            gammel = read_text_for_path(dest)
+        except Exception:
+            LOGGER.warning(
+                "Kunne ikke læse system-regeltekst",
+                extra={"workspace": name, "file": filename},
+                exc_info=True,
+            )
+            continue
+        if gammel is None:
+            # Findes ikke — den normale seeding har netop skabt den.
+            continue
+        if gammel == ny:
+            continue
+        try:
+            write_text_for_path(dest, ny)
+            opdaterede.append(filename)
+            LOGGER.info(
+                "System-regeltekst opdateret fra template: %s/%s (%d -> %d tegn)",
+                name, filename, len(gammel), len(ny),
+            )
+        except Exception:
+            LOGGER.warning(
+                "Kunne ikke opdatere system-regeltekst",
+                extra={"workspace": name, "file": filename},
+                exc_info=True,
+            )
+    return opdaterede
+
+
 # Files that are identity-critical and should never silently shrink to stubs.
 _IDENTITY_CRITICAL_FILES = frozenset({
     "SOUL.md",
@@ -390,17 +457,29 @@ def bootstrap_workspace(name: str = "default") -> WorkspaceBootstrapResult:
             pass  # eventbus may not be available in all contexts
 
     # --- Normal bootstrap: copy missing files from template ---
+    # §16 (8/10-2026): i et member-workspace ligger filen som <navn>.enc. Findes
+    # den, er filen IKKE manglende — men denne vej tjekkede kun plaintext og
+    # skrev derfor rå klartekst ind oven på en krypteret fil. Målt: 10 døde
+    # stubbe i michelle/ og mikkel/ (USER/MEMORY/SOUL/IDENTITY/MILESTONES), med
+    # «Primary user: Bjørn» i USER.md. Samme fix som bootstrap_user_workspace.
+    from core.services.workspace_crypto import member_user_id_for_path, write_text_for_path
+
+    def _ws_har_indhold(dest: Path) -> bool:
+        if dest.exists():
+            return True
+        return bool(member_user_id_for_path(dest)) and Path(str(dest) + ".enc").exists()
+
     for filename in REQUIRED_WORKSPACE_FILES:
         src = TEMPLATE_DIR / filename
         if not src.exists():
             raise FileNotFoundError(f"Missing required workspace template: {src}")
 
         dest = workspace_dir / filename
-        if dest.exists():
+        if _ws_har_indhold(dest):
             existing_files.append(filename)
             continue
 
-        shutil.copy2(src, dest)
+        write_text_for_path(dest, src.read_text(encoding="utf-8"))
         created_files.append(filename)
 
     for filename in OPTIONAL_WORKSPACE_FILES:
@@ -409,14 +488,29 @@ def bootstrap_workspace(name: str = "default") -> WorkspaceBootstrapResult:
             continue
 
         dest = workspace_dir / filename
-        if dest.exists():
+        if _ws_har_indhold(dest):
             existing_files.append(filename)
             continue
 
-        shutil.copy2(src, dest)
+        write_text_for_path(dest, src.read_text(encoding="utf-8"))
         created_files.append(filename)
 
     ensure_layered_memory_dirs(name=name)
+
+    # 12/10-2026: HEARTBEAT.md er Jarvis' EGEN rytme, ikke en brugers — den
+    # læses nu via `heartbeat_policy_path()` (shared/). Uden dette ville et
+    # frisk workspace få en HEARTBEAT.md som ingen læser, og policyen ville
+    # mangle i shared. Skriv den derfor også til shared hvis den mangler.
+    try:
+        from core.runtime.workspace_paths import heartbeat_policy_path
+        hb_shared = heartbeat_policy_path()
+        if not hb_shared.exists():
+            src = TEMPLATE_DIR / "HEARTBEAT.md"
+            if src.exists():
+                hb_shared.parent.mkdir(parents=True, exist_ok=True)
+                hb_shared.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    except Exception:  # shared-mappen kan mangle i en isoleret kontekst — ikke fatal
+        pass
 
     # --- Update known-sizes baseline for all identity-critical files ---
     new_sizes: dict[str, int] = {}
@@ -517,6 +611,10 @@ def bootstrap_user_workspace(workspace_name: str, *, display_name: str = "") -> 
         created.append(filename)
 
     ensure_layered_memory_dirs(name=name)
+
+    # System-regelteksterne følger templaten (side-e0deddd6da). Ligger EFTER
+    # den normale seeding, så en nyoprettet fil ikke skrives to gange.
+    _opdater_system_regeltekster(workspace_dir, name=name)
 
     return WorkspaceBootstrapResult(
         workspace_dir=workspace_dir,

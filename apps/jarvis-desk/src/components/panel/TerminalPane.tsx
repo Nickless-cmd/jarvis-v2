@@ -43,9 +43,17 @@ export function TerminalPane({ cwd, kind, config }: {
     const id = `term-${++paneSeq}-${cwd.length}`
     const term = new Terminal({
       fontSize: 13,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, monospace',
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
       cursorBlink: true,
-      theme: { background: '#0d0d0f', foreground: '#e6e6e6' },
+      theme: {
+        background: '#151515',
+        foreground: '#e6e6e6',
+        green: '#4ade80',
+        brightGreen: '#4ade80',
+        blue: '#60a5fa',
+        brightBlue: '#60a5fa',
+        cyan: '#6ee7a8',
+      },
       convertEol: true,
     })
     const fit = new FitAddon()
@@ -55,12 +63,11 @@ export function TerminalPane({ cwd, kind, config }: {
 
     let line: LineState = emptyLine
     let running = false
-    const label = kind === 'container' ? `${cwd} (server)` : cwd
-    const prompt = () => term.write(`\r\n\x1b[36m${label}\x1b[0m $ `)
+    const promptPath = cwd || '/media/projects/jarvis-v2'
+    const promptHost = kind === 'container' ? 'jarvis@server' : 'local'
+    const prompt = () => term.write(`\r\n\x1b[1;32m${promptHost}\x1b[0m:\x1b[1;34m${promptPath}\x1b[0m$ `)
 
-    term.writeln(`\x1b[90mTerminal — ${kind === 'container' ? 'kører på serveren (repo-workspace)' : 'kører på din egen computer'}.\x1b[0m`)
-    term.writeln('\x1b[90m(v1: én kommando ad gangen; ingen interaktive TTY-programmer.)\x1b[0m')
-    prompt()
+    term.write(`\x1b[1;32m${promptHost}\x1b[0m:\x1b[1;34m${promptPath}\x1b[0m$ `)
 
     // ── workstation: streaming via operator-broen ──
     const offData = bridge?.onData((e) => {
@@ -131,11 +138,18 @@ export function TerminalPane({ cwd, kind, config }: {
       }
     })
 
-    const onResize = () => { try { fit.fit() } catch { /* noop */ } }
+    const onResize = () => {
+      if (host.clientWidth > 0 && host.clientHeight > 0) {
+        try { fit.fit() } catch { /* noop */ }
+      }
+    }
     window.addEventListener('resize', onResize)
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null
+    ro?.observe(host)
 
     return () => {
       alive = false
+      ro?.disconnect()
       window.removeEventListener('resize', onResize)
       offData?.()
       offExit?.()

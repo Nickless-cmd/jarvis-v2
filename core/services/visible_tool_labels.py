@@ -27,6 +27,7 @@ _TOOL_LABELS: dict[str, str] = {
     "web_scrape": "Skraber webside",
     "web_search": "Søger på nettet",
     "get_weather": "Henter vejr",
+    "madopskrift": "Slår opskrift op",
     "geolocation_lookup": "Finder lokation",
     "geocode": "Slår adresse op",
     "reverse_geocode": "Slår koordinater op",
@@ -45,7 +46,6 @@ _TOOL_LABELS: dict[str, str] = {
     "adjust_mood": "Justerer stemning",
     "read_self_docs": "Læser selvdokumentation",
     "read_tool_result": "Læser tool-resultat",
-    "recall_council_conclusions": "Henter rådskonklusioner",
     # Sanser
     "analyze_image": "Analyserer billede",
     "look_around": "Kigger rundt",
@@ -53,6 +53,8 @@ _TOOL_LABELS: dict[str, str] = {
     # Initiativer og opgaver
     "push_initiative": "Registrerer initiativ",
     "list_initiatives": "Lister initiativer",
+    "decline_initiative": "Afviser initiativ",
+    "abandon_initiative": "Lægger livsprojekt fra sig",
     "schedule_task": "Planlægger opgave",
     "list_scheduled_tasks": "Lister planlagte opgaver",
     "cancel_task": "Annullerer opgave",
@@ -61,6 +63,7 @@ _TOOL_LABELS: dict[str, str] = {
     # Kode og forslag
     "propose_source_edit": "Foreslår kodeændring",
     "propose_git_commit": "Foreslår commit",
+    "commit_attributed": "Committer",
     "approve_proposal": "Godkender forslag",
     "list_proposals": "Lister forslag",
     # Projekt
@@ -86,11 +89,14 @@ _TOOL_LABELS: dict[str, str] = {
     "send_discord_dm": "Sender Discord DM",
     "discord_channel": "Tilgår Discord-kanal",
     # Råd og agenter
-    "convene_council": "Indkalder råd",
-    "quick_council_check": "Hurtig rådscheck",
+    "Task": "Sender en agent efter",
     "spawn_agent_task": "Spawner agent",
     "send_message_to_agent": "Sender besked til agent",
+    "wait_agents": "Venter på agenter",
     "list_agents": "Lister agenter",
+    "followup_agent": "Sender opfølgning til agent",
+    "interrupt_agent": "Stopper agent",
+    "close_agent": "Lukker agent",
     "relay_to_agent": "Videresender til agent",
     "cancel_agent": "Annullerer agent",
     # Smart home
@@ -108,7 +114,6 @@ _TOOL_LABELS: dict[str, str] = {
     "list_dir": "Ser i mappe",
     "multi_edit": "Redigerer fil",
     "verify_file_contains": "Verificerer fil",
-    "explore": "Undersøger",
     "recall": "Genkalder",
     "memory_search": "Søger i hukommelse",
     "memory_upsert_section": "Opdaterer hukommelse",

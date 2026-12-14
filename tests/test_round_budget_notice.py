@@ -71,11 +71,15 @@ def test_varslet_er_koblet_ind_i_loopet_FOER_finalize():
     """
     import inspect
 
+    from core.services import round_advisory_notes as RAN
     from core.services import visible_runs as VR
 
+    # 6/12-2026: kaldet bor nu i `round_advisory_notes.laeg_rundens_noter`,
+    # som loopet kalder på samme sted.
+    assert "round_budget_notice" in inspect.getsource(RAN.laeg_rundens_noter)
     kilde = inspect.getsource(VR)
-    assert "round_budget_notice" in kilde, "modulet kaldes ikke fra loopet"
-    i_varsel = kilde.index("round_budget_notice")
+    assert "laeg_rundens_noter" in kilde, "modulet kaldes ikke fra loopet"
+    i_varsel = kilde.index("laeg_rundens_noter")
     i_finalize = kilde.index('"Skriv nu dit endelige svar til brugeren i prosa')
     assert i_varsel < i_finalize, "varslet skal stå før finalize-blokken"
     # Vagten mod at begge udløses samtidig

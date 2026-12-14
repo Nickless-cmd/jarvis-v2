@@ -1,20 +1,17 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ProactiveOpening } from './ProactiveOpening'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ApiConfig } from '../../lib/api'
 import { getConnectors, startConnect, type Connector } from '../../lib/connectorsApi'
-import { connectorIcon, connectorBrandColor } from '../../lib/connectorIcon'
+import { connectorIcon } from '../../lib/connectorIcon'
 import { greetingFor } from '../../lib/greeting'
 import { takePendingHint } from '../../lib/postConnect'
+import { prepareExternalWindow } from '../../lib/host'
 
 /** Returnerer null naar der slet ingen bro er (web-fanen) — ellers selve
  *  loeftet, saa kalderen kan se om browseren faktisk aabnede. */
-function openBrowser(url: string): Promise<void> | null {
-  const b = (window as unknown as { jarvisDesk?: { openExternal?: (u: string) => Promise<void> } }).jarvisDesk
-  return b?.openExternal?.(url) ?? null
-}
-
-/** Tom-session-skærm: tids-bevidst greeting + presence-ring tonet efter tidspunkt
- *  + op til 3 connector-forslag (kun ikke-forbundne) + "Flere apps →". Composeren
- *  gives som children, så den sidder under hilsenen (spec §3.4). */
+/** Tom-session-skærm: tids-bevidst greeting + op til 3 connector-forslag (kun
+ *  ikke-forbundne). Composeren gives som children, så den sidder under hilsenen
+ *  (spec §3.4). */
 /** Chat: hukommelse og samtale — det fladen ER til. */
 const CHAT_FORSLAG = [
   'Hvad talte vi om sidst?',
@@ -30,11 +27,10 @@ const KODE_FORSLAG = [
 ]
 
 export function GreetingHero({
-  config, userName, onOpenMarketplace, onSuggest, mode = 'chat', children,
+  config, userName, onSuggest, mode = 'chat', children,
 }: {
   config?: ApiConfig
   userName: string
-  onOpenMarketplace: () => void
   onSuggest?: (text: string) => void
   /** Hvilken flade man staar paa — afgoer hvilke forslag der giver mening. */
   mode?: 'chat' | 'code'
@@ -48,25 +44,40 @@ export function GreetingHero({
   const [forbindFejl, setForbindFejl] = useState('')
   useEffect(() => { setHint(takePendingHint()) }, [])
 
+  // Samme fælde som composeren: `config` er et nyt objekt på hver render, så
+  // effekten fyrede et connector-kald per render — og under en tur re-rendres
+  // fladen per stream-event. Målt 11/11-2026: 1.088 kald på ét minut.
+  // Guarden er de primitive værdier, ikke objektets identitet.
+  const connForsoegtRef = useRef<string | null>(null)
+  const _connBase = config?.apiBaseUrl
+  const _connToken = config?.authToken
   useEffect(() => {
-    if (!config) return
+    if (!_connBase) return
+    const noegle = `${_connBase}|${_connToken ?? ''}`
+    if (connForsoegtRef.current === noegle) return
+    connForsoegtRef.current = noegle
+    const cfg = { apiBaseUrl: _connBase, authToken: _connToken ?? null } as ApiConfig
     let cancelled = false
-    void getConnectors(config)
+    void getConnectors(cfg)
       .then((list) => {
         if (cancelled) return
-        // Vis OAuth-apps (både forbundne m. ✓ og ikke-forbundne) — Gmail først,
-        // forbundne sidst. Maks 4 (som Codex).
-        const oauth = list.filter((c) => c.kind === 'oauth' && c.status !== 'coming_soon')
+        // Kun IKKE-forbundne OAuth-apps — Gmail først. En app der er sat op én
+        // gang forsvinder fra rækken: opsætningen er en engangs-handling, ikke
+        // en fast del af skærmen (Bjørn 13/10-2026). Maks 3, så rækken bliver
+        // et diskret hjørne og ikke en blok.
+        const oauth = list.filter(
+          (c) => c.kind === 'oauth' && c.status !== 'coming_soon' && !c.connected,
+        )
         oauth.sort((a, b) => {
           if (a.id === 'gmail') return -1
           if (b.id === 'gmail') return 1
-          return Number(a.connected) - Number(b.connected)
+          return 0
         })
-        setSuggestions(oauth.slice(0, 4))
+        setSuggestions(oauth.slice(0, 3))
       })
       .catch(() => { /* tom — ingen forslag er fint */ })
     return () => { cancelled = true }
-  }, [config])
+  }, [_connBase, _connToken])
 
   // Codex' punkt 2 (21/9-2026): «Forbind» kunne fejle HELT tavst. Tre steder
   // kunne det gaa galt — ingen url, ingen bro, en browser der ikke aabnede —
@@ -74,26 +85,29 @@ export function GreetingHero({
   const onConnect = async (c: Connector) => {
     if (!config || c.connected) return
     setForbindFejl('')
+    const completeWindow = prepareExternalWindow()
     const url = await startConnect(config, c.id).catch(() => null)
     if (!url) {
+      completeWindow(null)
       setForbindFejl(`${c.name} kunne ikke forberedes. Proev igen, eller gaa ind under Flere apps.`)
       return
     }
-    const aabner = openBrowser(url)
-    if (!aabner) {
-      setForbindFejl(`${c.name} skal godkendes i en browser, og det kan kun desk-appen aabne.`)
+    if (!completeWindow(url)) {
+      setForbindFejl(`Browseren åbnede ikke med ${c.name}. Tillad popups og prøv igen.`)
       return
     }
-    aabner.catch(() => setForbindFejl(`Browseren aabnede ikke med ${c.name}. Proev igen.`))
   }
 
   return (
     <div className="greeting-hero">
+      {/* Ingen glyph og ingen ring: hilsenen ER tidspunktet, i ord.
+          (Bjørn 13/10-2026: «det icon med sol og måne passer ikk rigtigt ind».) */}
       <div className="greeting-top">
-        <div className="greeting-ring" style={{ ['--tint' as string]: g.tint }}>{g.glyph}</div>
-        <div className="greeting-hello">{g.hello}, {userName} {g.glyph}</div>
+        <div className="greeting-hello">{g.hello}, {userName}</div>
         <div className="greeting-line">{g.line}</div>
       </div>
+
+      <ProactiveOpening config={config} />
 
       {hint && (
         <div className="greeting-hint">
@@ -122,42 +136,27 @@ export function GreetingHero({
 
       <div className="greeting-connectors">
         {suggestions.length > 0 && (
-          <>
-            <div className="greeting-connectors-row">
-              {suggestions.map((c) => {
-                const Icon = connectorIcon(c.icon)
-                const brand = connectorBrandColor(c.id)
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`greeting-connector ${c.connected ? 'is-connected' : ''}`}
-                    onClick={() => onConnect(c)}
-                    disabled={c.connected}
-                  >
-                    <span
-                      className="greeting-connector-icon"
-                      style={brand ? { background: brand, color: '#fff' } : undefined}
-                    ><Icon size={16} /></span>
-                    <span className="greeting-connector-body">
-                      <span className="greeting-connector-name">{c.name}</span>
-                      <span className="greeting-connector-desc">{c.desc}</span>
-                    </span>
-                    <span className="greeting-connector-cta">
-                      {c.connected ? '✓ Forbundet' : 'Forbind'}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </>
+          <div className="greeting-connectors-row">
+            {suggestions.map((c) => {
+              const Icon = connectorIcon(c.icon)
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="greeting-connector"
+                  title={`Forbind ${c.name}`}
+                  onClick={() => onConnect(c)}
+                >
+                  <span className="greeting-connector-icon"><Icon size={14} /></span>
+                  <span className="greeting-connector-name">{c.name}</span>
+                </button>
+              )
+            })}
+          </div>
         )}
         {forbindFejl && (
           <p className="greeting-forbind-fejl" role="alert">{forbindFejl}</p>
         )}
-        <div className="greeting-more">
-          <button type="button" onClick={onOpenMarketplace}>Flere apps →</button>
-        </div>
       </div>
     </div>
   )

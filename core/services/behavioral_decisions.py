@@ -12,9 +12,12 @@ commitment: "from now on, when Y happens, do Z." This service:
 """
 from __future__ import annotations
 
+import json
 import logging
+import math
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from core.eventbus.bus import event_bus
@@ -30,7 +33,102 @@ from core.runtime.db_decisions import (
     update_decision as _db_update_decision,
 )
 
+from core.util.lexical import (
+    RELEVANS_STOPORD as _RELEVANS_STOPORD,
+    STRUKTURELLE_ORD as _STRUKTURELLE_ORD,
+    STRUKTUREL_VAEGT as _STRUKTUREL_VAEGT,
+    ord_frekvens as _ord_frekvens,
+    relevans_ord as _relevans_ord,
+)
+
 logger = logging.getLogger(__name__)
+
+#: Spor til drift. MAALT 24/11-2026: journalen indeholdt NUL linjer fra
+#: `jarvis-runtime` over 15 minutter — tjenesten skriver ikke der, saa
+#: `logger.info` fra denne proces kan ikke laeses bagefter. Uden et spor kan
+#: «gaten afviste» kun maales i en test, aldrig i den koerende proces.
+#: Samme moenster som `cache_telemetry`: én jsonl-linje pr. valg.
+_GATE_SPOR = Path.home() / ".jarvis-v2" / "logs" / "relevans_gate.jsonl"
+#: Skrives KUN naar spor-filen ikke kunne skrives. Filens eksistens er svaret paa
+#: «fejlede telemetrien?» — et spoer der ikke kan skrives, maa ikke forsvinde i en
+#: logger der (maalt 23/11-2026) ikke skriver til journalen overhovedet.
+_GATE_SPOR_FEJL = Path.home() / ".jarvis-v2" / "logs" / "relevans_gate_fejl.jsonl"
+
+
+def _spor_gate(
+    basis: str,
+    valgt: int,
+    ialt: int,
+    ctx: str,
+    ord_: list[str] | None = None,
+    valgte: list[dict[str, Any]] | None = None,
+) -> None:
+    """Skriv ét spor pr. valg. Self-safe — maa aldrig vaelte prompt-stien.
+
+    24/11-2026: sporet bar kun ANTALLET valgte, ikke hvilke. «basis=relevance,
+    valgt=4» kunne derfor ikke efterproeves — man vidste at fire blev valgt, men
+    ikke hvilke eller hvorfor de vandt. Nu baerer hver post id, score og den
+    korte begrundelse pr. valgt beslutning, saa et valg kan revideres bagefter.
+
+    Fejlhåndteringen skriver til `_GATE_SPOR_FEJL`, ikke til `logger.debug`:
+    den logger blev maalt usynlig i `jarvis-runtime`s journal (nul INFO-linjer
+    overhovedet), saa en tavs telemetri-fejl kunne ikke skelnes fra «gaten blev
+    ikke kaldt». En fil der findes eller ikke findes kan skelnes.
+    """
+    try:
+        _GATE_SPOR.parent.mkdir(parents=True, exist_ok=True)
+        post: dict[str, Any] = {
+            "at": datetime.now(UTC).isoformat(),
+            "basis": basis,
+            "valgt": int(valgt),
+            "ialt": int(ialt),
+            # HELE konteksten, ikke et snit (24/11-2026, tredje gang samme fejl):
+            # foerst 160 tegn, saa 400 — begge gange blev de ord der AFGJORDE
+            # valget skaaret vaek, og sporet kunne ikke reproducere sig selv.
+            # Maalt: `loop_runtime.items[].title` ligger sidst i konteksten, saa
+            # et snit paa 400 fjernede praecis de aabne loops der bar valget.
+            # `ctx_len` goer et snit SYNLIGT hvis en fremtidig graense indfoeres.
+            "ctx": str(ctx or ""),
+            "ctx_len": len(str(ctx or "")),
+            # HELE ord-saettet, ikke et snit (24/11-2026, FJERDE gang samme fejl
+            # i denne fil inden for en time): `[:12]` skar 82 ord ned til 12, og
+            # de 12 var de ALFABETISK foerste — saa alt fra e og frem var
+            # usynligt. Maalt: heartbeat-konteksten har 82 ord, sporet viste 12.
+            # Det gjorde netop de ord der afgjorde valget usynlige, og var
+            # aarsagen til at jeg fejlagtigt konkluderede at to kald var
+            # «gaten der afviser», da de i virkeligheden var to forskellige
+            # kontekster. `ord_antal` goer et fremtidigt snit synligt.
+            "ord": sorted(ord_ or []),
+            "ord_antal": len(ord_ or []),
+        }
+        if valgte:
+            post["valgte"] = [
+                {
+                    "id": str(d.get("decision_id") or ""),
+                    "score": float((d.get("_relevans") or {}).get("score") or 0.0),
+                    "hvorfor": str((d.get("_relevans") or {}).get("hvorfor") or "")[:120],
+                }
+                for d in valgte[:8]
+            ]
+        with _GATE_SPOR.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(post, ensure_ascii=False) + "\n")
+    except Exception as exc:
+        try:
+            _GATE_SPOR_FEJL.parent.mkdir(parents=True, exist_ok=True)
+            with _GATE_SPOR_FEJL.open("a", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "at": datetime.now(UTC).isoformat(),
+                            "basis": basis,
+                            "fejl": f"{type(exc).__name__}: {exc}"[:300],
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+        except Exception:  # sidste udvej: kan fejlfilen ikke skrives, er der intet sted at melde det
+            pass
 
 
 def _normalize_directive(value: str) -> str:
@@ -201,12 +299,23 @@ def update_decision(
     trigger_name: str | None = None,
     priority: int | None = None,
     status: str | None = None,
+    revoked_reason: str | None = None,
+    revoked_evidence: str | None = None,
 ) -> dict[str, Any] | None:
     """Update a decision's mutable fields (None = unchanged, "" = cleared).
 
     Thin wrapper over the store that publishes ``decision.updated`` so
     downstream (MC projections, commitment instruments) stay in sync.
+
+    Sættes ``status='revoked'`` kræves ``revoked_reason`` — ellers kan en
+    politik forsvinde ud af prompten uden at nogen kan se hvorfor (målt
+    30/10-2026: 144 revokationer uden spor).
     """
+    if status == "revoked" and not str(revoked_reason or "").strip():
+        raise ValueError(
+            "update_decision: status='revoked' kræver revoked_reason — "
+            "en revokation uden grund gør politik-før og politik-efter usammenlignelige"
+        )
     updated = _db_update_decision(
         decision_id,
         directive=directive,
@@ -215,6 +324,8 @@ def update_decision(
         trigger_name=trigger_name,
         priority=priority,
         status=status,
+        revoked_reason=revoked_reason,
+        revoked_evidence=revoked_evidence,
     )
     if not updated:
         return None
@@ -233,8 +344,18 @@ def update_decision(
     return updated
 
 
-def change_status(decision_id: str, new_status: str) -> dict[str, Any] | None:
-    updated = _db_set_status(decision_id, new_status)
+def change_status(
+    decision_id: str,
+    new_status: str,
+    *,
+    reason: str | None = None,
+    evidence: str | None = None,
+) -> dict[str, Any] | None:
+    if new_status == "revoked" and not str(reason or "").strip():
+        raise ValueError(
+            "change_status: 'revoked' kræver reason — ellers forsvinder politikken uden spor"
+        )
+    updated = _db_set_status(decision_id, new_status, reason=reason, evidence=evidence)
     if not updated:
         return None
     try:
@@ -251,8 +372,29 @@ def change_status(decision_id: str, new_status: str) -> dict[str, Any] | None:
     return updated
 
 
-def revoke_decision(decision_id: str, *, reason: str | None = None) -> dict[str, Any] | None:
-    updated = _db_set_status(decision_id, "revoked")
+def revoke_decision(
+    decision_id: str,
+    *,
+    reason: str | None = None,
+    evidence: str | None = None,
+) -> dict[str, Any] | None:
+    """Træk en beslutning tilbage — MED sin grund.
+
+    Grunden er ikke valgfri. Målt 30/10-2026: 144 rækker med status='revoked'
+    og nul spor af hvorfor. `reason` fandtes i signaturen hele tiden, men blev
+    kun sendt til en ephemeral event; Agent Smith kaldte den med en rigtig grund
+    (`central_agent_smith.py:526`) og grunden forsvandt i det samme.
+
+    En revokation uden grund gør adaptation umulig at måle: man kan se at
+    politikken er væk, ikke hvad der fjernede den, og ikke hvad den ville have
+    gjort hvis den havde stået der.
+    """
+    if not str(reason or "").strip():
+        raise ValueError(
+            "revoke_decision: reason er påkrævet — en revokation uden grund "
+            "efterlader ingen spor af hvorfor politikken blev fjernet"
+        )
+    updated = _db_set_status(decision_id, "revoked", reason=reason, evidence=evidence)
     if not updated:
         return None
     try:
@@ -262,6 +404,7 @@ def revoke_decision(decision_id: str, *, reason: str | None = None) -> dict[str,
                 "decision_id": updated.get("decision_id"),
                 "directive": updated.get("directive"),
                 "reason": reason,
+                "evidence": evidence,
             },
         )
     except Exception:
@@ -318,9 +461,357 @@ def list_all_decisions(*, limit: int = 100) -> list[dict[str, Any]]:
     return _db_list(status="all", limit=limit)
 
 
-def format_active_decisions_for_heartbeat(*, max_items: int = 3) -> str:
-    """Compact line of top active commitments for heartbeat injection."""
-    decisions = _db_list(status="active", limit=max_items)
+# ── Relevans-gaten (23/11-2026) ─────────────────────────────────────────────
+#
+# HVORFOR (maalt 23/11-2026). Udvaelgelsen var `_db_list(status="active",
+# limit=max_items)` = `ORDER BY priority DESC, updated_at DESC`. Med 138 aktive
+# beslutninger og 5 pladser betoed det at de FEM HOEJESTE prioriteter altid vandt,
+# uanset hvad turen handlede om. Maalt: beslutningen om forventning-og-modbevisning
+# (priority 90) laa nr. 5 og blev ALDRIG injiceret, mens en med priority 94 gjorde.
+# Det er en talraekkefoelge, ikke en vurdering — og den kan ikke afvise noget.
+#
+# Forskellen fra `decision_gate` er med vilje: den gate BLOKERER (og gav maalt 20
+# falske blokeringer paa citater). Denne gate RANGERER. En forkert vurdering koster
+# en daarlig raekkefoelge, ikke en blokeret handling — derfor maa den gerne vaere
+# grov, men den maa ikke vaere tavs.
+#
+# Signalet er ord-overlap mellem beslutningens EGEN tekst (directive + trigger_cue)
+# og turens kontekst. Det er ikke semantik; det er et billigt, forklarligt signal.
+# Derfor baerer hver vurdering ogsaa HVORFOR den fik sin score, saa valget kan
+# efterproeves frem for at skulle troes.
+
+# ── Den faelles leksikalske mekanisme ───────────────────────────────────────
+#
+# Stopordene, de strukturelle ord, vaegten og tokeniseringen boede her indtil
+# 24/11-2026. De er flyttet til `core/util/lexical.py`, fordi de samme to
+# begreber blev genopfundet i tolv andre moduler — hver gang med en liste der
+# naesten lignede de andres. `_RELEVANS_STOPORD` (ord der FJERNES) og
+# `_STRUKTURELLE_ORD` (ord der VAEGTES LA VERE, fordi de staar i hver tur) er
+# ikke to lister men to niveauer af samme skel, og det skel ejes nu ét sted.
+#
+# Navnene nedenfor er bevaret som aliaser, saa denne fils kaldere og dens tests
+# ikke skal aendres: det er stadig HER gaten definerer hvad den mener, det er
+# bare ikke her listen vedligeholdes.
+def _idf(ord_: str, freq: dict[str, int], antal: int) -> float:
+    """Invers dokument-frekvens: sjældne ord vejer tungt, hyppige vejer næsten intet.
+
+    23/11-2026 (maalt): uden et gulv giver en lille population NUL signal. Med
+    kun én beslutning i tabellen bliver IDF for hvert ord log(2/2) = 0, saa
+    scoren blev 0 for ALT — ogsaa et perfekt match. Gulvet paa 1.0 betyder at et
+    ord altid vejer mindst som et almindeligt ord, uanset populationens stoerrelse.
+    Det er den rigtige retning: en lille tabel maa ikke goere gaten tandloes.
+    """
+    import math
+
+    n = freq.get(ord_, 0)
+    if not antal:
+        return 1.0
+    return max(1.0, math.log((antal + 1) / (n + 1)))
+
+
+def score_decision_relevance(
+    decision: dict[str, Any],
+    *,
+    context_text: str = "",
+    context_tools: tuple[str, ...] = (),
+    ord_frekvens: dict[str, int] | None = None,
+    antal_beslutninger: int = 0,
+) -> dict[str, Any]:
+    """Hvor relevant er denne beslutning for den aktuelle tur — og hvorfor?
+
+    Returnerer ALTID en forklaring. En score paa 0 er et gyldigt svar og skal
+    kunne skelnes fra «ikke vurderet» — derfor baerer returen baade `score` og
+    `hvorfor`.
+    """
+    directive = str(decision.get("directive") or "")
+    cue = str(decision.get("trigger_cue") or "")
+
+    # Beslutningens egne ord. `trigger_cue` vejer tungere: den beskriver netop
+    # den situation beslutningen gaelder for, mens directive beskriver handlingen.
+    dir_ord = _relevans_ord(directive)
+    cue_ord = _relevans_ord(cue)
+
+    tur_ord = _relevans_ord(context_text)
+    vaerktoej_ord: set[str] = set()
+    for t in context_tools:
+        vaerktoej_ord |= _relevans_ord(str(t).replace("_", " "))
+
+    dir_hit = dir_ord & tur_ord
+    cue_hit = cue_ord & tur_ord
+    tool_hit = (dir_ord | cue_ord) & vaerktoej_ord
+
+    freq = ord_frekvens or {}
+    n = antal_beslutninger or 0
+
+    def _vaegt(ord_: str) -> float:
+        vaegt = _idf(ord_, freq, n) if freq else 1.0
+        # Strukturelle tokens (maskinens egen statusbeskrivelse) vejes lavere end
+        # fagord. Se `_STRUKTURELLE_ORD` for hvorfor og hvordan listen er udledt.
+        return vaegt * _STRUKTUREL_VAEGT if ord_ in _STRUKTURELLE_ORD else vaegt
+
+    # Vaegtning: trigger_cue er det staerkeste signal (den beskriver situationen),
+    # vaerktoejsnavne det naeststaerkeste (de er konkrete handlinger), directive det
+    # svageste (den beskriver forpligtelsen, ikke situationen). Hvert hit vejes
+    # desuden med sin IDF, saa et sjældent ord slår et almindeligt.
+    score = (
+        3 * sum(_vaegt(o) for o in cue_hit)
+        + 2 * sum(_vaegt(o) for o in tool_hit)
+        + 1 * sum(_vaegt(o) for o in dir_hit)
+    )
+
+    # Normalér mod beslutningens stoerrelse, saa en lang beslutning ikke vinder
+    # blot fordi den har flere ord at ramme med. Uden dette vandt de laengste
+    # direktiver systematisk — samme fejl som priority-loftet, bare med tekst.
+    #
+    # 24/11-2026 (maalt i DRIFT, 141 beslutninger x heartbeat-konteksten): den
+    # foerste version dividerede med `maal` og straffede dermed PRAECISION.
+    # `bekraeftet, file, main` (3 ramte ord, maal 29) scorede 1,239, mens en
+    # 4-ords match paa `efter, foelg, hele, signal` (maal 34) scorede 0,642 —
+    # den grundige beslutning tabte til den korte, udelukkende fordi den var
+    # laengere at beskrive. Delingen er derfor sqrt(maal): dobbelt saa mange
+    # ord straffes 1,41x i stedet for 2x.
+    #
+    # Maalt paa samme kontekst: raekkefoelgen bliver 5-ord, 4-ord, saa de
+    # svage, og springet ved snittet (nr. 5 -> nr. 6) gaar fra 5,0 % til 12,8 %.
+    # De fem valgte er de SAMME i dag — det er reglen ved fremtidige
+    # populationer der aendrer sig, ikke dagens valg. Det skal siges, fordi
+    # «beviseligt bedre» ellers let laeses som «giver et andet svar nu».
+    maal = max(1, len(cue_ord) + len(dir_ord))
+    normaliseret = score / math.sqrt(maal)
+
+    if cue_hit:
+        hvorfor = f"trigger matcher turen: {', '.join(sorted(cue_hit)[:4])}"
+    elif tool_hit:
+        hvorfor = f"vaerktoej matcher: {', '.join(sorted(tool_hit)[:4])}"
+    elif dir_hit:
+        hvorfor = f"direktiv matcher turen: {', '.join(sorted(dir_hit)[:4])}"
+    else:
+        hvorfor = "ingen overlap med turen"
+
+    return {
+        "score": round(normaliseret, 4),
+        "raa_score": round(score, 4),
+        "hvorfor": hvorfor,
+        "cue_hit": sorted(cue_hit),
+        "tool_hit": sorted(tool_hit),
+        "dir_hit": sorted(dir_hit),
+    }
+
+
+#: Under denne normaliserede score er en beslutning IKKE relevant for turen.
+#: Uden en saadan graense er gaten bare et nyt loft: den ville altid fylde alle
+#: pladser, ogsaa naar intet passede.
+#:
+#: HVOR MEGET BETYDER DEN? Maalt 23/11-2026 over 138 beslutninger x 12 ture
+#: (1.656 vurderinger): gulvet stoppede PRAECIS ÉN vurdering som to-ord-reglen
+#: nedenfor ellers ville slippe igennem, og to-ord-reglen afviste 1.642. Gulvet er
+#: altsaa den sekundaere vagt, ikke den baerende.
+#:
+#: 24/11-2026: normaliseringen blev sqrt(maal), saa SKALAEN flyttede sig — den
+#: gamle graense 0,06 paa len-skalaen ville naesten intet afvise paa den nye
+#: (scorerne ligger nu 0,3-9,3). Graensen er derfor maalt frem igen, ikke
+#: gaettet: paa den levende heartbeat-kontekst (141 beslutninger, 842 tegn)
+#: accepterer 0,32 praecis de SAMME 74 som 0,06 gjorde paa len-skalaen, mens
+#: 0,33 fravælger to (0,31 giver ogsaa 74, men uden margin ned til den sag
+#: gulvet findes for). Den afviste sag er `uden` alene — ét ord, som to-ord-
+#: reglen ogsaa fanger; gulvet er stadig kun den sekundaere vagt.
+_RELEVANS_GULV = 0.32
+
+#: Et ENKELT ord maa kun baere en beslutning alene hvis det er saa sjaeldent at
+#: det identificerer sagen. Maalt 23/11-2026 over 138 beslutninger: et ord i 1
+#: beslutning har IDF 4,24, i 2 har 3,84, i 3 har 3,55, i 4 har 3,33. Taersklen
+#: 3,4 betyder derfor «ordet staar i hoejst TRE beslutninger» — ellers kraeves der
+#: to uafhaengige ord. (En tidligere kommentar her sagde 3,8 og «hoejst to»; det
+#: var den foerste vaerdi jeg maalte mig frem til, ikke den der staar i koden.)
+_ENKELTORD_IDF = 3.4
+
+
+#: Hvor gammel maa «turens kontekst» vaere foer den ikke laengere beskriver turen?
+#:
+#: HVORFOR (maalt i DRIFT 24/11-2026, 74 ticks): `tool_intent.last_action_at` stod
+#: paa 2026-05-15 — seks maaneder gammel — og kaldestedet sendte den alligevel ind
+#: som turens kontekst. Gaten scorede dermed korrekt paa en situation der ikke
+#: laengere fandtes, og valgte de SAMME fem beslutninger med de SAMME scorer i hver
+#: tick (10:20, 10:35, 10:54, 11:11 — identiske). Det er praecis den adfaerd gaten
+#: skulle afskaffe, blot med en anden aarsag end priority: ikke «de fem hoejeste
+#: prioriteter», men «de fem der passede til en kontekst fra maj».
+#:
+#: Graensen er to heartbeat-intervaller (tick hvert 15. minut), altsaa 1800 s: en
+#: kontekst fra denne eller sidste cyklus er stadig turen. Er den aeldre, er den
+#: historie — og gaten maa sige det i stedet for at gaette.
+_KONTEKST_MAX_ALDER_SEK = 1800.0
+
+
+def select_relevant_decisions(
+    *,
+    max_items: int = 5,
+    context_text: str = "",
+    context_tools: tuple[str, ...] = (),
+    context_age_seconds: float | None = None,
+) -> list[dict[str, Any]]:
+    """Vælg de mest relevante aktive beslutninger for den aktuelle tur.
+
+    Uden kontekst falder den tilbage til priority-raekkefoelgen — men den falder
+    tilbage AABENT: `_selection_basis` siger hvilken vej der blev brugt, saa en
+    tom kontekst ikke kan forveksles med en vurdering.
+
+    Med kontekst kan den returnere FAERRE end `max_items` — eller slet ingen.
+    Det er med vilje: en gate der altid fylder alle pladser kan ikke afvise noget,
+    og saa er den ikke en gate.
+    """
+    alle = _db_list(status="active", limit=None)
+    if not alle:
+        return []
+
+    # 24/11-2026 (maalt i DRIFT, 74 ticks): en kontekst der er aeldre end to
+    # tick-intervaller beskriver ikke turen — den er historie. Foer denne gren
+    # fandtes, scorede gaten korrekt paa `last_action_at = 2026-05-15` og valgte
+    # de samme fem beslutninger i hver tick. Den falder tilbage til priority, men
+    # MELDER det, saa en foraeldet kontekst ikke kan forveksles med en vurdering.
+    if context_age_seconds is not None and context_age_seconds > _KONTEKST_MAX_ALDER_SEK:
+        valgte = sorted(alle, key=lambda d: -int(d.get("priority") or 0))[:max_items]
+        for d in valgte:
+            d["_selection_basis"] = "priority-fallback-stale-context"
+            d["_relevans"] = {
+                "score": 0.0,
+                "raa_score": 0.0,
+                "alder_sekunder": int(context_age_seconds),
+                "hvorfor": (
+                    f"konteksten er {int(context_age_seconds)}s gammel "
+                    f"(> {int(_KONTEKST_MAX_ALDER_SEK)}s) — priority-raekkefoelge"
+                ),
+                "cue_hit": [],
+                "tool_hit": [],
+                "dir_hit": [],
+            }
+        _spor_gate(
+            "stale-context",
+            len(valgte),
+            len(alle),
+            f"[alder={int(context_age_seconds)}s] {context_text}",
+            valgte=valgte,
+        )
+        return valgte
+
+    _kontekst_ord = _relevans_ord(context_text)
+    har_kontekst = bool(_kontekst_ord) or bool(context_tools)
+    # 24/11-2026 (maalt): «ingen kontekst givet» og «kontekst givet, men uden
+    # fagsignal» er TO FORSKELLIGE SVAR og blev blandet sammen. Heartbeat sender
+    # `tool_intent`/`loop_runtime` som «idle active 2» — efter stopord-filteret
+    # staar der intet tilbage, og den gamle gren faldt dermed tilbage til
+    # priority og fyldte fem pladser. Maalt: de SAMME fem hver gang. Det er
+    # praecis den adfaerd gaten skulle afskaffe. Er der sendt kontekst, er
+    # resultatet «intet relevant» — ikke «ingen vurdering».
+    _gav_kontekst = bool(str(context_text or "").strip()) or bool(context_tools)
+
+    if not har_kontekst:
+        if _gav_kontekst:
+            _spor_gate("no-signal", 0, len(alle), context_text)
+            return []
+        valgte = sorted(alle, key=lambda d: -int(d.get("priority") or 0))[:max_items]
+        for d in valgte:
+            d["_selection_basis"] = "priority-fallback-no-context"
+            d["_relevans"] = {
+                "score": 0.0,
+                "raa_score": 0.0,
+                "hvorfor": "ingen tur-kontekst — priority-raekkefoelge",
+                "cue_hit": [],
+                "tool_hit": [],
+                "dir_hit": [],
+            }
+        _spor_gate("priority-fallback", len(valgte), len(alle), "", valgte=valgte)
+        return valgte
+
+    freq = _ord_frekvens(alle)
+    antal = len(alle)
+
+    scored: list[dict[str, Any]] = []
+    for d in alle:
+        vurdering = score_decision_relevance(
+            d,
+            context_text=context_text,
+            context_tools=context_tools,
+            ord_frekvens=freq,
+            antal_beslutninger=antal,
+        )
+        scored.append({**d, "_relevans": vurdering})
+
+    # Relevans foerst; priority KUN som tie-breaker mellem lige relevante.
+    scored.sort(
+        key=lambda d: (
+            -float(d["_relevans"]["score"]),
+            -int(d.get("priority") or 0),
+        )
+    )
+
+    # Den negative gren: under gulvet er beslutningen ikke relevant, uanset
+    # priority. Det er dét der goer gaten til en gate frem for et loft.
+    #
+    # 23/11-2026 (maalt): foerste version slap ALT igennem der ramte ét ord.
+    # Maalt vandt 11 af 138 beslutninger paa ordet «tilstand» alene, og 8 paa
+    # «fejl» alene — et ordopslag, ikke en vurdering. Derfor kraeves nu mindst
+    # TO uafhaengige ord, medmindre det ene ord er saa sjaeldent at det i sig
+    # selv identificerer sagen (IDF over `_ENKELTORD_IDF`).
+    valgte: list[dict[str, Any]] = []
+    for d in scored:
+        v = d["_relevans"]
+        if float(v["score"]) < _RELEVANS_GULV:
+            continue
+        unikke = set(v["cue_hit"]) | set(v["tool_hit"]) | set(v["dir_hit"])
+        # 24/11-2026 (maalt i DRIFT): beviskravet taeller kun FAGORD. Et strukturelt
+        # token staar i hver heartbeat-kontekst og kan derfor ikke skelne en sag —
+        # `file` + `memory` er to ord men NUL signaler. Vaegten i scoren (0,35) kan
+        # ikke alene afvise dem: en ren strukturel match scorer 0,647 selv ved 0,15,
+        # altsaa over gulvet. Derfor er det her, i beviskravet, vaernet sidder.
+        fag = unikke - _STRUKTURELLE_ORD
+        if len(fag) < 2:
+            eneste = next(iter(fag), "")
+            if not eneste or _idf(eneste, freq, antal) < _ENKELTORD_IDF:
+                continue
+            # 24/11-2026 (maalt i DRIFT): et enkelt ord i det lange `directive` er
+            # ikke en situationsbeskrivelse. `dec_8e5784fcde71` slap igennem med
+            # score 0,10 udelukkende fordi «output» stod i dens directive — mens
+            # turens «output» var review af en sudo-kommando. `trigger_cue` er
+            # beslutningens SITUATION; `directive` er dens handling. Et ord der kun
+            # rammer handlingen maa derfor ikke baere beslutningen alene — saa skal
+            # der mindst to ord til, uanset hvor sjaeldent det ene er.
+            if not (v["cue_hit"] or v["tool_hit"]):
+                continue
+        valgte.append(d)
+        if len(valgte) >= max_items:
+            break
+    for d in valgte:
+        d["_selection_basis"] = "relevance"
+    _spor_gate(
+        "relevance",
+        len(valgte),
+        len(alle),
+        context_text,
+        sorted(_kontekst_ord),
+        valgte=valgte,
+    )
+    return valgte
+
+
+def format_active_decisions_for_heartbeat(
+    *,
+    max_items: int = 3,
+    context_text: str = "",
+    context_tools: tuple[str, ...] = (),
+    context_age_seconds: float | None = None,
+) -> str:
+    """Compact line of the most RELEVANT active commitments for this turn.
+
+    Erstatter priority-loftet (23/11-2026). Se `select_relevant_decisions` for
+    hvorfor. Signaturen er bagudkompatibel: uden kontekst opfoerer den sig som
+    foer, men melder det i `_selection_basis`.
+    """
+    decisions = select_relevant_decisions(
+        max_items=max_items,
+        context_text=context_text,
+        context_tools=context_tools,
+        context_age_seconds=context_age_seconds,
+    )
     if not decisions:
         return ""
     parts: list[str] = []
@@ -334,6 +825,30 @@ def format_active_decisions_for_heartbeat(*, max_items: int = 3) -> str:
         if adherence is not None:
             chunk += f" [adherence={adherence:.2f}]"
         parts.append(chunk)
+    # 24/11-2026: `_selection_basis` blev sat paa dict'en men naaede ALDRIG den
+    # tekst modellen laeser — saa en priority-fallback kunne ikke skelnes fra en
+    # relevansvurdering i prompten. Den staar nu som praefiks, fordi forskellen
+    # er semantisk: «valgt fordi den var hoejest prioriteret» er ikke det samme
+    # som «valgt fordi den passede til turen».
+    basis = str(decisions[0].get("_selection_basis") or "")
+    if basis == "priority-fallback-no-context":
+        return (
+            "[valgt paa priority — ingen tur-kontekst at vurdere relevans mod] "
+            + " | ".join(parts)
+        )
+    # 24/11-2026: en FORÆLDET kontekst er ikke det samme som ingen kontekst.
+    # Maalt i drift: `last_action_at` var seks maaneder gammel, og uden denne
+    # gren saa valget ud som en relevansvurdering af den aktuelle tur.
+    if basis == "priority-fallback-stale-context":
+        try:
+            sek = int((decisions[0].get("_relevans") or {}).get("alder_sekunder") or 0)
+        except (TypeError, ValueError):
+            sek = 0
+        alder = f" ({sek // 60} min gammel)" if sek else ""
+        return (
+            f"[valgt paa priority — tur-konteksten var foraeldet{alder}, "
+            "saa den blev ikke brugt som relevansgrundlag] " + " | ".join(parts)
+        )
     return " | ".join(parts)
 
 

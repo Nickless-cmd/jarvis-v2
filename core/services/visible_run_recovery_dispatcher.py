@@ -25,6 +25,7 @@ import os
 import threading
 
 from core.services import in_flight_runs
+from core.services.visible_terminal_policy import svar_beviser_faerdig
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -59,13 +60,125 @@ def _er_runtime_processen() -> bool:
 
 def _besked_fra(record: dict[str, object]) -> str:
     """Den oprindelige anmodning — det er DEN opgaven handler om."""
-    # `original_request` er journalens eget navn (mark_started); de øvrige er
-    # der for ældre poster og for en opgave der kun har et resumé.
-    for felt in ("original_request", "user_message", "original_message", "excerpt", "summary"):
+    # Et fejl-resumé er ikke en brugerbesked og må ikke bruges som opgave.
+    for felt in ("original_request", "user_message", "original_message", "excerpt"):
         value = str(record.get(felt) or "").strip()
         if value:
             return value
-    return "Fortsæt hvor du slap."
+    return ""
+
+
+def _luk_afloest_raekke(run_id: str, *, reason: str) -> None:
+    """Luk den afløste kørsels EGEN række i `visible_runs`.
+
+    Dispatcheren afregnede kun journal-posten (JSON), og det var hele hullet:
+    målt 6/10-2026 stod `visible-bd1727a4` som `running` uden ét eneste
+    `costs`-opslag mens dens fortsættelse `visible-3433cf05` kørte færdig.
+    Rækken blev først lukket af `_ryd_visible_drift` 30 minutter senere, og
+    indtil da blokerer den genstarts-vagten — altså hvert deploy.
+
+    `stamp_visible_run_superseded` og IKKE `stamp_visible_run_interrupted`:
+    den anden udsender `runtime.visible_run_interrupted`, og `living_executive`
+    planlægger en self-wakeup på netop det event («Resume from interrupted
+    visible run»). Herfra ville den altså bede om en genoptagelse af det der
+    LIGE blev genoptaget — dobbelt-run'et gjort værre, ikke bedre. Den tavse er
+    også den sande: rækken er afløst, ikke efterladt.
+
+    Er rækken allerede terminal, er stemplet en no-op (dens WHERE kræver
+    `recovering` eller `running`), så den må gerne kaldes igen.
+
+    Importen af `visible_runs` FØRST er ikke pynt: `visible_runs_outcomes` er
+    cirkulær, og uden den kaster den «cannot import name … from partially
+    initialized module» — men kun nogle gange, afhængigt af hvad der i forvejen
+    er importeret i processen. Samme fælde er dokumenteret i
+    `session_boot_reconciler`.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return
+    try:
+        import core.services.visible_runs  # noqa: F401
+        from core.services.visible_runs_outcomes import stamp_visible_run_superseded
+        stamp_visible_run_superseded(rid, reason=reason)
+    except Exception:
+        # IKKE tavs. Netop den cirkulære import kan fejle, og uden loggen ville
+        # rækken blive stående `running` uden at nogen kunne se hvornår
+        # oprydningen holdt op med at virke.
+        logger.warning(
+            "recovery-dispatcher: kunne ikke lukke afloest raekke %s", rid[:24],
+            exc_info=True)
+
+
+def _samtalen_gik_videre(session_id: str, efter: str) -> bool:
+    """Er brugeren gået videre, siden den her kørsel døde?
+
+    Målt 3/10-2026: `visible-6d1c15e7` døde 13:24:48 uden at svare. Den blev
+    genoptaget 13:43:31 — og en fortsættelse får HELE samtale-historikken med,
+    så den svarede på Bjørns NYESTE besked, som en levende kørsel havde
+    besvaret 26 sekunder før. Fra hans side: ét spørgsmål, to svar.
+
+    `recover_due_once` havde kun ét værn — «kører der noget LIGE NU». Det
+    spørgsmål er sandt i et kort vindue og falsk igen bagefter; det ser ikke at
+    samtalen er gået videre imens posten ventede.
+
+    Reglen: har brugeren skrevet noget NYT i denne samtale efter posten døde,
+    er opgaven forladt. Det er ikke et tab — skrev han noget, findes der et
+    nyere run der bærer hans spørgsmål, og det bliver genoptaget for sig selv
+    hvis det også dør. Vi dropper kun det gamle.
+
+    `datetime()` og ikke en rå streng-sammenligning: den læser både `+00:00` og
+    `Z`, og giver NULL på et tidsstempel den ikke forstår — altså nul rækker,
+    altså «nej, gå videre». Kan vi ikke læse basen, svarer vi også NEJ og
+    genoptager: et run må aldrig dø tavst, så tvivlen falder ud til fordel for
+    at prøve.
+    """
+    sid = str(session_id or "").strip()
+    if not sid or not str(efter or "").strip():
+        return False
+    try:
+        from core.runtime.db import connect
+        with connect() as conn:
+            raekke = conn.execute(
+                """
+                SELECT COUNT(*) FROM chat_messages
+                WHERE session_id = ?
+                  AND role = 'user'
+                  AND datetime(created_at) > datetime(?)
+                """,
+                (sid, str(efter)),
+            ).fetchone()
+    except Exception:
+        logger.warning(
+            "recovery-dispatcher: kunne ikke se om samtalen gik videre (%s) — genoptager",
+            sid[:28], exc_info=True)
+        return False
+    return bool(raekke and int(raekke[0]) > 0)
+
+
+def _runnet_har_svaret(run_id: str) -> bool:
+    """Har kørslen SELV allerede svaret Bjørn?
+
+    Søsteren til `_samtalen_gik_videre`, og den fanger en anden fejl: den anden
+    spørger om BRUGEREN skrev nyt, denne om RUNNET selv svarede.
+
+    Målt 10/10-2026: run `visible-9a64aa1d` skrev sit svar kl. 16:48:32 og blev
+    stemplet `interrupted` ét sekund senere (`pending-tool-intent`). Bjørn skrev
+    INTET imens — han ventede — så `_samtalen_gik_videre` var falsk, og
+    dispatcheren genoptog tre sekunder senere. To svar på én besked.
+
+    Kilden er `besked_run_kobling` og ikke `chat_messages`: den binder besked→run,
+    så vi spørger præcist «skrev DETTE run en besked?». Et bredere filter (enhver
+    assistant-besked i sessionen efter døden) ville også tælle hver proaktiv
+    besked, morgenbrief og heartbeat-ping — og droppe genoptagelser Bjørn faktisk
+    ventede på. Det var grænsen der standsede denne søster 3/10.
+    """
+    try:
+        from core.services.besked_run_kobling import skrev_run
+        return skrev_run(run_id)
+    except Exception:
+        logger.warning("recovery-dispatcher: kunne ikke afgoere om %s svarede",
+                       str(run_id or "")[:24], exc_info=True)
+        return False
 
 
 def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
@@ -75,6 +188,16 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
     «ingenting forfaldt», «startet» og «kunne ikke startes».
     """
     ejer = str(owner or in_flight_runs.current_owner())
+    try:  # agent-contract-v1 (B2): en vaekning der blev fastlagt men ikke skrevet
+        from core.runtime.db_agent_wait import materialize_pending_wakes
+        materialize_pending_wakes()
+    except Exception:
+        logger.warning("recovery-dispatcher: kunne ikke tage agent-vaekninger op", exc_info=True)
+    try:  # agent-contract-v1 (C2): udloebne worker-leases (atomisk claim; ufarligt at koere to steder)
+        from core.services.agent_contract_service import supervise
+        supervise()   # uafhaengigt af kapabilitets-flaget: accepteret arbejde supervisereres altid
+    except Exception:
+        logger.warning("recovery-dispatcher: agent-supervisor fejlede", exc_info=True)
     try:
         krav = in_flight_runs.claim_due_recovery(owner=ejer, lease_seconds=LEASE_SECONDS)
     except Exception:
@@ -94,7 +217,102 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
             retry_after_s=BACKOFF_SECONDS)
         return {"started": 0, "released": 1, "claimed": task_id, "error": "no-session"}
 
+    # ER SAMTALEN GÅET VIDERE? (3/10-2026)
+    #
+    # Kravet her er ikke «kører der noget nu» — det spørgsmål stilles nedenfor,
+    # og det er kun sandt i det korte vindue hvor en tur faktisk kører. Det her
+    # er historisk: skrev brugeren noget, EFTER posten døde?
+    #
+    # Uden det stod posten i kø i 19 minutter mens Bjørn og jeg talte sammen;
+    # da samtalen endelig var fri, blev den genoptaget og svarede på hans
+    # nyeste besked — som var besvaret for længst.
+    #
+    # `settle_terminal` og ikke `release_recovery_claim`: gav vi kravet tilbage,
+    # ville næste tick tage det igen og droppe det igen, i det uendelige.
+    # `cancelled` frem for `failed_terminal`, fordi `failed_terminal` sætter
+    # `notice_pending` — og en forældet opgave skal ikke give Bjørn et varsel.
+    # Første afbrydelse er grænsen for HELE opgaven. En senere retry kan dø
+    # igen efter at brugeren skrev videre; dens nye settled_at må ikke få den
+    # gamle opgave til at ligne noget, der stadig afventer et svar.
+    if _samtalen_gik_videre(session_id, str(
+        krav.get("first_interrupted_at") or krav.get("settled_at")
+        or krav.get("interrupted_at") or ""
+    )):
+        try:
+            in_flight_runs.settle_terminal(
+                task_id, status="cancelled",
+                reason="samtalen gik videre efter afbrydelsen",
+                expected_generation=generation, expected_owner=ejer)
+        except Exception:
+            # Kunne vi ikke lukke den, må kravet ikke blive hængende hos os.
+            logger.warning("recovery-dispatcher: kunne ikke lukke forældet opgave "
+                           "%s — giver kravet tilbage", task_id[:24], exc_info=True)
+            in_flight_runs.release_recovery_claim(
+                task_id, generation, owner=ejer, reason="kunne ikke lukke forældet opgave",
+                retry_after_s=BACKOFF_SECONDS)
+            return {"started": 0, "released": 1, "claimed": task_id,
+                    "error": "settle-fejlede"}
+        _luk_afloest_raekke(task_id, reason="samtalen gik videre efter afbrydelsen")
+        logger.info(
+            "recovery-dispatcher: %s droppet — brugeren skrev nyt i %s efter kørslen døde",
+            task_id[:24], session_id[:28])
+        return {"started": 0, "released": 1, "claimed": task_id,
+                "error": "samtalen-gik-videre"}
+
+    # HAR KØRSLEN SELV SVARET? (10/10-2026)
+    #
+    # Søsteren til tjekket ovenfor, og den dækker et andet hul: brugeren behøver
+    # ikke at have skrevet noget for at et run er færdigt. Målt 10/10 skrev
+    # `visible-9a64aa1d` sit svar, blev stemplet `interrupted` ét sekund senere,
+    # og blev genoptaget tre sekunder efter — Bjørn ventede, han skrev intet.
+    #
+    # Samme lukning som ovenfor: `settle_terminal` og ikke `release_recovery_claim`
+    # (ellers tager næste tick kravet igen og dropper det igen), og `cancelled`
+    # frem for `failed_terminal`, så en opgave der ER besvaret ikke giver et varsel.
+    # 14/10-2026: MEN ET SVAR ER IKKE ALTID ET SVAR.
+    #
+    # Bjørn: «dette værn forsætter ikk et run som designet: En tvungen slutrunde
+    # manglede bevis for at opgaven var faerdig. Jarvis fortsaetter automatisk
+    # fra sit checkpoint.» Varslet lovede en fortsættelse — og droppet her
+    # dræbte den, fordi en afslutning altid skriver et svar.
+    #
+    # Er grunden en hvor afslutningen blev TVUNGEN eller AFKORTET, har policyen
+    # selv dømt at der mangler belæg. Så er det skrevne svar ikke beviset, men
+    # netop dét der skal fortsættes forbi. Droppet fyrer derfor kun når svaret
+    # faktisk beviser at opgaven er færdig (`svar_beviser_faerdig`).
+    #
+    # Målt samme dag: `visible-c1bafe9b` blev tvunget til slutrunde efter 18
+    # runder, skrev sit svar, og blev droppet — tre gange i én samtale, hver
+    # gang efter et varsel der lovede en genoptagelse.
+    if _runnet_har_svaret(task_id) and svar_beviser_faerdig(krav.get("exit_reason")):
+        try:
+            in_flight_runs.settle_terminal(
+                task_id, status="cancelled",
+                reason="kørslen svarede selv før den blev stemplet afbrudt",
+                expected_generation=generation, expected_owner=ejer)
+        except Exception:
+            logger.warning("recovery-dispatcher: kunne ikke lukke besvaret opgave "
+                           "%s — giver kravet tilbage", task_id[:24], exc_info=True)
+            in_flight_runs.release_recovery_claim(
+                task_id, generation, owner=ejer, reason="kunne ikke lukke besvaret opgave",
+                retry_after_s=BACKOFF_SECONDS)
+            return {"started": 0, "released": 1, "claimed": task_id,
+                    "error": "settle-fejlede"}
+        _luk_afloest_raekke(task_id, reason="kørslen svarede selv")
+        logger.info("recovery-dispatcher: %s droppet — kørslen svarede selv i %s",
+                    task_id[:24], session_id[:28])
+        return {"started": 0, "released": 1, "claimed": task_id,
+                "error": "koerslen-svarede-selv"}
+
     besked = _besked_fra(krav)
+    if not besked:
+        in_flight_runs.settle_terminal(
+            task_id, status="cancelled", reason="recovery-original-request-missing",
+            expected_generation=generation, expected_owner=ejer,
+        )
+        _luk_afloest_raekke(task_id, reason="oprindelig anmodning mangler")
+        return {"started": 0, "released": 1, "claimed": task_id,
+                "error": "missing-original-request"}
     # SIDSTE SLUTRUNDE (opgave 3/4). Er genoptagelserne brugt op, beder
     # journalen om en AFSLUTNING — ikke om mere arbejde. Uden dette fik den
     # samme besked som en almindelig fortsættelse og kunne bruge sin sidste
@@ -145,6 +363,27 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
                     task_id[:24], str(levende)[:24], session_id[:28])
         return {"started": 0, "released": 1, "claimed": task_id, "error": "session-optaget"}
 
+    # A task-continuation wake re-checks mandate, status and switch NOW, at execution time: staging and starting can be minutes apart.
+    if str(krav.get("wake_kind") or "") == "task_continue":
+        from core.services import task_continuation
+        stop = task_continuation.preflight(krav)
+        if stop:
+            try:
+                in_flight_runs.settle_terminal(
+                    task_id, status="cancelled", reason=f"task-continuation: {stop}",
+                    expected_generation=generation, expected_owner=ejer)
+            except Exception:
+                logger.warning("recovery-dispatcher: kunne ikke lukke stoppet fortsættelse %s — giver kravet tilbage",
+                               task_id[:24], exc_info=True)
+                in_flight_runs.release_recovery_claim(
+                    task_id, generation, owner=ejer, reason="kunne ikke lukke stoppet fortsættelse",
+                    retry_after_s=BACKOFF_SECONDS)
+                return {"started": 0, "released": 1, "claimed": task_id, "error": "settle-fejlede"}
+            task_continuation.record_preflight_stop(krav, stop)
+            _luk_afloest_raekke(task_id, reason=f"fortsættelse stoppet: {stop}")
+            logger.info("recovery-dispatcher: %s droppet — fortsættelsen er ikke længere godkendt (%s)", task_id[:24], stop)
+            return {"started": 0, "released": 1, "claimed": task_id, "error": f"task-continuation:{stop}"}
+
     try:
         from core.services.visible_runs_sections.detached_run import start_user_run_detached
         from core.services.session_permission import hent_permission
@@ -163,6 +402,14 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
             recovery_task_id=task_id,
             recovery_generation=generation,
             recovery_attempt=int(krav.get("recovery_attempt") or 0),
+            # En agent-vækning er en SELVSTÆNDIG tur, ikke en fortsættelse af
+            # brugerens. Er `origin` tom, tolker klientens reducer den som en
+            # runde i den forrige tur og fletter dens tekst ind i den besked
+            # han allerede har læst (målt 12/11-2026). En genoptagelse af hans
+            # egen tur forbliver tom. Bevidst IKKE en værdi fra
+            # `autonomous_sessions.ORIGINS`: `_bruger_til_stede` læser dem som
+            # «intet menneske», og det skal en agent-vækning i hans samtale ikke.
+            origin="agent-wake" if str(krav.get("wake_kind") or "") else "",
         )
     except Exception as exc:
         in_flight_runs.release_recovery_claim(
@@ -172,6 +419,14 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
                        "tilbage", task_id, exc_info=True)
         return {"started": 0, "released": 1, "claimed": task_id, "error": str(exc)[:160]}
 
+    # Først NU, hvor fortsættelsen er i luften. Lukkede vi rækken før starten
+    # og starten fejlede, havde vi stemplet en opgave død som stadig skulle
+    # tages igen — og `release_recovery_claim` ovenfor ville ikke kunne rulle
+    # stemplet tilbage.
+    _luk_afloest_raekke(task_id, reason=f"afloest af {str(run_id)[:40]}")
+    if str(krav.get("wake_kind") or "") == "task_continue":
+        from core.services import task_continuation
+        task_continuation.on_wave_started(krav, str(run_id))
     logger.info("recovery-dispatcher: genoptog %s som run %s (generation %d)",
                 task_id, run_id, generation)
     return {"started": 1, "released": 0, "claimed": task_id, "run_id": str(run_id),

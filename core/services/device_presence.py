@@ -75,6 +75,19 @@ class DeviceState:
     # Geolocation (opt-in pr. enhed; None når brugeren ikke deler lokation).
     # {"lat": float, "lon": float, "label": str, "source": str, "precision": str}
     location: dict | None = None
+    # Vægurstid (time.time) for hvornår `location` sidst blev SAT af et ping.
+    # Et ping uden location beholder stedet — uden dette tal kan et gammelt
+    # (eller falsk) sted ikke skelnes fra et frisk. Vises i /presence/debug.
+    location_set_wall: float | None = None
+
+
+# Electrons hardkodede fallback-position (Arlington, VA) når der ikke er
+# GOOGLE_API_KEY — ikke et rigtigt fix. Afvises uanset accuracy/label.
+_FALLBACK_LAT, _FALLBACK_LON = 38.883333, -77.0
+
+
+def is_known_fallback_location(lat: float, lon: float) -> bool:
+    return abs(lat - _FALLBACK_LAT) < 1e-4 and abs(lon - _FALLBACK_LON) < 1e-4
 
 
 def _gem(*, tving: bool = False) -> None:
@@ -127,6 +140,15 @@ def _indlaes() -> None:
                         continue  # for gammel (eller et ur der er gået baglæns)
                     i_alder = vaeg - float(raw.get("last_interaction_wall") or 0.0)
                     st = DeviceState(**{k: v for k, v in raw.items() if k in felter})
+                    # Et falsk fallback-sted persisteret før værnet må ikke genopstå.
+                    _l = st.location
+                    if isinstance(_l, dict):
+                        try:
+                            if is_known_fallback_location(float(_l.get("lat")), float(_l.get("lon"))):
+                                st.location, st.location_set_wall = None, None
+                        except (TypeError, ValueError):
+                            # lat/lon er ikke tal — ikke et fallback-sted; behold lokationen.
+                            pass
                     st.last_ping_at = now - alder
                     st.last_interaction_at = now - max(0.0, i_alder)
                     _PRESENCE.setdefault(str(uid), {})[str(key)] = st
@@ -195,6 +217,7 @@ def record_ping(
         # eksplicit {} (tom) når brugeren slår lokation FRA → ryd.
         if location is not None:
             st.location = loc or None
+            st.location_set_wall = time.time() if st.location else None
         if interaction:
             st.last_interaction_at = now
     # Uden for låsen (_gem tager den selv). En NY enhed skrives med det samme:
@@ -213,6 +236,8 @@ def _sanitize_location(location: dict | None) -> dict | None:
         return None
     if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
         return None
+    if is_known_fallback_location(lat, lon):
+        return None
     label = str(location.get("label") or "").strip()[:200]
     source = str(location.get("source") or "unknown").strip()[:20]
     precision = str(location.get("precision") or "city").strip()[:20]
@@ -225,6 +250,11 @@ class RankedDevice:
     platform: str
     score: float
     reachable_via: str   # "desktop_queue" | "fcm"
+    # Mobil: det REGISTREREDE FCM-token. `device_key` er enhedens ID (fx
+    # «mobile-mtsz1dse-…») og kan IKKE bruges som push-adresse. Målt 23/10-2026:
+    # både Bjørns og Mikkels presence-poster havde syntetiske nøgler, så
+    # notification_router._deliver sendte til et id FCM ikke kender.
+    push_token: str = ""
 
 
 def _recency_weight(now: float, last_interaction_at: float) -> float:
@@ -263,7 +293,10 @@ def rank(user_id: str) -> list[RankedDevice]:
                 score += _FOREGROUND_BONUS
             if st.platform == "mobile" and st.network == "away":
                 score += _AWAY_MOBILE_BONUS
-            out.append(RankedDevice(st.device_key, st.platform, score, reachable_via))
+            out.append(RankedDevice(
+                st.device_key, st.platform, score, reachable_via,
+                push_token=(st.push_token or "") if st.platform != "desktop" else "",
+            ))
 
     # Augmentér med REGISTREREDE enheder uden aktivt ping (spec §3.2), så rank()
     # altid har ≥1 nåbar kandidat. Dedup mod allerede-rangerede device_keys (for
@@ -318,7 +351,10 @@ def prune(user_id: str | None = None) -> None:
 
 
 def summary(user_id: str) -> str:
-    ranked = rank(user_id)
+    uid = str(user_id or "").strip()
+    if not uid:
+        return ""
+    ranked = rank(uid)
     if not ranked:
         return "Ingen aktiv enhed lige nu."
     best = ranked[0]
@@ -337,6 +373,21 @@ def summary(user_id: str) -> str:
         net_short = ""
         if st and st.platform == "mobile":
             net_short = {"home": ", wifi", "away": ", mobildata"}.get(st.network, "")
+        # Et IP-opslag kan ALDRIG finde byen (målt 7/10-2026): på mobildata går
+        # trafikken gennem operatørens carrier-grade NAT, hvis udgang ligger i
+        # København/Taastrup — så linjen meldte København, mens Bjørn stod i regn
+        # i Svendborg. Kilden står i lokationen; er den «ip», er stedet et gæt
+        # og skal læses som ét, ikke som et faktum.
+        # 18/10-2026: TREDJE gang fejlen tog os — Taastrup 24/9, København
+        # 7/10, Ålborg 18/10. Et «upålideligt»-mærke er ikke nok: bynavnet
+        # står stadig i prompten, og en model læser bynavnet som et faktum
+        # uanset mærkatet. Er kilden «ip», er der INGEN by at melde — den er
+        # operatørens udgang bag carrier-grade NAT, ikke brugerens by. Vi
+        # melder derfor kun enhed og netværk.
+        if loc.get("source") == "ip":
+            return (f"Bjørn er på {where}{net_short} — lokation ikke delt "
+                    f"(IP-opslag kasseret; det peger på operatørens udgang, "
+                    f"ikke hans by).")
         return f"Bjørn er ved {loc['label']} ({where}{net_short})."
     return f"Bjørn er ved {where} ({fg}{net})."
 
@@ -380,6 +431,8 @@ def debug_snapshot(user_id: str) -> dict:
                 "ping_age_s": round(now - st.last_ping_at, 1),
                 "interaction_age_s": round(now - st.last_interaction_at, 1),
                 "location": st.location,
+                "location_age_s": (round(time.time() - st.location_set_wall, 1)
+                                   if st.location and st.location_set_wall else None),
             }
             for st in (_PRESENCE.get(uid) or {}).values()
         ]

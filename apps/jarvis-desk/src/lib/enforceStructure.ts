@@ -3,18 +3,14 @@ import { scanFences } from './fenceScanner'
 /** Strukturel håndhævelse af Jarvis' output-format.
  *
  *  Baggrund: Jarvis følger ikke konsekvent markdown-konventioner — han skriver
- *  ofte `**Header**` på egen linje i stedet for `## Header`. Frem for at bede
- *  ham om at gøre det rigtigt transformerer vi hans tekst *strukturelt* lige
- *  før render. Det fanger 80% af tilfældene uden at røre hans skrivestil eller
- *  backend.
+ *  hele lister eller tabeller på én linje. Vi reparerer eksplicitte
+ *  Markdown-markører lige før render, også mens svaret streamer.
  *
- *  Sikkerhed: vi springer alt indhold inde i code-fences (```...```) over,
- *  og vi rører ALDRIG indhold inde i list-items (bullets/numbered) — der bruger
- *  Jarvis em-dash korrekt og det rendres pænt som det er.
+ *  Vi lader eksisterende markdownblokke og fenced code (backticks/tilder)
+ *  være urørte. Kun flad prosa er kandidat til strukturel reparation.
  */
 
-/** Splittet tekst i segmenter: enten almindelig tekst (skal transformeres) eller
- *  beskyttet (code-fence, der skal lades helt i fred). */
+/** Split tekst i prosa og beskyttede code-fences, også når den sidste er åben. */
 function splitProtected(md: string): Array<{ kind: 'text' | 'fence'; body: string }> {
   const out: Array<{ kind: 'text' | 'fence'; body: string }> = []
   let last = 0
@@ -29,104 +25,33 @@ function splitProtected(md: string): Array<{ kind: 'text' | 'fence'; body: strin
   return out
 }
 
-/** `**Header**` eller `**Header:**` på egen linje → `## Header`.
- *  Kun når linjen kun indeholder bold-spannen (intet andet tekst udenom).
- *  Header-teksten må ikke selv indeholde `*`, newline, eller pipe (tabel).
- *
- *  Konservativ: vi promoverer KUN hvis linjen ligner en header — dvs. enten
- *  ender med `:` ELLER er flere ord UDEN afsluttende sætningstegn. Et enkelt
- *  kort bold-ord (`**fed**`) er emphasis; en flerords-bold der ender på `.!?`
- *  (`**Det er chat.**`) er en udsagn-sætning — begge skal forblive `<strong>`,
- *  ikke blive til en `<h2>`. */
-function boldOnlyLineToHeader(text: string): string {
-  return text.replace(
-    /^[ \t]*\*\*([^*\n|]{1,80}?)\*\*[ \t]*$/gm,
-    (match, header: string) => {
-      const trimmed = header.trim()
-      const endsColon = /:\s*$/.test(trimmed)
-      const endsSentence = /[.!?]\s*$/.test(trimmed)
-      const headerLike = endsColon || (/\s/.test(trimmed) && !endsSentence)
-      if (!headerLike) return match
-      const clean = trimmed.replace(/:\s*$/, '').trim()
-      return `## ${clean}`
-    },
-  )
+/** Eksisterende markdown-blokke er ikke kandidater til reparation af flad prosa. */
+function isStructuredLine(line: string): boolean {
+  return /^[ \t]/.test(line) || line.includes('|') || /^(?:[-*+](?:[ \t]|$)|\d{1,9}[.)][ \t]|>|#{1,6}[ \t])/.test(line)
 }
 
-/** `**Header:**` efterfulgt af tekst på samme linje → `## Header\n\ntekst`.
- *  Konservativ: kræver Capital-start på header og minst 8 chars body for at
- *  undgå at slå korte bold-inline-spans i stykker. */
-function boldPrefixInlineToHeader(text: string): string {
-  return text.replace(
-    /^[ \t]*\*\*([A-ZÆØÅ][^*\n]{1,60}?):\*\*[ \t]+([^\n]{8,}?)$/gm,
-    (_match, header: string, body: string) => `## ${header.trim()}\n\n${body.trim()}`,
-  )
+function mapPlainLines(text: string, transform: (line: string) => string): string {
+  return text.split('\n').map((line) => isStructuredLine(line) ? line : transform(line)).join('\n')
 }
 
-/** Flad em-dash-separeret linje med 3+ separationer → bullet-liste.
- *
- *  Eksempel input:
- *    Vi har flere lag — API kører — Session er portabel — Auth findes — WS klar
- *
- *  Detekteres KUN når:
- *  - Linjen IKKE starter med bullet/numbered marker (-, *, 1.)
- *  - Linjen IKKE er inde i en tabel (indeholder ikke `|`)
- *  - Mindst 3 ` — ` separationer (em-dash med mellemrum)
- *  - Hvert segment er kort (< 80 chars) — så det ligner et list-item
- *
- *  Konservativ: vi rører IKKE almindelig prosa hvor em-dash bruges som tankestreg.
- */
-function flatEmDashLineToBullets(text: string): string {
-  const lines = text.split('\n')
-  const out: string[] = []
-  for (const line of lines) {
-    const trimmed = line.trimStart()
-    // Spring over hvis det er bullet/numbered/table/header/quote allerede
-    if (/^([-*+]|\d+\.|#|>|\|)/.test(trimmed)) {
-      out.push(line)
-      continue
-    }
-    // Spring over hvis linjen er kort eller mangler em-dash
-    if (trimmed.length < 30 || !trimmed.includes(' — ')) {
-      out.push(line)
-      continue
-    }
-    const parts = trimmed.split(' — ')
-    if (parts.length < 4) {
-      // 4 parts = 3 separators
-      out.push(line)
-      continue
-    }
-    // Tjek at hvert segment er kort (list-agtigt)
-    if (parts.some((p) => p.length > 80)) {
-      out.push(line)
-      continue
-    }
-    // Konverter: første del bliver intro hvis den ender med `:`, ellers første bullet
-    if (parts[0]?.endsWith(':')) {
-      out.push(parts[0])
-      for (const p of parts.slice(1)) out.push(`- ${p.trim()}`)
-    } else {
-      for (const p of parts) out.push(`- ${p.trim()}`)
-    }
-  }
-  return out.join('\n')
+/** Jarvis skriver undertiden `**1 · Titel**` i stedet for `1. **Titel**`.
+ * Kun linjestart tæller; citater og fed tekst midt i prosa er ikke lister. */
+function boldNumberToList(text: string): string {
+  return text.replace(
+    /^([ \t]{0,3})\*\*(\d{1,3})[ \t]*·[ \t]+([^*\n]+)\*\*/gm,
+    (_match, indent: string, number: string, title: string) => `${indent}${number}. **${title}**`,
+  )
 }
 
 // ── Inline-markør-rekonstruktion (spejler core/services/markdown_structure.py) ──
 // Jarvis emitterer ~50% af svar UDEN newlines: hele lister og afsnit på én linje
-// med ` - ` og `**X:**` inline. Backend-normalizer retter gemt/kanal-tekst, men
+// med ` - ` inline. Fede etiketter er Markdown og bevares. Backend-normalizeren
+// retter gemt tekst og kanaltekst, men
 // klienten akkumulerer streaming-deltas live og reconciler ikke — så vi spejler
 // samme logik her, så LIVE-visningen også bliver struktureret.
 
-const INLINE_HEADER = /(?<=\S)[ \t]+(\*\*[^*\n]{1,80}?:\*\*)[ \t]+(?=\S)/g
 const INLINE_STATEMENT = /(?<=\S)[ \t]+(\*\*(?=[^*\n]*\s)[^*\n]{1,160}?[.!?]\*\*)[ \t]+(?=\S)/g
 const INLINE_BULLET = /(?<=\S)[ \t]-[ \t](?=\S)/g
-
-/** `**Header:**` midt i en linje → egen blok. */
-function inlineHeaderToBlock(text: string): string {
-  return text.replace(INLINE_HEADER, '\n\n$1\n\n')
-}
 
 /** Flerords-`**sætning.**` midt i en linje → eget afsnit (ikke kort emphasis). */
 function inlineStatementToParagraph(text: string): string {
@@ -229,24 +154,74 @@ function reflowCrammedTables(text: string): string {
     .join('\n')
 }
 
+/** Sæt JSON'en ned på sin egen linje når den står på fence-markørens linje.
+ *
+ *  MÅLT 25/10-2026 (side-2430432a89): 58 af 59 `wrong-lang`-poster i
+ *  `state/flade_log.jsonl` havde formen ` ```jarvis-ui {"type":… ` — JSON'en
+ *  stod på markørens linje. I CommonMark bliver hele resten af linjen en del af
+ *  info-stringen, så `lang` bliver `jarvis-ui` men `code` bliver TOM, og
+ *  `parseNativeRichSpec('')` returnerer null. Fladen falder tilbage til en tom
+ *  kodeblok.
+ *
+ *  Målt i rendereren: mast form → 0 `.native-rich`, 1 `.chat-codeblock`.
+ *  Korrekt form → 1 `.native-rich`, 0 `.chat-codeblock`.
+ *
+ *  Serveren normaliserer det samme (`jarvis_ui_guard.normalisér`) og sender
+ *  `scan_correction`. Men den korrektion ankommer EFTER deltaerne er streamet,
+ *  så klienten rendrer den maste form i mellemtiden — og hvis korrektionen
+ *  falder bort (fail-open, afbrudt strøm, genindlæst historik) står fejlen
+ *  permanent. Derfor rettes formen også HER: det er den eneste vej der virker
+ *  uanset om korrektionen når frem.
+ *
+ *  Reparationen er smal og deterministisk: kun når der står noget efter
+ *  ` ```jarvis-ui ` på SAMME linje, og det starter med `{`. Alt andet lades urørt
+ *  — en form der allerede er korrekt må ikke kunne ændres af dette.
+ */
+function unfoldJarvisUiFence(text: string): string {
+  if (!text.includes('jarvis-ui')) return text
+  // Lukke-fencen SKAL sluges med i samme greb når den står på næste linje.
+  // Målt 25/10-2026: uden det blev der to lukke-fences, og alt prosaen efter
+  // blokken blev spist ind i en kodeblok — en reparation der ødelagde mere end
+  // den rettede. `(?:\n[ \t]*(`{3,}|~{3,})[ \t]*)?` tager den KUN hvis den står
+  // umiddelbart efter, og den skrives tilbage som én.
+  // To former, målt i `state/flade_log.jsonl` 25/10-2026:
+  //
+  //   A. ` ```jarvis-ui {json} `            — JSON på markørens linje, ingen lukke-fence
+  //   B. ` ```jarvis-ui {json} ``` `        — samme, men lukke-fencen står på SAMME linje
+  //
+  // Form B fandtes i de poster min første udgave ikke rettede: regex'en krævede
+  // at JSON'en sluttede linjen, så `}]} ``` ` faldt uden for. Den fanges nu ved
+  // at tillade en valgfri lukke-fence som hale på samme linje.
+  return text.replace(
+    /^([ \t]{0,3})(`{3,}|~{3,})jarvis-ui[ \t]+(\{.*?\})[ \t]*(`{3,}|~{3,})?[ \t]*(?:\n[ \t]*(`{3,}|~{3,})[ \t]*)?$/gm,
+    (_m, indent: string, fence: string, json: string, hale?: string, naeste?: string) =>
+      `${indent}${fence}jarvis-ui\n${json}\n${indent}${hale ?? naeste ?? fence}`,
+  )
+}
+
 /** Hovedfunktion: kør hele kæden over hver text-segment. */
 export function enforceStructure(md: string): string {
-  const segs = splitProtected(md)
+  // Fence-formen rettes FØRST: `splitProtected` bruger `scanFences`, og en mast
+  // fence er teknisk set en gyldig åbning — den ville blive beskyttet som en
+  // fence og aldrig nå prosa-reglerne. Rækkefølgen er ikke kosmetisk.
+  const segs = splitProtected(unfoldJarvisUiFence(md))
   return segs
     .map((s) => {
       if (s.kind === 'fence') return s.body
       let t = s.body
+      const codeSpans: string[] = []
+      t = t.replace(/(?<!`)(`{1,2})(?!`)[\s\S]*?\1(?!`)/g, (code) => {
+        codeSpans.push(code)
+        return `\0${codeSpans.length - 1}\0`
+      })
       // Crammed tabeller FØRST → celler på egne linjer før resten af kæden.
       t = reflowCrammedTables(t)
+      t = boldNumberToList(t)
       // Inline → blok FØRST, så de linje-baserede regler ser rigtige linjer.
-      t = inlineHeaderToBlock(t)
-      t = inlineStatementToParagraph(t)
-      t = inlineAtxToBlock(t)
-      t = inlineBulletsToList(t)
-      t = boldOnlyLineToHeader(t)
-      t = boldPrefixInlineToHeader(t)
-      t = flatEmDashLineToBullets(t)
+      t = mapPlainLines(t, (line) => inlineBulletsToList(inlineAtxToBlock(inlineStatementToParagraph(line))))
+      // Bevar modellens fed tekst og em dash som skrevet. Kun eksplicitte Markdown-markører repareres.
       return t.replace(/\n{3,}/g, '\n\n')
+        .replace(/\0(\d+)\0/g, (_, index: string) => codeSpans[Number(index)] ?? '')
     })
     .join('')
 }

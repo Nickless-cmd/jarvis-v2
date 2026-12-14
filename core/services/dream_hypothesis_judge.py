@@ -56,6 +56,51 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+
+# (13/11-2026) Produceren overskred sin tidsgrænse tre gange på 37 minutter.
+# Årsagen var ikke en hængning: dommen koster TO model-kald pr. kandidat, og
+# korpuset var vokset til 87 kandidater — 174 sekventielle kald mod en 75s
+# grænse. Uden cache blev de samme afviste kandidater dømt forfra ved hvert
+# tik, så belastningen voksede i takt med korpuset i stedet for at falde.
+# Dommen er deterministisk (temperature 0), så et svar der allerede ER givet
+# behøver ikke spørges igen.
+#
+# Cachen er bevidst IN-MEMORY og ikke i `runtime_state`: en dom der ligger i
+# den delte tilstand ville også blive læst af tests, og så arver en test en
+# dom fra en anden kørsel. Det blev målt — testen `..._umoden_hypotekse_...`
+# fik «ikke en hypotese» fra en tidligere kørsel med samme tekst.
+_DOM_CACHE: dict[str, str] = {}
+_DOM_CACHE_MAX = 4000
+# Loft pr. kørsel: én kørsel kan ikke overskride sin egen tidsgrænse, uanset
+# hvor mange nye kandidater der er dukket op siden sidst. Resten tages næste
+# tik — 40 kandidater à to kald er ~32s mod grænsen på 75s.
+_MAX_DOM_PER_RUN = 40
+
+
+def _cachet_grund(k: "Kandidat") -> str:
+    """En NEGATIV dom der allerede er givet for præcis denne tekst.
+
+    Nøglen er ``cache_noegle`` (navn + tekst), ikke ``fingeraftryk`` (navn).
+    Målt 13/11-2026, Bjørns indvending: samme titel kan senere bære en helt
+    anden hypotese — skærpet med en falsificerbar forudsigelse — og en cachet
+    afvisning ville så overleve at grundlaget blev skrevet om. Hukommelsen må
+    ikke overleve det den husker om.
+    """
+    return _DOM_CACHE.get(k.cache_noegle, "")
+
+
+def _gem_dom(k: "Kandidat", grund: str) -> None:
+    """Kun negative domme caches.
+
+    En positiv dom skal prøves igen hver gang: forfremmelsen kan fejle, og så
+    må kandidaten ikke være låst ude af sin egen dom.
+    """
+    if len(_DOM_CACHE) >= _DOM_CACHE_MAX:
+        for nøgle in list(_DOM_CACHE)[: _DOM_CACHE_MAX // 2]:
+            _DOM_CACHE.pop(nøgle, None)
+    _DOM_CACHE[k.cache_noegle] = grund
+
+
 DRØMME_MAPPE = Path.home() / "dreams"
 _FILMØNSTER = "hypothesis-candidate-*.md"
 
@@ -80,6 +125,10 @@ class Kandidat:
     carry: int | None = None
     konklusion: str = ""
     fingeraftryk: str = field(default="", repr=False)
+    # Dommens nøgle: navn + INDHOLD. ``fingeraftryk`` er kandidatens identitet
+    # (bruges til dedup af allerede-forfremmede hypoteser og skal være stabil),
+    # men en dom må ikke hænge på identiteten alene — se ``_cachet_grund``.
+    cache_noegle: str = field(default="", repr=False)
 
     def __post_init__(self) -> None:
         # Felterne udtraekkes HER, ikke i parseren. Foer laa udtraekket i
@@ -98,6 +147,10 @@ class Kandidat:
         if not self.fingeraftryk:
             self.fingeraftryk = hashlib.sha1(  # noqa: S324 - dedup, ikke sikkerhed
                 self.navn.strip().lower().encode()
+            ).hexdigest()[:16]
+        if not self.cache_noegle:
+            self.cache_noegle = hashlib.sha1(  # noqa: S324 - dedup, ikke sikkerhed
+                (self.navn.strip().lower() + "\x00" + self.tekst).encode()
             ).hexdigest()[:16]
 
     @property
@@ -197,37 +250,72 @@ _SKAL_VIDERE = (
 )
 
 
-def er_en_hypotese(k: Kandidat) -> bool:
+def er_en_hypotese(k: Kandidat) -> bool | None:
     """Bjørns krav: «sørg for det er faktisk hypoteser».
 
-    Fejler lukket — uden en dom er svaret nej.
+    ``None`` = kunne IKKE undersøges. (13/11-2026, Bjørns indvending) Før
+    kollapsede både en exception OG et tomt modelsvar (``None``) til ``False``
+    — så en midlertidig modelfejl blev til dommen «ikke en hypotese», og den
+    dom blev derefter cachet. Det er præcis den fejlform aftenen handlede om:
+    «kunne ikke undersøges» forklædt som «undersøgt og afvist».
+
+    Kun de to forventede ord er en dom. Et tredje ord er heller ikke et svar —
+    at gætte hvad modellen «mente» er den samme slags løgn.
     """
     try:
         from core.services.local_small_model import spoerg_et_ord
-        return spoerg_et_ord(_ER_HYPOTESE, k.tekst[:1200]) == "HYPOTESE"
+        svar = spoerg_et_ord(_ER_HYPOTESE, k.tekst[:1200])
     except Exception as exc:
         logger.debug("dream_hypothesis_judge: hypotese-proeve fejlede: %s", exc)
+        return None
+    if svar == "HYPOTESE":
+        return True
+    if svar == "NOTE":
         return False
+    logger.debug("dream_hypothesis_judge: hypotese-proeve uden brugbart svar: %r", svar)
+    return None
 
 
-def skal_videre(k: Kandidat) -> bool:
+def skal_videre(k: Kandidat) -> bool | None:
+    """``None`` = kunne IKKE undersøges. Samme tredje tilstand som ovenfor."""
     try:
         from core.services.local_small_model import spoerg_et_ord
-        return spoerg_et_ord(_SKAL_VIDERE, k.tekst[:1200]) == "FREMFOER"
+        svar = spoerg_et_ord(_SKAL_VIDERE, k.tekst[:1200])
     except Exception as exc:
         logger.debug("dream_hypothesis_judge: modenheds-proeve fejlede: %s", exc)
+        return None
+    if svar == "FREMFOER":
+        return True
+    if svar == "BEHOLD":
         return False
+    logger.debug("dream_hypothesis_judge: modenheds-proeve uden brugbart svar: %r", svar)
+    return None
 
 
 def doem(k: Kandidat) -> tuple[bool, str]:
-    """``(forfrem, grund)``. Grunden logges, saa dommen kan efterproeves."""
+    """``(forfrem, grund)``. Grunden logges, saa dommen kan efterproeves.
+
+    Ren funktion: den læser kun kandidaten. Cache og loft hører i
+    ``koer_dommer`` — ellers bliver dommen tilstandsbundet, og en test der
+    dømmer den samme tekst to gange får to forskellige svar.
+
+    Tre udfald, ikke to: ``"ikke undersoegt"`` er en EGEN grund. Den betyder
+    at modelporten ikke kunne svare, og den må hverken tælles som en afvisning
+    eller caches — næste tik skal spørge igen.
+    """
     if k.selv_afvist:
         return False, "selv-afvist"
     if not siger_hvad_der_ville_modbevise_den(k):
         return False, "ingen falsifikation"
-    if not er_en_hypotese(k):
+    hypotese = er_en_hypotese(k)
+    if hypotese is None:
+        return False, "ikke undersoegt"
+    if not hypotese:
         return False, "ikke en hypotese"
-    if not skal_videre(k):
+    moden = skal_videre(k)
+    if moden is None:
+        return False, "ikke undersoegt"
+    if not moden:
         return False, "ikke moden"
     return True, "fremfoert"
 
@@ -336,7 +424,24 @@ def koer_dommer(*, mappe: Path | None = None) -> dict[str, object]:
     """
     tal: dict[str, int] = {}
     forfremmede: list[str] = []
+    domt = 0
     for k in laes_kandidater(mappe):
+        # Allerede skrevet ind? Så er der intet at dømme, og de to model-kald
+        # ville være spildt. Målt 13/11-2026: 15 af 87 var allerede forfremmet
+        # og blev dømt forfra ved hvert tik.
+        if _allerede_forfremmet(k):
+            tal["allerede-kendt"] = tal.get("allerede-kendt", 0) + 1
+            continue
+        if domt >= _MAX_DOM_PER_RUN:
+            # Resten tages næste tik. Et udsat kandidat koster ingenting; en
+            # kørsel der overskrider sin grænse koster hele tikket.
+            tal["udsat"] = tal.get("udsat", 0) + 1
+            continue
+        cachet = _cachet_grund(k)
+        if cachet:
+            tal[cachet] = tal.get(cachet, 0) + 1
+            continue
+        domt += 1
         ok, grund = doem(k)
         if ok:
             res = forfrem(k)
@@ -345,6 +450,10 @@ def koer_dommer(*, mappe: Path | None = None) -> dict[str, object]:
                     "afvist-praeregistrering"
             if res.get("status") == "registered":
                 forfremmede.append(k.navn)
+        elif grund in ("ikke en hypotese", "ikke moden"):
+            # Kun de negative domme der kostede et model-kald. «selv-afvist» og
+            # «ingen falsifikation» afgøres gratis og behøver ingen cache.
+            _gem_dom(k, grund)
         tal[grund] = tal.get(grund, 0) + 1
     try:
         from core.services.central_core import central

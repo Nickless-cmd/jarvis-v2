@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { MessageRow } from './MessageRow'
 import { PanelProvider } from '../../contexts/PanelContext'
 import { SettingsProvider } from '../../contexts/SettingsContext'
@@ -14,6 +14,109 @@ const REDIGERING: ContentBlock[] = [
 ]
 
 describe('MessageRow', () => {
+  it('isolates Chat presentation from the Code row preference for active and historical messages', () => {
+    localStorage.setItem(RAEKKE_KEY, '1')
+    const historical = render(<MessageRow presentation="chat" chatMode="living" status="done"
+      role="assistant" blocks={[{ type: 'text', text: 'Historisk svar' }]}
+      density="compact" streaming={false} />)
+    expect(historical.container.querySelector('[data-chat-flow-mode="living"]')).toBeInTheDocument()
+    expect(historical.container.querySelector('.raekkevisning')).not.toBeInTheDocument()
+    expect(screen.getByText('Historisk svar')).toBeInTheDocument()
+
+    historical.rerender(<MessageRow presentation="chat" chatMode="calm" status="working"
+      role="assistant" blocks={[{ type: 'tool_use_summary', summary: 'Fandt filen', preceding_tool_use_ids: ['t1'] }]}
+      density="compact" streaming />)
+    expect(historical.container.querySelector('[data-chat-flow-mode="calm"]')).toBeInTheDocument()
+    expect(screen.getByText('Fandt filen')).toBeInTheDocument()
+
+    localStorage.setItem(RAEKKE_KEY, '0')
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key: RAEKKE_KEY, newValue: '0' })))
+    expect(historical.container.querySelector('[data-chat-flow-mode="calm"]')).toBeInTheDocument()
+    historical.unmount()
+    localStorage.removeItem(RAEKKE_KEY)
+  })
+
+  it('keeps Code presentation on its existing row renderer', () => {
+    localStorage.setItem(RAEKKE_KEY, '1')
+    try {
+      const { container } = render(<MessageRow presentation="code" role="assistant"
+        blocks={[{ type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' }]}
+        density="compact" streaming={false} />)
+      expect(container.querySelector('.raekkevisning')).toBeInTheDocument()
+      expect(container.querySelector('[data-chat-flow-mode]')).not.toBeInTheDocument()
+    } finally { localStorage.removeItem(RAEKKE_KEY) }
+  })
+
+  it.each(['hung', 'reconnecting'] as const)('keeps Code work unresolved during %s', (status) => {
+    localStorage.setItem(RAEKKE_KEY, '1')
+    try {
+      const { container } = render(<SettingsProvider><MessageRow presentation="code" role="assistant" status={status}
+        blocks={[
+          { type: 'tool_use', id: `transport-${status}`, name: 'read_file', input: {}, status: 'done' },
+          { type: 'file', filename: 'report.txt', mime_type: 'text/plain', attachment_id: `file-${status}` },
+        ]} density="compact" streaming={false} /></SettingsProvider>)
+      expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+    } finally { localStorage.removeItem(RAEKKE_KEY) }
+  })
+
+  it.each(['chat', 'code'] as const)('viser GitHub-ikon og klikbar bar hash i %s mode', (presentation) => {
+    const { container } = render(<MessageRow presentation={presentation} chatMode="living" status="done"
+      role="assistant" blocks={[{ type: 'text', text: 'Commit 442b3bc85 er deployet.' }]}
+      density="compact" streaming={false} />)
+    const link = container.querySelector<HTMLAnchorElement>('a.ref-link--commit')
+    expect(link?.href).toContain('/commit/442b3bc85')
+    expect(link?.querySelector('.link-github')).not.toBeNull()
+    expect(link?.querySelector('.link-globe')).toBeNull()
+  })
+
+  it.each([
+    ['interrupted' as const, 'Afbrudt'],
+    ['error' as const, 'Fejlede'],
+  ])('preserves missing-signal Chat text once for %s', (status, label) => {
+    render(<MessageRow presentation="chat" chatMode="living" status={status}
+      role="assistant" blocks={[
+        { type: 'thinking', thinking: 'arbejde' },
+        { type: 'text', text: 'Bevaret indhold' },
+      ]} density="compact" streaming={false} />)
+    expect(screen.getAllByText('Bevaret indhold')).toHaveLength(1)
+    expect(screen.getByText(label)).toBeInTheDocument()
+  })
+
+  it('viser intet turhoved på en færdig tur der kun tænkte — teksten står stadig én gang', () => {
+    // VENDT 14/11-2026 (Bjørn): «hvis den første blok er en tanke blok og så
+    // beskeden … ellers bliver det stående fordi du tænker før du skriver i
+    // chat mode». Tænkeblokken er ikke en runde, så hovedet skal væk — men
+    // teksten må ikke forsvinde med det, og den må ikke stå to steder.
+    const { container } = render(<MessageRow presentation="chat" chatMode="living" status="done"
+      role="assistant" blocks={[
+        { type: 'thinking', thinking: 'arbejde' },
+        { type: 'text', text: 'Bevaret indhold' },
+      ]} density="compact" streaming={false} />)
+    expect(screen.getAllByText('Bevaret indhold')).toHaveLength(1)
+    expect(container.querySelector('.rv-tur')).toBeNull()
+  })
+
+  it('lader live-tekst komme frem i flere trin uden at ændre det færdige svar', () => {
+    // Code Mode paces nu med H 80 % (rAF-løkke) — uret og rAF skal derfor også være falske.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] })
+    try {
+      const text = 'Et synligt svar med mange ord. '.repeat(10)
+      const row = <MessageRow role="assistant" blocks={[{ type: 'text', text }]} density="compact" streaming />
+      const view = render(row)
+      expect(view.container.textContent).not.toContain(text.trim())
+      act(() => vi.advanceTimersByTime(99))
+      expect(view.container.textContent?.length).toBeGreaterThan(0)
+      expect(view.container.textContent).not.toContain(text.trim())
+      view.rerender(<MessageRow role="assistant" blocks={[{ type: 'text', text }]} density="compact" streaming={false} />)
+      // 20/10-2026: streamens slutning er IKKE et signal om at dumpe resten.
+      // Målt før rettelsen sprang teksten fra 81 til 249 tegn i én frame —
+      // det var «det hurtige svar» Bjørn så. Den skal rulle færdig i sit eget
+      // tempo og først DEREFTER stå komplet.
+      expect(view.container.textContent).not.toContain(text.trim())
+      act(() => vi.advanceTimersByTime(33 * 400))
+      expect(view.container.textContent).toContain(text.trim())
+    } finally { vi.useRealTimers() }
+  })
   it('viser billedgenerering også i rækkevisning', () => {
     localStorage.setItem(RAEKKE_KEY, '1')
     try {
@@ -59,6 +162,9 @@ describe('MessageRow', () => {
     const stop = paaAendringsFokus(fokus)
     try {
       render(<MessageRow role="assistant" blocks={REDIGERING} density="compact" streaming={false} />)
+      // Kortet starter foldet (15/11-2026), så filrækken findes først når
+      // head-linjen er åbnet — præcis som brugeren gør det.
+      fireEvent.click(document.querySelector('.edited-files-head')!)
       fireEvent.click(screen.getByRole('button', { name: /app\.ts/ }))
       expect(fokus).toHaveBeenCalledWith('src/app.ts')
     } finally { stop(); localStorage.removeItem(RAEKKE_KEY) }
@@ -147,4 +253,52 @@ describe('MessageRow', () => {
     expect(screen.queryByRole('button', { name: /åbn/i })).toBeNull()
     expect(container.querySelector('.artifact-affordance')).toBeNull()
   })
+
+describe('artifact-badge hører til code mode, ikke samtalen', () => {
+  // Bjørn 25/10-2026: «Åbn visible_runs.py» stod under hvert svar i chat mode.
+  // Detektionen er korrekt (artifacts.ts regel 3 bygger file-artifacts af
+  // FAKTISKE tool_use-kald) — men i en samtale står svaret lige der, og knappen
+  // hører til maskinrummet. `presentation` fandtes allerede og blev brugt til
+  // transskriptet; badgen var det eneste sted den ikke blev brugt.
+  const FIL_BLOK: ContentBlock[] = [
+    { type: 'tool_use', id: 't1', name: 'read_file',
+      input: { target_path: 'core/services/visible_runs.py' }, status: 'done' },
+    { type: 'text', text: 'Jeg læste filen.' },
+  ]
+
+  it('viser INGEN badge i chat mode', () => {
+    const { container } = render(
+      <PanelProvider defaultWidth={400}>
+        <MessageRow presentation="chat" chatMode="living" status="done" role="assistant"
+          blocks={FIL_BLOK} density="compact" streaming={false} />
+      </PanelProvider>,
+    )
+    expect(container.querySelector('.artifact-affordance')).toBeNull()
+  })
+
+  it('BEHOLDER badgen i code mode', () => {
+    // Fælden: `presentation` default'er til 'code', så en test UDEN proppen
+    // består uanset fixet. Denne sender den eksplicit.
+    const { container } = render(
+      <PanelProvider defaultWidth={400}>
+        <MessageRow presentation="code" role="assistant"
+          blocks={FIL_BLOK} density="compact" streaming={false} />
+      </PanelProvider>,
+    )
+    expect(container.querySelector('.artifact-affordance')).not.toBeNull()
+  })
+})
+})
+
+
+it('anchors both reactions inside message content, excluding action rows', () => {
+  const user=render(<MessageRow role="user" blocks={[{type:'text',text:'Question'}]} density="compact" streaming={false} reaction="🤔" />)
+  const anchor=user.container.querySelector('.msg-reaction-anchor')
+  expect(anchor?.parentElement?.className).toBe('msg-user-content')
+  expect(anchor?.parentElement?.querySelector('.msg-actions')).toBeNull()
+  user.unmount()
+  const assistant=render(<MessageRow role="assistant" presentation="chat" blocks={[{type:'text',text:'Answer'}]} density="compact" streaming={false} reaction="😂" />)
+  const other=assistant.container.querySelector('.msg-reaction-anchor')
+  expect(other?.parentElement?.className).toBe('msg-jarvis')
+  expect(other?.parentElement?.querySelector('.msg-actions')).toBeNull()
 })

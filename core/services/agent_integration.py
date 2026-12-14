@@ -1,0 +1,325 @@
+"""Integration af en kodeagents arbejde - foerste forbruger af approval-flowet (agent-contract-v1 F4d, spec 8.1/8.2).
+
+Et afsluttet agentrun merger ALDRIG selv sit worktree. Integration er en saerskilt handling der kraever en
+menneskelig godkendelse bundet til DIFFENS hash:
+
+1. ``request_integration`` (Jarvis' vaerktoej) opretter en approval ``integrate_worktree`` med worktree, branch,
+   base-commit, diff-hash, repo og en forhaandsvisning af de aendrede filer. Jarvis kan ikke godkende den.
+2. Et menneske godkender (Desk -> API). Argumenterne kan ikke aendres uden en ny approval, og arbejdet i
+   worktree'et kan heller ikke: er diffen en anden nu end ved anmodningen, afvises integrationen.
+3. ``execute_approved`` bruger approvalen (hoejst én gang), skriver agentens arbejde som ét commit paa
+   ``agent/<assignment>`` og fletter det med ``git merge-tree`` ovenpaa target-reffens nuvaerende spids til en NY gren
+   ``integrate/<assignment>``. Intet working tree eller index roeres - hverken Bjoerns eller nogen andens. En
+   eksisterende gren overskrives aldrig. Ved konflikt oprettes intet; konfliktfilerne rapporteres. Bjoern
+   fast-forwarder selv sin hovedgren: ``git merge --ff-only integrate/<assignment>``.
+   Er target-reffen gaaet FREMAD siden anmodningen, gaelder godkendelsen stadig (den er bundet til diffen);
+   er den godkendte base ikke laengere i dens historik, afvises der med ``HEAD_MOVED``.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import uuid
+from typing import Any
+
+from core.runtime import db_agent_approvals as appr
+from core.runtime.db_agent_contract import ContractError, _conn, _now_iso
+from core.services import agent_worktree_git as g
+from core.services import agent_worktrees as wtm
+from core.services.integration_authorization import record_authorization
+from core.services.commit_attribution import (
+    CommitAttribution,
+    new_manual_run_id,
+    render_attributed_message,
+)
+
+logger = logging.getLogger(__name__)
+
+TOOL_NAME = "integrate_worktree"
+PREVIEW_FILES = 30
+TARGET_REF = "refs/heads/main"
+
+# Genererede reference-dokumenter er build-artefakter: deres indhold er en funktion af kilden
+# (scripts/api_docs_gen.py, api_reference_gen.py, capabilities_gen.py, docs_drift_check.py), ikke
+# af agentens arbejde. Agentens kopi er genereret fra basen og er derfor foraeldet i det oejeblik
+# target-reffen er flyttet — og saa konflikterer fletningen i dem, hver gang, ogsaa naar koden er
+# ren. Maalt 3/12-2026: to godkendte integrationer blev brsendt paa praecis disse fire filer mens
+# deres tests var groenne. Paritet med scripts/enforce_commit_hygiene.py er pinnet af
+# tests/test_agent_integration_generated_docs.py.
+GENERATED_DOC_FILES = frozenset({
+    "docs/reference/DOCSTRING_COVERAGE.md",
+    "docs/reference/API_REFERENCE.md",
+    "docs/reference/CAPABILITIES.md",
+    "docs/drift_report.json",
+})
+GENERATED_DOC_PREFIXES = ("docs/reference/api/",)
+
+
+def _is_generated_doc(path: str) -> bool:
+    """Er stien en deterministisk genereret artefakt der ikke hoerer i en agent-diff?"""
+    value = str(path or "").replace("\\", "/").lstrip("/")
+    return value in GENERATED_DOC_FILES or value.startswith(GENERATED_DOC_PREFIXES)
+
+
+
+def _retained_worktree(owner_user_id: str, assignment_id: str) -> dict[str, Any]:
+    wt = wtm.get_for_assignment(owner_user_id=owner_user_id, assignment_id=assignment_id)
+    if wt is None:
+        raise ContractError("INVALID_SCOPE", "assignmentet har intet worktree for denne ejer")
+    if wt["status"] != "retained":
+        raise ContractError("INVALID_TRANSITION", f"worktree'et er {wt['status']}, ikke retained")
+    return wt
+
+
+def _snapshot(wt: dict[str, Any]) -> dict[str, Any]:
+    """Hvad der staar i worktree'et NU: diff-hash + filer. Samme beregning ved anmodning og ved udfoerelse."""
+    diff = g.diff_against(wt["gitdir"], wt["path"], wt["base_commit"])
+    files = g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
+    return {"worktree_id": wt["worktree_id"], "branch": wt["branch"], "base_commit": wt["base_commit"],
+            "repo": wt["repo_path"], "diff_sha256": hashlib.sha256(diff).hexdigest(), "files": len(files),
+            "files_preview": [f"{f['status']} {f['path']}" for f in files[:PREVIEW_FILES]]}
+
+
+def request_integration(*, owner_user_id: str, origin_session_id: str, assignment_id: str) -> dict[str, Any]:
+    """Opret (eller genfind) approvalen. Kaster ``ContractError`` ved ukendt/ugyldigt worktree."""
+    wt = _retained_worktree(owner_user_id, assignment_id)
+    try:
+        snap = _snapshot(wt)
+        snap.update(
+            target_ref=TARGET_REF,
+            target_commit=g.resolve_commit(wt["repo_path"], TARGET_REF),
+        )
+    except g.GitError as exc:
+        raise ContractError("INVALID_SCOPE", f"aendringerne kunne ikke laeses: {exc.detail}") from exc
+    if snap["files"] == 0:
+        raise ContractError("INVALID_TRANSITION", "agenten har ikke aendret noget at integrere")
+    return appr.request(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+                        assignment_id=assignment_id, tool_name=TOOL_NAME, arguments=snap, kind="integration",
+                        requested_by="jarvis", risk_class="integration")
+
+
+def _result_message(approval: dict[str, Any], payload: dict[str, Any]) -> None:
+    """Fortael parenten hvordan det gik, via den samme udbakke som agentresultater (ét svar pr. approval)."""
+    conn = _conn()
+    a = conn.execute("SELECT agent_id, parent_agent_id, parent_run_id FROM agent_assignments WHERE assignment_id=?",
+                     (approval["assignment_id"],)).fetchone()
+    body = {"agent_id": a["agent_id"], "assignment_id": approval["assignment_id"], "last_run_id": approval["run_id"],
+            "attempt_run_ids": [], "artifact_ref": "", "artifact_error": "", "error_phase": "", **payload}
+    now = _now_iso()
+    conn.execute(
+        "INSERT OR IGNORE INTO agent_result_outbox (message_id, assignment_id, result_type, owner_user_id, "
+        "origin_session_id, sender_agent_id, recipient_agent_id, parent_run_id, last_run_id, payload_json, "
+        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (f"msg-{uuid.uuid4().hex[:16]}", approval["assignment_id"], f"integration:{approval['approval_id']}",
+         approval["owner_user_id"], approval["origin_session_id"], a["agent_id"], a["parent_agent_id"],
+         a["parent_run_id"], approval["run_id"], json.dumps(body, ensure_ascii=False), now, now))
+    conn.commit()
+
+
+def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
+    """Udfoer en GODKENDT integration. Bruger approvalen foerst (hoejst én gang)."""
+    aid = approval["approval_id"]
+    if approval["kind"] != "integration" or approval["tool_name"] != TOOL_NAME:
+        return {"status": "ignored"}
+    if not appr.consume(approval_id=aid, digest=approval["args_digest"]):
+        return {"status": "not_consumed"}                      # en anden har allerede udfoert den, eller den er udloebet
+    outcome: dict[str, Any] = {"status": "failed", "summary": "", "error_code": "INTEGRATION_FAILED"}
+    args: dict[str, Any] = {}
+    try:
+        args = json.loads(approval["arguments_json"])
+        wt = _retained_worktree(approval["owner_user_id"], approval["assignment_id"])
+        now = _snapshot(wt)
+        head = g.resolve_commit(wt["repo_path"], args["target_ref"])
+        if now["diff_sha256"] != args["diff_sha256"]:
+            outcome.update(error_code="DIFF_CHANGED", summary="arbejdet er aendret siden godkendelsen - anmod igen")
+        elif not g.is_ancestor(wt["repo_path"], args["target_commit"], head):
+            # Fremad-bevaegelse er ikke en konflikt (typisk en soesterintegration). Kun naar den godkendte
+            # base ikke laengere er i target-reffens historik, er grundlaget for kortet vaek.
+            outcome.update(
+                error_code="HEAD_MOVED",
+                summary="target-ref er omskrevet siden godkendelsen - anmod igen",
+            )
+        else:
+            outcome = _merge(wt, approval, args, head)
+    except Exception as exc:
+        logger.warning("integration %s fejlede", aid, exc_info=True)
+        outcome.update(summary=f"{type(exc).__name__}: {exc}"[:300])
+    finally:
+        # Terminal post FOERST og uanset hvad: forbrug uden udfald maa ikke kunne ske tavst.
+        _record_outcome(approval, outcome)
+    try:
+        _result_message(approval, outcome)
+    except Exception:
+        logger.warning("integration %s: resultatbesked kunne ikke skrives", aid, exc_info=True)
+    # Worktree'et stemples IKKE her. ``integrated`` fra ``_merge`` betyder kun at ``integrate/<asg>``
+    # findes; hovedgrenen er ikke flyttet, og ref-gaten kan afvise fast-forwarden (maalt 29/11-2026:
+    # worktree decided/integrated mens arbejdet ikke var i main). ``reconcile_integrated`` stempler
+    # foerst naar arbejdet er observeret som ancestor af target-ref.
+    return outcome
+
+
+def _record_outcome(approval: dict[str, Any], outcome: dict[str, Any]) -> None:
+    """Skriv ``integrated`` (med commit-sha) eller ``failed`` (med fejlkode + aarsag) og log ét journal-spor."""
+    aid, asg = approval["approval_id"], approval["assignment_id"]
+    ok = outcome.get("status") == "integrated"
+    if ok:
+        event, detail = "integrated", str(outcome.get("commit", ""))
+    else:
+        event = "failed"
+        detail = f"{outcome.get('error_code') or outcome.get('status')}: {outcome.get('summary', '')}"
+    try:
+        appr.record_terminal(approval_id=aid, event=event, detail=detail)
+    except Exception:
+        logger.error("integration %s (%s): terminal audit-post kunne IKKE skrives", aid, asg, exc_info=True)
+    (logger.warning if not ok else logger.info)("integration %s assignment=%s udfald=%s %s", aid, asg, event, detail)
+
+
+def reconcile_unterminated(*, min_age_s: float = 300.0) -> list[str]:
+    """Forbrugte integrationer uden terminal post (f.eks. processen doede midt i udfoerelsen) faar ``failed``.
+    Genkoerer aldrig integrationen; en approval bruges hoejst én gang."""
+    from datetime import UTC, datetime
+
+    done = []
+    for r in appr.consumed_without_terminal(kind="integration"):
+        try:      # en integration der stadig koerer maa ikke erklaeres afbrudt
+            if (datetime.now(UTC) - appr._parse(r["consumed_at"])).total_seconds() < min_age_s:
+                continue
+        except Exception:  # kan consumed_at ikke laeses, maa raekken ikke erklaeres afbrudt: hellere springe over end at stemple en integration der maaske koerer
+            pass
+        if appr.record_terminal(approval_id=r["approval_id"], event="failed",
+                                detail="INTERRUPTED: forbrugt uden udfald (proces afbrudt?)"):
+            logger.error("integration %s assignment=%s udfald=failed INTERRUPTED", r["approval_id"], r["assignment_id"])
+            done.append(r["approval_id"])
+    return done
+
+
+def reconcile_integrated() -> list[str]:
+    """Stempl ``decided/integrated`` paa retained worktrees hvis arbejde FAKTISK er i target-ref.
+
+    Beviset er git selv: en commit der har en autorisations-post for assignmentet (merge-committen
+    eller agent-committen) er ancestor af target-reffens nuvaerende spids. Afvist/ikke-udfoert
+    fast-forward => worktree'et forbliver ``retained``. Idempotent og self-safe pr. raekke.
+    """
+    done: list[str] = []
+    rows = _conn().execute(
+        "SELECT w.worktree_id, w.owner_user_id, a.repo_path, a.target_ref, a.integrate_commit "
+        "FROM agent_worktrees w JOIN agent_integration_authorizations a ON a.assignment_id = w.assignment_id "
+        "WHERE w.status='retained'").fetchall()
+    for r in rows:
+        try:
+            if not g.is_ancestor(r["repo_path"], r["integrate_commit"], r["target_ref"]):
+                continue
+            wtm.decide(owner_user_id=r["owner_user_id"], worktree_id=r["worktree_id"], decision="integrated")
+            done.append(r["worktree_id"])
+        except Exception:  # noqa: BLE001 — en raekke maa ikke stoppe de andre
+            logger.warning("reconcile_integrated fejlede for %s", r["worktree_id"], exc_info=True)
+    return done
+
+
+def _attributed_message(message: str, approval: dict[str, Any]) -> str:
+    """Saet de seks attribution-trailere paa en commit-besked fra integrations-flowet.
+
+    Maalt 8/11-2026: begge commits paa ``agent/<asg>`` og ``integrate/<asg>`` blev
+    skrevet med en raa besked, saa pre-push-vagten afviste HELE rangen og en
+    godkendt integration strukturelt ikke kunne naa ``origin/main``. Arbejdet
+    laaste sig paa en lokal gren, hver gang.
+
+    ``Approved-By`` er ``policy:integration-approved`` og ikke et personnavn:
+    godkendelsen kom gennem approval-flowet, og traileren skal vaere sand ogsaa
+    naar ejeren ikke er Bjoern. Et personnavn ville kraeve medlemskab af
+    ``ACTOR_REGISTRY``, som kun har de faste aktorer.
+    """
+    run_id = str(approval.get("run_id") or approval.get("parent_run_id") or "").strip()
+    attribution = CommitAttribution(
+        actor="jarvis",
+        actor_type="agent",
+        run_id=run_id or new_manual_run_id(),
+        session_id=str(approval.get("origin_session_id") or "").strip() or "none",
+        origin="autonomous",
+        approved_by="policy:integration-approved",
+    )
+    return render_attributed_message(message, attribution)
+
+
+def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any], head: str) -> dict[str, Any]:
+    """Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base)."""
+    repo = wt["repo_path"]
+    assignment = approval["assignment_id"]
+    # Grenen kan vaere flyttet frem siden anmodningen: agenten (eller en operatoer) kan selv have
+    # committet i worktree'et. ``set_ref`` er en compare-and-swap, saa en frossen ``old`` afviste
+    # arbejdet selv om indholdet var praecis det godkendte — maalt 9/11-2026, hvor godkendelsen
+    # stod ``consumed`` og intet blev merget. Diff-hashen er allerede bekraeftet i
+    # ``execute_approved``, saa her laeses grenens faktiske HEAD; arbejdet skrives fortsat som ÉT
+    # commit ovenpaa basen, saa attributionen bliver i rangen.
+    frem = g.commits_since(wt["gitdir"], wt["path"], wt["base_commit"])
+    generated = sorted(f["path"] for f in
+                       g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
+                       if _is_generated_doc(f["path"]))
+    agent_commit = g.commit_worktree_tree_excluding(
+        wt["gitdir"], wt["path"], wt["base_commit"],
+        _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval),
+        exclude_paths=generated)
+    g.set_ref(repo, f"refs/heads/{wt['branch']}", agent_commit, frem[0] if frem else wt["base_commit"])
+    approved = args["target_commit"]
+    ref = f"refs/heads/integrate/{g.safe_name(assignment, 'assignment_id')}"
+    if g.ref_exists(repo, ref):
+        return {"status": "failed", "error_code": "BRANCH_EXISTS", "summary": f"{ref} findes allerede"}
+    tree, conflicts = g.merge_tree(repo, head, agent_commit)
+    agent_parent = wt["base_commit"]
+    if tree is None and approved != wt["base_commit"]:
+        # Target er flyttet og base-baseret fletning konflikterer: typisk har main omskrevet de samme linjer
+        # som agentens arbejdstilstand allerede indeholder (maalt 3/12-2026, nexus_operations.py). Byg
+        # agent-committen ovenpaa target med KUN agentens egne aendringer, saa kun en side er aendret.
+        # Altid ovenpaa den GODKENDTE base, aldrig ``head``: retry overskriver hele filer, saa det der er
+        # landet efter anmodningen skal igennem en aegte 3-vejs fletning og ikke kunne rulles tilbage.
+        retry = g.commit_worktree_changes_onto(
+            wt["gitdir"], wt["path"], wt["base_commit"], approved,
+            _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval), exclude_paths=generated)
+        retry_tree, retry_conflicts = (g.merge_tree(repo, head, retry) if retry else (None, conflicts))
+        if retry_tree is not None:
+            tree = retry_tree
+            g.set_ref(repo, f"refs/heads/{wt['branch']}", retry, agent_commit)
+            agent_commit, agent_parent, conflicts = retry, approved, []
+        else:
+            conflicts = retry_conflicts
+    if tree is None:
+        return {"status": "conflict", "error_code": "MERGE_CONFLICT", "conflicts": conflicts,
+                "summary": f"konflikt i {len(conflicts)} fil(er) ift. repoets nuvaerende HEAD: {', '.join(conflicts[:10])}"}
+    merged = g.commit_tree(repo, tree, [head, agent_commit],
+                           _attributed_message(f"Integrate agent work {assignment}", approval))
+    # Den beskyttede ref-gate kraever en autorisations-post pr. commit der baerer
+    # integration-traileren. Baade merge-committen OG agent-committen (dens anden
+    # foraelder) baerer ``Approved-By: policy:integration-approved``; en post for
+    # merge-committen alene fik gaten til at afvise fast-forwarden med
+    # «no approval record for <agent-commit>» (maalt 29/11-2026). Hver post bindes
+    # til sin egen commits FOERSTE foraelder, fordi det er hvad gaten sammenligner
+    # med — agent-committen skrives ovenpaa worktree'ets base (eller den godkendte base), ikke ovenpaa head.
+    for commit, base in ((merged, head), (agent_commit, agent_parent)):
+        record_authorization(
+            approval_id=approval["approval_id"],
+            assignment_id=assignment,
+            repo=repo,
+            target_ref=args["target_ref"],
+            target_commit=base,
+            integrate_commit=commit,
+            diff_sha256=args["diff_sha256"],
+        )
+    g.create_ref(repo, ref, merged)
+    return {"status": "integrated", "integrate_branch": ref.removeprefix("refs/heads/"), "commit": merged,
+            "agent_branch": wt["branch"], "agent_commit": agent_commit, "merged_into": head,
+            "summary": f"integreret i gren {ref.removeprefix('refs/heads/')} (ovenpaa {head[:12]}); "
+                       f"fast-forward din hovedgren selv: git merge --ff-only {ref.removeprefix('refs/heads/')}"}
+
+
+def run_pending() -> list[str]:
+    """Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres."""
+    conn = _conn()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM agent_approvals WHERE kind='integration' AND "
+                                          "status='approved'").fetchall()]
+    done = []
+    for r in rows:
+        if execute_approved(r).get("status") != "not_consumed":
+            done.append(r["approval_id"])
+    reconcile_integrated()          # ogsaa for fast-forwards Bjoern har lavet efter udfoerelsen
+    return done

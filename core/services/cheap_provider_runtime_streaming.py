@@ -69,13 +69,18 @@ def _iter_openai_compatible_chat_events(
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
     }
+    from core.services import provider_adapter as _pa_stream
     from core.services.followup_output_budget import followup_max_tokens
 
+    _stream_plan = _pa_stream.request_options_for_profile(
+        _pa_stream.resolve_profile(provider, model),
+        has_tools=bool(tools),
+        strict=False,
+    )
     payload: dict[str, object] = {
         "model": model,
         "messages": messages,
         "stream": True,
-        "stream_options": {"include_usage": True},
         # A4: stabiliser flash model med 1-min vindue. Uden max_tokens kan
         # deepseek-v4-flash generere uendeligt via sit 1M context-vindue.
         # 4096 er rigeligt til en enkelt reply for cheap-lane-providere — men
@@ -84,6 +89,8 @@ def _iter_openai_compatible_chat_events(
         # Samme provider-skalerede budget som følge-runderne.
         "max_tokens": followup_max_tokens(provider, model),
     }
+    if _stream_plan.include_usage_in_stream:
+        payload["stream_options"] = {"include_usage": True}
     # Lag 10 Phase 1 (2026-05-12): caller may pass modulated values.
     # When None, omit from payload so server-side defaults apply (cheap-lane
     # callers don't pass them; only visible-lane wrappers do).
@@ -154,6 +161,19 @@ def _iter_openai_compatible_chat_events(
     import time as _stime
     _t_aabnet = _stime.monotonic()
     _har_data = False
+    _capture_first_ms = None
+    # Rå provider-capture (26/11-2026): fanger SSE-linjen FØR filteret
+    # `startswith("data: ")` nedenfor, så `event:`-linjer, keepalives og
+    # udbyder-specifikke felter også bliver set. Vi har 26.558 gemte payloads,
+    # men de er NORMALISEREDE — de kan ikke afgøre om udbyderen sendte et felt
+    # vi kaster. Arméres med `touch /tmp/jarvis-raw-provider`. `armeret()`
+    # kaldes ÉN gang her, ikke pr. linje: slukket koster det nul syscalls.
+    from core.services import raw_provider_capture as _rpc
+    _rpc_arm = _rpc.armeret()
+    _rpc_nr = 0
+
+    from core.services.prompt_dump import capture_request, capture_result
+    _capture = capture_request(payload, provider=provider, phase="first-pass", encoding="httpx-json")
 
     try:
         with httpx.stream(
@@ -188,6 +208,12 @@ def _iter_openai_compatible_chat_events(
             _t_aabnet = _stime.monotonic()
             for line in response.iter_lines():
                 line = (line or "").strip()
+                if _rpc_arm:
+                    _rpc_nr += 1
+                    _rpc.noter_linje(
+                        provider=provider, model=model,
+                        linje=line, linje_nr=_rpc_nr,
+                    )
                 if not line.startswith("data: "):
                     # Keepalive-linjer naaede allerede herned og blev sprunget
                     # over. De skal bare taelles med et ur paa.
@@ -196,19 +222,26 @@ def _iter_openai_compatible_chat_events(
                             provider=provider, code=_vf.STALL_KODE,
                             message=(
                                 f"{provider}/{model} holdt forbindelsen aaben i "
-                                f"{int(_stime.monotonic() - _t_aabnet)}s uden ét "
-                                f"eneste indholds-event"
+                                f"{int(_stime.monotonic() - _t_aabnet)}s uden en "
+                                f"eneste data-linje — kun keepalive"
                             ),
                         )
                     continue
+                if not _har_data:
+                    _capture_first_ms = ((_stime.monotonic() - _capture.started) * 1000
+                                         if _capture is not None else None)
                 _har_data = True
                 data_str = line[6:]
                 if data_str == "[DONE]":
+                    if _rpc_arm:
+                        _rpc.afslut_kald()
                     break
                 try:
                     event = json.loads(data_str)
                 except json.JSONDecodeError:
                     continue
+                if _rpc_arm:
+                    _rpc.noter_event(provider=provider, model=model, event=event)
                 # Usage-only chunks (stream_options=include_usage) have
                 # empty choices but a populated usage block.
                 usage_block = event.get("usage") or {}
@@ -353,14 +386,31 @@ def _iter_openai_compatible_chat_events(
                     break
             _psha, _plen = prefix_signature(_sys_c, tools)
             _parts = component_signatures(messages, tools)
+            # KØRSLENS ID (29/11-2026). MÅLT: alle 129 linjer med tomt run_id i
+            # `cache_telemetry.jsonl` var præcis denne lane — den kaltype der
+            # bærer ~30 % af al cache-miss og derfor er den mindst målbare.
+            # Id'et findes allerede i en ContextVar sat af kørslen selv
+            # (`visible_runs.py:1371` sætter `run.run_id`, altså det INDRE id
+            # som `visible_runs` også skriver under). Vi genbruger den kilde
+            # frem for at opfinde en ny; `current_run_id()` kaster aldrig.
+            try:
+                from core.services.run_autonomy_context import (
+                    current_run_id as _current_run_id,
+                )
+                _kald_rid = str(_current_run_id() or "")
+            except Exception:
+                _kald_rid = ""
             record_visible_cache(
                 lane="visible-call", provider=provider, model=model,
+                run_id=_kald_rid,
                 prefix_sha=_psha, prefix_len=_plen,
                 cache_hit=cache_hit, cache_miss=cache_miss,
                 **_parts,
             )
     except Exception:
         pass
+    capture_result(_capture, usage=final_usage, observed_model=_observed_model,
+                   first_event_ms=_capture_first_ms, outcome="stream-returned")
     enriched_usage = dict(final_usage)
     if provider == "deepseek":
         enriched_usage.setdefault("model", model)

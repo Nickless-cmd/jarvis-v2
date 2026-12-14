@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import pickle
 import threading
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -29,6 +31,23 @@ def _ollama_base() -> str:
     `embed_base_url()` honorerer runtime-noeglen `embed_ollama_base_url` og
     peger paa den dedikerede instans paa det tomme GPU.
     """
+    # Dedikeret vaert for memory_search's TUNGE batch (maalt 10/10-2026).
+    #
+    # memory_search er den tungeste embed-forbruger: en fuld gen-indeksering
+    # sender ~2.859 chunks (MEMORY.md alene) gennem /api/embed. Den laa paa den
+    # FAELLES embed-vaert (11435), som routeren ogsaa bruger — og den koerer med
+    # -np 1 (én slot). Maalt: et embed-kald midt i stormen ventede 7,65 s, og
+    # routeren har 4 s-deadline, saa den gav op og valgte faerre vaerktoejer.
+    # Denne noegle flytter BATCHEN vaek fra den latency-kritiske sti uden at
+    # roere de andre forbrugere. Tom/udefineret → samme vaert som foer.
+    _egen = ""
+    try:
+        from core.runtime.secrets import read_runtime_key
+        _egen = str(read_runtime_key("memory_search_embed_ollama_base_url") or "").strip()
+    except Exception:  # noeglen er valgfri — mangler den, bruges den faelles vaert nedenfor
+        _egen = ""
+    if _egen:
+        return _egen.rstrip("/")
     try:
         from core.services.semantic_memory import embed_base_url
         return embed_base_url()
@@ -62,25 +81,109 @@ def _workspace_dir() -> Path:
     return workspace_dir_or_owner()
 
 
-_CURATED_FILE_LIMIT = 30
+#: Kvoten gælder KUN den rullende log (`memory/daily`) — ikke varig viden.
+#:
+#: HVORFOR (18/10-2026, målt i drift): kvoten var 30 og gjaldt BEGGE mapper.
+#: `memory/curated` havde 115 filer, men kun **32 var indekseret** — 83 varige
+#: vidensfiler var ikke søgbare, uden fejl og uden advarsel. Hver gang 30 nyere
+#: filer kom til, faldt en ældre tavst ud, og intet i systemet fortalte det.
+#:
+#: Varig viden skal ikke konkurrere med en daglig log om pladser. `curated` er
+#: per definition kurateret: vokser den for meget, er svaret at rydde op i
+#: noterne, ikke at kaste dem ud af indekset. `daily` vokser derimod med 1-3
+#: filer i døgnet og skal have et loft, ellers vokser indekset ubegrænset.
+_DAILY_FILE_LIMIT = 30
+
+#: Filnavn der ALTID indekseres, uanset mtime-vinduet ovenfor.
+#:
+#: HVORFOR (18/10-2026): kvoten er en mtime-kvote, og `memory/daily` får nye
+#: filer hver dag. En pinnet fil overlever uanset hvor mange nyere der er kommet
+#: til. Pin er et TILLÆG, ikke en udskiftning: de pinnede filer lægges oveni
+#: kvoten, så de ikke stjæler en plads fra vinduet. En pinnet fil tæller heller
+#: ikke med i sit eget vindue — ellers ville pin være en omfordeling i stedet for
+#: en garanti. I `memory/curated` er der ingen kvote, så pin er harmløs der; den
+#: bevares fordi den samme kode betjener begge mapper.
+#:
+#: Navnet er et præfiks-match, så flere filer kan pinnes ved at give dem
+#: præfikset. Filen skal ligge direkte i `memory/curated` eller `memory/daily`.
+_PINNED_PREFIX = "pin-"
+
+#: Importeret viden der skal være SØGBAR uden at fortrænge egne noter.
+#:
+#: HVORFOR (18/10-2026): Bjørn bad om at få de 101 claude-mem-filer fra 2026 ind
+#: i søgeindekset — ikke som rå filer på disken, men som noget `recall` faktisk
+#: finder. Målt før: 0 chunks fra `imports/`; de to pinnede destillater (54
+#: chunks) var alt der var kommet ind.
+#:
+#: De ligger i en DEDIKERET mappe og læses UDEN kvote fordi importeret
+#: materiale ikke er mine egne noter: det skal kunne slettes som én mappe uden
+#: at røre den øvrige hukommelse. (Før 18/10-2026 var et argument også at
+#: kvoten var 30 og curated havde 115 filer — det argument er væk nu, da
+#: curated ikke længere har en kvote; sletbarheden er den ægte grund.)
+#:
+#: Filtreret ved KOPI-tid, ikke her: kun filer med `metadata.modified: 2026` blev
+#: kopieret ind (33 aug, 67 sep, 1 okt). De øvrige 428 har intet `modified`-felt
+#: og beskriver en kodebase der har flyttet sig — de ville give selvsikker viden
+#: om filer der ikke findes længere.
+_IMPORTED_SUBDIRS = ["memory/imported"]
+
+
+#: Workspace-filer på roden der SKAL være søgbare via `recall`.
+#:
+#: HVORFOR PLAYBOOKS.md er med (målt 23/10-2026): filen blev oprettet samme dag
+#: som opskrifter og fælder blev flyttet UD af QUICK_FACTS. Målt i indekset:
+#: 1.225 chunks og NUL fra PLAYBOOKS — så `recall("mobil-APK byg og udgiv")`
+#: svarede kun med MEMORY-sektioner. Filen var on-demand og usøgelig, altså
+#: reelt glemt medmindre nogen huskede at læse den. Det er samme fejl som
+#: QUICK_FACTS-loftet, bare med omvendt fortegn: før var indholdet usynligt
+#: fordi det blev klippet, nu fordi det aldrig blev indekseret.
+#:
+#: QUICK_FACTS.md er bevidst IKKE med: den injiceres UBETINGET i prompten hver
+#: tur, så dens chunks ville stjæle plads i recall-resultaterne uden at give
+#: konteksten noget den ikke allerede har. (Er loftet på 20.000 tegn engang
+#: overskredet, skal det valg tages om — så er filen ikke længere altid synlig.)
+_ROOT_MEMORY_FILES = [
+    "MEMORY.md",
+    "USER.md",
+    "SOUL.md",
+    "STANDING_ORDERS.md",
+    "SKILLS.md",
+    "PLAYBOOKS.md",
+]
 
 
 def _memory_files(ws: Path | None = None) -> list[Path]:
     ws = ws or _workspace_dir()
     files: list[Path] = []
-    for name in ["MEMORY.md", "USER.md", "SOUL.md", "STANDING_ORDERS.md", "SKILLS.md"]:
+    for name in _ROOT_MEMORY_FILES:
         p = ws / name
         if p.exists():
             files.append(p)
-    for subdir in ["memory/curated", "memory/daily"]:
+    # Importeret materiale: UDEN kvote (se _IMPORTED_SUBDIRS). rglob fordi
+    # hver import ligger i sin egen undermappe (fx claude-mem/).
+    for subdir in _IMPORTED_SUBDIRS:
         d = ws / subdir
         if d.is_dir():
-            # 2026-09-04 (memory repair, R3): newest 30 by MTIME. Sorting by
-            # name silently dropped curated-memory.md (the promotion target,
-            # 3.460 lines) because "c" sorts before "sansernes-arkiv-…".
+            files.extend(sorted(f for f in d.rglob("*.md") if f.is_file()))
+    # Varig viden (`memory/curated`): ALLE filer, ingen kvote — se _DAILY_FILE_LIMIT.
+    # Rullende log (`memory/daily`): de nyeste efter mtime.
+    #
+    # 2026-09-04 (memory repair, R3): sortering er MTIME, ikke navn. Navnesortering
+    # droppede tavst curated-memory.md (promotion-target, 3.460 linjer) fordi "c"
+    # sorterer før "sansernes-arkiv-…".
+    for subdir, limit in (("memory/curated", None), ("memory/daily", _DAILY_FILE_LIMIT)):
+        d = ws / subdir
+        if d.is_dir():
             candidates = [f for f in d.glob("*.md") if f.is_file()]
+            # Pinnede filer holdes UDEN FOR kvoten (se _PINNED_PREFIX).
+            pinned = [f for f in candidates if f.name.startswith(_PINNED_PREFIX)]
+            candidates = [f for f in candidates if not f.name.startswith(_PINNED_PREFIX)]
             candidates.sort(key=_file_mtime)
-            files.extend(candidates[-_CURATED_FILE_LIMIT:])
+            if limit is None:
+                files.extend(candidates)
+            else:
+                files.extend(candidates[-limit:])
+            files.extend(sorted(pinned, key=_file_mtime))
     return files
 
 
@@ -91,28 +194,149 @@ def _file_mtime(path: Path) -> float:
         return 0.0
 
 
-def _chunk_markdown(text: str, source: str) -> list[Chunk]:
-    """Split markdown into chunks, tracking the nearest heading."""
-    chunks: list[Chunk] = []
-    current_heading = ""
-    current_lines: list[str] = []
+#: Maks tegn i én chunks tekst — stien tæller med.
+_CHUNK_MAX = 800
+#: Mindste krop der er værd at indeksere.
+_CHUNK_MIN = 20
+#: Adskiller i overskrifts-stien. Valgt fordi den ikke optræder i overskrifter.
+_STI = " › "
 
-    def flush():
-        nonlocal current_lines
-        joined = " ".join(l.strip() for l in current_lines if l.strip())
-        if len(joined) >= 20:
-            chunks.append(Chunk(text=joined[:800], source=source, section=current_heading))
-        current_lines = []
+#: Filer hvor hvert PUNKT er sin egen chunk, ikke hvert 800-tegns vindue.
+#:
+#: HVORFOR (5/11-2026, målt): Bjørn spurgte «hvad har jeg af køretøjer? og hvilke
+#: motor har de?». Faktaen står i `USER.md` under `## Personal` — men sektionen er
+#: 27 linjer og blev delt i 6 vilkårlige 800-tegns vinduer. El-cykel-faktaen landede
+#: i chunk 5 SAMMEN med drone-app, drone og en sætning der var klippet midt over, så
+#: vektoren blev et gennemsnit af fem ubeslægtede emner. Søgningen gav dagens egen
+#: samtale i top-3 og faktaen uden for top-12. Fejlen gentager sig for HVER fakta i
+#: filen: en vektor kan ikke pege på én ting når den bærer ti.
+#:
+#: Vinduer er det rigtige valg for prosa (MEMORY.md-sektioner, daglige noter), hvor
+#: en chunk ER et sammenhængende ræsonnement. Fakta-filer er det modsatte: hver linje
+#: er en selvstændig sandhed der skal kunne findes alene.
+_FAKTA_FILES = ("USER.md",)
+
+
+def _chunk_fakta(text: str, source: str) -> list[Chunk]:
+    """Del en fakta-fil i chunks pr. PUNKT, så én fakta bliver én vektor.
+
+    Hver chunk bærer sin overskrifts-sti (samme kontrakt som ``_chunk_markdown``),
+    så «Personal: - **Køretøjer:** El-cykel 2× 1000 W» kan findes på både emne og
+    sti. Et punkt der i sig selv er længere end ``_CHUNK_MAX`` deles stadig i
+    vinduer — ellers ville den lange post være usøgelig i sin helhed.
+    """
+    chunks: list[Chunk] = []
+    stak: list[tuple[int, str]] = []
+    post: list[str] = []
+
+    def sti() -> str:
+        return _STI.join(h for niv, h in stak if niv > 1)
+
+    def flush() -> None:
+        nonlocal post
+        samlet = " ".join(l for l in (x.strip() for x in post) if l)
+        post = []
+        if len(samlet) < _CHUNK_MIN:
+            return
+        s = sti()
+        praefiks = f"{s}: " if s else ""
+        plads = max(_CHUNK_MAX - len(praefiks), _CHUNK_MIN)
+        for i in range(0, len(samlet), plads):
+            stykke = samlet[i:i + plads]
+            if len(stykke) < _CHUNK_MIN and chunks:
+                break
+            chunks.append(Chunk(text=praefiks + stykke, source=source, section=s))
 
     for line in text.splitlines():
         stripped = line.strip()
         if stripped.startswith("#"):
             flush()
-            current_heading = stripped.lstrip("#").strip()
-        elif stripped == "" and current_lines:
+            niveau = len(stripped) - len(stripped.lstrip("#"))
+            titel = stripped.lstrip("#").strip()
+            while stak and stak[-1][0] >= niveau:
+                stak.pop()
+            if titel:
+                stak.append((niveau, titel))
+            continue
+        # Et nyt punkt starter på en liste-markør. Fortsættelseslinjer (indrykket
+        # eller uden markør) hører til punktet ovenfor — de er samme fakta.
+        if stripped[:2] in ("- ", "* ", "+ ") or (stripped[:3].rstrip(".").isdigit() and stripped[2:4] in (". ", ") ")):
             flush()
+            post.append(stripped)
+        elif stripped:
+            post.append(stripped)
+    flush()
+    return chunks
+
+
+def _chunk_markdown(text: str, source: str) -> list[Chunk]:
+    """Del markdown i chunks der hver BÆRER sin overskrifts-sti i teksten.
+
+    ## Hvorfor overskriften står i TEKSTEN (5/10-2026)
+
+    Målt på Bjørns MEMORY.md (980 KB, 792 `##`-sektioner): den gamle chunker
+    gav **2.859 chunks, og 2.844 af dem (99,5 %) indeholdt IKKE sin egen
+    overskrift** i den tekst der blev embeddet. Forespørgslen «VESC hardware
+    status» gav derfor «Curated Memory», «Årsagen», «Læren» og «Hairline-kanten
+    i mørkt tema» — mens filen har en 8.281-tegns sektion der HEDDER
+    «VESC — hardware-status». Titlen var usynlig for vektoren.
+
+    Scorerne lå inden for 0,007 af hinanden på tværs af urelaterede sektioner
+    (0,688–0,695), altså ren støj, og `raw_score == score` så ingen
+    transformation fladede dem. 2.859 embeddings kostede 6.121 ms pr. søgning,
+    mens den leksikalske fallback fandt de rigtige sektioner på 262 ms.
+
+    ## Tre ændringer
+
+    * **Stien står foran kroppen i `text`**, så den embeddes med.
+    * **`section` er STIEN**, ikke den nærmeste overskrift. Før blev
+      «VESC — hardware-status › Læren» bare «Læren» — og «Læren» optrådte 14
+      gange i filen med hver sin betydning, «Fejlen» 14, «Rettelsen» 13.
+    * **Der flushes på OVERSKRIFTER, ikke på blanke linjer.** En sektion med ti
+      afsnit blev ti chunks. Lange sektioner deles stadig, men i vinduer der
+      hver bærer stien — den gamle `joined[:800]` SMED resten væk, så 12.040 af
+      den største sektions 12.840 tegn var usøgbare.
+    """
+    chunks: list[Chunk] = []
+    stak: list[tuple[int, str]] = []
+    krop: list[str] = []
+
+    def sti() -> str:
+        # H1 udelades: det er filens titel, og `source` baerer allerede hvilken
+        # fil det er. Stod den med, ville «Jarvis Memory» vaere en KONSTANT paa
+        # hver af de 1.997 chunks — den udvander vektoren og spiser plads i
+        # prompt-linjen uden at skelne noget fra noget.
+        return _STI.join(h for niv, h in stak if niv > 1)
+
+    def flush() -> None:
+        nonlocal krop
+        samlet = " ".join(l for l in (x.strip() for x in krop) if l)
+        krop = []
+        if len(samlet) < _CHUNK_MIN:
+            return
+        s = sti()
+        praefiks = f"{s}: " if s else ""
+        plads = max(_CHUNK_MAX - len(praefiks), _CHUNK_MIN)
+        # Vinduer, ikke afklipning: en lang sektion skal stadig kunne soeges
+        # frem i sin helhed.
+        for i in range(0, len(samlet), plads):
+            stykke = samlet[i:i + plads]
+            if len(stykke) < _CHUNK_MIN and chunks:
+                break
+            chunks.append(Chunk(text=praefiks + stykke, source=source, section=s))
+
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            flush()
+            niveau = len(stripped) - len(stripped.lstrip("#"))
+            titel = stripped.lstrip("#").strip()
+            while stak and stak[-1][0] >= niveau:
+                stak.pop()
+            if titel:
+                stak.append((niveau, titel))
         else:
-            current_lines.append(stripped)
+            krop.append(stripped)
     flush()
     return chunks
 
@@ -131,23 +355,44 @@ def _embed_ollama(texts: list[str]) -> np.ndarray | None:
     _t0_e = _t_e.monotonic()
     try:
         import httpx
-        resp = httpx.post(
-            f"{_ollama_base()}/api/embed",
-            json={"model": _EMBED_MODEL, "input": list(texts)},
-            timeout=30,
-        )
-        if resp.status_code == 200:
+        # DELT I PORTIONER (18/10-2026): ét kald med HELE korpus kan ikke naa
+        # igennem. Maalt: en fuld gen-indeksering sender 7.574 chunks, og med
+        # ``timeout=30`` timede batch-kaldet ud efter 568 s — hvorefter
+        # per-tekst-fallbacken (timeout 20 pr. tekst) heller ikke kunne naa
+        # det, og indekset blev bygget UDEN embeddings. Portionen er sat efter
+        # maalt gennemloeb: ~130 ms pr. chunk paa GTX 1070 → 128 chunks ≈ 17 s,
+        # altsaa rigelig margin til 90 s-timeouten ogsaa naar GPU'en er travl.
+        _EMBED_BATCH = 128
+        _EMBED_TIMEOUT_S = 90
+        _all_embs: list[list[float]] = []
+        for _start in range(0, len(texts), _EMBED_BATCH):
+            _portion = list(texts[_start:_start + _EMBED_BATCH])
+            resp = httpx.post(
+                f"{_ollama_base()}/api/embed",
+                json={"model": _EMBED_MODEL, "input": _portion},
+                timeout=_EMBED_TIMEOUT_S,
+            )
+            if resp.status_code != 200:
+                logger.debug(
+                    "memory_search: batch embed uventet svar (%s) — falder til per-tekst",
+                    resp.status_code,
+                )
+                _all_embs = []
+                break
             embs = resp.json().get("embeddings")
-            if isinstance(embs, list) and len(embs) == len(texts) and embs:
-                try:
-                    from core.services import turn_trace as _tt
-                    _tt.mark("embed", f"ms-corpus n={len(texts)}",
-                             int((_t_e.monotonic() - _t0_e) * 1000))
-                except Exception:
-                    pass
-                return np.array(embs, dtype=np.float32)
-        logger.debug("memory_search: batch embed uventet svar (%s) — falder til per-tekst",
-                     resp.status_code)
+            if not (isinstance(embs, list) and len(embs) == len(_portion) and embs):
+                logger.debug("memory_search: batch embed gav uventet svar — falder til per-tekst")
+                _all_embs = []
+                break
+            _all_embs.extend(embs)
+        if len(_all_embs) == len(texts):
+            try:
+                from core.services import turn_trace as _tt
+                _tt.mark("embed", f"ms-corpus n={len(texts)}",
+                         int((_t_e.monotonic() - _t0_e) * 1000))
+            except Exception:
+                pass
+            return np.array(_all_embs, dtype=np.float32)
     except Exception as exc:
         logger.debug("memory_search: batch embed fejlede — falder til per-tekst: %s", exc)
     # Fallback: per-tekst (bevarer korrekthed hvis batch-endpointet ikke virker).
@@ -230,6 +475,9 @@ def _cache_path(ws: Path | None = None) -> Path:
 _REBUILD_LOCK = threading.Lock()
 _REBUILD_ACTIVE = False
 
+#: Hvor mange nye chunks der embeddes mellem hvert checkpoint (3/11-2026).
+_REBUILD_CHECKPOINT_EVERY = 1024
+
 
 def _chunk_all_files(files: list[Path], ws: Path | None = None) -> list[Chunk]:
     """Læs + chunk alle memory-filer. HURTIGT — kun fil-I/O, INGEN embedding."""
@@ -242,7 +490,12 @@ def _chunk_all_files(files: list[Path], ws: Path | None = None) -> list[Chunk]:
                 rel = str(f.relative_to(ws))
             except ValueError:
                 rel = f.name
-            all_chunks.extend(_chunk_markdown(text, rel))
+            # Fakta-filer chunkes pr. punkt, ikke pr. 800-tegns vindue — se
+            # _FAKTA_FILES. Prosa-filer beholder vinduerne.
+            if f.name in _FAKTA_FILES:
+                all_chunks.extend(_chunk_fakta(text, rel))
+            else:
+                all_chunks.extend(_chunk_markdown(text, rel))
         except Exception as exc:
             logger.warning("memory_search: failed to read %s: %s", f, exc)
     return all_chunks
@@ -269,6 +522,65 @@ def _load_cached_vectors(ws: Path | None = None) -> dict[str, "np.ndarray"]:
         return {c.text: embs[i] for i, c in enumerate(chunks)}
     except Exception:
         return {}
+
+
+def _progress_path(ws: Path | None = None) -> Path:
+    """Checkpoint-fil for en rebuild der ikke er færdig. Ligger ved siden af cachen,
+    så den følger samme workspace (og de samme test-monkeypatches)."""
+    cache = _cache_path(ws) if ws is not None else _cache_path()
+    return cache.with_name(f"{cache.name}.progress")
+
+
+def _load_progress_vectors(ws: Path | None = None) -> dict[str, "np.ndarray"]:
+    """Vektorer fra en AFBRUDT rebuild, så den genoptages i stedet for at starte forfra.
+
+    Rod (målt 3/11-2026): rebuild'en kørte i en daemon-tråd og embeddede hele
+    korpuset i ét hug. En proces der stoppede midt i (genstart, nedlukning, et
+    script der faldt tilbage) kastede ALLE ~30 minutter væk — og intet i
+    tilstanden viste at det var sket; næste søgning startede blot forfra.
+    Nu skrives hver portion til en sidecar, som næste rebuild læser som genbrug.
+    Self-safe: enhver fejl → {} (fuld embed, som før)."""
+    try:
+        path = _progress_path(ws) if ws is not None else _progress_path()
+        if not path.exists():
+            return {}
+        with open(path, "rb") as fh:
+            data = pickle.load(fh)
+        if data.get("model") != _EMBED_MODEL:
+            return {}
+        vecs = data.get("vectors")
+        return vecs if isinstance(vecs, dict) else {}
+    except Exception as exc:
+        logger.warning("memory_search: kunne ikke læse rebuild-checkpoint: %s", exc)
+        return {}
+
+
+def _save_progress_vectors(vecs: dict[str, "np.ndarray"], ws: Path | None = None) -> None:
+    """Atomisk checkpoint, så en afbrudt rebuild højst mister én portion."""
+    try:
+        path = _progress_path(ws) if ws is not None else _progress_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}")
+        try:
+            with open(tmp, "wb") as fh:
+                pickle.dump({"model": _EMBED_MODEL, "vectors": vecs,
+                             "saved_at": datetime.now(UTC).isoformat()}, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    except Exception as exc:
+        logger.warning("memory_search: kunne ikke gemme rebuild-checkpoint: %s", exc)
+
+
+def _clear_progress_vectors(ws: Path | None = None) -> None:
+    """Fjern checkpointet når cachen er skrevet — ellers vokser det ubrugt."""
+    try:
+        path = _progress_path(ws) if ws is not None else _progress_path()
+        path.unlink(missing_ok=True)
+    except Exception as exc:
+        logger.debug("memory_search: kunne ikke rydde rebuild-checkpoint: %s", exc)
 
 
 def _build_and_cache_index(
@@ -299,35 +611,78 @@ def _build_and_cache_index(
         if not all_chunks:
             return
         reuse = _load_cached_vectors(ws)
+    # Genbrug = cache + checkpoint fra en AFBRUDT rebuild. Sidstnævnte er grunden
+    # til at et afbrud ikke længere koster hele arbejdet.
+    progress = _load_progress_vectors(ws)
+    if progress:
+        reuse = {**progress, **reuse}
+        logger.warning(
+            "memory_search: genoptager afbrudt rebuild — %d chunks hentet fra checkpoint",
+            sum(1 for c in all_chunks if c.text in progress),
+        )
     todo = [i for i, c in enumerate(all_chunks) if c.text not in reuse]
-    embeddings: "np.ndarray | None"
-    if not reuse:
-        embeddings = _embed_ollama([c.text for c in all_chunks])  # ingen cache → fuld
-    else:
-        new_vecs = _embed_ollama([all_chunks[i].text for i in todo]) if todo else None
-        if todo and new_vecs is None:
-            embeddings = _embed_ollama([c.text for c in all_chunks])  # delvis fejl → fuld
-        else:
-            dim = len(next(iter(reuse.values())))
-            embeddings = np.zeros((len(all_chunks), dim), dtype=np.float32)
-            k = 0
-            for i, c in enumerate(all_chunks):
-                if c.text in reuse:
-                    embeddings[i] = reuse[c.text]
-                else:
-                    embeddings[i] = new_vecs[k]
-                    k += 1
-            logger.info("memory_search: inkrementel reindex — %d genbrugt, %d embeddet",
-                        len(all_chunks) - len(todo), len(todo))
+    embeddings: "np.ndarray | None" = None
+    if todo:
+        # I PORTIONER med checkpoint efter hver: en rebuild der dør midt i
+        # (proces-stop, genstart) mister højst én portion i stedet for alle ~30 min.
+        nye: dict[str, "np.ndarray"] = {}
+        for start in range(0, len(todo), _REBUILD_CHECKPOINT_EVERY):
+            portion = [all_chunks[i].text for i in todo[start:start + _REBUILD_CHECKPOINT_EVERY]]
+            arr = _embed_ollama(portion)
+            if arr is None or len(arr) != len(portion):
+                # Skriv ALDRIG en cache med huller: de huller ville være usøgbare
+                # for evigt, fordi cachen så matcher mtimes og aldrig bygges om.
+                logger.warning(
+                    "memory_search: rebuild afbrudt efter %d/%d nye chunks — checkpoint bevaret",
+                    len(nye), len(todo),
+                )
+                return
+            for i, text in enumerate(portion):
+                nye[text] = arr[i]
+            _save_progress_vectors({**progress, **nye}, ws)
+            logger.info("memory_search: rebuild %d/%d nye chunks",
+                        min(start + len(portion), len(todo)), len(todo))
+        reuse = {**reuse, **nye}
+    if reuse:
+        dim = len(next(iter(reuse.values())))
+        embeddings = np.zeros((len(all_chunks), dim), dtype=np.float32)
+        mangler = 0
+        for i, c in enumerate(all_chunks):
+            v = reuse.get(c.text)
+            if v is None:
+                mangler += 1
+            else:
+                embeddings[i] = v
+        if mangler:
+            logger.warning("memory_search: %d chunks uden vektor — cachen skrives ikke", mangler)
+            return
+        logger.info("memory_search: inkrementel reindex — %d genbrugt, %d embeddet",
+                    len(all_chunks) - len(todo), len(todo))
     try:
         cache = _cache_path(ws) if ws is not None else _cache_path()
         cache.parent.mkdir(parents=True, exist_ok=True)
-        with open(cache, "wb") as fh:
-            pickle.dump({
-                "chunks": all_chunks, "embeddings": embeddings,
-                "mtimes": current_mtimes, "model": _EMBED_MODEL,
-                "built_at": datetime.now(UTC).isoformat(),
-            }, fh)
+        # ATOMISK (3/11-2026). Før blev den LEVENDE cache skrevet direkte med
+        # open(cache, "wb") + pickle.dump. Rebuild'en kører i en daemon-tråd, så
+        # en proces der stopper midt i skrivningen efterlod en AFKORTET pickle —
+        # og hver efterfølgende søgning fejlede med "Ran out of input" og faldt
+        # til tfidf, indtil nogen slettede filen i hånden. Målt 3/11: 12.953
+        # chunks / 29,5 min spildt, og fejlen var usynlig i svaret.
+        # Nu: skriv til en tmp-fil i SAMME mappe, fsync, og omdøb atomisk. En
+        # læser ser enten den gamle eller den nye fil — aldrig en halv.
+        tmp = cache.with_name(f"{cache.name}.tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}")
+        try:
+            with open(tmp, "wb") as fh:
+                pickle.dump({
+                    "chunks": all_chunks, "embeddings": embeddings,
+                    "mtimes": current_mtimes, "model": _EMBED_MODEL,
+                    "built_at": datetime.now(UTC).isoformat(),
+                }, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, cache)
+        finally:
+            tmp.unlink(missing_ok=True)
+        _clear_progress_vectors(ws)
         logger.info("memory_search: index rebuilt in bg (%d chunks, embeddings=%s)",
                     len(all_chunks), embeddings is not None)
     except Exception as exc:
@@ -403,6 +758,17 @@ def _load_or_build_index(
             return cached.get("chunks", []), cached.get("embeddings"), cached.get("mtimes", current_mtimes)
         except Exception as exc:
             logger.warning("memory_search: cache load failed: %s", exc)
+            # Læg den brudte fil til side ÉN gang (3/11-2026). Uden dette blev den
+            # samme afkortede pickle forsøgt indlæst ved HVER søgning: log-støj,
+            # tfidf-fallback — og rebuild'en blev aldrig færdig, fordi filen stadig
+            # "fandtes" og hvert kald fejlede på den. Navnet bevares til undersøgelse.
+            try:
+                _MEM_INDEX.pop(str(cache), None)
+                cache.replace(cache.with_name(
+                    f"{cache.name}.corrupt-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+                ))
+            except Exception as exc2:
+                logger.warning("memory_search: kunne ikke flytte brudt cache: %s", exc2)
     # Ingen/brudt cache: chunk hurtigt (ingen embed) → tfidf-fallback nu; embed i baggrunden.
     all_chunks = _chunk_all_files(files, ws)
     _schedule_background_rebuild(files, current_mtimes, ws)
@@ -426,6 +792,43 @@ def _is_quarantined(text: str) -> bool:
     if not text:
         return False
     return "[QUARANTINED" in text or "[QUARANTINE NOTE" in text
+
+
+def _candidate_er_primaer(text: str) -> bool:
+    """True når `[CANDIDATE→`-markøren er chunkens PRIMÆRE indhold.
+
+    ## Hvorfor (28/10-2026, målt slut-til-slut)
+
+    Penaltyen fra 22/5-2026 var skrevet til legacy `[CANDIDATE→...]`-hint-linjer
+    fra en bulk-rewrite af MEMORY.md. Men `_chunk_markdown` joiner alle linjer
+    med mellemrum, så betingelsen `"[CANDIDATE→" in text` ramte ALT der blot
+    indeholdt markøren — inklusive `carried:`-metadata midt i en ellers
+    værdifuld daily-entry.
+
+    Målt på `memory/daily/2026-10-18.md`: 119 af 130 chunks (91 %) bar markøren,
+    og i ALLE stod den som `carried:`-metadata i slutningen (position 405-473 af
+    528-622 tegn). De blev demoteret til 0,3× — under `adjusted_scores <= 0.1`-
+    filteret — og kunne derfor aldrig surface. Probe: en næsten ordret streng
+    fra filen scorer raw cosine 0,763 (rank #0 af 12.696 chunks) men var
+    FRAVÆRENDE fra top-8; semantisk fjerne imported-filer vandt i stedet.
+
+    Skelnen er ikke «indeholder markøren» men «ER markøren indholdet». Målt på
+    samme fil: 0 af 119 daily-chunks er primære, og MEMORY.md har kun 2 chunks
+    med markøren tilbage — bulk-rewriten er forbi, så penaltyen vogter reelt
+    intet længere.
+    """
+    pos = text.find("[CANDIDATE→")
+    if pos < 0:
+        return False
+    # Metadata-formen: markøren står EFTER en `carried:`-linje i samme chunk.
+    if "carried:" in text[:pos]:
+        return False
+    # Ellers kun primær når den står forrest — efter et sti-præfiks som
+    # `_chunk_markdown` sætter foran kroppen ("<sektion>: <krop>").
+    hoved = text[:pos]
+    if hoved and not hoved.rstrip().endswith(":"):
+        return False
+    return True
 
 
 def _source_matches(chunk_source: str, sources: list[str] | None) -> bool:
@@ -481,9 +884,14 @@ def search_memory(
             # top_idx so genuinely-curated entries surface above legacy
             # [CANDIDATE→...] entries that the bulk-rewrite preserved as
             # low-confidence hints. 0.3x penalty matches recall_engine.
+            #
+            # 28/10-2026: penaltyen rammer nu KUN chunks hvor markøren er det
+            # PRIMÆRE indhold (`_candidate_er_primaer`). Den brede betingelse
+            # demoterede 89 % af alle daily-chunks fordi de bærer markøren som
+            # `carried:`-metadata — se helperens docstring for målingen.
             adjusted_scores = scores.copy()
             for i in range(len(chunks)):
-                if "[CANDIDATE→" in chunks[i].text:
+                if _candidate_er_primaer(chunks[i].text):
                     adjusted_scores[i] = adjusted_scores[i] * 0.3
             top_idx = np.argsort(adjusted_scores)[::-1][:limit * 3]
             results = []
@@ -498,7 +906,7 @@ def search_memory(
                     "section": chunks[i].section,
                     "score": float(adjusted_scores[i]),
                     "raw_score": float(scores[i]),
-                    "candidate_penalty": "[CANDIDATE→" in chunks[i].text,
+                    "candidate_penalty": _candidate_er_primaer(chunks[i].text),
                     "method": "embedding",
                 })
                 if len(results) >= limit:

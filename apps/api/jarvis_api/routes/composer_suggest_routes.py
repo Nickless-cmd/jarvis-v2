@@ -60,7 +60,7 @@ def suggest(krop: Udkast) -> dict[str, str]:
     """Et forslag, eller tom streng. Fejler aldrig.
 
     Ét spørgsmål: hvad kunne han skrive nu? Kilden er samtalen, og svaret
-    kommer fra Jarvis selv gennem `suggest_next_message`. Har han ikke lagt et
+    kommer fra Jarvis selv gennem `suggest_next_task`. Har han ikke lagt et
     forslag ned, er svaret tomt — et tomt felt er ærligere end et gæt.
 
     Fortsættelses-formen (et halvskrevet udkast) stod her indtil 28/9-2026.
@@ -130,3 +130,32 @@ def choice(krop: Valg) -> dict[str, bool]:
     except Exception:
         logger.debug("composer/choice fejlede", exc_info=True)
     return {"ok": True}
+
+
+class FollowupClaim(BaseModel):
+    suggestion_id: str
+    index: int
+
+
+def _followup_user(session_id: str) -> str:
+    from fastapi import HTTPException
+    from core.identity.workspace_context import current_user_id
+    from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
+    uid = current_user_id() or ''
+    if not uid:
+        raise HTTPException(status_code=401, detail='Login kræves')
+    kraev_adgang(session_id)
+    return uid
+
+
+@router.get('/sessions/{session_id}/followups')
+def followups_get(session_id: str) -> dict:
+    from core.services.contextual_followups import read_followups
+    return read_followups(session_id=session_id, user_id=_followup_user(session_id))
+
+
+@router.post('/sessions/{session_id}/followups/claim')
+def followups_claim(session_id: str, payload: FollowupClaim) -> dict:
+    from core.services.contextual_followups import claim_followup
+    return claim_followup(session_id=session_id, user_id=_followup_user(session_id),
+                          suggestion_id=payload.suggestion_id, index=payload.index)

@@ -42,7 +42,36 @@ def _fake_state_store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(
         "core.services.verification_gate_telemetry.save_json", fake_save
     )
+    # Udfaldsaksen cacher sit DB-opslag i 5 min. Uden denne reset ville én
+    # tests tal lække ind i den næste.
+    vgt._reset_outcome_cache()
+    # En unit-test skal ikke ramme produktionens database. Standard er derfor
+    # «ingen events» — de tests der måler udfaldsaksen patcher `connect` selv
+    # via `_patch_events`.
+    import core.runtime.db as _db
+
+    monkeypatch.setattr(
+        _db, "connect", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no db"))
+    )
     return store
+
+
+_T = "/repo/a.py"
+
+
+@pytest.mark.parametrize(("command", "measurable"), [
+    ("echo value > =", 0),
+    ("echo value > /tmp/result.txt", 1),
+])
+def test_shell_targets_only_make_real_paths_measurable(command, measurable):
+    from core.services.verification_gate import _shell_targets
+
+    record_surface(failed_verify_count=0, unverified_count=1, mutation_count=1,
+                   verify_count=0, targets=_shell_targets(command))
+    summary = get_telemetry_summary()
+    assert summary["surfaced_total"] == 1
+    assert summary["measurable_total"] == measurable
+    assert summary["unmeasurable_total"] == 1 - measurable
 
 
 def _surface(overrides: dict | None = None) -> dict:
@@ -54,6 +83,7 @@ def _surface(overrides: dict | None = None) -> dict:
         "unverified_count": 3,
         "mutation_count": 5,
         "verify_count": 0,
+        "targets": [_T],
         "resolved": False,
     }
     if overrides:
@@ -167,7 +197,7 @@ class TestRecordVerifyEvent:
             "surfaces": [old, recent],
             "reactions": [],
         }
-        record_verify_event(tool="verify_file_contains", status="ok")
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
         data = _fake_state_store["r2_verification_gate_telemetry"]
         # Only the most recent should be resolved
         assert data["surfaces"][0]["resolved"] is False  # old — untouched
@@ -178,13 +208,13 @@ class TestRecordVerifyEvent:
         assert data["reactions"][0]["verdict"] == "heeded"
 
     def test_ignores_outside_window(self, _fake_state_store):
-        """Surface older than 60s → not heeded."""
-        old = _surface({"at": (datetime.now(UTC) - timedelta(seconds=90)).isoformat()})
+        """Surface older than the 240 min horizon → not heeded."""
+        old = _surface({"at": (datetime.now(UTC) - timedelta(minutes=241)).isoformat()})
         _fake_state_store["r2_verification_gate_telemetry"] = {
             "surfaces": [old],
             "reactions": [],
         }
-        record_verify_event(tool="verify_file_contains", status="ok")
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
         data = _fake_state_store["r2_verification_gate_telemetry"]
         assert data["surfaces"][0]["resolved"] is False
 
@@ -195,7 +225,7 @@ class TestRecordVerifyEvent:
             "surfaces": [heeded],
             "reactions": [{"verdict": "heeded"}],
         }
-        record_verify_event(tool="verify_file_contains", status="ok")
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
         data = _fake_state_store["r2_verification_gate_telemetry"]
         assert len(data["reactions"]) == 1  # no new reaction
 
@@ -205,8 +235,8 @@ class TestRecordVerifyEvent:
 
 class TestSweepExpiredSurfaces:
     def test_marks_expired_as_ignored(self, _fake_state_store):
-        """Surfaces past 60s window → resolved + ignored_at."""
-        old = _surface({"at": (datetime.now(UTC) - timedelta(seconds=90)).isoformat()})
+        """Surfaces past the 240 min horizon → resolved + ignored_at."""
+        old = _surface({"at": (datetime.now(UTC) - timedelta(minutes=241)).isoformat()})
         _fake_state_store["r2_verification_gate_telemetry"] = {
             "surfaces": [old],
             "reactions": [],
@@ -220,7 +250,7 @@ class TestSweepExpiredSurfaces:
         assert data["reactions"][0]["verdict"] == "ignored"
 
     def test_skips_recent_surfaces(self, _fake_state_store):
-        """Surface within 60s → untouched."""
+        """Surface within the horizon → untouched."""
         fresh = _surface({"at": datetime.now(UTC).isoformat()})
         _fake_state_store["r2_verification_gate_telemetry"] = {
             "surfaces": [fresh],
@@ -243,6 +273,94 @@ class TestSweepExpiredSurfaces:
         }
         count = sweep_expired_surfaces()
         assert count == 0
+
+
+# ── heed kræver adressering, ikke kun latens ───────────────────────────────
+
+
+class TestHeedKraeverAdressering:
+    @staticmethod
+    def _seed(store, alder: timedelta, **extra) -> None:
+        at = (datetime.now(UTC) - alder).isoformat()
+        store["r2_verification_gate_telemetry"] = {
+            "surfaces": [_surface({"at": at, **extra})],
+            "reactions": [],
+        }
+
+    def test_hurtigt_kald_paa_andet_maal_er_ikke_heed(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(seconds=5))
+        record_verify_event(
+            tool="read_file", status="ok", verify_kind="light", target="/repo/b.py"
+        )
+        s = get_telemetry_summary()
+        assert s["heeded_total"] == 0
+        assert s["heed_rate"] == 0.0
+        assert s["reaction_60s_rate"] == 1.0  # latensen ses stadig, under eget navn
+
+    def test_hurtigt_kald_uden_maal_er_ikke_heed(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(seconds=5))
+        record_verify_event(tool="db_query", status="ok", verify_kind="light")
+        assert get_telemetry_summary()["heeded_total"] == 0
+
+    def test_langsomt_kald_paa_maalet_er_heed(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(minutes=27))
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
+        s = get_telemetry_summary()
+        assert s["heeded_strict"] == 1
+        assert s["heed_rate"] == 1.0
+        assert s["reaction_60s_rate"] == 0.0
+
+    def test_kald_foer_advarslen_er_ikke_heed(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(seconds=5))
+        record_verify_event(
+            tool="verify_file_contains", status="ok", target=_T,
+            at=datetime.now(UTC) - timedelta(seconds=30),
+        )
+        assert get_telemetry_summary()["heeded_total"] == 0
+
+    def test_advarsel_uden_maal_kan_ikke_maales(self, _fake_state_store):
+        self._seed(_fake_state_store, timedelta(minutes=241), targets=[])
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
+        s = get_telemetry_summary()
+        assert (s["surfaced_total"], s["unmeasurable_total"]) == (1, 1)
+        assert (s["heeded_total"], s["ignored_total"]) == (0, 0)
+        assert s["heed_rate"] is None
+
+    def test_gammel_latens_post_taeller_ikke_som_heed(self, _fake_state_store):
+        gammel = _surface({"resolved": True, "heeded_by": "read_file"})
+        del gammel["targets"]
+        _fake_state_store["r2_verification_gate_telemetry"] = {
+            "surfaces": [gammel], "reactions": [],
+        }
+        s = get_telemetry_summary()
+        assert s["heeded_total"] == 0
+        assert s["heed_rate"] is None
+        assert s["reaction_60s_total"] == 1
+
+    def test_gate_advarsel_og_rigtig_payload_parres(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Hele kæden: gatens advarsel gemmer målet, og payloaden fra
+        `byg_completed_payload` rammer det."""
+        from core.services import verification_gate as vg
+        from core.tools.tool_call_telemetry import byg_completed_payload
+
+        skrivning = byg_completed_payload("write_file", "ok", {"path": _T}, {})
+        monkeypatch.setattr(vg, "_recent_events", lambda minutes=10: [{
+            "kind": "tool.completed",
+            "payload": skrivning,
+            "created_at": datetime.now(UTC).isoformat(),
+        }])
+        monkeypatch.setattr(vg, "_observe_verification_decision", lambda **k: None)
+        assert vg.verification_gate_section(record=True)
+
+        verify = byg_completed_payload(
+            "verify_file_contains", "ok", {"path": _T}, {"path": _T}
+        )
+        record_verify_event(
+            tool="verify_file_contains", status="ok", target=vgt._event_target(verify)
+        )
+        assert get_telemetry_summary()["heeded_strict"] == 1
 
 
 # ── get_telemetry_summary ──────────────────────────────────────────────────
@@ -503,3 +621,358 @@ class TestSaveAldersBeskaering:
                    "reactions": []})
         gemt = _fake_state_store[vgt._TELEMETRY_KEY]
         assert len(gemt["surfaces"]) == 1
+
+
+# ── measure_outcome_axis ────────────────────────────────────────────────────
+#
+# Den gamle akse (`get_telemetry_summary`) måler om der kom et verify-kald
+# inden for 60 sekunder. Målt 17/11-2026 faldt 97,5 % af den ægte verifikation
+# uden for det vindue, så «ignored» betød «svarede ikke hurtigt nok» — ikke
+# «verificerede ikke». Disse tests låser den nye akses kontrakt fast.
+
+
+class _FakeConn:
+    """Minimal DB-stand-in: returnerer de rækker testen giver den."""
+
+    def __init__(self, rows: list[tuple]) -> None:
+        self._rows = rows
+        self.queries: list[tuple] = []
+
+    def execute(self, sql: str, params: tuple = ()) -> "_FakeConn":
+        self.queries.append((sql, params))
+        return self
+
+    def fetchall(self) -> list[tuple]:
+        return self._rows
+
+    def __enter__(self) -> "_FakeConn":
+        return self
+
+    def __exit__(self, *a: object) -> bool:
+        return False
+
+
+def _patch_events(monkeypatch: pytest.MonkeyPatch, rows: list[tuple]) -> _FakeConn:
+    """Patch `core.runtime.db.connect` — funktionen importerer den ved kald."""
+    import core.runtime.db as _db
+
+    conn = _FakeConn(rows)
+    monkeypatch.setattr(_db, "connect", lambda *a, **k: conn)
+    return conn
+
+
+def _verify_row(tool: str, when: datetime, status: str = "ok") -> tuple:
+    import json as _json
+
+    return (
+        _json.dumps({"tool": tool, "status": status, "run_id": "r1"}),
+        when.isoformat(),
+    )
+
+
+class TestMeasureOutcomeAxis:
+    def test_no_surfaces_returns_empty(self):
+        """Ingen advarsler → ingen rate, ingen DB-forespørgsel."""
+        r = vgt.measure_outcome_axis(hours=24)
+        assert r["surfaces"] == 0
+        assert r["rate"] is None
+        assert r["cross_tab"] == {}
+
+    def test_hovedaksen_bruger_30_min_nar_240_min_er_maettet(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Regressionen: en firetimershorisont bliver en kaldstæller.
+
+        Ti verify-kald fordeles på ti af 31 advarsler. Uanset hvilken af de
+        ti advarsler der får de tre korte og syv lange latenser, matcher den
+        brede horisont alle ti (permutations-p=1,0). Kun tre kald ligger tæt
+        nok på advarslen til at tælle på den valgte 30-minuttersakse.
+        """
+        now = datetime.now(UTC)
+        surface_times = [now - timedelta(hours=6 * (31 - i)) for i in range(31)]
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({"at": at.isoformat()}) for at in surface_times],
+            "reactions": [],
+        }
+        latenser = [5, 15, 25, 60, 75, 90, 120, 150, 180, 210]
+        permutationer = 2_000
+        brede_match = []
+        observeret = None
+        for forskydning in range(permutationer):
+            split = forskydning % len(latenser)
+            roteret = latenser[split:] + latenser[:split]
+            rows = [
+                _verify_row("verify_file_contains", surface_times[i] + timedelta(minutes=latens))
+                for i, latens in enumerate(roteret)
+            ]
+            _patch_events(monkeypatch, rows)
+            r = vgt.measure_outcome_axis(hours=24 * 8)
+            brede_match.append(r["per_horizon"][240])
+            if forskydning == 0:
+                observeret = r
+
+        assert observeret is not None
+        p_bred_match = (
+            sum(n >= observeret["per_horizon"][240] for n in brede_match)
+            / permutationer
+        )
+        assert p_bred_match == 1.0
+        assert observeret["per_horizon"][240] == 10
+        assert observeret["per_horizon"][30] == 3
+        assert observeret["verified"] == 3
+        assert observeret["rate"] == pytest.approx(3 / 31, abs=0.001)
+
+    def test_verify_after_old_window_still_counts(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Kernefejlen: verify 30 min efter advarslen er ude af 60s-vinduet,
+        men er stadig en ægte verifikation."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({
+                    "at": (now - timedelta(minutes=40)).isoformat(),
+                    "resolved": True,
+                    "ignored_at": (now - timedelta(minutes=39)).isoformat(),
+                })
+            ],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [_verify_row("verify_file_contains", now - timedelta(minutes=10))],
+        )
+        r = vgt.measure_outcome_axis(hours=24)
+        assert r["surfaces"] == 1
+        assert r["verified"] == 1
+        assert r["rate"] == 1.0
+        # 30 min efter advarslen → med i 30/60/240, ikke i 1/5/10
+        assert r["per_horizon"][1] == 0
+        assert r["per_horizon"][5] == 0
+        assert r["per_horizon"][10] == 0
+        assert r["per_horizon"][30] == 1
+        assert r["per_horizon"][240] == 1
+
+    def test_ignored_but_verified_lands_in_cross_tab(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Den ægte fejlform: gammel akse sagde «ignored», ny akse ser
+        verifikationen. Uenigheden SKAL være synlig i cross_tab."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({
+                    "at": (now - timedelta(minutes=40)).isoformat(),
+                    "resolved": True,
+                    "ignored_at": (now - timedelta(minutes=39)).isoformat(),
+                })
+            ],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [_verify_row("verify_file_contains", now - timedelta(minutes=20))],
+        )
+        r = vgt.measure_outcome_axis(hours=24)
+        assert r["cross_tab"]["ignored_but_verified"] == 1
+        assert r["cross_tab"]["ignored_and_unverified"] == 0
+
+    def test_genuint_uverificeret_taelles_som_uverificeret(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Modstykket: uden verify-kald er advarslen reelt uverificeret."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({
+                    "at": (now - timedelta(minutes=90)).isoformat(),
+                    "resolved": True,
+                    "ignored_at": (now - timedelta(minutes=89)).isoformat(),
+                })
+            ],
+            "reactions": [],
+        }
+        _patch_events(monkeypatch, [])
+        r = vgt.measure_outcome_axis(hours=24)
+        assert r["verified"] == 0
+        assert r["cross_tab"]["ignored_and_unverified"] == 1
+
+    def test_light_tool_taelles_ikke_som_verifikation(
+        self, _fake_state_store, monkeypatch
+    ):
+        """En læsning er ikke en kontrol. `read_file` står i _LIGHT_VERIFY_TOOLS
+        og må ikke gøre en advarsel «verificeret» på udfaldsaksen."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({"at": (now - timedelta(minutes=40)).isoformat(),
+                          "resolved": True,
+                          "ignored_at": (now - timedelta(minutes=39)).isoformat()})
+            ],
+            "reactions": [],
+        }
+        _patch_events(monkeypatch, [_verify_row("read_file", now)])
+        r = vgt.measure_outcome_axis(hours=24)
+        assert r["verified"] == 0
+        assert r["rate"] == 0.0
+
+    def test_verify_foer_advarslen_taelles_ikke(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Tidslig orden: et verify-kald der kom FØR advarslen kan ikke være
+        en reaktion på den."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({"at": (now - timedelta(minutes=40)).isoformat(),
+                          "resolved": True,
+                          "ignored_at": (now - timedelta(minutes=39)).isoformat()})
+            ],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [_verify_row("verify_file_contains", now - timedelta(minutes=60))],
+        )
+        r = vgt.measure_outcome_axis(hours=24)
+        assert r["verified"] == 0
+
+    def test_feajlet_verify_taelles_ikke(self, _fake_state_store, monkeypatch):
+        """Et verify-kald der selv fejlede beviser ingenting."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({"at": (now - timedelta(minutes=40)).isoformat(),
+                          "resolved": True,
+                          "ignored_at": (now - timedelta(minutes=39)).isoformat()})
+            ],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [_verify_row("verify_file_contains", now, status="failed")],
+        )
+        r = vgt.measure_outcome_axis(hours=24)
+        assert r["verified"] == 0
+
+    def test_median_seconds_to_verify(self, _fake_state_store, monkeypatch):
+        """Median reaktionstid måles på dem der BLEV verificeret."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({"at": (now - timedelta(minutes=50)).isoformat()}),
+                _surface({"at": (now - timedelta(minutes=30)).isoformat()}),
+            ],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [
+                _verify_row("verify_file_contains", now - timedelta(minutes=40)),
+                _verify_row("verify_file_contains", now - timedelta(minutes=10)),
+            ],
+        )
+        r = vgt.measure_outcome_axis(hours=24)
+        # 10 min og 20 min → median 15 min = 900 s
+        assert r["median_seconds_to_verify"] == pytest.approx(900.0, rel=0.02)
+
+
+class TestSectionViserAegteDaekning:
+    """Koblingen: uden disse to er `measure_outcome_axis` en funktion ingen
+    kalder — præcis den teater-form den skal afløse."""
+
+    def test_sektionen_viser_aegte_daekning(self, _fake_state_store, monkeypatch):
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({
+                    "at": (now - timedelta(minutes=35 + i)).isoformat(),
+                    "resolved": True,
+                    "ignored_at": now.isoformat(),
+                })
+                for i in range(5)
+            ],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [_verify_row("verify_file_contains", now - timedelta(minutes=30))],
+        )
+        section = telemetry_section()
+        assert section is not None
+        assert "strict verify ≤30 min uanset mål" in section
+        assert "1/5" in section
+
+    def test_uden_db_viser_kun_den_gamle_akse(self, _fake_state_store):
+        """DB-fejl må ikke tage prompten med sig — sektionen skal stadig
+        rendere, bare uden den ægte akse."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({"at": (now - timedelta(hours=i)).isoformat()})
+                for i in range(5)
+            ],
+            "reactions": [],
+        }
+        section = telemetry_section()
+        assert section is not None
+        assert "R2-gate" in section
+        assert "uanset mål: " not in section
+
+
+class TestMeasureDerivableVerify:
+    @staticmethod
+    def _row(tool, when, path, status="ok", run_id="run-1"):
+        import json as _json
+
+        return (_json.dumps({"tool": tool, "status": status, "path": path, "run_id": run_id}), when.isoformat())
+
+    def test_counts_verified_and_gain_one_to_one(self, _fake_state_store, monkeypatch):
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {"surfaces": [], "reactions": []}
+        _patch_events(monkeypatch, [
+            self._row("write_file", now - timedelta(minutes=300), "/a.py"),
+            self._row("edit_file", now - timedelta(minutes=290), "/b.py"),
+            self._row("write_file", now - timedelta(minutes=280), "/c.py"),
+            self._row("verify_file_contains", now - timedelta(minutes=270), "/a.py"),
+            self._row("verify_file_contains", now - timedelta(minutes=10), "/c.py"),  # >240 min
+            self._row("write_file", now - timedelta(minutes=5), "/d.py", status="error"),
+        ])
+        r = vgt.measure_derivable_verify(hours=24)
+        assert r["mutations"] == 3
+        assert r["verified_now"] == 1
+        assert r["derivable_gain"] == 2
+        assert r["rate_now"] == 0.333
+
+    def test_surfaces_with_mutated_target(self, _fake_state_store, monkeypatch):
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({"at": (now - timedelta(minutes=5)).isoformat(), "targets": ["/a.py"]}),
+                _surface({"at": (now - timedelta(minutes=4)).isoformat(), "targets": ["svc"]}),
+            ],
+            "reactions": [],
+        }
+        _patch_events(monkeypatch, [self._row("write_file", now - timedelta(minutes=9), "/a.py")])
+        r = vgt.measure_derivable_verify(hours=24)
+        assert r["surfaces"] == 2
+        assert r["surfaces_with_mutated_target"] == 1
+
+    def test_empty(self, _fake_state_store, monkeypatch):
+        _patch_events(monkeypatch, [])
+        r = vgt.measure_derivable_verify(hours=24)
+        assert r["mutations"] == 0 and r["rate_now"] is None
+
+    def test_match_requires_same_run_and_exact_path(self, _fake_state_store, monkeypatch):
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {"surfaces": [], "reactions": []}
+        _patch_events(monkeypatch, [
+            self._row("write_file", now - timedelta(minutes=10), "/x/a.py"),
+            self._row("write_file", now - timedelta(minutes=9), "/unknown", run_id=""),
+            self._row("verify_file_contains", now - timedelta(minutes=8), "/x/a.py", run_id="other"),
+            self._row("verify_file_contains", now - timedelta(minutes=7), "a.py"),
+        ])
+        r = vgt.measure_derivable_verify(hours=24)
+        assert (r["mutations"], r["mutations_with_run"], r["mutations_without_run"]) == (2, 1, 1)
+        assert r["verified_now"] == 0 and r["derivable_gain"] == 1
+        assert r["rate_if_derived"] is None

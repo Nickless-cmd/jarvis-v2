@@ -1,4 +1,5 @@
 import { apiFetch, type ApiConfig } from './api'
+import { sharedRead } from './sharedRead'
 
 export interface QueueItem {
   id: string
@@ -58,7 +59,7 @@ export async function resolveShareGuard(config: ApiConfig, id: string, shared: b
 // ── UI-panel-kald (§8.2) ───────────────────────────────────────────────────
 export interface UiPanelRequest {
   id: string
-  panel: 'preview' | 'right' | 'files' | 'file_tree' | 'settings'
+  panel: 'preview' | 'right' | 'files' | 'file_tree' | 'settings' | 'canvas'
   action?: 'open' | 'close'
   session_id: string
   detail: string
@@ -68,7 +69,15 @@ export interface UiPanelRequest {
 }
 
 export async function getUiPanelPending(config: ApiConfig): Promise<UiPanelRequest[]> {
-  const d = await apiFetch<{ pending: UiPanelRequest[] }>(config, '/cowork/ui-panel/pending')
+  // Gennem det delte læse-lag (9/11-2026). Målt samme dag: desk'en sendte
+  // 140 kald/min til denne rute fra 12 faner, fordi hver fane har sin egen
+  // UiPanelWatcher. Ruten er en ren læsning (`list_pending`), så et delt svar
+  // indenfor TTL kan ikke skjule noget — ack'en er en separat POST.
+  const d = await sharedRead(
+    `ui-panel-pending:${config.apiBaseUrl}`,
+    () => apiFetch<{ pending: UiPanelRequest[] }>(config, '/cowork/ui-panel/pending'),
+    { ttlMs: 3_000, streamingTtlMs: 3_000 },
+  )
   return d.pending ?? []
 }
 
@@ -310,6 +319,34 @@ export async function revokeMcpServer(config: ApiConfig, navn: string): Promise<
   await apiFetch(config, `/account/mcp/${encodeURIComponent(navn)}/revoke`, { method: 'POST' })
 }
 
+/** MCP-markedspladsen (22/11-2026): et kurateret katalog med ét-kliks-installation.
+ *
+ *  ``installed`` regnes af serveren ud fra den registrerede transport — ikke af
+ *  klienten. Derfor kan knappen sige «installeret» uden at klienten selv har
+ *  gættet på et navn.
+ *
+ *  Installation registrerer serveren. Den godkender den IKKE: ``allow`` er
+ *  fortsat en separat, eksplicit beslutning, og ruten nægter at gøre det for os.
+ */
+export type McpCatalogEntry = {
+  id: string
+  name: string
+  description: string
+  transport: string
+  tools: string[]
+  source_url?: string
+  installed: boolean
+}
+export async function getMcpCatalog(config: ApiConfig): Promise<McpCatalogEntry[]> {
+  const d = await apiFetch<{ servers: McpCatalogEntry[] }>(config, '/account/mcp/catalog')
+  return d.servers ?? []
+}
+export async function installMcpCatalogEntry(config: ApiConfig, catalogId: string): Promise<void> {
+  await apiFetch(config, `/account/mcp/catalog/${encodeURIComponent(catalogId)}/install`, {
+    method: 'POST',
+  })
+}
+
 /** Workbench: operator-kanal, checkpoints og runtime-kontakter. */
 export type OperatorChannel = { open: boolean; udloeber_om_s?: number }
 export async function getOperatorChannel(
@@ -497,6 +534,17 @@ export type ReviewFil = {
   ny?: boolean
 }
 export type ReviewRisiko = { path: string; regel: string; note: string }
+/** Den seneste commit. Sat KUN når arbejdstræet er rent — så panelet kan vise
+ *  hvad man LIGE har lavet i stedet for at stå tomt (Bjørn 4/10-2026). */
+export type ReviewSeneste = {
+  hash: string
+  subject: string
+  when: string
+  files: ReviewFil[]
+  added: number
+  removed: number
+  diff: string
+}
 export type ReviewAendringer = {
   branch: string
   files: ReviewFil[]
@@ -510,6 +558,8 @@ export type ReviewAendringer = {
   /** Sat naar vi ikke KUNNE laese traeet. «Ingen aendringer» og «jeg kan ikke
    *  se traeet» er stik modsatte udsagn, og klienten skal sige forskel. */
   fejl?: string
+  /** Den seneste commit — kun naar arbejdstraeet er rent. */
+  seneste_commit?: ReviewSeneste
 }
 export async function getReviewAendringer(
   config: ApiConfig,

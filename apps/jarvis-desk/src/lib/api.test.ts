@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { cancelRun, getSession, createSession, apiFetch, followRun } from './api'
 import { StreamError } from './streamClient'
+import { onUnauthorized } from './authEvents'
 
 const cfg = { apiBaseUrl: 'http://test', authToken: 't' }
 
@@ -19,13 +20,106 @@ it('passiv desk følger det konkrete run med GET', async () => {
   )
 })
 
-it('et forsvundet run afslutter reattach uden gentagne netvaerksforsoeg', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })))
-  const onEvent = vi.fn()
-  const onDone = vi.fn()
-  followRun(cfg, 's1', onEvent, onDone, 'finished-run')
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce())
-  expect(onEvent).toHaveBeenCalledWith({ type: 'message_stop' })
+function sseResponse(events: unknown[]): Response {
+  const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')
+  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+}
+
+describe('followRun authoritative reconnect contract', () => {
+  it.each([404, 410])('%s reconciles without inventing message_stop', async (status) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })))
+    const onEvent = vi.fn()
+    const onDone = vi.fn()
+    followRun(cfg, 's1', onEvent, onDone, 'finished-run')
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce())
+    expect(onDone).toHaveBeenCalledWith('reconcile')
+    expect(onEvent).not.toHaveBeenCalled()
+  })
+
+  it.each([401, 403])('%s is an error and never a terminal', async (status) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })))
+    const onEvent = vi.fn()
+    const onDone = vi.fn()
+    followRun(cfg, 's1', onEvent, onDone, 'run-auth')
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('error'))
+    expect(onEvent).not.toHaveBeenCalled()
+  })
+
+  it('reconnects after 503 from the current cursor', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(sseResponse([{ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'a' } }]))
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(sseResponse([{ type: 'message_stop' }]))
+      vi.stubGlobal('fetch', fetchMock)
+      const onDone = vi.fn()
+      const control = followRun(cfg, 's1', vi.fn(), onDone, 'run-retry')
+      await vi.runAllTimersAsync()
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('terminal'))
+      expect(fetchMock.mock.calls[1]?.[0]).toContain('from_idx=1')
+      expect(fetchMock.mock.calls[2]?.[0]).toContain('from_idx=1')
+      expect(control.getOffset()).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('pings do not advance and relay_gap replaces the cursor base', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(sseResponse([
+          { type: 'ping' },
+          { type: 'system_event', kind: 'relay_gap', resume_idx: 7, payload: {} },
+        ]))
+        .mockResolvedValueOnce(sseResponse([{ type: 'message_stop' }]))
+      vi.stubGlobal('fetch', fetchMock)
+      const done = vi.fn()
+      const control = followRun(cfg, 's1', vi.fn(), done, 'run-gap')
+      await vi.runAllTimersAsync()
+      await vi.waitFor(() => expect(done).toHaveBeenCalledWith('terminal'))
+      expect(fetchMock.mock.calls[1]?.[0]).toContain('from_idx=7')
+      expect(control.getOffset()).toBe(8)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a real message_stop completes exactly once', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse([{ type: 'message_stop' }])))
+    const onEvent = vi.fn()
+    const onDone = vi.fn()
+    const control = followRun(cfg, 's1', onEvent, onDone, 'run-stop')
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('terminal'))
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(onEvent).toHaveBeenCalledWith({ type: 'message_stop' })
+    expect(control.getRunId()).toBe('run-stop')
+  })
+
+  it('real frame progress resets the retry budget for long runs', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn()
+      for (let i = 0; i < 7; i += 1) {
+        fetchMock.mockResolvedValueOnce(sseResponse([
+          { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: String(i) } },
+        ]))
+      }
+      fetchMock.mockResolvedValueOnce(sseResponse([{ type: 'message_stop' }]))
+      vi.stubGlobal('fetch', fetchMock)
+      const onDone = vi.fn()
+
+      followRun(cfg, 's1', vi.fn(), onDone, 'run-long')
+      await vi.runAllTimersAsync()
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('terminal'))
+
+      expect(fetchMock).toHaveBeenCalledTimes(8)
+      expect(onDone).not.toHaveBeenCalledWith('error')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('cancelRun', () => {
@@ -52,6 +146,19 @@ describe('cancelRun', () => {
 // NotifikationsValg) rammer deres fejl-gren i stedet for "Ingen
 // notifikationer — alt er klaret".
 describe('V6: 401 paa notifikations-endpoints kaster, det stille-fejler ikke', () => {
+  it('reports 401 to browser login but keeps 403 as an authorization error', async () => {
+    let count = 0
+    const stop = onUnauthorized(() => { count += 1 })
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('', { status: 401 }))
+        .mockResolvedValueOnce(new Response('', { status: 403 })))
+      await expect(apiFetch(cfg, '/chat/sessions')).rejects.toBeInstanceOf(StreamError)
+      expect(count).toBe(1)
+      await expect(apiFetch(cfg, '/mc/runtime')).rejects.toBeInstanceOf(StreamError)
+      expect(count).toBe(1)
+    } finally { stop() }
+  })
+
   it('GET /notifikationer paa 401 kaster en ikke-genforsoegsbar auth-fejl', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 401 })))
     await expect(apiFetch(cfg, '/notifikationer')).rejects.toMatchObject({
@@ -182,5 +289,49 @@ describe('gentagelse maa aldrig gentage en HANDLING', () => {
       apiFetch(cfg, '/noget/idempotent', { method: 'POST', retries: 2 }),
     ).rejects.toBeTruthy()
     expect(f).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('hentVentendeGodkendelseOveralt — delt læse-lag (9/11-2026)', () => {
+  // Målt samme dag: 115 kald/min til /chat/approvals/pending fra 12 faner.
+  // StreamContext poller hvert 4. sekund i hver fane. TTL er 2 s — halv
+  // poll-kadence — så et kort aldrig kan ligge skjult i mere end ét tick.
+  it('to faner deler ÉT kald, og kortet er stadig med', async () => {
+    const { __resetSharedRead } = await import('./sharedRead')
+    __resetSharedRead()
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ approval: { approval_id: 'a1', tool: 'bash', arguments: { command: 'ls' }, session_id: 's1', expires_at: '2026-11-09T16:00:00Z' } }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ))
+    vi.stubGlobal('fetch', fetchMock)
+    const { hentVentendeGodkendelseOveralt } = await import('./api')
+    const [a, b] = await Promise.all([
+      hentVentendeGodkendelseOveralt(cfg),
+      hentVentendeGodkendelseOveralt(cfg),
+    ])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(a?.approvalId).toBe('a1')
+    expect(b?.approvalId).toBe('a1')
+    __resetSharedRead()
+  })
+
+  it('en fejlet hentning caches ikke — næste kald prøver igen', async () => {
+    const { __resetSharedRead } = await import('./sharedRead')
+    __resetSharedRead()
+    // MAALT 9/11-2026: med `retries: 0` bruger hvert kald praecis ÉT fetch.
+    // Jeg gættede foerst paa tre (apiFetchs standard-retry) og fik en test der
+    // fejlede paa sin egen antagelse, ikke paa koden. Ét fejl-svar, ét godt.
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new Error('nede'))
+      .mockResolvedValueOnce(new Response(
+        JSON.stringify({ approval: { approval_id: 'a2', tool: 'bash', session_id: 's1' } }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ))
+    vi.stubGlobal('fetch', fetchMock)
+    const { hentVentendeGodkendelseOveralt } = await import('./api')
+    expect(await hentVentendeGodkendelseOveralt(cfg)).toBeNull()
+    const andet = await hentVentendeGodkendelseOveralt(cfg)
+    expect(andet?.approvalId).toBe('a2')
+    __resetSharedRead()
   })
 })

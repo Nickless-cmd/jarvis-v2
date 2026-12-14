@@ -756,6 +756,51 @@ def test_kernen_laeses_fra_routerens_SENESTE_beslutning(monkeypatch):
     assert _AEGTE_KERNENS_NAVNE() == frozenset({"bash", "read_file"})
 
 
+def test_et_EMBEDDING_PICK_blev_SENDT_og_skal_derfor_ikke_nudges(monkeypatch):
+    """17/11-2026: filteret laeste `always_core` og missede embedding-picks.
+
+    `selected_names_json` = kerne + embedding-picks (maalt 70 + 24 = 94, mod
+    kernens 70). Laeste vi kun kernen, pegede kanalen paa vaerktoejer der
+    allerede laa foran modellen: **34 af 111 nudges (31 %)**, og `get_weather`
+    stod bag 18 af dem — morgenbriefen vaelger selv det samme vaerktoej som
+    embedding-pick, saa modellen fik besked to gange om noget den havde.
+
+    Denne test svarer FORSKELLIGT paa de to kolonner. De oevrige kerne-tests
+    returnerer samme JSON uanset hvad der bliver spurgt om, saa de er
+    felt-blinde og kan ikke se en tilbageskiftning — det kan denne.
+    """
+    import json as _json
+
+    class _Con:
+        def execute(self, sql, *a, **k):
+            vaerdi = (
+                ["bash", "get_weather"]
+                if "selected_names_json" in sql
+                else ["bash"]
+            )
+
+            class _C:
+                def fetchone(_self):
+                    return (_json.dumps(vaerdi),)
+
+            return _C()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    import core.runtime.db as _db
+    monkeypatch.setattr(_db, "connect", lambda: _Con())
+    T._KERNE_CACHE["hentet"] = 0.0
+    navne = _AEGTE_KERNENS_NAVNE()
+    assert "get_weather" in navne, (
+        "filteret laeser ikke det SENDTE saet — et embedding-pick der laa "
+        f"foran modellen blev nudget. Fik: {sorted(navne)}"
+    )
+
+
 def test_en_DB_der_fejler_giver_en_TOM_kerne_ikke_en_undtagelse(monkeypatch):
     """Sektionens kontrakt er at den aldrig vaelter prompt-bygningen."""
     def _boom():
@@ -795,3 +840,72 @@ def test_kernen_hentes_ikke_paa_HVER_tur(monkeypatch):
     _AEGTE_KERNENS_NAVNE()
     _AEGTE_KERNENS_NAVNE()
     assert n[0] == 1, f"kernen blev hentet {n[0]} gange"
+
+
+# ---------------------------------------------------------------------------
+# Peg kun naar det BEDSTE svar er usynligt (2/10-2026)
+# ---------------------------------------------------------------------------
+
+
+def _to_godkend(monkeypatch):
+    """`approve_proposal` staar i kataloget (synligt), `approve_plan` er usynlig."""
+    monkeypatch.setattr(
+        T, "_registrerede_navne",
+        lambda: {"approve_proposal": "Godkend et forslag",
+                 "approve_plan": "Godkend en plan"},
+    )
+    monkeypatch.setattr(T, "_katalog_tekst", lambda: "approve_proposal")
+
+
+def test_peger_IKKE_naar_det_bedste_svar_er_synligt(monkeypatch):
+    """Maalt 2/10-2026 paa 600 aegte beskeder: 6 af 100 nudges pegede paa det
+    forkerte vaerktoej. Alle 6 var samme sag — «godkend prop-0b5e…» gav
+    `approve_plan` (1,64), fordi «godkend» var det eneste faelles ord, mens det
+    rigtige svar `approve_proposal` (3,42) allerede stod synligt og derfor var
+    filtreret ud af kandidaterne. En svag usynlig maa ikke vinde pr. automatik
+    naar den staerke er synlig — saa peger sektionen paa det forkerte."""
+    _to_godkend(monkeypatch)
+    _stub(monkeypatch, [("approve_proposal", 3.42), ("approve_plan", 1.64)])
+    assert T.tool_discovery_nudge_section("godkend prop-abc123", "s1") == ""
+
+
+def test_peger_STADIG_naar_det_bedste_svar_er_usynligt(monkeypatch):
+    """Modstykket: er den usynlige selv det bedste, skal den stadig frem.
+    Ellers ville reglen ovenfor kunne sluge hele sektionen."""
+    _to_godkend(monkeypatch)
+    _stub(monkeypatch, [("approve_plan", 1.64)])
+    # Beskeden skal over _MIN_MESSAGE_CHARS (15) — «godkend planen» er 14 og
+    # blev sprunget over foer opslaget, saa testen maalte laengden og ikke reglen.
+    ud = T.tool_discovery_nudge_section("kan du godkende planen", "s1")
+    assert "approve_plan" in ud
+
+
+# ---------------------------------------------------------------------------
+# Auto-sessioner (2/11-2026)
+# ---------------------------------------------------------------------------
+
+
+def test_auto_session_faar_aldrig_en_nudge(monkeypatch):
+    """Nudgen taler til Bjørn, ikke til mit eget maskineri.
+
+    Målt 1/11-2026: 58 af 112 injektioner siden 19/10 faldt i en
+    ``auto-*``-silo — mit eget heartbeat fik besked på at prøve
+    `write_handover` og `heartbeat_status`. Det er ikke opdagelse, det er
+    støj i den prompt ingen læser. Auto-sessionerne var 18 % af events men
+    over halvdelen af det der faktisk nåede en prompt.
+    """
+    _stub(monkeypatch, [("calendar_create_event", 0.91)])
+    _maa_ikke_slaa_op(monkeypatch)
+    for silo in ("auto-heartbeat-20261101", "auto-recurring", "auto-wakeup"):
+        assert T.tool_discovery_nudge_section(BESKED, silo) == ""
+
+
+def test_rigtig_session_faar_stadig_sin_nudge(monkeypatch):
+    """Modstykket: filteret må ikke sluge den samtale det hele findes for.
+
+    Uden denne ville en for bred regel (fx «alt uden auto-») bestå den
+    test ovenfor og gøre sektionen død i produktion.
+    """
+    _stub(monkeypatch, [("calendar_create_event", 0.91)])
+    ud = T.tool_discovery_nudge_section(BESKED, "chat-00f95aa5958342aabe")
+    assert "calendar_create_event" in ud

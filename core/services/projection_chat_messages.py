@@ -63,7 +63,7 @@ PAAKRAEVET = ("role", "content")
 
 _KOLONNER = ("role", "content", "user_id", "workspace_name",
              "reasoning_content", "git_sha", "content_json", "created_at",
-             "encrypted")
+             "encrypted", "run_id")
 
 
 def message_id_for(session_id: str, event_id: str) -> str:
@@ -119,6 +119,7 @@ def _raekke(session_id: str, e: dict[str, Any]) -> dict[str, Any]:
         "workspace_name": str(p.get("workspace_name") or ""),
         "reasoning_content": str(p.get("reasoning_content") or ""),
         "git_sha": str(p.get("git_sha") or ""),
+        "run_id": str(p.get("run_id") or ""),
         # Tiden kommer fra HÆNDELSEN, aldrig fra now(): ellers ville en
         # genfoldning flytte hele samtalen frem i tid.
         "created_at": str(p.get("created_at") or e.get("created_at") or ""),
@@ -153,17 +154,22 @@ def _skriv(raekke: dict[str, Any]) -> None:
                 "ALTER TABLE chat_messages ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0")
         except Exception:
             pass  # kolonnen findes allerede
+        try:
+            conn.execute(
+                "ALTER TABLE chat_messages ADD COLUMN run_id TEXT NOT NULL DEFAULT ''")
+        except Exception:
+            pass  # kolonnen findes allerede
         conn.execute(
             "INSERT INTO chat_messages "
             "(message_id, session_id, role, content, user_id, workspace_name, "
-            " reasoning_content, git_sha, created_at, content_json, encrypted) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            " reasoning_content, git_sha, created_at, content_json, encrypted, run_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             f"ON CONFLICT(message_id) DO UPDATE SET {sat}",
             (raekke["message_id"], raekke["session_id"], raekke["role"],
              raekke["content"], raekke["user_id"], raekke["workspace_name"],
              raekke["reasoning_content"], raekke["git_sha"],
              raekke["created_at"], raekke["content_json"],
-             int(raekke.get("encrypted") or 0)),
+             int(raekke.get("encrypted") or 0), str(raekke.get("run_id") or "")),
         )
 
 

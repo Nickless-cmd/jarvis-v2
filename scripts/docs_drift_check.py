@@ -20,12 +20,25 @@ REPO = Path(__file__).resolve().parents[1]
 DOCS = REPO / "docs"
 REPORT_OUT = DOCS / "drift_report.json"
 
-_PATH_RE = re.compile(r"(?:core|apps|scripts)/[\w./-]+\.(?:py|ts|tsx|md|json)")
+# Two guards, both measured 11/10-2026 on false positives:
+# (1) `(?<![\w./-])` — a path embedded in a LONGER path is not ours to judge.
+#     `/home/bs/Skrivebord/deepseek-harness/packages/core/session/README.md` is
+#     DeepSeek's file, not ours, yet `core/session/README.md` matched inside it.
+# (2) `tsx?` — `ts` before `tsx` truncated `CodeView.tsx` to a nonexistent `.ts`.
+_PATH_RE = re.compile(r"(?<![\w./-])(?:core|apps|scripts)/[\w./-]+\.(?:py|tsx?|md|json)")
 _MDLINK_RE = re.compile(r"\]\(([^)]+)\)")
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # Historical-record trees (docs/README freshness policy): "not current truth" — their
 # docs cite aspirational/example paths by design, so they are excluded from drift checking.
 _SKIP_DOC_PARTS = {"_archive", "superpowers", "design-history"}
+# Historical-record docs for the SOFT prose check. A decision note (docs/notes/README.md) is a
+# record with a status — `foreslaaet` is decided on paper but NOT built, `arkiveret` is frozen —
+# so its paths are aspirational or past by design, and the 21 flat pre-2026 files are "old
+# history" by the same README. COMMIT_HISTORY.md is a changelog. Same pattern as
+# docs_audit._HISTORY_NAMES: a doc that describes what was or will be is not measured against
+# what is. Kept separate from _SKIP_DOC_PARTS so the HARD link check still covers these trees.
+_PROSE_SKIP_PARTS = {"notes"}
+_PROSE_SKIP_NAMES = {"COMMIT_HISTORY.md"}
 
 
 def find_docs(root: Path = DOCS) -> list[Path]:
@@ -86,15 +99,30 @@ def _expected_capabilities() -> dict[str, str]:
     return {str(g.OUT.relative_to(REPO)): g.render_md(rows)}
 
 
+#: `source_suffixes` er ikke kosmetik. Hver generator læser UDELUKKENDE Python
+#: (`api_docs_gen` og `api_reference_gen` via `rglob("*.py")`, `capabilities_gen`
+#: via import af tool-registret). Uden filtype-filteret udløste en `.tsx`-ændring
+#: under `apps/jarvis-desk` en Python-docs-check der umuligt kunne blive forældet
+#: af den fil — og blokerede commit'en for et run der ikke rørte Python.
+#: Målt 15/11-2026: 3 af 5 docs-drift-blokeringer var den slags falske triggere.
 _GENERATORS = [
-    {"name": "api_docs_gen", "source_dirs": ["core", "apps", "scripts"], "expected": _expected_api_docs},
-    {"name": "api_reference_gen", "source_dirs": ["apps/api"], "expected": _expected_api_reference},
-    {"name": "capabilities_gen", "source_dirs": ["core/tools", "core/services"], "expected": _expected_capabilities},
+    {"name": "api_docs_gen", "source_dirs": ["core", "apps", "scripts"],
+     "source_suffixes": (".py",), "expected": _expected_api_docs},
+    {"name": "api_reference_gen", "source_dirs": ["apps/api"],
+     "source_suffixes": (".py",), "expected": _expected_api_reference},
+    {"name": "capabilities_gen", "source_dirs": ["core/tools", "core/services"],
+     "source_suffixes": (".py",), "expected": _expected_capabilities},
 ]
 
 
-def _staged_under(source_dirs: list[str], staged: list[str]) -> bool:
-    return any(sp == sd or sp.startswith(sd + "/") for sd in source_dirs for sp in staged)
+def _staged_under(
+    source_dirs: list[str],
+    staged: list[str],
+    suffixes: tuple[str, ...] = (".py",),
+) -> bool:
+    """Er en STAGET fil af en type generatoren læser, under en af dens kildemapper?"""
+    relevante = [sp for sp in staged if sp.endswith(suffixes)]
+    return any(sp == sd or sp.startswith(sd + "/") for sd in source_dirs for sp in relevante)
 
 
 def stale_generated(only_dirs: list[str] | None = None, repo: Path = REPO) -> list[dict]:
@@ -104,7 +132,9 @@ def stale_generated(only_dirs: list[str] | None = None, repo: Path = REPO) -> li
     whose source dirs weren't touched."""
     out: list[dict] = []
     for gen in _GENERATORS:
-        if only_dirs is not None and not _staged_under(gen["source_dirs"], only_dirs):
+        if only_dirs is not None and not _staged_under(
+            gen["source_dirs"], only_dirs, gen.get("source_suffixes", (".py",))
+        ):
             continue
         try:
             expected = gen["expected"]()
@@ -122,11 +152,14 @@ def stale_generated(only_dirs: list[str] | None = None, repo: Path = REPO) -> li
 # ---- SOFT: bare code-path mentions in prose that don't resolve ----
 def prose_drift(docs_root: Path = DOCS, repo: Path = REPO) -> list[dict]:
     """SOFT check: find bare code-path mentions (core/apps/scripts/...) in prose that don't
-    resolve to an existing file. Skips the generated api-reference tree."""
+    resolve to an existing file. Skips the generated api-reference tree and historical-record
+    docs (_PROSE_SKIP_PARTS/_PROSE_SKIP_NAMES) whose paths are aspirational or past by design."""
     out: list[dict] = []
     skip = repo / "docs" / "reference" / "api"
     for doc in find_docs(docs_root):
         if skip in doc.parents:
+            continue
+        if (_PROSE_SKIP_PARTS & set(doc.parts)) or doc.name in _PROSE_SKIP_NAMES:
             continue
         text = doc.read_text(errors="ignore")
         rel_doc = str(doc.relative_to(repo))

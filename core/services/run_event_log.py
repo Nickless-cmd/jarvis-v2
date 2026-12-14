@@ -128,6 +128,12 @@ def create(run_id: str, session_id: str, surface: str = "") -> None:
 # «run not found» midt i et run der koerte 32 s endnu (maalt 17/9 06:37).
 # Appen tolker 404 som «runnet blev faerdigt mens du var vaek» og giver op.
 _ALIASER: dict[str, str] = {}
+# Samme par, modsat vej: log-id -> runnets EGET id. Klienten kender kun sit
+# eget id (det faar den i system_event(kind=run)), saa et endpoint der svarer
+# med LOG-id'et giver den et id den ikke kan genkende — og dens «er det mit
+# eget run?»-guard fejler altid. Maalt 3/10-2026: liveness-linjen blinkede
+# 5-20 s efter hvert svar, fordi klienten taendte paa sin EGEN efterbehandling.
+_ALIASER_OMVENDT: dict[str, str] = {}
 
 
 def _hent(run_id: str) -> dict | None:
@@ -148,6 +154,21 @@ def alias(extern_id: str, log_id: str) -> None:
     with _lock:
         if lid in _RUNS:
             _ALIASER[ext] = lid
+            _ALIASER_OMVENDT[lid] = ext
+
+
+def klient_run_id(run_id: str) -> str:
+    """Det id KLIENTEN kender for dette run — aliaset hvis der findes et.
+
+    Loggen oprettes under et id; runnet laver sit eget og sender det til
+    klienten i ``system_event(kind=run)``. ``aabne_run_ids`` returnerer
+    LOG-id'et, saa et endpoint der svarer med det giver klienten et id den
+    ikke kan genkende — og dens «er det mit eget run?»-guard fejler altid.
+    Ukendt id (aliaset er endnu ikke sat) giver id'et selv: fail-open, som foer.
+    """
+    rid = (run_id or "").strip()
+    with _lock:
+        return _ALIASER_OMVENDT.get(rid) or rid
 
 
 def run_id_fra_ramme(frame: str) -> str | None:
@@ -163,6 +184,56 @@ def run_id_fra_ramme(frame: str) -> str | None:
     except Exception:
         return None
     return None
+
+
+#: De TRE udfald af et ejerskabs-opslag. Kun ``owned`` må afregne en opgave.
+EJERSKAB_OWNED = "owned"
+EJERSKAB_FOREIGN = "foreign"
+EJERSKAB_UNKNOWN = "unknown"
+
+
+def ramme_ejerskab(kandidat: str, vores_log_id: str) -> str:
+    """Hvem ejer dette run-id: os, en anden — eller kan det ikke afgoeres?
+
+    ``er_fremmed_log_id`` svarer kun paa «er dette et LOG-id?» (findes i
+    ``_RUNS``). Et fremmed runs EGET id ligger i ``_ALIASER`` og slap derfor
+    igennem — vaernet var smallere end rapporten gav indtryk af (ChatGPT,
+    14/10-2026).
+
+    TRE udfald, ikke to (ChatGPT's fjerde indvending, samme dag): et UKENDT id
+    er ikke det samme som et EJET. Fail-open her ville genskabe praecis den fejl
+    vaernet findes for — et fremmed «faerdig» kunne lukke vores koerende opgave.
+
+    ``owned``   — id'et ER vores log, eller alias for NETOP vores log.
+    ``foreign`` — id'et er log for en anden, eller alias for en anden.
+    ``unknown`` — hverken log eller alias her. Relationen kan ikke afgoeres.
+
+    Retningen er valgt paa asymmetrien: at lukke en LEVENDE opgave paa et
+    fremmed signal TABER arbejde. At lade en faerdig opgave ligge og tage den
+    igen koster ét forsoeg mere, og forsoegs-loftet fanger den. Derfor afviser
+    ``unknown`` — tvivlen skal falde ud til at bevare opgaven.
+
+    AERLIG BEGRAENSNING: ``_RUNS``/``_ALIASER`` er PROCESLOKALE og forsvinder
+    ved genstart. De er praecise nok til frame-routing i én proces — ikke et
+    varigt, tvaerproces bevis for ejerskab. Et id der blev kendt foer en
+    genstart er derfor ``unknown`` bagefter, og opgaven tages igen.
+    """
+    rid = str(kandidat or "").strip()
+    vores = str(vores_log_id or "").strip()
+    if not rid or not vores:
+        # Uden et eget log-id findes der intet at holde kandidaten op imod.
+        return EJERSKAB_UNKNOWN
+    if rid == vores:
+        return EJERSKAB_OWNED
+    with _lock:
+        # Alias for en ANDEN log end vores → beviseligt fremmed.
+        peger_paa = _ALIASER.get(rid)
+        if peger_paa is not None:
+            return EJERSKAB_OWNED if peger_paa == vores else EJERSKAB_FOREIGN
+        # Et log-id vi ikke selv oprettede → fremmed.
+        if rid in _RUNS:
+            return EJERSKAB_FOREIGN
+    return EJERSKAB_UNKNOWN
 
 
 def append(run_id: str, frame: str) -> None:
@@ -330,6 +401,25 @@ def is_open(run_id: str) -> bool:
         return bool(st) and not bool(st["done"])
 
 
+def last_activity_at(run_id: str) -> float | None:
+    """Seneste livstegn (monotonic) for et run — eller None hvis loggen ikke kender det.
+
+    Kilden er ``last_append_at``, som opdateres ved HVER frame (inkl. 5s-pings) og af
+    ``touch_liveness``. Det er derfor det tætteste vi kommer på «runnet lever lige nu»
+    uden at gætte ud fra starttidspunktet: et run der venter minutter på et
+    provider-svar har ingen indholds-frames, men det har stadig pings — og et run der
+    er virkelig dødt holder OGSÅ op med at pinge.
+
+    Bruges af ``stream_sentinel`` til at måle STILHED frem for ALDER (17/10-2026).
+    Uden den flagede sentinel levende runs som zombier: et run midt i tre
+    provider-timeouts à ~90s overskred 300s-tærsklen og blev erklæret dødt 1m43s
+    før det faktisk afsluttede rent (målt på incident 14176).
+    """
+    with _lock:
+        st = _hent(run_id)
+        return float(st["last_append_at"]) if st else None
+
+
 def live_run_ids() -> list[str]:
     now = time.monotonic()
     with _lock:
@@ -412,6 +502,8 @@ def prune() -> None:
             _RUNS.pop(rid, None)
         for ext in [e for e, lid in _ALIASER.items() if lid not in _RUNS]:
             _ALIASER.pop(ext, None)
+        for lid in [l for l in _ALIASER_OMVENDT if l not in _RUNS]:
+            _ALIASER_OMVENDT.pop(lid, None)
 
 
 def subscriber_opened(run_id: str) -> None:

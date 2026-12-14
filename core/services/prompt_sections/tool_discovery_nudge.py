@@ -129,6 +129,34 @@ def _skygge() -> bool:
         return True
 
 
+def _er_auto_session(session_id: str) -> bool:
+    """Er dette mit eget maskineri frem for en samtale med Bjørn?
+
+    MÅLT 1/11-2026: 525 events siden 19/10, hvoraf 112 nåede en prompt
+    (``gate=true``). **58 af de 112** faldt i en ``auto-*``-silo —
+    ``auto-heartbeat`` fik besked på at prøve `write_handover`,
+    `heartbeat_status` og `trigger_heartbeat_tick`. Auto-sessionerne var kun
+    18 % af events men over halvdelen af injektionerne.
+
+    Det er ikke opdagelse: der er ingen der kan handle på forslaget. Sektionen
+    findes for at pege Bjørn på et værktøj han ikke vidste fandtes — ikke for
+    at foreslå mit eget heartbeat hvad det skal gøre.
+
+    Reglen genbruger ``session_binding.er_auto_session`` frem for at gentage
+    ``startswith("auto-")``: den definition ejes ét sted, og en kopi her ville
+    drive fra den den dag silo-navnene ændrer sig.
+
+    Self-safe: kan modulet ikke importeres, er svaret ``False`` — så falder vi
+    tilbage til den gamle adfærd frem for at slukke sektionen ved et uheld.
+    """
+    try:
+        from core.services.session_binding import er_auto_session
+        return bool(er_auto_session(session_id))
+    except Exception as exc:  # self-safe: en import-fejl må ikke slukke sektionen
+        logger.debug("tool_discovery_nudge: kunne ikke afgøre auto-session: %s", exc)
+        return False
+
+
 def _er_prewarm(session_id: str) -> bool:
     """Prewarm-ture varmer cachen — de skal ikke koste et embedding-kald.
 
@@ -231,11 +259,12 @@ def _registrerede_navne() -> dict[str, str]:
     """
     try:
         from core.tools.simple_tools import get_tool_definitions
+        from core.tools.tool_scoping import RETIRED_AGENT_CREATION_TOOLS
         ud: dict[str, str] = {}
         for d in get_tool_definitions() or []:
             f = d.get("function") or {}
             navn = str(f.get("name") or d.get("name") or "")
-            if navn:
+            if navn and navn not in RETIRED_AGENT_CREATION_TOOLS:
                 ud[navn] = str(f.get("description") or d.get("description") or "")
         return ud
     except Exception as exc:
@@ -274,7 +303,7 @@ _KERNE_TTL_S = 300
 
 
 def _kernens_navne() -> frozenset[str]:
-    """De vaerktoejer der ALTID sendes med — dem behoever han intet nudge om.
+    """De vaerktoejer der FAKTISK blev sendt — dem behoever han intet nudge om.
 
     ## Hvorfor kataloget ikke raekker
 
@@ -292,11 +321,24 @@ def _kernens_navne() -> frozenset[str]:
     nudge: laerer han at kanalen er stoej, holder han op med at laese den, og
     saa er den doed for altid.»
 
-    Vi laeser routerens SENESTE beslutning frem for at genberegne kernen: det
-    er praecis det saet der faktisk blev sendt, og det er ét raekke-opslag i
-    stedet for en GROUP BY over syv doegns events paa den hotte sti. Er der
-    ingen beslutning endnu, filtrerer vi ikke — hellere et nudge for meget end
-    en tom kanal.
+    ## Det sendte saet er ikke kernen (17/11-2026)
+
+    Filteret laeste tidligere `always_core_names_json` og kaldte det «praecis
+    det saet der faktisk blev sendt». Det var forkert, og det kostede 31 % af
+    kanalen: `selected_names_json` = kerne + embedding-picks (maalt 70 + 24 =
+    94, mod kernens 70). De 24 i mellemrummet var sendt til modellen uden at
+    filteret vidste det.
+
+    Maalt over de 111 nudges der slap gennem intent-gaten: **0 ramte
+    `always_core`, 34 ramte `selected`** — nul overlap, hele laekagen laa i
+    mellemrummet. `get_weather` stod bag 18 af dem, naesten alle kl. 05-06,
+    hvor morgenbriefen selv vaelger det som embedding-pick: to mekanismer
+    fangede samme signal og modellen fik besked to gange om noget den havde.
+
+    Vi laeser derfor `selected_names_json` — det saet der faktisk blev sendt —
+    og det er ét raekke-opslag i stedet for en GROUP BY over syv doegns events
+    paa den hotte sti. Er der ingen beslutning endnu, filtrerer vi ikke:
+    hellere et nudge for meget end en tom kanal.
     """
     import time as _t
     naa = _t.monotonic()
@@ -308,7 +350,7 @@ def _kernens_navne() -> frozenset[str]:
         from core.runtime.db import connect
         with connect() as c:
             r = c.execute(
-                "SELECT always_core_names_json FROM tool_router_decisions "
+                "SELECT selected_names_json FROM tool_router_decisions "
                 "ORDER BY id DESC LIMIT 1"
             ).fetchone()
         if r and r[0]:
@@ -374,8 +416,13 @@ def _korpus():
     global _korpus_cache
     from core.services.tool_lexical_match import byg_korpus_fra_definitioner
     from core.tools.simple_tools import get_tool_definitions
+    from core.tools.tool_scoping import RETIRED_AGENT_CREATION_TOOLS
 
-    defs = get_tool_definitions() or []
+    defs = [
+        d for d in (get_tool_definitions() or [])
+        if str(((d.get("function") or {}).get("name")) or d.get("name") or "")
+        not in RETIRED_AGENT_CREATION_TOOLS
+    ]
     if _korpus_cache is not None and _korpus_cache[0] == len(defs):
         return _korpus_cache[1]
     k = byg_korpus_fra_definitioner(defs)
@@ -491,6 +538,10 @@ def tool_discovery_nudge_section(
     sid = str(session_id or "")
     if _er_prewarm(sid):
         return ""
+    # Auto-siloer FOER opslaget: mit eget heartbeat skal ikke foreslås
+    # værktøjer. Se `_er_auto_session` for målingen bag.
+    if _er_auto_session(sid):
+        return ""
     if not _enabled() and not _skygge():
         return ""
     # Lag 2 foer opslaget: en tak skal heller ikke koste et embedding-kald.
@@ -527,6 +578,28 @@ def tool_discovery_nudge_section(
         return ""
     if traef is None:
         return ""   # det NORMALE svar: 50 af 60 aegte beskeder
+
+    # ── Peg kun hvis det BEDSTE svar er usynligt (2/10-2026) ─────────────
+    # Maalt paa 600 af Bjoerns egne beskeder: 100 nudges fyrede, og 6 af dem
+    # pegede paa det FORKERTE vaerktoej. Alle 6 var samme sag — «godkend
+    # prop-0b5e…» gav `approve_plan` (1,64), fordi «godkend» var det eneste
+    # faelles ord, mens det rigtige svar, `approve_proposal` (3,42), allerede
+    # stod SYNLIGT for ham og derfor var filtreret ud af kandidaterne.
+    # Uden dette led vinder en svag usynlig pr. automatik, netop naar den
+    # staerke er synlig — og saa peger sektionen paa det forkerte.
+    # Reglen fjernede praecis de 6 og beholdt alle 94 rigtige. Maalt pris:
+    # +0,10 ms pr. besked (matcheren er rene strengoperationer).
+    try:
+        synlige = set(kerne) | {
+            navn for navn in registreret if _staar_i_katalog(navn, katalog)
+        }
+        bedste_alt = _matches(besked, list(registreret))
+    except Exception as exc:
+        logger.debug("tool_discovery_nudge: feltmaal fejlede: %s", exc)
+        bedste_alt = None
+        synlige = set()
+    if bedste_alt is not None and bedste_alt.navn in synlige:
+        return ""   # svaret staar allerede foran ham — der er intet at pege paa
 
     # ANDET LED: ordmatchen fandt HVILKET vaerktoej; en lille lokal model
     # afgoer OM beskeden er en bestilling. Maalt paa 35 aegte bud: praecision

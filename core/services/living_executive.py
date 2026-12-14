@@ -295,11 +295,29 @@ def _impulse_from_event(event: dict[str, Any]) -> dict[str, Any] | None:
         )
 
     if kind == _GENOPTAG_ART:
-        # Den varige run-journal ejer allerede denne opgave. En ekstra
-        # self-wakeup starter en løs synlig tur uden composer-kontekst og kan
-        # genstarte arbejdet efter at dispatcheren har afsluttet det.
+        # TO porte foer en genoptagelse bookes — og de svarer paa to
+        # FORSKELLIGE spoergsmaal.
+        #
+        # 1) Er koerslen allerede SLUT? Det kan journalen nedenfor ikke svare
+        #    paa: `mark_completed` FJERNER posten ved terminal tilstand, saa
+        #    `get_record` svarer `None` for baade en doed koersel OG en faerdig
+        #    en. Maalt 13/10-2026: to `interrupted`-koersler stod i
+        #    `visible_runs` men manglede i journalen — og bookeren planlagde en
+        #    genoptagelse af arbejde der var forbi. Et afsluttet run maa ikke
+        #    vaekkes igen.
+        #
+        # 2) Ejer run-journalen stadig opgaven? En ekstra self-wakeup starter en
+        #    løs synlig tur uden composer-kontekst og kan genstarte arbejdet
+        #    efter at dispatcheren har afsluttet det.
         rid = str(payload.get("run_id") or "").strip()
         if rid:
+            try:
+                from core.services.visible_runs_outcomes import run_er_terminal
+                if run_er_terminal(rid) is True:
+                    return None
+            except Exception:
+                logger.warning("kunne ikke afgoere om %s er terminal", rid,
+                               exc_info=True)
             try:
                 from core.services.in_flight_runs import get_record
                 if get_record(rid) is not None:
@@ -341,6 +359,13 @@ def _impulse_from_event(event: dict[str, Any]) -> dict[str, Any] | None:
                 "run_id": rid,
             },
             cooldown_key=noegle,
+            # 2026-10-01: noeglen ER kvitteringen for hvad der allerede er
+            # genoptaget (se docstringen) — men den udloeb efter 900 s, mens
+            # eventet blev laest i et 60-minutters vindue. Samme doede koersel
+            # blev derfor genoptaget op til fire gange; maalt: 14 vaekninger
+            # for EN koersel. Kvitteringen skal vare saa laenge eventet staar
+            # som tabt arbejde — ikke kortere.
+            cooldown_seconds=_INDHENT_MINUTTER * 60,
         )
 
     return None
@@ -415,10 +440,32 @@ def _action_schedule_self_wakeup(impulse: dict[str, Any]) -> dict[str, object]:
                 ),
             }
         _noter_genoptagelse()
-    result = schedule_self_wakeup(
-        delay_seconds=int(payload.get("delay_seconds") or 300),
-        prompt=str(payload.get("prompt") or ""),
-        reason=str(payload.get("reason") or "living-executive"),
+    # SESSION-BINDINGEN (14/10-2026). Payload'en bærer `run_id`, men vækningen
+    # blev booket UDEN dens samtale — saa da den fyrede, måtte dispatcherens
+    # fallback vælge, og arbejdet kunne dukke op i en anden samtale end den hvor
+    # det blev afbrudt. `schedule_self_wakeup` tager imod `session_id`; vi sendte
+    # den bare ikke.
+    rid = str(payload.get("run_id") or "").strip()
+    session_id = _session_for_run(rid) if rid else ""
+    # OPGAVENS ID (14/10-2026). Vækningen bærer nu den FORPLIGTELSE den hører
+    # til — ikke kun dens samtale. Uden det måtte starteren gætte ud fra
+    # samtalen og oprindelsen, og en `wakeup` der fyrede i en samtale med en
+    # aktiv kæde arvede en identitet den ikke havde krav på. Journalen er
+    # kilden; er posten væk (terminal tilstand FJERNER den), er runnets eget id
+    # det ærlige svar. Sættes KUN for genoptagelser: en påmindelse er nyt arbejde.
+    opgave_id = rid
+    if rid:
+        try:
+            from core.services.in_flight_runs import get_record
+
+            opgave_id = str((get_record(rid) or {}).get("task_id") or "") or rid
+        except Exception:  # noqa: BLE001 — et fejlet opslag maa ikke droppe vaekningen
+            pass
+    result = _book_impuls_vaekning(
+        payload=payload,
+        session_id=session_id,
+        opgave_id=opgave_id if er_genoptagelse else "",
+        impuls_id=str(impulse.get("impulse_id") or impulse.get("source_kind") or ""),
     )
     if result.get("status") == "ok":
         wakeup = result.get("wakeup") if isinstance(result.get("wakeup"), dict) else {}
@@ -428,6 +475,55 @@ def _action_schedule_self_wakeup(impulse: dict[str, Any]) -> dict[str, object]:
             "wakeup": wakeup,
         }
     return {"status": "failed", "summary": str(result.get("error") or "wakeup failed")}
+
+
+def _book_impuls_vaekning(
+    *,
+    payload: dict[str, Any],
+    session_id: str,
+    opgave_id: str,
+    impuls_id: str,
+) -> dict[str, Any]:
+    """Book impulsens vækning — gennem indbakken, med den direkte vej som nødvej.
+
+    12/11-2026 (Bjørn: «lad os tage de 6 kilder med inden deploy»): kilden
+    siger «jeg har en impuls der skal følges op på»; indbakken vurderer om der
+    kan vækkes nu. Før bookede vi selv, og to impulser i samme vindue kunne
+    ikke se hinanden.
+
+    Kontrakten udad er uændret: `{"status": "ok", "wakeup": {...}}` ved succes,
+    ellers `{"status": "error", "error": ...}`. Indbakken har ikke en
+    `wakeup_id`, så vi svarer med postens nøgle i samme felt — kalderen
+    rapporterer den som sporet, og det er sandt: det ER sporet.
+    """
+    tekst = str(payload.get("prompt") or "")
+    try:
+        from core.services.wake_gateway import anmod_om_vaekning
+
+        kv = anmod_om_vaekning(
+            kilde="living_executive",
+            sag=f"impuls:{impuls_id or payload.get('reason') or 'ukendt'}",
+            tekst=tekst,
+            session_id=session_id,
+            task_id=opgave_id,
+        )
+        if str(kv.get("status") or "") in {"queued", "deduped"}:
+            return {
+                "status": "ok",
+                "wakeup": {"wakeup_id": str(kv.get("kilde_id") or "")},
+            }
+        raise RuntimeError(f"wake_gateway afviste: {kv.get('grund') or 'ukendt'}")
+    except Exception as exc:  # noqa: BLE001 — nødvejen nedenfor tager over
+        logger.warning("living_executive: gateway fejlede: %s — falder tilbage", exc)
+    from core.services.self_wakeup import schedule_self_wakeup
+
+    return schedule_self_wakeup(
+        delay_seconds=int(payload.get("delay_seconds") or 300),
+        prompt=tekst,
+        reason=str(payload.get("reason") or "living-executive"),
+        session_id=session_id or None,
+        task_id=opgave_id,
+    )
 
 
 def _action_record_focus_intent(impulse: dict[str, Any]) -> dict[str, object]:
@@ -758,7 +854,7 @@ def _afbrudte_fra_db(*, minutter: int = _INDHENT_MINUTTER, maks: int = 40) -> li
                 SELECT id, kind, payload_json, created_at
                 FROM events
                 WHERE kind = ?
-                  AND created_at >= datetime('now', ?)
+                  AND datetime(created_at) >= datetime('now', ?)
                 ORDER BY id DESC
                 LIMIT ?
                 """,
@@ -783,6 +879,45 @@ def _afbrudte_fra_db(*, minutter: int = _INDHENT_MINUTTER, maks: int = 40) -> li
     # sporet svarer til raekkefoelgen tingene doede i.
     ud.reverse()
     return ud
+
+
+def _session_for_run(run_id: str) -> str:
+    """Hvilken SAMTALE hørte dette run til? "" naar den ikke kan afgøres.
+
+    To kilder, i rækkefølge: run-journalen (den arkitektoniske kilde — men
+    `mark_completed` FJERNER posten ved terminal tilstand, så den svarer kun for
+    en kørsel der stadig er i gang eller netop er afbrudt) og
+    `tool_router_decisions` (durabel, men dækker ikke alle ældre kørsler: målt
+    14/10-2026 3.542 af 12.567).
+
+    Et tomt svar er ærligt: så kan vi ikke scope, og kalderen skal falde tilbage
+    til den brede adfærd frem for at gætte en samtale.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return ""
+    try:
+        from core.services.in_flight_runs import get_record
+
+        rec = get_record(rid)
+        sid = str((rec or {}).get("session_id") or "").strip()
+        if sid:
+            return sid
+    except Exception:  # noqa: BLE001 — et fejlet opslag må ikke vælte kalderen
+        logger.debug("kunne ikke laese journalen for %s", rid, exc_info=True)
+    try:
+        from core.runtime.db import connect
+
+        with connect() as conn:
+            raekke = conn.execute(
+                "SELECT session_id FROM tool_router_decisions "
+                "WHERE run_id = ? AND session_id != '' LIMIT 1",
+                (rid,),
+            ).fetchone()
+        return str(raekke[0] or "") if raekke else ""
+    except Exception:  # noqa: BLE001
+        logger.debug("kunne ikke slaa samtalen op for %s", rid, exc_info=True)
+        return ""
 
 
 def _allerede_besvaret(run_id: str) -> bool:
@@ -815,14 +950,34 @@ def _allerede_besvaret(run_id: str) -> bool:
             ).fetchone()
             if not raekke or not raekke[0]:
                 return False
+            # SCOPET TIL SAMTALEN (14/10-2026). Uden dette talte ENHVER senere
+            # afsluttet kørsel — også i en anden samtale — som «brugeren er gået
+            # videre», og en legitim genoptagelse blev droppet tavst.
+            # `visible_runs` har ingen session-kolonne, så samtalen kommer fra
+            # `_session_for_run`. Kan den ikke afgøres, genoptager vi — se
+            # nedenfor: den brede søgning er fjernet, fordi den DROPPEDE arbejde.
+            sid = _session_for_run(rid)
+            if not sid:
+                # UDEN SAMTALE KAN VI IKKE AFGØRE DET (14/10-2026). Den brede
+                # søgning talte ENHVER senere afsluttet kørsel — også i en helt
+                # anden samtale — som «brugeren er gået videre», og en legitim
+                # genoptagelse blev droppet TAVST. Det er ikke fail-safe, det er
+                # fail-silent-drop: tvivlen skal falde ud til at GENOPTAGE
+                # (Bjørn: «Et run må aldrig dø»), ikke til at tie. Samme regel
+                # som nedenfor når basen ikke kan læses.
+                return False
             senere = conn.execute(
                 """
                 SELECT COUNT(*) FROM visible_runs
                 WHERE run_id LIKE 'visible-%'
                   AND status = 'completed'
                   AND started_at > ?
+                  AND run_id IN (
+                      SELECT run_id FROM tool_router_decisions
+                      WHERE session_id = ?
+                  )
                 """,
-                (raekke[0],),
+                (raekke[0], sid),
             ).fetchone()
     except Exception:
         logger.warning("kunne ikke afgoere om %s er besvaret", rid, exc_info=True)

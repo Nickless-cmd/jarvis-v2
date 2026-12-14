@@ -50,7 +50,7 @@ def test_en_GODKENDT_kommando_faar_samme_indespaerring_som_en_ugodkendt(
                         or ægte(cmd, cwd, **kw))
     # Tving engangs-stien: den vedvarende session naas ved at aabne en
     # default-session, saa den slaas fra ved at lade aabningen give None.
-    monkeypatch.setattr(W, "_get_or_open_default_bash_session", lambda: None)
+    monkeypatch.setattr(W, "_get_or_open_default_bash_session", lambda _scope=None: None)
 
     W._exec_bash({"command": "echo k10"})
     W._exec_bash({"command": "echo k10", "_runtime_trust_all": True})
@@ -74,10 +74,15 @@ def test_force_bash_gaar_gennem_den_SAMME_exec(monkeypatch):
 def test_trust_springer_ikke_DESTRUKTIVT_over():
     """Maalt 7/9: `rm -rf /` klassificeres som destructive, ikke blocked, og
     slap derfor igennem i autonome runs. Ejer-godkendelsen baeres i en
-    ContextVar — ikke i argumenterne, som modellen selv skriver."""
+    ContextVar — ikke i argumenterne, som modellen selv skriver.
+
+    Gaten bor i bash_godkendelse siden 4/12-2026 (Boy Scout); _exec_bash skal
+    stadig kalde den."""
     import inspect
+    from core.tools import bash_godkendelse as G
     from core.tools import simple_tools_web as W
-    kilde = inspect.getsource(W._exec_bash)
+    assert "godkendelsessvar(_ec, command, args)" in inspect.getsource(W._exec_bash)
+    kilde = inspect.getsource(G.godkendelsessvar)
     i_destruktiv = kilde.index('classification == "destructive"')
     i_godkendelse = kilde.index('classification == "approval"')
     assert i_destruktiv < i_godkendelse, "destruktiv-tjekket er flyttet efter trust"
@@ -91,8 +96,8 @@ def test_den_vedvarende_sti_siger_HOEJT_at_den_ikke_er_indespaerret(
     """Uden den linje ville en taendt sandkasse se ud som om den daekkede bash,
     mens den normale vej gik udenom."""
     import inspect
-    from core.tools import simple_tools_web as W
-    kilde = inspect.getsource(W._exec_bash)
+    from core.tools import bash_tool_session as session_route
+    kilde = inspect.getsource(session_route.execute_in_persistent_session)
     assert '"actual": False' in kilde and '"honored": False' in kilde
     assert "kan ikke indespaerres" in kilde.replace("æ", "ae")
 
@@ -112,7 +117,7 @@ def test_en_kollapset_sandkasse_rapporteres_frem_for_at_tie(isolated_runtime,
     from core.tools import simple_tools_web as W
     monkeypatch.setattr(SB, "enforcement",
                         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("bwrap vaek")))
-    monkeypatch.setattr(W, "_get_or_open_default_bash_session", lambda: None)
+    monkeypatch.setattr(W, "_get_or_open_default_bash_session", lambda _scope=None: None)
     svar = W._exec_bash({"command": "echo k10"})
     assert svar["status"] == "ok"
     assert svar["confinement"]["honored"] is False

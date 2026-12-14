@@ -1,10 +1,11 @@
 import { GenoptagelsesVarselHost } from './components/feedback/GenoptagelsesVarselHost'
-import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { UpdateCard } from './components/shell/UpdateCard'
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
+import { UpdateHost } from './components/shell/UpdateHost'
 import { DependencyCard } from './components/shell/DependencyCard'
 import { useSettings } from './hooks/useSettings'
 import { SessionProvider } from './contexts/SessionContext'
 import { StreamProvider } from './contexts/StreamContext'
+import { PwaRunUpdateHost, PwaUpdateHost } from './components/PwaUpdateHost'
 import { PermissionProvider } from './contexts/PermissionContext'
 import { usePermission } from './hooks/usePermission'
 import { useStream } from './hooks/useStream'
@@ -12,10 +13,12 @@ import { AppActionCard } from './components/rich/AppActionCard'
 import { resolveAppAction } from './lib/appAction'
 import { PanelProvider } from './contexts/PanelContext'
 import { UiPanelWatcher } from './components/UiPanelWatcher'
+import { RefAabnHost } from './components/RefAabnHost'
 import { ViewRequestWatcher } from './components/ViewRequestWatcher'
 import { AiTransparencyNotice } from './components/AiTransparencyNotice'
 import { GlobalShortcuts } from './components/GlobalShortcuts'
 import { ApprovalNotifier } from './components/ApprovalNotifier'
+import { NotifikationsToast } from './components/shell/NotifikationsToast'
 import { PresenceHost } from './components/PresenceHost'
 import { TakeoverHost } from './components/shell/TakeoverHost'
 import { SessionSearch } from './components/SessionSearch'
@@ -23,16 +26,40 @@ import { usePanel } from './hooks/usePanel'
 import { SplitLayout } from './components/panel/SplitLayout'
 import { InspectorPanel } from './components/panel/InspectorPanel'
 import { useSessions } from './hooks/useSessions'
+import { laesFoldetValg, gemFoldet } from './lib/sidebarBredde'
+import { genopretWebPush } from './pwa/webPush'
+import { routineFraUrl, sessionFraUrl, urlUdenSession } from './pwa/deepLink'
 import { SetupScreen } from './views/SetupScreen'
 import { ChatView } from './views/ChatView'
+import { PrivacyDialog } from './components/PrivacyDialog'
+import { BugRapport } from './components/BugRapport'
+import { SettingsModal } from './components/settings/SettingsModal'
 import { CoworkView } from './views/CoworkView'
-import { emitZone } from './lib/coworkZone'
+import { emitZone, type Zone } from './lib/coworkZone'
+import {
+  isSettingsZone,
+  onOpenSettingsModal,
+  openSettingsModal,
+  type SettingsOpenTarget,
+} from './lib/settingsModal'
 import { CodeView } from './views/CodeView'
+import { BrowserCodeGate } from './components/code/BrowserCodeGate'
+import { BrowserDeviceApprovalHost } from './components/BrowserDeviceApprovalHost'
+import { ChatFlowProvider } from './contexts/ChatFlowContext'
+import { appGate } from './lib/appGate'
+import { parseNexusLink } from '../../../packages/nexus-client/links.js'
+import { NEXUS_OPEN_EVENT } from './plugins/nexus/manifest'
+const NexusView = lazy(() => import('./views/NexusView').then(m => ({ default: m.NexusView })))
 import { MemoryView } from './views/MemoryView'
 import { SchedulingView } from './views/SchedulingView'
 import { ImageGalleryView } from './views/ImageGalleryView'
 import { ArtifactsView } from './views/ArtifactsView'
-import { Sidebar, type Surface } from './components/shell/Sidebar'
+import { RoutinesView } from './views/RoutinesView'
+import { RoutineEditor } from './components/routines/RoutineEditor'
+import type { Routine } from './lib/routinesApi'
+import { Sidebar, modeFor, type Surface } from './components/shell/Sidebar'
+import type { Mode } from './components/shell/ModeDropdown'
+import { WebSidebarFrame } from './components/shell/WebSidebarFrame'
 // OpmaerksomhedsVaert fjernet (Bjørn 29/9-2026): det lille arbejder-felt i
 // højre nederste hjørne skulle ud. Komponenten er bevaret — kun renderingen
 // er fjernet. Genaktiveres med: import + <OpmaerksomhedsVaert setSurface={setSurface} />
@@ -40,29 +67,43 @@ import { DESK_CHROME } from './lib/deskChrome'
 import { StatusBar } from './components/shell/StatusBar'
 import './styles/tokens.css'
 import './styles/app.css'
+import './styles/chat-viewport.css'
+import './styles/message-rail.css'
+import './styles/greeting.css'
 import './styles/liveness.css'
 import './styles/environment-inspector.css'
 import './styles/cheap-lane.css'
 import './styles/cowork-categories.css'
+import './styles/arbejde-side.css'
 import './styles/desk-settings.css'
 import './styles/raekkevisning.css'
+import './styles/chat-reading.css'
+// 21/10-2026: matematik. KaTeX' egne fonte følger med bundlet via Vite.
+import 'katex/dist/katex.min.css'
+import './styles/web-sidebar.css'
+import './styles/routines.css'
+import './styles/koerer-nu.css'
+import './styles/git-panel.css'
+import './styles/desk-panels.css'
+import './styles/desk-tool-panels.css'
 
 /** App = ren wiring. SettingsProvider er wrappet i main.tsx, så useSettings
  *  virker her. Ikke-konfigureret → SetupScreen. Ellers shell med aktiv flade. */
 export function App() {
-  const { settings, auth, isConfigured, update } = useSettings()
+  const { settings, auth, authStatus, isConfigured, update } = useSettings()
   const [surface, setSurface] = useState<Surface>('chat')
 
-  // Konsolidering (Bjørn 2026-06-21): ÉN settings-flade. Tandhjul/genvej/SecondaryNav
-  // navigerede før til en separat SettingsView (dobbelt-truth + ingen scroll). Nu
-  // omdirigeres 'settings' instant til cowork-command-centerets Indstillinger-zone,
-  // hvor ALLE sektioner bor.
-  useEffect(() => {
-    if (surface === 'settings') {
-      emitZone('settings')
-      setSurface('cowork')
+  // Adskillelse (Bjørn 06/12-2026): Indstillinger åbnes som én selvstændig
+  // modal oven på den aktuelle flade i stedet for at navigere til Arbejde.
+  // Eksisterende kald med `surface = 'settings'` (konto-menu, genvej,
+  // SecondaryNav, open_ui_panel) fanges her uden at ændre den aktive flade.
+  const handleSurface = useCallback((next: Surface) => {
+    if (next === 'settings') {
+      openSettingsModal('general')
+      return
     }
-  }, [surface])
+    setSurface(next)
+  }, [])
 
   // useMemo, ikke et frisk objekt-literal (8/9-2026). Alle fire providers
   // afhænger af `cfg`; et nyt objekt pr. render ville enten få dem til at
@@ -84,70 +125,47 @@ export function App() {
     [settings?.apiBaseUrl, settings?.authToken],
   )
 
-  if (!settings) return null
-  if (!isConfigured) return <SetupScreen onSave={(cfg) => void update(cfg)} />
+  if (!settings) return __WEB_BUILD__ ? <PwaUpdateHost /> : null
+  if (!isConfigured) return <><SetupScreen onSave={(cfg) => void update(cfg)} />{__WEB_BUILD__ && <PwaUpdateHost />}</>
+  // Beslutningen om der FINDES en identity træffes ét sted — se lib/appGate.ts.
+  // Den lå før her, udledt af `authStatus`, og det kastede i Electron: der er
+  // `authStatus` `undefined`, så ingen af de to daværende grene matchede, og
+  // `identity={auth!}` læste `user_id` på null (målt 15/10-2026).
+  const gate = appGate(authStatus, auth)
+  if (gate === 'offline') {
+    return <><div className="setup" role="status">Ingen forbindelse til Jarvis. Prøv igen, når serveren er tilgængelig.</div>{__WEB_BUILD__ && <PwaUpdateHost />}</>
+  }
+  if (gate === 'loading') {
+    return <><div className="setup" role="status">Kontrollerer login…</div>{__WEB_BUILD__ && <PwaUpdateHost />}</>
+  }
 
   return (
-    <SessionProvider config={cfg} onRestore={(s) => setSurface(s)}>
+    <ChatFlowProvider config={cfg} identity={auth!}>
+    <SessionProvider config={cfg} onRestore={(s) => handleSurface(s)}>
       <StreamProvider config={cfg}>
+        {__WEB_BUILD__ && <PwaRunUpdateHost />}
         <PermissionProvider config={cfg}>
           <PanelProvider defaultWidth={480}>
             <Shell
               surface={surface}
-              setSurface={setSurface}
+              setSurface={handleSurface}
               role={auth?.role ?? 'guest'}
+              currentUserId={auth?.canonical_user_id || auth?.user_id || ''}
               userName={auth?.display_name ?? 'Bruger'}
               model={settings.defaultModel}
             />
-            <UiPanelWatcher config={cfg} setSurface={setSurface} />
+            <UiPanelWatcher config={cfg} setSurface={handleSurface} />
+            <RefAabnHost setSurface={handleSurface} />
             <ViewRequestWatcher config={cfg} />
             {/* OpmaerksomhedsVaert fjernet (Bjørn 29/9-2026) */}
-            <AiTransparencyNotice onNavigate={setSurface} />
+            <AiTransparencyNotice onNavigate={handleSurface} />
             <UpdateHost />
             <DependencyHost />
           </PanelProvider>
         </PermissionProvider>
       </StreamProvider>
     </SessionProvider>
-  )
-}
-
-interface UpdatesBridge {
-  onAvailable: (cb: (i: { version?: string }) => void) => () => void
-  onReady: (cb: (i: { version?: string }) => void) => () => void
-  download: () => Promise<void>
-  install: () => Promise<void>
-}
-function updatesBridge(): UpdatesBridge | undefined {
-  return (window as unknown as { jarvisDesk?: { updates?: UpdatesBridge } }).jarvisDesk?.updates
-}
-
-/** Lytter på app-opdaterings-events fra main og viser UpdateCard (§22.5). */
-function UpdateHost() {
-  const [upd, setUpd] = useState<{ version: string; phase: 'available' | 'ready' } | null>(null)
-  // Afvist version huskes, så de 15-min polls ikke nager om SAMME version igen — men en
-  // NYERE version (eller 'ready'-fasen efter download) bryder altid igennem (Bjørn 2026-06-23).
-  const dismissedRef = useRef<string>('')
-  useEffect(() => {
-    const u = updatesBridge()
-    if (!u) return
-    const offA = u.onAvailable((i) => {
-      const v = i.version ?? ''
-      if (v && v === dismissedRef.current) return  // allerede afvist denne version
-      setUpd({ version: v, phase: 'available' })
-    })
-    const offR = u.onReady((i) => setUpd({ version: i.version ?? '', phase: 'ready' }))
-    return () => { offA(); offR() }
-  }, [])
-  if (!upd) return null
-  return (
-    <UpdateCard
-      version={upd.version}
-      phase={upd.phase}
-      onUpdate={() => void updatesBridge()?.download()}
-      onInstall={() => void updatesBridge()?.install()}
-      onDismiss={() => { if (upd.phase === 'available') dismissedRef.current = upd.version; setUpd(null) }}
-    />
+    </ChatFlowProvider>
   )
 }
 
@@ -221,22 +239,118 @@ function Shell({
   surface,
   setSurface,
   role,
+  currentUserId,
   userName,
   model,
 }: {
   surface: Surface
   setSurface: (s: Surface) => void
   role: 'owner' | 'partner' | 'member' | 'guest'
+  currentUserId: string
   userName: string
   model: string
 }) {
-  const { activeId, select } = useSessions()
+  const { activeId, select, skiftMode } = useSessions()
   const { settings } = useSettings()
-  const cfg = settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined
+  const panel = usePanel()
+  const apiBaseUrl = settings?.apiBaseUrl
+  const authToken = settings?.authToken ?? null
+  const cfg = useMemo(
+    () => apiBaseUrl ? { apiBaseUrl, authToken } : undefined,
+    [apiBaseUrl, authToken],
+  )
+  // Web-push: gen-etablér abonnementet ved opstart, men KUN hvis tilladelsen
+  // allerede er givet (side-67aea8c5b6). Spørger aldrig af sig selv — browseren
+  // kræver en brugerhandling, og et prompt ved hver opstart ville være støj.
+  useEffect(() => {
+    if (!settings?.apiBaseUrl) return
+    void genopretWebPush({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken })
+  }, [settings?.apiBaseUrl, settings?.authToken])
+  // Deep-link fra en web-push (6/11-2026). Service workeren bygger
+  // `/?session=<id>` naar brugeren trykker paa en notifikation, men INGEN i
+  // appen laeste parameteren: klikket fokuserede vinduet, navigerede til en URL
+  // appen ignorerede, og notifikationen lukkede sig — den «forsvandt» uden at
+  // foere nogen steder hen (maalt: `?session=` fandtes kun i service-worker.ts).
+  // Vi laeser den derfor her, kalder den SAMME `select()` som sidepanelet
+  // bruger, og rydder parameteren saa et refresh ikke springer igen.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const fraPush = sessionFraUrl(window.location.search)
+    const fraRutine = routineFraUrl(window.location.search)
+    if (!fraPush && !fraRutine) return
+    if (fraPush) select(fraPush)
+    if (fraRutine) setSurface('routines')
+    window.history.replaceState(
+      {},
+      '',
+      urlUdenSession(window.location.search, window.location.pathname, window.location.hash),
+    )
+  }, [select])
+  // Inspektoren er en delt rude i højre side; sessionspanelet fra et notifikationskort er flydende og lå oven på
+  // den, så et agentkort (session + inspector) skjulte inspectoren. Bredden gives videre som CSS-variabel.
+  useEffect(() => {
+    const el = document.documentElement
+    el.style.setProperty('--inspektor-bredde', panel.open ? `${panel.width}px` : '0px')
+    return () => { el.style.removeProperty('--inspektor-bredde') }
+  }, [panel.open, panel.width])
   const [searchOpen, setSearchOpen] = useState(false)
+  // Sidepanelet foldet sammen til en skinne (Bjørn 4/12-2026). Desk manglede
+  // den knap PWA'en har haft siden 18/10; tilstanden huskes pr. maskine.
+  // PWA'en starter foldet ind (18/10-2026) indtil brugeren selv vaelger; desk
+  // starter udfoldet. Et gemt valg vinder over begge, saa den ene kilde ogsaa
+  // daekker den anden flade.
+  const [sidebarFoldet, setSidebarFoldet] = useState<boolean>(() => laesFoldetValg() ?? __WEB_BUILD__)
+  useEffect(() => { gemFoldet(sidebarFoldet) }, [sidebarFoldet])
+  const [privacyOpen, setPrivacyOpen] = useState(false)
+  const [settingsModal, setSettingsModal] = useState<SettingsOpenTarget | null>(null)
+  useEffect(() => onOpenSettingsModal((target) => setSettingsModal(target)), [])
+  useEffect(() => {
+    const open = () => { setSettingsModal(null); setSurface('nexus') }
+    const openLink = () => { if (parseNexusLink(window.location.hash)) open() }
+    window.addEventListener(NEXUS_OPEN_EVENT, open)
+    window.addEventListener('hashchange', openLink)
+    openLink()
+    return () => { window.removeEventListener(NEXUS_OPEN_EVENT, open); window.removeEventListener('hashchange', openLink) }
+  }, [setSurface])
+
+  // Fejl-rapporten bor her og ikke i Sidebar, af samme grund som
+  // privatlivs-dialogen: begge er `<dialog>`-elementer der skal ligge i
+  // top-laget MIDT på skærmen, ikke inde i sidens kolonne-layout.
+  const [bugOpen, setBugOpen] = useState(false)
+  const [routineReturnMode, setRoutineReturnMode] = useState<'chat' | 'code'>('chat')
+  const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null)
+  // «Kører nu» i sidebaren peger på en bestemt rutine. `RoutinesView` ejer
+  // sit eget valg, så valget gives ind som et startpunkt (15/11-2026).
+  const [valgtRutineId, setValgtRutineId] = useState<string | null>(null)
+
+  const navigate = (next: Surface) => {
+    if (next === 'routines' && surface !== 'routines' && surface !== 'routine-editor') {
+      setRoutineReturnMode(modeFor(surface) === 'code' ? 'code' : 'chat')
+    }
+    setSurface(next)
+  }
+
+  // Mode-vælgeren. ADSKILT fra `navigate`, fordi et modeskift også skal skifte
+  // samtale — og fordi `navigate` kaldes af sessionsklik, hvor klikket netop
+  // HAR valgt en samtale. Blandede man dem, ville modeskiftet overskrive det
+  // klik brugeren lige lavede (Bjørn 18/10-2026).
+  const skiftFlade = (m: Mode) => {
+    // `cowork` er en FLADE, ikke en samtaletype: sessioner er kun chat eller
+    // code. Samme normalisering som sidebaren bruger til gruppe-filtrering —
+    // ellers ville et skift til Arbejde lede efter en samtale der ikke findes.
+    const fra: 'chat' | 'code' = modeFor(surface, routineReturnMode) === 'code' ? 'code' : 'chat'
+    const til: 'chat' | 'code' = m === 'code' ? 'code' : 'chat'
+    if (fra !== til) skiftMode(fra, til)
+    setSurface(m)
+  }
   return (
-    <div className="window">
-      <Sidebar surface={surface} onSurface={setSurface} userName={userName} onSearch={() => setSearchOpen(true)} />
+    <WebSidebarFrame web={__WEB_BUILD__} foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)} sidebar={
+      <Sidebar surface={surface} onSurface={navigate} onMode={skiftFlade} routineReturnMode={routineReturnMode} userName={userName} onSearch={() => setSearchOpen(true)}
+               foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)}
+               onOpenBug={() => setBugOpen(true)}
+               onOpenRoutine={(id) => { setValgtRutineId(id); navigate('routines') }}
+               onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })} />
+    }>
       <main className="main">
         <ShortcutsHost setSurface={setSurface} onSearch={() => setSearchOpen(true)} />
         <PresenceHost />
@@ -247,49 +361,120 @@ function Shell({
           onSelect={(id) => { select(id); setSurface('chat') }}
           onClose={() => setSearchOpen(false)}
           erEjer={role === 'owner'}
-          // Paletten kan nu ogsaa NAVIGERE (6/9-2026). «zone:x» gaar til
-          // Arbejde og aabner zonen via den mekanisme Jarvis selv bruger
-          // naar han kalder open_ui_panel; «surface:x» skifter flade.
+          // Paletten kan nu ogsaa NAVIGERE (6/9-2026). «settings:x» aabner den
+          // selvstaendige indstillingsmodal oven paa den aktuelle flade; «zone:x»
+          // gaar til Arbejde (eller indstillingsmodalen for legacy settings-zoner);
+          // «surface:x» skifter flade.
           onNavigate={(id) => {
-            if (id.startsWith('zone:')) {
-              setSurface('cowork')
-              emitZone(id.slice(5) as Parameters<typeof emitZone>[0])
+            if (id.startsWith('settings:')) {
+              openSettingsModal(id.slice(9))
+            } else if (id.startsWith('zone:')) {
+              const z = id.slice(5)
+              if (isSettingsZone(z)) {
+                openSettingsModal(z)
+              } else {
+                setSurface('cowork')
+                emitZone(z as Zone)
+              }
             } else if (id.startsWith('surface:')) {
-              setSurface(id.slice(8) as Surface)
+              navigate(id.slice(8) as Surface)
             }
           }}
         />
         <ApprovalNotifierHost />
+        {!__WEB_BUILD__ && <BrowserDeviceApprovalHost config={cfg} />}
         <GenoptagelsesVarselHost sessionId={activeId} />
         <AppActionHost setSurface={setSurface} />
         <TakeoverHost surface={surface} setSurface={setSurface} />
         <ShellWithPanel>
+          {/* Chat-fladen er IKKE gated (5/12-2026): enhedsgodkendelse og remote
+              control gaelder code mode. Chat mode skal virke som den altid har
+              gjort, ogsaa i en browser der ikke er godkendt. */}
           {surface === 'chat' && (
             <ChatView
               sessionId={activeId}
               userName={userName}
-              onOpenMarketplace={() => { setSurface('cowork'); emitZone('marketplace') }}
-              onOpenPrivacy={() => { setSurface('cowork'); emitZone('privacy') }}
+              onOpenPrivacy={() => setPrivacyOpen(true)}
             />
           )}
-          {surface === 'cowork' && <CoworkView role={role} sessionId={activeId} />}
+          {surface === 'cowork' && <CoworkView
+            role={role}
+            sessionId={activeId}
+            currentUserId={currentUserId}
+            onEditRoutine={(routine) => { setEditingRoutine(routine); setSurface('routine-editor') }}
+          />}
           {surface === 'code' && (
-            <CodeView
-              sessionId={activeId}
-              userName={userName}
-              role={role}
-              onOpenMarketplace={() => { setSurface('cowork'); emitZone('marketplace') }}
-              onOpenPrivacy={() => { setSurface('cowork'); emitZone('privacy') }}
-            />
+            __WEB_BUILD__ ? (
+              <BrowserCodeGate config={cfg!}>
+                <CodeView
+                  sessionId={activeId}
+                  userName={userName}
+                  role={role}
+                  onOpenPrivacy={() => setPrivacyOpen(true)}
+                />
+              </BrowserCodeGate>
+            ) : (
+              <CodeView
+                sessionId={activeId}
+                userName={userName}
+                role={role}
+                onOpenPrivacy={() => setPrivacyOpen(true)}
+              />
+            )
           )}
+          {surface === 'nexus' && <Suspense fallback={<p role="status">Åbner Nexus…</p>}><NexusView config={cfg} currentUserId={currentUserId} /></Suspense>}
           {surface === 'memory' && <MemoryView role={role} />}
           {surface === 'gallery' && <ImageGalleryView onOpenChat={() => setSurface('chat')} />}
           {surface === 'artifacts' && <ArtifactsView onOpenCode={() => setSurface('code')} />}
           {surface === 'scheduling' && <SchedulingView role={role} />}
+          {surface === 'routines' && <RoutinesView
+            config={cfg!}
+            currentUserId={currentUserId}
+            role={role}
+            initialRoutineId={valgtRutineId}
+            onOpenSession={(id) => { select(id); setSurface('chat') }}
+            onClose={() => setSurface(routineReturnMode)}
+            onEdit={(routine) => { setEditingRoutine(routine); setSurface('routine-editor') }}
+          />}
+          {surface === 'routine-editor' && <RoutineEditor
+            config={cfg!}
+            routine={editingRoutine}
+            onClose={() => setSurface('routines')}
+            onSaved={() => setSurface('routines')}
+          />}
         </ShellWithPanel>
+        {privacyOpen && <PrivacyDialog config={cfg} onClose={() => setPrivacyOpen(false)} />}
+        {bugOpen && <BugRapport config={cfg} onClose={() => setBugOpen(false)} />}
+        {settingsModal && (
+          <SettingsModal
+            initialCategory={settingsModal.category}
+            focusSection={settingsModal.focusSection}
+            role={role}
+            config={cfg}
+            onClose={() => setSettingsModal(null)}
+          />
+        )}
         {DESK_CHROME.statusbar && <StatusBar model={model} sessionId={activeId} />}
+        {/* Toasterne fra notifikations-feeden. De bor i Shell og ikke i en
+            enkelt flade, saa en godkendelse ogsaa naar frem naar man staar i
+            kode- eller arbejds-fladen — det er praecis dér man ikke kigger
+            paa klokken.
+
+            IKKE i PWA'en (Bjørn 18/10-2026: «notifikations toast skal ikk
+            vises i pwa mode»). Browseren har sin egen kanal: web-push til
+            operativsystemet, som naar frem ogsaa naar fanen er lukket — det
+            kan en toast i DOM'en ikke. To kanaler for samme besked betyder
+            at man faar den to gange, og toasten oveni en systemnotifikation
+            er kun stoej. Desk har ingen web-push, saa der er toasten den
+            eneste vej til en godkendelse mens man staar i en anden flade. */}
+        {!__WEB_BUILD__ && (
+          <NotifikationsToast
+            config={cfg ?? null}
+            onAabenSession={(id) => { if (id) select(id); setSurface('chat') }}
+          />
+        )}
       </main>
-    </div>
+    </WebSidebarFrame>
   )
 }
 

@@ -1,8 +1,14 @@
 """Per-turn tool selection.
 
 Returns a ToolSelection containing the names of tools to send with full
-schema this turn. Falls back to the full registry when confidence is low,
-when any subsystem fails, or when the killswitch is set.
+schema this turn.
+
+Tre udfald, ikke to: hele registret ved killswitch eller subsystem-fejl, den
+fulde selektion (kerne + embedding-picks) naar confidence er over taersklen, og
+KUN kernen naar den er under. Den sidste gren er ikke en fejl-fallback — den er
+normal tilstand for chitchat, og modellen kan hente resten med
+`load_more_tools`. Denne docstring paastod tidligere at lav confidence gav hele
+registret; det holdt ikke laengere efter grenen blev aendret (maalt 14/11-2026).
 """
 from __future__ import annotations
 
@@ -35,7 +41,6 @@ _BOOTSTRAP_FALLBACK_CORE = [
     "discord_channel", "send_message",
     "scheduled_task_create", "goal_create",
     "search_sessions", "todo_complete", "web_fetch",
-    "git_show",
 ]
 
 
@@ -111,11 +116,42 @@ def _clarity_signal(msg: str) -> float:
     return min(1.0, base)
 
 
-def _score(user_message: str, *, top_sim: float, load_more_rate_7d: float) -> float:
+#: Confidence-formlens loft. KONSTANT med vilje.
+#:
+#: Det var tidligere `adaptive_floor = max(0.30, 0.60 - load_more_rate*2)`, altsaa
+#: et loft der faldt naar `load_more`-raten steg. Koblingen var cirkulaer OG
+#: havde omvendt fortegn, maalt 14/11-2026:
+#:
+#:   hoej load_more -> lavere loft -> lavere confidence -> UNDER taersklen
+#:                  -> kun 70 kerne-vaerktoejer -> faerre vaerktoejer til raadighed
+#:                  -> MERE load_more -> ...
+#:
+#: Formlen blev skrevet mens grenen under taersklen sendte HELE registret: der
+#: betoed et hoejt load_more-tal «udvid». Grenen blev senere aendret til kun at
+#: sende kernen (for at spare ~38K tokens paa chitchat), og dermed vendte den
+#: samme multiplikator effekten til «indskraenk».
+#:
+#: Maalt konsekvens: raten gik 0,033 -> 0,102, loftet faldt 0,534 -> 0,396, og
+#: taersklen 0,380 laa pludselig over det — 47 % af turene fik kun kernen. Med
+#: fast loft 0,60 ville confidence vaere 0,552 BAADE foer og efter 4/11-2026:
+#: hele faldet var multiplikatoren. `_clarity_signal` laa stabilt 0,70-0,80 hele
+#: perioden, og forholdet confidence/loft 0,89-0,99.
+#:
+#: Loftet maa derfor ikke afhaenge af et signal hvis eneste aarsag er routerens
+#: egen praecision. 0,60 er den vaerdi formlen havde ved rate 0.
+_CONFIDENCE_CEILING = 0.60
+
+
+def _score(user_message: str, *, top_sim: float) -> float:
+    """Hvor sikkert rammer beskeden noget UDENFOR kerne-vaerktoejerne?
+
+    To input og intet andet: beskedens form (`_clarity_signal`) og hvor godt den
+    rammer kataloget (`top_sim`). Alt der maaler routerens EGEN historik hoerer
+    ikke her — se `_CONFIDENCE_CEILING` for maalingen bag.
+    """
     msg_clarity = _clarity_signal(user_message)
     similarity_strength = min(top_sim / 0.7, 1.0) if top_sim > 0 else 0.0
-    adaptive_floor = max(0.30, 0.60 - load_more_rate_7d * 2.0)
-    return (msg_clarity * 0.4 + similarity_strength * 0.6) * adaptive_floor
+    return (msg_clarity * 0.4 + similarity_strength * 0.6) * _CONFIDENCE_CEILING
 
 
 def _all_tool_names() -> list[str]:
@@ -126,8 +162,30 @@ def _all_tool_names() -> list[str]:
     ]
 
 
+# Værktøjer der aldrig bliver kaldt FØR de findes.
+#
+# `_always_core_set` er frekvens-drevet: pinned ∪ top-N over 7 dages
+# `tool.invoked`. Et værktøj med nul kald kommer derfor aldrig ind i kernen —
+# og kan derfor aldrig blive kaldt første gang. Det er en koldstart-fælde, og
+# den rammer især handlings-veje: man svarer først på en mail naar man KAN
+# svare, så fraværet af kald er ikke evidens for at værktøjet er overflødigt.
+#
+# Målt 10/11-2026: `gmail_send` (fuldt implementeret bag approval-kort) og
+# `gmail_get` (fuld brødtekst via format=full) stod begge i kataloget og i
+# prunerens SAFETY_FLOOR, men hverken i pinned eller i top-N. Router-vejen —
+# den der vinder i `turens_vaerktoejer` — gav 68 navne uden dem: jeg kunne se
+# emnet på en mail men ikke læse eller besvare den.
+#
+# Listen er BEVIDST kort: den er til usynlige handlings-veje, ikke en generel
+# udvidelse af kernen (hver tilføjelse koster prompt-tokens på hver tur).
+# Tilføjer man her, skal `tool_router_always_core_size` kunne rumme det —
+# ellers fortrænger man et hyppigt kaldt værktøj, og så er kuren værre end
+# sygdommen. Kernen blev målt til 68 af loftet 70 samme dag.
+_KOLDSTART_KERNE = ["gmail_get", "gmail_send"]
+
+
 def _always_core_set(limit: int) -> list[str]:
-    """Top-N tools by 7-day call count ∪ pinned set, with fallback."""
+    """Top-N tools by 7-day call count ∪ pinned set ∪ coldstart, with fallback."""
     from core.services.tool_tagger import get_pinned_set
     try:
         pinned = get_pinned_set()
@@ -153,9 +211,15 @@ def _always_core_set(limit: int) -> list[str]:
         logger.warning("tool_router._always_core_set query failed: %s", exc)
         used_top = []
 
-    core = list(dict.fromkeys(list(pinned) + used_top))
-    if not core:
-        core = list(_BOOTSTRAP_FALLBACK_CORE)
+    # Bootstrap-nettet skal stadig virke: er BÅDE pinned og kald-loggen tom,
+    # er der ingen evidens at bygge en kerne på — så send den hardcodede liste
+    # i stedet for en kerne bestaaende af to koldstart-navne.
+    if not pinned and not used_top:
+        return list(_BOOTSTRAP_FALLBACK_CORE)
+
+    # Koldstart-navnene staar FOERST i `rest`, saa de overlever klippet nedenfor
+    # uanset hvor faa kalds-pladser der er tilbage.
+    core = list(dict.fromkeys(list(_KOLDSTART_KERNE) + list(pinned) + used_top))
 
     pinned_in_core = [n for n in core if n in pinned]
     rest = [n for n in core if n not in pinned]
@@ -430,16 +494,23 @@ def _select_inner(
 
     always_core = _always_core_set(settings.tool_router_always_core_size)
     threshold = float(settings.tool_router_threshold)
-    load_more_rate = _load_more_rate_7d()
 
     try:
-        sim = top_k_similar(_embedding_query(user_message), k=settings.tool_router_k_embeddings)
+        sim = top_k_similar(
+            _embedding_query(user_message),
+            k=settings.tool_router_k_embeddings,
+            # Kort deadline MED VILJE. Et timeout her er ikke en fejl, det er
+            # et fravalg: vi gaar videre med kerne-vaerktoejerne frem for at
+            # lade turen staa stille. Se `tool_router_embed_timeout_s` for
+            # maalingen bag de 4 sekunder.
+            timeout_s=float(getattr(settings, "tool_router_embed_timeout_s", 4.0) or 4.0),
+        )
     except Exception as exc:
         logger.warning("tool_router: embedding lookup failed: %s", exc)
         sim = []
 
     top_sim = sim[0][1] if sim else 0.0
-    confidence = _score(user_message or "", top_sim=top_sim, load_more_rate_7d=load_more_rate)
+    confidence = _score(user_message or "", top_sim=top_sim)
 
     if confidence < threshold:
         # Low-confidence case (chitchat, single-word affirmations, vague

@@ -24,7 +24,7 @@ import httpx
 # så både den og opencode-oprydningen kan logge i stedet for at sluge.
 logger = logging.getLogger(__name__)
 
-from core.auth.profiles import get_provider_credentials, provider_has_real_credentials
+from core.auth.profiles import credentials_are_real, get_provider_credentials
 from core.services.cheap_provider_reasoning_budget import (
     REASONING_RETRY_BUDGET as _REASONING_RETRY_BUDGET,
     reasoning_exhausted as _reasoning_exhausted,
@@ -169,10 +169,25 @@ def provider_auth_ready(*, provider: str, auth_profile: str) -> bool:
         # Check that the auth profile exists and has usable credentials.
         from core.auth.openai_oauth import get_openai_bearer_token
         try:
-            token = get_openai_bearer_token(profile=profile, auto_reimport=False)
+            # allow_refresh=False: readiness er en LOKAL kontrol. Uden den
+            # lavede et udløbet token et HTTP-refresh her, og den vej blev
+            # kaldt fra prompt-samlingen (målt 7/12-2026 via stak-trace:
+            # _build_active_capabilities → cheap_lane_execution_truth →
+            # select_cheap_lane_target → auth_snapshot → provider_auth_ready).
+            token = get_openai_bearer_token(
+                profile=profile, auto_reimport=False, allow_refresh=False
+            )
             return bool(token)
         except Exception:
             return False
+    if normalized_provider in {"copilot-free", "copilot-premium"}:
+        from core.auth.copilot_session import resolve_copilot_profile
+        from core.auth.profiles import get_provider_state
+
+        copilot_profile = resolve_copilot_profile(profile)
+        return get_provider_state(
+            profile=copilot_profile, provider="github-copilot"
+        ) is not None
     credentials = get_provider_credentials(profile=profile, provider=normalized_provider)
     if not credentials:
         return False
@@ -181,7 +196,7 @@ def provider_auth_ready(*, provider: str, auth_profile: str) -> bool:
             str(credentials.get("api_key") or "").strip()
             and str(credentials.get("account_id") or "").strip()
         )
-    return provider_has_real_credentials(profile=profile, provider=normalized_provider)
+    return credentials_are_real(credentials)
 
 
 def list_provider_models(
@@ -300,7 +315,18 @@ def _resolve_egress_proxy(*, provider: str, auth_profile: str) -> str | None:
     return _sel._resolve_proxy(egress)
 
 
-def _execute_provider_chat(
+def _execute_provider_chat(**kwargs) -> dict[str, object]:
+    """Alle udbyder-chatkald passerer her; kropslaget (somatic) måler dem.
+
+    Se ``somatic_daemon.track_request``: uden målingen stod kropslaget konstant
+    "steady", fordi ingen producent fodrede latens/aktive-kald-tællerne.
+    """
+    from core.services.somatic_daemon import track_request
+    with track_request():
+        return _execute_provider_chat_dispatch(**kwargs)
+
+
+def _execute_provider_chat_dispatch(
     *,
     provider: str,
     model: str,
@@ -363,11 +389,16 @@ def _execute_provider_chat(
     if provider in ("ollama", "ollama-a2"):
         # ollama-a2 = account2's separate ollama-cloud-konto på 10.0.0.45; samme
         # native /api/chat-sti, men base_url + provider-label kommer fra slot'et.
+        # `messages`/`tools` sendes med: Ollamas /api/chat kan værktøjer, og
+        # grenen her fladede tidligere transkriptet til én streng FØR kaldet,
+        # så et rutine-run mistede sit skema og sit værktøjsresultat.
         return _with_quota_observation(provider, auth_profile, _f._execute_local_ollama_chat(
             model=model,
             base_url=base_url,
             message=message,
             provider=provider,
+            messages=messages,
+            tools=tools,
         ))
     if provider == "arko":
         return _with_quota_observation(
@@ -804,8 +835,41 @@ _DSML_OPEN = "<｜｜DSML｜｜tool_calls>"
 _DSML_CLOSE = "</｜｜DSML｜｜tool_calls>"
 _DSML_CALLS_OPEN = "<｜｜DSML｜｜ calls>"
 _DSML_CALLS_CLOSE = "</｜｜DSML｜｜ calls>"
-_DSML_OPENERS = (_DSML_OPEN, _DSML_CALLS_OPEN)
+# 30/10-2026 (Bjørn: «nu leaker du osse»): modellen kan starte sin DSL midt i
+# blokken — uden `calls`-omslaget — så den første token er `invoke` eller
+# `parameter`. Målt i 104 persisterede lækager: 59 startede med `calls`,
+# 2 med `invoke`, 43 med andre former. Uden disse to åbnere så stripperen
+# ingenting og lod hele blokken passere til den gemte besked.
+_DSML_INVOKE_OPEN = "<｜｜DSML｜｜ invoke"
+_DSML_PARAM_OPEN = "<｜｜DSML｜｜ parameter"
+# Closer-formerne. En lækage kan STARTE midt i blokken — den første token er så
+# `</｜｜DSML｜｜ parameter>` eller `</｜｜DSML｜｜ invoke>`, altså en LUKKER uden
+# nogen åbner foran. Målt 30/10-2026 på besked 236732: stripperen så ingenting
+# og lod hele halen passere. Behandles de som åbnere, dræbes halen fra første
+# token — der er intet legitimt indhold i en bar DSML-closer.
+_DSML_INVOKE_CLOSE = "</｜｜DSML｜｜ invoke"
+_DSML_PARAM_CLOSE = "</｜｜DSML｜｜ parameter"
+# 30/10-2026 (målt, ikke gættet): closer-formerne lå først i `_DSML_OPENERS` for
+# at dræbe en hale der STARTER midt i blokken. Det var forkert. En LEGITIM lukker
+# — `</｜｜DSML｜｜ calls>` der afslutter en blok — blev dermed også læst som en
+# åbner: stod blokken midt i teksten, blev dens egen lukker spist, blokken kunne
+# aldrig slutte, og ALT hvad der stod efter den forsvandt. Målt i
+# tests/test_visible_first_pass_dsml.py: «Anden del af svaret.» blev ædt.
+# Nu er de hvad de er — MARKUP-RESTER: et token uden nogen åbner foran. Resten
+# dræbes som token; teksten efter den er ægte indhold og skal blive stående.
+_DSML_OPENERS = (
+    _DSML_OPEN,
+    _DSML_CALLS_OPEN,
+    _DSML_INVOKE_OPEN,
+    _DSML_PARAM_OPEN,
+)
 _DSML_CLOSERS = (_DSML_CLOSE, _DSML_CALLS_CLOSE)
+_DSML_RESIDUE = (
+    _DSML_INVOKE_CLOSE,
+    _DSML_PARAM_CLOSE,
+    _DSML_CALLS_CLOSE,
+    _DSML_CLOSE,
+)
 
 
 def contains_dsml_tool_intent(text: str | None) -> bool:
@@ -849,30 +913,49 @@ def _strip_dsml_leak(buffer: str, in_block: bool) -> tuple[str, str, bool]:
             buffer = buffer[close_idx + len(closer):]
             in_block = False
             continue
-        # Not in block — find next opener
-        matches = [(buffer.find(opener), opener) for opener in _DSML_OPENERS]
-        matches = [(idx, opener) for idx, opener in matches if idx >= 0]
+        # Not in block — find the NEAREST of opener and markup-rest.
+        matches: list[tuple[int, str, bool]] = []
+        for opener in _DSML_OPENERS:
+            _i = buffer.find(opener)
+            if _i >= 0:
+                matches.append((_i, opener, True))
+        for rest in _DSML_RESIDUE:
+            _i = buffer.find(rest)
+            if _i >= 0:
+                matches.append((_i, rest, False))
         if not matches:
-            # No full opener. But the buffer's tail could still be a partial
-            # opener mid-stream (e.g. ends with "<｜｜D"). Hold back any tail
-            # that *could* be a prefix of the opener to avoid emitting "<｜"
-            # before deciding.
+            # No full token. But the buffer's tail could still be a partial
+            # token mid-stream (e.g. ends with "<｜｜D"). Hold back any tail
+            # that *could* be a prefix of one, so we don't emit "<｜" before
+            # deciding whether it opens a block or is residue.
             tail_keep = 0
-            for opener in _DSML_OPENERS:
-                for k in range(1, min(len(opener), len(buffer)) + 1):
-                    if opener.startswith(buffer[-k:]):
+            for tok in (*_DSML_OPENERS, *_DSML_RESIDUE):
+                for k in range(1, min(len(tok), len(buffer)) + 1):
+                    if tok.startswith(buffer[-k:]):
                         tail_keep = max(tail_keep, k)
             if tail_keep:
                 safe.append(buffer[:-tail_keep])
                 return "".join(safe), buffer[-tail_keep:], in_block
             safe.append(buffer)
             return "".join(safe), "", in_block
-        # Emit prefix before the opener, then enter block
-        open_idx, opener = min(matches, key=lambda item: item[0])
-        if open_idx > 0:
-            safe.append(buffer[:open_idx])
-        buffer = buffer[open_idx + len(opener):]
-        in_block = True
+        hit_idx, tok, is_open = min(matches, key=lambda item: (item[0], not item[2]))
+        if hit_idx > 0:
+            safe.append(buffer[:hit_idx])
+        buffer = buffer[hit_idx + len(tok):]
+        if is_open:
+            in_block = True
+            continue
+        # Markup-REST: dræb selve tag'et — teksten EFTER det er ægte indhold.
+        # `</｜｜DSML｜｜ parameter>` har sin `>` lige efter tokenet; bærer den
+        # attributter, stopper vi ved første `>` uden linjeskift i nærheden, så
+        # vi aldrig sluger prosa.
+        if buffer.startswith(">"):
+            buffer = buffer[1:]
+        else:
+            _gt = buffer.find(">", 0, 120)
+            if _gt >= 0 and "\n" not in buffer[:_gt]:
+                buffer = buffer[_gt + 1:]
+        continue
     return "".join(safe), "", in_block
 
 
@@ -1147,7 +1230,10 @@ _OLLAMA_LOCAL_TIMEOUT_SECONDS = 120
 
 
 def _execute_local_ollama_chat(
-    *, model: str, base_url: str, message: str, provider: str = "ollama"
+    *, model: str, base_url: str, message: str | None = None,
+    provider: str = "ollama",
+    messages: list[dict] | None = None,
+    tools: list[dict] | None = None,
 ) -> dict[str, object]:
     """Call an Ollama instance with a specific model.
 
@@ -1164,11 +1250,23 @@ def _execute_local_ollama_chat(
     counterfactual prompts are longer than the typical heartbeat probe.
     """
     url = str(base_url or "http://127.0.0.1:11434").rstrip("/")
-    payload = {
+    # Værktøjer: Ollama's native /api/chat tager et `tools`-array og svarer med
+    # `message.tool_calls` — MÅLT 25/10-2026 direkte mod 127.0.0.1:11434, hvor
+    # deepseek-v4.1-flash:cloud svarede med tre rigtige madopskrift-kald.
+    # Grenen her sendte tidligere hverken `messages` eller `tools`, så et
+    # rutine-run faldt tilbage til ren tekst og svarede «jeg har ikke adgang
+    # til et madopskrift-værktøj». Transkriptet foretrækkes når det findes —
+    # en værktøjs-løkke kan ikke udtrykkes i én streng.
+    samtale = [dict(m) for m in (messages or ())] or [
+        {"role": "user", "content": str(message or "")}
+    ]
+    payload: dict[str, object] = {
         "model": str(model or "").strip(),
-        "messages": [{"role": "user", "content": message}],
+        "messages": samtale,
         "stream": False,
     }
+    if tools:
+        payload["tools"] = [dict(t) for t in tools]
     try:
         # Use urllib directly with extended timeout — _http_json is locked
         # to _DEFAULT_TIMEOUT_SECONDS and shared by many providers.
@@ -1204,6 +1302,26 @@ def _execute_local_ollama_chat(
             code = "provider-error"
         raise CheapProviderError(provider=provider, code=code, message=err)
     text = str((data.get("message") or {}).get("content") or "").strip()
+    from core.services.ollama_usage import bogfoer_ollama_kald_status
+
+    input_tokens = int(data.get("prompt_eval_count") or 0)
+    output_tokens = int(data.get("eval_count") or 0)
+    # Inline (ikke import fra visible_model_ollama: cirkulær, fejler i frisk proces — se adf3296bf).
+    _tot = max(0, int(input_tokens or 0))
+    cache_hit = max(0, min(int(data.get("prompt_eval_cached_count") or 0), _tot))
+    cache_miss = _tot - cache_hit
+    cost_usd, _bogfoert = bogfoer_ollama_kald_status(
+        provider=provider,
+        model=model,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cache_hit_tokens=cache_hit,
+        cache_miss_tokens=cache_miss,
+        lane="cheap",
+    )
+    # Ollamas tool_calls har `function.arguments` som et OBJEKT (ikke en
+    # JSON-streng som OpenAI). _normalisér_tool_calls accepterer begge.
+    tool_calls = (data.get("message") or {}).get("tool_calls") or []
     return {
         "lane": "cheap",
         "provider": provider,
@@ -1212,9 +1330,11 @@ def _execute_local_ollama_chat(
         "execution_mode": "public-safe-local-ollama",
         "source": "cheap-provider-runtime",
         "text": text,
-        "input_tokens": _estimate_tokens(message),
-        "output_tokens": _estimate_tokens(text),
-        "cost_usd": 0.0,
+        "tool_calls": list(tool_calls) if isinstance(tool_calls, list) else [],
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cost_usd": cost_usd,
+        "cost_recorded": _bogfoert,
     }
 
 
@@ -1235,6 +1355,23 @@ def _execute_public_safe_local_ollama(*, message: str) -> dict[str, object]:
         provider="ollama",
     )
     text = str((data.get("message") or {}).get("content") or "").strip()
+    from core.services.ollama_usage import bogfoer_ollama_kald_status
+
+    input_tokens = int(data.get("prompt_eval_count") or 0)
+    output_tokens = int(data.get("eval_count") or 0)
+    # Inline (ikke import fra visible_model_ollama: cirkulær, fejler i frisk proces — se adf3296bf).
+    _tot = max(0, int(input_tokens or 0))
+    cache_hit = max(0, min(int(data.get("prompt_eval_cached_count") or 0), _tot))
+    cache_miss = _tot - cache_hit
+    cost_usd, _bogfoert = bogfoer_ollama_kald_status(
+        provider="ollama",
+        model=str(target.get("model") or "").strip(),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cache_hit_tokens=cache_hit,
+        cache_miss_tokens=cache_miss,
+        lane="local",
+    )
     return {
         "lane": "local",
         "provider": "ollama",
@@ -1243,9 +1380,10 @@ def _execute_public_safe_local_ollama(*, message: str) -> dict[str, object]:
         "execution_mode": "public-safe-local-fallback",
         "source": "cheap-provider-runtime",
         "text": text,
-        "input_tokens": _estimate_tokens(message),
-        "output_tokens": _estimate_tokens(text),
-        "cost_usd": 0.0,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cost_usd": cost_usd,
+        "cost_recorded": _bogfoert,
     }
 
 
@@ -1255,6 +1393,21 @@ def _require_credentials(*, profile: str, provider: str) -> dict[str, object]:
     # give tom auth_profile for keyless providers (kilo/pollinations) — normalisering
     # her gør at en evt. gemt token (kilo's JWT under "default") stadig hentes.
     profile = (str(profile or "").strip()) or "default"
+    if provider in {"copilot-free", "copilot-premium"}:
+        from core.auth.copilot_session import (
+            get_copilot_session_token,
+            resolve_copilot_profile,
+        )
+
+        copilot_profile = resolve_copilot_profile(profile)
+        try:
+            return {"api_key": get_copilot_session_token(profile=copilot_profile)}
+        except Exception as exc:
+            raise CheapProviderError(
+                provider=provider,
+                code="auth-not-ready",
+                message=f"{provider} Copilot session unavailable: {exc}",
+            ) from exc
     # auth_kind=none (Pollinations/OVHcloud/kilo anon) kræver INGEN credential-entry —
     # returnér tom dict så adapteren udelader Authorization-headeren (linje ~650).
     # try/except: enhver profil-fejl → {} (kør anonymt), aldrig crash i cheap-lane.
@@ -1524,6 +1677,10 @@ def _notify_checkin_required(provider: str) -> None:
                 return  # allerede nudget i dag
         nudge_broend.push(
             source=src, kind="provider_checkin", importance="normal",
+            # Emne-noeglen (5/11-2026): uden den gaetter _emne_for() ud fra de
+            # foerste fire ord, og to formuleringer af samme sag taeller som to
+            # emner — saa slipper samme checkin gennem kadence-loftet igen.
+            emne=f"provider-checkin:{provider}",
             message=(f"{provider} er låst i dag — den kræver Bjørns daglige Discord-/checkin. "
                      f"Hvis du får brug for dens modeller (gpt-5.5-mini/grok-4.1-fast/"
                      f"deepseek-v4-pro), så bed Bjørn køre /checkin på deres server."),
@@ -1678,7 +1835,11 @@ _DEEPSEEK_PRICES_PER_M: dict[str, dict[str, Decimal]] = {
 
 
 def _deepseek_price_table(model: str) -> dict[str, Decimal] | None:
-    if model == "deepseek-v4-flash":
+    # BEGGE navne: `deepseek-flash` er det kanoniske i dag, og
+    # `deepseek-v4-flash` er legacy-navnet der serveres af den. Stod kun
+    # det gamle her, gav et konfigurations-skift `None` -> pris 0.
+    from core.services.deepseek_modelnavne import er_flash
+    if er_flash(model):
         return _DEEPSEEK_PRICES_PER_M["deepseek-v4-flash"]
     if model == "deepseek-v4-pro":
         from datetime import datetime, timezone

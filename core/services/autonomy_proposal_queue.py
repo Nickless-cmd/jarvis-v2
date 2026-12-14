@@ -36,6 +36,7 @@ from core.runtime.db import (
 )
 from core.services.attributed_git_commit import commit_with_attribution
 from core.services.commit_attribution import CommitAttribution
+from core.services.git_actions import validate_explicit_paths
 
 logger = logging.getLogger(__name__)
 
@@ -223,6 +224,30 @@ def approve_proposal(
         except Exception:
             pass
         return {"status": "failed", "proposal": resolved, "error": str(exc)}
+    # Executorens EGEN status afgoer (2/10-2026). Foer blev proposalen sat til
+    # «executed» uanset hvad executoren svarede — saa et «stale»-svar (filen
+    # aendret under forslaget, guard i _execute_source_edit_proposal) blev meldt
+    # som en SUCCES. Maalt samme dag: 3 af 5 source-edits skrev INTET til disken
+    # og meldte alligevel «executed successfully». Den falske kvittering er
+    # farligere end fejlen: den faar kalderen til at tro arbejdet er landet.
+    _exec_status = str(result.get("status") or "") if isinstance(result, dict) else ""
+    if _exec_status in ("error", "stale", "failed"):
+        _why = str(result.get("error") or _exec_status) if isinstance(result, dict) else _exec_status
+        resolved = resolve_autonomy_proposal(
+            proposal_id,
+            status="failed",
+            resolved_by="executor",
+            resolution_note=f"Executor svarede {_exec_status}: {_why[:200]}",
+            execution_result=result if isinstance(result, dict) else {"value": result},
+        )
+        try:
+            event_bus.publish(
+                "autonomy_proposal.execution_failed",
+                {"proposal_id": proposal_id, "kind": kind, "error": _exec_status},
+            )
+        except Exception:  # self-safe: en event-fejl maa ikke skjule den aegte aarsag
+            pass
+        return {"status": "failed", "proposal": resolved, "error": _why}
     resolved = resolve_autonomy_proposal(
         proposal_id,
         status="executed",
@@ -272,6 +297,29 @@ def reject_proposal(
         resolved_by="bjorn",
         resolution_note=resolution_note or "Rejected",
     )
+    # AFVISNING SKAL LUKKE FUNDET (målt 3/11-2026).
+    #
+    # Godkendelse lukker fundet via _execute_instrument_fix_proposal. Afvisning
+    # gjorde ikke: fundet blev staaende `open`, daemonen filede det igen, og
+    # naeste runde afviste det igen. Maalt: 75 afviste instrument-forslag havde
+    # stadig deres fund `open` — mens 734 afviste (dismissed) havde lukket dem.
+    # Et «nej» der ikke lukker sagen, er et spoergsmaal der bliver stillet for
+    # evigt. Status er `dismissed`, ikke `accepted`: et afslag betyder «ret det
+    # ikke», ikke «moensteret er godkendt».
+    if str(proposal.get("kind") or "") == "instrument_fix":
+        try:
+            import json as _json
+
+            from core.runtime import db_instrument as _dbi
+
+            _payload = proposal.get("payload") or proposal.get("payload_json") or {}
+            if isinstance(_payload, str):
+                _payload = _json.loads(_payload or "{}")
+            _sig = str(((_payload.get("finding") or {}).get("signature")) or "").strip()
+            if _sig:
+                _dbi.set_finding_status(_sig, "dismissed")
+        except Exception as exc:  # self-safe: en lukke-fejl maa ikke vaelte afvisningen
+            logger.warning("reject_proposal: kunne ikke lukke fund for %s: %s", proposal_id, exc)
     try:
         event_bus.publish(
             "autonomy_proposal.rejected",
@@ -401,6 +449,49 @@ def _execute_source_edit_proposal(payload: dict) -> dict:
     new_fingerprint = _fp(new_content)
     readback_match = readback_fingerprint == new_fingerprint
 
+    # 3/11-2026: readback'en blev BEREGNET men ikke HANDHÆVET. Et mismatch gik
+    # videre som «executed», `approve_proposal` kvitterede succes og
+    # `_auto_commit_after_source_edit` lavede en rigtig git-commit af et
+    # indhold disken ikke bar. Samme form som «stale»-fixet 2/10: en maaling
+    # der ikke afgoer udfaldet. Status er derfor «error», saa fejl-grenen i
+    # `approve_proposal` rammer og commit-stien aldrig naas.
+    if not readback_match:
+        # RESTTILSTAND (3/11-2026, rettet samme aften): jeg skrev foerst
+        # «filen ER skrevet» og satte `disk_touched: True`. Det var en SLUTNING,
+        # ikke en maaling: `write_text` returnerede uden exception, men det
+        # beviser kun at kaldet blev gjort — ikke at disken aendrede sig.
+        # Beviset imod stod i min egen test: den patchede `write_text` til at
+        # goere INTET og kraevede alligevel `disk_touched is True`. En groen
+        # test der bekraeftede det modsatte af hvad den selv forhindrede.
+        #
+        # Det eneste der kan afgoeres her er:
+        #   write_attempted  = kaldet returnerede uden exception (observeret)
+        #   readback_match   = disken baerer ikke det skrevne (observeret)
+        #   disk_changed     = readback afviger fra den foer laeste tilstand
+        #                      (observeret — men siger INTET om hvor mange
+        #                      mellemliggende skrivninger der er sket)
+        # Konklusionen «undersoeg filen» er derfor et KRAV til naeste forsoeg,
+        # ikke en paastand om diskens tilstand.
+        disk_changed = readback_fingerprint != current_fingerprint
+        return {
+            "status": "error",
+            "error": (
+                "readback mismatch: skrivningen blev FORSOEGT, men disken baerer "
+                "ikke det skrevne indhold — undersoeg filens faktiske tilstand "
+                "foer et nyt forsoeg (antag hverken at den blev skrevet eller at "
+                f"den er uaendret; wanted={new_fingerprint} "
+                f"got={readback_fingerprint})"
+            ),
+            "target_path": target_path,
+            "write_attempted": True,
+            "readback_match": False,
+            "disk_changed": disk_changed,
+            "requires_inspection": True,
+            "current_fingerprint": current_fingerprint,
+            "new_fingerprint": new_fingerprint,
+            "readback_fingerprint": readback_fingerprint,
+        }
+
     return {
         "status": "executed",
         "target_path": target_path,
@@ -510,7 +601,7 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
 
     Payload schema:
         {
-            "files": ["path/to/file", ...],  # relative paths to stage; ["."] for all
+            "files": ["path/to/file", ...],  # required explicit file paths to stage
             "message": "commit message",
             "project_root": "/abs/path/to/repo",
         }
@@ -518,7 +609,6 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
     import subprocess as _sp
     from pathlib import Path as _Path
 
-    files = payload.get("files") or ["."]
     message = str(payload.get("message") or "").strip()
     project_root = str(payload.get("project_root") or "")
 
@@ -527,8 +617,17 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
     if not project_root or not _Path(project_root).is_dir():
         return {"status": "error", "error": f"project_root not found: {project_root}"}
 
+    raw_files = payload.get("files")
+    if isinstance(raw_files, str):
+        raw_files = [raw_files]
+    elif not isinstance(raw_files, (list, tuple)):
+        raw_files = []
+    files, path_error = validate_explicit_paths(raw_files, repo=_Path(project_root))
+    if path_error:
+        return {"status": "error", "error": f"invalid files: {path_error}"}
+
     # Stage files
-    add_cmd = ["git", "add", "--"] + [str(f) for f in files]
+    add_cmd = ["git", "add", "--", *files]
     add_result = _sp.run(add_cmd, capture_output=True, text=True, cwd=project_root)
     if add_result.returncode != 0:
         return {
@@ -549,7 +648,7 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
             origin="autonomous",
             approved_by=str(context.get("approved_by") or "bjorn"),
         ),
-        paths=tuple(str(f) for f in files),
+        paths=files,
         author="Jarvis <jarvis@srvlab.dk>",
     )
     if commit_result.returncode != 0:
@@ -569,7 +668,7 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
         _eb.publish("coding_lane.commit_landed", {
             "sha": commit_hash,
             "message": message[:200],
-            "files": files,
+            "files": list(files),
             "author": "Jarvis <jarvis@srvlab.dk>",
             "project_root": project_root,
         })
@@ -602,7 +701,7 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
         "status": "executed",
         "commit": commit_hash,
         "message": message,
-        "files": files,
+        "files": list(files),
         "output": output,
     }
 
@@ -654,8 +753,169 @@ def _execute_instrument_fix_proposal(payload: dict) -> dict:
     }
 
 
+def _execute_prompt_evolution_proposal(payload: dict) -> dict:
+    """Execute an approved prompt-evolution proposal.
+
+    APPLY-VEJEN (28/10-2026). Indtil nu fandtes der INGEN vej fra et
+    prompt-forslag til virkning: `prompt_evolution_runtime` producerede 65
+    forslag, hvoraf 0 blev anvendt, fordi der hverken var en executor eller en
+    status der hed «applied». Docstringen sagde «proposal-only» — og det var
+    sandt, men det var ikke tilsigtet at intet MENNESKE kunne anvende dem.
+
+    To ting er vaerd at vide om denne executor:
+
+    1. `prompt_mutation_loop.apply_mutation()` ERSTATTER hele filen med
+       `new_content`. Den tilfoejer ikke en saetning. Derfor laeses filen
+       foerst, fragmentet indsaettes under en navngivet sektion, og hele
+       indholdet skrives tilbage. Uden det trin ville en godkendelse slette
+       HEARTBEAT.md og efterlade én saetning.
+
+    2. Fragmentet skal vaere en INSTRUKTION, ikke en beskrivelse af en
+       instruktion. De 65 oprindelige forslag bar metadata-prosa («Bounded
+       focus-nudge proposal for HEARTBEAT.md. Prompt target=...»), som ville
+       skrive systemprosa ind i prompten. Executoren afviser derfor tomt
+       fragment og fragmenter der aabner med en beskrivelse.
+
+    Payload schema:
+        {"proposal_id": "runtime-prompt-evolution-...",
+         "target_file": "HEARTBEAT.md",
+         "candidate_fragment": "Keep the next step plain, bounded, ..."}
+    """
+    from core.services import prompt_mutation_loop as pml
+    from core.runtime import db_runtime_self as drs
+
+    proposal_id = str(payload.get("proposal_id") or "").strip()
+    if not proposal_id:
+        return {"status": "error", "error": "proposal_id is required"}
+
+    row = drs.get_runtime_self_authored_prompt_proposal(proposal_id)
+    if row is None:
+        return {"status": "error", "error": f"proposal not found: {proposal_id}"}
+
+    target_file = str(payload.get("target_file") or "HEARTBEAT.md").strip()
+    fragment = str(
+        payload.get("candidate_fragment")
+        or row.get("candidate_fragment")
+        or ""
+    ).strip()
+    if not fragment:
+        return {
+            "status": "error",
+            "error": "proposal carries no candidate_fragment — nothing to apply",
+        }
+
+    # Vaern: fragmentet skal vaere en instruktion, ikke en beskrivelse.
+    beskrivelse = (
+        "proposal for", "prompt target=", "candidate fragment present",
+        "bounded ", "proposal-only",
+    )
+    if any(fragment.lower().startswith(b) for b in beskrivelse):
+        return {
+            "status": "error",
+            "error": "candidate_fragment is metadata prose, not an instruction",
+        }
+
+    try:
+        path = pml._workspace_path(target_file)
+        previous = path.read_text(encoding="utf-8")
+    except Exception as exc:  # self-safe: returnerer fejlen som svar, sluger den ikke
+        return {"status": "error", "error": f"could not read {target_file}: {exc}"}
+
+    markoer = "## Anvendt prompt-justering"
+    if markoer in previous:
+        # Idempotent: samme sektion erstattes, ikke duplikeret.
+        hoved = previous.split(markoer, 1)[0].rstrip()
+        nyt_indhold = f"{hoved}\n\n{markoer}\n\n{fragment}\n"
+    else:
+        nyt_indhold = f"{previous.rstrip()}\n\n{markoer}\n\n{fragment}\n"
+
+    try:
+        mutation_id = pml.apply_mutation(
+            target_file=target_file,
+            new_content=nyt_indhold,
+            source="prompt_evolution",
+            reason=f"approved proposal {proposal_id}",
+            metadata={"proposal_id": proposal_id},
+        )
+    except Exception as exc:  # self-safe: returnerer fejlen som svar, sluger den ikke
+        return {"status": "error", "error": f"apply_mutation refused: {exc}"}
+
+    drs.update_runtime_self_authored_prompt_proposal_status(
+        proposal_id,
+        status="applied",
+        updated_at=datetime.now(UTC).isoformat(),
+        status_reason=f"applied to {target_file} as {mutation_id}",
+    )
+
+    try:
+        event_bus.publish("prompt_evolution.proposal_applied", {
+            "proposal_id": proposal_id,
+            "target_file": target_file,
+            "mutation_id": mutation_id,
+        })
+    except Exception:  # self-safe: en event-fejl maa ikke vaelte skrivningen
+        pass
+
+    return {
+        "status": "executed",
+        "proposal_id": proposal_id,
+        "target_file": target_file,
+        "mutation_id": mutation_id,
+        "action": "prompt_fragment_applied",
+    }
+
+
+def propose_prompt_evolution_apply(
+    proposal_id: str,
+    *,
+    target_file: str = "HEARTBEAT.md",
+    created_by: str = "jarvis",
+) -> dict:
+    """Rejs et prompt-forslag til MENNESKETS godkendelse.
+
+    Dette er den manglende forbindelse: forslaget lever i
+    `runtime_self_authored_prompt_proposals`, men godkendelses-vejen lever i
+    `autonomy_proposals`. Uden denne funktion kan et forslag aldrig naa fra
+    «fresh» til «applied» — praecis de 65 forslag, der stod i tre maaneder.
+
+    Returnerer {"status": "queued"|"error", ...}. Selve skrivningen sker
+    FOERST naar et menneske godkender.
+    """
+    from core.runtime import db_runtime_self as drs
+
+    row = drs.get_runtime_self_authored_prompt_proposal(proposal_id)
+    if row is None:
+        return {"status": "error", "error": f"proposal not found: {proposal_id}"}
+
+    fragment = str(row.get("candidate_fragment") or "").strip()
+    if not fragment:
+        return {
+            "status": "error",
+            "error": "proposal carries no candidate_fragment — nothing to apply",
+        }
+
+    created = create_autonomy_proposal(
+        proposal_id=f"prompt-apply-{uuid4().hex[:12]}",
+        kind="prompt-evolution",
+        title=f"Anvend prompt-justering i {target_file}",
+        rationale=(
+            f"Forslag {proposal_id} baerer en indsaettelig saetning. "
+            f"Godkendelse skriver den ind i {target_file} under "
+            f"«## Anvendt prompt-justering» med snapshot og auto-rollback."
+        ),
+        payload={
+            "proposal_id": proposal_id,
+            "target_file": target_file,
+            "candidate_fragment": fragment,
+        },
+        created_by=created_by,
+    )
+    return {"status": "queued", "autonomy_proposal": created}
+
+
 # Register built-ins on import
 register_proposal_executor("memory-rewrite", _execute_memory_rewrite_proposal)
 register_proposal_executor("source-edit", _execute_source_edit_proposal)
 register_proposal_executor("git-commit", _execute_git_commit_proposal)
 register_proposal_executor("instrument_fix", _execute_instrument_fix_proposal)
+register_proposal_executor("prompt-evolution", _execute_prompt_evolution_proposal)

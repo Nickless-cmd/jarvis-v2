@@ -115,8 +115,11 @@ def test_provider_auth_ready_normalizes_empty_profile_to_default(monkeypatch):
         return {"api_key": "k"} if profile == "default" else None
 
     monkeypatch.setattr(mod, "get_provider_credentials", _fake_get)
-    monkeypatch.setattr(mod, "provider_has_real_credentials",
-                        lambda *, profile, provider: profile == "default")
+    # 24/10-2026: vurderingen er nu en ren dict-funktion (`credentials_are_real`)
+    # kaldt med de credentials adapteren ALLEREDE har hentet — ikke længere
+    # `provider_has_real_credentials`, som hentede dem forfra. Denne test måler
+    # profil-normalisering, så den isolerer vurderingen som før.
+    monkeypatch.setattr(mod, "credentials_are_real", lambda credentials: bool(credentials))
     # cerebras = bearer openai-chat provider i defaults
     assert mod.provider_auth_ready(provider="cerebras", auth_profile="") is True
     assert mod.provider_auth_ready(provider="cerebras", auth_profile="default") is True
@@ -365,6 +368,30 @@ def test_copilot_cost_classes():
     assert "gpt-4o" in CHEAP_PROVIDER_DEFAULTS["copilot-free"]["static_models"]
 
 
+def test_copilot_pool_aliases_share_github_oauth_profile(monkeypatch):
+    """The pool's price-class ids authenticate through one GitHub OAuth state."""
+    import core.auth.copilot_session as session
+    import core.services.cheap_provider_runtime_adapters as mod
+
+    monkeypatch.setattr(session, "resolve_copilot_profile", lambda preferred: "copilot")
+    monkeypatch.setattr(
+        session, "get_copilot_session_token", lambda *, profile: "fake-value"
+    )
+    monkeypatch.setattr(
+        "core.auth.profiles.get_provider_state",
+        lambda *, profile, provider: {
+            "profile": profile,
+            "provider": provider,
+            "status": "active",
+        },
+    )
+
+    assert mod.provider_auth_ready(provider="copilot-premium", auth_profile="")
+    assert mod._require_credentials(
+        profile="", provider="copilot-premium"
+    ) == {"api_key": "fake-value"}  # pragma: allowlist secret
+
+
 def test_openai_compatible_set_derived_from_protocol():
     """15. jul: _OPENAI_COMPATIBLE_PROVIDERS udledes fra protocol → auto-inkluderer alle
     openai-chat (nye + gemini/cloudflare). Fikser balancer 'unsupported-provider' +
@@ -441,6 +468,84 @@ def test_ollama_a2_dispatch_labels_provider(monkeypatch):
     assert r["text"] == "OK"
 
 
+def test_ollama_adapter_bogfoerer_faktiske_tokens(monkeypatch):
+    """Cheap-lanens native Ollama-adapter skal bogføre svarets måling."""
+    import json as _json
+    import core.services.cheap_provider_runtime_adapters as mod
+
+    rows: list[dict] = []
+    monkeypatch.setattr(
+        "core.costing.ledger.record_cost", lambda **kw: rows.append(kw)
+    )
+    _ollama_urlopen_shim(
+        monkeypatch,
+        _json.dumps(
+            {
+                "message": {"content": "OK"},
+                "prompt_eval_count": 700,
+                "prompt_eval_cached_count": 450,
+                "eval_count": 18,
+            }
+        ).encode(),
+    )
+
+    result = mod._execute_local_ollama_chat(
+        model="deepseek-v4.1-flash:cloud",
+        base_url="https://ollama.test",
+        message="hi",
+        provider="ollama",
+    )
+    assert len(rows) == 1
+    assert rows[0]["input_tokens"] == 700
+    assert rows[0]["output_tokens"] == 18
+    assert rows[0]["cache_hit_tokens"] == 450
+    assert rows[0]["cache_miss_tokens"] == 250
+    assert rows[0]["cost_usd"] > 0
+    assert result["cost_usd"] > 0
+
+
+def test_public_safe_ollama_fallback_bogfoerer_faktiske_tokens(monkeypatch):
+    import core.services.cheap_provider_runtime_adapters as mod
+    from core.runtime import provider_router
+
+    rows: list[dict] = []
+    monkeypatch.setattr(
+        provider_router,
+        "resolve_provider_router_target",
+        lambda *, lane: {
+            "active": True,
+            "provider": "ollama",
+            "model": "deepseek-v4.1-flash:cloud",
+            "base_url": "https://ollama.test",
+        },
+    )
+    monkeypatch.setattr(
+        "core.costing.ledger.record_cost", lambda **kw: rows.append(kw)
+    )
+    monkeypatch.setattr(
+        mod._facade(),
+        "_http_json",
+        lambda *_a, **_kw: (
+            {
+                "message": {"content": "OK"},
+                "prompt_eval_count": 600,
+                "prompt_eval_cached_count": 400,
+                "eval_count": 16,
+            },
+            {},
+        ),
+    )
+
+    result = mod._execute_public_safe_local_ollama(message="hi")
+    assert len(rows) == 1
+    assert rows[0]["input_tokens"] == 600
+    assert rows[0]["output_tokens"] == 16
+    assert rows[0]["cache_hit_tokens"] == 400
+    assert rows[0]["cache_miss_tokens"] == 200
+    assert rows[0]["cost_usd"] > 0
+    assert result["cost_usd"] > 0
+
+
 def test_ollama_a2_error_body_raises_not_silent_completion(monkeypatch):
     """Ollama melder subscription/kvote som {"error": ...} med HTTP 200. Det skal
     blive en ægte CheapProviderError (så balanceren cooldown'er), IKKE en tavs
@@ -456,3 +561,125 @@ def test_ollama_a2_error_body_raises_not_silent_completion(monkeypatch):
             message="hi", provider="ollama-a2")
     assert ei.value.code == "model-not-found"
     assert ei.value.provider == "ollama-a2"
+
+
+def test_auth_ready_laeser_credentials_en_gang(monkeypatch):
+    """Ét readiness-kald må læse credentials ÉN gang — ikke to.
+
+    MÅLT 24/10-2026: `provider_auth_ready` hentede credentials og kaldte derefter
+    `provider_has_real_credentials(profile=…, provider=…)`, som hentede dem IGEN.
+    Hvert `get_provider_credentials()` læser både state.json og credentials.json,
+    så det var FIRE JSON-læsninger per readiness-kald.
+
+    Fælden: adapteren gør `from core.auth.profiles import get_provider_credentials`
+    — det er en KOPI i adapter-modulet. Patcher man kun `profiles`, måler man kun
+    anden halvdel og testen grønner falsk. Begge steder patches med samme tæller.
+    """
+    from core.services import cheap_provider_runtime_adapters as mod
+    import core.auth.profiles as prof
+
+    kald = {"n": 0}
+
+    def taellende(*, profile, provider):
+        kald["n"] += 1
+        return {"api_key": "rigtig-noegle"}  # pragma: allowlist secret
+
+    monkeypatch.setattr(mod, "get_provider_credentials", taellende)
+    monkeypatch.setattr(prof, "get_provider_credentials", taellende)
+    monkeypatch.setattr(mod, "has_runtime_owner_key", lambda p: False)
+
+    assert mod.provider_auth_ready(provider="groq", auth_profile="default") is True
+    assert kald["n"] == 1, (
+        f"credentials læst {kald['n']} gange — skal være 1 (dobbeltlæsningen er tilbage)"
+    )
+
+
+def test_auth_ready_bevarer_semantikken_for_placeholders(monkeypatch):
+    """Optimeringen må ikke ændre hvilke credentials der tæller som ægte."""
+    from core.services import cheap_provider_runtime_adapters as mod
+    import core.auth.profiles as prof
+
+    tilfaelde = [
+        ({"api_key": "x"}, True),
+        ({"access_token": "tok"}, True),
+        ({"refresh_token": "ref"}, True),
+        ({"api_key": "   "}, False),
+        ({"placeholder": True, "api_key": "x"}, False),
+        ({"real_oauth": False, "api_key": "x"}, False),
+        ({"real_oauth": True}, True),
+        ({}, False),
+    ]
+    monkeypatch.setattr(mod, "has_runtime_owner_key", lambda p: False)
+
+    for creds, forventet in tilfaelde:
+        monkeypatch.setattr(mod, "get_provider_credentials",
+                            lambda *, profile, provider, _c=creds: dict(_c))
+        monkeypatch.setattr(prof, "get_provider_credentials",
+                            lambda *, profile, provider, _c=creds: dict(_c))
+        faktisk = mod.provider_auth_ready(provider="groq", auth_profile="default")
+        assert faktisk is forventet, f"credentials={creds} gav {faktisk}, ventede {forventet}"
+
+
+# ── credentials_are_real: semantikken skal bevares af optimeringen ────────
+# 24/10-2026: vurderingen blev skilt ud som ren dict-funktion så
+# `provider_auth_ready` kan bruge de credentials den ALLEREDE har hentet.
+# Disse tests låser regelsættet, så en fremtidig "optimering" ikke stille
+# ændrer hvad der tælles som en ægte nøgle.
+
+
+def test_credentials_are_real_tom_eller_none_er_falsk():
+    from core.auth.profiles import credentials_are_real
+
+    assert credentials_are_real(None) is False
+    assert credentials_are_real({}) is False
+
+
+def test_credentials_are_real_real_oauth_false_vinder_over_api_key():
+    """real_oauth=False betyder "vi VED den ikke er ægte" — den skal slå en
+    api_key, ellers ville en stub med en placeholder-streng passere."""
+    from core.auth.profiles import credentials_are_real
+
+    assert credentials_are_real({"real_oauth": False, "api_key": "noegle-vaerdi"}) is False  # pragma: allowlist secret
+
+
+def test_credentials_are_real_real_oauth_true_vinder_over_alt():
+    """real_oauth=True er den stærkeste erklæring: OAuth-flowet er gennemført.
+    Den skal overrule både placeholder-flags og tomme tokens."""
+    from core.auth.profiles import credentials_are_real
+
+    assert credentials_are_real({"real_oauth": True}) is True
+    assert credentials_are_real({"real_oauth": True, "placeholder": True}) is True
+    assert credentials_are_real({"real_oauth": True, "api_key": ""}) is True
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "placeholder",
+        "oauth_stub",
+        "oauth_launch_stub",
+        "oauth_launch_intent",
+        "oauth_callback_stub",
+        "device_flow_started",
+    ],
+)
+def test_credentials_are_real_placeholder_flags_er_falske(flag):
+    from core.auth.profiles import credentials_are_real
+
+    assert credentials_are_real({flag: True, "api_key": "noegle-vaerdi"}) is False  # pragma: allowlist secret
+
+
+def test_credentials_are_real_kraever_et_ikke_tomt_token():
+    from core.auth.profiles import credentials_are_real
+
+    assert credentials_are_real({"api_key": ""}) is False
+    assert credentials_are_real({"access_token": "   "}) is False
+    assert credentials_are_real({"refresh_token": ""}) is False
+
+
+def test_credentials_are_real_accepterer_hvert_af_de_tre_tokens():
+    from core.auth.profiles import credentials_are_real
+
+    assert credentials_are_real({"api_key": "noegle-vaerdi"}) is True  # pragma: allowlist secret
+    assert credentials_are_real({"access_token": "tok"}) is True
+    assert credentials_are_real({"refresh_token": "ref"}) is True

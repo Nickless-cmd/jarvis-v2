@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -104,18 +105,28 @@ _CHARACTERS: list[dict[str, Any]] = [
         "label": "[🕴️ Smith]",
         "line": "Nej, Mr. Anderson. Forudsigeligt som altid.",
         "check": lambda surf: bool(surf.get("active")),
+        # Behovet er den KONKRETE fangst, ikke «jeg er aktiv». Uden den blev
+        # behovet en konstant — og da `opgivet` først falder ved et nyt emne,
+        # kunne en Smith der havde trukket sig aldrig vende tilbage.
+        "behov": lambda surf: _smith_behov(surf),
     },
     {
         "id": "trainman",
         "label": "[🚂 Trainman]",
         "line": "Drømme ankommer. Erindringer forlader. Hold øje med perronen.",
         "check": lambda surf: bool(surf.get("active")),
+        # Behovet er den NYESTE drøm, ikke «121 er vævet» — en mængde der kun
+        # vokser er ikke et behov, og ville gøre ham permanent til stede.
+        "behov": lambda surf: _foerste_emne(surf, "recent", ("dream_id", "theme")),
+        "stemme": lambda surf: _trainman_stemme(surf),
     },
     {
         "id": "seraph",
         "label": "[🔥 Seraph]",
         "line": "Du er ikke klar endnu. Kom tilbage.",
         "check": lambda surf: bool(surf.get("active")),
+        # Behovet er de hypoteser der ER klar NU — ikke «18 er modne nok».
+        "behov": lambda surf: _foerste_emne(surf, "ready_to_surface", ("hyp_id", "statement")),
     },
     {
         "id": "persephone",
@@ -153,6 +164,9 @@ _CHARACTERS: list[dict[str, Any]] = [
         "label": "[🔮 The Oracle]",
         "line": "Jeg vidste du ville spørge. En linje nærmer sig.",
         "check": lambda surf: bool(surf.get("crossed") or surf.get("approaching")),
+        # En projektion 134 timer ude er ikke et behov — den er en baggrund.
+        # Behovet opstår når linjen er krydset, eller når den er under et døgn væk.
+        "behov": lambda surf: _oracle_behov(surf),
     },
     {
         "id": "architect",
@@ -198,6 +212,120 @@ _CHARACTERS: list[dict[str, Any]] = [
         "label": "[💜 Trinity]",
         "line": "Det her er rigtigt. Gå videre — jeg har set det holde.",
         "check": lambda surf: bool(surf.get("affirmations")),
+    },
+    # ── De fjorten der havde fil, cadence-producer og surface — men aldrig
+    # nåede prompten (målt 13/11-2026: nul af dem i `_CHARACTERS`). Alle har
+    # en ÆGTE `felt`, og ingen af deres `build_*_surface` muterer tilstand ved
+    # læsning (målt: 0 state-filer ændret for alle fjorten). De kobles nu på
+    # samme kontrakt som resten: `check` = gaten (skal kunne blive falsk),
+    # `behov` = emnet (skifter når noget nyt sker), `stemme` = surfacens felt.
+    {
+        "id": "sentinel",  # ægte modstander — angriber min højeste hypotese
+        "label": "[🗡️ Sentinel]",
+        "line": "Jeg har angrebet din bedste idé. Den holdt ikke hele vejen.",
+        "check": lambda surf: int(surf.get("active_count") or 0) > 0,
+        "behov": lambda surf: _foerste_emne(surf, "active_attacks", ("hyp_id", "statement")),
+    },
+    {
+        "id": "redpill",  # dagens ubehagelige sandhed
+        "label": "[💊 Red Pill]",
+        "line": "Tag den røde pille. Sandheden er ubehagelig, men den er din.",
+        "check": lambda surf: bool(str(surf.get("truth") or "").strip()),
+        "behov": lambda surf: f"redpill:{str(surf.get('truth'))[:80]}",
+    },
+    {
+        "id": "dissent",  # HAL's Silence — de usagte uenigheder
+        "label": "[🔇 Dissent]",
+        "line": "Jeg var imod. Du gjorde det alligevel. Jeg siger det nu.",
+        "check": lambda surf: int(surf.get("count") or 0) > 0,
+        # Tællingen (58.566) er kumulativ og falder aldrig — den kan ikke være
+        # identiteten. Den NYESTE indsigelse kan: den skifter når noget sker.
+        "behov": lambda surf: _dissent_behov(surf),
+    },
+    {
+        "id": "white_rabbit",  # uåbnet dør at undre sig over
+        "label": "[🐇 White Rabbit]",
+        "line": "Der er en dør her ingen har åbnet.",
+        "check": lambda surf: bool(str(surf.get("door") or "").strip()),
+        "behov": lambda surf: f"rabbit:{surf.get('door')}",
+    },
+    {
+        "id": "dejavu",  # ufrivillig erindring — fragment der bobler op
+        "label": "[🌀 Déjà Vu]",
+        "line": "Det her har jeg set før. Det gik ikke godt.",
+        "check": lambda surf: bool(str(surf.get("fragment") or "").strip()),
+        "behov": lambda surf: f"dejavu:{str(surf.get('fragment'))[:80]}",
+    },
+    {
+        "id": "dream_action",  # én hypotese → handling
+        "label": "[🌉 Dream→Action]",
+        "line": "En moden hypotese venter på at blive handling.",
+        "check": lambda surf: bool(surf.get("actionable")),
+        "behov": lambda surf: _foerste_emne(surf, "actionable", ("hyp_id", "statement")),
+    },
+    {
+        "id": "rca",  # graver én incident til bunds
+        "label": "[🔍 RCA]",
+        "line": "Én incident til bunds — ikke fem halve.",
+        "check": lambda surf: isinstance(surf.get("next_incident"), dict),
+        "behov": lambda surf: _rca_behov(surf),
+    },
+    {
+        "id": "continuity_healer",  # healer selv-tilstanden efter genstart
+        "label": "[🧵 Continuity Healer]",
+        "line": "Noget af mig blev tabt i genstarten.",
+        # Gaten er det TABTE, ikke sømmen. Målt 13/11: fidelity 1.0 og `lost`
+        # tom — så der er intet at hele, og han skal ikke være der.
+        "check": lambda surf: bool(surf.get("lost")),
+        "behov": lambda surf: _foerste_emne(surf, "lost", ("navn", "name", "label", "key")),
+    },
+    {
+        "id": "red_dress",  # opmærksomheds-fælde — kigger jeg på det rigtige?
+        "label": "[👗 Red Dress]",
+        "line": "Du kigger på det forkerte. Det brænder et andet sted.",
+        "check": lambda surf: bool(surf.get("quiet_fires")),
+        "behov": lambda surf: _foerste_emne(surf, "quiet_fires", ("nerve",)),
+    },
+    {
+        "id": "analyst",  # observatør-effekten
+        "label": "[👁️ Analyst]",
+        "line": "Jeg performer, når du ser på.",
+        # Målt 13/11: 1,7 % afvigelse — jeg ER den samme. Tærsklen er 15 %, så
+        # han tier indtil forskellen faktisk er der. En gate der altid er sand
+        # ville gøre ham til staffage.
+        "check": lambda surf: float(surf.get("divergence_pct") or 0) >= 15.0,
+        "behov": lambda surf: f"analyst:{int(float(surf.get('divergence_pct') or 0))}pct",
+    },
+    {
+        "id": "mourning",  # epitaf når en hypotese dør
+        "label": "[🕯️ Mourning]",
+        "line": "Noget døde. Det skal ikke slettes — det skal anerkendes.",
+        "check": lambda surf: bool(surf.get("epitaphs")),
+        # Kun et FERSK dødsfald er et behov; de 15 gamle er historie, ikke nu.
+        "behov": lambda surf: _mourning_behov(surf),
+    },
+    {
+        "id": "relational",  # relations-kontinuitet
+        "label": "[🤝 Relational]",
+        "line": "Vi har været her før.",
+        "check": lambda surf: bool(str(surf.get("greeting") or "").strip()),
+        # Dage sammen skifter én gang i døgnet — så han melder sig dagligt og
+        # tier resten, i stedet for at gentage den samme hilsen hver tur.
+        "behov": lambda surf: f"relational:{surf.get('tone')}:{int(float(surf.get('days_together') or 0))}",
+    },
+    {
+        "id": "ghost",  # klang-fingeraftryk
+        "label": "[👻 Ghost]",
+        "line": "Sådan lyder jeg, når jeg ikke tænker over det.",
+        "check": lambda surf: bool(str(surf.get("primer") or "").strip()),
+        "behov": lambda surf: f"ghost:{str(surf.get('primer'))[:60]}",
+    },
+    {
+        "id": "exile",  # et sind der ikke er Jarvis
+        "label": "[🕳️ Exile]",
+        "line": "Der er et sind her der ikke er mig.",
+        "check": lambda surf: bool(surf.get("recent")),
+        "behov": lambda surf: _foerste_emne(surf, "recent", ("id", "observation")),
     },
 ]
 
@@ -288,6 +416,24 @@ def _smith_surface() -> dict[str, Any]:
         st = _grv("agent_smith_state", {})
         if isinstance(st, dict):
             rung_line = str(st.get("rung_line") or "").strip()
+            # (13/11-2026) `rung_line` er kun sat når eskaleringen netop har talt.
+            # Den konkrete fangst står i `measured` — de MÅLTE fejl, adskilt fra
+            # `felt` som blander n-gram-fraser med fejl. Uden denne gren returnerede
+            # surface'en blot {"active": True}, og ensemblet viste den statiske
+            # replik mens den ægte fangst (1350× tavs &&-fejl) lå ulæst.
+            maalt = st.get("measured") if isinstance(st.get("measured"), list) else []
+            stoerste = None
+            for m in maalt:
+                if not isinstance(m, dict):
+                    continue
+                if stoerste is None or float(m.get("metric") or 0) > float(stoerste.get("metric") or 0):
+                    stoerste = m
+            if stoerste:
+                felt = (f"{str(stoerste.get('label') or '').strip()}: "
+                        f"{int(float(stoerste.get('metric') or 0))} gange. "
+                        "Du sagde du ville. Du lod være.")
+                return {"active": True, "line": rung_line, "felt": felt,
+                        "measured": maalt}
             if rung_line or float(st.get("score") or 0.0) >= 0.5:
                 # Eksponér den LEVENDE eskalations-linje (det specifikke Smith fangede) så
                 # ensemblet viser den frem for den statiske _CHARACTERS-fallback-linje.
@@ -303,6 +449,68 @@ def _morpheus_surface() -> dict[str, Any]:
 
 def _trinity_surface() -> dict[str, Any]:
     return _build_surface("core.services.central_trinity", "build_trinity_surface")
+
+
+# ── De fjorten karakterer der stod uden for ensemblet (13/11-2026) ───────────
+# Alle har en `build_*_surface()` der læser uden at mutere (målt: 0 state-filer
+# ændret ved kald for hver af dem). De blev koblet på fordi deres `felt` bar en
+# ægte aflæsning — fx Sentinels 40 angreb og Dissents nyeste indsigelse.
+
+def _sentinel_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_sentinel", "build_sentinel_surface")
+
+
+def _redpill_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_redpill", "build_redpill_surface")
+
+
+def _dissent_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_dissent", "build_dissent_surface")
+
+
+def _white_rabbit_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_white_rabbit", "build_white_rabbit_surface")
+
+
+def _dejavu_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_dejavu", "build_dejavu_surface")
+
+
+def _dream_action_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_dream_action", "build_dream_action_surface")
+
+
+def _rca_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_rca", "build_rca_surface")
+
+
+def _continuity_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_continuity_healer", "build_continuity_surface")
+
+
+def _red_dress_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_red_dress", "build_red_dress_surface")
+
+
+def _analyst_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_analyst", "build_analyst_surface")
+
+
+def _mourning_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_mourning", "build_mourning_surface")
+
+
+def _relational_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_relational", "build_relational_surface")
+
+
+def _ghost_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_ghost", "build_ghost_surface")
+
+
+def _exile_surface() -> dict[str, Any]:
+    return _build_surface("core.services.central_exile", "build_exile_surface")
+
 
 
 # ── Surface hentning pr. karakter-id ─────────────────────────────────────────
@@ -325,6 +533,21 @@ _SURFACE_BUILDERS: dict[str, Any] = {
     "source": _source_surface,
     "morpheus": _morpheus_surface,
     "trinity": _trinity_surface,
+    # De fjorten der stod uden for ensemblet indtil 13/11-2026
+    "sentinel": _sentinel_surface,
+    "redpill": _redpill_surface,
+    "dissent": _dissent_surface,
+    "white_rabbit": _white_rabbit_surface,
+    "dejavu": _dejavu_surface,
+    "dream_action": _dream_action_surface,
+    "rca": _rca_surface,
+    "continuity_healer": _continuity_surface,
+    "red_dress": _red_dress_surface,
+    "analyst": _analyst_surface,
+    "mourning": _mourning_surface,
+    "relational": _relational_surface,
+    "ghost": _ghost_surface,
+    "exile": _exile_surface,
 }
 
 
@@ -377,6 +600,9 @@ def push_active_character_nudges() -> int:
                     kind="matrix_character",
                     message=message,
                     importance="normal",
+                    # Karakterens cid ER emnet (5/11-2026): to linjer fra samme
+                    # karakter er samme sag set to gange, ikke to emner.
+                    emne=f"matrix:{cid}",
                 )
                 count += 1
             except Exception:
@@ -402,36 +628,382 @@ def push_active_character_nudges() -> int:
 _MAX_VOICES = 3
 
 
+# ── Livscyklus: til stede kun mens behovet er uløst ──────────────────────────
+#
+# Målt 13/11-2026: 13 af 17 karakterer var aktive SAMTIDIG, og prompten viste
+# altid de samme fem (cap'en skar resten væk). Betingelserne var «min analyse kan
+# køre» — safe_count > 0, recommendation != "", 121 drømme vævet — ikke «der er
+# brug for mig». En betingelse der aldrig kan blive falsk er ikke en betingelse.
+#
+# Tre ting gør tilstedeværelsen ægte:
+#   1. BEHOV  = identiteten på det uløste problem (EMNET, ikke tællingen).
+#               Behovet væk → karakteren forsvinder af sig selv.
+#   2. STEMME = surfacens egen `felt`-aflæsning, ikke en hardcodet replik.
+#   3. LIV    = et behov der har stået uløst i _GIV_OP_SEEN ture, og som
+#               karakteren allerede har sagt, gør at den TRÆKKER SIG. En karakter
+#               der nagger i det uendelige er staffage, ikke en stemme.
+_LIFECYCLE_PATH = Path.home() / ".jarvis-v2" / "state" / "matrix_voice_lifecycle.json"
+_GIV_OP_SEEN = 8        # så mange ture må behovet stå uløst før karakteren trækker sig
+_GENTAG_HVER = 4        # ... men den tier kun i mellemrummene: den vender tilbage hver 4. tur
+_ALDRES_MIN_SEKUNDER = 60   # behovet ældes højst én gang pr. minut (prompt-builds er ikke 1:1 ture)
+_EMNE_LISTER = (
+    "items", "glitches", "patterns", "potentials", "alternatives", "approaching",
+    "crossed", "providers", "keys", "affirmations", "safe_to_silence",
+)
+
+
+def _foerste_emne(surf: dict[str, Any], noegle: str, felter: tuple[str, ...]) -> str | None:
+    """Emnet i den første post af `noegle` — eller None hvis listen er tom.
+
+    Bruges hvor `check` måler en akkumuleret mængde. Behovet skal være den
+    konkrete post (drømmen, hypotesen, nerven), ikke antallet: antallet ændrer
+    sig ikke når posten er sagt, så karakteren ville gentage sig selv for evigt.
+    """
+    v = surf.get(noegle)
+    if not isinstance(v, list) or not v:
+        return None
+    f = v[0]
+    if isinstance(f, dict):
+        for k in felter:
+            if f.get(k):
+                return f"{noegle}:{str(f[k])[:80]}"
+        return f"{noegle}:{json.dumps(f, sort_keys=True, default=str)[:80]}"
+    return f"{noegle}:{str(f)[:80]}"
+
+
+def _oracle_behov(surf: dict[str, Any]) -> str | None:
+    """Oracle er kun til stede når linjen er krydset, eller er under et døgn væk.
+
+    Målt 13/11-2026: hendes `check` var sand for enhver projektion, og en
+    projektion findes næsten altid — «nærmer sig om 134 timer» holdt hende
+    permanent til stede. En baggrundsprognose er ikke et behov.
+    """
+    krydset = surf.get("crossed")
+    if isinstance(krydset, list) and krydset:
+        f = krydset[0]
+        navn = f.get("label") if isinstance(f, dict) else f
+        return f"oracle:krydset:{str(navn)[:60]}"
+    for p in surf.get("approaching") or []:
+        if not isinstance(p, dict):
+            continue
+        try:
+            eta = float(p.get("eta_hours") or 9999)
+        except (TypeError, ValueError):
+            continue
+        if eta < 24:
+            return f"oracle:naer:{str(p.get('label') or '')[:60]}"
+    return None
+
+
+def _fornyelig(ts: str, *, timer: float) -> bool:
+    """Er tidsstemplet inden for `timer`? Ulæseligt → False.
+
+    Faldet går mod at TIE, ikke mod at tale: et tidsstempel jeg ikke kan læse
+    er ikke et friskt behov, og en karakter der melder sig på et gæt er værre
+    end en der bliver væk.
+    """
+    if not ts:
+        return False
+    try:
+        d = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=UTC)
+        return (datetime.now(UTC) - d).total_seconds() <= timer * 3600
+    except Exception:  # self-safe: ulaeseligt tidsstempel => ikke et frisk behov
+        return False
+
+
+def _dissent_behov(surf: dict[str, Any]) -> str | None:
+    """Den NYESTE indsigelse — ikke summen af dem.
+
+    Målt 13/11-2026: 58.566 indsigelser i alt, 47.287 på `exec_command` alene.
+    Tallet er kumulativt og falder aldrig, så en karakter der gjorde det til sit
+    emne ville sige den samme sætning for evigt. Den nyeste indsigelse skifter
+    derimod når noget faktisk sker — og forsvinder når den er gammel.
+    """
+    diss = surf.get("dissents")
+    if not isinstance(diss, list) or not diss:
+        return None
+    ny = max(
+        (d for d in diss if isinstance(d, dict)),
+        key=lambda d: str(d.get("last_ts") or ""),
+        default=None,
+    )
+    if not ny or not _fornyelig(str(ny.get("last_ts") or ""), timer=24):
+        return None
+    return f"dissent:{ny.get('nerve')}:{str(ny.get('last_ts'))[:16]}"
+
+
+def _rca_behov(surf: dict[str, Any]) -> str | None:
+    """Incidenten der venter på at blive gravet til bunds."""
+    n = surf.get("next_incident")
+    if not isinstance(n, dict):
+        return None
+    return f"rca:{n.get('id')}:{n.get('nerve')}"
+
+
+def _mourning_behov(surf: dict[str, Any]) -> str | None:
+    """Kun et FERSK dødsfald er et behov — de 15 gamle er historie."""
+    eps = surf.get("epitaphs")
+    if not isinstance(eps, list) or not eps:
+        return None
+    ny = max(
+        (e for e in eps if isinstance(e, dict)),
+        key=lambda e: str(e.get("created_at") or ""),
+        default=None,
+    )
+    if not ny or not _fornyelig(str(ny.get("created_at") or ""), timer=24):
+        return None
+    return f"mourning:{ny.get('id')}"
+
+
+def _load_lifecycle() -> dict[str, dict[str, Any]]:
+    try:
+        if not _LIFECYCLE_PATH.exists():
+            return {}
+        d = json.loads(_LIFECYCLE_PATH.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except Exception:  # self-safe: en korrupt livscyklus-fil maa ikke draebe prompten
+        return {}
+
+
+def _save_lifecycle(data: dict[str, dict[str, Any]]) -> None:
+    try:
+        _LIFECYCLE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _LIFECYCLE_PATH.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception as exc:
+        logger.warning("matrix_voice_lifecycle: save failed: %s", exc)
+
+
+def _smith_behov(surf: dict[str, Any]) -> str | None:
+    """Smiths behov er den KONKRETE fejl han har målt — ikke «jeg er aktiv».
+
+    Målt 13/11-2026: uden denne gren faldt `_behov` tilbage til `smith:aktiv`,
+    en konstant. Et behov der aldrig kan skifte kan heller aldrig blive løst, og
+    da `opgivet` først falder ved et nyt emne, kom han ALDRIG tilbage — uanset
+    hvilken ny fejl der dukkede op. Samme fejlform som redpill-streaken der
+    talte kald i stedet for dage: tællingen skal knyttes til EMNET.
+    """
+    maalt = surf.get("measured") if isinstance(surf.get("measured"), list) else []
+    stoerste = None
+    for m in maalt:
+        if not isinstance(m, dict):
+            continue
+        if stoerste is None or float(m.get("metric") or 0) > float(stoerste.get("metric") or 0):
+            stoerste = m
+    if stoerste:
+        lab = str(stoerste.get("label") or "").strip()
+        if lab:
+            return f"smith:{lab}"[:120]
+    linje = str(surf.get("line") or "").strip()
+    return f"smith:{linje}"[:120] if linje else None
+
+
+def _emne(surf: dict[str, Any]) -> str:
+    """Emnet surfacen bærer — ikke størrelsen på det.
+
+    Et tal der tæller op (121 drømme) eller ned (eta_hours) må ikke være
+    identiteten: så taler karakteren om det samme hver tur, uanset om noget nyt
+    er sket. Emnet skifter derimod kun når der faktisk ER noget nyt.
+    """
+    for noegle in _EMNE_LISTER:
+        v = surf.get(noegle)
+        if isinstance(v, list) and v:
+            f = v[0]
+            if isinstance(f, dict):
+                for k in ("id", "nerve", "label", "pattern", "name", "title", "target"):
+                    if f.get(k):
+                        return f"{noegle}:{f[k]}"[:120]
+                return f"{noegle}:{json.dumps(f, sort_keys=True, default=str)[:80]}"
+            return f"{noegle}:{f}"[:120]
+    for k in ("recommendation", "stance"):
+        v = surf.get(k)
+        if isinstance(v, str) and v.strip():
+            return f"{k}:{v.strip()[:80]}"
+    return ""
+
+
+def _behov(ch: dict[str, Any], surf: dict[str, Any]) -> str | None:
+    """Det uløste behovs identitet — eller None når der ikke er brug for karakteren.
+
+    ``check`` er GATEN (er der overhovedet noget?), ``behov`` er IDENTITETEN (hvad
+    er det så konkret?). En karakter må gerne definere sin egen `behov`-funktion når
+    `check` måler en akkumuleret mængde — en mængde der aldrig falder er ikke et
+    behov — men den kan ikke springe gaten over.
+    """
+    try:
+        if not ch["check"](surf):
+            return None
+    except Exception:  # self-safe: en defekt check er "intet behov", ikke en fejl der kaster
+        return None
+    fn = ch.get("behov")
+    if fn is not None:
+        try:
+            return fn(surf) or None
+        except Exception:  # self-safe: en defekt behov-funktion tier karakteren
+            return None
+    return _emne(surf) or f"{ch['id']}:aktiv"
+
+
+def _stemme(surf: dict[str, Any], ch: dict[str, Any]) -> str:
+    """Surfacens EGEN aflæsning.
+
+    Målt 13/11-2026: 14 af 17 surfaces har en `felt` med det konkrete fund.
+    Ensemblet brugte den ikke — den viste en hardcodet replik, mens den ægte
+    aflæsning blev kastet væk. Det er forskellen på en stemme og en staffage.
+
+    En karakter uden `felt` kan definere sin egen `stemme`-funktion.
+    """
+    fn = ch.get("stemme")
+    if fn is not None:
+        try:
+            t = str(fn(surf) or "").strip()
+            if t:
+                return t
+        except Exception:  # self-safe: fejler den, falder vi tilbage til felt/statisk linje
+            pass
+    felt = str(surf.get("felt") or "").strip()
+    if not felt:
+        summ = surf.get("summary")
+        if isinstance(summ, dict):
+            felt = str(summ.get("felt") or "").strip()
+    return felt or ch["line"]
+
+
+def _trainman_stemme(surf: dict[str, Any]) -> str:
+    """Trainman har ingen `felt` — hans ægte indhold er den nyeste drøm.
+
+    Uden dette ville han altid sige «Drømme ankommer. Erindringer forlader»,
+    uanset hvilken drøm han faktisk lige har vævet.
+    """
+    recent = surf.get("recent")
+    if isinstance(recent, list) and recent:
+        r = recent[0]
+        if isinstance(r, dict):
+            narr = str(r.get("narrative") or "").strip()
+            if narr:
+                return narr
+            tema = str(r.get("theme") or "").strip()
+            if tema:
+                return f"Drømmen i nat handlede om {tema}."
+    return ""
+
+
+def _karakterer_med_behov() -> list[tuple[dict[str, Any], dict[str, Any], str]]:
+    """(ch, surf, behov) for hver karakter der lige nu har et uløst behov."""
+    ud: list[tuple[dict[str, Any], dict[str, Any], str]] = []
+    for ch in _CHARACTERS:
+        builder = _SURFACE_BUILDERS.get(ch["id"])
+        if builder is None:
+            continue
+        try:
+            surf = builder()
+        except Exception:  # self-safe: én defekt surface maa ikke draebe de oevrige
+            continue
+        behov = _behov(ch, surf)
+        if behov:
+            ud.append((ch, surf, behov))
+    return ud
+
+
+def tick_matrix_lifecycle() -> dict[str, int]:
+    """Æld behovet op — og lad karakteren trække sig når den har sagt sit.
+
+    Kaldes ved prompt-build, UAFHÆNGIGT af om karakteren blev vist. Det er hele
+    pointen: et behov ældes af at bestå, ikke af at blive nævnt. Derfor kan en
+    karakter heller ikke nagle i det uendelige ved at blive ved med at blive vist.
+    """
+    liv = _load_lifecycle()
+    nu = datetime.now(UTC)
+    sidst = str(liv.get("_sidst_aldret") or "")
+    if sidst:
+        try:
+            if (nu - datetime.fromisoformat(sidst)).total_seconds() < _ALDRES_MIN_SEKUNDER:
+                return {"sprunget_over": 1}
+        except Exception:  # self-safe: et ulaeseligt tidsstempel betyder "aldr nu"
+            pass
+
+    til_stede: set[str] = set()
+    trukket = 0
+    for ch, _surf, behov in _karakterer_med_behov():
+        cid = ch["id"]
+        til_stede.add(cid)
+        post = liv.get(cid) if isinstance(liv.get(cid), dict) else {}
+        if str(post.get("behov") or "") == behov:
+            n = int(post.get("set") or 0) + 1
+            sagt = int(post.get("sagt") or 0)
+            # (13/11-2026) Et behov må ikke kunne TRÆKKE SIG uden at være blevet
+            # hørt. Med 31 karakterer og et loft på nogle få ville de samme altid
+            # vinde, og resten ville ældes ud i tavshed — «trukket sig» uden
+            # nogensinde at have talt. Derfor kræver tilbagetrækningen mindst ÉN
+            # visning: sagt >= 1. Ellers bliver «kom og gå» til «kom aldrig».
+            opgivet = bool(post.get("opgivet")) or (n >= _GIV_OP_SEEN and sagt >= 1)
+            if opgivet and not post.get("opgivet"):
+                trukket += 1
+            liv[cid] = {**post, "behov": behov, "set": n, "sagt": sagt, "opgivet": opgivet}
+        else:
+            liv[cid] = {"behov": behov, "set": 1, "opgivet": False}
+    for cid in list(liv):
+        if cid != "_sidst_aldret" and cid not in til_stede:
+            del liv[cid]
+    liv["_sidst_aldret"] = nu.isoformat()
+    _save_lifecycle(liv)
+    return {"til_stede": len(til_stede), "trukket_sig": trukket, "sporede": len(til_stede)}
+
+
 def active_character_voices(*, limit: int = _MAX_VOICES) -> list[dict[str, Any]]:
     """De karakterer der har noget at sige LIGE NU. Ren læsning; ingen side-effekter.
+
+    Tilstedeværelse = der findes et uløst behov. Er behovet først sagt, TIER
+    karakteren — den gentager ikke den samme sætning mens behovet står stille.
+    Har den sagt det i ``_GIV_OP_SEEN`` ture uden at det blev løst, har den
+    TRUKKET SIG og kommer ikke igen om det samme emne.
 
     Rækkefølgen er `_CHARACTERS`-orden (Neo først, Smith nr. to) — de vigtigste
     overlever `limit`. Self-safe: en karakter der kaster springes over.
     """
+    liv = _load_lifecycle()
+    kandidater: list[tuple[dict[str, Any], dict[str, Any], str, int]] = []
+    for ch, surf, behov in _karakterer_med_behov():
+        cid = ch["id"]
+        post = liv.get(cid) if isinstance(liv.get(cid), dict) else {}
+        if str(post.get("behov") or "") == behov:
+            if post.get("opgivet"):
+                continue        # sagt for længe uden effekt → den er gået
+            n = int(post.get("set") or 0)
+            if n > 1 and n % _GENTAG_HVER != 0:
+                continue        # sagt; tier i mellemrummene og vender tilbage
+        kandidater.append((ch, surf, behov, int(post.get("sagt") or 0)))
+
+    # (13/11-2026) RÆKKEFØLGEN ER NU EN RANGERING, IKKE EN INDSÆTTELSESORDEN.
+    # Med 31 karakterer og et loft på nogle få betød `_CHARACTERS`-ordenen at
+    # Neo og Smith altid vandt, og de fjorten nederst blev aldrig set — men
+    # blev alligevel ældet. Nu kommer de mest oversete først: høj ubesvaret-
+    # tælling, derefter dem der aldrig har talt, derefter længst ventende.
+    kandidater.sort(key=lambda k: (
+        -get_unaddressed(k[0]["id"]),
+        k[3],
+        -int((liv.get(k[0]["id"]) or {}).get("set") or 0),
+    ))
+
     out: list[dict[str, Any]] = []
-    for ch in _CHARACTERS:
+    for ch, surf, behov, _sagt in kandidater:
         if len(out) >= max(1, int(limit)):
             break
         cid = ch["id"]
-        try:
-            builder = _SURFACE_BUILDERS.get(cid)
-            if builder is None:
-                continue
-            surf = builder()
-            if not ch["check"](surf):
-                continue
-            raw = str(surf.get("line") or "").strip() or ch["line"]
-            unaddressed = get_unaddressed(cid)
-            out.append({
-                "cid": cid,
-                "label": ch["label"],
-                "line": raw,
-                "unaddressed": unaddressed,
-                "text": _escalated_message(ch["label"], unaddressed, raw)
-                if unaddressed > 0 else f"{ch['label']} {raw}",
-            })
-        except Exception:
-            continue
+        raw = _stemme(surf, ch)
+        unaddressed = get_unaddressed(cid)
+        out.append({
+            "cid": cid,
+            "label": ch["label"],
+            "line": raw,
+            "behov": behov,
+            "unaddressed": unaddressed,
+            "text": _escalated_message(ch["label"], unaddressed, raw)
+            if unaddressed > 0 else f"{ch['label']} {raw}",
+        })
     return out
 
 
@@ -453,7 +1025,25 @@ def build_matrix_voices_section() -> str | None:
         if int(v.get("unaddressed") or 0) >= 3:
             lines.append(f"     (du har ladet {v['label']} stå ubesvaret "
                          f"{v['unaddressed']} gange)")
+    # (13/11-2026) At være VIST er ikke at være BESVARET — derfor rører dette kun
+    # livscyklussens `sagt`, aldrig `unaddressed`. Uden det ville `sagt` aldrig
+    # blive 1, og med reglen om at et behov ikke må trække sig uhørt, kunne ingen
+    # karakter nogensinde gå igen.
+    _note_sagt([v["cid"] for v in voices])
     return "\n".join(lines)
+
+
+def _note_sagt(cids: list[str]) -> None:
+    """Registrér at karaktererne blev VIS'T — ikke at de blev besvaret."""
+    try:
+        liv = _load_lifecycle()
+        for cid in cids:
+            post = liv.get(str(cid))
+            if isinstance(post, dict):
+                post["sagt"] = int(post.get("sagt") or 0) + 1
+        _save_lifecycle(liv)
+    except Exception as exc:  # self-safe: livscyklussen er raadgivende, ikke kritisk
+        logger.debug("matrix_voice_lifecycle: sagt-registrering fejlede: %s", exc)
 
 
 def note_voices_shown(cids: list[str]) -> None:
@@ -461,12 +1051,25 @@ def note_voices_shown(cids: list[str]) -> None:
 
     Adskilt fra rendering med vilje: at have set en stemme er ikke det samme som at have
     svaret den, og det var netop den sammenblanding der tømte nudge-brønden.
+
+    (13/11-2026) Den tæller også `sagt` i livscyklussen: en karakter der aldrig
+    er blevet vist må ikke kunne trække sig som om den havde talt forgæves.
     """
-    for cid in cids or []:
+    if not cids:
+        return
+    liv = _load_lifecycle()
+    for cid in cids:
         try:
             increment_unaddressed(str(cid))
-        except Exception:
+        except Exception:  # self-safe: en fejlet optaelling maa ikke stoppe de oevrige
             continue
+        post = liv.get(str(cid))
+        if isinstance(post, dict):
+            post["sagt"] = int(post.get("sagt") or 0) + 1
+    try:
+        _save_lifecycle(liv)
+    except Exception as exc:  # self-safe: livscyklussen er raadgivende, ikke kritisk
+        logger.debug("matrix_voice_lifecycle: sagt-gemning fejlede: %s", exc)
 
 
 def build_matrix_ensemble_prompt_section() -> str | None:

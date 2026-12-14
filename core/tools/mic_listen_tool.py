@@ -10,16 +10,32 @@ Two transcription backends:
 - 'local' — faster-whisper tiny via core.skills.voice.stt, offline + private
   but poor quality on Danish
 
-Audio captured from NOS X500 USB via parec (switched from Logitech PRO
-2026-05-09) or sounddevice fallback.
+Audio captured via sounddevice/ALSA. The device is chosen by MEASURED signal
+(a short probe of each hardware input), with a name list only as tie-breaker,
+and the capture runs at the device's NATIVE sample rate before being resampled
+to 16 kHz for transcription.
+
+History (measured 16/10-2026): the tool used to shell out to `parec` against
+a PipeWire source name (`alsa_input.usb-NOS_X500_...`). Both halves of that
+were dead: the NOS X500 was not attached at the time, and there is no PulseAudio/
+PipeWire daemon inside the container (`pactl` → Connection refused), so
+`parec` could never connect. The fallback then called `sd.rec()` with no
+device, which resolved to ALSA `default` — also silent. Net effect: the tool
+reported success while capturing digital silence.
+
+Measured 9/12-2026 (4 s per card, int16 rms): PRO headset 2, onboard
+ALCS1200A analog 25, NOS X500 (attached again) 15. The name list from 16/10
+pointed at the weakest of the three, hence the probe. All three are very weak,
+and a probe cannot tell a quiet microphone from the hiss of an empty jack —
+set JARVIS_MIC_DEVICE when you know which input is the right one.
 """
 from __future__ import annotations
 
 import logging
 import os
 import shutil
-import subprocess
 import tempfile
+import time
 import wave
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,12 +47,28 @@ logger = logging.getLogger(__name__)
 _SAMPLE_RATE = 16000
 _DEFAULT_DURATION = 8.0
 _MAX_DURATION = 60.0
-_MIC_SOURCE = "alsa_input.usb-NOS_X500_NOS_X500_20200508V100-00.mono-fallback"
-_PAREC_BIN_CANDIDATES = (
-    "/home/linuxbrew/.linuxbrew/bin/parec",
-    "/usr/bin/parec",
-    shutil.which("parec") or "",
+
+#: Substring matched against ALSA device names, in priority order. Only a
+#: tie-breaker: it decides when no probed input carries any signal, or when
+#: there is no hardware input to compare. Names are used instead of indices
+#: because ALSA indices shift when devices are plugged/unplugged.
+#: Override with JARVIS_MIC_DEVICE (a name substring or an exact index).
+_MIC_DEVICE_PREFERENCES = (
+    "PRO: USB Audio",       # Logitech PRO headset
+    "BUA-200M: USB Audio",  # Plantronics headset
+    "USB Camera2: Audio",
 )
+_MIC_DEVICE_ENV = "JARVIS_MIC_DEVICE"
+
+#: Probe: the first second is thrown away (the camera mic has a start-up pop,
+#: measured 15/10-2026, that would otherwise win every comparison).
+_PROBE_WARMUP_S = 1.0
+_PROBE_WINDOW_S = 0.5
+#: How long a probed choice is reused. The probe costs 1.5 s per input.
+_PROBE_CACHE_TTL_S = 600.0
+#: (candidate set, chosen index, monotonic time) or None.
+_probe_cache: tuple[tuple[tuple[int, str], ...], int, float] | None = None
+
 _RECORDINGS_REL = "memory/generated/mic"
 
 # Trigger phrases Jarvis recognizes in transcripts. Matched case-insensitively
@@ -168,69 +200,217 @@ def _route_trigger(action_key: str, transcript: str, metadata: dict[str, Any]) -
     return {"routed": action_key, "action": "unhandled"}
 
 
-def _parec_binary() -> str | None:
-    for path in _PAREC_BIN_CANDIDATES:
-        if path and os.path.exists(path):
-            return path
-    return None
-
-
 def _recording_dir() -> Path:
     from core.runtime.workspace_paths import shared_dir
     return shared_dir() / _RECORDINGS_REL
 
 
+# ─── Device selection ─────────────────────────────────────────────────
+
+def _preference_rank(name: str) -> int:
+    for rank, pref in enumerate(_MIC_DEVICE_PREFERENCES):
+        if pref.lower() in name.lower():
+            return rank
+    return len(_MIC_DEVICE_PREFERENCES)
+
+
+def _probe_level(sd: Any, idx: int, rate: int) -> float | None:
+    """AC rms (int16 units) of a short recording, or None if it cannot record.
+
+    Standard deviation rather than plain rms, so a DC offset on an analog
+    input does not count as signal.
+    """
+    import numpy as np
+
+    device_errors = (OSError, ValueError, getattr(sd, "PortAudioError", OSError))
+    try:
+        samples = sd.rec(
+            int((_PROBE_WARMUP_S + _PROBE_WINDOW_S) * rate),
+            samplerate=rate,
+            channels=1,
+            dtype="int16",
+            device=idx,
+            blocking=True,
+        )
+    except device_errors as exc:
+        logger.warning("mic: probe failed on device %s: %s", idx, exc)
+        return None
+    window = np.asarray(samples).reshape(-1)[int(_PROBE_WARMUP_S * rate):]
+    return float(np.std(window.astype(np.float64))) if window.size else None
+
+
+def _pick_by_signal(sd: Any, devices: list[Any]) -> int | None:
+    """Index of the hardware input with the most signal, or None.
+
+    None means there is nothing to decide by measurement (fewer than two
+    hardware inputs, or none of them carries any signal).
+    """
+    global _probe_cache
+
+    candidates = []
+    for idx, d in enumerate(devices):
+        name = str(d.get("name") or "")
+        low = name.lower()
+        # Only real hardware: virtual ALSA devices and loopbacks are not mics.
+        if (int(d.get("max_input_channels") or 0) > 0 and "(hw:" in low
+                and "loopback" not in low and "monitor" not in low):
+            candidates.append((idx, name))
+    if len(candidates) < 2:
+        return None
+
+    key = tuple(candidates)
+    if _probe_cache is not None:
+        cached_key, cached_idx, at = _probe_cache
+        if cached_key == key and time.monotonic() - at < _PROBE_CACHE_TTL_S:
+            return cached_idx
+
+    measured: list[tuple[float, int, int]] = []
+    for idx, name in candidates:
+        level = _probe_level(sd, idx, int(devices[idx].get("default_samplerate") or _SAMPLE_RATE))
+        if level is not None and level > 0.0:
+            measured.append((level, -_preference_rank(name), idx))
+    if not measured:
+        _probe_cache = None
+        logger.warning("mic: no hardware input carries any signal")
+        return None
+
+    best = max(measured)[2]
+    _probe_cache = (key, best, time.monotonic())
+    return best
+
+
+def _pick_input_device(sd: Any) -> tuple[int | None, str, int]:
+    """Choose an input device. Returns (index, name, native_rate).
+
+    Order: JARVIS_MIC_DEVICE, then the hardware input with the most measured
+    signal, then the name list, then the system default.
+
+    ``index`` is None when nothing usable was found. The rate is the device's
+    own default — capturing at a rate the hardware does not support is what
+    produced ``Invalid sample rate`` on the camera device (measured
+    16/10-2026: card 3 rejects 16 kHz).
+    """
+    override = os.environ.get(_MIC_DEVICE_ENV, "").strip()
+    try:
+        devices = list(sd.query_devices())
+    except Exception as exc:
+        logger.debug("mic_listen: could not query devices: %s", exc)
+        return None, "", _SAMPLE_RATE
+
+    def _usable(d: dict[str, Any]) -> bool:
+        return int(d.get("max_input_channels") or 0) > 0
+
+    # Explicit override wins: an exact index, or a name substring.
+    if override:
+        if override.isdigit():
+            idx = int(override)
+            if 0 <= idx < len(devices) and _usable(devices[idx]):
+                d = devices[idx]
+                return idx, str(d.get("name") or ""), int(d.get("default_samplerate") or _SAMPLE_RATE)
+        else:
+            for idx, d in enumerate(devices):
+                if _usable(d) and override.lower() in str(d.get("name") or "").lower():
+                    return idx, str(d.get("name") or ""), int(d.get("default_samplerate") or _SAMPLE_RATE)
+        logger.warning("mic_listen: %s=%r matched no usable device — falling back", _MIC_DEVICE_ENV, override)
+
+    strongest = _pick_by_signal(sd, devices)
+    if strongest is not None:
+        d = devices[strongest]
+        return strongest, str(d.get("name") or ""), int(d.get("default_samplerate") or _SAMPLE_RATE)
+
+    for pref in _MIC_DEVICE_PREFERENCES:
+        for idx, d in enumerate(devices):
+            if _usable(d) and pref.lower() in str(d.get("name") or "").lower():
+                return idx, str(d.get("name") or ""), int(d.get("default_samplerate") or _SAMPLE_RATE)
+
+    # Last resort: the system default input, if it has input channels.
+    try:
+        default_in = sd.default.device[0]
+        if isinstance(default_in, int) and 0 <= default_in < len(devices) and _usable(devices[default_in]):
+            d = devices[default_in]
+            return default_in, str(d.get("name") or ""), int(d.get("default_samplerate") or _SAMPLE_RATE)
+    except Exception:  # sd.default kan mangle/vaere en streng — vi falder til None nedenfor
+        pass
+    return None, "", _SAMPLE_RATE
+
+
+def _resample_to_16k(samples: Any, native_rate: int) -> Any:
+    """Resample int16 mono samples from ``native_rate`` to 16 kHz.
+
+    Uses scipy when available; otherwise falls back to linear interpolation
+    via numpy. Never raises — on failure the caller gets the input unchanged
+    (better a wrong-rate transcript than a crash in a perception path).
+    """
+    import numpy as np
+    if native_rate == _SAMPLE_RATE:
+        return samples
+    try:
+        from scipy.signal import resample_poly
+        from math import gcd
+        g = gcd(int(native_rate), _SAMPLE_RATE)
+        up, down = _SAMPLE_RATE // g, int(native_rate) // g
+        return resample_poly(samples.astype(np.float32), up, down).astype(np.int16)
+    except Exception as exc:
+        logger.debug("mic_listen: scipy resample failed (%s) — linear fallback", exc)
+        try:
+            n_out = int(len(samples) * _SAMPLE_RATE / native_rate)
+            if n_out <= 0:
+                return samples
+            x_old = np.linspace(0.0, 1.0, num=len(samples), endpoint=False)
+            x_new = np.linspace(0.0, 1.0, num=n_out, endpoint=False)
+            return np.interp(x_new, x_old, samples.astype(np.float32)).astype(np.int16)
+        except Exception:  # ogsaa lineaer interpolation fejlede — hellere raa lyd end et kast i en perceptions-vej
+            return samples
+
+
 # ─── Capture ──────────────────────────────────────────────────────────
 
-def _capture_parec(duration: float) -> bytes | None:
-    """Capture from Logitech via parec. Returns raw s16le mono 16kHz bytes."""
-    parec = _parec_binary()
-    if not parec:
-        return None
-    n_bytes = int(duration * _SAMPLE_RATE) * 2  # s16le
-    env = {**os.environ, "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}"}
-    try:
-        proc = subprocess.Popen(
-            [parec, f"--device={_MIC_SOURCE}", f"--rate={_SAMPLE_RATE}",
-             "--channels=1", "--format=s16le"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
-        )
-        raw = proc.stdout.read(n_bytes) if proc.stdout else b""
-        proc.terminate()
-        proc.wait(timeout=3)
-        return raw if len(raw) >= 3200 else None  # at least 100ms
-    except Exception as exc:
-        logger.debug("mic_listen: parec capture failed: %s", exc)
-        return None
+def _capture_sounddevice(duration: float) -> tuple[bytes | None, str]:
+    """Capture via sounddevice/ALSA at the device's native rate.
 
-
-def _capture_sounddevice(duration: float) -> bytes | None:
-    """Fallback capture via sounddevice (default input device)."""
+    Returns (raw s16le mono 16 kHz bytes, description). The description names
+    the device actually used, so a silent capture can be traced to a device
+    rather than to "the mic".
+    """
     try:
         import numpy as np
         import sounddevice as sd
+    except Exception as exc:
+        logger.debug("mic_listen: sounddevice/numpy unavailable: %s", exc)
+        return None, "sounddevice-unavailable"
+
+    idx, name, native_rate = _pick_input_device(sd)
+    if idx is None:
+        return None, "no-input-device"
+
+    try:
         samples = sd.rec(
-            int(duration * _SAMPLE_RATE),
-            samplerate=_SAMPLE_RATE,
+            int(duration * native_rate),
+            samplerate=native_rate,
             channels=1,
             dtype="int16",
+            device=idx,
             blocking=True,
         )
-        return samples.tobytes()
     except Exception as exc:
-        logger.debug("mic_listen: sounddevice capture failed: %s", exc)
-        return None
+        global _probe_cache
+        _probe_cache = None  # the chosen device may be gone — measure again
+        logger.debug("mic_listen: capture failed on device %s (%s): %s", idx, name, exc)
+        return None, f"capture-failed:{name}"
+
+    mono = samples.reshape(-1)
+    resampled = _resample_to_16k(mono, native_rate)
+    return resampled.tobytes(), f"sounddevice:{name}@{native_rate}"
 
 
 def _capture_audio(duration: float) -> tuple[bytes | None, str]:
-    """Try parec first (NOS X500), then sounddevice fallback."""
-    raw = _capture_parec(duration)
-    if raw:
-        return raw, "parec"
-    raw = _capture_sounddevice(duration)
-    if raw:
-        return raw, "sounddevice"
-    return None, "none"
+    """Capture audio. sounddevice/ALSA is the only path.
+
+    `parec` was removed 16/10-2026: it needs a PulseAudio/PipeWire daemon and
+    there is none in the container, so it could only ever fail — while its
+    presence made the failure look like a device problem.
+    """
+    return _capture_sounddevice(duration)
 
 
 def _write_wav(raw_pcm: bytes, path: Path) -> None:
@@ -291,7 +471,11 @@ def listen_and_transcribe(
     if raw_pcm is None:
         return {
             "status": "error",
-            "text": "Could not capture audio — no mic available (parec + sounddevice both failed)",
+            "text": (
+                f"Could not capture audio — no usable input device ({capture_path}). "
+                "Set JARVIS_MIC_DEVICE to a device name substring or index to override."
+            ),
+            "capture_device": capture_path,
         }
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="jarvis-mic-"))

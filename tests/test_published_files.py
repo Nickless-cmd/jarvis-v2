@@ -75,6 +75,19 @@ def test_poster_uden_navn_springes_over():
     assert P.as_blocks([{"filename": "", "url": "u"}]) == []
 
 
+def test_mcp_app_metadata_foelger_html_blokken_men_kan_ikke_overskrive_referencen():
+    blok = P.as_blocks([{
+        "filename": "app.html", "mime_type": "text/html;profile=mcp-app",
+        "attachment_id": "a1", "metadata": {"mcp_app": {
+            "server": "vejr", "tool": "forecast", "arguments": {}, "result": {},
+            "type": "image", "attachment_id": "angreb",
+        }},
+    }])[0]
+    assert blok["type"] == "file"
+    assert blok["attachment_id"] == "a1"
+    assert blok["mcp_app"]["server"] == "vejr"
+
+
 def test_persisteringen_haefter_dem_bagest(monkeypatch):
     """Koblingen. Uden den kan alt ovenfor virke og stadig ikke vises."""
     from core.services import visible_runs_outcomes as O
@@ -143,10 +156,16 @@ def test_publish_file_laeser_den_run_id_executoren_stamper():
     `note()` fik derfor ALTID tom run_id og returnerede straks — udgivne filer
     blev aldrig hæftet, selvom hele mekanismen var bygget til det. Fejlen var
     usynlig fordi begge sider af koblingen så korrekte ud hver for sig.
+
+    4/10-2026: `_exec_publish_file` blev UDSKILT til `publish_file_tool.py`
+    (Boy Scout, da filer blev per bruger). Vagten pegede på den fil
+    funktionen tilfældigvis lå i, ikke på funktionen — og en vagt der følger
+    en fil frem for sin kode bliver grøn på det forkerte sted. Nu læses
+    funktionens EGEN kilde.
     """
     import inspect
-    from core.tools import simple_tools_native as N
-    kilde = inspect.getsource(N)
+    from core.tools.publish_file_tool import _exec_publish_file
+    kilde = inspect.getsource(_exec_publish_file)
     assert 'args.get("_runtime_turn_id")' in kilde, (
         "publish_file læser ikke den nøgle executoren stammer "
         "(_runtime_turn_id) — udgivne filer bliver aldrig hæftet"
@@ -257,3 +276,18 @@ def test_et_mime_der_blot_INDEHOLDER_video_er_ikke_en_video():
     """`application/video-manifest` er ikke noget man afspiller. Praefiks, ikke
     delstreng — ellers ville en klient tegne en afspiller om ingenting."""
     assert P.as_blocks([{"filename": "m", "mime_type": "application/video-manifest"}])[0]["type"] == "file"
+
+
+def test_samme_medie_fra_samme_vaerktoejskald_noteres_kun_een_gang() -> None:
+    """Stabil medieidentitet: retry/polling må ikke give dublet-blokke."""
+    from core.services import published_files as pf
+
+    pf._nulstil_for_tests()
+    for _ in range(3):
+        pf.note("run-d", filename="a.png", attachment_id="att-1", tool_use_id="tu-1")
+    pf.note("run-d", filename="a.png", attachment_id="att-1", tool_use_id="tu-2")  # andet kald: egen placering
+    pf.note("run-d", filename="b.png", attachment_id="att-2", tool_use_id="tu-1")
+    assert [(p["attachment_id"], p["tool_use_id"]) for p in pf.peek("run-d")] == [
+        ("att-1", "tu-1"), ("att-1", "tu-2"), ("att-2", "tu-1"),
+    ]
+    pf._nulstil_for_tests()

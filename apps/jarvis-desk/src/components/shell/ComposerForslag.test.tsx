@@ -79,6 +79,10 @@ function foersteValgKrop(kald: ReturnType<typeof serverForeslaar>): Record<strin
 
 describe('Composer · auto-forslag', () => {
   beforeEach(() => {
+    // Kladden persisteres nu i localStorage (4/10-2026) og ville ellers lække
+    // fra én test til den næste: feltet ville starte med den forrige tests tekst,
+    // og forslaget ville ikke stå i det tomme felt.
+    localStorage.clear()
     vi.restoreAllMocks()
     serverForeslaar('')
   })
@@ -95,6 +99,20 @@ describe('Composer · auto-forslag', () => {
     // Ellers ville de to skrive oven i hinanden — forslaget står præcis hvor
     // pladsholderen står.
     expect(felt.placeholder).toBe('')
+  })
+
+  it('henter igen naar forslaget endnu ikke var klar ved foerste kald', async () => {
+    let antal = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => String(url).includes('/composer/suggest')
+        ? { forslag: ++antal === 1 ? '' : 'fortsæt arbejdet', forslag_id: 'f2', kilde_besked_id: 'm2' }
+        : {},
+    } as Response)))
+
+    opsæt()
+    expect(await screen.findByText('fortsæt arbejdet', {}, { timeout: 4500 })).toBeInTheDocument()
+    expect(antal).toBe(2)
   })
 
   it('Tab gør det grå til rigtig tekst, og Enter sender den', async () => {
@@ -218,5 +236,35 @@ describe('Composer · auto-forslag', () => {
     fireEvent.change(felt, { target: { value: 'jeg skriver selv' } })
     await act(async () => { await new Promise((r) => setTimeout(r, 900)) })
     expect(meldteValg(kald)).toEqual([])
+  })
+
+  // ── en NY TUR rydder forslaget (Bjørn 7/10-2026) ────────────────────────
+  //
+  // «dine suggested next task skal altid nulstilles i composer når en ny tur
+  // starter, ellers hænger gamle ved over mange beskeder».
+  //
+  // Testen holder garantien fast: feltet er TOMT hele vejen, så det er ikke
+  // tomheden der rydder — det er turen. Den ville også have bestået før
+  // `turAktiv` blev sit eget argument (dengang ryddede `aktiv`-effekten, fordi
+  // `!streaming` indgår i den) — men netop derfor står den her: garantien skal
+  // ikke hvile på hvordan `aktiv` tilfældigvis er stablet sammen.
+
+  it('en NY TUR rydder forslaget — også når feltet er tomt hele vejen', async () => {
+    serverForeslaar('deploy det til ct105')
+    const vis = (streaming: boolean) => (
+      <PermissionProvider>
+        <Composer
+          streaming={streaming} onSend={vi.fn()} onStop={vi.fn()} model="m"
+          config={cfg} showPermissions={false} getSessionId={async () => 's1'}
+          sessionId="s1"
+        />
+      </PermissionProvider>
+    )
+    const s = render(vis(false))
+    await screen.findByText('deploy det til ct105')
+
+    await act(async () => { s.rerender(vis(true)) })
+
+    expect(screen.queryByText('deploy det til ct105')).toBeNull()
   })
 })

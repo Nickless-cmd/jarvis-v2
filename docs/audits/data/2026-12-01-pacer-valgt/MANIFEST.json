@@ -1,0 +1,6 @@
+{
+  "titel": "Frosset konfiguration: H (fastholdt tempo) ved 80 %, 1/12-2026",
+  "kode": {"commit": "git:b2ced86ff9a1de06a44e181923d80002817afb30", "motor": "candidates.mjs @ git:798bebb5f"},
+  "filer": [{"fil": "valgt-konfiguration.json", "rolle": "konfiguration, filkontrolsummer og golden-spor (10 scenarier, 60 Hz, fase 0)"}],
+  "tjek": "node apps/jarvis-desk/src/harness/pacer-isolation/valgt.mjs --tjek docs/audits/data/2026-12-01-pacer-valgt/valgt-konfiguration.json"
+}

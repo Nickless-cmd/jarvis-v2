@@ -51,8 +51,39 @@ def test_should_reach_owner_ok():
 def test_build_digest_and_urgent_contain_text():
     d = pb.build_digest([_cand(text="ryd op i cachen"), _cand(text="spørg om X", source_id="b")])
     assert "ryd op i cachen" in d and "spørg om X" in d and d.strip()
+    assert "tænkte jeg på" not in d
+    assert d.count("[initiative_queue/initiative]") == 2
     u = pb.build_urgent(_cand(text="noget vigtigt"))
     assert "noget vigtigt" in u and u.strip()
+
+
+def test_digest_baerer_kildetype_for_hvert_punkt():
+    d = pb.build_digest([
+        _cand(kind="initiative", text="Kør git log"),
+        {**_cand(kind="outreach", text="Følg op", source_id="b"),
+         "source": "proactive_candidates"},
+    ])
+    bullets = [line for line in d.splitlines() if line.strip().startswith("•")]
+    assert bullets == [
+        "  • [initiative_queue/initiative] Kør git log",
+        "  • [proactive_candidates/outreach] Følg op",
+    ]
+
+
+def test_existential_wonder_kommer_ikke_i_fravaers_digest(monkeypatch):
+    monkeypatch.setattr(
+        "core.services.initiative_queue.get_pending_initiatives", lambda: [],
+    )
+    monkeypatch.setattr(
+        "core.services.proactive_candidates.bridge_candidates", lambda _uid: [],
+    )
+    monkeypatch.setattr(pb, "_owner_uid", lambda: "owner")
+    monkeypatch.setattr(
+        "core.services.existential_wonder_daemon.get_latest_wonder",
+        lambda: "Hvem er jeg, når ingen ser?",
+    )
+
+    assert pb.collect_candidates() == []
 
 
 def test_digest_is_repeat_detects_last_identical(monkeypatch):
@@ -99,24 +130,35 @@ def test_beskeden_lander_i_hans_sidst_aktive_samtale(monkeypatch):
         "core.services.chat_sessions.append_chat_message",
         lambda **kw: skrevet.append(kw) or {"id": "m1"},
     )
+    # 2/10-2026: vejen gaar nu gennem daemon-vagten i notification_bridge.
+    # Den validerer at sessionen FINDES, og den koeer hvis den er aktiv.
+    # Denne test maaler DESTINATIONEN paa den direkte vej, saa begge siges
+    # eksplicit — ellers kunne den stille skifte til koe-vejen.
+    monkeypatch.setattr(
+        "core.services.chat_sessions.get_chat_session", lambda sid: {"id": sid},
+    )
+    monkeypatch.setattr(
+        "core.services.session_inbox.is_session_active", lambda sid, **k: False,
+    )
     assert B._persist_as_chat("u1", "💭 en tanke") == "chat-abc"
     assert skrevet[0]["session_id"] == "chat-abc"
+    assert skrevet[0]["user_id"] == "u1", "afsenderens user_id gik tabt i flytningen"
+    assert skrevet[0]["workspace_name"] == "default"
 
 
-def test_uden_en_frisk_samtale_falder_den_tilbage_til_siloen(monkeypatch):
+def test_uden_en_frisk_ejerstemplet_samtale_skriver_den_intet(monkeypatch):
     """Har han ikke skrevet i et døgn, hører beskeden ikke hjemme i en samtale
     han for længst har lukket."""
     import core.services.proactivity_bridge as B
 
     monkeypatch.setattr(B, "_sidst_aktive_samtale", lambda: "")
+    skrevet = []
     monkeypatch.setattr(
-        "core.services.chat_sessions.get_or_create_named_session",
-        lambda sid, titel: sid,
+        "core.services.notification_bridge.send_session_notification",
+        lambda *a, **kw: skrevet.append((a, kw)),
     )
-    monkeypatch.setattr(
-        "core.services.chat_sessions.append_chat_message", lambda **kw: {"id": "m1"},
-    )
-    assert B._persist_as_chat("u1", "💭 en tanke") == B._PROACTIVITY_SESSION_ID
+    assert B._persist_as_chat("u1", "💭 en tanke") == ""
+    assert skrevet == []
 
 
 def test_kun_HANS_samtaler_taeller_som_sidst_aktive():

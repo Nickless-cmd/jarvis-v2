@@ -68,6 +68,133 @@ def build_request(*, tool_name: str, arguments: dict[str, Any],
     }
 
 
+# ── Godkendelsen som historik ───────────────────────────────────────────────
+#
+# MAALT 31/10-2026: et godkendelses-kort levede KUN i `pendingApproval` i
+# klientens hukommelse. Efter en reload var det væk — og en afgjort godkendelse
+# blev aldrig til noget man kunne scrolle tilbage til. Bjoerns symptom:
+# «approval cards maa ikk kunne doe et run».
+#
+# Formen er bevidst APPEND-ONLY: anmodningen og afgoerelsen er TO haendelser,
+# ikke én raekke der opdateres. En UPDATE ville bryde ledgerens append-only-
+# invariant, hvor raekken ER en projektion af en haendelse der allerede er
+# skrevet. Klienten grupperer paa `approval_id` og viser den seneste status.
+#
+# Self-safe: en fejlet persistering maa ALDRIG vaelte godkendelses-flowet. Et
+# kort der ikke kan gemmes er daarligt; et kort der ikke kan VISES fordi
+# skrivningen kastede, er vaerre.
+
+def _handling_fra_historikken(session_id: str, approval_id: str) -> str:
+    """Kommandoen fra den række godkendelsen FØRST blev skrevet med.
+
+    Kun til udfalds-hændelser: de kommer bagefter, hvor `arguments` er væk.
+    Fejler opslaget, skrives rækken uden kommando — men ALDRIG uden status.
+    """
+    try:
+        import json as _json
+        import sqlite3
+
+        from core.runtime import db as runtime_db
+
+        conn = sqlite3.connect(str(runtime_db.DB_PATH))
+        try:
+            row = conn.execute(
+                "SELECT content_json FROM chat_messages "
+                "WHERE session_id = ? AND role = 'approval_request' "
+                "AND content_json LIKE ? ORDER BY id LIMIT 1",
+                (session_id, f"%{approval_id}%"),
+            ).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return ""
+        blokke = _json.loads(row[0] or "[]")
+        return str((blokke[0] if blokke else {}).get("action") or "")
+    except Exception:  # intet opslag = ingen kommando i teksten, ikke ingen række
+        return ""
+
+
+def persist_approval_message(
+    *, approval_id: str, kort: dict[str, Any], status: str,
+    decided_by: str = "",
+) -> str | None:
+    """Skriv en godkendelses-haendelse ind i samtalens historik.
+
+    `status` er en af ``pending`` / ``approved`` / ``denied`` / ``expired``.
+    Returnerer raekkens message_id, eller ``None`` hvis den ikke kunne skrives.
+    """
+    import json
+
+    try:
+        sid = str(kort.get("session_id") or "").strip()
+        if not sid:
+            return None
+        tool = str(kort.get("tool_name") or "").strip()
+        args = kort.get("arguments")
+        handling = ""
+        if isinstance(args, dict):
+            handling = str(args.get("command") or args.get("path") or "")
+        if not handling:
+            handling = str((kort.get("result") or {}).get("command") or "")
+        if not handling:
+            # Udfaldet skrives BAGEFTER (fx `failed` eller `outcome_unknown`),
+            # og dér findes argumenterne ikke længere — kun digesten. Men
+            # rækken fra `pending` bærer dem. Uden dette stod der «failed: bash»
+            # uden kommandoen, og så kan man ikke se HVAD der ikke skete.
+            handling = _handling_fra_historikken(sid, str(approval_id))
+        foerste_linje = handling.splitlines()[0][:160] if handling else ""
+
+        _praefiks = {
+            "pending": "Godkendelse afventer",
+            "approved": "Godkendt",
+            "denied": "Afvist",
+            "expired": "Udløb uden svar",
+        }.get(status, status)
+        content = f"{_praefiks}: {tool}" + (f" — {foerste_linje}" if foerste_linje else "")
+
+        # Formen er en LISTE af blokke, ikke et objekt — maalt 31/10-2026:
+        # `_content_json_for_row` returnerer kun gemt JSON naar det er en liste,
+        # ellers rekonstruerer den blokke fra teksten, og saa ville de
+        # strukturelle felter vaere tabt for klienten. En blok-type er samtidig
+        # den form resten af transcriptet allerede taler.
+        content_json = json.dumps([{
+            "type": "approval",
+            "approval_id": str(approval_id),
+            "tool": tool,
+            "action": handling,
+            "status": status,
+            "risk": str((kort.get("result") or {}).get("classification") or ""),
+            "run_id": str(kort.get("run_id") or ""),
+            "created_at": str(kort.get("created_at") or ""),
+            "decided_by": str(decided_by or ""),
+            "decided_at": (
+                datetime.now(UTC).isoformat()
+                if status != "pending" else ""
+            ),
+        }], ensure_ascii=False)
+
+        from core.services.chat_sessions import append_chat_message
+
+        raekke = append_chat_message(
+            session_id=sid,
+            role="approval_request",
+            content=content,
+            content_json=content_json,
+            user_id=str(kort.get("owner_user_id") or ""),
+        )
+        # `append_chat_message` returnerer noeglen `id`, ikke `message_id` —
+        # maalt 31/10-2026. At laese det forkerte felt gav en raekke der BLEV
+        # skrevet og en funktion der svarede None: praecis den tavse fejlform
+        # hvor «skete det?» og «gik det galt?» ser ens ud.
+        return str((raekke or {}).get("id") or "") or None
+    except Exception:
+        logger.debug(
+            "kunne ikke persistere godkendelses-haendelse %s (%s)",
+            approval_id, status, exc_info=True,
+        )
+        return None
+
+
 def pending_for_session(session_id: str) -> dict[str, Any] | None:
     """Det ventende godkendelses-kort for ÉN samtale — eller ``None``.
 
@@ -123,15 +250,72 @@ def pending_for_owner(user_id: str) -> dict[str, Any] | None:
         return None
     import core.services.visible_runs as _vr
 
+    # Udløbne kort er IKKE ventende (11/11-2026).
+    #
+    # `godkendelser_nu` læser bevidst disken råt, så et udløbet kort kan
+    # afvises med «udløbet» i stedet for at forsvinde. Men den filtrering
+    # hører til RESOLVE-stien — her betyder et udløbet kort noget andet:
+    # klienten får det, ser at fristen er passeret, rydder det, spørger igen
+    # to sekunder senere og får det SAMME døde kort. Målt 11/11-2026: fire
+    # kort, 5,7–14,5 timer gamle, gav en notifikations-løkke («Jarvis venter
+    # på din godkendelse» gentaget) og 3.778 kald til /chat/approvals/pending
+    # på fire minutter. Et kort der ikke kan besvares, må ikke meldes som
+    # ventende.
+    try:
+        from core.services.visible_runs_approvals import _er_udloebet
+    except Exception:
+        _er_udloebet = None  # kan udløbet ikke afgøres, ændres intet her
+
     kandidater = [
         {**kort, "approval_id": aid}
         for aid, kort in _vr.godkendelser_nu().items()
         if str((kort or {}).get("owner_user_id") or "") == uid
+        and not (_er_udloebet and _er_udloebet(kort))
     ]
     if not kandidater:
         return None
     kandidater.sort(key=lambda k: str(k.get("created_at") or ""), reverse=True)
     return kandidater[0]
+
+
+def udloeb_tid(kort: dict[str, Any]) -> str:
+    """Hvornår kortet ikke længere må bruges — ISO-tid, eller ``""`` hvis ukendt.
+
+    ## Hvorfor den findes (25/10-2026)
+
+    Et kort kunne hænge i Desk **for evigt**. Klienten holder nemlig op med at
+    spørge når den først HAR et kort (``StreamContext``: ``if (pendingApproval)
+    return``), så et udløb der skete på serveren blev aldrig opdaget i UI'et.
+    Bjørn sad med et kort han ikke kunne gøre noget ved: både «Godkend» og
+    «Afvis» ville fejle, fordi posten for længst var for gammel. Opgaven siger
+    det direkte: et kort skal blive **afvist eller godkendt** — ikke hænge.
+
+    Fristen er ``created_at + DEFAULT_TTL_S``: præcis den samme grænse som
+    ``_er_udloebet`` håndhæver. Klienten regner ikke sin egen frist — den får
+    serverens, så de to ikke kan blive uenige om hvornår kortet døde.
+
+    Kan alderen ikke afgøres (manglende eller urykkelig ``created_at``), siges
+    det med en tom streng frem for en gættet tid: et kort uden frist skal
+    stadig kunne vises, og en opdigtet nedtælling ville være værre end ingen.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from core.runtime.db_approval_bridge import DEFAULT_TTL_S
+
+    raa = str(kort.get("created_at") or "").strip()
+    if not raa:
+        return ""
+    try:
+        t = datetime.fromisoformat(raa)
+    except ValueError:
+        # Et urykkeligt tidsstempel er husets egen fejl, ikke brugerens.
+        # Kortet skal stadig kunne VISES — men uden nedtælling, for en
+        # opdigtet frist ville vaere vaerre end ingen.
+        logger.warning("udloeb_tid: urykkelig created_at %r", raa)
+        return ""
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=UTC)
+    return (t + timedelta(seconds=DEFAULT_TTL_S)).isoformat()
 
 
 def alle_pending_for_owner(user_id: str) -> list[dict[str, Any]]:
@@ -223,6 +407,20 @@ def sweep_expired() -> dict[str, int]:
         aktuelle = _vr.godkendelser_nu()
         doede = [k for k, v in aktuelle.items()
                  if isinstance(v, dict) and _er_udloebet(v)]
+        # Periodisk fejning maa ikke roere et kort hvis claim er i gang
+        # (approved/dispatching): den afsendelse ejer kortets livscyklus.
+        if doede:
+            try:
+                from core.runtime.db_approval_bridge import APPROVED, DISPATCHING
+                from core.runtime.db_approval_bridge import state as _claim_state
+                aktive = set()
+                for k in doede:
+                    c = _claim_state(k)
+                    if c and c.get("state") in (APPROVED, DISPATCHING):
+                        aktive.add(k)
+                doede = [k for k in doede if k not in aktive]
+            except Exception:
+                logger.debug("claim-tjek foer fejning fejlede", exc_info=True)
         for k in doede:
             _vr.fjern_godkendelse(k)
         if doede:
@@ -232,3 +430,46 @@ def sweep_expired() -> dict[str, int]:
     except Exception:
         logger.warning("approval_runtime: fejningen fejlede", exc_info=True)
     return ud
+
+
+def build_approval_runtime_surface() -> dict[str, Any]:
+    """Mission Control-surface: hvilke godkendelses-kort venter lige nu?
+
+    `godkendelser_nu()` falder stille tilbage på processens egen kopi hvis
+    disken ikke kan læses — så en ulæselig kortfil ville se ud som «processen
+    ved ingenting». Her læses disken direkte, og en fejl bliver en årsag.
+    """
+    base = {"mode": "approval-runtime"}
+    try:
+        import core.services.visible_runs as _vr
+        from core.services.visible_runs_approvals import _er_udloebet
+
+        kort = dict(_vr._load_approvals_state(_vr._APPROVALS_STATE_KEY, {}) or {})
+    except Exception as exc:  # surface skal melde årsagen, ikke kaste ind i MC
+        return {**base, "active": False, "signals": {},
+                "reason": f"godkendelses-kortene kunne ikke læses: {type(exc).__name__}: {exc}"[:300],
+                "summary": "godkendelses-kort ulæselige"}
+    if not kort:
+        return {**base, "active": False, "signals": {"pending": 0},
+                "reason": "ingen ventende godkendelses-kort på disken",
+                "summary": "ingen godkendelser venter"}
+    valid = {k: v for k, v in kort.items() if isinstance(v, dict)}
+    expired = sorted(k for k, v in valid.items() if _er_udloebet(v))
+    tools: dict[str, int] = {}
+    for v in valid.values():
+        t = str(v.get("tool_name") or "")
+        tools[t] = tools.get(t, 0) + 1
+    created = sorted(str(v.get("created_at") or "") for v in valid.values() if v.get("created_at"))
+    oldest = created[0] if created else None
+    return {
+        "active": True, **base,
+        "signals": {
+            "pending": len(valid), "malformed": len(kort) - len(valid),
+            "expired_not_swept": len(expired), "expired_ids": expired[:10],
+            "by_tool": dict(sorted(tools.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "owners": len({str(v.get("owner_user_id") or "") for v in valid.values()}),
+            "oldest_created_at": oldest,
+        },
+        "summary": (f"{len(valid)} kort venter, {len(expired)} udløbet men ikke fejet; "
+                    f"ældste {oldest or 'ukendt'}"),
+    }

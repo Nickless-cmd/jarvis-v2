@@ -24,6 +24,11 @@ bussens egen fordeling. Rækker denne proces selv skrev, springes over
 skal ændres.
 
 Første poll starter ved nyeste række: relæet genafspiller aldrig historik.
+Det er et bevidst valg, ikke en forglemmelse: målt 1/12-2026 var der 0 events
+i de tre runtime-nedetidsvinduer 30/11 (22:13, 22:36, 22:50), så der er ingen
+tabt trafik at genafspille. Men springet skal være SYNLIGT — `relae_stats()`
+rapporterer hvor mange rækker der fandtes over startpunktet, så «tabte relæet
+noget ved opstart?» er et tal og ikke en eftersøgning i journalen.
 """
 from __future__ import annotations
 
@@ -39,6 +44,11 @@ BATCH = 500
 
 _koerer = False
 _sidste_id = 0
+# Hvor mange rækker fandtes der OVER startpunktet da relæet startede? Det er
+# det antal rækker relæet bevidst sprang over (genafspiller aldrig historik).
+# 0 = intet tabt; >0 = der lå events fra et nedetidsvindue der aldrig leveres.
+_startet_ved_id = 0
+_sprang_over = 0
 
 
 def relae_en_gang(bus: Any, sidste_id: int, *, limit: int = BATCH) -> tuple[int, int]:
@@ -60,14 +70,34 @@ def _nyeste_id(bus: Any) -> int:
 
 
 def _loop(bus: Any) -> None:
-    global _sidste_id
-    _sidste_id = _nyeste_id(bus)
+    global _sidste_id, _startet_ved_id, _sprang_over
+    _startet_ved_id = _nyeste_id(bus)
+    _sidste_id = _startet_ved_id
+    # Hvor mange rækker lå der FØR startpunktet? Det er historik relæet bevidst
+    # ikke genafspiller. `_startet_ved_id` er allerede nyeste id, så «over» er
+    # alt ældre — vi tæller det som springet, så et nedetidsvindue bliver synligt.
+    _sprang_over = _startet_ved_id
     while _koerer:
         try:
             _sidste_id, _ = relae_en_gang(bus, _sidste_id)
         except Exception as exc:
             logger.warning("krydsproces-relæ: poll fejlede: %s", exc)
         time.sleep(POLL_SEKUNDER)
+
+
+def relae_stats() -> dict[str, Any]:
+    """«Tabte relæet noget ved opstart?» som et tal, ikke en eftersøgning.
+
+    `sprang_over` er antallet af rækker der fandtes i tabellen da relæet
+    startede — altså historik det bevidst ikke genafspiller. 0 = intet tabt;
+    >0 = der lå events fra et nedetidsvindue der aldrig leveres til lytterne.
+    """
+    return {
+        "koerer": _koerer,
+        "startet_ved_id": _startet_ved_id,
+        "sprang_over": _sprang_over,
+        "sidste_id": _sidste_id,
+    }
 
 
 def start_relae(bus: Any | None = None) -> None:

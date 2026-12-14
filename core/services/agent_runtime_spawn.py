@@ -28,6 +28,7 @@ from core.services.agent_runtime_base import (
     _now_iso,
     _role_needs_tools,
     _run_agent_tool_loop,
+    _tool_using_roles,
     agent_tools_enabled,
     cheap_lane_status_surface,
     create_agent_message,
@@ -40,6 +41,7 @@ from core.services.agent_runtime_base import (
     list_agent_registry_entries,
     list_agent_schedules,
     logger,
+    persisted_usage,
     update_agent_registry_entry,
     update_agent_run,
     update_agent_schedule,
@@ -153,6 +155,7 @@ def spawn_agent_task(
     provider: str = "",
     respekter_model: bool = False,
     model: str = "",
+    contract: dict[str, object] | None = None,
 ) -> dict[str, object]:
     _check_spawn_limits()
     if max_turns <= 0:
@@ -170,7 +173,20 @@ def spawn_agent_task(
             f"spawn depth limit reached: {spawn_depth}/{MAX_SPAWN_DEPTH} — recursion chain too deep"
         )
     allowed_tools = allowed_tools or []
-    template = AGENT_ROLE_TEMPLATES.get(role, AGENT_ROLE_TEMPLATES["researcher"])
+    # Fri tekst er TILLADT (rollen er en label, ikke en enum — se skemaet for
+    # spawn_agent_task). Men foer 2/10-2026 skete faldet TAVST: maalt i
+    # agent_registry stod 13 koersler med et rollenavn der ikke findes i
+    # templaten — fire af dem med opgaveteksten klaebet paa («navn — spoergsmaal»).
+    # Ingen kunne se at de alle sammen koerte researcher-templaten. Faldet
+    # bevares; kun tavsheden fjernes.
+    template = AGENT_ROLE_TEMPLATES.get(role)
+    if template is None:
+        logger.warning(
+            "ukendt agent-rolle %r — bruger researcher-templaten som bund "
+            "(fri tekst er tilladt; send system_prompt for en egen persona)",
+            role,
+        )
+        template = AGENT_ROLE_TEMPLATES["researcher"]
     system_prompt = str(system_prompt or template["system_prompt"])
     tool_policy = str(tool_policy or template["default_tool_policy"])
     # Expand tool_policy → concrete tools when the caller gave no explicit allowlist
@@ -181,6 +197,12 @@ def spawn_agent_task(
     if not allowed_tools:
         from core.services.agent_runtime_base import tools_for_policy
         allowed_tools = tools_for_policy(tool_policy)
+        if (contract is not None and allowed_tools and "agent_note" not in allowed_tools
+                and bool(template.get("memory_tools", True))):
+            # Kontrakt-bundne agenter med vaerktoejer faar deres egen hukommelse (spec 7.2). Navnet er en
+            # funktion af politikken og at agenten er kontrakt-bundet - ikke af opgaveteksten - saa
+            # agentens vaerktoejsarray er fast for dens levetid.
+            allowed_tools = [*allowed_tools, "agent_note"]
     # Fase 2 Task 3: strictest-mode inheritance — never-escalate ceiling. A
     # child agent's effective tool allowlist is the requested tools
     # intersected with the parent's own allowlist, so a child can never gain
@@ -196,6 +218,17 @@ def spawn_agent_task(
             allowed_tools = [t for t in allowed_tools if t in set(parent_allowed)]
     context = context or {}
     context["spawn_depth"] = spawn_depth
+    if _scout_maa_betale(role, tool_policy) and not context.get("user_id"):
+        # Capture the principal before a background scout loses its request
+        # context. Never infer an owner later while delivering its result.
+        try:
+            from core.identity.workspace_context import current_user_id
+            user_id = str(current_user_id() or "").strip()
+            if user_id:
+                context["user_id"] = user_id
+        except Exception:
+            logger.warning("kunne ikke knytte scout til bruger ved oprettelse",
+                           exc_info=True)
     result_contract = result_contract or {
         "summary": True,
         "findings": True,
@@ -203,8 +236,20 @@ def spawn_agent_task(
         "confidence": True,
         "blockers": True,
     }
+    # De kollektive lag (skills.md pr. rollenavn, tvaer-agent-observationer) har INGEN ejer- eller
+    # sessionsfilter; de maa derfor ikke ind i en ANDEN brugers agent (spec 7.2). Uden en kendt
+    # bruger i konteksten (legacy) er adfaerden uaendret.
+    _anden_bruger = False
+    try:
+        from core.identity.owner_resolver import owner_user_id as _platform_owner
+        _cu = str((context or {}).get("user_id") or "").strip()
+        _anden_bruger = bool(_cu) and _cu != str(_platform_owner() or "").strip()
+    except Exception:
+        logger.warning("kunne ikke afgoere om agentens ejer er platformens ejer", exc_info=True)
     # Layer 2 (Scout Memory): inject role's learned skills.md if present
     try:
+        if _anden_bruger:
+            raise LookupError("kollektivt lag springes over for en anden brugers agent")
         from core.services.agent_skill_library import get_skills
         skills_info = get_skills(role)
         if skills_info.get("exists") and skills_info.get("content"):
@@ -221,6 +266,8 @@ def spawn_agent_task(
 
     # Layer 3 (Scout Memory): inject relevant cross-agent observations
     try:
+        if _anden_bruger:
+            raise LookupError("kollektivt lag springes over for en anden brugers agent")
         from core.services.cross_agent_memory import cross_agent_recall_section
         cross_agent_text = cross_agent_recall_section(role=role, query=goal)
         if cross_agent_text:
@@ -250,7 +297,14 @@ def spawn_agent_task(
     # resolved BELOW the capability floor, upgrade it via the capability-ranked agent
     # router (deepseek/70B/qwen3-32b/nemotron-120B). Reflection roles (filosof/etiker)
     # and already-capable configs are untouched. Se central_route._model_capability.
-    _TOOL_ROLES = {"researcher", "critic", "planner", "executor", "watcher", "devils_advocate"}
+    #
+    # 10/11-2026: listen er nu UDLEDT af `default_tool_policy` (se
+    # `_tool_using_roles` i base). Foer var den en literal der ogsaa indeholdt
+    # `synthesizer` og `devils_advocate` — to roller med policy `"none"`, altsaa
+    # nul vaerktoejer. Listen paastod altsaa noget andet end den besluttede.
+    # Nu spoerger vi den samme funktion som resten af systemet: har rollen
+    # faktisk vaerktoejer? Det er den ene sandhed, ikke en kopi af den.
+    _TOOL_ROLES = _tool_using_roles()
     # Scouten må bruge de BETALTE modeller (Bjørn 26/9-2026: «de skal i hans
     # scout pulje»). Se `_scout_maa_betale` nedenfor for hvorfor det kræver
     # et flag der aldrig har været brugt.
@@ -344,6 +398,11 @@ def spawn_agent_task(
         context_json=json.dumps(context),
         result_contract_json=json.dumps(result_contract),
     )
+    # agent-contract-v1 (A2): ejer + oprindelsessession fra den autentificerede kontekst.
+    from core.services.agent_contract_bridge import bind_new_agent
+    bind_new_agent(agent_id=agent_id, parent_agent_id=str(parent_agent_id or ""), goal=goal,
+                   persistent=persistent, context=context, budget_tokens=budget_tokens,
+                   max_turns=max_turns, result_contract=result_contract, **(contract or {}))
     # Per-agent transcript: metadata sidecar + lifecycle event + sidechain
     try:
         from core.services.agent_transcript import write_meta, write_lifecycle, write_sidechain
@@ -426,67 +485,6 @@ def _result_contract_text(contract: dict[str, object]) -> str:
     return ", ".join(keys)
 
 
-def _handle_agent_spawn_calls(
-    *, text: str, parent_agent_id: str
-) -> tuple[str, str, int]:
-    """Parse spawn_agent JSON blocks from agent response, execute them, return (cleaned_text, note, tokens_used)."""
-    import re as _re
-    pattern = _re.compile(
-        r'\{[^{}]*"spawn_agent"[^{}]*\}',
-        _re.DOTALL,
-    )
-    matches = pattern.findall(text)
-    if not matches:
-        return text, "", 0
-
-    tokens_used = 0
-    notes: list[str] = []
-    for raw in matches[:1]:  # max 1 spawn per execution
-        try:
-            parsed = json.loads(raw)
-            spec = parsed.get("spawn_agent") or {}
-            role = str(spec.get("role") or "researcher").strip()
-            goal = str(spec.get("goal") or "").strip()
-            # Budget-strangle-fix (2026-07-23, Bjørn "A"): default var 1500 tokens
-            # cap 4000 → agenten brændte budgettet på et par tool-kald og nåede
-            # ALDRIG at skrive et afsluttende svar → "completed" men tomt last_reply.
-            # 0 = ubegrænset (kun max_turns=20 som sikkerhedsnet, jf.
-            # _check_budget_and_expire). Kør til opgaven er løst, som Claudes egne
-            # agenter — respektér kun et EKSPLICIT budget hvis kalderen sætter et.
-            budget = int(spec.get("budget_tokens") or 0)
-            if not goal:
-                continue
-            child = spawn_agent_task(
-                role=role,
-                goal=goal,
-                budget_tokens=budget,
-                parent_agent_id=parent_agent_id,
-                auto_execute=True,
-            )
-            child_reply = ""
-            for msg in reversed(child.get("messages") or []):
-                if str(msg.get("direction") or "") == "agent->jarvis":
-                    child_reply = str(msg.get("content") or "")
-                    break
-            tokens_used += int(child.get("tokens_burned") or 0)
-            notes.append(
-                f"\n[sub-agent {role} ({child.get('agent_id', '')})]:\n{child_reply[:600]}"
-            )
-        except Exception as exc:
-            notes.append(f"\n[spawn failed: {exc}]")
-
-    cleaned = pattern.sub("", text).strip()
-    return cleaned + "".join(notes), "spawned", tokens_used
-
-
-_SPAWN_TOOL_INSTRUCTION = """
-If you need to delegate a subtask to another agent, include exactly one JSON block in your response:
-{"spawn_agent": {"role": "<researcher|planner|critic|synthesizer|executor>", "goal": "<specific, self-contained goal>"}}
-
-The spawned agent runs to completion (bounded by a turn limit) and returns its written result to Jarvis — you do NOT need to set a token budget; omit it and let the agent finish its work. Give it a sharp, self-contained goal with enough context to act without you. Use sparingly — only when the subtask genuinely benefits from isolation.
-""".strip()
-
-
 def _build_agent_prompt(
     *,
     agent: dict[str, object],
@@ -496,19 +494,61 @@ def _build_agent_prompt(
 ) -> str:
     result_contract = _json_loads(str(agent.get("result_contract_json") or "{}"), {})
     context = _json_loads(str(agent.get("context_json") or "{}"), {})
-    tool_policy = str(agent.get("tool_policy") or "")
-    spawn_section = f"\n\n{_SPAWN_TOOL_INSTRUCTION}" if tool_policy == "can-spawn" else ""
     return (
         f"System prompt:\n{agent.get('system_prompt') or ''}\n\n"
         f"Role: {agent.get('role') or 'agent'}\n"
         f"Goal: {agent.get('goal') or ''}\n"
         f"Execution mode: {execution_mode}\n"
         f"Context package: {json.dumps(context, ensure_ascii=True)}\n"
-        f"Expected sections: {_result_contract_text(result_contract)}{spawn_section}\n\n"
+        f"Expected sections: {_result_contract_text(result_contract)}\n\n"
         "Conversation so far:\n"
         f"{_format_messages(messages)}\n\n"
         f"{extra_instruction}".strip()
     )
+
+
+def _snapshot_tools(agent: dict[str, object]) -> list[dict]:
+    """Det vaerktoejsskema agenten faktisk faar (tomt naar den koerer uden haender)."""
+    from core.runtime.db_agent_contract import open_assignment_for_agent
+    # En DB-fejl her maa ikke nedgradere en kontraktagent til en tekst-agent.
+    contract_agent = bool(open_assignment_for_agent(str(agent.get("agent_id") or "")))
+    try:
+        if not contract_agent and not agent_tools_enabled():
+            return []
+        from core.services.agent_runtime_base import _build_agent_tools_payload
+        allowed = _json_loads(str(agent.get("allowed_tools_json") or "[]"), [])
+        allowed = allowed if isinstance(allowed, list) else []
+        # Samme symmetri-regel som in-process-stien (`agent_runtime_base`): en
+        # kontraktagent der KAN modtage en besked midt i runnet skal ogsaa kunne svare.
+        # Uden dette fryses skemaet her og giver workeren en ensrettet kanal.
+        if contract_agent and "send_message_to_agent" not in allowed:
+            allowed = [*allowed, "send_message_to_agent"]
+        return _build_agent_tools_payload(allowed)
+    except Exception:
+        logger.warning("kunne ikke bygge vaerktoejsskema til promptsnapshot", exc_info=True)
+        if contract_agent:
+            raise
+        return []
+
+
+def _live_run(run_id: str) -> str:
+    """Det runforsoeg der koerer nu (G): foelger en failover-kaede; aldrig en undtagelse."""
+    try:
+        from core.runtime.db_agent_attempts import live_run_id
+        return live_run_id(run_id)
+    except Exception:
+        logger.warning("kunne ikke afgoere det levende runforsoeg for %s", run_id, exc_info=True)
+        return run_id
+
+
+# Udskilt til agent_delivery_continuation (Boy Scout-reglen). Re-eksporteret, så
+# eksisterende importer og kaldere virker uændret.
+from core.services.agent_delivery_continuation import (  # noqa: E402,F401
+    _MAX_DELIVERY_CONTINUATIONS,
+    _delivery_continue,
+    _delivery_verdict_outcome,
+    _fortsaettelser_brugt,
+)
 
 
 def execute_agent_task(*, agent_id: str, thread_id: str = "",
@@ -521,10 +561,58 @@ def execute_agent_task(*, agent_id: str, thread_id: str = "",
     handling, ikke til alt hvad den maatte finde paa at starte. Se
     `child_authority` for hvad der bevares og hvorfor.
     """
-    from core.services.child_authority import uden_foraeldrens_godkendelse
-    with uden_foraeldrens_godkendelse():
-        return _execute_agent_task_impl(agent_id=agent_id, thread_id=thread_id,
-                                        execution_mode=execution_mode)
+    from core.runtime.db_agent_lease import agent_koersel_marker, agent_lease_scope
+    from core.services.child_authority import (
+        agent_identity_scope,
+        identitet_for_agent,
+        uden_foraeldrens_godkendelse,
+        uden_foraeldrens_vaerktoejsscope,
+    )
+    # agent-contract-v1 (G): et uafklaret udfald (outcome_unknown) kan have udfoert en skrivning - ingen
+    # automatisk genkoersel, hverken planlagt, besked-udloest eller supervisor-genstart, foer det er afgjort.
+    from core.runtime.db_agent_outcome_unknown import is_blocked
+    if is_blocked(agent_id):
+        surface = build_agent_detail_surface(agent_id) or {"agent_id": agent_id}
+        surface["blocked"] = {"code": "OUTCOME_UNKNOWN",
+                              "detail": "uafklaret udfald - kraever verificering eller menneskelig afgoerelse"}
+        logger.info("agent %s koeres ikke: uafklaret udfald", agent_id)
+        return surface
+    # agent-contract-v1 (G): en persistent agent faar ét assignment + én rute pr. aktivering, FOER leasen.
+    from core.services.agent_activation import ensure_activation
+    activation = ensure_activation(agent_id, execution_mode=execution_mode)
+    if activation["status"] == "refused":
+        surface = build_agent_detail_surface(agent_id) or {"agent_id": agent_id}
+        surface["activation"] = {k: activation[k] for k in ("status", "code", "detail")}
+        return surface
+    # agent-contract-v1 (C2): leasen holdes mens barnet koerer; en gammel worker kan ikke skrive.
+    # `agent_koersel_marker` saettes UBETINGET — ogsaa naar leasen er en no-op
+    # (legacy-agent uden assignment). Operator-kanalen spoerger det maerke for
+    # at afgoere om kalderen er en agent; uden det stod skellet paa
+    # `current_assignment_id()`, som falder til "" naar leasen mister sin
+    # gyldighed — og saa slap agentens bash ud paa Bjørns skrivebord
+    # (16/10-2026).
+    # Barnets identitet saettes HER og kun her — fra registeret og det
+    # assignment aktiveringen netop aabnede. Den foelger assignmentets
+    # livscyklus (lease, cancellation, nested spawn) fordi den ligger i samme
+    # scope som leasen, og den nulstilles i `finally`, saa foraelderen ikke
+    # baerer barnets identitet bagefter. En agent faar DELEGATED, aldrig OWNER.
+    with agent_lease_scope(agent_id), uden_foraeldrens_godkendelse(), \
+            uden_foraeldrens_vaerktoejsscope(), agent_koersel_marker(), \
+            agent_identity_scope(identitet_for_agent(agent_id, activation)):
+        surface = _execute_agent_task_impl(agent_id=agent_id, thread_id=thread_id,
+                                           execution_mode=execution_mode)
+    # Kontraktbundne Task-agenter leverer gennem agent_result_outbox i den
+    # terminale transaktion. Den gamle scout-indbakke er kun en kompatibilitets-
+    # vej for legacy_unscoped runs; at kalde begge gav to leveringssandheder og
+    # kunne skabe dubletter. Modelvendte legacy-spawnere er nu pensioneret.
+    if str(surface.get("owner_user_id") or "legacy_unscoped") == "legacy_unscoped":
+        try:
+            from core.services.scout_inbox_delivery import record_scout_completion
+            record_scout_completion(surface)
+        except Exception:
+            logger.warning("kunne ikke levere legacy-scout-resultat til indbakken (%s)",
+                           agent_id, exc_info=True)
+    return surface
 
 
 def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
@@ -571,13 +659,24 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
     # (Loftet bider ikke i dag — travleste aegte agent har 12 beskeder.)
     messages = list_agent_messages(agent_id=agent_id, thread_id=resolved_thread_id,
                                    limit=40, tail=True)
+    # F4b: er agenten parkeret ved en afgjort approval, genoptages loekken fra sin checkpoint.
+    from core.services.agent_parking import take_resume
+    _resume = take_resume(agent_id)
     prompt = _build_agent_prompt(
         agent=agent,
         messages=messages,
         execution_mode=execution_mode,
         extra_instruction="Respond to Jarvis directly. Keep the answer compact and action-oriented.",
     )
-    run_id = f"agent-run-{uuid4().hex}"
+    # agent-contract-v1 (C3): kontrakt-bundne agenter faar de tre versionsmaerkede lag.
+    from core.services.agent_prompt_layers import build_layered_prompt
+    _layers = build_layered_prompt(
+        agent=agent, messages_text=_format_messages(messages), execution_mode=execution_mode,
+        extra_instruction="Respond to Jarvis directly. Keep the answer compact and action-oriented.")
+    if _layers is not None:
+        prompt = _layers["text"]
+    from core.runtime.db_agent_contract import queued_contract_run
+    run_id = queued_contract_run(agent_id) or f"agent-run-{uuid4().hex}"
     update_agent_registry_entry(agent_id, status="starting", last_error="")
     create_agent_run(
         run_id=run_id,
@@ -590,6 +689,10 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
         input_payload_json=json.dumps({"prompt": prompt}),
         started_at=_now_iso(),
     )
+    if _layers is not None:  # gemmes FOER det foerste modelkald (§7)
+        from core.services.agent_prompt_layers import snapshot_prompt
+        snapshot_prompt(run_id=run_id, agent=agent, layers=_layers,
+                        tools_payload=_snapshot_tools(agent))
     # Per-agent transcript: log prompt before model call
     try:
         from core.services.agent_transcript import write_prompt, write_lifecycle
@@ -602,32 +705,65 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
     _result_noted = False  # agent_result skal fyre PRÆCIS én gang pr. dispatch
     try:
         update_agent_registry_entry(agent_id, status="active")
+        # To tabeller, to sandheder (18/11-2026). `create_agent_run` skrev
+        # 'starting', men den ENESTE efterfoelgende statusaendring gik til
+        # `agent_registry` — saa en koersel der arbejdede stod som 'starting' i
+        # `agent_runs` indtil den blev terminal. Maalt 18/11: to raekker stod
+        # 64 minutter efter oprettelsen med `updated_at` lig oprettelsestiden,
+        # mens agenterne koerte. `close_stale_runs` fanger kun en DOED proces
+        # (terminalt assignment eller >6 timer), saa den daekker ikke dette hul.
+        update_agent_run(run_id, status="active")
         _needs_tools = _role_needs_tools(str(agent.get("role") or ""))
-        # Axis 3: give the agent hands only when the reversible flag is ON.
-        # OFF (default) → unchanged text-only path. Self-safe: any failure in
-        # the tool-loop dispatch degrades to the legacy call.
-        if agent_tools_enabled():
+        # Kontraktagenter bruger altid en isoleret worker. Kun agenter uden
+        # assignment bruger de gamle reversible worker-/toolflags.
+        from core.services.agent_worker_runner import run_agent_in_worker, worker_mode_enabled
+        from core.services.agent_cli_backend import is_cli_provider, run_task_cli
+        if _layers is not None and is_cli_provider(str(agent.get("provider") or "")):
+            # Claude Code/Codex er komplette agent-backends, ikke chatmodeller.
+            # De koerer én afgraenset session i Taskens worktree/read-only rod;
+            # den almindelige worker-/tool-loop ville ellers bede en agent-CLI
+            # om at udstede Jarvis-tool_calls, som den ikke kan levere.
+            result = run_task_cli(agent=agent, prompt=prompt, run_id=run_id)
+        elif _layers is not None:
+            # agent-contract-v1 (C6): loekken koerer i en sandboxet workerproces; serveren er broker.
+            # Kan sandboxen ikke etableres, fejler turen (ingen stille tilbagegang til in-process).
+            result = run_agent_in_worker(
+                agent=agent, prompt=prompt, requires_tools=_needs_tools, run_id=run_id,
+                tools_payload=_snapshot_tools(agent), resume=_resume)
+        elif agent_tools_enabled():
             try:
                 result = _run_agent_tool_loop(
                     agent=agent, prompt=prompt, requires_tools=_needs_tools,
-                    run_id=run_id,
+                    run_id=run_id, resume=_resume,
                 )
             except Exception:
-                result = _facade().execute_with_role_or_fallback(
-                    message=prompt,
+                from core.services.agent_bridge import run_is_halted
+                if _resume is not None or run_is_halted(run_id):
+                    raise    # en genoptagelse (tabt approval) eller en halt (uafgjort bro-kald) maa aldrig falde til en tekst-tur
+                from core.services.agent_model_router import call_agent_model
+                result = call_agent_model(
+                    agent=agent, facade=_facade(), message=prompt,
                     provider=str(agent.get("provider") or ""),
                     model=str(agent.get("model") or ""),
                     requires_tools=_needs_tools,
-                    lane="agent",
+                    lane="agent", run_id=run_id,
                 )
         else:
-            result = _facade().execute_with_role_or_fallback(
-                message=prompt,
+            if _resume is not None:
+                raise RuntimeError("en parkeret agent kan ikke genoptages uden vaerktoejer")
+            from core.services.agent_model_router import call_agent_model
+            result = call_agent_model(
+                agent=agent, facade=_facade(), message=prompt,
                 provider=str(agent.get("provider") or ""),
                 model=str(agent.get("model") or ""),
                 requires_tools=_needs_tools,
-                lane="agent",
+                lane="agent", run_id=run_id,
             )
+        run_id = _live_run(run_id)      # G: et failover har muligvis afloest runnet - alt herunder foelger det
+        if result.get("status") == "parked" and result.get("parked"):
+            # F4b: loekken er stoppet foer et godkendelseskraevende kald - ikke et udfald.
+            from core.services.agent_parking import park_run
+            return park_run(agent=agent, run_id=run_id, result=result, thread_id=resolved_thread_id)
         text = str(result.get("text") or "").strip()
         output_tokens = int(result.get("output_tokens") or 0)
         input_tokens = int(result.get("input_tokens") or 0)
@@ -694,13 +830,59 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
             surface["error"] = _udbyder_fejl
             return surface
 
-        # Detect and execute spawn_agent requests embedded in response (can-spawn policy)
-        tool_policy = str(agent.get("tool_policy") or "")
-        if tool_policy == "can-spawn":
-            text, spawn_note, spawn_tokens = _handle_agent_spawn_calls(
-                text=text, parent_agent_id=agent_id
+        _uden_resultat = str(result.get("status") or "completed")
+        if _uden_resultat in {"blocked", "failed", "needs_context"}:
+            # Nerven FOER raisen. `11f8d77cd` (5/10-2026, Actor: codex) indfoerte
+            # raisen her, og den ligger foer `note_agent_blocked` nedenfor — saa
+            # den typede blocked-nerve fra `6b8e6e646` (13/7) blev uopnaaelig
+            # for praecis den status den blev bygget til. Raisen er rigtig: en
+            # agent der ikke leverede noget brugbart skal fejle hoejt. Men
+            # HVORFOR den ikke leverede er hele nervens formaal, og «blocked»
+            # er ikke det samme som «failed» for den der ser paa Centralen.
+            if _uden_resultat in ("blocked", "needs_context"):
+                try:
+                    from core.services.agents import note_agent_blocked
+                    note_agent_blocked(
+                        agent_id, _uden_resultat,
+                        reason=str(result.get("text") or result.get("result") or "")[:160],
+                        role=str(agent.get("role") or ""),
+                    )
+                except Exception as exc:  # nerven maa aldrig staa i vejen for raisen nedenfor
+                    logger.warning(
+                        "agent_runtime_spawn: blocked-nerven fejlede for %s: %s",
+                        agent_id, exc)
+            # 26/10-2026: en DELVIS leverance maa ikke kastes vaek.
+            #
+            # Maalt paa `asg-4a79ab1ca3094db2`: agenten laeste 6 vaerktoejskald og
+            # svarede KORREKT paa 1 af 3 spoergsmaal. Loekken bar markeringen
+            # "UFULDSTÆNDIG (N ubesvarede spoergsmaal) — agentens tekst: ..." hele
+            # vejen hertil — og raisen nedenfor gjorde den til en fejl UDEN tekst:
+            # `create_agent_message` blev aldrig naaet, saa `agent_messages` var tom,
+            # `has_final_text` var False og `final.txt` fandtes ikke. Jarvis kunne se
+            # AT noget manglede, men ikke HVAD agenten naaede. Det er praecis den
+            # halve leverance vaernet skulle fjerne.
+            #
+            # Teksten bevares derfor FOER raisen. Udfaldet er stadig ikke-verificeret:
+            # en delvis leverance er ikke en fuldfoert opgave.
+            if str(text or "").strip():
+                try:
+                    create_agent_message(
+                        message_id=f"agent-msg-{uuid4().hex}",
+                        thread_id=resolved_thread_id,
+                        run_id=run_id,
+                        agent_id=agent_id,
+                        direction="agent->jarvis",
+                        role="assistant",
+                        kind="result",
+                        content=text,
+                    )
+                except Exception:
+                    logger.warning(
+                        "kunne ikke bevare delvis leverance for %s", agent_id, exc_info=True)
+            raise RuntimeError(
+                "Agent afsluttede uden et brugbart resultat: "
+                + str(result.get("result") or text or result.get("status"))[:350]
             )
-            output_tokens += spawn_tokens
 
         create_agent_message(
             message_id=f"agent-msg-{uuid4().hex}",
@@ -763,9 +945,35 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
                            exc_info=True)
             _resume = str(text or "")[:400]
 
+        # 4/11-2026: en agent der SELV melder at opgaven ikke kunne loeses er
+        # ikke en succes. Maalt i `agent_runs` (7 dage, status='completed', n=4):
+        # alle fire havde netop det svar, og alle fire stod uden fejlkode.
+        # Skarpest: `agent-71b2452a7d0e42e79395f4a38d3109e7` svarede «Jeg kan
+        # ikke loese opgaven: …» og blev stemplet completed med tool_calls=1.
+        #
+        # Status er `declined` og ikke `failed`, fordi agenten LEVEREDE et svar:
+        # leverancen (output_summary, payload, artifact) skal blive staaende.
+        # En `failed`-status ville kaste arbejdet vaek for at faa signalet.
+        _decl_kode, _decl_fase = "", ""
+        try:
+            from core.runtime.db_agent_contract import decline_error
+            _decl_kode, _decl_fase = decline_error(text=text)
+        except Exception:
+            logger.warning("decline_error fejlede for %s — runnet lukkes som foer",
+                           run_id, exc_info=True)
+        _run_status = "declined" if _decl_kode else "completed"
+        # (6/12-2026) Fase E: dommen styrer nu UDFALDET, ikke bare et felt.
+        # `reject` lukker runnet som `declined`; `integrate` anmoder den
+        # eksisterende integrationskontrol; `investigate` sender et signal
+        # Jarvis kan se. En dom uden virkning var hele indvendingen.
+        _dom_status, _dom_kode, _dom_fase = _delivery_verdict_outcome(agent_id, result)
+        if _dom_status:
+            _run_status = _dom_status
+            _decl_kode, _decl_fase = _dom_kode, _dom_fase
+
         update_agent_run(
             run_id,
-            status="completed",
+            status=_run_status,
             output_summary=_resume,
             output_payload_json=json.dumps(_nyttelast),
             finished_at=_now_iso(),
@@ -773,6 +981,8 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
             output_tokens=output_tokens,
             cost_usd=float(result.get("cost_usd") or 0.0),
             provider_status=str(result.get("status") or "completed"),
+            error_code=_decl_kode,
+            error_phase=_decl_fase,
         )
         # Agents-cluster: dispatch-udfald SYNLIGT i Centralen (robusthedskonvolut +
         # envelope-tidsserier). Self-safe — kaster aldrig ind i dispatch-stien.
@@ -868,7 +1078,12 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
         except Exception:
             pass
     except Exception as exc:
+        from core.services.agent_bridge import run_is_halted
+        if run_is_halted(run_id):
+            logger.info("run %s staar i outcome_unknown (uafgjort bro-kald) - afsluttes ikke", run_id)
+            return build_agent_detail_surface(agent_id) or {"agent_id": agent_id, "status": "outcome_unknown"}
         message = str(exc)
+        run_id = _live_run(run_id)      # G: fejlen rammer det forsoeg der koerte til sidst, ikke et afloest
         create_agent_message(
             message_id=f"agent-msg-{uuid4().hex}",
             thread_id=resolved_thread_id,
@@ -886,12 +1101,67 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
             write_lifecycle(agent_id, "failed", note=message[:200])
         except Exception:
             pass
+        # 26/10-2026: raekken skal baere samme udfald som outbox'en.
+        #
+        # Maalt paa `asg-b0e20bf925564962`: `settle_agent_status` skrev
+        # `AGENT_INCOMPLETE`/`delivery` til outbox'en, men DENNE handler skrev
+        # `agent_runs`-raekken uden de to felter. Samme koersel stod derfor med to
+        # sandheder — og den raekke jeg selv slaar op i foerst, sagde ingenting.
+        # En delvis leverance er ikke en model-fejl; fasen skal sige det den ved.
+        # 18/11-2026: WorkerError baerer `.code`, ikke `.error_code`.
+        #
+        # Maalt i den levende DB: 5 af 5 runs hvis fejltekst var
+        # `CANCELLED: agenten blev annulleret` stod som `AGENT_FAILED`/`model` —
+        # og de 5 var 5 af de 8 `AGENT_FAILED` der findes. `getattr(exc,
+        # "error_code", "")` er altid tom for en WorkerError
+        # (`agent_worker_runner.py:50` gemmer koden i `.code`), saa hver
+        # worker-fejl faldt til tabellen og paastod at MODELLEN fejlede.
+        # En annullering er ikke en modelfejl; koden skal med.
+        _err_code = str(getattr(exc, "error_code", "") or "")
+        _err_phase = str(getattr(exc, "error_phase", "") or "")
+        try:
+            from core.runtime.db_agent_contract import error_fra_exception
+            _err_code, _err_phase = error_fra_exception(
+                exc, registry_status="failed", full=message)
+        except Exception:
+            logger.warning("fejlkode-udledning fejlede for %s — bruger raa felter",
+                           run_id, exc_info=True)
+        # 27/10-2026: `output_summary` blev KUN sat paa SUCCES-stien (linje ~899).
+        # Maalt i den levende DB: 6 af 6 fejlede koersler havde en TOM summary, mens
+        # 0 af 9 `completed` havde det. `scout_inbox_delivery` laeser praecis det felt
+        # (`run.get("output_summary") or surface.get("last_error")`), saa modtageren
+        # fik fejlmarkeringen i stedet for leverancen — Bjoerns klage var netop det:
+        # «der er ingen steder at se hvad den session leverede». `message` BAERER
+        # agentens tekst (den er bygget som "<markering> — agentens tekst:\n<final_text>"),
+        # saa naar arbejdet fejler er den eneste kopi af leverancen i den raekke.
+        # Uden den forsvinder arbejdet praecis naar det fejler — det er bagvendt.
+        try:
+            from core.services.text_clip import forkort_synligt
+            _fejl_summary = forkort_synligt(message, limit=400)
+        except Exception:
+            logger.warning("kunne ikke forkorte fejlbeskeden — bruger raat klip",
+                           exc_info=True)
+            _fejl_summary = str(message or "")[:400]
+        # H4 (7/12-2026): forbruget blev ikke bogfoert her, saa et fejlet run stod
+        # paa 0/0 og var usynligt for budgettet — `cumulative_usage` summerer netop
+        # disse kolonner. `over_budget` skriver de akkumulerede tal efter hver
+        # runde, saa de findes allerede paa disken naar fejlen rammer; `result` er
+        # den friske sandhed naar den findes. En `WorkerError` baerer kun `code` og
+        # `detail` (agent_worker_runner.py:50), saa tallene kan ikke baeres gennem
+        # undtagelsen — de skal laeses der hvor de allerede er skrevet.
+        _persisted = persisted_usage(run_id)
         update_agent_run(
             run_id,
             status="failed",
             finished_at=_now_iso(),
             failure_reason=message,
-            provider_status="failed",
+            output_summary=_fejl_summary,
+            provider_status=str(getattr(exc, "provider_status", "") or "failed"),
+            error_code=_err_code,
+            error_phase=_err_phase,
+            input_tokens=int(result.get("input_tokens") or _persisted["input_tokens"]),
+            output_tokens=int(result.get("output_tokens") or _persisted["output_tokens"]),
+            cost_usd=float(result.get("cost_usd") or _persisted["cost_usd"]),
         )
         # A4b: no cost log at the dispatch seam — the execution chokepoint owns
         # cost logging now (lane threaded). On a failure that reached a provider,
@@ -1218,12 +1488,27 @@ def cleanup_stale_agents(
             except Exception as exc:
                 errors.append(f"{agent_id}:{exc}")
 
+    # Run-raekker (10/11-2026). ``agent_registry`` blev ryddet her, men ``agent_runs``
+    # havde ingen reaper: en proces der doer midt i en koersel — fx en genstart under
+    # en CLI-session — efterlader raekken paa ``starting`` for evigt. Maalt 10/11-2026:
+    # fire raekker, tre af dem fra september, to maaneder efter de blev forladt.
+    # Graensen er 6 timer og ikke ``active_timeout_minutes``: ``update_agent_run``
+    # skriver kun ved tilstandsskift, saa en levende koersel kan staa urørt laenge.
+    try:
+        from core.runtime.db_agent_lease import close_stale_runs
+        closed_runs = close_stale_runs()
+    except Exception as exc:
+        errors.append(f"stale_runs_failed: {exc}")
+        closed_runs = []
+
     return {
         "cancelled_waiting_count": len(cancelled_waiting),
         "cancelled_failed_count": len(cancelled_failed),
         "cancelled_active_count": len(cancelled_active),
         "cancelled_starting_count": len(cancelled_starting),
         "cancelled_blocked_count": len(cancelled_blocked),
+        "closed_stale_runs_count": len(closed_runs),
+        "closed_stale_runs_ids": closed_runs,
         "cancelled_waiting_ids": cancelled_waiting,
         "cancelled_failed_ids": cancelled_failed,
         "cancelled_active_ids": cancelled_active,
@@ -1529,6 +1814,10 @@ def recover_crashed_agents() -> dict:
     # fordel.
     crashed, sprunget_over = [], 0
     for _a in kandidater:
+        from core.runtime.db_agent_lease import agent_has_live_lease
+        if agent_has_live_lease(str(_a.get("agent_id") or "")):
+            sprunget_over += 1          # leasen ejer recovery indtil den udloeber
+            continue
         try:
             from core.services.process_identity import lever
             _liv = lever(str(_a.get("runtime_owner") or ""))

@@ -64,19 +64,65 @@ def test_upload_unknown_session_rejected():
 
 
 def test_upload_enforces_image_limit():
-    for i in range(25):
-        _registry[f"fake-{i}"] = AttachmentMeta(
-            id=f"fake-{i}", session_id=FAKE_SESSION,
-            filename=f"img{i}.jpg", mime_type="image/jpeg",
-            size_bytes=100, server_path="/tmp/fake",
-        )
+    # 4/12-2026: loftet taelles nu paa DISKEN, ikke i `_registry` — registret
+    # tommes ved genstart og gjorde tallet baade for lavt og inkonsekvent.
+    # Vagten seeder derfor filer i den midlertidige upload-mappe, praecis som
+    # en rigtig session ville ligge.
+    from apps.api.jarvis_api.routes import attachments as att
+
+    mappe = att._UPLOAD_DIR / FAKE_SESSION
+    mappe.mkdir(parents=True, exist_ok=True)
+    for i in range(att._MAX_IMAGES_PER_SESSION):
+        (mappe / f"fake{i}.jpg").write_bytes(b"x")
+
     response = client.post(
         "/attachments/upload",
         data={"session_id": FAKE_SESSION},
         files={"file": ("extra.jpg", io.BytesIO(b"x"), "image/jpeg")},
     )
     assert response.status_code == 400
-    assert "25" in response.json()["detail"]
+    assert str(att._MAX_IMAGES_PER_SESSION) in response.json()["detail"]
+
+
+def test_loftet_taeller_persistent_og_overlever_tomt_register():
+    """Et tomt register maa ikke give plads til nye billeder oven paa disken.
+
+    Det var fejlen 4/12-2026: efter en genstart var registret tomt, saa loftet
+    slap 25 nye igennem selvom mappen allerede var fuld.
+    """
+    from apps.api.jarvis_api.routes import attachments as att
+
+    mappe = att._UPLOAD_DIR / FAKE_SESSION
+    mappe.mkdir(parents=True, exist_ok=True)
+    for i in range(att._MAX_IMAGES_PER_SESSION):
+        (mappe / f"fake{i}.png").write_bytes(b"x")
+
+    att._registry.clear()  # som efter en genstart
+    assert att._image_count_on_disk(FAKE_SESSION) == att._MAX_IMAGES_PER_SESSION
+
+    response = client.post(
+        "/attachments/upload",
+        data={"session_id": FAKE_SESSION},
+        files={"file": ("extra.png", io.BytesIO(b"x"), "image/png")},
+    )
+    assert response.status_code == 400
+
+
+def test_ikke_billede_rammes_ikke_af_billed_loftet():
+    """Loftet gaelder billeder. En tekstfil skal kunne uploades i en fuld session."""
+    from apps.api.jarvis_api.routes import attachments as att
+
+    mappe = att._UPLOAD_DIR / FAKE_SESSION
+    mappe.mkdir(parents=True, exist_ok=True)
+    for i in range(att._MAX_IMAGES_PER_SESSION):
+        (mappe / f"fake{i}.png").write_bytes(b"x")
+
+    response = client.post(
+        "/attachments/upload",
+        data={"session_id": FAKE_SESSION},
+        files={"file": ("note.txt", io.BytesIO(b"hej"), "text/plain")},
+    )
+    assert response.status_code == 200
 
 
 def test_serve_attachment():

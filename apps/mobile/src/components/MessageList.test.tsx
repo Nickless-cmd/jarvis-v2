@@ -1,5 +1,5 @@
 import { act, fireEvent, render, within } from '@testing-library/react-native'
-import { MessageList } from './MessageList'
+import { laasAktivRundeNederst, MessageList } from './MessageList'
 import type { ChatMessage } from '../lib/types'
 import type { ContentBlock } from '../lib/sseProtocol'
 
@@ -20,6 +20,36 @@ const msg = (over: Partial<ChatMessage>): ChatMessage => ({
   content: 'hej',
   created_at: '2026-09-12T12:00:00Z',
   ...over
+})
+
+it('viser ikke pause_and_ask igen under svaret i samtalen', async () => {
+  const result = JSON.stringify({ kind: 'pause_and_ask', question: 'Hvilke flader?', options: ['Desk', 'Mobil'] })
+  const assistant = msg({ id: 'a1', role: 'assistant', content: 'Jeg har et spørgsmål.', content_json: [
+    { type: 'text', text: 'Jeg har et spørgsmål.' },
+    { type: 'tool_use', id: 'ask-1', name: 'pause_and_ask', result },
+    { type: 'tool_result', tool_use_id: 'ask-1', content: result },
+  ] })
+  const view = await render(<MessageList messages={[assistant]} blocks={[]} />)
+  expect(view.queryByText('Hvilke flader?')).toBeNull()
+  expect(view.getByText('Jeg har et spørgsmål.')).toBeTruthy()
+})
+
+it('lader en stor live-tekst komme frem i flere trin og viser alt ved afslutning', async () => {
+  jest.useFakeTimers()
+  try {
+    const text = 'Et langt svar med mange ord. '.repeat(12)
+    const view = await render(<MessageList messages={[]} blocks={[{ type: 'text', text }]} working />)
+    expect(view.queryByText(text)).toBeNull()
+    await act(async () => { jest.advanceTimersByTime(99) })
+    expect(view.queryByText(text)).toBeNull()
+    await view.rerender(<MessageList messages={[]} blocks={[{ type: 'text', text }]} working={false} />)
+    expect(view.queryByText(text)).toBeNull()
+    // 18/11-2026: 2000 ms var den gamle kadence (848 tegn/s, et loft). Pacen
+    // er nu desks model, der fordeler efterslæbet i stedet for at klippe det:
+    // 348 tegn lander på ~4 s. Kontrakten er at ALT er vist ved afslutning.
+    await act(async () => { jest.advanceTimersByTime(6000) })
+    expect(view.getByText(text)).toBeTruthy()
+  } finally { jest.useRealTimers() }
 })
 
 /**
@@ -61,36 +91,122 @@ it('fjerner ventefladen når Jarvis fortsætter med tekst', async () => {
 })
 
 /**
- * Arbejdslinjens token-tal skal FØRES hele vejen — fra `ChatScreen`s `usage`
- * gennem rækken og ned i linjen. Uden den kobling ville tallet blive regnet,
- * sendt og glemt: husets hyppigste fejl, en prop der aldrig når skærmen.
+ * Den merged linje: KOMMANDOEN skal FØRES hele vejen — fra `ChatScreen`s
+ * `workingStep` gennem rækken og ned i runde-linjen. Uden den kobling ville
+ * sætningen blive regnet, sendt og glemt: husets hyppigste fejl, en prop der
+ * aldrig når skærmen.
  *
- * Bjørn 30/9-2026: «lad os give den token country og min/sec tælleren fra
- * runde linjen». MUT: fjern `tokens: arbejdslinjeTokens` fra rækken → linjen
- * faar 0 og skjuler tallet → fanger.
+ * Bjørn 11/10-2026: arbejdslinjen er smeltet ind i runde-linjen, så der ikke
+ * staar to linjer om samme arbejde.
+ *
+ * Bjørn 11/10-2026, senere samme dag: «Kan du fjerne token count fra
+ * linjen?» — tallet er ude, og prop-kæden med det. Denne test bærer den
+ * beslutning: MUT: sæt en token-celle tilbage i `InlineToolGroup` →
+ * `runde-tokens` dukker op igen → fanger.
  */
-it('fører token-tallet ned i arbejdslinjen', async () => {
+it('fører kommandoen ned i den merged runde-linje — og token-tallet er ude', async () => {
+  const arbejde: ContentBlock[] = [
+    { type: 'tool_use', id: 't1', name: 'bash', input: { command: 'npm test' }, status: 'running' },
+  ]
   const s = await render(
-    <MessageList messages={[]} blocks={[]} working arbejdslinje="Kører npm test" arbejdslinjeTokens={45200} />
+    <MessageList messages={[]} blocks={arbejde} working arbejdslinje="Kører npm test" />
   )
-  expect(s.getByTestId('arbejdslinje')).toBeTruthy()
-  expect(s.getByText('45.2k tokens')).toBeTruthy()
+  // Den positive kontrol: linjen tegnes, og sætningen staar der.
   expect(s.getByText('Kører npm test')).toBeTruthy()
+  // Tallet maa hverken have en celle eller en tekst.
+  expect(s.queryByTestId('runde-tokens')).toBeNull()
+  expect(s.queryByLabelText('45.2k')).toBeNull()
 })
 
-it('tegner INGEN arbejdslinje når streamen er slut', async () => {
-  // Linjen forsvinder med streamen — den skal ikke stå tilbage som en tom
-  // bjælke (Bjørn 29/9-2026). Tallet alene maa ikke holde den i live.
+it('kommandoen staar ikke tilbage naar streamen er slut', async () => {
+  // Arbejdslinjen forsvandt med streamen (Bjørn 29/9-2026). Nu hvor den er
+  // smeltet ind i runde-linjen, skal KOMMANDOEN ikke blive hængende der — kun
+  // rundens egen sætning, i datid.
+  const arbejde: ContentBlock[] = [
+    { type: 'tool_use', id: 't1', name: 'bash', input: { command: 'npm test' }, status: 'done', result: 'ok' },
+  ]
   const s = await render(
-    <MessageList messages={[]} blocks={[]} working={false} arbejdslinje="Kører npm test" arbejdslinjeTokens={45200} />
+    <MessageList messages={[]} blocks={arbejde} working={false} arbejdslinje="Kører npm test" />
   )
-  expect(s.queryByTestId('arbejdslinje')).toBeNull()
+  expect(s.queryByText('Kører npm test')).toBeNull()
+  expect(s.queryByTestId('runde-tid')).toBeNull()
+})
+
+it('turens ur staar KUN paa den runde der koerer — ogsaa naar starttidspunktet er sat', async () => {
+  // Bjørn 11/10-2026: «tid skal kun vises i den aktuelle linje, ikk i de
+  // færdige». Vagtens første udgave bed kun paa at `turStart` var UDELADT —
+  // men ChatScreen sender den, saa efter `message_stop` stod det frosne ur
+  // tilbage paa den færdige linje. Testen her sender derfor et
+  // starttidspunkt MED, mens turen er slut: det er forskellen mellem at maale
+  // noget og at maale ingenting.
+  //
+  // DEN ANDEN HALVDEL ER DEN DER BAERER TESTEN. Maalt 11/10: ved
+  // `working={false}` tegnes linjen SLET IKKE — den færdige runde kommer fra
+  // `persisted`, ikke fra live-blokkene. Den negative assertion alene bestod
+  // derfor af den «rigtige» grund uden at bevise noget. Den positive kontrol
+  // (kørende tur ⇒ uret FINDES) er hvad der gør den til en vagt.
+  //
+  // Serverens EFTERSLAEB er ikke daekket her — det er en anden vej til
+  // `working` (se `ChatScreen`), og den vagt ligger i
+  // `rundeLinje.kobling.test.ts`.
+  const start = Date.now()
+  const faerdig: ContentBlock[] = [
+    { type: 'tool_use', id: 't1', name: 'bash', input: { command: 'npm test' }, status: 'done', result: 'ok' },
+  ]
+  const slut = await render(
+    <MessageList messages={[]} blocks={faerdig} working={false} turStart={start - 5000} />
+  )
+  expect(slut.queryByTestId('tool-group')).toBeNull()
+  expect(slut.queryByTestId('runde-tid')).toBeNull()
+
+  const kører: ContentBlock[] = [
+    { type: 'tool_use', id: 't2', name: 'bash', input: { command: 'npm test' }, status: 'running' },
+  ]
+  const live = await render(
+    <MessageList messages={[]} blocks={kører} working turStart={start - 3000} />
+  )
+  expect(live.getByTestId('tool-group')).toBeTruthy()
+  expect(live.getByTestId('runde-tid')).toBeTruthy()
 })
 
 it('viser turn header fra turen starter, før første blok kommer', async () => {
   const s = await render(<MessageList messages={[]} blocks={[]} working />)
   expect(s.getByTestId('turn-header')).toBeTruthy()
-  expect(s.getByText('Working…')).toBeTruthy()
+  expect(s.getByText('Arbejder')).toBeTruthy()
+})
+
+it('chat mode viser Desk-flowets ene levende rundelinje og gemmer Code-detaljerne bag pilen', async () => {
+  const blocks: ContentBlock[] = [
+    { type: 'thinking', thinking: 'Finder filen.', startet: 1000, sidst: 3000 },
+    { type: 'tool_use', id: 't1', name: 'read_file', input: { path: 'app.py' }, status: 'running' },
+  ]
+  const s = await render(
+    <MessageList
+      presentation="chat"
+      messages={[]}
+      blocks={blocks}
+      working
+      arbejdslinje="Læser app.py"
+      turStart={Date.now() - 3000}
+    />
+  )
+  expect(s.getByText('Arbejder')).toBeTruthy()
+  expect(s.getByTestId('chat-flow-activity')).toBeTruthy()
+  expect(s.getByText('Læser app.py')).toBeTruthy()
+  expect(s.getByLabelText('2s')).toBeTruthy()
+  expect(s.queryByTestId('tool-group')).toBeNull()
+  await act(async () => { fireEvent.press(s.getByTestId('chat-flow-round-fold')) })
+  expect(s.queryByTestId('chat-flow-activity')).toBeNull()
+  expect(s.getByTestId('tool-group')).toBeTruthy()
+})
+
+it('code mode viser output-tokens i det fælles turhoved', async () => {
+  const s = await render(
+    <MessageList presentation="code" messages={[]} blocks={[]} working outputTokens={321} />
+  )
+  expect(s.getByText('Arbejder')).toBeTruthy()
+  expect(s.getByTestId('rullende-tokens').props.accessibilityLabel).toBe('321')
+  expect(s.getByText('tokens')).toBeTruthy()
 })
 
 it('holder live arbejde åbent gennem synteser og folder først efter afslutning', async () => {
@@ -121,6 +237,13 @@ it('holder live arbejde åbent gennem synteser og folder først efter afslutning
   })]} blocks={[]} working={false} />) })
   expect(s.getByTestId('turn-header').props.accessibilityState.expanded).toBe(false)
   expect(s.getByText('Færdig.')).toBeTruthy()
+})
+
+it('låser den aktive code-runde efter syntesen i den kronologiske liste', () => {
+  const rows = [{ kind: 'header' }, { kind: 'tool-group' }, { kind: 'msg' }]
+  laasAktivRundeNederst(rows, 1)
+  // Listen vendes bagefter: sidste kronologiske række bliver visuelt nederst.
+  expect(rows.map((row) => row.kind)).toEqual(['header', 'msg', 'tool-group'])
 })
 
 it('en ny tur starter åben, selv hvis forrige live tur blev lukket', async () => {
@@ -641,4 +764,33 @@ it('tanken ligger EFTER sit eget kald i folden — ikke samlet øverst', async (
   expect(kald).toBeGreaterThan(-1)
   expect(r.indexOf('thinking-summary')).toBeGreaterThan(-1)
   expect(kald).toBeLessThan(r.indexOf('thinking-summary'))
+})
+
+
+it('bevarer en gemt fil mellem tekstafsnit uden at duplikere den på slutafsnittet', async () => {
+  const file = { type: 'file', attachment_id: 'placed-file', filename: 'rapport.pdf' }
+  const assistant = msg({ id: 'placed', role: 'assistant', content: 'Før. Efter.', content_json: [
+    { type: 'tool_use', id: 'publish', name: 'publish_file', input: {} },
+    { type: 'text', text: 'Før.' }, file, { type: 'text', text: 'Efter.' },
+  ] })
+  const view = await render(<MessageList messages={[assistant]} blocks={[]} visning="verbose" />)
+  const rendered: string[] = []
+  const visit = (node: unknown): void => {
+    if (typeof node === 'string') { rendered.push(node); return }
+    if (Array.isArray(node)) { node.forEach(visit); return }
+    if (!node || typeof node !== 'object') return
+    const item = node as { props?: { testID?: string }; children?: unknown }
+    if (item.props?.testID) rendered.push(item.props.testID)
+    visit(item.children)
+  }
+  visit(view.toJSON())
+  expect(view.getAllByTestId('attachment-file-placed-file')).toHaveLength(1)
+  // FlatList renders its inverted cells newest first. The file stays between
+  // the two paragraphs, instead of being appended to the final bubble.
+  const before = rendered.indexOf('Før.')
+  const fileAt = rendered.indexOf('attachment-file-placed-file')
+  const after = rendered.indexOf('Efter.')
+  expect(after).toBeGreaterThanOrEqual(0)
+  expect(fileAt).toBeGreaterThan(after)
+  expect(before).toBeGreaterThan(fileAt)
 })

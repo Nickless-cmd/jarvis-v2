@@ -12,6 +12,7 @@ opstår import-cyklus ved modul-load. Re-eksporteres fra simple_tools for bagudk
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -109,6 +110,147 @@ def _disk_readback(
     return block
 
 
+#: Over denne størrelse læses en fil ALDRIG ind som én streng. Målt på CT105 12/11-2026:
+#: `read_file(jarvis.db, start_line=1, end_line=2)` — 6,65 GB — læste hele filen ind
+#: (plus UTF-8-dekodning og en `split("\n")`-kopi) FØR linjeintervallet blev skåret ud.
+#: jarvis-runtime nåede 7 GB RAM og 8,6 GB swap og holdt op med at svare.
+MAX_FULD_LAESNING_BYTES = 32 * 1024 * 1024
+#: Højst så mange bytes ad gangen når en stor fil streames. En linje der er længere end
+#: dette (6 GB uden linjeskift) deles i stykker i stedet for at blive én linje i RAM.
+MAX_LINJE_BYTES = 1024 * 1024
+_BINAER_PROEVE_BYTES = 8192
+
+
+def _er_stor_almindelig_fil(target: Path) -> bool:
+    """En almindelig fil over `MAX_FULD_LAESNING_BYTES`? Krypterede `.enc`-filer og alt
+    der ikke kan stat'es regnes for små: de læses som før."""
+    try:
+        return target.is_file() and target.stat().st_size > MAX_FULD_LAESNING_BYTES
+    except OSError:  # kan filen ikke stat'es, regnes den for lille og læses som før — og fejler så på sædvanlig vis
+        return False
+
+
+def _noter_laesning_guard(path: str, args: dict[str, Any]) -> None:
+    """Registrér `path` som LÆST i denne session — nøglen read-before-write-vagten slår op i.
+
+    Kaldes fra BÅDE læse- og skrive-stien. En fil man netop har SKREVET kan man
+    ikke «mangle at have læst»: målt 14/11-2026 kom 50 af 447 `guard_blocked` på
+    `edit_file` efter en `write_file` med status `ok` på samme absolutte sti i
+    samme run — fx `tests/test_karakter_levers.py` skrevet 19:38:58 og afvist
+    19:39:13. Skrive-stien kaldte kun `_record_active_file` og satte derfor
+    aldrig vagtens nøgle `(session_id, abs_path)`.
+
+    Kaldes KUN efter en skrivning der faktisk lykkedes — en blokeret eller
+    fejlet skrivning må ikke registreres som en læsning, for så ville vagten
+    give grønt lys til den næste skrivning på et grundlag der ikke findes.
+
+    Fail-open: en manglende cache må ikke gøre en gennemført læsning eller
+    skrivning til en fejl.
+    """
+    # Tools modtager _runtime_session_id (ikke _session_id) — falder igennem begge
+    # nøgler, så guarden følger kaldet uanset kalder-konvention. Udledningen bor
+    # her og ikke i de to stier, så læse og skrive ikke kan divergere.
+    try:
+        from core.services.read_before_write_guard import record_read
+        _session_id = (
+            args.get("_runtime_session_id")
+            or args.get("_session_id")
+            or "default"
+        )
+        record_read(str(path), session_id=str(_session_id))
+    except Exception:  # guarden er rådgivende: kan noteringen ikke skrives, må kaldet ikke fejle
+        pass
+
+
+def _noter_laesning(target: Path, args: dict[str, Any]) -> None:
+    """Fælles for begge læsestier: read-before-write-guarden og live-fremhævningen."""
+    _noter_laesning_guard(str(target), args)
+    _record_active_file(str(target), "read", args)
+
+
+def _laes_stor_fil(target: Path, args: dict[str, Any]) -> dict[str, Any]:
+    """Læs en STOR fil uden at indlæse den: afvis binære, stream et linjeinterval, ellers
+    returnér begyndelsen. Hukommelsen er afgrænset af `MAX_READ_CHARS` og `MAX_LINJE_BYTES`,
+    uanset filens størrelse. `total_lines` kendes ikke (det kræver en fuld gennemlæsning)."""
+    from core.tools.simple_tools import MAX_READ_CHARS
+
+    size = target.stat().st_size
+    try:
+        with target.open("rb") as f:
+            proeve = f.read(_BINAER_PROEVE_BYTES)
+    except PermissionError:  # svares som en fejl til modellen, ikke som et nedbrud
+        return {"error": f"Permission denied: {target}", "status": "error"}
+    if b"\x00" in proeve:
+        return {
+            "error": (f"Binary file ({size / 1e6:.0f} MB, contains NUL bytes) — read_file reads "
+                      "text only. Use a dedicated tool for this kind of file (fx sqlite for a "
+                      "database)."),
+            "status": "error",
+        }
+
+    _start = args.get("start_line")
+    _end = args.get("end_line")
+    ranged = _start is not None or _end is not None
+    lo = 1
+    if ranged:
+        try:
+            lo = max(1, int(_start)) if _start is not None else 1
+        except (TypeError, ValueError):  # ikke et tal = kaldets fejl; sig det eksplicit
+            return {"error": "start_line must be an integer", "status": "error"}
+        try:
+            hi: int | None = int(_end) if _end is not None else None
+        except (TypeError, ValueError):  # samme: et ugyldigt interval må ikke blive «tomt»
+            return {"error": "end_line must be an integer", "status": "error"}
+        if hi is not None and lo > hi:
+            return {"error": f"start_line {lo} is after end_line {hi}", "status": "error"}
+    else:
+        hi = None
+
+    linjer: list[str] = []
+    tegn = 0
+    truncated = False
+    nr = 0
+    with target.open("rb") as f:
+        while True:
+            raa = f.readline(MAX_LINJE_BYTES)
+            if not raa:
+                break
+            nr += 1
+            if nr < lo:
+                continue
+            if hi is not None and nr > hi:
+                break
+            linje = raa.decode("utf-8", errors="replace").rstrip("\n")
+            if tegn + len(linje) + (1 if linjer else 0) > MAX_READ_CHARS:
+                rest = MAX_READ_CHARS - tegn - (1 if linjer else 0)
+                if rest > 0:
+                    linjer.append(linje[:rest])
+                truncated = True
+                break
+            linjer.append(linje)
+            tegn += len(linje) + (1 if len(linjer) > 1 else 0)
+    text = "\n".join(linjer)
+
+    _noter_laesning(target, args)
+    result: dict[str, Any] = {
+        "text": text, "path": str(target), "size": len(text), "status": "ok",
+        "total_lines": None, "large_file": True, "file_bytes": size,
+    }
+    if ranged:
+        result["start_line"] = lo
+        result["end_line"] = lo + max(len(linjer) - 1, 0)
+    if truncated:
+        result["truncated"] = True
+        fra = (result["end_line"] + 1) if ranged else len(linjer) + 1
+        result["note"] = (
+            f"filen er {size / 1e6:.0f} MB og blev klippet ved {MAX_READ_CHARS} tegn — "
+            f"læs videre med start_line={fra}")
+    elif not ranged:
+        result["note"] = (f"filen er {size / 1e6:.0f} MB; kun begyndelsen er læst. Brug "
+                          "start_line/end_line for et bestemt stykke.")
+    return result
+
+
 def _exec_read_file(args: dict[str, Any]) -> dict[str, Any]:
     from core.tools.simple_tools import MAX_READ_CHARS
 
@@ -122,6 +264,10 @@ def _exec_read_file(args: dict[str, Any]) -> dict[str, Any]:
     if target.exists() and not target.is_file():
         return {"error": f"Not a file: {path}", "status": "error"}
 
+    # STORE FILER læses aldrig ind som én streng — se `MAX_FULD_LAESNING_BYTES`.
+    if _er_stor_almindelig_fil(target):
+        return _laes_stor_fil(target, args)
+
     try:
         text = _ws_read_text(target)
     except PermissionError:
@@ -129,26 +275,69 @@ def _exec_read_file(args: dict[str, Any]) -> dict[str, Any]:
     if text is None:
         return {"error": f"File not found: {path}", "status": "error"}
 
-    if len(text) > MAX_READ_CHARS:
+    # ── Linjeinterval (10/11-2026) ────────────────────────────────────────
+    #
+    # MAALT i drift: en researcher bad om linje 418-650, fik hele filen fra
+    # toppen (klippet ved MAX_READ_CHARS) og svarede «jeg kan ikke citere
+    # betingelser uden at gætte». Værktøjet IGNOREREDE argumentet, fordi
+    # skemaet kun havde `path` — ukendte argumenter blev ikke afvist, bare
+    # kastet væk. Det er samme fejlform som resten af dagen: en kapacitet
+    # modellen forventer, som værktøjet tier om.
+    #
+    # Det forklarer den dominerende stop-form: «Nu linjerne omkring 187-320»,
+    # «Output blev afkortet; læser relevante linjer», «Truncated; read the
+    # rest». Agenten narrer ikke — den leder efter et værktøj der kan læse et
+    # interval. 7 % af repoets Python-filer er over grænsen, og de vigtige
+    # (visible_runs.py 436 KB) er 13× over den.
+    all_lines = text.split("\n")
+    total_lines = len(all_lines)
+    _start = args.get("start_line")
+    _end = args.get("end_line")
+    ranged = _start is not None or _end is not None
+    truncated = False
+
+    if ranged:
+        try:
+            lo = max(1, int(_start)) if _start is not None else 1
+        except (TypeError, ValueError):  # ikke et tal = kaldets fejl, sig det eksplicit
+            return {"error": "start_line must be an integer", "status": "error"}
+        try:
+            hi = int(_end) if _end is not None else total_lines
+        except (TypeError, ValueError):  # samme: et ugyldigt interval maa ikke blive "tomt"
+            return {"error": "end_line must be an integer", "status": "error"}
+        hi = min(hi, total_lines)
+        if lo > hi:
+            return {"error": f"start_line {lo} is after end_line {hi} "
+                             f"(file has {total_lines} lines)", "status": "error"}
+        text = "\n".join(all_lines[lo - 1:hi])
+        if len(text) > MAX_READ_CHARS:
+            text = text[:MAX_READ_CHARS - 1] + "…"
+            truncated = True
+    elif len(text) > MAX_READ_CHARS:
         text = text[:MAX_READ_CHARS - 1] + "…"
+        truncated = True
 
-    # Record read for read-before-write guard
-    # Note: tools receive _runtime_session_id (not _session_id) — fall back
-    # through both keys so the guard tracks reads correctly regardless of
-    # caller convention.
-    try:
-        from core.services.read_before_write_guard import record_read
-        _session_id = (
-            args.get("_runtime_session_id")
-            or args.get("_session_id")
-            or "default"
-        )
-        record_read(str(target), session_id=str(_session_id))
-    except Exception:
-        pass
-
-    _record_active_file(str(target), "read", args)
-    return {"text": text, "path": str(target), "size": len(text), "status": "ok"}
+    _noter_laesning(target, args)
+    result: dict[str, Any] = {
+        "text": text, "path": str(target), "size": len(text), "status": "ok",
+        "total_lines": total_lines,
+    }
+    if ranged:
+        # Agenten skal kunne CITERE det den læste. `start_line` er nummeret på
+        # den første linje i `text`, så linje N i svaret er `start_line + N - 1`.
+        result["start_line"] = lo
+        result["end_line"] = lo + text.rstrip("…").count("\n")
+        if truncated:
+            result["truncated"] = True
+            result["note"] = (
+                f"intervallet blev klippet ved {MAX_READ_CHARS} tegn — læs videre "
+                f"fra start_line={result['end_line'] + 1}")
+    elif truncated:
+        result["truncated"] = True
+        result["note"] = (
+            f"filen har {total_lines} linjer og blev klippet ved {MAX_READ_CHARS} tegn — "
+            "brug start_line/end_line for at læse resten")
+    return result
 
 
 def _exec_read_tool_result(args: dict[str, Any]) -> dict[str, Any]:
@@ -162,6 +351,77 @@ def _exec_read_tool_result(args: dict[str, Any]) -> dict[str, Any]:
         args.get("_runtime_user_id") or args.get("_user_id") or "") or None)
     if not record:
         return {"error": f"Tool result not found: {result_id}", "status": "error"}
+
+    # G2 (Bjoern 8/12-2026): den gamle vej maa IKKE foere raadata tilbage i
+    # modelkonteksten naar den nye vej allerede har leveret en afgraenset
+    # projektion. Uden dette kunne modellen hente hele blobben gennem det
+    # gamle id og dermed omgaa praecis det kontekst-loft referencen satte.
+    # Projektionen er modellens syn; den fulde revision er stadig adresserbar
+    # gennem referencen (PTC), saa intet er tabt — kun afgraenset.
+    ref_id = str(record.get("reference_id") or "").strip()
+    if ref_id:
+        try:
+            from pathlib import Path
+
+            from core.runtime import config as _runtime_config
+            from core.services.reference_contract import (
+                create_reference_contract,
+                principal_from_runtime,
+            )
+
+            contract = create_reference_contract(Path(_runtime_config.JARVIS_HOME))
+            caller = principal_from_runtime("model")
+            out = contract.resolve(ref_id, caller=caller)
+            if out.status == "ok" and out.payload is not None:
+                payload = out.payload
+                text = (
+                    payload if isinstance(payload, str)
+                    else json.dumps(payload, ensure_ascii=False, default=str)
+                )
+                return {
+                    "status": "ok",
+                    "text": text,
+                    "result_id": result_id,
+                    "reference_id": ref_id,
+                    "projection": True,
+                    "complete": out.complete,
+                    "tool_name": str(record.get("tool_name") or ""),
+                    "arguments": dict(record.get("arguments") or {}),
+                    "summary": str(record.get("summary") or ""),
+                    "created_at": str(record.get("created_at") or ""),
+                }
+        except Exception as exc:  # noqa: BLE001 — en post der PE GER paa en reference maa ikke falde tilbage til raa data: saa ville udloeb og revocation kun vaere kosmetik
+            return {
+                "status": "error",
+                "error": f"referencen kunne ikke laeses: {type(exc).__name__}: {exc}",
+                "result_id": result_id,
+                "reference_id": ref_id,
+                "tool_name": str(record.get("tool_name") or ""),
+            }
+        # Referencen FIN DES, men er ikke laesbar for denne kalder (udloebet,
+        # tilbagekaldt eller naegtet). Raadata maa ikke vaere fallback: den
+        # raa blob laa ellers stadig i modelkonteksten gennem det gamle id
+        # (uafhaengigt review 9/12-2026). Fail closed.
+        return {
+            "status": "error",
+            "error": f"referencen er ikke laesbar ({out.status})",
+            "result_id": result_id,
+            "reference_id": ref_id,
+            "tool_name": str(record.get("tool_name") or ""),
+        }
+
+    # G2 (Bjoern 9/12-2026): blev referenceproduktionen FORSOEGT og fejlede, er
+    # den raa blob ikke en legitim direkte levering — den er en post der skulle
+    # have vaeret afgraenset. At falde tilbage til den ville goere den nye vejs
+    # afgraensning til kosmetik. Kun poster der ALDRIG var kandidater (lille
+    # resultat, ingen runtime-kontekst) leveres direkte.
+    if record.get("reference_failed"):
+        return {
+            "status": "error",
+            "error": "referencen kunne ikke oprettes; raa data leveres ikke",
+            "result_id": result_id,
+            "tool_name": str(record.get("tool_name") or ""),
+        }
 
     return {
         "status": "ok",
@@ -190,6 +450,47 @@ def _exec_read_self_docs(args: dict[str, Any]) -> dict[str, Any]:
         return {"status": "error", "error": str(exc)}
 
 
+def _trust_giver_adgang(args: dict[str, Any]) -> bool:
+    """Har dette kald adgang til at springe «uden for workspace»-kortet over?
+
+    ## Hvorfor denne findes (29/10-2026)
+
+    `showPermissions` blev åbnet i chat-composeren, så Bjørn kan sætte samtalens
+    niveau til `trust`. MÅLT gennem `execute_tool` samme dag: det gjorde ingen
+    forskel. `_exec_write_file` returnerede `approval_needed` for en sti uden
+    for auto-listen — uanset at `_runtime_trust_all` var sat. Vælgeren ville
+    have været teater: et ikon der lover fuld adgang og et kort der kommer
+    alligevel.
+
+    ## To veje ind — og hvorfor de ikke er den samme
+
+    `_runtime_trust_mode` sættes KUN af `simple_tool_executor` når
+    `controller.trust_all` er sand, altså når SAMTALEN står på `trust`.
+
+    `er_ejer_godkendt()` er ContextVar'en fra `owner_approval.py`: et menneske
+    har set PRÆCIS dette kald og klikket godkend. Uden den gren kunne et
+    godkendt kort aldrig fuldføre — kaldet ville ramme den samme gate igen, i
+    ring. Det er præcis fejlen `owner_approval.py` beskriver for `rm -rf`.
+
+    `_runtime_trust_all` ALENE åbner bevidst IKKE: autonome kørsler sætter det
+    (`force=True`) fordi de ikke kan svare på et kort. En vækning i en
+    `ask`-samtale må ikke kunne skrive uden for workspace ved at arve et flag
+    der betyder «ingen kan spørge dig».
+
+    ## Grænsen — hvad dette IKKE åbner
+
+    Kun `approval`. `blocked` (security-prædikater, fx `.ssh/authorized_keys`)
+    og `guard_blocked` (read-before-write) returneres uændret FØR dette tjek.
+    """
+    if bool(args.get("_runtime_trust_mode")):
+        return True
+    try:
+        from core.tools.owner_approval import er_ejer_godkendt
+        return er_ejer_godkendt()
+    except Exception:  # fail-closed: ukendt godkendelse = spørg
+        return False
+
+
 def _exec_write_file(args: dict[str, Any]) -> dict[str, Any]:
     from core.tools.simple_tools import _canonicalize_workspace_target
 
@@ -214,7 +515,7 @@ def _exec_write_file(args: dict[str, Any]) -> dict[str, Any]:
     if _ec.classification == "blocked":
         return {"error": f"Write blocked for safety: {path}", "status": "blocked"}
 
-    if _ec.classification == "approval":
+    if _ec.classification == "approval" and not _trust_giver_adgang(args):
         return {
             "status": "approval_needed",
             "message": f"Writing to {path} requires your approval. Please confirm in chat.",
@@ -274,6 +575,10 @@ def _exec_write_file(args: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         pass
     _record_active_file(str(target), "write", args)
+    # Skrivningen lykkedes (vi er nået hertil efter readback) — filen er derfor
+    # læst i denne session. Uden dette afvises en efterfølgende edit_file på
+    # samme sti af READ-BEFORE-WRITE-vagten.
+    _noter_laesning_guard(str(target), args)
     return result
 
 
@@ -323,15 +628,34 @@ def _exec_edit_file(args: dict[str, Any]) -> dict[str, Any]:
     target = Path(path).expanduser().resolve()
     target, redirected_from = _canonicalize_workspace_target(target)
 
-    # Execution-cluster 🔒 GENNEM Centralen (SECURITY): klassifikation via gate (edit har
-    # historisk ingen read-before-write — bevaret med kind="edit").
+    # Execution-cluster 🔒 GENNEM Centralen (SECURITY): klassifikation via gate.
+    #
+    # `edit` sprang read-before-write over indtil 29/10-2026 (kommentaren sagde
+    # det selv: «edit har historisk ingen rbw»). Da vagten blev udvidet til
+    # kodefiler, viste det sig at noget vaerre laa gemt: grenen for
+    # `guard_blocked` fandtes slet ikke her. `check_file` svarede korrekt
+    # `guard_blocked` — men koden tjekkede kun `blocked` og `approval`, saa
+    # svaret faldt igennem og skrivningen skete. Guarden havde ret hele tiden;
+    # ingen laeste svaret. Maalt ende-til-ende samme dag: en ulaest `.py` gik
+    # igennem `execute_tool` uden en advarsel.
+    #
+    # `session_id` manglede ogsaa: laesningen registreres under sessions-id'et,
+    # men her blev der spoergt under "default" — to noegler, ét svar.
+    _session_id = (
+        args.get("_runtime_session_id")
+        or args.get("_session_id")
+        or "default"
+    )
     from core.services.gate_execution import check_file
-    _ec = check_file(str(target), kind="edit")
+    _ec = check_file(str(target), session_id=str(_session_id), kind="edit")
 
     if _ec.classification == "blocked":
         return {"error": f"Edit blocked for safety: {path}", "status": "blocked"}
 
-    if _ec.classification == "approval":
+    if _ec.classification == "guard_blocked":
+        return {"status": "guard_blocked", "error": _ec.reason}
+
+    if _ec.classification == "approval" and not _trust_giver_adgang(args):
         return {
             "status": "approval_needed",
             "message": f"Editing {path} requires your approval. Please confirm in chat.",
@@ -423,4 +747,7 @@ def _exec_edit_file(args: dict[str, Any]) -> dict[str, Any]:
         result["redirected_from"] = redirected_from
         result["note"] = f"Path redirected to canonical workspace location: {target}"
     _record_active_file(str(target), "write", args)
+    # Samme grund som i write_file: en gennemført edit efterlader filen læst, så
+    # to redigeringer i træk på samme fil ikke kræver en kunstig read_file imellem.
+    _noter_laesning_guard(str(target), args)
     return result

@@ -43,6 +43,22 @@ describe('MessageRail', () => {
     expect(aktive.length).toBe(1)
     expect(rows[2]!.getAttribute('aria-current')).toBe('true')
   })
+
+  it('bevarer positions- og slutmarkøren efter fjorten ankre', () => {
+    render(<Harness ids={Array.from({ length: 20 }, (_, i) => `anker-${i + 1}`)} />)
+    const rows = screen.getAllByRole('button')
+
+    expect(rows).toHaveLength(20)
+    expect(rows[19]).toHaveClass('is-active', 'er-sidste')
+    expect(rows[19]).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('rækken har spørgsmålet som tilgængeligt navn', () => {
+    // Rækken bærer ingen synlig tekst mere (4/10-2026) — uden aria-label ville
+    // knappen stå uden navn for en skærmlæser.
+    render(<Harness ids={['a', 'b']} />)
+    expect(screen.getAllByRole('button')[0]!.getAttribute('aria-label')).toBe('besked a')
+  })
 })
 
 /* ── Skinnen trækker sig i en smal rude (spec punkt 3.5, 29/9-2026) ─────────
@@ -105,52 +121,124 @@ describe('MessageRail — bredde', () => {
   })
 })
 
-/* ── Hvilende tilstand må ikke ændre sig (spec punkt 3.2) ───────────────────
+/* ── Kortet (4/10-2026, 1:1 med mockup'en) ─────────────────────────────────
  *
- * Svar-uddraget lever KUN i den udfoldede tilstand. Rækken er 10px i hvile, og
- * skinnen er 26px bred — det er den form Bjørn har tunet, og et preview må
- * ikke koste den. Testen findes fordi `align-items: flex-start` og en
- * `margin-top` på stregen blev sat i samme ombæring: gik de galt, ville
- * stregerne rykke sig i hvile uden at nogen test så det.
+ * Historikken er to beslutninger der peger hver sin vej, og det er værd at
+ * holde fast hvorfor den sidste vandt:
+ *
+ *  3/10: Bjørn — «panelet folder stadig ud, men kun med titler — svaret vises i
+ *  et rent kort ved den linje musen er på». Panelet bar titlerne, kortet KUN
+ *  svaret.
+ *
+ *  4/10: fem skærmbilleder og «1:1». Railen har INGEN tekst, og kortet bærer
+ *  BEGGE: spørgsmålet i fed som første linje og svaret i op til tre dæmpede
+ *  linjer under. Det er den ene linje der siger hvad rækken ER — derfor vises
+ *  kortet også for en tur uden svar, hvor den gamle regel ryddede det helt.
  */
-describe('MessageRail — svar-uddraget', () => {
+describe('MessageRail — kortet', () => {
   afterEach(() => { vi.restoreAllMocks() })
 
-  it('svaret står i sin egen linje under spørgsmålet', () => {
-    render(
-      <HarnessMedSvar ids={['a', 'b']} svar="det korte svar" />,
-    )
-    const spm = document.querySelector('.msg-rail-spm')
-    const svar = document.querySelector('.msg-rail-svar')
-    expect(spm?.textContent).toContain('besked a')
-    expect(svar?.textContent).toBe('det korte svar')
-    // Rækkefølgen betyder noget: spørgsmålet først.
-    expect(spm).toBeTruthy(); expect(svar).toBeTruthy()
-    expect(spm!.compareDocumentPosition(svar!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  it('panelet bærer INGEN tekst — kun streger', () => {
+    render(<HarnessMedSvar ids={['a', 'b']} svar="det korte svar" />)
+    expect(document.querySelector('.msg-rail-text')).toBeNull()
+    expect(document.querySelector('.msg-rail-spm')).toBeNull()
+    // Og kortet findes ikke, før musen er der.
+    expect(document.querySelector('.msg-rail-kort')).toBeNull()
   })
 
-  it('en tur UDEN svar får ingen tom linje', () => {
-    // En tom `<span>` ville stadig tage plads og gøre rækken højere.
+  it('hover viser spørgsmål OG svar i kortet', () => {
+    render(<HarnessMedSvar ids={['a', 'b']} svar="det korte svar" />)
+    fireEvent.mouseEnter(screen.getAllByRole('button')[0]!)
+    const kort = document.querySelector('.msg-rail-kort')!
+    expect(kort.querySelector('.msg-rail-kort-spm')?.textContent).toBe('besked a')
+    expect(kort.querySelector('.msg-rail-kort-svar')?.textContent).toBe('det korte svar')
+  })
+
+  it('en tur UDEN svar viser stadig spørgsmålet', () => {
+    // 4/10: før ryddede et tomt svar kortet helt, og så stod rækken uden noget
+    // at læse. Spørgsmålet findes altid — svaret gør ikke.
     render(<HarnessMedSvar ids={['a', 'b']} svar="" />)
-    expect(document.querySelector('.msg-rail-svar')).toBeNull()
+    fireEvent.mouseEnter(screen.getAllByRole('button')[0]!)
+    const kort = document.querySelector('.msg-rail-kort')
+    expect(kort?.querySelector('.msg-rail-kort-spm')?.textContent).toBe('besked a')
+    expect(kort?.querySelector('.msg-rail-kort-svar')).toBeNull()
   })
 
-  it('spørgsmålet står stadig i `title`, så det kan læses uklippet', () => {
+  it('kortet bærer et bogmærke-ikon — det er «saved» i navnet', () => {
     render(<HarnessMedSvar ids={['a', 'b']} svar="noget" />)
-    const t = document.querySelector('.msg-rail-text')
-    expect(t?.getAttribute('title')).toBe('besked a')
+    fireEvent.mouseEnter(screen.getAllByRole('button')[0]!)
+    expect(document.querySelector('.msg-rail-kort-ikon')).not.toBeNull()
+  })
+
+  it('en fejlet tur meldes med ORD i kortet, ikke med farve i railen', () => {
+    // Bjørn 4/10-2026: «den røde farve i dit rail irriterer mig, væk med den».
+    // Rødt blandt streger læste som en anden SLAGS punkt, ikke som «her gik det
+    // galt» — spørgsmålet besvares i stedet hvor der er plads til ord.
+    render(<HarnessMedSvar ids={['a', 'b']} svar="noget" fejl />)
+    fireEvent.mouseEnter(screen.getAllByRole('button')[0]!)
+    expect(document.querySelector('.msg-rail-kort-fejl')?.textContent).toContain('fejl')
+  })
+
+  it('en tur UDEN fejl melder ingenting', () => {
+    render(<HarnessMedSvar ids={['a', 'b']} svar="noget" />)
+    fireEvent.mouseEnter(screen.getAllByRole('button')[0]!)
+    expect(document.querySelector('.msg-rail-kort-fejl')).toBeNull()
+  })
+
+  it('musen væk fra railen rydder kortet', () => {
+    render(<HarnessMedSvar ids={['a', 'b']} svar="noget" />)
+    fireEvent.mouseEnter(screen.getAllByRole('button')[0]!)
+    expect(document.querySelector('.msg-rail-kort')).not.toBeNull()
+    fireEvent.mouseLeave(screen.getByRole('navigation', { name: 'Spring til besked' }))
+    expect(document.querySelector('.msg-rail-kort')).toBeNull()
   })
 })
 
-function HarnessMedSvar({ ids, svar }: { ids: string[]; svar: string }) {
+function HarnessMedSvar({ ids, svar, fejl }: { ids: string[]; svar: string; fejl?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <MessageRail
         containerRef={ref}
-        anchors={ids.map((id) => ({ id, label: `besked ${id}`, svar: svar || undefined }))}
+        anchors={ids.map((id) => ({ id, label: `besked ${id}`, svar: svar || undefined, fejl }))}
       />
       {ids.map((id) => <div key={id} data-rail-id={id}>m{id}</div>)}
     </div>
   )
 }
+
+describe('MessageRail: hop til en besked der ikke er monteret (vinduet over historikken, 2/12-2026)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  function MedVindue({ monteret, sikr }: { monteret: string[]; sikr: (id: string) => boolean }) {
+    const ref = useRef<HTMLDivElement>(null)
+    return (
+      <div ref={ref} style={{ position: 'relative' }}>
+        <MessageRail containerRef={ref} anchors={['gammel', 'a', 'b'].map((id) => ({ id, label: `besked ${id}` }))} sikrRendering={sikr} />
+        {monteret.map((id) => <div key={id} data-rail-id={id}>m{id}</div>)}
+      </div>
+    )
+  }
+
+  it('en monteret besked scroller direkte og kalder ikke sikrRendering', () => {
+    const scroll = vi.fn(); Element.prototype.scrollIntoView = scroll
+    const sikr = vi.fn(() => false)
+    render(<MedVindue monteret={['a', 'b']} sikr={sikr} />)
+    fireEvent.click(screen.getAllByRole('button')[1]!)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(sikr).not.toHaveBeenCalled()
+  })
+
+  it('en ikke-monteret besked bliver bedt om at blive monteret, og der scrolles når den står i DOM', async () => {
+    const scroll = vi.fn(); Element.prototype.scrollIntoView = scroll
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 0 })
+    const sikr = vi.fn(() => true)
+    const { rerender } = render(<MedVindue monteret={['a', 'b']} sikr={sikr} />)
+    fireEvent.click(screen.getAllByRole('button')[0]!)            // «gammel» findes ikke i DOM
+    expect(sikr).toHaveBeenCalledWith('gammel')
+    expect(scroll).not.toHaveBeenCalled()                        // endnu intet at scrolle til
+    rerender(<MedVindue monteret={['gammel', 'a', 'b']} sikr={sikr} />)
+    fireEvent.click(screen.getAllByRole('button')[0]!)            // nu findes den
+    expect(scroll).toHaveBeenCalledTimes(1)
+  })
+})

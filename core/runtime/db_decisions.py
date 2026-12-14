@@ -25,6 +25,20 @@ from core.runtime.db import connect
 VALID_STATUSES = {"active", "paused", "revoked", "fulfilled"}
 
 
+def _add_column_if_missing(
+    conn: sqlite3.Connection, table: str, column: str, ddl_type: str
+) -> None:
+    """Idempotent ALTER TABLE — _ensure_tables kaldes ved HVERT opslag.
+
+    SQLite har ingen «ADD COLUMN IF NOT EXISTS», saa vi laeser skemaet foerst.
+    Uden det ville anden kaldsvej kaste «duplicate column name» og vaelte
+    hvert eneste beslutnings-opslag.
+    """
+    cols = {str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})")}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}")
+
+
 def _ensure_tables(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
@@ -42,13 +56,59 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
             adherence_score REAL,
             source_record_id TEXT,
             source_type TEXT,
-            created_by TEXT
+            created_by TEXT,
+            revoked_reason TEXT,
+            revoked_evidence TEXT
         )
         """
     )
+    # Migration 30/10-2026: revocationer bar ingen grund.
+    #
+    # Maalt samme dag: 144 raekker med status='revoked' — 71 fra user-feedback,
+    # 41 fra reflection, 11 fra measurement — og ingen af dem kunne sige HVORFOR
+    # politikken blev fjernet. `revoke_decision` HAVDE en reason-parameter hele
+    # tiden, men den blev kun sendt til en ephemeral event. Agent Smith kaldte
+    # den med en rigtig grund (central_agent_smith.py:526) og grunden forsvandt.
+    #
+    # Backfill bevidst udeladt: de 144 eksisterende har ingen grund, og en
+    # gaettet grund er vaerre end ingen. NULL betyder «ikke registreret».
+    _add_column_if_missing(conn, "behavioral_decisions", "revoked_reason", "TEXT")
+    _add_column_if_missing(conn, "behavioral_decisions", "revoked_evidence", "TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_decisions_status "
         "ON behavioral_decisions (status, priority DESC, updated_at DESC)"
+    )
+    # (14/11-2026, GPT's tredje indvending — maalt) Et FUND maa kun blive ÉN
+    # beslutning. `create_decision` dedupliker paa direktiv-TEKST med et SELECT
+    # foer INSERT, og det er et check-og-skriv: to samtidige kald med samme
+    # `source_record_id` kan begge passere den og indsaette hver sin raekke.
+    # Maalt paa en kopi af den levende base: to traade, samme fund-id → TO
+    # beslutninger (dec_329c… og dec_c722…), mens `central_consequences` kun
+    # havde ÉN raekke. Den anden beslutning var en foraeldroes forpligtelse:
+    # den findes, den overlever, og intet fund peger paa den.
+    #
+    # `central_consequences` havde allerede en unik indeks paa `fund_id` — men
+    # den beskyttede SPORET, ikke BESLUTNINGEN. Et vaern skal staa der hvor
+    # raekken bliver til, ellers er det dekoration.
+    #
+    # Partiel — men ikke af den grund jeg foerst skrev. (14/11-2026, GPT's
+    # fjerde indvending, maalt.) Jeg skrev at en fuld unik indeks ville tillade
+    # praecis ÉN beslutning uden `source_record_id`. Det er FORKERT: SQLite
+    # behandler NULL som distinkt i et unikt indeks, saa tre NULL-raekker gik
+    # lige igennem en fuld indeks (maalt). Det er den TOMME STRENG den kun
+    # tillader én af — og praecis dét er grunden til at indeksen er partiel:
+    # et kald der sender `source_record_id=''` frem for NULL ville ellers
+    # optage den ene tilladte plads og afvise alle senere beslutninger uden
+    # fund med «UNIQUE constraint failed». En tavs fejl hos en senere kalder,
+    # for en vaerdi ingen nogensinde ville savne.
+    #
+    # I drift pr. 14/11-2026: 397 raekker med NULL, 1 med et fund. Ingen tom
+    # streng — men indeksen skal ikke vaere korrekt for den tilstand der
+    # tilfaeldigvis findes, kun for dem der kan opstaa.
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_decisions_source_record "
+        "ON behavioral_decisions (source_record_id) "
+        "WHERE source_record_id IS NOT NULL AND source_record_id != ''"
     )
     conn.execute(
         """
@@ -153,7 +213,7 @@ def append_review(
         )
         # Legacy per-turn LLM suspicions were written as broken reviews.
         # Only independently assessed reviews belong in the adherence score.
-        adherence, _ = _verified_adherence(conn, decision_id)
+        adherence, _, _ = _verified_adherence(conn, decision_id)
         conn.execute(
             """
             UPDATE behavioral_decisions
@@ -168,9 +228,16 @@ def append_review(
     return get_decision(decision_id)
 
 
+#: Hvor mange TAELLENDE domme der kraeves, foer en adherence-score maa dannes.
+#: Under graensen er svaret «ikke maalt» (None) — ikke «brudt».
+_MIN_VERDICTS: int = 3
+_MIN_COVERAGE: float = 0.5
+
+
 def _verified_adherence(
     conn: sqlite3.Connection, decision_id: str,
-) -> tuple[float | None, str | None]:
+) -> tuple[float | None, str | None, int]:
+    # Legacy tolerance for old automatic suspicions, not a current producer.
     rows = conn.execute(
         """
         SELECT verdict, created_at FROM behavioral_decision_reviews
@@ -183,8 +250,26 @@ def _verified_adherence(
     values = {"kept": 1.0, "partial": 0.5, "broken": 0.0}
     scored = [values[str(row["verdict"]).lower().strip()]
               for row in rows if str(row["verdict"]).lower().strip() in values]
-    score = sum(scored) / len(scored) if scored else None
-    return score, str(rows[0]["created_at"]) if rows else None
+    unmeasured = sum(str(row["verdict"]).lower().strip() == "unknown" for row in rows)
+    # Et maal kraever mere end et par domme (5/10-2026).
+    #
+    # Maalt samme dag: 72 af 80 aktive beslutninger havde <=2 taellende domme,
+    # og ALLE 19 der stod paa 0.0 havde <=2 — ingen af dem havde >=5. Scoren er
+    # et gennemsnit over de sidste 20 domme, men de fleste beslutninger naar
+    # aldrig 20, og to domme i traek giver 0.0 i ugevis. En ung beslutning kan
+    # derfor ikke passere taersklen paa 0.6, og muren af «brudte» beslutninger
+    # voksede monotont — praecis den fejlform gatens egen begrundelse advarer
+    # mod: «et baand der kan revoke, sletter systematisk de svaere og beholder
+    # de lette.»
+    #
+    # Under graensen returneres None, som betyder IKKE MAALT: gaten laeser None
+    # som «aldrig reviewet» og springer beslutningen over, og indbakken
+    # registrerer den ikke. Dommene slettes ikke — de ligger append-only, saa
+    # grundlaget vokser videre og en score danner sig selv naar der er nok.
+    coverage = len(scored) / (len(scored) + unmeasured) if scored or unmeasured else 0.0
+    score = (sum(scored) / len(scored)
+             if len(scored) >= _MIN_VERDICTS and coverage >= _MIN_COVERAGE else None)
+    return score, str(rows[0]["created_at"]) if rows else None, unmeasured
 
 
 def repair_legacy_auto_adherence() -> int:
@@ -198,7 +283,7 @@ def repair_legacy_auto_adherence() -> int:
             "SELECT decision_id FROM behavioral_decisions"
         ).fetchall()]
         for decision_id in ids:
-            score, reviewed_at = _verified_adherence(conn, decision_id)
+            score, reviewed_at, _ = _verified_adherence(conn, decision_id)
             conn.execute(
                 "UPDATE behavioral_decisions SET adherence_score = ?, "
                 "last_reviewed_at = ? WHERE decision_id = ?",
@@ -217,6 +302,8 @@ def update_decision(
     trigger_name: str | None = None,
     priority: int | None = None,
     status: str | None = None,
+    revoked_reason: str | None = None,
+    revoked_evidence: str | None = None,
 ) -> dict[str, Any] | None:
     """Update mutable fields on a decision.
 
@@ -253,6 +340,12 @@ def update_decision(
     if status is not None:
         sets.append("status = ?")
         params.append(status)
+    if revoked_reason is not None:
+        sets.append("revoked_reason = ?")
+        params.append(str(revoked_reason).strip() or None)
+    if revoked_evidence is not None:
+        sets.append("revoked_evidence = ?")
+        params.append(str(revoked_evidence).strip() or None)
     if not sets:
         return get_decision(decision_id)  # nothing to change — return as-is
 
@@ -270,18 +363,38 @@ def update_decision(
     return get_decision(decision_id)
 
 
-def set_status(decision_id: str, new_status: str) -> dict[str, Any] | None:
+def set_status(
+    decision_id: str,
+    new_status: str,
+    *,
+    reason: str | None = None,
+    evidence: str | None = None,
+) -> dict[str, Any] | None:
+    """Sæt status. Ved 'revoked' SKAL reason følge med og persisteres.
+
+    Grunden blev tidligere kun sendt til en event og forsvandt dermed. Nu skrives
+    den i rækken, så politik-før kan sammenlignes med politik-efter.
+    """
     if new_status not in VALID_STATUSES:
         return None
     if not get_decision(decision_id):
         return None
     now = _now_iso()
+    sets = ["status = ?", "updated_at = ?"]
+    params: list[Any] = [new_status, now]
+    if new_status == "revoked":
+        sets.append("revoked_reason = ?")
+        params.append((reason or "").strip() or None)
+        if evidence is not None:
+            sets.append("revoked_evidence = ?")
+            params.append(str(evidence).strip() or None)
+    params.append(decision_id)
     with connect() as conn:
         _ensure_tables(conn)
         conn.execute(
-            "UPDATE behavioral_decisions SET status = ?, updated_at = ? "
+            f"UPDATE behavioral_decisions SET {', '.join(sets)} "
             "WHERE decision_id = ?",
-            (new_status, now, decision_id),
+            params,
         )
         conn.commit()
     return get_decision(decision_id)

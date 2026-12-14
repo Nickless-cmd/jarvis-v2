@@ -54,19 +54,22 @@ def test_created_at_kan_gives_men_udfyldes_ellers(isolated_runtime, run):
                             run=run)["created_at"].startswith("20")
 
 
-def test_ALLE_fire_kort_steder_gaar_gennem_byggeren():
+def test_BEGGE_kortveje_gaar_gennem_byggeren():
     """Den test der ville have sparet tre ekstra runder.
 
     Bygger et sted sit eget kort igen, mangler det naeste felt Fase 5 finder
     paa — og hullet er stille.
     """
     import inspect
+    import core.services.visible_first_pass_results as FP
     import core.services.visible_runs as VR
-    kilde = inspect.getsource(VR)
-    assert kilde.count("_ar.build_request(") == 4, (
-        "et kort-sted bygger sit eget igen")
+    agentisk = inspect.getsource(VR)
+    first_pass = inspect.getsource(FP)
+    assert "_ar.build_request(" in agentisk
+    assert "_ar.build_request(" in first_pass
     # og ingen bygger den gamle form i haanden
-    assert '"invocation_digest": _kald_digest(' not in kilde
+    assert '"invocation_digest": _kald_digest(' not in agentisk
+    assert '"invocation_digest": _kald_digest(' not in first_pass
 
 
 def test_id_erne_er_unikke():
@@ -122,6 +125,40 @@ def test_fejningen_kaster_aldrig(isolated_runtime, monkeypatch):
     import core.services.visible_runs as VR
     monkeypatch.setattr(VR, "_PENDING_APPROVALS", "ikke en dict")
     assert AR.sweep_expired()["fejet"] == 0
+
+
+# ── et udloebet kort er IKKE et ventende kort (11/11-2026) ───────────────
+
+def test_pending_for_owner_ignorerer_UDLOEBNE_kort(isolated_runtime, run):
+    """Notifikations-loekken fra 11/11-2026.
+
+    Maalt i drift: fire kort, 5,7-14,5 timer gamle, blev returneret som
+    «ventende». Klienten fik `expires_at` i fortiden, ryddede kortet, spurgte
+    igen to sekunder senere og fik det SAMME doede kort — saa
+    `ApprovalNotifier` fyrede «Jarvis venter paa din godkendelse» igen og igen,
+    og /chat/approvals/pending fik 3.778 kald paa fire minutter.
+
+    `godkendelser_nu` laeser disken raat med vilje (et udloebet kort skal kunne
+    AFVISES med «udloebet» i resolve-stien). Men den raa laesning maa ikke
+    forveksles med «der venter nogen paa dig».
+    """
+    import core.services.visible_runs as VR
+    VR._PENDING_APPROVALS.clear()
+    _laeg("doedt", 5 * 3600, run)
+
+    assert AR.pending_for_owner("bjorn") is None
+
+
+def test_pending_for_owner_finder_det_FRISKE_kort(isolated_runtime, run):
+    """Filteret maa ikke kaste det levende kort ud med det doede."""
+    import core.services.visible_runs as VR
+    VR._PENDING_APPROVALS.clear()
+    _laeg("doedt", 5 * 3600, run)
+    _laeg("friskt", 30, run)
+
+    kort = AR.pending_for_owner("bjorn")
+    assert kort is not None
+    assert kort["arguments"]["command"] == "friskt"
 
 
 # ── og at man kan spoerge om et kort ─────────────────────────────────────

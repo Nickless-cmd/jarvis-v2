@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { clearAuthConfig, loadAuthConfig, normalizeApiBaseUrl, saveAuthConfig } from '../lib/authStore'
+import { purgeNativePastes } from '../lib/nativePasteDisk'
 import { fornyOmNoedvendigt } from '../lib/tokenRenewal'
 import { DEFAULT_API_BASE_URL, type ApiConfig } from '../lib/types'
 
@@ -13,7 +14,7 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-async function validateAuthToken(config: ApiConfig): Promise<void> {
+async function validateAuthToken(config: ApiConfig): Promise<string> {
   let response: Response
 
   try {
@@ -30,6 +31,10 @@ async function validateAuthToken(config: ApiConfig): Promise<void> {
   if (!response.ok) {
     throw new Error('Token blev afvist af Jarvis API')
   }
+  const identity = await response.json()
+  const id = identity.canonical_user_id || identity.user_id
+  if (typeof id !== 'string' || !id) throw new Error('Serverens kontoidentitet mangler')
+  return id
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -43,7 +48,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // returnerer den gamle config uændret hvis noget går galt.
     loadAuthConfig()
       .then((c) => (c ? fornyOmNoedvendigt(c, saveAuthConfig) : null))
-      .then(setConfig)
+      .then(async (c) => {
+        if (c && !c.localUserId) {
+          try { c = { ...c, localUserId: await validateAuthToken(c) }; await saveAuthConfig(c) }
+          catch { /* Offline legacy login remains usable; encrypted pastes stay unavailable. */ }
+        }
+        setConfig(c)
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -51,13 +62,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Og igen når appen kommer i forgrunden. Android holder appen i live i
     // dagevis, så opstart alene ville aldrig køre igen på en telefon der bare
     // bliver skiftet væk fra og tilbage til.
+    let active = true
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active' || !config) return
       void fornyOmNoedvendigt(config, saveAuthConfig).then((next) => {
-        if (next.authToken !== config.authToken) setConfig(next)
+        if (active && next.authToken !== config.authToken) setConfig(next)
       })
     })
-    return () => sub.remove()
+    return () => { active = false; sub.remove() }
   }, [config])
 
   const value = useMemo<AuthContextValue>(
@@ -65,18 +77,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       config,
       loading,
       signInWithToken: async (apiBaseUrl, authToken) => {
-        const next = {
+        const next: ApiConfig = {
           apiBaseUrl: normalizeApiBaseUrl(apiBaseUrl || DEFAULT_API_BASE_URL),
           authToken: authToken.trim()
         }
 
-        await validateAuthToken(next)
+        next.localUserId = await validateAuthToken(next)
+        if (config && (config.apiBaseUrl !== next.apiBaseUrl || config.localUserId !== next.localUserId)) await purgeNativePastes(config)
         await saveAuthConfig(next)
         setConfig(await loadAuthConfig())
       },
       signOut: async () => {
-        await clearAuthConfig()
         setConfig(null)
+        try { if (config) await purgeNativePastes(config) }
+        finally { await clearAuthConfig(); setConfig(null) }
       }
     }),
     [config, loading]

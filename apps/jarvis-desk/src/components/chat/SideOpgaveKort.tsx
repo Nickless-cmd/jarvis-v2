@@ -1,27 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import type { ApiConfig } from '../../lib/api'
-import { getSideTasks, setSideTaskStatus, type SideTask } from '../../lib/sideTasksApi'
+import { setSideTaskStatus, setSideTaskSkjult, type SideTask } from '../../lib/sideTasksApi'
+import { useSideTasks } from '../../lib/sideTasksStream'
 import '../../styles/side-tasks.css'
 
 export const POLL_MS = 6000
 
 /** Hvad fladen kan gøre med en opgave. `worktree` findes kun hvor der er et
  *  git-arbejdsområde at lave den i (code-fladen på en mappe). */
+/**
+ * Hver handler returnerer id'et på den samtale der løser opgaven — eller
+ * `undefined` hvis den ikke kunne startes. Serveren knytter opgaven til den
+ * session, så lukke-instruksen kan stå i præcis den samtale.
+ */
+export type ArbejdsSession = string | undefined
+
 export interface SideOpgaveHandlinger {
-  startLokalt: (t: SideTask) => Promise<void>
-  baggrund: (t: SideTask) => Promise<void>
-  loesHer: (t: SideTask) => void | Promise<void>
-  worktree?: (t: SideTask) => Promise<void>
+  startLokalt: (t: SideTask) => Promise<ArbejdsSession>
+  baggrund: (t: SideTask) => Promise<ArbejdsSession>
+  loesHer: (t: SideTask) => ArbejdsSession | Promise<ArbejdsSession>
+  worktree?: (t: SideTask) => Promise<ArbejdsSession>
 }
 
-type Valg = 'worktree' | 'lokalt' | 'baggrund' | 'her' | 'faerdig'
+type Valg = 'worktree' | 'lokalt' | 'baggrund' | 'her' | 'koe' | 'faerdig'
 
 const NAVN: Record<Valg, string> = {
   worktree: 'Start i worktree',
   lokalt: 'Start i ny samtale',
   baggrund: 'Send til baggrunden',
   her: 'Løs i denne samtale',
+  koe: 'Sæt i kø',
   faerdig: 'Markér som færdig',
 }
 
@@ -43,30 +52,24 @@ const NAVN: Record<Valg, string> = {
  * spørger ikke igen.
  */
 export function SideOpgaveKort({ config, handlinger }: { config: ApiConfig | null; handlinger: SideOpgaveHandlinger }) {
-  const [opgaver, setOpgaver] = useState<SideTask[]>([])
+  // Strømmen bærer ALLE opgaver (25/10-2026) — kortet filtrerer selv de åbne
+  // og ikke-skjulte ud. Før gjorde serverens `scope=open` det, og kortet
+  // pollede hvert 6. sekund for at opdage at noget havde ændret sig.
+  const { opgaver: alle, hent } = useSideTasks(config ?? undefined)
+  const opgaver = (alle ?? []).filter(
+    (t) => !(['completed', 'dismissed'] as string[]).includes(t.status)
+      && !t.skjult_i_chat,
+  )
   const [i, setI] = useState(0)
   const [menu, setMenu] = useState(false)
   const [travl, setTravl] = useState(false)
   const [fejl, setFejl] = useState('')
-  const forbudt = useRef(false)
+  // Lukningen skal bære sit bevis (16/10-2026): serveren AFVISER `completed`
+  // uden et — se `lukFaerdig`. Formen erstatter det direkte kald, så et afvist
+  // kald ikke ser ud som om knappen ikke virkede.
+  const [lukker, setLukker] = useState(false)
+  const [bevis, setBevis] = useState('')
   const rod = useRef<HTMLDivElement>(null)
-
-  const hent = async (cfg: ApiConfig) => {
-    if (forbudt.current) return
-    try {
-      setOpgaver(await getSideTasks(cfg))
-    } catch (e) {
-      if (/\b403\b/.test(e instanceof Error ? e.message : '')) { forbudt.current = true; setOpgaver([]) }
-    }
-  }
-
-  useEffect(() => {
-    if (!config) return
-    forbudt.current = false
-    void hent(config)
-    const id = setInterval(() => void hent(config), POLL_MS)
-    return () => clearInterval(id)
-  }, [config?.apiBaseUrl, config?.authToken]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!menu) return
@@ -82,27 +85,61 @@ export function SideOpgaveKort({ config, handlinger }: { config: ApiConfig | nul
   const idx = Math.min(i, n - 1)
   const t = opgaver[idx]!
   const standard: Valg = handlinger.worktree ? 'worktree' : 'lokalt'
-  const valg: Valg[] = [...(handlinger.worktree ? ['worktree' as const] : []), 'lokalt', 'baggrund', 'her']
+  const valg: Valg[] = [...(handlinger.worktree ? ['worktree' as const] : []), 'lokalt', 'baggrund', 'her', ...(['activated', 'running'].includes(t.status) ? [] : ['koe' as const])]
 
   const udfoer = async (v: Valg) => {
     if (!config || travl) return
     setMenu(false); setTravl(true); setFejl('')
     try {
       if (v === 'faerdig') {
-        await setSideTaskStatus(config, t.side_task_id, 'completed')
-        setOpgaver((l) => l.filter((x) => x.side_task_id !== t.side_task_id))
+        // Åbn formen i stedet for at lukke direkte. Serveren afviser
+        // `completed` uden et bevis (16/10-2026), så et direkte kald her ville
+        // fejle — og fejlen ville se ud som om knappen ikke virkede.
+        setLukker(true)
+        return
+      }
+      if (v === 'koe') {
+        if (t.status !== 'queued') await setSideTaskStatus(config, t.side_task_id, 'queued')
       } else {
-        if (v === 'worktree') await handlinger.worktree!(t)
-        else if (v === 'lokalt') await handlinger.startLokalt(t)
-        else if (v === 'baggrund') await handlinger.baggrund(t)
-        else await handlinger.loesHer(t)
-        // Startet = i gang. Den bliver stående til nogen afslutter den.
-        if (t.status !== 'activated') {
-          await setSideTaskStatus(config, t.side_task_id, 'activated')
-          setOpgaver((l) => l.map((x) => (x.side_task_id === t.side_task_id ? { ...x, status: 'activated' } : x)))
+        let arbejds: ArbejdsSession
+        if (v === 'worktree') arbejds = await handlinger.worktree!(t)
+        else if (v === 'lokalt') arbejds = await handlinger.startLokalt(t)
+        else if (v === 'baggrund') arbejds = await handlinger.baggrund(t)
+        else arbejds = await handlinger.loesHer(t)
+        // Startet = i gang, OG knyttet til den samtale der løser den — så
+        // lukke-instruksen kan stå netop dér.
+        if (t.status !== 'running' || arbejds) {
+          await setSideTaskStatus(config, t.side_task_id, 'running', { session: arbejds })
         }
       }
-      void hent(config)
+      void hent()
+    } catch (e) {
+      setFejl(e instanceof Error ? e.message : 'Det lykkedes ikke')
+    } finally {
+      setTravl(false)
+    }
+  }
+
+  /**
+   * Luk opgaven som færdig — med det bevis serveren kræver (16/10-2026).
+   *
+   * Bjørn: «Krav ved completed». Uden beviset er lukningen en påstand ingen
+   * kan efterprøve, og det er præcis hvad der lod en MEMORY-sektion kalde
+   * afsluttet arbejde «stadig åben». Kan opgaven ikke løses, er vejen ud
+   * `dismissed` med en grund — ikke en tom lukning.
+   */
+  const lukFaerdig = async () => {
+    if (!config || travl) return
+    const ord = bevis.trim()
+    if (ord.length < 10) {
+      setFejl('Skriv hvad der faktisk blev gjort — lukningen skal kunne efterprøves.')
+      return
+    }
+    setTravl(true); setFejl('')
+    try {
+      await setSideTaskStatus(config, t.side_task_id, 'completed', { bevis: ord })
+      setLukker(false); setBevis('')
+      void hent()
     } catch (e) {
       setFejl(e instanceof Error ? e.message : 'Det lykkedes ikke')
     } finally {
@@ -114,11 +151,15 @@ export function SideOpgaveKort({ config, handlinger }: { config: ApiConfig | nul
     if (!config || travl) return
     setTravl(true); setFejl('')
     try {
-      await setSideTaskStatus(config, t.side_task_id, 'dismissed')
-      setOpgaver((l) => l.filter((x) => x.side_task_id !== t.side_task_id))
-      void hent(config)
+      // SKJUL, ikke afskriv (Bjørn 8/10-2026: «sørg for X'et ikk sletter dem
+      // men bare fjerner dem fra chatview»). Før stod der `dismissed` her, og
+      // det er terminalt — `resolve` nægter at genåbne, og der findes ingen
+      // genåbnings-rute. Fire klik i et hjørne afskrev fire opgaver for altid.
+      // Opgaven er stadig ÅBEN nu; den er bare ikke i vejen her.
+      await setSideTaskSkjult(config, t.side_task_id, true)
+      void hent()
     } catch (e) {
-      setFejl(e instanceof Error ? e.message : 'Kunne ikke fjerne opgaven')
+      setFejl(e instanceof Error ? e.message : 'Kunne ikke skjule opgaven')
     } finally {
       setTravl(false)
     }
@@ -126,17 +167,31 @@ export function SideOpgaveKort({ config, handlinger }: { config: ApiConfig | nul
 
   const beskrivelse = t.tldr || t.prompt
   return (
-    <div className="sok-dok" ref={rod}>
+    <div className={`sok-dok${n > 1 ? ' sok-dok-stak' : ''}${n > 2 ? ' sok-dok-stak-tre' : ''}`} ref={rod}>
       <section className={`sok${n > 1 ? ' sok-stak' : ''}`} aria-label="Sideopgave" data-testid="side-tasks" aria-busy={travl}>
         <div className="sok-top">
-          <span className="sok-overskrift">Sideopgave{t.status === 'activated' ? <span className="sok-igang">i gang</span> : null}</span>
-          <button type="button" className="sok-luk" aria-label="Fjern sideopgaven" title="Fjern sideopgaven" disabled={travl} onClick={() => void fjern()}>
+          <span className="sok-overskrift">Sideopgave{t.status === 'running' ? <span className="sok-igang">i gang</span> : t.status === 'activated' ? <span className="sok-igang">starter</span> : t.status === 'queued' ? <span className="sok-igang">i kø</span> : t.status === 'paused' ? <span className="sok-igang">pauset</span> : t.status === 'blocked' ? <span className="sok-igang">blokeret</span> : t.status === 'failed' ? <span className="sok-igang">fejlet</span> : null}</span>
+          <button type="button" className="sok-luk" aria-label="Skjul i chatten" title="Skjul i chatten — opgaven findes stadig under Side-opgaver" disabled={travl} onClick={() => void fjern()}>
             <X size={15} />
           </button>
         </div>
-        <h4 className="sok-titel">{t.title}</h4>
+        <h4 className="sok-titel" title={t.title}>{t.title}</h4>
         <p className="sok-tekst" title={t.prompt}>{beskrivelse}</p>
         {fejl ? <p className="sok-fejl" role="alert">{fejl}</p> : null}
+        {lukker ? (
+          <div className="sok-lukform">
+            <label className="sok-luklabel" htmlFor="sok-bevis">Hvad blev gjort?</label>
+            <textarea id="sok-bevis" className="sok-bevis" rows={2} value={bevis}
+                      placeholder="fx commit 0ddcd976b — docs regenereret"
+                      onChange={(e) => setBevis(e.target.value)} />
+            <div className="sok-lukkald">
+              <button type="button" className="sok-start" disabled={travl}
+                      onClick={() => void lukFaerdig()}>Bekræft færdig</button>
+              <button type="button" disabled={travl}
+                      onClick={() => { setLukker(false); setBevis(''); setFejl('') }}>Annullér</button>
+            </div>
+          </div>
+        ) : null}
         <div className="sok-fod">
           <div className="sok-blad" aria-label="Bladr i sideopgaverne">
             <button type="button" aria-label="Forrige sideopgave" disabled={idx === 0} onClick={() => setI(idx - 1)}><ChevronLeft size={15} /></button>

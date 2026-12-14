@@ -48,9 +48,47 @@ _BRUGER_KARANTAENE_S = 600.0
 #: vindue — se `verify_history_reads`: ingen nye fulde historik-læsninger.
 _KARANTAENE_VINDUE = 8
 
+#: Karantæne efter MIN egen sidste besked i samtalen (Bjørn 19/10-2026).
+#: Den symmetriske side af `_BRUGER_KARANTAENE_S`, og den manglede: uden den
+#: kunne en session-rutine vække et run i det øjeblik jeg havde svaret, mens
+#: han sad og læste svaret. Han beskrev det selv: «hvis du har feks. Skrevet en
+#: besked inden for de sidste 5 min. Skal vækningen enten udsættes yderligere
+#: eller returnere til inbox med fremhævet markering».
+#:
+#: Fem minutter, ikke ti: hans eget vindue er ti fordi han SKRIVER (og kan
+#: bruge lang tid). Mit er kortere — jeg har svaret, og der er intet mere i
+#: gang. Posten går ikke tabt; den venter i indbakken til vinduet er ude.
+_JARVIS_KARANTAENE_S = 300.0
+
 
 def _bruger_skrev_for_nylig(session_id: str) -> bool:
     """Skrev brugeren inden for karantænen? Self-safe → False ved enhver fejl."""
+    return _nylig_rolle_i_session(
+        session_id, rolle="user", vindue_s=_BRUGER_KARANTAENE_S,
+    )
+
+
+def _jarvis_skrev_for_nylig(session_id: str) -> bool:
+    """Skrev JEG inden for karantænen? Self-safe → False ved enhver fejl.
+
+    Den symmetriske side (19/10-2026). Uden den kunne en session-rutine starte
+    et run i det øjeblik jeg havde afsluttet et svar — posten ville lande oven
+    i en samtale hvor Bjørn stadig var ved at læse. Han kaldte det selv
+    forurening af en kørende session.
+    """
+    return _nylig_rolle_i_session(
+        session_id, rolle="assistant", vindue_s=_JARVIS_KARANTAENE_S,
+    )
+
+
+def _nylig_rolle_i_session(session_id: str, *, rolle: str, vindue_s: float) -> bool:
+    """Findes der en besked fra `rolle` yngre end `vindue_s`? Self-safe.
+
+    Fælles for begge karantæner med vilje: to kopier af «læs de seneste
+    beskeder og find den nyeste af en rolle» driver fra hinanden, og så bliver
+    den ene stille virkningsløs — præcis den fejl der allerede er målt fire
+    gange i dette spor.
+    """
     try:
         from core.services.chat_sessions import recent_chat_session_messages
         beskeder = recent_chat_session_messages(session_id, limit=_KARANTAENE_VINDUE) or []
@@ -60,7 +98,7 @@ def _bruger_skrev_for_nylig(session_id: str) -> bool:
         return False
     nu = datetime.now(UTC)
     for m in beskeder:                      # nyeste først
-        if str(m.get("role") or "") != "user":
+        if str(m.get("role") or "") != rolle:
             continue
         raa = str(m.get("created_at") or "")
         if not raa:
@@ -73,12 +111,20 @@ def _bruger_skrev_for_nylig(session_id: str) -> bool:
             return False
         if t.tzinfo is None:
             t = t.replace(tzinfo=UTC)
-        return (nu - t).total_seconds() < _BRUGER_KARANTAENE_S
+        return (nu - t).total_seconds() < vindue_s
     return False
 
 
-def _active_turn_blocks(session_id: str) -> str:
+def _active_turn_blocks(session_id: str, *, karantaene: bool = True) -> str:
     """Returnér en skip-årsag hvis en FERSK visible-tur kører i sessionen.
+
+    `karantaene=False` springer de to TIDSVINDUER over (efter hans og efter min
+    sidste besked) og spørger kun om et LEVENDE run. Det er indbakke-vækkerens
+    regel (Bjørn 12/11-2026: «karantænen mener sessionen er aktiv selv om den er
+    inaktiv»): målt blev wake-eee651a4e1 holdt tilbage i 7 minutter i en samtale
+    hvor intet kørte, og 17 vækninger blev holdt tilbage samme dag mod 2 der
+    startede. Standarden er UÆNDRET — rutiner, sideopgaver og kvitteringer har
+    deres egne grunde til vinduerne og er ikke besluttet om.
 
     12/9-2026: wake-d07eaea13d fyrede 16:57:35 mens Bjørn skrev (16:58:01).
     Dispatcheren startede alligevel sit eget run oveni turen. Målt: intet
@@ -104,9 +150,16 @@ def _active_turn_blocks(session_id: str) -> str:
     # Run-loggen ved det præcist og pr. samtale. Den bor i API-processen, som
     # også er dér brugerens ture kører.
     if session_id:
+        # 13/10-2026: kilden er nu den FÆLLES vagt, ikke kun den lokale log.
+        # `run_event_log` er in-memory per proces, og daemonerne kører i
+        # jarvis-runtime mens Bjørns tur kører i jarvis-api — så dette tjek
+        # svarede «ingen» præcis når svaret betød mest. `run_guard` spørger
+        # BÅDE loggen og den delte journal (`in_flight_runs`), som er
+        # ejer-verificeret på tværs af processer.
         try:
-            from core.services import run_event_log as _rel
-            if _rel.active_run_for_session(session_id):
+            from core.services.run_guard import levende_run_i_session
+
+            if levende_run_i_session(session_id):
                 return "session_har_levende_run"
         except Exception as exc:
             # Self-safe: et wakeup må aldrig forsvinde fordi loggen ikke
@@ -119,8 +172,43 @@ def _active_turn_blocks(session_id: str) -> str:
     # Mellem to af hans beskeder kører der ingenting, og dér smuttede en
     # autonom ind mens han læste svaret. Vinduet er BUNDET (8 beskeder), så
     # det her ikke bliver en ny fuld historik-læsning.
-    if session_id and _bruger_skrev_for_nylig(session_id):
+    if karantaene and session_id and _bruger_skrev_for_nylig(session_id):
         return "bruger_skrev_for_nylig"
+
+    # 3) KARANTÆNE EFTER MIN EGEN SIDSTE BESKED (19/10-2026).
+    #
+    # Den symmetriske side, og den manglede. Har jeg svaret for under fem
+    # minutter siden, er samtalen ikke ledig — Bjørn læser måske stadig, og et
+    # rutine-run ville lande oven i hans læsning. Posten venter; den er ikke
+    # tabt. Egen årsag, ikke slået sammen med hans: de to vinduer er
+    # forskellige (10 min vs. 5), og et sammenlagt svar ville skjule hvilken
+    # der holdt runnet tilbage.
+    if karantaene and session_id and _jarvis_skrev_for_nylig(session_id):
+        return "jarvis_skrev_for_nylig"
+
+    # 4) ER TUREN HELT AFSLUTTET? (11/11-2026)
+    #
+    # Bjørn: «en tur skal afsluttes helt før et wakeup kan begyndes».
+    #
+    # Her lå det sidste hul. Blokken nedenfor læser aktiv-slot'en, som
+    # `unregister_visible_run` rydder SYKRONT i `finally` — før det sidste frame
+    # er nået klienten og før `mark_completed` (i en daemon-tråd) har fjernet
+    # posten fra journalen. Og den gav op efter `_ACTIVE_TURN_FRESH_S` (120 s),
+    # så et run der ventede på et godkendelses-kort blev regnet for dødt.
+    # Resultatet: wakeup'en startede i vinduet, dens frames landede i den
+    # forrige turs besked, og der stod de til appen blev genstartet.
+    #
+    # `turn_is_open` spørger den DELTE journal og run-loggen — et faktum, ikke
+    # et ur. Den er self-safe: kan den ikke læses, falder vi tilbage til de
+    # gamle regler nedenfor frem for at gætte.
+    if session_id:
+        try:
+            from core.services.visible_runs import turn_is_open
+
+            if turn_is_open(session_id):
+                return "session_har_levende_run"
+        except Exception as exc:
+            logger.debug("wakeup: kunne ikke afgoere om turen er lukket: %s", exc)
 
     try:
         from core.services.visible_runs import _get_active_visible_run_state
@@ -157,6 +245,7 @@ def pick_wakeup_run_target(
     app_resolver,
     owner_resolver,
     is_external,
+    allow_guess: bool = True,
 ) -> str | None:
     """Beslut hvilken session et wakeup-run skal lande i — med Discord-guard.
 
@@ -165,47 +254,116 @@ def pick_wakeup_run_target(
     session_id peger derhen, eller owner-resolveren ville vælge den. Kun
     eksplicit channel=="discord" tillader ekstern levering (Bjørn 2026-06-13).
 
+    `allow_guess` (17/11-2026) skelner en ADRESSE fra et GÆT. Uden en
+    `record_session` findes der ingen adresse — kun en formodning om at ejerens
+    senest aktive samtale er den rigtige modtager. Den formodning er rigtig når
+    kalderen selv skal BRUGE svaret med det samme (fx en scheduled opgave der
+    skal køre nu), men skadelig når svaret bliver postens adresse: så får en
+    post uden hjem et hjem den ikke har, og vækkeren kan ikke længere se at den
+    skulle have ventet. Bjørn 17/11-2026: «lad self-wakeups kræve en samtale
+    som vækkeren — posten venter i stedet».
+
     Ren funktion (injicerbare resolvers) → kan testes uden DB.
-    Returnerer en session-id, eller None → kalderen opretter en frisk app-session.
+    Returnerer en session-id, eller None → kalderen opretter en frisk
+    app-session, eller (med `allow_guess=False`) lader posten vente.
     """
     ch = (channel or "app").strip().lower()
     if ch == "discord":
         return (record_session or "").strip() or owner_resolver() or None
     # app/webchat: guard mod eksterne kanaler
     cand = (record_session or "").strip()
-    if cand and is_external(cand):
-        logger.info("wakeup guard: eksplicit session %s er ekstern kanal — afvist for app-wakeup", cand)
-        cand = ""
-    if not cand:
-        cand = app_resolver() or ""  # springer allerede eksterne over
-    return cand or None
+    if cand:
+        if is_external(cand):
+            logger.info(
+                "wakeup guard: eksplicit session %s er ekstern kanal — "
+                "afvist uden omdirigering for app-wakeup",
+                cand,
+            )
+            return None
+        if cand.startswith("auto-"):
+            # EN AUTO-SILO ER EN LOGBOG, IKKE EN MODTAGER (17/11-2026).
+            # Målt: 7 self-wakeup-poster landte i `auto-heartbeat-*` mellem
+            # 12. og 17. november, alle med siloen som EKSPLICIT adresse —
+            # vækningen var booket inde fra siloen og arvede dens session.
+            # Det er ikke et gæt, men det er heller ikke en modtager: ingen
+            # læser siloen, og runnet skriver sit svar i en log. Posten venter
+            # i stedet, hvor den kan ses.
+            logger.info(
+                "wakeup guard: adresse %s er en autonom silo, ikke en samtale "
+                "— posten venter",
+                cand,
+            )
+            return None
+        return cand
+    if not allow_guess:
+        # Ingen adresse og ingen tilladelse til at gætte ⇒ posten har intet
+        # hjem. Kalderen skal lade den vente, ikke oprette et run.
+        return None
+    return (app_resolver() or "").strip() or None  # springer allerede eksterne over
+
+
+#: Baggrundstråden der kører heartbeat-tick'et efter en vækning. Single-flight:
+#: kører et tick allerede, startes der ikke et nyt — et tick er «reagér på at en
+#: vækning fyrede», og ét tick dækker flere vækninger lige så godt som to.
+_tick_traad: threading.Thread | None = None
+_tick_laas = threading.Lock()
+
+
+def _udloes_heartbeat_tick() -> None:
+    """Kør heartbeat-tick'et UDEN for dispatchens kritiske sti (12/11-2026).
+
+    Tick'et lå før INDE i løkken, før afleveringen og under `_dispatch_lock`.
+    Målt: 2 min 37 s for wake-bd36c1b2ea, og 57/59/173 s fyret → afleveret for de
+    tre vækninger vi har tal for. Alt i den tid stod i kø bag låsen. Tick'et skal
+    reagere på en vækning, ikke bestemme hvornår den starter.
+    """
+    global _tick_traad
+    with _tick_laas:
+        if _tick_traad is not None and _tick_traad.is_alive():
+            return
+
+        def _tick() -> None:
+            try:
+                from core.services.heartbeat_phases import tick_with_phases
+
+                tick_with_phases(name="default", trigger="self-wakeup-fire")
+            except Exception as exc:  # noqa: BLE001 — et tick må aldrig vælte en vækning
+                logger.debug("wakeup heartbeat trigger failed: %s", exc)
+
+        _tick_traad = threading.Thread(target=_tick, name="wakeup-heartbeat-tick", daemon=True)
+        _tick_traad.start()
 
 
 def dispatch_due_wakeups() -> dict[str, Any]:
     """Find newly-fired wakeups, push them out via webchat + heartbeat tick."""
-    from core.services.self_wakeup import due_wakeups, _load, _save
+    from core.services.self_wakeup import due_wakeups, er_stadig_fyret, marker_dispatch
 
     with _dispatch_lock:
         fired = due_wakeups(include_fired_unconsumed=True)
         if not fired:
             return {"status": "ok", "dispatched": 0}
 
-        # Load full records to check + mutate dispatched flag
-        all_records = _load()
-        by_id = {r.get("wakeup_id"): r for r in all_records}
-
+        # 17/10-2026: her laa et snapshot af HELE lageret (`_load()`), som blev
+        # muteret gennem hele loekken og gemt tilbage til sidst. Loekken starter
+        # autonome runs, saa vinduet var sekunder til minutter — og alt den
+        # anden proces skrev imens blev overskrevet af den faelles gemning.
+        # `due_wakeups` giver recordene selv, og hver markering skrives for sig
+        # via `marker_dispatch` under laas.
         dispatched: list[str] = []
         skipped: list[str] = []
-        for w in fired:
-            wid = w.get("wakeup_id")
-            record = by_id.get(wid)
-            if record is None or record.get("dispatched"):
+        consumed_during: list[str] = []
+        for record in fired:
+            wid = record.get("wakeup_id")
+            if record.get("dispatched"):
                 continue
-            # 12/9-2026: en wakeup der blev afvist fordi en tur VAR aktiv, prøves
-            # ikke igen. Awareness bærer den (status forbliver 'fired' indtil
-            # mark_wakeup_consumed), så instruktionerne går ikke tabt — og vi
-            # undgår at dispatche et autonomt run oveni en tur der er i gang.
-            if str(record.get("dispatch_skipped_reason") or "").startswith("user_active"):
+            # En allerede sprunget vækning tilhører nu den durable indbakkevej
+            # (`self_wakeup.ventende_efter_skip`) og må ikke dispatches igen her.
+            # Før blev kun den gamle årsag ``user_active`` filtreret. De nyere
+            # vagter skriver bl.a. ``session_har_levende_run`` og
+            # ``bruger_skrev_for_nylig``; derfor udløste samme vækning nudge +
+            # heartbeat igen ved hvert 60-sekunders poll. Selve flaget er den
+            # stabile kontrakt — årsagsteksterne er diagnostik.
+            if record.get("dispatch_skipped"):
                 continue
             prompt = str(record.get("prompt", ""))
             reason = str(record.get("reason", ""))
@@ -244,12 +402,19 @@ def dispatch_due_wakeups() -> dict[str, Any]:
             except Exception as exc:
                 logger.warning("wakeup nudge push failed: %s", exc)
 
-            # B: trigger heartbeat phase tick
-            try:
-                from core.services.heartbeat_phases import tick_with_phases
-                tick_with_phases(name="default", trigger="self-wakeup-fire")
-            except Exception as exc:
-                logger.debug("wakeup heartbeat trigger failed: %s", exc)
+            # RE-LÆS FØR AFLEVERINGEN (12/11-2026). `fired` er et snapshot fra
+            # løkkens start, og trin B (heartbeat-tick) kan tage minutter. Blev
+            # vækningen kvitteret imens, ville afleveringen nedenfor vække Jarvis
+            # til en opgave han allerede havde løst: wake-bd36c1b2ea fyrede 18:04:29,
+            # blev kvitteret 18:05:50 og afleveret alligevel 18:07:22. `marker_dispatch`
+            # er race-bevidst men sker EFTER afleveringen.
+            if not er_stadig_fyret(str(wid)):
+                logger.info(
+                    "wakeup %s blev kvitteret/annulleret under dispatchen — afleveres ikke",
+                    wid,
+                )
+                consumed_during.append(str(wid))
+                continue
 
             # C: actually EXECUTE the wakeup prompt as a self-directive run
             run_started = False
@@ -258,10 +423,6 @@ def dispatch_due_wakeups() -> dict[str, Any]:
                 skip_reason = "empty_prompt"
             else:
                 try:
-                    from core.services.autonomous_stream_run import (
-                        start_autonomous_stream_run,
-                    )
-                    from core.identity.workspace_context import reset_context, set_context
                     from core.identity.owner_resolver import (
                         resolve_owner_app_session,
                         resolve_owner_target_session,
@@ -276,46 +437,50 @@ def dispatch_due_wakeups() -> dict[str, Any]:
                         app_resolver=resolve_owner_app_session,
                         owner_resolver=resolve_owner_target_session,
                         is_external=session_is_external_channel,
+                        # INGEN GÆT HER (17/11-2026). Svaret bliver postens
+                        # ADRESSE, ikke bare et run vi starter nu. Gættede vi,
+                        # fik en vækning uden hjem et hjem den ikke har — og
+                        # `inbox_idle_waker` kunne ikke længere se at den
+                        # skulle have ventet. Målt: posten blev «adresseret» til
+                        # ejerens senest aktive samtale og vækkede midt i en
+                        # tråd der handlede om noget andet (blæser-målingen
+                        # 16/11). Tom ⇒ posten venter med en synlig grund.
+                        allow_guess=False,
                     )
-                    # 12/9-2026: aktiv-guard. Fyrede wakeup'en midt i en tur, må
-                    # dispatcheren IKKE starte sit eget run oveni — så taler to
-                    # runs i samme session. Vi afviser med et spor; awareness
-                    # bærer instruktionerne inde i den aktive tur i stedet.
-                    blocked = _active_turn_blocks(str(target_session or ""))
-                    if blocked:
-                        skip_reason = blocked
+                    # 11/11-2026: aktiv-guarden bor IKKE laengere her. Dispatcheren
+                    # afleverer kun signalet til indbakken (wake_gateway); det er
+                    # `inbox_idle_waker` der vurderer og vaekker, og den bruger
+                    # `_active_turn_blocks` (defineret ovenfor) foer den starter.
+                    from core.services.self_wakeup import direktiv_for
+                    from core.services.wake_gateway import anmod_om_vaekning
+
+                    # 13/10-2026: teksten bor i `self_wakeup.direktiv_for`.
+                    self_directive = direktiv_for(record)
+                    kv = anmod_om_vaekning(
+                        kilde="wakeup_dispatcher",
+                        sag=f"wakeup:{wid}",
+                        tekst=self_directive,
+                        # Bookerens id, så posten ikke havner i en forkert
+                        # indbakke (tom -> gatewayen resolver selv).
+                        bruger_id=str(record.get("user_id") or ""),
+                        session_id=str(target_session or ""),
+                        # OPGAVENS ID (14/10-2026) og PERMISSIONS-KILDEN
+                        # (9/11-2026): den samtale vaekningen blev BOOKET i.
+                        task_id=str(record.get("task_id") or ""),
+                        permission_session=str(wakeup_session or ""),
+                        importance="normal",
+                    )
+                    status = str((kv or {}).get("status") or "")
+                    if status in {"queued", "deduped"}:
+                        # Kontrakt: dispatched=True = afleveret til indbakken,
+                        # IKKE «et run startede nu».
+                        run_started = True
+                    elif status == "rejected":
+                        skip_reason = f"gateway_rejected: {(kv or {}).get('grund', '')}"
                     else:
-                        extra = str(record.get("extra") or "").strip()
-                        self_directive = (
-                            f"[SELF-WAKEUP FIRED — wakeup_id={wid}]\n"
-                            f"Du bad dig selv: {prompt}\n"
-                            f"Kontekst: {reason or '(ingen begrundelse angivet)'}\n"
-                            + (f"Tilføjelse: {extra}\n" if extra else "")
-                            + "\nUDFØR opgaven nu med dine tools — beskriv den ikke bare. "
-                            "Hvis prompten siger 'tjek Discord', så BRUG discord_channel-værktøjet. "
-                            "Hvis den siger 'læs filen X', så BRUG read_file. "
-                            "Når du er færdig, kald `mark_wakeup_consumed` med wakeup_id="
-                            f"\"{wid}\" og rapportér resultatet kort til Bjørn."
-                        )
-                        context_token = set_context(
-                            workspace_name=str(record.get("workspace_name") or "bjorn"),
-                            user_id=str(record.get("user_id") or ""),
-                            user_display_name=str(record.get("user_display_name") or ""),
-                            role=str(record.get("role") or ""),
-                            channel=str(record.get("context_channel") or ""),
-                            session_id=target_session or "",
-                        )
-                        try:
-                            start_autonomous_stream_run(
-                                self_directive,
-                                session_id=target_session,
-                                origin="wakeup",
-                            )
-                            run_started = True
-                        finally:
-                            reset_context(context_token)
+                        skip_reason = f"gateway_ukendt_status: {status[:60]}"
                 except Exception as exc:
-                    logger.warning("wakeup autonomous run trigger failed: %s", exc)
+                    logger.warning("wakeup gateway hand-off failed: %s", exc)
                     skip_reason = f"run_start_failed: {str(exc)[:160]}"
 
             if not run_started:
@@ -324,29 +489,34 @@ def dispatch_due_wakeups() -> dict[str, Any]:
                 # planlagt» fra «faldt tilbage fordi du var aktiv». Målt på
                 # wake-d07eaea13d (intet flag) vs wake-bc9c4ebdbc (flag sat,
                 # +0,76 s efter fired_at, med autonomt run).
-                record["dispatch_skipped"] = True
-                record["dispatch_skipped_at"] = datetime.now(UTC).isoformat()
-                record["dispatch_skipped_reason"] = skip_reason or "unknown"
+                #
+                # 17/10-2026: sporet skrives for SIG SELV, under laas, i stedet
+                # for at vente paa den faelles gemning til sidst.
+                marker_dispatch(str(wid), dispatched=False,
+                                skip_reason=skip_reason or "unknown")
                 skipped.append(str(wid))
+                _udloes_heartbeat_tick()
                 continue
 
-            # Mark dispatched in record (inside lock — TOCTOU race fix)
-            record["dispatched"] = True
-            record["dispatched_at"] = datetime.now(UTC).isoformat()
+            marker_dispatch(str(wid), dispatched=True)
             dispatched.append(str(wid))
+            # B: heartbeat-tick — EFTER afleveringen (se `_udloes_heartbeat_tick`).
+            _udloes_heartbeat_tick()
 
             # Eventbus
             try:
                 from core.eventbus.bus import event_bus
+                # `queued`, ikke `dispatched` (12/11-2026): her er signalet kun
+                # afleveret til indbakken. Målt: eventet hed `dispatched`
+                # 18:15:39 mens runnet først startede 18:22:20, og både Jarvis og
+                # Bjørn læste det som «kørt». `dispatched` udgives nu af
+                # `inbox_idle_waker` når runnet FAKTISK er startet.
                 event_bus.publish(
-                    "self_wakeup.dispatched",
+                    "self_wakeup.queued",
                     {"wakeup_id": wid, "reason": reason[:80]},
                 )
             except Exception:
                 pass
-
-        if dispatched or skipped:
-            _save(all_records)
 
         return {
             "status": "ok",
@@ -354,6 +524,7 @@ def dispatch_due_wakeups() -> dict[str, Any]:
             "dispatched_ids": dispatched,
             "skipped": len(skipped),
             "skipped_ids": skipped,
+            "consumed_during": consumed_during,
         }
 
 
@@ -367,8 +538,8 @@ WAKEUP_DISPATCHER_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "dispatch_due_wakeups",
             "description": (
-                "Manually run the wakeup dispatcher (normally automatic via "
-                "periodic_jobs_scheduler every 60s). Pushes any fired-but-undispatched "
+                "Manually run the wakeup dispatcher (normally automatic via the wakeup ticker thread, "
+                "with periodic_jobs_scheduler every 60s as safety net). Pushes any fired-but-undispatched "
                 "wakeups to webchat + triggers heartbeat tick."
             ),
             "parameters": {"type": "object", "properties": {}, "required": []},

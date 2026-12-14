@@ -1,85 +1,51 @@
 {
-  "generated_at": "2026-09-29T05:11:49.671757+00:00",
+  "generated_at": "2026-12-12T16:35:28.507493+00:00",
   "hard": [],
   "soft": [
     {
-      "doc": "docs/COMMIT_HISTORY.md",
+      "doc": "docs/analysis/2026-12-07-model-native-execution-spec.md",
       "kind": "prose_path",
-      "target": "apps/api/jarvis_api/services/discord_gateway.py"
+      "target": "scripts/ptx_research/waves.py"
     },
     {
-      "doc": "docs/COMMIT_HISTORY.md",
+      "doc": "docs/analysis/2026-12-07-model-native-execution-verifikation.md",
       "kind": "prose_path",
-      "target": "apps/api/jarvis_api/services/heartbeat_runtime.py"
+      "target": "core/tools/jarvis_ui_guard.py"
     },
     {
-      "doc": "docs/COMMIT_HISTORY.md",
+      "doc": "docs/analysis/2026-12-07-model-native-execution-verifikation.md",
       "kind": "prose_path",
-      "target": "apps/api/jarvis_api/services/tiktok_content_daemon.py"
+      "target": "core/tools/widget_dokument.py"
     },
     {
-      "doc": "docs/COMMIT_HISTORY.md",
+      "doc": "docs/analysis/2026-12-10-arbejdsdisciplin-foer-efter.md",
       "kind": "prose_path",
-      "target": "apps/api/jarvis_api/services/visible_runs.py"
+      "target": "core/services/prompt_sections/arbejdsdisciplin.py"
     },
     {
-      "doc": "docs/llm_privacy_tier_audit.md",
-      "kind": "prose_path",
-      "target": "core/services/tiktok_content_daemon.py"
-    },
-    {
-      "doc": "docs/llm_privacy_tier_audit.md",
-      "kind": "prose_path",
-      "target": "core/services/tiktok_research_daemon.py"
-    },
-    {
-      "doc": "docs/notes/2026-07-07-chatview-sse-analysis.md",
-      "kind": "prose_path",
-      "target": "core/context/auto_compact.py"
-    },
-    {
-      "doc": "docs/notes/2026-07-09-central-council-sweep.md",
-      "kind": "prose_path",
-      "target": "core/services/central_kv.py"
-    },
-    {
-      "doc": "docs/specs/2026-06-30-wire-eventbus-and-cache-to-central.md",
-      "kind": "prose_path",
-      "target": "core/config/runtime.json"
-    },
-    {
-      "doc": "docs/specs/2026-09-08-deepseek-harness-lessons-for-jarvis.md",
+      "doc": "docs/analysis/dsh-provider-reasoning-gap.md",
       "kind": "prose_path",
       "target": "core/agent-loop/README.md"
     },
     {
-      "doc": "docs/specs/2026-09-08-deepseek-harness-lessons-for-jarvis.md",
+      "doc": "docs/analysis/dsh-provider-reasoning-gap.md",
       "kind": "prose_path",
-      "target": "core/services/compaction_runtime.py"
+      "target": "core/session-store/README.md"
     },
     {
-      "doc": "docs/specs/2026-09-08-deepseek-harness-lessons-for-jarvis.md",
-      "kind": "prose_path",
-      "target": "core/session/README.md"
-    },
-    {
-      "doc": "docs/specs/2026-09-08-deepseek-harness-lessons-for-jarvis.md",
-      "kind": "prose_path",
-      "target": "core/system-prompt/README.md"
-    },
-    {
-      "doc": "docs/specs/2026-09-08-deepseek-harness-lessons-for-jarvis.md",
+      "doc": "docs/analysis/dsh-provider-reasoning-gap.md",
       "kind": "prose_path",
       "target": "core/tools/README.md"
     },
     {
-      "doc": "docs/specs/compaction-ground-truth-grounding.md",
+      "doc": "docs/capability_matrix.md",
       "kind": "prose_path",
-      "target": "core/tools/compact_validator.py"
+      "target": "core/services/ambient_presence.py"
     },
     {
-      "kind": "requirement_missing",
-      "module": "CoreFoundation"
+      "doc": "docs/ntfy-selvhostet.md",
+      "kind": "prose_path",
+      "target": "core/services/ambient_presence.py"
     },
     {
       "kind": "requirement_missing",
@@ -91,11 +57,11 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "Quartz"
+      "module": "agent_loop_core"
     },
     {
       "kind": "requirement_missing",
-      "module": "TestMac"
+      "module": "agent_worker_protocol"
     },
     {
       "kind": "requirement_missing",
@@ -103,15 +69,11 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "badge"
+      "module": "anyio"
     },
     {
       "kind": "requirement_missing",
       "module": "binance"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "biplist"
     },
     {
       "kind": "requirement_missing",
@@ -120,10 +82,6 @@
     {
       "kind": "requirement_missing",
       "module": "central_cli"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "colors"
     },
     {
       "kind": "requirement_missing",
@@ -143,19 +101,15 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "docx"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "dotenv"
     },
     {
       "kind": "requirement_missing",
-      "module": "ds_store"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "edge_tts"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "fastembed"
     },
     {
       "kind": "requirement_missing",
@@ -172,10 +126,6 @@
     {
       "kind": "requirement_missing",
       "module": "googleapiclient"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "gyp"
     },
     {
       "kind": "requirement_missing",
@@ -199,19 +149,23 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "mac_alias"
+      "module": "matplotlib"
     },
     {
       "kind": "requirement_missing",
-      "module": "parse_tfm"
+      "module": "mcp"
     },
     {
       "kind": "requirement_missing",
-      "module": "pkg_resources"
+      "module": "openpyxl"
     },
     {
       "kind": "requirement_missing",
-      "module": "pretty_vcproj"
+      "module": "pptx"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "pywebpush"
     },
     {
       "kind": "requirement_missing",
@@ -220,6 +174,10 @@
     {
       "kind": "requirement_missing",
       "module": "readability"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "reportlab"
     },
     {
       "kind": "requirement_missing",
@@ -235,10 +193,6 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "urlparse"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "watchdog"
     },
     {
@@ -248,6 +202,6 @@
   ],
   "counts": {
     "hard": 0,
-    "soft": 57
+    "soft": 47
   }
 }

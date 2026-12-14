@@ -1,4 +1,4 @@
-import { initialStreamState, streamReducer, type StreamState } from './streamReducer'
+import { initialStreamState, streamReducer, visibleStreamBlocks, type StreamState } from './streamReducer'
 import { denseBlocks } from './blockHelpers'
 import type { ContentBlock } from './sseProtocol'
 
@@ -29,6 +29,105 @@ it('accumulates streamed text', () => {
 
   expect(state.blocks).toEqual([{ type: 'text', text: 'Hej' }])
   expect(state.status).toBe('working')
+})
+
+it('viser uafklaret syntese løbende og skifter til bekræftet tekst uden dublet', () => {
+  let state = streamReducer(initialStreamState(), {
+    type: 'message_start',
+    message: { id: 'r1', model: 'm', provider: 'p', lane: 'primary', session_id: 's', usage: { input_tokens: 0, output_tokens: 0 } }
+  })
+  const system = (kind: string, payload: Record<string, unknown>) =>
+    ({ type: 'system_event' as const, kind, payload })
+  state = streamReducer(state, system('provisional_text_delta', { run_id: 'r1', delta: 'Første ' }))
+  expect(streamReducer(state, system('provisional_text_delta', { run_id: 'old', delta: 'forkert' })).provisionalText).toBe('Første ')
+  state = streamReducer(state, system('provisional_text_delta', { run_id: 'r1', delta: 'syntese' }))
+  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }])
+  state = streamReducer(state, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+  state = streamReducer(state, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Første syntese' } })
+  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }])
+  state = streamReducer(state, system('provisional_text_commit', { run_id: 'r1' }))
+  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }])
+  state = streamReducer(state, system('provisional_text_delta', { run_id: 'r1', delta: 'Slutsvar' }))
+  state = streamReducer(state, system('final_answer_start', { run_id: 'r1' }))
+  state = streamReducer(state, { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } })
+  state = streamReducer(state, { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Slutsvar' } })
+  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }, { type: 'text', text: 'Slutsvar' }])
+  state = streamReducer(state, { type: 'message_stop' })
+  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }, { type: 'text', text: 'Slutsvar' }])
+})
+
+it('afgør tidlig tekst uden at folde turen før fasen er kendt', () => {
+  let state = streamReducer(initialStreamState(), {
+    type: 'message_start',
+    message: { id: 'r1', model: 'm', provider: 'p', lane: 'primary', session_id: 's', usage: { input_tokens: 0, output_tokens: 0 } },
+  })
+  state = streamReducer(state, {
+    type: 'content_block_start', index: 0,
+    content_block: { type: 'text', text: '' },
+  })
+  state = streamReducer(state, {
+    type: 'content_block_delta', index: 0,
+    delta: { type: 'text_delta', text: 'God idé — jeg undersøger det.' },
+  })
+  expect(state.finalAnswerStarted).toBe(false)
+
+  const commentary = streamReducer(state, {
+    type: 'system_event', kind: 'text_phase_update',
+    payload: { run_id: 'r1', index: 0, phase: 'commentary' },
+  })
+  expect(commentary.blocks[0]).toEqual({
+    type: 'text', text: 'God idé — jeg undersøger det.', phase: 'commentary',
+  })
+  expect(commentary.finalAnswerStarted).toBe(false)
+
+  const final = streamReducer(state, {
+    type: 'system_event', kind: 'text_phase_update',
+    payload: { run_id: 'r1', index: 0, phase: 'final_answer' },
+  })
+  expect(final.finalAnswerStarted).toBe(true)
+})
+
+it('viser fortsatte synteser når ring-bufferen har mistet message_start og tekstblokkens start', () => {
+  let state = streamReducer(initialStreamState(), {
+    type: 'system_event', kind: 'relay_gap', payload: { resume_idx: 256 },
+  })
+  state = streamReducer(state, {
+    type: 'system_event', kind: 'provisional_text_delta',
+    payload: { run_id: 'r1', delta: 'Live syntese' },
+  })
+  expect(state.status).toBe('working')
+  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Live syntese' }])
+
+  // Den bekræftede delta kommer, men dens content_block_start lå før ring-gappet.
+  state = streamReducer(state, {
+    type: 'content_block_delta', index: 7, delta: { type: 'text_delta', text: 'Live syntese' },
+  })
+  state = streamReducer(state, {
+    type: 'system_event', kind: 'provisional_text_commit', payload: { run_id: 'r1' },
+  })
+  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Live syntese' }])
+
+  state = streamReducer(state, {
+    type: 'system_event', kind: 'provisional_text_delta',
+    payload: { run_id: 'r1', delta: 'Næste syntese' },
+  })
+  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([
+    { type: 'text', text: 'Live syntese' },
+    { type: 'text', text: 'Næste syntese' },
+  ])
+})
+
+it('beholder det afsluttende svar når tekstblokkens start mangler efter relay-gap', () => {
+  let state = streamReducer(initialStreamState(), {
+    type: 'system_event', kind: 'provisional_text_delta',
+    payload: { run_id: 'r1', delta: 'Afsluttende svar' },
+  })
+  state = streamReducer(state, {
+    type: 'content_block_delta', index: 9,
+    delta: { type: 'text_delta', text: 'Afsluttende svar' },
+  })
+  state = streamReducer(state, { type: 'message_stop' })
+  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Afsluttende svar' }])
 })
 
 it('captures run id from system event', () => {
@@ -533,5 +632,231 @@ describe('billedet i den levende stream (27/9-2026)', () => {
   it('tool_use_id foelger med — ankeret der gør at billedet ikke hopper', () => {
     const s = start({ type: 'image', src: 'data:image/png;base64,B', tool_use_id: 'tu-3' })
     expect((s.blocks[0] as { tool_use_id?: string }).tool_use_id).toBe('tu-3')
+  })
+})
+
+// ── Udgivet fil/video i den levende strøm (7/10-2026) ─────────────────────
+//
+// Grenen fandtes ikke, og udsenderen sendte heller ikke blokken: en widget er
+// `text/html` → typen `file`, og `_live_billedblokke` droppede alt der ikke
+// var `image`. Fladen faldt derfor til jorden i den levende strøm og dukkede
+// først op når tråden blev genindlæst fra `content_json`.
+//
+// Testen fanger BEGGE led: at typen findes i protokollen, og at reduceren
+// lægger blokken på sit index med sin reference i behold.
+
+describe('udgivet fil i den levende strøm (7/10-2026)', () => {
+  const start = (cb: Record<string, unknown>) =>
+    streamReducer(initialStreamState(), {
+      type: 'content_block_start', index: 0, content_block: cb,
+    } as never)
+
+  it('en widget-blok (file + attachment_id + generated) lander i blocks', () => {
+    const s = start({
+      type: 'file', filename: 'widget-20261007T063003248515.html',
+      mime_type: 'text/html', attachment_id: 'att-w1', kilde: 'generated',
+    })
+    expect(s.blocks[0]).toMatchObject({
+      type: 'file', attachment_id: 'att-w1', kilde: 'generated',
+    })
+  })
+
+  it('en widget-blok uden attachment_id er IKKE en widget — men blokken bevares', () => {
+    const s = start({
+      type: 'file', filename: 'rapport.pdf', mime_type: 'application/pdf',
+      attachment_id: 'att-p1',
+    })
+    expect(s.blocks[0]).toMatchObject({ type: 'file', attachment_id: 'att-p1' })
+  })
+
+  it('en video-blok lander ogsaa — samme hul ramte den', () => {
+    const s = start({
+      type: 'video', filename: 'k.mp4', mime_type: 'video/mp4',
+      attachment_id: 'att-v1', kilde: 'generated',
+    })
+    expect(s.blocks[0]).toMatchObject({ type: 'video', attachment_id: 'att-v1' })
+  })
+})
+
+// ── Blinket: et tomt message_start-id maa ikke rydde blokke (1/10-2026) ────
+
+describe('blinket', () => {
+  const start = (id: string) => ({
+    type: 'message_start',
+    message: { id, model: 'm', provider: 'deepseek', lane: 'primary', session_id: 's',
+               usage: { input_tokens: 0, output_tokens: 0 } },
+  } as never)
+  const tekst = [
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hele svaret.' } },
+  ] as never[]
+  const runEvent = { type: 'system_event', kind: 'run', payload: { run_id: 'visible-abc' } } as never
+
+  it('bevarer teksten naar replayets message_start har tomt id', () => {
+    // Her ryddede mobilen UBETINGET foer 1/10: hvert message_start slettede
+    // blokkene, saa et replay fjernede hele svaret og fyldte det ind igen.
+    const s = [start(''), runEvent, ...tekst, start('')].reduce(streamReducer, initialStreamState())
+    const synlig = s.blocks.filter(Boolean)
+      .map((b) => (b && b.type === 'text' ? b.text : '')).join('')
+    expect(synlig).toContain('Hele svaret.')
+  })
+
+  it('et AEGTE nyt run rydder stadig', () => {
+    const s = [start('visible-et'), ...tekst, start('visible-to')]
+      .reduce(streamReducer, initialStreamState())
+    expect(s.blocks.filter(Boolean)).toHaveLength(0)
+    expect(s.activeRunId).toBe('visible-to')
+  })
+
+  it('run-eventets id overlever et tomt message_start', () => {
+    const s = [start(''), runEvent, start('')].reduce(streamReducer, initialStreamState())
+    expect(s.activeRunId).toBe('visible-abc')
+  })
+})
+
+// ── Arbejdsfasen er slut — `final_answer_start` (4/10-2026) ─────────────────
+//
+// Runde-linjens shimmer døde i hullet MELLEM to runder: sidste værktøjskald
+// fik sit resultat, og så tænkte modellen på den næste i et par sekunder mens
+// rækken stod død. Signalet der lukker hullet er serverens `final_answer_start`
+// — «arbejdsfasen er slut», uafhængigt af hvilke blokke der lander.
+// Desk fik det 3/10 (`RaekkeTranskript.tsx:341`); mobilens reducer havde
+// hverken flaget eller grenen, så eventet faldt i `default` og gjorde intet.
+describe('final_answer_start saetter arbejdsfasen til ende', () => {
+  const start = (id: string) => ({
+    type: 'message_start' as const,
+    message: { id, model: 'm', provider: 'p', lane: 'primary', session_id: 's', usage: { input_tokens: 0, output_tokens: 0 } },
+  })
+  const system = (kind: string, payload: Record<string, unknown>) =>
+    ({ type: 'system_event' as const, kind, payload })
+
+  it('et friskt flag fra starten', () => {
+    expect(initialStreamState().finalAnswerStarted).toBe(false)
+  })
+
+  it('saetter flaget naar run-id matcher', () => {
+    const s = [start('r1'), system('final_answer_start', { run_id: 'r1' })]
+      .reduce(streamReducer, initialStreamState())
+    expect(s.finalAnswerStarted).toBe(true)
+  })
+
+  it('IGNORERER en forsinet start fra en tidligere koersel', () => {
+    // Uden run-id-tjekket ville et replay af en gammel `final_answer_start`
+    // slukke shimmeren i den koersel vi ser paa nu.
+    const s = [start('r1'), system('final_answer_start', { run_id: 'old' })]
+      .reduce(streamReducer, initialStreamState())
+    expect(s.finalAnswerStarted).toBe(false)
+  })
+
+  it('et TOMT run-id taender ikke — vi kan ikke vide hvem den hoerer til', () => {
+    const s = [start('r1'), system('final_answer_start', {})]
+      .reduce(streamReducer, initialStreamState())
+    expect(s.finalAnswerStarted).toBe(false)
+  })
+
+  it('en NY koersel nulstiller flaget', () => {
+    const s = [start('r1'), system('final_answer_start', { run_id: 'r1' }), start('r2')]
+      .reduce(streamReducer, initialStreamState())
+    expect(s.finalAnswerStarted).toBe(false)
+  })
+
+  it('samme run beholder flaget — en genforbindelse midt i svaret', () => {
+    // Ellers ville en reconnect taende shimmeren igen midt i slutsvaret.
+    const s = [start('r1'), system('final_answer_start', { run_id: 'r1' }), start('r1')]
+      .reduce(streamReducer, initialStreamState())
+    expect(s.finalAnswerStarted).toBe(true)
+  })
+
+  it('en delta fra et NYT run nulstiller — naar den forrige koersel er slut', () => {
+    // Mens streamen ER i gang ignoreres en fremmed delta HELT (grenen vender
+    // tidligt om), saa flaget staar. Foerst efter `message_stop` genoptager et
+    // nyt run — og dér skal flaget nulstilles sammen med blokkene, ellers stod
+    // shimmeren slukket i en koersel der lige var begyndt.
+    const s = [start('r1'), system('final_answer_start', { run_id: 'r1' }),
+      { type: 'message_stop' as const },
+      system('provisional_text_delta', { run_id: 'r2', delta: 'nyt' })]
+      .reduce(streamReducer, initialStreamState())
+    expect(s.activeRunId).toBe('r2')
+    expect(s.finalAnswerStarted).toBe(false)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────
+// Turens ur (11/10-2026)
+//
+// Linjen skal vise HELE turens tid — ikke rundens. Uret kan derfor ikke bo i
+// komponenten: arbejdslinjen remonteres når `workingStep` tømmes mellem to
+// værktøjskald, og `useRef(Date.now())` starter så forfra hver gang. Start-
+// tidspunktet hører til TUREN og skal overleve både en ny runde og en
+// genforbindelse midt i streamen.
+// ─────────────────────────────────────────────────────────────────────────
+const turStart = (id: string) => ({
+  type: 'message_start' as const,
+  message: { id, model: 'm', provider: 'p', lane: 'primary', session_id: 's', usage: { input_tokens: 0, output_tokens: 0 } }
+})
+
+it('turens ur starter ved message_start', () => {
+  const nu = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  const s = streamReducer(initialStreamState(), turStart('run-1'))
+  expect(s.turStart).toBe(1_000_000)
+  nu.mockRestore()
+})
+
+it('en genforbindelse midt i turen nulstiller IKKE uret', () => {
+  const nu = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  const a = streamReducer(initialStreamState(), turStart('run-1'))
+  nu.mockReturnValue(1_700_000)
+  const b = streamReducer(a, turStart('run-1'))
+  expect(b.turStart).toBe(1_000_000)
+  nu.mockRestore()
+})
+
+it('et message_start UDEN run-id midt i turen nulstiller IKKE uret', () => {
+  const nu = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  const a = streamReducer(initialStreamState(), turStart('run-1'))
+  nu.mockReturnValue(1_700_000)
+  const b = streamReducer(a, turStart(''))
+  expect(b.turStart).toBe(1_000_000)
+  nu.mockRestore()
+})
+
+it('en NY tur får et NYT ur', () => {
+  const nu = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  let s = streamReducer(initialStreamState(), turStart('run-1'))
+  s = streamReducer(s, { type: 'message_stop' })
+  nu.mockReturnValue(1_500_000)
+  s = streamReducer(s, turStart('run-2'))
+  expect(s.turStart).toBe(1_500_000)
+  nu.mockRestore()
+})
+
+describe('mediekald når en slutning', () => {
+  const start = (id: string) => streamReducer(
+    streamReducer(initialStreamState(), turStart('run-m')),
+    { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id, name: 'generate_image', input: {} } } as never,
+  )
+
+  it('message_stop lukker et mediekald hvis resultat aldrig kom', () => {
+    let s = start('m1')
+    expect((s.blocks[0] as { status?: string }).status).toBe('running')
+    s = streamReducer(s, { type: 'message_stop' })
+    expect((s.blocks[0] as { status?: string }).status).not.toBe('running')
+  })
+
+  it('et fejlet mediekald (tool_result is_error) ender som error, ikke running', () => {
+    let s = start('m2')
+    s = streamReducer(s, {
+      type: 'content_block_start', index: 1,
+      content_block: { type: 'tool_result', tool_use_id: 'm2', is_error: true, content: 'fejl' },
+    } as never)
+    s = streamReducer(s, { type: 'message_stop' })
+    expect((s.blocks[0] as { status?: string }).status).toBe('error')
+  })
+
+  it('message_stop overskriver ikke et allerede fejlet kald', () => {
+    let s = start('m3')
+    s = streamReducer(s, { type: 'system_event', kind: 'tool_result', payload: { tool_use_id: 'm3', status: 'error' } } as never)
+    s = streamReducer(s, { type: 'message_stop' })
+    expect((s.blocks[0] as { status?: string }).status).toBe('error')
   })
 })

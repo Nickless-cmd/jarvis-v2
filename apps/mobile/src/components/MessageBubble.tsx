@@ -1,15 +1,19 @@
+import { NativePasteText } from './NativePasteText'
 import { Brain, Check, Copy, MoreHorizontal, Pin, PinOff, RotateCw, Share2, Square, TextCursorInput, ThumbsDown, ThumbsUp, Volume2, History } from 'lucide-react-native'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-native-markdown-display'
 import MarkdownIt from 'markdown-it'
 import { enforceStructure } from '../lib/enforceStructure'
+import { linkifyRefsRule, parseRefHref } from '../lib/linkifyRefs'
+import { emitRefAabn } from '../lib/refAabn'
 import { delIBlokke } from '../lib/markdownBlokke'
 import * as Clipboard from 'expo-clipboard'
 import { readAloud as readAloudText, stopReading } from '../lib/readAloud'
 import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
-import { Animated, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
+import { FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
 import { MessageAttachments } from './MessageAttachments'
 import type { ChatMessage } from '../lib/types'
 import type { PersistedBlock } from '../lib/persistedBlocks'
@@ -20,19 +24,43 @@ import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 // breaks:true → enkelt \n bliver et linjeskift (Jarvis emitterer inkonsistente
 // newlines; uden dette kollapser markdown dem til mellemrum = én lang smøre).
 const markdownItInstance = MarkdownIt({ typographer: true, linkify: true, breaks: true })
+// 25/10-2026 (Bjørn): linkify:true autolinker kun prosa — en hash eller URL i
+// backticks blev `code_inline` uden link. Reglen konverterer referencen til et
+// rigtigt link efter inline-parsingen, så kodeblokke forbliver kode.
+markdownItInstance.core.ruler.after('inline', 'linkify_refs', linkifyRefsRule as never)
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' })
 const SOURCE_RE = /https?:\/\/([^\s/)\]]+)/gi
+const REACTION_OPTIONS: Array<[string, string]> = [
+  ['😀','glad'],['😃','smil'],['😄','grin'],['😁','stort smil'],['😆','griner'],['😅','lettet grin'],['😂','griner'],['🤣','ruller af grin'],['😊','venlig'],['🙂','rolig'],['🙃','ironisk'],['😉','blink'],['😍','begejstret'],['🥰','kærlig'],['😋','nam'],['😜','fjollet'],['🤪','skør'],['🤗','omsorg'],['🤭','fniser'],['🤫','hys'],['🤔','tænksom'],['🧐','nysgerrig'],['😐','neutral'],['😶','mundlam'],['😏','skævt smil'],['🙄','suk'],['😬','akavet'],['😔','ked af det'],['😴','søvnig'],['🤯','overrasket'],['🥳','fest'],['😎','cool'],['😕','forvirret'],['🥺','rørt'],['😢','trist'],['😭','græder'],['😱','chokeret'],['😤','frustreret'],['😡','vred'],['🫶','omsorg'],['💖','glimtende hjerte'],['💗','voksende hjerte'],['💕','to hjerter'],['❤️','rødt hjerte'],['🧡','orange hjerte'],['💛','gult hjerte'],['💚','grønt hjerte'],['💙','blåt hjerte'],['💜','lilla hjerte'],['🤍','hvidt hjerte'],['👋','hej'],['👌','okay'],['🤌','præcist'],['🤏','lidt'],['✌️','sejr'],['🤞','krydser fingre'],['🤟','kærlighed'],['🤘','rock'],['👉','derhen'],['👍','enig'],['👎','uenig'],['👊','knuckles'],['👏','klap'],['🙌','hurra'],['🤝','aftale'],['🙏','tak'],['🎉','fejring'],['🎊','konfetti'],['🎈','ballon'],['🎁','gave'],['🏆','trofæ'],['🥇','guldmedalje'],['💯','hundrede'],['💥','bang'],['💫','svimmel'],['🌟','stjerne'],['⭐','stjerne'],['✨','glimmer'],['🚀','raket'],['👨‍💻','udvikler'],['🧠','hjerne'],['🧪','eksperiment'],['🧬','dna'],['🔬','mikroskop'],['🛠️','værktøj'],['⚙️','gear'],['🧰','værktøjskasse'],['💻','computer'],['🖥️','skærm'],['⌨️','tastatur'],['🖱️','mus'],['📱','telefon'],['📡','antenne'],['🔋','batteri'],['💡','idé'],['📈','vækst'],['📉','fald'],['🌈','regnbue'],['☀️','sol'],['🔥','ild'],['💧','dråbe'],['🌊','bølge'],['🌱','spire'],['🍀','firkløver'],['🌸','blomst'],['🌻','solsikke'],['🌹','rose'],['🌍','jordklode'],['🌙','måne'],['💎','diamant'],['☕','kaffe'],['🍕','pizza'],['🥑','avocado'],
+]
 
 // Modul-niveau (19/9-2026): reglerne blev bygget som et NYT objekt ved hver
 // render, og så kunne ingen markdown-blok memoiseres — alt blev parset forfra.
 // Kodeblokke tegnes af CodeBlock (afrundet flade, syntaksfarver, kopiér-knap)
 // i stedet for markdown-bibliotekets flade <Text>. Reglerne ligger her frem
 // for i `style`, fordi det ikke er en STIL-forskel men en anden komponent.
+/** `jarvis-ui`-blok (DIL lag 3+4). Under streaming tegnes en halv blok som delvis flade, og en
+ *  flade der ikke kan tegnes falder tilbage til koden — men aldrig over en flade der virkede. */
+function FladeFence({ code, language }: { code: string; language?: string }) {
+  const streaming = useContext(FladeStreamingContext)
+  return (
+    <NativeRichBlock
+      code={code}
+      hostMessageIsStreaming={streaming}
+      fallbackNode={streaming ? null : <CodeBlock code={code} language={language} />}
+    />
+  )
+}
+
 const MARKDOWN_REGLER = {
-  fence: (node: { key: string; content: string; sourceInfo?: string }) => (
-    <CodeBlock key={node.key} code={node.content} language={node.sourceInfo} />
-  ),
+  fence: (node: { key: string; content: string; sourceInfo?: string }) => {
+    const lang = String(node.sourceInfo ?? '').trim().toLowerCase()
+    if (lang === 'jarvis-ui') {
+      return <FladeFence key={node.key} code={node.content} language={node.sourceInfo} />
+    }
+    return <CodeBlock key={node.key} code={node.content} language={node.sourceInfo} />
+  },
   code_block: (node: { key: string; content: string; sourceInfo?: string }) => (
     <CodeBlock key={node.key} code={node.content} language={node.sourceInfo} />
   ),
@@ -56,14 +84,40 @@ const MARKDOWN_REGLER = {
 }
 
 
+/** Klik på en reference (27/10-2026).
+ *
+ * Ligger på modul-niveau af samme grund som `MARKDOWN_REGLER`: `MarkdownBlok`
+ * er `memo`'et, og en handler der blev bygget pr. render ville gøre
+ * memoiseringen værdiløs for hvert eneste svar.
+ *
+ * Returnerer `false` for pseudo-hrefs, så markdown-visningen ikke selv prøver
+ * at åbne `#ref=…` som en URL. Eksterne links går gennem `Linking` som før.
+ */
+function haandterLink(url: string): boolean {
+  const ref = parseRefHref(url)
+  if (ref) {
+    emitRefAabn(ref.kind, ref.id)
+    return false
+  }
+  void Linking.openURL(url)
+  return false
+}
+
 /** Én markdown-blok. En færdig blok er en uforanderlig streng og parses aldrig
  *  igen; under streaming er det kun den sidste blok der ændrer sig (se
  *  lib/markdownBlokke — samme opdeling som desk). */
-const MarkdownBlok = memo(function MarkdownBlok({ tekst, stil }: { tekst: string; stil: StyleSheet.NamedStyles<any> }) {
+const MarkdownBlok = memo(function MarkdownBlok({ tekst, stil, streaming = false }: { tekst: string; stil: StyleSheet.NamedStyles<any>; streaming?: boolean }) {
   return (
-    <Markdown markdownit={markdownItInstance} style={stil} rules={MARKDOWN_REGLER}>
+    <FladeStreamingContext.Provider value={streaming}>
+    <Markdown
+      markdownit={markdownItInstance}
+      style={stil}
+      rules={MARKDOWN_REGLER}
+      onLinkPress={haandterLink}
+    >
       {tekst}
     </Markdown>
+    </FladeStreamingContext.Provider>
   )
 })
 
@@ -86,7 +140,10 @@ export const MessageBubble = memo(function MessageBubble({
   hideActions,
   pinned,
   onTogglePin,
-  onSaveMemory
+  onSaveMemory,
+  reaction,
+  onReaction,
+  jarvisReaction,
 }: {
   message: ChatMessage
   /** Turens strukturerede blokke, så kilderne kan læses af det han faktisk
@@ -115,6 +172,10 @@ export const MessageBubble = memo(function MessageBubble({
   onTogglePin?: () => void
   /** Gem svaret i Jarvis' hukommelse. Udeladt → punktet vises ikke. */
   onSaveMemory?: () => void
+  reaction?: string
+  onReaction?: (reaction: string) => Promise<boolean> | boolean
+  /** Jarvis' udtryk på brugerens besked. Kun visning. */
+  jarvisReaction?: string
   /**
    * Skjul handlingsrækken.
    *
@@ -127,9 +188,15 @@ export const MessageBubble = memo(function MessageBubble({
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const markdownStyles = useStyles(makemarkdownStyles)
+  const streaming = message.id.startsWith('stream-')
   // Blokke frem for én stor markdown: under streaming parses kun den sidste
   // blok igen (målt 19/9-2026: 6 parses og ~1.260 tegn pr. delta før).
-  const blokke = useMemo(() => delIBlokke(enforceStructure(message.content)), [message.content])
+  // Et færdigt svar skal parses som ét dokument, så referencelinks og andre
+  // konstruktioner på tværs af afsnit kan opløses (som i desk).
+  const blokke = useMemo(() => {
+    const md = enforceStructure(message.content)
+    return streaming ? delIBlokke(md) : [md]
+  }, [message.content, streaming])
   const { config } = useAuthOptional()
   const isUser = message.role === 'user'
   const [speaking, setSpeaking] = useState(false)
@@ -164,7 +231,8 @@ export const MessageBubble = memo(function MessageBubble({
   // rå tekst. Så virker træk hen over alt, indrykningen står som den er, og
   // Android giver selv Markér alt.
   const [markering, setMarkering] = useState(false)
-  const streaming = message.id.startsWith('stream-')
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false)
+  const [reactionQuery, setReactionQuery] = useState('')
   // Kilderne kommer fra hvad han FAKTISK slog op — tool_use-inputs og
   // tool_result-indhold — ikke fra om han tilfældigvis citerede adressen i
   // svaret. Før dette forsvandt de i det sekund streamen stoppede, fordi den
@@ -173,11 +241,15 @@ export const MessageBubble = memo(function MessageBubble({
     ? []
     : kilderPrDomaene(kilderFraBlokke(kildeBlokke, message.content))
 
-  // Blød spring-ind ved mount (§3.3): scale 0.96→1 + opacity 0→1.
-  const enter = useRef(new Animated.Value(0)).current
+  // Et færdigt svar afløser en live-boble med et nyt id. Hvis den får samme
+  // mount-animation, blinker hele teksten væk netop når streamen stopper.
+  const animateEntrance = streaming || isUser
+  const enter = useRef(new Animated.Value(animateEntrance ? 0 : 1)).current
   useEffect(() => {
-    Animated.spring(enter, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 6 }).start()
-  }, [enter])
+    if (animateEntrance) {
+      Animated.spring(enter, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 6 }).start()
+    }
+  }, [enter, animateEntrance])
   const enterScale = enter.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] })
 
   // Kun assistentens EGNE filer. Dine uploads har deres egen række over boblen
@@ -248,7 +320,7 @@ export const MessageBubble = memo(function MessageBubble({
           </Pressable>
         </View>
       ) : isUser ? (
-        <Text selectable style={styles.userText}>{message.content}</Text>
+        <NativePasteText text={message.content} config={config} style={styles.userText} />
       ) : (
         // Hold inde = markér hele svaret. Den naturlige bevægelse skal gøre
         // det rigtige; menupunktet «Markér tekst» findes stadig som den
@@ -262,10 +334,72 @@ export const MessageBubble = memo(function MessageBubble({
           {/* Samme blokstruktur-rettelse som desk: modellen skriver tit tabeller
               og overskrifter på én linje (19/9-2026, Bjørns tråd). */}
           <View>
-            {blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} />)}
+            {blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} streaming={streaming && i === blokke.length - 1} />)}
           </View>
         </Pressable>
       )}
+
+      {isUser && jarvisReaction ? (
+        <View style={styles.reactionRow}>
+          <Text accessibilityLabel={`Jarvis reagerede ${jarvisReaction}`} style={styles.reactionBadge}>{jarvisReaction}</Text>
+        </View>
+      ) : null}
+
+      {onReaction && !streaming ? (
+        <View style={styles.reactionRow}>
+          {reaction ? <Text accessibilityLabel={`Din reaktion ${reaction}`} style={styles.reactionBadge}>{reaction}</Text> : null}
+          <Pressable
+            testID="msg-reaction-open"
+            accessibilityRole="button"
+            accessibilityLabel={reaction ? 'Skift reaktion' : 'Tilføj reaktion'}
+            accessibilityState={{ expanded: reactionPickerOpen }}
+            onPress={() => setReactionPickerOpen(true)}
+            style={styles.reactionButton}
+          >
+            <Text style={styles.reactionButtonText}>{reaction || '＋'}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {reactionPickerOpen && onReaction ? (
+        <Modal transparent animationType="slide" visible onRequestClose={() => setReactionPickerOpen(false)}>
+          <View style={styles.reactionModalBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setReactionPickerOpen(false)} accessibilityLabel="Luk emoji-vælger" />
+            <View style={styles.reactionSheet}>
+              <Text style={styles.reactionTitle}>Vælg reaktion</Text>
+              <TextInput
+                testID="msg-reaction-search"
+                accessibilityLabel="Søg emoji"
+                placeholder="Søg emoji"
+                placeholderTextColor={tokens.color.fg3}
+                value={reactionQuery}
+                onChangeText={setReactionQuery}
+                style={styles.reactionSearch}
+              />
+              <ScrollView keyboardShouldPersistTaps="handled">
+                {REACTION_OPTIONS.filter(([emoji, label]) => !reactionQuery || `${emoji} ${label}`.toLowerCase().includes(reactionQuery.toLowerCase())).map(([emoji, label]) => (
+                  <Pressable
+                    key={emoji}
+                    testID={`msg-reaction-${emoji}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Reager med ${label} ${emoji}`}
+                    onPress={async () => {
+                      const next = emoji === reaction ? '' : emoji
+                      if (await onReaction(next) !== false) setReactionPickerOpen(false)
+                    }}
+                    style={styles.reactionChoice}
+                  >
+                    <Text style={styles.reactionEmoji}>{emoji}</Text><Text style={styles.reactionChoiceLabel}>{label}</Text>
+                  </Pressable>
+                ))}
+                {reaction ? <Pressable testID="msg-reaction-remove" onPress={async () => {
+                  if (await onReaction('') !== false) setReactionPickerOpen(false)
+                }} style={styles.reactionChoice}><Text style={styles.reactionChoiceLabel}>Fjern reaktion</Text></Pressable> : null}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
 
       {sources.length ? (
         <View style={styles.sources}>
@@ -463,6 +597,17 @@ const ICON = 17
 
 const makestyles = (tokens: Theme) => StyleSheet.create({
   menuBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  reactionRow: { flexDirection: 'row', alignSelf: 'flex-end', alignItems: 'center', gap: 6, marginTop: -4, marginBottom: 4 },
+  reactionBadge: { fontSize: 18, overflow: 'hidden', backgroundColor: tokens.color.bg2, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 3 },
+  reactionButton: { minWidth: 32, minHeight: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: tokens.color.line, backgroundColor: tokens.color.bg2 },
+  reactionButtonText: { color: tokens.color.fg1, fontSize: 17 },
+  reactionModalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.48)' },
+  reactionSheet: { maxHeight: '72%', backgroundColor: tokens.color.bg1, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 24 },
+  reactionTitle: { color: tokens.color.fg1, fontSize: 17, fontWeight: '700', marginBottom: 10 },
+  reactionSearch: { color: tokens.color.fg1, borderColor: tokens.color.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8 },
+  reactionChoice: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tokens.color.line },
+  reactionEmoji: { fontSize: 24, width: 36, textAlign: 'center' },
+  reactionChoiceLabel: { color: tokens.color.fg1, fontSize: 15 },
   menuSheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
     backgroundColor: tokens.color.bg1, borderTopLeftRadius: 18, borderTopRightRadius: 18,
@@ -543,8 +688,11 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
 // Fuld mørk-tema markdown-styling. Uden dette defaulter kode-blokke til lys
 // baggrund (= hvid boks med næsten-hvid tekst) og afsnit klistrer sammen.
 const makemarkdownStyles = (tokens: Theme) => StyleSheet.create({
-  body: { color: tokens.color.fg1, fontSize: 16.5, lineHeight: 26 },
-  paragraph: { marginTop: 0, marginBottom: tokens.spacing.sm },
+  // `body` bliver en View i react-native-markdown-display og kan ikke give
+  // linjehøjde videre til Text. Det er textgroup, der faktisk ombryder prosa.
+  body: {},
+  textgroup: { color: tokens.color.fg1, fontSize: 16, lineHeight: 22, includeFontPadding: false },
+  paragraph: { marginTop: 0, marginBottom: 10 },
   text: { color: tokens.color.fg1 },
   strong: { color: tokens.color.fg1, fontWeight: '700' },
   em: { fontStyle: 'italic' },
@@ -597,9 +745,24 @@ const makemarkdownStyles = (tokens: Theme) => StyleSheet.create({
     marginBottom: tokens.spacing.sm
   },
   hr: { backgroundColor: tokens.color.line, height: 1, marginVertical: tokens.spacing.sm },
-  table: { borderColor: tokens.color.line, borderWidth: 1, borderRadius: tokens.radius.sm, marginBottom: tokens.spacing.sm },
-  thead: { backgroundColor: tokens.color.bg2 },
-  th: { color: tokens.color.fg1, padding: tokens.spacing.xs, fontWeight: '700' },
-  td: { color: tokens.color.fg1, padding: tokens.spacing.xs },
+  table: { borderColor: 'transparent', borderWidth: 0, marginBottom: tokens.spacing.sm },
+  // 24/10-2026 (Bjørns referencebillede): samme tabel-sprog som desk — ingen
+  // rammer, ingen baggrund bag headeren, normalvægtig header og luft i
+  // rækkerne. Desk måler 48 px rækkehøjde; her giver 12+20+12 = 44 px, som er
+  // skalaens nærmeste trin (xs=4, sm=8, md=12, lg=16) og passer på en smal
+  // skærm. Headeren er lys som cellerne, ikke fed — fed tekst fik tabellen til
+  // at signalere «rapport».
+  thead: { backgroundColor: 'transparent' },
+  th: {
+    color: tokens.color.fg1,
+    paddingVertical: tokens.spacing.md,
+    paddingHorizontal: tokens.spacing.md,
+    fontWeight: '500'
+  },
+  td: {
+    color: tokens.color.fg1,
+    paddingVertical: tokens.spacing.md,
+    paddingHorizontal: tokens.spacing.md
+  },
   tr: { borderColor: tokens.color.line, borderBottomWidth: 1 }
 })

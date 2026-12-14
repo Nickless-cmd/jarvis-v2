@@ -94,7 +94,7 @@ def _gather_evidence() -> dict[str, Any]:
     # ── Stale goals ──────────────────────────────────────────────
     try:
         from core.services.agent_self_evaluation import detect_stale_goals
-        evidence["stale_goals"] = detect_stale_goals(stale_days=3)
+        evidence["stale_goals"] = detect_stale_goals()
     except Exception as e:
         logger.warning("consolidation_judge: stale_goals failed: %s", e)
         evidence["stale_goals"] = []
@@ -102,7 +102,9 @@ def _gather_evidence() -> dict[str, Any]:
     # ── Active decisions with low adherence ───────────────────────
     try:
         from core.runtime.db_decisions import list_decisions
-        active_decisions = list_decisions(status="active", limit=50)
+        # Ingen grænse (5/10-2026): `limit=50` skjulte de nederste 30 af 80
+        # aktive beslutninger — se `agent_self_evaluation.decision_adherence_summary`.
+        active_decisions = list_decisions(status="active", limit=None)
         evidence["active_decisions"] = active_decisions
     except Exception as e:
         logger.warning("consolidation_judge: list_decisions failed: %s", e)
@@ -110,7 +112,10 @@ def _gather_evidence() -> dict[str, Any]:
 
     # ── Today's sessions count ────────────────────────────────────
     try:
-        from core.runtime.db_decisions import list_chat_sessions
+        # 27/10-2026: pegede på `db_decisions`, hvor funktionen ikke findes.
+        # `except: = 0` skjulte det, så `sessions_today` var ALTID nul — og
+        # dommeren fik et bevidst forkert grundlag at dømme ud fra.
+        from core.services.chat_sessions import list_chat_sessions
         sessions = list_chat_sessions()
         today = now_date_str()
         evidence["sessions_today"] = len([
@@ -150,10 +155,13 @@ def _build_stillingtagen(evidence: dict[str, Any]) -> list[dict[str, Any]]:
     # ── 2. Stale goals confrontation ──────────────────────────────
     stale = evidence.get("stale_goals", [])
     if stale:
+        # 9/11-2026: titlen sagde «3+ dage», men taersklen er _GOAL_STALE_DAYS = 14
+        # (sat 28/10). Dommeren fik altsaa et forkert grundlag at doemme ud fra.
+        from core.services.agent_self_evaluation import _GOAL_STALE_DAYS
         stale_titles = ", ".join(g.get("title", "?")[:40] for g in stale[:3])
         items.append({
             "type": "stale_goals",
-            "title": f"{len(stale)} mål uden fremgang i 3+ dage",
+            "title": f"{len(stale)} mål uden fremgang i {_GOAL_STALE_DAYS}+ dage",
             "evidence": f"Mål: {stale_titles}",
             "options": ["pause_stale", "abandon_stale", "commit_action", "defer"],
             "severity": "medium",
@@ -206,7 +214,12 @@ def _build_stillingtagen(evidence: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _render_judgments(items: list[dict[str, Any]], evidence: dict[str, Any]) -> list[dict[str, Any]]:
     """Present each stillingtagen to the LLM and force a verdict."""
-    from core.services.heartbeat_runtime import daemon_llm_call
+    # 27/10-2026: importen pegede på `heartbeat_runtime`, hvor funktionen ikke
+    # findes længere — den bor i `daemon_llm`. Fejlen var usynlig fordi den
+    # stod inde i funktionen: modul-importen lykkedes, og først ved kald gik
+    # den i ImportError, som medlemmet fangede og lagde i `member_errors`.
+    # Familien meldte `fired: True` og den natlige dommer var død i ugevis.
+    from core.services.daemon_llm import daemon_llm_call
 
     judgments: list[dict[str, Any]] = []
 
@@ -293,11 +306,16 @@ def _enforce_reject(j: dict[str, Any]) -> None:
 
     if item_type == "broken_decisions" and "revoke" in choice:
         try:
-            from core.runtime.db_decisions import list_decisions, update_decision_status
-            active = list_decisions(status="active", limit=50)
+            # RETTELSE 5/10-2026: importen hed `update_decision_status`, som ikke
+            # findes NOGEN steder i kodebasen. Den kastede ImportError, som
+            # `except Exception` slugte — saa hele revoke-grenen var DØD KODE.
+            # Den rigtige funktion er `set_status` (db_decisions.py:294).
+            from core.runtime.db_decisions import list_decisions, set_status
+            # Ingen grænse (5/10-2026): skjulte beslutninger undslipper oprydningen.
+            active = list_decisions(status="active", limit=None)
             for d in active:
                 if d.get("adherence_score") is not None and d.get("adherence_score", 1.0) < 0.5:
-                    update_decision_status(d["decision_id"], "revoked")
+                    set_status(d["decision_id"], "revoked")
                     event_bus.publish("consolidation_judge.revoked_decision", {
                         "decision_id": d["decision_id"],
                         "directive": d.get("directive", ""),
@@ -305,18 +323,37 @@ def _enforce_reject(j: dict[str, Any]) -> None:
         except Exception as e:
             logger.warning("consolidation_judge: revoke failed: %s", e)
 
-    elif item_type == "stale_goals" and "abandon" in choice:
+    elif item_type == "stale_goals":
+        # 9/11-2026: denne gren ABANDONEDE foer ALLE maal uden fremdrift i 14 dage,
+        # i eet sving, uden at nogen havde set listen. Maalt: tre maal fik samme
+        # millisekund som `updated_at` (29/10 06:10:13), og systemet stod tilbage
+        # med NUL aktive maal. Det laaser i sig selv tick-scoren paa 40, fordi
+        # reaktion-leddet ikke kan fyres uden et maal — dommeren forbedrede altsaa
+        # ikke noget, den fjernede den retning den doemte om.
+        #
+        # Et «pause_stale»-valg havde slet ingen gren (tavs no-op). Begge valg er
+        # tilstandsmutationer, og begge flagger nu i stedet: maalet bliver staaende,
+        # og mennesket beslutter. Samme regel som `agent_self_evaluation`s kontrakt
+        # — observer og flag, mutér ikke.
         try:
-            from core.services.autonomous_goals import update_goal_status
             from core.services.agent_self_evaluation import detect_stale_goals
-            for g in detect_stale_goals(stale_days=3):
-                update_goal_status(g["goal_id"], "abandoned")
-                event_bus.publish("consolidation_judge.abandoned_goal", {
-                    "goal_id": g["goal_id"],
-                    "title": g.get("title", ""),
+            from core.runtime.db_central_incidents import record_central_incident
+            for g in detect_stale_goals():
+                gid = str(g.get("goal_id") or "")
+                titel = str(g.get("title") or "")
+                event_bus.publish("consolidation_judge.stale_goal_flagged", {
+                    "goal_id": gid, "title": titel, "choice": choice,
                 })
+                record_central_incident(
+                    cluster="goals", nerve="stale_goal", kind="stale_goal_flagged",
+                    severity="info", dedup=True,
+                    message=(
+                        f"stale maal uden fremdrift: «{titel}» ({gid}) — dommerens valg "
+                        f"var «{choice}»; status er IKKE aendret, menneskelig beslutning kraves"
+                    ),
+                )
         except Exception as e:
-            logger.warning("consolidation_judge: abandon goals failed: %s", e)
+            logger.warning("consolidation_judge: stale-goal flag failed: %s", e)
 
 
 def _enforce_accept(j: dict[str, Any]) -> None:
@@ -328,7 +365,8 @@ def _enforce_accept(j: dict[str, Any]) -> None:
         # Reset adherence tracking for a fresh start
         try:
             from core.runtime.db_decisions import list_decisions
-            active = list_decisions(status="active", limit=50)
+            # Ingen grænse (5/10-2026): skjulte beslutninger undslipper oprydningen.
+            active = list_decisions(status="active", limit=None)
             for d in active:
                 if d.get("adherence_score") is not None and d.get("adherence_score", 1.0) < 0.5:
                     event_bus.publish("consolidation_judge.recommitted", {
@@ -360,15 +398,34 @@ def _record_judgment_session(judgments: list[dict[str, Any]], evidence: dict[str
 
     record_text = "\n".join(lines)
 
+    # Kaldet her stod med `write_density_note`s skema (`title`/`what_happened`/
+    # `what_it_meant`) mod `insert_private_brain_record`, som tager
+    # `record_type`/`focus`/`summary`/`detail`. Syv parametre fandtes ikke, saa
+    # hver natlig revision fejlede med «unexpected keyword argument 'kind'» og
+    # blev aldrig gemt — maalt 27/11-2026: foerste forekomst 10/11, altsaa 17
+    # dage uden en enkelt gemt dom. Fejlen var tavs fordi den blev fanget og
+    # logget som advarsel. `mood` og `visibility` har ingen kolonne; meningen
+    # med dem er foldet ind i `summary`, og private_brain ER per definition
+    # privat.
+    handling = judgments[0].get("action", "observation") if judgments else "ingen"
     try:
         insert_private_brain_record(
-            kind="judgment",
-            title=f"Natlig revision {now_date_str()}",
-            what_happened=record_text,
-            what_it_meant=f"Dom over {len(judgments)} stillingtagen",
-            what_changed=judgments[0].get("action", "observation") if judgments else "ingen",
-            mood="solemn",
-            visibility="personal",
+            record_id=f"pb-judg-{uuid4().hex[:12]}",
+            record_type="judgment",
+            layer="private_brain",
+            session_id="heartbeat",
+            run_id=f"consolidation-judge-{uuid4().hex[:12]}",
+            focus=f"Natlig revision {now_date_str()}",
+            summary=(
+                f"Dom over {len(judgments)} stillingtagen — handling: {handling}. "
+                f"Adherence {adherence.get('score', '?')}%, "
+                f"tick-kvalitet {tick_q.get('avg_score', '?')}/100."
+            ),
+            detail=record_text,
+            source_signals="consolidation-judge-daemon:nightly",
+            confidence="medium",
+            created_at=datetime.now(UTC).isoformat(),
+            domain="self",
         )
     except Exception as e:
         logger.warning("consolidation_judge: brain record failed: %s", e)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Final
 import re
 
 
@@ -53,8 +54,12 @@ def has_pending_tool_intent(text: str | None) -> bool:
 
 
 def is_non_retryable_recovery_reason(reason: str | None) -> bool:
-    """A rejected provider request will fail again with the same checkpoint."""
-    return bool(re.search(r"\bhttp\s+400\b|\b400 bad request\b", str(reason or ""), re.I))
+    """Reject retries for deterministic request and local-code failures."""
+    value = str(reason or "")
+    return bool(re.search(
+        r"\bhttp\s+400\b|\b400 bad request\b|\bname\s+['\"]?[^'\"]+['\"]?\s+is not defined\b",
+        value, re.I,
+    ))
 
 
 def is_recoverable_exit_reason(reason: str | None) -> bool:
@@ -75,6 +80,13 @@ def is_recoverable_exit_reason(reason: str | None) -> bool:
     # lukkes med det svar der ER, og `recovery_notice` siger hvorfor.
     if value == "provider-not-supported":
         return False
+    # `no-reply` er et BEVIDST valg, ikke en afbrydelse (10/12-2026). Værktøjet
+    # har allerede valideret at stilheden efterlader et spor, så turen er
+    # færdig — ikke genoptagelig. Uden denne gren faldt grunden igennem til
+    # `return False` nedenfor og blev læst som et uafsluttet segment, hvorefter
+    # genoptagelsen startede den tur brugeren netop fik stilhed på.
+    if value == "no-reply":
+        return False
     return (
         value == "budget-opbrugt"
         or value in {"shutdown", "completed-truncated",
@@ -94,6 +106,43 @@ def is_recoverable_exit_reason(reason: str | None) -> bool:
         # (fundet 17/9-2026 da fejlklasserne blev kørt igennem).
         or value == "breaker-open"
     )
+
+
+#: Grunde hvor et skrevet svar IKKE er bevis for at opgaven er færdig.
+#:
+#: Fælles for dem: afslutningen blev TVUNGEN eller AFKORTET — den var ikke
+#: modellens eget valg. Runnet skriver et svar i alle fire tilfælde (det ER hvad
+#: en afslutning gør), men svaret er ikke opgaven løst, og `recovery_notice`
+#: lover derfor «Jarvis fortsætter automatisk fra sit checkpoint».
+SVAR_ER_IKKE_BEVIS: Final[frozenset[str]] = frozenset({
+    "forced-finalize-unverified",
+    "completed-truncated",
+    "budget-opbrugt",
+    "breaker-open",
+})
+
+
+def svar_beviser_faerdig(reason: str | None) -> bool:
+    """Er et svar fra et run med denne grund BEVIS for at opgaven er færdig?
+
+    Nej for de grunde hvor afslutningen blev fremtvunget eller afkortet: der
+    skriver runnet et svar, men svaret er ikke beviset — det er netop dét
+    `recovery_notice` lover at fortsætte forbi.
+
+    Ja for alt andet, inklusive `shutdown` og `pending-tool-intent`, hvor runnet
+    nåede at afslutte sin egen tur, og svaret derfor ER svaret.
+
+    Grænsen er målt, ikke gættet. 10/10-2026 gav et `pending-tool-intent`-run et
+    KOMPLET svar, og en genoptagelse oveni gav Bjørn to svar på én besked — den
+    grund hører derfor ikke her. 14/10-2026 blev `visible-c1bafe9b` tvunget til
+    slutrunde efter 18 runder, skrev sit svar, og blev droppet af netop
+    `_runnet_har_svaret`: tre gange på én dag i én samtale, hver gang med et
+    varsel der lovede en fortsættelse der aldrig kom.
+    """
+    value = str(reason or "").strip().lower()
+    if not value:
+        return True
+    return value not in SVAR_ER_IKKE_BEVIS
 
 
 def classify_terminal(evidence: TerminalEvidence) -> TerminalDecision:
@@ -149,6 +198,12 @@ def recovery_notice(reason: str, *, continuing: bool = True) -> dict[str, object
         # lover «checkpointet er bevaret» om noget der netop ER opgivet.
         "genoptagelses-vinduet udloeb": (
             "Opgaven naaede aldrig at blive genoptaget inden for et doegn."),
+        # 3/10-2026: genoptagelsen blev FORSOEGT og budgettet brugt op (typisk
+        # `shutdown` midt i et forsoeg). Uden denne faldt den tilbage paa
+        # standardteksten, der lover at checkpointet kan genoptages — om
+        # netop det der er opgivet.
+        "genoptagelses-forsoegene-opbrugt": (
+            "Forsoegene paa at genoptage opgaven blev brugt op."),
     }
     raa = str(reason or "")
     if raa.startswith("opgivet efter aftale"):
@@ -162,7 +217,9 @@ def recovery_notice(reason: str, *, continuing: bool = True) -> dict[str, object
     detail = descriptions.get(raa, "Det aktuelle run-segment sluttede foer opgaven.")
     if raa == "shutdown" and continuing:
         action = "Checkpointet er bevaret til genoptagelse efter genstart."
-    elif raa == "genoptagelses-vinduet udloeb":
+    elif raa in {"genoptagelses-vinduet udloeb", "genoptagelses-forsoegene-opbrugt"}:
+        # Begge er OPGIVET: der er intet at vente paa. Beskeden skal sige hvad
+        # han kan goere i stedet — ikke love at checkpointet kan genoptages.
         action = "Skriv den igen hvis den stadig skal laves."
     else:
         action = "Jarvis fortsaetter automatisk fra sit checkpoint." if continuing else (

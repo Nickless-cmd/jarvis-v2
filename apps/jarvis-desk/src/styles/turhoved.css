@@ -1,0 +1,168 @@
+/**
+ * Turens hoved.
+ *
+ * ## Hvorfor reglerne bor her og ikke i raekkevisning.css
+ *
+ * `raekkevisning.css` er scopet til `.raekkevisning`, og en test kræver at ALT
+ * i den fil bliver ved med at være det — så den ikke lækker ud i bobblevisningen
+ * (målt 17/10-2026: tilføjede jeg `.chat-flow`-selectorer der, faldt testen
+ * «scoper ALT under .raekkevisning»). Chat-visningen ligger uden for den
+ * container, så de delte regler flyttede herud i stedet.
+ *
+ * Reglerne er scopet til `.rv-tur`, så de ikke kan ramme andre tur- eller
+ * rundelinjer.
+ *
+ * ## Stregen er væk (15/11-2026)
+ *
+ * Her lå før en 1px streg under hovedet (`::after` + `@keyframes
+ * rv-skillelinje-ind`) med en reserveret transparent border som pladsholder.
+ * Bjørn fjernede stregen i chat mode 14/11 og i code mode 15/11: «skill
+ * linjen mellem turhoved og besked skal væk». Hovedet er en LABEL over
+ * indholdet, ikke en selvstændig blok med en streg under.
+ *
+ * Stregen, dens keyframes, pladsholderen og `skillelinje`-proppen er fjernet
+ * HELT frem for sat til `false`: en prop hvis to værdier begge betyder
+ * «slukket» er død kode, og et `@keyframes` der aldrig fyrer er dokumentation
+ * der lyver. `data-levende` bliver derimod — den driver stadig morph-
+ * animationen i `chat-flow.css` og er ikke bundet til stregen.
+ */
+
+.rv-tur {
+  /* Højden og bund-paddingen var beregnet til at rumme den reserverede
+     skillestreg (33px = 25px indhold + 8px streg-plads). Stregen blev fjernet
+     15/11-2026, men pladsen stod tilbage som død luft under teksten — i BEGGE
+     flader. Chat mode havde scopet et fix i `chat-flow.css`; her er det
+     globale: hovedet bliver sit indhold, så teksten møder beskeden.
+     Målt i Chromium 15/11-2026: 8px padding + 4px margin + 16px fra
+     `.raekkevisning > * + *` = 28px mellem hoved og svar. */
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  height: auto; padding: 0; margin: 0;
+  position: relative;
+  border: 0;
+  background: none; text-align: left;
+  font-family: inherit;
+  font-size: 14px; line-height: 1.3; font-weight: 400;
+  color: var(--rv-tertiary, #a6a59c); cursor: pointer;
+}
+
+/* Gappet mod beskeden (Bjørn 15/11-2026: «gapet mellem hoved og besked skal
+   være mindre»). Før stod der 8px her PLUS 8px `margin-top` på søsteren
+   `.rv-svar` i `raekkevisning.css` — 16px i alt for to linjer der hører
+   sammen. Hovedet er en label over indholdet, ikke en selvstændig blok, så
+   luften skal være mindre end et afsnitsafstand. 4px er nok til at de ikke
+   smelter sammen, og de 8px på `.rv-svar` er fjernet samme sted. */
+/* Ingen bund-margin: hovedet er en label over indholdet, og luften til svaret
+   ejes ét sted (`.raekkevisning .rv-tur ~ .rv-svar`). To steder der lægger
+   luft sammen er hvordan 28px opstod. */
+.rv-tur[aria-expanded='false'] { margin-bottom: 0; }
+
+/* Hoved uden indhold at folde: samme form, ingen affordance. */
+.rv-tur--statisk { cursor: default; }
+
+.rv-turTekst {
+  flex: 0 1 auto; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Én titelnode, én animationskilde. `data-crossfade` sættes af den delte
+   loft-model i TurHoved.tsx ved et ægte servertrin eller ved loftets udløb. */
+.rv-titelCrossfadeTekst[data-crossfade] {
+  /* Samme 180 ms fade som desks eksisterende svar-ankomst. De målte
+     0.24/0.18-doubles fra oai_reasoning er ikke knyttet sikkert til TITLE og
+     bruges derfor ikke som specifikation her. */
+  animation: rv-titel-crossfade var(--titel-transition-varighed) var(--titel-transition-kurve);
+}
+
+@keyframes rv-titel-crossfade {
+  from { opacity: .72; }
+  to { opacity: 1; }
+}
+
+/* Finjusteret variant («organisk»): kun et STORT skifte animerer, blødere og langsommere end originalen; et lille skifte har ingen animation. */
+.rv-titelCrossfadeTekst[data-titel-skift='stor'] {
+  animation: rv-titel-skift-stor 380ms cubic-bezier(.4, 0, .2, 1);
+}
+@keyframes rv-titel-skift-stor {
+  from { opacity: .3; }
+  to { opacity: 1; }
+}
+
+/* «glid» (2/12-2026): den gamle tekst (`data-forrige`, ::before) glider mod VENSTRE og fader ud mens den nye glider ind fra HØJRE og fader ind (Bjørn: «<-- step -->»).
+   Wrapperen klipper, så bevægelsen er et sidelæns skift på stedet; en lille ændring glider kortere og mindre. Ingen ekstra DOM-tekst: den gamle tekst er et pseudo-element. */
+.rv-titelGlid { position: relative; display: block; overflow: hidden; }
+.rv-titelGlidInd { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both; }
+.rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both; }
+.rv-titelGlid[data-forrige]::before {
+  content: attr(data-forrige) / '';
+  position: absolute; left: 0; right: 0; top: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  color: var(--fg-3); -webkit-text-fill-color: var(--fg-3);
+  animation: rv-glid-ud 240ms cubic-bezier(.4, 0, .6, 1) both;
+}
+.rv-titelGlid:has(.rv-titelGlidInd[data-titel-skift='lille'])::before { animation: rv-glid-ud-lille 160ms cubic-bezier(.4, 0, .6, 1) both; }
+@keyframes rv-glid-ind { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes rv-glid-ud { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-28px); } }
+@keyframes rv-glid-ind-lille { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes rv-glid-ud-lille { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-12px); } }
+
+/* SHIMMER (målt 2/12-2026 efter Bjørns «teksten i den aktive er forsvundet»): den aktive linjes shimmer (`.shimmer`, `background-clip: text` + transparent tekstfyld på
+   `.rv-arbejdsindhold`) udelader tekst i børn der har egen animation/stakkontekst — titlen blev USYNLIG. Glid-laget maler derfor sin EGEN shimmer (samme gradient og
+   sweep som `.shimmer`), så teksten klippes af sit eget element og ikke af forælderen. Uden `.shimmer` (efterladte linjer) er teksten almindelig. */
+.shimmer .rv-titelGlidInd {
+  background-color: var(--fg-3);
+  background-image: linear-gradient(105deg, var(--fg-3) 30%, #eafff3 50%, var(--fg-3) 70%);
+  background-size: 50% 100%; background-repeat: no-repeat;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: rv-glimt-tekst 1.8s linear infinite 300ms;
+}
+.shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both, rv-glimt-tekst 1.8s linear infinite 300ms; }
+.shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both, rv-glimt-tekst 1.8s linear infinite 300ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rv-titelCrossfadeTekst[data-crossfade], .rv-titelCrossfadeTekst[data-titel-skift] { animation: none; }
+  .rv-titelGlid[data-forrige] .rv-titelGlidInd, .shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd, .shimmer .rv-titelGlidInd { animation: none; }
+  .shimmer .rv-titelGlidInd { background: none; color: var(--fg-3); -webkit-text-fill-color: currentColor; }
+  .rv-titelGlid[data-forrige]::before { display: none; }
+}
+
+.rv-turIndhold {
+  display: inline-flex; flex: 0 1 auto; min-width: 0;
+  align-items: center; gap: 8px;
+}
+
+.rv-turMeta {
+  flex: none; display: inline-flex; align-items: baseline; gap: 4px;
+  color: var(--rv-tertiary, #a6a59c); white-space: nowrap;
+}
+
+/* Turens ur. `tabular-nums` holder bredden fast, så tallet ikke skubber
+   teksten hver gang et sekund skifter (17/10-2026).
+
+   Cifrene ruller lodret (Bjørn 17/10-2026: «tallende skal rulle nedfra og op»):
+   det gamle ciffer forlader viewporten opad, og det nye kommer ind nedefra.
+   Hjul og keyframes deles med rundetimeren i `liveness.css`, som også er der
+   `prefers-reduced-motion` håndteres for tallet. */
+.rv-turTid {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--rv-tertiary, #a6a59c);
+  opacity: .8;
+}
+
+.rv-turTidHjul { display: inline-flex; align-items: baseline; }
+
+.rv-turC {
+  /* `flex: none`: uden den kan ikonet klemmes fladt når turens tekst er lang. */
+  flex: none; display: flex; width: 16px; height: 16px; align-items: center; justify-content: center;
+  position: relative;
+  color: var(--fg-3, #8f98a3);
+}
+
+/* Both presentations keep the head invisible until the fold starts. */
+.rv-tur[hidden] { display: none !important; }

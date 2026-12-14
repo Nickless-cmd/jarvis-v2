@@ -268,10 +268,21 @@ def test_evaluate_control_arm_observes_only(monkeypatch):
     assert v.acts is False and "kontrol-arm" in v.reason
 
 
-def test_evaluate_ttl_death_without_grounding():
+def test_evaluate_ttl_udloeb_er_ikke_falsifikation():
+    """KONTRAKTEN ER ÆNDRET 4/11-2026 — læs hvorfor.
+
+    Denne gren returnerede `alive=False`, som generatoren skrev som status='dead',
+    outcome='falsified' — stik imod sweeperens egen kontrakt: *"Udløbet er IKKE
+    falsificeret: rækken bevares, `outcome` røres ikke."* To dommere gav altså to
+    forskellige svar på samme spørgsmål. Udløb siger noget om TESTPERIODEN, ikke om
+    hypotesens sandhed: nu returneres levende-men-handl-ikke, og sweep'en skriver
+    'expired'.
+    """
     old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
     v = g.evaluate(_valid_hyp(created_at=old), confirming_evidence=[])
-    assert v.alive is False and "TTL" in v.reason
+    assert v.alive is True, "udloeb maa ikke doemme hypotesen som doed"
+    assert v.acts is False, "en udloebet hypotese maa ikke handle"
+    assert "udl" in v.reason.lower()
 
 
 def test_evaluate_ignores_unverified_grounding():
@@ -280,3 +291,68 @@ def test_evaluate_ignores_unverified_grounding():
     v = g.evaluate(_valid_hyp(confidence=0.3, sample_size=1), confirming_evidence=ev,
                    grounded_sample_count=1)
     assert v.confidence == 0.3   # uændret — falsk grounding ignoreret (ingen jordet evidens)
+
+
+# ── En ulæselig dato er ikke et bevis på liv (4/10-2026) ─────────────────────
+#
+# Modulet hviler på Popper-asymmetrien: en hypotese skal DØ let og bekræftes
+# svært. En `created_at` der ikke kunne parses gav «ikke udløbet» — hypotesen
+# levede for evigt, stik imod sin egen docstring om falsificering ved tavshed.
+
+def test_ulaeselig_created_at_behandles_som_udloebet():
+    """En ulaeselig dato er ikke et bevis på liv — men den er heller ikke en
+    falsifikation. Den behandles som udløbet: levende, handl ikke."""
+    v = g.evaluate(_valid_hyp(created_at="ikke-en-dato"), confirming_evidence=[])
+    assert v.alive is True and v.acts is False
+    assert "udl" in v.reason.lower()
+
+
+def test_frisk_dato_doer_ikke_af_rettelsen():
+    """Modprøven: en hypotese inden for sin TTL rammes ikke."""
+    frisk = datetime.now(timezone.utc).isoformat()
+    v = g.evaluate(_valid_hyp(created_at=frisk), confirming_evidence=[])
+    assert "TTL" not in v.reason
+
+
+# ── Idempotens: samme observation må kun tælle ÉN gang (4/11-2026) ────────────
+#
+# Målt før rettelsen: 0,5 + samme bekræftelse ×5 → 0,613; 0,5 + samme
+# falsifikation ×2 → 0,125. `is_circular` dækker cirkularitet, ikke
+# idempotens — de er to forskellige problemer. Uden dedup flytter en
+# genafspilning efter genstart eller en dobbelt-leveret evidens confidence
+# uden at virkeligheden sagde noget nyt.
+
+def test_samme_evidens_taeller_kun_en_gang():
+    """Fem leveringer af ÉN observation skal give samme confidence som én."""
+    ev = [_grounded()]
+    en = g.evaluate(_valid_hyp(confidence=0.5, sample_size=1),
+                    confirming_evidence=ev, grounded_sample_count=1)
+    fem = g.evaluate(_valid_hyp(confidence=0.5, sample_size=1),
+                     confirming_evidence=ev * 5, grounded_sample_count=5)
+    assert en.confidence == fem.confidence, (
+        f"samme observation flyttede confidence: 1× → {en.confidence}, 5× → {fem.confidence}"
+    )
+
+
+def test_samme_falsifikation_taeller_kun_en_gang():
+    ev = [_grounded(supports=False, falsifies=True)]
+    en = g.evaluate(_valid_hyp(confidence=0.8, sample_size=1),
+                    confirming_evidence=ev, grounded_sample_count=1)
+    to = g.evaluate(_valid_hyp(confidence=0.8, sample_size=1),
+                    confirming_evidence=ev * 2, grounded_sample_count=2)
+    assert en.confidence == to.confidence, (
+        f"én modsigelse blev talt to gange: 1× → {en.confidence}, 2× → {to.confidence}"
+    )
+
+
+def test_forskellige_ground_ref_taeller_hver_for_sig():
+    """Modprøven: dedup må ikke slå rigtig, uafhængig evidens sammen."""
+    def ev(n):
+        return [_grounded(ground_ref=f"run-{i}") for i in range(n)]
+    en = g.evaluate(_valid_hyp(confidence=0.5, sample_size=1),
+                    confirming_evidence=ev(1), grounded_sample_count=1)
+    tre = g.evaluate(_valid_hyp(confidence=0.5, sample_size=1),
+                     confirming_evidence=ev(3), grounded_sample_count=3)
+    assert tre.confidence > en.confidence, (
+        "tre uafhængige observationer skal flytte confidence mere end én"
+    )

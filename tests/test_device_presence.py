@@ -115,6 +115,11 @@ def test_summary_no_devices(monkeypatch):
     assert "ingen" in dp.summary("bjorn").lower()
 
 
+def test_summary_without_user_does_not_query_presence_sources(monkeypatch):
+    monkeypatch.setattr(dp, "rank", lambda uid: [])
+    assert dp.summary("") == ""
+
+
 # ── Geolocation (opt-in) ────────────────────────────────────────────────────
 def test_location_stored_and_in_summary(monkeypatch):
     box = {"t": 1000.0}
@@ -129,6 +134,43 @@ def test_location_stored_and_in_summary(monkeypatch):
     assert "Toftegårdsvej, Svendborg" in dp.summary("bjorn")
     loc = dp.location_for("bjorn")
     assert loc["lat"] == 55.86 and loc["source"] == "gps"
+
+
+def test_ip_gaet_markeres_som_upaalideligt(monkeypatch):
+    """Et IP-opslag må ikke læses som en by (målt 7/10-2026, 18/10-2026).
+
+    På mobildata går trafikken gennem operatørens carrier-grade NAT, hvis
+    udgang ligger i København/Taastrup — så linjen meldte København, mens Bjørn
+    stod i regn i Svendborg. Et «upålideligt»-mærke var ikke nok: bynavnet stod
+    stadig i prompten og blev læst som et faktum. Er kilden «ip», er der INGEN
+    by at melde — kun enhed og netværk.
+    """
+    box = {"t": 1000.0}
+    monkeypatch.setattr(dp, "_now", lambda: box["t"])
+    dp.reset()
+    dp.record_ping("bjorn", "mob", "mobile", foreground=True, awake=True, network="away",
+                   interaction=True,
+                   location={"lat": 55.675941, "lon": 12.5655349,
+                             "label": "Copenhagen, Region Hovedstaden",
+                             "source": "ip", "precision": "city"})
+    s = dp.summary("bjorn")
+    assert "Copenhagen" not in s
+    assert "lokation ikke delt" in s
+    assert "mobil" in s
+
+
+def test_gps_lokation_markeres_ikke(monkeypatch):
+    """Modstykket: en rigtig GPS-lokation er ikke et gæt og skal stå rent."""
+    box = {"t": 1000.0}
+    monkeypatch.setattr(dp, "_now", lambda: box["t"])
+    dp.reset()
+    dp.record_ping("bjorn", "mob", "mobile", foreground=True, awake=True, network="away",
+                   interaction=True,
+                   location={"lat": 55.86, "lon": 10.39, "label": "Svendborg",
+                             "source": "gps", "precision": "precise"})
+    s = dp.summary("bjorn")
+    assert "Svendborg" in s
+    assert "IP-gæt" not in s
 
 
 def test_location_none_preserves_empty_clears(monkeypatch):
@@ -310,3 +352,25 @@ def test_snapshot_ignores_unknown_fields(monkeypatch):
     }), encoding="utf-8")
     dp._indlaes()
     assert dp._PRESENCE["bjorn"]["dev-A"].platform == "mobile"
+
+
+def test_washington_fallback_afvises_og_location_age_vises(monkeypatch):
+    box = {"t": 1000.0}
+    monkeypatch.setattr(dp, "_now", lambda: box["t"])
+    dp.reset()
+    dp.record_ping("bjorn", "desk", "desktop", foreground=True, awake=True, network="home",
+                   interaction=True,
+                   location={"lat": 38.883333, "lon": -77.0, "label": "Arlington, Virginia",
+                             "source": "browser", "precision": "precise"})
+    assert dp._PRESENCE["bjorn"]["desk"].location is None
+    dp.record_ping("bjorn", "desk", "desktop", foreground=True, awake=True, network="home",
+                   interaction=True,
+                   location={"lat": 55.06, "lon": 10.61, "label": "Svendborg",
+                             "source": "browser", "precision": "precise"})
+    snap = dp.debug_snapshot("bjorn")
+    assert snap["devices"][0]["location_age_s"] is not None
+    # fallback overskriver et godt sted med "ingen" frem for at blive godtaget
+    dp.record_ping("bjorn", "desk", "desktop", foreground=True, awake=True, network="home",
+                   interaction=True,
+                   location={"lat": 38.883333, "lon": -77.0, "label": "x"})
+    assert dp.debug_snapshot("bjorn")["devices"][0]["location_age_s"] is None

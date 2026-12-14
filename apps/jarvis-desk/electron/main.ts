@@ -32,12 +32,26 @@ import * as path from 'node:path'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import * as geo from './geo'
 import { brugbarPlads, husk } from './vinduesplads'
 import * as jb from './jarvisBrowser'
+import { rendererCsp } from './rendererCsp'
 
 const isDev = process.env.NODE_ENV === 'development'
+
+/** Engangs-nonce for widget-dokumentets inline-scripts — ét stempel pr.
+ *  app-kørsel.
+ *
+ *  Den bor paa MODUL-niveau med vilje: CSP-headeren sættes i én funktion og
+ *  `additionalArguments` i en anden, og begge skal bære PRAECIS samme værdi.
+ *  Blev den genereret to steder, ville widget'ens script have en anden nonce
+ *  end den policy der skal tillade det — og fejlen ville se ud som om fixet
+ *  ikke virkede.
+ *
+ *  Base64 fordi CSP spec'er nonce-værdien som base64. `randomBytes(16)` er
+ *  128 bit: ikke et tal man gætter. */
+const WIDGET_NONCE = randomBytes(16).toString('base64')
 const APP_NAME = 'J.A.R.V.I.S.'
 
 // GPU-rendering: HW-acceleration er TIL (software-rendering gav glitchy grafik
@@ -416,6 +430,11 @@ function createMainWindow(): void {
       // Samtale-mode: tillad TTS-afspilning uden frisk brugergestus (se autoplay-
       // policy-switchen ovenfor). Sammen sikrer de at audio.play() ikke afvises.
       autoplayPolicy: 'no-user-gesture-required',
+      // 27/10-2026: FilPreview viser PDF som blob:-iframe. Chromium's indbyggede
+      // PDF-viewer (PDFium) er SLUKKET som default i Electron — uden `plugins`
+      // loader iframe'en blob:-URL'en men tegner ingenting: blank rude, ingen
+      // fejlbesked. Samme signatur som CSP-blokering; begge rettes samtidig.
+      plugins: true,
     },
   })
 
@@ -506,6 +525,49 @@ ipcMain.handle('browser:tilbage', () => { jb.tilbage(); return true })
 ipcMain.handle('browser:frem', () => { jb.frem(); return true })
 ipcMain.handle('browser:genindlaes', () => { jb.genindlaes(); return true })
 
+// ── Dev-server-liste fra <repo-rod>/.claude/launch.json ─────────────────
+// Rendereren har ingen disk-adgang, og `.claude/` er gitignored uden for `public/`.
+// Repo-roden ligger 3 niveauer over `dist-electron/` (`apps/jarvis-desk/dist-electron`),
+// udledt fra `__dirname` på samme måde som `assets` og `dist/index.html` ovenfor.
+interface LaunchServer {
+  navn: string
+  kommando: string
+  port: number
+  cwd?: string
+}
+
+const launchConfigPath = path.join(__dirname, '..', '..', '..', '.claude', 'launch.json')
+
+function readLaunchServers(): LaunchServer[] {
+  try {
+    const raw = fs.readFileSync(launchConfigPath, 'utf-8')
+    const parsed = JSON.parse(raw) as { servers?: unknown }
+    if (!parsed || !Array.isArray(parsed.servers)) return []
+    const out: LaunchServer[] = []
+    for (const entry of parsed.servers) {
+      if (!entry || typeof entry !== 'object') continue
+      const r = entry as Record<string, unknown>
+      if (typeof r.navn !== 'string' || typeof r.port !== 'number' || !Number.isFinite(r.port)) continue
+      out.push({
+        navn: r.navn,
+        kommando: typeof r.kommando === 'string' ? r.kommando : '',
+        port: r.port,
+        ...(typeof r.cwd === 'string' ? { cwd: r.cwd } : {}),
+      })
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+ipcMain.handle('launch:laes', () => readLaunchServers())
+
+/** Widget-dokumentets nonce. Laeses af rendereren én gang pr. widget-mount —
+ *  se `WidgetBlock` — saa dens inline-scripts kan baere samme nonce som CSP'en.
+ *  Uden dette kørte INTET inline-script i en widget i den pakkede app. */
+ipcMain.handle('widget:nonce', () => WIDGET_NONCE)
+
 ipcMain.handle('config:get', () => loadConfig())
 ipcMain.handle('config:set', (_event, cfg: Partial<AppConfig>) => {
   // Bevar app-ID — renderer sender kun apiBaseUrl/authToken og må ikke kunne
@@ -517,6 +579,7 @@ ipcMain.handle('config:set', (_event, cfg: Partial<AppConfig>) => {
     appId: existing.appId,
     channelPlugins: cfg.channelPlugins ?? existing.channelPlugins,
   })
+  jb.saetApiAuth(cfg.apiBaseUrl ?? existing.apiBaseUrl, cfg.authToken ?? existing.authToken)
   // Genstart operator-broen + lokale kanal-gateways med de nye credentials/plugins.
   void bootstrapBridge()
   void bootstrapLocalDiscord()
@@ -571,6 +634,10 @@ ipcMain.handle('tray:attention', (_event, on: boolean) => {
 ipcMain.handle('run:setAuth', (_event, apiBaseUrl: string, authToken: string | null) => {
   runApiBaseUrl = apiBaseUrl
   runAuthToken = authToken
+  // OGSAA browseren. Uden denne linje stod den med opstartens token efter en
+  // fornyelse, og symptomet var 401 paa en fil der virkede for et minut siden
+  // — den slags fejl man leder efter paa serveren.
+  jb.saetApiAuth(apiBaseUrl, authToken)
 })
 // Renderer pusher den aktuelt fremme session → main kan binde operator_wakeup
 // til netop den desk-samtale (i stedet for en frisk/forkert).
@@ -626,6 +693,15 @@ let _systemAwake = true
 powerMonitor.on('suspend', () => { _systemAwake = false })
 powerMonitor.on('resume', () => { _systemAwake = true })
 ipcMain.handle('power:isAwake', () => _systemAwake)
+
+// Klientens eget maskinnavn (5/12-2026). Miljø-panelets øverste linje skal vise
+// den maskine BRUGEREN sidder ved — ikke den API-server der svarer. `git.host`
+// fra `/chat/git-panel` er serverens (socket.gethostname i containeren) eller
+// bro-værten, så den kan ikke bruges her. Kun Electron kan svare; en browser kan
+// ikke læse værtsnavnet, og PWA'en viser derfor en fast etiket i stedet.
+ipcMain.handle('vaert:hostname', () => {
+  try { return os.hostname() } catch { return '' }
+})
 
 // Geolocation-opslag (Nominatim/ip-api) fra main → renderer kan ikke sætte
 // User-Agent som Nominatim kræver. Logikken bor i electron/geo.ts.
@@ -856,6 +932,9 @@ app.on('before-quit', () => {
 app.whenReady().then(() => {
   const cfg = loadConfig()
   const apiOrigin = new URL(cfg.apiBaseUrl).origin
+  // Jarvis' browser baerer Bjoerns token mod VORES API og kun der (4/10-2026).
+  // Uden den fik han 401 paa husets egne filer i sin egen browser.
+  jb.saetApiAuth(cfg.apiBaseUrl, cfg.authToken)
   const wsOrigin = apiOrigin.replace(/^http/, 'ws')
   // Login-skærmen (SetupScreen) fetcher ALTID hardcodet mod prod-API'en — også når der
   // endnu ikke findes en config (fresh install / logget ud → apiOrigin kan være 10.0.0.39).
@@ -869,14 +948,39 @@ app.whenReady().then(() => {
   // Graceful: hvis dep/release-config mangler (fx dev) fanges alt og bliver no-op.
   void (async () => {
     try {
+      const { findLinuxAppImage, wireUpdater } = await import('./autoUpdate')
+      if (process.platform === 'linux') {
+        const appImage = findLinuxAppImage(process.env, fs.existsSync)
+        if (appImage) process.env.APPIMAGE = appImage
+      }
       const updMod = await import('electron-updater')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const up = (updMod as any)?.autoUpdater ?? (updMod as any)?.default?.autoUpdater
       if (!up) return
-      const { wireUpdater } = await import('./autoUpdate')
-      const api = wireUpdater(up, (ch, p) => mainWindow?.webContents.send(ch, p))
+      const api = wireUpdater(up, (ch, p) => mainWindow?.webContents.send(ch, p), (appImageSti) => {
+        // Start den NYE AppImage som en selvstaendig proces og luk den gamle.
+        // `app.relaunch()` duer IKKE her: den genstarter processen fra det GAMLE
+        // AppImage-mount og ville dermed starte netop den version vi erstattede.
+        // Er filen lagt paa plads (det er den, naar vi naar her), virker en
+        // manuel start ogsaa — saa fejler spawn, mister vi intet.
+        try {
+          const barn = spawn(appImageSti, [], {
+            detached: true,
+            stdio: 'ignore',
+            env: { ...process.env, APPIMAGE_SILENT_INSTALL: 'true' },
+          })
+          barn.unref()
+          app.exit(0)
+        } catch (e) {
+          mainWindow?.webContents.send(
+            'update:error',
+            `opdateringen ligger klar, men appen kunne ikke genstarte selv: ${String(e)}`,
+          )
+        }
+      })
       ipcMain.handle('update:download', () => api.download())
       ipcMain.handle('update:install', () => api.installNow())
+      ipcMain.handle('update:install-now', () => api.downloadAndInstall())
       // Push-vejen (20/9-2026). Serveren opdager selv releasen
       // (apps/api/jarvis_api/routes/app_release.py), lægger den på event-bussen,
       // og /ws bærer den hertil — så vi tjekker i sekunder i stedet for at vente
@@ -911,25 +1015,12 @@ app.whenReady().then(() => {
   })
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => TILLADT.has(permission))
 
-  // Dev mode: Vite skal kunne injecte inline scripts til HMR.
-  // Prod mode: stram CSP — kun 'self', ingen inline/eval.
-  const csp = isDev
-    ? [
-        "default-src 'self' http://localhost:5174 ws://localhost:5174",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5174",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        `connect-src 'self' ${apiOrigin} ${wsOrigin} ${LOGIN_API_ORIGIN} ${LOGIN_WS_ORIGIN} http://localhost:5174 ws://localhost:5174`,
-      ]
-    : [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        `connect-src 'self' ${apiOrigin} ${wsOrigin} ${LOGIN_API_ORIGIN} ${LOGIN_WS_ORIGIN}`,
-      ]
+  // Shiki behøver WebAssembly i produktion; JavaScript eval er stadig lukket.
+  const csp = rendererCsp({
+    development: isDev,
+    connectOrigins: [apiOrigin, wsOrigin, LOGIN_API_ORIGIN, LOGIN_WS_ORIGIN],
+    widgetNonce: WIDGET_NONCE,
+  })
 
   // Kombineret response-headers handler: CSP for vores egne HTML/JS,
   // plus CORS-headers-injection for vores betroede API-origin.
@@ -951,8 +1042,26 @@ app.whenReady().then(() => {
       ...(details.responseHeaders as Record<string, string[]>),
     }
 
-    // Set CSP for renderer HTML
-    if (details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') {
+    // Set CSP for VORES EGEN renderer — ikke for alt der er en mainFrame.
+    //
+    // Maalt 4/10-2026: denne hook ligger paa `session.defaultSession`, og
+    // Jarvis' browser-panel bruger SAMME session (ingen `partition`). Den
+    // ubetingede mainFrame-kontrol lagde derfor desk'ets egen CSP oven paa
+    // HVERT website Jarvis aabnede — og `script-src 'self'` (uden
+    // `'unsafe-inline'`) dræbte alt inline-script paa nettet.
+    //
+    // Beviset var et A/B i selve panelet: et INLINE script koerte ikke
+    // («INLINE: no-js»), mens et EKSTERNT script fra samme vaert koerte
+    // («EKSTERNT-SCRIPT-KOER»). Det er praecis signaturen paa `script-src
+    // 'self'` uden `'unsafe-inline'`.
+    //
+    // CSP'en skal beskytte VORES sider, ikke tredjeparters. Derfor afgraenses
+    // den til rendererens egen oprindelse: `file://` i prod, dev-serveren i
+    // dev — samme to vaerdier som `loadURL`/`loadFile` bruger ovenfor.
+    const egenSide = isDev
+      ? details.url.startsWith('http://localhost:5174')
+      : details.url.startsWith('file://')
+    if (egenSide && (details.resourceType === 'mainFrame' || details.resourceType === 'subFrame')) {
       responseHeaders['Content-Security-Policy'] = [csp.join('; ')]
     }
 
@@ -1009,6 +1118,40 @@ app.whenReady().then(() => {
   )
 
   createMainWindow()
+  // ── Rul tilbage hvis den netop installerede version ikke kan starte ────────
+  // (15/10-2026) `sikkerSwap` skriver en markoer naar den laegger en ny version
+  // paa plads. Finder vi den her, er det FORDI appen lige er startet efter en
+  // opdatering. Overlever renderer, rydder vi markoeren; gaar renderer ned
+  // inden for vinduet, ruller vi tilbage til `.forrige` og genstarter — saa en
+  // defekt release ikke kan laase appen ude af sin egen opdatering. Uden dette
+  // sad Bjørn 15/10 fast i 0.6.240, fordi opdaterings-UI'et selv var i renderer.
+  void (async () => {
+    try {
+      const sti = process.env.APPIMAGE
+      if (!sti) return
+      const { afventendeFindes, rydAfventende, rulTilbage } = await import('./autoUpdate')
+      if (!afventendeFindes(sti)) return
+      const rydMarkoer = setTimeout(() => rydAfventende(sti), 30_000)
+      const lyt = (w: BrowserWindow) => {
+        w.webContents.on('render-process-gone', () => {
+          clearTimeout(rydMarkoer)
+          const r = rulTilbage(sti)
+          if (!r.ok) return
+          try {
+            const barn = spawn(sti, [], {
+              detached: true,
+              stdio: 'ignore',
+              env: { ...process.env, APPIMAGE_SILENT_INSTALL: 'true' },
+            })
+            barn.unref()
+          } catch { /* filen ligger paa plads — vi har gjort hvad vi kan */ }
+          app.exit(0)
+        })
+      }
+      if (mainWindow) lyt(mainWindow)
+      else app.once('browser-window-created', (_e, w) => lyt(w))
+    } catch { /* dep/sti mangler → no-op */ }
+  })()
   createTray()
   // Jarvis-figuren. Et klik på dens taleboble viser hovedvinduet på den
   // samtale den taler om — også når hovedvinduet var lukket (skjult).
@@ -1060,7 +1203,23 @@ async function bootstrapBridge(): Promise<void> {
       if (r.ok) userId = String((await r.json() as { user_id?: string })?.user_id || '')
     } catch { /* serveren udleder user_id fra token-claims hvis tom */ }
     const bridgeMod = await import('./bridge.js')
-    if (activeBridge) { try { activeBridge.stop() } catch { /* noop */ } }
+    // ── FRA HER OG TIL `start()` MAA DER IKKE VAERE ET TAVST HUL ─────────
+    //
+    // Maalt paa Bjoern 8/10-2026: broen lukkede 05:58:40 med `client_stop`
+    // (denne linje, kaldt fra `config:set` under app-opdateringen) og kom
+    // ALDRIG igen. Reconnect-logikken var uskyldig — den havde genforbundet
+    // syv sekunder efter serverens genstart samme nat. Det var `stop()` uden
+    // en efterfoelger.
+    //
+    // `stop()` saetter `stopped = true`, og `scheduleReconnect()` returnerer
+    // straks paa det flag. Fejler noget mellem de to linjer, er broen derfor
+    // permanent doed indtil appen genstartes — og den eneste besked om det
+    // gik til `console.warn`, som ingen gemmer. Ni timer uden workstation.
+    if (activeBridge) {
+      bridgeMod.broLog('bootstrap: stopper den gamle bro foer en ny oprettes')
+      try { activeBridge.stop() } catch { /* noop */ }
+      activeBridge = null
+    }
     activeBridge = new bridgeMod.JarvisXBridge({
       apiBaseUrl: cfg.apiBaseUrl,
       userId,
@@ -1069,6 +1228,7 @@ async function bootstrapBridge(): Promise<void> {
       log: (m: string) => console.log(`[bridge] ${m}`),
     })
     activeBridge.start()
+    bridgeMod.broLog('bootstrap: ny bro startet')
     // Resurrect any reminders/wakeups left over from previous runs.
     // Past-due ones fire immediately as catch-up; future ones get fresh
     // setTimeout entries. Safe to call multiple times — idempotent.
@@ -1077,7 +1237,32 @@ async function bootstrapBridge(): Promise<void> {
     }
   } catch (e) {
     console.warn('bridge bootstrap failed:', e)
+    // Fejlen SKAL staa i bridge.log — se kommentaren ovenfor. `console.warn`
+    // alene er grunden til at ni timers brotab ikke efterlod et spor.
+    try {
+      const m = await import('./bridge.js')
+      m.broLog(`bootstrap FEJLEDE: ${e} — bro=${activeBridge ? 'sat' : 'INGEN'}`)
+    } catch { /* bridge.js kunne ikke indlaeses — intet sted at skrive */ }
+    // Og broen maa ikke blive liggende stoppet. Et nyt forsoeg, med afstand,
+    // saa en forbigaaende fejl (netvaerk, whoami, provider) ikke koster hele
+    // sessionens workstation-adgang. Kun ÉT niveau: `bootstrapBridge` kalder
+    // sig selv, og `genforsoegPlanlagt` sikrer at et kaos af config:set-kald
+    // ikke bliver til en kaskade af timere.
+    planlaegBootstrapGenforsoeg()
   }
+}
+
+/** Et genforsoeg ad gangen — ellers giver N fejlede bootstraps N timere. */
+let genforsoegPlanlagt = false
+const BOOTSTRAP_GENFORSOEG_MS = 15_000
+
+function planlaegBootstrapGenforsoeg(): void {
+  if (genforsoegPlanlagt) return
+  genforsoegPlanlagt = true
+  setTimeout(() => {
+    genforsoegPlanlagt = false
+    void bootstrapBridge()
+  }, BOOTSTRAP_GENFORSOEG_MS).unref?.()
 }
 
 // ─── Lokal Discord-gateway (TOTP Fase 5 §5.2) ───────────────────────────

@@ -150,6 +150,13 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
         logger.warning("Fase 4: afviser UDLOEBET godkendelse %s (%s) — %s",
                        approval_id, pending.get("tool_name"), _for_gammel)
         _vr.fjern_godkendelse(approval_id)
+        try:
+            from core.services.approval_runtime import persist_approval_message
+            persist_approval_message(
+                approval_id=approval_id, kort=pending, status="expired",
+            )
+        except Exception:
+            logger.debug("kunne ikke persistere udloeb", exc_info=True)
         return {
             "status": "error",
             "tool": pending.get("tool_name") or "",
@@ -248,6 +255,14 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
             )
         except Exception:
             pass
+        try:
+            from core.services.approval_runtime import persist_approval_message
+            persist_approval_message(
+                approval_id=approval_id, kort=pending, status="denied",
+                decided_by=str(answered_by or ""),
+            )
+        except Exception:
+            logger.debug("kunne ikke persistere afvisning", exc_info=True)
         return {"status": "denied", "tool": pending["tool_name"]}
 
     # owner_approved: et menneske har set PRAECIS dette kald og klikket Godkend.
@@ -302,12 +317,16 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                 note_settled(approval_id, ok=False)
             except Exception:
                 pass
+            # Intet blev dispatchet: overtagelsen faldt FOER udfoerelsen.
+            # Udfaldet er derfor «afvist», ikke «fejlet» — der er intet at
+            # fortryde, og et nyt forsoeg er sikkert (7/12-2026).
             return {
                 "status": "error",
                 "tool": pending["tool_name"],
+                "outcome": "rejected_before_execution",
                 "error": ("Godkendelsen kunne ikke overtages: " + bro_grund),
-                "result_text": ("[Godkendelsen kunne ikke overtages: "
-                                + bro_grund + "]"),
+                "result_text": ("[afvist foer udfoerelse: Godkendelsen kunne "
+                                "ikke overtages: " + bro_grund + "]"),
                 "chat_persisted": False,
                 "approval_id": approval_id,
             }
@@ -328,18 +347,22 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                 note_settled(approval_id, ok=False)
             except Exception:
                 pass
+            # Integritetsafvisningen sker FOER udfoerelse: intet blev koert.
             return {
                 "status": "error",
                 "tool": pending["tool_name"],
+                "outcome": "rejected_before_execution",
                 "error": ("Kaldet har aendret sig siden du godkendte det. "
                           "Bed om handlingen igen."),
-                "result_text": "[Kaldet har aendret sig siden godkendelsen]",
+                "result_text": ("[afvist foer udfoerelse: Kaldet har aendret "
+                                "sig siden godkendelsen — intet blev koert]"),
                 "chat_persisted": False,
             }
 
     try:
-        result = execute_tool_force(
-            pending["tool_name"], pending["arguments"], owner_approved=True,
+        from core.services.visible_runs_sections.approval_wait import execute_approved_tool
+        result = execute_approved_tool(
+            approval_id, pending["tool_name"], pending["arguments"], execute_tool_force,
         )
     except Exception:
         # Skyggen aabnede posten foer kaldet; den skal lukkes ogsaa naar det
@@ -349,6 +372,10 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
             note_settled(approval_id, ok=False)
         except Exception:
             pass
+        # UNDTAGELSEN KOM EFTER DISPATCH (7/12-2026). Kaldet blev sendt til
+        # udfoereren; at den kastede betyder ikke at intet skete — en mutation
+        # kan vaere halvt gennemfoert. Det er UKENDT, ikke «fejlet», og maa
+        # ikke automatisk gentages.
         raise
     try:
         from core.services.approval_bridge_shadow import note_settled
@@ -406,6 +433,44 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
             "chat_persisted": chat_persisted,
         },
     )
+
+    try:
+        from core.services.approval_runtime import persist_approval_message
+        persist_approval_message(
+            approval_id=approval_id, kort=pending, status="approved",
+            decided_by=str(answered_by or ""),
+        )
+    except Exception:
+        logger.debug("kunne ikke persistere godkendelse", exc_info=True)
+
+    # ── Resultatet skal have en LÆSER (22/11-2026) ──────────────────────
+    #
+    # Målt: 41 af 4.028 kort blev afgjort EFTER deres tur var slut, og 40 af
+    # dem kørte kommandoen færdig — op til 38 minutter senere. Resultatet blev
+    # skrevet ovenfor, så Bjørn SÅ det; men den tur der bad om lov var væk, og
+    # derfor var der ingen der læste svaret og sagde hvad det betød. Han fik
+    # rådata uden en stemme på.
+    #
+    # `start_opfølgning` afgør selv om turen er BEVISELIGT slut, om sessionen
+    # er fri, og om kæden skal stoppe — og den kaster aldrig. Et kort der er
+    # afgjort mens turen lever, får sit resultat gennem `wait_for_approval` og
+    # skal ikke have en ekstra tur oveni.
+    if chat_persisted:
+        try:
+            from core.services.approval_followup import start_opfølgning
+
+            start_opfølgning(
+                approval_id=approval_id,
+                tool_name=str(pending.get("tool_name") or ""),
+                session_id=session_id,
+                oprindeligt_run_id=str(pending.get("run_id") or ""),
+                force_user_id=str(pending.get("owner_user_id") or "") or None,
+            )
+        except Exception:
+            logger.warning(
+                "resolve_pending_approval: opfoelgning fejlede for %s",
+                approval_id, exc_info=True,
+            )
 
     return {
         "status": result.get("status", "ok"),

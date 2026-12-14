@@ -10,7 +10,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LabelSkift, formatTid } from './LabelSkift'
+import { LabelSkift, SynteseLinje, formatTid } from './LabelSkift'
 import { ToolGroupCard } from './ToolGroupCard'
 
 afterEach(() => { vi.useRealTimers() })
@@ -28,7 +28,9 @@ describe('label-skiftet (GS)', () => {
   const lag = (c: HTMLElement) => ({
     gammel: c.querySelector('[data-testid="ls-gammel"]'),
     spark: c.querySelector('[data-testid="ls-spark"]'),
-    ny: c.querySelector('.linje-titel')!,
+    // Animationen bor i det indre tekst-lag; `linje-titel` udenom bærer
+    // shimmeret og genmonteres ikke (17/10-2026).
+    ny: c.querySelector('.ls-tekst')!,
   })
 
   it('første tegning animerer intet — en genindlæst tråd skal ikke skifte', () => {
@@ -132,9 +134,101 @@ describe('runde-linjen', () => {
   })
 })
 
+// Bjørn 17/10-2026: «Ret shimmeren i LabelSkift så den ikke genstarter».
+// Sweepet har 300 ms delay + 1,5 s bane; fik noden en ny key ved hvert skift,
+// startede det forfra hver gang og blev aldrig færdigt.
+describe('shimmeret overlever skiftet', () => {
+  it('shimmer-noden genmonteres ikke når labelen skifter', () => {
+    const { container, rerender } = render(
+      <LabelSkift tekst="Læser 2 filer" arbejder className="shimmer" />)
+    const foer = container.querySelector('.linje-titel')
+    expect(foer).toHaveClass('shimmer')
+    rerender(<LabelSkift tekst="Læser 3 filer" arbejder className="shimmer" />)
+    expect(container.querySelector('.linje-titel')).toBe(foer)
+    expect(foer).toHaveTextContent('Læser 3 filer')
+  })
+})
+
+describe('syntese-linjen (chat mode)', () => {
+  it('voksende tekst opdateres på stedet — ingen krydsfade pr. tegn', () => {
+    const { container, rerender } = render(<SynteseLinje tekst="Jeg læser" noegle={1} />)
+    const node = container.querySelector('.linje-titel')
+    rerender(<SynteseLinje tekst="Jeg læser videre" noegle={1} />)
+    expect(container.querySelector('[data-testid="syntese-gammel"]')).toBeNull()
+    expect(container.querySelector('.linje-titel')).toBe(node)
+    expect(node).toHaveTextContent('Jeg læser videre')
+  })
+
+  it('en NY syntese krydsfader: den gamle fader ud oveni den nye', () => {
+    const { container, rerender } = render(<SynteseLinje tekst="Fandt kilden" noegle={1} />)
+    rerender(<SynteseLinje tekst="Læste filen" noegle={2} />)
+    const gammel = container.querySelector('[data-testid="syntese-gammel"]')
+    expect(gammel).toHaveTextContent('Fandt kilden')
+    expect(gammel).toHaveClass('ls-ud')
+    expect(container.querySelector('.linje-titel')).toHaveTextContent('Læste filen')
+    expect(container.querySelector('.ls-tekst')).toHaveClass('ls-ind')
+  })
+
+  it('syntesen bærer INTET shimmer — og noden er stadig stabil gennem skiftet', () => {
+    // Bjørn 17/10-2026: «der ska ikk være shimmer i synteses linjen og den
+    // tekst bør være hvid — runde linjen ska have shimmer». `.shimmer` maler
+    // gradient ind i teksten via `-webkit-text-fill-color: transparent`, så
+    // det var dét der gjorde syntesen grå i stedet for hvid.
+    const { container, rerender } = render(<SynteseLinje tekst="Fandt kilden" noegle={1} />)
+    const node = container.querySelector('.linje-titel')
+    expect(node).not.toHaveClass('shimmer')
+    rerender(<SynteseLinje tekst="Læste filen" noegle={2} />)
+    expect(container.querySelector('.linje-titel')).toBe(node)
+    expect(node).not.toHaveClass('shimmer')
+  })
+
+  it('første tegning animerer intet', () => {
+    const { container } = render(<SynteseLinje tekst="Første syntese" noegle={0} />)
+    expect(container.querySelector('.ls-tekst')!.className).not.toMatch(/ls-ind/)
+  })
+})
+
+// 14/11-2026 (Bjørn): «teksten/systemerne er bare blokke og ikk læsbar
+// formatering». Syntesen blev skrevet RÅ ind i et `<span>`, så `\n\n`
+// kollapsede til ét mellemrum: afsnit, lister og fed forsvandt, og fladen blev
+// én mur af tekst. Testen krydser den vej der FAKTISK tegner — `SynteseLinje`
+// — og ikke `MarkdownRenderer` isoleret, for det var netop divergensen mellem
+// de to der var fejlen.
+describe('syntesen er markdown, ikke rå tekst', () => {
+  it('tomlinje bliver til to afsnit — ikke én sammenhængende mur', () => {
+    const { container } = render(
+      <SynteseLinje tekst={'Første pointe.\n\nAnden pointe.'} noegle={0} />,
+    )
+    const afsnit = container.querySelectorAll('.ls-tekst p')
+    expect(afsnit).toHaveLength(2)
+    expect(afsnit[0]).toHaveTextContent('Første pointe.')
+    expect(afsnit[1]).toHaveTextContent('Anden pointe.')
+  })
+
+  it('fed og kode renderes — de rå tegn står ikke i teksten', () => {
+    const { container } = render(
+      <SynteseLinje tekst={'**Afgørende:** jeg målte `_command()`.'} noegle={0} />,
+    )
+    expect(container.querySelector('.ls-tekst strong')).toHaveTextContent('Afgørende:')
+    expect(container.querySelector('.ls-tekst code')).toHaveTextContent('_command()')
+    expect(container.querySelector('.ls-tekst')).not.toHaveTextContent('**')
+    expect(container.querySelector('.ls-tekst')).not.toHaveTextContent('`')
+  })
+
+  it('punktopstilling bliver en liste, ikke bindestreger i prosa', () => {
+    const { container } = render(
+      <SynteseLinje tekst={'Tre ting:\n\n- første\n- anden\n- tredje'} noegle={0} />,
+    )
+    expect(container.querySelectorAll('.ls-tekst li')).toHaveLength(3)
+  })
+})
+
 // Kildens tal, pinnet mod den CSS der faktisk leveres.
 describe('værdierne i app.css er Claude Desktops', () => {
   const css = readFileSync(join(__dirname, '../../styles/app.css'), 'utf8')
+  // Token-definitionerne. Flyttet herind 9/11-2026, da varigheder og kurver
+  // blev tokens: pinnen skal følge værdien, ikke literalen i app.css.
+  const tokens = readFileSync(join(__dirname, '../../styles/tokens.css'), 'utf8')
 
   it('entréen: 430 ms backwards, to-faset med 30 %-stop og kurver pr. fase', () => {
     expect(css).toMatch(/\.toolgroup\.er-koerende \{ animation: toolgroup-ind 430ms backwards;/)
@@ -157,8 +251,14 @@ describe('værdierne i app.css er Claude Desktops', () => {
   })
 
   it('folden: .2 s cubic-bezier(.19,1,.22,1), og indholdet højst 200 px', () => {
-    expect(css).toMatch(/grid-template-rows \.2s cubic-bezier\(\.19, 1, \.22, 1\)/)
+    expect(css).toMatch(/grid-template-rows var\(--dur-base\) var\(--ease-snap\)/)
     expect(css).toMatch(/max-height: 200px; overflow-y: auto;/)
+    // 9/11-2026: vaerdierne flyttede ned i tokens, saa 60 transition-regler
+    // kan dele fem varigheder. 1:1-forpligtelsen flyttede MED — pinnet her
+    // kontrollerer nu at token'et selv baerer Claude Desktops tal, saa en
+    // "forbedring" af kurven stadig faeldes af en test.
+    expect(tokens).toMatch(/--dur-base: 200ms/)
+    expect(tokens).toMatch(/--ease-snap: cubic-bezier\(0\.19, 1, 0\.22, 1\)/)
   })
 
   it('careten er altid synlig hvor hover ikke findes', () => {

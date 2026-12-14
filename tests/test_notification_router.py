@@ -60,6 +60,12 @@ def test_route_queues_during_quiet_hours(tmp_path, monkeypatch):
     res = nr.route_proactive_notification("u1", "approval", {"preview": "morgen"})
     assert res["channel"] == "queued"
     assert delivered == []  # IKKE leveret — sat i kø
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT deliver_after, delivered_at FROM delayed_notifications"
+        ).fetchone()
+    assert "T" in row["deliver_after"] and row["deliver_after"].endswith("Z")
+    assert row["delivered_at"] is None
 
 
 def test_route_critical_bypasses_quiet_hours(tmp_path, monkeypatch):
@@ -323,8 +329,19 @@ def test_genudsendt_fra_stille_koe_dobler_ikke_feed_raekken(isolated_runtime, mo
     ramme det tidspunkt hvor genudsendelsen faktisk sker — ellers beviser den
     intet (den passede før fordi rækken aldrig fyrede)."""
     from core.services import notifikationer as lager
+    from datetime import datetime, timedelta, timezone
+
+    class FrozenDateTime(datetime):
+        current = datetime(2026, 11, 14, 11, 59, tzinfo=timezone(timedelta(hours=1)))
+
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return cls.current
+            return cls.current.astimezone(tz)
 
     monkeypatch.setattr(nr, "_deliver_to_channel", lambda *a, **k: True)
+    monkeypatch.setattr(nr, "datetime", FrozenDateTime)
     nr.set_preferences("bjorn", **{"quiet_start": "00:00", "quiet_end": "12:00"})
 
     # Uret maa ikke afgoere om testen bestaar. `is_quiet_hours()` laeser
@@ -336,9 +353,16 @@ def test_genudsendt_fra_stille_koe_dobler_ikke_feed_raekken(isolated_runtime, mo
     res = nr.route_proactive_notification("bjorn", "reach_out", {"body": "hej"}, importance="normal")
     assert res["channel"] == "queued"
     assert len(lager.aabne("bjorn", er_owner=True)) == 1
+    with db.connect() as conn:
+        due_at = conn.execute(
+            "SELECT deliver_after FROM delayed_notifications"
+        ).fetchone()["deliver_after"]
+    assert due_at == "2026-11-14T11:00:00Z"
 
     monkeypatch.setattr(nr, "is_quiet_hours", lambda *a, **k: False)
-    udfald = nr.fire_due_delayed("12:00")
+    FrozenDateTime.current = datetime(
+        2026, 11, 14, 12, 0, tzinfo=timezone(timedelta(hours=1)))
+    udfald = nr.fire_due_delayed()
     assert udfald["leveret"] == 1, "genudsendelsen skulle være sket — ellers beviser testen intet"
     assert len(lager.aabne("bjorn", er_owner=True)) == 1
 
@@ -383,7 +407,7 @@ def test_foraeldet_raekke_kasseres_frem_for_at_fyre(isolated_runtime, monkeypatc
     _indsaet_koe("bjorn", "infra_security", "gammel", timer_gammel=48)
     _indsaet_koe("bjorn", "infra_security", "frisk", timer_gammel=1)
 
-    udfald = nr.fire_due_delayed("12:00")
+    udfald = nr.fire_due_delayed()
 
     assert udfald["foraeldet"] == 1
     assert udfald["leveret"] == 1
@@ -399,27 +423,49 @@ def test_approval_har_kortere_levetid_end_andre(isolated_runtime, monkeypatch) -
     _indsaet_koe("bjorn", "approval", "gammel godkendelse", timer_gammel=3)
     _indsaet_koe("bjorn", "infra_security", "samme alder", timer_gammel=3)
 
-    udfald = nr.fire_due_delayed("12:00")
+    udfald = nr.fire_due_delayed()
 
     assert udfald["foraeldet"] == 1  # approval: 3t > 2t
     assert udfald["leveret"] == 1    # infra_security: 3t < 24t
 
 
-def test_koeen_toemmes_i_batch_ikke_som_byge(isolated_runtime, monkeypatch) -> None:
-    """En ophobning må ikke lande på én gang — højst _MAX_PR_RUN pr. kald,
-    ældste først, så resten kommer i de næste poll."""
-    monkeypatch.setattr(nr, "_deliver_to_channel", lambda *a, **k: True)
+def test_nattens_koe_bliver_en_digest_ikke_en_byge(isolated_runtime, monkeypatch) -> None:
+    """En brugers nattelige ophobning bliver én levering, uanset antal rækker."""
+    calls = []
+    monkeypatch.setattr(
+        nr, "_deliver_to_channel",
+        lambda uid, channel, payload, ntype: calls.append((uid, payload, ntype)) or True,
+    )
     monkeypatch.setattr(nr, "is_quiet_hours", lambda *a, **k: False)
 
     for i in range(8):
         _indsaet_koe("bjorn", "reach_out", f"nr{i}", timer_gammel=1)
 
-    første = nr.fire_due_delayed("12:00")
-    assert første["leveret"] == nr._MAX_PR_RUN
-    assert første["tilbage"] == 8 - nr._MAX_PR_RUN
+    result = nr.fire_due_delayed()
+    assert result == {"leveret": 8, "digests": 1, "foraeldet": 0, "tilbage": 0}
+    assert len(calls) == 1
+    assert calls[0][1]["title"] == "8 hændelser i nat"
+    assert "+2 flere" in calls[0][1]["body"]
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT delivered, delivered_at FROM delayed_notifications ORDER BY id"
+        ).fetchall()
+    assert all(row["delivered"] == 1 and row["delivered_at"] for row in rows)
 
-    anden = nr.fire_due_delayed("12:00")
-    assert anden["leveret"] == 3
+
+def test_digest_batch_limit_counts_users_not_rows(isolated_runtime, monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(nr, "_deliver_to_channel", lambda uid, *a: calls.append(uid) or True)
+    monkeypatch.setattr(nr, "is_quiet_hours", lambda *a, **k: False)
+    for uid in ("u1", "u2", "u3"):
+        for i in range(4):
+            _indsaet_koe(uid, "reach_out", f"{uid}-{i}", timer_gammel=1)
+
+    first = nr.fire_due_delayed("12:00", max_per_run=2)
+    assert first["leveret"] == 8 and first["digests"] == 2 and first["tilbage"] == 4
+    second = nr.fire_due_delayed("12:00", max_per_run=2)
+    assert second["leveret"] == 4 and second["digests"] == 1 and second["tilbage"] == 0
+    assert len(calls) == 3
 
 
 def test_raekke_fyrer_ikke_foer_sit_eget_tidspunkt(isolated_runtime, monkeypatch) -> None:
@@ -434,6 +480,14 @@ def test_raekke_fyrer_ikke_foer_sit_eget_tidspunkt(isolated_runtime, monkeypatch
         assert nr.fire_due_delayed(tid)["leveret"] == 0, f"fyrede for tidligt ved {tid}"
 
     assert nr.fire_due_delayed("07:00")["leveret"] == 1
+
+
+def test_next_delivery_timestamp_handles_cross_midnight() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    cet = timezone(timedelta(hours=1))
+    now = datetime(2026, 11, 5, 23, 0, tzinfo=cet)
+    assert nr._next_delivery_iso("07:00", now=now) == "2026-11-06T06:00:00Z"
 
 
 def test_titel_og_tekst_oversaetter_alle_payload_former(isolated_runtime, monkeypatch) -> None:

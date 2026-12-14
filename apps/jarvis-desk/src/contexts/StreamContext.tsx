@@ -2,14 +2,17 @@ import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef
 import { lavVaerdiLager, type VaerdiLager } from '../lib/vaerdiLager'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { startStream, type StreamControl, type StreamError } from '../lib/streamClient'
-import { cancelRun, approveTool, denyTool, followRun, hentVentendeGodkendelseOveralt } from '../lib/api'
+import { cancelRun, approveTool, denyTool, followRun, getActiveRunSessions, getSession, hentVentendeGodkendelseOveralt } from '../lib/api'
+import { afgoerAgentApproval, hentVentendeAgentGodkendelse } from '../lib/agentContractApi'
 import { streamReducer, initialStreamState, type StreamStatus } from '../lib/streamReducer'
 import type { StreamEvent, ContentBlock } from '../lib/sseProtocol'
 import { lastTextBlock } from '../lib/blockHelpers'
+import { afstemVentendeGodkendelse } from '../lib/ventendeGodkendelse'
 import { useCanonicalError } from '../hooks/useCanonicalError'
 import type { CanonicalError } from '../lib/canonicalError'
 import { setStreamActive } from '../lib/sharedRead'
 import { maaPolle } from '../lib/ro'
+import { reportUnauthorized } from '../lib/authEvents'
 
 /** Struktureret bruger-vendt fejl (unified fejl-system, central_error_envelope).
  *  Kommer fra backendens `error`-system_event ELLER klient-side StreamError. */
@@ -22,6 +25,34 @@ export interface StreamErrorInfo {
   correlationId: string
 }
 
+/** En HANDLING der fejlede → struktureret fejl der siger hvad.
+ *
+ *  Bjørn 4/10-2026: «network error kan være meget, den er nødt til at vise en
+ *  fejl.» `approve`/`deny` satte kun den rå `Error`, hvis tekst kommer fra
+ *  browseren («Failed to fetch») eller fra `api.ts`' `Netværksfejl: …`. Et
+ *  banner der siger «netværksfejl» uden at sige hvad man forsøgte, efterlader
+ *  ham med et kryds og ingen handling.
+ *
+ *  Handlingen navngives derfor FØRST, og den tekniske årsag står efter som
+ *  fix-hint — den er stadig nyttig når noget skal fejlfindes, men den er ikke
+ *  overskriften.
+ */
+export function handlingTilInfo(handling: string, e: unknown): StreamErrorInfo {
+  const raa = e instanceof Error ? e.message.trim() : String(e ?? '').trim()
+  const net = /fetch|network|netværk|timeout|ECONN|ERR_/i.test(raa)
+  return {
+    code: net ? 'network' : 'unknown',
+    severity: 'error',
+    message: `${handling} — ${net ? 'ingen forbindelse til Jarvis.' : 'serveren svarede ikke som forventet.'}`,
+    // Den raa tekst BEVARES. Den er det eneste der kan skelne «serveren er
+    // nede» fra «tokenet er udloebet» naar nogen skal fejlfinde det.
+    fixHint: raa ? `${net ? 'Tjek din forbindelse og prøv igen.' : 'Prøv igen.'} (${raa})`
+                 : 'Prøv igen.',
+    retryable: true,
+    correlationId: '',
+  }
+}
+
 /** Klient-side StreamError → samme envelope-form, så UI kun kender ÉN fejl-type. */
 function errorToInfo(err: StreamError): StreamErrorInfo {
   const net = err.category === 'network'
@@ -30,7 +61,7 @@ function errorToInfo(err: StreamError): StreamErrorInfo {
     severity: net ? 'warning' : 'error',
     message: net
       ? 'Forbindelsen til Jarvis blev afbrudt.'
-      : err.category === 'forbidden'
+      : err.category === 'forbidden' || err.category === 'refused'
         ? err.message
       : err.category === 'auth'
         ? 'Din session er udløbet — log ind igen.'
@@ -57,7 +88,6 @@ function eventToErrorInfo(payload: Record<string, unknown>): StreamErrorInfo {
 }
 
 const _RECONNECT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15000, 30000]
-const _RECONNECT_MAX = 6
 
 interface DeskRunBridge {
   setActiveRun?: (runId: string | null) => void
@@ -74,6 +104,9 @@ export interface SendOpts {
   approvalMode?: 'ask' | 'trust'
   thinkingMode?: 'think' | 'fast' | 'deep'
   attachmentIds?: string[]
+  /** @-nævnte filer (struktureret) og projekt-binding — se StreamRequest. */
+  fileRefs?: Array<{ path: string; rel: string }>
+  projectId?: string | null
   mode?: 'chat' | 'cowork' | 'code'
   workspaceKind?: 'container' | 'workstation'
   workspaceRoot?: string
@@ -81,12 +114,48 @@ export interface SendOpts {
   model?: string
   /** Provider-valg (KUN owner: "deepseek"|"ollama"). Member ignoreres server-side. */
   providerChoice?: string
+  planMode?: boolean
 }
 
 export interface PendingApproval {
   approvalId: string
   tool: string
   action: string
+  sessionId: string
+  /** Hvilken AFGØRELSES-vej kortet skal bruge (14/10-2026).
+   *
+   *  Der findes to slags godkendelser, og de har hver sin rute:
+   *
+   *  * `tool`  — den gamle klasse. Serveren BLOKERER streamen indtil svar, og
+   *    afgørelsen går over `/chat/approvals` (`approveTool`/`denyTool`).
+   *  * `agent` — et kontrakt-bundet agents værktøjskald. Den blokerer INGEN
+   *    stream; den parkerer et assignment, og afgørelsen går over
+   *    `/agents/approvals/{id}/decision` med den `digest` der binder svaret til
+   *    netop dét kald.
+   *
+   *  Uden dette felt kendte kortet kun den første vej. En agent-godkendelse
+   *  nåede derfor ALDRIG kortet over composeren — den lå kun i
+   *  notifikations-feedet, som Bjørn selv formulerede det: «nu dukker de kun op
+   *  i notifikations feed». Samme post, to flader; kun den ene kunne svare.
+   *
+   *  Fraværende = `tool`: alle eksisterende kaldesteder er den gamle vej. */
+  kind?: 'tool' | 'agent'
+  /** Bindende digest for en agent-godkendelse. Ændres argumenterne, afviser
+   *  serveren svaret og kræver et nyt kort — så et gammelt kort kan ikke
+   *  godkende en handling nogen har ændret undervejs. */
+  digest?: string
+  /** Hvornår kortet ikke længere må bruges (ISO-tid, 25/10-2026).
+   *
+   *  Kommer fra serveren (`udloeb_tid`), som regner den af `created_at` +
+   *  `DEFAULT_TTL_S` — samme grænse som `_er_udloebet` håndhæver. Kortet
+   *  SKAL vise en nedtælling og rydde sig selv ved udløb: uden fristen blev
+   *  et server-side udløb aldrig opdaget her, fordi effekten nedenfor holder
+   *  op med at spørge så snart den HAR et kort. Resultatet var et kort Bjørn
+   *  ikke kunne gøre noget ved — begge knapper ville fejle.
+   *
+   *  Tom/mangelful = ukendt alder. Kortet vises stadig, men uden nedtælling:
+   *  en opdigtet frist ville være værre end ingen. */
+  expiresAt?: string
 }
 
 export interface PendingAppAction {
@@ -104,8 +173,15 @@ export interface StreamContextValue {
   /** Session-id for det aktive run (kun mens status==='working'), ellers null. */
   workingSessionId: string | null
   /** Token-forbrug fra seneste/aktive run (til context-ring #9). */
-  usage: { input: number; output: number; cacheHit: number; cacheMiss: number }
+  /** Tokens — og turens tempo. `ttftMs`/`tokPerSek` er `null` indtil serveren
+   *  har maalt dem; de kommer i `message_delta`, altsaa ved turens slutning.
+   *  Maalt HOS OS og ikke hentet hos udbyderen, saa tallet betyder det samme
+   *  gennem DeepSeek og Ollama Cloud. Se `core/services/svar_tempo`. */
+  usage: { input: number; output: number; cacheHit: number; cacheMiss: number
+           ttftMs: number | null; tokPerSek: number | null }
   blocks: ContentBlock[]
+  provisionalText: string
+  provisionalBlockIndex: number | null
   /**
    * Rundens overskrift slået op på tool-id — «Rettede fejl i login».
    * Skrevet af en lille lokal model på serveren, leveret ved næste rundes start.
@@ -114,8 +190,28 @@ export interface StreamContextValue {
   /** Tænke-resuméer slået op på kald-id (visningen «thinking»). */
   tankeResumeer?: Record<string, string>
   activeRunId: string | null
+  /** Turens starttid (ms epoch), sat ved `message_start`. Uret i turhovedet
+   *  måler turen — ikke komponentens montering (17/10-2026). */
+  turStart: number | null
+  /** Turens logiske identitet — uforanderlig gennem hele turen. Pacing-nøglen
+   *  læses herfra, så et follow-up-run eller en ny `message_start` ikke kan
+   *  nulstille pacens cursor (26/11-2026). */
+  turId: string | null
+  /** Turens sluttid (ms epoch), sat ved `message_stop`. Uret fryser her, så
+   *  tiden bliver stående i hovedet efter strømmen er forbi (17/10-2026). */
+  turSlut: number | null
+  /** Serveren har bekræftet, at den synlige tekst nu er slutsvaret. */
+  finalAnswerStarted: boolean
+  /** SVAR-LÅSEN (Bjørn 28/10-2026): sand når svaret er begyndt at rulle ud, og
+   *  bliver ALDRIG falsk igen inden for samme tur. Et follow-up-run efter
+   *  slutsvaret må ikke folde hovedet ud og pace svaret forfra. */
+  svarLaast: boolean
+  /** Der er kommet arbejde EFTER svar-låsen — hovedet skal folde ud igen. */
+  arbejdeEfterSvar: boolean
   elapsedMs: number
   workingStep: string | null
+  /** Rundens autoritative nøgle som `workingStep` tilhører (se streamReducer). */
+  workingStepRunde?: string | null
   recoveryNotice?: { reason: string; message: string; continuing: boolean }
   error: Error | null
   /** Struktureret bruger-vendt fejl (unified fejl-system). Render i ErrorBanner. */
@@ -153,6 +249,14 @@ export interface StreamContextValue {
    * kun hentningen der manglede. Se `hentGenoptagelsesVarsel`.
    */
   visGenoptagelsesVarsel: (varsel: { reason: string; message: string; continuing: boolean }) => void
+  /** Han trykkede varslet vaek. Se `GenoptagelsesVarsel`. */
+  rydGenoptagelsesVarsel: () => void
+  /**
+   * Reaktioner Jarvis satte MENS turen kørte, nøglet på besked-id.
+   * Se `liveReaktioner` i `StreamState` — de vises straks, og DB-pollen
+   * overskriver dem ved næste hentning.
+   */
+  liveReaktioner?: Record<string, string>
 }
 
 // Konteksten bærer et LAGER, ikke selve værdien — se lib/vaerdiLager.
@@ -189,11 +293,19 @@ export function StreamProvider({
   const controlGenRef = useRef(0)
   const reconnectAttemptRef = useRef(0)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Synkront hegn for et klik fra et kort, som React er ved at afmontere.
+  // State alene er for sent i den ene event-loop-runde, hvor forbindelsen netop
+  // er kommet tilbage, men det gamle Genoptag-element stadig kan modtage klik.
+  const connectionHealthyRef = useRef(false)
   const sessionRef = useRef<string | null>(null)
   // Hvilken session det aktive run hører til — så Sidebar kan vise en
   // arbejds-indikator på den, også når en ANDEN session er fremme (#8).
   const [workingSessionId, setWorkingSessionId] = useState<string | null>(null)
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
+  /** Samme post læst gennem en ref: `approve`/`deny` skal kunne se HVILKEN slags kort
+   *  der venter, uden at skifte identitet hver gang et kort kommer eller ryger. */
+  const pendingApprovalRef = useRef<PendingApproval | null>(null)
+  useLayoutEffect(() => { pendingApprovalRef.current = pendingApproval }, [pendingApproval])
   const [pendingAppAction, setPendingAppAction] = useState<PendingAppAction | null>(null)
   const [autoContinue, setAutoContinue] = useState<string | null>(null)
   const autoContinueRef = useRef<string | null>(null)
@@ -202,6 +314,7 @@ export function StreamProvider({
   // i stedet for at re-POSTe beskeden (= dublet). Backoff 1s→30s, vent på 'online'
   // hvis vi er offline. Serverens run kører videre detached (A3) → vi følger det bare.
   const reattach = useCallback((sessionId: string) => {
+    connectionHealthyRef.current = false
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
     const delay = _RECONNECT_BACKOFF_MS[Math.min(reconnectAttemptRef.current, _RECONNECT_BACKOFF_MS.length - 1)]
     setOverride('reconnecting')
@@ -212,6 +325,7 @@ export function StreamProvider({
         return
       }
       let sawStop = false
+      let segmentRecovering = false
       // Afbryd den forrige FOER vi laver en ny. Uden det kunne to
       // `/live`-strømme paa samme session dispatche parallelt.
       reconnectCtrlRef.current?.abort()
@@ -223,6 +337,7 @@ export function StreamProvider({
         (e: StreamEvent) => {
           if (!erAktuel()) return
           if (e.type === 'message_start' || e.type === 'content_block_delta') {
+            connectionHealthyRef.current = true
             reconnectAttemptRef.current = 0
             setOverride(null) // genforbundet og streamer igen
           }
@@ -232,22 +347,44 @@ export function StreamProvider({
             canonical.addFromEventPayload(payload)
             setOverride('error')
           }
+          if (e.type === 'message_delta') segmentRecovering = e.delta.stop_reason === 'recovering'
           if (e.type === 'message_stop') sawStop = true
           dispatch(e)
         },
-        () => {
+        (reason) => {
+          if (!erAktuel()) return
           reconnectCtrlRef.current = null
-          if (sawStop) {
+          if (reason === 'terminal' && sawStop && segmentRecovering) {
+            reattach(sessionId)
+          } else if (reason === 'terminal' && sawStop) {
             reconnectAttemptRef.current = 0
             setOverride(null)
             dispatch({ type: 'message_stop' } as StreamEvent)
             deskRunBridge()?.setActiveRun?.(null)
-          } else if (reconnectAttemptRef.current < _RECONNECT_MAX) {
-            reconnectAttemptRef.current += 1
-            reattach(sessionId)
+          } else if (reason === 'reconcile' || reason === 'idle') {
+            // 404/410/204 er ikke en terminal frame. Hent begge autoriteter før
+            // UI'et slipper working: transcriptet kan være færdigt, eller et nyt
+            // stabilt run-id kan være dukket op under proces-genstarten.
+            const cfg = { apiBaseUrl: config.apiBaseUrl, authToken: config.authToken }
+            void Promise.all([getSession(cfg, sessionId), getActiveRunSessions(cfg)])
+              .then(([, active]) => {
+                if (!erAktuel()) return
+                const live = active.find((item) => item.session_id === sessionId && item.run_id)
+                if (live) {
+                  runIdRef.current = live.run_id
+                  reconnectAttemptRef.current = 0
+                  reattach(sessionId)
+                  return
+                }
+                reconnectAttemptRef.current = 0
+                setOverride('interrupted')
+                deskRunBridge()?.setActiveRun?.(null)
+              })
+              .catch(() => {
+                if (!erAktuel()) return
+                setOverride('error')
+              })
           } else {
-            // Opgivet: ChatView's active-runs-polling henter et evt. færdigt svar
-            // alligevel — vis blød netværks-fejl med retry.
             reconnectAttemptRef.current = 0
             setStreamError({ code: 'network', severity: 'warning',
               message: 'Kunne ikke genforbinde til Jarvis.',
@@ -279,6 +416,7 @@ export function StreamProvider({
     setStreamError(null)
     canonical.dismiss()
     sessionRef.current = opts.sessionId
+    connectionHealthyRef.current = false
     reconnectAttemptRef.current = 0
     setOverride(null)
     setPendingApproval(null)
@@ -288,10 +426,15 @@ export function StreamProvider({
     setWorkingSessionId(opts.sessionId)
     runIdRef.current = null
     startedAtRef.current = Date.now()
+    // Nulstil den synlige tur ved SEND — ikke først når serveren senere har
+    // tildelt et run-id. Første message_start har ofte tomt id og kan derfor
+    // ikke alene skelne et nyt run fra et replay af det gamle.
+    dispatch({ type: 'system_event', kind: 'client_turn_start', payload: {} })
     deskRunBridge()?.setRunAuth?.(config.apiBaseUrl, config.authToken)
     controlRef.current?.abort()
     const minKoersel = ++controlGenRef.current
     const koerslenErAktuel = () => controlGenRef.current === minKoersel
+    let segmentRecovering = false
     controlRef.current = startStream(
       {
         apiBaseUrl: config.apiBaseUrl,
@@ -301,16 +444,21 @@ export function StreamProvider({
         approvalMode: opts.approvalMode,
         thinkingMode: opts.thinkingMode,
         attachmentIds: opts.attachmentIds,
+        fileRefs: opts.fileRefs,
+        projectId: opts.projectId,
         mode: opts.mode,
         workspaceKind: opts.workspaceKind,
         workspaceRoot: opts.workspaceRoot,
         model: opts.model,
         providerChoice: opts.providerChoice,
+        planMode: opts.planMode,
         autoReconnect: false,
       },
       {
         onEvent: (e: StreamEvent) => {
           if (!koerslenErAktuel()) return
+          if (e.type === 'message_delta') segmentRecovering = e.delta.stop_reason === 'recovering'
+          connectionHealthyRef.current = true
           // En frame er landet: er vi ved at genforbinde, er vi det ikke
           // laengere. Uden dette ville «genforbinder» blive haengende paa
           // skaermen resten af turen.
@@ -324,6 +472,7 @@ export function StreamProvider({
                 approvalId: p.approval_id,
                 tool: p.tool || 'tool',
                 action: [p.message, p.detail].filter(Boolean).join('\n') || p.tool || '',
+                sessionId: opts.sessionId,
               })
             }
           } else if (e.type === 'system_event' && e.kind === 'app_action_request') {
@@ -348,14 +497,31 @@ export function StreamProvider({
           }
           dispatch(e)
         },
-        onRunId: (id) => { runIdRef.current = id; deskRunBridge()?.setActiveRun?.(id) },
+        onRunId: (id) => {
+          connectionHealthyRef.current = true
+          runIdRef.current = id
+          deskRunBridge()?.setActiveRun?.(id)
+        },
         // Fase 10: klienten genforbinder nu til et koerende run fra sit
         // vandmaerke. Uden denne linje ville genforbindelsen vaere USYNLIG —
         // skaermen stod stille indtil 90s-vagten fyrede «haengt».
-        onReconnecting: () => setOverride('reconnecting'),
-        onHung: () => setOverride('hung'),
-        onInterrupted: () => { setOverride('interrupted'); deskRunBridge()?.setActiveRun?.(null) },
+        onReconnecting: () => {
+          connectionHealthyRef.current = false
+          setOverride('reconnecting')
+        },
+        onHung: () => {
+          connectionHealthyRef.current = false
+          setOverride('hung')
+        },
+        onInterrupted: () => {
+          connectionHealthyRef.current = false
+          // streamClient har udtoemt sin cursor-genoptagelse. Proev nu den
+          // sikre session-reattach, foer vi viser det manuelle sidste-udvej-kort.
+          if (sessionRef.current) reattach(sessionRef.current)
+          else setOverride('interrupted')
+        },
         onError: (err) => {
+          if (err.statusCode === 401) reportUnauthorized()
           // Netværksfejl → genforbind AUTOMATISK til det levende run (re-attach,
           // ikke re-POST). Andre fejl → vis struktureret fejl-banner.
           if (err.category === 'network' && err.retryable && sessionRef.current) {
@@ -370,6 +536,12 @@ export function StreamProvider({
           }
         },
         onComplete: () => {
+          if (!koerslenErAktuel()) return
+          if (segmentRecovering && opts.sessionId) {
+            reattach(opts.sessionId)
+            return
+          }
+          connectionHealthyRef.current = true
           deskRunBridge()?.setActiveRun?.(null)
           // Terminal-garanti klient-side: ved bruger-abort kappes forbindelsen
           // lokalt, så serverens message_stop aldrig når frem → status ville
@@ -397,18 +569,35 @@ export function StreamProvider({
   }, [config])
 
   const continueFromPartial = useCallback(() => {
-    // Rydder override; caller (ChatView) starter en ny tur via send().
-    setOverride(null)
-  }, [])
+    // Et sent klik fra et kort, der er ved at forsvinde, maa aldrig starte en
+    // parallel stream eller rydde status paa en allerede sund forbindelse.
+    if (connectionHealthyRef.current) return
+    if (sessionRef.current) reattach(sessionRef.current)
+  }, [reattach])
 
-  const approve = useCallback((approvalId: string) => {
-    setPendingApproval(null) // optimistisk — streamen fortsætter når serveren resolver
-    void approveTool(config, approvalId).catch((e) => setError(e as Error))
+  /** Afgør det ventende kort — ad den vej posten kom fra.
+   *
+   *  Der findes to slags godkendelser, og de har hver sin rute (14/10-2026). Kortet
+   *  kender kun `approvalId`; slagsen bor i tilstanden. Uden denne forgrening ville et
+   *  agent-kort blive sendt til tool-ruten, som ikke kender posten — og afgørelsen
+   *  ville forsvinde uden at nogen opdagede det.
+   *
+   *  `kind` er fraværende på alt der kom før feltet fandtes, og betyder `tool`. */
+  const afgoer = useCallback((approvalId: string, decision: 'approve' | 'deny') => {
+    const post = pendingApprovalRef.current
+    setPendingApproval(null) // optimistisk — serveren resolver
+    const fejl = (e: unknown) => {
+      setError(e as Error)
+      setStreamError(handlingTilInfo(decision === 'approve' ? 'Kunne ikke godkende' : 'Kunne ikke afvise', e))
+    }
+    if (post?.approvalId === approvalId && post.kind === 'agent') {
+      void afgoerAgentApproval(config, approvalId, decision, post.digest || '', post.sessionId).catch(fejl)
+      return
+    }
+    void (decision === 'approve' ? approveTool(config, approvalId) : denyTool(config, approvalId)).catch(fejl)
   }, [config])
-  const deny = useCallback((approvalId: string) => {
-    setPendingApproval(null)
-    void denyTool(config, approvalId).catch((e) => setError(e as Error))
-  }, [config])
+  const approve = useCallback((approvalId: string) => afgoer(approvalId, 'approve'), [afgoer])
+  const deny = useCallback((approvalId: string) => afgoer(approvalId, 'deny'), [afgoer])
 
   const clearAppAction = useCallback(() => setPendingAppAction(null), [])
   const armAutoContinue = useCallback((message: string) => {
@@ -448,26 +637,76 @@ export function StreamProvider({
   // holder hans run». Målt i det øjeblik: FIRE kort ventede, alle i en
   // samtale desk ikke streamede. Begge gates lukkede dem ude.
   //
-  // Et kort hører til en EJER, ikke til det vindue der er åbent. Vi spørger
-  // derfor altid — men gennem `maaPolle`, så et skjult vindue falder til ro
+  // Vi finder ejerens kort uanset det aabne vindue og gemmer dets sessionId,
+  // saa kun den tilhoerende chat tegner det. Vi spoerger gennem `maaPolle`,
+  // saa et skjult vindue falder til ro
   // i stedet for at banke løs. Har vi allerede et kort, holder vi op.
+  //
+  // Vi spørger OGSÅ mens vi holder et kort (12/11-2026). Før holdt effekten op
+  // så snart den havde ét, og kortet ryddes ellers kun af message_stop, nyt
+  // send, eget klik eller udløb (3600 s). Blev det afgjort et andet sted —
+  // notifikations-feedet, telefonen — stod det tilbage og blokerede
+  // opsamlingen af alle de næste. Målt på CT105: 19 godkendelser på 12
+  // minutter, alle afgjort i feedet. Afstemningen bor i `lib/ventendeGodkendelse`.
   useEffect(() => {
-    if (pendingApproval || !config.apiBaseUrl) return
+    if (!config.apiBaseUrl) return
     const cfg = { apiBaseUrl: config.apiBaseUrl, authToken: config.authToken }
     let levende = true
+    let tommeISnor = 0
     const spoerg = () => {
       // Kun rolige intervaller når vinduet er skjult eller han er gået fra
       // det — men ALDRIG helt slukket: et kort der venter, venter uanset om
       // desk selv har en tur i gang.
       if (!maaPolle('ventende-godkendelse', 4000, { ignorerSkjult: true, loftMs: 20_000 })) return
       void hentVentendeGodkendelseOveralt(cfg).then((k) => {
-        if (levende && k) setPendingApproval({ approvalId: k.approvalId, tool: k.tool, action: k.action })
+        if (!levende) return
+        const holdt = pendingApprovalRef.current
+        const afstemt = afstemVentendeGodkendelse(holdt, k, tommeISnor)
+        tommeISnor = afstemt.tommeISnor
+        if (afstemt.handling === 'ryd') { setPendingApproval(null); return }
+        if (afstemt.handling === 'skift' && k) {
+          setPendingApproval({ approvalId: k.approvalId, tool: k.tool, action: k.action, sessionId: k.sessionId, kind: 'tool', expiresAt: k.expiresAt })
+          return
+        }
+        if (k || holdt) return
+        // Den gamle vej svarede intet. Spørg AGENT-vejen (14/10-2026): en
+        // agent-godkendelse blokerer ingen stream, så den kommer ALDRIG som et
+        // live-event i denne samtale — den venter i lageret indtil nogen svarer.
+        // Uden dette kald kendte kortet den ikke, og posten lå kun i feedet.
+        void hentVentendeAgentGodkendelse(cfg).then((a) => {
+          if (levende && a && !pendingApprovalRef.current) setPendingApproval({ ...a, kind: 'agent' })
+        })
       })
     }
     const id = window.setInterval(spoerg, 2000)
     spoerg()
     return () => { levende = false; window.clearInterval(id) }
-  }, [pendingApproval, config.apiBaseUrl, config.authToken])
+  }, [config.apiBaseUrl, config.authToken])
+
+  // Et kort må ikke kunne hænge (25/10-2026).
+  //
+  // Effekten ovenfor holder op med at spørge så snart den HAR et kort — det er
+  // med vilje (ellers ville den banke på hvert 2. sekund for et kort den godt
+  // kender). Prisen var at et udløb der skete på SERVEREN aldrig blev opdaget
+  // her: `pendingApproval` blev stående, og Bjørn sad med et kort hvor BÅDE
+  // «Godkend» og «Afvis» ville fejle, fordi posten for længst var for gammel.
+  //
+  // Fristen kommer fra serveren (`expires_at`), så vi gætter ikke. Løber den
+  // ud, rydder vi kortet — og så begynder effekten ovenfor at spørge igen,
+  // hvilket er præcis hvad vi vil: der kan ligge et NYT kort bag det gamle.
+  //
+  // `+6s` så «fristen løb ud» kan SES: kortet viser tilstanden og forsvinder
+  // derefter. Et kort der bare forsvandt ville være lige så uigennemsigtigt
+  // som et kort der hang.
+  useEffect(() => {
+    const frist = pendingApproval?.expiresAt
+    if (!frist) return
+    const ms = Date.parse(frist) - Date.now()
+    if (!Number.isFinite(ms)) return
+    if (ms <= 0) { setPendingApproval(null); return }
+    const id = window.setTimeout(() => setPendingApproval(null), ms + 6000)
+    return () => window.clearTimeout(id)
+  }, [pendingApproval])
 
   useEffect(() => {
     setStreamActive(status === 'working')
@@ -507,7 +746,9 @@ export function StreamProvider({
   }, [status, state.blocks, state.recoveryNotice])
 
   // Et varsel hentet over HTTP lægges ind ad SAMME vej som strømmens eget, så
-  // der kun er én måde et varsel kan opstå på — og kun ét sted det ryddes.
+  // der kun er én måde et varsel kan opstå på. Det ryddes tre steder, og de
+  // dækker hver sin situation: en tur der sluttede rent (`message_delta`), et
+  // nyt run der er gået i gang (`message_start`), og han selv (herunder).
   const visGenoptagelsesVarsel = useCallback(
     (varsel: { reason: string; message: string; continuing: boolean }) => {
       dispatch({
@@ -519,6 +760,14 @@ export function StreamProvider({
     [dispatch],
   )
 
+  const rydGenoptagelsesVarsel = useCallback(() => {
+    dispatch({
+      type: 'system_event',
+      kind: 'run_recovery',
+      payload: { ryddet: true },
+    } as unknown as StreamEvent)
+  }, [dispatch])
+
   const value = useMemo<StreamContextValue>(
     () => ({
       status,
@@ -526,13 +775,22 @@ export function StreamProvider({
       activeProvider: state.provider,
       activeLane: state.lane,
       blocks: state.blocks,
+      provisionalText: state.provisionalText,
+      provisionalBlockIndex: state.provisionalBlockIndex,
       rundeEtiketter: state.rundeEtiketter,
       tankeResumeer: state.tankeResumeer,
       activeRunId: state.activeRunId,
+      turStart: state.turStart,
+      turId: state.turId,
+      turSlut: state.turSlut,
+      finalAnswerStarted: state.finalAnswerStarted,
+      svarLaast: state.svarLaast,
+      arbejdeEfterSvar: state.arbejdeEfterSvar,
       workingSessionId: status === 'working' ? workingSessionId : null,
       usage: state.usage,
       elapsedMs,
       workingStep: state.workingStep,
+      workingStepRunde: state.workingStepRunde,
       recoveryNotice: state.recoveryNotice,
       error,
       streamError,
@@ -552,8 +810,10 @@ export function StreamProvider({
       armAutoContinue,
       consumeAutoContinue,
       visGenoptagelsesVarsel,
+      rydGenoptagelsesVarsel,
+      liveReaktioner: state.liveReaktioner,
     }),
-    [status, state.model, state.provider, state.lane, state.blocks, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, workingSessionId, state.usage, elapsedMs, state.workingStep, state.recoveryNotice, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel],
+    [status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
   )
   // Lageret oprettes én gang med den første værdi og opdateres efter hver
   // commit. Konteksten selv ændrer sig aldrig (lib/vaerdiLager).

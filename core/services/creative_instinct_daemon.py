@@ -87,11 +87,15 @@ def _hours_since(iso_str: str | None) -> float:
 def _recent_chat_topics(limit: int = 5) -> list[str]:
     try:
         from core.runtime.db import recent_visible_runs
+        from core.services.visible_preview_crypto import er_laesbar
+
         runs = recent_visible_runs(limit=limit) or []
         topics: list[str] = []
         for r in runs:
             preview = str(r.get("text_preview") or "")[:120]
-            if preview:
+            # Pladsholderen er ikke et samtale-emne. Uden dette led blev den
+            # ført ind i den kreative impuls som «hvad vi talte om».
+            if preview and er_laesbar(preview):
                 topics.append(preview)
         return topics
     except Exception:
@@ -277,15 +281,25 @@ def list_seeds(*, status: str | None = None) -> list[dict[str, Any]]:
     return seeds
 
 
-def mark_seed(seed_id: str, *, status: str) -> bool:
+def mark_seed(
+    seed_id: str,
+    *,
+    status: str,
+    adoption_reference: dict[str, Any] | None = None,
+) -> bool:
     valid = {"fresh", "maturing", "adopted", "withered"}
     if status not in valid:
         return False
     data = _load()
     for s in data["seeds"]:
         if s.get("seed_id") == seed_id:
+            now = datetime.now(UTC).isoformat()
             s["status"] = status
-            s["touched_at"] = datetime.now(UTC).isoformat()
+            s["touched_at"] = now
+            if status == "adopted":
+                s["adopted_at"] = now
+                if adoption_reference:
+                    s["adoption_reference"] = dict(adoption_reference)
             _save(data)
             _write_incubator_md(data["seeds"])
             return True

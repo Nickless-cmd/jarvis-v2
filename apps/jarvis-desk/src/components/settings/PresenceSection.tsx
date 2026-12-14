@@ -1,3 +1,4 @@
+import { ProactivePresenceSettings } from './ProactivePresenceSettings'
 import { useEffect, useRef, useState } from 'react'
 import { useSettings } from '../../hooks/useSettings'
 import { fetchPresenceState, type PresenceState } from '../../lib/presenceApi'
@@ -42,11 +43,12 @@ export function PresenceSection() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <ProactivePresenceSettings />
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontWeight: 500 }}>Tilstedeværelse</div>
           <div style={{ fontSize: 13, opacity: 0.7 }}>
-            Et ansigt for Jarvis — drevet af hans ægte følte tilstand. Opt-in, kører på din maskine.
+            Et ansigt for Jarvis — drevet af hans modellerede tilstand. Opt-in, kører på din maskine.
           </div>
         </div>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>

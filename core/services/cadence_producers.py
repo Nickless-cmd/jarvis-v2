@@ -62,6 +62,25 @@ def _meaningful_run_topic(user_message: str) -> str:
     return "" if is_noisy_signal_text(topic) else topic
 
 
+def _klippet(tekst: str, bredde: int) -> str:
+    """Klip ved ORDGRÆNSE og markér at noget mangler.
+
+    Målt 5/11-2026: ``bearing[:80]`` skar midt i ordet, så alle 51
+    open-loop-titler læste som færdige sætninger men sluttede i et
+    ordfragment («… og bekræfter det med»). En tavs afskæring er en løgn om at
+    tanken er hel; «…» gør ufuldstændigheden synlig, og ordgrænsen gør resten
+    læsbar.
+    """
+    rent = " ".join(str(tekst or "").split())
+    if len(rent) <= bredde:
+        return rent
+    udsnit = rent[:bredde]
+    skaer = udsnit.rfind(" ")
+    if skaer > 0:
+        udsnit = udsnit[:skaer]
+    return udsnit.rstrip(" ,.;:—-") + "…"
+
+
 def produce_signals_from_run(
     *,
     run_id: str,
@@ -177,13 +196,22 @@ def produce_signals_from_run(
 
     # 4. Self-review outcome
     try:
+        # 4/11-2026: `summary` var skabelonen "Run <id> completed with completed" —
+        # den gentog status to gange og sagde intet om hvad turen handlede om.
+        # `evidence_summary` bærer brugerens faktiske besked, så den rige tekst
+        # findes allerede; den skal bare bæres videre i stedet for at kastes.
+        _run_summary = " ".join(str(user_message or "").split())[:160]
         upsert_runtime_self_review_outcome(
             outcome_id=f"sro-{uuid4().hex[:10]}",
             outcome_type="post_run_outcome",
             canonical_key=f"self-review:outcome:{run_id}",
             status="active",
             title=f"Outcome: {outcome_status}",
-            summary=f"Run {run_id[:12]} completed with {outcome_status}",
+            summary=(
+                f"{outcome_status}: {_run_summary}"
+                if _run_summary
+                else f"Run {run_id[:12]} ended {outcome_status}"
+            ),
             rationale="Tracking outcome for self-review lifecycle",
             source_kind="visible_run",
             confidence="high",
@@ -281,7 +309,12 @@ def produce_signals_from_run(
                     confidence="high",
                     evidence_summary=f"v{pv.get('version', 0)}",
                     support_summary=f"score={weak_conf:.2f}",
-                    support_count=int(pv.get("version", 1)),
+                    # MAALT 4/11-2026: her stod `int(pv.get("version", 1))` —
+                    # personality-vektorens VERSIONSNUMMER brugt som «antal gange
+                    # set». Det gav support_count op til 51.808 med session_count=1,
+                    # altsaa 51.808 observationer i én session. Et versionsnummer
+                    # er ikke en observation; én vektor-version er ét datapunkt.
+                    support_count=1,
                     session_count=1,
                     run_id=run_id,
                     session_id=str(session_id or ""),
@@ -303,8 +336,8 @@ def produce_signals_from_run(
                     focus_type="current_bearing",
                     canonical_key=f"focus:bearing:{bearing[:30]}",
                     status="active",
-                    title=bearing[:80],
-                    summary=f"Current strategic focus: {bearing[:120]}",
+                    title=_klippet(bearing, 80),
+                    summary=f"Current strategic focus: {_klippet(bearing, 120)}",
                     rationale="Derived from personality vector bearing",
                     source_kind="personality_vector",
                     confidence="high",
@@ -483,11 +516,28 @@ def produce_signals_from_run(
             logger.debug("release marker failed: %s", exc)
 
     # 13d. Chronicle consolidation brief (periodic)
+    #
+    # 1/10-2026: noeglen bar RUN-ID'et (`chronicle-brief:{run_id}`), saa hver
+    # eneste tur skrev en ny raekke. Maalt: 22.103 briefs med 15.468 unikke
+    # noegler — og kaeden brief → proposal → chronicle_draft-kandidat arvede
+    # run-id'et hele vejen, saa kandidaterne fik 524 unikke noegler paa 524
+    # raekker. `_upsert_signal` matcher netop paa `canonical_key`, saa dedup'en
+    # kunne pr. konstruktion aldrig fange noget.
+    #
+    # Noeglen er nu DAG + SESSION: gentagne ture samme dag i samme session
+    # merger, mens en ny dag giver en ny raekke. Det binder tilvaeksten til
+    # ~1/dag/session i stedet for ~1/tur.
+    #
+    # VIGTIGT: dette virker KUN sammen med at `briefed` foeres til
+    # `lookup_statuses` i `upsert_runtime_chronicle_consolidation_brief`
+    # (db_runtime_chronicle.py). Uden den halvdel matcher opslaget aldrig, og
+    # noegle-aendringen alene goer ingen forskel — maalt: 2 upserts med samme
+    # noegle gav 2 raekker ved status='briefed'.
     try:
         upsert_runtime_chronicle_consolidation_brief(
             brief_id=f"brief-{uuid4().hex[:10]}",
             brief_type="post_run_brief",
-            canonical_key=f"chronicle-brief:{run_id}",
+            canonical_key=f"chronicle-brief:{_now()[:10]}:{session_id or 'no-session'}",
             status="briefed",
             title=f"Brief: {user_message[:60]}",
             summary=f"Run brief: {outcome_status}, mood={user_mood}",
@@ -746,7 +796,12 @@ def sync_personality_to_self_model() -> dict[str, int]:
                     confidence="high",
                     evidence_summary=f"v{pv.get('version', 0)}",
                     support_summary="Discovered through experience",
-                    support_count=int(pv.get("version", 1)),
+                    # MAALT 4/11-2026: her stod `int(pv.get("version", 1))` —
+                    # personality-vektorens VERSIONSNUMMER brugt som «antal gange
+                    # set». Det gav support_count op til 51.808 med session_count=1,
+                    # altsaa 51.808 observationer i én session. Et versionsnummer
+                    # er ikke en observation; én vektor-version er ét datapunkt.
+                    support_count=1,
                     session_count=1,
                     run_id="",
                     session_id="heartbeat",
@@ -777,7 +832,12 @@ def sync_personality_to_self_model() -> dict[str, int]:
                     confidence="medium",
                     evidence_summary=f"v{pv.get('version', 0)}",
                     support_summary="Pattern observed across sessions",
-                    support_count=int(pv.get("version", 1)),
+                    # MAALT 4/11-2026: her stod `int(pv.get("version", 1))` —
+                    # personality-vektorens VERSIONSNUMMER brugt som «antal gange
+                    # set». Det gav support_count op til 51.808 med session_count=1,
+                    # altsaa 51.808 observationer i én session. Et versionsnummer
+                    # er ikke en observation; én vektor-version er ét datapunkt.
+                    support_count=1,
                     session_count=1,
                     run_id="",
                     session_id="heartbeat",
@@ -836,6 +896,44 @@ def _observe_frozen(nerve: str, meta: dict[str, object]) -> None:
         pass
 
 
+MONOTONY_WINDOW = 10
+
+
+def _measure_tick_monotony(window: int = MONOTONY_WINDOW) -> int | None:
+    """Return how many of the last ``window`` decided heartbeat ticks share the
+    most common (decision_type, action_type), or None when there is not enough
+    history to say (unknown, never 0).
+
+    Basis (verified 2026-11-29 against jarvis.db): heartbeat_runtime_ticks DOES
+    carry started_at/finished_at plus decision_type and action_type; the rows
+    are recorded per tick, so repetition is directly observable.
+    ``tick_dispatched`` rows are dispatch markers, not decisions, and are
+    skipped.
+
+    NOT a validated monotony measure (measured 2026-11-29). The count is the
+    same for 5+5 blocks and for strict alternation — A A A A A B B B B B and
+    A B A B A B A B A B both return 5 — so it observes how often the DOMINANT
+    category repeats, not how repetitive the sequence is. Identical category
+    pairs can also cover different work, and different pairs can cover the same
+    work. The window's 10 ticks spanned 146 minutes on the live DB, so a fresh
+    computation is not automatically a recent observation. The engine's ">= 5"
+    threshold and the 12-hour validity are HYPOTHESES, not calibrated values.
+    """
+    from core.runtime.db_heartbeat import recent_heartbeat_runtime_ticks
+
+    rows = [
+        r for r in recent_heartbeat_runtime_ticks(limit=window * 4)
+        if str(r.get("decision_type") or "") not in ("", "tick_dispatched")
+    ][:window]
+    if len(rows) < window:
+        return None
+    counts: dict[tuple[str, str], int] = {}
+    for r in rows:
+        key = (str(r.get("decision_type") or ""), str(r.get("action_type") or ""))
+        counts[key] = counts.get(key, 0) + 1
+    return max(counts.values())
+
+
 def tick_frozen_detectors(tick_count: int) -> dict[str, int]:
     """LivingNeuron Fase B: væk de frosne detektorer på LAV cadence (deres consumers sultede på
     tom surface — 'ligger stille og dør'). Bevidst sjælden (tunge queries) + fuldt self-safe efter
@@ -853,6 +951,25 @@ def tick_frozen_detectors(tick_count: int) -> dict[str, int]:
             pats = detect_and_score_patterns(window_days=21)
             out["emergence"] = len(pats) if isinstance(pats, list) else 0
             _observe_frozen("emergence", {"patterns": out["emergence"]})
+            # Konsekvensen følger observationen (Bjørn, 13/11-2026). Uden dette
+            # kald gik motorens output kun til en visning: 5 mønstre, heraf ét
+            # med 115 beviser, førte aldrig til en handling. Broen gør dem til
+            # initiativer gennem den EKSISTERENDE kø — ikke en ny tabel.
+            try:
+                from core.services.emergence_initiative_bridge import (
+                    push_emergents_to_queue,
+                )
+                bro = push_emergents_to_queue(pats)
+                out["emergence_initiativer"] = len(bro.get("pushet") or [])
+                _observe_frozen("emergence_initiative", {
+                    "pushet": out["emergence_initiativer"],
+                    "afvist": len(bro.get("afvist") or []),
+                })
+            except Exception:
+                logger.debug(
+                    "tick_frozen_detectors: emergence→initiative bridge failed",
+                    exc_info=True,
+                )
         except Exception:
             logger.debug("tick_frozen_detectors: emergence failed", exc_info=True)
     if tick_count % 20 == 0:
@@ -876,7 +993,33 @@ def tick_frozen_detectors(tick_count: int) -> dict[str, int]:
         # desire-flag, ALDRIG desire-teksten). NB: desire-output har endnu ingen action-consumer (Fase D).
         try:
             from core.services.boredom_engine import update_boredom_state, get_boredom_state
-            update_boredom_state(tick_monotony=tick_count % 100)
+            # tick_monotony is OBSERVED from recorded ticks, never derived from the
+            # tick counter (the old `tick_count % 100` was a counter remainder,
+            # >= 5 about 95 % of the time, i.e. a near-constant +0.2).
+            try:
+                monotony = _measure_tick_monotony()
+                # The scheduled producer did run: None means this attempt could
+                # not measure, so an older value must not remain apparently fresh.
+                failed: tuple[str, ...] = (() if monotony is not None
+                                           else ("tick_monotony",))
+            except Exception:
+                logger.debug("tick_frozen_detectors: monotony source failed", exc_info=True)
+                monotony, failed = None, ("tick_monotony",)
+            update_boredom_state(tick_monotony=monotony, unavailable=failed,
+                                 source="cadence_producers")
+            # idle_hours og open_loop_count havde kun én leverandoer:
+            # action-typen update_boredom_state, som heartbeat-LLM'en aldrig har
+            # valgt (maalt 30/11-2026: 0 forekomster nogensinde). Den tvungne
+            # kadence maaler dem nu, saa motoren ikke regner paa tomt grundlag.
+            # execute_boredom_update sender ikke monotony, saa den bevares.
+            try:
+                from core.services.heartbeat_boredom_action import execute_boredom_update
+                execute_boredom_update()
+            except Exception:
+                logger.debug(
+                    "tick_frozen_detectors: boredom idle/loops source failed",
+                    exc_info=True,
+                )
             st = get_boredom_state() or {}
             out["boredom"] = 1
             _observe_frozen("boredom", {"restlessness": st.get("restlessness"), "has_desire": bool(st.get("desire"))})

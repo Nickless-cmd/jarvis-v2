@@ -12,6 +12,17 @@ på 45% siger præcis hvad der halter. Rapportøren er den ledning.
 Den læser de tre tal, skriver dem som én goal-update, og sætter `progress_pct`
 efter målets EGNE kriterier. Er ét kriterium ikke opfyldt, er det det svageste
 led der bestemmer — ikke gennemsnittet. Målet er ikke i mål før begge er det.
+
+R2-kriteriet vejes på MÅL-aksen (`get_telemetry_summary`: heed_rate =
+heeded/measurable over advarsler der bærer et `targets`), ikke på
+tids-aksen. `measure_outcome_axis` matcher kun på tid (1:1) og rapporteres
+derfor som «reaktion» ved siden af — den tæller ikke i scoren.
+
+Er heed-raten ikke målbar (measurable_total == 0), måles kriteriet i stedet på
+readback-aksen — samme spørgsmål, stillet til de hændelser der bærer en sti.
+Uden den fallback stod målet fast: målt 13/12-2026 havde gaten nul målbare
+advarsler i hvert vindue, mens readback-aksen målte 21,8 %. Hvilken akse der
+gav tallet bæres videre som `coverage_axis`, så noten kan sige det.
 """
 from __future__ import annotations
 
@@ -20,10 +31,30 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Målets egne kriterier, ordret fra beskrivelsen:
-#   "Tick-kvalitet skal op over 75. R2 heed-rate over 80%."
+# Reporterens kanoniske sammenligningsvindue er de seneste syv døgn for både
+# tick og dækning, svarende til den ugentlige reporterkadence. Andre vinduer
+# kan undersøges eksplicit, men må ikke præsenteres som den ugentlige måling.
+# Målbeskrivelsen i DB nævner stadig den pensionerede heed-rate; reporteren
+# bruger dækning. Den forskel skal afklares, ikke omskrives som identitet.
+DEFAULT_WINDOW_DAYS = 7
+# Tærsklerne scorer målets kriterier. HISTORISK ordlyd i DB-beskrivelsen
+# (oprettet 15/5-2026, aldrig revideret): "Tick-kvalitet skal op over 75.
+# R2 heed-rate over 80%. Ingen lovniger uden opfølgning."
+# Det er IKKE gældende krav: heed-rate-aksen (60-sekunders vindue) blev afløst
+# 10/12-2026 (c53c4cfc1) af dækning; 80 % gælder nu COVERAGE_TARGET, ikke den
+# gamle heed-rate. Beskrivelsen i DB'en skal revideres ved akseskift.
 TICK_TARGET = 75.0
-HEED_TARGET = 80.0
+COVERAGE_TARGET = 80.0
+# Tredje akse (side-5793a8d040): andelen af løfte-vagtens tvungne runder der
+# endte med NUL værktøjskald. Omvendt retning — lavere er bedre. Sammenlignelig
+# baseline er 25/265 tvungne runder (9,4 %, 4-11/12); 30/273 medtog også
+# ikke-tvungne. Målet er sat til 5 % som første ambition.
+HOLLOW_TARGET = 5.0
+ADHERENCE_TARGET = 80.0
+# Selv-prediktion: hit-raten tæller først ved n >= modulets egen flag-grænse
+# (self_model_predictive.PRED_FLAG_MIN_N); kravet er modulets egen lav-grænse (40 %).
+PREDICTION_TARGET = 40.0
+PREDICTION_MIN_N = 5
 
 # Målet findes på titel-fragment frem for et hardcodet id, så en genskabelse af
 # målet ikke gør rapportøren tavs uden at nogen opdager det.
@@ -45,6 +76,44 @@ def _criterion_fulfilment(measured: float | None, target: float) -> float | None
         return None
 
 
+def measure_hollow_promise_axis(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
+    """Andel tvungne løfte-runder (forced=1) der endte uløst med tool_calls=0.
+
+    Kun events med forced=1 tæller — i både tæller og nævner — så aksen ikke
+    kan opfyldes af støj fra ikke-tvungne runder. Rate er None uden data.
+    """
+    import json as _json
+    from datetime import UTC, datetime, timedelta
+
+    out: dict[str, Any] = {"rate": None, "empty": 0, "forced": 0, "error": None}
+    cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    try:
+        from core.runtime.db import connect
+
+        with connect() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM events WHERE kind = "
+                "'runtime.hollow_promise_outcome' AND created_at >= ?",
+                (cutoff,),
+            ).fetchall()
+    except Exception as exc:
+        out["error"] = str(exc) or exc.__class__.__name__
+        return out
+    for (payload_json,) in rows:
+        try:
+            payload = _json.loads(payload_json or "{}")
+        except (ValueError, TypeError):  # ikke-JSON payload kan ikke bære en dom — springes over
+            continue
+        if not isinstance(payload, dict) or not payload.get("forced"):
+            continue
+        out["forced"] += 1
+        if not payload.get("resolved") and int(payload.get("tool_calls") or 0) == 0:
+            out["empty"] += 1
+    if out["forced"]:
+        out["rate"] = out["empty"] / out["forced"]
+    return out
+
+
 def _find_goal(*, title_fragment: str) -> dict[str, Any] | None:
     """Slå det aktive mål op hvis titel indeholder fragmentet."""
     from core.runtime.db_goals import list_goals
@@ -55,16 +124,17 @@ def _find_goal(*, title_fragment: str) -> dict[str, Any] | None:
     return None
 
 
-def collect_metrics(*, days: int = 7) -> dict[str, Any]:
-    """Læs de tre tal. Fejler aldrig hårdt — et manglende tal bliver None.
+def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
+    """Læs tallene. Et manglende tal bliver None.
 
-    Adherence hører ikke til dette måls kriterier, men måles med her fordi det
-    mål der bar det (trust-målet) blev lukket 28/9. Tallet skal ikke forsvinde
-    sammen med målet.
+    Adherence og selv-prediktion er selvstændige akser i målets score.
     """
     tick_score: float | None = None
     adherence: float | None = None
-    heed_rate: float | None = None
+    prediction_accuracy: float | None = None
+    prediction_n = 0
+    summary: dict[str, Any] = {}
+    coverage_error: str | None = None
 
     try:
         from core.services.agent_self_evaluation import (
@@ -78,90 +148,330 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
         logger.warning("goal_reporter: selv-evaluering kunne ikke læses: %s", exc)
 
     try:
+        from core.services.self_model_predictive import score_predictions
+
+        # Metrics and dry runs must not persist prediction scoring as a side effect.
+        _pred = score_predictions(persist=False) or {}
+        prediction_accuracy = _pred.get("accuracy")
+        prediction_n = int(_pred.get("n") or 0)
+    except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
+        logger.warning("goal_reporter: selv-prediktion kunne ikke læses: %s", exc)
+
+    # Dækningen dømmes på MÅL-aksen: heed_rate = heeded/measurable, hvor begge
+    # tæller advarsler der bærer et `targets`. Er measurable_total == 0, findes
+    # der ingen målbar advarsel, og raten er None — ikke 0 og ikke 1.
+    # (13/12-2026: kilden var før udfaldsaksen, som matcher på TID 1:1 og derfor
+    # målte reaktion, ikke kontrol.)
+    try:
         from core.services.verification_gate_telemetry import get_telemetry_summary
 
-        heed_rate = (get_telemetry_summary(hours=days * 24) or {}).get("heed_rate")
-    except Exception as exc:  # pragma: no cover — defensiv
+        summary = get_telemetry_summary(hours=days * 24) or {}
+    except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
+        coverage_error = str(exc) or exc.__class__.__name__
         logger.warning("goal_reporter: telemetri kunne ikke læses: %s", exc)
+
+    # Tids-aksen er nu SEKUNDÆR: den siger om der kom et verify-kald i nærheden,
+    # ikke om det gjaldt advarslen. Den rapporteres som «reaktion», aldrig som
+    # dækning. Ingen try her: den håndterer selv db- og importfejl
+    # (rate=None + error), og alt andet skal larme hos kalderen.
+    from core.services.verification_gate_telemetry import measure_outcome_axis
+
+    outcome = measure_outcome_axis(hours=days * 24)
+
+    # Readback-aksen maaler det kriteriet hedder, paa de haendelser der baerer
+    # en sti. Den taeler IKKE i scoren — den rapporteres ved siden af, fordi
+    # gatens egen naevner bestaar af bash-mutationer uden maal (maalt 12/12).
+    from core.services.verification_gate_telemetry import measure_readback_axis
+
+    readback = measure_readback_axis(hours=days * 24)
+
+    # Daekningen skal kunne antage en vaerdi, ellers staar maalet fast for evigt.
+    # Gatens heed-rate kraever advarsler der baerer et `targets`, og den pulje er
+    # tom pr. konstruktion: fil-mutationer ankommer selv-verificerede, og
+    # bash-mutationer baerer ikke en sti (maalt 13/12-2026: measurable_total = 0
+    # i hvert vindue, 0 af 465 surfaces med targets). Er heed-raten ikke
+    # maalbar, maales kriteriet paa readback-aksen — den stiller praecis det
+    # spoergsmaal kriteriet hedder, paa de haendelser der baerer en sti.
+    measurable_total = summary.get("measurable_total") or 0
+    if measurable_total:
+        coverage_rate: float | None = summary.get("heed_rate")
+        coverage_axis: str | None = "heed"
+    elif readback.get("rate_window", readback.get("rate")) is not None:
+        coverage_rate = readback.get("rate_window", readback.get("rate"))
+        coverage_axis = (
+            "readback_60m" if readback.get("rate_window") is not None else "readback"
+        )
+    else:
+        coverage_rate = None
+        coverage_axis = None
+
+    hollow = measure_hollow_promise_axis(days=days)
 
     return {
         "tick_score": tick_score,
-        "heed_rate": heed_rate,
+        "hollow_rate": hollow["rate"],
+        "hollow_empty": hollow["empty"],
+        "hollow_forced": hollow["forced"],
+        "coverage_rate": coverage_rate,
+        "coverage_axis": coverage_axis,
+        "coverage_measurable": summary.get("measurable_total"),
+        "coverage_heeded": summary.get("heeded_total"),
+        "coverage_error": coverage_error,
+        "reaction_rate": outcome["rate"],
+        "reaction_verified": outcome["verified"],
+        "reaction_surfaces": outcome["surfaces"],
+        "reaction_error": outcome.get("error"),
+        "reaction_60s_rate": summary.get("reaction_60s_rate"),
         "adherence": adherence,
+        "prediction_accuracy": prediction_accuracy,
+        "prediction_n": prediction_n,
+        "readback_rate": readback["rate"],
+        "readback_hits": readback["read_back"],
+        "readback_mutations": readback["with_path"],
+        "readback_error": readback.get("error"),
+        "readback_rate_strict": readback.get("rate"),
+        "readback_window_hits": readback.get("read_back_window"),
+        "readback_window_minutes": readback.get("window_minutes", 60),
+        "readback_attempts_blocked": readback.get("attempts_blocked"),
+        "readback_by_test_run": readback.get("read_back_by_test_run"),
+        "readback_verified_any": readback.get("verified_any"),
+        "readback_residual": readback.get("residual"),
+        "readback_rate_with_test": readback.get("rate_with_test"),
+        "readback_rate_residual": readback.get("rate_residual"),
         "window_days": days,
     }
 
 
-def compute_progress(*, tick_score: float | None, heed_rate: float | None) -> dict[str, Any]:
-    """progress_pct + de enkelte kriterier. Svageste led bestemmer.
+def compute_progress(
+    *,
+    tick_score: float | None,
+    coverage_rate: float | None,
+    hollow_rate: float | None = None,
+    adherence: float | None = None,
+    prediction_accuracy: float | None = None,
+    prediction_n: int = 0,
+    window_days: int = DEFAULT_WINDOW_DAYS,
+) -> dict[str, Any]:
+    """progress_pct + de enkelte kriterier. Svageste MÅLTE led bestemmer.
 
-    `heed_rate` kommer som 0..1 fra telemetrien og ganges op til procent.
+    `coverage_rate` er 0..1 og ganges op til procent; `adherence` er allerede
+    0..100; `prediction_accuracy` er 0..1 og tæller kun ved n >= PREDICTION_MIN_N.
+
+    `hollow_rate` (0..1, valgfri) er tredje akse: andel tomme løfter. Lavere er
+    bedre, så opfyldelsen er target/målt (kappet ved 1). None = ingen akse.
+
+    Et led uden måling trækker ikke hele scoren til None — de målte led afgør,
+    og None-leddene står i `unmeasured`. Tick-kvalitet alene bærer aldrig
+    målet, og manglende tick-kvalitet, adherence eller dækning kapper scoren
+    ved 99, så et umålt krav ikke kan afslutte målet.
     """
+    pred_counts = prediction_accuracy is not None and int(prediction_n or 0) >= PREDICTION_MIN_N
     parts: list[dict[str, Any]] = [
         {
             "name": "tick-kvalitet",
             "measured": None if tick_score is None else round(float(tick_score), 1),
             "target": TICK_TARGET,
             "unit": "/100",
+            "window_days": window_days,
         },
         {
-            "name": "heed-rate",
-            "measured": None if heed_rate is None else round(float(heed_rate) * 100, 1),
-            "target": HEED_TARGET,
+            "name": "dækning",
+            "measured": None if coverage_rate is None else round(float(coverage_rate) * 100, 1),
+            "target": COVERAGE_TARGET,
             "unit": "%",
+            "window_days": window_days,
         },
     ]
 
+    if hollow_rate is not None:
+        parts.append({
+            "name": "tomme løfter",
+            "measured": round(float(hollow_rate) * 100, 1),
+            "target": HOLLOW_TARGET,
+            "unit": "%",
+            "lower_is_better": True,
+            "window_days": window_days,
+        })
+
+    parts.extend([
+        {
+            "name": "adherence",
+            "measured": None if adherence is None else round(float(adherence), 1),
+            "target": ADHERENCE_TARGET,
+            "unit": "%",
+            "window_days": window_days,
+        },
+        {
+            "name": "selv-prediktion",
+            "measured": round(float(prediction_accuracy) * 100, 1) if pred_counts else None,
+            "target": PREDICTION_TARGET,
+            "unit": "%",
+            "n": int(prediction_n or 0),
+            "min_n": PREDICTION_MIN_N,
+            "window_days": window_days,
+        },
+    ])
+
     fulfilments: list[float] = []
     for p in parts:
-        f = _criterion_fulfilment(p["measured"], p["target"])
+        if p.get("lower_is_better"):
+            m = p["measured"]
+            f = 1.0 if m <= p["target"] else p["target"] / m
+        else:
+            f = _criterion_fulfilment(p["measured"], p["target"])
         p["fulfilment"] = f
         if f is not None:
             fulfilments.append(f)
 
-    progress = round(100 * min(fulfilments)) if fulfilments else None
+    cov_or_adh = coverage_rate is not None or adherence is not None
+    progress: int | None = round(100 * min(fulfilments)) if fulfilments and cov_or_adh else None
+    if progress is not None and (tick_score is None or adherence is None or coverage_rate is None):
+        progress = min(progress, 99)
+    # Selv-prediktionen er et valgfrit led: ikke-målt tæller ikke som mangel.
+    unmeasured = [
+        p["name"] for p in parts if p["fulfilment"] is None and p["name"] != "selv-prediktion"
+    ]
     measured_parts = [p for p in parts if p["fulfilment"] is not None]
     weakest = (
         min(measured_parts, key=lambda p: p["fulfilment"])["name"]
         if measured_parts
         else None
     )
-    return {"progress_pct": progress, "parts": parts, "weakest": weakest}
+    return {
+        "progress_pct": progress,
+        "parts": parts,
+        "weakest": weakest,
+        "unmeasured": unmeasured,
+    }
 
 
 def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
     """Én kort note til update-loggen — tallene, ikke fortællingen om dem."""
-    days = metrics.get("window_days", 7)
-    lines = [f"Ugentlig måling (vindue {days} d):"]
+    days = metrics.get("window_days", DEFAULT_WINDOW_DAYS)
+    if days == DEFAULT_WINDOW_DAYS:
+        lines = [f"Ugentlig måling (rullende vindue {days} d):"]
+    else:
+        lines = [f"Måling (rullende vindue {days} d; standard {DEFAULT_WINDOW_DAYS} d):"]
+    measurable = metrics.get("coverage_measurable")
     for p in progress["parts"]:
         if p["measured"] is None:
-            lines.append(f"- {p['name']}: ingen måling (mål ≥{p['target']:g}{p['unit']})")
+            basis = ""
+            if p["name"] == "dækning":
+                basis = f" — {measurable or 0} målbare advarsler i vinduet"
+                if not measurable:
+                    basis += " (targets mangler)"
+            if p["name"] == "selv-prediktion":
+                basis = f" — n={p.get('n', 0)} < {p.get('min_n', PREDICTION_MIN_N)}, tæller ikke"
+            lines.append(
+                f"- {p['name']}: ingen måling{basis} (mål ≥{p['target']:g}{p['unit']})"
+            )
+            continue
+        if p.get("lower_is_better"):
+            ok = "✓" if p["measured"] <= p["target"] else "✗"
+            lines.append(
+                f"- {p['name']}: {p['measured']:g}{p['unit']} (mål ≤{p['target']:g}"
+                f"{p['unit']}) {ok} — {metrics.get('hollow_empty')}/"
+                f"{metrics.get('hollow_forced')} tvungne runder uden værktøjskald"
+            )
             continue
         ok = "✓" if p["measured"] >= p["target"] else "✗"
+        basis = ""
+        if p["name"] == "dækning" and measurable:
+            basis = (
+                f" — {metrics.get('coverage_heeded')}/{measurable} "
+                f"målbare advarsler heedet"
+            )
+        elif p["name"] == "dækning" and metrics.get("coverage_axis") == "readback_60m":
+            basis = (
+                f" — readback inden for {metrics.get('readback_window_minutes', 60)} min: "
+                f"{metrics.get('readback_window_hits')}/{metrics.get('readback_mutations')} "
+                f"gennemførte skrivninger; samme kørsel "
+                f"{(metrics.get('readback_rate_strict') or 0) * 100:.1f}%; "
+                f"{metrics.get('readback_attempts_blocked') or 0} blokerede forsøg er ikke talt med"
+            )
+            # To kanaler mere maales, men de bærer IKKE scoren: en pytest-koersel
+            # i samme run er en proxy (den beviser at ændringen gik ind i en
+            # verifikationsloekke, ikke at filen blev assertet). Naar residualet
+            # er det handlede tal, skal det staa i noten — ikke i procenten.
+            _wt = metrics.get("readback_rate_with_test")
+            _res = metrics.get("readback_residual")
+            _resr = metrics.get("readback_rate_residual")
+            if _wt is not None:
+                _res_txt = "—" if _resr is None else f"{_resr * 100:.1f}%"
+                basis += (
+                    f"; med test-kanalen {_wt * 100:.1f}%"
+                    f"; residual {_res} skrivninger ({_res_txt})"
+                    " — proxien tæller ikke i scoren"
+                )
+        elif p["name"] == "dækning" and metrics.get("coverage_axis") == "readback":
+            basis = (
+                f" — målt på readback-aksen (samme kørsel): "
+                f"{metrics.get('readback_hits')}/{metrics.get('readback_mutations')} "
+                f"filmutationer, fordi gaten har 0 målbare advarsler"
+            )
         lines.append(
             f"- {p['name']}: {p['measured']:g}{p['unit']} "
-            f"(mål ≥{p['target']:g}{p['unit']}) {ok}"
+            f"(mål ≥{p['target']:g}{p['unit']}) {ok}{basis}"
         )
-    adh = metrics.get("adherence")
-    if adh is not None:
-        lines.append(f"- decision-adherence: {adh:g}% (følger ikke målets kriterier)")
+    if metrics.get("coverage_error"):
+        lines.append(f"- dækningsmåling fejlede: {metrics['coverage_error']}")
+    rb = metrics.get("readback_rate")
+    if rb is not None and metrics.get("coverage_axis") not in ("readback", "readback_60m"):
+        lines.append(
+            f"- sti-match readback: {rb * 100:.1f}% "
+            f"({metrics.get('readback_hits')}/{metrics.get('readback_mutations')} "
+            f"filmutationer, mål ≥{COVERAGE_TARGET:g}%) — tæller ikke i scoren"
+        )
+    reaction = metrics.get("reaction_rate")
+    surfaces = metrics.get("reaction_surfaces")
+    if reaction is not None:
+        lines.append(
+            f"- reaktion (tids-matched 1:1): {reaction * 100:.1f}% "
+            f"({metrics.get('reaction_verified')}/{surfaces} advarsler) "
+            f"— tæller ikke, matcher ikke på mål"
+        )
+    elif surfaces is not None:
+        lines.append(
+            f"- reaktion (tids-matched 1:1): 0 af {surfaces} advarsler "
+            f"— tæller ikke, matcher ikke på mål"
+        )
+    if metrics.get("reaction_error"):
+        lines.append(f"- reaktionsmåling fejlede: {metrics['reaction_error']}")
+    latency = metrics.get("reaction_60s_rate")
+    if latency is not None:
+        lines.append(f"- latens ≤60 s: {latency * 100:.1f}% (tæller ikke)")
     if progress["progress_pct"] is not None and progress.get("weakest"):
         lines.append(
             f"→ {progress['progress_pct']}% — sat af det svageste led: {progress['weakest']}"
+        )
+    if progress.get("unmeasured") and progress["progress_pct"] is not None:
+        lines.append(
+            "→ regnet over målte led; ikke målt: " + ", ".join(progress["unmeasured"])
+        )
+    if progress["progress_pct"] is None:
+        lines.append(
+            "→ ingen ny score: hverken dækning eller adherence målt, "
+            "procenten står uændret"
         )
     return "\n".join(lines)
 
 
 def report_goal_metrics(
     *,
-    days: int = 7,
+    days: int = DEFAULT_WINDOW_DAYS,
     dry_run: bool = False,
     goal_title_fragment: str = GOAL_TITLE_FRAGMENT,
 ) -> dict[str, Any]:
     """Mål, skriv til målet, returnér hvad der skete. Aldrig stille."""
     metrics = collect_metrics(days=days)
     progress = compute_progress(
-        tick_score=metrics["tick_score"], heed_rate=metrics["heed_rate"]
+        tick_score=metrics["tick_score"],
+        coverage_rate=metrics["coverage_rate"],
+        hollow_rate=metrics.get("hollow_rate"),
+        adherence=metrics.get("adherence"),
+        prediction_accuracy=metrics.get("prediction_accuracy"),
+        prediction_n=metrics.get("prediction_n") or 0,
+        window_days=metrics.get("window_days", days),
     )
     note = _format_note(metrics, progress)
 
@@ -175,19 +485,42 @@ def report_goal_metrics(
             "note": note,
         }
 
-    current = int(goal.get("progress_pct") or 0)
+    goal_measured = goal.get("progress_measured", 1) not in (0, False)
+    # Et mål i tilstanden «ikke målt» har intet tal at regne et delta fra.
+    current = int(goal.get("progress_pct") or 0) if goal_measured else 0
+    shown_from = current if goal_measured else None
     new = progress["progress_pct"]
-    delta = None if new is None else new - current
+    axis = metrics.get("coverage_axis")
+
+    from core.runtime.db_goals import _last_axis
+
+    prev_axis = _last_axis(goal["goal_id"])
+    # Akse-skift (målt 13/12-2026): 20 → 27 → 55 → 56 på 65 minutter kom fra tre
+    # omdefineringer af nævneren, ikke fra ændret adfærd. Et delta hen over et
+    # skift er derfor ikke et fremskridt: tallet sættes absolut, og springet
+    # navngives i noten, så loggen ikke påstår en bevægelse der ikke skete.
+    axis_skift = bool(prev_axis and axis and prev_axis != axis)
+
+    delta = None if new is None or axis_skift else new - current
+    absolute = new if axis_skift else None
+    if axis_skift:
+        note = (
+            f"AKSE SKIFTET: {prev_axis} → {axis}. Springet {current}% → {new}% er en "
+            "omdefineret nævner, ikke adfærd — derfor intet delta.\n" + note
+        )
 
     if dry_run:
         return {
             "status": "ok",
             "dry_run": True,
             "goal_id": goal["goal_id"],
-            "from_progress": current,
+            "from_progress": shown_from,
             "to_progress": new,
             "note": note,
             "metrics": metrics,
+            "axis": axis,
+            "prev_axis": prev_axis,
+            "axis_skift": axis_skift,
         }
 
     from core.runtime.db_goals import append_goal_update
@@ -196,15 +529,22 @@ def report_goal_metrics(
         goal_id=goal["goal_id"],
         note=note,
         progress_delta=delta,
+        absolute_progress=absolute,
+        measured=new is not None,
+        axis=axis,
         source="goal_reporter",
     )
     return {
         "status": "ok",
         "goal_id": goal["goal_id"],
-        "from_progress": current,
+        "from_progress": shown_from,
         "to_progress": new,
         "delta": delta,
         "note": note,
         "metrics": metrics,
         "progress_pct_after": (updated or {}).get("progress_pct"),
+        "progress_measured_after": (updated or {}).get("progress_measured"),
+        "axis": axis,
+        "prev_axis": prev_axis,
+        "axis_skift": axis_skift,
     }

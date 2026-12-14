@@ -10,39 +10,40 @@ _(no top-level classes or functions)_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `approve_runtime_contract_candidate` | `(candidate_id, *, status_reason_override=…)` | — | [src](../../../core/identity/candidate_workflow.py#L51) |
-| function | `reject_runtime_contract_candidate` | `(candidate_id)` | — | [src](../../../core/identity/candidate_workflow.py#L95) |
-| function | `apply_runtime_contract_candidate` | `(candidate_id, *, status_reason_override=…)` | — | [src](../../../core/identity/candidate_workflow.py#L119) |
+| function | `approve_runtime_contract_candidate` | `(candidate_id, *, status_reason_override=…)` | — | [src](../../../core/identity/candidate_workflow.py#L50) |
+| function | `reject_runtime_contract_candidate` | `(candidate_id)` | — | [src](../../../core/identity/candidate_workflow.py#L94) |
+| function | `apply_runtime_contract_candidate` | `(candidate_id, *, status_reason_override=…)` | — | [src](../../../core/identity/candidate_workflow.py#L118) |
 | function | `_should_auto_apply` | `(candidate, kind)` | Memory-cluster (2026-06-22): rut promotion-beslutningen gennem den GRADEREDE | [src](../../../core/identity/candidate_workflow.py#L219) |
 | function | `auto_apply_safe_user_md_candidates` | `()` | — | [src](../../../core/identity/candidate_workflow.py#L238) |
 | function | `auto_apply_safe_memory_md_candidates` | `()` | — | [src](../../../core/identity/candidate_workflow.py#L278) |
-| function | `apply_approved_runtime_contract_candidates` | `(*, target_files=…, limit=…)` | — | [src](../../../core/identity/candidate_workflow.py#L318) |
-| function | `_require_candidate` | `(candidate_id)` | — | [src](../../../core/identity/candidate_workflow.py#L364) |
-| function | `_require_status` | `(candidate, *, allowed)` | — | [src](../../../core/identity/candidate_workflow.py#L373) |
-| function | `_latest_equivalent_applied_candidate` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L379) |
-| function | `_candidate_eligible_for_auto_apply` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L398) |
-| function | `_memory_candidate_eligible_for_auto_apply` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L448) |
-| function | `_candidate_dimension_key` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L529) |
-| function | `_stamp_learned_line` | `(line, candidate)` | Tilføj "(dato, kilde)" så en Lært-linje bærer sin egen proveniens. | [src](../../../core/identity/candidate_workflow.py#L548) |
-| function | `_candidate_write_material` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L563) |
-| function | `_user_line_from_key` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L591) |
-| function | `_memory_line_from_key` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L602) |
-| function | `_canonical_self_line_from_key` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L610) |
-| function | `_chronicle_write_material` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L614) |
-| function | `_default_approval_status_reason` | `(candidate, *, superseded)` | — | [src](../../../core/identity/candidate_workflow.py#L636) |
-| function | `_default_apply_status_reason` | `(candidate, *, write_status)` | — | [src](../../../core/identity/candidate_workflow.py#L661) |
-| function | `_fuzzy_line_match` | `(line, existing_text, threshold=…)` | Check if *line* is already present in *existing_text* (fuzzy). | [src](../../../core/identity/candidate_workflow.py#L680) |
-| function | `_append_curated_topic_line` | `(content_line)` | Route en MEMORY.md-promovering til curated-memory-TOPIC'en i stedet for at | [src](../../../core/identity/candidate_workflow.py#L718) |
-| function | `_append_workspace_contract_line` | `(*, target_file, section_heading, content_line)` | — | [src](../../../core/identity/candidate_workflow.py#L754) |
-| function | `_append_workspace_contract_line_raw` | `(*, target_file, section_heading, content_line)` | — | [src](../../../core/identity/candidate_workflow.py#L773) |
-| function | `_append_workspace_contract_block` | `(*, target_file, section_heading, content_block)` | — | [src](../../../core/identity/candidate_workflow.py#L826) |
-| function | `_insert_under_heading` | `(text, heading, content_line)` | — | [src](../../../core/identity/candidate_workflow.py#L866) |
-| function | `_insert_block_under_heading` | `(text, heading, content_block)` | — | [src](../../../core/identity/candidate_workflow.py#L889) |
-| function | `_apply_chronicle_runtime_contract_candidate` | `(candidate, *, status_reason_override=…)` | — | [src](../../../core/identity/candidate_workflow.py#L912) |
-| function | `_chronicle_entry_shape` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L1007) |
-| function | `_single_line` | `(value)` | — | [src](../../../core/identity/candidate_workflow.py#L1015) |
-| function | `_now_iso` | `()` | — | [src](../../../core/identity/candidate_workflow.py#L1019) |
-| function | `_check_repeat_writer_trap` | `(target_file, content_line)` | Check if the same content has been written too many times. Alarm if stuck. | [src](../../../core/identity/candidate_workflow.py#L1037) |
+| function | `_memory_auto_write_allowed` | `(candidate)` | Resolve the candidate's real workspace path before applying backpressure. | [src](../../../core/identity/candidate_workflow.py#L330) |
+| function | `apply_approved_runtime_contract_candidates` | `(*, target_files=…, limit=…)` | — | [src](../../../core/identity/candidate_workflow.py#L343) |
+| function | `_require_candidate` | `(candidate_id)` | — | [src](../../../core/identity/candidate_workflow.py#L389) |
+| function | `_require_status` | `(candidate, *, allowed)` | — | [src](../../../core/identity/candidate_workflow.py#L398) |
+| function | `_latest_equivalent_applied_candidate` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L404) |
+| function | `_candidate_eligible_for_auto_apply` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L429) |
+| function | `_memory_candidate_eligible_for_auto_apply` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L485) |
+| function | `_candidate_dimension_key` | `(candidate)` | Dedup-nøglen for auto-apply. | [src](../../../core/identity/candidate_workflow.py#L532) |
+| function | `_stamp_learned_line` | `(line, candidate)` | Tilføj "(dato, kilde)" så en Lært-linje bærer sin egen proveniens. | [src](../../../core/identity/candidate_workflow.py#L557) |
+| function | `_candidate_write_material` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L572) |
+| function | `_user_line_from_key` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L614) |
+| function | `_memory_line_from_key` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L625) |
+| function | `_canonical_self_line_from_key` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L633) |
+| function | `_chronicle_write_material` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L637) |
+| function | `_default_approval_status_reason` | `(candidate, *, superseded)` | — | [src](../../../core/identity/candidate_workflow.py#L659) |
+| function | `_default_apply_status_reason` | `(candidate, *, write_status)` | — | [src](../../../core/identity/candidate_workflow.py#L684) |
+| function | `_fuzzy_line_match` | `(line, existing_text, threshold=…)` | Check if *line* is already present in *existing_text* (fuzzy). | [src](../../../core/identity/candidate_workflow.py#L703) |
+| function | `_append_curated_topic_line` | `(content_line)` | Route en MEMORY.md-promovering til curated-memory-TOPIC'en i stedet for at | [src](../../../core/identity/candidate_workflow.py#L741) |
+| function | `_append_workspace_contract_line` | `(*, target_file, section_heading, content_line, owner_workspace=…)` | — | [src](../../../core/identity/candidate_workflow.py#L784) |
+| function | `_append_workspace_contract_line_raw` | `(*, target_file, section_heading, content_line, owner_workspace=…)` | — | [src](../../../core/identity/candidate_workflow.py#L805) |
+| function | `_append_workspace_contract_block` | `(*, target_file, section_heading, content_block)` | — | [src](../../../core/identity/candidate_workflow.py#L886) |
+| function | `_insert_under_heading` | `(text, heading, content_line)` | — | [src](../../../core/identity/candidate_workflow.py#L926) |
+| function | `_insert_block_under_heading` | `(text, heading, content_block)` | — | [src](../../../core/identity/candidate_workflow.py#L949) |
+| function | `_apply_chronicle_runtime_contract_candidate` | `(candidate, *, status_reason_override=…)` | — | [src](../../../core/identity/candidate_workflow.py#L972) |
+| function | `_chronicle_entry_shape` | `(candidate)` | — | [src](../../../core/identity/candidate_workflow.py#L1067) |
+| function | `_single_line` | `(value)` | — | [src](../../../core/identity/candidate_workflow.py#L1075) |
+| function | `_now_iso` | `()` | — | [src](../../../core/identity/candidate_workflow.py#L1079) |
+| function | `_check_repeat_writer_trap` | `(target_file, content_line)` | Check if the same content has been written too many times. Alarm if stuck. | [src](../../../core/identity/candidate_workflow.py#L1097) |
 
 ## `core/identity/email_verify.py`
 _Email-verifikation (spec 2026-06-15 §5). Token-store i runtime_state_kv,_
@@ -64,17 +65,17 @@ _Hvem BOR i huset — og hvem gør ikke._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_norm` | `(role)` | — | [src](../../../core/identity/household.py#L36) |
-| function | `is_household` | `(role)` | Bor denne rolle i huset? (owner eller partner) | [src](../../../core/identity/household.py#L40) |
-| function | `is_member_like` | `(role)` | Har denne rolle medlems-rettigheder? (member eller partner) | [src](../../../core/identity/household.py#L45) |
-| function | `is_valid_role` | `(role)` | — | [src](../../../core/identity/household.py#L50) |
+| function | `_norm` | `(role)` | — | [src](../../../core/identity/household.py#L43) |
+| function | `is_household` | `(role)` | Bor denne rolle i huset? (owner eller partner) | [src](../../../core/identity/household.py#L47) |
+| function | `is_member_like` | `(role)` | Har denne rolle medlems-rettigheder? (member eller partner) | [src](../../../core/identity/household.py#L52) |
+| function | `is_valid_role` | `(role)` | — | [src](../../../core/identity/household.py#L57) |
 
 ## `core/identity/kode_adgang.py`
 _Må den der spørger, bruge code mode? — reglen fra Codex' fjernstyring._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `kode_tilladt` | `()` | — | [src](../../../core/identity/kode_adgang.py#L25) |
+| function | `kode_tilladt` | `()` | — | [src](../../../core/identity/kode_adgang.py#L35) |
 
 ## `core/identity/owner_resolver.py`
 _Owner-identity resolution for autonomous dispatch._
@@ -85,9 +86,10 @@ _Owner-identity resolution for autonomous dispatch._
 | function | `is_owner_session` | `(session)` | Decide whether a session record belongs to the owner. | [src](../../../core/identity/owner_resolver.py#L63) |
 | function | `resolve_owner_target_session` | `()` | Find the session that an autonomous Bjørn-event should target. | [src](../../../core/identity/owner_resolver.py#L104) |
 | function | `session_is_external_channel` | `(session_id)` | True hvis sessionen er en EKSTERN kanal (Discord/Telegram) ud fra titlen. | [src](../../../core/identity/owner_resolver.py#L166) |
-| function | `_senest_aktive_app_session` | `(sessions)` | Sidste udvej: den senest opdaterede APP-session med bruger-beskeder. | [src](../../../core/identity/owner_resolver.py#L186) |
-| function | `resolve_owner_app_session` | `()` | Som resolve_owner_target_session, men returnerer KUN en app/webchat- | [src](../../../core/identity/owner_resolver.py#L233) |
-| function | `owner_user_id` | `()` | Ejerens `user_id` — det id hans egne beskeder er stemplet med. | [src](../../../core/identity/owner_resolver.py#L284) |
+| function | `is_owner_app_session` | `(session_id)` | Er dette BEVIST Bjørns egen app-samtale? Fail-CLOSED. | [src](../../../core/identity/owner_resolver.py#L186) |
+| function | `_senest_aktive_app_session` | `(sessions)` | Sidste udvej: den senest opdaterede APP-session med bruger-beskeder. | [src](../../../core/identity/owner_resolver.py#L332) |
+| function | `resolve_owner_app_session` | `()` | Som resolve_owner_target_session, men returnerer KUN en app/webchat- | [src](../../../core/identity/owner_resolver.py#L379) |
+| function | `owner_user_id` | `()` | Ejerens `user_id` — det id hans egne beskeder er stemplet med. | [src](../../../core/identity/owner_resolver.py#L430) |
 
 ## `core/identity/passwords.py`
 _Password-hashing (spec 2026-06-15 §5.2) — bcrypt, cost-factor 12._
@@ -105,6 +107,13 @@ _Project context — current "where am I working" as set by JarvisX._
 | function | `current_project_root` | `()` | Return the current project root path, or empty string if none. | [src](../../../core/identity/project_context.py#L23) |
 | function | `set_project_root` | `(path)` | Set the project root for the current context. | [src](../../../core/identity/project_context.py#L28) |
 | function | `reset_project_root` | `(token)` | — | [src](../../../core/identity/project_context.py#L38) |
+
+## `core/identity/role_sync.py`
+_Én rolle, tre kilder — og ét sted der skriver til dem alle._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `set_role` | `(*, role, discord_id=…, user_id=…, actor=…)` | Sæt en brugers rolle i alle tre kilder. | [src](../../../core/identity/role_sync.py#L44) |
 
 ## `core/identity/runtime_candidates.py`
 
@@ -124,14 +133,14 @@ _Project context — current "where am I working" as set by JarvisX._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `build_runtime_contract_state` | `(name=…)` | — | [src](../../../core/identity/runtime_contract.py#L82) |
-| function | `_observe_runtime_contract` | `(*, canonical_present, canonical_expected, pending_write_count, capabilities_available, capabilities_gated, bootstrap_status)` | Egress-fri puls til Centralen (§24.4) — cluster=identity. KUN present/expected/ | [src](../../../core/identity/runtime_contract.py#L241) |
-| function | `_bootstrap_status` | `(workspace_dir)` | — | [src](../../../core/identity/runtime_contract.py#L275) |
-| function | `_file_state` | `(path, *, name, role, loaded_by_default, activation, writer)` | — | [src](../../../core/identity/runtime_contract.py#L307) |
-| function | `_canonical_activation` | `(filename)` | — | [src](../../../core/identity/runtime_contract.py#L330) |
-| function | `_canonical_writer` | `(filename)` | — | [src](../../../core/identity/runtime_contract.py#L338) |
-| function | `_file_summary` | `(name, role, present, loaded_by_default)` | — | [src](../../../core/identity/runtime_contract.py#L344) |
-| function | `_capability_contract_state` | `(capability_truth)` | — | [src](../../../core/identity/runtime_contract.py#L354) |
+| function | `build_runtime_contract_state` | `(name=…)` | — | [src](../../../core/identity/runtime_contract.py#L84) |
+| function | `_observe_runtime_contract` | `(*, canonical_present, canonical_expected, pending_write_count, capabilities_available, capabilities_gated, bootstrap_status)` | Egress-fri puls til Centralen (§24.4) — cluster=identity. KUN present/expected/ | [src](../../../core/identity/runtime_contract.py#L244) |
+| function | `_bootstrap_status` | `(workspace_dir)` | — | [src](../../../core/identity/runtime_contract.py#L278) |
+| function | `_file_state` | `(path, *, name, role, loaded_by_default, activation, writer)` | — | [src](../../../core/identity/runtime_contract.py#L310) |
+| function | `_canonical_activation` | `(filename)` | — | [src](../../../core/identity/runtime_contract.py#L333) |
+| function | `_canonical_writer` | `(filename)` | — | [src](../../../core/identity/runtime_contract.py#L341) |
+| function | `_file_summary` | `(name, role, present, loaded_by_default)` | — | [src](../../../core/identity/runtime_contract.py#L347) |
+| function | `_capability_contract_state` | `(capability_truth)` | — | [src](../../../core/identity/runtime_contract.py#L357) |
 
 ## `core/identity/samtale_scope.py`
 _Hvis samtaler må denne kørsel læse?_
@@ -145,8 +154,11 @@ _Må den der spørger, røre DENNE samtale?_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `arbejdsrum_for` | `(uid)` | Det arbejdsrum et bruger-stempel hører til. | [src](../../../core/identity/session_access.py#L34) |
-| function | `maa_tilgaa_session` | `(session_id)` | Må den nuværende bruger læse eller ændre samtalen? | [src](../../../core/identity/session_access.py#L54) |
+| function | `identitetsaliaser_for_bruger` | `(uid)` | Rå og kanoniske id'er der beviseligt tilhører samme bruger. | [src](../../../core/identity/session_access.py#L42) |
+| function | `arbejdsrum_for` | `(uid)` | Det arbejdsrum et bruger-stempel hører til. | [src](../../../core/identity/session_access.py#L61) |
+| function | `ejerstempel_tilhoerer_bruger` | `(owner_user_id, user_id)` | Har et ejer-stempel samme arbejdsrum som brugeren? | [src](../../../core/identity/session_access.py#L90) |
+| function | `session_tilhoerer_bruger` | `(session_id, user_id)` | Har seneste stemplede brugerbesked samme arbejdsrum som brugeren? | [src](../../../core/identity/session_access.py#L99) |
+| function | `maa_tilgaa_session` | `(session_id)` | Må den nuværende bruger læse eller ændre samtalen? | [src](../../../core/identity/session_access.py#L114) |
 
 ## `core/identity/user_attribution_migrations.py`
 _User attribution migrations — add user_id/workspace_name columns._
@@ -163,37 +175,39 @@ _Højniveau-bruger-adapter (spec 2026-06-15) ovenpå users-tabellen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/identity/user_db.py#L23) |
-| function | `_norm_email` | `(email)` | — | [src](../../../core/identity/user_db.py#L27) |
-| function | `_email_hash` | `(email)` | Deterministisk opslags-hash. Pepper fra runtime (eller fast fallback). | [src](../../../core/identity/user_db.py#L31) |
-| function | `_enc` | `(user_id, value)` | — | [src](../../../core/identity/user_db.py#L41) |
-| function | `_dec` | `(user_id, blob)` | — | [src](../../../core/identity/user_db.py#L47) |
-| function | `_row_to_public` | `(row)` | — | [src](../../../core/identity/user_db.py#L56) |
-| function | `create_user` | `(*, email, name, password, role=…, workspace=…)` | — | [src](../../../core/identity/user_db.py#L80) |
-| function | `get_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L99) |
-| function | `find_user_by_email` | `(email)` | — | [src](../../../core/identity/user_db.py#L104) |
-| function | `verify_login` | `(email, password)` | — | [src](../../../core/identity/user_db.py#L109) |
-| function | `set_google_email` | `(user_id, google_email, role=…)` | Knyt en Google-email til en konto (migration/linking). STORE-AGNOSTISK: | [src](../../../core/identity/user_db.py#L118) |
-| function | `has_google_link` | `(user_id)` | Har brugeren en Google-konto linket? (vedvarende UI-indikator). | [src](../../../core/identity/user_db.py#L133) |
-| function | `find_user_by_google_email` | `(google_email)` | Slå en konto op via sin linkede Google-email. Returnerer {user_id, role}. | [src](../../../core/identity/user_db.py#L138) |
-| function | `set_email_verified` | `(user_id, verified=…)` | — | [src](../../../core/identity/user_db.py#L152) |
-| function | `mute_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L157) |
-| function | `unmute_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L161) |
-| function | `set_quota_tier` | `(user_id, tier)` | — | [src](../../../core/identity/user_db.py#L165) |
-| function | `set_language` | `(user_id, language)` | Sæt brugerens sprog-præference (da/en/auto). Self-scope via account-route. | [src](../../../core/identity/user_db.py#L171) |
-| function | `set_consent` | `(user_id, *, data_processing=…, marketing=…, blind_access=…)` | — | [src](../../../core/identity/user_db.py#L178) |
-| function | `list_users` | `(*, include_deleted=…)` | — | [src](../../../core/identity/user_db.py#L190) |
-| function | `_effective_tier` | `(user)` | Eksplicit tier vinder. Uden eksplicit tier kvalificerer kun owner-rollen | [src](../../../core/identity/user_db.py#L203) |
-| function | `create_api_key` | `(user_id, *, ttl_days=…)` | Mint en langlivet API-nøgle (JWT m. jti) hvis brugerens tier kvalificerer. | [src](../../../core/identity/user_db.py#L213) |
-| function | `revoke_api_key` | `(user_id)` | Revokér brugerens API-nøgle: bloklist dens jti + ryd den lagrede nøgle. | [src](../../../core/identity/user_db.py#L231) |
-| function | `is_api_key_revoked` | `(jti)` | — | [src](../../../core/identity/user_db.py#L249) |
-| function | `_provision_workspace` | `(user)` | Opret + (§16) krypter brugerens workspace ved oprettelse: mappe + baseline- | [src](../../../core/identity/user_db.py#L257) |
-| function | `register_user` | `(*, email, name, password, base_url, role=…)` | Selvregistrering (officiel vej): opret bruger (email_verified=0) + | [src](../../../core/identity/user_db.py#L272) |
-| function | `verify_email_token` | `(token)` | Forbrug et verifikations-token → markér brugeren email_verified. | [src](../../../core/identity/user_db.py#L287) |
-| function | `add_user` | `(*, email, name, password, role=…, workspace=…, tier=…)` | Owner/Jarvis' manuelle oprettelse: opretter en FÆRDIG-verificeret bruger | [src](../../../core/identity/user_db.py#L296) |
-| function | `_audit` | `(*, user_id, action, actor)` | — | [src](../../../core/identity/user_db.py#L315) |
-| function | `read_audit_log` | `()` | — | [src](../../../core/identity/user_db.py#L324) |
-| function | `delete_user` | `(user_id, *, mode=…, actor=…)` | mode='soft' → deleted_at-timestamp (fortryd-venlig, grace-period). | [src](../../../core/identity/user_db.py#L330) |
+| class | `AmbiguousRoutineIdentity` | `` | An external account token matched more than one canonical user. | [src](../../../core/identity/user_db.py#L23) |
+| function | `_now` | `()` | — | [src](../../../core/identity/user_db.py#L27) |
+| function | `_norm_email` | `(email)` | — | [src](../../../core/identity/user_db.py#L31) |
+| function | `_email_hash` | `(email)` | Deterministisk opslags-hash. Pepper fra runtime (eller fast fallback). | [src](../../../core/identity/user_db.py#L35) |
+| function | `_enc` | `(user_id, value)` | — | [src](../../../core/identity/user_db.py#L45) |
+| function | `_dec` | `(user_id, blob)` | — | [src](../../../core/identity/user_db.py#L51) |
+| function | `_row_to_public` | `(row)` | — | [src](../../../core/identity/user_db.py#L60) |
+| function | `create_user` | `(*, email, name, password, role=…, workspace=…)` | — | [src](../../../core/identity/user_db.py#L84) |
+| function | `get_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L103) |
+| function | `find_user_by_email` | `(email)` | — | [src](../../../core/identity/user_db.py#L108) |
+| function | `find_user_by_discord_id` | `(discord_id)` | Resolve one encrypted Discord account to one active canonical user. | [src](../../../core/identity/user_db.py#L113) |
+| function | `verify_login` | `(email, password)` | — | [src](../../../core/identity/user_db.py#L132) |
+| function | `set_google_email` | `(user_id, google_email, role=…)` | Knyt en Google-email til en konto (migration/linking). STORE-AGNOSTISK: | [src](../../../core/identity/user_db.py#L141) |
+| function | `has_google_link` | `(user_id)` | Har brugeren en Google-konto linket? (vedvarende UI-indikator). | [src](../../../core/identity/user_db.py#L156) |
+| function | `find_user_by_google_email` | `(google_email)` | Slå en konto op via sin linkede Google-email. Returnerer {user_id, role}. | [src](../../../core/identity/user_db.py#L161) |
+| function | `set_email_verified` | `(user_id, verified=…)` | — | [src](../../../core/identity/user_db.py#L175) |
+| function | `mute_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L180) |
+| function | `unmute_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L184) |
+| function | `set_quota_tier` | `(user_id, tier)` | — | [src](../../../core/identity/user_db.py#L188) |
+| function | `set_language` | `(user_id, language)` | Sæt brugerens sprog-præference (da/en/auto). Self-scope via account-route. | [src](../../../core/identity/user_db.py#L194) |
+| function | `set_consent` | `(user_id, *, data_processing=…, marketing=…, blind_access=…)` | — | [src](../../../core/identity/user_db.py#L201) |
+| function | `list_users` | `(*, include_deleted=…)` | — | [src](../../../core/identity/user_db.py#L213) |
+| function | `_effective_tier` | `(user)` | Eksplicit tier vinder. Uden eksplicit tier kvalificerer kun owner-rollen | [src](../../../core/identity/user_db.py#L226) |
+| function | `create_api_key` | `(user_id, *, ttl_days=…)` | Mint en langlivet API-nøgle (JWT m. jti) hvis brugerens tier kvalificerer. | [src](../../../core/identity/user_db.py#L236) |
+| function | `revoke_api_key` | `(user_id)` | Revokér brugerens API-nøgle: bloklist dens jti + ryd den lagrede nøgle. | [src](../../../core/identity/user_db.py#L254) |
+| function | `is_api_key_revoked` | `(jti)` | Er ``jti`` på bloklisten? Ukendt tilstand KASTER — den læses ikke som «nej». | [src](../../../core/identity/user_db.py#L272) |
+| function | `_provision_workspace` | `(user)` | Opret + (§16) krypter brugerens workspace ved oprettelse: mappe + baseline- | [src](../../../core/identity/user_db.py#L290) |
+| function | `register_user` | `(*, email, name, password, base_url, role=…)` | Selvregistrering (officiel vej): opret bruger (email_verified=0) + | [src](../../../core/identity/user_db.py#L305) |
+| function | `verify_email_token` | `(token)` | Forbrug et verifikations-token → markér brugeren email_verified. | [src](../../../core/identity/user_db.py#L320) |
+| function | `add_user` | `(*, email, name, password, role=…, workspace=…, tier=…)` | Owner/Jarvis' manuelle oprettelse: opretter en FÆRDIG-verificeret bruger | [src](../../../core/identity/user_db.py#L329) |
+| function | `_audit` | `(*, user_id, action, actor)` | Append ÉN post til revisionsloggen — atomisk i SQL. | [src](../../../core/identity/user_db.py#L349) |
+| function | `read_audit_log` | `()` | Læs revisionsloggen direkte fra DB — uden om read-cachen. | [src](../../../core/identity/user_db.py#L410) |
+| function | `delete_user` | `(user_id, *, mode=…, actor=…)` | mode='soft' → deleted_at-timestamp (fortryd-venlig, grace-period). | [src](../../../core/identity/user_db.py#L435) |
 
 ## `core/identity/users.py`
 _User Registry — per-user workspace mapping for multi-user Jarvis._
@@ -215,10 +229,11 @@ _User Registry — per-user workspace mapping for multi-user Jarvis._
 | function | `_update_user_field` | `(discord_id, field, value)` | Opdatér ét felt på en bruger (immutabel replace) og persistér. False hvis ukendt. | [src](../../../core/identity/users.py#L210) |
 | function | `set_app_id` | `(*, discord_id, app_id)` | Bind en jarvis-desk-app (UUID4) til en bruger — kryptografisk session-binding. | [src](../../../core/identity/users.py#L231) |
 | function | `set_totp_seed` | `(*, discord_id, seed)` | Sæt/rotér en brugers TOTP-override-seed. SECRET (§6.0): kun owner-session | [src](../../../core/identity/users.py#L236) |
-| function | `get_totp_seed` | `(*, discord_id)` | Hent en brugers TOTP-seed ("" hvis ikke sat / ukendt bruger). | [src](../../../core/identity/users.py#L242) |
-| function | `get_owner` | `()` | Return the single owner user (there should be exactly one). | [src](../../../core/identity/users.py#L248) |
-| function | `is_known_discord_id` | `(discord_id)` | — | [src](../../../core/identity/users.py#L256) |
-| function | `list_member_workspaces` | `()` | Return all registered workspace names (for UI / admin). | [src](../../../core/identity/users.py#L260) |
+| function | `set_role` | `(*, discord_id, role)` | Sæt en brugers rolle i `users.json` — ÉT af tre lag. | [src](../../../core/identity/users.py#L242) |
+| function | `get_totp_seed` | `(*, discord_id)` | Hent en brugers TOTP-seed ("" hvis ikke sat / ukendt bruger). | [src](../../../core/identity/users.py#L258) |
+| function | `get_owner` | `()` | Return the single owner user (there should be exactly one). | [src](../../../core/identity/users.py#L264) |
+| function | `is_known_discord_id` | `(discord_id)` | — | [src](../../../core/identity/users.py#L272) |
+| function | `list_member_workspaces` | `()` | Return all registered workspace names (for UI / admin). | [src](../../../core/identity/users.py#L276) |
 
 ## `core/identity/visible_identity.py`
 
@@ -235,20 +250,21 @@ _User Registry — per-user workspace mapping for multi-user Jarvis._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `WorkspaceBootstrapResult` | `` | — | [src](../../../core/identity/workspace_bootstrap.py#L37) |
-| method | `WorkspaceBootstrapResult.summary` | `(self)` | — | [src](../../../core/identity/workspace_bootstrap.py#L42) |
-| function | `_resolve_workspace_name` | `(name)` | Resolve 'default' to current contextvar workspace if one is bound. | [src](../../../core/identity/workspace_bootstrap.py#L50) |
-| function | `ensure_default_workspace` | `(name=…)` | — | [src](../../../core/identity/workspace_bootstrap.py#L66) |
-| function | `ensure_layered_memory_dirs` | `(name=…)` | — | [src](../../../core/identity/workspace_bootstrap.py#L71) |
-| function | `workspace_memory_paths` | `(name=…)` | — | [src](../../../core/identity/workspace_bootstrap.py#L88) |
-| function | `append_daily_memory_note` | `(note, *, name=…, source=…)` | Append a short note to today's daily memory file. | [src](../../../core/identity/workspace_bootstrap.py#L104) |
-| function | `read_daily_memory_lines` | `(*, name=…, limit=…)` | Read the most recent daily memory notes (today only). | [src](../../../core/identity/workspace_bootstrap.py#L163) |
-| function | `read_recent_daily_memory_lines` | `(*, name=…, days=…, limit=…)` | Read bounded daily memory notes across a recent lookback window. | [src](../../../core/identity/workspace_bootstrap.py#L204) |
-| function | `_load_known_sizes` | `(workspace_dir)` | Load last-known-good file sizes from .file_sizes.json in the workspace. | [src](../../../core/identity/workspace_bootstrap.py#L253) |
-| function | `_save_known_sizes` | `(workspace_dir, sizes)` | Persist current file sizes as last-known-good baseline. | [src](../../../core/identity/workspace_bootstrap.py#L266) |
-| function | `_check_workspace_file_health` | `(workspace_dir, filename, known_sizes)` | Check a workspace file for suspicious shrinkage or stub-level size. | [src](../../../core/identity/workspace_bootstrap.py#L301) |
-| function | `bootstrap_workspace` | `(name=…)` | — | [src](../../../core/identity/workspace_bootstrap.py#L359) |
-| function | `bootstrap_user_workspace` | `(workspace_name, *, display_name=…)` | Bootstrap a per-user workspace. Unlike bootstrap_workspace(), | [src](../../../core/identity/workspace_bootstrap.py#L439) |
+| class | `WorkspaceBootstrapResult` | `` | — | [src](../../../core/identity/workspace_bootstrap.py#L36) |
+| method | `WorkspaceBootstrapResult.summary` | `(self)` | — | [src](../../../core/identity/workspace_bootstrap.py#L41) |
+| function | `_resolve_workspace_name` | `(name)` | Resolve 'default' to current contextvar workspace if one is bound. | [src](../../../core/identity/workspace_bootstrap.py#L49) |
+| function | `ensure_default_workspace` | `(name=…)` | — | [src](../../../core/identity/workspace_bootstrap.py#L65) |
+| function | `ensure_layered_memory_dirs` | `(name=…)` | — | [src](../../../core/identity/workspace_bootstrap.py#L70) |
+| function | `workspace_memory_paths` | `(name=…)` | — | [src](../../../core/identity/workspace_bootstrap.py#L87) |
+| function | `append_daily_memory_note` | `(note, *, name=…, source=…)` | Append a short note to today's daily memory file. | [src](../../../core/identity/workspace_bootstrap.py#L103) |
+| function | `read_daily_memory_lines` | `(*, name=…, limit=…)` | Read the most recent daily memory notes (today only). | [src](../../../core/identity/workspace_bootstrap.py#L162) |
+| function | `read_recent_daily_memory_lines` | `(*, name=…, days=…, limit=…)` | Read bounded daily memory notes across a recent lookback window. | [src](../../../core/identity/workspace_bootstrap.py#L203) |
+| function | `_load_known_sizes` | `(workspace_dir)` | Load last-known-good file sizes from .file_sizes.json in the workspace. | [src](../../../core/identity/workspace_bootstrap.py#L252) |
+| function | `_save_known_sizes` | `(workspace_dir, sizes)` | Persist current file sizes as last-known-good baseline. | [src](../../../core/identity/workspace_bootstrap.py#L265) |
+| function | `_opdater_system_regeltekster` | `(workspace_dir, *, name)` | Gen-opdater system-regelteksterne fra templaten når indholdet afviger. | [src](../../../core/identity/workspace_bootstrap.py#L300) |
+| function | `_check_workspace_file_health` | `(workspace_dir, filename, known_sizes)` | Check a workspace file for suspicious shrinkage or stub-level size. | [src](../../../core/identity/workspace_bootstrap.py#L368) |
+| function | `bootstrap_workspace` | `(name=…)` | — | [src](../../../core/identity/workspace_bootstrap.py#L426) |
+| function | `bootstrap_user_workspace` | `(workspace_name, *, display_name=…)` | Bootstrap a per-user workspace. Unlike bootstrap_workspace(), | [src](../../../core/identity/workspace_bootstrap.py#L533) |
 
 ## `core/identity/workspace_context.py`
 _Workspace Context — thread-local/async-safe current-user binding._

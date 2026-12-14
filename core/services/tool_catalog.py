@@ -18,7 +18,20 @@ _HEADER = (
     "function-defs hver tur; resten findes via load_more_tools(query=\"...\").\n"
     "SE FØRST EFTER I DINE EGNE function-defs: står værktøjet der, så kald det "
     "direkte. load_more_tools er KUN til dem der ikke er der.\n"
+    "Og det er TO trin: load_more_tools(query=\"…\") giver dig skemaet — derefter "
+    "kalder du værktøjet med call_loaded_tool(navn=\"…\", argumenter={…}). Et hentet "
+    "værktøj kan IKKE kaldes direkte; det står ikke i din function-def-liste.\n"
 )
+
+# 30/9-2026: de to trin staar her fordi kataloget er det sted han slaar op FOER
+# han henter. Hentningens eget resultat peger ogsaa paa `call_loaded_tool`, og
+# dispatcherens beskrivelse siger det — men begge kommer FOERST naar han
+# allerede har hentet. Kataloget laerte ham kun halvdelen af flowet.
+#
+# Ved legacy-placeringen koster en tekstændring ingen prefix-cache: kataloget
+# bygges efter cache-grænsen. V3 kan lægge det i de separat varmede chat/code-
+# prefixer; dér kræver en registry-/tekstændring én ny warm per scope. Det er
+# acceptabelt, fordi ændringen er deploy-sjælden, og V3 har egen kill switch.
 
 # 30/9-2026: linjen ovenfor er tilføjet efter en maaling. Over 30 dage blev der
 # hentet 541 vaerktoejsnavne, og ~80 af dem (15 %) var vaerktoejer der ALLEREDE
@@ -56,30 +69,28 @@ _HEADER = (
 # (især self_restart/self_wakeup + operator-desktop). Navnene SKAL matche de
 # faktisk registrerede tool-navne, ellers skjules de stille.
 _CORE_TOOL_GROUPS: list[tuple[str, list[str]]] = [
-    # 6/9-2026: `explore` staar FOERST med vilje. Den var bygget, testet,
-    # registreret, synlig i alle scopes OG naevnt i en awareness-vejledning — og
-    # blev stadig ikke brugt: bedt om at finde SSRF-vaernet lavede han 13
-    # bash-kald, 6 soegninger og 4 fil-laesninger. Grunden stod her: hans
-    # kerne-liste sagde read_file/search/find_files/bash, altsaa praecis det han
-    # gjorde, og naevnte aldrig alternativet.
-    #
-    # En vejledning laengere nede i prompten konkurrerer mod 8.256 tegn
-    # cognitive_state; INVENTARET er dét han laeser naar han spoerger sig selv
-    # «hvad kan jeg». Det er loeftestangen, ikke mere instruks-tekst.
-    # 23/9-2026: `spawn_agent_task` var pinnet ind i vaerktoejs-arrayet af
-    # REQUIRED_LAZY_TOOL_NAMES, men stod IKKE i inventaret. Maalt: 581 tokens
-    # pr. runde — det dyreste enkeltvaerktoej i prompten — og NUL kald fra en
-    # samtale, mens `scout_agent` (303 tok) blev brugt 46 gange. Han greb den
-    # laesende fordi det var den han kunne SE. Samme moenster som todo- og
-    # kode-flaaden: evnen fandtes, inventaret naevnte den ikke.
-    #
-    # Den staar LIGE EFTER scout, saa forskellen kan ses paa stedet: scout
-    # LAESER, spawn HANDLER. Rendereren skriver hver linje som
-    # «- navn: kort beskrivelse», saa vaerktoejets egen tekst baerer resten.
     ("Filer & kode", [
-        "scout_agent", "spawn_agent_task", "dispatch_code_mode_task",
         "read_file", "write_file", "edit_file", "search", "find_files",
         "bash", "run_pytest", "db_query", "git_status",
+        # 27/10-2026: de fem andre git-vaerktoejer stod i «+ N flere» — altsaa
+        # findbare kun ved at soege efter et navn man ikke vidste fandtes. Det
+        # er praecis den fejl `git_status` selv led af: den stod HER, men i
+        # ingen scope-liste. Begge dele skal vaere sande for at et vaerktoej
+        # findes i praksis.
+        "git_log", "git_diff", "git_branch", "git_blame",
+        "publish_file",
+    ]),
+    # Visning er ikke pynt: naar tal eller struktur ER pointen, er en graf
+    # eller et diagram svaret — og en mur af prosa skjuler det. Vaerktoejerne
+    # fandtes fra foer, men stod i hverken en mode-liste eller her (maalt
+    # 27/10-2026), samme fejlklasse som billedvaerktoejerne 13/9.
+    ("Visning & diagrammer", [
+        "vis_graf", "vis_widget", "render_mermaid",
+    ]),
+    ("Agenter", [
+        "Task", "wait_agents", "list_agents", "send_message_to_agent",
+        "followup_agent", "interrupt_agent", "close_agent",
+        "review_agent_work", "integrate_agent_work",
     ]),
     # 6/9-2026: todo-vaerktoejerne fandtes med service, fem tools OG en
     # prompt-sektion der siger «max ÉN maa vaere ▶» — men de var usynlige i
@@ -97,18 +108,29 @@ _CORE_TOOL_GROUPS: list[tuple[str, list[str]]] = [
     # mode-liste eller her — saa de laa i «+ N flere vaerktoejer» og kunne kun
     # findes ved at soege efter et navn man ikke vidste fandtes. Et vaerktoej
     # der kraever at man kender det i forvejen, er ikke tilgaengeligt.
-    ("Syn & billeder", ["read_attachment", "openrouter_image",
-                        "openrouter_image_edit"]),
+    ("Syn & billeder", ["read_attachment", "nano_banana_image",
+                        "nano_banana_image_edit", "openrouter_image",
+                        "openrouter_image_edit", "veo_video_generate",
+                        "veo_video_status", "veo_video_cancel",
+                        "video_budget_status"]),
     # Eksterne vaerktoejer via MCP — ét vaerktoej, mange servere bagved.
     ("MCP (eksterne værktøjer)", ["mcp"]),
     ("Hukommelse", [
-        "search_memory", "recall_memories", "remember_this",
+        # `recall` stod IKKE her — samme fejlklasse som `explore` og `spawn_agent_task`:
+        # evnen fandtes, var registreret og pinnet, men inventaret nævnte den ikke.
+        "recall", "repo_recall", "search_memory", "recall_memories", "remember_this",
         "read_memory_topic", "write_memory_topic",
+        # 24/11-2026: pensionering fandtes som service-funktion men havde ingen
+        # indgang — en bevisført beslutning kunne ikke føres ud i livet.
+        "retire_mistake", "retire_strength",
     ]),
     ("Selv-styring", [
         "restart_self", "read_self_state", "read_self_docs",
         "schedule_self_wakeup", "list_self_wakeups", "cancel_self_wakeup",
         "schedule_task", "schedule_recurring",
+        # 24/11-2026: samme familie som `schedule_self_wakeup` — jeg booker en
+        # vækning på en betingelse (CI-kørslen er afgjort) i stedet for at polle.
+        "ci_vent_paa", "ci_venter",
     ]),
     ("Operator (din egen maskine/desktop)", [
         # Aabn kanalen, saa gaar `bash` derover af sig selv — i stedet for at
@@ -162,7 +184,7 @@ def _registry_hash() -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def build_catalog_text() -> str:
+def _render_catalog_text() -> str:
     """Return cached catalog text; rebuild only if tool registry changed."""
     global _cached_text, _cached_hash
     h = _registry_hash()
@@ -187,8 +209,14 @@ def build_catalog_text() -> str:
             lines.extend(group_lines)
     remaining = max(0, len(defs) - shown)
     if remaining:
+        # Ingen tal i teksten. `len(defs)` foelger live-tilstand (desk-bro,
+        # telefon, adb, connectors) mens vaerktoejssaettet, der sendes, er
+        # laast pr. session — og kataloget staar i systemprompten FOER
+        # historikken. Et tal der skifter 58 -> 59 midt i samtalen gav miss paa
+        # alt efter byte ~11k: 26 af 26 same-laengde-skift i telemetrien var
+        # kun denne chunk (~18 % af tur-skiftene i code mode, 15-70k miss).
         lines.append(
-            f"\n+ {remaining} flere værktøjer (operator-desktop, kalender, mail, "
+            "\n+ flere værktøjer (operator-desktop, kalender, mail, "
             "discord, billede/video, hjerne, skills, git, home-assistant m.fl.). "
             "Brug load_more_tools(query=\"…\") for at finde dem du mangler ved navn."
         )
@@ -198,9 +226,27 @@ def build_catalog_text() -> str:
     return text
 
 
+def build_catalog_text() -> str:
+    """Return the cache-late catalog, or empty when V3 moved it cache-first."""
+    from core.services.prompt_mode_layout import scope_stable_blocks_v3_enabled
+
+    if scope_stable_blocks_v3_enabled():
+        return ""
+    return _render_catalog_text()
+
+
+def stable_catalog_text() -> str:
+    """Return the catalog only for a V3-warmed, scope-specific prefix."""
+    from core.services.prompt_mode_layout import scope_stable_blocks_v3_enabled
+
+    if not scope_stable_blocks_v3_enabled():
+        return ""
+    return _render_catalog_text()
+
+
 def catalog_token_estimate() -> int:
     """Rough char/4 token estimate of the current catalog."""
-    return max(1, len(build_catalog_text()) // 4)
+    return max(1, len(_render_catalog_text()) // 4)
 
 
 def invalidate_cache() -> None:

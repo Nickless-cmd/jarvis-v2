@@ -4,7 +4,7 @@ Extracted from prompt_contract.py on 2026-04-29 to bring that file below
 the 1500-line code-rule threshold and to give this 700-line collector its
 own home. The function aggregates ~50 small "self-knowledge" prompt
 sections from runtime_self_model and related services, classifies them
-as foreground/background/critical, then renders a compact two-tier
+as foreground/background/critical, then renders a compact three-tier
 prompt block.
 
 The original symbol (``_heartbeat_self_knowledge_section``) is preserved
@@ -14,6 +14,15 @@ continue to work unchanged.
 """
 
 from __future__ import annotations
+
+import logging
+
+
+logger = logging.getLogger(__name__)
+
+_CRITICAL_HEADING = "Critical runtime truths:"
+_FOREGROUND_HEADING = "Foreground runtime truths:"
+_BACKGROUND_HEADING = "Background runtime truths:"
 
 
 def build_heartbeat_self_knowledge_section() -> str | None:
@@ -433,8 +442,11 @@ def build_heartbeat_self_knowledge_section() -> str | None:
         section = build_relational_warmth_prompt_section()
         if section:
             _append_entry(key="relational-warmth", section=section, importance="background")
-    except Exception:
-        pass
+    except Exception as exc:
+        # Autonomous heartbeat runs deliberately have no implicit relational
+        # owner. NoUserContextError therefore means "omit", not "bind Bjorn";
+        # keep that ownership boundary while making the omission observable.
+        logger.info("Relational warmth omitted without owned user context: %s", exc)
     try:
         from core.services.runtime_self_model import build_collective_pulse_prompt_section
         section = build_collective_pulse_prompt_section()
@@ -718,6 +730,9 @@ def build_heartbeat_self_knowledge_section() -> str | None:
         ):
             entry["importance"] = "foreground"
 
+    critical_sections = [
+        entry["section"] for entry in entries if entry["importance"] == "critical"
+    ]
     foreground_sections = [
         entry["section"] for entry in entries if entry["importance"] == "foreground"
     ]
@@ -742,11 +757,14 @@ def build_heartbeat_self_knowledge_section() -> str | None:
         return f"- {title}"
 
     rendered_parts: list[str] = []
+    if critical_sections:
+        rendered_parts.append(_CRITICAL_HEADING)
+        rendered_parts.append("\n".join(critical_sections))
     if foreground_sections:
-        rendered_parts.append("Foreground runtime truths:")
+        rendered_parts.append(_FOREGROUND_HEADING)
         rendered_parts.append("\n".join(foreground_sections))
     if background_sections:
-        rendered_parts.append("Background runtime truths:")
+        rendered_parts.append(_BACKGROUND_HEADING)
         rendered_parts.extend(
             compacted
             for compacted in (_compact_section(section) for section in background_sections)
@@ -756,3 +774,22 @@ def build_heartbeat_self_knowledge_section() -> str | None:
     if not rendered_parts:
         return None
     return "\n".join(rendered_parts)
+
+
+def partition_heartbeat_self_knowledge_section(
+    section: str | None,
+) -> tuple[str | None, str | None]:
+    """Split the critical prefix from ordinary heartbeat self-knowledge."""
+    text = str(section or "").strip()
+    if not text or not text.startswith(_CRITICAL_HEADING):
+        return None, text or None
+
+    boundaries = [
+        index
+        for heading in (_FOREGROUND_HEADING, _BACKGROUND_HEADING)
+        if (index := text.find(f"\n{heading}")) >= 0
+    ]
+    if not boundaries:
+        return text, None
+    split_at = min(boundaries)
+    return text[:split_at].strip(), text[split_at + 1 :].strip() or None

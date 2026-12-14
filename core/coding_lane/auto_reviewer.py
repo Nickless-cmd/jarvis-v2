@@ -88,7 +88,7 @@ def _listener_loop(q: "queue.Queue[dict[str, Any] | None]") -> None:
         except queue.Empty:
             continue
         except Exception as exc:
-            logger.debug("coding_lane auto_reviewer: listener error: %s", exc)
+            logger.warning("coding_lane auto_reviewer: listener error: %s", exc)
 
 
 def _handle_commit_landed(payload: dict[str, Any]) -> None:

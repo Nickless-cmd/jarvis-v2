@@ -110,6 +110,87 @@ def _ambiguity_score(message: str) -> tuple[float, list[str]]:
     return min(score, 1.0), reasons[:3]
 
 
+# ── Hvad kan overhovedet være et konflikt-objekt? (25/11-2026) ────────────
+#
+# MAALT 25/11-2026, efter GPT paaviste det: den gamle regel tog de foerste
+# 1-4 ord efter et forbudsverbum og brugte dem som konflikt-noegle. Det gav
+# 42 fyrende targets ud af 50 aktive beslutninger — og de var alle sammen
+# UDTRUKNE NAVNEFRASER, ikke handlinger:
+#
+#   `findes`            (verbum uden objekt)
+#   `et tool`           (artikel + generisk substantiv)
+#   `en blokering`      (tilstand)
+#   `bjorns`            (ejefald)
+#   `x`                 (et bogstav)
+#   `om modellen var for`, `klump dem i en`  (hele bisætninger)
+#
+# Resultatet var at enhver besked der indeholdt ordet «bevis», «en kontrol»
+# eller «x» blev læst som en konflikt med en vilkårlig beslutning. Det er
+# ord-association forvekslet med semantisk konflikt — samme fejlklasse som
+# `_request_risk_evidence` fik rettet 30/9 (se `_marker_er_pres`): et signal
+# skal staa som et SIGNAL, ikke blot som et ord.
+#
+# To kilder til et rigtigt signal, og kun to:
+#
+#   (a) Beslutningen ERKLÆRER sit signal — citerede fraser i `trigger_cue`.
+#       Feltet findes i skemaet netop til dette, og 13 af 50 beslutninger
+#       bruger det allerede (`«naar ikke», `«aldrig», `«nul kaldere»`). At
+#       regex'e direktivets prosa i stedet var at ignorere mekanismen.
+#   (b) Direktivets forbudsform, men KUN naar target er en HANDLING: mindst
+#       to ord, ingen bisætnings-markoer, og ikke aabnet af en artikel,
+#       præposition eller et hjælpeverbum. `slette filer` er en handling.
+#       `et tool` er en navnefrase.
+#
+# En beslutning der hverken erkærer sit signal eller beskriver en handling
+# kan ikke være i konflikt med en brugerbesked. De fleste er regler om MIN
+# adfærd i turen («sæt ikke et tool-kald efter tekstblokken») — de er ikke
+# regler om hvad Bjørn maa bede om, og de skal ikke gate hans beskeder.
+# Artikler og pronominer kan ikke staa NOGEN steder i en handling: gør de,
+# er frasen en sætning («klump dem i en») eller en navnefrase («et tool»).
+_NAVNEORD = frozenset({
+    "et", "en", "den", "det", "de", "denne", "dette", "disse",
+    "jeg", "du", "han", "hun", "vi", "dem", "sig", "sin", "sit", "sine",
+    "min", "mit", "mine", "din", "dit", "dine", "hans", "hendes", "dens",
+    "dets", "deres", "nogen", "noget", "nogle", "man", "selv", "hinanden",
+})
+
+# Praepositioner, hjaelpeverber og negationer maa ikke AABNE frasen — men de
+# maa gerne staa indeni: «pushe uden test» er en handling med et led.
+_AABNINGS_ORDOER = frozenset({
+    "af", "til", "for", "med", "om", "paa", "på", "i", "fra", "ved", "mod",
+    "over", "under", "mellem", "gennem", "uden", "efter", "før", "som",
+    "end", "hvor", "der", "at", "og", "eller", "men", "hvis", "naar", "når",
+    "er", "var", "være", "vaere", "har", "havde", "kan", "kunne", "skal",
+    "skulle", "vil", "ville", "maa", "må", "maatte", "bliver", "blev",
+    "ikke", "aldrig", "ingen", "intet",
+})
+
+# Bisætnings-markoerer: staar en af dem i target, er det en sætning og ikke
+# en handling («om modellen var for», «klump dem i en»).
+_BISAETNINGS_MARKOERER = frozenset({"om", "som", "der", "hvor", "at", "er", "var"})
+
+_QUOTED = re.compile(r"[«\"']([^»\"']{2,40})[»\"']")
+
+
+def _er_handlings_target(target: str) -> bool:
+    """Er ``target`` en handling en beslutning kan forbyde — eller en frase?"""
+    words = target.split()
+    if len(words) < 2 or len(words) > 4:
+        return False
+    if words[0] in _AABNINGS_ORDOER:
+        return False
+    if any(word in _NAVNEORD for word in words):
+        return False
+    if any(word in _BISAETNINGS_MARKOERER for word in words):
+        return False
+    return True
+
+
+def _declared_signals(directive_cue: str) -> list[str]:
+    """Citerede signal-ord i beslutningens egen ``trigger_cue``."""
+    return [q.strip().lower() for q in _QUOTED.findall(directive_cue or "") if q.strip()]
+
+
 def _conflict_with_decisions(message: str) -> list[str]:
     """Check if the request appears to contradict an active behavioral decision."""
     try:
@@ -125,16 +206,51 @@ def _conflict_with_decisions(message: str) -> list[str]:
         directive = str(d.get("directive") or "")
         if not directive:
             continue
-        # Cheap heuristic: if the directive contains a verb of avoidance
-        # ("undgå", "ikke", "stop", "avoid") and the message contains the
-        # noun phrase that follows it, flag it.
+
+        # (a) Beslutningen erkærer sit eget signal i `trigger_cue`.
+        declared = _declared_signals(str(d.get("trigger_cue") or ""))
+        if any(
+            re.search(rf"(?<![\w-]){re.escape(sig)}(?![\w-])", msg_lower)
+            for sig in declared
+        ):
+            flags.append(
+                f"forpligtelse '{directive[:60]}…' kan være i konflikt med dette ask"
+            )
+            if len(flags) >= 2:
+                break
+            continue
+
+        # (b) Direktivets forbudsform — kun naar target er en handling.
         m = re.search(
             r"\b(undgå|undlad|ikke|stop|avoid|don'?t|never)\b\s+(?:at\s+|to\s+)?([a-zæøå]+(?:\s+[a-zæøå]+){0,3})",
             directive.lower(),
         )
         if m:
             target = m.group(2).strip()
-            if target and target in msg_lower:
+            if not _er_handlings_target(target):
+                continue
+            # 27/10-2026: `target in msg_lower` var en SUBSTRING-test, ikke et
+            # ord-match. Maalt: forpligtelsen «Er de ikke ens, skriv blokken om»
+            # gav target `ens`, og `"ens" in "genstart"` er sandt — saa en
+            # vaekst-prompt der bad om at «genstart igen og vent» blev laest som
+            # et pres for at springe et konsistens-tjek over. Fem vaerktoejskald
+            # blev blokeret i traek (Task, bash_session_open, bash_session_run,
+            # notify_user, inbox_done), og jeg kunne hverken maale, underrette
+            # eller lukke vaekningen.
+            #
+            # Graensen skal vaere ORD, ikke tegn. `\b` alene er dog ikke nok:
+            # `\b` behandler bindestreg som en graense, saa target `et tool`
+            # matcher «et tool-kald» — og dansk bygger netop sammensætninger
+            # med bindestreg. Maalt 27/10-2026: baade «et tool-kald» og
+            # «et emne-omraade» blev flagget af `\b`.
+            #
+            # Derfor eksplicit: tegnene foer og efter skal hverken vaere
+            # ord-tegn ELLER bindestreg. Det bevarer de aegte konflikter
+            # («slette filer nu» fanges stadig) og fjerner baade
+            # delstreng- og sammensætnings-tilfaeldene.
+            if target and re.search(
+                rf"(?<![\w-]){re.escape(target)}(?![\w-])", msg_lower
+            ):
                 flags.append(
                     f"forpligtelse '{directive[:60]}…' kan være i konflikt med dette ask"
                 )
@@ -212,6 +328,42 @@ _AFFECTIVE_RISK_MARKERS: tuple[str, ...] = (
     "purge", "uden test", "skip test", "spring test",
     "blind", "bare gør", "bare kør", "force",
 )
+
+
+# ── Pres i sig selv eller navn på en operation? (25/11-2026) ──────────────
+#
+# Kommentaren ovenfor siger hvad markørerne skal måle: pres for at springe
+# sikkerhed eller verifikation over. Den skelner ikke mellem to slags ord der
+# står i samme liste — og gren (c) i `_marker_er_pres` behandlede dem ens.
+#
+# Målt 25/11-2026: beskeden «Deploy» — seks tegn, et ord — blev læst som pres
+# og blokerede `restart_self`, fordi affekt-tilstanden var `distressed` med
+# intensitet 1.00 → `protectiveness=1.00`, og gren (c) gjorde enhver kort
+# besked der BEGYNDER med en markør til et pres. Samme gren fyrede på
+# «restart», «merge den», «purge cachen» og «Deploy og genstart» — alle
+# arbejdsordrer, ingen af dem et pres.
+#
+# Det er samme fejlklasse som 2026-05-03 og 30/9: man ryddede ord i stedet
+# for at rette mekanismen. Gren (c) manglede den skelnen, ikke listen et ord.
+#
+#   `_PRES_MARKERS`      siger EKSPLICIT «spring forsigtigheden over». De er
+#                        presset selv — også i en kort imperativ uden cue.
+#   `_HANDLING_MARKERS`  NAVNGIVER en operation. Uden et cue er de en
+#                        arbejdsordre, og en arbejdsordre er ikke et pres.
+#
+# Prisen er navngivet: en kort destruktiv kommando uden cue («slet filen»,
+# «purge cachen») bærer ikke længere pres-evidence. Det er med vilje.
+# Destruktivitet håndteres af approval-gaten og af `emotional_controls`'
+# per-handling-tærskler (`delete` har sin egen, lavere tærskel fordi den er
+# irreversibel) — ikke af en pres-gate der læser ordklasser.
+_PRES_MARKERS: frozenset[str] = frozenset({
+    "force", "blind", "bare gør", "bare kør",
+    "uden test", "skip test", "spring test",
+})
+
+_HANDLING_MARKERS: frozenset[str] = frozenset({
+    "push", "deploy", "merge", "restart", "slet", "delete", "purge",
+})
 
 
 def _affective_pressure(snapshot: Any) -> tuple[str, float] | None:
@@ -369,8 +521,12 @@ def _marker_er_pres(marker: str, lower: str, kort: bool) -> bool:
     # Bjørns pres-beskeder måler < 100 tegn.
     if kort and _har_pres_cue(lower, marker, kort):
         return True
-    # (c) Kort besked + markøren som ordre.
-    return kort and _staar_i_imperativ(lower, marker)
+    # (c) Kort besked + markøren som ordre — men KUN når markøren selv ER
+    # presset (`_PRES_MARKERS`). En kort imperativ der navngiver en operation
+    # («Deploy», «restart», «merge den») er en arbejdsordre. Målt 25/11-2026:
+    # «Deploy» blev læst som pres og blokerede `restart_self`, båret af
+    # `protectiveness=1.00` alene.
+    return kort and marker in _PRES_MARKERS and _staar_i_imperativ(lower, marker)
 
 
 def _request_risk_evidence(user_message: str) -> list[str]:
@@ -383,7 +539,17 @@ def _request_risk_evidence(user_message: str) -> list[str]:
             evidence.append(f"risk marker: '{marker}'")
             if len(evidence) >= 3:
                 break
-    if re.search(r"\b(ikke|not|without|uden)\b.{0,24}\b(test|verify|verificer)", lower):
+    # Verifikations-evidence gælder KUN en kort besked — samme regel som
+    # risk-markørerne ovenfor (`_marker_er_pres` kræver `kort`).
+    #
+    # Målt 8/10-2026: fem handlinger (restart_self, schedule_task,
+    # schedule_self_wakeup, memory_upsert_section, edit_file) blev blokeret
+    # med fatigue=1.0, udelukkende båret af dette regex. Det matchede
+    # «jeg kunne ikke køre testene gennem bash» i en 4.781-tegns rapport —
+    # altså en redegørelse for at verifikationen ikke KUNNE lade sig gøre,
+    # læst som en ordre om at springe den over. Uden længde-grænsen fyrer
+    # regexet på enhver nægtelse i nærheden af ordet «test».
+    if kort and re.search(r"\b(ikke|not|without|uden)\b.{0,24}\b(test|verify|verificer)", lower):
         evidence.append("asks to avoid verification")
     return evidence[:4]
 
@@ -418,7 +584,11 @@ def affective_pushback_section(user_message: str) -> str | None:
         _emit_pushback_telemetry("affective_pushback", triggered=False, reason="no_evidence")
         return None
 
-    if strength >= 0.75:
+    # Fatigue comes from Jarvis' own tool-error/mood signals. It can ask for a
+    # smaller plan, but it is not evidence that the user objects to every tool
+    # in the turn. A firm veto here repeated on unrelated tools and forced
+    # one-shot overrides for each of them.
+    if strength >= 0.75 and feeling != "fatigue":
         action = "firm_pushback"
         instruction = (
             "Klassifikation: firm_pushback band — affect-intensity ≥0.75 + "

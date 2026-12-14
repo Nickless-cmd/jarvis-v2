@@ -36,6 +36,8 @@ def _ensure_runtime_initiatives_table(conn: sqlite3.Connection) -> None:
             last_action_at TEXT NOT NULL DEFAULT '',
             abandoned_at TEXT NOT NULL DEFAULT '',
             action_summary TEXT NOT NULL DEFAULT '',
+            disposition TEXT NOT NULL DEFAULT '',
+            disposition_reason TEXT NOT NULL DEFAULT '',
             outcome TEXT NOT NULL DEFAULT '',
             outcome_note TEXT NOT NULL DEFAULT '',
             user_approved_at TEXT NOT NULL DEFAULT '',
@@ -67,6 +69,14 @@ def _ensure_runtime_initiatives_table(conn: sqlite3.Connection) -> None:
         "ALTER TABLE runtime_initiatives ADD COLUMN first_seeded_at TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE runtime_initiatives ADD COLUMN last_action_at TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE runtime_initiatives ADD COLUMN abandoned_at TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE runtime_initiatives ADD COLUMN disposition TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE runtime_initiatives ADD COLUMN disposition_reason TEXT NOT NULL DEFAULT ''",
+        # SESSION-BINDING (14/10-2026). Et initiativ er det tredje urs
+        # indgang: heartbeat plukker en række herfra og starter et run. Uden
+        # kolonnen tabes samtalen undervejs — scheduled → initiativ →
+        # heartbeat → `auto-heartbeat`, selv når scheduled-tasken vidste hvor
+        # den hørte til. '' = systemets eget initiativ, ingen samtale.
+        "ALTER TABLE runtime_initiatives ADD COLUMN session_id TEXT NOT NULL DEFAULT ''",
     ):
         try:
             conn.execute(col_sql)
@@ -96,10 +106,13 @@ def _runtime_initiative_from_row(row: sqlite3.Row) -> dict[str, object]:
         "last_action_at": d.get("last_action_at", ""),
         "abandoned_at": d.get("abandoned_at", ""),
         "action_summary": d.get("action_summary", ""),
+        "disposition": d.get("disposition", ""),
+        "disposition_reason": d.get("disposition_reason", ""),
         "outcome": d.get("outcome", ""),
         "outcome_note": d.get("outcome_note", ""),
         "user_approved_at": d.get("user_approved_at", ""),
         "updated_at": d.get("updated_at", ""),
+        "session_id": d.get("session_id", ""),
     }
 
 
@@ -119,6 +132,7 @@ def create_runtime_initiative(
     updated_at: str,
     scheduled_for_user_id: str | None = None,
     initiated_by: str | None = None,
+    session_id: str = "",
 ) -> dict[str, object]:
     # Auto-stamp from workspace_context if caller did not provide values.
     if scheduled_for_user_id is None and initiated_by is None:
@@ -147,9 +161,10 @@ def create_runtime_initiative(
                 next_attempt_at,
                 updated_at,
                 scheduled_for_user_id,
-                initiated_by
+                initiated_by,
+                session_id
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 initiative_id,
@@ -166,6 +181,7 @@ def create_runtime_initiative(
                 updated_at,
                 scheduled_for_user_id,
                 initiated_by,
+                str(session_id or ""),
             ),
         )
         conn.commit()
@@ -199,10 +215,13 @@ def get_runtime_initiative(initiative_id: str) -> dict[str, object] | None:
                 last_action_at,
                 abandoned_at,
                 action_summary,
+                disposition,
+                disposition_reason,
                 outcome,
                 outcome_note,
                 user_approved_at,
-                updated_at
+                updated_at,
+                session_id
             FROM runtime_initiatives
             WHERE initiative_id = ?
             LIMIT 1
@@ -250,10 +269,13 @@ def find_pending_runtime_initiative_by_focus(
                 last_action_at,
                 abandoned_at,
                 action_summary,
+                disposition,
+                disposition_reason,
                 outcome,
                 outcome_note,
                 user_approved_at,
-                updated_at
+                updated_at,
+                session_id
             FROM runtime_initiatives
             WHERE {' AND '.join(clauses)}
             ORDER BY id DESC
@@ -311,10 +333,13 @@ def list_runtime_initiatives(
                 last_action_at,
                 abandoned_at,
                 action_summary,
+                disposition,
+                disposition_reason,
                 outcome,
                 outcome_note,
                 user_approved_at,
-                updated_at
+                updated_at,
+                session_id
             FROM runtime_initiatives
             {where_sql}
             ORDER BY id DESC
@@ -342,6 +367,15 @@ def update_runtime_initiative(
     last_action_at: str | None = None,
     abandoned_at: str | None = None,
     action_summary: str | None = None,
+    disposition: str | None = None,
+    disposition_reason: str | None = None,
+    # MÅLT 7/11-2026: `endorse_long_term_intention` kaldte med `user_approved_at`
+    # og `outcome_note` — men ingen af dem fandtes her. Hvert eneste forsoeg paa
+    # at godkende et livsprojekt kastede derfor TypeError, og `user_approved_at`
+    # var tom i ALLE raekker. Det er grunden til at Bjoerns mange godkendelser
+    # ikke landede nogen steder. Kolonnerne fandtes hele tiden i skemaet.
+    user_approved_at: str | None = None,
+    outcome_note: str | None = None,
     updated_at: str,
 ) -> dict[str, object] | None:
     updates: list[str] = ["updated_at = ?"]
@@ -361,6 +395,10 @@ def update_runtime_initiative(
         "last_action_at": last_action_at,
         "abandoned_at": abandoned_at,
         "action_summary": action_summary,
+        "disposition": disposition,
+        "disposition_reason": disposition_reason,
+        "user_approved_at": user_approved_at,
+        "outcome_note": outcome_note,
     }
     for column, value in field_map.items():
         if value is None:

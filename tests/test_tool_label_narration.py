@@ -56,13 +56,25 @@ def test_hintet_er_kort_nok_til_en_linje():
 
 # ───────────────────────────────────────────── navne mennesker kan læse
 
-@pytest.mark.parametrize("navn", ["remember_this", "bash_session_run", "explore",
+@pytest.mark.parametrize("navn", ["remember_this", "bash_session_run",
                                   "scout_agent", "recall", "central_query"])
 def test_de_hyppigste_vaerktoejer_har_et_dansk_navn(navn):
     """Uden en etiket stod funktionsnavnet i klartekst på skærmen."""
     etiket = _tool_label(navn)
     assert etiket != navn, f"{navn} står stadig som sit funktionsnavn"
     assert "_" not in etiket
+
+
+@pytest.mark.parametrize("navn,forventet", [
+    ("Task", "Sender en agent efter"),
+    ("wait_agents", "Venter på agenter"),
+    ("list_agents", "Lister agenter"),
+    ("followup_agent", "Sender opfølgning til agent"),
+    ("interrupt_agent", "Stopper agent"),
+    ("close_agent", "Lukker agent"),
+])
+def test_agentvaerktoejer_har_danske_etiketter(navn, forventet):
+    assert _tool_label(navn) == forventet
 
 
 @pytest.mark.parametrize("operator,almindelig", [

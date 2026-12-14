@@ -396,6 +396,21 @@ class TestCachePrefixInvariant:
             "stable) står på SAMME position i begge bygge-funktioner."
         )
 
+    def test_prefixet_naar_helt_frem_til_hale_markoeren(self):
+        """Vagten ovenfor siger kun «er et præfiks» — den er tavs om hvor LANGT
+        det er. Målt 14/11-2026 stoppede det 1.959 tegn før den cachebare
+        grænse: milepæle og capability truth lå i live-prompten men ikke i
+        præfikset, så præcis det stykke stod koldt hver gang uden at nogen test
+        sagde noget. Kravet er derfor ikke «et præfiks» men «nå frem til
+        hale-markøren».
+        """
+        warm, full = self._build_both()
+        rest = full[len(warm):]
+        assert rest.lstrip().startswith("⟦◆DYNAMIC-TAIL"), (
+            "warmer-prefixet stopper før hale-markøren — så varmes et stykke "
+            f"stabilt indhold aldrig op. Næste stykke i live er: {rest[:120]!r}"
+        )
+
     def test_honesty_rules_inside_the_shared_prefix(self):
         # Ærligheds-reglen (handling + epistemisk) skal ligge i den DELTE (cachede)
         # del — ikke kun i live-halen — så warmer-cron pre-varmer den. Efter
@@ -473,20 +488,39 @@ def test_delfordelingens_navne_kan_ikke_komme_ud_af_trit_med_indholdet():
 
     Navnet afledes nu af stykkets FØRSTE LINJE, som ikke kan komme ud af trit
     med sit eget indhold.
+
+    6/10-2026: vagten læste tidligere KILDETEKSTEN i prompt_contract. Da
+    telemetrien blev udskilt til `prompt_assembly_telemetri`, målte den ikke
+    længere noget — og en streng-vagt måler i forvejen formatering, ikke
+    adfærd (husets regel: parse AST'en, eller test adfærden). Nu testes
+    PARRINGEN direkte: hvert navn skal komme fra sit EGET stykke.
     """
-    import re
-    import pathlib
+    from core.services.prompt_assembly_telemetri import label_of, rangordn
 
-    kilde = pathlib.Path("core/services/prompt_contract.py").read_text()
-    afsnit = kilde[kilde.index("NAVNET AFLEDES AF INDHOLDET"):]
-    afsnit = afsnit[: afsnit.index("_largest = _ranked[:8]")]
+    stykker = [
+        "# Alfa\nkrop der er lang nok til at vinde\n" + "x" * 100,
+        "Beta:\nkortere krop",
+        "",                                   # tomme stykker skal falde ud
+        "## Gamma\n" + "y" * 50,
+    ]
+    rang = rangordn(stykker)
+    assert [n for n, _ in rang] == ["Alfa", "Gamma", "Beta"], rang
+    # og tegn-tallet hører til NAVNETS eget stykke, ikke til et naboindeks
+    efter_navn = dict(rang)
+    for s in stykker:
+        if s:
+            assert efter_navn[label_of(s)] == len(s), s[:20]
 
-    assert "_label_of(part) " in afsnit or "_label_of(part)," in afsnit, (
-        "navnet skal komme fra stykket selv"
-    )
-    assert "enumerate(derived_inputs)" not in afsnit, (
-        "indeks-zip mod en liste der ikke vokser i takt må ikke komme tilbage"
-    )
+
+def test_navnet_taaler_et_stykke_uden_overskrift():
+    """Fallback'en faar ogsaa `.replace(" ", "_")` — den har altid returneret
+    `(uden_overskrift)` med underscore. Pinnet som FORLAEGGET er, ikke som det
+    kunne se paenere ud: en bevidst forbedring her ville aendre et navn som
+    telemetri og scripts allerede grupperer paa."""
+    from core.services.prompt_assembly_telemetri import label_of
+    assert label_of("") == "(uden_overskrift)"
+    assert label_of("   \n\n") == "(uden_overskrift)"
+    assert label_of("to ord her") == "to_ord_her"
 
 
 # ---------------------------------------------------------------------------
@@ -509,13 +543,15 @@ def _prompt_contract_kilde() -> str:
 
 
 def test_adfaerds_gates_er_fredet_mod_budgettet():
+    from core.services.prompt_protected_sections import PROTECTED_SECTION_NAMES
+
     kilde = _prompt_contract_kilde()
-    i = kilde.find("_NEVER_DROP_LABELS = (")
-    assert i > 0, "_NEVER_DROP_LABELS findes ikke længere — blev fredningen fjernet?"
-    blok = kilde[i:i + 400]
+    assert "_NEVER_DROP_LABELS = _protected.PROTECTED_SECTION_NAMES" in kilde, (
+        "budgettet bruger ikke længere fredningslisten"
+    )
     for label in ("pinned identity context", "decision adherence gate",
-                  "loop-compliance self-check"):
-        assert label in blok, "%s er ikke fredet mod budget-eviction" % label
+                  "loop-compliance self-check", "ptc toolbox", "mandat (Bjørn)"):
+        assert label in PROTECTED_SECTION_NAMES, "%s er ikke fredet" % label
 
 
 def test_budgettet_bruger_fredningslisten_og_ikke_ét_label():
@@ -551,11 +587,13 @@ def test_budgettet_har_plads_til_de_taendte_sektioner():
 
 def test_hoerelsen_har_et_kaldested():
     kilde = _prompt_contract_kilde()
-    assert "_visible_visual_memory_section()" in kilde, (
+    assert "append_sensory_context(mode=_slim_mode, add=_tail_add, on_error=_sec_err)" in kilde, (
         "sektionen med lyd/musik/morgentråd kaldes ikke fra prompt_contract — "
         "så er hørelsen tavs igen"
     )
-    assert '_tail_add("senses and continuity"' in kilde
+    from core.services import prompt_sensory_state
+    import inspect
+    assert "_visible_visual_memory_section(mode=mode)" in inspect.getsource(prompt_sensory_state.append_sensory_context)
 
 
 def test_sanse_sektionen_er_ikke_blacklistet():
@@ -565,39 +603,31 @@ def test_sanse_sektionen_er_ikke_blacklistet():
     assert "senses and continuity" not in TAIL_NOISE_LABELS
 
 
-# ── Adoptions-løftestangen, 06-09-2026 ──────────────────────────────────────
-# `explore` var bygget, testet, registreret OG synligt i alle scopes — og blev
-# stadig ikke brugt. Bedt om at finde SSRF-værnet lavede han 13 bash-kald og
-# konkluderede forkert at værnet ikke fandtes, mens filen lå der.
-# Tilgængelighed er ikke adoption; løftestangen er prompten.
+# ── Adoptions-løftestangen, nu via agent-kontraktens ene Task-vej ───────────
 
-def test_explore_vejledningen_staar_i_prompten():
-    import inspect
+def test_task_vejledningen_staar_i_promptsektionen(monkeypatch):
+    monkeypatch.setattr(
+        "core.services.agent_contract_service.capability_enabled", lambda: True,
+    )
+    from core.services.prompt_sections.task_adoption import task_adoption_hint
 
-    import core.services.prompt_contract as pc
-    kilde = inspect.getsource(pc)
-    assert "scout before reading wide" in kilde
+    assert "`Task`" in task_adoption_hint()
 
 
-def test_vejledningen_siger_ogsaa_hvornaar_man_IKKE_skal():
-    """Uden den sidste sætning bliver explore en omvej når han allerede ved
-    hvilken fil det er."""
-    import inspect
+def test_task_vejledningen_siger_ogsaa_hvornaar_man_IKKE_skal(monkeypatch):
+    monkeypatch.setattr(
+        "core.services.agent_contract_service.capability_enabled", lambda: True,
+    )
+    from core.services.prompt_sections.task_adoption import task_adoption_hint
 
-    import core.services.prompt_contract as pc
-    kilde = inspect.getsource(pc)
-    afsnit = kilde[kilde.index("scout before reading wide"):][:800]
-    assert "laes den selv" in afsnit
+    assert "laes eller ret den selv" in task_adoption_hint()
 
 
-def test_vejledningen_er_kort():
-    """Awareness-budgettet er delt. En vejledning der fylder som en manual
-    skubber noget andet ud."""
-    import re
+def test_task_vejledningen_er_kort(monkeypatch):
+    monkeypatch.setattr(
+        "core.services.agent_contract_service.capability_enabled", lambda: True,
+    )
+    from core.services.prompt_sections.task_adoption import task_adoption_hint
 
-    import core.services.prompt_contract as pc
-    import inspect
-    m = re.search(r'_awareness_add\(8, "scout before reading wide", \(\n(.*?)\n    \)\)',
-                  inspect.getsource(pc), re.S)
-    tekst = "".join(re.findall(r'"([^"]+)"', m.group(1)))
+    tekst = task_adoption_hint()
     assert len(tekst) < 500, f"{len(tekst)} tegn er for meget til én vejledning"

@@ -28,6 +28,7 @@ Containment:
 from __future__ import annotations
 
 import fcntl
+import codecs
 import json
 import logging
 import os
@@ -42,7 +43,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,45 @@ _PID_PATH = _STATE_DIR / "bash_session.pid"
 _MAX_SESSIONS = 8
 _OUTPUT_LIMIT_BYTES = 32 * 1024
 _DEFAULT_TIMEOUT = 30
+
+#: Variabler daemonen og dens shells IKKE må arve fra den proces der startede
+#: daemonen. `DBUS_SESSION_BUS_ADDRESS` får Python-processer i shellen til at
+#: vælge den låste SecretService-nøgleringe, og `keyring_store` hang da på en
+#: oplåsnings-dialog der aldrig kommer (CT105 12/11-2026: 33 kald ramte
+#: 120 s-timeouten). Serverens egne processer har ingen D-Bus.
+_ARVES_IKKE: tuple[str, ...] = ("DBUS_SESSION_BUS_ADDRESS",)
+
+
+def _uden_arvede(env: dict[str, str]) -> dict[str, str]:
+    return {k: v for k, v in env.items() if k not in _ARVES_IKKE}
+
+
+def _daemon_env() -> dict[str, str]:
+    """Miljøet daemonen startes med: den startende proces' miljø, uden D-Bus."""
+    return _uden_arvede(dict(os.environ))
+
+
+def _shell_env() -> dict[str, str]:
+    """Miljøet en session-shell startes med (PTY-indstillinger + uden D-Bus)."""
+    return dict(
+        _daemon_env(),
+        PS1="",
+        # PS2="" bevidst: protokollen wrapper hver kommando i "{ ... }",
+        # så bash printer ALTID continuation-prompt som normal del af flowet
+        # — PS2 kan derfor ikke bruges til desync-detektion (afprøvet og
+        # forkastet 18. aug 2026: gav falsk positiv på hver kommando).
+        PS2="",
+        TERM="dumb",
+        # 2026-05-16 fix: pty hænger fordi git/less/man auto-pager
+        # venter på "Press RETURN to continue". Tving alle pagers
+        # til at bare dumpe output uden interaktion.
+        GIT_PAGER="cat",
+        PAGER="cat",
+        LESS="FRX",  # F=quit-if-one-screen, R=raw, X=no-init
+        # Forhindre interaktive prompts fra andre værktøjer
+        DEBIAN_FRONTEND="noninteractive",
+    )
+
 _IDLE_SESSION_TTL = 30 * 60
 _IDLE_DAEMON_TTL = 60 * 60
 _CLIENT_CONNECT_TIMEOUT = 5.0
@@ -89,6 +129,10 @@ class _Session:
         #: ligesom baggrunds-jobbenes titel — ellers maa panelet gaette.
         self.titel = ""
         self.arbejde = False
+        # Den almindelige `bash`-shell tilhører én chat/run-scope. Daemonen
+        # overlever API-genstarter, så scopet skal leve HER og ikke kun i den
+        # proceslokale pool; ellers bliver alle shells anonyme efter restart.
+        self.arbejde_scope = ""
         #: Kommandoen fra sidste `run`. Kun meningsfuld MENS laasen holdes —
         #: derfor ryddes den aldrig, og `_list_row` viser den kun naar
         #: `lock.locked()`. Det sparer et try/finally om hele `run`s krop,
@@ -100,24 +144,7 @@ class _Session:
                 os.execvpe(
                     "bash",
                     ["bash", "--noprofile", "--norc", "-i"],
-                    dict(
-                        os.environ,
-                        PS1="",
-                        # PS2="" bevidst: protokollen wrapper hver kommando i "{ ... }",
-                        # så bash printer ALTID continuation-prompt som normal del af flowet
-                        # — PS2 kan derfor ikke bruges til desync-detektion (afprøvet og
-                        # forkastet 18. aug 2026: gav falsk positiv på hver kommando).
-                        PS2="",
-                        TERM="dumb",
-                        # 2026-05-16 fix: pty hænger fordi git/less/man auto-pager
-                        # venter på "Press RETURN to continue". Tving alle pagers
-                        # til at bare dumpe output uden interaktion.
-                        GIT_PAGER="cat",
-                        PAGER="cat",
-                        LESS="FRX",  # F=quit-if-one-screen, R=raw, X=no-init
-                        # Forhindre interaktive prompts fra andre værktøjer
-                        DEBIAN_FRONTEND="noninteractive",
-                    ),
+                    _shell_env(),
                 )
             except Exception:
                 os._exit(127)
@@ -196,11 +223,54 @@ class _Session:
                 return True
         return False
 
-    def run(self, command: str, timeout: float = _DEFAULT_TIMEOUT) -> dict[str, Any]:
+    def run(
+        self,
+        command: str,
+        timeout: float = _DEFAULT_TIMEOUT,
+        on_output: Callable[[str], None] | None = None,
+    ) -> dict[str, Any]:
         if not self.alive():
             return {"status": "error", "error": "session terminated"}
 
-        with self.lock:
+        dispatched_at = time.monotonic()
+        self.lock.acquire()
+        lock_acquired_at = time.monotonic()
+        first_output_at: float | None = None
+        had_output = False
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        captured = b""
+
+        def _timed(payload: dict[str, Any]) -> dict[str, Any]:
+            ended_at = time.monotonic()
+            payload["_timing"] = {
+                "route": "server_persistent_shell",
+                "dispatch_to_lock_ms": max(0, round((lock_acquired_at - dispatched_at) * 1000)),
+                "dispatch_to_spawn_ms": None,
+                "first_output_ms": (
+                    None
+                    if first_output_at is None
+                    else max(0, round((first_output_at - dispatched_at) * 1000))
+                ),
+                "process_ms": max(0, round((ended_at - lock_acquired_at) * 1000)),
+                "had_output": had_output,
+            }
+            return payload
+
+        def _emit(data: bytes, *, final: bool = False) -> None:
+            nonlocal captured, first_output_at, had_output
+            if data:
+                had_output = True
+                if first_output_at is None:
+                    first_output_at = time.monotonic()
+                captured = (captured + data)[-_OUTPUT_LIMIT_BYTES * 2 :]
+            text = decoder.decode(data, final=final)
+            if text and on_output is not None:
+                try:
+                    on_output(text)
+                except Exception as exc:
+                    logger.debug("bash_session live-output callback failed: %s", exc)
+
+        try:
             self.last_used = time.time()
             self.running_command = command[:160]
             # Ryd efterladt output fra en tidligere timeout/afbrudt kommando, så det ikke
@@ -225,9 +295,9 @@ class _Session:
             try:
                 os.write(self.fd, payload)
             except OSError as exc:
-                return {"status": "error", "error": f"write failed: {exc}"}
+                return _timed({"status": "error", "error": f"write failed: {exc}"})
 
-            buf = b""
+            pending = b""
             exit_code: int | None = None
             deadline = time.time() + max(1.0, float(timeout))
             marker_b = marker.encode()
@@ -244,18 +314,33 @@ class _Session:
                     break
                 if not chunk:
                     break
-                buf += chunk
-                if marker_b in buf:
-                    pre, _, post = buf.partition(marker_b)
+                pending += chunk
+                marker_at = pending.find(marker_b)
+                if marker_at >= 0 and b"\n" in pending[marker_at + len(marker_b):]:
+                    pre = pending[:marker_at]
+                    post = pending[marker_at + len(marker_b):]
+                    _emit(pre)
                     tail = post.split(b"\n", 1)[0].strip()
                     try:
                         exit_code = int(tail.decode().split()[0])
                     except Exception:
                         exit_code = None
-                    buf = pre
+                    pending = b""
                     break
-                if len(buf) > _OUTPUT_LIMIT_BYTES * 2:
-                    buf = buf[-_OUTPUT_LIMIT_BYTES * 2:]
+                if marker_at >= 0:
+                    _emit(pending[:marker_at])
+                    pending = pending[marker_at:]
+                    continue
+                keep = 0
+                max_keep = min(len(pending), len(marker_b) - 1)
+                for size in range(max_keep, 0, -1):
+                    if pending.endswith(marker_b[:size]):
+                        keep = size
+                        break
+                safe_end = len(pending) - keep
+                if safe_end:
+                    _emit(pending[:safe_end])
+                    pending = pending[safe_end:]
             else:
                 # Timeout: enten kører kommandoen stadig, ELLER shell'en står i en
                 # continuation-tilstand og har spist markøren. I begge tilfælde er den
@@ -284,30 +369,37 @@ class _Session:
                         self.terminate()
                     except Exception:
                         pass
-                    return {
+                    _emit(pending, final=True)
+                    return _timed({
                         "status": "error",
                         "session_id": self.session_id,
                         "command": command[:160],
                         "error": "session terminated (desync efter timeout — genåbnes ved næste kald)",
-                        "output": _decode(buf)[-_OUTPUT_LIMIT_BYTES:],
-                    }
-                return {
+                        "output": _decode(captured)[-_OUTPUT_LIMIT_BYTES:],
+                    })
+                _emit(pending, final=True)
+                return _timed({
                     "status": "timeout",
                     "session_id": self.session_id,
                     "command": command[:160],
                     "timeout_seconds": timeout,
-                    "output": _decode(buf)[-_OUTPUT_LIMIT_BYTES:],
+                    "output": _decode(captured)[-_OUTPUT_LIMIT_BYTES:],
                     "note": "Command did not finish within timeout (afbrudt; sessionen er "
                     "resynkroniseret og klar til næste kommando).",
-                }
+                })
 
-            return {
+            if pending:
+                _emit(pending)
+            _emit(b"", final=True)
+            return _timed({
                 "status": "ok",
                 "session_id": self.session_id,
                 "command": command[:160],
                 "exit_code": exit_code,
-                "output": _decode(buf)[-_OUTPUT_LIMIT_BYTES:],
-            }
+                "output": _decode(captured)[-_OUTPUT_LIMIT_BYTES:],
+            })
+        finally:
+            self.lock.release()
 
     def terminate(self) -> None:
         """Dræb shellen UDEN at tage sessionens lås.
@@ -333,9 +425,31 @@ class _Session:
         except Exception as exc:
             logger.debug("bash_session %s terminate failed: %s", self.session_id, exc)
 
+    def _reap_now(self, timeout: float = 2.0) -> bool:
+        """Høst barnet efter drabet. True når det er væk.
+
+        HVORFOR (18/10-2026): ``terminate()`` sender SIGKILL som sidste udvej
+        og vender tilbage UDEN at kalde ``alive()`` bagefter — og SIGKILL er
+        ikke instant, så et kald lige efter ville stadig se den som levende.
+        ``_reaper`` pop'er samtidig sessionen ud af ``sessions`` FØR den kalder
+        ``close()``, så ingen ser den igen: barnet blev liggende som zombie.
+        Målt: 30 ``bash``-zombier på 23 timer, alle med daemonen som forælder.
+        """
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                pid, _ = os.waitpid(self.pid, os.WNOHANG)
+            except ChildProcessError:  # allerede høstet — målet er nået
+                return True
+            if pid == self.pid:
+                return True
+            time.sleep(0.05)
+        return False
+
     def close(self) -> None:
         """Dræb shellen og luk pty'en. Vender tilbage selv om en kommando kører."""
         self.terminate()
+        self._reap_now()
         # Fd'en maa kun lukkes naar ingen select'er paa den: lukkes den under
         # en anden traads select(), kan nummeret blive genbrugt af en helt
         # anden fil. Bash er doed nu, saa en koerende `run` slipper laasen med
@@ -383,6 +497,7 @@ def _list_row(sid: str, sess: _Session, now: float) -> dict[str, Any]:
         # `titel` er hvad den viser i stedet for «aaben shell».
         "titel": sess.titel,
         "arbejde": sess.arbejde,
+        "arbejde_scope": sess.arbejde_scope,
         # `running_command` ryddes aldrig; den er kun sand mens låsen holdes.
         "command": sess.running_command if optaget else "",
     }
@@ -429,10 +544,32 @@ def _daemon_main() -> int:
     sess_lock = threading.Lock()
     last_activity = [time.time()]
 
+    def _reap_orphans() -> int:
+        """Høst ALLE døde børn, ikke kun sessionernes. Sikkerhedsnet.
+
+        HVORFOR (18/10-2026): en session der pop'es ud af ``sessions`` uden at
+        ``close()`` når at reape — eller en ``pty.fork`` der fejler halvvejs i
+        ``_Session.__init__`` — efterlader ellers et lig som ingen ser igen.
+        ``WNOHANG`` returnerer kun døde børn, så levende shells er urørte; en
+        shell der allerede er høstet giver ``ChildProcessError`` i ``alive()``,
+        som allerede tolker det som «død».
+        """
+        n = 0
+        while True:
+            try:
+                pid, _ = os.waitpid(-1, os.WNOHANG)
+            except (ChildProcessError, OSError):  # ingen børn tilbage at høste
+                break
+            if pid == 0:
+                break
+            n += 1
+        return n
+
     def _reaper() -> None:
         while True:
             time.sleep(60)
             now = time.time()
+            _reap_orphans()
             # VIGTIGT (fix 13. sep 2026): pop under låsen, luk UDENFOR.
             # `s.close()` tager sessionens EGEN lås, som en igangværende `run` holder
             # i op til kommandotidens timeout (max 300s). Blev lukningen gjort inde i
@@ -501,6 +638,7 @@ def _daemon_main() -> int:
                     # at vaere maerket som arbejde hele sin levetid.
                     sess.titel = str(req.get("titel") or "")[:120]
                     sess.arbejde = bool(req.get("arbejde"))
+                    sess.arbejde_scope = str(req.get("arbejde_scope") or "")[:240]
                 except Exception as exc:
                     _send(client, {"status": "error", "error": f"spawn failed: {exc}"})
                     return
@@ -526,8 +664,24 @@ def _daemon_main() -> int:
                     timeout = max(1.0, min(float(timeout), 300.0))
                 except Exception:
                     timeout = _DEFAULT_TIMEOUT
-                result = sess.run(cmd, timeout=timeout)
-                _send(client, result)
+                stream_output = bool(req.get("stream"))
+                sequence = [0]
+
+                def _stream(chunk: str) -> None:
+                    sequence[0] += 1
+                    _send_live_nonblocking(client, {
+                        "type": "output_delta",
+                        "stream": "combined",
+                        "seq": sequence[0],
+                        "chunk": chunk,
+                    })
+
+                result = sess.run(
+                    cmd,
+                    timeout=timeout,
+                    on_output=_stream if stream_output else None,
+                )
+                _send(client, {"type": "result", **result} if stream_output else result)
 
             elif op == "close":
                 sid = str(req.get("session_id") or "")
@@ -577,6 +731,15 @@ def _send(client: socket.socket, payload: dict[str, Any]) -> None:
         client.sendall((json.dumps(payload) + "\n").encode("utf-8"))
     except Exception:
         pass
+
+
+def _send_live_nonblocking(client: socket.socket, payload: dict[str, Any]) -> bool:
+    """Best-effort live projection; never hold the shell session on a slow reader."""
+    data = (json.dumps(payload) + "\n").encode("utf-8")
+    try:
+        return client.send(data, socket.MSG_DONTWAIT) == len(data)
+    except (BlockingIOError, InterruptedError, TimeoutError, OSError):  # blokeret lytter maa ikke bremse sessionen — rammen droppes
+        return False
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -703,6 +866,7 @@ def _spawn_daemon() -> None:
             stderr=subprocess.DEVNULL,
             start_new_session=True,
             close_fds=True,
+            env=_daemon_env(),
         )
     except Exception as exc:
         logger.warning("bash_session: spawn daemon failed: %s", exc)
@@ -728,7 +892,11 @@ def _ping_daemon() -> bool:
         return False
 
 
-def _client_call_once(payload: dict[str, Any], timeout: float = 310.0) -> dict[str, Any]:
+def _client_call_once(
+    payload: dict[str, Any],
+    timeout: float = 310.0,
+    on_output: Callable[..., None] | None = None,
+) -> dict[str, Any]:
     """Ét IPC-forsøg mod daemonen. Ingen selv-helbredelse — se _client_call."""
     if not _ensure_daemon_running():
         return {"status": "error", "error": "bash session daemon unavailable"}
@@ -739,23 +907,51 @@ def _client_call_once(payload: dict[str, Any], timeout: float = 310.0) -> dict[s
         s.settimeout(timeout)
         s.sendall((json.dumps(payload) + "\n").encode("utf-8"))
         data = b""
-        while b"\n" not in data:
+        while True:
             chunk = s.recv(65536)
             if not chunk:
                 break
             data += chunk
             if len(data) > 4_000_000:
                 break
+            while b"\n" in data:
+                line, data = data.split(b"\n", 1)
+                if not line:
+                    continue
+                frame = json.loads(line.decode("utf-8"))
+                frame_type = frame.get("type")
+                if frame_type == "output_delta":
+                    if on_output is not None:
+                        try:
+                            on_output(
+                                stream=str(frame.get("stream") or "combined"),
+                                seq=int(frame.get("seq") or 0),
+                                chunk=str(frame.get("chunk") or ""),
+                            )
+                        except Exception as exc:
+                            logger.debug("bash_session client output callback failed: %s", exc)
+                    continue
+                if frame_type == "result":
+                    s.close()
+                    return {key: value for key, value in frame.items() if key != "type"}
+                # A frame without a type is the legacy terminal response.
+                if frame_type is None:
+                    s.close()
+                    return frame
         s.close()
-        line = data.split(b"\n", 1)[0]
-        if not line:
+        if not data:
             return {"status": "error", "error": "empty response from daemon"}
-        return json.loads(line.decode("utf-8"))
+        frame = json.loads(data.decode("utf-8"))
+        return {key: value for key, value in frame.items() if key != "type"}
     except Exception as exc:
         return {"status": "error", "error": f"daemon ipc failed: {exc}"}
 
 
-def _client_call(payload: dict[str, Any], timeout: float = 310.0) -> dict[str, Any]:
+def _client_call(
+    payload: dict[str, Any],
+    timeout: float = 310.0,
+    on_output: Callable[..., None] | None = None,
+) -> dict[str, Any]:
     """Send ét kald til daemonen — og helbred den selv hvis den er hængt.
 
     Rod (målt 13. sep 2026): daemonen kunne hænge mens den STADIG svarede på ping
@@ -768,7 +964,8 @@ def _client_call(payload: dict[str, Any], timeout: float = 310.0) -> dict[str, A
     run-heal returneres en eksplicit fejl, så kalderen åbner en frisk session. Det er
     samme kontrakt som desync-stien i `_Session.run`.
     """
-    result = _client_call_once(payload, timeout=timeout)
+    call_kwargs = {"on_output": on_output} if on_output is not None else {}
+    result = _client_call_once(payload, timeout=timeout, **call_kwargs)
     if result.get("status") != "error":
         return result
     err = str(result.get("error") or "")
@@ -784,7 +981,7 @@ def _client_call(payload: dict[str, Any], timeout: float = 310.0) -> dict[str, A
             "session_id": str(payload.get("session_id") or ""),
             "error": "session lost (daemonen var hængt og blev genstartet — åbn en ny session)",
         }
-    return _client_call_once(payload, timeout=timeout)
+    return _client_call_once(payload, timeout=timeout, **call_kwargs)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -797,14 +994,17 @@ def _exec_bash_session_open(args: dict[str, Any]) -> dict[str, Any]:
         {"op": "open", "titel": str(args.get("titel") or "")}, timeout=10.0)
 
 
-def _open_arbejdssession() -> dict[str, Any]:
+def _open_arbejdssession(scope: str = "") -> dict[str, Any]:
     """Aabn den DELTE arbejds-shell — den `bash`-vaerktoejet genbruger.
 
     Adskilt fra `_exec_bash_session_open` fordi den ikke er en opgave. Den
     skal ikke i baggrundsjob-panelet, og daemonen maerker den derfor ved
     fødselen frem for at panelet gaetter bagefter.
     """
-    return _client_call({"op": "open", "arbejde": True}, timeout=10.0)
+    return _client_call(
+        {"op": "open", "arbejde": True, "arbejde_scope": str(scope)[:240]},
+        timeout=10.0,
+    )
 
 
 def _exec_bash_session_run(args: dict[str, Any]) -> dict[str, Any]:
@@ -819,10 +1019,27 @@ def _exec_bash_session_run(args: dict[str, Any]) -> dict[str, Any]:
         timeout = max(1.0, min(float(timeout), 300.0))
     except Exception:
         timeout = _DEFAULT_TIMEOUT
+    from core.runtime.settings import load_settings
+    from core.services.tool_execution_trace import emit_current_output, note_executor_timing
+
+    live_output = bool(load_settings().live_tool_output_enabled)
+
+    def _on_output(*, stream: str, seq: int, chunk: str) -> None:
+        emit_current_output(stream, chunk, seq=seq)
+
     svar = _client_call(
-        {"op": "run", "session_id": sid, "command": cmd, "timeout": timeout},
+        {
+            "op": "run",
+            "session_id": sid,
+            "command": cmd,
+            "timeout": timeout,
+            "stream": live_output,
+        },
         timeout=timeout + 10.0,
+        on_output=_on_output if live_output else None,
     )
+    timing = svar.pop("_timing", None)
+    note_executor_timing(str(args.get("_runtime_tool_use_id") or ""), timing)
     # K10: sig det ogsaa naar modellen kalder sessionen DIREKTE. `bash`
     # rapporterede paa sin vedvarende gren, men denne indgang gik udenom.
     from core.services.shell_confinement_report import VEDVARENDE, vedhaeft

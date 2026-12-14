@@ -1,0 +1,9 @@
+12:30:48 planned correlation ids: ['probe-serie-20261203-123048-1', 'probe-serie-20261203-123048-2', 'probe-serie-20261203-123048-3']
+12:30:53 gate open; subscriptions ['sub_8874ad7a6b19c007a4b796dc4ca18c22']
+12:30:53 emitted probe-serie-20261203-123048-1: {'correlation_id': 'probe-serie-20261203-123048-1', 'status': 'queued', 'event_id': 'evt_b406de5be0d26d5be13bdb4d', 'matched': 1, 'queued': 1, 'traced': True}
+12:31:18 probe-serie-20261203-123048-1: answered
+12:31:18 emitted probe-serie-20261203-123048-2: {'correlation_id': 'probe-serie-20261203-123048-2', 'status': 'queued', 'event_id': 'evt_dcb8589dc27aab1aa2b2a8a9', 'matched': 1, 'queued': 1, 'traced': True}
+12:32:18 probe-serie-20261203-123048-2: answered
+12:32:19 emitted probe-serie-20261203-123048-3: {'correlation_id': 'probe-serie-20261203-123048-3', 'status': 'queued', 'event_id': 'evt_084e32488f2a7f45a6b4c7ae', 'matched': 1, 'queued': 1, 'traced': True}
+12:32:39 probe-serie-20261203-123048-3: answered
+12:32:39 report written: /home/bs/.jarvis-v2/nexus/probe-series-20261203-123048.json

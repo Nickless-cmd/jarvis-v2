@@ -1,0 +1,5 @@
+{
+  "name": "nexus-human-client", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": { "dev": "vite --host 127.0.0.1 --port 5186", "build": "vite build" },
+  "devDependencies": { "vite": "5.4.21" }
+}

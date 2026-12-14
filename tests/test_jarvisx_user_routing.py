@@ -10,8 +10,97 @@ from __future__ import annotations
 
 import logging
 from unittest.mock import Mock
+from types import SimpleNamespace
+
+import pytest
 
 import apps.api.jarvis_api.middleware.jarvisx_user_routing as M
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/chat/stream", "/chat/stream/v2"])
+async def test_medlemschat_slippes_igennem(monkeypatch, path):
+    """Medlemskørsler skal nå frem — spærringen fra 8/10 er løftet.
+
+    Her stod en 503 for ikke-ejere. Den blev lagt ind mod en ægte prompt-læk,
+    men den ramte ALLE medlemskørsler bredt og kunne ikke skelne en læk fra et
+    rent kald — Michelle fik «Forbindelse afbrudt» i stedet for svar.
+
+    Værnet bor nu ved læsestedet: `_resolve_with_shared_fallback` returnerer
+    kun `shared/` når stien ligger i ejerens workspace, og det testes i
+    tests/test_workspace_files.py.
+
+    Denne test holder på at ruten IKKE blokeres igen: en fremtidig
+    «sikkerheds»-blokade her ville tage stemmen fra et medlem uden at lukke
+    noget hul.
+    """
+    from core.runtime import jarvisx_auth
+    from core.identity import users
+
+    monkeypatch.setattr(jarvisx_auth, "verify_token", lambda token: {"sub": "member-1", "role": "partner"})
+    monkeypatch.setattr(users, "find_user_by_discord_id", lambda uid: SimpleNamespace(
+        discord_id=uid, workspace="michelle", name="Michelle", role="partner",
+    ))
+    req = Mock()
+    req.method = "POST"
+    req.url = Mock(path=path)
+    req.headers = {"authorization": "Bearer valid-test-token"}
+    req.client = Mock(host="8.8.8.8")
+
+    naaet = {"frem": False}
+
+    async def _next(_req):
+        naaet["frem"] = True
+        return Mock(status_code=200)
+
+    response = await M.jarvisx_user_routing_middleware(req, _next)
+    assert naaet["frem"], "medlemskørslen blev blokeret i middleware'en"
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_kanonisk_login_bindes_til_medlemmets_discord_historik(monkeypatch):
+    """Email-loginets konto-id må ikke sende Michelle i public-workspace."""
+    from core.identity import user_db, users
+    from core.identity.workspace_context import current_context_snapshot
+    from core.runtime import jarvisx_auth
+
+    monkeypatch.setattr(
+        jarvisx_auth, "verify_token",
+        lambda _token: {"sub": "canonical-michelle", "role": "partner"},
+    )
+    legacy = SimpleNamespace(
+        discord_id="discord-michelle", workspace="michelle",
+        name="Michelle", role="partner",
+    )
+    monkeypatch.setattr(
+        users, "find_user_by_discord_id",
+        lambda uid: legacy if uid == "discord-michelle" else None,
+    )
+    monkeypatch.setattr(
+        user_db, "get_user",
+        lambda uid: {
+            "user_id": uid, "discord_id": "discord-michelle",
+            "workspace": "michelle", "name": "Michelle", "deleted_at": None,
+        },
+    )
+    req = Mock()
+    req.method = "GET"
+    req.url = Mock(path="/chat/sessions")
+    req.headers = {"authorization": "Bearer valid-test-token"}
+    req.client = Mock(host="8.8.8.8")
+    req.state = Mock()
+    seen = {}
+
+    async def _next(_req):
+        seen.update(current_context_snapshot())
+        return Mock(status_code=200)
+
+    response = await M.jarvisx_user_routing_middleware(req, _next)
+
+    assert response.status_code == 200
+    assert seen["workspace"] == "michelle"
+    assert seen["user_id"] == "discord-michelle"
 
 
 def _request(host="1.2.3.4", path="/presence/ping"):
@@ -145,3 +234,113 @@ def test_401_fortaeller_om_der_er_en_vej_tilbage():
 
     assert _svar_paa(udloebet)["can_renew"] is True
     assert _svar_paa(forfalsket)["can_renew"] is False
+
+
+# ── X-Auth-Token på MCP-fladen (3/12-2026) ───────────────────────────────
+# claude.ai's hosted connector kan ikke sende ``Authorization``: dens eneste
+# felt er en custom header, og navnet skal forhåndsgodkendes af Anthropic.
+# Derfor ``x-auth-token`` med det RÅ token. Disse tests holder på BEGGE
+# grænser — at vejen virker for external:claude, og at den ikke åbner noget
+# andet. Målt i drift 3/12-2026: connectoren ramte /mcp og /.well-known og
+# fik 401, hvilket den tolkede som «couldn't reach».
+
+def _mcp_request(sti: str = "/mcp/", headers: dict | None = None) -> Mock:
+    req = Mock()
+    req.method = "POST"
+    req.url = Mock(path=sti)
+    req.headers = dict(headers or {})
+    req.client = Mock(host="160.79.106.189")
+    return req
+
+
+async def _koer(monkeypatch, req: Mock, principal: str = "external:claude"):
+    from core.runtime import jarvisx_auth
+    monkeypatch.setattr(jarvisx_auth, "auth_required", lambda: True)
+    monkeypatch.setattr(jarvisx_auth, "verify_token",
+                        lambda t: {"sub": principal, "role": "external_peer"})
+    naaet = {"frem": False}
+
+    async def _next(_req):
+        naaet["frem"] = True
+        return Mock(status_code=200)
+
+    svar = await M.jarvisx_user_routing_middleware(req, _next)
+    return svar, naaet
+
+
+@pytest.mark.asyncio
+async def test_x_auth_token_slipper_external_claude_ind_paa_mcp(monkeypatch):
+    svar, naaet = await _koer(monkeypatch, _mcp_request(
+        headers={M.X_AUTH_TOKEN_HEADER: "raat-token-uden-bearer"}))
+    assert naaet["frem"], "claude.ai's header blev afvist på /mcp"
+    assert svar.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_mcp_uden_header_afvises_stadig(monkeypatch):
+    svar, naaet = await _koer(monkeypatch, _mcp_request())
+    assert not naaet["frem"]
+    assert svar.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_x_auth_token_paa_en_anden_sti_aabner_ikke_api(monkeypatch):
+    """Grænsen der gør headeren forsvarlig: den er ikke en anden indgang."""
+    svar, naaet = await _koer(monkeypatch, _mcp_request(
+        sti="/chat/stream", headers={M.X_AUTH_TOKEN_HEADER: "raat-token"}))
+    assert not naaet["frem"]
+    assert svar.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_x_auth_token_for_en_anden_principal_afvises(monkeypatch):
+    """Et gyldigt token for en ANDEN bruger må ikke kunne bruge denne vej."""
+    svar, naaet = await _koer(monkeypatch, _mcp_request(
+        headers={M.X_AUTH_TOKEN_HEADER: "raat-token"}), principal="1246415163603816499")
+    assert not naaet["frem"]
+    assert svar.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_oauth_discovery_svarer_404_ikke_401(monkeypatch):
+    """401 fik connectoren til at melde «couldn't reach». Vi har ingen
+    OAuth-server, og 404 er det ærlige svar der får den til at falde
+    tilbage til header-vejen."""
+    svar, naaet = await _koer(monkeypatch, _mcp_request(
+        sti="/.well-known/oauth-protected-resource"))
+    assert not naaet["frem"]
+    assert svar.status_code == 404
+
+
+def test_auth_gate_fejler_lukket_naar_auth_required_kaster(monkeypatch):
+    """3/12-2026 (external:claude, målt): middlewaren havde `except Exception:
+    require = False`, så en import-fejl eller enhver anden exception slog
+    auth-kravet FRA — mens `auth_required()` selv fejler bevidst LUKKET ved
+    ulæselig config. To lag hvor det ene åbner hvad det andet lukker er værre
+    end ét lag, fordi det ser ud som om der er en vagt.
+
+    Testen beviser at et kald uden token afvises, når auth_required() kaster.
+    """
+    import asyncio
+
+    import core.runtime.jarvisx_auth as auth_mod
+
+    def braender():
+        raise RuntimeError("import-sti brudt")
+
+    monkeypatch.setattr(auth_mod, "auth_required", braender)
+
+    req = Mock()
+    req.method = "GET"
+    req.url.path = "/central/status"
+    req.headers = {}
+    req.state = SimpleNamespace()
+    req.client = SimpleNamespace(host="203.0.113.9")
+    req.cookies = {}
+
+    async def _next(r):
+        return None
+
+    resp = asyncio.run(M.jarvisx_user_routing_middleware(req, _next))
+    assert resp is not None, "kaldet slap igennem uden token — gaten fejlede ÅBENT"
+    assert resp.status_code == 401

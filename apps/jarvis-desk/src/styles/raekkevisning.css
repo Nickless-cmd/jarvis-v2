@@ -24,6 +24,15 @@
   --rv-tertiary: #a6a59c;
   --rv-h: 24px;      /* rækkens højde — målt: calc(24px + content-font-delta) */
   --rv-enhed: 16px;  /* målt: grundenheden mellem ALT */
+  /* FOLDENS tal — og fadens (Bjørn 26/11-2026: «timingen på faden skal være
+     mere ala hoveds animation»). Folden bruger `--dur-fold` (379 ms, afledt af
+     ord-animationen: 220 + 99 + 2×60), og faden havde sit eget hardcodede
+     160 ms `ease-in`. Målt: runden var væk når folden var 42 % gennemført.
+
+     Variablen bor her, så både `.rv-gruppe-ydre` (folden) og
+     `.rv-arbejdsrunde[data-pacing-skjult]` (faden) læser det SAMME tal. */
+  --fold-varighed: var(--dur-fold);
+  --fold-kurve: var(--ease-fold);
   /* Tre afstande i rækkevisningen bærer en ROLLE og er derfor navngivet
      (29/9-2026). Tallene er UÆNDREDE — det her flytter ikke en pixel, det
      samler bare beslutningen ét sted, som punkt 7 i Codex-speccen beder om.
@@ -45,11 +54,21 @@
      kun denne visning bruger den. `color-mix` er ikke en mulighed i vores
      Electron-version — rgba virker overalt. */
   --rv-accent-soft: rgba(63, 199, 180, .10);
+  /* Diff-tallene i runde-linjerne (3/10-2026). `--ok`/`--error-fg` er dæmpede,
+     og `opacity: .82` på `.rv-diffstat` vaskede dem yderligere — Bjørn:
+     «kraftigere grøn/rød farve».
+     4/10-2026: værdien flyttede til `--diff-add`/`--diff-del` i tokens.css,
+     så miljø-feltet, «Redigerede N filer» og DiffView kan læse PRÆCIS samme
+     grønne og røde. Disse to er nu aliasser — tallet står ét sted. */
+  --rv-tilf: var(--diff-add);
+  --rv-fjern: var(--diff-del);
 }
 :root[data-theme='light'] .raekkevisning,
 :root:not([data-theme='dark']) .raekkevisning {
   --rv-tertiary: #6a6a64;
   --rv-accent-soft: rgba(61, 127, 92, .09);
+  --rv-tilf: var(--diff-add);
+  --rv-fjern: var(--diff-del);
 }
 :root[data-theme='dark'] .raekkevisning { --rv-tertiary: #a6a59c; }
 
@@ -65,7 +84,7 @@
   background: none; border: 0; padding: 0; margin: 0;
   width: 100%; text-align: left; font: inherit; color: inherit;
 }
-/* Ikonboks 16×16, glyf 14, margin-right 6 → indhold starter ved 22px. */
+/* Ikonboks 16×16, glyf 13, margin-right 6 → indhold starter ved 22px. */
 .raekkevisning .rv-ikon {
   position: relative; z-index: 1;
   flex: none; width: 16px; height: 16px; margin-right: 6px;
@@ -74,12 +93,13 @@
 }
 /* Hover: ikonet falmer ud, chevronen ind — 100ms, ingen række-fill.
    Samme affordance som forlægget (DisclosureRow.module.css:57-77). */
-.raekkevisning .rv-glyf { transition: opacity 100ms ease; }
+.raekkevisning .rv-glyf { transition: opacity var(--dur-snap) var(--ease-out); }
 .raekkevisning .rv-hoverChev {
   position: absolute; inset: 0; margin: auto;
-  opacity: 0; transition: opacity 100ms ease;
+  opacity: 0; transition: opacity var(--dur-snap) var(--ease-out);
 }
 .raekkevisning .rv-r[data-foldbar]:hover .rv-glyf { opacity: 0; }
+.raekkevisning .rv-r[data-foldbar]:hover .rv-glyf-glimt { opacity: 0; }
 .raekkevisning .rv-r[data-foldbar]:hover .rv-hoverChev { opacity: 1; }
 /* Målt: titel og sammenfatning er BEGGE 13px/24px vægt 400, ét gråtrin fra
    hinanden. Intet er fremhævet — det er dét der gør den rolig. */
@@ -99,7 +119,7 @@
    titlen med. Ingen række-fill — det er teksten der vågner, ikke fladen.
    Det er den affordans der manglede: uden den er der ingen grund til at tro
    at rækken kan foldes ud. */
-.raekkevisning .rv-sum { transition: color 120ms ease; }
+.raekkevisning .rv-sum { transition: color var(--dur-snap) var(--ease-out); }
 .raekkevisning .rv-r[data-foldbar]:hover .rv-sum,
 .raekkevisning .rv-r[data-foldbar]:hover .rv-slags { color: var(--fg-1); }
 /* Målt: separatoren er IKKE et tegn — en tom 2×2px prik med 8px til hver side. */
@@ -114,10 +134,10 @@
    >»). Boksens bredde holdes UÆNDRET, så rækkens højde og tekstens kant ikke
    rykker sig ved skiftet. */
 .raekkevisning .rv-chev {
-  flex: none; margin-left: 4px; width: 18px;
+  flex: none; margin-left: 4px; width: 16px; height: 16px;
   display: flex; align-items: center; justify-content: center;
-  position: relative; top: 2px;
-  color: var(--fg-3); transition: color 100ms ease;
+  position: relative;
+  color: var(--fg-3); transition: color var(--dur-snap) var(--ease-out);
 }
 .raekkevisning .rv-r[data-foldbar] { cursor: pointer; }
 .raekkevisning .rv-r[data-foldbar]:hover .rv-chev { color: var(--fg-2); }
@@ -148,19 +168,39 @@
 .raekkevisning .rv-r[data-kind='opgave'] .rv-ikon { color: var(--ok); }
 .raekkevisning .rv-r[data-fejl] .rv-ikon { color: var(--error-fg); }
 
-/* Shimmeren klippes til tekstens glyffer. Ikonerne får kun en rolig lysning;
-   en separat SVG-maske gav et synligt hop, og en række-overlay malede en
-   grå flade helt ude til højre for teksten. */
-.raekkevisning .rv-r[data-koerer] .rv-ikon svg,
-.raekkevisning .rv-r[data-koerer] .rv-chev svg,
-.raekkevisning .rv-arbejdsknap[data-koerer] .rv-arbejdsikon,
-.raekkevisning .rv-arbejdsknap[data-koerer] .rv-turC svg,
-.raekkevisning .rv-tur[data-koerer] .rv-turC svg {
-  animation: rv-ikon-lys 2.25s ease-in-out infinite;
+/* Ét sweep gennem venstre ikon, tekst og foldpil. Det lyse SVG-lag er klippet
+   til stregen i selve ikonet, så der ikke tegnes en flade hen over rækken. */
+.raekkevisning .rv-ikon-glimt {
+  position: absolute; inset: 0; margin: auto;
+  color: #eafff3; opacity: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  -webkit-mask-size: 50% 100%; mask-size: 50% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
 }
-@keyframes rv-ikon-lys {
-  0%, 100% { opacity: .6; }
-  50% { opacity: 1; }
+.raekkevisning [data-koerer] .rv-ikon-glimt { opacity: 1; }
+.raekkevisning [data-koerer] .rv-arbejdsikon .rv-ikon-glimt,
+.raekkevisning .rv-r[data-koerer] .rv-ikon .rv-ikon-glimt {
+  animation: rv-glimt-venstre 1.8s linear infinite 300ms;
+}
+.raekkevisning .rv-r[data-koerer] .rv-chev .rv-ikon-glimt {
+  animation: rv-glimt-hoejre 1.8s linear infinite 300ms;
+}
+/* Foldpilens glimt i den aktive linje (`.rv-turC`) kører på compositoren: se `.rv-glimt-vindue` nederst (2/12-2026). */
+.raekkevisning [data-koerer] .shimmer {
+  animation: rv-glimt-tekst 1.8s linear infinite 300ms;
+}
+@keyframes rv-glimt-venstre {
+  0%, 3% { -webkit-mask-position: -100% 0; mask-position: -100% 0; }
+  18%, 100% { -webkit-mask-position: 200% 0; mask-position: 200% 0; }
+}
+@keyframes rv-glimt-tekst {
+  0%, 18% { background-position: -100% 0; }
+  68%, 100% { background-position: 200% 0; }
+}
+@keyframes rv-glimt-hoejre {
+  0%, 68% { -webkit-mask-position: -100% 0; mask-position: -100% 0; }
+  83%, 100% { -webkit-mask-position: 200% 0; mask-position: 200% 0; }
 }
 .raekkevisning .rv-r[data-fejl] .rv-ikon { color: var(--error-fg); }
 
@@ -179,35 +219,63 @@
 .raekkevisning .rv-r[data-tanke][data-aaben] .rv-sep { display: none; }
 
 /* ══ TURENS HOVED — den eneste vandrette streg i samtalen ══
-   Målt: 33px, border-bottom .5px, padding 0 0 8px, 8px margin når lukket. */
-.raekkevisning .rv-tur {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  height: 33px; padding: 0 0 8px; margin: 0;
-  border: 0; border-bottom: .5px solid var(--line);
-  background: none; text-align: left;
-  font-family: inherit;
-  font-size: 14px; line-height: 1.3; font-weight: 400;
-  color: var(--rv-tertiary); cursor: pointer;
-}
-.raekkevisning .rv-tur[aria-expanded='false'] { margin-bottom: 8px; }
-.raekkevisning .rv-turTekst {
-  flex: 0 1 auto; min-width: 0; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap;
-}
-.raekkevisning .rv-turC {
-  /* `flex: none` som arbejdsknappen allerede havde: uden den kan ikonet
-     klemmes fladt når turens tekst er lang. */
-  flex: none; display: flex; width: 18px; align-items: center; justify-content: center;
-  position: relative; top: 2px;
-  color: var(--fg-3);
-}
+   Selve reglerne bor nu i `turhoved.css`, fordi chat mode deler komponenten
+   og ikke ligger inden for `.raekkevisning` (17/10-2026). */
 .raekkevisning .rv-gruppe {
-  position: relative; display: flex; flex-direction: column; padding-top: 8px;
+  position: relative; display: flex; flex-direction: column;
+  /* 15/11-2026 (Bjørn: «gapet mellem det udfoldet hoved og besked»).
+     Her stod `padding-top: 8px` OVENI de 16px fra `.raekkevisning > * + *`,
+     så det udfoldede arbejde startede 24px under hovedet. Padding er 0 fordi
+     marginen bærer hele afstanden — to kilder til samme luft kan ikke
+     justeres hver for sig.
+     Derefter (samme dag): 8px var stadig for meget. Bjørn kaldte de 2px ved
+     det FOLDEDE hoved «perfekt», og hovedet er den samme label hvad enten
+     folden er åben eller lukket — så det er samme tal. Arbejdsrækken har
+     desuden sin egen 5px `padding-top` i `.rv-arbejdsdetaljer`, og de to
+     lægges sammen i øjet. */
+  padding-top: 0;
 }
-/* `display:flex` ovenfor SLÅR browserens egen [hidden]-regel. Uden denne
-   linje skjuler `hidden` ingenting — målt 22/9-2026, og den kostede tre
-   symptomer der lignede tre fejl. */
-.raekkevisning .rv-gruppe[hidden] { display: none; }
+/* ══ FOLDEN GLIDER — den forsvinder ikke (målt 21/11-2026) ══
+   Bjørn: «så skal foldet bar matche ord animationen.. lige nu sker foldet i et
+   blink». Det er samme formulering som chat mode fik 20/10-2026 («synteser og
+   runder forsvinder i et blink»), og samme årsag: `hidden` er `display: none`
+   i ÉN frame. Der er da ingen højde at animere fra, så hele billedet rykker
+   sammen med præcis linjernes højde.
+
+   Løsningen er chat-fladens, ord for ord: den ydre ramme bliver i layoutet og
+   glider `1fr → 0fr`. Grid-rækker animerer i både Chromium og Safari;
+   `height: auto` ville kræve `interpolate-size`, som kun Chromium har — og så
+   ville PWA'en på telefonen stadig knække.
+
+   Varigheden er `--dur-fold` (379 ms), ikke `--dur-sheet`: folden skal lande
+   samtidig med det sidste ord, ikke bare være «hurtig».
+
+   `min-height: 0` + `overflow: hidden` på barnet er ikke kosmetik. Uden dem
+   kan en grid-række ikke kollapse under sit indholds mindste højde, og `0fr`
+   bliver til indholdets fulde højde — folden ville se ud som om den intet
+   gjorde.
+
+   Marginen flyttede med ud på rammen og animeres sammen med rækkehøjden. Lå
+   de 2px tilbage på det lukkede indhold, ville de koste 2px luft under det
+   foldede hoved — og hovedet er den samme label hvad enten folden er åben
+   eller lukket, så det er samme tal begge veje. */
+.raekkevisning .rv-gruppe-ydre {
+  display: grid;
+  align-self: start;
+  grid-template-rows: 1fr;
+  margin-top: 2px;
+  transition:
+    grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    margin-top var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning .rv-gruppe-ydre[data-aaben='false'] {
+  grid-template-rows: 0fr;
+  margin-top: 0;
+}
+.raekkevisning .rv-gruppe-ydre > .rv-gruppe {
+  min-height: 0;
+  overflow: hidden;
+}
 
 /* Mellem to synteser samles detaljerne bag Jarvis' arbejdsrække. */
 .raekkevisning .rv-arbejdsknap {
@@ -217,28 +285,165 @@
   font-size: 14px; line-height: 26px; font-weight: 400; cursor: pointer;
 }
 .raekkevisning .rv-arbejdsknap:hover .rv-turC { color: var(--fg-1); }
-.raekkevisning .rv-arbejdsikon { flex: none; color: var(--fg-3); }
+/* Den ventende rundelinje (Bjørn 16/11-2026): turen er startet, men der er
+   endnu intet værktøjskald at folde ud. Den arver knappens layout — samme
+   højde, samme venstrekant — så den rigtige runde overtager pladsen uden at
+   flytte noget. Kun affordancen er anderledes: der er intet at klikke på. */
+/* Den ventende rundelinje er fjernet (27/11-2026). `.rv-arbejdsknap.rv-venter`
+   stod her som en egen affordance for en linje der ikke kunne klikkes — men
+   selve linjen viste den første rundes tekst uden for folden, hvor de rigtige
+   rundelinjer ikke hører. Uden den er reglen død og fjernet frem for at stå
+   som en kapacitet ingen flader kalder. */
+.raekkevisning .rv-arbejdsikon {
+  flex: none; position: relative; display: inline-flex;
+  width: 16px; height: 16px; align-items: center; justify-content: center;
+  color: var(--fg-3);
+}
 .raekkevisning .rv-arbejdsfortaelling {
   flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--rv-tertiary);
 }
-.raekkevisning .rv-arbejdsknap .rv-diffstat { flex: none; font-size: 12px; white-space: nowrap; }
+.raekkevisning .rv-arbejdsindhold {
+  display: inline-flex; flex: 0 1 auto; min-width: 0;
+  align-items: baseline; gap: 9px;
+}
+.raekkevisning .rv-arbejdsknap .rv-diffstat { flex: none; white-space: nowrap; }
+.raekkevisning .rv-rundeur {
+  flex: none; display: inline-flex; align-items: baseline;
+  color: var(--rv-tertiary); font-size: 13px; line-height: 1;
+}
 .raekkevisning .rv-arbejdsknap .rv-turC { flex: none; }
+
+/* ══ RUNDENS ARBEJDSTRIN (Bjørn 15/11-2026) ══
+   Den AKTIVE runde viser processen, den AFSLUTTEDE viser resultatet.
+   Trinnene er rundens faktiske værktøjskald (`lib/rundeTrin.ts`) — de er ikke
+   en ny flade, men rundens eget indhold: samme venstrekant som rækkens tekst
+   (16px ikon + 9px gap), samme typografiske trin som værktøjsdetaljerne.
+   Der er ingen prikker, ingen partikler og ingen ny animation: glyffen er et
+   rigtigt ikon, og den eneste bevægelse er husets egen `.spin` på det trin
+   der faktisk kører. */
+.raekkevisning .rv-trin {
+  display: flex; flex-direction: column; gap: 1px;
+  margin: 0; padding: 1px 0 5px 25px; list-style: none;
+  font-size: 12.5px; line-height: 1.5;
+  color: var(--rv-tertiary);
+}
+/* Kollaps-wrapperen om trinlisten (27/11-2026). Målt i Chromium: da runden
+   holdt op med at være aktiv, faldt den 74px → 38px i ÉN frame — 36px, som er
+   trinlistens højde — mens resten af huset bevæger sig over `--dur-fold`.
+   Naboen rykkede derfor 36px op, og det så ud som om faden tog slutbeskeden
+   med. `1fr → 0fr` interpolerer mod den FAKTISKE højde, så plads og synlighed
+   følges ad. `align-self: start` forhindrer at elementet strækkes som
+   grid-item; `min-height: 0` på barnet lader `0fr` klemme rækken til nul. */
+.raekkevisning .rv-trin-ydre {
+  display: grid;
+  align-self: start;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  transition: grid-template-rows var(--dur-fold) var(--ease-fold);
+}
+.raekkevisning .rv-trin-ydre[data-aaben='false'] { grid-template-rows: 0fr; }
+.raekkevisning .rv-trin-indre { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .raekkevisning .rv-trin-ydre { transition: none; }
+}
+.raekkevisning .rv-trinRaekke {
+  display: flex; align-items: baseline; gap: 7px; min-width: 0;
+}
+.raekkevisning .rv-trinGlyf {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 12px; height: 12px; align-self: center;
+  color: var(--fg-3);
+}
+.raekkevisning .rv-trinTekst {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Det trin der kører nu er det eneste med normal kontrast — det er derfor
+   blikket skal lande der uden at listen bliver en farvepalet. */
+.raekkevisning .rv-trinRaekke[data-status='active'] { color: var(--fg-2); }
+.raekkevisning .rv-trinRaekke[data-status='active'] .rv-trinGlyf { color: var(--fg-2); }
+.raekkevisning .rv-trinRaekke[data-status='failed'] { color: var(--error-fg); }
+.raekkevisning .rv-trinRaekke[data-status='failed'] .rv-trinGlyf { color: var(--error-fg); }
+.raekkevisning .rv-trinRaekke[data-status='afbrudt'] { color: var(--warn-fg); }
+.raekkevisning .rv-trinRaekke[data-status='afbrudt'] .rv-trinGlyf { color: var(--warn-fg); }
+.raekkevisning .rv-trinNote { flex: none; color: var(--warn-fg); opacity: .85; }
+
+/* Niveau 1 mod niveau 2. Den aktive rundes overskrift har NORMAL kontrast —
+   den er det man følger. Den afsluttede er dæmpet: den er et resultat man
+   læser bagefter, ikke noget der kalder på opmærksomhed. Uden denne forskel
+   konkurrerede ti afsluttede runder med den ene der arbejder. */
+.raekkevisning .rv-arbejdsrunde[data-aktiv-runde] .rv-arbejdsfortaelling { color: var(--fg-1); }
+.raekkevisning .rv-arbejdsmeta {
+  flex: none; white-space: nowrap;
+  font-size: 12px; color: var(--rv-tertiary);
+}
+/* En runde der fejlede må kunne ses UDEN at man åbner den. Metalinjen bærer
+   allerede ordet; farven gør at den ikke skal læses for at blive opdaget. */
+.raekkevisning .rv-arbejdsrunde[data-fejl] .rv-arbejdsmeta { color: var(--error-fg); }
+
+/* Den aktive slot bliver stående, så tur-uret fortsætter og teksten ovenover
+   ikke hopper. Under reel syntese-pacing forsvinder hele linjen visuelt —
+   så længe syntesen er i arbejde (se `usePacingWorkLine`: livscyklus, ikke et
+   ur). */
+.raekkevisning .rv-arbejdsrunde[data-aktiv-runde] {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.raekkevisning .rv-arbejdsrunde[data-pacing-skjult] {
+  opacity: 0;
+  transform: translateY(3px);
+  pointer-events: none;
+  /* Faden ARVER foldens varighed og kurve (26/11-2026). Her stod 160 ms
+     `ease-in` mod foldens 379 ms `ease-fold` — runden var væk ved 42 % af
+     foldets rejse, og resten lukkede en tom boks sammen. */
+  transition-duration: var(--fold-varighed);
+  transition-timing-function: var(--fold-kurve);
+}
+@media (prefers-reduced-motion: reduce) {
+  .raekkevisning .rv-arbejdsrunde[data-aktiv-runde] { transition: none; transform: none; }
+}
 
 .raekkevisning .rv-arbejdsdetaljer {
   display: flex; flex-direction: column; padding: 5px 0 7px 22px;
 }
 .raekkevisning .rv-arbejdsdetaljer[hidden] { display: none; }
 
-/* Målt: 8px er den ENESTE overstyring af 16px i hele forlægget. */
-.raekkevisning .rv-tur[aria-expanded='false'] + .rv-svar { margin-top: 8px; }
+/* Målt: 8px er den ENESTE overstyring af 16px i hele forlægget.
+   `:not(:empty)` fordi containeren nu findes fra første frame (19/10-2026):
+   en tom svar-container må ikke skubbe 8px luft ind under et foldet hoved. */
+/* 15/11-2026 (Bjørn: «gapet mellem det folded hoved og slut besked er stadig
+   for stort — det burde stå lige hen over»).
+   Her stod en regel med `+` (nabo). `.rv-gruppe` ligger MELLEM hovedet og
+   svaret i DOM'en, så `+` matchede ALDRIG — og svaret arvede i stedet 16px fra
+   `.raekkevisning > * + *`. Målt i Chromium 15/11-2026: 8px padding + 4px
+   margin + 16px = 28px mellem hoved og svar.
+   `~` (general sibling) ser hen over gruppen. 2px er nok til at de to linjer
+   ikke smelter sammen; hovedet er en label, ikke en blok. */
+.raekkevisning .rv-tur ~ .rv-svar:not(:empty) { margin-top: 2px; }
+
+/* Er arbejdet foldet UD, står svaret under gruppen.
+   15/11-2026 (Bjørn: «kun gapet mellem det udfoldet hoved og besked mangler»).
+   Her stod `var(--rv-enhed)` = 16px OVENI gruppens 7px bund-padding, så
+   svaret begyndte 23px under den sidste arbejdsrække — samme afsnitsafstand
+   som mellem to selvstændige blokke. Arbejdet og svaret hører til samme tur:
+   8px markerer skiftet uden at rive dem fra hinanden.
+   Højere specificitet end reglen ovenfor, så den vinder uden `!important`. */
+/* 21/11-2026: selektoren pegede paa `.rv-gruppe:not([hidden])`, men gruppen
+   har ikke laengere en `hidden`-attribut — den er en grid-raekke der glider.
+   `:not([hidden])` matchede derfor ALTID, og svaret fik 8px luft ogsaa under
+   en lukket fold. Tilstanden laeses nu af `data-aaben` paa den ydre ramme,
+   som er det element der faktisk ligger mellem hovedet og svaret. */
+.raekkevisning .rv-tur ~ .rv-gruppe-ydre[data-aaben='true'] ~ .rv-svar:not(:empty) {
+  margin-top: 8px;
+}
 
 /* ══ MELLEMSVAR og SVAR ══
-   Målt: svaret er 14px/24px og ligger HELT frit — ingen baggrund, ramme,
-   radius, padding eller skygge. Mellemsvaret er samme brødtekst, men bor
-   inde i gruppen og folder sig sammen med arbejdet. */
+   Brødtekstens linjehøjde følger den almindelige chat (1.375), så en sætning
+   der ombrydes ved kanten ikke får arbejdsrækkens 24px linjeafstand.
+   Arbejdsrækken beholder sin faste 24px højde ovenfor. */
 .raekkevisning .rv-mellem,
-.raekkevisning .rv-svar { font-size: 14px; line-height: 24px; color: var(--fg-1); }
+.raekkevisning .rv-svar { font-size: 14px; line-height: 1.375; color: var(--fg-1); }
 /* Kun den lokale stream → gemt-besked overgang. Svaret kommer roligt til syne
    uden en ny loading-shimmer eller et layoutskift. Historiske beskeder animeres ikke. */
 .msg-block[data-just-completed] .raekkevisning .rv-svar,
@@ -251,9 +456,66 @@
 }
 /* Synteser er Jarvis' løbende besked, på samme venstrekant som slutteksten.
    Kun udfoldede værktøjsdetaljer har indrykning. */
-.raekkevisning .rv-mellem { margin: var(--rv-enhed) 0; padding-left: 0; }
+/* Syntesens top og bund. Stod på 16px i begge ender, hvilket gav et hul ned
+   til den næste rundelinje der læste som et afsnitsskift midt i en tanke.
+   15/11-2026: 6px — samme par-afstand som ovenfor, så runde og syntese
+   hænger sammen uanset hvilken vej de møder hinanden. */
+.raekkevisning .rv-mellem { margin: 6px 0; padding-left: 0; }
 .raekkevisning .rv-mellem > :last-child { margin-bottom: 0; }
-.raekkevisning .rv-gruppe > .rv-arbejdsrunde + .rv-mellem { margin-top: var(--rv-enhed); }
+/* 15/11-2026 (Bjørn: «det samme for gappet mellem rundelinjerne og top og
+   bund af synteserne»). Her stod `var(--rv-enhed)` = 16px — et helt
+   afsnitsafstand mellem den linje der beskriver runden og den syntese den
+   hører til. De to er ÉN enhed: rundelinjen er stemmen, syntesen er dens
+   indhold. 6px holder dem adskilt uden at de river fra hinanden. */
+.raekkevisning .rv-gruppe > .rv-arbejdsrunde + .rv-mellem { margin-top: 6px; }
+
+/* ══ MARKDOWN-STRUKTUR I SVAR OG SYNTESER ══
+   MÅLT 14/11-2026 (Bjørn: «teksten/systemerne er bare blokke og ikk læsbar
+   formatering»). `tokens.css:298` nulstiller ALT: `* { margin: 0; padding: 0 }`.
+   `.jarvis-body p` genopretter luften for chat mode — men rækkevisningen er
+   IKKE inde i `.jarvis-body` (RaekkeTranskript.tsx:486 er sin egen container),
+   så i code mode fik hver `<p>`, `<ul>` og `<h2>` nul margin. Afsnittene flød
+   sammen til én mur, og punktopstillinger stod uden indrykning.
+
+   Rendereren var aldrig problemet: `MarkdownRenderer` laver korrekte `<p>` og
+   `<ul>` (målt i jsdom). Det var udelukkende luften der manglede.
+
+   Værdierne spejler `.jarvis-body` (app.css:806-822) med vilje, så de to modes
+   læser ens. Ændres den ene, skal den anden følge med. */
+.raekkevisning .rv-mellem p,
+.raekkevisning .rv-svar p { margin: 0 0 0.9em 0; }
+.raekkevisning .rv-mellem > :last-child,
+.raekkevisning .rv-svar > :last-child { margin-bottom: 0; }
+.raekkevisning .rv-mellem ul,
+.raekkevisning .rv-svar ul,
+.raekkevisning .rv-mellem ol,
+.raekkevisning .rv-svar ol {
+  /* MÅLT 14/11-2026 i Chromium: `padding: 0` + `margin-left` gav `paddingLeft:
+     0px`, så prikkerne hang UDEN FOR tekstboksen og listen læste som løse
+     linjer. Indrykningen skal ligge i padding — dér hører list-markøren hjemme. */
+  margin: 0.5em 0 0.8em 0; padding-left: 1.4em;
+}
+.raekkevisning .rv-mellem li,
+.raekkevisning .rv-svar li { margin-bottom: 0.4em; }
+.raekkevisning .rv-mellem li > p,
+.raekkevisning .rv-svar li > p { margin: 0; }
+.raekkevisning .rv-mellem h1,
+.raekkevisning .rv-svar h1,
+.raekkevisning .rv-mellem h2,
+.raekkevisning .rv-svar h2,
+.raekkevisning .rv-mellem h3,
+.raekkevisning .rv-svar h3 {
+  margin: 0.9em 0 0.35em; font-weight: 600; line-height: 1.3;
+}
+.raekkevisning .rv-mellem h1, .raekkevisning .rv-svar h1 { font-size: 1.18em; }
+.raekkevisning .rv-mellem h2, .raekkevisning .rv-svar h2 { font-size: 1.10em; }
+.raekkevisning .rv-mellem h3, .raekkevisning .rv-svar h3 { font-size: 1.04em; }
+.raekkevisning .rv-mellem strong,
+.raekkevisning .rv-svar strong { color: var(--fg-0, #f0f2f7); font-weight: 600; }
+.raekkevisning .rv-mellem blockquote,
+.raekkevisning .rv-svar blockquote {
+  margin: 0.5em 0; padding-left: 0.9em; border-left: 2px solid var(--line); color: var(--fg-2);
+}
 
 /* ══ KORT-PRIMITIVERNE ══ Delte former dækker hele værktøjskassen; resten
    falder i faldbacken. Se `raekkeKroppe.tsx`. */
@@ -336,7 +598,7 @@
 .raekkevisning .rv-spill-knap {
   font: inherit; font-size: 12px; color: var(--fg-1);
   background: var(--bg-3); border: 1px solid var(--overlay-line);
-  border-radius: 6px; padding: 3px 10px; cursor: pointer;
+  border-radius: var(--radius-sm); padding: 3px 10px; cursor: pointer;
 }
 .raekkevisning .rv-spill-knap:hover:not(:disabled) { background: var(--bg-4); }
 .raekkevisning .rv-spill-knap:disabled { color: var(--fg-3); cursor: default; }
@@ -380,7 +642,7 @@
 }
 .raekkevisning .rv-term[data-exit]:not([data-exit='0']) .rv-exit { color: var(--error-fg); }
 .raekkevisning .rv-term[data-exit]:not([data-exit='0']) .rv-kh::before {
-  content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--error-fg);
+  content: ''; flex: none; width: 5px; height: 5px; border-radius: var(--radius-cirkel); background: var(--error-fg);
 }
 /* Diff — målt: +/− tegnes af CSS, ikke af teksten. */
 .raekkevisning .rv-diff pre { padding: 6px 0; }
@@ -504,31 +766,67 @@
    inde i den — desks egne klasser, pinnet af tokens.test.ts. Sattes der en
    `color` paa selve `.rv-diffstat`, ville den ikke overskrive boernenes,
    men den ville goere det uklart hvem der bestemmer. */
-.raekkevisning .rv-diffstat { font: 11px var(--font-mono); }
+.raekkevisning .rv-diffstat {
+  font-family: inherit; font-size: 13px; line-height: 1.2; font-weight: 500;
+  opacity: 1;
+}
+/* Bjørn 3/10-2026: «diff +/- plus tal skal være større … og så kraftigere
+   grøn/rød farve». Farven sættes på BØRNENE (`git-add`/`git-del`), ikke på
+   `.rv-diffstat` selv — samme grund som kommentaren ovenfor: en `color` på
+   forælderen slår ikke børnenes, og så stod der to steder der bestemte.
+   4/10-2026 er scopet ophævet: Bjørn vil have miljø-feltet og «Redigerede N
+   filer» i SAMME grønne/røde, så `.git-add`/`.git-del` læser nu også
+   `--diff-add`/`--diff-del`. Reglen herunder står, fordi den binder
+   runde-linjernes tal til `--rv-tilf`/`--rv-fjern` gennem tema-skiftet. */
+.raekkevisning .rv-diffstat .git-add { color: var(--rv-tilf); }
+.raekkevisning .rv-diffstat .git-del { color: var(--rv-fjern); }
+/* Bjørn 20/10-2026: «shimmer skal springe diff-tallene over og fortsætte
+   efter, så de beholder den grønne og røde farve».
+
+   `.shimmer` maler gradienten ind i teksten med `-webkit-text-fill-color:
+   transparent` — og den fyldfarve NEDARVES til børnene, så en `color` alene
+   ikke slår igennem. Sætter barnet sin egen fyldfarve, deltager det ikke i
+   masken: tallet står i sin faste grønne/røde mens gradienten fortsætter
+   uændret hen over hullet. Det er ikke to shimmerfelter — det er ét felt med
+   et hul, hvilket er præcis hvad han bad om.
+   Selektoren kræver `.shimmer`, så tallene i en afsluttet runde er urørte. */
+.raekkevisning .shimmer .rv-diffstat .git-add { -webkit-text-fill-color: var(--rv-tilf); }
+.raekkevisning .shimmer .rv-diffstat .git-del { -webkit-text-fill-color: var(--rv-fjern); }
+
+/* Diff-TALLENE ruller som uret (Bjørn 18/11-2026: «kan de gøres rullende?
+   lige som timeren?»). `+`/`−` er notation og står stille — de ligger uden
+   om hjulene, så de beholder farven ovenfor.
+
+   Hjulene arver den IKKE af sig selv: `.rullende` sætter `color:
+   var(--fg-2)`, så uden reglen herunder stod tallene grå inde i en grøn
+   række. Fire klasser slår `.rullende .hjul-ciffer`s to. Fyldfarven sættes
+   også eksplicit — samme grund som rundeurene: shimmerens transparente
+   tekstfyld vinder ellers i Electron gennem flex-laget. */
+.raekkevisning .rv-diffstat .git-add .hjul-ciffer { color: var(--rv-tilf); }
+.raekkevisning .rv-diffstat .git-del .hjul-ciffer { color: var(--rv-fjern); }
+.raekkevisning .shimmer .rv-diffstat .git-add .hjul-ciffer { -webkit-text-fill-color: var(--rv-tilf); }
+.raekkevisning .shimmer .rv-diffstat .git-del .hjul-ciffer { -webkit-text-fill-color: var(--rv-fjern); }
+
+/* Rundeurenes cifre er målingen og står i `--fg-2`; tidsleddene `m`/`s` er
+   notation og følger den samme rolige grå som resten af rundelinjen. Begge
+   sættes eksplicit, fordi shimmerens transparente tekstfyld ellers vinder i
+   Electron og gør forskellen mellem cifre og bogstaver tilfældig. */
+.raekkevisning .shimmer .rv-rundeur .rullende,
+.raekkevisning .shimmer .rv-rundeur .rullende .tegn { -webkit-text-fill-color: currentColor; }
+.raekkevisning .rv-rundeur .rullende .tegn { color: var(--rv-tertiary); }
 .raekkevisning .rv-fejlkode { font: 11px/16px var(--font-mono); color: var(--error-fg); }
 .raekkevisning .rv-tal { font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: reduce) {
-  .raekkevisning .rv-r[data-koerer] .rv-ikon svg,
-  .raekkevisning .rv-r[data-koerer] .rv-chev svg,
-  .raekkevisning .rv-arbejdsknap[data-koerer] .rv-arbejdsikon,
-  .raekkevisning .rv-arbejdsknap[data-koerer] .rv-turC svg,
-  .raekkevisning .rv-tur[data-koerer] .rv-turC svg { animation: none; }
+  .raekkevisning [data-koerer] .rv-ikon-glimt { display: none; animation: none; }
+  .raekkevisning [data-koerer] .shimmer {
+    animation: none; background: none; color: var(--fg-3);
+    -webkit-text-fill-color: currentColor;
+  }
   .msg-block[data-just-completed] .raekkevisning .rv-svar,
   .msg-block[data-just-completed] .raekkevisning .rv-turTekst { animation: none; }
 }
 
-/* ── Tal-linjen under composeren ──────────────────────────────────────────
-   Bjørn: «den linje mellem under composer … vil ligge mellem composer og
-   disclaimer hos os». Den hører ikke til transskriptet og er derfor IKKE
-   scopet under .raekkevisning — men den vises kun når rækkevisningen er slået
-   til, hvilket Composer afgør. */
-.composer-tal {
-  display: flex; justify-content: center; gap: 16px;
-  margin: 8px auto 0; max-width: 820px;
-  font-size: 11.5px; color: var(--fg-3); font-variant-numeric: tabular-nums;
-}
-.composer-tal .mangler { opacity: .55; }
 
 /* ── Underagent-rækken (23/9-2026) ────────────────────────────────────────
    `scout_agent` foeder en rigtig agent, og dens EGNE kald ligger i
@@ -536,7 +834,7 @@
    fandtes; den var bare ikke koblet til transskriptet. */
 .raekkevisning .rv-mrkat {
   flex: none; margin-left: 8px; padding: 1px 7px;
-  border: 1px solid var(--line); border-radius: 999px;
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
   font: 10px var(--font-mono); color: var(--fg-3);
 }
 .raekkevisning .rv-underagent > * + * { margin-top: 8px; }
@@ -586,4 +884,230 @@
 .raekkevisning .rv-opgaveLinje[data-s='completed'] .rv-opgaveG { color: var(--ok); }
 .raekkevisning .rv-opgaveLinje[data-s='completed'] .rv-opgaveT {
   color: var(--fg-3); text-decoration: line-through;
+}
+
+/* Den udgivne fils række (app.css `.fil-raekke`) bor globalt, fordi en
+   vedhæftning vises i BEGGE visninger. Inde i tråden løftes dens dæmpede
+   tekst til rækkevisningens fjerde teksttrin — scopet, som alt andet her,
+   så bobblevisningen ikke rammes. Tokenet findes kun her, og det har en
+   målt værdi i hvert tema (#a6a59c mørk, #6a6a64 lys). */
+.raekkevisning .fil-raekke-stoerrelse { color: var(--rv-tertiary); }
+
+/* Widget: en sandkasset flade i tråden.
+ *
+ * Ingen baggrund og ingen ramme som standard — dokumentet har selv
+ * gennemsigtig baggrund, så widget'en flyder på trådens flade i stedet for at
+ * stå i en kasse i en kasse.
+ *
+ * SCOPET under `.raekkevisning` som alt andet her: vi deler stylesheet med
+ * bobblevisningen, og `.rv-widget { … }` uden rod-klassen ville ramme klasser
+ * vi ikke ejer. Vagten i RaekkeTranskript.test fangede netop det i min første
+ * udgave.
+ *
+ * Og padding gennem tokens, ikke tal: `10px 12px` lagde et andet literalt
+ * `12px` ind, og rvTokens-vagten fanger det — tokenet ER rollen «side-padding»,
+ * så et tal ved siden af er en anden sandhed om samme afstand. */
+.rv-widget {
+  width: 100%;
+  border: 0;
+  display: block;
+  /* En iframe er inline som standard og får dermed en baseline-stribe under
+   * sig. `block` fjerner den; uden det stod der 4px luft under hver widget. */
+  margin: 4px 0;
+  color-scheme: light dark;
+}
+
+/* IKKE scopet under `.raekkevisning` (målt 15/10-2026): `WidgetBlock` bruges i
+ * BEGGE visninger — også bobblevisningen, hvor der ingen `.raekkevisning`-rod
+ * findes. Var reglen scopet, fik widget'en ingen styling der: en inline-iframe
+ * med standardramme og 4px-stribe under. Vent/fejl beholder `var()` UDEN
+ * px-fallback: `--rv-pad-*` er defineret på `.raekkevisning`, og et literalt tal
+ * ville både være en anden sandhed om samme afstand og bryde rvTokens-vagten.
+ * Prisen er at vent/fejl-beskeden står uden indryk i bobblevisningen. */
+.rv-widget-venter,
+.rv-widget-fejl {
+  font-size: 0.86rem;
+  opacity: 0.72;
+  padding: var(--rv-pad-lodret) var(--rv-pad-side);
+}
+
+.rv-widget-fejl {
+  /* Samme dæmpede rødtone som resten af husets fejlflader — en widget der
+   * ikke kan vises er en oplysning, ikke en alarm. */
+  color: var(--fejl-tekst, #d98a7a);
+  opacity: 1;
+}
+
+/* Late work leaves its own row; answer text never shares its opacity or
+   height transition. Collapsing the intervening rows joins the prose. */
+.raekkevisning .rv-sen-runde {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning .rv-sen-runde[data-samles='true'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.raekkevisning .rv-sen-runde-indhold { min-height: 0; overflow: hidden; }
+/* Indgangen (Bjørn 27/11-2026): «den skal komme efter syntesen». En linje der
+   MOUNTES mens den er synlig får ingen transition — den står færdig i sin
+   første malede frame (målt: R2 dukkede op med h=84/o=1 i ét enkelt frame).
+   Derfor en animation på den synlige tilstand: den starter hver gang
+   attributten skifter tilbage til 'false', altså hver gang en syntese slipper
+   pladsen — og den glider derfor ind i stedet for at stå der. */
+/* FØDSEL OG VENDING ER TO FORSKELLIGE TING (frame-målt 10/12-2026).
+   Her stod en `animation: rv-rundelinje-ind` på den synlige tilstand. En animation overstyrer
+   transitionen og STARTER FORFRA hver gang attributten skifter til 'false' — så en fold der
+   vendte midt i bevægelsen sprang: 33 → 0 px på én frame, og genåbningen voksede fra nul i stedet
+   for fra den aktuelle højde. Fødslen er nu `@starting-style` (den første malede frame af en
+   NY række starter lukket og glider ind med samme transition); alle senere skift — også en
+   vending midt i en fold — er rene transitioner fra den aktuelle værdi. */
+.raekkevisning:not(.chat-flow-work-details) .rv-sen-runde {
+  transition: grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve),
+    transform var(--fold-varighed) var(--fold-kurve);
+}
+@starting-style {
+  .raekkevisning:not(.chat-flow-work-details) .rv-sen-runde[data-samles='false'] {
+    opacity: 0; grid-template-rows: 0fr; transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .raekkevisning .rv-sen-runde,
+  .raekkevisning:not(.chat-flow-work-details) .rv-sen-runde { transition: none; }
+}
+
+/* Occupy the round line's cell while waiting for the model's first content. */
+.raekkevisning .rv-modelventer {
+  display: flex;
+  align-items: center;
+  min-height: var(--rv-h);
+  color: var(--fg-3);
+}
+
+/* Code Mode only. Mechanical completion settles status immediately; the
+   existing round line remains the visual owner throughout its collapse.
+   Neither these transitions nor their presence depend on the text cursor. */
+.raekkevisning[data-code-lifecycle] .rv-code-hoved {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning[data-code-lifecycle] .rv-code-hoved[data-synlig='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.raekkevisning[data-code-lifecycle] .rv-code-hoved-indre { min-height: 0; overflow: hidden; }
+/* Runde-reglerne gatede foer paa forfaderens `data-code-lifecycle`, altsaa paa
+   LIVSCYKLUSSEN. Chat mode uden for hoveds fold skal have samme udseende uden
+   at arve fadet, det frosne ur eller `synteseStartet`, saa gaten er nu
+   `data-code-look` — sat af den container der viser runder i code-look
+   (6/12-2026). Code mode baerer begge attributter og er uaendret. */
+.raekkevisning[data-code-lifecycle] [data-code-round],
+.rv-code-look [data-code-round] {
+  opacity: 1;
+  transform: none;
+  animation: rv-code-runde-ind var(--dur-base) var(--ease-out);
+}
+@keyframes rv-code-runde-ind { from { opacity: 0; } to { opacity: 1; } }
+.raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,
+.rv-code-look [data-code-round] .rv-arbejdsikon {
+  width: 16px;
+  opacity: 1;
+  overflow: hidden;
+  transition: width var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve),
+    margin-right var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning[data-code-lifecycle] [data-code-round]:not([data-round-state='active']) .rv-arbejdsikon,
+.rv-code-look [data-code-round]:not([data-round-state='active']) .rv-arbejdsikon {
+  width: 0;
+  opacity: 0;
+  margin-right: -9px;
+}
+.raekkevisning[data-code-lifecycle] [data-code-round] .rv-rundeur,
+.rv-code-look [data-code-round] .rv-rundeur {
+  transition: opacity var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning[data-code-lifecycle] [data-code-round]:not([data-round-state='active']) .rv-rundeur,
+.rv-code-look [data-code-round]:not([data-round-state='active']) .rv-rundeur {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .raekkevisning[data-code-lifecycle] .rv-code-hoved,
+  .raekkevisning[data-code-lifecycle] .rv-gruppe-ydre,
+  .raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,
+  .raekkevisning[data-code-lifecycle] [data-code-round] .rv-rundeur,
+  .rv-code-look [data-code-round] .rv-arbejdsikon,
+  .rv-code-look [data-code-round] .rv-rundeur { transition: none; }
+  .raekkevisning[data-code-lifecycle] [data-code-round],
+  .rv-code-look [data-code-round] { animation: none; }
+}
+.raekkevisning[data-code-lifecycle] > .rv-code-hoved[data-synlig='true'] ~ .rv-svar:not(:empty) {
+  margin-top: 2px;
+}
+.raekkevisning[data-code-lifecycle] > .rv-code-hoved ~ .rv-gruppe-ydre[data-aaben='true'] ~ .rv-svar:not(:empty) {
+  margin-top: 8px;
+}
+
+
+/* ══ SHIMMER OG GLIMT PÅ COMPOSITOREN (2/12-2026, 2. udgave) — kun den aktive rundelinje ══
+   Profil af den rigtige app: `background-position` (shimmer) og `mask-position` (glimt) kan ikke køre på compositoren, så hver frame (144-165 Hz) blev
+   malet, rasteriseret og committet af hovedtråden. Målt i harnessen: de to står for ca. 90 % af en aktiv linjes hovedtrådsomkostning, og begge skal flyttes
+   for at gevinsten kommer (kun den ene giver 20-30 %).
+
+   1. udgave (0.6.486, rullet tilbage i 0.6.488) klippede et lysbånd til glyfferne med `-webkit-mask-clip: text`; hos Bjørn stod båndet som en firkantet blok.
+   Årsagen blev ikke fundet (klippet virker i Electron 33/Chromium 130 og i Chromium 145, også mobilemuleret). Derfor bruger 2. udgave INGEN teknik der afhænger
+   af klip til tekst: titlen står i sin egen farve, og et KOPIERET lystekst-lag (`.shimmer-i`, teksten som `data-t` + `::before`, så `textContent` er uændret)
+   ligger i et 50 % bredt vindue (`.shimmer-v`, statisk gradientmaske, `overflow: hidden`) der flyttes med `transform`, mens kopien inde i det flyttes modsat, så
+   den står stille. Vinduet afslører et glidende bånd AF TEKSTEN: højlyset kan fysisk kun stå på glyffer. Bane som før: 50 % bredt, -100 % → 200 %, 1,8 s,
+   300 ms opstart, hvile. Samme teknik som foldpilens glimt nedenfor. Diff-tal og ur er ikke i kopien, så de beholder deres egne farver. */
+.raekkevisning .shimmer.shimmer-gpu,
+.raekkevisning [data-koerer] .shimmer.shimmer-gpu {
+  background: none; animation: none; will-change: auto;
+  color: var(--fg-3); -webkit-text-fill-color: currentColor;
+}
+.raekkevisning .shimmer.shimmer-gpu .rv-arbejdsfortaelling { color: var(--fg-3); -webkit-text-fill-color: currentColor; }
+.raekkevisning .shimmer.shimmer-gpu .rv-titelCrossfadeTekst {
+  position: relative; background: none; animation: none;
+  color: var(--fg-3); -webkit-text-fill-color: currentColor;
+}
+.raekkevisning .shimmer.shimmer-gpu .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both; }
+.raekkevisning .shimmer.shimmer-gpu .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both; }
+.raekkevisning .shimmer-v {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 50%; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 50%, transparent); mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  will-change: transform; animation: rv-shimmer-v 1.8s linear infinite 300ms;
+}
+.raekkevisning .shimmer-i {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 200%;
+  font: inherit; line-height: inherit; white-space: nowrap; color: #eafff3; -webkit-text-fill-color: #eafff3;
+  will-change: transform; animation: rv-shimmer-i 1.8s linear infinite 300ms;
+}
+.raekkevisning .shimmer-i::before { content: attr(data-t); }
+@keyframes rv-shimmer-v { 0%, 18% { transform: translateX(-100%); } 68%, 100% { transform: translateX(200%); } }
+@keyframes rv-shimmer-i { 0%, 18% { transform: translateX(50%); } 68%, 100% { transform: translateX(-100%); } }
+
+/* GLIMT i foldpilen (`.rv-turC`): det lyse ikon-lag ligger i et VINDUE (50 % bredt, med en statisk gradientmaske) der flyttes med `transform`, mens ikonet
+   inde i det flyttes modsat, så det står stille — vinduet afslører et glidende bånd af ikonet. Samme bane og timing som `rv-glimt-hoejre` (sweep 68-83 %). */
+.raekkevisning .rv-glimt-vindue {
+  position: absolute; left: 0; top: 0; width: 50%; height: 100%; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 50%, transparent); mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+}
+.raekkevisning .rv-glimt-vindue > .rv-ikon-glimt {
+  position: absolute; left: 0; top: 0; inset: auto; margin: 0; width: 200%; height: 100%;
+  -webkit-mask-image: none; mask-image: none; opacity: 0;
+}
+.raekkevisning .rv-arbejdsknap[data-koerer] .rv-glimt-vindue { will-change: transform; animation: rv-glimt-vindue 1.8s linear infinite 300ms; }
+.raekkevisning .rv-arbejdsknap[data-koerer] .rv-glimt-vindue > .rv-ikon-glimt { opacity: 1; will-change: transform; animation: rv-glimt-ikon 1.8s linear infinite 300ms; }
+@keyframes rv-glimt-vindue { 0%, 68% { transform: translateX(-100%); } 83%, 100% { transform: translateX(200%); } }
+@keyframes rv-glimt-ikon { 0%, 68% { transform: translateX(50%); } 83%, 100% { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .raekkevisning .shimmer-v { display: none; }
+  .raekkevisning .rv-glimt-vindue { display: none; }
 }

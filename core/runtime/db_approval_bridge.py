@@ -271,6 +271,63 @@ def claim(approval_id: str, *, tool_name: str,
     raise ApprovalRefused(f"kunne ikke overtages (tilstand {tilstand!r})")
 
 
+#: Tilstande hvor «godkendt» IKKE betyder «det skete». De skal nå samtalen:
+#: ellers står der «Godkendt» på skærmen mens udfaldet var et andet.
+DAARLIGT_UDFALD = frozenset({FAILED, OUTCOME_UNKNOWN, ABORTED_BEFORE_DISPATCH})
+
+
+def _varsl_samtalen(approval_id: str) -> None:
+    """Skriv udfaldet ind i samtalens historik — KUN når det ikke gik godt.
+
+    ## Hvorfor (1/11-2026)
+
+    Bjørn: «og hvis godkendelsen ikk gik igennem? det ved kun du = så skal
+    det osse fikses». Han havde ret, og beviset lå i basen:
+    `approval-c48e924bff23` blev godkendt 28/10 kl. 14:38:07 og erklæret
+    `outcome_unknown` kl. 16:43:15. I to timer stod der «Godkendt» i
+    samtalen mens ingen vidste om kommandoen havde kørt.
+
+    `approval_claims` HAR udfaldet; `chat_messages` fik det aldrig. To flader
+    med hver sin sandhed — og den ene var en løgn.
+
+    ## Hvorfor kun de dårlige udfald
+
+    En hændelse på den gode vej ville gøre tavshed meningsløs: så kan
+    «ingen række» ikke længere betyde «gik godt».
+
+    ## Hvorfor den aldrig kaster
+
+    Samtalen er en ANDEN skrivning end tilstands-skiftet. Fejler den, er
+    udfaldet stadig sandt i `approval_claims` — og et kast her ville få et
+    allerede afsluttet kald til at se ud som om det fejlede.
+    """
+    try:
+        info = state(approval_id)
+        if not info:
+            return
+        tilstand = str(info.get("state") or "")
+        if tilstand not in DAARLIGT_UDFALD:
+            return
+        sid = str(info.get("session_id") or "").strip()
+        if not sid:
+            return
+        from core.services.approval_runtime import persist_approval_message
+
+        persist_approval_message(
+            approval_id=str(approval_id),
+            kort={
+                "session_id": sid,
+                "tool_name": str(info.get("tool_name") or ""),
+                "run_id": str(info.get("run_id") or ""),
+                "created_at": str(info.get("created_at") or ""),
+            },
+            status=tilstand,
+        )
+    except Exception:  # samtalen er sekundaer — tilstanden er allerede skrevet
+        logger.debug("kunne ikke varsle samtalen om udfaldet af %s",
+                     approval_id, exc_info=True)
+
+
 def settle(approval_id: str, *, ok: bool, detail: str = "") -> bool:
     """Afslut efter afsendelsen. `dispatching` → `completed`/`failed`."""
     aid = str(approval_id or "").strip()
@@ -281,7 +338,12 @@ def settle(approval_id: str, *, ok: bool, detail: str = "") -> bool:
             "WHERE approval_id = ? AND state = ?",
             (COMPLETED if ok else FAILED, _nu(), str(detail or ""), aid, DISPATCHING),
         )
-        return cur.rowcount == 1
+        ramt = cur.rowcount == 1
+    # UDEN FOR transaktionen: samtalen er en anden skrivning, og en fejl deri
+    # må ikke rulle tilstands-skiftet tilbage.
+    if ramt and not ok:
+        _varsl_samtalen(aid)
+    return ramt
 
 
 def abandon(approval_id: str, *, detail: str = "") -> str:
@@ -309,7 +371,11 @@ def abandon(approval_id: str, *, detail: str = "") -> str:
             "WHERE approval_id = ? AND state = ?",
             (ny, _nu(), str(detail or ""), aid, tilstand),
         )
-        return ny
+    # Samme regel som i `settle`: uden for transaktionen, og kun naar udfaldet
+    # ikke er det gode. `aborted_before_dispatch` betyder at handlingen ALDRIG
+    # skete — også det skal stå i samtalen, ikke kun i basen.
+    _varsl_samtalen(aid)
+    return ny
 
 
 def state(approval_id: str) -> dict[str, Any] | None:
@@ -431,3 +497,93 @@ def prior_unknown_outcome(tool_name: str,
             "WHERE invocation_digest = ? AND state = ? "
             "ORDER BY created_at DESC LIMIT 20",
             (d, OUTCOME_UNKNOWN))]
+
+
+# ── SEND-DEDUP (9/11-2026) ────────────────────────────────────────────────
+#
+# `gmail_send` er grandfathered (`core/tools/approval_rollout_gate.py:47`) og
+# ligger UDEN for den invokations-bundne bro. `approval_claims` har derfor nul
+# rækker for den, og `prior_unknown_outcome` dækker den ikke: den ser kun
+# `outcome_unknown`, mens et kald der endte `completed` intet blokerer.
+#
+# MÅLT 8/11-2026: tre identiske indsigelser gik ud kl. 11:41:28, :29 og :39 —
+# elleve sekunder fra hinanden. `send_message` har ingen retry og ingen
+# idempotens-noegle, så hvert kald er en ny mail. Den sandsynlige kilde er et
+# timeout EFTER serveren accepterede: funktionen svarer `error`, modellen
+# proever igen, og mailen er allerede sendt.
+#
+# Tabellen her er ikke en godkendelse — den er et VARSLINGSSPOR: «denne
+# noegle blev sendt paa dette tidspunkt». Den ligger i samme DB som broen,
+# fordi det er samme slags levetid og samme backup-vej.
+
+#: Hvor laenge et sendt kald blokerer et identisk nyt. Ti minutter er valgt
+#: fordi dubletterne blev maalt inden for elleve SEKUNDER; vinduet skal daekke
+#: et genforsoeg efter timeout (20 s) med rigelig margin, uden at spaerre en
+#: legitim gensendelse samme formiddag.
+SEND_DEDUP_VINDUE_MINUTTER = 10
+
+
+def _ensure_send_dedup(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS send_dedup (
+            dedup_key   TEXT PRIMARY KEY,
+            tool_name   TEXT NOT NULL,
+            sent_at     TEXT NOT NULL,
+            message_id  TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_send_dedup_sent_at "
+                 "ON send_dedup(sent_at)")
+
+
+def send_dedup_key(tool_name: str, arguments: dict[str, Any] | None) -> str:
+    """Noeglen for «det samme send». Samme form som `invocation_digest`."""
+    return invocation_digest(tool_name, arguments)
+
+
+def allerede_sendt(tool_name: str, arguments: dict[str, Any] | None, *,
+                   vindue_minutter: int = SEND_DEDUP_VINDUE_MINUTTER
+                   ) -> dict[str, Any] | None:
+    """Er PRAECIS dette send allerede gennemfoert inden for vinduet?
+
+    Returnerer posten (saa kalderen kan sige HVORNAAR og med hvilket id), eller
+    `None`. En ulæselig tid behandles som «inden for vinduet»: tvivlen skal
+    koste ét afslag, ikke en dublet til en modtager.
+    """
+    noegle = send_dedup_key(tool_name, arguments)
+    graense = (datetime.now(UTC)
+               - timedelta(minutes=max(1, int(vindue_minutter)))).isoformat()
+    with connect() as conn:
+        _ensure_send_dedup(conn)
+        row = conn.execute(
+            "SELECT dedup_key, sent_at, message_id FROM send_dedup "
+            "WHERE dedup_key = ? AND sent_at >= ? "
+            "ORDER BY sent_at DESC LIMIT 1",
+            (noegle, graense)).fetchone()
+    if row is None:
+        return None
+    return {"dedup_key": str(row[0]), "sent_at": str(row[1]),
+            "message_id": str(row[2])}
+
+
+def registrer_send(tool_name: str, arguments: dict[str, Any] | None, *,
+                   message_id: str = "") -> str:
+    """Skriv at dette send gik ud. Returnerer noeglen.
+
+    Kaldes EFTER udbyderen har accepteret. Fejler den, maa det ikke vaelte
+    afsendelsen — men det skal logges, for et tavst hul her er praecis den
+    dublet-vej tabellen findes for at lukke.
+    """
+    noegle = send_dedup_key(tool_name, arguments)
+    nu = datetime.now(UTC).isoformat()
+    with connect() as conn:
+        _ensure_send_dedup(conn)
+        conn.execute(
+            "INSERT INTO send_dedup (dedup_key, tool_name, sent_at, message_id) "
+            "VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(dedup_key) DO UPDATE SET sent_at = excluded.sent_at, "
+            "message_id = excluded.message_id",
+            (noegle, str(tool_name or ""), nu, str(message_id or "")))
+    return noegle

@@ -8,6 +8,7 @@ from core.tools.tool_scoping import (
     current_tool_scope,
     CHAT_MODE_TOOLS_BASE,
     CHAT_MODE_OWNER_EXTRA,
+    CODE_MODE_TOOLS_BASE,
     COMPUTER_USE_TOOLS,
     OWNER_ONLY_TOOLS,
 )
@@ -22,6 +23,48 @@ ALL = [
 
 
 class TestChatScope:
+
+    def test_authenticated_chat_users_can_change_their_own_chat_flow(self):
+        names = ["set_chat_flow_preference"]
+        assert allowed_tool_names(role="owner", scope="chat", all_names=names) == set(names)
+        assert allowed_tool_names(role="member", scope="chat", all_names=names) == set(names)
+        assert allowed_tool_names(role="partner", scope="chat", all_names=names) == set(names)
+        assert allowed_tool_names(role="guest", scope="chat", all_names=names) == set()
+
+    def test_owner_can_account_for_side_tasks_in_chat_and_code(self):
+        names = ["flag_side_task", "activate_side_task", "dismiss_side_task", "list_side_tasks"]
+        # Code: hele opgavebogen inkl. eksekvering (uændret).
+        code = allowed_tool_names(role="owner", scope="code", all_names=names)
+        assert set(names) <= code
+        assert not allowed_tool_names(role="member", scope="code", all_names=names)
+        # Chat Mode B+: bogføring (flag/dismiss/list) bliver, side-opgave-EKSEKVERING
+        # (`activate_side_task`) er væk.
+        chat = allowed_tool_names(role="owner", scope="chat", all_names=names)
+        assert {"flag_side_task", "dismiss_side_task", "list_side_tasks"} <= chat
+        assert "activate_side_task" not in chat
+        assert not allowed_tool_names(role="member", scope="chat", all_names=names)
+
+    def test_owner_can_take_a_position_in_code_mode(self):
+        """`suggest_next_task` og `pause_and_ask` skal kunne kaldes i CODE mode.
+
+        Målt 16/11-2026: begge var registreret i `composer_suggest_tools` og
+        stod i INGEN scope-liste — hverken chat eller code. Samme fejlform som
+        `git_status` (27/10-2026): kataloget peger på dem, porten giver dem
+        ikke, så de findes reelt ikke for modellen.
+
+        Konsekvensen ramte præcis den adfærd Bjørn beder om: når turen
+        efterlader et næste skridt, skal det stå som et forslag — ikke som
+        prosa. Uden værktøjet i scopet kan reglen stå nok så mange gange i
+        prompten uden at kunne efterleves.
+
+        Testen måler CODE mode alene, fordi det er dér en opgave efterlader et
+        konkret næste træk. Medlemmer må ikke få dem: de er stillingtagen til
+        ejerens arbejde, ikke et medlems.
+        """
+        names = ["suggest_next_task", "pause_and_ask"]
+        allow = allowed_tool_names(role="owner", scope="code", all_names=names)
+        assert set(names) <= allow, f"mangler i code-scope: {set(names) - allow}"
+        assert not allowed_tool_names(role="member", scope="code", all_names=names)
 
     def test_owner_chat_gets_base_plus_file_reads(self):
         allow = allowed_tool_names(role="owner", scope="chat", all_names=ALL)
@@ -58,7 +101,8 @@ class TestNonChatScope:
 
     def test_owner_unrestricted(self):
         allow = allowed_tool_names(role="owner", scope="", all_names=ALL)
-        assert allow == set(ALL)
+        from core.tools.tool_scoping import RETIRED_AGENT_CREATION_TOOLS
+        assert allow == set(ALL) - RETIRED_AGENT_CREATION_TOOLS
 
     def test_member_unbounded_is_fail_closed_cowork(self):
         # KONSOLIDERET (Fase 4.1): member uden scope → fail-closed til cowork-sættet
@@ -107,6 +151,20 @@ class TestScopeContextVar:
 
 class TestAllowlistSanity:
 
+    def test_central_query_is_owner_only_in_chat_and_code_scopes(self):
+        names = ["central_query"]
+
+        assert "central_query" in CHAT_MODE_TOOLS_BASE
+        assert "central_query" in CODE_MODE_TOOLS_BASE
+        assert "central_query" not in CHAT_MODE_OWNER_EXTRA
+        for scope in ("chat", "code"):
+            assert allowed_tool_names(
+                role="owner", scope=scope, all_names=names,
+            ) == {"central_query"}
+            assert "central_query" not in allowed_tool_names(
+                role="member", scope=scope, all_names=names,
+            )
+
     def test_base_and_owner_extra_disjoint(self):
         assert not (CHAT_MODE_TOOLS_BASE & CHAT_MODE_OWNER_EXTRA)
 
@@ -126,11 +184,11 @@ class TestCodeScope:
         "dispatch_to_claude_code", "web_search", "godnat_unrelated",
     ]
 
-    def test_owner_code_gets_container_workstation_dispatch(self):
+    def test_owner_code_gets_container_workstation_and_task(self):
         allow = allowed_tool_names(role="owner", scope="code", all_names=self.CODE_ALL)
         assert {"read_file", "write_file", "edit_file", "bash", "search", "find_files"} <= allow
         assert {"operator_read_file", "operator_write_file", "operator_bash"} <= allow
-        assert "dispatch_to_claude_code" in allow
+        assert "dispatch_to_claude_code" not in allow
 
     def test_member_code_operator_plus_scoped_files_no_server_shell(self):
         # KONSOLIDERET (Fase 4.1, matrixen): member code = operator_* (egen maskine)
@@ -154,7 +212,7 @@ def test_is_local_execution_tool() -> None:
     from core.tools.tool_scoping import is_local_execution_tool
     assert is_local_execution_tool("operator_bash") is True
     assert is_local_execution_tool("operator_read_file") is True
-    assert is_local_execution_tool("dispatch_to_claude_code") is True
+    assert is_local_execution_tool("dispatch_to_claude_code") is False
     assert is_local_execution_tool("web_search") is False
     assert is_local_execution_tool("") is False
 
@@ -222,12 +280,22 @@ class TestOwnerMobileBridgeGate:
         allow = allowed_tool_names(role="owner", scope="chat", all_names=ALL)
         assert "operator_bash" not in allow
 
-    def test_owner_chat_with_bridge_gets_operator(self, monkeypatch):
+    def test_owner_chat_with_bridge_no_longer_gets_operator(self, monkeypatch):
+        """Chat Mode B+ (4/12-2026): en parret bro giver IKKE længere shell i Chat.
+
+        Ejerens egen kontrolkanal og Code Mode er uafhængige af denne gren
+        (se test_owner_code_with_bridge_keeps_operator nedenfor)."""
         import core.tools.tool_scoping as ts
         monkeypatch.setattr(ts, "_owner_has_live_bridge", lambda: True)
         allow = allowed_tool_names(role="owner", scope="chat", all_names=ALL)
-        assert "operator_bash" in allow           # broen er paret → tilladt i chat
+        assert not [n for n in allow if n.startswith("operator_")]
         assert "web_search" in allow              # normale chat-tools uændret
+
+    def test_owner_code_with_bridge_keeps_operator(self, monkeypatch):
+        import core.tools.tool_scoping as ts
+        monkeypatch.setattr(ts, "_owner_has_live_bridge", lambda: True)
+        allow = allowed_tool_names(role="owner", scope="code", all_names=ALL)
+        assert "operator_bash" in allow
 
     def test_member_chat_with_bridge_still_no_operator(self, monkeypatch):
         import core.tools.tool_scoping as ts
@@ -251,8 +319,8 @@ class TestLocalExecOnlyTools:
         finally:
             ts._local_exec_var.reset(tok)
 
-    def test_owner_code_local_exec_gets_task(self):
-        assert self._has_task("owner", "code", True) is True
+    def test_owner_code_local_exec_does_not_get_legacy_lowercase_task(self):
+        assert self._has_task("owner", "code", True) is False
 
     def test_owner_code_without_local_exec_no_task(self):
         # desk/container code-mode: ingen klient at forwarde til → task skjult
@@ -269,9 +337,9 @@ class TestLocalExecOnlyTools:
         # subagent-dispatch er owner-only
         assert self._has_task("member", "code", True) is False
 
-    def test_task_is_local_execution_tool(self):
+    def test_legacy_lowercase_task_is_not_local_execution_tool(self):
         from core.tools.tool_scoping import is_local_execution_tool
-        assert is_local_execution_tool("task") is True
+        assert is_local_execution_tool("task") is False
 
 
 # ── Scope-listen er den ægte port, 06-09-2026 ───────────────────────────────
@@ -293,11 +361,16 @@ class TestNyeVaerktoejerErSynlige:
         finally:
             set_tool_scope(foer or "")
 
-    def test_explore_er_i_BEGGE_modes(self):
-        """Læse-kun undersøgelse ændrer intet og sparer den kontekst en manuel
-        gennemlæsning ville koste — den hører hjemme begge steder."""
-        assert "scout_agent" in self._navne("code")
-        assert "scout_agent" in self._navne("chat")
+    def test_task_er_den_eneste_agentoprettelse_i_begge_modes(self, isolated_runtime):
+        from core.services.agent_contract_service import set_capability
+        set_capability(True, role="owner")
+        gamle = {"scout_agent", "spawn_agent_task", "dispatch_code_mode_task",
+                 "dispatch_to_claude_code", "task"}
+        for scope in ("code", "chat"):
+            navne = self._navne(scope)
+            assert not (gamle & navne)
+            # Chat Mode B+: Task (arbejdsdispatch) kun i Code.
+            assert ("Task" in navne) is (scope == "code")
 
     def test_de_nye_operator_vaerktoejer_er_i_code_mode(self):
         navne = self._navne("code")
@@ -313,17 +386,54 @@ class TestNyeVaerktoejerErSynlige:
             assert t in navne
 
 
-def test_scout_agent_og_dispatch_er_i_den_faste_flade_og_explore_er_kun_alias():
-    """Bjørn 17/9-2026: explore omdøbt til scout_agent, og dispatch_code_mode_task
-    i Jarvis' faste værktøjer. Det gamle navn virker stadig ved kald, men
-    tilbydes ikke som definition — ellers ser han to ens værktøjer."""
-    from core.tools.copilot_tool_pruning import REQUIRED_LAZY_TOOL_NAMES
+def test_task_er_den_eneste_agentoprettelse_i_den_faste_flade(isolated_runtime):
+    """Kontraktens Task er eneste modelvendte oprettelsesvej i alle scopes."""
+    from core.services.agent_contract_service import set_capability
+    set_capability(True, role="owner")
     import core.tools.simple_tools as st
     navne = {t["function"]["name"] for t in st.get_tool_definitions()}
-    assert "scout_agent" in navne and "explore" not in navne
-    assert st._TOOL_HANDLERS["explore"] is st._TOOL_HANDLERS["scout_agent"]
-    assert "scout_agent" in REQUIRED_LAZY_TOOL_NAMES
-    assert "dispatch_code_mode_task" in REQUIRED_LAZY_TOOL_NAMES
+    assert "Task" in navne
+    assert not ({"explore", "scout_agent", "spawn_agent_task",
+                 "dispatch_code_mode_task", "dispatch_to_claude_code", "task"} & navne)
+
+
+def test_legacy_agentoprettelse_afvises_ogsaa_for_owner():
+    from core.tools.tool_scoping import RETIRED_AGENT_CREATION_TOOLS, is_tool_allowed
+    for navn in RETIRED_AGENT_CREATION_TOOLS:
+        assert is_tool_allowed(role="owner", scope="", name=navn) is False
+
+
+def test_load_more_tools_kan_ikke_genoplive_legacy_agentoprettelse(isolated_runtime):
+    from core.tools.load_more_tools import _tool_load_more_tools
+    from core.tools.tool_scoping import RETIRED_AGENT_CREATION_TOOLS
+
+    for navn in RETIRED_AGENT_CREATION_TOOLS:
+        out = _tool_load_more_tools({"names": [navn]})
+        assert out["status"] == "error"
+        assert navn not in out.get("added", [])
+
+
+def test_chat_scope_beholder_find_vejen_til_det_lange_toolkatalog():
+    from core.tools.simple_tools import get_tool_definitions
+
+    navne = {
+        t["function"]["name"]
+        for t in get_tool_definitions(scope="chat")
+    }
+    assert "load_more_tools" in navne
+
+
+def test_chat_visible_pool_beholder_begge_veje_til_det_lange_toolkatalog():
+    from core.tools.copilot_tool_pruning import select_tools_for_visible
+    from core.tools.simple_tools import get_tool_definitions
+
+    navne = {
+        (t.get("function") or t).get("name")
+        for t in select_tools_for_visible(
+            get_tool_definitions(scope="chat"), user_message="hej", session_id=None,
+        )
+    }
+    assert {"load_more_tools", "call_loaded_tool"} <= navne
 
 
 # ── Computer-use: mus, tastatur, skaermbillede — KUN code mode (21/9-2026) ──
@@ -372,3 +482,130 @@ class TestComputerUseKunICodeMode:
         from core.services.computer_use_samtykke import HANDLENDE, LAESENDE
         assert COMPUTER_USE_TOOLS == (HANDLENDE | LAESENDE)
         assert not (HANDLENDE & LAESENDE)
+
+
+class TestHusadgangOgKodeIntelligensScoping:
+    """Målt 22/11-2026: `home_assistant`, `calculate`, `find_usages` og
+    `find_symbol` stod alle i kataloget og i INGEN af mode-listerne — samme
+    mønster som `read_attachment` (6/9) og `vis_graf` (27/10): bygget, korrekt
+    og usynligt dér hvor arbejdet foregår.
+
+    Bro-flagene patches væk, så testen måler SCOPE-LISTEN og ikke om en
+    desk-bro tilfældigvis er paret på den maskine den kører på.
+    """
+
+    ALLE = frozenset({
+        "home_assistant", "calculate", "find_usages", "find_symbol", "web_search",
+    })
+
+    def _scope(self, monkeypatch, role: str, scope: str) -> set[str]:
+        import core.tools.tool_scoping as ts
+        monkeypatch.setattr(ts, "_owner_has_live_bridge", lambda: False)
+        monkeypatch.setattr(ts, "_owner_has_live_phone", lambda: False)
+        monkeypatch.setattr(ts, "_adb_er_opsat", lambda: False)
+        monkeypatch.setattr(ts, "_forbundne_connector_vaerktoejer", lambda: frozenset())
+        return allowed_tool_names(role=role, scope=scope, all_names=self.ALLE)
+
+    def test_owner_ser_husadgang_og_beregning_i_chat(self, monkeypatch):
+        allow = self._scope(monkeypatch, "owner", "chat")
+        assert "home_assistant" in allow
+        assert "calculate" in allow
+
+    def test_owner_ser_lsp_i_code_men_ikke_i_chat(self, monkeypatch):
+        """`find_usages`/`find_symbol` hører i code: det er dér man finder
+        kalderne. I chat ville de være en kode-flade uden en fil at pege på."""
+        code = self._scope(monkeypatch, "owner", "code")
+        chat = self._scope(monkeypatch, "owner", "chat")
+        assert {"find_usages", "find_symbol"} <= code
+        assert not ({"find_usages", "find_symbol"} & chat)
+
+    def test_husadgang_naar_ikke_eksterne_brugere(self, monkeypatch):
+        """Non-owner går gennem permission_engine, og husadgangen ligger i
+        partner-tillægget — ikke i member-sættet. En ekstern bruger må derfor
+        aldrig se `home_assistant`, uanset mode."""
+        for role in ("member", "guest"):
+            for scope in ("chat", "code"):
+                allow = self._scope(monkeypatch, role, scope)
+                assert "home_assistant" not in allow, (role, scope)
+
+
+def test_commit_attributed_kan_hentes_i_code_scope():
+    """`commit_attributed` skal kunne hentes i code mode — ikke kun findes i kataloget.
+
+    Målt 27/11-2026: værktøjet stod i kataloget og i INGEN scope-liste. Porten
+    fjernede det, og `load_more_tools` svarede «tools not found» om et værktøj
+    der findes. Målt i `tool_hooks.jsonl`: `names=["commit_attributed"]` gav
+    status=error (104 bytes) i alle tre synlige runs, mens samme navn virkede i
+    et autonomt run med tomt scope.
+
+    Konsekvensen var ikke kosmetisk: den eneste farbare vej blev
+    `bash "git commit -m …"` — præcis den shell-fortolkning værktøjet blev
+    bygget til at fjerne (16/10-2026: ord forsvandt ud af beskeden fordi
+    backticks blev udført).
+
+    Testen måler den ÆGTE sti — `load_more_tools` inde i et code-scope — ikke
+    kun at navnet står i en liste. En liste kan indeholde navnet mens porten
+    stadig afviser det.
+    """
+    from core.tools.load_more_tools import _tool_load_more_tools
+    from core.tools.tool_scoping import tool_scope
+
+    with tool_scope("code"):
+        svar = _tool_load_more_tools({"names": ["commit_attributed"]})
+
+    assert svar.get("status") == "ok", svar
+    assert "commit_attributed" in (svar.get("added") or [])
+
+
+def test_load_more_tools_skelner_scope_filter_fra_manglende_vaerktoej():
+    """Et katalogfund må ikke sende fejlsøgningen tilbage til kataloget."""
+    from core.tools.load_more_tools import _tool_load_more_tools
+    from core.tools.tool_scoping import tool_scope
+
+    with tool_scope("chat"):
+        svar = _tool_load_more_tools({"names": ["commit_attributed"]})
+
+    fejl = svar.get("error", "").lower()
+    assert svar.get("status") == "error"
+    assert "scope 'chat'" in fejl
+    assert "scope filter" in fejl
+    assert "not found" not in fejl
+
+
+def test_load_more_tools_navngiver_autonomi_policy_filter(monkeypatch):
+    """Policy-afvisning skal pege på policyen, ikke på kataloget."""
+    from core.tools import autonomous_tool_policy
+    from core.tools.load_more_tools import _tool_load_more_tools
+
+    monkeypatch.setattr(
+        autonomous_tool_policy,
+        "is_allowed",
+        lambda navn: navn != "read_file",
+    )
+
+    svar = _tool_load_more_tools({"names": ["read_file"]})
+
+    fejl = svar.get("error", "").lower()
+    assert svar.get("status") == "error"
+    assert "autonomi-policy" in fejl
+    assert "not found" not in fejl
+
+
+def test_load_more_tools_bevarer_not_found_for_ukendt_navn():
+    from core.tools.load_more_tools import _tool_load_more_tools
+
+    navn = "findes_bestemt_ikke_i_tool_kataloget"
+    svar = _tool_load_more_tools({"names": [navn]})
+
+    assert svar == {
+        "status": "error",
+        "error": f"tools not found: ['{navn}']. Use names from the TOOL CATALOG.",
+    }
+
+
+def test_commit_attributed_er_owner_only():
+    """En husstandsmedlem må ikke committe i Bjørns navn."""
+    names = ["commit_attributed"]
+    assert allowed_tool_names(role="owner", scope="code", all_names=names) == set(names)
+    assert not allowed_tool_names(role="member", scope="code", all_names=names)
+    assert not allowed_tool_names(role="guest", scope="code", all_names=names)

@@ -76,6 +76,175 @@ class TestDommen:
             assert ex.adjudicate("a", "b")["verdict"] == "undecided"
 
 
+class TestKontrakten:
+    """Hypotesens EGEN præregistrerede påstand går forud for P-tærsklen.
+
+    Målt 4/11-2026: 392/392 handlinger havde en udfyldt kontrakt, 392/392 sagde
+    "gentager sig over baseline", og 306 opfyldte den allerede — men dommeren
+    målte om overgangen var blevet 5 % af ALLE overgange fra X. En hypotese kan
+    ikke afgøres af en måling den ikke fremsatte.
+    """
+
+    def _adj(self, prob, total, kontrakt=None):
+        with patch("core.services.central_sequence.transition_prob", return_value=prob), \
+             patch("core.services.central_sequence._from_total", return_value=total), \
+             patch("core.runtime.db.connect"):
+            return ex.adjudicate("a", "b", kontrakt=kontrakt)
+
+    def test_opfyldt_kontrakt_doemmes_ikke_som_stoej(self):
+        """P siger 0.005 — den gamle dom ville være 'noise'. Kontrakten siger 5/5."""
+        v = self._adj(0.005, 583, {"krav": 5, "jordet": 5})
+        assert v["verdict"] == "contract_met", v
+        assert v["prob"] == 0.005, "P skal bevares som sekundær kontekst"
+
+    def test_uopfyldt_kontrakt_giver_undecided_ikke_stoej(self):
+        """4/5 er ikke 'det var støj' — det er 'kriteriet er ikke nået endnu'."""
+        v = self._adj(0.005, 583, {"krav": 5, "jordet": 4})
+        assert v["verdict"] == "undecided", v
+        assert "4/5" in v["reason"]
+
+    def test_kontrakten_slaar_ogsaa_regime(self):
+        """Også en 'regime'-dom må vige: kontrakten er hypotesens egen påstand."""
+        assert self._adj(0.12, 583, {"krav": 5, "jordet": 4, "modsagt": 0})["verdict"] == "undecided"
+
+    def test_modbevist_kontrakt_doemmes_som_contradicted(self):
+        """Fem jordede MODSIGELSER er lige så afgørende som fem bekræftelser.
+
+        Målt 4/11-2026: 580 hypoteser havde fuld modsigende evidens og blev aldrig
+        dømt — de blev hængende i 'undecided' indtil TTL udløb. En dommer der kun
+        kan sige 'ja' og 'ved det ikke' kan ikke falsificere noget.
+        """
+        v = self._adj(0.005, 583, {"krav": 5, "jordet": 0, "modsagt": 5,
+                                   "modsigelse_praeregistreret": True})
+        assert v["verdict"] == "contradicted", v
+        assert "5" in v["reason"] and "modsig" in v["reason"]
+
+    def test_modsigelse_uden_praeregistrering_doemmer_ikke(self):
+        """Modsigelses-reglen skal være PRÆREGISTRERET, ikke en overraskelse.
+
+        Målt 4/11-2026: kun 11 af 586 aktive kontrakter nævner en modsigelse som
+        kriterium. De øvrige 575 kræver blot N støttende observationer og siger
+        intet om hvad der sker ved N modsigelser — så dommeren må ikke opfinde
+        den regel for dem. Ellers får 96 % en dom de aldrig fremsatte.
+        """
+        v = self._adj(0.005, 583, {"krav": 5, "jordet": 0, "modsagt": 5,
+                                   "modsigelse_praeregistreret": False})
+        assert v["verdict"] == "undecided", v
+
+    def test_modsigelser_under_kravet_er_stadig_undecided(self):
+        """4 modsigelser af 5 er ikke nok til at dræbe hypotesen — endnu."""
+        v = self._adj(0.005, 583, {"krav": 5, "jordet": 0, "modsagt": 4,
+                                   "modsigelse_praeregistreret": True})
+        assert v["verdict"] == "undecided", v
+
+    def test_stoettende_vejer_foerst_naar_begge_naar_kravet(self):
+        """Er begge sider på kravet, er hypotesen modbevist — ellers kunne en
+        hypotese med 5 modsigelser overleve på 5 bekræftelser."""
+        v = self._adj(0.005, 583, {"krav": 5, "jordet": 5, "modsagt": 5,
+                                   "modsigelse_praeregistreret": True})
+        assert v["verdict"] == "contradicted", v
+
+    def test_flere_stoettende_end_modsigende_er_opfyldt(self):
+        """Kontrakten siger 'UDEN LIGE SÅ MANGE der modsiger' — 7 mod 5 opfylder den.
+
+        Reglen var tidligere 'modsagt >= krav', som dømte denne hypotese modbevist
+        på et kriterium dens egen kontrakt kalder opfyldt. Målt 4/11-2026: ingen
+        aktiv hypotese ramte tilfældet, men reglen var forkert.
+        """
+        v = self._adj(0.005, 583, {"krav": 5, "jordet": 7, "modsagt": 5,
+                                   "modsigelse_praeregistreret": True})
+        assert v["verdict"] == "contract_met", v
+
+    def test_flag_kraever_den_relationelle_formel(self):
+        """Flaget må ikke sættes på et løst ord-match.
+
+        'modsigelser registreres separat' nævner modsigelse uden at gøre den til et
+        falsifikationskriterium. Kun 'uden lige så mange' (eller en eksplicit
+        falsificer-hvis-formel) hjemler contradicted-dommen.
+        """
+        loest = ex._kontrakt_af({"sample_size": "5", "success_criterion":
+                                 "5 støttende observationer; modsigelser registreres separat",
+                                 "jordede_samples": {"stottende": 5, "modsigende": 0}})
+        assert loest is not None and loest["modsigelse_praeregistreret"] is False, loest
+
+        praecis = ex._kontrakt_af({"sample_size": "5", "success_criterion":
+                                   "mindst 5 observationer der understøtter forudsigelsen, "
+                                   "uden lige så mange der modsiger den.",
+                                   "jordede_samples": {"stottende": 5, "modsigende": 0}})
+        assert praecis is not None and praecis["modsigelse_praeregistreret"] is True, praecis
+
+    def test_uden_kontrakt_er_dommen_uaendret(self):
+        """Bagudkompatibel: hypoteser uden læsbar kontrakt dømmes som før."""
+        assert self._adj(0.005, 583)["verdict"] == "noise"
+        assert self._adj(0.12, 583)["verdict"] == "regime"
+
+    def test_ugyldig_kontrakt_falder_til_frekvensdom(self):
+        for k in (None, {}, {"krav": 0, "jordet": 5}, {"krav": 5, "jordet": None},
+                  {"krav": "5", "jordet": 5}):
+            assert self._adj(0.005, 583, k)["verdict"] == "noise", k
+
+    def test_kontrakt_laeses_fra_sample_size_og_jordede(self):
+        assert ex._kontrakt_af({"sample_size": "5",
+                                "jordede_samples": {"stottende": 4, "modsigende": 1}}) == \
+            {"krav": 5, "jordet": 4, "modsagt": 1, "modsigelse_praeregistreret": False}
+        assert ex._kontrakt_af({"sample_size": "5"}) is None
+        assert ex._kontrakt_af({"sample_size": None,
+                                "jordede_samples": {"stottende": 4, "modsigende": 0}}) is None
+        assert ex._kontrakt_af({"sample_size": "0",
+                                "jordede_samples": {"stottende": 4, "modsigende": 0}}) is None
+        # Den gamle form (et rent tal) må ikke læses som en kontrakt: uden
+        # opdelingen kan dommeren ikke se om evidensen støtter eller modsiger.
+        assert ex._kontrakt_af({"sample_size": "5", "jordede_samples": 4}) is None
+
+    def test_modsigelses_reglen_laeses_fra_kontrakten(self):
+        """Flaget må ikke gættes — det skal stå i hypotesens eget kriterium.
+
+        Målt 4/11-2026: 560 af 586 aktive kontrakter kræver blot N støttende
+        observationer og nævner ingen modsigelse. Kun 11 gør. Dommeren må kun
+        anvende modsigelses-reglen for dem der selv har skrevet den.
+        """
+        uden = ex._kontrakt_af({
+            "sample_size": "5", "success_criterion":
+                ">= 5 jordede observationer af at overgangen gentager sig over baseline",
+            "jordede_samples": {"stottende": 0, "modsigende": 5}})
+        assert uden["modsigelse_praeregistreret"] is False
+
+        med = ex._kontrakt_af({
+            "sample_size": "5", "success_criterion":
+                "mindst 5 observationer der understøtter forudsigelsen, uden lige så "
+                "mange der modsiger den",
+            "jordede_samples": {"stottende": 0, "modsigende": 5}})
+        assert med["modsigelse_praeregistreret"] is True
+
+    def test_jordede_samples_taeller_kun_jordede(self, isolated_runtime):
+        """Feltet `grounded_samples` tæller ALLE samples (målt 698/698 rækker).
+        Denne funktion tæller kun dem der faktisk er jordet — og deler dem op i
+        støttende og modsigende, så dommen kan sige begge veje."""
+        import core.services.central_dream_action as cda
+        from core.runtime.db_core import connect
+        with connect() as c:
+            c.execute("""CREATE TABLE IF NOT EXISTS central_hypothesis_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, hyp_id TEXT, supports INTEGER,
+                falsifies INTEGER, source TEXT, ground_ref TEXT, triggered_by TEXT,
+                created_at TEXT)""")
+            for sup, fal, ref in ((1, 0, "r1"), (1, 0, "r2"), (0, 1, "r3"),
+                                  (1, 0, ""), (1, 0, None)):
+                c.execute("INSERT INTO central_hypothesis_samples "
+                          "(hyp_id, supports, falsifies, ground_ref, created_at) "
+                          "VALUES (?,?,?,?,'x')", ("h1", sup, fal, ref))
+            c.commit()
+            assert cda._jordede_samples(c, "h1") == {"stottende": 2, "modsigende": 1}
+            assert cda._jordede_samples(c, "findes-ikke") == {"stottende": 0, "modsigende": 0}
+
+    def test_jordede_samples_gaetter_ikke_naar_det_ikke_kan_maales(self, isolated_runtime):
+        """Kan tabellen ikke læses, er svaret None — ikke 0. Et gæt på 0 ville
+        se ud som 'kontrakten er langt fra opfyldt'."""
+        import core.services.central_dream_action as cda
+        from core.runtime.db_core import connect
+        with connect() as c:
+            assert cda._jordede_samples(c, "h1") is None
+
+
 class TestSnaeverAllowlist:
     def _run(self, cands, mode="live"):
         with patch.object(ex, "mode", return_value=mode), \

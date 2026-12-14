@@ -1,19 +1,20 @@
 import { useState } from 'react'
-import { Copy, Pin, PinOff, Volume2, Check, RotateCw, History } from 'lucide-react'
+import { Copy, Pin, PinOff, Volume2, Check, RotateCw, History, ThumbsUp, ThumbsDown } from 'lucide-react'
 import { formatRelativeTime } from '../../lib/formatTime'
 import { skrivTilUdklipsholder } from '../../lib/udklipsholder'
+import type { MessageVote } from '../../lib/feedbackApi'
 
 /** Action-række under en besked (opacity 0, fader ind ved hover): tid + kopiér +
- *  fastgør + læs op (+ gensend for bruger-beskeder).
+ *  fastgør + læs op (+ tommel op/ned for assistent-svar, + gensend for bruger-beskeder).
  *
  *  Kopiér tager RÅ tekst og kvitterer FØRST når udklipsholderen har taget
  *  imod. Læs op bruger Web Speech Synthesis (da-DK) og siger til hvis der
  *  ingen stemmer er. Fastgør gemmer i sessionens egen liste og bliver til et
  *  anker på besked-skinnen — se `lib/fastgjorteBeskeder.ts`.
  *
- *  `onResend` og `onTogglePin` vises kun når de gives. */
+ *  `onResend`, `onTogglePin` og `onVote` vises kun når de gives. */
 export function MessageActions({
-  text, createdAt, onResend, pinned = false, onTogglePin, onRewind,
+  text, createdAt, onResend, pinned = false, onTogglePin, onRewind, vote = null, onVote,
 }: {
   text: string
   createdAt?: string
@@ -34,6 +35,10 @@ export function MessageActions({
    * kan fortrydes indtil næste besked.
    */
   onRewind?: () => void
+  /** Kun assistent-svar: brugerens aktuelle stemme fra serveren (`up` | `down` | null). */
+  vote?: MessageVote | null
+  /** Udeladt = ingen op/ned-knapper. Returnerer `false` ved netværksfejl. */
+  onVote?: (vote: MessageVote) => Promise<boolean> | boolean | void
 }) {
   const [copied, setCopied] = useState(false)
   const [speaking, setSpeaking] = useState(false)
@@ -62,7 +67,11 @@ export function MessageActions({
     // Ingen stemmer = ingen lyd, tavst. Det er præcis sådan «læs op» så ud da
     // Chromium manglede broen til speech-dispatcher: knappen lyste op og der
     // skete intet. Sig det i stedet.
-    if (synth.getVoices().length === 0) {
+    // Web (Chrome/Safari) henter stemmelisten asynkront: første klik ser ofte 0
+    // stemmer. Uden hensyn hertil var oplæsning aldrig mulig i web-build.
+    // speak() sker stadig synkront i klikket (iOS kræver det) — vi afviser kun
+    // når listen er tom OG browseren ikke kan levere stemmer senere.
+    if (synth.getVoices().length === 0 && !('onvoiceschanged' in synth)) {
       setFejl('Ingen stemmer installeret')
       setTimeout(() => setFejl(''), 2600)
       return
@@ -74,6 +83,16 @@ export function MessageActions({
     synth.cancel()
     synth.speak(u)
     setSpeaking(true)
+  }
+
+  const stem = async (ny: MessageVote) => {
+    if (!onVote) return
+    setFejl('')
+    const ok = await onVote(ny)
+    if (ok === false) {
+      setFejl('Kunne ikke gemme stemme')
+      setTimeout(() => setFejl(''), 2200)
+    }
   }
 
   return (
@@ -110,6 +129,32 @@ export function MessageActions({
       >
         <Volume2 size={13} />
       </button>
+      {onVote && (
+        <>
+          <button
+            type="button"
+            className={`msg-action-btn ${vote === 'up' ? 'active' : ''}`}
+            title={vote === 'up' ? 'Fortryd tommel op' : 'Godt svar'}
+            aria-label={vote === 'up' ? 'Fortryd tommel op' : 'Godt svar'}
+            aria-pressed={vote === 'up'}
+            data-feedback-vote="up"
+            onClick={() => void stem('up')}
+          >
+            <ThumbsUp size={13} />
+          </button>
+          <button
+            type="button"
+            className={`msg-action-btn ${vote === 'down' ? 'active' : ''}`}
+            title={vote === 'down' ? 'Fortryd tommel ned' : 'Dårligt svar'}
+            aria-label={vote === 'down' ? 'Fortryd tommel ned' : 'Dårligt svar'}
+            aria-pressed={vote === 'down'}
+            data-feedback-vote="down"
+            onClick={() => void stem('down')}
+          >
+            <ThumbsDown size={13} />
+          </button>
+        </>
+      )}
       {/* En handling der ikke lykkedes skal SIGE det. Rækken stod før og lod
           som ingenting, og så er en død knap ikke til at skelne fra en man
           ramte ved siden af. */}

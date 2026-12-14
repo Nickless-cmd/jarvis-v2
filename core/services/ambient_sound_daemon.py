@@ -15,7 +15,8 @@ Arkiv so Jarvis has a recallable audio timeline.
 Requires `sounddevice` (optional dep). If unavailable, daemon silently skips.
 If microphone is not accessible (permission denied, no device), same.
 
-Categories: talk, music, silence, noise, mixed
+Categories: talk, music, silence, noise, mixed, intet_signal (input below the
+instrument floor — says nothing about the room)
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from uuid import uuid4
 from core.eventbus.bus import event_bus
 from core.runtime.db import get_runtime_state_value, insert_private_brain_record, set_runtime_state_value
 from core.runtime.settings import load_settings
+from core.services.sensory_archive import INSTRUMENT_GULV
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,18 @@ _COOLDOWN_HOURS = 24 / _SAMPLES_PER_DAY  # 6 hours between samples
 _BUFFER_MAX = 50
 _TRANSCRIBE_AMPLITUDE_FLOOR = 0.015  # below this, never bother transcribing
 _SAMPLE_RATE = 44100
+
+#: Hvor meget af en lyd-beskrivelse der maa arkiveres. Samme graense som
+#: vision-vejen bruger (`visual_memory._MAX_DESC_CHARS`), saa de to kanaler
+#: klipper ens — det er samme slags indtryk og samme slags fejl.
+_MAX_DESC_CHARS = 300
+
+#: Kategori og tekst for et input under instrumentets gulv. Teksten er fast:
+#: der er intet for en model at beskrive.
+_NO_SIGNAL = "intet_signal"
+_NO_SIGNAL_DESCRIPTION = (
+    "Mikrofonen gav intet læsbart signal — det siger intet om, hvorvidt rummet var stille."
+)
 
 
 def tick_ambient_sound_daemon() -> dict[str, object]:
@@ -73,12 +87,23 @@ def tick_ambient_sound_daemon() -> dict[str, object]:
             except Exception:
                 pass
 
-    description = _interpret_sound(
-        category=category,
-        amplitude_mean=amplitude_mean,
-        amplitude_std=amplitude_std,
-        now=now,
-    )
+    if category == _NO_SIGNAL:
+        question = None
+        description = _NO_SIGNAL_DESCRIPTION
+    else:
+        question = _sound_question(
+            category=category,
+            amplitude_mean=amplitude_mean,
+            amplitude_std=amplitude_std,
+            now=now,
+        )
+        description = _interpret_sound(
+            category=category,
+            amplitude_mean=amplitude_mean,
+            amplitude_std=amplitude_std,
+            now=now,
+            question=question,
+        )
 
     sample = {
         "sampled_at": now.isoformat(),
@@ -87,6 +112,7 @@ def tick_ambient_sound_daemon() -> dict[str, object]:
         "amplitude_std": round(amplitude_std, 4),
         "description": description,
         "transcript": transcript,
+        "question": question,
     }
 
     history = list(state.get("history") or [])
@@ -129,19 +155,37 @@ def _capture_sample(*, save_wav: bool = True) -> tuple[str | None, float, float,
         import numpy as np
         import sounddevice as sd
 
+        # Samme enhedsvalg som mic_listen: den indgang der MÅLES mest signal på.
+        # Før valgte daemonen kun «Camera» og faldt ellers til ALSA default
+        # (plughw:0, headsettet — rms 2 målt 9/12-2026).
+        from core.tools.mic_listen_tool import _pick_input_device
+
+        device, _name, rate = _pick_input_device(sd)
+        if device is None:
+            logger.warning("ambient_sound: no usable input device")
+            return None, 0.0, 0.0, None
+        # Kassér det første sekund: kameraets mic har et systematisk
+        # opstarts-pop (målt 15/10-2026 over tre optagelser: rms 0.22-0.40 i
+        # sekund 0 mod 0.009-0.016 derefter). Uden dette ville _classify se
+        # peak 1.0 og kalde transienten for "tale".
+        _warmup_s = 1.0
         samples = sd.rec(
-            int(_SAMPLE_DURATION_SECONDS * _SAMPLE_RATE),
-            samplerate=_SAMPLE_RATE,
+            int((_SAMPLE_DURATION_SECONDS + _warmup_s) * rate),
+            samplerate=rate,
             channels=1,
             dtype="float32",
+            device=device,
             blocking=True,
         )
+        samples = samples[int(_warmup_s * rate):]
         amplitude = np.abs(samples.flatten())
         mean = float(amplitude.mean())
         std = float(amplitude.std())
         peak = float(amplitude.max())
-        category = _classify(mean, std, peak)
-        wav_path = _save_wav(samples) if save_wav else None
+        # Under instrumentets gulv ved vi intet om rummet — heller ikke at der
+        # er stille.
+        category = _NO_SIGNAL if mean < INSTRUMENT_GULV else _classify(mean, std, peak)
+        wav_path = _save_wav(samples, rate) if save_wav else None
         return category, mean, std, wav_path
     except ImportError:
         logger.debug("ambient_sound: sounddevice not available")
@@ -151,7 +195,7 @@ def _capture_sample(*, save_wav: bool = True) -> tuple[str | None, float, float,
         return None, 0.0, 0.0, None
 
 
-def _save_wav(samples) -> str | None:
+def _save_wav(samples, rate: int = _SAMPLE_RATE) -> str | None:
     """Write float32 mono samples to a temp 16-bit PCM WAV. Returns path or None."""
     try:
         import numpy as np
@@ -162,7 +206,7 @@ def _save_wav(samples) -> str | None:
         with wave.open(path, "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
-            wf.setframerate(_SAMPLE_RATE)
+            wf.setframerate(rate)
             wf.writeframes(pcm.tobytes())
         return path
     except Exception as exc:
@@ -289,6 +333,8 @@ def _archive_sensory(sample: dict, now: datetime) -> None:
                 "amplitude_std": round(amplitude_std, 4),
                 "transcribed": bool(transcript),
                 "sampled_at": now.isoformat(),
+                "question": sample.get("question"),
+                "frame_hash": None,
             },
         )
     except Exception as exc:
@@ -369,28 +415,76 @@ _SOUND_PROMPTS = [
 ]
 
 
-def _interpret_sound(
+def _sound_question(
     *,
     category: str,
     amplitude_mean: float,
     amplitude_std: float,
     now: datetime,
 ) -> str:
-    """Generate a nuanced Danish description from acoustic metadata via LLM."""
+    """Return the exact rotating prompt used to interpret one audio sample."""
     import time as _time
     prompt_template = _SOUND_PROMPTS[int(_time.time() // 3600) % len(_SOUND_PROMPTS)]
-    prompt = prompt_template.format(
+    return prompt_template.format(
         category=category,
         mean=amplitude_mean,
         std=amplitude_std,
         hour=now.hour,
     )
+
+
+def _interpret_sound(
+    *,
+    category: str,
+    amplitude_mean: float,
+    amplitude_std: float,
+    now: datetime,
+    question: str | None = None,
+) -> str:
+    """Generate a nuanced Danish description from acoustic metadata via LLM."""
+    prompt = question or _sound_question(
+        category=category,
+        amplitude_mean=amplitude_mean,
+        amplitude_std=amplitude_std,
+        now=now,
+    )
     try:
         from core.services.daemon_llm import daemon_llm_call
-        raw = daemon_llm_call(prompt, max_len=80, fallback="", daemon_name="ambient_sound")
+        # `max_len` er TEGN, ikke tokens, og `daemon_llm_call` klipper haardt
+        # (`text[:max_len]`). Maalt 7/11-2026: 83 af 99 lyd-poster i 30 dage
+        # sluttede midt i et ord, og den laengste var praecis 80 tegn — fordi
+        # 80 ikke kan baere en dansk saetning. Graensen skal vaere over hvad en
+        # saetning fylder, ellers klipper vi foer der findes noget at klippe ved.
+        raw = daemon_llm_call(prompt, max_len=240, fallback="", daemon_name="ambient_sound")
         text = str(raw or "").strip()
         if text:
-            return text[:200]
+            # Lækage-værn (målt 7/11-2026): modellen gentager af og til sin egen
+            # instruktion eller gengiver promptens metadata i stedet for at
+            # beskrive lyden. Teksten ender to steder — i `last_description`,
+            # som `get_latest_ambient_sound_for_prompt()` injicerer i prompten
+            # (så Jarvis læser sin egen instruktion som en sansning), og i
+            # Sansernes Arkiv. Arkiv-gaten fangede det ikke, fordi dens mønstre
+            # er bygget på billed-prompter. Returnér tom tekst: så skriver
+            # arkivet «Lydbillede: <kategori>», som er ærlig metadata.
+            from core.services.sensory_archive import er_prompt_ekko
+
+            if er_prompt_ekko(text):
+                logger.warning(
+                    "ambient_sound: LLM echoed its own prompt, dropped: %s",
+                    text[:80],
+                )
+                return ""
+            # Klip ved en SAETNINGSGRAENSE — ikke blindt ved tegnet.
+            #
+            # Vision-vejen fik samme fejl rettet 7/10-2026, og detektoren sad
+            # samme sted: i daemonen, ikke i arkivet. `return text[:200]` var
+            # desuden DOED kode indtil nu, fordi `max_len=80` allerede havde
+            # klippet ved 80. Et halvt led LIGNER et indtryk — det har laengde
+            # — men det er et svar der aldrig blev faerdigt.
+            from core.services.sensory_archive import klip_ved_saetningsgraense
+
+            hel = klip_ved_saetningsgraense(text, _MAX_DESC_CHARS)
+            return hel if hel else text[:_MAX_DESC_CHARS].rstrip() + "…"
     except Exception as exc:
         logger.debug("ambient_sound: LLM interpretation failed: %s", exc)
     return ""

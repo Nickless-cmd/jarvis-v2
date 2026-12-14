@@ -259,15 +259,18 @@ class TestVisibleMemoryRecallBundleSection:
             )
             assert result is None
 
-    def test_includes_private_brain_section(self) -> None:
+    def test_includes_current_query_recall(self) -> None:
+        seen = {}
         with patch(
-            "core.services.prompt_sections.memory_recall._private_brain_recall_lines",
-            return_value=["brain line 1", "brain line 2"],
+            "core.services.recall.recall",
+            side_effect=lambda query, **kwargs: (
+                seen.update(query=query, kwargs=kwargs) or {
+                    "delivery_status": "delivered",
+                    "results": [{"source": "brain", "text": "current line"}],
+                }
+            ),
         ), patch(
             "core.services.prompt_sections.memory_recall._recent_tool_recall_lines",
-            return_value=[],
-        ), patch(
-            "core.services.prompt_sections.memory_recall._memory_candidate_recall_lines",
             return_value=[],
         ):
             result = _module()._visible_memory_recall_bundle_section(
@@ -276,19 +279,49 @@ class TestVisibleMemoryRecallBundleSection:
                 compact=False,
             )
             assert result is not None
-            assert "Private continuity" in result
-            assert "brain line 1" in result
+            assert seen["query"] == "test"
+            assert "[brain] current line" in result
+
+    def test_promotes_semantic_result_to_same_turn_association_without_duplication(self) -> None:
+        semantic = {
+            "source": "brain",
+            "text": "En tidligere genstart havde en skjult race",
+            "native_score": 0.84,
+            "score": 0.62,
+            "lexical": 0.12,
+        }
+        direct = {
+            "source": "workspace",
+            "text": "Den direkte deploy-fakta",
+            "native_score": 0.9,
+            "score": 0.9,
+            "lexical": 0.8,
+        }
+        with patch(
+            "core.services.recall.recall",
+            return_value={"delivery_status": "delivered", "results": [semantic, direct]},
+        ), patch(
+            "core.services.prompt_sections.memory_recall._recent_tool_recall_lines",
+            return_value=[],
+        ):
+            result = _module()._visible_memory_recall_bundle_section(
+                session_id="session-1",
+                user_message="deploy genstart",
+                compact=False,
+            )
+
+        assert result is not None
+        assert "[ASSOCIATIONER – AKTUEL BESKED]" in result
+        assert result.count("En tidligere genstart havde en skjult race") == 1
+        assert "- [workspace] Den direkte deploy-fakta" in result
 
     def test_includes_tool_section(self) -> None:
         with patch(
-            "core.services.prompt_sections.memory_recall._private_brain_recall_lines",
-            return_value=[],
+            "core.services.recall.recall",
+            return_value={"delivery_status": "empty", "results": []},
         ), patch(
             "core.services.prompt_sections.memory_recall._recent_tool_recall_lines",
             return_value=["tool: read file"],
-        ), patch(
-            "core.services.prompt_sections.memory_recall._memory_candidate_recall_lines",
-            return_value=[],
         ):
             result = _module()._visible_memory_recall_bundle_section(
                 session_id="session-1",
@@ -299,76 +332,67 @@ class TestVisibleMemoryRecallBundleSection:
             assert "Internal tool observations" in result
             assert "tool: read file" in result
 
-    def test_includes_candidate_section(self) -> None:
+    def test_does_not_include_pending_candidate_or_stale_private_sections(self) -> None:
         with patch(
-            "core.services.prompt_sections.memory_recall._private_brain_recall_lines",
-            return_value=[],
+            "core.services.recall.recall",
+            return_value={"delivery_status": "empty", "results": []},
         ), patch(
             "core.services.prompt_sections.memory_recall._recent_tool_recall_lines",
             return_value=[],
         ), patch(
             "core.services.prompt_sections.memory_recall._memory_candidate_recall_lines",
             return_value=["candidate: test"],
-        ):
+        ) as candidates:
             result = _module()._visible_memory_recall_bundle_section(
                 session_id="session-1",
                 user_message="test",
                 compact=False,
             )
-            assert result is not None
-            assert "Pending memory candidates" in result
+            assert result is None
+            candidates.assert_not_called()
 
     def test_compact_reduces_limits(self) -> None:
-        """Compact mode sender lavere limits til sub-funktioner."""
+        """Compact mode requests fewer current-query hits."""
         with patch(
-            "core.services.prompt_sections.memory_recall._private_brain_recall_lines",
-            return_value=["brain"] * 3,
-        ) as mock_brain, patch(
+            "core.services.recall.recall",
+            return_value={"delivery_status": "empty", "results": []},
+        ) as mock_recall, patch(
             "core.services.prompt_sections.memory_recall._recent_tool_recall_lines",
-            return_value=["tool"] * 5,
-        ) as mock_tool, patch(
-            "core.services.prompt_sections.memory_recall._memory_candidate_recall_lines",
-            return_value=["candidate"] * 3,
-        ) as mock_cand:
+            return_value=[],
+        ) as mock_tool:
             _module()._visible_memory_recall_bundle_section(
                 session_id="session-1",
                 user_message="test",
                 compact=True,
             )
-            # Compact = limit=3 for brain, 3 for tool, 2 for candidates
-            assert mock_brain.call_args[1]["limit"] == 3
+            assert mock_recall.call_args[1]["limit"] == 3
             assert mock_tool.call_args[1]["limit"] == 3
-            assert mock_cand.call_args[1]["limit"] == 2
 
     def test_non_compact_uses_full_limits(self) -> None:
         with patch(
-            "core.services.prompt_sections.memory_recall._private_brain_recall_lines",
-            return_value=["brain"],
-        ) as mock_brain, patch(
+            "core.services.recall.recall",
+            return_value={"delivery_status": "empty", "results": []},
+        ) as mock_recall, patch(
             "core.services.prompt_sections.memory_recall._recent_tool_recall_lines",
-            return_value=["tool"],
-        ) as mock_tool, patch(
-            "core.services.prompt_sections.memory_recall._memory_candidate_recall_lines",
-            return_value=["candidate"],
-        ) as mock_cand:
+            return_value=[],
+        ) as mock_tool:
             _module()._visible_memory_recall_bundle_section(
                 session_id="session-1",
                 user_message="test",
                 compact=False,
             )
-            assert mock_brain.call_args[1]["limit"] == 4
+            assert mock_recall.call_args[1]["limit"] == 5
             assert mock_tool.call_args[1]["limit"] == 5
-            assert mock_cand.call_args[1]["limit"] == 3
 
     def test_appends_continuity_disclaimer(self) -> None:
         with patch(
-            "core.services.prompt_sections.memory_recall._private_brain_recall_lines",
-            return_value=["brain line"],
+            "core.services.recall.recall",
+            return_value={
+                "delivery_status": "delivered",
+                "results": [{"source": "brain", "text": "brain line"}],
+            },
         ), patch(
             "core.services.prompt_sections.memory_recall._recent_tool_recall_lines",
-            return_value=[],
-        ), patch(
-            "core.services.prompt_sections.memory_recall._memory_candidate_recall_lines",
             return_value=[],
         ):
             result = _module()._visible_memory_recall_bundle_section(
@@ -421,3 +445,128 @@ def test_md_line_vecs_empty_cache_falls_back(monkeypatch):
     monkeypatch.setattr(mr, "_md_line_vecs", lambda user_id="": {})
     # empty cache → no crash, returns False (literal match handles it)
     assert mr._is_semantic_dup_of_memory("some candidate text with words", "") is False
+
+
+def test_md_line_vecs_genbruger_uaendrede_linjer(monkeypatch, tmp_path):
+    """11/10-2026: `_build` gen-indlejrede ALLE MEMORY.md-linjer ved hvert mtime-skift.
+
+    Målt: MEMORY.md var 16.642 linjer (10.102 embeddet), og hver skrivning til
+    filen udløste en fuld gen-indlejring — ~2.000 embed-kald i minuttet i bursts.
+
+    Nøglen er linje-TEKSTEN, og en vektor er deterministisk for sin tekst. Så en
+    linje der ikke er ændret har præcis samme vektor og skal IKKE embeddes igen.
+    Denne test låser det: efter en skrivning der tilføjer 2 linjer, må KUN de 2
+    embeddes — ikke alle 52.
+    """
+    import os
+    import time
+
+    import numpy as np
+
+    from core.services.prompt_sections import memory_recall as mr
+
+    kaldte: list[list[str]] = []
+
+    def _fake_embed(texts):
+        kaldte.append(list(texts))
+        return [np.zeros(4, dtype=np.float32) for _ in texts]
+
+    monkeypatch.setattr("core.services.jarvis_brain._embed_texts", _fake_embed)
+
+    md = tmp_path / "MEMORY.md"
+    md.write_text("start", encoding="utf-8")
+    monkeypatch.setattr(
+        "core.runtime.workspace_paths.workspace_dir", lambda *a, **k: tmp_path
+    )
+
+    def _vent() -> None:
+        for _ in range(500):
+            if not mr._MD_VECS_CACHE.get("building"):
+                return
+            time.sleep(0.01)
+        raise AssertionError("baggrunds-traaden byggede aldrig faerdig")
+
+    linjer = [f"linje nummer {i} med tilstraekkeligt indhold til at blive embeddet" for i in range(50)]
+    monkeypatch.setattr(mr, "_memory_md_lines", lambda user_id="": list(linjer))
+
+    # ── foerste bygning: alle 50 embeddes (kold cache) ──
+    mr._MD_VECS_CACHE.update(mtime=None, vecs={}, building=False)
+    kaldte.clear()
+    mr._md_line_vecs("")
+    _vent()
+    assert sum(len(k) for k in kaldte) == 50, "foerste bygning skulle embedde alle 50"
+    assert len(mr._MD_VECS_CACHE["vecs"]) == 50
+
+    # ── filen skrives: ny mtime + 2 nye linjer ──
+    md.write_text("aendret", encoding="utf-8")
+    os.utime(md, (time.time() + 5, time.time() + 5))  # garanteret ny mtime
+    linjer2 = linjer + ["helt ny linje et", "helt ny linje to"]
+    monkeypatch.setattr(mr, "_memory_md_lines", lambda user_id="": list(linjer2))
+
+    kaldte.clear()
+    mr._md_line_vecs("")
+    _vent()
+
+    embeddet = sum(len(k) for k in kaldte)
+    assert embeddet == 2, (
+        f"gen-indlejrede {embeddet} linjer — kun de 2 nye skulle embeddes. "
+        "Genbruget af uaendrede linjer er brudt."
+    )
+    assert len(mr._MD_VECS_CACHE["vecs"]) == 52
+
+
+def test_disk_cachen_goer_at_ny_proces_ikke_embedder_alt(monkeypatch, tmp_path):
+    """11/10-2026: hver genstart var en KOLD bygning — alle ~10.100 MEMORY.md-linjer
+    skulle embeddes foerste gang cachen byggedes, og /api/embed er maalt til 7,7-15,8 s
+    pr. kald. Det gav ~2.000 kald i minuttet i bursts lige efter hver genstart.
+
+    Disk-cachen skal goere at en NY proces (tom in-memory cache) laeser vektorerne
+    fra disk og embedder NUL.
+
+    Testen kalder _build-KROPPEN direkte (ikke gennem baggrundstraaden), saa den er
+    deterministisk: ingen delt global tilstand fra andre tests kan forstyrre den."""
+    from core.services.prompt_sections import memory_recall as mr
+
+    md = tmp_path / "MEMORY.md"
+    md.write_text("start", encoding="utf-8")
+    monkeypatch.setattr(
+        "core.runtime.workspace_paths.workspace_dir", lambda *a, **k: tmp_path
+    )
+
+    kaldte: list[list[str]] = []
+    monkeypatch.setattr(
+        "core.services.jarvis_brain._embed_texts",
+        lambda tekster: (kaldte.append(list(tekster)), [[0.1] * 8 for _ in tekster])[1],
+    )
+
+    linjer = [f"linje nummer {i} med tilstraekkeligt indhold til at blive embeddet" for i in range(40)]
+
+    def _byg(lines: list[str]) -> dict:
+        """Praecis _build-kroppens logik, kaldt synkront."""
+        gamle = mr._load_md_vecs_from_disk("")
+        vecs = {ln: gamle[ln] for ln in lines if ln in gamle}
+        nye = [ln for ln in lines if ln not in gamle]
+        if nye:
+            from core.services.jarvis_brain import _embed_texts
+            for ln, v in zip(nye, _embed_texts(nye)):
+                vecs[ln] = v
+        mr._save_md_vecs_to_disk(vecs, "")
+        return vecs
+
+    # ── proces 1: kold bygning, alt embeddes, skrives til disk ──
+    vecs1 = _byg(linjer)
+    assert sum(len(k) for k in kaldte) == 40, "foerste bygning skulle embedde alle 40"
+    assert len(vecs1) == 40
+    cache_fil = tmp_path / mr._MD_VECS_CACHE_PATH_NAME
+    assert cache_fil.exists(), "disk-cachen blev aldrig skrevet"
+
+    # ── proces 2 (genstart): tom in-memory cache, MEN disk-filen staar ──
+    kaldte.clear()
+    vecs2 = _byg(linjer)
+
+    embeddet = sum(len(k) for k in kaldte)
+    assert embeddet == 0, (
+        f"ny proces gen-indlejrede {embeddet} linjer — disk-cachen blev ikke brugt. "
+        "Uden den er hver genstart en kold bygning af hele MEMORY.md."
+    )
+    assert len(vecs2) == 40, "vektorerne kom ikke med fra disk"

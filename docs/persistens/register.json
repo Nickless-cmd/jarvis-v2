@@ -56,6 +56,31 @@
       "beskrivelse": "Autonomous goals — persistent top-level goals with decomposition.",
       "registreret": "2026-09-20"
     },
+    "baggrundsjob_vagt": {
+      "ejer": "core/services/baggrundsjob_vagt.py",
+      "beskrivelse": "Hvilke afsluttede baggrundsjob der ER meldt, saa det samme job ikke meldes to gange. {initialiseret: bool, meldt: {job_id: iso}}. `initialiseret` baerer koldstart-reglen: er den falsk, skrives alle nuvaerende faerdige jobs ind UDEN at melde, saa featuren ikke leverer en byge af gamle jobs naar den gaar live.",
+      "registreret": "2026-10-06"
+    },
+    "besked_run_kobling": {
+      "ejer": "core/services/besked_run_kobling.py",
+      "beskrivelse": "Hvilket run der skrev en given assistent-besked (message_id -> run_id). Bundet til 512 poster, aeldst falder ud. Deles mellem jarvis-api og jarvis-runtime, fordi autonome runs persisteres i den ene og snapshottet bygges i den anden. Klienten bruger den til at droppe sin bro-kopi praecist i stedet for at sammenligne prosa serveren selv har skrevet om.",
+      "registreret": "2026-10-07"
+    },
+    "bg_jobs_grundlinje": {
+      "ejer": "core/services/background_job_watch.py",
+      "beskrivelse": "Tidsstemplet for hvornaar baggrundsjob-vagtposten vaagnede. Alt stoppet foer den er historik (supervisor-registret rydder sig ikke).",
+      "registreret": "2026-10-03"
+    },
+    "bg_jobs_rapporteret": {
+      "ejer": "core/services/background_job_watch.py",
+      "beskrivelse": "Færdige baggrunds-shells — set, ikke gættet.",
+      "registreret": "2026-10-03"
+    },
+    "bg_jobs_sidste_tjek": {
+      "ejer": "core/services/background_job_watch.py",
+      "beskrivelse": "Færdige baggrunds-shells — set, ikke gættet.",
+      "registreret": "2026-10-03"
+    },
     "body_memory": {
       "ejer": "core/services/body_memory.py",
       "beskrivelse": "Body Memory — Jarvis' kropslige erindringer.",
@@ -65,6 +90,66 @@
       "ejer": "core/services/boredom_curiosity_bridge.py",
       "beskrivelse": "Boredom to Curiosity Bridge — transforms boredom into curiosity.",
       "registreret": "2026-09-25"
+    },
+    "build_log.jsonl": {
+      "ejer": "scripts/phase7_build_probes.py",
+      "beskrivelse": "Fase 7 — bygger proberne af arkivet.",
+      "registreret": "2026-12-02"
+    },
+    "cache_rate.jsonl": {
+      "ejer": "scripts/cache_rate_monitor.py",
+      "beskrivelse": "Cache hit rate monitor.",
+      "registreret": "2026-12-02"
+    },
+    "cache_warmer.jsonl": {
+      "ejer": "scripts/primary_cache_warmer.py",
+      "beskrivelse": "Primary lane cache warmer.",
+      "registreret": "2026-12-02"
+    },
+    "calibration_items.jsonl": {
+      "ejer": "scripts/phase7_judge.py",
+      "beskrivelse": "Fase 7 — blind bedømmelse af svarene.",
+      "registreret": "2026-12-02"
+    },
+    "candidate_review_digest": {
+      "ejer": "core/services/candidate_review_digest.py",
+      "beskrivelse": "Ugentlig digest over kandidat-review-køen — så køen ikke hober op i tavshed.",
+      "registreret": "2026-10-02"
+    },
+    "chat_conversation_rules": {
+      "ejer": "core/services/chat_conversation_rules.py",
+      "beskrivelse": "Live killswitch for samtale-reglerne i chat mode — {\"enabled\": bool} laeses ved hver prompt-build, saa reglerne kan slaaes fra uden genstart.",
+      "registreret": "2026-10-22"
+    },
+    "ci_abonnement_sidste_tjek": {
+      "ejer": "core/services/ci_status_watch.py",
+      "beskrivelse": "Tidsstempel for sidste abonnements-tjek. Eget stempel, fordi abonnementerne spoerger hvert 150 s x N mens det brede scan spoerger hvert 240 s — to kadence i én fil ville tvinge den ene til den andens.",
+      "registreret": "2026-11-24"
+    },
+    "ci_abonnementer": {
+      "ejer": "core/services/ci_status_watch.py",
+      "beskrivelse": "Ventende CI-abonnementer: {sha: {oprettet, note, workflow}}. Skrevet af `abonner()` og ryddet af `scan_abonnementer()` naar koerslen er afgjort eller abonnementet er udloebet (30 min).",
+      "registreret": "2026-11-24"
+    },
+    "ci_watch_grundlinje": {
+      "ejer": "core/services/ci_status_watch.py",
+      "beskrivelse": "CI-status paa main — set, ikke gaettet. Grundlinje + sete koersler + throttle.",
+      "registreret": "2026-10-03"
+    },
+    "ci_watch_set": {
+      "ejer": "core/services/ci_status_watch.py",
+      "beskrivelse": "CI-status paa main — set, ikke gaettet. Grundlinje + sete koersler + throttle.",
+      "registreret": "2026-10-03"
+    },
+    "ci_watch_sidste_tjek": {
+      "ejer": "core/services/ci_status_watch.py",
+      "beskrivelse": "CI-status paa main — set, ikke gaettet. Grundlinje + sete koersler + throttle.",
+      "registreret": "2026-10-03"
+    },
+    "cli_session_bindings": {
+      "ejer": "core/services/agentic_checkpoints.py",
+      "beskrivelse": "CLI-ruternes native session-identitet pr. run, bundet MENS runnet koerer saa et afbrudt run kan genoptages.",
+      "registreret": "2026-12-06"
     },
     "computer_use_policy": {
       "ejer": "core/services/computer_use_policy.py",
@@ -121,6 +206,26 @@
       "beskrivelse": "File Watch Daemon — proprioception: \"I feel when my own files change\".",
       "registreret": "2026-09-25"
     },
+    "flade_adoption_log.jsonl": {
+      "ejer": "core/services/flade_adoption.py",
+      "beskrivelse": "Adoption vs ekspressivitet: hvert assistentsvar med/uden flade, og hvilke bladtyper/felter der reelt blev valgt. Naevneren er ALLE svar, ikke kun de vellykkede. Append-only JSONL med dagligt loft og rotation.",
+      "registreret": "2026-12-04"
+    },
+    "flade_log.jsonl": {
+      "ejer": "apps/api/jarvis_api/routes/flade_log.py",
+      "beskrivelse": "Klientlog ved renderbeslutningen — fire målepunkter, ingen guard.",
+      "registreret": "2026-12-02"
+    },
+    "flade_paamindelse": {
+      "ejer": "core/services/visible_runs.py (skriver) + core/services/prompt_contract.py (laeser)",
+      "beskrivelse": "Én linje naar forrige svar bar en sammenligningstabel uden en jarvis-ui-flade. Skrives ved svar-finaliseringen og læses i den per-turn-dynamiske prompt-hale. Tom streng = intet at minde om. Feedback, ikke censur: den retter intet svar.",
+      "dato": "2026-11-05"
+    },
+    "flade_server_log.jsonl": {
+      "ejer": "core/services/flade_server_taeller.py",
+      "beskrivelse": "Server-side tæller for degraderede ``jarvis-ui``-flader.",
+      "registreret": "2026-12-02"
+    },
     "forgetting_curve": {
       "ejer": "core/services/forgetting_curve.py",
       "beskrivelse": "Forgetting Curve — det jeg bliver ved at se, bliver. Resten falmer.",
@@ -130,6 +235,16 @@
       "ejer": "core/services/ghost_networks.py",
       "beskrivelse": "Ghost Networks — spor af mønstre der holdt op med at være aktive.",
       "registreret": "2026-09-25"
+    },
+    "governance_policy": {
+      "ejer": "core/services/governance_policy.py",
+      "beskrivelse": "Owner-controlled switches for the standing Nexus-intake / agent-integration policy.",
+      "registreret": "2026-12-04"
+    },
+    "gut_outcome_event_ledger": {
+      "ejer": "core/services/gut_engine.py",
+      "beskrivelse": "Livstidstaeller for udfalds-EVENTS med samme definition som eventloggen (baade afgjorte og neutrale). Findes fordi total_predictions kun taeller afgjorte udfald, saa differencen mellem den og eventloggen ikke kunne bruges som antal ryddede raekker. Maalt 12/11-2026: en ny NEUTRAL haendelse fik differencen til at falde med én uden at nogen raekke kom tilbage.",
+      "registreret": "2026-11-12"
     },
     "identity_mutation_log": {
       "ejer": "core/services/identity_mutation_log.py",
@@ -150,6 +265,16 @@
       "ejer": "core/services/initiative_accumulator.py",
       "beskrivelse": "Initiative Accumulator — proactive wants that accumulate between ticks.",
       "registreret": "2026-09-25"
+    },
+    "judgments.jsonl": {
+      "ejer": "scripts/phase7_judge.py",
+      "beskrivelse": "Fase 7 — blind bedømmelse af svarene.",
+      "registreret": "2026-12-02"
+    },
+    "klient_versioner": {
+      "ejer": "core/services/klient_versioner.py",
+      "beskrivelse": "Seneste APP-VERSION pr. klient (mobile/desk), meldt af klienten selv i X-Jarvis-Klientversion. Ikke en historik: én post pr. klient, sidst skrevet vinder. Findes fordi manifestet kun siger hvad der er UDGIVET, ikke hvad der er INSTALLERET.",
+      "registreret": "2026-09-28"
     },
     "living_executive": {
       "ejer": "core/services/living_executive.py",
@@ -176,6 +301,41 @@
       "beskrivelse": "Pinned monitors — Jarvis' equivalent of Claude Code's Monitor tool.",
       "registreret": "2026-09-20"
     },
+    "nexus_event_lifecycle": {
+      "ejer": "core/services/nexus_events/subscriptions.py",
+      "beskrivelse": "Nexus MCP Events: append-only journal of subscription lifecycle (created, refreshed, unsubscribed, removed, expired). No secrets, no callback paths.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_event_outbox": {
+      "ejer": "core/services/nexus_events/outbox.py",
+      "beskrivelse": "Nexus MCP Events: durable delivery outbox, one record per (event, subscription), with retry state and de-duplication key.",
+      "registreret": "2026-12-02"
+    },
+    "nexus_event_subscriptions": {
+      "ejer": "core/services/nexus_events/subscriptions.py",
+      "beskrivelse": "Nexus MCP Events: durable webhook subscriptions (owner, filter, callback, signing secret, expiry). Holds secrets, so the file is 0600.",
+      "registreret": "2026-12-02"
+    },
+    "nexus_events_control": {
+      "ejer": "core/services/nexus_events/control.py",
+      "beskrivelse": "Nexus MCP Events: owner pause switch for event delivery (paused flag, reason, history). Events stay queued while paused.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_messages": {
+      "ejer": "core/services/nexus_inbox.py",
+      "beskrivelse": "Nexus inbox: index of messages an external principal posted to Jarvis' inbox (provenance, idempotency, processing status). Private (0600); the full text lives in ~/.jarvis-v2/nexus/inbox/<id>.md.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_response_gate": {
+      "ejer": "core/services/nexus_response_gate.py",
+      "beskrivelse": "Nexus Response Completion Gate: persistent svarforpligtelse pr. ekstern opgaveanmodning (message_id, principal, thread, correlation, opgave, owner-session, arbejds- og svarstatus adskilt, audit). Private (0600). Overlever genstart, sessionsskift og delegation.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_rooms": {
+      "ejer": "core/services/nexus_peer_rooms.py",
+      "beskrivelse": "Nexus fælles diskussionsrum: eksplicit medlemskab pr. principal, titel/emne og oprettelsesdato. Rum-beskeder ligger IKKE her — de lever i nexus_messages gennem nexus_peer_messaging._deliver_message.",
+      "registreret": "2026-12-03"
+    },
     "observability_bridge_repair_briefs": {
       "ejer": "core/services/task_worker.py",
       "beskrivelse": "Task worker — consumes queued runtime_tasks in heartbeat tick cadence.",
@@ -196,6 +356,11 @@
       "beskrivelse": "Plan mode — propose, wait for approval, then execute.",
       "registreret": "2026-09-20"
     },
+    "probes.jsonl": {
+      "ejer": "scripts/phase7_build_probes.py",
+      "beskrivelse": "Fase 7 — bygger proberne af arkivet.",
+      "registreret": "2026-12-02"
+    },
     "prompt_experiments": {
       "ejer": "core/services/experiment_runner.py",
       "beskrivelse": "Experiment runner — controlled A/B trials of prompt variants.",
@@ -205,6 +370,11 @@
       "ejer": "core/services/prompt_variant_tracker.py",
       "beskrivelse": "Prompt variant tracker — log per-variant performance for self-improvement.",
       "registreret": "2026-09-20"
+    },
+    "prompts.jsonl": {
+      "ejer": "scripts/phase7_collect.py",
+      "beskrivelse": "Fase 7 — indsamler svarene.",
+      "registreret": "2026-12-02"
     },
     "provider_health": {
       "ejer": "core/services/provider_health_check.py",
@@ -220,6 +390,31 @@
       "ejer": "core/services/self_model_predictive.py",
       "beskrivelse": "Predictive self-model — frequencies, not aspirations.",
       "registreret": "2026-09-20"
+    },
+    "relevans_gate.jsonl": {
+      "ejer": "core/services/behavioral_decisions.py",
+      "beskrivelse": "Behavioral decisions — closing the reflection→behavior loop.",
+      "registreret": "2026-12-02"
+    },
+    "relevans_gate_fejl.jsonl": {
+      "ejer": "core/services/behavioral_decisions.py",
+      "beskrivelse": "Behavioral decisions — closing the reflection→behavior loop.",
+      "registreret": "2026-12-02"
+    },
+    "repo_change_lease": {
+      "ejer": "core/services/repo_change_coordination.py",
+      "beskrivelse": "Skriveret til hovedrepoets arbejdstraee: hvem der muterer det lige nu (aktor, pid, hensigt, udloeb). Deles af jarvis-sessioner og runtime-agenter; eksterne CLI'er som Codex kender den ikke og DETEKTERES i stedet via tree_fingerprint. Private (0600).",
+      "dato": "2026-12-03"
+    },
+    "responses.jsonl": {
+      "ejer": "scripts/phase5_collect.py",
+      "beskrivelse": "Fase 5 «Bor der nogen?» — indsamler.",
+      "registreret": "2026-12-02"
+    },
+    "run_finding_decisions": {
+      "ejer": "core/services/run_finding_accounting.py",
+      "beskrivelse": "Revisionsspor over konkrete fund og deres beslutning ved afslutning af et run; side_tasks ejer opgavestatus.",
+      "registreret": "2026-10-04"
     },
     "runtime_curiosity_budget": {
       "ejer": "core/services/curiosity_budget.py",
@@ -251,6 +446,16 @@
       "beskrivelse": "UDFYLD: core/services/world_model_signal_tracking.py har ingen docstring",
       "registreret": "2026-09-20"
     },
+    "runtime_world_model_predictions_uafgoerlige_arkiv": {
+      "ejer": "core/services/counterfactual_predictions.py",
+      "beskrivelse": "Arkiv for uafgoerlige forudsigelser flyttet ud af ledgeren (loft 1000). Slaas op via find_archived_prediction(prediction_id), saa provenance bevares efter flytningen.",
+      "registreret": "2026-11-04"
+    },
+    "selective_consolidation_last_tick": {
+      "ejer": "core/services/selective_consolidation_daemon.py",
+      "beskrivelse": "Throttle-tilstand: hvornaar selective consolidation sidst koerte. Persisteret 5/10-2026 — foer laa kadencen kun i en module-global, saa hver genstart udloeste en ny 50%-sletning af dagens hukommelse.",
+      "registreret": "2026-10-05"
+    },
     "self_model_predictions": {
       "ejer": "core/services/self_model_predictive.py",
       "beskrivelse": "Predictive self-model — frequencies, not aspirations.",
@@ -260,6 +465,11 @@
       "ejer": "core/services/self_wakeup.py",
       "beskrivelse": "Self-wakeup — Jarvis' equivalent of Claude Code's ScheduleWakeup.",
       "registreret": "2026-09-20"
+    },
+    "session_mandates": {
+      "ejer": "core/services/session_mandate.py",
+      "beskrivelse": "Mandater fra Bjørn der holder gennem flere ture — tidsbestemt (expires_at) eller bundet til en session. Læses ind i prompten hver tur.",
+      "registreret": "2026-12-03"
     },
     "session_wakeup_marks": {
       "ejer": "core/services/session_wakeup.py",
@@ -311,10 +521,40 @@
       "beskrivelse": "Agent self-evaluation — track quality, adherence, goal progress (READ-ONLY).",
       "registreret": "2026-09-20"
     },
-    "klient_versioner": {
-      "ejer": "core/services/klient_versioner.py",
-      "beskrivelse": "Seneste APP-VERSION pr. klient (mobile/desk), meldt af klienten selv i X-Jarvis-Klientversion. Ikke en historik: én post pr. klient, sidst skrevet vinder. Findes fordi manifestet kun siger hvad der er UDGIVET, ikke hvad der er INSTALLERET.",
-      "registreret": "2026-09-28"
+    "tools_churn.jsonl": {
+      "ejer": "core/services/cache_telemetry.py",
+      "beskrivelse": "Per-request cache-telemetri for den synlige DeepSeek-lane (2026-06-30).",
+      "registreret": "2026-12-02"
+    },
+    "turns.jsonl": {
+      "ejer": "scripts/measure_turn_latency.py",
+      "beskrivelse": "Mål Jarvis' svartid — fra send til svar.",
+      "registreret": "2026-12-02"
+    },
+    "user_hensyn": {
+      "ejer": "core/services/user_hensyn.py",
+      "beskrivelse": "Bruger-hensyn — handlingsrelevante hensyn med VARIG og SITUATIONEL levetid.",
+      "registreret": "2026-10-25"
+    },
+    "user_hensyn.behandlet": {
+      "ejer": "core/services/user_hensyn.py",
+      "beskrivelse": "Bruger-hensyn — handlingsrelevante hensyn med VARIG og SITUATIONEL levetid.",
+      "registreret": "2026-10-25"
+    },
+    "vaerktoej_batch.jsonl": {
+      "ejer": "scripts/batch_maaling_monitor.py",
+      "beskrivelse": "Monitor paa vaerktoejer pr. agentisk runde. Tier medmindre tallet rykker.",
+      "registreret": "2026-12-02"
+    },
+    "visible_svar_dublet_log.jsonl": {
+      "ejer": "core/services/visible_svar_dublet_taeller.py",
+      "beskrivelse": "Observatør: hvor ofte en besked bærer nær-identisk gentaget tekst.",
+      "registreret": "2026-12-02"
+    },
+    "flade_revisioner": {
+      "ejer": "core/services/flade_revision.py",
+      "beskrivelse": "G5 lag 1: append-only revisioner af en redigerbar flades lokale state (DIL control/form/scene).",
+      "registreret": "2026-12-08"
     }
   }
 }

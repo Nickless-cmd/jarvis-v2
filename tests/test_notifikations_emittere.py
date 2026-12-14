@@ -19,19 +19,69 @@ def test_godkendelse_giver_en_raekke_OG_et_push(isolated_runtime, monkeypatch) -
     assert sendt, "en godkendelse skal ogsaa naa telefonen"
 
 
-def test_faerdigt_svar_giver_en_raekke_men_INTET_push(isolated_runtime, monkeypatch) -> None:
-    """Standarden er at kun det der haster afbryder."""
+def test_faerdigt_svar_giver_en_raekke_OG_et_push(isolated_runtime, monkeypatch) -> None:
+    """7/11-2026: `run_done` stod paa "ingen" og naaede derfor ALDRIG telefonen.
+
+    Maalt samme dag: 43 raekker i feeden, nul push til Mikkel og Michelle, og
+    kun 4 til Bjoern — alle fra rutine-stien. «Svar klar» er praecis den slags
+    man gaar fra skaermen og venter paa, saa den skal pushe.
+    """
     from core.services import notifikationer as n
     from core.services import notifikations_emittere as e
     from core.services import notification_router
+    from core.services import run_event_log
 
+    # Ikke set live → pushet skal gaa igennem.
+    monkeypatch.setattr(run_event_log, "was_consumed_or_active", lambda rid: False)
     sendt = []
     monkeypatch.setattr(notification_router, "route_proactive_notification",
                         lambda *a, **kw: sendt.append(a) or {"ok": True})
 
     e.paa_koersel_faerdig("r-1", user_id="bjorn", session_id="s-1", titel="Kæledyret")
     assert len(n.aabne("bjorn", er_owner=True)) == 1
-    assert sendt == []
+    assert sendt, "et faerdigt svar skal naa telefonen — det er hele pointen"
+
+
+def test_faerdigt_svar_der_allerede_er_set_pusher_IKKE(isolated_runtime, monkeypatch) -> None:
+    """Stoej-vaernet. Maalt 6/11-2026: 59 % af dagens 81 `run_done` var svar
+    paa et spoergsmaal stillet under et minut foer (median 17 s) — brugeren
+    sad og kiggede paa svaret mens telefonen ringede.
+
+    Suppressionen er den SAMME `was_consumed_or_active` som
+    `push_dispatcher._dispatch_run_done` bruger, saa begge stier vurderer ens.
+    Raekken skal stadig i feeden — kun pushet springes over.
+    """
+    from core.services import notifikationer as n
+    from core.services import notifikations_emittere as e
+    from core.services import notification_router
+    from core.services import run_event_log
+
+    monkeypatch.setattr(run_event_log, "was_consumed_or_active", lambda rid: True)
+    sendt = []
+    monkeypatch.setattr(notification_router, "route_proactive_notification",
+                        lambda *a, **kw: sendt.append(a) or {"ok": True})
+
+    e.paa_koersel_faerdig("r-1", user_id="bjorn", session_id="s-1", titel="Kæledyret")
+    assert len(n.aabne("bjorn", er_owner=True)) == 1, "raekken hoerer i feeden uanset"
+    assert sendt == [], "et svar man sidder og ser paa skal ikke ogsaa ringe"
+
+
+def test_kan_suppressionen_ikke_maales_pusher_vi(isolated_runtime, monkeypatch) -> None:
+    """Et tabt svar er vaerre end et ekstra push. Kan tilstanden ikke laeses,
+    skal pushet gaa igennem — ikke falde tilbage til tavshed."""
+    from core.services import notifikations_emittere as e
+    from core.services import notification_router
+    from core.services import run_event_log
+
+    def sprang(rid):
+        raise RuntimeError("registry nede")
+    monkeypatch.setattr(run_event_log, "was_consumed_or_active", sprang)
+    sendt = []
+    monkeypatch.setattr(notification_router, "route_proactive_notification",
+                        lambda *a, **kw: sendt.append(a) or {"ok": True})
+
+    e.paa_koersel_faerdig("r-1", user_id="bjorn", session_id="s-1", titel="Kæledyret")
+    assert sendt, "en maale-fejl maa ikke blive til et tabt svar"
 
 
 def test_eget_valg_kan_taende_for_pushet(isolated_runtime, monkeypatch) -> None:
@@ -75,9 +125,8 @@ def test_push_der_fejler_maa_ikke_tabe_raekken(isolated_runtime, monkeypatch) ->
 
 # ── K1 (2026-09-22): pushet naaede frem UDEN indhold ────────────────────────
 # `_maaske_push` sendte {"titel": …, "tekst": …} — routeren, desktop-koeen og
-# FCM laeser `title` + `preview`/`body`. `fcm_gateway._build_message` tilfoejer
-# kun en synlig 'notification'-blok naar BAADE title OG body findes, saa hele
-# push-halvdelen var reelt doed: ingen synlig notifikation paa telefonen,
+# FCM laeser `title` + `preview`/`body` som data. Mobilappen viser data via
+# Notifee, saa uden de felter var push-halvdelen reelt doed: tom notifikation paa telefonen,
 # "Jarvis" + tom krop paa desktoppen. De foer-eksisterende tests monkeypatchede
 # routeren og asserterede kun `assert sendt` — de saa aldrig noeglerne (husets
 # `pin_feltnavne_mod_produktion`-lektie). Disse to pinner noeglerne OG koerer
@@ -105,8 +154,8 @@ def test_push_payloaden_bruger_routerens_egne_navne(isolated_runtime, monkeypatc
 
 def test_push_payloaden_giver_en_synlig_notifikation_i_AEGTE_fcm(isolated_runtime, monkeypatch) -> None:
     """Koerer den RIGTIGE `fcm_gateway._build_message()` paa den payload
-    emitteren sender — beviser at der rent faktisk kommer en 'notification'-
-    blok med, ikke kun at nogle noegler er til stede."""
+    emitteren sender — mobilens Notifee faar indhold i data, mens Androids
+    egen notification-blok ikke duplikerer kortet."""
     from core.services import notifikations_emittere as e
     from core.services import notification_router
     from core.services import fcm_gateway
@@ -119,12 +168,9 @@ def test_push_payloaden_giver_en_synlig_notifikation_i_AEGTE_fcm(isolated_runtim
 
     _uid, _slags, payload = sendt[0]
     msg = fcm_gateway._build_message("tok-1", payload)["message"]
-    assert "notification" in msg, (
-        "uden en 'notification'-blok viser Android INGEN synlig push — "
-        f"payload var {payload!r}"
-    )
-    assert msg["notification"]["title"]
-    assert msg["notification"]["body"]
+    assert "notification" not in msg
+    assert msg["data"]["title"]
+    assert msg["data"].get("preview") or msg["data"].get("body")
 
 
 # ── K2 (2026-09-22): kun ÉN ventende godkendelse kunne naa feeden ad gangen ──

@@ -64,7 +64,7 @@ def ensure_schema() -> None:
 
 _HYPOTHESIS_HEADER = "## Hypothesis Candidates"
 _KANDIDAT_RE = re.compile(r"###\s+Kandidat\s+(\d+):\s*(.*)$", re.MULTILINE)
-_FIELD_RE = re.compile(r"^\s*-\s*\*\*([^*]+?):?\*\*:?\s*(.+)$", re.MULTILINE)
+_FIELD_RE = re.compile(r"^[ \t]*-[ \t]*\*\*([^*\r\n]+?):?\*\*:?[ \t]*([^\r\n]*)$", re.MULTILINE)
 _FENCE_RE = re.compile(r"```(?:markdown|md)?\s*\n?(.*?)\n?```", re.DOTALL)
 
 
@@ -107,6 +107,11 @@ def _build_retrospective_prompt(
         "  ### Kandidat N: <kort statement>\n"
         "  - **Observation:** <konkret mønster, citationsnøgle>\n"
         "  - **Hypotese:** <hvis X, så Y>\n"
+        "  - **Subject:** <jarvis_behavior | model_prediction | unknown>\n"
+        "  - **Correction:** <konkret handling Jarvis kan ændre, ellers tom>\n"
+        "  Subject=jarvis_behavior kræver en observation af hvad Jarvis GJORDE; "
+        "en models forventning, overraskelse eller forudsigelsesfejl er model_prediction. "
+        "Opfind ikke adfærd eller en rettelse uden belæg.\n"
         "  - **Success-kriterium:** <hvordan vi måler>\n"
         "  - **Sample-størrelse:** <antal observationer der skal til, kun heltal>\n"
         "\n"
@@ -176,14 +181,19 @@ def _parse_memo_markdown(text: str) -> dict[str, Any]:
             if not statement and not observation and not hypothesis:
                 continue
 
-            candidates.append({
+            candidate = {
                 "id": f"hyp-{kandidat_num}",
                 "statement": statement,
                 "observation": observation,
                 "hypothesis": hypothesis,
                 "success_criterion": success_criterion,
                 "sample_size_needed": sample_size,
-            })
+            }
+            # Optional metadata preserves older memo formats without guessing a class.
+            if fields.get("subject") in {"jarvis_behavior", "model_prediction", "unknown"}:
+                candidate["subject"] = fields["subject"]
+                candidate["correction"] = fields.get("correction", "")[:300]
+            candidates.append(candidate)
 
     return {
         "status": "ok",

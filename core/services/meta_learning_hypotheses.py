@@ -177,6 +177,34 @@ def record_hypothesis_sample(
             })
         conn.commit()
 
+    # 29/10-2026: den manglende kaldevej. En hypotese der er AFGJORT af
+    # eksterne samples er netop den evidens `confirm_dream` aldrig fik, fordi
+    # intet kaldte den. Målingen føres videre til de drømme der nævner
+    # hypotese-id'et; `record_dream_evidence` kræver stadig to uafhængige
+    # pegepinde, så ét sample afgør intet alene.
+    if auto_resolved.get("outcome") in {"supported", "contradicted"}:
+        try:
+            from core.services.dream_carry_over import record_evidence_for_hypothesis
+            from core.services.dream_domains import domaene_for_tur
+
+            # Domænet kommer af hypotesens EGEN påstand (ikke en gættet etiket).
+            # None → beviset afvises i broen (husets fejlmodel) og løftet udebliver.
+            record_evidence_for_hypothesis(
+                hypothesis_id,
+                domain=domaene_for_tur(str(hyp["statement"] or "")),
+                supports=auto_resolved["outcome"] == "supported",
+                source="meta_learning_hypotheses",
+                evidence=(
+                    f"hypotese {hypothesis_id} afgjort som {auto_resolved['outcome']} "
+                    f"paa {total} samples (ratio {auto_resolved['ratio']})"
+                ),
+                evidence_ref=f"meta-learning-sample:{sample_id}",
+            )
+        except Exception as exc:
+            # En drøm der ikke kunne opdateres må ikke vælte en gennemført
+            # hypotese-afgørelse — men fejlen skal kunne forklares bagefter.
+            logger.warning("meta_learning_hypotheses: drømme-bro fejlede: %s", exc)
+
     return {
         "status": "ok",
         "sample_id": sample_id,
@@ -186,11 +214,11 @@ def record_hypothesis_sample(
     }
 
 
-def list_active_hypotheses(*, limit: int = 5) -> list[dict[str, Any]]:
+def list_active_hypotheses(*, limit: int = 5, include_source: bool = False) -> list[dict[str, Any]]:
     ensure_schema()
     with connect() as conn:
         rows = conn.execute(
-            "SELECT hypothesis_id, statement, sample_size_needed, created_at "
+            "SELECT hypothesis_id, statement, sample_size_needed, created_at, source_memo_id, candidate_idx, observation "
             "FROM meta_learning_hypotheses WHERE status='active' "
             "ORDER BY created_at DESC LIMIT ?",
             (int(limit),),
@@ -208,6 +236,9 @@ def list_active_hypotheses(*, limit: int = 5) -> list[dict[str, Any]]:
                 "samples_so_far": samples,
                 "created_at": r["created_at"],
             })
+            if include_source:
+                out[-1].update(source_memo_id=r["source_memo_id"],
+                               candidate_idx=r["candidate_idx"], observation=r["observation"])
         return out
 
 

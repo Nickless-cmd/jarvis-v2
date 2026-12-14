@@ -1,33 +1,55 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment, type ReactNode } from 'react'
 import {
   Plus, MoreVertical, Pencil, Download, Trash2, Search, Images, Code, FileCode2,
   Pin, Archive, ArchiveRestore, FolderInput, FolderMinus, FolderPlus,
   ChevronRight, ChevronDown, MessageSquare,
   LayoutDashboard, Blocks, Settings, Brain, Cpu,
   User, ShieldCheck, Bell, Palette, Languages, MapPin, Database, Folder, Plug, Bot, Info,
-  Gauge, Users, Bug,
+  Gauge, Users, Bug, ListChecks, Repeat2,
   type LucideIcon,
 } from 'lucide-react'
 import { useSessions } from '../../hooks/useSessions'
 import { useSettings } from '../../hooks/useSettings'
-import { useStream } from '../../hooks/useStream'
+import { useStreamUdsnit } from '../../hooks/useStream'
 import { getActiveRuns } from '../../lib/api'
 import { maaPolle } from '../../lib/ro'
 import { COWORK_ZONES, emitZone, getCurrentZone, onZone, normalizeZone, type Zone } from '../../lib/coworkZone'
 import { grupperSessioner, GRUPPER_I_MODE, grupperEfterProjekt, erKodeSamtale, type SessionGruppe } from '../../lib/sessionGroups'
 import { SidebarGreb } from './SidebarGreb'
+import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { KoererNu } from './KoererNu'
 import { ModeDropdown, type Mode } from './ModeDropdown'
 import { ModeBladrer } from './ModeBladrer'
 import { JarvisRing } from './JarvisRing'
 import type { SecondarySurface } from './SecondaryNav'
 import { Klokke } from './Klokke'
 import { NotifikationsFeed } from './NotifikationsFeed'
+import type { AgentReference } from '../../lib/environmentEvidence'
+import { NotifikationSessionPanel } from './NotifikationSessionPanel'
 import { KontoMenu } from './KontoMenu'
+import '../../styles/notification-feed.css'
+import { hasHostCapability } from '../../lib/host'
+import { erDesk } from '../../lib/vaert'
+
+/* Fold-tilstand pr. projekt, husket over re-render. Noeglen er projektets
+   `workspace_root` ('' for «Uden projekt»), ikke navnet: to mapper kan hedde
+   det samme, og navnet er udledt af stien. */
+const FOLDEDE_PROJEKTER_KEY = 'jarvis-desk:foldedeProjekter'
+
+function laesFoldedeProjekter(): Set<string> {
+  try {
+    const raw = localStorage.getItem(FOLDEDE_PROJEKTER_KEY)
+    if (!raw) return new Set()
+    const arr: unknown = JSON.parse(raw)
+    if (!Array.isArray(arr)) return new Set()
+    return new Set(arr.filter((x): x is string => typeof x === 'string'))
+  } catch { return new Set() }
+}
 
 const ZONE_ICONS: Record<string, LucideIcon> = {
   LayoutDashboard, Blocks, Settings, Brain, Cpu,
   User, ShieldCheck, Bell, Palette, Languages, MapPin, Database, Folder, Plug, Bot, Info,
-  Gauge, Users,
+  Gauge, Users, ListChecks, Repeat2,
 }
 
 /** Rollen som den står i foden. Værdierne kommer fra `users.json` — Bjørn er
@@ -37,7 +59,7 @@ const ROLLE_NAVN: Record<string, string> = {
   owner: 'owner', partner: 'partner', member: 'member', guest: 'gæst',
 }
 
-export type Surface = Mode | SecondarySurface | 'gallery' | 'artifacts'
+export type Surface = Mode | SecondarySurface | 'gallery' | 'artifacts' | 'routines' | 'routine-editor'
 
 /**
  * Hvilken mode en flade hører til.
@@ -47,8 +69,9 @@ export type Surface = Mode | SecondarySurface | 'gallery' | 'artifacts'
  * skiftede til chat-grupper i samme øjeblik man åbnede artefakterne — man
  * forlod code uden at have bedt om det.
  */
-export function modeFor(surface: Surface): Mode {
+export function modeFor(surface: Surface, routineReturnMode: 'chat' | 'code' = 'chat'): Mode {
   if (surface === 'artifacts') return 'code'
+  if (surface === 'routines' || surface === 'routine-editor') return routineReturnMode
   return (['chat', 'cowork', 'code'] as const).includes(surface as Mode) ? (surface as Mode) : 'chat'
 }
 
@@ -58,20 +81,80 @@ export function Sidebar({
   onSurface,
   userName,
   onSearch,
+  onOpenBug,
+  onOpenAgent,
+  routineReturnMode = 'chat',
+  onMode,
+  onOpenRoutine,
+  foldet = false,
+  onFold,
 }: {
   surface: Surface
   onSurface: (s: Surface) => void
   userName: string
+  /** Åbner AgentInspector i sidepanelet — bruges af agentkort i notifikationsfeedet. */
+  onOpenAgent?: (agent: AgentReference) => void
   /** Aabner Ctrl+K-paletten. Samme vej som genvejen — ét sted at rette. */
   onSearch?: () => void
+  /** Aabner fejl-rapporten MIDT PAA SKAERMEN. Rapporten sendes til
+   *  `/chat/inbox/flag`, ikke til skrivefeltet. (Bjørn 4/10-2026.) */
+  onOpenBug?: () => void
+  /** Rutiner findes i begge modes og beholder den mode de blev åbnet fra. */
+  routineReturnMode?: 'chat' | 'code'
+  /** Mode-vælgeren. ADSKILT fra `onSurface`, fordi et modeskift også skal
+   *  skifte samtale: `onSurface` bruges af sessionsklik og sekundær-nav, hvor
+   *  samtalen allerede er valgt (eller slet ikke skal røres). Blander man dem,
+   *  overskriver modeskiftet det klik brugeren netop lavede. Falder tilbage til
+   *  `onSurface` hvis den ikke er givet, så en kalder uden den stadig virker. */
+  onMode?: (m: Mode) => void
+  /** Klik på en kørende RUTINE — fører til rutinen, ikke til en session.
+   *  Rutiner kører som baggrundsrun uden session (målt 15/11-2026: 190
+   *  kørsler, nul med session), så der findes ikke et chatview at skifte til. */
+  onOpenRoutine?: (routineId: string) => void
+  /** Sidepanelet er foldet sammen til en skinne. Knappen i toppen spejler
+   *  tilstanden; uden `onFold` findes den ikke (fx i tests uden layout). */
+  foldet?: boolean
+  onFold?: () => void
 }) {
-  const { sessions, activeId, select, newChat } = useSessions()
+  const { sessions, activeId, select, newChat, loading, loadFejl } = useSessions()
   const { settings, auth, update } = useSettings()
-  const { workingSessionId } = useStream()
+  // Udsnit, ikke hele vaerdien: ellers rendrer hele sessionslisten (566 hos
+  // Bjoern) om ved HVER stream-chunk. Maalt 30,2 ms per chunk mod et
+  // frame-budget paa 16,7 ms — se `useStreamUdsnit`.
+  const workingSessionId = useStreamUdsnit((s) => s.workingSessionId)
 
   // Inddeling af sessions-listen (8/9-2026). Bjørn: «sessioner i side panelet
   // er rodet». 278 chat + 181 autonome + 1 proaktiv i én flad liste.
   const alleGrupper = useMemo(() => grupperSessioner(sessions), [sessions])
+
+  // Remote control (5/12-2026): gaelder KUN code-fladen. Er der ingen synlig
+  // kode-session for en ikke-Desk klient, er der intet at liste — og «Ny
+  // samtale» ville oprette en session der heller ikke er delt, altsaa en knap
+  // der lyver om hvad den goer. Chat mode roeres ikke (Bjørn 5/12-2026).
+  //
+  // Tæller KODE-sessioner, ikke alle: chat-sessioner er altid synlige i alle
+  // klienter (samme dag), saa `sessions.length` bliver aldrig 0 for en bruger
+  // med chat-historik — og saa ville denne tilstand aldrig indtraeffe.
+  const ingenSynligSession =
+    surface === 'code' && !erDesk() && loading === false && !loadFejl
+    && !sessions.some(erKodeSamtale)
+
+  // Mobil-PWA (5/12-2026, Bjørn): «i mobilview i pwa og kun dér skal fold
+  // icon endelig være en pil om virker som tilbage til chat mode». I tom
+  // tilstand er mode-vælgeren væk og panelet viser intet — og på mobil er
+  // panelet den ENESTE navigation, så uden en vej tilbage stod man fanget i
+  // code mode. Netop der viger fold-knappen for en tilbage-pil; uden for tom
+  // tilstand beholder den sit fold-ikon, for der ER der noget at folde.
+  const [mobil, setMobil] = useState(false)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const q = window.matchMedia('(max-width: 600px)')
+    setMobil(q.matches)
+    const paa = (e: MediaQueryListEvent) => setMobil(e.matches)
+    q.addEventListener('change', paa)
+    return () => q.removeEventListener('change', paa)
+  }, [])
+  const visTilbagePil = !erDesk() && mobil && ingenSynligSession
 
   // Vis kun de grupper der hører til den aktive mode. Alt andet end code-fladen
   // regnes som chat — hukommelse, planlagt og galleriet har ingen egne
@@ -84,9 +167,8 @@ export function Sidebar({
     useState<Partial<Record<SessionGruppe, boolean>>>({})
 
   const [feedAaben, setFeedAaben] = useState(false)
+  const [notifikationSession, setNotifikationSession] = useState<string | null>(null)
   const [kontoAaben, setKontoAaben] = useState(false)
-  const [bugAaben, setBugAaben] = useState(false)
-  const [bugTekst, setBugTekst] = useState('')
   const klokkeRef = useRef<HTMLDivElement>(null)
   const feedRef = useRef<HTMLDivElement>(null)
   const kontoRef = useRef<HTMLDivElement>(null)
@@ -184,17 +266,48 @@ export function Sidebar({
       {/* Mode-vaelger + de to handlinger man bruger oftest. Slideren brugte hele
           bredden paa at vise tre valg; dropdown'en viser det aktive og frigoer
           plads ved siden af. */}
+      {/* Top-baren har ogsaa en tom tilstand (Bjørn 5/12-2026): er der ingen
+          delt session, er der intet navn at vise og ingen ikoner der kan
+          aabne noget — hverken soeg, klokke eller mode-skift. Fold-knappen
+          BLIVER: den er den eneste vej ud af et tomt panel paa mobil, og uden
+          den ville man staa fast i et panel der intet viser. */}
       <div className="sidebar-top">
+        {!ingenSynligSession && (
         <ModeDropdown
-          active={modeFor(surface)}
-          onChange={(m) => onSurface(m)}
+          active={modeFor(surface, routineReturnMode)}
+          onChange={(m) => (onMode ?? onSurface)(m)}
         />
+        )}
         {/* Egen gruppe i hoejre side: mode-vaelgeren siger HVOR man er,
             ikonerne er ting man GOER. To slags, hver sin ende. */}
         <div className="sidebar-top-actions">
+          {visTilbagePil ? (
+            <button
+              type="button"
+              className="icon-btn sidebar-fold-knap"
+              title="Tilbage til chat mode"
+              aria-label="Tilbage til chat mode"
+              onClick={() => (onMode ?? onSurface)('chat')}
+            >
+              <ArrowLeft size={15} />
+            </button>
+          ) : onFold && (
+            <button
+              type="button"
+              className="icon-btn sidebar-fold-knap"
+              title={foldet ? 'Fold sidepanelet ud' : 'Fold sidepanelet sammen'}
+              aria-label={foldet ? 'Fold sidepanelet ud' : 'Fold sidepanelet sammen'}
+              aria-expanded={!foldet}
+              onClick={onFold}
+            >
+              {foldet ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+            </button>
+          )}
+          {!ingenSynligSession && (
+          <>
           <ModeBladrer
-            active={modeFor(surface)}
-            onChange={(m) => onSurface(m)}
+            active={modeFor(surface, routineReturnMode)}
+            onChange={(m) => (onMode ?? onSurface)(m)}
           />
           <button
             type="button"
@@ -212,6 +325,8 @@ export function Sidebar({
               aktivSession={activeId}
             />
           </div>
+          </>
+          )}
         </div>
       </div>
 
@@ -226,14 +341,51 @@ export function Sidebar({
           <NotifikationsFeed
             config={apiConfig}
             onLuk={() => setFeedAaben(false)}
-            onAabnSession={(id) => { select(id); setFeedAaben(false); onSurface('chat') }}
+            // Historikken er ikke en fane i denne rude længere (25/10-2026) —
+            // den er en flade i Arbejde. Ruden er 380 px bred, og arkivet er
+            // målt til flere tusinde rækker. Knappen lukker feedet, skifter
+            // mode og åbner zonen, så man ikke står i chat og kigger på noget
+            // der hører til Arbejde.
+            onSeAlle={() => {
+              setFeedAaben(false)
+              onSurface('cowork')
+              emitZone('notifikationer')
+            }}
+            onAabnSession={(id) => { setNotifikationSession(id); setFeedAaben(false) }}
+            // Et agentkort åbner ALTID den oprindelige session (i sit eget sidepanel — aldrig i den åbne samtale)
+            // og den rigtige inspector, også når brugeren nu står i en anden session.
+            onAabnAgent={(card) => {
+              if (card.origin_session_id) setNotifikationSession(card.origin_session_id)
+              setFeedAaben(false)
+              onOpenAgent?.({ agentId: card.agent_id, role: '', goal: card.title, status: String(card.bucket),
+                              dispatchToolUseId: '' })
+            }}
             aktivSession={activeId}
           />
         </div>
       )}
 
+      {notifikationSession && apiConfig && (
+        <NotifikationSessionPanel key={notifikationSession} config={apiConfig}
+          sessionId={notifikationSession} isOwner={auth?.role === 'owner'}
+          onClose={() => setNotifikationSession(null)}
+          onOpenFull={(targetSurface) => { select(notifikationSession); onSurface(targetSurface); setNotifikationSession(null) }} />
+      )}
+
       {surface === 'cowork' ? (
         <CoworkMenu />
+      ) : ingenSynligSession ? (
+        // Remote control (5/12-2026): ingen delt session → ingen session-liste,
+        // ingen «Ny samtale» (den ville oprette en session der heller ikke er
+        // delt) og ingen «Kører nu» (den ville afsløre aktivitet i en session
+        // klienten ikke må se). Navigationen ryger med: Galleri og Rutiner
+        // viser begge data der stammer fra sessioner, så et panel der stadig
+        // kan føre derhen er et læk med en omvej.
+        <div className="sessions">
+          <p className="sidebar-tom">
+            Ingen sessioner er delt med denne enhed. Slå <strong>Remote Control</strong> til i Desk.
+          </p>
+        </div>
       ) : (
       <div className="sessions">
         <button className="new-chat" type="button" onClick={() => newChat()}>
@@ -248,11 +400,19 @@ export function Sidebar({
           <Images size={14} /> Billeder
         </button>
 
+        <button
+          type="button"
+          className={`sidebar-nav-row ${surface === 'routines' || surface === 'routine-editor' ? 'active' : ''}`}
+          onClick={() => onSurface('routines')}
+        >
+          <Repeat2 size={14} /> Rutiner
+        </button>
+
         {/* Artefakter — kun i code mode, hvor de hører hjemme: de filer Jarvis
             har skrevet og rettet i den valgte mappe, på tværs af samtaler
             (Bjørn 18/9-2026). Samme mønster som Billeder: en destination der
             ikke er en session. */}
-        {modeFor(surface) === 'code' && (
+        {modeFor(surface, routineReturnMode) === 'code' && (
           <button
             type="button"
             className={`sidebar-nav-row ${surface === 'artifacts' ? 'active' : ''}`}
@@ -261,6 +421,24 @@ export function Sidebar({
             <FileCode2 size={14} /> Artefakter
           </button>
         )}
+
+        {/* «Kører nu» — de kørsler der er i gang, og kun dem. Blokken findes
+            ikke når intet kører; den er en tilstand, ikke et arkiv
+            (Bjørn 15/11-2026: «de kun vises mens de køre … man kan trykke på
+            dem og så skifter chatview og composer til den session»).
+            Klikket fører til det sted indholdet FINDES: en session i chatview,
+            en rutine i rutine-fladen. */}
+        <KoererNu
+          config={apiConfig}
+          onOpenRoutine={onOpenRoutine}
+          onOpenSession={(sid) => {
+            // System-rutinernes arbejde ligger i en autonom session, ikke i en
+            // rutine-koersel. Et klik skal derfor aabne den session — det er
+            // dér indholdet faktisk kan laeses.
+            select(sid)
+            onSurface('chat')
+          }}
+        />
 
         {/* Søgefeltet er væk 8/9-2026. Det gjorde nøjagtig det samme som
             Ctrl+K-paletten — samme `searchSessions`, samme uddrag — og
@@ -276,16 +454,26 @@ export function Sidebar({
                 const foldet = foldedeGrupper[g.gruppe] ?? (g.gruppe === 'baggrund')
                 return (
                   <Fragment key={g.gruppe}>
-                    <button
-                      type="button"
-                      className="sidebar-label sidebar-group"
-                      aria-expanded={!foldet}
-                      onClick={() => setFoldedeGrupper((f) => ({ ...f, [g.gruppe]: !foldet }))}
-                    >
-                      {foldet ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                      <span>{g.navn}</span>
-                      <span className="sidebar-group-count">{g.sessioner.length}</span>
-                    </button>
+                    <div className="sidebar-group-raekke">
+                      <button
+                        type="button"
+                        className="sidebar-label sidebar-group"
+                        aria-expanded={!foldet}
+                        onClick={() => setFoldedeGrupper((f) => ({ ...f, [g.gruppe]: !foldet }))}
+                      >
+                        {foldet ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                        <span>{g.navn}</span>
+                        <span className="sidebar-group-count">{g.sessioner.length}</span>
+                      </button>
+                      {/* Plusset staar KUN paa kode-gruppen (Bjoern 4/10-2026:
+                          «projekt fold ud linjen mangler et plus i enden til at
+                          oprette nyt projekt»). Et projekt findes udelukkende
+                          som en faelles `workspace_root` — se `fjernProjekt`
+                          nedenfor — saa «nyt projekt» ER en kode-samtale med en
+                          mappe. Paa chat- og baggrunds-grupperne ville knappen
+                          ikke kunne lave noget. */}
+                      {g.gruppe === 'kode' && hasHostCapability('folder-picker') && <NytProjektKnap />}
+                    </div>
                     {!foldet && (
                       // KODE-gruppen deles yderligere op efter PROJEKT — som i
                       // CC, hvor overskriften er «jarvis-v2 · /media/projects».
@@ -293,8 +481,8 @@ export function Sidebar({
                       // projekt-overskrift vaere en gruppe uden indhold.
                       g.gruppe === 'kode'
                         ? grupperEfterProjekt(g.sessioner).map((p) => (
-                          <Fragment key={p.rod || 'uden'}>
-                            <ProjektOverskrift navn={p.navn} sti={p.sti} rod={p.rod} sessioner={p.sessioner.map((s) => s.id)} />
+                          <ProjektFold key={p.rod || 'uden'} navn={p.navn} sti={p.sti} rod={p.rod}
+                                       sessioner={p.sessioner.map((s) => s.id)}>
                             {p.sessioner.map((s) => (
                               <SessionItem
                                 key={s.id}
@@ -308,7 +496,7 @@ export function Sidebar({
                                 onSelect={() => { select(s.id); onSurface(erKodeSamtale(s) ? 'code' : 'chat') }}
                               />
                             ))}
-                          </Fragment>
+                          </ProjektFold>
                         ))
                         : g.sessioner.map((s) => (
                           <SessionItem
@@ -357,36 +545,17 @@ export function Sidebar({
             />
           )}
         </div>
-        {/* Bug-ikonet bor i fodens HØJRE side. Indtil videre er det hele
-            ikonet: et klik åbner et lille felt, og teksten lægges i
-            skrivefeltet via `jarvis-bug`, så den kan rettes før den sendes.
-            (Bjørn 29/9-2026: «bare iconet til at starte med».) */}
+        {/* Bug-ikonet bor i fodens HØJRE side. Det åbner fejl-rapporten MIDT
+            PÅ SKÆRMEN, og rapporten går til `/chat/inbox/flag` — altså til
+            indbakken, hvor den har et id og kan ses og lukkes.
+            (Bjørn 4/10-2026: «bug icon laves om til et felt midt på skærmen
+            hvor man kan melde faktisk bug til dit bug endpoint». Før lagde
+            ikonet sin tekst i skrivefeltet via `jarvis-bug` — en nødløsning
+            fra 29/9, hvor der ingen rute fandtes. Den findes nu.) */}
         <button type="button" className="sidebar-bug" aria-label="Rapportér en fejl"
-                aria-expanded={bugAaben} title="Rapportér en fejl"
-                onClick={() => setBugAaben((aaben) => !aaben)}>
+                title="Rapportér en fejl" onClick={() => onOpenBug?.()}>
           <Bug size={14} />
         </button>
-        {bugAaben && (
-          <div className="sidebar-bug-pop" role="dialog" aria-label="Rapportér en fejl">
-            <label className="sidebar-bug-label" htmlFor="jarvis-bug-tekst">Hvad gik galt?</label>
-            <textarea id="jarvis-bug-tekst" className="sidebar-bug-tekst" rows={4}
-                      value={bugTekst} onChange={(e) => setBugTekst(e.target.value)}
-                      placeholder="Beskriv fejlen — den lægges i skrivefeltet, klar til at sende." />
-            <div className="sidebar-bug-handlinger">
-              <button type="button" onClick={() => { setBugAaben(false); setBugTekst('') }}>
-                Annuller
-              </button>
-              <button type="button" className="primaer" disabled={!bugTekst.trim()}
-                      onClick={() => {
-                        window.dispatchEvent(new CustomEvent('jarvis-bug', { detail: bugTekst.trim() }))
-                        setBugAaben(false)
-                        setBugTekst('')
-                      }}>
-                Send til Jarvis
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </aside>
   )
@@ -440,8 +609,63 @@ function CoworkMenu() {
  *  `workspace_root`, så at løsne samtalerne fra mappen ER at fjerne projektet.
  *  Der er ingen tabel at slette en række i — og derfor heller ikke to
  *  handlinger: «Løsn alle samtaler» ville være samme knap med et andet navn. */
-function ProjektOverskrift({ navn, sti, rod, sessioner }: {
+/** «+» i kode-gruppens fold-ud-linje: vælg en mappe, få et projekt.
+ *
+ *  Et projekt er ikke en post nogen steder — det findes udelukkende som den
+ *  `workspace_root` en eller flere samtaler deler (`grupperEfterProjekt`
+ *  grupperer på netop den, og `fjernProjekt` fjerner et projekt ved at løsne
+ *  hver samtale fra mappen). «Opret nyt projekt» er derfor præcis:
+ *  opret en kode-samtale, og peg den på en mappe.
+ *
+ *  Mappen vælges med husets EGEN vælger — `jarvisDesk.pickFolder`, samme
+ *  bro CodeView bruger. En egen dialog her ville være en anden vej til
+ *  samme valg, og de to ville kunne drive fra hinanden.
+ *
+ *  Rækkefølgen er vigtig: mappen FØRST, samtalen bagefter. Oprettede vi
+ *  samtalen først og brugeren fortrød i mappe-dialogen, stod der en tom
+ *  «Ny samtale» tilbage i listen som ingen havde bedt om.
+ */
+function NytProjektKnap() {
+  const { create, setWorkspace } = useSessions()
+  const [arbejder, setArbejder] = useState(false)
+  if (!hasHostCapability('folder-picker')) return null
+
+  const nytProjekt = async () => {
+    // Ingen `stopPropagation` her, og det er MÅLT frem for antaget: en
+    // mutation der fjernede den ændrede ingen adfærd. Plusset er SØSKENDE
+    // til gruppe-knappen inde i `.sidebar-group-raekke`, ikke et barn af
+    // den, så et klik kan ikke boble op i overskriften. Havde jeg lagt
+    // knappen inde i overskriften, var den nødvendig — og så havde det
+    // været en knap i en knap, hvilket heller ikke er gyldigt HTML.
+    if (arbejder) return
+    const bro = (window as unknown as {
+      jarvisDesk?: { pickFolder?: () => Promise<string | null> }
+    }).jarvisDesk
+    if (!bro?.pickFolder) return
+    setArbejder(true)
+    try {
+      const mappe = await bro.pickFolder()
+      if (!mappe) return
+      const sess = await create('Ny samtale', 'code')
+      await setWorkspace(sess.id, 'workstation', mappe)
+    } finally {
+      setArbejder(false)
+    }
+  }
+
+  return (
+    <button type="button" className="sidebar-group-plus" onClick={nytProjekt}
+            disabled={arbejder} title="Nyt projekt — vælg en mappe"
+            aria-label="Nyt projekt — vælg en mappe">
+      <Plus size={13} />
+    </button>
+  )
+}
+
+
+function ProjektOverskrift({ navn, sti, rod, sessioner, aaben, onToggle }: {
   navn: string; sti: string; rod: string; sessioner: string[]
+  aaben: boolean; onToggle: () => void
 }) {
   const { create, setWorkspace, releaseWorkspace } = useSessions()
   const [open, setOpen] = useState(false)
@@ -485,6 +709,17 @@ function ProjektOverskrift({ navn, sti, rod, sessioner }: {
   return (
     <div className="sidebar-label sidebar-projekt">
       <span className="sidebar-projekt-navn">{navn}</span>
+      {/* Fold-pilen staar LIGE EFTER projektnavnet (Bjoern 4/12-2026: «efter
+          projekt navnet skal fold pilen vaere lige efter projektnavnet og ikk
+          ude til hoejre»). Foer laa den sidst i raekken, hvor «⋮»-menuens
+          `margin-left: auto` skubbede den helt ud til hoejre kant — den hoerte
+          ikke til navnet mere, men til raekkens hoejre ende. */}
+      <button type="button" className="sidebar-projekt-fold" aria-expanded={aaben}
+              aria-label={aaben ? `Fold ${navn} sammen` : `Fold ${navn} ud`}
+              title={aaben ? 'Fold sammen' : 'Fold ud'}
+              onClick={onToggle}>
+        <ChevronRight size={13} />
+      </button>
       {sti && (
         <>
           <span className="sidebar-projekt-prik" aria-hidden="true">·</span>
@@ -511,7 +746,51 @@ function ProjektOverskrift({ navn, sti, rod, sessioner }: {
           )}
         </div>
       )}
+      {/* Fold-pilen sidder i ENDEN af projekt-linjen (Bjørn 15/11-2026:
+          «projekter under projekter i venstre panel i code mode skal have
+          fold pil i enden af projektnavnet så man kan folde det enkelte
+          projekt»). Den er en rigtig knap med aria-expanded, ikke et ikon:
+          det er den eneste vej til at folde, så den skal kunne rammes med
+          tastatur og læses af skærmlæser. */}
     </div>
+  )
+}
+
+/** Ejer fold-tilstanden for ÉT projekt.
+ *
+ *  Overskriften og dens samtaler blev før renderet som søskende i samme
+ *  Fragment, så en fold i overskriften kunne ikke skjule rækkerne under den.
+ *  De hører sammen og skal derfor ligge i samme komponent.
+ *
+ *  Tilstanden huskes pr. projekt-sti i localStorage: sidebaren re-rendres ved
+ *  hvert aktivt-run-poll (4 s), og et fold der sprang op igen hvert fjerde
+ *  sekund ville være værre end ingen fold.
+ */
+function ProjektFold({ navn, sti, rod, sessioner, children }: {
+  navn: string; sti: string; rod: string; sessioner: string[]; children: ReactNode
+}) {
+  const noegle = rod || ''
+  const [aaben, setAaben] = useState(() => !laesFoldedeProjekter().has(noegle))
+
+  const vaelg = () => {
+    setAaben((forrige) => {
+      const naeste = !forrige
+      try {
+        const foldede = laesFoldedeProjekter()
+        if (naeste) foldede.delete(noegle)
+        else foldede.add(noegle)
+        localStorage.setItem(FOLDEDE_PROJEKTER_KEY, JSON.stringify([...foldede]))
+      } catch { /* localStorage kan være spærret — folden virker stadig i denne session */ }
+      return naeste
+    })
+  }
+
+  return (
+    <>
+      <ProjektOverskrift navn={navn} sti={sti} rod={rod} sessioner={sessioner}
+                         aaben={aaben} onToggle={vaelg} />
+      {aaben && children}
+    </>
   )
 }
 
@@ -549,6 +828,8 @@ function SessionItem({
   const inputRef = useRef<HTMLInputElement>(null)
   const menuAnkerRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+  const touchSelectedAtRef = useRef(0)
   /** Vender menuen OPAD naar der ikke er plads nedad (Bjoern 29/9-2026:
    *  «folder ud under sessionerne, den skal vaere oven paa»). `.sessions` har
    *  `overflow-y: auto`, saa en menu der aabnede nedad fra en raekke naer
@@ -611,6 +892,20 @@ function SessionItem({
     void setWorkspace(id, 'workstation', sti)
   }
 
+  // iOS-PWA kan bruge første tryk på at etablere CSS :hover, især når
+  // trepriksmenuen bliver synlig. Vælg derfor på et afsluttet, stillestående
+  // touch. Bevægelse annullerer valget, så scrolling i listen fortsat virker.
+  const touchFlyttedeSig = (x: number, y: number) => {
+    const start = touchStartRef.current
+    return start !== null && Math.hypot(x - start.x, y - start.y) > 10
+  }
+  const selectFraKlik = () => {
+    // Et touch kan efterfølges af et syntetisk click. Undgå dobbelt select,
+    // men lad almindelige museklik gå direkte igennem.
+    if (Date.now() - touchSelectedAtRef.current < 750) return
+    onSelect()
+  }
+
   return (
     <div className={`session-item ${active ? 'active' : ''} ${working ? 'working' : ''}`}>
       {editing ? (
@@ -627,7 +922,31 @@ function SessionItem({
           onBlur={commitRename}
         />
       ) : (
-        <button type="button" className="session-item-label" onClick={onSelect}>
+        <button
+          type="button"
+          className="session-item-label"
+          onPointerDown={(e) => {
+            if (e.pointerType === 'touch') touchStartRef.current = { x: e.clientX, y: e.clientY }
+          }}
+          onPointerMove={(e) => {
+            if (e.pointerType === 'touch' && touchFlyttedeSig(e.clientX, e.clientY)) {
+              touchStartRef.current = null
+            }
+          }}
+          onPointerCancel={() => { touchStartRef.current = null }}
+          onPointerUp={(e) => {
+            if (e.pointerType !== 'touch' || touchStartRef.current === null) return
+            if (touchFlyttedeSig(e.clientX, e.clientY)) {
+              touchStartRef.current = null
+              return
+            }
+            touchStartRef.current = null
+            touchSelectedAtRef.current = Date.now()
+            e.preventDefault()
+            onSelect()
+          }}
+          onClick={selectFraKlik}
+        >
           {/* Typen staar FAST til venstre (20/9-2026). Foer havde chat intet tag
               — raekken saa tom ud — og de tre prikker kom og gik FORAN titlen,
               saa den rykkede hver gang en session begyndte at arbejde. */}
@@ -676,7 +995,7 @@ function SessionItem({
                 <Archive size={13} /> Arkivér
               </button>
             )}
-            {!archived && (
+            {!archived && hasHostCapability('folder-picker') && (
               <button type="button" onClick={doFlytTilProjekt}>
                 <FolderInput size={13} /> Flyt til projekt
               </button>

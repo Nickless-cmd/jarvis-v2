@@ -1,6 +1,6 @@
 {
   "name": "jarvis-mobile",
-  "version": "0.2.158",
+  "version": "0.2.212",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -21,6 +21,7 @@
     "expo-audio": "~56.0.12",
     "expo-camera": "^56.0.8",
     "expo-clipboard": "~56.0.4",
+    "expo-crypto": "~56.0.4",
     "expo-document-picker": "~56.0.4",
     "expo-file-system": "~56.0.8",
     "expo-haptics": "~56.0.3",
@@ -39,7 +40,8 @@
     "react-native-markdown-display": "^7.0.2",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-sse": "^1.2.1",
-    "react-native-svg": "15.15.4"
+    "react-native-svg": "15.15.4",
+    "react-native-webview": "^14.0.1"
   },
   "devDependencies": {
     "@react-native/jest-preset": "0.86.0",

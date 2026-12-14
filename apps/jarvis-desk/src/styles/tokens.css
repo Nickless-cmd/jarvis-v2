@@ -36,27 +36,40 @@
    Bjørn bad om mobil-appens teal i stedet. Alt andet i paletten er stadig
    målt i CC. */
 :root {
+  /* Toast-ankeret. Saettes inline af NotifikationsToast fra den FAKTISKE
+     skriveflade (.composer-area); 14px er fallback foer foerste maaling. */
+  --notif-bund: 14px;
   --bg-0: #111111;   /* sidebar — det mørkeste i billedet */
-  --bg-1: #151515;   /* chat- og hovedflade */
+  --bg-1: #151515;   /* kort og hævede flader; i mørkt tema også siden */
+  /* Den STORE flade — chatten, composer-området, statusbaren, rutine-visningen.
+     Skilt ud fra `--bg-1` 18/10-2026 fordi de to roller kolliderer i lyst tema:
+     mobilen lægger #FAFAFA på hele siden og hvide kort OVENPÅ, mens desk lagde
+     #FFFFFF på den største flade og druknede lagdelingen i hvidt. I mørkt tema
+     er de stadig samme værdi, så intet er ændret der. */
+  --page-bg: var(--bg-1);
   --bg-2: #1a1a19;   /* hævet panel: miljøfelt, jobs-rude, kodeblok */
   --bg-3: #252524;   /* kort inde i et panel */
   --bg-4: #343434;   /* valgt række / hover */
   --line: #292929;
+  /* Scrollbar-haandtag: subtilt, men synligt paa #151515. Bjoern 4/12-2026:
+     «alle scrollbar i panelerne er graa.. kan de vaere minimale og matche temaet». */
+  --scrollbar-thumb: #3a3a38;
+  --scrollbar-thumb-hover: #4f4f4d;
+  /* Skillelinjen i turhovedet: `--line` er #292929 paa en #151515-bund —
+     naesten usynlig. Den maa ikke haeves globalt (`--line` bruges 20+ steder),
+     saa stregen har sin egen vaerdi. Bjoern 20/10-2026: «skill linjen maa
+     gerne vaere lysere». */
+  --rv-skillelinje: #4f4f4f;
   --fg-1: #f0efec;
   --fg-2: #c3c2b7;
   --fg-3: #898781;
-  /* TEAL, ikke Claudes ler-orange (Bjørn 16/9-2026: «kan du smide samme teal
-     farve ind som i mobil appen … teal skal være der der er orange nu»).
-     #3FC7B4 er teal-posten i mobil-appens egen palet (apps/mobile/src/theme/
-     palettes.ts). Bemærk: mobilens AKTIVE accent er den neongrønne #6EE7A8 —
-     teal er én af de seks valgbare. Han bad om teal, så det er teal.
-
-     Her behøver flade og tekst ikke være to forskellige farver: #3FC7B4 giver
-     8,7:1 mod panelfarven, hvor ler-orangen kun gav 4,3 og derfor måtte have
-     en lysere tvilling til tekst. */
-  --accent: #3fc7b4;
-  --accent-text: #3fc7b4;
-  --user-bubble: #202020;   /* målt: CC's boble er NEUTRAL, ikke tonet */
+  /* Samme standardaccent og boble som APK'en. De fem andre accentfamilier
+     står nedenfor som data-accent-overrides; lys/mørk og accent er to
+     uafhængige valg, præcis som på mobilen. */
+  --accent: #6ee7a8;
+  --accent-text: #6ee7a8;
+  --on-accent: #111111;
+  --user-bubble: #14402f;
   --field-bg: #20201f;      /* inputfeltet — ét trin over panelet */
   /* Svævende flader (menuer, dialoger) er IKKE almindelige kort. Målt i CC:
      en popup ligger på #20201F med en lysere kant #363635 — den løfter sig
@@ -65,6 +78,12 @@
      er derfor to forskellige tokens og ikke ét «kort»-token. */
   --overlay-bg: #20201f;
   --overlay-line: #363635;
+  /* Skyggen var hardkodet pr. rude (0.30–0.50 sort). På mørk bund er det
+     rigtigt; på hvid giver 30 % sort en grå halo, så ruden ser mørk ud i
+     kanten. Den er derfor en token som fladen selv — ellers kan lyst tema
+     ikke svare igen uden at overskrive selektorer (18/10-2026). */
+  --overlay-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  --modal-shadow: 0 24px 80px rgb(0 0 0 / 50%);
   --code-bg: #1a1a19;
 
   --error-fg: #ef7e6b;
@@ -80,11 +99,81 @@
      header der goer plads til den. */
   --skinne-bredde: 360px;
 
+  /* ── Bevaegelse: fem varigheder, fire kurver ───────────────────────────
+     Foer disse tokens havde 58 transition-regler 12 forskellige varigheder
+     (100/120/140/150/180/200/220/260/420/450/460/550 ms) og 9 kurver — hvor
+     .14s og .15s laa ved siden af hinanden i samme fil uden at betyde noget
+     bestemt. Maalt 9/11-2026. Claude Code bruger fem og fire; det er samme
+     skala her, saa en flade ikke laengere vaelger sit eget tal.
+
+     Varighederne er valgt efter HVAD der sker, ikke efter hvor stor fladen
+     er: snap = en tilstand der skifter nu (hover, tryk), fast = en lille
+     flade aabner, base = indhold aendrer sig, sheet = et panel glider ind,
+     slow = noget stort flytter sig. */
+  --dur-snap: 120ms;
+  --dur-fast: 160ms;
+  --dur-base: 200ms;
+  --dur-sheet: 300ms;
+  --dur-slow: 450ms;
+  /* Foldens varighed er ord-animationens, ikke en tilfældig «hurtig» tid
+   * (21/11-2026, Bjørn: «så skal foldet bar matche ord animationen»).
+   *
+   * 379 ms = duration 220 + colorDelay 99 + 2×timeOffsetBetweenParts 60 for
+   * `Snappy`, som er `STANDARD_VARIANT` i `lib/streamingTextTail.ts`. Det er
+   * præcis det tidspunkt det SIDSTE ord lander på — altså hvor lang tid
+   * folden har, hvis den skal være færdig samtidig med teksten.
+   *
+   * Tallet står her fordi `--streaming-tail-*` kun findes på
+   * `.streaming-word-tail` (chat-reading.css:19) og derfor ikke kan arves af
+   * foldens ramme. Ændres varianten, skal dette tal følge med — kilden er
+   * kommentaren i `streamingTextTail.ts`, ikke denne linje. */
+  --dur-fold: 379ms;
+  --ease-fold: cubic-bezier(0.25, 0.1, 0.25, 1);
+
+  /* Kurverne. `--ease-out` er den brede udgang (hurtig start, bloed landing).
+     `--ease-snap` er Claude Desktops egen folde-kurve — den er pinnet 1:1 og
+     maa ikke "forbedres" (memory maal_forlaegget). `--ease-soft` er til
+     hoejde/opacitet hvor en haard start ser ud som et hak.
+     `--ease-overshoot` gaar 30 % forbi og falder tilbage — kun til ting der
+     "lander" (et kort der popper ind), aldrig til noget der flytter en kant. */
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-snap: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-soft: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.3, 0.64, 1);
+
+  /* ── Radius: fem trin og to former ─────────────────────────────────────
+     Foer disse tokens brugte 523 border-radius-regler 14 forskellige
+     px-vaerdier (2,3,4,5,6,7,8,9,10,11,12,13,14,20) — seks af dem laa inden
+     for 5-9 px og betoed intet bestemt. Maalt 9/11-2026. Claude Code har en
+     skala der daekker de samme roller; det er den her.
+
+     Trinene er valgt efter HVAD der afrundes, ikke efter hvor stor fladen er:
+       xs = et maerke, en tast, en lille pille (4 px)
+       sm = en knap, et felt, en chip (6 px)
+       md = et kort, en boks, en raekke (8 px)
+       lg = et panel, en dialog (12 px)
+       xl = en stor flade, en modal (16 px)
+
+     `--radius-pill` og `--radius-cirkel` er ikke trin — de er FORMER. En
+     pille er uendeligt rund (999px) og en cirkel er 50 %, uanset hvor stor
+     fladen er. De skal ikke "harmoniseres" ned til et trin: en 28 px cirkel
+     bliver en firkant hvis nogen erstatter 50 % med 12 px. */
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+  --radius-cirkel: 50%;
   --fg-0: #ffffff;
   --ok: #7cc49b;
+  /* Diff-grøn og diff-rød — ÉN kilde (Bjørn 4/10-2026: «diff visning i miljø
+     feltet skal have samme rød og græn som i rundelinjerne i chatview … mere
+     knald på farverne»). Runde-linjerne havde dem først; miljø-feltet,
+     «Redigerede N filer» og DiffView brugte de dæmpede `--ok`/`--error-fg`.
+     Nu læser alle fire samme værdi, og der er ét sted at rette. */
+  --diff-add: #56d364;
+  --diff-del: #ff7b86;
   --tint: #8ab0e8;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --mono: var(--font-mono);
@@ -95,12 +184,25 @@
   --fg: var(--fg-1);
   --bg: var(--bg-0);
   --border: var(--line);
+  /* app.css:3263 skrev `var(--border-1)` uden fallback, saa kanten blev
+     gennemsigtig. chat-reading.css brugte samme navn MED fallback og skjulte
+     derfor hullet. Navnet er ikke et trin i en skala — det er den samme kant. */
+  --border-1: var(--line);
   --muted: var(--fg-3);
   --err: var(--error-fg);
   --danger: var(--error-fg);
   --warn: var(--warn-fg);
 
 }
+
+/* APK'ens seks accentfamilier. Mørkt tema bruger den lysende accent som
+   tekst; boblen er familiens dybe tone. */
+:root[data-accent="gron"]  { --accent: #6ee7a8; --accent-text: #6ee7a8; --on-accent: #111111; --user-bubble: #14402f; }
+:root[data-accent="teal"]  { --accent: #3fc7b4; --accent-text: #3fc7b4; --on-accent: #111111; --user-bubble: #10403a; }
+:root[data-accent="lilla"] { --accent: #a07feb; --accent-text: #a07feb; --on-accent: #111111; --user-bubble: #382462; }
+:root[data-accent="rav"]   { --accent: #e8a33d; --accent-text: #e8a33d; --on-accent: #111111; --user-bubble: #4a3316; }
+:root[data-accent="bla"]   { --accent: #5b8def; --accent-text: #5b8def; --on-accent: #ffffff; --user-bubble: #1e2c52; }
+:root[data-accent="rose"]  { --accent: #f4849b; --accent-text: #f4849b; --on-accent: #111111; --user-bubble: #4a1f2a; }
 
 /* Lyst tema — 1:1 med mobil-appens lyse palet (Bjørn 8/9-2026: «det samme
    hvide tema som er i mobil appen … det findes allerede i desk appen, det skal
@@ -118,20 +220,42 @@
 :root[data-theme="light"] {
   --bg-0: #fafafa;
   --bg-1: #ffffff;
+  /* MÅLT i mobil-appen 18/10-2026, ikke valgt: chat-fladen er #FAFAFA, og den
+     svævende composer er #FFFFFF. Desk gjorde det modsatte — hvid side med
+     hvide kort — og det er derfor det lyse tema blænder. `--bg-1` bliver hvid
+     så kort, faner og den svævende composer stadig løfter sig. */
+  --page-bg: #fafafa;
   --bg-2: #f0f0f0;
   --bg-3: #e6e6e6;
   --bg-4: #dadada;
   --line: #dcdcdc;
+  --scrollbar-thumb: #c8c8c8;
+  --scrollbar-thumb-hover: #a8a8a8;
+  /* Skillelinjen i turhovedet: `--line` er #292929 paa en #151515-bund —
+     naesten usynlig. Den maa ikke haeves globalt (`--line` bruges 20+ steder),
+     saa stregen har sin egen vaerdi. Bjoern 20/10-2026: «skill linjen maa
+     gerne vaere lysere». */
+  --rv-skillelinje: #c4c4c4;
   --fg-1: #111111;
   --fg-2: #5a5a5a;
   --fg-3: #8a8a8a;
   --accent: #6ee7a8;
   /* darken(#6EE7A8, 0.45) — mobilens egen udregning, ikke et skøn. */
   --accent-text: #3d7f5c;
+  --on-accent: #111111;
   --user-bubble: #cff3e0;
   --code-bg: #f2f2f2;
+  /* Inputfeltet. `--field-bg` blev DEFINERET i det mørke tema alene, så det
+     lyse tema arvede #20201f: et mørkt felt på en lys flade, med `--fg-1`
+     (#111111) som tekst — sort på mørk, ulæseligt. Mobilens lyse palet har
+     hvidt felt, og det er den palet dette tema er 1:1 med. Hvidt, ikke
+     --bg-2: feltet skal ligge PÅ fladen, ikke synke ned i den. */
+  --field-bg: #ffffff;
   --fg-0: #000000;
   --ok: #2e7d32;
+  /* Samme to farver i lyst tema — værdierne er runde-linjernes egne. */
+  --diff-add: #1a7f37;
+  --diff-del: #c62828;
   --tint: #2563eb;
   --error-fg: #c62828;
   /* Mobilens advarsel er #B26A00. Den giver 4,06:1 mod #fafafa og falder for
@@ -139,7 +263,31 @@
      er samme farve en anelse mørkere og lander på 4,87:1. Ét trin fra 1:1,
      fordi det andet ville være at slukke en vagt for at matche en palet. */
   --warn-fg: #a05f00;
+  /* De svævende ruder — miljøfeltet, ændrings-panelet, baggrundsjob,
+     side-opgave og browseren — deler `--overlay-bg` med de mørke temaer.
+     Den blev DEFINERET i `:root` alene, så lyst tema arvede #20201f: fem
+     mørke ruder på en lys flade (Bjørn 18/10-2026). Samme fejl som
+     `--field-bg` havde, og samme svar: mobilens lyse palet, hvor svævende
+     flader er LYSERE end grunden — `bgFloat: #FFFFFF`. Kortet skal ligge
+     PÅ fladen, ikke synke ned i den.
+     `--overlay-line` er ét trin stærkere end `--line` (#dcdcdc → #c9c9c9),
+     samme forhold som i mørkt tema (#292929 → #363635) — på hvidt er det
+     kanten der bærer løftet, når fladen selv er hvid. */
+  --overlay-bg: #ffffff;
+  --overlay-line: #c9c9c9;
+  /* 30–50 % sort over hvid giver en grå halo, ikke en skygge. */
+  --overlay-shadow: 0 8px 24px rgba(0, 0, 0, 0.10);
+  --modal-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
 }
+
+/* På lys flade mørknes kun accentTEKSTEN; knapper og markeringer beholder
+   den valgte kulør. Værdierne og boblerne er APK'ens paletteFor(). */
+:root[data-theme="light"][data-accent="gron"]  { --accent: #6ee7a8; --accent-text: #3d7f5c; --on-accent: #111111; --user-bubble: #cff3e0; }
+:root[data-theme="light"][data-accent="teal"]  { --accent: #3fc7b4; --accent-text: #236d63; --on-accent: #111111; --user-bubble: #c8efea; }
+:root[data-theme="light"][data-accent="lilla"] { --accent: #a07feb; --accent-text: #584681; --on-accent: #111111; --user-bubble: #e2d8fa; }
+:root[data-theme="light"][data-accent="rav"]   { --accent: #e8a33d; --accent-text: #805a22; --on-accent: #111111; --user-bubble: #f8e4c4; }
+:root[data-theme="light"][data-accent="bla"]   { --accent: #5b8def; --accent-text: #324e83; --on-accent: #ffffff; --user-bubble: #d6e2fb; }
+:root[data-theme="light"][data-accent="rose"]  { --accent: #f4849b; --accent-text: #864955; --on-accent: #111111; --user-bubble: #fbd9e0; }
 
 /* Høj kontrast — maksimal læsbarhed. */
 :root[data-theme="contrast"] {
@@ -150,6 +298,13 @@
   --bg-3: #161616;
   --bg-4: #222222;
   --line: #5a5a5a;
+  --scrollbar-thumb: #6e6e6e;
+  --scrollbar-thumb-hover: #8a8a8a;
+  /* Skillelinjen i turhovedet: `--line` er #292929 paa en #151515-bund —
+     naesten usynlig. Den maa ikke haeves globalt (`--line` bruges 20+ steder),
+     saa stregen har sin egen vaerdi. Bjoern 20/10-2026: «skill linjen maa
+     gerne vaere lysere». */
+  --rv-skillelinje: #6e6e6e;
   --fg-1: #ffffff;
   --fg-2: #eaeaea;
   --fg-3: #c8c8c8;
@@ -158,6 +313,8 @@
   --code-bg: #0a0a0a;
   --fg-0: #ffffff;
   --ok: #00ff95;
+  --diff-add: #00ff95;
+  --diff-del: #ff6b6b;
   --tint: #7cc0ff;
   --error-fg: #ff6b6b;
   --warn-fg: #ffd166;
@@ -168,6 +325,9 @@
 
 html, body, #root {
   height: 100%;
+  /* Én scrollport (målt 20/10-2026): uden dette kan dokumentet selv scrolle,
+     så PWA'en fik TO scrollporte og composeren endte under skærmen. */
+  overflow: hidden;
   background: var(--bg-0);
   color: var(--fg-1);
   font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;

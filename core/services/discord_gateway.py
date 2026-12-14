@@ -74,6 +74,38 @@ _stream_state: dict[str, dict] = {}
 _stream_lock = threading.Lock()
 
 
+#: Bjørns Discord-DM-kanal. Verificeret live 27/11-2026: en besked fra
+#: hans discord-id 1246415163603816499 ankom i netop denne kanal
+#: (`discord on_message: … (owner=True) in channel 1474048593219555461`).
+#: Der findes INGEN tabel der binder en session til en kanal — målt
+#: 27/11-2026: nul tabeller har en udfyldt `channel_id`-kolonne, så
+#: `_resolve_channel_for_session`'s DB-gren rammer altid undtagelsen.
+#: Kanalen kendes derfor kun som denne konstant eller fra
+#: `_discord_sessions`, som fyldes af `on_message` og tømmes ved genstart.
+OWNER_DM_CHANNEL_ID = 1474048593219555461
+
+
+def resolve_owner_dm_channel() -> int | None:
+    """Ejerens DM-kanal uden at kræve et session_id.
+
+    `_discord_sessions` er den eneste kilde til faktiske channel_ids, men
+    den fyldes kun når en besked ankommer og tømmes ved hver genstart.
+    Er den tom, findes kanalen stadig — den er blot ikke set siden start.
+    Heartbeat læste kun dict'en og sendte derfor hvert ping til webchat,
+    selv når ejer-DM'en var fuldt brugbar (målt 27/11-2026: 493 gange).
+
+    Returnerer None hvis Discord ikke er konfigureret.
+    """
+    try:
+        from core.services.discord_config import load_discord_config
+        if not load_discord_config():
+            return None
+    except Exception as exc:
+        logger.debug("resolve_owner_dm_channel: config-opslag fejlede: %s", exc)
+        return None
+    return OWNER_DM_CHANNEL_ID
+
+
 def get_discord_channel_for_session(session_id: str) -> int | None:
     """Lookup which Discord channel (if any) ejer denne session.
 
@@ -116,7 +148,7 @@ def get_discord_channel_for_session(session_id: str) -> int | None:
                 # Bjørn er eneste Discord-bruger der får DM med Jarvis
                 # i den nuværende deployment.
                 # Cache i in-memory dict så næste opslag er hurtigt.
-                owner_dm = 1474048593219555461
+                owner_dm = OWNER_DM_CHANNEL_ID
                 with _discord_sessions_lock:
                     _discord_sessions[sid] = owner_dm
                 return owner_dm
@@ -1442,6 +1474,65 @@ async def _run_client(config: dict) -> None:
                 workspace_name=workspace_name,
             )
 
+            # Skip-reply (Bjørn 2026-12-09: svar kun når der er noget at
+            # svare på): en ren kvittering starter INTET run. Beskeden er
+            # allerede persisteret ovenfor, så historikken mister intet.
+            # Beslutningen er deterministisk og fail-closed — ved tvivl
+            # svares der. Kører FØR session-annonce, typing og run-start,
+            # så en sprunget tur ikke efterlader en aktiv session uden run.
+            # Override-gaten ovenfor kører først, så `!override` rammes aldrig.
+            # V2 (del A): beslutningen kræver en medsendt kontekst — uden
+            # den svares der altid. Konteksten samles her, EFTER at
+            # brugerbeskeden er persisteret (se samle_svar_kontekst).
+            # RETTET efter GPT's PR #29-review (P1): konteksten forankres
+            # på den præcise persisterede message_id.
+            _besked_id = str(_user_msg.get("id") or "")
+            try:
+                from core.services.reply_decision import decide_reply, samle_svar_kontekst
+                _beslutning = decide_reply(
+                    content, has_attachments=bool(message.attachments),
+                    context=lambda: samle_svar_kontekst(session_id, message_id=_besked_id),
+                )
+            except Exception:
+                _beslutning = None
+            if _beslutning is not None and not _beslutning.reply:
+                _reaktion = str(_beslutning.reaction or "")
+                # Reaktionen er GARANTIEN, ikke pynten (Bjørn 10/12-2026):
+                # tier jeg uden at der landede et spor, kan brugeren ikke se
+                # forskel på «Jarvis valgte stilhed» og «Jarvis var der
+                # ikke». Discord sætter derfor reaktionen NATIVT på beskeden
+                # (message.add_reaction) — det kræver ingen Discord-id →
+                # Jarvis user_id-mapping og rører ingen præference-række.
+                # Den tidligere helt droppede reaktion var ikke et fravalg af
+                # gestussen, men et fravær af den — og det er netop hullet.
+                # Landede reaktionen ikke, svares der i stedet (samme regel
+                # som API-stien, se spring_er_garanteret).
+                _registreret = False
+                if _reaktion:
+                    try:
+                        await message.add_reaction(_reaktion)
+                        _registreret = True
+                    except Exception:
+                        logger.warning(
+                            "discord on_message: reaktion kunne ikke sættes på beskeden",
+                            exc_info=True,
+                        )
+                from core.services.reply_decision import spring_er_garanteret
+
+                if spring_er_garanteret(
+                    _reaktion, reaktioner_tillaadt=True, registreret=_registreret
+                ):
+                    logger.info(
+                        "discord on_message: springer svar over (%s) session=%s",
+                        _beslutning.reason, session_id,
+                    )
+                    return
+                logger.warning(
+                    "discord on_message: reaktion ikke landet — svarer i stedet "
+                    "for at tie uden spor (reason=%s)",
+                    _beslutning.reason,
+                )
+
             # Spor B (16. jun): annoncér brugerbeskeden som channel.chat_message_appended,
             # så session_inbox ser Discord-sessionen som AKTIV (ellers springer daemon-
             # notifikationer køen over og afbryder midt i et run) + så de kognitive pollere
@@ -1637,64 +1728,19 @@ def _eventbus_subscriber_loop() -> None:
                 else:
                     logger.debug("discord_sub: %s sid=%s — no pending", kind.split(".")[-1], session_id[:12])
 
-            # 2026-05-22 (Claude): silent-run detection — run completed
-            # with tool-calls but no visible text. Without this, Bjørn
-            # sees "Jarvis is typing..." that never finishes. Emit a
-            # status message so he knows what happened.
-            elif kind == "runtime.run_ended_silent":
-                session_id = str(payload.get("session_id") or "")
-                run_id = str(payload.get("run_id") or "")
-                unique_tools = list(payload.get("unique_tools") or [])
-                tool_count = int(payload.get("tool_call_count") or 0)
-                # Look up the channel via in-flight registry, falling
-                # back to the owner DM if we can't resolve.
-                channel_id = _resolve_channel_for_session(session_id)
-                if channel_id and unique_tools:
-                    summary = (
-                        f"_(auto-status fra run-closure-gate)_\n"
-                        f"Jeg afsluttede en agentic run uden at returnere tekst. "
-                        f"Tools brugt: **{', '.join(unique_tools[:6])}** "
-                        f"({tool_count} total). Run-id `{run_id[:12]}`.\n"
-                        f"Hvis du venter på et svar — sig til hvad du så efter."
-                    )
-                    try:
-                        send_discord_message(channel_id, summary)
-                        logger.info(
-                            "discord_sub: silent-run auto-status sent to channel=%s run=%s",
-                            channel_id, run_id[:12],
-                        )
-                    except Exception:
-                        logger.debug("discord_sub: silent-run send failed", exc_info=True)
-
-            # 2026-05-22 (Claude): unstaged-changes notification —
-            # Bjørn was hitting "Jarvis edited code but didn't commit" pattern
-            # repeatedly. Surface it explicitly so he knows there's a working-tree
-            # diff sitting after the run.
-            elif kind == "runtime.run_left_unstaged_changes":
-                session_id = str(payload.get("session_id") or "")
-                run_id = str(payload.get("run_id") or "")
-                summary = dict(payload.get("summary") or {})
-                paths = list(summary.get("paths") or [])
-                count = int(summary.get("count") or 0)
-                truncated = bool(summary.get("truncated"))
-                channel_id = _resolve_channel_for_session(session_id)
-                if channel_id and paths:
-                    listing = "\n".join(f"  • `{p}`" for p in paths)
-                    more = f"\n  …og {count - len(paths)} mere" if truncated else ""
-                    notice = (
-                        f"⚠️ _(run-closure-gate)_ Run `{run_id[:12]}` efterlod **{count} "
-                        f"uncommitted ændring(er)** i working tree:\n"
-                        f"{listing}{more}\n"
-                        f"Husk at committe — eller bed mig om det."
-                    )
-                    try:
-                        send_discord_message(channel_id, notice)
-                        logger.info(
-                            "discord_sub: unstaged-changes notice sent to channel=%s run=%s count=%d",
-                            channel_id, run_id[:12], count,
-                        )
-                    except Exception:
-                        logger.debug("discord_sub: unstaged-changes send failed", exc_info=True)
+            # 13/10-2026 (Jarvis): run-closure-gatens to beskeder er FLYTTET ud
+            # af Discord og ind i indbakken. Bjørn: «run-closure-gate skal ikk
+            # sende til min discord. Den bør lande i din inbox i dine og mine
+            # sessioner.»
+            #
+            # Grenene her sendte `runtime.run_ended_silent` og
+            # `runtime.run_left_unstaged_changes` til en Discord-kanal — og
+            # `_resolve_channel_for_session` faldt tilbage til owner-DM'en, så
+            # selv et nat-run uden Discord-session endte i hans DM. Gaten
+            # registrerer dem nu selv i indbakken (`run_closure_gate.
+            # _registrer_i_indbakken`), hvor de står i både autonome kørsler og
+            # hans egne samtaler uden en kanal-binding. Eventerne publiceres
+            # stadig — de er telemetri; kun leveringen er flyttet.
 
     finally:
         logger.warning("discord_sub: subscriber loop exited")
@@ -1720,8 +1766,10 @@ def _resolve_channel_for_session(session_id: str) -> str | None:
             return str(row[0])
     except Exception:
         pass
-    # Fallback to owner DM — Bjørn's channel from MEMORY.md
-    return "1474048593219555461"
+    # Fallback til ejer-DM'en. `chat_sessions` har ingen `channel_id`-kolonne
+    # (målt 27/11-2026), så DB-grenen ovenfor rammer altid undtagelsen — denne
+    # linje er i praksis den eneste vej igennem.
+    return str(OWNER_DM_CHANNEL_ID)
 
 
 def start_discord_gateway() -> None:

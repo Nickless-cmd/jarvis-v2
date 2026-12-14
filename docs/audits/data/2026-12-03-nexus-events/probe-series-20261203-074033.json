@@ -1,0 +1,19 @@
+{
+  "kind": "nexus-probe-series",
+  "started_at": 1796280033.217962,
+  "timeout_s": 300.0,
+  "correlation_ids": [
+    "probe-serie-20261203-074033-1",
+    "probe-serie-20261203-074033-2",
+    "probe-serie-20261203-074033-3"
+  ],
+  "probes": [],
+  "gate": {
+    "result": "timeout",
+    "active_subscriptions": [
+      "sub_8874ad7a6b19c007a4b796dc4ca18c22"
+    ],
+    "go": false
+  },
+  "finished_at": 1796294433.9907525
+}

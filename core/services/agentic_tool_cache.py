@@ -59,8 +59,63 @@ def _signature(tool_name: str, arguments: dict[str, Any]) -> str:
         str(k): v for k, v in dict(arguments or {}).items()
         if not str(k).startswith("_runtime_")
     }
-    payload = {"tool_name": str(tool_name), "arguments": clean_args}
+    # G2 (Bjoern 9/12-2026): principalen SKAL ind i noeglen. Uden den kunne et
+    # svar gemt for én principal serveres for en anden — og for
+    # `read_tool_result` betoed det at autorisation, revocation og udloeb blev
+    # omgaaet i op til _MAX_AGE_SECONDS. Autorisation skal haandhaeves ved
+    # CACHE-HIT, ikke kun ved det foerste kald.
+    payload = {
+        "tool_name": str(tool_name),
+        "arguments": clean_args,
+        "principal": _principal_key(),
+    }
     return json.dumps(payload, ensure_ascii=False, sort_keys=True)
+
+
+def _principal_key() -> str:
+    """Den principal svaret blev produceret FOR — laest ved hvert kald.
+
+    Bruger og workspace er det der afgoer adgang i referencekontrakten, saa de
+    er det der afgoer om et cachet svar maa genbruges. Kan principalen ikke
+    fastslaas, giver noeglen en tom markering: saa rammer to ukendte principaler
+    hinandens poster, hvilket er praecis den gamle adfaerd — men kun for
+    kald uden identitet, hvor der ikke er noget at laekke imellem.
+    """
+    try:
+        from core.services.reference_contract import _runtime_identity
+
+        live = _runtime_identity()
+    except Exception:  # noqa: BLE001 — en manglende principal maa ikke kaste her
+        return ""
+    return "|".join(
+        str(live.get(k) or "") for k in ("user_id", "workspace_id", "agent_id")
+    )
+
+
+# Hvor længe et cachet svar må genbruges.
+#
+# Uden et loft blev et svar fra 1/10-2026 serveret 3/10: `decision_list` uden
+# argumenter ramte sin egen nøgle `{arguments: {}}` og returnerede 7 aktive
+# beslutninger, mens tabellen havde 24. Friskheds-tjekket (fil-fingeraftryk)
+# findes KUN for read_file, så alle andre cachede værktøjer — search_memory,
+# recall_memories, find_files, list_plans, todo_list — blev serveret på
+# ubestemt tid. Cache'ens eget formål er «retry-intent turns» og «interrupted
+# runs often resume»: et minut-horisont, ikke et døgn.
+_MAX_AGE_SECONDS = 15 * 60
+
+
+def _is_stale(rec: dict[str, Any]) -> bool:
+    """True hvis posten er ældre end _MAX_AGE_SECONDS — eller uden brugbart tidsstempel."""
+    stored = str(rec.get("stored_at") or "")
+    if not stored:
+        return True
+    try:
+        ts = datetime.fromisoformat(stored)
+    except (TypeError, ValueError):  # ulaeseligt tidsstempel — kan ikke dateres
+        return True
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=UTC)
+    return (datetime.now(UTC) - ts).total_seconds() > _MAX_AGE_SECONDS
 
 
 def get_cached_result(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
@@ -69,6 +124,8 @@ def get_cached_result(tool_name: str, arguments: dict[str, Any]) -> dict[str, An
     records = _load()
     rec = records.get(_signature(tool_name, arguments))
     if not rec:
+        return None
+    if _is_stale(rec):
         return None
     if tool_name == "read_file" and rec.get("file_fingerprint") != _file_fingerprint(arguments):
         return None
@@ -99,3 +156,37 @@ def store_result(
     _save(records)
 
 
+
+
+def build_agentic_tool_cache_surface() -> dict[str, Any]:
+    """Mission Control-surface: hvad ligger der i cachen, og hvad er forældet?
+
+    READ-ONLY. VIGTIGT OM HVAD DEN IKKE VED: cachen taeller ikke hits —
+    `get_cached_result` skriver intet naar den rammer. Surface'en viser derfor
+    indhold (poster, friskhed, pr. vaerktoej), IKKE en hit-rate, og siger det.
+    """
+    base = {"mode": "agentic-tool-cache", "hit_rate": "ikke maalt — cachen registrerer ikke hits"}
+    try:
+        records = _load()
+    except Exception as exc:  # surface skal melde aarsagen, ikke kaste ind i MC
+        return {**base, "active": False, "reason": f"{type(exc).__name__}: {exc}"[:300],
+                "signals": {}, "summary": "cache ulaeselig"}
+    if not records:
+        return {**base, "active": False, "reason": "ingen poster (tom eller ulaeselig fil)",
+                "signals": {"records": 0}, "summary": "cachen er tom"}
+    stale = sum(1 for r in records.values() if _is_stale(r))
+    per_tool: dict[str, int] = {}
+    for r in records.values():
+        n = str(r.get("tool_name") or "?")
+        per_tool[n] = per_tool.get(n, 0) + 1
+    stamps = sorted(str(r.get("stored_at") or "") for r in records.values() if r.get("stored_at"))
+    return {
+        **base, "active": True,
+        "signals": {"records": len(records), "fresh": len(records) - stale, "stale": stale,
+                    "max_age_seconds": _MAX_AGE_SECONDS, "capacity": _MAX_RECORDS,
+                    "per_tool": dict(sorted(per_tool.items())),
+                    "result_chars": sum(len(str(r.get("result_text") or "")) for r in records.values()),
+                    "newest_stored_at": stamps[-1] if stamps else None,
+                    "oldest_stored_at": stamps[0] if stamps else None},
+        "summary": f"{len(records)} poster ({len(records) - stale} friske, {stale} forældede) af {_MAX_RECORDS}; hits måles ikke",
+    }

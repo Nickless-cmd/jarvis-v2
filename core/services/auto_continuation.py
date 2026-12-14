@@ -1,4 +1,4 @@
-"""Fortsæt automatisk når et synligt run-segment sluttede før opgaven.
+"""Kæde-tallet for genoptagelser — og registeret over løkkens udfald.
 
 ## Hvorfor
 
@@ -41,9 +41,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-#: Hvor mange gange en tur må fortsætte sig selv i træk.
-MAKS_KAEDE = 3
-
 #: De udfald der betyder «løb tør», og ikke «nogen greb ind».
 OPBRUGT = "budget-opbrugt"
 
@@ -58,7 +55,6 @@ OPBRUGT = "budget-opbrugt"
 IKKE_BOGFOERT = "ikke-bogfoert"
 
 
-@dataclass(frozen=True)
 class Beslutning:
     """Svaret, med grunden. Grunden er ikke pynt — den skal i loggen, så en
     fortsættelse der udebliver kan forklares uden at læse koden."""
@@ -67,56 +63,17 @@ class Beslutning:
     grund: str
 
 
-def beslut(
-    *,
-    exit_reason: str,
-    slaaet_til: bool,
-    autonom: bool,
-    kaede_nr: int,
-    bruger_skrev_imens: bool,
-    maks_kaede: int = MAKS_KAEDE,
-) -> Beslutning:
-    """Skal denne tur fortsætte af sig selv?
-
-    `kaede_nr` er hvor mange auto-fortsættelser der allerede er sket i træk
-    (0 = dette er en tur brugeren selv startede).
-    """
-    if not slaaet_til:
-        return Beslutning(False, "slaaet fra")
-    if autonom:
-        return Beslutning(False, "autonomt run")
-    from core.services.visible_terminal_policy import is_recoverable_exit_reason
-    if not is_recoverable_exit_reason(exit_reason):
-        return Beslutning(False, f"udfald={exit_reason or 'ukendt'}")
-    if bruger_skrev_imens:
-        return Beslutning(False, "brugeren har selv skrevet videre")
-    try:
-        nr = int(kaede_nr)
-        maks = int(maks_kaede)
-    except Exception:
-        return Beslutning(False, "ugyldigt kaede-tal")
-    if nr >= maks:
-        return Beslutning(False, f"kaede-loft naaet ({nr}/{maks})")
-    return Beslutning(True, f"recovery, fortsaettelse {nr + 1}/{maks}")
-
-
-def fortsaettelses_besked(
-    kaede_nr: int, maks_kaede: int = MAKS_KAEDE, *, reason: str = OPBRUGT,
-) -> str:
-    """Teksten Jarvis får. Den siger hvor han er, og at han skal sige til når
-    han er faerdig — ellers ved han ikke at der er en graense."""
-    return (
-        f"⏭️ Dit forrige run-segment sluttede før opgaven var færdig ({reason}). "
-        f"Dette er automatisk fortsættelse {kaede_nr}/{maks_kaede}. "
-        "Fortsæt præcis hvor du slap. Er arbejdet færdigt, så sig det kort i "
-        "stedet for at kalde flere værktøjer."
-    )
-
-
 # ── Bogholderi ───────────────────────────────────────────────────────────────
-# To små registre, med vilje i hukommelsen: begge dør med processen, og det er
-# den rigtige levetid. Et kæde-tal der overlever en genstart ville kunne
-# blokere en fortsættelse timer senere af en grund ingen kan se længere.
+# ÉT lille register, med vilje i hukommelsen: det dør med processen, og det er
+# den rigtige levetid for et udfald.
+#
+# Her stod også `_KAEDE`, med samme begrundelse: et kæde-tal der overlever en
+# genstart kunne blokere en fortsættelse timer senere af en grund ingen kan se.
+# Levetiden var rigtig, men stedet var forkert — den synlige tur og den der
+# genoptager den kører ikke nødvendigvis i samme proces, og dicten fik aldrig en
+# skriver. Kæden tælles nu på journalens post (`in_flight_runs.aktiv_kaede_nr`),
+# hvor `claim_due_recovery` i forvejen tæller op, og hvor en ægte brugertur
+# nulstiller den ved selv at blive journalført med 0.
 
 import threading
 
@@ -124,8 +81,6 @@ _laas = threading.Lock()
 #: run_id → loekkens exit-grund. Skrives af visible_runs, laeses af den
 #: detached traad naar runnet er faerdigt.
 _UDFALD: dict[str, str] = {}
-#: session_id → antal auto-fortsaettelser i traek.
-_KAEDE: dict[str, int] = {}
 
 #: Hvor mange udfald vi husker. Nok til et dybt arbejdsforloeb, lille nok til
 #: at ordbogen ikke vokser i en proces der koerer i uger.
@@ -195,17 +150,46 @@ def hent_udfald(run_id: str, session_id: str = "") -> str:
         return IKKE_BOGFOERT
 
 
-def kaede_nr(session_id: str) -> int:
-    with _laas:
-        return int(_KAEDE.get((session_id or "").strip(), 0))
+def kaede_nr(session_id: str, run_id: str = "") -> int:
+    """Hvor mange gange er DENNE samtale allerede genoptaget?
 
+    Tallet laa foer i en modul-dict her, skrevet af `saet_kaede`. Den funktion
+    havde NUL kaldere i hele repoet — det eneste der roerte dicten var
+    `noter_brugerbesked`, og den SLETTER. `kaede_nr` returnerede derfor altid 0,
+    og loftet i `visible_terminal_policy` (`recovery_attempt >= recovery_limit`)
+    kunne aldrig fyre: hver tvungen slutrunde uden faerdighedsbevis blev til
+    endnu en genoptagelse. Maalt 30/9-2026: ti i én samtale, tre af dem inden
+    for 24 minutter.
 
-def saet_kaede(session_id: str, nr: int) -> None:
+    Bremsen SAA rigtig ud, og det var vaerre end ingen bremse: baade koden og
+    kommentaren lovede et loft paa tre. Derfor er den doede skriver fjernet
+    frem for at faa en kalder — tallet bor ét sted nu, i journalen, som ogsaa er
+    der `claim_due_recovery` taeller op.
+
+    HVORFOR `run_id` (25/11-2026): uden den slog vi op paa samtalens NYESTE
+    post, ikke paa den koersel der afregnes. Skriver en anden post sig i samme
+    samtale mens koerslen loeber — fx en agent-vaekning, der journalfoerer sig
+    med `recovery_attempt: 0` — blev den laest i stedet, og loftet var nulstillet
+    midt i en kaede. Det er samme fejlklasse som de ni ture: et tal der ser
+    maalt ud, men maaler en anden raekke. Posten for `run_id` baerer sin EGEN
+    kaede, og den er autoritativ naar den findes.
+    """
     sid = (session_id or "").strip()
+    rid = (run_id or "").strip()
+    from core.services.in_flight_runs import aktiv_kaede_nr, get_record
+    if rid:
+        try:
+            post = get_record(rid)
+        except Exception:
+            # Et fejlende opslag maa ikke give nul: nul betyder «foerste
+            # forsoeg», og saa kan loftet aldrig fyre. Kaster videre til
+            # `kaede_nr_eller_loft`, der svarer med LOFTET.
+            raise
+        if post is not None:
+            return max(0, int(post.get("recovery_attempt") or 0))
     if not sid:
-        return
-    with _laas:
-        _KAEDE[sid] = max(0, int(nr))
+        return 0
+    return aktiv_kaede_nr(sid)
 
 
 
@@ -214,25 +198,17 @@ _SIDSTE_BRUGER: dict[str, float] = {}
 
 
 def noter_brugerbesked(session_id: str) -> None:
-    """Brugeren skrev selv. Bruges til to ting: nulstille kæden, og afgøre om
-    han tog over MENS et run kørte."""
+    """Brugeren skrev selv. Bruges til at afgøre om han tog over MENS et run
+    kørte.
+
+    Kæden nulstilles ikke laengere her: den tælles nu paa journalens post, og en
+    ægte brugertur journalfører sig med `recovery_attempt=0`. Nulstillingen sker
+    altså af sig selv, i samme skridt som turen bliver til."""
     import time
     sid = (session_id or "").strip()
     if not sid:
         return
     with _laas:
         _SIDSTE_BRUGER[sid] = time.monotonic()
-        _KAEDE.pop(sid, None)
 
 
-def bruger_skrev_efter(session_id: str, tidspunkt: float) -> bool:
-    """Har brugeren skrevet efter `tidspunkt`? Så har han taget over, og en
-    auto-fortsættelse ville tale i munden på ham."""
-    with _laas:
-        t = _SIDSTE_BRUGER.get((session_id or "").strip())
-    if t is None:
-        return False
-    try:
-        return float(t) > float(tidspunkt)
-    except Exception:
-        return False

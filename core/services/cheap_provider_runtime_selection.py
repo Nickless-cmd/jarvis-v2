@@ -338,6 +338,12 @@ _PUBLIC_PROXY_PROVIDERS = (
     "tuzi",
     "fujcloud",
     "freeai",
+    # tokenharbor (1/10-2026): videresalgs-gateway (`tokenharbor.ai/v1`) der
+    # serverer DeepSeek-modeller under `:free`-navne. Samme form som chinaapi
+    # og tuzi — nøglen er Bjørns, men en tredjepart ser prompten. Målt som
+    # eneste manglende medlem: et `task_kind="important"`-kald kunne vælge den,
+    # fordi `select_cheap_lane_target` fandt den ledig med priority 72.
+    "tokenharbor",
 )
 
 # Round-robin counter so consecutive background calls spread across the
@@ -576,6 +582,13 @@ def select_cheap_lane_target(
     trace_context = CheapLaneTraceContext.create(
         correlation_id=correlation_id, daemon=daemon, task_kind=kind
     )
+    # 2026-10-12: batch-læs runtime-states ÉN gang for hele løkken. Før slog hver
+    # kandidat sin egen række op — målt 245 SQLite-kald pr. route(). En kandidat
+    # uden række får `{}`, og adaptive_snapshot springer nu genkaldet over.
+    _runtime_states = {
+        (str(_it["provider"]), str(_it["model"])): _it
+        for _it in list_cheap_provider_runtime_states(lane="cheap")
+    }
     evaluated: list[tuple[dict[str, object], dict[str, object]]] = []
     blocked: list[dict[str, object]] = []
     for candidate in candidates:
@@ -607,7 +620,13 @@ def select_cheap_lane_target(
                 "reason": reason,
             })
             continue
-        adaptive = _candidate_adaptive_snapshot(candidate)
+        adaptive = _candidate_adaptive_snapshot(
+            candidate,
+            state=_runtime_states.get(
+                (str(candidate.get("provider") or ""), str(candidate.get("model") or "")),
+                {},
+            ),
+        )
         trace.update({
             "eligible": True,
             "eligibility_reason": "eligible",
@@ -717,7 +736,29 @@ def select_cheap_lane_target(
     return result
 
 
-def execute_cheap_lane_via_pool(
+def execute_cheap_lane_via_pool(**kwargs: object) -> dict[str, object]:
+    """Offentlig indgang: sæt inferens-identiteten, kør derefter den ægte udførsel.
+
+    MÅLT 7/12-2026 (fase 2): 27.522 ``cheap``- og 13.091 ``cheap-balanced``-rækker
+    havde tom ``run_id``. Det var ikke «kørselsløse kald»: ``run_autonomy_context``
+    er en ContextVar, og en ContextVar arves IKKE af en ny tråd — identiteten gik
+    tabt i trådgrænsen (målt: ``visible-abc123`` i hovedtråden, ``''`` i barnet).
+
+    Identiteten sættes her, ÉN gang for hele lanen, med lanens EGNE data:
+    ``daemon`` er producenten og ``task_kind`` er formålet. Begge findes allerede
+    i signaturen nedenfor — intet er opfundet for at få regnskabet til at se
+    komplet ud. En kørsel der ikke hører til et run får ingen kunstig ``run_id``;
+    den får sin egen ``attempt_id``, hvilket er sandt.
+    """
+    from core.services.inference_identity import attempt as _ident_attempt
+
+    producer = str(kwargs.get("daemon") or "").strip() or "cheap_lane"
+    purpose = str(kwargs.get("task_kind") or "").strip()
+    with _ident_attempt(producer=producer, purpose=purpose):
+        return _execute_cheap_lane_via_pool_impl(**kwargs)
+
+
+def _execute_cheap_lane_via_pool_impl(
     *,
     message: str,
     skip_providers: frozenset[str] = frozenset(),
@@ -918,17 +959,20 @@ def execute_cheap_lane_via_pool(
     )
     # 2026-06-09: extract cache hit/miss from result if provider surfaced them
     # (DeepSeek does via prompt_cache_hit_tokens/prompt_cache_miss_tokens).
-    record_cost(
-        lane=lane,
-        provider=provider,
-        model=model,
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
-        cost_usd=float(result.get("cost_usd") or 0.0),
-        cache_hit_tokens=_cache_hit,
-        cache_miss_tokens=_cache_miss,
-        reasoning_tokens=int(result.get("reasoning_tokens") or 0),
-    )
+    cost_recorded = bool(result.get("cost_recorded"))
+    if not cost_recorded:
+        record_cost(
+            lane=lane,
+            provider=provider,
+            model=model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cost_usd=float(result.get("cost_usd") or 0.0),
+            cache_hit_tokens=_cache_hit,
+            cache_miss_tokens=_cache_miss,
+            reasoning_tokens=int(result.get("reasoning_tokens") or 0),
+        )
+        cost_recorded = True
     # Observe-only: mål nyhed af DENNE producers output (attribution via cadence-thread-local
     # ellers task_kind) → grundlag for saliens-gating af indre liv. Ren tekst-lighed, self-safe.
     try:
@@ -958,6 +1002,7 @@ def execute_cheap_lane_via_pool(
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "cost_usd": float(result.get("cost_usd") or 0.0),
+        "cost_recorded": cost_recorded,
     }
 
 
@@ -1082,6 +1127,23 @@ def select_public_safe_cheap_lane_target() -> dict[str, object]:
 
 
 def execute_public_safe_cheap_lane(*, message: str) -> dict[str, object]:
+    """Offentlig indgang: sæt inferens-identiteten, kør derefter den ægte udførsel.
+
+    Samme grund som :func:`execute_cheap_lane_via_pool`: uden en identitet i
+    konteksten skriver regnskabet en tom række, og kaldet ser «kørselsløst» ud
+    selv om det har både producent og formål. Denne vej har ingen ``daemon``-
+    parameter, så producenten er lanens eget navn — det er sandt, og det er
+    bedre end et tomt felt.
+    """
+    from core.services.inference_identity import attempt as _ident_attempt
+
+    with _ident_attempt(
+        producer="cheap_lane_public_safe", purpose="public_safe_call"
+    ):
+        return _execute_public_safe_cheap_lane_impl(message=message)
+
+
+def _execute_public_safe_cheap_lane_impl(*, message: str) -> dict[str, object]:
     target = select_public_safe_cheap_lane_target()
     provider = str(target.get("provider") or "").strip()
     model = str(target.get("model") or "").strip()
@@ -1162,6 +1224,18 @@ def _configured_cheap_candidates(
     if multiprofile:
         from core.services.auth_profile_scan import ready_profiles_for
 
+    # 24/10-2026: memoizér readiness per unik (provider, profile)-slot INDE for
+    # ét kald. Målt før: tre modeller hos samme provider læste de samme
+    # credentials tre gange, og hvert `provider_auth_ready()` læser både
+    # state.json og credentials.json. Ét svar skal ikke koste seks fil-læsninger.
+    _slot_ready: dict[tuple[str, str], bool] = {}
+
+    def _ready_for(prov: str, prof: str) -> bool:
+        key = (prov, prof)
+        if key not in _slot_ready:
+            _slot_ready[key] = provider_auth_ready(provider=prov, auth_profile=prof)
+        return _slot_ready[key]
+
     def _profiles_for(prov: str, fallback_profile: str) -> list[str]:
         if not multiprofile:
             return [fallback_profile]
@@ -1216,10 +1290,7 @@ def _configured_cheap_candidates(
                     "auth_profile": auth_profile,
                     "auth_mode": str(provider_entry.get("auth_mode") or "").strip(),
                     "base_url": str(provider_entry.get("base_url") or defaults.get("base_url") or "").strip(),
-                    "credentials_ready": provider_auth_ready(
-                        provider=provider,
-                        auth_profile=auth_profile,
-                    ),
+                    "credentials_ready": _ready_for(provider, auth_profile),
                     "priority": int(defaults.get("priority") or 9999),
                     "rpm_limit": defaults.get("rpm_limit"),
                     "daily_limit": defaults.get("daily_limit"),
@@ -1269,10 +1340,7 @@ def _configured_cheap_candidates(
                             or provider_cfg.get("base_url")
                             or ""
                         ).strip(),
-                        "credentials_ready": provider_auth_ready(
-                            provider=provider_name,
-                            auth_profile=auth_profile,
-                        ),
+                        "credentials_ready": _ready_for(provider_name, auth_profile),
                         "priority": int(provider_cfg.get("priority") or 9999),
                         "rpm_limit": provider_cfg.get("rpm_limit"),
                         "daily_limit": provider_cfg.get("daily_limit"),
@@ -1281,12 +1349,26 @@ def _configured_cheap_candidates(
                         "updated_at": "",
                     }
                 )
-    candidates.sort(
-        key=lambda item: (
-            _candidate_adaptive_snapshot(item)["effective_priority"],
+    # 2026-10-12: batch-læs runtime-states ÉN gang før sorteringen. Før kaldte
+    # sort-nøglen _candidate_adaptive_snapshot pr. kandidat, og hver af dem
+    # hentede sin egen state med sit eget SQLite-opslag (målt: 245 kald pr.
+    # central_route.route(lane="cheap")). Rækkerne er unikke pr.
+    # (provider, model, lane), så batch-opslaget giver samme svar som enkeltkaldet.
+    _runtime_states = {
+        (str(_it["provider"]), str(_it["model"])): _it
+        for _it in list_cheap_provider_runtime_states(lane="cheap")
+    }
+
+    def _adaptive_sort_key(item: dict[str, object]) -> tuple[int, str]:
+        _state = _runtime_states.get(
+            (str(item.get("provider") or ""), str(item.get("model") or "")), {}
+        )
+        return (
+            int(_candidate_adaptive_snapshot(item, state=_state)["effective_priority"]),
             str(item.get("updated_at") or ""),
         )
-    )
+
+    candidates.sort(key=_adaptive_sort_key)
     # Routable-filter (2026-07-14): hold betalte providers (deepseek routable=False)
     # ude af den routbare cheap-pool — kun de gratis modeller tager last. deepseek
     # bevares som nød-bund (cheap_lane_floor), ikke i normal routing.

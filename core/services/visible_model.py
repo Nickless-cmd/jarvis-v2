@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 from datetime import UTC, datetime
@@ -23,6 +24,10 @@ from core.services.non_visible_lane_execution import (  # noqa: F401
     fetch_github_copilot_models,
 )
 from core.services.prompt_contract import build_visible_chat_prompt_assembly
+from core.services.prompt_dynamic_tail_layout import move_query_memory_to_tail_end
+from core.services.run_message_provenance import (
+    current_message_for_model, current_run_source_notice,
+)
 from core.runtime.provider_router import resolve_provider_router_target
 from core.runtime.settings import load_settings
 from core.runtime.provider_router import load_provider_router_registry
@@ -265,6 +270,8 @@ def execute_visible_model(
     *, message: str, provider: str, model: str, session_id: str | None = None,
     thinking_mode: str | None = None,
 ) -> VisibleModelResult:
+    from core.services.deepseek_modelnavne import kanoniser_model
+    model = kanoniser_model(provider, model)
     # WS5: enforce v4-pro cost-gate at the execution seam (fail-safe → flash).
     model = gate_visible_model_tier(provider, model)
     if provider == "openai":
@@ -329,6 +336,8 @@ def stream_visible_model(
     controller=None,
     thinking_mode: str = "think",
 ) -> Iterator[VisibleModelDelta | VisibleModelStreamDone]:
+    from core.services.deepseek_modelnavne import kanoniser_model
+    model = kanoniser_model(provider, model)
     # WS5: enforce v4-pro cost-gate at the streaming seam (fail-safe → flash).
     model = gate_visible_model_tier(provider, model)
     if provider == "openai":
@@ -454,6 +463,7 @@ def _build_visible_input(
     session_id: str | None,
     provider: str = "",
     model: str = "",
+    caller_phase: str = "initial",
 ) -> list[dict]:
     # Resolve actual provider/model from router if not supplied
     actual_provider = provider
@@ -467,13 +477,26 @@ def _build_visible_input(
         model=actual_model,
         user_message=message,
         session_id=session_id,
+        caller_phase=caller_phase,
     )
     instruction, dynamic_tail = _split_dynamic_tail(assembly.text)
+    from core.services.visible_chat_pragmatics import build_chat_mode_dynamic_tail
+    # Brugerprofil, aktuelle tonesignaler og render-affordances er bevidst
+    # cache-sene. DeepSeek skal se samme byte-identiske systempræfiks på tværs
+    # af brugere og ture; kun systemhalen lige før den aktuelle user må ændre sig.
+    dynamic_tail = build_chat_mode_dynamic_tail(
+        dynamic_tail, message=message, session_id=session_id,
+    )
+    dynamic_tail = move_query_memory_to_tail_end(dynamic_tail)
+    model_message = current_message_for_model(message)
+    source_notice = current_run_source_notice()
+    if source_notice:
+        instruction = f"{instruction}\n\n{source_notice}" if instruction else source_notice
     if not instruction:
         return [
             {
                 "role": "user",
-                "content": [{"type": "input_text", "text": message}],
+                "content": [{"type": "input_text", "text": model_message}],
             }
         ]
 
@@ -486,11 +509,14 @@ def _build_visible_input(
 
     # Inject structured transcript as proper multi-turn messages
     # so the model sees actual conversation history, not flat text.
+    _last_tm = assembly.transcript_messages[-1] if assembly.transcript_messages else None
     if assembly.transcript_messages:
         for tmsg in assembly.transcript_messages:
             role = tmsg.get("role", "user")
             content = tmsg.get("content", "")
             if content:
+                if tmsg is _last_tm and _is_current_user_turn(tmsg, message):
+                    content = model_message
                 # Historik-ekspansion (paste-store): en HISTORISK besked kan bære en
                 # [paste:<id>]-reference (composer-eksternalisering) — ekspandér den til
                 # fuld tekst så modellen ser hvad brugeren pastede (default ON, degradér
@@ -509,11 +535,10 @@ def _build_visible_input(
     # The user message is persisted to DB before the run starts, so it is
     # already the last entry in transcript_messages. Only append explicitly
     # when the transcript is empty or ends with an assistant turn.
-    _last_tm = assembly.transcript_messages[-1] if assembly.transcript_messages else None
     if not _is_current_user_turn(_last_tm, message):
         items.append({
             "role": "user",
-            "content": [{"type": "input_text", "text": message}],
+            "content": [{"type": "input_text", "text": model_message}],
         })
 
     _insert_typed_system_tail_before_current_user(items, dynamic_tail)
@@ -581,19 +606,31 @@ def _build_visible_chat_messages_for_github(
         session_id=session_id,
     )
     instruction, dynamic_tail = _split_dynamic_tail(assembly.text)
+    from core.services.visible_chat_pragmatics import build_chat_mode_dynamic_tail
+    dynamic_tail = build_chat_mode_dynamic_tail(
+        dynamic_tail, message=message, session_id=session_id,
+    )
+    dynamic_tail = move_query_memory_to_tail_end(dynamic_tail)
+    model_message = current_message_for_model(message)
+    source_notice = current_run_source_notice()
+    if source_notice:
+        instruction = f"{instruction}\n\n{source_notice}" if instruction else source_notice
     if not instruction:
         return [
-            {"role": "user", "content": message},
+            {"role": "user", "content": model_message},
         ]
     messages: list[dict[str, str]] = [
         {"role": "system", "content": instruction},
     ]
     # Inject structured transcript as proper multi-turn messages
+    _last_tm = assembly.transcript_messages[-1] if assembly.transcript_messages else None
     if assembly.transcript_messages:
         for tmsg in assembly.transcript_messages:
             role = tmsg.get("role", "user")
             content = tmsg.get("content", "")
             if content:
+                if tmsg is _last_tm and _is_current_user_turn(tmsg, message):
+                    content = model_message
                 msg_dict: dict[str, str] = {"role": role, "content": content}
                 # Thinking-mode replay (Deepseek v4-flash/v4-pro): prior
                 # assistant turns must carry reasoning_content if produced.
@@ -605,18 +642,18 @@ def _build_visible_chat_messages_for_github(
                         msg_dict["reasoning_content"] = r_content
                 messages.append(msg_dict)
     # Hallucination guard: injectér memory for faktuelle spørgsmål
-    try:
-        from core.services.hallucination_guard import inject_memory_into_prompt
-        messages = inject_memory_into_prompt(message, messages)
-    except Exception:
-        logger.warning("hallucination_guard inject failed", exc_info=True)
+    if not _member_context_user_id():
+        try:
+            from core.services.hallucination_guard import inject_memory_into_prompt
+            messages = inject_memory_into_prompt(message, messages)
+        except Exception:
+            logger.warning("hallucination_guard inject failed", exc_info=True)
 
     # The current user message is persisted before prompt assembly and is therefore
     # already the transcript's final user turn. Appending it unconditionally created
     # the exact duplicate observed in production.
-    _last_tm = assembly.transcript_messages[-1] if assembly.transcript_messages else None
     if not _is_current_user_turn(_last_tm, message):
-        messages.append({"role": "user", "content": message})
+        messages.append({"role": "user", "content": model_message})
 
     _insert_system_tail_before_current_user(messages, dynamic_tail)
 
@@ -664,6 +701,13 @@ def _is_current_user_turn(message: dict | None, current_text: str) -> bool:
     if not message or message.get("role") != "user":
         return False
     persisted = " ".join(str(message.get("content") or "").split())
+    # Historical transcript rows now carry an immutable absolute timestamp.
+    # The current user turn is persisted before assembly, so match it after
+    # removing exactly one renderer-owned prefix; otherwise both visible
+    # builders append the same current turn a second time.
+    persisted = re.sub(
+        r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] ", "", persisted, count=1,
+    )
     current = " ".join(str(current_text or "").split())
     if not current:
         return persisted == current
@@ -701,22 +745,34 @@ def _insert_typed_system_tail_before_current_user(items: list[dict], tail: str) 
 def _visible_system_instruction_for_provider(
     *, provider: str, model: str, user_message: str, session_id: str | None
 ) -> str | None:
-    assembly = build_visible_chat_prompt_assembly(
-        provider=provider,
-        model=model,
-        user_message=user_message,
+    assembly = _build_visible_prompt_assembly(
+        provider=provider, model=model, user_message=user_message,
         session_id=session_id,
-        runtime_self_report_context={
-            "visible_execution_readiness": visible_execution_readiness(),
-        },
     )
     return assembly.text or None
 
 
+def _member_context_user_id() -> str:
+    """Known non-owner (or unknown nonempty id): never use the owner prompt."""
+    from core.identity.workspace_context import current_user_id
+    uid = str(current_user_id() or "").strip()
+    if not uid:
+        return ""
+    from core.identity.users import find_user_by_discord_id
+    user = find_user_by_discord_id(uid)
+    return uid if user is None or user.role != "owner" else ""
+
+
 def _build_visible_prompt_assembly(
-    *, provider: str, model: str, user_message: str, session_id: str | None
+    *, provider: str, model: str, user_message: str, session_id: str | None,
+    caller_phase: str = "initial",
 ):
     """Return the full PromptAssembly (including structured transcript)."""
+    member_uid = _member_context_user_id()
+    if member_uid:
+        from core.services.visible_member_prompt import build_member_prompt
+        return build_member_prompt(user_id=member_uid, session_id=session_id or "",
+                                   user_message=user_message)
     return build_visible_chat_prompt_assembly(
         provider=provider,
         model=model,
@@ -725,6 +781,7 @@ def _build_visible_prompt_assembly(
         runtime_self_report_context={
             "visible_execution_readiness": visible_execution_readiness(),
         },
+        caller_phase=caller_phase,
     )
 
 

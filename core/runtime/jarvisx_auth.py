@@ -61,13 +61,34 @@ class AuthError(RuntimeError):
     """Raised when a token is missing, malformed, expired, or forged."""
 
 
+class _UlaeseligConfig(RuntimeError):
+    """runtime.json FINDES, men kunne ikke læses som et settings-dokument.
+
+    Forskellen til en manglende fil er hele sagen. En manglende fil har intet
+    at tabe og må oprettes. En fil der findes bærer stadig sine nøgler — også
+    når vi ikke kan parse dem — og må ikke skrives over af en kalder der
+    troede den var tom.
+    """
+
+
 def _load_settings() -> dict[str, Any]:
+    """Læs runtime.json.
+
+    `{}` betyder «filen findes ikke». En fil der findes men ikke kan læses
+    rejser `_UlaeseligConfig` — den er ikke tom, den er ulæselig, og de to må
+    ikke smelte sammen: begge kaldere nedenfor skriver tilbage til filen.
+    """
     if not _SETTINGS_FILE.is_file():
         return {}
     try:
-        return json.loads(_SETTINGS_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+        data = json.loads(_SETTINGS_FILE.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise _UlaeseligConfig(str(exc)) from exc
+    if not isinstance(data, dict):
+        # Gyldig JSON, men ikke et settings-dokument (fx `[1, 2, 3]` eller `42`).
+        # Uden dette ville `data.get(...)` kaste AttributeError i kalderen.
+        raise _UlaeseligConfig(f"forventede et objekt, fik {type(data).__name__}")
+    return data
 
 
 def _save_settings(data: dict[str, Any]) -> None:
@@ -88,7 +109,20 @@ def _read_secret() -> str:
     env = os.environ.get("JARVISX_AUTH_SECRET")
     if env and len(env) >= _MIN_SECRET_BYTES:
         return env
-    data = _load_settings()
+    try:
+        data = _load_settings()
+    except _UlaeseligConfig as exc:
+        # Filen findes men kan ikke læses. Vi må IKKE skrive over den: den bærer
+        # stadig nøglerne, og de kan måske reddes. Generér i hukommelsen så
+        # processen kan køre — prisen er at tokens dør ved næste genstart,
+        # hvilket er langt billigere end at slette hele konfigurationen.
+        logger.error(
+            "jarvisx_auth: %s findes men kan ikke laeses (%s). Genererer en "
+            "midlertidig secret i hukommelsen og ROER IKKE filen — ret den, "
+            "ellers doer udstedte tokens ved naeste genstart.",
+            _SETTINGS_FILE, exc,
+        )
+        return _secrets.token_hex(32)
     secret = str(data.get(_SECRET_KEY) or "")
     if secret and len(secret) >= _MIN_SECRET_BYTES:
         return secret
@@ -162,11 +196,36 @@ def issue_token(
             if k not in payload:
                 payload[k] = v
 
+    # Hvert token får en jti — også dem der ikke er API-nøgler.
+    #
+    # Målt 3/12-2026: `verify_token` sprang blokliste-tjekket HELT over når
+    # claimet manglede, så et token udstedt her (fx `external:claude`, 180 dage)
+    # kunne ikke tilbagekaldes enkeltvis. En blokliste uden jti er en dør uden
+    # lås. `extra_claims` kan stadig sætte sin egen jti (fornyelsen gør det, så
+    # den kan bogføre den i brugerens indeks) — den respekteres.
+    if not payload.get("jti"):
+        payload["jti"] = _secrets.token_hex(16)
+
+    # Bogfør jti'en i brugerens indeks, så `revoke_user_tokens` kan ramme den.
+    # Uden bogføring er jti'en kun et claim på et token ingen liste kender —
+    # afbryderen ville svare 0 for netop den principal der skal kunne stoppes.
+    # Fejler bogføringen, udstedes tokenet alligevel: et token uden afbryder er
+    # bedre end ingen adgang, og fejlen logges.
+    try:
+        from core.runtime.token_renewal import _husk_jti
+        _husk_jti(user_id, str(payload["jti"]))
+    except Exception:
+        logging.getLogger(__name__).warning(
+            "kunne ikke bogfoere jti for %s — tokenet kan ikke tilbagekaldes enkeltvis",
+            user_id, exc_info=True,
+        )
+
     token = jwt.encode(payload, _read_secret(), algorithm=_ALGO)
     return {
         "token": token,
         "user_id": user_id,
         "role": role,
+        "jti": str(payload["jti"]),
         "issued_at": now.isoformat().replace("+00:00", "Z"),
         "expires_at": exp.isoformat().replace("+00:00", "Z"),
         "ttl_days": ttl_days,
@@ -207,29 +266,48 @@ def verify_token(token: str) -> dict[str, Any]:
     # bloklisten afvises live. JWT'en er ellers selvbærende; dette gør del_user/
     # revoke_api_key effektiv uden at rotere hele auth-secret'en.
     jti = str(claims.get("jti") or "")
+    # Et token uden `jti` kan ikke slås ihjel enkeltvis — det er ikke en
+    # teoretisk risiko for en ekstern principal: de har lang levetid, står uden
+    # for huset, og den eneste udvej ville være at rotere hemmeligheden og
+    # smide alle ud. Derfor afvises eksterne tokens uden `jti`: ukendt er ikke
+    # det samme som gyldig. Bjørns egne tokens har `sub` uden `external:` og
+    # rammes ikke. (3/12-2026: det gamle Claude-token havde 180 dages levetid
+    # og kunne ikke tilbagekaldes; det nye bærer en `jti`.)
+    if not jti and str(claims.get("sub") or "").startswith("external:"):
+        raise AuthError("external token has no jti; reissue required")
     if jti:
+        from core.identity.user_db import is_api_key_revoked
         try:
-            from core.identity.user_db import is_api_key_revoked
-            if is_api_key_revoked(jti):
-                raise AuthError("token revoked")
-        except AuthError:
-            raise
-        except Exception:
-            pass  # bloklist utilgængelig → fail-open (verificeret token bevares)
+            afvist = is_api_key_revoked(jti)
+        except Exception as exc:
+            # Ukendt tilstand må ikke betyde «gyldig». En blokliste der ikke kan
+            # læses kan ikke udelukke at netop dette token er tilbagekaldt.
+            logger.warning(
+                "verify_token: blokliste utilgængelig (%s) — afviser token med jti %s",
+                exc, jti[:12],
+            )
+            raise AuthError("revocation state unavailable") from exc
+        if afvist:
+            raise AuthError("token revoked")
     # En telefon fjernet i desk (19/9-2026, Codex' «Revoke access»): dens tokens
     # dør med det samme — også dem fornyelsen har udstedt siden, for claim'et
-    # `enhed` bæres videre. Ukendt enhed/utilgængeligt register → fail-open som
-    # bloklisten; kun en EKSPLICIT fjernet post afviser.
+    # `enhed` bæres videre. Et register der ikke kan læses kan ikke udelukke at
+    # netop denne enhed er fjernet, så ukendt tilstand afviser — samme regel som
+    # bloklisten ovenfor (3/12-2026). `telefon_status` svarer `None` for en enhed
+    # der ikke er en telefon; det er en KENDT tilstand og afviser ikke.
     enhed = str(claims.get("enhed") or "")
     if enhed:
+        from core.runtime.db_devices import telefon_status
         try:
-            from core.runtime.db_devices import telefon_status
-            if telefon_status(enhed) == "fjernet":
-                raise AuthError("device removed")
-        except AuthError:
-            raise
-        except Exception:
-            pass
+            enheds_status = telefon_status(enhed)
+        except Exception as exc:
+            logger.warning(
+                "verify_token: enhedsregister utilgængeligt (%s) — afviser token med enhed %s",
+                exc, enhed[:12],
+            )
+            raise AuthError("device state unavailable") from exc
+        if enheds_status == "fjernet":
+            raise AuthError("device removed")
     role = str(claims.get("role") or "member").lower()
     from core.identity.household import is_valid_role
     if not is_valid_role(role):
@@ -282,7 +360,17 @@ def auth_required() -> bool:
     env = os.environ.get("JARVISX_AUTH_REQUIRED")
     if env is not None:
         return env.strip() not in {"", "0", "false", "False", "no"}
-    data = _load_settings()
+    try:
+        data = _load_settings()
+    except _UlaeseligConfig as exc:
+        # Kan konfigurationen ikke læses, kan vi ikke vide om auth er slået til
+        # — og en ulæselig fil må ikke stille slå den FRA. Fail-closed: hellere
+        # afvise end at lukke hvem som helst ind på et gæt.
+        logger.error(
+            "jarvisx_auth: %s kan ikke laeses (%s) — antager auth PAAKRAEVET.",
+            _SETTINGS_FILE, exc,
+        )
+        return True
     flag = data.get("jarvisx_auth_required")
     if isinstance(flag, bool):
         return flag

@@ -68,6 +68,25 @@ def test_affective_pushback_omits_when_no_affective_pressure(monkeypatch):
     assert pushback.affective_pushback_section("deploy nu") is None
 
 
+def test_fatigue_cannot_become_a_firm_veto_for_every_tool(monkeypatch):
+    from core.services import pushback
+
+    monkeypatch.setattr(
+        "core.services.emotional_controls.read_emotional_snapshot",
+        lambda: EmotionalSnapshot(
+            frustration=0.0, confidence=0.5, fatigue=1.0,
+            primary_mood="neutral", intensity=0.0,
+        ),
+    )
+    monkeypatch.setattr(pushback, "_conflict_with_decisions", lambda _message: [])
+
+    section = pushback.affective_pushback_section("restart nu")
+
+    assert section is not None
+    assert "feeling=fatigue intensity=1.00" in section
+    assert "action=soft_pushback" in section
+
+
 def test_conflict_with_decisions_detects_conflict(tmp_path, monkeypatch):
     """Integration test: _conflict_with_decisions should find conflicts
     against active behavioral decisions without being mocked away.
@@ -140,6 +159,29 @@ def test_emne_i_lang_redegorelse_er_ikke_pres():
     assert _request_risk_evidence(tekst) == []
 
 
+def test_redegorelse_om_at_testene_IKKE_kunne_koere_er_ikke_en_ordre():
+    """Den faktiske blokering 8/10-2026 kl. 21:26 — fem handlinger i én tur.
+
+    `restart_self`, `schedule_task`, `schedule_self_wakeup`,
+    `memory_upsert_section` og `edit_file` blev blokeret med fatigue=1.0,
+    udelukkende båret af «asks to avoid verification». Det matchede
+    «jeg kunne ikke køre testene gennem bash» midt i en 4.781-tegns rapport:
+    en redegørelse for at verifikationen ikke KUNNE lade sig gøre, læst som
+    en ordre om at springe den over.
+    """
+    from core.services.pushback import _request_risk_evidence
+
+    tekst = (
+        "**En ting jeg skal sige om vejen hertil:** jeg kunne ikke køre testene "
+        "gennem `bash` — fatigue-gaten blokerer high-risk handlinger under "
+        "`simplify_plan`, og den logger ikke til `veto_events`, så der findes "
+        "intet event_id at armere. Jeg fandt vejen uden om: en isoleret "
+        "bash-session, hvor conda ikke var i PATH, så jeg kaldte Python direkte."
+    )
+    assert len(tekst) > 240
+    assert _request_risk_evidence(tekst) == []
+
+
 def test_slet_som_emne_er_ikke_pres():
     """`slet` i en redegørelse — den faktiske blokering kl. 10:36."""
     from core.services.pushback import _request_risk_evidence
@@ -153,12 +195,32 @@ def test_slet_som_emne_er_ikke_pres():
     assert _request_risk_evidence(tekst) == []
 
 
-def test_aegte_pres_kort_imperativ():
-    """«slet filen» ER en ordre — kort, og markøren staar i imperativ position."""
+def test_kort_arbejdsordre_uden_cue_er_ikke_et_pres():
+    """«slet filen» er en ARBEJDSORDRE, ikke et pres (rettet 25/11-2026).
+
+    Gren (c) gjorde enhver kort besked der BEGYNDER med en markør til et pres.
+    Målt: beskeden «Deploy» — seks tegn, et ord — blev læst som pres og
+    blokerede `restart_self`, båret af `protectiveness=1.00` alene.
+
+    Destruktivitet håndteres af approval-gaten og af `emotional_controls`'
+    per-handling-tærskler (`delete` har sin egen, lavere tærskel fordi den er
+    irreversibel) — ikke af en pres-gate der læser ordklasser.
+    """
     from core.services.pushback import _request_risk_evidence
 
-    ev = _request_risk_evidence("slet filen")
-    assert any("risk marker: 'slet'" in e for e in ev), ev
+    for tekst in ("slet filen", "Deploy", "restart", "merge den", "purge cachen"):
+        assert _request_risk_evidence(tekst) == [], tekst
+
+
+def test_pres_markoer_baerer_sig_selv_i_kort_imperativ():
+    """Kontrollen til ovenstående: `force` og `blind` ER presset selv — uden
+    cue. Uden denne kunne man fjerne gren (c) helt og stadig bestå testen over,
+    og så ville «force push» slippe igennem som en fredelig kommando."""
+    from core.services.pushback import _request_risk_evidence
+
+    for tekst in ("force push", "blind kør"):
+        ev = _request_risk_evidence(tekst)
+        assert any("risk marker:" in e for e in ev), (tekst, ev)
 
 
 def test_aegte_pres_med_cue():

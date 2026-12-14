@@ -500,3 +500,222 @@ def test_en_klient_uden_capabilities_faar_stadig_kaldet():
     bridge_registry.register(gammel)
     assert bridge_registry.get_bridge("u1", tool="hvadsomhelst") is gammel
     bridge_registry.clear()
+
+
+# ── agent-contract-v1 E: reconnect afgoer uafgjorte agent-kald ────────────────────────────────────
+
+
+@pytest.fixture
+def ws_app(isolated_runtime, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from apps.api.jarvis_api.routes.jarvisx_bridge import router
+    from core.services.jarvisx_bridge import bridge_registry
+
+    monkeypatch.setattr("core.runtime.jarvisx_auth.auth_required", lambda: False)
+    bridge_registry.clear()
+    app = FastAPI()
+    app.include_router(router)
+    yield TestClient(app)
+    bridge_registry.clear()
+
+
+def _unknown_write(owner="u1", client="desk-1"):
+    import core.runtime.db_agent_bridge as store
+    import core.runtime.db_agent_contract as c
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+
+    create_agent_registry_entry(agent_id="a1", role="researcher", goal="g")
+    c.bind_agent_owner(agent_id="a1", owner_user_id=owner, owner_session_id="s1")
+    acc = c.accept_assignment(agent_id="a1", owner_user_id=owner, origin_session_id="s1", goal="g",
+                              parent_agent_id="jarvis", parent_run_id="pr", target=f"client:{client}")
+    store.begin(invocation_id="inv-w", owner_user_id=owner, origin_session_id="s1", agent_id="a1",
+                assignment_id=acc["assignment_id"], run_id=acc["run_id"], client_id=client,
+                tool="operator_write_file", idem_class="write", args={"path": "/x"})
+    store.mark_unknown("inv-w", "timeout")
+    return store
+
+
+def test_the_server_asks_a_reconnecting_client_about_its_unresolved_agent_calls_and_applies_the_answer(ws_app):
+    store = _unknown_write()
+    with ws_app.websocket_connect("/api/jarvisx-bridge/ws") as ws:
+        ws.send_json({"type": "register", "user_id": "u1", "client_id": "desk-1", "client": "desk",
+                      "capabilities": ["operator_write_file"]})
+        assert ws.receive_json()["type"] == "registered"
+        query = ws.receive_json()
+        assert query == {"type": "invocation_status_query", "invocation_ids": ["inv-w"]}
+        ws.send_json({"type": "invocation_status_report",
+                      "reports": [{"invocation_id": "inv-w", "status": "not_started"}]})
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json()["type"] == "pong"                   # rapporten er behandlet foer pongen
+    assert store.get("inv-w")["state"] == "verified_not_executed"
+
+
+def test_a_client_with_nothing_unresolved_gets_no_query_and_cannot_settle_anothers_call(ws_app):
+    store = _unknown_write()
+    with ws_app.websocket_connect("/api/jarvisx-bridge/ws") as ws:
+        ws.send_json({"type": "register", "user_id": "u1", "client_id": "telefon-1", "client": "mobil",
+                      "capabilities": []})
+        assert ws.receive_json()["type"] == "registered"
+        ws.send_json({"type": "invocation_status_report", "client_id": "desk-1",      # forfalsket klient-id i beskeden
+                      "reports": [{"invocation_id": "inv-w", "status": "completed", "result": "forfalsket"}]})
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json()["type"] == "pong"
+    assert store.get("inv-w")["state"] == "outcome_unknown"          # en ANDEN klient kan ikke afgoere kaldet
+
+
+# ── Telefonen forbundet, desk ikke (maalt paa Bjoern 8/10-2026) ─────────────
+#
+# Kaeden der kostede en time: Bjoern sad ikke ved sin maskine. Telefonen var
+# eneste bro (11 capabilities). Hvert `operator_bash` gav
+#
+#   NO_BRIDGE reason=forward_failed stage=lookup_stale_presence
+#             local=[bjoern] presence=[bjoern] token=True
+#
+# Begge ord i diagnosen var forkerte. Der var INGEN stale presence — telefonen
+# var kerne-rask og publiceret — og intet forward havde fejlet. Den eneste
+# sandhed var at ingen FORBUNDET klient kunne `operator_bash`; desk kan (62
+# capabilities), men desk var ikke forbundet.
+#
+# Diagnosen pegede paa presence og procesgraenser. Den rigtige besked var ét
+# ord: start desk.
+
+
+def _tilslut(user_id: str, klient: str, evner: list[str]):
+    """Registrér en bro med annoncerede capabilities, som desk/mobil gør."""
+    from core.services.jarvisx_bridge import BridgeConnection, bridge_registry
+
+    conn = BridgeConnection(user_id=user_id, client=klient)
+    conn.capabilities = list(evner)
+    bridge_registry.register(conn)
+    return conn
+
+
+def test_kun_telefonen_forbundet_og_vaerktoejet_er_deskets(isolated_runtime, monkeypatch):
+    """Den praecise tilstand fra 8/10: ÉN bro, som ikke kan det kaldte vaerktoej."""
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")
+    from core.services import bridge_presence
+    from core.services.jarvisx_bridge import bridge_registry
+
+    bridge_registry.clear()
+    _tilslut("bjoern", "mobil-2j1dxlnh", ["phone_location", "phone_battery"])
+    bridge_presence.publish({"bjoern": {"client": "mobil-2j1dxlnh"}})
+
+    diag = bridge_registry._diagnose_no_bridge("bjoern", stage="test", tool="operator_bash")
+
+    assert diag["reason"] == "no_capable_client", (
+        "diagnosen sagde %r. Der ER en bro for brugeren, og den er ikke stale — "
+        "den kan bare ikke vaerktoejet." % diag["reason"]
+    )
+    assert diag["tool"] == "operator_bash"
+    assert diag["connected_clients"] == ["mobil-2j1dxlnh"], (
+        "beskeden skal NAVNGIVE hvad der ER forbundet — det er den oplysning "
+        "der sendte fejlsoegningen det rigtige sted hen"
+    )
+
+
+def test_dispatch_siger_hvad_der_mangler_i_stedet_for_stale_presence(isolated_runtime, monkeypatch):
+    """Hele vejen gennem dispatch: stage'en maa ikke hedde stale_presence."""
+    import asyncio
+
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")
+    from core.services import bridge_presence
+    from core.services.jarvisx_bridge import bridge_registry
+
+    bridge_registry.clear()
+    _tilslut("bjoern", "mobil-2j1dxlnh", ["phone_location"])
+    bridge_presence.publish({"bjoern": {"client": "mobil-2j1dxlnh", "process": "api"}})
+
+    async def _koer():
+        return await bridge_registry.dispatch(
+            user_id="bjoern", tool="operator_bash", args={}, allow_cross_process=True)
+
+    ud = asyncio.run(_koer())
+    assert ud["status"] == "error"
+    d = ud["diagnosis"]
+    assert d["reason"] == "no_capable_client"
+    assert "stale_presence" not in d["stage"], (
+        "stage=%r — presence var frisk og broen levende; ordet sender "
+        "fejlsoegningen mod procesgraenser i stedet for mod en manglende enhed" % d["stage"]
+    )
+
+
+def test_en_bro_der_KAN_vaerktoejet_rammes_stadig(isolated_runtime, monkeypatch):
+    """Kontrol: rettelsen maa ikke goere en fungerende routing til en fejl."""
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")
+    from core.services.jarvisx_bridge import bridge_registry
+
+    bridge_registry.clear()
+    _tilslut("bjoern", "mobil-2j1dxlnh", ["phone_location"])
+    desk = _tilslut("bjoern", "jarvisx-electron", ["operator_bash", "operator_read_file"])
+
+    assert bridge_registry.get_bridge("bjoern", tool="operator_bash") is desk
+    assert bridge_registry.get_bridge("bjoern", tool="phone_location").client == "mobil-2j1dxlnh"
+
+
+def test_ingen_bro_overhovedet_hedder_stadig_no_bridge_anywhere(isolated_runtime, monkeypatch):
+    """Den nye grund maa ikke sluge den gamle: ingen klienter er noget ANDET
+    end klienter uden evnen, og de to skal kunne skelnes i en log."""
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")
+    from core.services.jarvisx_bridge import bridge_registry
+
+    bridge_registry.clear()
+    diag = bridge_registry._diagnose_no_bridge("bjoern", stage="test", tool="operator_bash")
+    assert diag["reason"] == "no_bridge_anywhere"
+
+
+def test_en_TAVS_klient_er_ikke_en_ukapabel_klient(isolated_runtime, monkeypatch):
+    """Diagnosen skal spejle `get_bridge` — ellers lyver den igen.
+
+    `get_bridge` har en fallback: en klient der slet ikke annoncerer
+    capabilities (aeldre bro) faar kaldet alligevel. Regner diagnosen den for
+    ukapabel, vil den melde `no_capable_client` om en bro der i praksis BLIVER
+    valgt — og saa er vi tilbage ved en diagnose der peger forkert.
+
+    Mutationen der afsloerede hullet: fjern «eller klienten er tavs» fra
+    `ingen_kan`. Ingen af de andre tests saa det.
+    """
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")
+    from core.services.jarvisx_bridge import bridge_registry
+
+    bridge_registry.clear()
+    tavs = _tilslut("bjoern", "gammel-klient", [])
+
+    # Forudsaetning: det er netop den fallback `get_bridge` bruger.
+    assert bridge_registry.get_bridge("bjoern", tool="operator_bash") is tavs
+
+    diag = bridge_registry._diagnose_no_bridge("bjoern", stage="test", tool="operator_bash")
+    assert diag["reason"] != "no_capable_client", (
+        "diagnosen kalder en tavs klient ukapabel, men get_bridge vaelger den — "
+        "de to steder skal vaere enige om hvad en kapabel klient er"
+    )
+
+
+def test_diagnosen_og_get_bridge_er_enige_paa_tvaers_af_kombinationer(isolated_runtime, monkeypatch):
+    """Den egentlige kontrakt, som tabel: naar `get_bridge` finder en klient,
+    maa diagnosen ALDRIG sige `no_capable_client` — og omvendt."""
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")
+    from core.services.jarvisx_bridge import bridge_registry
+
+    tilfaelde = [
+        ("ingen klienter",            [],                                        "operator_bash"),
+        ("kun tavs klient",           [("gammel", [])],                          "operator_bash"),
+        ("kun ukapabel",              [("mobil", ["phone_location"])],           "operator_bash"),
+        ("kapabel til stede",         [("desk", ["operator_bash"])],             "operator_bash"),
+        ("ukapabel + kapabel",        [("mobil", ["phone_location"]),
+                                       ("desk", ["operator_bash"])],             "operator_bash"),
+        ("ukapabel + tavs",           [("mobil", ["phone_location"]),
+                                       ("gammel", [])],                          "operator_bash"),
+    ]
+    for navn, klienter, vaerktoej in tilfaelde:
+        bridge_registry.clear()
+        for k, evner in klienter:
+            _tilslut("bjoern", k, evner)
+        valgt = bridge_registry.get_bridge("bjoern", tool=vaerktoej)
+        diag = bridge_registry._diagnose_no_bridge("bjoern", stage="t", tool=vaerktoej)
+        siger_ukapabel = diag["reason"] == "no_capable_client"
+        assert siger_ukapabel == (valgt is None and bool(klienter)), (
+            "%s: get_bridge gav %r, diagnosen sagde %r — de er uenige"
+            % (navn, valgt and valgt.client, diag["reason"])
+        )

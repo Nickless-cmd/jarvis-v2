@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import ast
+import re
+import shlex
 import statistics
 import subprocess
 import time
 from collections import Counter, defaultdict, deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterable, Mapping
+from typing import Iterable, Mapping, NamedTuple
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +26,17 @@ ENTRY_GLOBS = (
     "apps/api/jarvis_api/routes/*.py",
     "scripts/pipelines/jarvis_*_pipeline.py",
 )
+# Mapper med systemd-units. Repoets egne, plus den installerede mappe: vagten
+# jarvis-runtime-guard.service ligger KUN i /etc/systemd/system, ikke i repoet.
+SYSTEMD_INSTALLED_DIR = Path("/etc/systemd/system")
+SYSTEMD_UNIT_DIRS = (REPO_ROOT / "deploy", REPO_ROOT / "scripts", SYSTEMD_INSTALLED_DIR)
+# Installerede units tæller kun med hvis de har med dette repo at gøre.
+INSTALLED_UNIT_PREFIX = "jarvis-"
+# Filer hvor en `python -m`-linje er en faktisk kommando (ikke prosa).
+COMMAND_FILE_NAMES = ("Makefile", "makefile")
+COMMAND_FILE_SUFFIXES = (".sh", ".service", ".timer", ".mk")
+COMMAND_SCAN_ROOTS = ("scripts", "deploy", "core", "apps")
+PYTHON_M_RE = re.compile(r"\bpython[\d.]*\s+(?:-[A-Za-z]\S*\s+)*-m\s+([A-Za-z_][\w.]*)")
 SERVICES_MOVE_COMMIT_PREFIX = "refactor(services): flyt services/ fra apps/api/ til core/"
 EMIT_PATTERNS = (
     "emit_event(",
@@ -56,6 +69,7 @@ class ServiceSignals:
     has_daemon_hook: bool
     imports_count: int
     imported_by_count: int
+    entry_paths: list[str] = field(default_factory=list)
 
 
 def module_name_from_path(path: Path, repo_root: Path = REPO_ROOT) -> str:
@@ -245,35 +259,94 @@ def score_service(signals: Mapping[str, object] | ServiceSignals) -> str:
     return "⚫ ORPHAN"
 
 
-def git_last_touch(path: Path) -> tuple[int | None, str]:
-    """Return (age in days, short commit) of the most recent git change to path.
+@dataclass(frozen=True)
+class GitTouchIndex:
+    """Repo-wide git history built from ONE ``git log`` call.
 
-    Uses ``git log --follow``. Skips the bulk services-move commit in favor of
-    the next real change when it is the latest touch on a ``core/services/`` file.
-    Returns ``(None, "n/a")`` when there is no history.
+    ``touches`` maps a repo-relative path to its commits, newest first, as
+    ``(unix timestamp, "shorthash subject")``. ``renamed_from`` maps a path to the
+    path it was renamed from, so a rename chain can be walked backwards the way
+    ``git log --follow`` used to do per file.
     """
-    rel = path.relative_to(REPO_ROOT)
+
+    touches: Mapping[str, tuple[tuple[int, str], ...]]
+    renamed_from: Mapping[str, str]
+
+
+def build_git_touch_index(repo_root: Path = REPO_ROOT) -> GitTouchIndex:
+    """Build the repo-wide touch index in a single ``git log --name-status -M`` pass.
+
+    Replaces one ``git log --follow`` per file, which cost ~0.24 s each and ~4-5
+    minutes for the ~1161 files under ``core/services/``. ``-M`` adds rename
+    detection in the same pass, so a renamed file's history can be chained back to
+    its pre-rename path without a second call. A failed git call yields an empty
+    index, so every path then reports ``(None, "n/a")`` rather than raising.
+    """
     log_proc = subprocess.run(
-        ["git", "log", "--follow", "--format=%at%x1f%h %s", "--", str(rel)],
-        cwd=REPO_ROOT,
+        ["git", "log", "--format=\x01%at\x1f%h %s", "--name-status", "-M"],
+        cwd=repo_root,
         check=False,
         capture_output=True,
         text=True,
     )
-    entries: list[tuple[int, str]] = []
+    touches: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    renamed_from: dict[str, str] = {}
+    current: tuple[int, str] | None = None
+
     for line in log_proc.stdout.splitlines():
-        if "\x1f" not in line:
+        if line.startswith("\x01"):
+            body = line[1:]
+            if "\x1f" not in body:
+                current = None
+                continue
+            timestamp_str, commit = body.split("\x1f", 1)
+            try:
+                current = (int(timestamp_str), commit.strip())
+            except ValueError:
+                current = None
             continue
-        timestamp_str, commit = line.split("\x1f", 1)
-        if not timestamp_str.strip():
+        if current is None or not line.strip():
             continue
-        entries.append((int(timestamp_str), commit.strip()))
+        parts = line.split("\t")
+        status = parts[0]
+        if status.startswith("R") and len(parts) == 3:
+            touches[parts[2]].append(current)
+            renamed_from.setdefault(parts[2], parts[1])
+        elif len(parts) == 2:
+            touches[parts[1]].append(current)
+
+    return GitTouchIndex(
+        touches={path: tuple(entries) for path, entries in touches.items()},
+        renamed_from=renamed_from,
+    )
+
+
+def git_last_touch(path: Path, index: GitTouchIndex) -> tuple[int | None, str]:
+    """Return (age in days, short commit) of the most recent git change to path.
+
+    Reads the shared ``index`` (see ``build_git_touch_index``) instead of running
+    ``git log --follow`` per file. A renamed path is chained back to the path it
+    came from, so pre-rename history is kept. Skips the bulk services-move commit
+    in favor of the next real change when it is the latest touch on a
+    ``core/services/`` file. Returns ``(None, "n/a")`` when there is no history.
+    """
+    rel = str(path.relative_to(REPO_ROOT))
+    entries: list[tuple[int, str]] = list(index.touches.get(rel, ()))
+    seen = {rel}
+    chain = rel
+    while chain in index.renamed_from:
+        chain = index.renamed_from[chain]
+        if chain in seen:
+            break
+        seen.add(chain)
+        entries.extend(index.touches.get(chain, ()))
+
     if not entries:
         return None, "n/a"
 
     timestamp, commit = entries[0]
     if (
-        str(rel).startswith("core/services/")
+        rel.startswith("core/services/")
         and SERVICES_MOVE_COMMIT_PREFIX in commit
         and len(entries) > 1
     ):
@@ -281,6 +354,202 @@ def git_last_touch(path: Path) -> tuple[int | None, str]:
 
     age_days = int((time.time() - timestamp) // 86400)
     return age_days, commit
+
+
+class EntryRoot(NamedTuple):
+    """A labelled reachability root: ``label`` says WHICH way in, ``module`` where."""
+
+    label: str
+    module: str
+
+
+def static_entry_roots(repo_root: Path = REPO_ROOT) -> list[EntryRoot]:
+    """The original import-style roots (ENTRY_FILES + ENTRY_GLOBS) as ``import:<file>``."""
+    paths = [repo_root / entry for entry in ENTRY_FILES]
+    for pattern in ENTRY_GLOBS:
+        paths.extend(sorted(repo_root.glob(pattern)))
+    return [EntryRoot(f"import:{p.name}", module_name_from_path(p, repo_root)) for p in paths]
+
+
+def _resolve_script_module(token: str, repo_root: Path, known_modules: set[str]) -> str | None:
+    """Map a script path from an ExecStart to a known module.
+
+    The unit may name another checkout (``/media/projects/jarvis-v2/scripts/x.py``),
+    so try the longest path suffix that exists as a module in this repo.
+    """
+    parts = Path(token).parts
+    for start in range(len(parts)):
+        candidate = ".".join(parts[start:])
+        if candidate.endswith(".py"):
+            candidate = candidate[:-3]
+        if candidate in known_modules:
+            return candidate
+    return None
+
+
+def _module_from_execstart(command: str, repo_root: Path, known_modules: set[str]) -> str | None:
+    """Return the repo module an ExecStart command line starts, or None."""
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    if tokens:
+        tokens[0] = tokens[0].lstrip("-@:+!")
+    for i, token in enumerate(tokens):
+        if token == "-m" and i + 1 < len(tokens):
+            return tokens[i + 1] if tokens[i + 1] in known_modules else None
+    for token in tokens:
+        if token.endswith(".py"):
+            return _resolve_script_module(token, repo_root, known_modules)
+        # uvicorn pkg.mod:app
+        if ":" in token and re.fullmatch(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*", token):
+            module = token.split(":", 1)[0]
+            if module in known_modules:
+                return module
+    return None
+
+
+def discover_systemd_entries(
+    unit_dirs: Iterable[Path],
+    repo_root: Path,
+    known_modules: set[str],
+) -> list[EntryRoot]:
+    """Read ``*.service`` files and derive roots from their ExecStart lines.
+
+    Handles ``python3 -m pkg.mod``, ``python /path/script.py``, a bare executable
+    script, and ``uvicorn pkg.mod:app``. Backslash continuations are joined.
+    """
+    roots: list[EntryRoot] = []
+    seen: set[Path] = set()
+    for unit_dir in unit_dirs:
+        if not unit_dir.is_dir():
+            continue
+        for unit in sorted(unit_dir.glob("*.service")):
+            if unit_dir == SYSTEMD_INSTALLED_DIR and not unit.name.startswith(INSTALLED_UNIT_PREFIX):
+                continue
+            if unit in seen:
+                continue
+            seen.add(unit)
+            text = unit.read_text(encoding="utf-8", errors="replace").replace("\\\n", " ")
+            for line in text.splitlines():
+                line = line.strip()
+                if not line.startswith("ExecStart"):
+                    continue
+                _, _, command = line.partition("=")
+                module = _module_from_execstart(command.strip(), repo_root, known_modules)
+                if module:
+                    roots.append(EntryRoot(f"systemd:{unit.name}", module))
+    return roots
+
+
+def _is_command_file(path: Path) -> bool:
+    return path.name in COMMAND_FILE_NAMES or path.suffix in COMMAND_FILE_SUFFIXES
+
+
+def _docstring_nodes(tree: ast.AST) -> set[int]:
+    """ids of Constant nodes that are docstrings (prose, not commands)."""
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+                ids.add(id(body[0].value))
+    return ids
+
+
+def discover_module_entries(repo_root: Path, known_modules: set[str]) -> list[EntryRoot]:
+    """Find real ``python3 -m <module>`` command paths.
+
+    Counted: shell/Makefile/unit lines (comments stripped) and Python string
+    literals that are not docstrings. NOT counted: docs, markdown, comments,
+    docstrings, and a module naming itself.
+    """
+    roots: list[EntryRoot] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(module: str, origin: str) -> None:
+        if module in known_modules and module != origin and (module, origin) not in seen:
+            seen.add((module, origin))
+            roots.append(EntryRoot(f"module:-m {module}", module))
+
+    for scan_root in COMMAND_SCAN_ROOTS:
+        base = repo_root / scan_root
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file() or "__pycache__" in path.parts:
+                continue
+            origin = module_name_from_path(path, repo_root) if path.suffix == ".py" else ""
+            if path.suffix == ".py":
+                try:
+                    tree = ast.parse(path.read_text(encoding="utf-8"))
+                except (SyntaxError, UnicodeDecodeError):  # u-parsbar fil kan ikke indeholde et kald
+                    continue
+                skip = _docstring_nodes(tree)
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip:
+                        for match in PYTHON_M_RE.finditer(node.value):
+                            add(match.group(1), origin)
+            elif _is_command_file(path):
+                for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if line.lstrip().startswith("#"):
+                        continue
+                    for match in PYTHON_M_RE.finditer(line):
+                        add(match.group(1), origin)
+    return roots
+
+
+def discover_registry_entries(repo_root: Path, known_modules: set[str]) -> list[EntryRoot]:
+    """Find ``("name", "core.services.mod", "function")`` tuples in core/services and apps."""
+    roots: list[EntryRoot] = []
+    for scan_root in ("core/services", "apps"):
+        base = repo_root / scan_root
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except (SyntaxError, UnicodeDecodeError):  # u-parsbar fil kan ikke indeholde et registry-tuple
+                continue
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Tuple) and len(node.elts) == 3):
+                    continue
+                name, module, func = node.elts
+                if not all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in node.elts):
+                    continue
+                if module.value in known_modules and func.value.isidentifier():
+                    roots.append(EntryRoot(f"registry:{name.value}", module.value))
+    return roots
+
+
+TRANSITIVE_SUFFIX = " (transitive)"
+
+
+def compute_entry_paths(
+    graph: Mapping[str, set[str]],
+    roots: Iterable[EntryRoot],
+) -> dict[str, list[str]]:
+    """For every module reached from any root, list WHICH root labels reached it.
+
+    ``import:`` labels are reported for the whole import closure (as before).
+    Other labels are reported bare only on the root module itself; modules that
+    are merely imported further down get ``<label> (transitive)`` so a unit or
+    registry entry never reads as if it started that module directly.
+    """
+    by_label: dict[str, set[str]] = defaultdict(set)
+    for label, module in roots:
+        by_label[label].add(module)
+    paths: dict[str, set[str]] = defaultdict(set)
+    for label, modules in by_label.items():
+        reached, _ = compute_reachability(graph, modules)
+        for module in reached:
+            if label.startswith("import:") or module in modules:
+                paths[module].add(label)
+            else:
+                paths[module].add(label + TRANSITIVE_SUFFIX)
+    return {module: sorted(labels) for module, labels in paths.items()}
 
 
 def entry_modules() -> list[str]:
@@ -428,16 +697,24 @@ def analyze_services() -> list[ServiceSignals]:
         for dependency in imports:
             reverse_graph[dependency].add(module_name)
 
-    reachable, parents = compute_reachability(graph, entry_modules())
+    roots = (
+        static_entry_roots(REPO_ROOT)
+        + discover_systemd_entries(SYSTEMD_UNIT_DIRS, REPO_ROOT, known_modules)
+        + discover_module_entries(REPO_ROOT, known_modules)
+        + discover_registry_entries(REPO_ROOT, known_modules)
+    )
+    entry_paths = compute_entry_paths(graph, roots)
+    reachable, parents = compute_reachability(graph, [root.module for root in roots])
     service_paths = sorted(path for path in SERVICE_DIR.glob("*.py") if path.name != "__init__.py")
     test_modules = {name for name in module_map if name.startswith("tests.")}
+    touch_index = build_git_touch_index(REPO_ROOT)
 
     signals_list: list[ServiceSignals] = []
     for path in service_paths:
         module_name = module_name_from_path(path)
         service_rel = str(path.relative_to(REPO_ROOT))
         source = path.read_text(encoding="utf-8")
-        last_modified_days, last_modified_commit = git_last_touch(path)
+        last_modified_days, last_modified_commit = git_last_touch(path, touch_index)
         direct_test_importers = sorted(
             reverse_graph.get(module_name, set()).intersection(test_modules)
         )
@@ -465,6 +742,7 @@ def analyze_services() -> list[ServiceSignals]:
                 has_daemon_hook=daemon_flag,
                 imports_count=len(graph.get(module_name, set())),
                 imported_by_count=len(imported_by),
+                entry_paths=entry_paths.get(module_name, []),
             )
         )
     return sorted(signals_list, key=lambda item: item.service)
@@ -482,9 +760,23 @@ def print_summary(signals_list: list[ServiceSignals]) -> None:
         print(f"{label}: {count} ({share:.1f}%)")
 
 
+def print_entry_paths(signals_list: list[ServiceSignals]) -> None:
+    """Show, per service reached by a non-import source, WHICH way made it reached."""
+    print("Services reached via non-import entry paths:")
+    for item in signals_list:
+        extra = [
+            p for p in item.entry_paths
+            if not p.startswith("import:") and not p.endswith(TRANSITIVE_SUFFIX)
+        ]
+        if extra:
+            print(f"  {item.service} [{score_service(item)}]: {', '.join(extra)}")
+    print()
+
+
 def main() -> int:
     """Run the audit, write the report to DOCS_OUTPUT, print the summary; return 0."""
     signals_list = analyze_services()
+    print_entry_paths(signals_list)
     report = render_markdown(signals_list)
     DOCS_OUTPUT.write_text(report, encoding="utf-8")
     print_summary(signals_list)

@@ -44,6 +44,7 @@ _TRUST_POSITIVE = [
 
 def update_relationship_from_run(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     run_id: str,
     user_message: str,
     assistant_response: str,
@@ -144,6 +145,7 @@ def update_relationship_from_run(
         return None
 
     result = upsert_cognitive_relationship_texture(
+        fence=fence,
         humor_frequency=humor_freq,
         inside_references=json.dumps(inside_refs, ensure_ascii=False),
         correction_patterns=json.dumps(corrections, ensure_ascii=False),
@@ -160,11 +162,19 @@ def update_relationship_from_run(
     return result
 
 
-def update_relationship_async(**kwargs) -> None:
-    threading.Thread(
+def update_relationship_async(**kwargs) -> threading.Thread:
+    """Start opdateringen i en tråd og returnér tråden.
+
+    Tråden returneres (7/12-2026, GPT-review) så kalderen kan vente på
+    EFFEKTEN i stedet for på trådstarten; ``fejl`` bæres af tråden via
+    :func:`_safe`. Kaldere der ignorerer returværdien er upåvirkede.
+    """
+    thread = threading.Thread(
         target=lambda: _safe(update_relationship_from_run, **kwargs),
         daemon=True,
-    ).start()
+    )
+    thread.start()
+    return thread
 
 
 def track_pushback_outcome(
@@ -230,8 +240,12 @@ def build_relationship_texture_surface() -> dict[str, object]:
 def _safe(fn, **kwargs):
     try:
         fn(**kwargs)
-    except Exception:
-        logger.debug("relationship_texture: failed", exc_info=True)
+    except Exception as exc:
+        # Fejlen haenges paa traaden, saa kalderen kan afgoere om EFFEKTEN
+        # landede. En tavs debug-linje gjorde en fejlende producent til en
+        # «faerdig» post-run-stage (GPT-review 7/12-2026).
+        threading.current_thread().fejl = exc
+        logger.warning("relationship_texture: async opdatering fejlede", exc_info=True)
 
 
 def _safe_json_list(value) -> list:

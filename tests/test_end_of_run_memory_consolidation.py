@@ -1,8 +1,53 @@
 from __future__ import annotations
 
 import importlib
+from uuid import uuid4
+
 from core.eventbus.bus import event_bus
 from core.identity.workspace_bootstrap import ensure_default_workspace
+
+
+def _stamp_session_owner(user_id: str = "bjorn") -> str:
+    """9/10-2026 (A): kandidatens ophav læses fra SAMTALEN, ikke fra konteksten.
+
+    `consolidate_run_memory` udleder ejeren via `get_session_owner`, som slår op
+    i `chat_messages.user_id`. Uden en stemplt besked er ophavet tomt, og
+    skrive-vejen nægter korrekt at gætte et mål (fail closed). Testen stempler
+    derfor sessionen, præcis som en rigtig chat-tur gør det.
+    """
+    from core.services.chat_sessions import (
+        append_chat_message,
+        get_or_create_named_session,
+    )
+
+    session_id = f"test-owner-{uuid4().hex}"
+    get_or_create_named_session(session_id, "owner-stempel")
+    append_chat_message(
+        session_id=session_id,
+        role="user",
+        content="stempel",
+        user_id=user_id,
+        workspace_name=user_id,
+    )
+    return session_id
+
+
+def test_autonomous_task_is_not_consolidated_as_bjorns_request(
+    isolated_runtime, monkeypatch,
+) -> None:
+    module = importlib.import_module("core.services.end_of_run_memory_consolidation")
+    monkeypatch.setattr(
+        module, "_run_local_consolidation_model",
+        lambda _prompt: (_ for _ in ()).throw(AssertionError("must not ask model")),
+    )
+    result = module.consolidate_run_memory(
+        session_id="auto-recurring-20261003", run_id="autonomous-test",
+        user_message="Send morgenbriefing til Michelle",
+        assistant_response="Morgenbriefing sendt.",
+        human_user_message=False,
+    )
+    assert result["skipped_reason"] == "no-human-user-turn"
+    assert result["consolidated"] is False
 
 
 def test_end_of_run_memory_consolidation_can_auto_apply_explicit_user_preference(
@@ -36,7 +81,7 @@ def test_end_of_run_memory_consolidation_can_auto_apply_explicit_user_preference
     )
 
     result = module.consolidate_run_memory(
-        session_id="test-session",
+        session_id=_stamp_session_owner(),
         run_id="test-run",
         user_message="Husk det her fremover: svar på dansk.",
         assistant_response="Jeg svarer på dansk fremover.",
@@ -239,3 +284,32 @@ class TestDailyMemoryProvenance:
         content = daily.read_text(encoding="utf-8")
         assert "[CANDIDATE→USER.md] prefers concise answers" in content
         assert "[USER.md] prefers" not in content
+
+
+def test_regel_forslag_citerer_BJOERNS_ord_ikke_modellens_abstraktion(
+    isolated_runtime, monkeypatch,
+) -> None:
+    """Maalt 4/11-2026: forslaget lod «Correction to my assumption about the
+    user's identity» — en model-genereret LABEL — i stedet for den saetning
+    Bjoern faktisk skrev. Et spoergsmaal han ikke kan svare paa, fordi
+    indholdet er vaek. `line` er saetningen i hans sprog; `summary` er
+    abstraktionen. Derfor skal `line` vinde."""
+    module = importlib.import_module("core.services.end_of_run_memory_consolidation")
+    setninger: list[str] = []
+
+    def _fang(*, text, session_id="", kind=""):
+        setninger.append(text)
+        return {"surfaced": False}
+
+    monkeypatch.setattr(
+        "core.services.repeated_requests.note_and_surface", _fang
+    )
+    module._count_repeated_asks(
+        [{
+            "kind": "correction",
+            "summary": "Correction to my assumption about the user's identity",
+            "line": "- Bjoern vil have korte svar uden assistant-fraser",
+        }],
+        session_id="test-session",
+    )
+    assert setninger == ["- Bjoern vil have korte svar uden assistant-fraser"], setninger

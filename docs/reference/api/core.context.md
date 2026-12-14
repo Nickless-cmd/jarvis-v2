@@ -52,19 +52,21 @@ _Model-aware, round-atomic compaction policy (PURE — no DB, no clock, no LLM).
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `CompactionDecision` | `` | — | [src](../../../core/context/compaction_policy.py#L38) |
-| function | `compaction_decision` | `(transcript_tokens, *, provider, model, attention_budget, low_water, safety_fraction, model_window_fn)` | Decide whether to compact, model-aware. | [src](../../../core/context/compaction_policy.py#L47) |
-| function | `group_rounds` | `(messages)` | A round = a user message + everything up to (not including) the next user message. | [src](../../../core/context/compaction_policy.py#L97) |
-| function | `round_is_open` | `(round_msgs)` | True when the round ends with tool_calls whose results haven't all arrived — | [src](../../../core/context/compaction_policy.py#L114) |
-| function | `_msg_tokens` | `(m)` | — | [src](../../../core/context/compaction_policy.py#L127) |
-| function | `select_for_compaction` | `(messages, *, keep_recent_tokens)` | Split messages into (old_to_summarize, kept_tail), ROUND-ATOMIC. | [src](../../../core/context/compaction_policy.py#L134) |
-| function | `_is_stub` | `(content)` | — | [src](../../../core/context/compaction_policy.py#L176) |
-| function | `fold_old_tool_results` | `(messages, keep=…)` | Fold every tool_result (role=="tool") OLDER than the newest `keep` into a short stub, | [src](../../../core/context/compaction_policy.py#L181) |
-| function | `render_transcript_for_summary` | `(messages)` | Flatten messages to a text transcript for the summarizer. tool_use/tool_result | [src](../../../core/context/compaction_policy.py#L208) |
-| function | `_cap_transcript` | `(transcript, max_chars)` | Cap the rendered transcript so a (free/cheap) summariser model isn't handed a huge | [src](../../../core/context/compaction_policy.py#L261) |
-| function | `build_structured_summary_prompt` | `(old_messages, *, focus=…, ground_truth=…, max_transcript_chars=…)` | Structured, thread-preserving summary prompt over the OLD messages. | [src](../../../core/context/compaction_policy.py#L272) |
-| function | `extract_summary` | `(raw)` | Pull the usable summary out of a raw model response: drop any <thinking> scratchpad, | [src](../../../core/context/compaction_policy.py#L305) |
-| function | `summary_looks_valid` | `(summary_text, *, min_chars=…)` | Quality gate on the EXTRACTED summary. Rejects empty/too-short, the mechanical-fallback | [src](../../../core/context/compaction_policy.py#L316) |
+| function | `strip_embedded_tail` | `(text)` | Fjern en ARVET hale fra en tidligere kompaktions-markør. | [src](../../../core/context/compaction_policy.py#L40) |
+| class | `CompactionDecision` | `` | — | [src](../../../core/context/compaction_policy.py#L62) |
+| function | `compaction_decision` | `(transcript_tokens, *, provider, model, attention_budget, low_water, safety_fraction, model_window_fn)` | Decide whether to compact, model-aware. | [src](../../../core/context/compaction_policy.py#L71) |
+| function | `group_rounds` | `(messages)` | A round = a user message + everything up to (not including) the next user message. | [src](../../../core/context/compaction_policy.py#L121) |
+| function | `round_is_open` | `(round_msgs)` | True when the round ends with tool_calls whose results haven't all arrived — | [src](../../../core/context/compaction_policy.py#L138) |
+| function | `_msg_tokens` | `(m)` | — | [src](../../../core/context/compaction_policy.py#L151) |
+| function | `select_for_compaction` | `(messages, *, keep_recent_tokens)` | Split messages into (old_to_summarize, kept_tail), ROUND-ATOMIC. | [src](../../../core/context/compaction_policy.py#L158) |
+| function | `_is_stub` | `(content)` | — | [src](../../../core/context/compaction_policy.py#L200) |
+| function | `fold_old_tool_results` | `(messages, keep=…)` | Fold every tool_result (role=="tool") OLDER than the newest `keep` into a short stub, | [src](../../../core/context/compaction_policy.py#L205) |
+| function | `render_transcript_for_summary` | `(messages)` | Flatten messages to a text transcript for the summarizer. tool_use/tool_result | [src](../../../core/context/compaction_policy.py#L232) |
+| function | `_cap_transcript` | `(transcript, max_chars)` | Cap the rendered transcript so a (free/cheap) summariser model isn't handed a huge | [src](../../../core/context/compaction_policy.py#L289) |
+| function | `build_structured_summary_prompt` | `(old_messages, *, focus=…, ground_truth=…, max_transcript_chars=…)` | Structured, thread-preserving summary prompt over the OLD messages. | [src](../../../core/context/compaction_policy.py#L300) |
+| function | `extract_summary` | `(raw)` | Pull the usable summary out of a raw model response: drop any <thinking> scratchpad, | [src](../../../core/context/compaction_policy.py#L333) |
+| function | `summary_rejection_reason` | `(summary_text, *, min_chars=…)` | HVORFOR gaten afviste — eller ``''`` naar den godtog. | [src](../../../core/context/compaction_policy.py#L344) |
+| function | `summary_looks_valid` | `(summary_text, *, min_chars=…)` | Quality gate on the EXTRACTED summary. Rejects empty/too-short, the mechanical-fallback | [src](../../../core/context/compaction_policy.py#L379) |
 
 ## `core/context/compaction_signal.py`
 _Er sessionen ved at blive komprimeret — og hvornaar blev den det sidst?_
@@ -72,29 +74,32 @@ _Er sessionen ved at blive komprimeret — og hvornaar blev den det sidst?_
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_noegle` | `(session_id)` | — | [src](../../../core/context/compaction_signal.py#L41) |
-| function | `marker_start` | `(session_id)` | Komprimering startet for sessionen. Kaster aldrig. | [src](../../../core/context/compaction_signal.py#L45) |
-| function | `marker_slut` | `(session_id)` | Komprimering faerdig — ogsaa naar den fejlede. Kaster aldrig. | [src](../../../core/context/compaction_signal.py#L61) |
-| function | `er_i_gang` | `(session_id)` | Koerer der en komprimering for sessionen i NOGEN proces? | [src](../../../core/context/compaction_signal.py#L73) |
-| function | `seneste_komprimering` | `(session_id)` | Tidspunktet for sessionens seneste komprimerings-markoer, ellers "". | [src](../../../core/context/compaction_signal.py#L85) |
+| function | `_cache` | `()` | Det delte lager — importeret lazy, saa try kun har én sætning. | [src](../../../core/context/compaction_signal.py#L45) |
+| function | `_ejer_identitet` | `()` | Denne proces' identitet: ``<pid>:<starttid>`` — eller "" hvis ukendt. | [src](../../../core/context/compaction_signal.py#L51) |
+| function | `marker_start` | `(session_id)` | Komprimering startet for sessionen. Kaster aldrig. | [src](../../../core/context/compaction_signal.py#L63) |
+| function | `marker_slut` | `(session_id)` | Komprimering faerdig — ogsaa naar den fejlede. Kaster aldrig. | [src](../../../core/context/compaction_signal.py#L82) |
+| function | `er_i_gang` | `(session_id)` | Koerer der en komprimering for sessionen i NOGEN proces? | [src](../../../core/context/compaction_signal.py#L93) |
+| function | `seneste_komprimering` | `(session_id)` | Tidspunktet for sessionens seneste komprimerings-markoer, ellers "". | [src](../../../core/context/compaction_signal.py#L140) |
 
 ## `core/context/kompaktering.py`
 _Kontekst-komprimering: ÉN sti, med de garantier den manglede._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `NotAdvancing` | `` | Komprimeringen gjorde ikke overfladen mindre. Et genforsoeg ville vaere | [src](../../../core/context/kompaktering.py#L53) |
-| class | `StruktureretOpsummering` | `` | summarise_fn til `compact_session_history`, med sporet `vej` bagefter. | [src](../../../core/context/kompaktering.py#L61) |
-| method | `StruktureretOpsummering.__init__` | `(self, focus=…, *, session_id=…)` | — | [src](../../../core/context/kompaktering.py#L73) |
-| method | `StruktureretOpsummering.__call__` | `(self, old_msgs)` | — | [src](../../../core/context/kompaktering.py#L80) |
-| function | `_kald_med_timeout` | `(fn, *args, **kwargs)` | Kald `fn` med en timeout der FAKTISK afbryder ventetiden. | [src](../../../core/context/kompaktering.py#L107) |
-| function | `mekanisk_opsummering` | `(old_msgs)` | Deterministisk opsummering naar modellen ikke leverede. Aldrig tom. | [src](../../../core/context/kompaktering.py#L130) |
-| function | `_ground_truth_for` | `(session_id)` | — | [src](../../../core/context/kompaktering.py#L160) |
-| function | `_sikr_tabel` | `(conn)` | — | [src](../../../core/context/kompaktering.py#L172) |
-| function | `_sidste_besked_id` | `(conn, session_id)` | — | [src](../../../core/context/kompaktering.py#L193) |
-| function | `log_komprimering` | `(session_id, *, udloeser, vej, tokens_foer, tokens_efter, fremdrift, marker_id=…, fejl=…)` | — | [src](../../../core/context/kompaktering.py#L201) |
-| function | `staar_fast` | `(session_id)` | Sidste forsoeg gav ingen fremdrift, og der er ikke kommet noget nyt siden. | [src](../../../core/context/kompaktering.py#L233) |
-| function | `seneste_log` | `(session_id)` | — | [src](../../../core/context/kompaktering.py#L255) |
-| function | `komprimer_session` | `(session_id, *, udloeser, focus=…, low_water_tokens=…)` | Komprimér sessionen. Returnerer `CompactResult`, eller None hvis der | [src](../../../core/context/kompaktering.py#L274) |
+| class | `NotAdvancing` | `` | Komprimeringen gjorde ikke overfladen mindre. Et genforsoeg ville vaere | [src](../../../core/context/kompaktering.py#L58) |
+| class | `StruktureretOpsummering` | `` | summarise_fn til `compact_session_history`, med sporet `vej` bagefter. | [src](../../../core/context/kompaktering.py#L66) |
+| method | `StruktureretOpsummering.__init__` | `(self, focus=…, *, session_id=…)` | — | [src](../../../core/context/kompaktering.py#L78) |
+| method | `StruktureretOpsummering.__call__` | `(self, old_msgs)` | — | [src](../../../core/context/kompaktering.py#L87) |
+| function | `_kald_med_timeout` | `(fn, *args, **kwargs)` | Kald `fn` med en timeout der FAKTISK afbryder ventetiden. | [src](../../../core/context/kompaktering.py#L121) |
+| function | `mekanisk_opsummering` | `(old_msgs)` | Deterministisk opsummering naar modellen ikke leverede. Aldrig tom. | [src](../../../core/context/kompaktering.py#L156) |
+| function | `_ground_truth_for` | `(session_id)` | — | [src](../../../core/context/kompaktering.py#L196) |
+| function | `_sikr_tabel` | `(conn)` | — | [src](../../../core/context/kompaktering.py#L208) |
+| function | `_sidste_besked_id` | `(conn, session_id)` | — | [src](../../../core/context/kompaktering.py#L229) |
+| function | `log_komprimering` | `(session_id, *, udloeser, vej, tokens_foer, tokens_efter, fremdrift, marker_id=…, fejl=…)` | — | [src](../../../core/context/kompaktering.py#L237) |
+| function | `staar_fast` | `(session_id)` | Sidste forsoeg gav ingen fremdrift, og der er ikke kommet noget nyt siden. | [src](../../../core/context/kompaktering.py#L269) |
+| function | `seneste_log` | `(session_id)` | — | [src](../../../core/context/kompaktering.py#L291) |
+| function | `_hale_budget` | `(low_water_tokens)` | Hvor mange tokens af de NYESTE runder der beholdes ordret i markøren. | [src](../../../core/context/kompaktering.py#L310) |
+| function | `komprimer_session` | `(session_id, *, udloeser, focus=…, low_water_tokens=…)` | Komprimér sessionen. Returnerer `CompactResult`, eller None hvis der | [src](../../../core/context/kompaktering.py#L346) |
 
 ## `core/context/microcompact.py`
 _Cache-bevidst microcompact af gamle tool-resultater i det synlige transcript._
@@ -119,24 +124,28 @@ _Svarstil pr. bruger — og påmindelsen der følger med hver tur._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_noegle` | `(rum)` | — | [src](../../../core/context/output_style.py#L50) |
-| function | `rum_for_anmodning` | `()` | Arbejdsrummet for den der kalder API'et. | [src](../../../core/context/output_style.py#L54) |
-| function | `rum_for_tur` | `(session_id=…)` | Arbejdsrummet for den tur der bygges: samtalens ejer først. | [src](../../../core/context/output_style.py#L60) |
-| function | `_gammel_fil` | `()` | Den globale fil fra den pensionerede jarvisx-app — kun som faldback. | [src](../../../core/context/output_style.py#L75) |
-| function | `hent_stil` | `(rum)` | Arbejdsrummets stil; standarden hvis intet er valgt. | [src](../../../core/context/output_style.py#L89) |
-| function | `saet_stil` | `(rum, stil)` | — | [src](../../../core/context/output_style.py#L103) |
-| function | `hint_for_bruger` | `(rum)` | Påmindelsen til denne tur — tom for standarden. | [src](../../../core/context/output_style.py#L115) |
+| function | `_adhd_hint` | `()` | Skill-brødteksten uden frontmatter, plus adapteren. Tom hvis filen mangler (så en brækket pakke aldrig | [src](../../../core/context/output_style.py#L88) |
+| function | `_noegle` | `(rum)` | — | [src](../../../core/context/output_style.py#L102) |
+| function | `_chat_style_noegle` | `(rum)` | — | [src](../../../core/context/output_style.py#L106) |
+| function | `rum_for_anmodning` | `()` | Arbejdsrummet for den der kalder API'et. | [src](../../../core/context/output_style.py#L110) |
+| function | `rum_for_tur` | `(session_id=…)` | Arbejdsrummet for den tur der bygges: samtalens ejer først. | [src](../../../core/context/output_style.py#L116) |
+| function | `_gammel_fil` | `()` | Den globale fil fra den pensionerede jarvisx-app — kun som faldback. | [src](../../../core/context/output_style.py#L131) |
+| function | `hent_stil` | `(rum)` | Arbejdsrummets stil; standarden hvis intet er valgt. | [src](../../../core/context/output_style.py#L145) |
+| function | `saet_stil` | `(rum, stil)` | — | [src](../../../core/context/output_style.py#L159) |
+| function | `hent_chat_style` | `(rum)` | Returnér en valideret samtaleprofil for arbejdsrummet. | [src](../../../core/context/output_style.py#L171) |
+| function | `saet_chat_style` | `(rum, updates)` | Flet validerede, eksplicitte tonevalg ind i arbejdsrummets profil. | [src](../../../core/context/output_style.py#L199) |
+| function | `hint_for_bruger` | `(rum)` | Påmindelsen til denne tur — tom for standarden. | [src](../../../core/context/output_style.py#L223) |
 
 ## `core/context/session_compact.py`
 _Session-level context compaction._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `CompactResult` | `` | — | [src](../../../core/context/session_compact.py#L18) |
-| function | `compact_session_history` | `(session_id, *, keep_recent=…, keep_recent_tokens=…, summarise_fn, git_sha=…, kraev_fremdrift=…)` | Compact old session history for session_id. | [src](../../../core/context/session_compact.py#L33) |
-| function | `_estimer` | `(m)` | — | [src](../../../core/context/session_compact.py#L212) |
-| function | `_get_all_session_messages` | `(session_id)` | Det Jarvis SER: den forrige markoer + alle beskeder efter den. | [src](../../../core/context/session_compact.py#L216) |
-| function | `_store_marker` | `(session_id, summary_text, git_sha=…)` | — | [src](../../../core/context/session_compact.py#L241) |
+| class | `CompactResult` | `` | — | [src](../../../core/context/session_compact.py#L33) |
+| function | `compact_session_history` | `(session_id, *, keep_recent=…, keep_recent_tokens=…, summarise_fn, git_sha=…, kraev_fremdrift=…)` | Compact old session history for session_id. | [src](../../../core/context/session_compact.py#L48) |
+| function | `_estimer` | `(m)` | — | [src](../../../core/context/session_compact.py#L320) |
+| function | `_get_all_session_messages` | `(session_id)` | Det Jarvis SER: den forrige markoer + alle beskeder efter den. | [src](../../../core/context/session_compact.py#L324) |
+| function | `_store_marker` | `(session_id, summary_text, git_sha=…)` | — | [src](../../../core/context/session_compact.py#L356) |
 
 ## `core/context/token_estimate.py`
 _Token estimation utilities — heuristic only, no tokenizer required._

@@ -362,6 +362,27 @@ def test_distillation_suppresses_near_duplicates() -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_context_excludes_snapshots_before_limiting(isolated_runtime) -> None:
+    from core.services.session_distillation import build_private_brain_context
+
+    now = datetime.now(UTC).isoformat()
+    for i in range(6):
+        insert_private_brain_record(record_id=f"thought-{i}",
+                                    record_type="continuity-carry" if i == 0 else "inner-note-carry",
+                                    layer="private_brain", session_id="snapshot-test", run_id="run",
+                                    focus=f"thought {i}", summary=f"A meaningful thought {i}",
+                                    detail="", source_signals="", confidence="medium", created_at=now)
+    for i in range(30):
+        insert_private_brain_record(record_id=f"snapshot-{i}",
+                                    record_type=("pressure_snapshot" if i % 2 else "threshold_gate_snapshot"),
+                                    layer="private_brain", session_id="snapshot-test", run_id="run",
+                                    focus="telemetry", summary="zero pressures", detail="",
+                                    source_signals="", confidence="medium", created_at=now)
+    context = build_private_brain_context(limit=6)
+    assert context["record_count"] == 6
+    assert {item["type"] for item in context["excerpts"]} == {"inner-note-carry", "continuity-carry"}
+
+
 def test_build_private_brain_context_returns_bounded_excerpts(_ensure_tables) -> None:
     """build_private_brain_context should return bounded excerpts."""
     from core.services.session_distillation import build_private_brain_context
@@ -810,3 +831,24 @@ def test_lifecycle_er_IKKE_fifo(isolated_runtime):
     res = run_private_brain_lifecycle()
     assert res["transitions"]["settled"] == 0
     assert len(list_private_brain_records(limit=50, status="active")) == 10
+
+
+def test_session_summary_marks_clipped_assistant_response(monkeypatch):
+    """Et langt svar må ikke sendes som umarkeret rå [:500]-klip (20/11-2026)."""
+    import core.services.daemon_llm as daemon_llm
+    from core.services import session_distillation as sd
+
+    seen: dict[str, str] = {}
+
+    def fake_call(prompt, **kwargs):
+        seen["prompt"] = prompt
+        return ""
+
+    monkeypatch.setattr(daemon_llm, "daemon_llm_call", fake_call)
+    svar = ("ord " * 300) + "SLUTMARKOER."
+    sd.generate_session_summary(
+        session_id="s-klip", user_message="hej", assistant_response=svar
+    )
+    prompt = seen["prompt"]
+    assert "udeladt MIDT i svaret" in prompt
+    assert "SLUTMARKOER." in prompt  # den ægte hale er med

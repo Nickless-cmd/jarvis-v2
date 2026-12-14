@@ -212,6 +212,21 @@ def test_kun_sidste_saetning_taeller():
     assert is_promise_of_action(beretning) is False
 
 
+def test_staerkt_loefte_i_tidligere_saetning_er_afsluttet_i_halen():
+    """De stærke regexer må heller ikke genlæse et gammelt løfte som nyt."""
+    tekst = "Jeg kører det nu. Arbejdet er udført, testet og pushet."
+    assert hpg.is_hollow_promise(
+        tekst, total_tool_calls=6, last_round_tool_calls=0,
+    ) is False
+    assert hpg.is_promise_of_action(tekst) is False
+
+
+def test_bjoerns_aktuelle_falske_nudge_ikke_vendes_til_loefte():
+    tekst = ("Nudge'en er en falsk positiv — og jeg vil ikke kalde et "
+             "værktøj for at se travl ud.")
+    assert hpg.is_promise_of_action(tekst) is False
+
+
 def test_spoergsmaal_til_sidst_er_stadig_ikke_et_loefte():
     from core.services.hollow_promise_guard import is_promise_of_action
 
@@ -315,3 +330,49 @@ def test_et_kald_i_sidste_runde_er_aldrig_tomt():
     t = "Jeg åbner en frisk session og henter det fulde billede."
     assert not hpg.is_hollow_promise(final_text=t, total_tool_calls=0, user_message="Kør",
                                  nudged_already=False, last_round_tool_calls=1)
+
+
+# Målt på CT105 10/12-2026: ét komplet slutsvar blev skrevet tre gange, fordi dets sidste sætning
+# («Jeg kalder den ikke grøn, før den er faldet til bunds.») blev læst som et løfte om handling.
+# Hver gang tvang vagten en værktøjsrunde, og modellen skrev svaret igen.
+@pytest.mark.parametrize('tail', [
+    'Jeg kalder den ikke grøn, før den er faldet til bunds.',
+    'Begge dele er uafgjorte, og jeg kalder det ikke virkende før jeg har målt det.',
+    'Jeg kalder det ikke virkende før det er målt.',
+    'Skal de ud, gør jeg det på dit ord — ikke på eget initiativ.',
+    'Jeg kører aldrig migreringen uden din accept.',
+])
+def test_a_negated_statement_is_not_a_promise_of_action(tail):
+    from core.services.hollow_promise_guard import is_hollow_promise, is_promise_of_action
+    body = 'CI er ikke færdig. Fire checks er grønne, resten kører stadig.\n\n' + tail
+    assert is_promise_of_action(body) is False
+    assert is_hollow_promise(body, total_tool_calls=3, last_round_tool_calls=0) is False
+
+
+@pytest.mark.parametrize('tail', [
+    'Nu læser jeg `_git_staged_paths`.',
+    'Jeg kalder den nu.',
+    'Jeg kører testen og committer bagefter.',
+    'Lad mig tjekke den sidste fil.',
+    'Jeg kalder værktøjet med det samme.',
+    'Først åbner jeg en session og læser loggen.',
+])
+def test_a_real_promise_is_still_caught(tail):
+    from core.services.hollow_promise_guard import is_hollow_promise
+    body = 'Fundet er klart og målt.\n\n' + tail
+    assert is_hollow_promise(body, total_tool_calls=3, last_round_tool_calls=0) is True
+
+
+def test_negation_in_an_earlier_sentence_does_not_hide_a_promise_in_the_tail():
+    from core.services.hollow_promise_guard import is_hollow_promise
+    body = 'Det virker ikke endnu, og det er ikke klart hvorfor. Nu læser jeg loggen.'
+    assert is_hollow_promise(body, total_tool_calls=2, last_round_tool_calls=0) is True
+
+
+def test_the_nudge_never_invites_a_second_answer():
+    """Vagten kører efter at svaret er streamet; dens remedie må ikke være at skrive det igen."""
+    from core.services.hollow_promise_guard import HOLLOW_PROMISE_NUDGE
+    text = HOLLOW_PROMISE_NUDGE.lower()
+    assert 'gentag det ikke' in text and 'skriv ikke svaret igen' in text
+    assert 'forklar kort' not in text
+    assert 'i denne tur' not in text            # eksisterende kontrakt (test_first_pass_recovery)

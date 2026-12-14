@@ -96,7 +96,6 @@ const MED_GENSTAND: Record<string, string> = {
 const UDEN_GENSTAND: Record<string, string> = {
   compact_context: 'Komprimerer konteksten',
   look_around: 'Kigger rundt',
-  convene_council: 'Indkalder rådet',
   daemon_status: 'Tjekker daemons',
   heartbeat_status: 'Tjekker hjerteslaget',
   central_query: 'Spørger Centralen',
@@ -166,12 +165,4 @@ export function formatTid(sek: number): string {
   const m = Math.floor((s % 3600) / 60)
   const r = s % 60
   return t > 0 ? `${t}h ${m}m ${r}s` : m > 0 ? `${m}m ${r}s` : `${r}s`
-}
-
-/**
- * Kort token-tal: 1234 → «1.2k». Desk's regel, ord for ord
- * (`LivenessIndicator.tsx`), så de to klienter skriver samme tal ens.
- */
-export function kortTokens(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
 }

@@ -193,6 +193,23 @@ def _call_meta_llm(prompt: str) -> str:
             )
             with urllib_request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read())
+            from core.services.ollama_usage import bogfoer_ollama_kald
+
+            input_tokens = int(data.get("prompt_eval_count") or 0)
+            output_tokens = int(data.get("eval_count") or 0)
+            # Inline (ikke import fra visible_model_ollama: cirkulær, fejler i frisk proces — se adf3296bf).
+            _tot = max(0, int(input_tokens or 0))
+            cache_hit = max(0, min(int(data.get("prompt_eval_cached_count") or 0), _tot))
+            cache_miss = _tot - cache_hit
+            bogfoer_ollama_kald(
+                provider="ollama",
+                model=model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                cache_hit_tokens=cache_hit,
+                cache_miss_tokens=cache_miss,
+                lane="meta_cognition",
+            )
             text = str(data.get("message", {}).get("content", "")).strip()
             if text:
                 return text

@@ -8,6 +8,20 @@ To formål:
 
 En "turn" er en dict med mindst `ctx` (det gates får) + valgfri forventninger
 (`expect_decision`, ground-truth-labels). Holdes bevidst simpelt og afhængigheds-frit.
+
+## Fejl er ikke en beslutning
+
+En gate der kaster, traf INGEN beslutning. `replay()` isolerer fejlen som en SKIP
+med `reason="error:<type>"` — men SKIP er også en ægte beslutning ("gaten kørte
+ikke"). Derfor bærer replay-laget et eksplicit fejl-flag pr. turn, og både
+`parity()` og `score()` læser det:
+
+* To gates der BEGGE kaster er ikke enige — de er begge uden svar.
+* En fejl er aldrig et hit, uanset hvilket label turnen har.
+
+MÅLT 28/11-2026: før rettelsen gav `parity(braek, braek)` → `parity: True`, og
+`score` med label `skip` gav `hit: 1, accuracy: 1.0`. Målingen var grøn på et
+input ingen af gaterne kunne behandle.
 """
 from __future__ import annotations
 
@@ -23,42 +37,75 @@ def _as_verdict(name: str, raw: Any) -> Verdict:
     return _normalize(_Gate(name, "", lambda c: raw, GateClass.COGNITIVE, 1000, ""), raw)
 
 
-def replay(turns: list[dict], gate_fn: Callable[[dict], Any], *, name: str = "gate") -> list[Verdict]:
-    """Kør gate_fn over hver turns `ctx` og returnér normaliserede verdicts."""
+def _replay_marked(turns: list[dict], gate_fn: Callable[[dict], Any], *,
+                   name: str = "gate") -> tuple[list[Verdict], list[bool]]:
+    """Kør gate_fn over hver turns `ctx`. Returnér verdicts + ét fejl-flag pr. turn.
+
+    Flaget er den eneste pålidelige forskel mellem "gaten kastede" og "gaten
+    svarede SKIP": begge ender som `Decision.SKIP`, og kun flaget ved det.
+    """
     out: list[Verdict] = []
+    errored: list[bool] = []
     for t in turns:
         ctx = t.get("ctx", t)
         try:
             out.append(_as_verdict(name, gate_fn(ctx)))
+            errored.append(False)
         except Exception as e:
             out.append(Verdict(name, Decision.SKIP, f"error:{type(e).__name__}"))
-    return out
+            errored.append(True)
+    return out, errored
+
+
+def replay(turns: list[dict], gate_fn: Callable[[dict], Any], *, name: str = "gate") -> list[Verdict]:
+    """Kør gate_fn over hver turns `ctx` og returnér normaliserede verdicts."""
+    return _replay_marked(turns, gate_fn, name=name)[0]
 
 
 def parity(turns: list[dict], old_fn: Callable[[dict], Any],
            new_fn: Callable[[dict], Any]) -> dict[str, Any]:
-    """Sammenlign to gate-implementeringer pr. turn. Grøn paritet = nul mismatches."""
-    old = replay(turns, old_fn, name="old")
-    new = replay(turns, new_fn, name="new")
+    """Sammenlign to gate-implementeringer pr. turn. Grøn paritet = nul mismatches
+    OG nul fejl — en gate uden svar kan ikke være enig med noget."""
+    old, old_err = _replay_marked(turns, old_fn, name="old")
+    new, new_err = _replay_marked(turns, new_fn, name="new")
     mismatches = []
+    errors = []
     for i, (o, n) in enumerate(zip(old, new)):
+        if old_err[i] or new_err[i]:
+            errors.append({"index": i,
+                           "old": "error" if old_err[i] else o.decision.value,
+                           "new": "error" if new_err[i] else n.decision.value,
+                           "ctx": turns[i].get("ctx", turns[i])})
+            continue
         if o.decision is not n.decision:
             mismatches.append({"index": i, "old": o.decision.value, "new": n.decision.value,
                                "ctx": turns[i].get("ctx", turns[i])})
-    return {"total": len(turns), "matches": len(turns) - len(mismatches),
-            "mismatches": mismatches, "parity": not mismatches}
+    return {"total": len(turns), "matches": len(turns) - len(mismatches) - len(errors),
+            "mismatches": mismatches, "errors": errors,
+            "parity": not mismatches and not errors}
 
 
 def score(turns: list[dict], gate_fn: Callable[[dict], Any], *,
           label_key: str = "expect_decision") -> dict[str, Any]:
-    """Mål en gates beslutning mod ground-truth-labels pr. turn."""
+    """Mål en gates beslutning mod ground-truth-labels pr. turn.
+
+    En turn hvor gaten kastede tælles som forbi — ikke som ramt. At udelade den
+    ville puste accuracy op ved at fjerne præcis de turns gaten ikke kunne klare.
+    """
+    verdicts, errored = _replay_marked(turns, gate_fn)
     hit = miss = labeled = 0
     confusion: list[dict] = []
-    for v, t in zip(replay(turns, gate_fn), turns):
+    errors: list[dict] = []
+    for i, (v, t) in enumerate(zip(verdicts, turns)):
         want = t.get(label_key)
         if want is None:
             continue
         labeled += 1
+        if errored[i]:
+            miss += 1
+            errors.append({"index": i, "want": str(want), "reason": v.reason,
+                           "ctx": t.get("ctx", t)})
+            continue
         if v.decision.value == str(want):
             hit += 1
         else:
@@ -67,7 +114,7 @@ def score(turns: list[dict], gate_fn: Callable[[dict], Any], *,
                               "ctx": t.get("ctx", t)})
     rate = (hit / labeled) if labeled else 0.0
     return {"labeled": labeled, "hit": hit, "miss": miss,
-            "accuracy": round(rate, 3), "confusion": confusion}
+            "accuracy": round(rate, 3), "confusion": confusion, "errors": errors}
 
 
 def load_fixtures(path: str | Path) -> list[dict]:

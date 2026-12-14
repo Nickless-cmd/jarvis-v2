@@ -7,6 +7,7 @@ those candidates through the governed candidate workflow.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from hashlib import sha1
 from uuid import uuid4
@@ -18,6 +19,8 @@ from core.identity.candidate_workflow import (
 )
 from core.identity.workspace_bootstrap import workspace_memory_paths
 from core.runtime.db import upsert_runtime_contract_candidate
+from core.services.candidate_hygiene import is_transient_line
+from core.services.candidate_tracking import _owner_workspace_for_session
 from core.services.text_clip import clip_text
 
 _EXCERPT_MEMORY_CHARS = 2400
@@ -35,6 +38,7 @@ def consolidate_run_memory(
     user_message: str = "",
     assistant_response: str = "",
     internal_context: str = "",
+    human_user_message: bool = True,
 ) -> dict[str, object]:
     result: dict[str, object] = {
         "consolidated": False,
@@ -62,6 +66,13 @@ def consolidate_run_memory(
         except Exception:
             pass
         return result
+
+    if not human_user_message:
+        # Recurring/heartbeat work has a task brief, not a fresh request from
+        # Bjørn. Consolidating it as "User:" fabricated repeat requests and
+        # unsolicited rule proposals after each scheduled execution.
+        result["skipped_reason"] = "no-human-user-turn"
+        return _finish()
 
     if len(user_message) < 12 and len(assistant_response) < 40:
         result["skipped_reason"] = "conversation-too-short"
@@ -274,6 +285,32 @@ def _run_ollama_consolidation_fallback(prompt: str) -> tuple[str, str]:
             )
             with urllib.request.urlopen(req, timeout=90) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
+            # HOVEDBOGEN (målt 24/11-2026): denne fallback kaldte Ollama direkte
+            # uden at bogføre, så kaldet var usynligt i `costs` uanset model.
+            try:
+                from core.services.ollama_usage import bogfoer_ollama_kald
+
+                _ind = int((data or {}).get("prompt_eval_count") or 0)
+                _ud = int((data or {}).get("eval_count") or 0)
+                _tot = max(0, _ind)
+                _hit = max(
+                    0,
+                    min(int((data or {}).get("prompt_eval_cached_count") or 0), _tot),
+                )
+                bogfoer_ollama_kald(
+                    provider="ollama",
+                    model=model_name,
+                    input_tokens=_ind,
+                    output_tokens=_ud,
+                    cache_hit_tokens=_hit,
+                    cache_miss_tokens=_tot - _hit,
+                    lane="memory_consolidation",
+                )
+            except Exception as _bog_exc:  # noqa: BLE001
+                logging.getLogger(__name__).warning(
+                    "memory-consolidation: kunne ikke bogfoere ollama-kald: %s",
+                    _bog_exc,
+                )
             text = str((data or {}).get("response") or "").strip()
             if text:
                 return text, ""
@@ -409,6 +446,12 @@ def _normalize_memory_items(raw_items: object) -> list[dict[str, str]]:
             line = line or f"- {request}"
         elif not line:
             continue
+        # C (2/10-2026): en flygtig linje — en dato, et handlings-verbum
+        # («fikset», «pushet») eller en indholdsløs titel — er en hændelse,
+        # ikke varig viden. Den blev før løftet til kandidat og levede til
+        # den udløb. Afvis den ved kilden.
+        if target != "REQUEST" and is_transient_line(line):
+            continue
         key = (target, (request or line).lower())
         if key in seen:
             continue
@@ -479,6 +522,10 @@ def _persist_memory_candidates(
             # 2026-09-04 (blok A): «## Lært» læses relevans-udvalgt pr. tur;
             # «## Durable Preferences» blev aldrig læst af nogen prompt.
             write_section="## Lært" if target == "USER.md" else "## Curated Memory",
+            # 9/10-2026 (B før A): kandidaten husker hvem den tilhører, så
+            # apply-vejen kan skrive til den rigtige fil — ikke til den
+            # workspace der tilfældigvis er aktiv (heartbeat = 'bjorn').
+            owner_workspace=_owner_workspace_for_session(str(session_id or "")),
         )
         persisted.append(candidate)
     return persisted
@@ -496,7 +543,11 @@ def _count_repeated_asks(items: list[dict[str, str]], *, session_id: str) -> int
         if item.get("target") == "REQUEST":
             text, kind = str(item.get("request") or ""), "request"
         elif str(item.get("kind") or "") == "correction":
-            text, kind = str(item.get("summary") or "") or str(item.get("line") or ""), "correction"
+            # 4/11-2026: `line` er saetningen i BJOERNS sprog (prompten kraever
+            # det eksplicit, se linje ~356); `summary` er modellens abstraktion.
+            # Regel-forslaget citerede derfor "Correction to my assumption about
+            # the user's identity" — en label Bjoern ikke kan handle paa.
+            text, kind = str(item.get("line") or "") or str(item.get("summary") or ""), "correction"
         else:
             continue
         try:
@@ -632,14 +683,21 @@ def _normalize_line(value: object) -> str:
         return ""
     if not normalized.startswith("- "):
         normalized = f"- {normalized}"
-    return normalized[:220]
+    # 1/10-2026: rå `[:220]` kløvede midt i en sætning. Målt den dag: 8 af 28
+    # kandidater stod på PRÆCIS 220 tegn med en halv sætning til slut
+    # («…Fikset i morges med»). Kandidatens tekst godkendes og skrives ind i
+    # hukommelsen, så en kløvet linje bliver en permanent halv sætning.
+    # `clip_text` klipper ved sætnings- så ord-grænse og sætter kun ellipsis
+    # når der FAKTISK blev klippet — den er allerede importeret her og bruges
+    # af `_daily_excerpt` længere nede.
+    return clip_text(normalized, limit=220)
 
 
 def _normalize_sentence(value: object) -> str:
     normalized = " ".join(str(value or "").split()).strip()
     if normalized.lower() in _NONE_MARKERS:
         return ""
-    return normalized[:220]
+    return clip_text(normalized, limit=220)
 
 
 def _normalize_confidence(value: object) -> str:
@@ -661,3 +719,58 @@ def _daily_excerpt(value: str, *, limit: int) -> str:
     if len(normalized) <= limit:
         return normalized
     return clip_text(normalized, limit=limit)
+
+
+_SURFACE_SCAN = 500  # hvor mange seneste memory.*-events surface'en kigger igennem
+
+
+def build_end_of_run_memory_consolidation_surface() -> dict[str, object]:
+    """Mission Control-surface: hvad blev gemt ved run-slut?
+
+    Kilden er ``memory.end_of_run_consolidation`` (ét event pr. kald, også
+    ved skip) og ``memory.consolidation_model_fallback``. Familien ``memory``
+    deles med andre tjenester, så tallene gælder de seneste ``_SURFACE_SCAN``
+    memory.*-events — ikke al historik.
+    """
+    base = {"mode": "end-of-run-memory-consolidation"}
+    try:
+        events = event_bus.recent_by_family("memory", limit=_SURFACE_SCAN)
+    except Exception as exc:  # surface skal melde årsagen, ikke kaste ind i MC
+        return {**base, "active": False, "signals": {},
+                "reason": f"eventbussen kunne ikke læses: {type(exc).__name__}: {exc}"[:300],
+                "summary": "konsoliderings-events ulæselige"}
+    runs = [e for e in events if e.get("kind") == "memory.end_of_run_consolidation"]
+    fallbacks = [e for e in events if e.get("kind") == "memory.consolidation_model_fallback"]
+    if not runs:
+        return {**base, "active": False,
+                "signals": {"scanned_memory_events": len(events), "model_fallbacks": len(fallbacks)},
+                "reason": f"ingen konsolidering blandt de seneste {len(events)} memory-events",
+                "summary": "ingen konsolidering observeret"}
+    payloads = [e.get("payload") or {} for e in runs]  # nyeste først
+    skipped: dict[str, int] = {}
+    for p in payloads:
+        reason = p.get("skipped_reason")
+        if reason:
+            skipped[str(reason)] = skipped.get(str(reason), 0) + 1
+    consolidated = sum(1 for p in payloads if p.get("consolidated"))
+    candidates = sum(int(p.get("candidate_count") or 0) for p in payloads)
+    n = len(runs)
+    last = runs[0]
+    return {
+        "active": True, **base,
+        "signals": {
+            "runs": n, "consolidated": consolidated, "skipped": sum(skipped.values()),
+            "skipped_reasons": dict(sorted(skipped.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "candidates_proposed": candidates,
+            "memory_updated": sum(1 for p in payloads if p.get("memory_updated")),
+            "user_updated": sum(1 for p in payloads if p.get("user_updated")),
+            "daily_memory_logged": sum(1 for p in payloads if p.get("daily_memory_logged")),
+            "auto_applied_memory": sum(int(p.get("auto_applied_memory_count") or 0) for p in payloads),
+            "auto_applied_user": sum(int(p.get("auto_applied_user_count") or 0) for p in payloads),
+            "rule_proposals": sum(int(p.get("rule_proposals") or 0) for p in payloads),
+            "model_fallbacks": len(fallbacks), "scanned_memory_events": len(events),
+            "last_run_at": last.get("created_at"),
+        },
+        "summary": (f"{n} run-slut, {consolidated} konsolideret, {candidates} kandidater; "
+                    f"{len(fallbacks)} model-fallbacks; seneste {last.get('created_at')}"),
+    }

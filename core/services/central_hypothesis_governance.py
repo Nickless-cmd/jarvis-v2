@@ -22,10 +22,13 @@ Alt self-safe.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
+
+logger = logging.getLogger(__name__)
 
 # ── Frossen kerne: værnenes egne konstanter (filosof-lensen: en selv-muterende Central skal have
 #    mindst ét punkt den ikke kan mutere). verify_frozen_core() er en tripwire mod runtime-mutation. ─
@@ -112,7 +115,12 @@ def is_expired(created_at_iso: str, ttl_seconds: float, *, now: datetime | None 
         if t.tzinfo is None:
             t = t.replace(tzinfo=timezone.utc)
     except Exception:
-        return False
+        # Kan datoen ikke laeses, er den ikke et bevis paa liv. Modulet hviler paa
+        # Popper-asymmetrien: en hypotese skal DO let og bekraeftes svaert. Foer
+        # 4/10-2026 gav en ulaeselig dato «ikke udloebet» — hypotesen levede for
+        # evigt, stik imod sin egen docstring om falsificering ved tavshed.
+        logger.warning("is_expired: ulaeselig created_at (%r) — regner den som udloebet", created_at_iso)
+        return True
     n = now or datetime.now(timezone.utc)
     return (n - t).total_seconds() > float(ttl_seconds)
 
@@ -388,7 +396,14 @@ def evaluate(hyp: dict[str, Any], *, confirming_evidence: list[dict[str, Any]] |
         grounded = [e for e in evidence if is_externally_grounded(e, verifier=verifier)]
         if created and is_expired(created, hyp.get("ttl_seconds") or 0, now=now):
             if not any(e.get("supports") for e in grounded):
-                return GovernanceVerdict(False, 0.0, False, "død: TTL udløb uden ekstern bekræftelse")
+                # 4/11-2026: UDLOEB ER IKKE FALSIFIKATION. Denne gren returnerede alive=False,
+                # som generatoren skrev som status='dead', outcome='falsified' — stik imod
+                # sweeperens egen kontrakt ("udloebet er IKKE falsificeret: raekken bevares,
+                # outcome roeres ikke"). To dommere gav to forskellige svar paa samme
+                # spoergsmaal. Udløb siger noget om TESTPERIODEN, ikke om hypotesens
+                # sandhed: returnér levende-men-handl-ikke, og lad sweep'en skrive 'expired'.
+                return GovernanceVerdict(True, float(hyp.get("confidence") or 0.0), False,
+                                         "TTL udloeb uden ekstern bekræftelse — udloeb, ikke falsifikation")
 
         # Circular-karantæne.
         if is_circular(hyp_id, evidence):
@@ -396,8 +411,20 @@ def evaluate(hyp: dict[str, Any], *, confirming_evidence: list[dict[str, Any]] |
                                      "karantæne: overvejende selv-udløst bekræftelse", quarantined=True)
 
         # Popper-opdatering — KUN på eksternt-jordet+verificeret evidens.
+        #
+        # IDEMPOTENS (målt 4/11-2026): uden dedup tæller samme observation én gang pr.
+        # levering. Målt: 0,5 + samme bekræftelse ×5 → 0,613; 0,5 + samme falsifikation
+        # ×2 → 0,125. En genafspilning efter genstart eller en dobbelt-leveret evidens
+        # ville altså flytte confidence uden at virkeligheden sagde noget nyt. Nøglen er
+        # (source, ground_ref) — det anker der gør evidensen eksternt jordet i første
+        # omgang. Evidens uden ground_ref er allerede afvist af is_externally_grounded.
         conf = float(hyp.get("confidence") or 0.0)
+        seen: set[tuple[str, str]] = set()
         for e in grounded:
+            key = (str(e.get("source") or ""), str(e.get("ground_ref") or "").strip())
+            if key in seen:
+                continue
+            seen.add(key)
             conf = apply_outcome(conf, falsified=bool(e.get("falsifies")))
         conf = round(conf, 4)
 

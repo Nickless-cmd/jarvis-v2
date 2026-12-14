@@ -31,12 +31,14 @@ scipy
 scikit-learn     # import: sklearn
 sympy
 chromadb
-sentence-transformers
+fastembed        # ONNX-embedder — all-MiniLM-L6-v2 uden torch (se experience_substrate)
+sentence-transformers  # reserve hvis fastembed mangler; kræver torch
 faster-whisper   # import: faster_whisper
 openwakeword
 
 # ── Media / voice ─────────────────────────────────────────────────
 Pillow           # import: PIL
+pytesseract      # OCR — requires the `tesseract` binary, see scripts/install_system_deps.py
 opencv-python    # import: cv2
 moviepy
 fonttools        # import: fontTools
@@ -59,7 +61,7 @@ google-api-python-client      # import: googleapiclient / google
 google-auth-oauthlib          # import: google_auth_oauthlib
 stripe
 python-binance                # import: binance
-fastmcp
+fastmcp==3.2.2   # pinnet: 4.x evaluerer @mcp.tool-annotationer eager (målt 9/12-2026)
 
 # ── System / CLI / utils ──────────────────────────────────────────
 psutil

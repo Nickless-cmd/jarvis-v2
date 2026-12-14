@@ -1,0 +1,774 @@
+.chat-flow {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  /* FOLDENS tal, ikke fadens (Bjørn 26/11-2026: «timingen på faden skal være
+     mere ala hoveds animation»).
+
+     Folden og faden var to ure der ikke var enige: folden kørte `--dur-sheet`
+     (300 ms) med `--ease-out`, mens faden havde sit EGET hardcodede tal —
+     160 ms `ease-in`. Målt: runden var væk når folden var 53 % gennemført, så
+     der i mere end halvdelen af foldets rejse lukkede en TOM boks sammen. Det
+     er «blinket»: ikke en animation der fejler, men to der ikke er færdige
+     samtidig.
+
+     Nu læser BÅDE fold-reglerne nedenfor og faden denne variabel, så de ikke
+     kan divergere næste gang foldens tal justeres. */
+  --fold-varighed: var(--dur-fold);
+  --fold-kurve: var(--ease-fold);
+}
+
+/* Hovedet er en label over indholdet i chat mode, ikke en selvstændig blok.
+ *
+ * Bjørn 14/11-2026: «fjern skill linjen mellem hoved og besked … og ryk hoved
+ * tætter på beskeden». Stregen er slukket i komponenten (`skillelinje={false}`),
+ * men `turhoved.css` reserverer stadig plads til den: 8px bund-padding beregnet
+ * til `::after`, plus 8px bund-margin når folden er lukket. Sammen med
+ * `.chat-flow`s 10,4px grid-gap blev det ~21px luft mellem den linje der
+ * beskriver turen og selve turen.
+ *
+ * Scopet til `.chat-flow`, så code mode beholder sin streg og sin højde —
+ * `turhoved.css` er delt mellem de to flader og må ikke ændres globalt. */
+.chat-flow .rv-tur,
+.chat-flow .rv-tur[aria-expanded='false'] {
+  /* Højde og bund-luft ejes nu GLOBALT af `turhoved.css` (hovedet er sit
+   * indhold). Her stod tre overstyringer fra 14/11-2026, der kompenserede for
+   * den 33px-højde der var beregnet til skillestregen. Stregen er væk, og
+   * kompensationen bor nu der hvor årsagen var — to steder der retter samme
+   * tal er hvordan de driver fra hinanden. Kun typografien hører her. */
+  border-bottom-color: transparent;
+  /* `turhoved.css` siger `font-family: inherit`, men chatvisningen er ikke
+   * altid inden for den container der sætter fonten — målt 14/11-2026 faldt
+   * hovedet tilbage til browserens serif (Times New Roman) ved 14px. En label
+   * i serif læses som en fejl, ikke som et valg. Samme font som brødteksten
+   * i `chat-reading.css`, så hoved og besked taler samme sprog. */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif;
+  /* Samme størrelse som rundelinjens tekst i code mode (`.rv-slags`,
+   * `.rv-sum` og `.rv-arbejdsknap` er alle 14px). Bjørn 14/11-2026: «lige som
+   * i code mode skal font være lige så stor som runde linjens font størrelse».
+   *
+   * Jeg satte den først til 13px ud fra en idé om at en label skal være mindre
+   * end sit indhold. Målt blev det 13px mod code modes 14px — en divergens
+   * ingen havde bedt om, og hovedet blev spinkelt ved siden af de 16px
+   * brødtekst. Urets cifre bliver i 13px (`.rv-turTid`), præcis som
+   * `.rv-rundeur` er 13px ved siden af 14px tekst i code mode. */
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: 0.005em;
+}
+
+/* Den lukkede gruppe må ikke koste grid-plads — men den må heller ikke
+ * fjernes fra layoutet. Se den samlede regel efter `.chat-flow-gruppe-ydre`
+ * nedenfor (18/11-2026). */
+
+
+.chat-flow > .rv-tur + * {
+  margin-top: 0;
+}
+
+/* Hovedet og svaret er ÉN blok (Bjørn 15/11-2026: «gapet mellem hoved og
+   besked skal være mindre» → 16/11: «det burde stå lige hen over»).
+   Uden denne regel arver parret `.chat-flow`s 10,4px grid-gap — samme afstand
+   som mellem to selvstændige blokke.
+
+   FÆLDE (målt 15/11-2026): reglen brugte `+` (nabo), men
+   `.chat-flow-gruppe-ydre` ligger mellem hovedet og `.chat-flow-answer`, så
+   den matchede aldrig — heller ikke da gruppen er `display: none`, fordi `+`
+   ser på DOM'en og ikke på layoutet. Svaret beholdt derfor hele grid-gappet.
+   `~` (general sibling) ser hen over gruppen. */
+.chat-flow > .rv-tur ~ .chat-flow-answer,
+.chat-flow > .rv-tur ~ .chat-flow-gruppe-ydre {
+  margin-top: -6.4px;
+}
+
+.chat-flow-activity {
+  display: block;
+  min-height: 1.35rem;
+  overflow: hidden;
+  /* `min-height` bevares: vi fjerner synlighed, ikke højde — ellers ville
+     selve faden skabe det hop den skal fjerne. */
+}
+
+/* KUN rundelinjen fader. Synteselinjen skal blive stående — første udgave
+   satte attributten på den fælles wrapper, så begge forsvandt samtidig og
+   skærmen blev tom (Bjørn 22/10-2026: «det var kun runde linjen»). */
+.chat-flow-round {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+
+.chat-flow-round[data-pacing-skjult] {
+  opacity: 0;
+  transform: translateY(3px);
+  pointer-events: none;
+  /* Faden ARVER foldens varighed og kurve (26/11-2026). Her stod et eget tal:
+     160 ms `ease-in` mod foldens 300 ms `ease-out`. `ease-in` starter langsomt,
+     så runden HÆNGTE på fuld synlighed mens hovedet allerede farvede af sted —
+     og rev sig så løs til sidst. Runden var væk ved 160 ms af foldens 300, så
+     der i 53 % af rejsen lukkede en TOM boks sammen. Det er blinket. */
+  transition-duration: var(--fold-varighed);
+  transition-timing-function: var(--fold-kurve);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-round { transition: none; transform: none; }
+}
+
+/* Gruppen under turens hoved: én levende statuslinje under stregen eller
+   arbejdsdetaljerne, når en afsluttet tur foldes ud.
+   `display: flex` ovenfor slår browserens egen [hidden]-regel — samme fælde
+   som `.raekkevisning .rv-gruppe` (målt 22/9-2026). Uden linjen skjuler
+   `hidden` ingenting. */
+.chat-flow-gruppe {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.2rem;
+  min-width: 0;
+}
+
+/* Søsteren til `.chat-flow-gruppe` manglede en regel, og et grid-item uden
+   `min-width` arver `auto` — altså indholdets min-content-bredde som gulv.
+   Kunne indholdet ikke krympe (langt ubrydeligt ord, bred tabel, lang URL),
+   overløb det grid'et, og `.transcript` har `overflow-x: hidden` uden nogen
+   vandret scroll-vej: overskuddet blev KLIPPET, ikke ombrudt.
+   (Målt 20/10-2026 som latent fejl — symptomet blev den gang lukket ad en
+   anden vej med `content-visibility`, så denne regel er den strukturelle.) */
+.chat-flow-answer {
+  min-width: 0;
+}
+
+/* ── DET FLADE DOKUMENTFLOW (26/11-2026) ──────────────────────────────────
+   Segmenterne er turens rækkefølge som DOM: besvarelse og runde i den orden
+   de faktisk skete. Containeren arver `.chat-flow`s gap, så afstanden mellem
+   to segmenter er den samme som mellem de gamle faste containere — ellers
+   ville det flade flow se ud som en anden slags besked.
+
+   Runde-containeren får en indgang der læser FOLDENS tal (se `--fold-varighed`
+   øverst). Det er ikke kosmetik: sidste gang fik faden sit eget hardcodede tal,
+   og så lukkede en tom boks sammen i mere end halvdelen af foldets rejse. Et
+   tredje ur ville genskabe præcis den fejl. */
+.chat-flow-segmenter,
+.chat-flow-runder-efter {
+  display: grid;
+  gap: inherit;
+  min-width: 0;
+}
+
+/* RUNDE-CONTAINEREN ER EN GRID-WRAPPER (Bjørn 27/11-2026).
+ *
+ * Den animerer `grid-template-rows: 1fr → 0fr` — samme mønster som
+ * `.chat-flow-gruppe-ydre` længere nede, af samme grund.
+ *
+ * ## Hvorfor ikke `max-height` (målt 27/11-2026 i Chromium)
+ *
+ * Loftet var 2400px mens containerens faktiske højde var 74px — 32 gange for
+ * højt. De første to tredjedele af transitionen foregik derfor i intervallet
+ * 2400 → 74px, hvor INTET synligt ændrede sig, og resten klappede sammen i to
+ * spring på 30 og 21px. Målt kurve: ved 198ms var opacity 0,07 (teksten
+ * praktisk talt væk) mens højden stadig var 74,4px. Brugeren så et HUL: teksten
+ * forsvandt, en tom boks stod tilbage, og så klappede den sammen.
+ *
+ * `1fr → 0fr` interpolerer mod den FAKTISKE højde, så synlighed og plads
+ * følges ad hele vejen — uanset om containeren er 40 eller 400px høj.
+ *
+ * ## `align-self: start` er ikke kosmetik
+ *
+ * Uden den STRÆKKES elementet som grid-item, og en negativ margin giver det
+ * MERE plads i rækken i stedet for mindre. Målt 18/11-2026 på gruppe-ydre:
+ * med `align-self: auto` blev den lukkede gruppe 16,78px høj — næsten præcis
+ * summen af dens egne negative margins.
+ *
+ * ## Barnet skal have `min-height: 0`
+ *
+ * Et grid-barns automatiske minimum er dets indholdshøjde, så `0fr` ville
+ * ellers ikke kunne klemme rækken til nul. */
+.chat-flow-runde {
+  display: grid;
+  align-self: start;
+  /* MÅLT 14/12-2026: `align-self: start` i flex-kolonnen gjorde containeren
+     INDHOLDSBRED — 93 px mod forælderens 342 px. Så længe runden kun bar
+     korte værktøjssummeringer så det rigtigt ud, men en TEKSTBLOK i runden
+     blev lagt i en 93 px kolonne og brudt op ét ord per linje (Bjørns
+     skærmbillede 14/12: «Der find / es ikke en root / -ad / gang / sk / ode»).
+     `width: 100%` giver runden forælderens bredde uden at røre
+     `align-self`, som den negative margin-baserede kollaps er afhængig af. */
+  width: 100%;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  /* INDGANGEN GLIDER, DEN POPPER IKKE (Bjørn 27/11-2026: «den extra runde
+     efter slut beskeden … bliver revet væk i samme sekund»).
+     `chat-flow-enter` animerede kun opacity 0,72 → 1 og 4 px translateY:
+     HØJDEN sprang fra 0 til fuld i én frame. Målt i Chromium stod
+     runde-containeren på 74,39 px allerede i første frame, så den «kom til»
+     i stedet for at glide ind — og når den samtidig erstattede den gamle
+     gruppe, blev hele overgangen et hak. Denne keyframe animerer højden,
+     margenen og opaciteten sammen, så rækken vokser ind over foldens ur. */
+  animation: chat-flow-runde-ind var(--fold-varighed) var(--fold-kurve);
+  transition:
+    grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve),
+    margin-bottom var(--fold-varighed) var(--fold-kurve);
+}
+
+@keyframes chat-flow-runde-ind {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    /* Samme gap-neutralisering som `kollapset` bruger, så rækken ikke
+       efterlader 10,4 px luft mens den vokser. */
+    margin-bottom: -0.65rem;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    margin-bottom: 0;
+  }
+}
+
+.chat-flow-runde > * {
+  min-height: 0;
+}
+
+/* Indholdet er ÉN række — se kommentaren i komponenten. Wrapperen findes kun
+   for at grid'en har præcis ét barn at animere; den må ikke selv skabe luft. */
+.chat-flow-runde-indhold {
+  min-height: 0;
+  min-width: 0;
+}
+
+/* LEVETIDEN (26/11-2026). `data-levetid` sættes af komponenten, ikke gættet af
+   CSS: et runde-segment er `live` så længe turen kører — også når det ligger
+   efter slutsvaret, og også mens pacen stadig har tekst tilbage — og
+   `kollapset` først når turen er terminal OG pacen er drænet.
+
+   ET KOLLAPS FJERNER PLADS (GPT, 26/11-2026): «kollapset reducerer aktuelt kun
+   opacity til 0.55. Det er ikke et kollaps.» Med `opacity` alene blev
+   indholdet stående i sin fulde højde, så besvarelserne ikke kunne glide
+   sammen — brugeren så arbejde der var «væk» men stadig skubbede. Nu går
+   højden, margenen og synligheden ned samtidig, over foldens ur. */
+/* GAP'ET SKAL OGSÅ VÆK (Bjørn 27/11-2026): «.chat-flow-segmenter bruger
+ * gap: inherit. En container med 0 px højde kan derfor stadig optage indirekte
+ * plads.»
+ *
+ * Målt: `.chat-flow` har `gap: 0.65rem` og `.chat-flow-segmenter` arver den.
+ * En kollapset runde-container efterlod derfor sit gap i flowet — 10,4px tom
+ * luft mellem besvarelse A og B, selv om containeren var 0px høj. Besvarelserne
+ * kunne ikke glide sammen, fordi der stadig stod et usynligt mellemrum imellem
+ * dem.
+ *
+ * Løsningen er den samme som gruppe-ydre bruger: en negativ `margin-bottom` på
+ * præcis gap-værdien neutraliserer det ekstra grid-gap. Fordi den animerer
+ * sammen med rækken, forsvinder pladsen i ÉN jævn bevægelse i stedet for at
+ * rykke først. `0.65rem` = 10.4px ved 16px rod; regnet i rem så den følger
+ * brugerens skriftstørrelse. */
+.chat-flow-runde[data-levetid='kollapset'] {
+  animation: none;
+  opacity: 0;
+  grid-template-rows: 0fr;
+  margin-bottom: -0.65rem;
+  pointer-events: none;
+}
+
+/* FØRST HER MÅ NODEN AFMONTERES (Bjørn 27/11-2026): «Containeren skal først
+ * afmonteres efter den afsluttede transition, uden et efterfølgende
+ * layout-hop.»
+ *
+ * `unmount` sættes af komponenten EFTER `--fold-varighed` er gået — ikke ved
+ * `kollapset`. På det tidspunkt er rækken allerede 0fr og gap'et neutraliseret,
+ * så noden optager nul plads. Fjernes den, ændrer layoutet sig derfor ikke:
+ * intet hop. Sættes den derimod til `display: none` mens transitionen kører,
+ * ville der ikke være noget at animere — og det er præcis det hop vi undgår. */
+.chat-flow-runde[data-levetid='unmount'] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-runde {
+    animation: none;
+  }
+  .chat-flow-runde[data-levetid='kollapset'] {
+    transition: none;
+  }
+}
+
+/* Leverancen (widgetten) ankommer EFTER pacen — Bjørn 29/10-2026: «det bør kun
+   tilføjes naturligt i enden af pacen altså ikk før pacen er slut med en
+   levende forlængning? fade eller sådan noget?»
+
+   Pladsen reserveres MENS den venter. Uden den ville layoutet hoppe i stedet
+   for widgetten, og så var rykket bare blevet blødere. Højden er et skøn over
+   en typisk flade — bevidst rund og lille nok til ikke at efterlade et hul. */
+.chat-flow-leverance-plads {
+  min-height: 120px;
+}
+
+/* Faden er den SAMME som `flade-ankomst` i chat-reading.css — ét sprog for
+   «noget lander», ikke to. `key` på elementet er attachment-id'et, så
+   animationen kun kører når blokken er NY; ellers ville widgetten danse hver
+   gang paceren rykker et tegn i teksten ovenover. */
+.chat-flow-leverance {
+  --flade-ankomst-ms: 180ms;
+  --flade-ankomst-px: 10px;
+  animation: flade-ankomst var(--flade-ankomst-ms) ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-leverance {
+    animation-name: flade-ankomst-ren;
+    animation-duration: var(--flade-ankomst-ms);
+  }
+}
+
+/* 20/10-2026 (Bjørn): «synteser og runder forsvinder i et blink». Gruppen blev
+   fjernet med `hidden`, altså `display: none` i én frame — der var ingen højde
+   at animere fra, og hele billedet rykked sammen med præcis linjernes højde.
+   Nu bliver den i DOM'en, og den ydre ramme glider fra `1fr` til `0fr`.
+   Grid-rækker kan animeres i både Chromium og Safari; `height: auto` ville
+   kræve `interpolate-size`, som kun Chromium har — og så ville PWA'en på
+   telefonen stadig knække. */
+.chat-flow-gruppe-ydre {
+  display: grid;
+  /* Uden `align-self: start` STRÆKKES elementet som grid-item, og en negativ
+     margin giver det så MERE plads i rækken i stedet for mindre. Målt
+     18/11-2026: med `align-self: auto` blev den lukkede gruppe 16,78px høj —
+     næsten præcis summen af dens egne negative margins (6,4 + 10,4). */
+  align-self: start;
+  grid-template-rows: 1fr;
+  /* `grid-template-rows` og `margin-top` animerer sammen: rækken folder ud
+     samtidig med at den negative margin slipper sit tag i grid-gappet, så
+     svaret bevæger sig i ÉN jævn bevægelse i stedet for at rykke først. */
+  transition:
+    grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    margin-top var(--fold-varighed) var(--fold-kurve);
+}
+
+.chat-flow-gruppe-ydre[data-aaben='false'] { grid-template-rows: 0fr; }
+
+/* DEN LUKKEDE GRUPPE: nul plads — uden at forsvinde fra layoutet (18/11-2026).
+ *
+ * To krav stod i direkte modstrid, og begge var rigtige:
+ * 20/10-2026 blev `display: none` fjernet, fordi den slog fold-transitionen
+ * ud — der var intet at animere, så folden hoppede.
+ * 14/11-2026 blev den GENINDFØRT, fordi den lukkede gruppe ellers stod som et
+ * tomt grid-item og kostede to grid-gaps (20,8px luft mellem hoved og besked).
+ *
+ * Begge er løst nu, og svaret er at `display: none` ikke må bruges — hverken
+ * med eller uden `allow-discrete`:
+ *
+ * MÅLT 18/11-2026 i Chromium. Med `display: none` + `allow-discrete` +
+ * `@starting-style` startede rækken ganske vist på 0px, men `hovedTilSvar`
+ * sprang fra 4px til 14,39px i frame 0 — præcis ÉT grid-gap. Elementet er
+ * fjernet fra grid-flowet når det er `display: none`, så den lukkede fold
+ * koster nul gaps; i det øjeblik `display` skifter til `grid`, er elementet
+ * tilbage som grid-item og gap'et slår ind med fuld styrke MED DET SAMME.
+ * Svaret rykker 10px ned, før glidningen begynder. Det er hoppet.
+ *
+ * Løsningen er at elementet aldrig forlader layoutet: rækken går til `0fr`,
+ * barnets `padding-top` nulstilles (ellers er gulvet 3,19px), og det ekstra
+ * grid-gap under gruppen neutraliseres med en negativ `margin-bottom` på
+ * præcis `--gap`-værdien. Så koster den lukkede fold nul plads — og fordi der
+ * ikke sker noget diskret skift, har åbningen ALTID en før-tilstand og glider
+ * af sig selv, uden `@starting-style`.
+ *
+ * Målt: lukket 0px / hovedTilSvar 4px, og begge dele uændrede gennem hele
+ * transitionen indtil indholdet faktisk folder ud. */
+.chat-flow > .chat-flow-gruppe-ydre[data-aaben='false'] {
+  grid-template-rows: 0fr;
+}
+
+.chat-flow > .chat-flow-gruppe-ydre[data-aaben='false'] > .chat-flow-gruppe {
+  padding-top: 0;
+}
+
+/* SVARET bærer kompensationen for det ekstra grid-gap (18/11-2026).
+ *
+ * Målt: med den lukkede gruppe som nul-højt grid-item koster den stadig to
+ * grid-gaps (20,8px), og kun det ene neutraliseres af `-6.4px` på svaret.
+ * En negativ margin på GRUPPEN hjælper ikke — `align-self: start` flytter
+ * ganske vist gruppen, men grid-rækkens højde clampes til 0, så gap'et under
+ * den bliver stående. Målt: `hovedTilSvar` blev 14,39px uanset hvor meget
+ * gruppens margin blev trukket op.
+ *
+ * Kompensationen lægges derfor på det element der faktisk skal flyttes:
+ * svaret. Lukket trækkes det `-0.65rem` længere op (præcis ét gap), og ved
+ * åbning glider det tilbage til `-6.4px` i takt med at rækken folder ud — så
+ * svaret bevæger sig i én jævn bevægelse fra første frame, i stedet for at
+ * rykke 10px ned og derefter glide. */
+.chat-flow > .rv-tur ~ .chat-flow-answer {
+  transition: margin-top var(--fold-varighed) var(--fold-kurve);
+}
+
+.chat-flow > .rv-tur ~ .chat-flow-gruppe-ydre[data-aaben='false'] ~ .chat-flow-answer {
+  margin-top: calc(-0.65rem - 6.4px);
+}
+
+/* (18/11-2026) `@starting-style` er FJERNET herfra.
+ *
+ * Den var svaret på «et display: none-element har ingen før-tilstand» — men
+ * den løste kun halvdelen: rækken startede på 0px, mens svaret alligevel
+ * rykkede 10,4px ned i frame 0, fordi grid-gappet slog ind i samme øjeblik
+ * elementet blev et grid-item igen. Målt tre gange: `@starting-style` ændrede
+ * intet på `hovedTilSvar`.
+ *
+ * Siden 18/11 forlader den lukkede fold aldrig layoutet (se reglen ovenfor),
+ * så der er ingen manglende før-tilstand at kompensere for. Reglen blev stå-
+ * ende som død kode der SÅ ud som mekanismen — præcis den slags der får et
+ * system til at se rigtigt ud uden at være det. */
+
+
+.chat-flow-gruppe-ydre > .chat-flow-gruppe {
+  /* Uden `min-height: 0` nægter et grid-barn at krympe under sit indhold, og
+     rækken kan ikke lukkes i det hele taget. */
+  min-height: 0;
+  overflow: clip;
+  /* Målt 20/10-2026: uden denne linje landede den lukkede gruppe på 3,19 px —
+     `overflow: clip` fjerner indholdet, men ikke gruppens egen `padding-top`
+     (0.2rem). Et 3 px-residual er præcis det hop vi er ved at fjerne, så
+     luften skal animeres væk sammen med højden. */
+  transition: padding-top var(--fold-varighed) var(--fold-kurve);
+}
+
+.chat-flow-gruppe-ydre[data-aaben='false'] > .chat-flow-gruppe { padding-top: 0; }
+
+/* SVARET ER SYNLIGT MENS FOLDET ANIMERER (Bjørn 28/11-2026).
+ *
+ * Her stod `.chat-flow-answer[data-fold-pending] { visibility: hidden; }`:
+ * svaret blev holdt usynligt indtil fold-animationen var færdig, fordi det
+ * ellers stod fremme ~230 ms før foldet var nede. Men det gjorde paceren til
+ * en skjult skribent — den skrev bag en usynlig overflade, og når folden
+ * løftede sløret, stod der allerede pacet tekst. Det er det «dump» Bjørn
+ * afviser.
+ *
+ * Foldet skjuler kun SIT EGET indhold (synteser og runder). Svaret ligger
+ * under gruppen i layoutet, så det glider op i samme bevægelse som folden
+ * kollapser — uden at nogen skjuler det imens. Pacing og fold er derfor
+ * uafhængige, præcis som de skal være. */
+
+/* Bevægelsen er kosmetisk — hvem der har slået animationer fra, skal ikke
+   have et 260 ms vindue hvor indholdet er halvt synligt. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-gruppe-ydre { transition: none; }
+}
+
+.chat-flow-synthesis {
+  color: var(--text-secondary, #8f98a3);
+  line-height: 1.35;
+}
+
+/* Den levende syntese. Selve overgangen mellem to synteser ligger nu i
+   `SynteseLinje` (gammel fader ud oveni ny, i samme grid-celle) — her er kun
+   rammen. `chat-flow-enter` er fjernet: den animerede hele linjen ved hver
+   genmontering og gav netop det hop Bjørn så, oveni at den kæmpede med
+   lag-animationen indeni (17/10-2026). */
+.chat-flow-live-synthesis {
+  min-height: 1.35em;
+  overflow: visible;
+  /* Syntesen er indhold og skal læses som primær tekst — hvid i mørkt tema,
+     sort i lyst. `--fg-1` er temaets primære forgrund; den tidligere
+     `--text-primary` findes ikke i tokens, så den faldt tilbage til en fast
+     nær-hvid der blev usynlig i lyst tema. */
+  color: var(--fg-1);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  contain: paint;
+}
+
+/* De generelle LabelSkift-regler er med vilje énlinjede til tool-labels.
+   En syntese er derimod indhold og er kortlivet: netop derfor skal hele den
+   kunne læses, før den afløses af næste syntese. */
+.chat-flow-live-synthesis .ls-grid,
+.chat-flow-live-synthesis .ls-lag,
+.chat-flow-live-synthesis .ls-tekst {
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chat-flow-live-synthesis .ls-lag {
+  /* 14/11-2026: syntesen er nu markdown (afsnit, lister, fed), ikke én
+     tekstlinje. `inline-flex` fra tool-label-reglen ville presse blokkene ind
+     i en flex-række og gøre afsnittene til flex-items uden margin-kollaps —
+     derfor blok her, mens tool-labels beholder deres inline-flex. */
+  display: block;
+  align-items: start;
+}
+
+.chat-flow-live-synthesis .ls-tekst {
+  display: block;
+  overflow: visible;
+}
+
+/* Markdown-typografien i syntesen. Den arver slutsvarets form, men strammere:
+   en syntese er mellemtekst der afløses, så afsnitsafstanden skal bære
+   læsbarheden uden at linjen vokser ud af syne. `:first-child`/`:last-child`
+   nulstilles, ellers giver første og sidste afsnit et hul mod rundelinjen. */
+.chat-flow-live-synthesis .ls-tekst > :first-child { margin-block-start: 0; }
+.chat-flow-live-synthesis .ls-tekst > :last-child { margin-block-end: 0; }
+.chat-flow-live-synthesis .ls-tekst p { margin: 0 0 0.9em; }
+.chat-flow-live-synthesis .ls-tekst p:last-child { margin-block-end: 0; }
+.chat-flow-live-synthesis .ls-tekst ul,
+.chat-flow-live-synthesis .ls-tekst ol {
+  margin: 0.2em 0 0.6em;
+  padding-inline-start: 1.25em;
+}
+.chat-flow-live-synthesis .ls-tekst li { margin-block: 0.35em; }
+.chat-flow-live-synthesis .ls-tekst li > p { margin: 0; }
+.chat-flow-live-synthesis .ls-tekst strong { color: var(--fg-1); font-weight: 600; }
+.chat-flow-live-synthesis .ls-tekst code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.92em;
+  padding: 0.08em 0.32em;
+  border-radius: 0.3em;
+  background: var(--bg-2, rgb(255 255 255 / 7%));
+}
+.chat-flow-live-synthesis .ls-tekst pre {
+  margin: 0.3em 0 0.6em;
+  padding: 0.5em 0.65em;
+  border-radius: 0.5em;
+  background: var(--bg-2, rgb(255 255 255 / 7%));
+  overflow-x: auto;
+}
+.chat-flow-live-synthesis .ls-tekst pre code { padding: 0; background: none; }
+.chat-flow-live-synthesis .ls-tekst h1,
+.chat-flow-live-synthesis .ls-tekst h2,
+.chat-flow-live-synthesis .ls-tekst h3,
+.chat-flow-live-synthesis .ls-tekst h4 {
+  margin: 0.5em 0 0.35em;
+  font-size: 1em;
+  line-height: 1.3;
+}
+
+/* Status + rundelinje ligger som linje to DIREKTE under syntesen. Den vokser
+   kun med sit indhold, så fold-pilen står lige efter rundeteksten i stedet
+   for ude ved chatviewets højre kant. */
+.chat-flow-round {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-flow-round-line {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 1.35em;
+  align-items: flex-start;
+  gap: 7px;
+  overflow: visible;
+  /* 15/11-2026 (Bjørn: «det samme for gappet mellem rundelinjerne og top og
+     bund af synteserne»). `padding-block: 2px` oveni `.chat-flow`s 10,4px
+     grid-gap gav ~14px mellem rundelinjen og den syntese den beskriver — de
+     to er én enhed, ikke to afsnit. Padding er 0 nu, og parret strammes
+     nedenfor. */
+  padding-block: 0;
+  color: var(--fg-2, #aeb6bf);
+}
+
+/* Rundelinjen og syntesen over den hører sammen. Uden denne regel arver de
+   `.chat-flow`s 10,4px grid-gap, som er afstanden mellem SELVSTÆNDIGE blokke
+   — ikke mellem en stemme og dens indhold. 6px, samme par-afstand som code
+   mode bruger i `raekkevisning.css`, så de to flader føles ens. */
+.chat-flow-live-synthesis + .chat-flow-round,
+.chat-flow-round + .chat-flow-live-synthesis {
+  margin-top: -4.4px;
+}
+
+.chat-flow-presence {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.35em;
+  color: var(--accent);
+}
+
+/* Ingen `.chat-flow-round-fold` (14/11-2026, Bjørn: «den skal væk»).
+   Knappen stod som en løsrevet `>` på sin egen linje under rundelinjen,
+   fordi aktivitetsgruppen er `display: block`. Rundelinjen er status uden
+   affordances; hovedet er resultatet og bærer fold-pilen. */
+
+.chat-flow-round-label {
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chat-flow-round-label .ls-grid,
+.chat-flow-round-label .ls-lag,
+.chat-flow-round-label .ls-tekst { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+.chat-flow-activity--calm .chat-flow-synthesis {
+  animation: none;
+}
+
+.chat-flow-work {
+  border: 0;
+  color: var(--text-secondary, #8f98a3);
+}
+
+.chat-flow-work > summary {
+  cursor: pointer;
+  width: 100%;
+  min-height: 33px;
+  padding-block-end: 8px;
+  border-bottom: 0.5px solid var(--line, rgb(255 255 255 / 12%));
+  list-style-position: inside;
+}
+
+.chat-flow-work[open] > .chat-flow-activity {
+  margin-block-start: 8px;
+}
+
+.chat-flow-work--interrupted > summary,
+.chat-flow-work--failed > summary {
+  color: var(--warning, #d8aa69);
+}
+
+.chat-flow-work-details {
+  margin-block-start: 8px;
+}
+
+@keyframes chat-flow-enter {
+  from { opacity: 0.72; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-synthesis,
+  .chat-flow-live-synthesis {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
+.chat-flow-onboarding {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.8rem;
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 10%));
+  border-radius: 0.8rem;
+}
+
+.chat-flow-onboarding-title {
+  margin: 0;
+  color: var(--text-primary, #eef2f5);
+}
+
+.chat-flow-onboarding-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.chat-flow-onboarding-choice {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.7rem;
+  border-radius: 0.65rem;
+  background: var(--surface-raised, rgb(255 255 255 / 4%));
+}
+
+.chat-flow-onboarding-choice h3 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.chat-flow-preview {
+  display: grid;
+  align-content: end;
+  gap: 0.15rem;
+  min-height: 4.3rem;
+  color: var(--text-secondary, #8f98a3);
+  font-size: 0.82rem;
+}
+
+.chat-flow-preview span:last-child {
+  color: var(--text-primary, #eef2f5);
+}
+
+.chat-flow-preview--living span {
+  animation: chat-flow-enter 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.chat-flow-example-label {
+  color: var(--text-tertiary, #707985);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.chat-flow-adaptive-choice {
+  justify-self: center;
+}
+
+/* OVERLEVERINGEN (Bjørn 14/11-2026): «når rundelinjen forsvinder morpher
+ * turhoved — som har kørt hele tiden — ind». Uden en overgang popper hovedet
+ * bare ind på plads; det er et skift, ikke en morph.
+ *
+ * `data-levende` sættes kun mens turen streamer (samme værn som skillestregen
+ * bruger, `turhoved.css:75`), så et reload af persisteret historik animerer
+ * nul ture. Animationen fyrer ved MOUNT — og hovedet mountes netop i det
+ * øjeblik rundelinjen forsvinder, fordi de to nu har hver sin gate. */
+.chat-flow .rv-tur[data-levende] {
+  animation: chat-flow-hoved-ind 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes chat-flow-hoved-ind {
+  from { opacity: 0; transform: translateY(-2px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow .rv-tur[data-levende] { animation: none; }
+}
+
+@media (max-width: 640px) {
+  .chat-flow-onboarding-choices { grid-template-columns: 1fr; }
+}
+
+.chat-flow-suggestion {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.7rem 0.8rem;
+  border-inline-start: 2px solid var(--accent, #55c7c2);
+  color: var(--text-secondary, #8f98a3);
+}
+
+.chat-flow-suggestion p { margin: 0; }
+
+.chat-flow-suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Only the rounds between answer sections own collapse and opacity. */
+.chat-flow-answer--ordered { display: flex; flex-direction: column; gap: 0; }
+/* VENDING MIDT I EN FOLD MÅ IKKE HOPPE (målt 10/12-2026, frame for frame i Chromium).
+   Indgangsanimationen `chat-flow-runde-ind` starter ved 0fr/opacity 0. `kollapset` slår den fra
+   med `animation: none`, så hver genåbning genstartede den fra NUL uanset hvor langt kollapset
+   var nået: højden gik 50 → 0, 26 → 13 og 3 → 0 px på én frame. En runde glider kun ind ved sin
+   FØDSEL (`live`); alle senere skift er rene transitioner fra den aktuelle værdi. Margenen står
+   også i transitionen — den skiftede før uden glidning (8 px → 0). */
+.chat-flow-answer--ordered > .chat-flow-runde:not([data-levetid='live']) { animation: none; }
+.chat-flow-answer--ordered > .chat-flow-runde {
+  transition:
+    grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve),
+    margin-block var(--fold-varighed) var(--fold-kurve);
+}
+.chat-flow-answer--ordered > .chat-flow-answer-text + .chat-flow-answer-text { margin-top: 12px; }
+.chat-flow-answer--ordered > .chat-flow-runde { margin-block: 8px; }
+.chat-flow-answer--ordered > .chat-flow-runde[data-levetid='kollapset'] { margin-block: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-answer--ordered > .chat-flow-runde { transition: none; }
+}
+
+.chat-flow-answer--ordered > .chat-flow-runde > .chat-flow-runde-indhold { overflow: hidden; }

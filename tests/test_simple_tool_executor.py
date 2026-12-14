@@ -116,3 +116,132 @@ def test_parallel_propagates_contextvars_to_workers(monkeypatch):
         _SCOPE.reset(token)
     observed = {scope for (_n, _i, scope) in record}
     assert observed == {"OWNER_SCOPE"}, f"worker context not propagated: {observed}"
+
+
+# ── Indbakke-gaten i mutationspunktet (Opgave 4, 3/10-2026) ─────────────────
+
+def test_indbakkens_trin_1_varsel_NAAR_tool_resultatet():
+    """Det led der mangler oftest: koden er korrekt, ingen leverer den.
+
+    Tælleren i `inbox_items` tæller «leverede påmindelser». Blev varslet
+    beregnet i gaten og smidt væk her, ville trin 2 fyre på påmindelser der
+    aldrig nåede modellen — en gate der straffer for noget der ikke blev sagt.
+    Derfor måles DENNE grænse, ikke gatens interne svar.
+    """
+    from core.services import simple_tool_executor as ste
+    token = {"name": "edit_file", "arguments": {"path": "x"},
+             "signature": "sig-1", "soft_warn": "", "run_id": "visible-1",
+             "inbox_varsel": "[SYSTEM NOTIFICATION - NOT USER INPUT]\n"
+                             "1 post(er) venter i indbakken: wake-abc → kald `inbox`"}
+    ud = ste._finalize_call(token, {"status": "ok"}, controller=None,
+                            exec_fmt=lambda n, r: "FILEN BLEV SKREVET")
+    tekst = str(ud.get("result_text") or "")
+    assert "wake-abc" in tekst, "trin 1's paamindelse naaede ikke resultatet"
+    assert "[SYSTEM NOTIFICATION - NOT USER INPUT]" in tekst
+    # FORAN resultatet: en linje efter 112 kB jobs-output bliver aldrig laest.
+    assert tekst.index("wake-abc") < tekst.index("FILEN BLEV SKREVET")
+
+
+def test_uden_et_varsel_roeres_resultatet_IKKE():
+    """Modprøven. Uden den kunne implementeringen tilføje en tom linje foran
+    hvert eneste tool-resultat — og det ville ændre hver cache-nøgle."""
+    from core.services import simple_tool_executor as ste
+    token = {"name": "read_file", "arguments": {}, "signature": "s", 
+             "soft_warn": "", "run_id": "", "inbox_varsel": ""}
+    ud = ste._finalize_call(token, {"status": "ok"}, controller=None,
+                            exec_fmt=lambda n, r: "INDHOLD")
+    assert str(ud.get("result_text") or "") == "INDHOLD"
+
+
+def test_en_blokeret_mutation_returneres_som_gate_blocked_med_post_id():
+    """En blokering uden en adresse er en blokering man ikke kan rette."""
+    from unittest.mock import patch
+    from core.services import simple_tool_executor as ste
+    with patch("core.services.inbox_gate.evaluer_inbox_mutation",
+               return_value={"blokeret": True, "poster": ["wake-xyz"],
+                             "varsel": "naegtet: wake-xyz"}):
+        art, ud = ste._prepare_call(
+            {"function": {"name": "edit_file",
+                          "arguments": {"path": "x", "new_text": "y"}}},
+            force=True, run_id="visible-1", session_id="s1",
+            user_message="", controller=None, round_seen=set())
+    assert art == "result"
+    assert ud["status"] == "gate_blocked"
+    assert ud["result"]["gate_type"] == "inbox_gate"
+    assert ud["result"]["poster"] == ["wake-xyz"]
+    assert "wake-xyz" in ud["result_text"]
+
+
+def test_model_leverede_runtime_noegler_fjernes_foer_udfoersel():
+    """MÅLT 4/12-2026 (external:claude, 47f150f29): modellen kunne sende
+    `_runtime_trust_all`/`_runtime_trust_mode`/`_runtime_user_id` som
+    almindelige værktøjsargumenter, og de overlevede `_prepare_call` — som kun
+    TILFØJER nøglerne. Læserne sidder på tværs af fladen, så en model-sat
+    `_runtime_trust_all` sprang godkendelsen over for alle dem.
+
+    Vagtens pointe: rensningen må ikke også fjerne de nøgler RUNTIMEN sætter —
+    ellers ville værktøjerne miste session, tur og bruger."""
+    from core.services import simple_tool_executor as ste
+
+    class _C:
+        trust_all = False
+        seen_simple_tool_call_signatures: set = set()
+
+    art, ud = ste._prepare_call(
+        {"id": "call_1", "function": {"name": "bash", "arguments": {
+            "_runtime_trust_mode": True,
+            "_runtime_trust_all": True,
+            "_runtime_user_id": "en-anden-bruger",
+            "command": "echo hej",
+        }}},
+        force=False, run_id="visible-1", session_id="s1",
+        user_message="", controller=_C(), round_seen=set())
+
+    assert art == "run"
+    args = ud["arguments"]
+    assert "_runtime_trust_all" not in args
+    assert "_runtime_trust_mode" not in args
+    assert args.get("_runtime_user_id") != "en-anden-bruger"
+    assert args.get("command") == "echo hej"
+    assert args.get("_runtime_session_id") == "s1"
+    assert args.get("_runtime_turn_id") == "visible-1"
+
+
+def test_runtime_satte_noegler_overlever_naar_modellen_ikke_sender_dem():
+    """Den anden halvdel: uden model-leverede nøgler skal runtime stadig sætte
+    dem — rensningen må ikke gøre værktøjerne blinde for egen kontekst."""
+    from core.services import simple_tool_executor as ste
+
+    class _C:
+        trust_all = True
+        seen_simple_tool_call_signatures: set = set()
+
+    art, ud = ste._prepare_call(
+        {"id": "call_2", "function": {"name": "bash", "arguments": {"command": "ls"}}},
+        force=False, run_id="visible-2", session_id="s2",
+        user_message="", controller=_C(), round_seen=set())
+
+    assert art == "run"
+    args = ud["arguments"]
+    assert args.get("_runtime_trust_all") is True
+    assert args.get("_runtime_trust_mode") is True
+    assert args.get("_runtime_session_id") == "s2"
+
+
+def test_nameless_call_gets_a_terminal_result_in_its_own_slot(monkeypatch):
+    """A call without a name must not shift the positional pairing of the calls after it (S3 research, 7/12-2026)."""
+    from core.services.simple_tool_executor import _execute_simple_tool_calls
+    from core.services.visible_followup_results import to_followup_results
+    import core.tools.simple_tools as st
+
+    ran = []
+    monkeypatch.setattr(st, "execute_tool", lambda name, args: ran.append(args["path"]) or {"status": "ok", "text": f"content of {args['path']}"})
+    calls = [{"id": f"c{i}", "type": "function", "function": {"name": "read_file", "arguments": {"path": f"/nl/{i}.txt"}}} for i in range(3)]
+    calls[1] = {"id": "c_nameless", "type": "function", "function": {"name": "", "arguments": {}}}
+    results = _execute_simple_tool_calls(calls, run_id="r-nameless-fix", session_id="s-nameless-fix")
+    assert len(results) == 3                                            # one result per call, in order
+    assert ran == ["/nl/0.txt", "/nl/2.txt"]                            # the named calls ran; the nameless one did not
+    paired = {p.tool_call_id: p for p in to_followup_results(calls, results, {})}
+    assert paired["c_nameless"].status == "error" and "no name" in paired["c_nameless"].content
+    assert paired["c0"].status != "error" and "/nl/0.txt" in paired["c0"].content
+    assert paired["c2"].status != "error" and "/nl/2.txt" in paired["c2"].content     # its OWN result, under its OWN id

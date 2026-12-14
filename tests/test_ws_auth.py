@@ -124,7 +124,18 @@ def test_ruten_afviser_uden_legitimation():
 def test_alle_desk_kaldesteder_bruger_hjaelperen():
     """Desk har TRE steder. Tre kopier ville drive fra hinanden, og den ene der
     blev glemt ville fejle tavst — socketen falder tilbage til polling, så
-    intet ser i stykker ud."""
+    intet ser i stykker ud.
+
+    `new WebSocket(` alene er ikke et brud (rettet 6/12-2026). Legitimationen
+    sendes som subprotokol i selve kaldet, og ternary-formen
+
+        token ? new WebSocket(url, [SUBPROTOKOL, token]) : new WebSocket(url)
+
+    har det RÅ kald som fallback for en enhed uden token — på samme linje som
+    konstanten. Den gamle vagt undtog derfor kun `api.ts` ved navn, og
+    `browserStream.ts`/`desktopStream.ts` faldt igennem selv om de gør præcis
+    det samme. En navne-undtagelse kan ikke se forskel; mønstret kan.
+    """
     import pathlib
     rod = pathlib.Path("apps/jarvis-desk/src")
     raa = []
@@ -132,8 +143,13 @@ def test_alle_desk_kaldesteder_bruger_hjaelperen():
         if f.name == "api.ts":
             continue
         for nr, linje in enumerate(f.read_text().split("\n"), 1):
-            if "new WebSocket(" in linje:
-                raa.append(f"{f.relative_to(rod)}:{nr}")
+            if "new WebSocket(" not in linje:
+                continue
+            # Baerer linjen subprotokollen, er kaldet legitimeret — ogsaa naar
+            # det raa kald staar som fallback i samme ternary.
+            if "[SUBPROTOKOL" in linje or "[WS_SUBPROTOKOL" in linje:
+                continue
+            raa.append(f"{f.relative_to(rod)}:{nr}")
     assert not raa, f"raa WebSocket uden legitimation: {raa}"
 
 
@@ -318,3 +334,135 @@ def test_ruten_sender_efter_rolle(klient, monkeypatch, rolle, forventet):
     with klient.websocket_connect("/ws", subprotocols=[ws_auth.SUBPROTOKOL, "t"]) as ws:
         modtaget = [ws.receive_json() for _ in forventet]
     assert modtaget == forventet
+
+
+# ── «Kan ikke afgøre» må ikke være «auth er slået fra» (4/10-2026) ────────────
+#
+# `kraeves_auth` svarede False når opslaget fejlede. Kalderen i `live.py` afviser
+# KUN når den svarer ja — så et fejlende opslag gav en ANONYM klient hele den
+# private event-strøm. Retningen er nu fail-closed.
+
+def test_kraeves_auth_fejler_lukket_naar_opslaget_kaster(monkeypatch):
+    import core.runtime.jarvisx_auth as ja
+
+    def _kaster():
+        raise RuntimeError("kunne ikke læse runtime.json")
+
+    monkeypatch.setattr(ja, "auth_required", _kaster)
+    assert ws_auth.kraeves_auth() is True
+
+
+def test_kraeves_auth_foelger_indstillingen_naar_den_kan_laeses(monkeypatch):
+    """Modprøven: den normale vej er uændret."""
+    import core.runtime.jarvisx_auth as ja
+
+    monkeypatch.setattr(ja, "auth_required", lambda: True)
+    assert ws_auth.kraeves_auth() is True
+    monkeypatch.setattr(ja, "auth_required", lambda: False)
+    assert ws_auth.kraeves_auth() is False
+
+
+# ── Én sender, receive-loop, last_seen_id efter send (30/11-2026) ─────────────
+#
+# Maalt: 1.440 "Cannot call send once a close message has been sent" paa 6 timer.
+# To tasks skrev til samme socket, og ingen laeste — close-frame'en blev foerst
+# opdaget naar en send fejlede. last_seen_id blev desuden sat FOER send.
+
+def _events(n):
+    return [{"id": i, "kind": "k", "family": "runtime", "created_at": "t", "payload": {}}
+            for i in range(1, n + 1)]
+
+
+def _owner(monkeypatch):
+    import core.runtime.jarvisx_auth as ja
+    _kraev_auth(monkeypatch, False)
+    monkeypatch.setattr(ja, "verify_token", lambda raw: {"sub": "u1", "role": "owner"})
+
+
+def test_to_samtidige_sendere_skriver_aldrig_samtidigt(klient, monkeypatch):
+    import asyncio
+    from starlette.websockets import WebSocket
+    from apps.api.jarvis_api.routes import live
+    _owner(monkeypatch)
+    monkeypatch.setattr(live, "_PING_INTERVAL_S", 0.001)
+    monkeypatch.setattr(live, "_EVENT_POLL_INTERVAL_S", 0.001)
+    monkeypatch.setattr(live.event_bus, "recent", lambda limit=20: [])
+    sendt = {"i_gang": 0, "max": 0, "n": 0}
+
+    def hent(last_id, limit=100):
+        return [e for e in _events(30) if e["id"] > last_id][:5]
+    monkeypatch.setattr(live.event_bus, "recent_since_id", hent)
+
+    orig = WebSocket.send_json
+
+    async def sporet(self, data, mode="text"):
+        sendt["i_gang"] += 1
+        sendt["max"] = max(sendt["max"], sendt["i_gang"])
+        await asyncio.sleep(0.002)
+        try:
+            return await orig(self, data, mode)
+        finally:
+            sendt["i_gang"] -= 1
+            sendt["n"] += 1
+    monkeypatch.setattr(WebSocket, "send_json", sporet)
+    with klient.websocket_connect("/ws") as ws:
+        for _ in range(35):
+            ws.receive_json()
+    assert sendt["max"] == 1
+
+
+def test_klientens_close_opdages_uden_send_fejl(klient, monkeypatch, caplog):
+    import logging
+    from apps.api.jarvis_api.routes import live
+    _owner(monkeypatch)
+    monkeypatch.setattr(live, "_PING_INTERVAL_S", 0.001)
+    monkeypatch.setattr(live, "_EVENT_POLL_INTERVAL_S", 0.001)
+    _bus_med(monkeypatch, [])
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        with klient.websocket_connect("/ws") as ws:
+            ws.receive_json()  # mindst en ping
+    tekst = caplog.text
+    assert "websocket disconnected" in tekst
+    assert "websocket error" not in tekst
+    assert "Cannot call send" not in tekst
+
+
+def test_send_efter_remote_close_er_ren_afslutning(klient, monkeypatch, caplog):
+    import logging
+    from starlette.websockets import WebSocket, WebSocketDisconnect
+    from apps.api.jarvis_api.routes import live
+    _owner(monkeypatch)
+    _bus_med(monkeypatch, _events(3))
+
+    async def doed(self, data, mode="text"):
+        raise WebSocketDisconnect(1006)
+    monkeypatch.setattr(WebSocket, "send_json", doed)
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        with klient.websocket_connect("/ws"):
+            pass
+    assert "websocket error" not in caplog.text
+    assert "websocket disconnected" in caplog.text
+
+
+def test_last_seen_id_foelger_kun_vellykket_send(klient, monkeypatch, caplog):
+    import logging
+    from starlette.websockets import WebSocket, WebSocketDisconnect
+    from apps.api.jarvis_api.routes import live
+    _owner(monkeypatch)
+    _bus_med(monkeypatch, _events(5))
+    orig = WebSocket.send_json
+    antal = {"n": 0}
+
+    async def fejler_ved_3(self, data, mode="text"):
+        antal["n"] += 1
+        if antal["n"] == 3:
+            raise WebSocketDisconnect(1006)
+        return await orig(self, data, mode)
+    monkeypatch.setattr(WebSocket, "send_json", fejler_ved_3)
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        with klient.websocket_connect("/ws") as ws:
+            ws.receive_json()
+            ws.receive_json()
+    assert "cleanup client=" in caplog.text
+    assert "last_seen_id=2" in caplog.text
+    assert "last_seen_id=3" not in caplog.text

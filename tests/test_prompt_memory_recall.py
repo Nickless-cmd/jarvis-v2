@@ -1,32 +1,48 @@
-"""The extracted background recalls still serve cached results without waiting."""
+"""Prepared associative recall is query-gated and non-blocking."""
 from __future__ import annotations
 
+import ast
+import inspect
 
-def test_background_recall_serves_previous_result_without_blocking(monkeypatch):
-    from core.services import memory_hierarchy, memory_recall_engine, prompt_memory_recall
 
-    monkeypatch.setattr(memory_hierarchy, "recall_before_act_summary", lambda **kw: "rba-result")
-    monkeypatch.setattr(memory_recall_engine, "multi_signal_recall_section", lambda query: "msr-result")
+def test_background_recall_never_serves_previous_query(monkeypatch):
+    from core.services import associative_recall, prompt_memory_recall
 
-    class ImmediateThread:
-        def __init__(self, *, target, **kwargs):
-            self.target = target
-
-        def start(self):
-            self.target()
-
-    monkeypatch.setattr(prompt_memory_recall.threading, "Thread", ImmediateThread)
-    session_id = "test-background-recall-cache"
-    prompt_memory_recall._RBA_CACHE.pop(session_id, None)
-    prompt_memory_recall._MSR_CACHE.pop(session_id, None)
-    first, first_inputs = [], []
+    monkeypatch.setattr(associative_recall, "build_recall_prompt_section", lambda query: "")
+    first, first_inputs, errors = [], [], []
     prompt_memory_recall.append_background_recall(
-        "Hvad aftalte vi sidst?", session_id, first, first_inputs, lambda *args: None,
+        "Et helt nyt emne", "session", first, first_inputs, lambda *args: errors.append(args),
     )
     assert first == []
-    second, second_inputs = [], []
-    prompt_memory_recall.append_background_recall(
-        "Hvad aftalte vi sidst?", session_id, second, second_inputs, lambda *args: None,
+    assert first_inputs == []
+    assert errors == []
+
+
+def test_background_recall_surfaces_query_matched_prepared_association(monkeypatch):
+    from core.services import associative_recall, prompt_memory_recall
+
+    seen = []
+    monkeypatch.setattr(
+        associative_recall,
+        "build_recall_prompt_section",
+        lambda query: seen.append(query) or "[ASSOCIATIONER]\n→ relevant minde",
     )
-    assert second == ["rba-result", "msr-result"]
-    assert "recall-before-act (cached, non-blocking)" in second_inputs
+    sections, inputs = [], []
+    prompt_memory_recall.append_background_recall(
+        "Fortsæt om deploy", "session", sections, inputs, lambda *args: None,
+    )
+    assert seen == ["Fortsæt om deploy"]
+    assert sections == ["[ASSOCIATIONER]\n→ relevant minde"]
+    assert inputs == ["associative recall (prepared, query-matched)"]
+
+
+def test_background_recall_has_no_code_after_unconditional_return():
+    """Retired previous-query caches must not survive as unreachable code."""
+    from core.services import prompt_memory_recall
+
+    tree = ast.parse(inspect.getsource(prompt_memory_recall.append_background_recall))
+    function = tree.body[0]
+    assert isinstance(function, ast.FunctionDef)
+    returns = [index for index, statement in enumerate(function.body)
+               if isinstance(statement, ast.Return)]
+    assert returns == [len(function.body) - 1]

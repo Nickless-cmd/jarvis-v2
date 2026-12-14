@@ -1,0 +1,656 @@
+/* ==========================================================================
+   Jarvis Desk — Selvstændige værktøjspanele (Baggrund, Terminal, Ændringer,
+   Browser, Filer) — 1:1 efter referencebillederne 04–12
+   ========================================================================== */
+
+/* ── 5. Baggrundspanel (.jobs-panel) — 1:1 efter billede 04 og 12 ── */
+.desk-tool-slot .jobs-panel {
+  background: var(--page-bg);
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.desk-tool-slot .jobs-head {
+  margin-bottom: 0;
+  font-size: 13.5px;
+  letter-spacing: 0;
+  color: var(--fg-1);
+}
+.jobs-scroll-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+}
+.desk-tool-slot .jobs-section-head {
+  font-size: 12px;
+  letter-spacing: 0;
+  opacity: 1;
+  color: var(--fg-3);
+  margin: 2px 0 6px;
+}
+.desk-tool-slot .jobs-kort {
+  background: var(--overlay-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+.jobs-routine-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.jobs-routine-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--fg-1);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.jobs-routine-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.jobs-stop-square {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-3);
+  border: 1px solid var(--overlay-line);
+  color: var(--fg-1);
+}
+.jobs-stop-square:hover:not(:disabled) {
+  border-color: var(--error-fg);
+  color: var(--error-fg);
+}
+.desk-tool-slot .jobs-faerdige-head {
+  font-size: 12.5px;
+  letter-spacing: 0;
+  color: var(--fg-3);
+  opacity: 1;
+  margin: 14px 0 4px;
+}
+.jobs-sep {
+  opacity: 0.6;
+}
+
+/* ── 6. Terminalpanel (.terminal-panel) — 1:1 efter billede 05 og 09 ── */
+.terminal-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--page-bg);
+  min-height: 0;
+  overflow: hidden;
+}
+.terminal-head-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.terminal-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.terminal-head-icon {
+  color: var(--fg-2);
+  flex: 0 0 auto;
+}
+.terminal-head-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--fg-1);
+}
+.terminal-head-repo {
+  font-size: 12.5px;
+  color: var(--fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+  padding: 2px 4px;
+  color: var(--fg-3);
+}
+.terminal-tab.active {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.terminal-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.terminal-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 2px;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.terminal-tab-close:hover { opacity: 1; }
+
+.terminal-panel-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #151515;
+  padding: 8px 12px;
+  overflow: hidden;
+}
+.terminal-tab-host {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+}
+.terminal-tab-host .terminalpane {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+.terminal-panel-body .xterm-viewport {
+  background-color: transparent !important;
+}
+
+/* ── 7. Ændringspanel (.changes-panel) — 1:1 efter billede 06, 09, 10, 11 ── */
+.desk-tool-slot .changes-panel {
+  background: var(--page-bg);
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.desk-tool-slot .changes-head {
+  margin-bottom: 0;
+}
+.changes-branch-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+}
+.changes-branch-ref .changes-gren,
+.changes-branch-ref .changes-maal {
+  color: var(--fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.changes-caret {
+  color: var(--fg-3);
+  flex: 0 0 auto;
+}
+.changes-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.changes-scroll-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+.desk-tool-slot .changes-liste {
+  gap: 0;
+}
+.desk-tool-slot .changes-fil {
+  border-bottom: 1px solid var(--line);
+}
+.changes-fil-hdr {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 10px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+}
+.changes-fil-hdr .changes-fil-rk {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 2px;
+  border-radius: 0;
+  font-size: 13px;
+}
+.changes-fil-hdr .changes-fil-rk:hover {
+  background: transparent;
+}
+.changes-fil-ikon {
+  color: var(--fg-3);
+  flex: 0 0 auto;
+}
+.changes-fil-hdr .changes-sti {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--fg-1);
+  direction: ltr;
+}
+.changes-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding-right: 4px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.changes-fil-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.changes-fil-toolbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.changes-fil-toolbtn:hover {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.changes-fil-toolbtn .is-checked {
+  color: var(--diff-add);
+}
+
+.changes-opsummering-compact {
+  padding: 5px 12px;
+  font-size: 11.5px;
+  border-bottom: 1px solid var(--line);
+  background: var(--page-bg);
+}
+/* Diff-tabel med 2 linjenummer-kolonner + 3px venstre ændringsstreg (billede-06) */
+.changes-diff-table {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: hidden;
+  background: var(--page-bg);
+}
+.diff-row {
+  display: grid;
+  grid-template-columns: 40px 40px minmax(0, 1fr);
+  border-left: 3px solid transparent;
+  padding-right: 12px;
+}
+.diff-row-add {
+  background: rgba(54, 173, 66, 0.16);
+  border-left-color: #36ad42;
+}
+.diff-row-del {
+  background: rgba(224, 85, 107, 0.16);
+  border-left-color: #e0556b;
+}
+.diff-row-hunk {
+  background: var(--bg-2);
+  color: var(--fg-3);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.diff-ln {
+  padding: 0 6px;
+  text-align: right;
+  color: var(--fg-3);
+  opacity: 0.7;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.diff-code {
+  padding-left: 8px;
+  color: var(--fg-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+:root[data-theme="light"] .diff-row-add { background: rgba(26, 127, 55, 0.10); }
+:root[data-theme="light"] .diff-row-del { background: rgba(198, 40, 40, 0.10); }
+
+/* ── 8. Browserpanel (.jbrowser) — 1:1 efter billede 07, 10, 11 ── */
+.desk-tool-slot .jbrowser {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.desk-tool-slot .jbrowser-faner {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.desk-tool-slot .jbrowser-fane {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.desk-tool-slot .jbrowser-fane.aktiv {
+  background: transparent;
+  border: 0;
+}
+.desk-tool-slot .jbrowser-fane-titel {
+  padding: 4px 6px;
+  font-size: 13px;
+  color: var(--fg-1);
+}
+.desk-tool-slot .jbrowser-ny {
+  border: 0;
+  padding: 5px;
+  color: var(--fg-2);
+}
+.desk-tool-slot .jbrowser-ny:hover {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.jbrowser-fane-fyld {
+  flex: 1 1 auto;
+}
+.jbrowser-kontrol {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.jbrowser-ikon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.jbrowser-ikon:hover {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+
+.desk-tool-slot .jbrowser-nav {
+  height: 45px;
+  min-height: 45px;
+  padding: 0 10px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.desk-tool-slot .jbrowser-adresse-boks {
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  padding: 0 4px 0 10px;
+}
+.desk-tool-slot .jbrowser-adresse {
+  font-size: 12.5px;
+  padding: 4px 0;
+}
+.jbrowser-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.jbrowser-go:hover:not(:disabled) {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+
+.desk-tool-slot .jbrowser-hul {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--page-bg);
+}
+.desk-tool-slot .jbrowser-launch {
+  flex: 1 1 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 18px 20px;
+}
+.jbrowser-launch-center {
+  flex: 1 1 auto;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.desk-tool-slot .jbrowser-launch-liste {
+  width: 100%;
+  max-width: 380px;
+  padding: 0;
+  gap: 0;
+  background: var(--page-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.desk-tool-slot .jbrowser-launch-raekke {
+  padding: 11px 12px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.desk-tool-slot .jbrowser-launch-raekke:last-child {
+  border-bottom: 0;
+}
+.desk-tool-slot .jbrowser-launch-play {
+  width: 30px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-3);
+  border: 1px solid var(--overlay-line);
+}
+.jbrowser-launch-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 12px;
+}
+
+/* ── 9. Filpanel (.files-panel) — 1:1 efter billede 08 og 12 ── */
+.files-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--page-bg);
+  min-height: 0;
+  overflow: hidden;
+}
+.files-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.files-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.files-search-wrap {
+  padding: 10px 10px 6px;
+  flex: 0 0 auto;
+}
+.files-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--dur-snap);
+}
+.files-search-box:focus-within {
+  border-color: #3b82f6;
+}
+.files-search-icon {
+  color: var(--fg-3);
+  flex: 0 0 auto;
+}
+.files-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-1);
+  font: inherit;
+  font-size: 13px;
+}
+.files-search-input::placeholder {
+  color: var(--fg-3);
+}
+.files-search-input:focus {
+  outline: none;
+}
+.files-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: var(--radius-cirkel);
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.files-search-clear:hover {
+  color: var(--fg-1);
+}
+
+.files-tree-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 6px 14px;
+  scrollbar-width: thin;
+}
+.files-tree-scroll .filetree.filetree-root {
+  padding-left: 4px;
+}
+.files-tree-scroll .filetree.filetree-nested {
+  padding-left: 16px;
+}
+.files-tree-scroll .filetree-dir-row,
+.files-tree-scroll .filetree-file {
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 13.5px;
+  color: var(--fg-1);
+  border-radius: var(--radius-xs);
+}
+.files-tree-scroll .filetree-dir-row.is-muted {
+  color: var(--fg-3);
+}
+.files-tree-scroll .filetree-chev,
+.files-tree-scroll .filetree-icon {
+  color: var(--fg-3);
+  flex: 0 0 auto;
+}
+
+.files-preview {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.files-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.files-preview-path {
+  font-size: 12.5px;
+  color: var(--fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files-preview-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+}

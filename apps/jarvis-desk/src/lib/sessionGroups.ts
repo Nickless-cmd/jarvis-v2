@@ -59,12 +59,12 @@ export function erKodeSamtale(s: GrupperbarSession): boolean {
   return Boolean(s.workspace_kind)
 }
 
-/** Autonome kørsler og den proaktive kanal. Præfikserne er runtime'ens egne:
- *  `auto-dream-*`, `auto-recurring-*`, `auto-heartbeat-*`, `auto-wakeup-*`,
- *  `auto-work-*`, `auto-autonomous-*` — plus den ene faste `proactivity-bridge`. */
+/** Den proaktive kanal er fortsat en samtaleoverflade. Legacy `auto-*`-rækker
+ * skjules kun server-side, når et verificeret migrationsartefakt dækker dem;
+ * klienten må aldrig gætte privatliv eller migration ud fra et præfiks. */
 export function erBaggrund(id: string): boolean {
   const s = (id || '').toLowerCase()
-  return s.startsWith('auto-') || s === 'proactivity-bridge'
+  return s === 'proactivity-bridge'
 }
 
 export function grupperAf(s: GrupperbarSession): SessionGruppe {
@@ -91,13 +91,13 @@ export const GRUPPE_NAVN: Record<SessionGruppe, string> = {
  * chat samtale i code mode og omvendt … sådan de samtaler der hører til det
  * pågældende mode kun bliver vist»).
  *
- * Baggrunds-kørslerne ligger under chat, ikke kode: de er samtaler Jarvis selv
- * har startet, og de har ingen workspace. Havde de ligget begge steder, ville
- * de være dukket op to gange — og det er præcis den slags rod inddelingen blev
- * lavet for at fjerne.
+ * Efter Routines-cutover vises baggrunds-/autonomesessioner ikke længere som
+ * samtaler i nogen mode. De styres fra Rutiner, som findes i både chat og code.
+ * Gruppen bevares internt, så gamle rækker hverken fejlklassificeres som
+ * almindelige samtaler eller lækker ind i et projekt.
  */
 export const GRUPPER_I_MODE: Record<'chat' | 'code', SessionGruppe[]> = {
-  chat: ['chat', 'baggrund', 'arkiv'],
+  chat: ['chat', 'arkiv'],
   code: ['kode', 'arkiv'],
 }
 

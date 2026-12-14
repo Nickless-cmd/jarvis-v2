@@ -1,0 +1,431 @@
+{
+  "titel": "Rå måledata fra kontinuitets-harnessen, 1/12-2026",
+  "harness": {
+    "commit": "git:afcd5598f",
+    "sti": "apps/jarvis-desk/src/harness/kontinuitet.*",
+    "note": "Filerne er optaget med harnessen som uncommitted filer FØR den blev committet. Forskelle til den committede version: kun overskriftskommentar, et ikke-null-udtryk (R!) og fjernede ubrugte variable i analysatoren. Runneren hed dengang kor-kontinuitet.mjs og skrev ikke metadata ind i filen (undtagen ny-roeg)."
+  },
+  "verifikation": "Hash- og commit-felter har præfiks (sha256:, git:) så secret-scanneren ikke læser dem som hemmeligheder. gunzip -c <fil>.json.gz | sha256sum skal give sha256Raa efter præfikset; sha256sum -c SHA256SUMS dækker de komprimerede filer. Gzip er skrevet deterministisk (mtime 0).",
+  "filer": [
+    {
+      "fil": "kort-chat.json.gz",
+      "rolle": "baseline",
+      "scenarie": "kort",
+      "scenarieBeskrivelse": "5 runder, værktøj 0,5–5 s, serverlatens 1,5–8 s, syntese 18–30 ord, pakker 13–22 ord/500 ms, svar 140 ord",
+      "pace": "chat",
+      "paceLag": "Jævn tekststrøm (useChatPacedBlocks)",
+      "kode": {
+        "ref": "origin/main",
+        "commit": "git:9cc8ff1636375c98fad63004094c85a1de52bf92",
+        "klientVersion": "0.6.466"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 1200
+      },
+      "sampler": "v1 (klippet synlig højde)",
+      "note": "Jævn tekststrøm",
+      "optaget": "2026-12-01T13:08:58Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 2557,
+      "eventlog": 72,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2303143,
+      "sha256Raa": "sha256:3a79c198a3669c22dc6ae09c71e6c36cc47139a2a96a863148067abbe1c8ee81",
+      "gzStoerrelse": 33321,
+      "sha256Gz": "sha256:a8858f3eb0564a15364110b47daea2588518e98cd68a4e286ea9b76282e91d3d"
+    },
+    {
+      "fil": "kort-code.json.gz",
+      "rolle": "baseline",
+      "scenarie": "kort",
+      "scenarieBeskrivelse": "5 runder, værktøj 0,5–5 s, serverlatens 1,5–8 s, syntese 18–30 ord, pakker 13–22 ord/500 ms, svar 140 ord",
+      "pace": "code",
+      "paceLag": "standard Code-pacer (usePacedBlocks)",
+      "kode": {
+        "ref": "origin/main",
+        "commit": "git:9cc8ff1636375c98fad63004094c85a1de52bf92",
+        "klientVersion": "0.6.466"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 1200
+      },
+      "sampler": "v1",
+      "note": "standard-pacer",
+      "optaget": "2026-12-01T13:08:14Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 2556,
+      "eventlog": 72,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2406532,
+      "sha256Raa": "sha256:de1b67edf88ec8c79cec038b7a63d4fb876689b51de753de9f882358b8f7bcce",
+      "gzStoerrelse": 30822,
+      "sha256Gz": "sha256:f762fc202e22f2d372584c69b208f8aed9d32abc09f95eb560ea970a6eb33af2"
+    },
+    {
+      "fil": "lang-chat.json.gz",
+      "rolle": "baseline",
+      "scenarie": "lang",
+      "scenarieBeskrivelse": "3 runder, værktøj 1–9 s, serverlatens 2–7 s, syntese 90–150 ord, pakker 6–15 ord/150–500 ms, svar 220 ord",
+      "pace": "chat",
+      "paceLag": "Jævn tekststrøm (useChatPacedBlocks)",
+      "kode": {
+        "ref": "origin/main",
+        "commit": "git:9cc8ff1636375c98fad63004094c85a1de52bf92",
+        "klientVersion": "0.6.466"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 1200
+      },
+      "sampler": "v1",
+      "note": "Jævn tekststrøm",
+      "optaget": "2026-12-01T13:10:50Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 3272,
+      "eventlog": 87,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2303200,
+      "sha256Raa": "sha256:bc813c302a40992be86e3600d71913f3901adfab0384529d9daf91e06bd73409",
+      "gzStoerrelse": 35046,
+      "sha256Gz": "sha256:fbef9c338f599397e5d17ca8a824ef966c735c65d2de7aa9ecd98b9400f31dac"
+    },
+    {
+      "fil": "lang-code.json.gz",
+      "rolle": "baseline",
+      "scenarie": "lang",
+      "scenarieBeskrivelse": "3 runder, værktøj 1–9 s, serverlatens 2–7 s, syntese 90–150 ord, pakker 6–15 ord/150–500 ms, svar 220 ord",
+      "pace": "code",
+      "paceLag": "standard Code-pacer (usePacedBlocks)",
+      "kode": {
+        "ref": "origin/main",
+        "commit": "git:9cc8ff1636375c98fad63004094c85a1de52bf92",
+        "klientVersion": "0.6.466"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 1200
+      },
+      "sampler": "v1",
+      "note": "standard-pacer",
+      "optaget": "2026-12-01T13:09:54Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 3272,
+      "eventlog": 87,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2366957,
+      "sha256Raa": "sha256:de7a92fb9ce98f79ec70338ece67a37f749a1d19a809417f8105c4e1f06964a5",
+      "gzStoerrelse": 31348,
+      "sha256Gz": "sha256:711a8ede63c8b13e6f6faec0ece05a89b94cc951c00f26879d786da487dc96d9"
+    },
+    {
+      "fil": "ny-roeg.json.gz",
+      "rolle": "smoke",
+      "scenarie": "roeg",
+      "scenarieBeskrivelse": "2 runder, værktøj 0,8 s, serverlatens 1,5 s, syntese 25 ord, pakker 10 ord/500 ms, svar 40 ord",
+      "pace": "chat",
+      "paceLag": "Jævn tekststrøm (useChatPacedBlocks)",
+      "kode": {
+        "ref": "origin/main",
+        "commit": "git:9cc8ff1636375c98fad63004094c85a1de52bf92",
+        "klientVersion": "0.6.466"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 1200
+      },
+      "sampler": "v1",
+      "note": "røgtest efter omdøbning; metadata er indlejret i filen",
+      "optaget": "2026-12-01T13:23:01Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 911,
+      "eventlog": 38,
+      "sideFejl": 0,
+      "metaIndlejret": true,
+      "raaStoerrelse": 513610,
+      "sha256Raa": "sha256:148ad74750233fb4ffe4eacc66936777b362213e228ceb0f5f5346415282ab4d",
+      "gzStoerrelse": 11517,
+      "sha256Gz": "sha256:abd8194bee83982775a18e5d0227fae660debdf30bc6de6b55dd1f91295b809a"
+    },
+    {
+      "fil": "branch-kort-chat.json.gz",
+      "rolle": "reference-forældet-branch",
+      "scenarie": "kort",
+      "scenarieBeskrivelse": "5 runder, værktøj 0,5–5 s, serverlatens 1,5–8 s, syntese 18–30 ord, pakker 13–22 ord/500 ms, svar 140 ord",
+      "pace": "chat",
+      "paceLag": "Jævn tekststrøm (useChatPacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 720,
+        "hist": 0
+      },
+      "sampler": "v1",
+      "note": "Soft-branchen; indeholder aktivRunde/alleKaldFaerdige-vejen (rettet på main i 265ca3fad)",
+      "optaget": "2026-12-01T12:59:44Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 2556,
+      "eventlog": 72,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2056033,
+      "sha256Raa": "sha256:294e67c54dccf8aa49bd895081f1aa29a065e0b900f6c852b09aec51b2faf6bf",
+      "gzStoerrelse": 27962,
+      "sha256Gz": "sha256:9152022c540299fefc6a9f51e604054e3b938cbcf2b706f4d9cac8f069a640fa"
+    },
+    {
+      "fil": "branch-kort-code.json.gz",
+      "rolle": "reference-forældet-branch",
+      "scenarie": "kort",
+      "scenarieBeskrivelse": "5 runder, værktøj 0,5–5 s, serverlatens 1,5–8 s, syntese 18–30 ord, pakker 13–22 ord/500 ms, svar 140 ord",
+      "pace": "code",
+      "paceLag": "standard Code-pacer (usePacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 720,
+        "hist": 0
+      },
+      "sampler": "v1",
+      "note": "Soft-branchen; standard-pacer",
+      "optaget": "2026-12-01T12:59:00Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 2557,
+      "eventlog": 72,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2156392,
+      "sha256Raa": "sha256:6700032137d87cf6baf2cb5e7f8bb11b601a2f438a874cf163ba5be2e795472b",
+      "gzStoerrelse": 42965,
+      "sha256Gz": "sha256:dd1dae92aa510773be0bc083b4e23e0159448366e5ae255443a56e3ec1082529"
+    },
+    {
+      "fil": "branch-lang-chat.json.gz",
+      "rolle": "reference-forældet-branch",
+      "scenarie": "lang",
+      "scenarieBeskrivelse": "3 runder, værktøj 1–9 s, serverlatens 2–7 s, syntese 90–150 ord, pakker 6–15 ord/150–500 ms, svar 220 ord",
+      "pace": "chat",
+      "paceLag": "Jævn tekststrøm (useChatPacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 720,
+        "hist": 0
+      },
+      "sampler": "v1",
+      "note": "Soft-branchen",
+      "optaget": "2026-12-01T13:01:36Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 3273,
+      "eventlog": 87,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2068323,
+      "sha256Raa": "sha256:e3fc8aa975dfed502336e4812b98ea3e640d2a8ef69d5b1ba0773ce1c16cdfbd",
+      "gzStoerrelse": 31327,
+      "sha256Gz": "sha256:85fb85bcf2222ba48ddfe9faef1e002c65062d589cdc1458149f8db7fbc874e2"
+    },
+    {
+      "fil": "branch-lang-code.json.gz",
+      "rolle": "reference-forældet-branch",
+      "scenarie": "lang",
+      "scenarieBeskrivelse": "3 runder, værktøj 1–9 s, serverlatens 2–7 s, syntese 90–150 ord, pakker 6–15 ord/150–500 ms, svar 220 ord",
+      "pace": "code",
+      "paceLag": "standard Code-pacer (usePacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 720,
+        "hist": 0
+      },
+      "sampler": "v1",
+      "note": "Soft-branchen",
+      "optaget": "2026-12-01T13:00:40Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 3273,
+      "eventlog": 87,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2226239,
+      "sha256Raa": "sha256:b4acff7f45bd162cd5f3973f0f913af0b988263e2b3b9a551ab639e43ba65812",
+      "gzStoerrelse": 47487,
+      "sha256Gz": "sha256:5ae79a23ab162b353589c2a6ef8ac618c344a4f512fee41273012e355ea6076b"
+    },
+    {
+      "fil": "branch-kort-chat-h420.json.gz",
+      "rolle": "reference-forældet-branch",
+      "scenarie": "kort",
+      "scenarieBeskrivelse": "5 runder, værktøj 0,5–5 s, serverlatens 1,5–8 s, syntese 18–30 ord, pakker 13–22 ord/500 ms, svar 140 ord",
+      "pace": "chat",
+      "paceLag": "Jævn tekststrøm (useChatPacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 0
+      },
+      "sampler": "v1",
+      "note": "scrollTop=0: Chromiums scroll-anker inaktivt, scroll er IKKE gyldigt målt",
+      "optaget": "2026-12-01T13:04:11Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 2557,
+      "eventlog": 72,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2055362,
+      "sha256Raa": "sha256:0d2e84d63f77ada8a28f5d1c0628e80d4a8a55ca290ce50719e7d384f9de5b63",
+      "gzStoerrelse": 28044,
+      "sha256Gz": "sha256:67e6cd1e2dd9969850f17a8f36e4aae2b1f38b88c4f8645b1d9ee70fdc27edc4"
+    },
+    {
+      "fil": "branch-kort-code-h420.json.gz",
+      "rolle": "reference-forældet-branch",
+      "scenarie": "kort",
+      "scenarieBeskrivelse": "5 runder, værktøj 0,5–5 s, serverlatens 1,5–8 s, syntese 18–30 ord, pakker 13–22 ord/500 ms, svar 140 ord",
+      "pace": "code",
+      "paceLag": "standard Code-pacer (usePacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 0
+      },
+      "sampler": "v1",
+      "note": "scrollTop=0: scroll ikke gyldigt målt",
+      "optaget": "2026-12-01T13:03:27Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 2557,
+      "eventlog": 72,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2156468,
+      "sha256Raa": "sha256:ef5d6785396d11ff08d5f8f776cf82781b066a89790236daa07bc4e7228d99b0",
+      "gzStoerrelse": 42854,
+      "sha256Gz": "sha256:8915d5d62330db042a98c6627bc3b9c473c3523c30de63265548634996dead06"
+    },
+    {
+      "fil": "branch-kort-chat-scroll.json.gz",
+      "rolle": "reference-forældet-branch",
+      "scenarie": "kort",
+      "scenarieBeskrivelse": "5 runder, værktøj 0,5–5 s, serverlatens 1,5–8 s, syntese 18–30 ord, pakker 13–22 ord/500 ms, svar 140 ord",
+      "pace": "chat",
+      "paceLag": "Jævn tekststrøm (useChatPacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 1200
+      },
+      "sampler": "v1",
+      "note": "Soft-branchen med historik",
+      "optaget": "2026-12-01T13:05:57Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 2556,
+      "eventlog": 72,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2105380,
+      "sha256Raa": "sha256:ec0dd593654b83a2820a77de2df95c6bf22b164285c49b820ada1f3b698be91d",
+      "gzStoerrelse": 28702,
+      "sha256Gz": "sha256:6ec9459c6b2c6008788b3a3ed8d3be91ee4331d96197d1476965af6e07ada38e"
+    },
+    {
+      "fil": "branch-kort-code-scroll.json.gz",
+      "rolle": "reference-forældet-branch",
+      "scenarie": "kort",
+      "scenarieBeskrivelse": "5 runder, værktøj 0,5–5 s, serverlatens 1,5–8 s, syntese 18–30 ord, pakker 13–22 ord/500 ms, svar 140 ord",
+      "pace": "code",
+      "paceLag": "standard Code-pacer (usePacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 420,
+        "hist": 1200
+      },
+      "sampler": "v1",
+      "note": "Soft-branchen med historik",
+      "optaget": "2026-12-01T13:05:13Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 2556,
+      "eventlog": 72,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 2205354,
+      "sha256Raa": "sha256:c90433f13b9281e217854961514bb4482ea5b7e0b36586979470c8e4020700ff",
+      "gzStoerrelse": 43423,
+      "sha256Gz": "sha256:ad5c238804e31c0d5be16441073fda51784f05c316c2bbea12faeffc581a2173"
+    },
+    {
+      "fil": "branch-roeg-code.json.gz",
+      "rolle": "smoke-forældet-branch",
+      "scenarie": "roeg",
+      "scenarieBeskrivelse": "2 runder, værktøj 0,8 s, serverlatens 1,5 s, syntese 25 ord, pakker 10 ord/500 ms, svar 40 ord",
+      "pace": "code",
+      "paceLag": "standard Code-pacer (usePacedBlocks)",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "klientVersion": "0.6.464+ (branch, 47 commits bag main)"
+      },
+      "scrollContainer": {
+        "h": 720,
+        "hist": 0
+      },
+      "sampler": "v0 (UDEN klippet synlig højde: overlap kan være falske positive)",
+      "note": "allerførste røgtest",
+      "optaget": "2026-12-01T12:56:01Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "browser": "Chromium headless-shell 145.0.7632.6",
+      "frames": 911,
+      "eventlog": 38,
+      "sideFejl": 0,
+      "metaIndlejret": false,
+      "raaStoerrelse": 469604,
+      "sha256Raa": "sha256:4a36d8d8bcb84a5231792f1f633c7b76773a177dfe4d53f3452e5d420d4d97ac",
+      "gzStoerrelse": 17001,
+      "sha256Gz": "sha256:7504b114f308c4a8b7a3e8fc37f1c6379f5e3590c8bf1f68f2499e266ffd746b"
+    }
+  ]
+}

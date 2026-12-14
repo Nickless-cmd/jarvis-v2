@@ -51,13 +51,19 @@ def _line_count(text: str) -> int:
     return stripped.count("\n") + 1
 
 
-def save_paste(text: str, *, created_at: str | None = None) -> str:
+def save_paste(text: str, *, created_at: str | None = None, user_id: str = "") -> str:
     """Gem en paste og returnér dens hash-baserede id (idempotent).
 
     Samme tekst → samme id → én fil (skriver ikke dublet). Atomisk write.
     """
     text = str(text or "")
-    paste_id = _compute_id(text)
+    from core.services import chat_crypto
+    member = chat_crypto.medlem_for_raekke(user_id=user_id)
+    if not member:
+        from core.identity.workspace_context import current_role
+        if current_role() in {"member", "partner", "guest"}:
+            raise RuntimeError("authenticated member key could not be resolved")
+    paste_id = _compute_id(f"{member}\0{text}" if member else text)
     directory = _paste_dir()
     directory.mkdir(parents=True, exist_ok=True)
     target = _paste_path(paste_id)
@@ -69,7 +75,8 @@ def save_paste(text: str, *, created_at: str | None = None) -> str:
 
     payload = {
         "id": paste_id,
-        "text": text,
+        "text": chat_crypto.krypter(text, member) if member else text,
+        "user_id": member or "",
         "line_count": _line_count(text),
         "created_at": created_at or datetime.now(UTC).isoformat(),
     }
@@ -81,7 +88,7 @@ def save_paste(text: str, *, created_at: str | None = None) -> str:
     return paste_id
 
 
-def get_paste(paste_id: str) -> dict[str, object] | None:
+def get_paste(paste_id: str, *, user_id: str = "") -> dict[str, object] | None:
     """Slå en paste op. Returnér {id, text, line_count, created_at} eller None."""
     normalized = str(paste_id or "").strip()
     if not normalized:
@@ -95,6 +102,14 @@ def get_paste(paste_id: str) -> dict[str, object] | None:
         return None
     if not isinstance(data, dict):
         return None
+    from core.services import chat_crypto
+    owner = str(data.get("user_id") or "")
+    if owner and owner != str(user_id or ""):
+        return None
+    if not owner and chat_crypto.medlem_for_raekke(user_id=user_id):
+        return None
+    if owner and chat_crypto.er_krypteret(data.get("text")):
+        data["text"] = chat_crypto.dekrypter(str(data["text"]), owner)
     return data
 
 
@@ -128,10 +143,12 @@ def expand_paste_references(content: str) -> str:
     Bruges FØR modellen ser beskeden (default: model ser fuld tekst).
     """
     raw = str(content or "")
+    from core.identity.workspace_context import current_user_id
+    uid = current_user_id() or ""
 
     def _sub(match: re.Match[str]) -> str:
         paste_id = str(match.group("paste_id") or "").strip()
-        data = get_paste(paste_id)
+        data = get_paste(paste_id, user_id=uid)
         if not data:
             return match.group(0)  # degradér: behold referencen
         text = data.get("text")
@@ -140,6 +157,20 @@ def expand_paste_references(content: str) -> str:
         return text
 
     return PASTE_REFERENCE_RE.sub(_sub, raw)
+
+
+def own_text_without_pastes(content: str) -> str | None:
+    """Brugerens EGNE ord: beskeden uden paste-referencerne.
+
+    Indsat tekst er tredjepartstekst (en ChatGPT-besked, en log, en artikel) og
+    kan aldrig vaere en regel om Jarvis. Referencen er det strukturerede maerke
+    — ekspansionen sletter det, saa ejerskabet laeses HER, foer den sker.
+    Returnerer None naar der ingen reference er (= hele beskeden er hans egen).
+    """
+    raw = str(content or "")
+    if not PASTE_REFERENCE_RE.search(raw):
+        return None
+    return PASTE_REFERENCE_RE.sub("", raw).strip()
 
 
 def paste_inline_to_model_enabled() -> bool:

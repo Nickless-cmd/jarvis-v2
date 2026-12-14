@@ -57,7 +57,7 @@ describe('højre knap i komponisten', () => {
     const knap = screen.getByLabelText('Start samtale')
 
     expect(knap.querySelector('.jarvis-pulse')).toBeTruthy()
-    expect(knap.querySelectorAll('rect').length).toBe(3)
+    expect(knap.querySelectorAll('.jarvis-bars > i').length).toBe(3)   // HTML-bjælker siden 2/12-2026 (SVG-rect gav layout hver frame)
   })
 
   it('tekst i feltet → knappen bliver send', () => {

@@ -9,7 +9,12 @@ prompt_contract.<navn> fortsat virker. Kun ren flytning.
 """
 from __future__ import annotations
 
+import logging
+
+from core.identity.workspace_context import current_workspace_name
 from core.runtime.db import visible_session_continuity
+
+logger = logging.getLogger(__name__)
 
 
 def _build_epistemic_layers_line() -> str | None:
@@ -202,12 +207,21 @@ def _heartbeat_runtime_truth_instruction(context: dict[str, object]) -> str:
                 f" | resumed_loops={loop_summary.get('resumed_count') or 0}"
             ),
             "- Heartbeat may only propose or act within runtime-approved scope.",
-            _heartbeat_living_context_line(),
+            _heartbeat_living_context_line(context),
         ] if _line
     )
 
-def _heartbeat_living_context_line() -> str:
-    """Add living heartbeat cycle phase + user mood + intermittence + trust-autonomy to heartbeat prompt."""
+def _heartbeat_living_context_line(context: dict[str, object] | None = None) -> str:
+    """Add living heartbeat cycle phase + user mood + intermittence + trust-autonomy to heartbeat prompt.
+
+    23/11-2026: tager nu `context` som valgfri parameter. Relevans-gaten for
+    beslutninger skal bruge turens besked og vaerktoejer, og den laeste dem
+    tidligere fra en modul-global (`_ctx`) der kun blev sat i `prompt_contract`.
+    Den kobling var tavs: blev `prompt_contract` ikke importeret foerst, fandtes
+    attributten ikke, og gaten faldt tilbage til priority uden at sige det.
+    Konteksten kommer nu fra den kalder der HAR den.
+    """
+    _tur_ctx = context or {}
     parts = []
     try:
         from core.services.living_heartbeat_cycle import (
@@ -245,16 +259,171 @@ def _heartbeat_living_context_line() -> str:
     except Exception:
         pass
 
+    # Active pursuit — current concrete work step + latest evaluation for next turn
+    try:
+        from core.services.goal_pursuit import format_pursuit_for_heartbeat
+
+        pursuit_line = format_pursuit_for_heartbeat(max_goals=3)
+        if pursuit_line:
+            parts.append(f"goal_pursuit: {pursuit_line}")
+    except Exception as exc:
+        logger.warning("heartbeat_sections: format_pursuit_for_heartbeat fejlede: %s", exc)
+
     # Behavioral decisions — commitments you made to yourself
     try:
         from core.services.behavioral_decisions import (
             format_active_decisions_for_heartbeat,
         )
 
-        decisions_line = format_active_decisions_for_heartbeat(max_items=3)
+        # 24/10-2026: 3 → 5. Efter konsolideringen 135 → 12 er hver beslutning
+        # kort nok (130-179 tegn) til at fem kan staa i samme budget som tre
+        # fyldte foer (477 tegn mod 1102). De to ekstra pladser gaar til de
+        # naeste i prioritets-raekkefoelgen — ikke til nye, lange direktiver.
+        #
+        # 23/11-2026: prioritets-raekkefoelgen er erstattet af en RELEVANS-gate.
+        # Maalt: med 138 aktive beslutninger vandt de fem hoejeste prioriteter
+        # altid, uanset turen — beslutningen om forventning-og-modbevisning
+        # (priority 90) laa nr. 5 og blev aldrig injiceret. Nu scores alle mod
+        # turens kontekst, og gaten kan returnere FAERRE end fem eller ingen.
+        #
+        # HVAD ER «TURENS KONTEKST» I ET HEARTBEAT? Maalt 23/11-2026: der findes
+        # ingen `user_message` her — heartbeat er en autonom cyklus. De signaler
+        # der FAKTISK er til stede er `tool_intent` (hvad jeg sidst gjorde og
+        # hvad der venter) og `loop_runtime` (hvilke loops der er aktive). Det er
+        # dem gaten scorer mod. Uden dem falder den aabent tilbage til priority.
+        _ctx = _tur_ctx
+        _kontekst_dele: list[str] = []
+
+        # 24/11-2026 (maalt i DRIFT): konteksten var 100 % frosset, og det skyldtes
+        # TO fejl oveni hinanden — ikke én:
+        #   1. `last_action_at` stod paa 2026-05-15. Den skrives af
+        #      `bounded_action_continuity_state`, som kun opdateres ved bounded
+        #      execution; en tick der blot dispatcher er ikke en bounded action.
+        #   2. loop-grenen laeste `current_status`/`active_loops`/`resumed_loops`,
+        #      som slet ikke findes i `loop_runtime` (noegler: active, summary,
+        #      items, freshness). Den bidrog derfor med INTET.
+        # Til sammen: hver tick scorede mod en kontekst fra maj, og gaten faldt
+        # tilbage til priority — praecis den adfaerd den skulle afskaffe.
+        #
+        # Rettelsen er ikke at give op naar ÉN komponent er foraeldet. Det er at
+        # bygge konteksten af de kilder der FAKTISK er friske i en heartbeat:
+        # aabne loops, due items, loop-titlerne, intent-typen og en epistemic
+        # tilstand der ikke er "clear". `last_action` bruges kun naar den er ny.
+        _ti = _ctx.get("tool_intent") or {}
+        _kontekst_alder: float | None = None
+        if isinstance(_ti, dict):
+            _la_at = str(_ti.get("last_action_at") or "").strip()
+            if _la_at:
+                try:
+                    from datetime import datetime as _dt, timezone as _tz
+
+                    _ts = _dt.fromisoformat(_la_at)
+                    if _ts.tzinfo is None:
+                        _ts = _ts.replace(tzinfo=_tz.utc)
+                    _kontekst_alder = (_dt.now(_tz.utc) - _ts).total_seconds()
+                except Exception:
+                    _kontekst_alder = None
+            if _kontekst_alder is None or _kontekst_alder <= 1800.0:
+                # Intet tidsstempel er ikke bevis for foraeldelse — kun en KENDT
+                # alder over graensen udelukker den del.
+                for _k in (
+                    "last_action",
+                    "last_action_summary",
+                    "last_action_outcome",
+                    "followup_hint",
+                    "intent",
+                ):
+                    _v = _ti.get(_k)
+                    if _v:
+                        _kontekst_dele.append(str(_v))
+            else:
+                # Foraeldet handling beskriver ikke turen. Alderen nulstilles, saa
+                # gaten ikke afviser HELE konteksten paa grund af én gammel del.
+                _kontekst_alder = None
+            # intent_type/intent_target bygges LIVE i tool_intent-surfacet.
+            for _k in ("intent_type", "intent_target"):
+                _v = _ti.get(_k)
+                if _v:
+                    _kontekst_dele.append(str(_v))
+
+        # Aabne loops og due items — bygget friskt i `_build_heartbeat_context`.
+        # Det er her de aegte fagord staar ("33 approved items awaiting apply",
+        # "capabilities still require approval"), ikke strukturelle tokens.
+        for _k in ("open_loops", "due_items"):
+            for _v in (_ctx.get(_k) or [])[:5]:
+                if _v:
+                    _kontekst_dele.append(str(_v))
+
+        # De aabne loop-titler. `items[].title` er fagsprog ("Feltteori-
+        # diskussionen", "laengsels-signalet", "relevans-gaten").
+        _lr = _ctx.get("loop_runtime") or {}
+        if isinstance(_lr, dict):
+            for _it in (_lr.get("items") or [])[:5]:
+                if isinstance(_it, dict):
+                    _t = str(_it.get("title") or "").replace("Open loop: ", "").strip()
+                    if _t:
+                        _kontekst_dele.append(_t)
+
+        # Epistemic tilstand — kun naar den ikke er "clear"/"none", saa den tavse
+        # normalvej ikke fylder konteksten med stoj. `confidence` er udeladt med
+        # vilje: "medium" er et strukturelt token der matcher bredt.
+        _ep = _ctx.get("epistemic_runtime_state") or {}
+        if isinstance(_ep, dict):
+            for _k in ("wrongness_state", "regret_signal"):
+                _v = _ep.get(_k)
+                if _v and str(_v) not in ("clear", "none"):
+                    _kontekst_dele.append(str(_v))
+
+        decisions_line = format_active_decisions_for_heartbeat(
+            max_items=5,
+            context_text=" ".join(_kontekst_dele),
+            context_age_seconds=_kontekst_alder,
+        )
         if decisions_line:
             parts.append(f"active_decisions: {decisions_line}")
     except Exception:
+        pass
+
+    # Adherence-helbred — den manglende læser (24/10-2026).
+    #
+    # `decision_breach_reader.health_report()` kunne svare paa om jeg holder
+    # mine forpligtelser, men havde NUL kaldere i drift. Dommen blev skrevet af
+    # `decision_review_daemon`, scoren dannet ved >=3 domme — og ingen laeste
+    # resultatet. Praecis samme fejlform som `breach_stats` havde indtil
+    # 22/10-2026: uden en laeser er det en log, ikke en laeringssloejfe.
+    #
+    # Linjen er TAVS naar alt er sundt. Den fyrer kun naar en beslutning er
+    # svag: maalt under 0,4, eller aldrig maalt med gentagne brud.
+    try:
+        from core.services.decision_breach_reader import health_report
+
+        _hr = health_report()
+        _svage = [r for r in (_hr.get("rows") or []) if r.get("weak")]
+        if _svage:
+            _dele = [
+                f"{str(r.get('decision_id'))[:14]} {r.get('why_weak') or 'svag'}"
+                for r in _svage[:3]
+            ]
+            parts.append(
+                f"decision_health: {len(_svage)} svage af {_hr.get('total')} — "
+                + "; ".join(_dele)
+            )
+    except Exception:  # helbred er observability — maa ikke koste cyklussen
+        pass
+
+    # Automation-suggestions — lærings-sløjfen, fase 2 (2026-10-01).
+    # Forslagene blev skrevet i 5½ måned uden en læser. Nu ligger de foran dig
+    # hver cyklus med deres id, så du kan LUKKE dem: accept_suggestion(id) hvis
+    # det skal blive en fast opgave, reject_suggestion(id) hvis det er støj.
+    try:
+        from core.services.habits_pipeline import (
+            format_pending_suggestions_for_heartbeat,
+        )
+
+        suggestions_line = format_pending_suggestions_for_heartbeat(max_items=3)
+        if suggestions_line:
+            parts.append(f"pending_suggestions: {suggestions_line}")
+    except Exception:  # forslag er berigelse — en fejl maa ikke koste heartbeat-cyklussen
         pass
 
     # Forgetting (Lag 11) — ambient weight + self-marker echoes
@@ -263,7 +432,7 @@ def _heartbeat_living_context_line() -> str:
             format_forgetting_section_for_heartbeat,
         )
         forgetting_line = format_forgetting_section_for_heartbeat(
-            workspace_id="default"
+            workspace_id=current_workspace_name()
         )
         if forgetting_line:
             parts.append(forgetting_line)
@@ -275,7 +444,7 @@ def _heartbeat_living_context_line() -> str:
         from core.services.dream_bias_engine import (
             format_dream_bias_for_heartbeat,
         )
-        dream_bias_line = format_dream_bias_for_heartbeat(workspace_id="default")
+        dream_bias_line = format_dream_bias_for_heartbeat(workspace_id=current_workspace_name())
         if dream_bias_line:
             parts.append(dream_bias_line)
     except Exception:

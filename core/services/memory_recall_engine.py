@@ -23,6 +23,10 @@ from typing import Any, Optional
 import numpy as np
 
 from core.services.multi_signal_retrieval import BM25Index, entity_overlap_score, fuse_signals
+# 28/10-2026: samme skelnen som memory_search bruger. Den brede betingelse
+# `"[CANDIDATE→" in text` demoterede 89 % af alle daily-chunks fordi de bærer
+# markøren som `carried:`-metadata — se `_candidate_er_primaer`'s docstring.
+from core.services.memory_search import _candidate_er_primaer
 
 logger = logging.getLogger(__name__)
 
@@ -445,9 +449,29 @@ def cold_tier_recall(
     Returns:
         Dict with keys: status, results, count, sources_searched, quality_filtered.
     """
+    from core.services import scoped_recall_policy
+    if not scoped_recall_policy.recall_enabled():
+        return scoped_recall_policy.disabled_result("cold_tier_recall")
     query = (query or "").strip()
     if not query:
         return {"status": "ok", "results": [], "count": 0}
+
+    from core.services.recall import recall
+    recall_sources = None if include_private_brain else ["workspace", "session_summary", "chronicle"]
+    result = recall(query, limit=max_results, sources=recall_sources)
+    if result.get("status") == "disabled":
+        return result
+    translated = []
+    for item in result.get("results") or []:
+        row = dict(item)
+        row["weighted_score"] = float(row.get("score", 0.0) or 0.0)
+        translated.append(row)
+    return {
+        "status": "ok", "results": translated, "count": len(translated),
+        "total_candidates": len(translated), "mood_boosted": False,
+        "sources_searched": recall_sources or ["workspace", "chronicle", "private_brain"], "quality_filtered": 0,
+        "quality_threshold": quality_threshold, "tier": "cold",
+    }
 
     limit_per_source = max(2, max_results // 2)
 
@@ -475,7 +499,7 @@ def cold_tier_recall(
 
     # 4. Candidate penalty
     for r in all_results:
-        if "[CANDIDATE→" in str(r.get("text", "")):
+        if _candidate_er_primaer(str(r.get("text", ""))):
             r["weighted_score"] = float(r.get("weighted_score", 0.0)) * 0.3
             r["candidate_penalty"] = True
 
@@ -520,9 +544,29 @@ def unified_recall(
     with_mood: bool = True,
 ) -> dict[str, Any]:
     """Search across all configured memory sources, mood-weighted."""
+    from core.services import scoped_recall_policy
+    if not scoped_recall_policy.recall_enabled():
+        return scoped_recall_policy.disabled_result("unified_recall")
     query = (query or "").strip()
     if not query:
         return {"status": "ok", "results": [], "count": 0, "mood_boosted": False}
+
+    from core.services.recall import recall
+    source_map = {"workspace": "workspace", "private_brain": "private_brain", "chronicle": "chronicle"}
+    mapped_sources = [source_map[source] for source in (sources or []) if source in source_map] or None
+    result = recall(query, limit=total_limit, sources=mapped_sources)
+    if result.get("status") == "disabled":
+        return result
+    translated = []
+    for item in result.get("results") or []:
+        row = dict(item)
+        row["weighted_score"] = float(row.get("score", 0.0) or 0.0)
+        translated.append(row)
+    return {
+        "status": "ok", "results": translated, "count": len(translated),
+        "total_searched": len(translated), "mood_boosted": False,
+        "sources_searched": mapped_sources or [],
+    }
 
     enabled = set(sources or _SOURCE_WEIGHTS_DEFAULT.keys())
     weights = _SOURCE_WEIGHTS_DEFAULT
@@ -550,7 +594,7 @@ def unified_recall(
     # they only surface when nothing else is available, but don't drop
     # them entirely — they CAN be useful as low-confidence hints.
     for r in all_results:
-        if "[CANDIDATE→" in str(r.get("text", "")):
+        if _candidate_er_primaer(str(r.get("text", ""))):
             r["weighted_score"] = float(r.get("weighted_score", 0.0)) * 0.3
             r["candidate_penalty"] = True
 
@@ -728,12 +772,35 @@ def multi_signal_recall(
         Dict with keys: status, results, count, sources_searched,
         multi_signal, signal_weights.
     """
+    from core.services import scoped_recall_policy
+    if not scoped_recall_policy.recall_enabled():
+        return scoped_recall_policy.disabled_result("multi_signal_recall")
     query = (query or "").strip()
     if not query:
         return {
             "status": "ok", "results": [], "count": 0,
             "multi_signal": False,
         }
+
+    from core.services.recall import recall
+    source_map = {"workspace": "workspace", "private_brain": "private_brain", "chronicle": "chronicle"}
+    mapped_sources = [source_map[source] for source in (sources or []) if source in source_map] or None
+    result = recall(query, limit=total_limit, sources=mapped_sources, min_score=min_score)
+    if result.get("status") == "disabled":
+        return result
+    translated = []
+    for item in result.get("results") or []:
+        row = dict(item)
+        score = float(row.get("score", 0.0) or 0.0)
+        row.update({"multi_signal_score": score, "weighted_score": score,
+                    "signals": {"authoritative": score}, "method": "authoritative_recall"})
+        translated.append(row)
+    return {
+        "status": "ok", "results": translated, "count": len(translated),
+        "total_candidates": len(translated), "mood_boosted": False,
+        "temporal_boosted": False, "multi_signal": True,
+        "sources_searched": mapped_sources or [], "signal_weights": {"authoritative": 1.0},
+    }
 
     enabled = set(sources or _MULTI_SIGNAL_SOURCES)
     weights = _SOURCE_WEIGHTS_DEFAULT
@@ -772,7 +839,7 @@ def multi_signal_recall(
 
     # 4. Candidate penalty (legacy)
     for r in all_results:
-        if "[CANDIDATE→" in str(r.get("text", "")):
+        if _candidate_er_primaer(str(r.get("text", ""))):
             r["multi_signal_score"] = float(r.get("multi_signal_score", 0.0)) * 0.3
             r["candidate_penalty"] = True
 
@@ -949,3 +1016,55 @@ UNIFIED_RECALL_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
 ]
+
+
+_SURFACE_SCAN = 500  # hvor mange seneste memory.*-events surface'en kigger igennem
+
+
+def build_memory_recall_engine_surface() -> dict[str, Any]:
+    """Mission Control-surface: hvad har recall-motoren faktisk hentet frem?
+
+    Kilden er ``memory.recall``-eventet som `_observe_recall_quality` udsender
+    ved hvert multi-signal-recall (kun scalar-metadata, aldrig indhold). Familien
+    ``memory`` deles med andre tjenester, så tallene gælder de seneste
+    ``_SURFACE_SCAN`` memory.*-events — ikke al historik.
+    """
+    base = {"mode": "memory-recall-engine"}
+    try:
+        from core.eventbus.bus import event_bus
+        events = event_bus.recent_by_family("memory", limit=_SURFACE_SCAN)
+    except Exception as exc:  # surface skal melde årsagen, ikke kaste ind i MC
+        return {**base, "active": False, "signals": {},
+                "reason": f"eventbussen kunne ikke læses: {type(exc).__name__}: {exc}"[:300],
+                "summary": "recall-events ulæselige"}
+    recalls = [e for e in events if e.get("kind") == "memory.recall"]
+    if not recalls:
+        return {**base, "active": False, "signals": {"scanned_memory_events": len(events)},
+                "reason": f"ingen memory.recall blandt de seneste {len(events)} memory-events",
+                "summary": "ingen recall observeret"}
+    payloads = [e.get("payload") or {} for e in recalls]  # nyeste først
+    counts = [int(p.get("result_count") or 0) for p in payloads]
+    scores = [float(p.get("top_score") or 0.0) for p in payloads]
+    shares = [float(p.get("private_brain_share") or 0.0) for p in payloads]
+    sources: dict[str, int] = {}
+    for p in payloads:
+        for s in p.get("sources") or []:
+            sources[str(s)] = sources.get(str(s), 0) + 1
+    empty = sum(1 for c in counts if c == 0)
+    n = len(recalls)
+    last = recalls[0]
+    return {
+        "active": True, **base,
+        "signals": {
+            "recalls": n, "scanned_memory_events": len(events),
+            "empty_recalls": empty,
+            "mean_result_count": round(sum(counts) / n, 2),
+            "mean_top_score": round(sum(scores) / n, 4),
+            "mean_private_brain_share": round(sum(shares) / n, 3),
+            "sources": dict(sorted(sources.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "last_recall_at": last.get("created_at"),
+            "last_result_count": counts[0], "last_top_score": scores[0],
+        },
+        "summary": (f"{n} recalls (seneste {_SURFACE_SCAN} memory-events), {empty} tomme; "
+                    f"middel top-score {round(sum(scores) / n, 3)}; seneste {last.get('created_at')}"),
+    }

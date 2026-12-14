@@ -12,6 +12,7 @@ state/*
 !state/.gitignore
 node_modules/
 dist/
+dist-web/
 build/
 .DS_Store
 .superpowers/
@@ -37,3 +38,16 @@ state/anthropic_api_keys.json
 # Fase 6 migration-trigger gate output (generated, not committed)
 /verdict.json
 scripts/judge_run_q4*.log
+
+# Serena MCP arbejdsmappe (genereres lokalt, ikke vaerd at versionsstyre)
+.serena/
+
+# Personlig brugerprofil — indeholder navn/by og hoerer i workspaces/, ikke i et offentligt repo
+# Fjernet fra GitHub 2026-10-25 (repoet er public siden 20/3-2026)
+/USER.md
+
+# Midlertidig analyse af ChatGPT-appens Valdi-moduler (20/11-2026)
+.gpt-rea-tekst/
+
+# Midlertidigt DIL lag 3-arbejde fra afbrudt agent (20/11-2026)
+.dil-lag3-wip/

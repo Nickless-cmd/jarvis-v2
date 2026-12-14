@@ -5,53 +5,67 @@
 .sok-top-anker {
   /* ØVERST i chatten, højrestillet i samme 820 px-kolonne som samtalen
      (Bjørn 19/9-2026, efter CC's eget kort). Ankeret har ingen højde: kortet
-     flyder OVER samtalen og skubber intet. */
+     flyder OVER samtalen og skubber intet.
+     Gendannet 4/12-2026: 5bb072191 dokkede kortet i flowet, hvorefter det
+     fyldte hele kolonnen i stedet for at ligge som et lille kort i højre side. */
   position: relative; z-index: 30; height: 0;
   width: 100%; max-width: 820px; margin: 0 auto; box-sizing: border-box;
 }
 .har-skinne .sok-top-anker { max-width: min(820px, calc(100% - var(--skinne-bredde) - 16px)); margin-left: auto; margin-right: calc(var(--skinne-bredde) + 16px); }
 .sok-dok {
-  position: absolute; right: 0; top: 6px;
-  width: min(360px, 100%);
+  /* 3/10-2026 (Bjørn): «rykkes længere ind over chatview og være mindre …
+     altså felt og indhold». Længere ind = væk fra kant/skinne (right: 20px,
+     ikke 0); mindre = smallere dok (300, ikke 360). */
+  position: absolute; right: 20px; top: 6px;
+  width: min(300px, 100%);
 }
 .sok {
   position: relative; box-sizing: border-box;
-  padding: 12px 14px 10px; border-radius: 14px;
+  /* Mindre felt: strammere padding, lavere radius der matcher den nye bredde. */
+  padding: 10px 12px 8px; border-radius: var(--radius-lg);
   background: var(--overlay-bg, var(--bg-2)); border: 1px solid var(--overlay-line, var(--line));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-  color: var(--fg-2); font-size: 13px;
+  box-shadow: var(--overlay-shadow);
+  color: var(--fg-2); font-size: 12px;
 }
-/* Stablen: to kort «bag» det forreste, som i CC, når der er flere. */
-.sok-stak::before, .sok-stak::after {
-  content: ''; position: absolute; left: 8px; right: 8px; z-index: -1;
-  border-radius: 14px; border: 1px solid var(--overlay-line, var(--line));
+/* Ét bagkort ved to opgaver, to ved tre eller flere. Lagene sidder på
+   beholderen, så sidekanterne dækkes af det forreste kort. */
+.sok-dok-stak { isolation: isolate; }
+.sok-dok-stak > .sok { z-index: 2; }
+.sok-dok-stak::before, .sok-dok-stak-tre::after {
+  content: ''; position: absolute; top: 0; bottom: 0;
+  border-radius: var(--radius-lg); border: 1px solid var(--overlay-line, var(--line));
   background: var(--overlay-bg, var(--bg-2));
 }
-.sok-stak::before { bottom: -5px; }
-.sok-stak::after { bottom: -10px; left: 16px; right: 16px; }
+.sok-dok-stak::before { z-index: 1; left: 8px; right: 8px; transform: translateY(5px); }
+.sok-dok-stak-tre::after { z-index: 0; left: 16px; right: 16px; transform: translateY(10px); }
 .sok-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.sok-overskrift { color: var(--fg-3); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.sok-overskrift { color: var(--fg-3); font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
 .sok-igang {
-  padding: 0 6px; border-radius: 6px; font-size: 11px; color: var(--accent);
+  padding: 0 6px; border-radius: var(--radius-sm); font-size: 11px; color: var(--accent);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .sok-luk, .sok-blad button {
   all: unset; cursor: pointer; display: grid; place-items: center;
-  width: 24px; height: 24px; border-radius: 6px; color: var(--fg-3);
+  width: 22px; height: 22px; border-radius: var(--radius-sm); color: var(--fg-3);
 }
 .sok-luk:hover, .sok-blad button:not(:disabled):hover { color: var(--fg-1); background: var(--bg-3); }
 .sok-blad button:disabled { opacity: .35; cursor: default; }
-.sok-titel { margin: 0 0 4px; color: var(--fg-1); font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.sok-titel {
+  margin: 0 0 3px; color: var(--fg-1); font-size: 13.5px; font-weight: 600; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere;
+}
 .sok-tekst {
-  margin: 0; line-height: 1.45; color: var(--fg-2);
-  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  /* Mindre indhold: tre linjer i stedet for fire. */
+  margin: 0; line-height: 1.4; color: var(--fg-2);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .sok-fejl { margin: 6px 0 0; color: var(--error-fg); font-size: 12px; }
 .sok-fod { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .sok-blad { display: flex; align-items: center; gap: 2px; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .sok-delt {
   position: relative; display: flex; align-items: stretch;
-  border: 1px solid var(--line); border-radius: 8px; overflow: visible;
+  border: 1px solid var(--line); border-radius: var(--radius-md); overflow: visible;
 }
 .sok-start, .sok-pil {
   all: unset; cursor: pointer; padding: 5px 12px; font-size: 13px; color: var(--fg-1);
@@ -63,15 +77,207 @@
 .sok-menu button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .sok-menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px;
-  padding: 5px; border-radius: 10px;
+  padding: 5px; border-radius: var(--radius-md);
   background: var(--overlay-bg, var(--bg-2)); border: 1px solid var(--overlay-line, var(--line));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--overlay-shadow);
   display: flex; flex-direction: column;
 }
 .sok-menu button {
   all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 12px;
-  padding: 7px 10px; border-radius: 6px; color: var(--fg-1); font-size: 13px;
+  padding: 7px 10px; border-radius: var(--radius-sm); color: var(--fg-1); font-size: 13px;
 }
 .sok-menu button:hover { background: var(--bg-3); }
 .sok-standard { color: var(--fg-3); font-size: 12px; }
 .sok-skille { height: 1px; background: var(--line); margin: 4px 6px; }
+
+/* ── Panelet i Arbejdsområde: ALLE opgaver, også de lukkede (3/10-2026) ──
+ *
+ * Bjørn: «desk har ikk noget panel der viser opgaver der er flagged selv om
+ * jeg har trykket dem væk». Kortet ovenfor viser kun de åbne; her står hele
+ * sporet, så «lukket» kan skelnes fra «blev den nogensinde gemt?».
+ */
+.sop-liste { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sop-post {
+  border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px 10px;
+  background: var(--bg);
+}
+/* 27/10-2026: en klikket `side-xxxx`-reference i markdown fremhæver sin række
+ * her. Rækken skal kunne FINDES i et panel med mange opgaver — derfor både
+ * farve og ramme, og fremhævningen falder selv tilbage efter ~2,4 s. */
+.sop-fremhaevet {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* De lukkede træder tilbage — de er spor, ikke opgaver. */
+.sop-completed, .sop-dismissed { opacity: 0.68; }
+.sop-top { display: flex; align-items: baseline; gap: 8px; }
+.sop-status {
+  flex: none; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--muted); border: 1px solid var(--border); border-radius: var(--radius-pill);
+  padding: 1px 7px;
+}
+/* «I gang» er den ene tilstand der venter på noget — den må kunne ses. */
+.sop-activated .sop-status { color: var(--accent); border-color: var(--accent); }
+.sop-titel { font-weight: 600; overflow-wrap: anywhere; }
+.sop-tldr { margin: 4px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.sop-meta { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.sop-knapper { display: flex; gap: 8px; margin-top: 8px; }
+.sop-fejl { color: var(--ch-amber, #d08); margin: 0 0 8px; }
+
+/* ── Kommentartråden (3/12-2026) ──────────────────────────────────────────
+   Tråden er den fælles faglige diskussion og holdes visuelt adskilt fra
+   rækkens øvrige felter: stiplet top og en smal venstremarkering, så det ses
+   at dette er ytringer fra navngivne afsendere — ikke felter i posten. */
+.sop-traad { margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 6px; }
+.sop-traad-knap {
+  font-size: 12px; padding: 2px 8px; border-radius: var(--radius-pill);
+  border: 1px solid var(--border); background: transparent; color: var(--muted);
+  cursor: pointer;
+}
+.sop-traad-knap:hover { color: var(--fg); border-color: var(--accent); }
+.sop-traad-indhold { margin-top: 6px; padding-left: 8px; border-left: 2px solid var(--border); }
+.sop-traad-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sop-traad-post { font-size: 13px; }
+.sop-traad-hoved { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
+.sop-traad-kind {
+  font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase;
+  border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 0 5px;
+}
+.sop-traad-tid { margin-left: auto; }
+.sop-traad-krop { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sop-traad-evidens { margin: 3px 0 0; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.sop-traad-svar-til { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+.sop-traad-svar {
+  margin-top: 3px; font-size: 11px; padding: 0 6px; background: transparent;
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  color: var(--muted); cursor: pointer;
+}
+.sop-traad-felt {
+  width: 100%; margin-top: 8px; resize: vertical; font: inherit; font-size: 13px;
+  padding: 6px; border-radius: var(--radius-md);
+  border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+}
+
+/* ── Sideopgave-panelet i højre-stakken (8/10-2026) ────────────────────────
+   Samme skal og samme række-form som baggrundsjob, så de to ruder i stakken
+   læses ens. Rækkerne genbruger `.sop-*` ovenfor; herunder kun det panelet
+   har brug for. */
+.jobs-panel .sop-post {
+  background: var(--bg-3); border-color: var(--line);
+  padding: 7px 9px; border-radius: var(--radius-sm);
+}
+/* 4/12-2026 (Bjørn): «felterne i sideopgave panelet matcher slet ikk».
+ * Målt mod `.miljoe-task-*` i miljøoversigten: to lister der viser den samme
+ * slags arbejde talte to designsprog — VERSAL-badge med ramme mod en udfyldt
+ * pille, og en fed titel i fuld størrelse mod 12.5px `--fg-2`.
+ * Pillen er `--bg-4` her, ikke `--bg-3` som i miljøet: miljøets række er
+ * gennemsigtig, denne række ER `--bg-3`, så samme værdi ville gøre den usynlig.
+ * Scopet til `.jobs-panel` — `SideOpgavePanel` (cowork) deler `.sop-*` og
+ * beholder kortformen, hvor tldr'en er hele indholdet. */
+.jobs-panel .sop-top { align-items: center; gap: 6px; }
+.jobs-panel .sop-status {
+  font-size: 10.5px; line-height: 1.5; letter-spacing: 0; text-transform: none;
+  padding: 0 6px; border: 0; border-radius: var(--radius-pill);
+  background: var(--bg-4); color: var(--fg-3);
+}
+.jobs-panel .sop-running .sop-status,
+.jobs-panel .sop-activated .sop-status {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-3));
+  color: var(--accent-text);
+}
+.jobs-panel .sop-blocked .sop-status,
+.jobs-panel .sop-failed .sop-status {
+  background: color-mix(in srgb, #ff6b6b 20%, var(--bg-3)); color: #ff9b9b;
+}
+.jobs-panel .sop-titel {
+  font-size: 12.5px; font-weight: 500; color: var(--fg-2); line-height: 1.35;
+}
+.jobs-panel .sop-tldr {
+  margin: 2px 0 0; font-size: 11.5px; color: var(--fg-3);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.jobs-panel .sol-alder { opacity: 1; }
+.sol-skjult {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 11px; color: var(--fg-3); opacity: .9;
+}
+.sol-alder {
+  margin-left: auto; font-size: 11px; color: var(--fg-3); opacity: .8;
+  font-variant-numeric: tabular-nums;
+}
+.sol-knapper { align-items: center; gap: 4px; }
+.sol-knap {
+  flex: 0 0 auto; display: grid; place-items: center; width: 22px; height: 22px;
+  background: none; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  color: var(--fg-3); cursor: pointer; padding: 0;
+}
+.sol-knap:hover:not(:disabled) { color: var(--fg-1); background: var(--bg-2); }
+.sol-knap:disabled { opacity: .4; cursor: default; }
+.sol-knap:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+/* «Fjern for altid» er den ENESTE irreversible handling i panelet. Den skal
+   ikke se ud som de to andre — fire klik i et hjørne afskrev fire opgaver
+   8/10, og ingen af dem kunne fortrydes. */
+.sol-farlig { color: var(--error-fg); border-color: var(--error-fg); }
+.sol-bekraeft { font-size: 11.5px; color: var(--error-fg); }
+
+/* ── Lukke-formen (16/10-2026) ───────────────────────────────────────────
+   En lukning skal bære sin egen begrundelse: `completed` kræver et bevis for
+   hvad der faktisk blev gjort, `dismissed` en grund til at den ikke løses.
+   Formen erstatter det direkte kald, så et afvist kald ikke ser ud som om
+   knappen ikke virkede. Bjørn: «Krav ved completed — men dismissed med
+   begrundelse er altid en vej ud». */
+.sok-lukform, .sop-lukform { margin-top: 8px; display: grid; gap: 6px; }
+.sok-luklabel, .sop-luklabel { font-size: 11.5px; color: var(--fg-3); }
+.sok-bevis, .sop-begrundelse {
+  width: 100%; resize: vertical; font: inherit; font-size: 12.5px;
+  padding: 6px 8px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: var(--bg-2); color: var(--fg-1);
+}
+.sok-bevis:focus-visible, .sop-begrundelse:focus-visible {
+  outline: 1px solid var(--accent); outline-offset: -1px;
+}
+.sok-lukkald { display: flex; gap: 8px; }
+.sop-bevis { margin: 4px 0 0; font-size: 12px; color: var(--fg-3); }
+
+/* ── scrollbar (25/10-2026) ───────────────────────────────────────────────
+   Bjørn: «side opgave panelet skal have endten skjult scroolbar eller en
+   mindre en der matcher themet». Uden regler arvede panelet Electron/Chromiums
+   standard — lys og fremmed i det moerke tema. Vi vaelger en SYNLIG, men mindre
+   en: et panel med meget indhold skal vise at der er mere, ellers ser det ud
+   som om listen er slut. Samme maal som sessions-listen (8px, var(--line)). */
+.sop,
+.sop-liste {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.sop::-webkit-scrollbar,
+.sop-liste::-webkit-scrollbar { width: 8px; height: 8px; }
+.sop::-webkit-scrollbar-track,
+.sop-liste::-webkit-scrollbar-track { background: transparent; }
+.sop::-webkit-scrollbar-thumb,
+.sop-liste::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: var(--radius-xs);
+}
+.sop::-webkit-scrollbar-thumb:hover,
+.sop-liste::-webkit-scrollbar-thumb:hover { background: var(--bg-4); }
+
+/* Rediger-knappen paa en aaben opgave. Den er bevidst lavmaelt: redigering er
+   en rettelse, ikke hovedhandlingen — luk er. */
+.sop-rediger {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sop-rediger:hover { background: var(--bg-2); color: var(--fg-1); }
+.sop-rediger:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+/* En opgave der er i gang kan ikke redigeres — et run laeser den lige nu. */
+.sop-rediger:disabled { opacity: .45; cursor: default; }
+.sop-laast { color: var(--muted); font-size: 11.5px; font-style: italic; }

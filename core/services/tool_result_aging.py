@@ -14,7 +14,10 @@ Never raises into the hot loop.
 """
 from __future__ import annotations
 
+import hashlib
 import os
+from pathlib import Path
+import threading
 from typing import Callable
 
 from core.services.visible_followup_events import ToolExchange, ToolResult
@@ -43,6 +46,7 @@ _CLEAR_PREFIX = "[tool-resultat ryddet"
 _COMPRESS_PREFIX = "[tool-resultat forkortet"
 
 _MODE_ENV = "JARVIS_TOOL_RESULT_AGING_MODE"
+_ALLOW_ENV = "JARVIS_TOOL_AGING_ALLOW"
 _VALID_MODES = ("off", "shadow", "active")
 
 # Safety-valve: aging only fires when a run's full (non-aged) tool-content
@@ -53,6 +57,53 @@ _VALID_MODES = ("off", "shadow", "active")
 _AGING_TRIGGER_TOKENS_DEFAULT = 120_000
 
 
+def _tool_results_dir() -> Path:
+    """Runtime-store for originals, matching the existing TOOL_RESULTS_DIR."""
+    jarvis_home = Path(os.environ.get("JARVIS_HOME") or Path.home() / ".jarvis-v2")
+    return jarvis_home / "tool_results"
+
+
+def _recovery_path(recovery_key: str) -> Path:
+    digest = hashlib.sha256(recovery_key.encode("utf-8")).hexdigest()
+    return _tool_results_dir() / f"{digest}.txt"
+
+
+def _recovery_key(tool_call_id: str, content: str) -> str:
+    key = str(tool_call_id or "").strip()
+    if key:
+        return key
+    return f"sha256:{hashlib.sha256(content.encode('utf-8')).hexdigest()}"
+
+
+def _store_tool_result(recovery_key: str, content: str) -> Path:
+    """Persist exact content atomically; propagate failure so aging can abstain."""
+    path = _recovery_path(recovery_key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(
+        path.suffix + f".{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:  # temp-filen kan allerede være væk efter os.replace; oprydning må ikke kaste
+            pass
+    return path
+
+
+def recover_tool_result(tool_use_id: str) -> str | None:
+    """Return an aged tool result's exact original text, or ``None`` if absent.
+
+    Originals live under ``~/.jarvis-v2/tool_results/`` (or
+    ``$JARVIS_HOME/tool_results/`` when that runtime override is set).
+    """
+    try:
+        return _recovery_path(str(tool_use_id)).read_text(encoding="utf-8")
+    except (OSError, UnicodeError):  # intet gemt original for dette id — fravær er det normale svar
+        return None
+
+
 def aging_trigger_tokens() -> int:
     """Configured full-content token trigger for aging. Default 120k. Self-safe."""
     try:
@@ -60,7 +111,7 @@ def aging_trigger_tokens() -> int:
         v = int(load_settings().extra.get(
             "tool_aging_trigger_tokens", _AGING_TRIGGER_TOKENS_DEFAULT))
         return max(0, v)
-    except Exception:
+    except Exception:  # config kan mangle/vaere utcet — standardtaersklen er den sikre vaerdi
         return _AGING_TRIGGER_TOKENS_DEFAULT
 
 
@@ -77,12 +128,53 @@ def tool_result_aging_mode() -> str:
         from core.runtime.settings import load_settings
         v = str(load_settings().extra.get("tool_result_aging_mode", "shadow")).strip().lower()
         return v if v in _VALID_MODES else "shadow"
-    except Exception:
+    except Exception:  # ukendt config-vaerdi — 'shadow' er den sikre tilstand (skriver intet)
         return "shadow"
 
 
-def _clear_placeholder(n: int) -> str:
-    return f"[tool-resultat ryddet — {n} tegn. Kald værktøjet igen hvis du har brug for det.]"
+def tool_aging_allowed(model: str) -> bool:
+    """Har DENNE model tilladelse til at aelde tool-resultater? Egen switch.
+
+    7/12-2026: gaten laante tidligere ``model_strength()`` — saa en trust-pin
+    aabnede tavst for aging, og den samme noegle styrede ogsaa
+    output-disciplin og self-surprise. Aging har nu sin EGEN tilladelse, saa
+    den kan maales kontrolleret uden at beroere de to andre.
+
+    Prioritet: env ``JARVIS_TOOL_AGING_ALLOW`` (1/all/kommasepareret liste) ->
+    config ``tool_aging_allow_models`` (liste) -> legacy: strong via
+    model_trust. Self-safe."""
+    env = os.environ.get(_ALLOW_ENV)
+    if env is not None:
+        v = env.strip().lower()
+        if v in ("1", "true", "all", "*"):
+            return True
+        if v in ("0", "false", "none", ""):
+            return False
+        names = {x.strip() for x in v.split(",") if x.strip()}
+        return str(model or "").strip().lower() in names
+    try:
+        from core.runtime.settings import load_settings
+        raw = load_settings().extra.get("tool_aging_allow_models")
+        if isinstance(raw, str):
+            raw = [x.strip() for x in raw.split(",") if x.strip()]
+        if isinstance(raw, (list, tuple)):
+            return str(model or "").strip().lower() in {
+                str(x).strip().lower() for x in raw}
+    except Exception:  # config kan mangle — fald til legacy-gaten
+        pass
+    try:
+        from core.services.model_trust import model_strength
+        return model_strength(model) == "strong"
+    except Exception:  # ingen model-trust tilgaengelig — "nej" er det sikre svar
+        return False
+
+
+def _recovery_hint(recovery_key: str, path: Path) -> str:
+    return f"original: {path} (nøgle: {recovery_key})"
+
+
+def _clear_placeholder(n: int, recovery_key: str, path: Path) -> str:
+    return f"[tool-resultat ryddet — {n} tegn; {_recovery_hint(recovery_key, path)}.]"
 
 
 def _is_already_aged(content: str) -> bool:
@@ -100,7 +192,8 @@ def age_tool_results(
     *,
     keep_full: int = 5,
     mode: str,
-    strength: str,
+    strength: str = "",
+    allowed: bool | None = None,
     round_index: int,
     compress_fn: Callable[[str], str] | None = None,
     trigger_tokens: int = 0,
@@ -116,7 +209,11 @@ def age_tool_results(
     try:
         if mode == "off":
             return exchanges, metrics
-        if strength != "strong" or round_index < _AGING_MIN_ROUND:
+        # 7/12-2026: `allowed` er den primaere gate. Er den None (aeldre kald og
+        # tests), bruges `strength == 'strong'` som foer — saa adfaerden er
+        # uaendret for dem der ikke sender den nye parameter.
+        _allowed = (strength == "strong") if allowed is None else bool(allowed)
+        if not _allowed or round_index < _AGING_MIN_ROUND:
             return exchanges, metrics
         if len(exchanges) <= keep_full:
             return exchanges, metrics
@@ -155,6 +252,17 @@ def age_tool_results(
                 if not content or _is_already_aged(content):
                     new_results.append(tr)
                     continue
+                recovery_key = _recovery_key(tr.tool_call_id, content)
+                if mode == "active":
+                    try:
+                        recovery_path = _store_tool_result(recovery_key, content)
+                    except Exception:
+                        # Uden en holdbar original maa active mode ikke destruere
+                        # den eneste kopi. Aging er self-safe og springer resultatet over.
+                        new_results.append(tr)
+                        continue
+                else:
+                    recovery_path = _recovery_path(recovery_key)
                 do_compress = (deep and len(content) >= _AGING_COMPRESS_MIN_CHARS
                                and compress_fn is not None)
                 replacement = ""
@@ -166,13 +274,18 @@ def age_tool_results(
                     if replacement:
                         # Maerk den, saa naeste runde lader den vaere. Uden
                         # maerket komprimeres den igen med et nyt resultat.
-                        replacement = f"{_COMPRESS_PREFIX} fra {len(content)} tegn]\n{replacement}"
+                        replacement = (
+                            f"{_COMPRESS_PREFIX} fra {len(content)} tegn]\n"
+                            f"[{_recovery_hint(recovery_key, recovery_path)}]\n"
+                            f"{replacement}")
                         compressed += 1
                     else:
-                        replacement = _clear_placeholder(len(content))
+                        replacement = _clear_placeholder(
+                            len(content), recovery_key, recovery_path)
                         cleared += 1
                 else:
-                    replacement = _clear_placeholder(len(content))
+                    replacement = _clear_placeholder(
+                        len(content), recovery_key, recovery_path)
                     cleared += 1
                 freed += max(0, len(content) - len(replacement))
                 touched = True
@@ -186,6 +299,9 @@ def age_tool_results(
                 new_old.append(ToolExchange(
                     text=ex.text, tool_calls=list(ex.tool_calls),
                     results=new_results, reasoning_content=ex.reasoning_content,
+                    # Skal baeres igennem: ellers DROPPER aldringen bruger-
+                    # styringen naar den rydder i gamle resultater (7/10-2026).
+                    user_message=ex.user_message,
                 ))
             else:
                 new_old.append(ex)
@@ -199,5 +315,5 @@ def age_tool_results(
             return exchanges, metrics
         metrics["changed"] = True
         return new_old + recent, metrics
-    except Exception:
+    except Exception:  # aging maa aldrig kaste ind i en samtale; fejlen rapporteres i metrics
         return exchanges, {"changed": False, "mode": mode, "error": True}

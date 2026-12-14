@@ -60,7 +60,7 @@ def _nulstil_for_tests() -> None:
 def shadow_append(session_id: str, *, message_id: str, role: str, content: str,
                   created_at: str, user_id: str = "", workspace_name: str = "",
                   reasoning_content: str = "", git_sha: str = "",
-                  content_json: Any = None) -> bool:
+                  content_json: Any = None, run_id: str = "") -> bool:
     """Skriv beskeden i ledgeren HVIS sessionen er i skygge-tilstand.
 
     Returnerer om der blev skrevet. Kaster aldrig — kalderen har allerede
@@ -89,6 +89,7 @@ def shadow_append(session_id: str, *, message_id: str, role: str, content: str,
                 "git_sha": str(git_sha or ""),
                 "content_json": content_json,
                 "created_at": str(created_at or ""),
+                "run_id": str(run_id or ""),
             },
         }
 

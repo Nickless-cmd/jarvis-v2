@@ -134,8 +134,18 @@ def test_et_muterende_shell_kald_loefter_ikke(bus):
 
 
 def test_en_skrivning_der_baerer_sit_readback_loefter_blokken(bus):
+    """Feltet ligger direkte på payloaden — ikke i en `result`-nøgle.
+
+    Testen brugte tidligere `result={"readback": True}`, en form
+    `byg_completed_payload` aldrig har udgivet. Den var grøn uden at kunne
+    fyre i drift, og da gaten 17/11-2026 blev rettet til at læse det ægte
+    felt, afslørede den sin egen utæthed: den målte en form ingen producent
+    sender.
+    """
     _aaben()
-    bus.tool("edit_file", result={"readback": True})
+    bus.events.append({"kind": "tool.completed",
+                       "payload": {"tool": "edit_file", "status": "ok", "readback": True},
+                       "created_at": (T0 + timedelta(seconds=3)).isoformat()})
     assert h.afvis_mutation("write_file", {}, nu=NU) is None
 
 
@@ -211,3 +221,115 @@ def test_vaerktoejsloekken_afviser_og_koerer_ikke(bus, monkeypatch):
     kind2, _ = ex._prepare_call(tc2, force=False, run_id="r1", session_id="s1",
                                 user_message="", controller=None, round_seen=set())
     assert kind2 == "run"
+
+
+# ── Overstyrings-vejen (side-1fca7cd0d3, 9/10-2026) ────────────────────────
+# R2.5 skrev ALDRIG til veto_events, så en afvisning efterlod intet event_id at
+# armere `override_gate` imod. Disse tre tests måler at den vej nu findes — og
+# at den ikke svækker gaten: uden en armering blokerer den præcis som før.
+
+def test_en_afvisning_skriver_til_veto_events(bus, monkeypatch):
+    """En R2.5-afvisning skal efterlade et event_id i veto_events."""
+    kald = []
+    monkeypatch.setattr("core.services.veto_gate.log_veto_event",
+                        lambda **k: kald.append(k))
+    _aaben()
+    assert h.afvis_mutation("edit_file", {}, nu=NU)
+    assert len(kald) == 1
+    assert kald[0]["tool_name"] == "edit_file"
+    assert kald[0]["veto_result"] == "blocked"
+    assert kald[0]["feeling"] == "r2_5_gate"
+
+
+def test_en_armeret_overstyring_slipper_mutationen_igennem(bus, monkeypatch):
+    """En armeret one-shot er et SVAR på blokken, ikke en vej udenom."""
+    kald = []
+    monkeypatch.setattr("core.services.gate_override.consume_override",
+                        lambda navn, feeling: kald.append((navn, feeling)) or "fordi")
+    monkeypatch.setattr("core.services.veto_gate.log_veto_event", lambda **k: None)
+    _aaben()
+    assert h.afvis_mutation("edit_file", {}, nu=NU) is None
+    assert kald == [("edit_file", "r2_5_gate")]
+
+
+def test_uden_armering_afvises_den_stadig(bus, monkeypatch):
+    """Modstykket: uden en armering er der ingen udvej — gaten blokerer som før."""
+    monkeypatch.setattr("core.services.gate_override.consume_override",
+                        lambda navn, feeling: None)
+    monkeypatch.setattr("core.services.veto_gate.log_veto_event", lambda **k: None)
+    _aaben()
+    assert h.afvis_mutation("edit_file", {}, nu=NU)
+
+
+# ── Kvittering af adlydelse (3/11-2026) ──────────────────────────────────────
+# Målt: 504 `pending`, 68 `overridden_by_user`, 0 `honored`. `honored` havde nul
+# kaldere i produktion, så tærsklen kunne kun hæves — aldrig sænkes igen.
+
+
+class _FalskConn:
+    """Optager SQL'en og dens parametre, så testen kan se HVAD der blev spurgt."""
+
+    def __init__(self, raekker):
+        self.raekker = raekker
+        self.kald: list[tuple[str, tuple]] = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def execute(self, sql, params=()):
+        self.kald.append((" ".join(str(sql).split()), tuple(params)))
+        raekker = self.raekker
+
+        class _Resultat:
+            def fetchall(self):
+                return raekker
+
+        return _Resultat()
+
+
+def test_kig_tilbage_kvitterer_blokeringen_som_honored(bus, monkeypatch):
+    """Blokeringen blev adlydt — så må rækken ikke blive stående `pending`."""
+    conn = _FalskConn([("veto-abc123",), ("veto-def456",)])
+    monkeypatch.setattr("core.runtime.db_core.connect", lambda: conn)
+    resolveret: list[tuple[str, str]] = []
+    monkeypatch.setattr("core.services.veto_gate.resolve_veto_event",
+                        lambda eid, res: resolveret.append((eid, res)))
+    monkeypatch.setattr("core.services.veto_gate.log_veto_event", lambda **k: None)
+    _aaben()
+    bus.tool("read_file", efter_s=10)
+    assert h.afvis_mutation("edit_file", {}, nu=NU) is None
+    assert resolveret == [("veto-abc123", "honored"), ("veto-def456", "honored")]
+
+
+def test_en_udloebet_blok_kvitteres_ikke(bus, monkeypatch):
+    """Modstykket: udløb er ikke en adlydelse — vi ved ikke hvad han gjorde."""
+    conn = _FalskConn([("veto-abc123",)])
+    monkeypatch.setattr("core.runtime.db_core.connect", lambda: conn)
+    resolveret: list[tuple[str, str]] = []
+    monkeypatch.setattr("core.services.veto_gate.resolve_veto_event",
+                        lambda eid, res: resolveret.append((eid, res)))
+    monkeypatch.setattr("core.services.veto_gate.log_veto_event", lambda **k: None)
+    _aaben()
+    assert h.afvis_mutation("edit_file", {}, nu=T0 + timedelta(minutes=11)) is None
+    assert resolveret == []
+    assert conn.kald == [], "udløb må slet ikke spørge databasen"
+
+
+def test_kvitteringen_spoerger_kun_egne_aabne_raekker(bus, monkeypatch):
+    """Filteret er en del af kontrakten: ellers rammer den andre gates rækker."""
+    conn = _FalskConn([])
+    monkeypatch.setattr("core.runtime.db_core.connect", lambda: conn)
+    monkeypatch.setattr("core.services.veto_gate.resolve_veto_event", lambda e, r: None)
+    monkeypatch.setattr("core.services.veto_gate.log_veto_event", lambda **k: None)
+    _aaben()
+    bus.tool("read_file", efter_s=10)
+    assert h.afvis_mutation("edit_file", {}, nu=NU) is None
+    assert len(conn.kald) == 1
+    sql, params = conn.kald[0]
+    assert "FROM veto_events" in sql
+    assert "resolution = 'pending'" in sql
+    assert "veto_result = 'blocked'" in sql
+    assert params == ("r2_5_gate", T0.isoformat())

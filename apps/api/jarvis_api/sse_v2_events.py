@@ -42,6 +42,7 @@ class MessageStart:
     provider: str
     lane: str
     session_id: str | None = None
+    origin: str = ""
 
     def to_sse_line(self) -> str:
         """Returnér message_start SSE-blokken med run-metadata og nul-usage."""
@@ -53,6 +54,7 @@ class MessageStart:
                 "provider": self.provider,
                 "lane": self.lane,
                 "session_id": self.session_id,
+                "origin": self.origin,
                 "usage": {"input_tokens": 0, "output_tokens": 0},
             },
         })
@@ -70,6 +72,11 @@ class ContentBlockStart:
     block_type: str  # "text" | "thinking" | "tool_use"
     tool_id: str | None = None  # kun for tool_use
     tool_name: str | None = None  # kun for tool_use
+    code_answer_protocol: int | None = None
+    code_answer_start: bool = False
+    phase: str | None = None  # kun text: "commentary" | "final_answer"
+    #: Autoritativ rundeidentitet (`visible_round_identity`), stemplet ved blokkens fødsel.
+    round_key: str | None = None
 
     def to_sse_line(self) -> str:
         """Returnér content_block_start SSE-blokken; content_block afhænger af block_type."""
@@ -85,6 +92,14 @@ class ContentBlockStart:
             content_block = {"type": "thinking", "thinking": ""}
         else:
             content_block = {"type": "text", "text": ""}
+            if self.code_answer_protocol is not None:
+                content_block["code_answer_protocol"] = self.code_answer_protocol
+            if self.code_answer_start:
+                content_block["code_answer_start"] = True
+            if self.phase in ("commentary", "final_answer"):
+                content_block["phase"] = self.phase
+        if self.round_key:
+            content_block["round_key"] = self.round_key
         return _sse_format("content_block_start", {
             "type": "content_block_start",
             "index": self.index,
@@ -150,6 +165,11 @@ class MessageDelta:
     output_tokens: int = 0
     cache_hit_tokens: int = 0
     cache_miss_tokens: int = 0
+    #: Maalt HOS OS, ikke hentet hos udbyderen (4/10-2026). `None` naar det
+    #: ikke kunne afgoeres — ikke 0, for et nul ville tegne «TTFT 0ms» i
+    #: composeren og se ud som et maaleresultat. Se `core/services/svar_tempo`.
+    ttft_ms: float | None = None
+    tok_per_sek: float | None = None
 
     def to_sse_line(self) -> str:
         """Returnér message_delta SSE-blokken med stop_reason og final usage-tal."""
@@ -161,6 +181,10 @@ class MessageDelta:
                 "output_tokens": self.output_tokens,
                 "cache_hit_tokens": self.cache_hit_tokens,
                 "cache_miss_tokens": self.cache_miss_tokens,
+                # Udelades naar de er ukendte, saa en klient kan skelne «ikke
+                # maalt» fra «maalt til nul» uden at kende vores default.
+                **({"ttft_ms": self.ttft_ms} if self.ttft_ms is not None else {}),
+                **({"tok_per_sek": self.tok_per_sek} if self.tok_per_sek is not None else {}),
             },
         })
 
@@ -198,6 +222,22 @@ class SystemEvent:
       - approval_request: chat-card popup til at godkende tool-kald
       - steer_received: bruger sendte midway-besked
       - turn_changelog: per-turn ændringsrapport
+      - reply_skipped: turen blev sprunget over (ren kvittering, intet
+        run, ingen content-blok). Payload: {reason, reaction,
+        message_id, reaction_registered}. `reaction` er kun sat når
+        `reaction_registered` er sand. `reaction_registered` betyder
+        DB-registreret — IKKE leveret til Discord (to forskellige
+        tilstande; Discord-reaktionen er slået fra indtil en verificeret
+        id-mapping findes, se discord_gateway.py). Klienter SKAL ignorere kind'en
+        (eller håndtere den eksplicit) — der kommer ingen content-blok,
+        og `message_stop` afslutter turen som normalt.
+
+    Sentinel-run-ids: `message_start` kan bære `run_id="skipped"`
+    (samt ældre `"override"`/`"guard"`). Det er IKKE et run: der findes
+    ingen `visible_runs`-række og ingen run-log-frames bag det. Det må
+    aldrig subscribes (`/chat/runs/{id}/subscribe`), genoptages,
+    cancelles eller steeres — de kalder svarer 404. Den ægte korrelation
+    for et skip er `message_id` i `reply_skipped`-payloadet.
     """
     kind: str
     payload: dict[str, Any] = field(default_factory=dict)

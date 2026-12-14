@@ -8,7 +8,10 @@ prompt_contract.<navn> fortsat rammer de SAMME objekter. Kun ren flytning.
 """
 from __future__ import annotations
 
+import contextvars as _contextvars
 import threading as _threading_mod
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from core.services.tool_result_store import render_tool_result_for_prompt
 
@@ -16,6 +19,109 @@ from core.services.tool_result_store import render_tool_result_for_prompt
 # → cache-sikker) og bevidst tydelig: dette er noget der blev GIVET til modellen, ikke
 # noget den selv skrev. Se _tool_results_as_input().
 _TOOL_INPUT_FRAME = "⟦værktøjs-resultat⟧"
+
+
+def _prefix_absolute_transcript_time(content: str, raw_created_at: object) -> str:
+    """Prefix one utterance with its immutable Copenhagen wall-clock time.
+
+    The database timestamp is converted for this specific instant so DST is
+    historical truth, not today's offset. Invalid/missing legacy values are
+    deliberately ignored: transcript assembly must never fail on timestamp
+    metadata. Absolute text is byte-stable between prompt builds; relative
+    age text would invalidate DeepSeek's cached prefix on every turn.
+    """
+    raw = str(raw_created_at or "").strip()
+    if not raw:
+        return content
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        stamp = parsed.astimezone(ZoneInfo("Europe/Copenhagen")).strftime(
+            "%Y-%m-%d %H:%M"
+        )
+    except (TypeError, ValueError, OverflowError, OSError):  # Dårlig legacy-metadata må ikke vælte prompten.
+        return content
+    return f"[{stamp}] {content}"
+
+
+def _approval_udfald(item: dict) -> str:
+    """Hvilket udfald baerer et godkendelses-kort? ``pending`` hvis ukendt.
+
+    ## Hvorfor (22/11-2026)
+
+    `content_json` er en liste af blokke med ``status`` (se
+    `approval_runtime.persist_approval_message`). Ældre rækker kan mangle den —
+    derfor læses teksten som fallback: præfikset står bogstaveligt i `content`
+    («Godkendt:», «Afvist:», «Udløb uden svar:», «Godkendelse afventer:»).
+
+    Ukendt udfald behandles som ``pending``: hellere skjule et kort vi ikke kan
+    tyde end at paastaa et udfald der aldrig blev skrevet.
+    """
+    import json as _json
+
+    raa = item.get("content_json")
+    if raa:
+        try:
+            blokke = _json.loads(raa) if isinstance(raa, str) else raa
+            if isinstance(blokke, list):
+                for blok in blokke:
+                    if isinstance(blok, dict) and blok.get("type") == "approval":
+                        status = str(blok.get("status") or "").strip()
+                        if status:
+                            return status
+        except (ValueError, TypeError):
+            # Ulaesbar JSON er ikke en fejl vi skal rapportere: raekken kan vaere
+            # skrevet af en aeldre version. Tekst-fallbacken nedenfor daekker den.
+            pass
+    tekst = str(item.get("content") or "")
+    for praefiks, status in (
+        ("Godkendt:", "approved"),
+        ("Afvist:", "denied"),
+        ("Udløb uden svar:", "expired"),
+        ("Godkendelse afventer:", "pending"),
+    ):
+        if tekst.startswith(praefiks):
+            return status
+    return "pending"
+
+
+def _approval_udfald_tekst(item: dict) -> str:
+    """Én linje der forklarer HVORFOR et tool-svar ligger i historikken.
+
+    Kortets egen tekst baerer allerede værktøj og kommando («Godkendt: bash —
+    cd …»). Vi tilføjer kun det der ellers ikke kan læses ud af rækkefølgen:
+    at afgørelsen faldt EFTER turen, så resultatet ikke er svar på noget jeg
+    lige har spurgt om.
+    """
+    tekst = " ".join(str(item.get("content") or "").split()).strip()
+    if not tekst:
+        tekst = "godkendelses-kort"
+    udfald = _approval_udfald(item)
+    if udfald == "approved":
+        return f"{tekst} — afgjort efter turen; resultatet nedenfor kom tilbage til samtalen"
+    if udfald == "denied":
+        return f"{tekst} — afvist; handlingen blev ikke udført"
+    if udfald == "expired":
+        return f"{tekst} — udløb uden svar; handlingen blev ikke udført"
+    return tekst
+
+
+def _efterfoelges_af_tool(window: list[dict], index: int) -> bool:
+    """Kommer der et ``tool``-svar umiddelbart efter dette kort?
+
+    Kun dér er kortet nødvendigt: det forklarer hvorfor resultatet ligger i
+    historikken uden en tur der bad om det. Et kort hvis resultat den levende
+    tur selv læste, skal ikke fylde i prompten.
+
+    «Umiddelbart» er målt, ikke gættet: med en løsere regel (spring over alle
+    mellemliggende kort) kom 18 af 38 kort med i én session — de 17 var kort
+    hvis resultat var læst for længst. Med denne regel er det kun de kort der
+    faktisk efterlader et svar uden en tur.
+    """
+    if index + 1 >= len(window):
+        return False
+    return str(window[index + 1].get("role") or "") == "tool"
 
 
 def _tool_results_as_input() -> bool:
@@ -299,6 +405,27 @@ def _build_structured_transcript_messages(
     except Exception:
         pass
 
+    # 3/10-2026: samme behandling af vaerns-noterne. Fire af dem er i jeg-form,
+    # tre bar en invitation («Sig til»), og alle fem naaede modellen fordi de
+    # appender til `_a_parts` — som ER naeste rundes model-input. Filtreret i
+    # samme tur af `_exchange_text`; her paa tvaers af ture, saa en note gemt i
+    # gaar ikke bliver et moenster modellen efterligner i dag.
+    try:
+        from core.services.visible_run_guard_notices import (
+            fjern_menneske_noter_fra_historik,
+        )
+        history = fjern_menneske_noter_fra_historik(history)
+        if not history:
+            return []
+    except Exception:
+        # Modulet har ingen modul-logger, saa den hentes her. Et bart
+        # `logger.warning` ville kaste NameError INDE i handleren og goere en
+        # filterfejl til et nedbrud — praecis den fejlform vagten mod tavse
+        # undtagelser findes for.
+        import logging
+        logging.getLogger(__name__).warning(
+            "transcript: kunne ikke filtrere vaerns-noter", exc_info=True)
+
     # Cache-bevidst microcompact (19/9-2026): gamle tool-resultater stubbes bag
     # en KLAEBENDE graense, der kun rykker naar cachen maalt er kold (≥ 3 t).
     # Den gamle regel stubbede efter 60 min — midt i en varm cache — og slap
@@ -344,6 +471,39 @@ def _build_structured_transcript_messages(
     merged: list[dict[str, str]] = []
     for index, item in enumerate(window):
         raw_role = str(item.get("role") or "")
+        # `approval_request` er en UI-raekke (godkendelses-kortet i
+        # transcriptet), ikke noget nogen sagde. Uden denne spring ville den
+        # falde i `else`-grenen nedenfor og blive laest som ASSISTANT-tekst —
+        # altsaa som noget jeg selv havde skrevet. Maalt 31/10-2026: grenen
+        # daekker alt der ikke er user/tool, saa den antagelse holdt ikke.
+        #
+        # MEN et AFGJORT kort er ikke UI (22/11-2026). Raekken baerer udfaldet
+        # («Godkendt: bash — …»), og naar den blev slettet, stod det efterfoelgende
+        # `tool`-svar tilbage som et svar paa ingenting: maalt i samtalen
+        # chat-f5a6b0d9630c425fb8e4f6220c5fcb81, hvor to kort blev godkendt
+        # 22:37 — 10-15 min efter turen havde svaret — og resultatet landede som
+        # bare tool-raekker uden en tur der bad om dem. Naeste tur kunne ikke se
+        # at kommandoen var koert EFTER turen var doed.
+        #
+        # Kun naar kortet FAKTISK efterlader et tool-svar maa det fylde: maalt i
+        # samme session havde 7 af 19 afgjorte kort et tool-svar som naeste raekke.
+        # De oevrige 12 blev laest af den levende tur og forklarer intet — at
+        # skrive dem ind ville vaere 12 linjer stoej for nul betydning.
+        #
+        # UNDTAGELSE: et afslag eller udloeb har pr. definition intet tool-svar
+        # (handlingen skete aldrig), og netop dét skal naeste tur vide — ellers
+        # kan den finde paa at koere den igen som om intet var sket.
+        if raw_role == "approval_request":
+            _udfald = _approval_udfald(item)
+            if _udfald == "pending":
+                continue
+            if _udfald == "approved" and not _efterfoelges_af_tool(window, index):
+                continue
+            merged.append({
+                "role": "user",
+                "content": f"{_TOOL_INPUT_FRAME} {_approval_udfald_tekst(item)}",
+            })
+            continue
         # render_tool_result_for_prompt was being called for *all* roles with
         # max_chars=240, which silently chopped any user/assistant message
         # over 240 chars (Mini-Jarvis's 467-char replies showed up to Jarvis
@@ -436,7 +596,13 @@ def _build_structured_transcript_messages(
                 speaker = _resolve_speaker_display(uid)
                 if speaker:
                     content = f"{speaker}: {content}"
-            merged.append({"role": "user", "content": content})
+            created_at = str(item.get("created_at") or "")
+            content = _prefix_absolute_transcript_time(content, created_at)
+            if len(content) > 8000:
+                content = content[:7997].rstrip() + "…"
+            merged.append({
+                "role": "user", "content": content, "created_at": created_at,
+            })
         else:
             # assistant — symmetric 8000-char cap (bumped 2026-06-09 fra 2400)
             # så Jarvis' egne tidligere svar ikke truncates mid-sentence i hans
@@ -444,7 +610,13 @@ def _build_structured_transcript_messages(
             # rigelig headroom.
             if len(content) > 8000:
                 content = content[:7997].rstrip() + "…"
-            assistant_msg: dict[str, str] = {"role": "assistant", "content": content}
+            created_at = str(item.get("created_at") or "")
+            content = _prefix_absolute_transcript_time(content, created_at)
+            if len(content) > 8000:
+                content = content[:7997].rstrip() + "…"
+            assistant_msg: dict[str, str] = {
+                "role": "assistant", "content": content, "created_at": created_at,
+            }
             # Thinking-mode replay: Deepseek v4-pro/reasoner kræver at
             # reasoning_content fra prior assistant-turns sendes med tilbage.
             # Vi gemmer det nu pr. message i chat_messages.reasoning_content;
@@ -461,6 +633,13 @@ def _build_structured_transcript_messages(
                 if len(r_content) > 2400:
                     r_content = r_content[:2397].rstrip() + "…"
                 assistant_msg["reasoning_content"] = r_content
+            # MN-004 (Bjoern 9/12-2026): kontinuitetstilstanden skal overleve at
+            # beskeden bygges forfra. Transcriptet laver et NYT dict med kun
+            # role/content/created_at, saa markeringen baeres eksplicit over —
+            # ellers laeses en tabt tur som bevaret i naeste gennemloeb.
+            for _felt in ("reasoning_provenance", "reasoning_translated"):
+                if _felt in item:
+                    assistant_msg[_felt] = item[_felt]
             merged.append(assistant_msg)
 
     # Halen: slutter vinduet midt i en cold-sekvens, ville den ellers forsvinde
@@ -714,8 +893,26 @@ def _maybe_auto_compact_session(
     _budget = int(getattr(settings, "context_attention_budget_tokens", 35_000) or 35_000)
     _low = int(getattr(settings, "context_attention_low_water_tokens", 15_000) or 15_000)
     _safety = float(getattr(settings, "context_compact_safety_fraction", 0.85) or 0.85)
+    # Den faste system-prefix tælles MED (målt 9/11-2026).
+    #
+    # Triggeren målte kun det rendrede transcript, mens requesten også bærer
+    # identitet, regler, værktøjskatalog og hukommelses-sektioner. Målt på en
+    # levende kørsel: assembly 25.623 tokens, request 442.449 tegn ≈ 110.000
+    # tokens — triggeren så 77 % af konteksten og fyrede ved «80k» når den
+    # reelle kontekst var ~105k. Derfor faldt konteksten aldrig til det niveau
+    # budgettet lover: efter komprimering stod den på fast-prefix + markør.
+    #
+    # `stable_prefix_tokens` er self-safe og giver 0 ved fejl, så et manglende
+    # estimat falder tilbage til den gamle adfærd frem for at blokere turen.
+    from core.services.prompt_overhead import stable_prefix_tokens
+
+    _prefix_tokens = stable_prefix_tokens(
+        provider=str(getattr(settings, "visible_model_provider", "") or ""),
+        model=str(getattr(settings, "visible_model_name", "") or ""),
+        session_id=session_id,
+    )
     decision = compaction_decision(
-        estimate_messages_tokens(current_messages),
+        estimate_messages_tokens(current_messages) + int(_prefix_tokens),
         provider=str(getattr(settings, "visible_model_provider", "") or ""),
         model=str(getattr(settings, "visible_model_name", "") or ""),
         attention_budget=_budget,
@@ -744,9 +941,24 @@ def _maybe_auto_compact_session(
         # prompt_contract._run_session_compaction og forventer at baggrundstråden
         # kalder patchen. Bare-navn ville ramme dette moduls global.
         from core.services import prompt_contract as _pc
+        # Bær den synlige kørsels kontekst med i tråden (målt 10/10-2026).
+        #
+        # Tråden startede uden `copy_context()`, så den arvede ikke
+        # `run_autonomy_context._run_id`. `compact_llm._er_hans_tur()` læser
+        # netop den, svarede falsk, og komprimeringen faldt til cheap lane —
+        # hvis korte svar (29.466 af 60.000 under 60 tokens) kvalitetsgaten
+        # afviser, hvorefter den mekaniske fallback tager over.
+        # Målt i `compaction_log`: 34 af 110 komprimeringer over 30 dage.
+        #
+        # Samme mønster som `prompt_memory_recall` (baggrundsarbejde der skal
+        # se den session og det workspace det arbejder på). Tråden læser og
+        # opsummerer — den udfører ingen værktøjer, så konteksten bærer ingen
+        # autorisation videre.
+        _kompakt_ctx = _contextvars.copy_context()
         _threading_mod.Thread(
-            target=_pc._run_session_compaction,
-            args=(session_id, int(getattr(settings, "context_keep_recent", 20) or 20)),
+            target=_kompakt_ctx.run,
+            args=(_pc._run_session_compaction, session_id,
+                  int(getattr(settings, "context_keep_recent", 20) or 20)),
             kwargs={"low_water_tokens": decision.low_water_target},
             name=f"compact-{str(session_id)[:12]}", daemon=True,
         ).start()

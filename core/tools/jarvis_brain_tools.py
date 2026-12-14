@@ -43,18 +43,20 @@ JARVIS_BRAIN_TOOL_DEFINITIONS: list[dict] = [
         "type": "function",
         "function": {
             "name": "search_jarvis_brain",
-            "description": "Søg i Jarvis' hjerne med semantisk search. Returnerer excerpts.",
+            "description": ("Søg i Jarvis' hjerne med semantisk search. Returnerer excerpts. "
+                            "Skal du have DAGBOGEN for en bestemt dag, så brug date (eksakt opslag, "
+                            "ingen query nødvendig) — en semantisk søgning finder ikke en hel dags tekst."),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "description": "Søgetekst"},
+                    "query": {"type": "string", "description": "Søgetekst (kan udelades når date er sat)"},
+                    "date": {"type": "string", "description": "Dagbog på dato: YYYY-MM-DD eller interval YYYY-MM-DD..YYYY-MM-DD (højst 31 dage). Eksakt, ikke semantisk."},
                     "kinds": {"type": "array", "items": {"type": "string"}, "description": "Filtrér på typer"},
                     "limit": {"type": "integer", "description": "Max resultater (default 5)"},
                     "domain": {"type": "string", "description": "Filtrér på domæne"},
                     "tags": {"type": "array", "items": {"type": "string"}, "description": "Metadata tags — returnér kun entries der har ALLE angivne tags (AND-filter)"},
                     "include_archived": {"type": "boolean", "description": "Inkluder arkiverede"},
                 },
-                "required": ["query"],
             },
         },
     },
@@ -203,7 +205,8 @@ def _exec_remember_this(args: dict[str, Any]) -> dict[str, Any]:
 def _exec_search_jarvis_brain(args: dict[str, Any]) -> dict[str, Any]:
     """Executor for search_jarvis_brain tool."""
     return search_jarvis_brain(
-        query=args["query"],
+        query=args.get("query") or "",
+        date=args.get("date"),
         kinds=args.get("kinds"),
         limit=args.get("limit", 5),
         domain=args.get("domain"),
@@ -323,6 +326,32 @@ def remember_this(
             koesaet(new_id, now)
         except Exception:
             pass    # time-passet tager den
+        # Modsigelses-tjek (24/10-2026): indtil i dag fandtes `supersede()` men
+        # blev aldrig kaldt af nogen producent — så «jeg træner til maraton» og
+        # «jeg har forstuvet anklen» blev begge hentet som sandhed længe efter
+        # at den ene var forældet. Kørt i en tråd fordi det er en søgning, og
+        # svaret ikke skal vente på den. STANDARD ER DRY RUN: kandidaterne
+        # rapporteres, intet markeres, før nogen beslutter det.
+        try:
+            import threading
+
+            from core.services.brain_supersession import supersede_if_confident
+
+            def _tjek_modsigelse() -> None:
+                try:
+                    supersede_if_confident(
+                        new_entry_id=new_id,
+                        new_text=f"{title}\n{content}",
+                        dry_run=True,
+                    )
+                except Exception:  # detektion er valgfri — posten er allerede skrevet
+                    pass
+
+            threading.Thread(
+                target=_tjek_modsigelse, name="brain-supersession", daemon=True
+            ).start()
+        except Exception:
+            pass    # import/tråd utilgængelig — skrivningen står ved magt
     except Exception as exc:
         return {"status": "error", "error": "disk_write_failed",
                 "details": str(exc)}
@@ -330,12 +359,31 @@ def remember_this(
     _turn_counts[turn_key] += 1
     _day_counts[day_key] += 1
 
-    return {"status": "ok", "id": new_id}
+    # ÆRLIG RETUR (28/10-2026). «status: ok» + et id var ikke til at verificere:
+    # et opslag efter posten i en tabel svarede «no such table», og en korrekt
+    # skrivning blev derfor læst som en tavs fiasko. Returen bærer nu HVOR
+    # posten ligger — og et read-back der bekræfter at den faktisk er der.
+    from core.services import jarvis_brain as _brain
+
+    _v = _brain.verify_brain_entry(new_id)
+    _out: dict[str, Any] = {
+        "status": "ok",
+        "id": new_id,
+        "fil": _v.get("fil"),
+        "index": (_v.get("lager") or {}).get("index"),
+        "fil_findes": bool(_v.get("fil_findes")),
+    }
+    if _v.get("status") not in ("ok", "fil_ulaeselig"):
+        # Skrivningen stod ikke til at finde bagefter. Det er ikke en «ok».
+        _out["status"] = "written_unverified"
+        _out["verify_status"] = _v.get("status")
+    return _out
 
 
 def search_jarvis_brain(
     *,
-    query: str,
+    query: str = "",
+    date: str | None = None,
     session_visibility_ceiling: str = "personal",
     kinds: list[str] | None = None,
     limit: int = 5,
@@ -354,7 +402,19 @@ def search_jarvis_brain(
     auto-inject) — tool-stien havde intet relevansgulv, så samme tophit kom
     tilbage uanset spørgsmål.
     """
+    from core.services import scoped_recall_policy
+    if not scoped_recall_policy.recall_enabled():
+        return scoped_recall_policy.disabled_result("brain_search")
     from core.services import jarvis_brain
+    session_visibility_ceiling = _bound_visibility_ceiling()
+    if date:
+        from core.services.daily_journal_entry import find_journals
+        try:
+            return find_journals(date, ceiling=session_visibility_ceiling)
+        except ValueError as exc:  # en ugyldig dato er kalderens fejl: grunden står i svaret
+            return {"status": "error", "error": "invalid_date", "details": str(exc)}
+    if not (query or "").strip():
+        return {"status": "error", "error": "query_or_date_required"}
     try:
         results = jarvis_brain.search_brain(
             query_text=query,
@@ -415,6 +475,9 @@ def search_jarvis_brain(
 
 def read_brain_entry(entry_id: str) -> dict[str, Any]:
     """Hent fuld content for én brain entry."""
+    from core.services import scoped_recall_policy
+    if not scoped_recall_policy.recall_enabled():
+        return scoped_recall_policy.disabled_result("brain_read")
     from core.services import jarvis_brain
     try:
         e = jarvis_brain.read_entry(entry_id)
@@ -422,6 +485,9 @@ def read_brain_entry(entry_id: str) -> dict[str, Any]:
         return {"status": "error", "error": "not_found"}
     except Exception as exc:
         return {"status": "error", "error": "read_failed", "details": str(exc)}
+    from core.services.jarvis_brain_visibility import can_recall
+    if not can_recall(str(e.visibility or "public_safe"), _bound_visibility_ceiling()):
+        return {"status": "error", "error": "not_found"}
     return {
         "status": "ok",
         "entry": {
@@ -438,6 +504,23 @@ def read_brain_entry(entry_id: str) -> dict[str, Any]:
             "superseded_by": e.superseded_by,
         },
     }
+
+
+def _bound_visibility_ceiling() -> str:
+    """Derive the ceiling only from the authenticated request context."""
+    from core.identity.workspace_context import current_role, current_user_id
+    from core.identity.owner_resolver import owner_user_id
+
+    principal = str(current_user_id() or "").strip()
+    raw_owner = str(owner_user_id() or "").strip()
+    try:
+        from core.services.routine_migration import resolve_canonical_identity
+        owner = str(resolve_canonical_identity(raw_owner) or raw_owner)
+    except Exception:
+        owner = raw_owner
+    if current_role() == "owner" or (principal and principal == owner):
+        return "intimate"
+    return "public_safe"
 
 
 def archive_brain_entry(entry_id: str, *, reason: str = "manual") -> dict[str, Any]:
@@ -486,7 +569,7 @@ def adopt_brain_proposal(
     edits = edits or {}
     fm.update(edits)
     fm["trigger"] = "adopted_proposal"
-    fm["created_by"] = "visible_jarvis"
+    fm["created_by"] = jarvis_brain.derive_created_by()
     now = _now()
     fm["updated_at"] = now.isoformat()
 

@@ -15,6 +15,7 @@ from urllib import request as urllib_request
 from uuid import uuid4
 
 from core.eventbus.bus import event_bus
+from core.services.scoped_recall_policy import MissingRecallScope, require_private_scope
 from core.runtime.db import (
     get_relevant_experiential_memories,
     insert_cognitive_experiential_memory,
@@ -24,14 +25,51 @@ from core.runtime.db import (
 logger = logging.getLogger(__name__)
 
 
+def _resolve_memory_owner(
+    *, user_id: str | None, session_id: str, run_id: str,
+) -> str:
+    """Resolve the owner before work crosses a thread boundary.
+
+    Visible-run post-processing runs in a fresh thread, so request ContextVars
+    are no longer present there.  Prefer an explicit principal, then the
+    session's stamped owner, and finally the persisted visible-run owner for
+    legacy callers that only pass ``run_id``.  If none exists, fail closed.
+    """
+    explicit = str(user_id or "").strip()
+    if explicit:
+        return explicit
+    try:
+        return str(require_private_scope(str(session_id or "")))
+    except MissingRecallScope as scope_exc:
+        if not str(run_id or "").strip():
+            raise
+        from core.runtime.db_core import connect
+
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT user_id FROM visible_runs WHERE run_id=?", (run_id,),
+            ).fetchone()
+        owner = str(row[0] or "").strip() if row else ""
+        if not owner:
+            raise scope_exc
+        try:
+            from core.services.routine_migration import resolve_canonical_identity
+
+            return str(resolve_canonical_identity(owner) or owner)
+        except Exception:  # Migration lookup is optional; the persisted owner remains authoritative.
+            return owner
+
+
 def create_experiential_memory_from_run(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     run_id: str,
     session_id: str = "",
     user_message: str,
     assistant_response: str,
     outcome_status: str,
     user_mood: str = "neutral",
+    user_id: str | None = None,
 ) -> dict[str, object] | None:
     """Create an experiential memory from a visible run."""
     if not user_message.strip():
@@ -70,6 +108,7 @@ def create_experiential_memory_from_run(
 
     memory_id = f"exp-{uuid4().hex[:10]}"
     result = insert_cognitive_experiential_memory(
+        fence=fence,
         memory_id=memory_id,
         session_id=session_id,
         run_id=run_id,
@@ -80,26 +119,42 @@ def create_experiential_memory_from_run(
         emotion_arc=emotion_arc,
         topic=topic,
         importance=importance,
+        user_id=_resolve_memory_owner(
+            user_id=user_id,
+            session_id=session_id,
+            run_id=run_id,
+        ),
     )
 
     event_bus.publish(
         "cognitive_experiential.memory_created",
         {
-            "memory_id": memory_id,
-            "topic": topic,
-            "user_mood": user_mood,
             "importance": importance,
+            "owner_scoped": True,
         },
     )
     return result
 
 
-def create_experiential_memory_async(**kwargs) -> None:
-    """Fire-and-forget wrapper."""
-    threading.Thread(
-        target=lambda: _safe(create_experiential_memory_from_run, **kwargs),
+def create_experiential_memory_async(**kwargs) -> threading.Thread:
+    """Start oprettelsen i en tråd og returnér tråden.
+
+    Tråden returneres (7/12-2026, GPT-review) så kalderen kan vente på
+    EFFEKTEN i stedet for på trådstarten; ``fejl`` bæres af tråden via
+    :func:`_safe`. Kaldere der ignorerer returværdien er upåvirkede.
+    """
+    captured = dict(kwargs)
+    captured["user_id"] = _resolve_memory_owner(
+        user_id=captured.get("user_id"),
+        session_id=str(captured.get("session_id") or ""),
+        run_id=str(captured.get("run_id") or ""),
+    )
+    thread = threading.Thread(
+        target=lambda: _safe(create_experiential_memory_from_run, **captured),
         daemon=True,
-    ).start()
+    )
+    thread.start()
+    return thread
 
 
 def find_relevant_memories(context: str, limit: int = 2) -> list[dict[str, object]]:
@@ -127,7 +182,19 @@ def recall_with_nostalgia(memory_id: str) -> str | None:
 
 def build_experiential_memory_surface() -> dict[str, object]:
     """MC surface for experiential memories."""
-    memories = list_cognitive_experiential_memories(limit=15)
+    from core.services.scoped_recall_policy import MissingRecallScope
+    try:
+        memories = list_cognitive_experiential_memories(limit=15)
+    except MissingRecallScope:  # Fail closed: Mission Control must not cross private owners.
+        return {
+            "active": False,
+            "status": "unscoped",
+            "memories": [],
+            "total_count": 0,
+            "mood_distribution": {},
+            "topics": [],
+            "summary": "Experiential memory requires an authenticated user scope",
+        }
     mood_counts: dict[str, int] = {}
     for m in memories:
         mood = m.get("user_mood", "neutral")
@@ -136,7 +203,10 @@ def build_experiential_memory_surface() -> dict[str, object]:
     topics = list({m.get("topic", "") for m in memories if m.get("topic")})[:10]
 
     return {
-        "active": bool(memories),
+        # Empty is a valid online state.  ``active = bool(memories)`` made
+        # Mission Control label a healthy but not-yet-populated store offline.
+        "active": True,
+        "status": "ready" if memories else "empty",
         "memories": memories,
         "total_count": len(memories),
         "mood_distribution": mood_counts,
@@ -327,8 +397,14 @@ def score_memories_by_relevance(
     candidates: list[dict[str, object]],
     context_text: str,
     emotional_state: dict[str, object],
+    deadline_s: float | None = None,
 ) -> dict[str, float]:
     """Score candidate memories for relevance. Returns {memory_id: score} 0.0–1.0.
+
+    ``deadline_s``: for kaldere der staar paa en BRUGERS vej (prompt-opbygningen).
+    LLM-kaldet faar saa hoejst så lang tid; derefter bruges embedding-scoring, og
+    LLM'en springes over i ``_LLM_DEGRADED_FOR_S`` sekunder (nødbremse). Uden den
+    er adfaerden uaendret — baggrundskaldere maa gerne vente.
 
     Mode (runtime-state ``memory_scoring_mode``):
       - 'llm'       — cloud-LLM-scoring (nuværende, ~13s kold)
@@ -352,12 +428,21 @@ def score_memories_by_relevance(
     target = _resolve_scoring_llm_target()
     if not target:
         return emb_scores or {}
-    prompt = _build_scoring_prompt(candidates, context_text, emotional_state)
     import time as _t
+    if deadline_s is not None and _t.monotonic() < _llm_degraded_until:
+        # Nødbremsen er slaaet: LLM'en var for langsom for nylig. Embedding, straks.
+        return emb_scores or _score_memories_by_embedding(candidates, context_text)
+    prompt = _build_scoring_prompt(candidates, context_text, emotional_state)
     _s = _t.monotonic()
     try:
-        response = _call_scoring_llm(target, prompt)
+        if deadline_s is None:
+            response = _call_scoring_llm(target, prompt)
+        else:
+            response = _call_scoring_llm_within(target, prompt, deadline_s)
         llm_scores = _parse_scoring_response(response, candidates)
+    except _ScoringDeadline:
+        _begin_llm_degraded(deadline_s or 0.0)
+        return emb_scores or _score_memories_by_embedding(candidates, context_text)
     except Exception:
         logger.debug("experiential_memory: LLM scoring failed", exc_info=True)
         llm_scores = {}
@@ -366,6 +451,47 @@ def score_memories_by_relevance(
     if mode == "shadow" and emb_scores is not None and llm_scores:
         _observe_scoring_shadow(llm_scores, emb_scores, llm_ms, emb_ms, len(candidates))
     return llm_scores
+
+
+class _ScoringDeadline(Exception):
+    """LLM-scoringen naaede ikke fristen."""
+
+
+#: Nødbremse. Maalt 17/11-2026 med py-spy: en besked ventede 40-50 s i et blokerende
+#: https-kald til en gratis LLM-udbyder (dejavu-scoringen i `tick_matrix_lifecycle`,
+#: kaldt fra prompt-opbygningen). Docstringen siger «~13 s kold». Efter en overskredet
+#: frist springes LLM'en over i et par minutter, saa EN langsom udbyder ikke koster
+#: HVER besked en frist.
+_LLM_DEGRADED_FOR_S = 120.0
+_llm_degraded_until = 0.0
+_scoring_pool = None
+_scoring_pool_lock = threading.Lock()
+
+
+def _begin_llm_degraded(deadline_s: float) -> None:
+    import time as _t
+    global _llm_degraded_until
+    _llm_degraded_until = _t.monotonic() + _LLM_DEGRADED_FOR_S
+    logger.warning(
+        "experiential_memory: LLM-scoring over %.1f s — bruger embedding i %d s "
+        "(brugerens besked venter ikke paa en langsom udbyder)",
+        deadline_s, int(_LLM_DEGRADED_FOR_S),
+    )
+
+
+def _call_scoring_llm_within(target: dict[str, object], prompt: str, deadline_s: float) -> str:
+    """`_call_scoring_llm` med en haard frist. Traaden faar lov at gøre sig færdig i baggrunden."""
+    global _scoring_pool
+    import concurrent.futures as _cf
+    with _scoring_pool_lock:
+        if _scoring_pool is None:
+            _scoring_pool = _cf.ThreadPoolExecutor(max_workers=2, thread_name_prefix="scoring-llm")
+        pool = _scoring_pool
+    fut = pool.submit(_call_scoring_llm, target, prompt)
+    try:
+        return fut.result(timeout=deadline_s)
+    except _cf.TimeoutError as exc:
+        raise _ScoringDeadline() from exc
 
 
 def _resolve_scoring_llm_target() -> dict[str, object] | None:
@@ -529,6 +655,32 @@ def _call_scoring_llm_local(target: dict[str, object], prompt: str) -> str:
         )
         with urllib_request.urlopen(req, timeout=timeout) as resp:
             result = json.loads(resp.read())
+        # HOVEDBOGEN. Denne vej er død kode pr. 24/11-2026 — `score_memories_by_relevance`
+        # kalder `_call_scoring_llm` (cheap-poolen, der bogfører i `daemon`-lanen), og
+        # intet kald når hertil. Bogføringen står alligevel, fordi en vækket lokal vej
+        # ellers ville være endnu en tavs udgang: `local`-lanen resolver til
+        # provider=ollama med deepseek-v4.1-flash:cloud, altså den dyreste model vi har.
+        try:
+            from core.services.ollama_usage import bogfoer_ollama_kald
+
+            _ind = int(result.get("prompt_eval_count") or 0)
+            _ud = int(result.get("eval_count") or 0)
+            # Inline af samme grund som i `inner_llm_enrichment`: `_cache_split`
+            # importeret fra `visible_model_ollama` gav en cirkulær import der
+            # fejlede i drift og blev slugt (målt 24/11-2026).
+            _hit = max(0, min(int(result.get("prompt_eval_cached_count") or 0), max(0, _ind)))
+            _miss = max(0, _ind) - _hit
+            bogfoer_ollama_kald(
+                provider=provider,
+                model=model,
+                input_tokens=_ind,
+                output_tokens=_ud,
+                cache_hit_tokens=_hit,
+                cache_miss_tokens=_miss,
+                lane="memory_scoring",
+            )
+        except Exception:
+            logger.debug("experiential_memory: kunne ikke bogfoere", exc_info=True)
         return str(result.get("message", {}).get("content", ""))
     return ""
 
@@ -572,5 +724,9 @@ def _parse_scoring_response(
 def _safe(fn, **kwargs):
     try:
         fn(**kwargs)
-    except Exception:
-        logger.debug("experiential_memory: failed", exc_info=True)
+    except Exception as exc:
+        # Fejlen haenges paa traaden, saa kalderen kan afgoere om EFFEKTEN
+        # landede. En tavs debug-linje gjorde en fejlende producent til en
+        # «faerdig» post-run-stage (GPT-review 7/12-2026).
+        threading.current_thread().fejl = exc
+        logger.warning("experiential_memory: async opdatering fejlede", exc_info=True)

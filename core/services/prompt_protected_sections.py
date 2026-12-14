@@ -1,0 +1,62 @@
+"""Navngivne prompt-sektioner der hverken må budgeteres eller slankes væk.
+
+Prompten flades ud til én streng, så sektionsnavnene går tabt før
+lean-transformen (agentiske runder ≥2) ser den. Byggeren registrerer derfor
+indholdet af de beskyttede sektioner her under deres navn, og lean-transformen
+bevarer præcis de tekststykker — uanset overskrift, placering og formulering.
+
+Registeret er proces-lokalt og bounded. Det kan kun bevare tekst der allerede
+står i prompten; det indsætter aldrig noget.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections import OrderedDict
+
+#: Eneste liste: bruges både af awareness-budgettet og af lean-transformen.
+PROTECTED_SECTION_NAMES: tuple[str, ...] = (
+    "mandat (Bjørn)",
+    "pinned identity context",
+    "decision adherence gate",
+    "loop-compliance self-check",
+    "ptc toolbox",
+    "code turn instruction",
+)
+
+# Rigeligt til samtidige runs; ældste indhold ryger først.
+_MAX_ENTRIES = 512
+
+_lock = threading.Lock()
+_contents: OrderedDict[str, str] = OrderedDict()  # indhold -> sektionsnavn
+
+
+def register(name: str, content: str | None) -> None:
+    """Husk ``content`` hvis ``name`` er en beskyttet sektion."""
+    text = str(content or "").strip()
+    if name not in PROTECTED_SECTION_NAMES or not text:
+        return
+    with _lock:
+        _contents[text] = name
+        _contents.move_to_end(text)
+        while len(_contents) > _MAX_ENTRIES:
+            _contents.popitem(last=False)
+
+
+def find_spans(text: str) -> list[tuple[int, int]]:
+    """Sorterede, ikke-overlappende ``(start, slut)`` for beskyttet indhold."""
+    with _lock:
+        known = list(_contents)
+    found: list[tuple[int, int]] = []
+    for content in known:
+        start = text.find(content)
+        while start != -1:
+            found.append((start, start + len(content)))
+            start = text.find(content, start + len(content))
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(found):
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged

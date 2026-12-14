@@ -38,7 +38,7 @@ from core.services.agent_runtime_council import *  # noqa: F401,F403
 from core.services.agent_runtime_base import (  # noqa: F401
     _AGENT_TOOL_LOOP_MAX_ROUNDS,
     _ACTIVE_STATUSES,
-    _TOOL_USING_ROLES,
+    _tool_using_roles,
     _build_agent_tools_payload,
     _execute_agent_tool_call,
     _facade,
@@ -55,7 +55,6 @@ from core.services.agent_runtime_surfaces import (  # noqa: F401
     _progress_label,
 )
 from core.services.agent_runtime_spawn import (  # noqa: F401
-    _SPAWN_TOOL_INSTRUCTION,
     _WATCHER_RELAY_KEYWORDS,
     _agent_thread_id,
     _build_agent_prompt,
@@ -64,7 +63,6 @@ from core.services.agent_runtime_spawn import (  # noqa: F401
     _check_spawn_limits,
     _council_thread_id,
     _format_messages,
-    _handle_agent_spawn_calls,
     _maybe_relay_watcher_signal,
     _result_contract_text,
     _schedule_retry_backoff,

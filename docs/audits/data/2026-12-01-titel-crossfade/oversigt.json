@@ -1,0 +1,77 @@
+[
+ {
+  "variant": "original",
+  "tekstskift": 21,
+  "animationer": 21,
+  "nodeudskiftninger": 20,
+  "nedtonedeFrames": 111,
+  "laveste": 0.72,
+  "relativTitelModIkon": [
+   -1,
+   -1
+  ],
+  "relativXTitelModIkon": [
+   25,
+   25
+  ],
+  "relativTitelModUr": [
+   2,
+   2
+  ],
+  "anim": [
+   1496,
+   1929,
+   2346,
+   2779,
+   3213,
+   3629,
+   4063,
+   4496,
+   4529,
+   6746,
+   7996,
+   9246,
+   10496,
+   11746,
+   12995,
+   13029,
+   14796,
+   15595,
+   16395,
+   17195,
+   17229
+  ]
+ },
+ {
+  "variant": "organisk",
+  "tekstskift": 21,
+  "animationer": 10,
+  "nodeudskiftninger": 12,
+  "nedtonedeFrames": 117,
+  "laveste": 0.3,
+  "relativTitelModIkon": [
+   -1,
+   -1
+  ],
+  "relativXTitelModIkon": [
+   25,
+   25
+  ],
+  "relativTitelModUr": [
+   2,
+   2
+  ],
+  "anim": [
+   1493,
+   4493,
+   6743,
+   9242,
+   10492,
+   11742,
+   12992,
+   14792,
+   16392,
+   17192
+  ]
+ }
+]

@@ -123,6 +123,8 @@ export const LISTE_NAVNE = [
   'central_query', 'read_chronicles', 'read_memory_topic', 'eventbus_recent',
   'list_signal_surfaces', 'list_self_wakeups', 'list_agents',
   'list_scheduled_tasks', 'list_side_tasks',
+  // Indbakken (Opgave 5, 3/10-2026) — samme commit som desk.
+  'inbox',
 ] as const
 
 const LISTE = new Set<string>(LISTE_NAVNE)
@@ -526,6 +528,26 @@ export function fejlBesked(result: string | null | undefined): string {
     .find((s) => s && !s.startsWith('{') && !s.startsWith('['))
   if (!linje) return ''
   return linje.length > 240 ? `${linje.slice(0, 240)}…` : linje
+}
+
+/** Download-adressen i et `publish_file`-svar — kun under `/files/` (samme regel
+ *  som desks `udgivetFil`); en fremmed URL i et tool-svar bliver ikke et link. */
+export function udgivetFil(result: string | null | undefined): { url: string; filename: string } | null {
+  const { vaerdi } = pakUd(result ?? undefined)
+  if (!objekt(vaerdi)) return null
+  for (const k of ['url', 'download_url', 'file_url']) {
+    const raa = streng(vaerdi[k]).trim()
+    if (!raa) continue
+    let sti = raa
+    if (/^https?:\/\//i.test(raa)) {
+      try { const u = new URL(raa); sti = u.pathname + u.search } catch { continue }
+    }
+    if (!sti.startsWith('/files/')) continue
+    const navn = streng(vaerdi.filename) || streng(vaerdi.name)
+      || decodeURIComponent(sti.slice('/files/'.length).split('?')[0] || '')
+    return { url: sti, filename: navn || 'fil' }
+  }
+  return null
 }
 
 /** Skrivningens bevis — filens nye stoerrelse, antallet af udskiftninger, status. */

@@ -1,6 +1,6 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import { FlatList, LayoutAnimation, Pressable, StyleSheet, View } from 'react-native'
 import { saetStickyPrompt } from '../lib/stickyPrompt'
 import type { ContentBlock } from '../lib/sseProtocol'
 import { denseBlocks } from '../lib/blockHelpers'
@@ -21,15 +21,24 @@ import { SkillFladeLinje, SkillLinje, type SkillFladeMatch } from './SkillLinje'
 import { TankeResumeLinje } from './TankeResumeLinje'
 import type { Visning } from '../lib/visning'
 import { attachmentBlocks, gemteEtiketter, hasOrdering, parseBlocks, thinkingBlock, gemteResumeer } from '../lib/persistedBlocks'
+import { withoutPauseAsk } from '../lib/pauseAsk'
 import { threadBlocks } from '../lib/persistedBlocks'
 import { ThinkingSummary } from './ThinkingSummary'
 import { MessageAttachments } from './MessageAttachments'
+import { erPraesentation } from './WidgetVedhaeftning'
 import { ToolResultCard } from './ToolResultCard'
-import { Arbejdslinje } from './Arbejdslinje'
 import { ImageGenerationCard } from './ImageGenerationCard'
 import { VideoGenerationCard } from './VideoGenerationCard'
 import { ImageAnalysisCard } from './ImageAnalysisCard'
 import { billedArbejdeFor } from '../lib/billedArbejde'
+import { usePacedBlocks } from '../lib/usePacedBlocks'
+import { useChatPacedBlocks } from '../lib/useChatPacedBlocks'
+import { ChatFlowActivity } from './ChatFlowActivity'
+import { CompactMarkerRow, NyeBeskederRow } from './MessageListMarkers'
+import { useReducedMotion } from '../lib/useReducedMotion'
+import { usePacingWorkLine } from '../lib/usePacingWorkLine'
+import { useAuthOptional } from '../state/AuthContext'
+import { useBeskedReaktioner } from '../lib/useBeskedReaktioner'
 
 export interface MessageListHandle {
   jumpTop: () => void       // ældste besked
@@ -45,6 +54,13 @@ export interface MessageListHandle {
 interface MessageListProps {
   messages: ChatMessage[]
   blocks: ContentBlock[]
+  sessionId?: string | null
+  /** Desk-kontrakten der skal tegnes: rolig Chat-flow eller fuld Code-række. */
+  presentation?: 'chat' | 'code'
+  /** Den aktive tur adskiller pacing-cursoren fra næste tur. */
+  runId?: string | null
+  /** Code-turhovedets levende output-tokenfelt. */
+  outputTokens?: number
   /** Sand mens en tur kører, også før første indholdsblok er ankommet. */
   working?: boolean
   /**
@@ -78,13 +94,21 @@ interface MessageListProps {
    */
   arbejdslinje?: string | null
   /**
-   * Token-tallet til arbejdslinjen — `usage.input + cacheHit + cacheMiss +
-   * output`, altså HELE konteksten turen bærer og ikke kun svaret.
+   * Turens starttid i ms — hele TURENS tid, ikke rundens.
    *
-   * Samme fire led som desk summerer (`ChatView.tsx:138`), så de to klienter
-   * viser samme tal for samme tur. Udeladt eller 0 = tallet vises ikke.
+   * Føres videre til runde-linjen, hvor uret bor (Bjørn 11/10-2026). Den kom
+   * før fra `Arbejdslinje`, der holdt sit eget ur — og derfor nulstillede
+   * tiden hver gang linjen blev monteret igen.
    */
-  arbejdslinjeTokens?: number
+  turStart?: number | null
+  /**
+   * Har serveren bekræftet at arbejdsfasen er slut (`final_answer_start`)?
+   *
+   * Bærer runde-linjens shimmer gennem hullet mellem to runder: uden den
+   * slukker den i samme sekund sidste værktøjskald er færdigt, mens Jarvis
+   * stadig tænker på den næste. Udeladt = nej (shimmeren slukker som før).
+   */
+  finalAnswerStarted?: boolean
   /** Den levende turs `skill_surface` (streamReducerens `skillFlade`). */
   skillFlade?: { matches: SkillFladeMatch[] }
   /** Id på den første besked man ikke har set — tegnes med en skillelinje over. */
@@ -141,11 +165,13 @@ type Row = (
   | { kind: 'image-generation'; key: string }
   | { kind: 'video-generation'; key: string }
   | { kind: 'image-analysis'; key: string; kilde: string; sti: string }
-  /** Én RUNDE værktøjsarbejde, foldet sammen til én linje. */
-  | { kind: 'tool-group'; key: string; items: ToolItem[]; tanker?: TankeRaekke[] }
-  /** Arbejdslinjen — hvad Jarvis laver LIGE NU, nederst i beskeden.
-   *  Findes kun mens der streames; rækken tilføjes ikke efter. */
-  | { kind: 'arbejdslinje'; key: string; tekst: string; tokens: number }
+  /** Én RUNDE værktøjsarbejde, foldet sammen til én linje.
+   *
+   *  Bjørn 11/10-2026: arbejdslinjen er smeltet IND i denne række. Den var før
+   *  sin egen række nederst, og de to viste næsten det samme. `arbejdslinje`
+   *  og `turStart` bæres derfor her — og sættes KUN på turens sidste runde. */
+  | { kind: 'tool-group'; key: string; items: ToolItem[]; tanker?: TankeRaekke[]; sidsteRunde?: boolean
+      arbejdslinje?: string | null; turStart?: number | null }
   /** Et skill-kald (skill_gate/skill_invoke) — sin EGEN linje, ikke i runden. */
   | { kind: 'skill'; key: string; kald: SkillKald }
   /** Skills runtimen lagde i prompten (`skill_surface`) — uden et kald. */
@@ -158,6 +184,7 @@ type Row = (
    */
   | { kind: 'compact-marker'; key: string; content: string }
   | { kind: 'turn-header'; key: string; label: string; live: boolean; open: boolean }
+  | { kind: 'chat-activity'; key: string; synthesis?: string; round: string; expandable: boolean }
   /** «Nye beskeder» — over den første besked man ikke har set (Claude Desktop §10). */
   | { kind: 'nye-beskeder'; key: string }
 ) & { turnId?: string; work?: boolean }
@@ -280,6 +307,13 @@ function groupToolRounds(rows: Row[]): Row[] {
   return out
 }
 
+/** Inverted FlatList har index 0 visuelt nederst; inputtet er stadig kronologisk. */
+export function laasAktivRundeNederst<T>(rows: T[], aktivIndex: number): void {
+  if (aktivIndex < 0 || aktivIndex === rows.length - 1) return
+  const [aktiv] = rows.splice(aktivIndex, 1)
+  if (aktiv != null) rows.push(aktiv)
+}
+
 /** Hold turens arbejde bag én linje, men lad svaret blive i FlatList som sin
  * egen række. Så kan søgning, sticky prompt og rul-til-bunden stadig finde det. */
 function medTurHoveder(rows: Row[], aaben: (id: string) => boolean): Row[] {
@@ -335,9 +369,10 @@ function toolBody(block: Extract<ContentBlock, { type: 'tool_use' }>): string {
  * blev tool-blokke filtreret væk under streaming → resultater dukkede først op
  * efter app-genstart fra persisterede beskeder).
  */
-function buildStreamingRows(blocks: ContentBlock[]): Row[] {
+export function buildStreamingRows(blocks: ContentBlock[], working = false, finalAnswerStarted = false): Row[] {
   const rows: Row[] = []
   let textBuf = ''
+  let textPhase: Extract<ContentBlock, { type: 'text' }>['phase']
   let thinkingBuf = ''
   // Taenketiden for den raekke der bygges nu. Bufferen kan samle flere
   // tanke-blokke, saa start er den foerste og slut den seneste.
@@ -354,9 +389,14 @@ function buildStreamingRows(blocks: ContentBlock[]): Row[] {
           role: 'assistant',
           content: textBuf,
           created_at: new Date().toISOString()
-        }
+        },
+        // En uafklaret tidlig tekst hører til den levende arbejdsstrøm. Når
+        // serveren senere afgør fasen, flytter samme række — uden tekst-dublet.
+        work: textPhase === 'commentary'
+          || (textPhase == null && working && !finalAnswerStarted),
       })
       textBuf = ''
+      textPhase = undefined
     }
   }
   // `live` sættes IKKE her. En tankerække der bliver skyllet ud, bliver det
@@ -397,6 +437,8 @@ function buildStreamingRows(blocks: ContentBlock[]): Row[] {
     if (!b) continue
     if (b.type === 'text') {
       flushThinking()
+      if (textBuf && textPhase !== b.phase) flushText()
+      textPhase = b.phase
       textBuf += b.text
     }
     else if (b.type === 'thinking') {
@@ -427,6 +469,48 @@ function buildStreamingRows(blocks: ContentBlock[]): Row[] {
           attachment_id: b.attachment_id,
           url: b.url,
           filename: b.filename ?? b.alt,
+          mime_type: b.mime_type,
+          kilde: b.kilde,
+          tool_use_id: b.tool_use_id,
+        }],
+        side: 'left',
+      })
+    }
+    else if (b.type === 'file' && !(erPraesentation(b as never) && working && !finalAnswerStarted)) {
+      // En WIDGET er en LEVERANCE, ikke arbejde (Bjørn 8/12-2026).
+      //
+      // Grenen nedenfor tegner UDGIVET fil eller widget midt i streamen. For
+      // en udgivet fil er det rigtigt — den er et resultat man følger med i.
+      // For en genereret `text/html` er det forkert: fladen er en del af
+      // SLUTSVARET, og hvis den tegnes mens jeg stadig arbejder, står den i
+      // arbejdsloggen. Desk har haft en gate hele tiden; mobilen havde ingen,
+      // så samme tur viste fladen midt i arbejdet her og i bunden der.
+      //
+      // `finalAnswerStarted` kommer fra serverens `final_answer_start`, ikke
+      // fra et klient-gæt. Er fasen ikke erklæret, bygges ingen række — og
+      // fladen dukker op i samme øjeblik fasen skifter, på sin rette plads.
+      //
+      // Grenen manglede. Serveren sender nu alt turen udgav live — ogsaa
+      // `file` — men her faldt den igennem uden at tegne noget. Bjoern saa
+      // foelgen som et tomt hul mellem tur-hovedet og svaret: fladen dukkede
+      // foerst op naar turen var faerdig og beskeden blev laest fra disken.
+      //
+      // `MessageAttachments` afgoer selv om det er en widget (genereret
+      // `text/html`) eller et download-kort — SAMME renderer som den gemte
+      // vej, saa de to flader ikke kan drive fra hinanden.
+      //
+      // `src` med, som i billed-grenen: en fil baerer normalt kun en
+      // reference, men feltet findes paa blokken og maa ikke tabe i vasken.
+      flush()
+      rows.push({
+        kind: 'attachments',
+        key: `stream-udgivet-${rows.length}`,
+        items: [{
+          type: 'file',
+          src: b.src,
+          attachment_id: b.attachment_id,
+          url: b.url,
+          filename: b.filename,
           mime_type: b.mime_type,
           kilde: b.kilde,
           tool_use_id: b.tool_use_id,
@@ -498,6 +582,10 @@ function buildStreamingRows(blocks: ContentBlock[]): Row[] {
   // der kom bagefter; det er selve beviset for at den er færdig.
   const sidste = rows[rows.length - 1]
   if (sidste?.kind === 'thinking') sidste.live = true
+  // (Flaget `sidsteRunde` sættes IKKE her. Denne funktion bygger `live-tool`-
+  // rækker; `tool-group` opstår først i `groupToolRounds`. Lå det her, ramte
+  // det en rækketype der ikke findes i arrayet — og shimmeren var død i hele
+  // appen. Se det levende sted nedenfor, ved `nyeLive`.)
   const sidsteArbejde = rows.reduce((index, r, j) =>
     r.kind === 'msg' || r.kind === 'attachments' ? index : j, -1)
   const sidsteTekst = rows.reduce((index, r, j) => r.kind === 'msg' ? j : index, -1)
@@ -505,11 +593,10 @@ function buildStreamingRows(blocks: ContentBlock[]): Row[] {
     r.turnId = 'stream'
     // Leverancer skal stå ved svaret, også mens arbejdshovedet er foldet.
     r.work = r.kind !== 'msg' && r.kind !== 'attachments'
-      || (r.kind === 'msg' && sidsteArbejde >= 0 && (j !== sidsteTekst || j < sidsteArbejde))
+      || (r.kind === 'msg' && (r.work ?? (sidsteArbejde >= 0 && (j !== sidsteTekst || j < sidsteArbejde))))
   })
   return rows
 }
-
 /**
  * Sekunder mellem to maalinger — eller undefined hvis der ikke blev maalt.
  *
@@ -521,18 +608,38 @@ function taenketid(start?: number, slut?: number): number | undefined {
   const s = (slut - start) / 1000
   return s > 0 ? s : undefined
 }
-
 export const MessageList = forwardRef<MessageListHandle, MessageListProps>(function MessageList(
-  { messages, blocks, working = false, arbejdslinje, arbejdslinjeTokens = 0, onResend, onScrollOffset, bottomInset = 0, topInset = 0, pins, onTogglePin, onSaveMemory, rundeEtiketter, skillFlade, nyeFra, visning = 'normal', tankeResumeer, onRewind },
+  { messages, blocks, sessionId, presentation = 'code', runId, outputTokens, working = false, arbejdslinje, turStart, finalAnswerStarted = false, onResend, onScrollOffset, bottomInset = 0, topInset = 0, pins, onTogglePin, onSaveMemory, rundeEtiketter, skillFlade, nyeFra, visning = 'normal', tankeResumeer, onRewind },
   ref
 ) {
+  const { config } = useAuthOptional()
+  const reaktioner = useBeskedReaktioner(config, sessionId, working)
   const tokens = useTheme()
   const styles = useStyles(makestyles)
+  const reduced = useReducedMotion()
+  const codePacedBlocks = usePacedBlocks(blocks, presentation === 'code' && working)
+  const chatPacedBlocks = useChatPacedBlocks(blocks, {
+    live: presentation === 'chat' && working,
+    finalAnswerStarted,
+    paceAllText: presentation === 'chat' && working,
+    runId,
+  })
+  const pacedBlocks = presentation === 'chat' ? chatPacedBlocks : codePacedBlocks
+  const rawText = blocks.flatMap((block) => block?.type === 'text' ? [block.text] : []).join('')
+  const pacedText = pacedBlocks.flatMap((block) => block?.type === 'text' ? [block.text] : []).join('')
+  const skjulAktivRunde = usePacingWorkLine(
+    presentation === 'code' && working && !finalAnswerStarted && rawText.length > 0 && rawText !== pacedText,
+    runId,
+  )
   const flatRef = useRef<FlatList>(null)
   const [turnOverrides, setTurnOverrides] = useState<Record<string, boolean>>({})
+  const [chatDetailsOpen, setChatDetailsOpen] = useState(false)
+  const [streamPhaseOpen, setStreamPhaseOpen] = useState(working && !finalAnswerStarted)
   const wasWorking = useRef(working)
   useEffect(() => {
     if (working && !wasWorking.current) {
+      setStreamPhaseOpen(true)
+      setChatDetailsOpen(false)
       setTurnOverrides((current) => {
         if (!('stream' in current)) return current
         const next = { ...current }
@@ -542,9 +649,32 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     }
     wasWorking.current = working
   }, [working])
+  useEffect(() => {
+    if (!finalAnswerStarted || !streamPhaseOpen) return
+    if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'))
+    setStreamPhaseOpen(false)
+  }, [finalAnswerStarted, reduced, streamPhaseOpen])
+  // Første render af en ny tur er allerede åben — ingen lukket mellemframe.
+  const newStreamStarting = working && !wasWorking.current && !finalAnswerStarted
+  const automaticStreamOpen = streamPhaseOpen || newStreamStarting
   const visibleRef = useRef(0)   // ordered-index øverst i viewport (inverted)
   const contentLenRef = useRef(0)
-  const aabnetTurRef = useRef<string | null>(null)
+  //: Folden der er undervejs: hvor skaermen stod, hvor hoejt indholdet var, og
+  //: hvilken vej folden skal aendre det. Sat af `toggleFor`, laest af
+  //: `onContentSizeChange`. `null` = ingen fold undervejs.
+  //: MAALT 6/10-2026 (Bjoern): den foerste udgave tog den FOERSTE
+  //: stoerrelsesaendring efter et tryk, uanset fortegn. Kom der en maaling i
+  //: den forkerte retning foerst, blev den brugt — og den aegte aendring stod
+  //: ukompenseret tilbage. Skaermen foer derfor til BUNDS ved fold-ud og
+  //: naesten til TOPS ved fold-ind. Nu sigtes der paa et FAST maal:
+  //: udgangs-offsettet plus hele aendringen siden trykket. Saa kan en
+  //: mellemliggende maaling ikke flytte skaermen, hvor mange der end kommer.
+  const foldVenter = useRef<
+    { offset: number; hoejde: number; retning: 1 | -1; udloeb: number } | null
+  >(null)
+  //: Scroll-offsettet i content-rummet. Inverteret liste: 0 = bunden.
+  //: Bruges til at holde skaermen bomstille naar et tur-hoved foldes.
+  const scrollTopRef = useRef(0)
   // Stabil callback — RN kaster hvis onViewableItemsChanged ændrer identitet on-the-fly.
   // Hele det synlige spænd — sticky prompt skal vide om DIN besked er i syne.
   const [synlige, setSynlige] = useState<[number, number] | null>(null)
@@ -554,7 +684,6 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     const idx = viewableItems.map((v) => v.index).filter((i): i is number => i != null)
     setSynlige(idx.length ? [Math.min(...idx), Math.max(...idx)] : null)
   }).current
-
   /**
    * Har en gemt assistent-tur strukturerede blokke MED rækkefølge, bruges de
    * frem for den flade `content`. Ellers ville skærmen stadig vise den gamle
@@ -575,7 +704,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       const m = messages[i]!
       if (m.role === 'assistant') {
         legacyTurnId = String(m.id)
-        const blocks = parseBlocks(m)
+        const blocks = withoutPauseAsk(parseBlocks(m))
         const think = thinkingBlock(blocks)
         // UDGIVNE FILER. De bæres nu PÅ beskedens sidste afsnit frem for i
         // deres egen række (GPT-formen, 27/9-2026). I en egen række faldt de
@@ -589,7 +718,12 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         const afiler = attachmentBlocks(blocks)
         if (hasOrdering(blocks)) {
           const expanded: Row[] = []
-          const thread = threadBlocks(blocks!)
+          // Fil- og billedblokke bliver i rækkefølgen (9/12-2026, Bjørn):
+          // serveren monterer en flade på dens markørplads, og mobilen må ikke
+          // flytte den til turens sidste afsnit bagefter. `threadBlocks`
+          // filtrerer dem ud; her bygges tråden derfor af alle blokke undtagen
+          // værktøjsstøj, så en fil kan få sin egen række på sin egen plads.
+          const thread = (blocks ?? []).filter((b) => b.type !== 'progress')
           const lastTextIdx = thread.reduce(
             (acc, b, i) => (b.type === 'text' && (b.text ?? '').trim() ? i : acc),
             -1
@@ -608,10 +742,21 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
                 // sted hører kilderne hjemme: én gang pr. tur, i bunden.
                 hideActions: bi !== lastTextIdx,
                 kildeBlokke: bi === lastTextIdx ? blocks : null,
-                // Filen hører til turens SIDSTE afsnit — samme sted som
-                // kilderne og som handlingsrækken sidder.
-                vedhaeftninger: bi === lastTextIdx && afiler.length ? afiler : undefined
+                // Filerne har nu deres EGEN række på deres plads, så de må
+                // ikke også hænges på det sidste afsnit.
+                vedhaeftninger: undefined
               })
+            } else if (b.type === 'file' || b.type === 'image') {
+              // Fladen står dér hvor den blev komponeret — ikke på turens
+              // sidste afsnit. Se `_monter_paa_plads` server-side.
+              if (((b.attachment_id ?? '') as string).trim() || ((b.url ?? '') as string).trim()) {
+                expanded.push({
+                  kind: 'attachments',
+                  key: `${m.id}-f${bi}`,
+                  items: [b],
+                  side: 'left',
+                })
+              }
             } else if (b.type === 'tool_use' && SKILL_VAERKTOEJER.has(String(b.name ?? ''))) {
               // Resultatet ligger i den tilhørende `tool_result`-blok, ikke i kaldet.
               const res = thread.find((r) => r.type === 'tool_result' && r.tool_use_id === b.id)
@@ -658,9 +803,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             }
           })
           // En tur UDEN tekstblokke (fx ren værktøjskørsel der ender med et
-          // billede) har ingen besked at hænge filen på. Så står den alene —
-          // det er bedre end at tabe den.
-          if (afiler.length && !expanded.some((r) => r.kind === 'msg')) {
+          // billede) har ingen besked at hænge filen på. Filen har nu sin egen
+          // række, så denne fallback må kun gælde når INGEN række blev bygget —
+          // ellers stod samme flade to gange.
+          if (afiler.length && !expanded.some((r) => r.kind === 'msg' || r.kind === 'attachments')) {
             expanded.push({ kind: 'attachments', key: `${m.id}-pub`, items: afiler, side: 'left' })
           }
           persisted.unshift(...expanded)
@@ -727,17 +873,35 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     }
     return persisted
   }, [messages])
-
   // Stabile funktioner pr. række: MessageBubble er memo, og en ny inline-
   // funktion ved hver render ville få ALLE synlige bobler til at rendere om
   // ved hver stream-delta (samme fund som desk, 19/9-2026).
   const genSend = useSenesteFn((...a: Parameters<NonNullable<typeof onResend>>) => onResend?.(...a))
   const toggleFor = useRaekkeFn((id) => {
-    const aaben = turnOverrides[id] ?? (id === 'stream' ? working : visning === 'verbose')
-    // Listen er inverteret og fastholder normalt bunden. Indsatte arbejdsrækker
-    // skubber derfor headeren OP i viewporten. Naar den foldes ud, ankrer vi
-    // headeren efter ny layout, saa indholdet aabner NED under den.
-    aabnetTurRef.current = aaben ? null : id
+    const override = id === 'stream' && newStreamStarting ? undefined : turnOverrides[id]
+    const aaben = override ?? (id === 'stream' ? automaticStreamOpen : visning === 'verbose')
+    // Skaermen maa IKKE rykke sig naar et tur-hoved foldes (Bjoern 6/10-2026).
+    //
+    // Listen er inverteret, saa indsatte arbejdsraekker ligger paa HOEJERE
+    // content-y end headeren. Uden kompensation skubber de headeren OP i
+    // viewporten. Vi noterer turen her og lader `onContentSizeChange` skyde
+    // offsettet praecis lige saa meget som indholdet voksede — saa staar
+    // headeren stille og arbejdet folder NED under den.
+    //
+    // Samme vej begge retninger: ved fold-ind bliver aendringen negativ, og
+    // kompensationen loefter skaermen tilsvarende op. Derfor noteres
+    // udgangspunktet ogsaa naar turen LUKKES — den gamle udgave ryddede det og
+    // lod fold-ind skubbe headeren den anden vej.
+    //
+    // `aaben` er tilstanden FOER trykket: er turen aaben, er dette en fold
+    // SAMMEN, og indholdet skal blive kortere (retning -1).
+    foldVenter.current = {
+      offset: scrollTopRef.current,
+      hoejde: contentLenRef.current,
+      retning: aaben ? -1 : 1,
+      udloeb: Date.now() + 600,
+    }
+    if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'))
     setTurnOverrides((current) => ({ ...current, [id]: !aaben }))
   })
   const rewindFor = useRaekkeFn((id) => onRewind?.(id))
@@ -749,9 +913,14 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     const m = beskedForRaekke.current.get(id)
     if (m) onSaveMemory?.(m)
   })
-
   // Den levende turs skill-flade står øverst i turen, før strømmen — som desk.
-  const levende = buildStreamingRows(blocks)
+  const chatHasBoundary = presentation === 'chat' && pacedBlocks.some((block) =>
+    block?.type === 'thinking' || block?.type === 'tool_use')
+  const levende = buildStreamingRows(
+    pacedBlocks,
+    presentation === 'chat' ? working && chatHasBoundary : working,
+    finalAnswerStarted,
+  )
   const flade = skillFlade?.matches?.length && levende.length
     ? [{ kind: 'skill-flade' as const, key: 'stream-skill-flade', matches: skillFlade.matches,
         turnId: 'stream', work: true }]
@@ -762,8 +931,58 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   const gemteHoveder = useMemo(() => medTurHoveder(gemteGrupper,
     (id) => turnOverrides[id] ?? visning === 'verbose'), [gemteGrupper, turnOverrides, visning])
   // Tekst-delta skelner ikke syntese fra slutsvar. Fold først ved bekræftet stop.
-  const erAaben = (id: string) => turnOverrides[id] ?? (id === 'stream' ? working : visning === 'verbose')
-  const nyeLive = medTurHoveder(groupToolRounds([...flade, ...levende]), erAaben)
+  const erAaben = (id: string) => (id === 'stream' && newStreamStarting ? undefined : turnOverrides[id])
+    ?? (id === 'stream' ? automaticStreamOpen : visning === 'verbose')
+  const grupperetLive = groupToolRounds([...flade, ...levende])
+  const chatHarArbejde = grupperetLive.some((row) => row.work)
+  const chatThinkingSeconds = blocks.reduce((sum, block) => block?.type === 'thinking'
+    ? sum + Math.max(0, Math.floor(((block.sidst ?? block.startet ?? 0)
+      - (block.startet ?? block.sidst ?? 0)) / 1000)) : sum, 0)
+  let nyeLive = medTurHoveder(grupperetLive, erAaben)
+    .map((row) => row.kind === 'turn-header'
+      ? { ...row, live: working && !finalAnswerStarted,
+          label: presentation === 'chat'
+            ? (working && !finalAnswerStarted
+                ? (chatHarArbejde ? 'Arbejder' : 'Tænker')
+                : (chatHarArbejde ? 'Arbejdet' : 'Tænkte'))
+            : (working && !finalAnswerStarted ? 'Arbejder' : row.label) }
+      : row)
+  // Chat viser én syntese/rundelinje; Code-detaljer ligger bag pilen.
+  if (presentation === 'chat' && working && !finalAnswerStarted && erAaben('stream') && !chatDetailsOpen) {
+    const synthesis = [...grupperetLive].reverse().find((row) =>
+      row.kind === 'msg' && row.work && row.message.content.trim())
+    const hasDetails = grupperetLive.some((row) => row.work)
+    const headerIndex = nyeLive.findIndex((row) => row.kind === 'turn-header' && row.turnId === 'stream')
+    nyeLive = nyeLive.filter((row) => row.turnId !== 'stream' || !row.work || row.kind === 'turn-header')
+    const insertAt = headerIndex < 0 ? nyeLive.length : headerIndex + 1
+    if (synthesis || arbejdslinje || hasDetails) {
+      nyeLive.splice(insertAt, 0, {
+        kind: 'chat-activity', key: 'chat-flow-activity', turnId: 'stream', work: true,
+        synthesis: synthesis?.kind === 'msg' ? synthesis.message.content.trim() : undefined,
+        round: arbejdslinje || Object.values(rundeEtiketter ?? {}).at(-1) || 'Arbejder…',
+        expandable: hasDetails,
+      })
+    }
+  }
+  // Kun turens SIDSTE arbejdsrunde kan stadig være i gang — og kun den bærer
+  // shimmeren videre gennem hullet til næste runde (se `InlineToolGroup`).
+  //
+  // Flaget sættes HER, ikke i `buildStreamingRows`: den funktion bygger
+  // `live-tool`-rækker, og `tool-group` opstår først i `groupToolRounds`
+  // ovenfor. Sat der ramte det en rækketype der ikke findes i arrayet, så
+  // `sidste` var altid `undefined` og shimmeren kørte ALDRIG (målt 4/10-2026).
+  {
+    const sidsteRunde = nyeLive.reduce((idx, r, j) => (r.kind === 'tool-group' ? j : idx), -1)
+    if (sidsteRunde >= 0) {
+      const r = nyeLive[sidsteRunde]
+      if (r?.kind === 'tool-group') r.sidsteRunde = true
+      // Samme faste slot som Desk: mellemsynteser indsættes oven OVER den
+      // aktive runde; runden selv bliver nederst i den åbne arbejdsfase.
+      if (presentation === 'code' && working && sidsteRunde !== nyeLive.length - 1) {
+        laasAktivRundeNederst(nyeLive, sidsteRunde)
+      }
+    }
+  }
   // En ny delta ændrer som regel kun den sidste række. Genbrug de øvrige
   // referencer, så memoiserede rækker beholder deres tekst, ikoner og state.
   const gamleLive = useRef(new Map<string, Row>())
@@ -777,6 +996,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         && gammel.hideActions === row.hideActions
         && gammel.kildeBlokke === row.kildeBlokke) stabil = gammel
       if (row.kind === 'tool-group' && gammel.kind === 'tool-group'
+        && gammel.sidsteRunde === row.sidsteRunde
         && JSON.stringify(gammel.items) === JSON.stringify(row.items)) stabil = gammel
       if (row.kind === 'thinking' && gammel.kind === 'thinking'
         && gammel.text === row.text && gammel.seconds === row.seconds
@@ -790,27 +1010,23 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   })
   gamleLive.current = naesteLive
   const medHoveder = [...gemteHoveder, ...liveHoveder]
-
   // En tur starter før første SSE-indholdsblok. Behold samme header-nøgle,
   // så rækken ikke hopper når den første tanke eller det første værktøj lander.
   if (working && !medHoveder.some((r) => r.kind === 'turn-header' && r.turnId === 'stream')) {
     const firstLive = medHoveder.findIndex((r) => r.turnId === 'stream')
     medHoveder.splice(firstLive < 0 ? medHoveder.length : firstLive, 0, {
       kind: 'turn-header', key: 'turn-stream', turnId: 'stream',
-      label: 'Working…', live: working, open: erAaben('stream'),
+      label: presentation === 'chat' ? 'Tænker' : 'Arbejder', live: working, open: erAaben('stream'),
     })
   }
   // Skillelinjen over den FØRSTE række der hører til den første nye besked.
   // En besked kan blive til flere rækker (afsnit, runder, tanker), og en
   // runde-række bærer nøglen `group-<første kalds nøgle>`.
   const rows: Row[] = medNyeLinje(medHoveder, nyeFra)
-  // Arbejdslinjen lægges SIDST — den inverterede liste tegner index 0 i
-  // bunden, så den havner under alt andet i beskeden og forsvinder med
-  // streamen. Bjørn 29/9-2026: «fra streaming starter til den slutter og
-  // så forsvinder igen i bunden af din besked».
-  if (working && arbejdslinje) {
-    rows.push({ kind: 'arbejdslinje', key: 'arbejdslinje', tekst: arbejdslinje, tokens: arbejdslinjeTokens })
-  }
+  // Arbejdslinjen er smeltet ind i turens SIDSTE runde-række (Bjørn
+  // 11/10-2026): to linjer om samme arbejde blev én. Den skubbes derfor ikke
+  // længere som sin egen række — `arbejdslinje`, `turStart` og token-tallet
+  // føres ind i gruppen i stedet (se `tool-group`-grenen nedenfor).
 
   // Inverteret liste: nyeste række sidder altid i bunden og er synlig fra start.
   const ordered = [...rows].reverse()
@@ -888,14 +1104,26 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       keyExtractor={(item) => item.key}
       onContentSizeChange={(_w, h) => {
         contentLenRef.current = h
-        const id = aabnetTurRef.current
-        if (!id) return
-        const index = ordered.findIndex((row) => row.kind === 'turn-header' && row.turnId === id && row.open)
-        if (index < 0) return
-        aabnetTurRef.current = null
-        flatRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.3 })
+        const venter = foldVenter.current
+        if (!venter) return
+        if (Date.now() > venter.udloeb) { foldVenter.current = null; return }
+        // Foerste maaling nogensinde har intet at maale aendringen imod.
+        if (!venter.hoejde) return
+        const delta = h - venter.hoejde
+        if (!delta) return
+        // Maalinger i den FORKERTE retning er ikke folden. Den foerste udgave
+        // brugte dem alligevel, og skaermen foer til bunds ved fold-ud og
+        // naesten til tops ved fold-ind (maalt 6/10-2026). Nu ignoreres de, og
+        // vinduet staar aabent til den aegte aendring kommer.
+        if ((delta > 0 ? 1 : -1) !== venter.retning) return
+        // `animated: false` — med animation glider skaermen, og kravet er at
+        // den staar bomstille mens indholdet folder ud under hovedet.
+        flatRef.current?.scrollToOffset({ offset: venter.offset + delta, animated: false })
       }}
-      onScroll={onScrollOffset ? (e) => onScrollOffset(e.nativeEvent.contentOffset.y) : undefined}
+      onScroll={(e) => {
+        scrollTopRef.current = e.nativeEvent.contentOffset.y
+        onScrollOffset?.(e.nativeEvent.contentOffset.y)
+      }}
       scrollEventThrottle={120}
       onViewableItemsChanged={onViewable}
       onScrollToIndexFailed={(info) => {
@@ -905,7 +1133,20 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         if (item.kind === 'turn-header') {
           return <TurnHeader
             label={item.label} live={item.live} open={item.open}
+            tokens={presentation === 'code' && item.turnId === 'stream' ? outputTokens : undefined}
             onToggle={toggleFor(item.turnId!)}
+          />
+        }
+        if (item.kind === 'chat-activity') {
+          return <ChatFlowActivity
+            synthesis={item.synthesis}
+            round={item.round}
+            thinkingSeconds={chatThinkingSeconds || null}
+            expandable={item.expandable}
+            onExpand={() => {
+              if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'))
+              setChatDetailsOpen(true)
+            }}
           />
         }
         // Værktøjsarbejde er ÉN linje inde i samtalen — ikke et kort.
@@ -922,7 +1163,13 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           const resume = visning === 'thinking'
             ? item.items.map((i: ToolItem) => (i.id ? resumeer[i.id] : undefined)).find(Boolean)
             : undefined
-          const gruppe = <InlineToolGroup items={item.items} etiket={etik} aabenFraStart={visning === 'verbose'} tanker={item.tanker} />
+          const gruppe = <InlineToolGroup
+            items={item.items} etiket={etik} aabenFraStart={visning === 'verbose'} tanker={item.tanker}
+            streaming={working} sidste={item.sidsteRunde} svarBegyndt={finalAnswerStarted}
+            arbejdslinje={item.sidsteRunde ? arbejdslinje : null}
+            turStart={item.sidsteRunde ? turStart : null}
+            pacingSkjult={Boolean(item.sidsteRunde && skjulAktivRunde)}
+          />
           return resume ? <View><TankeResumeLinje tekst={resume} />{gruppe}</View> : gruppe
         }
         if (item.kind === 'thinking') {
@@ -939,7 +1186,6 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         if (item.kind === 'nye-beskeder') return <NyeBeskederRow />
         if (item.kind === 'skill') return <SkillLinje kald={item.kald} />
         if (item.kind === 'skill-flade') return <SkillFladeLinje matches={item.matches} />
-        if (item.kind === 'arbejdslinje') return <Arbejdslinje tekst={item.tekst} tokens={item.tokens} />
         if (item.kind === 'attachments') {
           return <MessageAttachments items={item.items} side={item.side} />
         }
@@ -947,9 +1193,18 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         if (item.kind === 'video-generation') return <VideoGenerationCard />
         if (item.kind === 'image-analysis') return <ImageAnalysisCard kilde={item.kilde} sti={item.sti} />
         if (item.kind === 'compact-marker') return <CompactMarkerRow content={item.content} />
+        // Et delt svar har afsnits-id'er (`<id>-b<n>`); serveren kender kun
+        // turens id, og kun det sidste afsnit bærer reaktionen.
+        const beskedId = String(item.message.id)
+        const serverId = item.turnId && beskedId.startsWith(`${item.turnId}-b`) ? item.turnId : beskedId
+        const egen = reaktioner.enabled && item.message.role === 'assistant' && !item.hideActions
         return (
           <MessageBubble
             message={item.message}
+            reaction={egen ? reaktioner.reactions[serverId] : undefined}
+            onReaction={egen && sessionId && !serverId.startsWith('stream-')
+              ? (value) => reaktioner.setReaction(serverId, value) : undefined}
+            jarvisReaction={reaktioner.enabled && item.message.role === 'user' ? reaktioner.assistantReactions[serverId] : undefined}
             kildeBlokke={item.kildeBlokke}
             vedhaeftninger={item.vedhaeftninger}
             onResend={item.message.role === 'user' && onResend ? genSend : undefined}
@@ -979,41 +1234,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   )
 })
 
-/** «Nye beskeder» — tynd accentlinje med ordet i midten, som desk. */
-function NyeBeskederRow() {
-  const styles = useStyles(makestyles)
-  return (
-    <View style={styles.nyeRow} accessibilityRole="text" accessibilityLabel="Nye beskeder" testID="nye-beskeder">
-      <View style={styles.nyeStreg} />
-      <Text style={styles.nyeTekst}>Nye beskeder</Text>
-      <View style={styles.nyeStreg} />
-    </View>
-  )
-}
-
-/**
- * Kompakteringens markør. Én diskret linje — ikke en boble.
- *
- * Markøren er intern bogholderi: den fortæller at ældre beskeder er blevet
- * foldet sammen til en summary. Den er værd at vise (ellers forstår man ikke
- * hvorfor historikken ændrede sig), men den er ikke en samtale-besked og skal
- * ikke se ud som en. Samme form som desktop-klienten (jarvisx MessageList).
- */
-function CompactMarkerRow({ content }: { content: string }) {
-  const styles = useStyles(makestyles)
-  return (
-    <View style={styles.compactMarkerRow} testID="compact-marker">
-      <Text style={styles.compactMarkerText}>{content}</Text>
-    </View>
-  )
-}
-
-/**
- * INVERTERET liste: indholdet er vendt 180°, så contentContainer'ens
- * `paddingTop` lander VISUELT NEDERST og `paddingBottom` visuelt øverst.
- * Det er kontraintuitivt nok til at være værd at skrive ned.
- *
- * Tallene er plads til de to svævende bjælker. Bunden er 124 og ikke bare
+/** INVERTERET liste: paddingTop lander visuelt nederst. Bunden er 124 og ikke bare
  * komponistens egen højde: handlingsrækken (kopiér/læs op) hænger UNDER
  * turens sidste afsnit, og med for lidt luft gled netop de to ikoner ind bag
  * komponisten. Man skal måle til bunden af det SIDSTE element, ikke af teksten.
@@ -1024,29 +1245,7 @@ const BOTTOM_CLEARANCE = 124
 const TOP_CLEARANCE = 12
 
 const makestyles = (tokens: Theme) => StyleSheet.create({
-  // Kompakterings-markøren: diskret, tonet i warn — samme udtryk som desktop.
-  compactMarkerRow: {
-    marginHorizontal: tokens.spacing.lg,
-    marginVertical: tokens.spacing.sm,
-    paddingVertical: tokens.spacing.sm,
-    paddingHorizontal: tokens.spacing.md,
-    borderRadius: tokens.radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tokens.color.warn + '33',
-    backgroundColor: tokens.color.warn + '0D'
-  },
-  compactMarkerText: {
-    fontSize: 11,
-    fontStyle: 'italic',
-    lineHeight: 15,
-    color: tokens.color.warn,
-    opacity: 0.8
-  },
   listeWrap: { flex: 1 },
-  // Under den svævende header (TOP_CLEARANCE), højrestillet som dine bobler.
-  nyeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: tokens.spacing.lg, marginVertical: 10 },
-  nyeStreg: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: tokens.color.accent, opacity: 0.6 },
-  nyeTekst: { color: tokens.color.accent, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
   content: {
     // BEGGE sættes dynamisk i contentContainerStyle — se den.
     //

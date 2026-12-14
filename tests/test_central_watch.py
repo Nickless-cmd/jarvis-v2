@@ -168,7 +168,7 @@ def test_heed_low_observed_but_no_incident(wired, monkeypatch):
     central, incidents, notifs = wired
     monkeypatch.setattr(cw, "_tool_outcome_counts", lambda limit=40: (0, 0))
     monkeypatch.setattr(cw, "_heed_summary",
-                        lambda: {"surfaced_total": 10, "strict_heed_rate": 0.2})
+                        lambda: {"measurable_total": 10, "strict_heed_rate": 0.2})
     cw.run_watch_tick()
     cw.run_watch_tick()
     # observeret (synlig/trendbar) men INGEN incident

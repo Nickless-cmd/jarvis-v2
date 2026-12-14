@@ -1,18 +1,152 @@
 import type { StreamEvent, ContentBlock } from './sseProtocol'
+import { aspektFraKald, erMedieVaerktoej, forventetAntal } from './medieVaerktoejer'
+
+const LIVE_TOOL_OUTPUT_MAX_CHARS = 65_536
 
 export type StreamStatus =
   | 'idle' | 'working' | 'interrupted' | 'hung' | 'error' | 'done' | 'reconnecting'
 
+/** Rundens runtime-tid: fødsel (`round_start`) og værktøjernes mekaniske afslutning (`round_complete`). Skrives én gang. */
+export interface RundeTid { index: number; startet: number; mekaniskFaerdig?: number }
+
 export interface StreamState {
+  /** Runder kendt fra `round_start` (autoritativ identitet), nøglet på `roundKey`. Replay overskriver aldrig. */
+  runder?: Record<string, RundeTid>
+  /** Den seneste runde runtime har født. */
+  aktuelRunde?: string | null
   status: StreamStatus
   activeRunId: string | null
   model: string // den model det aktive/seneste run faktisk bruger (footer)
   provider: string
   lane: string
   blocks: ContentBlock[]
+  /**
+   * BLOKKENS FØDSELSTÆLLER (26/11-2026, GPT's anden gennemgang).
+   *
+   * `blokId` blev først bygget som `${activeRunId}:${indeks}`. Men
+   * `message_start` kan bære et TOMT run-id, og `system_event(kind='run')`
+   * sætter det rigtige bagefter — så en blok der blev født før id'et kendtes,
+   * fik `r:0`, og ved replay af samme blok `run-abc:0`. Samme logiske blok, ny
+   * React-key, remount midt i turen.
+   *
+   * Tælleren er monoton og nulstilles aldrig inden for sessionen, så to blokke
+   * i to ture heller ikke kolliderer. Identiteten afhænger dermed hverken af
+   * run-id, tekst, fase eller position — kun af fødslen. Det er GPT's krav:
+   * «Identiteten må aldrig afhænge af tekstindhold, fase eller aktuel
+   * position».
+   */
+  blokTaeller: number
+  provisionalText: string
+  provisionalBlockIndex: number | null
+  provisionalMissingBlockIndex: number | null
   workingStep: string | null // nyeste live progress-tekst (fx "Kalder analyze_image")
+  /** Rundens autoritative nøgle som `workingStep` tilhører (fra serverens `round_key` på steppet). Null = ukendt (ældre server). */
+  workingStepRunde?: string | null
+  finalAnswerStarted: boolean // serveren har bekræftet slutsvar før første synlige delta
+  /**
+   * SVAR-LÅSEN (Bjørn 28/10-2026).
+   *
+   * `finalAnswerStarted` kan blive falsk igen: et follow-up-run efter
+   * slutsvaret nulstiller den (`nytRun ? false : …`), og så folder turhovedet
+   * UD igen mens svaret allerede stod på skærmen. Bjørn beskrev det præcist:
+   * «hoved ud → agentiske runder → runder slut → hoved ind → pace forsætter»,
+   * og med en ekstra runde blev det i stedet «hoved ind → hoved ud igen →
+   * tom skærm → pace forfra uden for hovedet».
+   *
+   * Er svaret først begyndt at rulle ud, ER det begyndt. Et værktøjskald
+   * bagefter er en ny runde EFTER svaret — ikke en annullering af det.
+   * Derfor denne lås: den sættes sammen med `finalAnswerStarted` og kan
+   * ALDRIG åbnes igen inden for samme tur. Kun `message_start` for et helt
+   * nyt run (ny tur) rydder den.
+   */
+  svarLaast: boolean
+  /**
+   * ARBEJDE EFTER LÅSEN (Bjørn 29/10-2026).
+   *
+   * «hoved folder, streamen forsætter inde i hoved -> tom skærm -> stream slut
+   * -> pace starter uden for tur hoved».
+   *
+   * Låsen ovenfor beskytter SVARET. Den siger «slutsvaret er identificeret»,
+   * ikke «turen er slut» — men klienten brugte den som det sidste:
+   * `finalAnswerStarted = finalAnswerStarted || svarLaast`, og
+   * `arbejdeKoerer = streaming && !finalAnswerStarted`. Derfor foldede hovedet
+   * i samme frame som et nyt run startede, og rundens commentary-tekst lå
+   * usynlig i den foldede liste indtil streamen sluttede.
+   *
+   * Dette flag er signalet der manglede: der ER kommet arbejde efter låsen.
+   * Det sættes af et nyt run-id (en runde i samme tur) og falder ved
+   * `message_stop` og ved en helt ny tur. Hovedet folder ud på det — låsen og
+   * svarets blokke røres ikke.
+   */
+  arbejdeEfterSvar: boolean
+  /**
+   * Turens starttid (ms epoch), sat ved `message_start`.
+   *
+   * Uret i turhovedet skal måle TUREN, ikke hvor længe komponenten har været
+   * monteret — chat-visningen gen-monteres både ved sessionsskift og når den
+   * levende besked afløses af den persisterede (17/10-2026).
+   */
+  turStart: number | null
+  /**
+   * TURENS LOGISKE IDENTITET — uforanderlig gennem hele turen.
+   *
+   * ## Hvorfor den er adskilt fra `turStart`
+   *
+   * `turStart` er TID: uret i turhovedet måler turen, og det tal må gerne
+   * være et tidsstempel. Men indtil 26/11-2026 var det OGSÅ pacing-nøglen
+   * (`tur-${turStart}` i `ChatFlowPresentation`), og så blev to livscyklusser
+   * bundet sammen: enhver frame der satte `turStart` på ny skiftede
+   * pacing-nøglen, og `useChatPacedBlocks` nulstillede cursoren. Svaret blev
+   * pacet FORFRA midt i turen.
+   *
+   * MÅLT 26/11-2026: fem steder skrev `turStart: Date.now()`. To af dem
+   * (`follow_start`, `client_turn_start`) gjorde det ubetinget, altså også når
+   * turen var den samme. Det er ikke foldens skyld — folden rører ikke paceren
+   * — men det betyder at folden aldrig kunne blive irrelevant, fordi pacen
+   * allerede var skrøbelig af en anden grund.
+   *
+   * `turId` sættes ÉN gang, når turen begynder, og bevares af hver frame der
+   * hører til samme tur — inklusive `message_start` med nyt run-id,
+   * follow-up-runs og reconnect. Kun en ægte ny tur giver et nyt id.
+   *
+   * Den er ikke et tidsstempel: to ture i samme millisekund må ikke dele id.
+   */
+  turId: string | null
+  /** Turens sluttid (ms epoch), sat ved `message_stop`. `null` = turen kører
+   *  eller er aldrig startet. Uret i turhovedet fryser på dette tidspunkt, så
+   *  den afsluttede besked viser turens samlede tid — ikke et ur der nulstilles
+   *  når svaret begynder (Bjørn 17/10-2026). */
+  turSlut: number | null
+  /**
+   * RUN-ID'ET FOR EN SELVSTÆNDIG TUR (wakeup, heartbeat, rutine).
+   *
+   * `message_start` kommer FØR `run`-framen — sse_v2's fallback-gren emitter
+   * den først — så `activeRunId` er allerede skiftet når `origin` ankommer.
+   * Uden denne markør kunne `run`-grenen ikke se at turen var ny, og wakeup'ens
+   * arbejdslinje blev flettet ind i den forrige besked (målt 11/11-2026 på en
+   * klient der HAVDE origin-feltet). `null` = ingen selvstændig tur i gang.
+   */
+  selvstaendigRunId: string | null
+  /**
+   * SKIP-TUR (skip-reply v2, rettet efter GPT's PR #29-review, P2).
+   *
+   * `true` = den aktuelle tur blev åbnet af en `message_start` med
+   * `run_id="skipped"`, altså en sprunget tur uden reelt run. Kun da må
+   * `reply_skipped` afslutte turen. Et forsinket/fremmed skip — fx et
+   * replay der lander efter at et nyt reelt run er startet — har ikke
+   * denne markør (et reelt `message_start` rydder den) og ignoreres, så
+   * det ikke kan lukke et nyere aktivt run. Rydes også af `message_stop`
+   * og af `client_turn_start`/`follow_start` (via `initialStreamState`).
+   * Sentinel'et alene er ikke korrelation nok; markøren binder skip'et
+   * til den tur klienten faktisk ser.
+   */
+  skipTur: boolean
   recoveryNotice?: { reason: string; message: string; continuing: boolean }
-  usage: { input: number; output: number; cacheHit: number; cacheMiss: number }
+  usage: { input: number; output: number; cacheHit: number; cacheMiss: number
+           // Maalt paa SERVEREN (core/services/svar_tempo), ikke hentet hos
+           // udbyderen: saa betyder tallet det samme uanset om turen gik
+           // gennem DeepSeek eller Ollama Cloud. `null` = ikke maalt.
+           ttftMs: number | null; tokPerSek: number | null }
   /**
    * Runde-etiketter slået op på TOOL-ID — «Rettede fejl i login».
    *
@@ -29,23 +163,72 @@ export interface StreamState {
    * plads 0 ville blive overskrevet af det første tekst-stykke. Se `liveBlokke`.
    */
   skillFlade?: Extract<ContentBlock, { type: 'skill_surface' }>
+  /**
+   * Reaktioner Jarvis satte MENS turen kørte, nøglet på besked-id.
+   *
+   * `react_to_message` skrev til DB, og Desk hentede den først ved næste poll
+   * (op til 3 s — og ved tur-slut hvis vinduet var lukket). Bjørn 10/12-2026:
+   * «Emojien lander stadig først når turen er slut». Serveren sender nu et
+   * `reaction`-event i samme bølge som kaldet, og det lander her, så boblen
+   * viser emojiet med det samme. DB er stadig sandheden: ved næste poll
+   * overskriver den hentede værdi denne.
+   */
+  liveReaktioner?: Record<string, string>
+}
+
+/**
+ * Et nyt, unikt tur-id.
+ *
+ * Ikke et tidsstempel: to ture i samme millisekund må ikke dele identitet, og
+ * et id der kan gættes ud fra tiden er ikke en identitet. `crypto.randomUUID`
+ * findes i alle miljøer Desk kører i (Chromium, Electron, jsdom ≥ 22); findes
+ * den ikke, falder vi tilbage på tid + tilfældighed — stadig unikt, stadig
+ * ikke et ur.
+ */
+/**
+ * Luk en medie-part ærligt. `done` uden billeder og `error` er to forskellige
+ * ting for BilledPart (tom-note vs. fejl-note), så status må ikke gættes:
+ * en part der AFSLUTTES uden at have fået et billede, og hvis kald ikke
+ * meldte fejl, bliver stående som `done` med nul billeder.
+ */
+function lukMediePart(b: ContentBlock | undefined, status: 'done' | 'error'): ContentBlock {
+  const part = b as unknown as { type?: string; status?: string; billeder?: unknown[] }
+  if (!b || part.type !== 'image_generation_call') return b as ContentBlock
+  // Et allerede ankommet billede overstyrer en fejlmelding: så findes der noget at vise.
+  const harBilleder = (part.billeder?.length ?? 0) > 0
+  return { ...part, status: status === 'error' && harBilleder ? 'done' : status } as unknown as ContentBlock
+}
+
+export function nytTurId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
+  if (c && typeof c.randomUUID === 'function') return `tur-${c.randomUUID()}`
+  return `tur-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
 export function initialStreamState(): StreamState {
-  return { status: 'idle', activeRunId: null, model: '', provider: '', lane: '', blocks: [], workingStep: null, usage: { input: 0, output: 0, cacheHit: 0, cacheMiss: 0 } }
+  return { status: 'idle', activeRunId: null, model: '', provider: '', lane: '', blocks: [], blokTaeller: 0, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null, workingStep: null, finalAnswerStarted: false, svarLaast: false, arbejdeEfterSvar: false, turStart: null, turId: null, turSlut: null, selvstaendigRunId: null, skipTur: false, usage: { input: 0, output: 0, cacheHit: 0, cacheMiss: 0, ttftMs: null, tokPerSek: null } }
 }
 
 /** Estimer output-tokens fra akkumuleret tekst/tænkning i blocks. Bruges
  * mens streaming kører, fordi Anthropic kun sender det faktiske tal i
  * `message_delta` (typisk én gang til sidst). Heuristik: ~4 chars/token. */
-function estimateOutputTokens(blocks: ContentBlock[]): number {
+function estimateOutputTokens(
+  blocks: ContentBlock[],
+  provisionalText = '',
+  provisionalBlockIndex: number | null = null,
+): number {
   let chars = 0
-  for (const b of blocks) {
+  for (let index = 0; index < blocks.length; index += 1) {
+    const b = blocks[index]
     if (!b) continue
+    // Mens relæets foreløbige tekst vises, erstatter den den autoritative
+    // tekstblok på dette index. Tæl den kun én gang — ligesom `liveBlokke`.
+    if (provisionalText && index === provisionalBlockIndex) continue
     if (b.type === 'text') chars += b.text.length
     else if (b.type === 'thinking') chars += b.thinking.length
     else if (b.type === 'tool_use' && b.partialJson) chars += b.partialJson.length
   }
+  chars += provisionalText.length
   return Math.round(chars / 4)
 }
 
@@ -103,8 +286,77 @@ function medSkillFlade(state: StreamState, p: { matches?: unknown; primary?: unk
 }
 
 /** De blokke en LIVE besked tegnes af: skill-fladen først, så strømmen. */
-export function liveBlokke(state: Pick<StreamState, 'blocks' | 'skillFlade'>): ContentBlock[] {
-  return state.skillFlade ? [state.skillFlade, ...state.blocks] : state.blocks
+const liveBlokkeCache = new WeakMap<ContentBlock[], {
+  skillFlade: Extract<ContentBlock, { type: 'skill_surface' }>
+  result: ContentBlock[]
+}>()
+
+const liveChatBlokkeCache = new WeakMap<ContentBlock[], {
+  skillFlade: Extract<ContentBlock, { type: 'skill_surface' }>
+  result: ContentBlock[]
+}>()
+
+/** Fjern huller fra et blok-array — og returnér SAMME reference når der ingen er.
+ *
+ *  `blocks` kan være sparsomt: SSE'en adresserer hver blok med et eksplicit
+ *  indeks (`blocks[event.index] = …` i `content_block_start` og i
+ *  `provisional_text_commit`), og falder et indeks ud — fx ved gen-tilslutning
+ *  midt i et run — står der et HUL i arrayet. `for…of` og spread gør et hul
+ *  til `undefined`, mens `.filter()` springer det over; derfor var fejlen usynlig
+ *  for testene indtil et `for…of` (chat-flow-modellen) læste arrayet direkte.
+ *
+ *  Produktion 15/10-2026: «can't access property "type", s is undefined» på
+ *  api.srvlab.dk. `liveBlokke` lover rene blokke — den gren der filtrerede holdt
+ *  det løfte, de to andre gjorde ikke. Identiteten bevares når der ikke er
+ *  huller: memoiseringen (WeakMap) og `toBe`-testen hviler på det. */
+function udenHuller(blocks: ContentBlock[]): ContentBlock[] {
+  for (let index = 0; index < blocks.length; index += 1) {
+    if (!blocks[index]) return blocks.filter((b): b is ContentBlock => !!b)
+  }
+  return blocks
+}
+
+export function liveBlokke(state: Pick<StreamState, 'blocks' | 'skillFlade'> & Partial<Pick<StreamState, 'provisionalText' | 'provisionalBlockIndex'>>): ContentBlock[] {
+  if (state.provisionalText) {
+    const blocks = state.provisionalBlockIndex == null
+      ? state.blocks.filter((b): b is ContentBlock => !!b)
+      : state.blocks.filter((b, index): b is ContentBlock => !!b && index !== state.provisionalBlockIndex)
+    return [
+      ...(state.skillFlade ? [state.skillFlade] : []),
+      ...blocks,
+      { type: 'text', text: state.provisionalText },
+    ]
+  }
+  if (!state.skillFlade) return udenHuller(state.blocks)
+  const cached = liveBlokkeCache.get(state.blocks)
+  if (cached?.skillFlade === state.skillFlade) return cached.result
+  const result = udenHuller([state.skillFlade, ...state.blocks])
+  liveBlokkeCache.set(state.blocks, { skillFlade: state.skillFlade, result })
+  return result
+}
+
+/** Chat tegner kun den autoritative blokstrøm — aldrig provisional-teksten.
+ *
+ * Efter et tool-kald ved relæet endnu ikke, om modellens tekst er en syntese
+ * før næste runde eller turens slutsvar. `provisional_text_delta` er derfor
+ * bevidst tvetydig. Tegner Chat den straks, ender et ægte slutsvar inde i den
+ * foldede arbejdsdel og flytter først ud ved `message_stop`.
+ *
+ * Relæet replayer teksten som en almindelig text-block, når grænsen kendes:
+ * uden `final_answer_start` er den syntese; med signalet er den slutsvar.
+ * Denne projektion lader dét replay streame på den rigtige side af folden.
+ * Code mode bruger fortsat `liveBlokke`, hvor den rå foreløbige tekst er en
+ * del af den ønskede arbejdsvisning.
+ */
+export function liveChatBlokke(
+  state: Pick<StreamState, 'blocks' | 'skillFlade'>,
+): ContentBlock[] {
+  if (!state.skillFlade) return udenHuller(state.blocks)
+  const cached = liveChatBlokkeCache.get(state.blocks)
+  if (cached?.skillFlade === state.skillFlade) return cached.result
+  const result = udenHuller([state.skillFlade, ...state.blocks])
+  liveChatBlokkeCache.set(state.blocks, { skillFlade: state.skillFlade, result })
+  return result
 }
 
 /** Serverens udfald → linjens status. Alt der ikke kører mere, er færdigt:
@@ -143,16 +395,107 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // det er SAMME run (activeRunId uændret) — replay'ens content_block_start
       // SÆTTER hvert index på ny (linje ~65), så staten genopbygges rent uden
       // dobling. Kun et ÆGTE nyt run (nyt id) nulstiller.
-      const _sameRun = state.activeRunId === event.message.id
+      // ── BLINKET (Bjørn 1/10-2026) ────────────────────────────────────────
+      // «nogen gange starter den op igen 5-7 sekunder og lukker ned igen uden
+      // der sker noget, og så blinker chatview lige en gang og så lander hele
+      // hans besked.»
+      //
+      // `message_start` bærer kun et run_id hvis et tidligere legacy-event har
+      // båret det (visible_runs_sse_v2.py:705) — kommer den før, er id'et TOMT.
+      // `system_event(kind='run')` sætter derefter det rigtige. Ved et replay
+      // kom `message_start` igen med "" og ramte `_sameRun` mod det rigtige id:
+      // falsk → blocks ryddet → blinket → og replay'et fyldte hele svaret ind
+      // på én gang.
+      //
+      // Et tomt id bærer INGEN information. Det må hverken erklære et nyt run
+      // eller overskrive det id vi allerede kender. Et ÆGTE nyt id nulstiller
+      // stadig — det er hele pointen med vagten.
+      // 'skipped' er et sentinel, ikke et run — det må ikke tælle som
+      // "samme run" ved to skips i træk (GPT's PR #29-review, P2): et tomt
+      // id fra et replay tæller stadig som samme run (blink-vagten), men
+      // et sentinel er et NYTT run-fravær, ikke en genudsendelse.
+      // `_erSkip` sætter desuden `skipTur`-markøren nedenfor, som
+      // `reply_skipped` kræver — sentinel'et alene er ikke korrelation nok.
+      const _erSkip = event.message.id === 'skipped'
+      const _indkommende = _erSkip ? '' : (event.message.id || '')
+      const _sameRun = !_erSkip && (!_indkommende || state.activeRunId === _indkommende)
+      // ── LÅSEN SLÅR FØRST (Bjørn 28/10-2026) ─────────────────────────────
+      // `client_turn_start` er brugerens autoritative turgrænse. En fremmed
+      // tur har ikke den frame i denne klient, men serverens `origin` på
+      // message_start er dens tilsvarende faktum.
+      // ── SELVSTÆNDIG TUR SLÅR LÅSEN (11/11-2026) ──────────────────────────
+      // Markøren bevarer bagudkompatibilitet ved replay; på første frame er
+      // origin nu tilgængelig og kan slå låsen fra den forrige tur.
+      const _selvstaendig = Boolean(event.message.origin)
+        || (!!_indkommende && state.selvstaendigRunId === _indkommende)
+      // ── KLIENTEN ÅBNEDE TUREN (26/11-2026) ───────────────────────────────
+      // `client_turn_start` sætter et `turId`, men intet run er bundet endnu
+      // (`activeRunId === null`). Serverens FØRSTE `message_start` bærer så et
+      // run-id vi ikke kender → `_sameRun` er falsk, og uden denne gren blev
+      // `_bevar` falsk og turen fik et NYT id. Målt: identiteten skiftede
+      // mellem `client_turn_start` og turens første frame — altså præcis i det
+      // øjeblik pacen begynder. En fremmed tur (`_selvstaendig`) slår stadig
+      // igennem, så cross-device-ture ikke blandes sammen.
+      const _aabnetAfKlient =
+        state.turId !== null && state.activeRunId === null && state.status === 'working'
+      const _bevar =
+        _sameRun || (state.svarLaast && !_selvstaendig) || (_aabnetAfKlient && !_selvstaendig)
       return {
         ...state,
         status: 'working',
-        activeRunId: event.message.id,
+        activeRunId: _indkommende || state.activeRunId,
+        // Et reelt run-id rydder skip-markøren (en forsinket skip-stream
+        // kan ikke overtage en tur et reelt run allerede har åbnet); et
+        // tomt id (replay) lader den stå.
+        skipTur: _erSkip ? true : (_indkommende ? false : state.skipTur),
         model: event.message.model || state.model,
         provider: event.message.provider || state.provider,
         lane: event.message.lane || state.lane,
-        blocks: _sameRun ? state.blocks : [],
+        blocks: _bevar ? state.blocks : [],
+        provisionalText: _bevar ? state.provisionalText : '',
+        provisionalBlockIndex: _bevar ? state.provisionalBlockIndex : null,
+        provisionalMissingBlockIndex: _bevar ? state.provisionalMissingBlockIndex : null,
         workingStep: _sameRun ? state.workingStep : null,
+        rundeEtiketter: _bevar ? state.rundeEtiketter : undefined,
+        tankeResumeer: _sameRun ? state.tankeResumeer : undefined,
+        // Et NYT run rydder genoptagelses-varslet. Foer var `message_delta`
+        // med stop_reason end_turn/completed den eneste vej ud — og en tvungen
+        // slutrunde har per definition ikke det stop_reason: det er selve
+        // udloeseren. Betingelsen der rejste banneret udelukkede altsaa vejen
+        // der fjernede det, saa det blev staaende resten af sessionen (Bjoern
+        // 30/9-2026: «saa forsvinder den badge ikk igen fra desk»).
+        //
+        // Varslet siger «Jarvis fortsaetter automatisk fra sit checkpoint».
+        // Naar fortsaettelsen faktisk koerer, har det sagt sit — og fejler den
+        // ogsaa, kommer der et nyt.
+        recoveryNotice: _sameRun ? state.recoveryNotice : undefined,
+        finalAnswerStarted: _bevar ? state.finalAnswerStarted : false,
+        // En bruger-runde bevarer låsen; en fremmed tur med origin rydder den.
+        svarLaast: _bevar ? state.svarLaast : false,
+        // En ny runde i samme tur ER arbejde — også når svaret er låst. Uden
+        // dette foldede hovedet mens runden skrev ind i den foldede liste.
+        // `state.svarLaast` er med: efter `client_turn_start` er `_bevar` sand
+        // og `_sameRun` falsk, men der er endnu intet svar at komme EFTER —
+        // uden leddet foldede hovedet ud ved hver turstart.
+        arbejdeEfterSvar:
+          _bevar && !_sameRun && state.svarLaast
+            ? true
+            : _bevar
+              ? state.arbejdeEfterSvar
+              : false,
+        // Et ægte nyt run starter uret; en replay af SAMME run beholder det
+        // oprindelige starttidspunkt, så tiden ikke springer tilbage.
+        // Turens starttid maa ikke rykke naar en runde kommer til: den er
+        // pacing-noeglen OG uret i turhovedet, som maaler TUREN.
+        turStart: _bevar ? (state.turStart ?? Date.now()) : Date.now(),
+        // Turens identitet følger TUREN, ikke tidsstemplet. Bevares når
+        // `_bevar` er sand (samme tur, nyt run-id eller replay), og fornyes
+        // kun når dette er en ægte ny tur. Uden dette skiftede pacing-nøglen
+        // når et follow-up-run annoncerede sig, og svaret blev pacet forfra.
+        turId: _bevar ? (state.turId ?? nytTurId()) : nytTurId(),
+        // Et ægte nyt run åbner uret igen; en replay beholder den slutning
+        // den allerede har, så tiden ikke springer.
+        turSlut: _sameRun ? state.turSlut : null,
         skillFlade: _sameRun ? state.skillFlade : undefined,
         usage: {
           ...state.usage,
@@ -167,46 +510,177 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       const cb = event.content_block
       const blocks = (cb.type === 'tool_result' ? state.blocks : lukTanker(state.blocks, nu, event.index)).slice()
       const forrige = state.blocks[event.index]
-      if (cb.type === 'text') blocks[event.index] = { type: 'text', text: cb.text ?? '' }
-      else if (cb.type === 'thinking') blocks[event.index] = {
-        type: 'thinking', thinking: cb.thinking ?? '',
-        startet: forrige && forrige.type === 'thinking' && forrige.startet != null ? forrige.startet : nu,
+      // Blokkens UFORANDERLIGE identitet (26/11-2026, GPT's anden gennemgang).
+      //
+      // FØRST `${activeRunId}:${indeks}` — men run-id'et kan ankomme EFTER
+      // blokken (tomt `message_start`, derefter `system_event(kind='run')`), og
+      // så skiftede identiteten ved replay af SAMME blok: `r:0` → `run-abc:0`.
+      // Samme logiske blok, ny key, remount midt i turen.
+      //
+      // Nu: en blok der ALLEREDE findes beholder sin id. En NY blok får et
+      // løbenummer fra `blokTaeller`, som er monoton og uafhængig af alt andet
+      // end fødslen. Den kan ikke udledes af teksten (den vokser), af `phase`
+      // (kan sættes senere) eller af positionen i den projicerede liste (huller
+      // udfyldes, og en skill-flade kan præpendes).
+      // Rundeidentiteten er autoritativ og ÆNDRES ALDRIG: en replay af samme blok (genforbindelse) beholder den
+      // runde blokken blev født i, også hvis framen skulle bære en anden.
+      const rundeNoegle = (forrige && 'roundKey' in forrige && forrige.roundKey) || ('round_key' in cb ? cb.round_key : undefined)
+      const arvetBlokId = forrige && 'blokId' in forrige && forrige.blokId ? forrige.blokId : null
+      const blokId = arvetBlokId ?? `b${state.blokTaeller}`
+      const blokTaeller = arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
+      if (cb.type === 'text') blocks[event.index] = {
+        type: 'text', text: cb.text ?? '', blokId, ...(cb.phase ? { phase: cb.phase } : {}),
+        ...(cb.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
+        ...(cb.code_answer_start ? { code_answer_start: true } : {}),
+        ...(cb.delivery ? { delivery: cb.delivery } : {}),
+        ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
       }
-      else if (cb.type === 'tool_use') blocks[event.index] = {
-        type: 'tool_use', id: cb.id, name: cb.name, input: cb.input ?? {}, partialJson: '', status: 'running',
-        startet: forrige && forrige.type === 'tool_use' && forrige.startet != null ? forrige.startet : nu,
+      else if (cb.type === 'thinking') blocks[event.index] = {
+        type: 'thinking', thinking: cb.thinking ?? '', blokId,
+        startet: forrige && forrige.type === 'thinking' && forrige.startet != null ? forrige.startet : nu,
+        ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
+      }
+      else if (cb.type === 'tool_use') {
+        // Et medie-kald bliver sin EGEN part, ikke en værktøjslinje i
+        // runde-gruppen (18/11-2026). Parten bærer hele livscyklussen på én
+        // plads: den fødes her, reserverer sin plads hvis kaldet oplyste et
+        // aspekt, og fyldes når billedet ankommer nedenfor. Uden den ankom
+        // billedet på et NYT indeks og blev derefter flyttet til bunden af
+        // `isDelivery` — det var det hop Bjørn beskrev som «billeder havner i
+        // top eller bund».
+        const input = cb.input ?? {}
+        if (erMedieVaerktoej(cb.name)) {
+          const aspekt = aspektFraKald(input)
+          blocks[event.index] = {
+            type: 'image_generation_call',
+            id: cb.id,
+            navn: cb.name,
+            status: 'running',
+            forventet_antal: forventetAntal(input),
+            ...(aspekt ? { aspekt } : {}),
+            billeder: [],
+            startet: forrige && forrige.type === 'image_generation_call' && forrige.startet != null
+              ? forrige.startet : nu,
+          }
+        } else {
+          blocks[event.index] = {
+            type: 'tool_use', id: cb.id, name: cb.name, input, partialJson: '', status: 'running',
+            startet: forrige && forrige.type === 'tool_use' && forrige.startet != null ? forrige.startet : nu,
+            ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
+          }
+        }
       }
       // Billedet fandtes ikke i streamen før 27/9-2026: værktøjet lagde en
       // note fra sig, og blokken blev først bygget når svaret blev gemt.
       // Renderen har haft grenen hele tiden (`BlocksRenderer`: `block.src ?
       // <ImageBlock/> : …`) — den fik bare aldrig noget. Nu gør den.
-      else if (cb.type === 'image') blocks[event.index] = {
-        type: 'image',
+      //
+      // 18/11-2026: bærer billedet et `tool_use_id` vi allerede har født en
+      // part for, lægges det IND i den part og får IKKE sit eget indeks. Ellers
+      // stod den reserverede plads tom mens billedet lå et andet sted.
+      else if (cb.type === 'image') {
+        const billede = {
+          src: cb.src,
+          alt: cb.alt,
+          attachment_id: cb.attachment_id,
+          url: cb.url,
+          filename: cb.filename,
+          mime_type: cb.mime_type,
+          kilde: cb.kilde,
+        }
+        const partIdx = cb.tool_use_id
+          ? blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === cb.tool_use_id)
+          : -1
+        const part = partIdx >= 0 ? blocks[partIdx] : undefined
+        if (part && part.type === 'image_generation_call') {
+          blocks[partIdx] = {
+            ...part,
+            status: 'done',
+            billeder: [...part.billeder, billede],
+          }
+        } else {
+          blocks[event.index] = { type: 'image', ...billede, tool_use_id: cb.tool_use_id }
+        }
+      }
+      // UDGIVET fil eller video UNDER kørslen (7/10-2026).
+      //
+      // Renderen har hele tiden kunnet vise dem (`BlocksRenderer`,
+      // `foldToolResults`), men grenen fandtes ikke her — og udsenderen
+      // sendte dem heller ikke. En widget er `text/html` → typen `file`, så
+      // fladen faldt til jorden i den levende strøm og dukkede først op når
+      // tråden blev genindlæst fra `content_json`.
+      else if (cb.type === 'file') blocks[event.index] = {
+        // MCP Apps bærer desuden host-kontrakten. Den må ikke droppes live:
+        // så ville samme blok være en fejl indtil reload og virke bagefter.
+        type: 'file',
+        filename: cb.filename,
+        url: cb.url,
+        attachment_id: cb.attachment_id,
+        mime_type: cb.mime_type,
+        size_bytes: cb.size_bytes,
+        kilde: cb.kilde,
+        tool_use_id: cb.tool_use_id,
+        mcp_app: cb.mcp_app,
+      }
+      else if (cb.type === 'video') {
+        // En video har ingen plads i parten (`billeder` er billeder) — men
+        // parten må ikke blive stående som «arbejder». Videoen bliver sin
+        // egen blok; parten lukkes.
+        const vPart = cb.tool_use_id
+          ? blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === cb.tool_use_id)
+          : -1
+        if (vPart >= 0) blocks[vPart] = lukMediePart(blocks[vPart], 'done')
+        blocks[event.index] = {
+        type: 'video',
         src: cb.src,
         alt: cb.alt,
         attachment_id: cb.attachment_id,
         url: cb.url,
         filename: cb.filename,
         mime_type: cb.mime_type,
+        size_bytes: cb.size_bytes,
         kilde: cb.kilde,
         tool_use_id: cb.tool_use_id,
-      }
+      }}
       else if (cb.type === 'tool_result') {
+        // Et medie-kalds part lukkes af SIT resultat — ellers står den
+        // reserverede plads og snurrer for evigt når kaldet fejler eller ikke
+        // producerer et billede (video, analyse, fejl).
+        const medieIdx = blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === cb.tool_use_id)
+        if (medieIdx >= 0) {
+          blocks[medieIdx] = lukMediePart(blocks[medieIdx], cb.is_error || cb.status === 'error' ? 'error' : 'done')
+          return { ...state, blocks }
+        }
         const idx = blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === cb.tool_use_id)
         if (idx >= 0) {
           const b = blocks[idx]
           if (b && b.type === 'tool_use') {
-            blocks[idx] = { ...b, status: cb.is_error || cb.status === 'error' ? 'error' : 'done', result: cb.content ?? b.result }
+            blocks[idx] = {
+              ...b,
+              status: cb.is_error || cb.status === 'error' ? 'error' : 'done',
+              result: cb.content ?? b.result,
+              liveOutput: undefined,
+              liveOutputSeq: undefined,
+              liveOutputTruncated: undefined,
+            }
           }
         }
         return { ...state, blocks }
       }
-      return { ...state, blocks }
+      return {
+        ...state, blocks, blokTaeller,
+        svarLaast: state.svarLaast
+          || (cb.type === 'text' && cb.phase === 'final_answer'),
+        provisionalBlockIndex: cb.type === 'text' && state.provisionalText
+          ? event.index : state.provisionalBlockIndex,
+      }
     }
 
     case 'content_block_delta': {
       const existing = state.blocks[event.index]
-      if (!existing) return state // delta uden forudgående start → ignorér (edge-case)
+      if (!existing) return event.delta.type === 'text_delta' && state.provisionalText
+        ? { ...state, provisionalMissingBlockIndex: event.index }
+        : state
       const blocks = state.blocks.slice()
       const d = event.delta
       if (d.type === 'text_delta' && existing.type === 'text') blocks[event.index] = { ...existing, text: existing.text + d.text }
@@ -214,18 +688,308 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       else if (d.type === 'input_json_delta' && existing.type === 'tool_use') blocks[event.index] = { ...existing, partialJson: (existing.partialJson ?? '') + d.partial_json }
       // Live-estimer output-tokens fra ny content. Erstattes af det rigtige
       // tal når message_delta lander til sidst.
-      return { ...state, blocks, usage: { ...state.usage, output: estimateOutputTokens(blocks) } }
+      return { ...state, blocks, usage: { ...state.usage,
+        output: estimateOutputTokens(blocks, state.provisionalText, state.provisionalBlockIndex) } }
     }
 
     case 'content_block_stop':
       return state
 
     case 'system_event': {
+      // ── FØLG-ABONNEMENT ER BUNDET TIL ÉT RUN (Bjørn 16/11-2026) ───────────
+      // «Cross-device streaming blander ny tur med tidligere besked.» En passiv
+      // klients `followState` overlever mellem runs. Var forrige svar låst og
+      // den nye turs `origin` tom (en brugertur fra den anden enhed), læste
+      // `message_start` det nye run-id som en RUNDE i samme tur og bevarede den
+      // forrige turs blokke. `followRun` abonnerer på ét bestemt run-id, så et
+      // skifte af id er en ny tur — det siger `follow_start` eksplicit, i stedet
+      // for at reduceren gætter ud fra origin/svarLaast. Samme id (reconnect) er
+      // en no-op: replayet sætter blok-indeksene på ny uden dobling.
+      if (event.kind === 'follow_start') {
+        const rid = String((event.payload as { run_id?: unknown } | undefined)?.run_id ?? '')
+        if (!rid || state.activeRunId === rid) return state
+        return {
+          ...initialStreamState(),
+          status: 'working',
+          activeRunId: rid,
+          model: state.model,
+          provider: state.provider,
+          lane: state.lane,
+          turStart: Date.now(),
+          turId: nytTurId(),
+        }
+      }
+      if (event.kind === 'client_turn_start') {
+        // Brugerens send er den tidligste autoritative turgrænse i klienten.
+        // Serverens første `message_start` bærer ofte tomt run-id; uden denne
+        // nulstilling lignede det et replay af forrige run, så dets runde-linje
+        // stod i den nye tur indtil første nye tool-event landede.
+        return {
+          ...initialStreamState(),
+          status: 'working',
+          model: state.model,
+          provider: state.provider,
+          lane: state.lane,
+          turStart: Date.now(),
+          turId: nytTurId(),
+        }
+      }
+      // ── REPLY_SKIPPED (skip-reply v2, WIP — rettet efter GPT's PR #29-review, P2) ─
+      // Ligger EFTER follow-state/foreign-run guarden (`follow_start` ovenfor):
+      // et skip må ikke springe guarden over og lukke en tur en anden
+      // enhed følger. Anvendes kun når DENNE tur blev åbnet af en skip-
+      // `message_start` (`skipTur`) og stadig arbejder — et forsinket eller
+      // fremmed skip uden markør ignoreres, så det ikke kan afslutte et nyere
+      // aktivt run. `message_stop` kommer lige efter og bekræfter; uden
+      // markør (fx tabt `message_start` ved reconnect) rydder `message_stop`
+      // stadig `working`. `finalAnswerStarted` nulstilles med: et skip har
+      // intet slutsvar, og flaget må ikke blive hængende fra forrige tur.
+      if (event.kind === 'reply_skipped') {
+        if (state.skipTur !== true || state.status !== 'working') return state
+        return { ...state, status: 'done', activeRunId: null, skipTur: false,
+                 blocks: state.blocks,
+                 provisionalText: '', provisionalBlockIndex: null,
+                 provisionalMissingBlockIndex: null, finalAnswerStarted: false }
+      }
+      // ── NO_REPLY (10/12-2026) ───────────────────────────────────────────
+      // Turen sluttede i stilhed: værktøjet `no_reply` svarede ok, og runtime
+      // satte exit-grunden `no-reply`. Stilheden må ikke efterlade turens
+      // HOVED på skærmen — «Tænkte i 3 s» er stadig en tur, også når svaret
+      // er væk (Bjørn 10/12-2026: «no reply skal tage turhoved med væk»).
+      //
+      // To ting gør det, og de skal begge til: status lukkes, så `streaming`
+      // (ChatView: `status === 'working'`) bliver falsk og `visTurhoved`
+      // falder i begge flader; og selve kontrolkaldet fjernes fra blokkene,
+      // så `harRunder` ikke længere tænder et hoved for en tur der ikke har
+      // noget forløb at folde ud. Reaktionen er sporet og bliver stående —
+      // det er hele pointen med udfaldet.
+      //
+      // Run-id'et tjekkes som i `reply_skipped`: et fremmed signal må ikke
+      // lukke en nyere tur en anden enhed følger.
+      if (event.kind === 'no_reply') {
+        const rid = String((event.payload as { run_id?: unknown } | undefined)?.run_id ?? '')
+        if (rid && state.activeRunId && rid !== state.activeRunId) return state
+        return { ...state, status: 'done', activeRunId: null,
+                 blocks: state.blocks.filter((b) => !(b && b.type === 'tool_use' && b.name === 'no_reply')),
+                 provisionalText: '', provisionalBlockIndex: null,
+                 provisionalMissingBlockIndex: null, finalAnswerStarted: false }
+      }
+      if (event.kind === 'tool_output_delta') {
+        const p = event.payload as {
+          run_id?: unknown
+          tool_use_id?: unknown
+          seq?: unknown
+          chunk?: unknown
+          truncated?: unknown
+        }
+        if (typeof p.run_id !== 'string' || p.run_id !== state.activeRunId
+          || typeof p.tool_use_id !== 'string' || typeof p.seq !== 'number'
+          || !Number.isFinite(p.seq) || typeof p.chunk !== 'string') return state
+        const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === p.tool_use_id)
+        if (idx < 0) return state
+        const current = state.blocks[idx]
+        if (!current || current.type !== 'tool_use'
+          || (current.status ?? 'running') !== 'running'
+          || p.seq <= (current.liveOutputSeq ?? 0)) return state
+        const combined = (current.liveOutput ?? '') + p.chunk
+        const clientTruncated = combined.length > LIVE_TOOL_OUTPUT_MAX_CHARS
+        const blocks = state.blocks.slice()
+        blocks[idx] = {
+          ...current,
+          liveOutput: clientTruncated ? combined.slice(-LIVE_TOOL_OUTPUT_MAX_CHARS) : combined,
+          liveOutputSeq: p.seq,
+          liveOutputTruncated: current.liveOutputTruncated || p.truncated === true || clientTruncated,
+        }
+        return { ...state, blocks }
+      }
+      if (event.kind === 'provisional_text_delta') {
+        const runId = String(event.payload?.run_id ?? '')
+        if (!runId || (state.status === 'working' && state.activeRunId && runId !== state.activeRunId)
+          || (state.status === 'done' && state.activeRunId === runId)) return state
+        const delta = String(event.payload?.delta ?? '')
+        if (!delta) return state
+        // Ved sen tilkobling kan message_start være faldet ud af relay-bufferen.
+        // Deltaens run-id er nok til at starte en ny live-visning.
+        // ── SVAR-LÅSEN (Bjørn 28/10-2026) ────────────────────────────────────
+        // Et follow-up-run efter slutsvaret må IKKE rive svaret op. Før ryddede
+        // `nytRun` både `blocks` og `finalAnswerStarted`, og så foldede hovedet
+        // ud igen mens skærmen blev tom — præcis det Bjørn beskrev som «hoved
+        // ind → hoved ud → tom skærm → pace forfra». Er svaret låst, bevares
+        // både blokkene og låsen; det nye run er en runde EFTER svaret.
+        const nytRun = !!state.activeRunId && state.activeRunId !== runId
+        // En selvstændig tur (wakeup) er ikke en runde: dens tekst må ikke
+        // lægges oveni den forrige turs svar, uanset at svaret er låst.
+        const selvstaendig = state.selvstaendigRunId === runId
+        const bevarSvar = nytRun && state.svarLaast && !selvstaendig
+        const blocks = nytRun && !bevarSvar ? [] : state.blocks
+        const provisionalText = (nytRun && !bevarSvar ? '' : state.provisionalText) + delta
+        const provisionalBlockIndex = nytRun && !bevarSvar ? null : state.provisionalBlockIndex
+        return {
+          ...state, status: 'working', activeRunId: runId,
+          blocks,
+          provisionalText,
+          provisionalBlockIndex,
+          provisionalMissingBlockIndex: nytRun && !bevarSvar ? null : state.provisionalMissingBlockIndex,
+          finalAnswerStarted: nytRun && !bevarSvar ? false : state.finalAnswerStarted,
+          svarLaast: state.svarLaast,
+          arbejdeEfterSvar: nytRun && bevarSvar ? true : state.arbejdeEfterSvar,
+          usage: { ...state.usage,
+            output: estimateOutputTokens(blocks, provisionalText, provisionalBlockIndex) },
+        }
+      }
+      if (event.kind === 'provisional_text_commit') {
+        if (String(event.payload?.run_id ?? '') !== state.activeRunId) return state
+        const blocks = state.blocks.slice()
+        // Blokken fødes HER, ikke i `content_block_start` — så den skal have sin
+        // identitet samme sted som den fødes. Uden dette faldt den tilbage til
+        // forekomst-tælleren, som kun er tiltænkt FROSNE persisterede lister.
+        let blokTaeller = state.blokTaeller
+        if (state.provisionalMissingBlockIndex != null && state.provisionalText) {
+          blocks[state.provisionalMissingBlockIndex] = {
+            type: 'text', text: state.provisionalText, phase: 'commentary',
+            blokId: `b${blokTaeller}`,
+          }
+          blokTaeller += 1
+        }
+        return { ...state, blocks, blokTaeller, provisionalText: '', provisionalBlockIndex: null,
+          provisionalMissingBlockIndex: null,
+          usage: { ...state.usage, output: estimateOutputTokens(blocks) } }
+      }
+      if (event.kind === 'round_start') {
+        const key = String(event.payload?.round_key ?? '')
+        const rid = String(event.payload?.run_id ?? '')
+        if (!key || (rid && state.activeRunId && rid !== state.activeRunId)) return state
+        // Idempotent: en kendt runde (replay, genforbindelse) ændrer hverken tid eller aktuel runde.
+        if (state.runder?.[key]) return state
+        return {
+          ...state,
+          aktuelRunde: key,
+          runder: { ...state.runder, [key]: { index: Number(event.payload?.round_index ?? 0), startet: Date.now() } },
+        }
+      }
+      if (event.kind === 'round_complete') {
+        // Runden projiceres paa VAERKTOEJS-IDENTITET: status siger om kaldet
+        // lykkedes, ikke om runden er slut. Replay af samme ids er en no-op.
+        const rid = String(event.payload?.run_id ?? '')
+        if (rid && rid !== state.activeRunId) return state
+        const ids = Array.isArray(event.payload?.tool_use_ids)
+          ? (event.payload.tool_use_ids as unknown[]).map(String) : []
+        if (!ids.length) return state
+        let aendret = false
+        const blocks = state.blocks.map((b) => {
+          if (!b || b.type !== 'tool_use' || !ids.includes(b.id) || b.roundComplete) return b
+          aendret = true
+          return { ...b, roundComplete: true }
+        })
+        const rk = String(event.payload?.round_key ?? '')
+        const tid = rk ? state.runder?.[rk] : undefined
+        const medTid = tid && tid.mekaniskFaerdig == null
+          ? { runder: { ...state.runder, [rk]: { ...tid, mekaniskFaerdig: Date.now() } } } : {}
+        return aendret || medTid.runder ? { ...state, ...(aendret ? { blocks } : {}), ...medTid } : state
+      }
+      if (event.kind === 'final_answer_start') {
+        const rid = String(event.payload?.run_id ?? '')
+        return rid && rid === state.activeRunId
+          ? { ...state, finalAnswerStarted: true }
+          : state
+      }
+      if (event.kind === 'code_answer_boundary') {
+        const index = Number(event.payload?.index)
+        const runId = String(event.payload?.run_id ?? '')
+        if ((runId && runId !== state.activeRunId) || !Number.isInteger(index)) return state
+        // This is a fallback for streams without a block declaration. A late
+        // or replayed fallback must not relocate an already declared answer.
+        if (state.blocks.some(b => b?.type === 'text'
+          && (b.code_answer_start || b.delivery === 'terminal'))) return state
+        const current = state.blocks[index]
+        if (current?.type !== 'text') return state
+        const blocks = state.blocks.slice()
+        blocks[index] = { ...current, code_answer_protocol: 1, code_answer_start: true }
+        return { ...state, blocks }
+      }
+      if (event.kind === 'text_phase_update') {
+        const runId = String(event.payload?.run_id ?? '')
+        const index = Number(event.payload?.index)
+        const phase = event.payload?.phase
+        if ((runId && state.activeRunId && runId !== state.activeRunId)
+          || !Number.isInteger(index) || index < 0
+          || (phase !== 'commentary' && phase !== 'final_answer')) return state
+        const current = state.blocks[index]
+        if (!current || current.type !== 'text') return state
+        const blocks = state.blocks.slice()
+        blocks[index] = { ...current, phase }
+        return {
+          ...state,
+          blocks,
+          // Låsen sættes af `final_answer` og kan ikke åbnes af en retræt til
+          // `commentary` — ellers ville et sent phase-event folde hovedet ud.
+          svarLaast: state.svarLaast || phase === 'final_answer'
+            || blocks.some((block) => block?.type === 'text' && block.phase === 'final_answer'),
+        }
+      }
+      // ── TEKST-KORREKTION (25/10-2026) ──────────────────────────────────────
+      //
+      // Backend retter svaret EFTER det er streamet: flade-guarden sætter hegn
+      // på en bar `jarvis-ui`-blok, prosa-korrektionen gør et smøre-afsnit til
+      // punkter. Den rettede tekst gemmes korrekt — og blev SENDT som
+      // `scan_correction` (SSE-v1). Men translatoren pakker ukendte navne som
+      // `system_event(kind = event_name)`, og reduceren ignorerede ukendte
+      // kinds. Så korrektionen nåede aldrig skærmen.
+      //
+      // Målt 25/10-2026: Bjørn så en rå `jarvis-ui`-blok kl. 13:17, mens det
+      // gemte svar i DB'en havde korrekte hegn. Backend og frontend var enige
+      // om teksten — kun skærmen var uenig, fordi eventen blev kastet væk her.
+      //
+      // `corrected` er HELE svaret, ikke en delta. Vi erstatter derfor den
+      // sidste text-blok — det er den brugeren læser som svaret. Blokke før
+      // den (commentary, værktøj) står urørt.
+      if (event.kind === 'scan_correction') {
+        const raa = (event.payload as { corrected?: unknown })?.corrected
+        // Kun en ægte streng er en korrektion. Et tal (`42`) blev tidligere
+        // kastet til `"42"` og overskrev hele svaret — målt i test 25/10.
+        if (typeof raa !== 'string' || !raa) return state
+        const corrected = raa
+        let sidste = -1
+        for (let i = state.blocks.length - 1; i >= 0; i -= 1) {
+          const b = state.blocks[i]
+          if (b && b.type === 'text') { sidste = i; break }
+        }
+        if (sidste < 0) {
+          // Ingen text-blok endnu (kan ske ved sen tilkobling): den korrigerede
+          // tekst ER svaret, så den bliver den levende tekst.
+          return { ...state, provisionalText: corrected }
+        }
+        const current = state.blocks[sidste]
+        if (!current || current.type !== 'text' || current.text === corrected) return state
+        const blocks = state.blocks.slice()
+        blocks[sidste] = { ...current, text: corrected }
+        return {
+          ...state,
+          blocks,
+          // Pacingen skriver stadig til den gamle tekst; den korrigerede er
+          // facit, så den levende rest må ikke overskrive den bagefter.
+          provisionalText: '',
+          usage: { ...state.usage, output: estimateOutputTokens(blocks) },
+        }
+      }
       // SSE-v2 oversætter den gamle strøm og pakker UKENDTE event-navne som
       // `system_event` med `kind = event_name`. Etiketten kom derfor aldrig
       // frem til `case 'tool_round_label'` ovenfor — målt i produktion 14/9.
       if (event.kind === 'skill_surface') {
         return medSkillFlade(state, (event.payload ?? {}) as { matches?: unknown; primary?: unknown })
+      }
+      // Reaktionen lander i samme bølge som `react_to_message` blev kørt —
+      // se `liveReaktioner` i StreamState. Uden denne gren ventede emojiet på
+      // næste poll, altså op til 3 s eller til tur-slut (Bjørn 10/12-2026).
+      if (event.kind === 'reaction') {
+        const p = (event.payload ?? {}) as { message_id?: unknown; reaction?: unknown }
+        const mid = typeof p.message_id === 'string' ? p.message_id : ''
+        if (!mid) return state
+        const emoji = typeof p.reaction === 'string' ? p.reaction : ''
+        const next = { ...(state.liveReaktioner ?? {}) }
+        if (emoji) next[mid] = emoji
+        else delete next[mid]
+        return { ...state, liveReaktioner: next }
       }
       if (event.kind === 'tool_round_label') {
         const p = (event.payload ?? {}) as { etiket?: string; tool_use_ids?: string[]; tanke_resume?: string }
@@ -233,11 +997,67 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       }
       // run-event bærer det rigtige run_id (message_start har det tomt).
       if (event.kind === 'run') {
-        const rp = event.payload as { run_id?: string }
-        return rp.run_id ? { ...state, activeRunId: rp.run_id } : state
+        const rp = event.payload as { run_id?: string; origin?: string }
+        if (!rp.run_id) return state
+        // En SELVSTÆNDIG tur (wakeup, heartbeat, rutine) er ikke en runde i
+        // brugerens tur, selv om den lander i samme session med et nyt run-id.
+        // Serveren kender svaret — `origin` er tom for brugerens egen tur.
+        //
+        // Tjekket står FØR runde-grenen og hviler på en MARKØR, ikke på
+        // `activeRunId`. `message_start` kommer nemlig før denne frame
+        // (sse_v2's fallback-gren emitter den først), så `activeRunId` er
+        // allerede skiftet når origin ankommer — og et `activeRunId !== run_id`
+        //-tjek kunne derfor aldrig se at turen var ny. Målt 11/11-2026: en
+        // wakeup's arbejdslinje blev flettet ind i den forrige besked på en
+        // klient der HAVDE origin-feltet i bundlen.
+        if (Boolean(rp.origin) && state.selvstaendigRunId !== rp.run_id) {
+          return {
+            ...initialStreamState(),
+            status: 'working',
+            activeRunId: rp.run_id,
+            selvstaendigRunId: rp.run_id,
+            model: state.model,
+            provider: state.provider,
+            lane: state.lane,
+            turStart: Date.now(),
+            turId: nytTurId(),
+          }
+        }
+        // En run-frame kan være den første frame ved follow/reconnect. Er id'et
+        // nyt, må intet visuelt arbejde fra den forrige tur følge med over.
+        if (state.activeRunId && state.activeRunId !== rp.run_id) {
+          // Er svaret låst, er dette en RUNDE i samme tur — ikke en ny besked.
+          // Før wipede denne frame blokke, lås og turStart, og skærmen blev
+          // tom midt i et svar brugeren allerede læste.
+          if (state.svarLaast) {
+            return {
+              ...state,
+              status: 'working',
+              activeRunId: rp.run_id,
+              workingStep: null,
+              // Runden ER arbejde: hovedet skal folde ud, så dens tekst er
+              // synlig mens den kører — ikke først når streamen slutter.
+              arbejdeEfterSvar: true,
+            }
+          }
+          return {
+            ...initialStreamState(),
+            status: 'working',
+            activeRunId: rp.run_id,
+            model: state.model,
+            provider: state.provider,
+            lane: state.lane,
+            turStart: Date.now(),
+            turId: nytTurId(),
+          }
+        }
+        return { ...state, activeRunId: rp.run_id }
       }
       if (event.kind === 'run_recovery') {
-        const p = event.payload as { reason?: string; message?: string; continuing?: boolean }
+        const p = event.payload as { reason?: string; message?: string; continuing?: boolean; ryddet?: boolean }
+        // Han trykkede det vaek. Banneret havde ingen knap overhovedet, saa et
+        // varsel der overlevede sin egen ryddevej kunne ikke fjernes af nogen.
+        if (p.ryddet) return { ...state, recoveryNotice: undefined }
         if (!p.message) return state
         return {
           ...state,
@@ -256,29 +1076,85 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // b && : state.blocks kan være SPARSOMT (foldede tool_result-content-blok-
         // indices efterlader undefined-huller) → `b.type` på et hul crashede hele
         // reduceren → sort skærm (Bjørn 10. jul, dual-emit content-blok+system_event).
+        const medieIdx = state.blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === tr.tool_use_id)
+        if (medieIdx >= 0) {
+          const mappet = udfaldsStatus(tr.status)
+          if (mappet === 'running' || !mappet) return state
+          const medieBlocks = state.blocks.slice()
+          medieBlocks[medieIdx] = lukMediePart(medieBlocks[medieIdx], mappet)
+          return { ...state, blocks: medieBlocks }
+        }
         const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === tr.tool_use_id)
         if (idx < 0) return state
         const mapped = udfaldsStatus(tr.status)
         const blocks = state.blocks.slice()
         const b = blocks[idx]
-        if (b && b.type === 'tool_use') blocks[idx] = { ...b, status: mapped ?? b.status, result: tr.result ?? b.result }
+        if (b && b.type === 'tool_use') blocks[idx] = {
+          ...b,
+          status: mapped ?? b.status,
+          result: tr.result ?? b.result,
+          liveOutput: undefined,
+          liveOutputSeq: undefined,
+          liveOutputTruncated: undefined,
+        }
         return { ...state, blocks }
       }
       if (event.kind !== 'working_step') return state // ukendt kind → ignorér gracefully
-      const p = event.payload as { tool_id?: string; status?: string; result?: string; detail?: string; action?: string }
-      // Thinking er allerede liveness-indikatorens egen tilstand. Livstegnet
-      // rydder samtidig en gammel værktøjsetiket efter et afsluttet kald.
-      if (p.action === 'thinking' && !p.tool_id) return { ...state, workingStep: null }
-      // Surface seneste progress-tekst (også steps uden tool_id, fx "thinking").
+      const p = event.payload as { tool_id?: string; status?: string; result?: string; detail?: string; action?: string; run_id?: string; round_key?: string }
+      // ── STEPPET HØRER TIL ET RUN (1/12-2026) ────────────────────────────
+      //
+      // `workingStep` er global i state, men beskrivelsen tilhører ÉN
+      // rundelinje. En wakeup i samme session har sit eget run-id og skriver i
+      // samme state — uden denne vagt kunne dens statusopdatering ændre den
+      // forrige turs beskrivelse. Mangler `run_id` (ældre replay), bevares
+      // bagudkompatibiliteten: så er der intet at kontrollere imod.
+      if (p.run_id && state.activeRunId && p.run_id !== state.activeRunId) return state
+      // ── Thinking rydder stadig beskrivelsen (1/12-2026) ─────────────────
+      //
+      // Fristelsen var at lade `detail` fra et thinking-step opdatere linjen
+      // direkte. Det må vi ikke: serverens thinking-details er INTERNE —
+      // «Thinking via deepseek/…», «Tænker videre · runde N», «Generation
+      // complete», «Grounding response from N capability results» — og
+      // `isMeaningfulStatus` accepterer dem alle (målt: alle fire returnerer
+      // true). De ville derfor lække både ind i code modes rundelinje OG i
+      // Chat Modes synteseskinne, som læser samme `workingStep` gennem
+      // `synthesisLines` → `visibleSynthesis` → `calmStatus`.
+      //
+      // Bjørns krav («Thinking mellem værktøjskald skal kunne opdatere den
+      // levende beskrivelse») opfyldes i PRÆSENTATIONEN: når intet kald
+      // kører, står linjen i nutid som «Tænker» i stedet for at falde til
+      // datid. Dermed er Chat Modes datakilde uændret — den ser præcis det
+      // samme som før, og det er beviset for at dens adfærd ikke skred.
+      // ── Steppet hører til en RUNDE (autoritativ `round_key`) ──────────────
+      //
+      // Et run har mange runder. Et forsinket step fra en tidligere runde må ikke ændre den aktuelle rundelinjes beskrivelse:
+      // det opdaterer kun sit eget kalds status (nedenfor), aldrig den fælles `workingStep`. Uden `round_key` (ældre server)
+      // er der intet at afgøre ud fra, og adfærden er uændret.
+      const forsinket = !!p.round_key && !!state.aktuelRunde && p.round_key !== state.aktuelRunde
+      const runde = p.round_key ?? state.aktuelRunde ?? null
+      if (p.action === 'thinking' && !p.tool_id) return forsinket ? state : { ...state, workingStep: null, workingStepRunde: runde }
+      // Surface seneste progress-tekst (også steps uden tool_id).
       const step = p.detail ?? p.action ?? state.workingStep
-      if (!p.tool_id) return { ...state, workingStep: step }
+      const tekst = forsinket ? { workingStep: state.workingStep, workingStepRunde: state.workingStepRunde } : { workingStep: step, workingStepRunde: runde }
+      if (!p.tool_id) return forsinket ? state : { ...state, ...tekst }
       // b && : sparsomt-hul-guard (samme rod som tool_result ovenfor).
       const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === p.tool_id)
-      if (idx < 0) return { ...state, workingStep: step }
+      if (idx < 0) return { ...state, ...tekst }
       const blocks = state.blocks.slice()
       const b = blocks[idx]
-      if (b && b.type === 'tool_use') blocks[idx] = { ...b, status: (p.status as 'running' | 'done' | 'error') ?? b.status, result: p.result ?? b.result }
-      return { ...state, blocks, workingStep: step }
+      if (b && b.type === 'tool_use') {
+        const nextStatus = (p.status as 'running' | 'done' | 'error') ?? b.status
+        const terminal = nextStatus === 'done' || nextStatus === 'error'
+        blocks[idx] = {
+          ...b,
+          status: nextStatus,
+          result: p.result ?? b.result,
+          liveOutput: terminal ? undefined : b.liveOutput,
+          liveOutputSeq: terminal ? undefined : b.liveOutputSeq,
+          liveOutputTruncated: terminal ? undefined : b.liveOutputTruncated,
+        }
+      }
+      return { ...state, blocks, ...tekst }
     }
 
     case 'message_delta':
@@ -295,6 +1171,11 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           output: event.usage.output_tokens,
           cacheHit: event.usage.cache_hit_tokens ?? state.usage.cacheHit,
           cacheMiss: event.usage.cache_miss_tokens ?? state.usage.cacheMiss,
+          // `??`, ikke `||`: en maalt 0 er et svar, og `||` ville kaste den
+          // vaek sammen med `null`. Serveren udelader feltet naar det ikke
+          // kunne maales, saa `undefined` betyder «behold hvad vi havde».
+          ttftMs: event.usage.ttft_ms ?? state.usage.ttftMs,
+          tokPerSek: event.usage.tok_per_sek ?? state.usage.tokPerSek,
         },
       }
 
@@ -302,8 +1183,29 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // Svaret er slut: intet kører længere. Et kald hvis resultat aldrig kom,
       // stod ellers og pulserede under et færdigt svar.
       const blocks = lukTanker(state.blocks, Date.now()).map((b) =>
-        b && b.type === 'tool_use' && (b.status ?? 'running') === 'running' ? { ...b, status: 'done' as const } : b)
-      return { ...state, status: 'done', blocks }
+        b && b.type === 'tool_use' && (b.status ?? 'running') === 'running' ? { ...b, status: 'done' as const }
+        : b && b.type === 'image_generation_call' && b.status === 'running' ? lukMediePart(b, 'done') : b)
+      let blokTaeller = state.blokTaeller
+      if (state.provisionalMissingBlockIndex != null && state.provisionalText) {
+        blocks[state.provisionalMissingBlockIndex] = {
+          type: 'text', text: state.provisionalText,
+          phase: state.finalAnswerStarted ? 'final_answer' : 'commentary',
+          // Også denne fødsel stemples. Ellers fik en blok der kom ind via
+          // `message_stop` ingen identitet, og `kildeNoegle` faldt tilbage til
+          // forekomst-tælleren — som skifter når listen forskubbes.
+          blokId: `b${blokTaeller}`,
+        }
+        blokTaeller += 1
+      }
+      return { ...state, status: 'done', blocks, blokTaeller, provisionalText: '',
+        skipTur: false,
+        // Turens ur skal stå stille fra nu af — og blive stående i hovedet.
+        // (Bjørn 17/10-2026: «ueret skal osse når strømmen er forbi».)
+        turSlut: state.turSlut ?? Date.now(),
+        // Låsen bliver (svaret skal stadig ikke rives op), men der kører ikke
+        // længere noget arbejde — så hovedet må folde sammen igen.
+        arbejdeEfterSvar: false,
+        provisionalBlockIndex: null, provisionalMissingBlockIndex: null }
     }
 
     case 'tool_round_label':

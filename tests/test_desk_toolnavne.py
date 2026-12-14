@@ -63,8 +63,18 @@ STRENG = re.compile(r"'([a-z][a-z0-9_]*)'")
 
 
 def registrerede_navne() -> set[str]:
-    """Alle værktøjsnavne registret kender — uden scope-filter."""
-    navne: set[str] = set()
+    """Alle værktøjsnavne registret kender — uden scope-filter.
+
+    ``get_tool_definitions`` filtrerer kontrakt-KUN værktøjer vaek naar
+    ``agent_tools_enabled`` er slukket (``_NEW_ONLY`` i agent_contract_tools).
+    Desk tegner dem altid, fordi de findes i fladen naar motoren er taendt —
+    saa uden kontraktens egne navne fældede vagten fire rigtige værktøjer
+    (``close_agent``, ``followup_agent``, ``interrupt_agent``, ``wait_agents``)
+    for at være navne der »ikke findes« (maalt 6/12-2026).
+    """
+    from core.tools.agent_contract_tools import CONTRACT_TOOL_NAMES
+
+    navne: set[str] = set(CONTRACT_TOOL_NAMES)
     for definition in get_tool_definitions(role="owner"):
         funktion = definition.get("function") or {}
         navn = funktion.get("name") or definition.get("name")

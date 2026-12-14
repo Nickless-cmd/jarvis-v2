@@ -1,0 +1,370 @@
+# `scripts.04` — reference
+
+> Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
+
+## `scripts/retire_execution_budget_idempotency.py`
+_Retire the unused, empty legacy budget column without discarding data._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `migrate` | `(conn, *, apply=…)` | — | [src](../../../scripts/retire_execution_budget_idempotency.py#L15) |
+| function | `main` | `()` | — | [src](../../../scripts/retire_execution_budget_idempotency.py#L46) |
+
+## `scripts/review_consent_registry.py`
+_Read-only audit of CONSENT_REGISTRY.json. Deletes and modifies nothing._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/review_consent_registry.py#L19) |
+
+## `scripts/rewrite_legacy_memory_provenance.py`
+_Bulk-rewrite legacy `[MEMORY.md]` / `[USER.md]` prefixes in daily memory._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `rewrite_file` | `(path, *, dry_run)` | Return (matched_lines, rewritten_lines). | [src](../../../scripts/rewrite_legacy_memory_provenance.py#L36) |
+| function | `main` | `()` | — | [src](../../../scripts/rewrite_legacy_memory_provenance.py#L57) |
+
+## `scripts/run_flade_acceptance.py`
+_Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_basis_env` | `()` | Det arvede miljø, skåret ned til det en processtart kræver. | [src](../../../scripts/run_flade_acceptance.py#L106) |
+| function | `_forbudte_i` | `(env)` | Navne i `env` der bærer produktionsidentitet eller -stier. | [src](../../../scripts/run_flade_acceptance.py#L113) |
+| function | `_ledig_port` | `(undgaa=…)` | En ledig TCP-port på loopback. Undgår en allerede valgt port. | [src](../../../scripts/run_flade_acceptance.py#L121) |
+| function | `_start` | `(cmd, cwd, env, log)` | Start en proces med sin uddata i en logfil. | [src](../../../scripts/run_flade_acceptance.py#L132) |
+| function | `_stop` | `(proc)` | — | [src](../../../scripts/run_flade_acceptance.py#L153) |
+| function | `_vent_paa` | `(url, timeout=…, headers=…)` | Vent til `url` svarer 200 — og husk HVORFOR den ikke gjorde. | [src](../../../scripts/run_flade_acceptance.py#L176) |
+| function | `_skriv_home` | `(home)` | Skriv den isolerede runtime.json og users.json. Returnerer hemmeligheden. | [src](../../../scripts/run_flade_acceptance.py#L202) |
+| function | `_udsted_token` | `(home)` | Udsted et kortlivet token med testhemmeligheden (HOME=temp). | [src](../../../scripts/run_flade_acceptance.py#L240) |
+| function | `_produktion_secret_sha` | `()` | sha256 af produktionens signeringshemmelighed — til SAMMENLIGNING. | [src](../../../scripts/run_flade_acceptance.py#L264) |
+| function | `_http` | `(url, *, token=…, metode=…, krop=…, timeout=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L281) |
+| function | `_kendt_starttilstand` | `(api, token, session)` | Verificér at flade A i DENNE session ikke har historik endnu. | [src](../../../scripts/run_flade_acceptance.py#L305) |
+| class | `Kontekst` | `` | Alt et scenarie må bruge. Ét fundament, ingen parallelle arkitekturer. | [src](../../../scripts/run_flade_acceptance.py#L330) |
+| method | `Kontekst.sig` | `(self, ok, navn, detalje=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L347) |
+| method | `Kontekst.fejlede` | `(self)` | — | [src](../../../scripts/run_flade_acceptance.py#L351) |
+| function | `_verificer_isolation` | `(k, secret)` | Bevis at miljøet er adskilt — ikke bare at det har et andet navn. | [src](../../../scripts/run_flade_acceptance.py#L355) |
+| function | `_scenarie_flade` | `(k)` | Den faktiske flade i en rigtig browser — desktop-viewport. | [src](../../../scripts/run_flade_acceptance.py#L397) |
+| function | `_scenarie_mobil` | `(k)` | Samme harness, mobil viewport. Ingen separat mobil-harness. | [src](../../../scripts/run_flade_acceptance.py#L402) |
+| function | `_koer_browser_harness` | `(k, enhed, session)` | — | [src](../../../scripts/run_flade_acceptance.py#L407) |
+| function | `_parse_checks` | `(tekst)` | `OK  navn — detalje` / `FEJL navn — detalje` → strukturerede checks. | [src](../../../scripts/run_flade_acceptance.py#L434) |
+| function | `_scenarie_streaming` | `(k)` | SSE-transporten mod den isolerede API — to ruter, to sandheder. | [src](../../../scripts/run_flade_acceptance.py#L453) |
+| function | `_blokke_fra_fixture` | `()` | `streamFrames.json` som den persisterede blokliste (`content_json`). | [src](../../../scripts/run_flade_acceptance.py#L491) |
+| function | `_scenarie_replay_samtale` | `(k)` | Gem en assistent-besked med blokke og hent den med klientens `getSession`. | [src](../../../scripts/run_flade_acceptance.py#L511) |
+| function | `_scenarie_replay` | `(k)` | Replay = samtalens blokke og fladens revisioner overlever en genindlæsning. | [src](../../../scripts/run_flade_acceptance.py#L576) |
+| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L641) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L738) |
+| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L813) |
+
+## `scripts/run_isolated_api.py`
+_Start the API against a throwaway database — for the standalone live probes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `production_db_path` | `()` | The live database, resolved the same way the runtime resolves it. | [src](../../../scripts/run_isolated_api.py#L32) |
+| function | `resolve_db_path` | `(explicit=…)` | Return an isolated database path; refuse the production one. | [src](../../../scripts/run_isolated_api.py#L37) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_isolated_api.py#L59) |
+
+## `scripts/ryd_ejerloese_kandidater.py`
+_Ryd ejerløse kandidater i runtime_contract_candidates._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/ryd_ejerloese_kandidater.py#L33) |
+
+## `scripts/score_frozen_predictions.py`
+_Scor frosne forudsigelser om min egen adfaerd — mekanisk, ikke paa hukommelse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kanonisk` | `(post, version=…)` | — | [src](../../../scripts/score_frozen_predictions.py#L118) |
+| function | `frozen_hash` | `(post, version=…)` | Fingerprint af de felter der ikke maa aendres efter frysning. | [src](../../../scripts/score_frozen_predictions.py#L129) |
+| function | `udfalds_hash` | `(post)` | Fingerprint af det udfald der blev SKREVET — None hvis intet er skrevet. | [src](../../../scripts/score_frozen_predictions.py#L148) |
+| function | `_post_version` | `(post)` | Hvilken hash-regel posten blev forseglet under. | [src](../../../scripts/score_frozen_predictions.py#L162) |
+| function | `_nu` | `()` | — | [src](../../../scripts/score_frozen_predictions.py#L179) |
+| function | `_parse` | `(ts)` | — | [src](../../../scripts/score_frozen_predictions.py#L183) |
+| function | `verificer_forsegling` | `(poster, forsegling)` | Id'er hvis frosne felter er aendret siden forseglingen blev skrevet. | [src](../../../scripts/score_frozen_predictions.py#L194) |
+| function | `_arkiv_aeldste` | `()` | Foerste (aeldste) arkiverede hash pr. post-id fra governance_ledger. | [src](../../../scripts/score_frozen_predictions.py#L222) |
+| function | `_arkiv_udfald` | `()` | Foerste (aeldste) arkiverede UDFALDS-hash pr. post-id. | [src](../../../scripts/score_frozen_predictions.py#L247) |
+| function | `arkiver_udfald` | `(poster, ids)` | Arkivér udfaldet for netop de poster der blev scoret i DENNE koersel. | [src](../../../scripts/score_frozen_predictions.py#L272) |
+| function | `stemple_versioner` | `(data)` | Saet ``_forsegling_version`` paa poster forseglet under den gamle regel. | [src](../../../scripts/score_frozen_predictions.py#L314) |
+| function | `arkiver_forsegling` | `(poster)` | Skriv hashes til governance_ledger for poster der ikke er arkiveret endnu. | [src](../../../scripts/score_frozen_predictions.py#L346) |
+| function | `_hent_tal` | `(conn, sql)` | Koer én laesende spoergring og returnér foerste kolonne som tal. | [src](../../../scripts/score_frozen_predictions.py#L379) |
+| function | `_hent_fra_state` | `(spec)` | Laes en aggregeret vaerdi fra en state_store JSON-noegle. | [src](../../../scripts/score_frozen_predictions.py#L391) |
+| function | `evaluer` | `(post, conn, nu=…)` | Afgoer om én post kan scores nu, og i saa fald om den ramte. | [src](../../../scripts/score_frozen_predictions.py#L420) |
+| function | `kalibrering` | `(poster)` | Kalibrering paa HAENDELSE-niveau, ikke post-niveau. | [src](../../../scripts/score_frozen_predictions.py#L450) |
+| function | `score` | `(fil=…, db=…, *, dry_run=…, nu=…, arkiver=…)` | Scor alle modne poster. Skriver kun til filen hvis noget faktisk blev scoret. | [src](../../../scripts/score_frozen_predictions.py#L537) |
+| function | `_vis` | `(resultat)` | — | [src](../../../scripts/score_frozen_predictions.py#L692) |
+| function | `main` | `()` | — | [src](../../../scripts/score_frozen_predictions.py#L744) |
+
+## `scripts/seed_cognitive_state.py`
+_Seed cognitive state tables with initial values based on known context._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `seed_personality_vector` | `()` | Seed personality-vektoren (confidence/stil/præferencer/fejl/styrker/baseline). | [src](../../../scripts/seed_cognitive_state.py#L33) |
+| function | `seed_taste_profile` | `()` | Seed taste-profilen (kode-/design-/kommunikations-smag + evidence_count). | [src](../../../scripts/seed_cognitive_state.py#L84) |
+| function | `seed_relationship_texture` | `()` | Seed relations-teksturen (humor, inside-referencer, korrektions-mønstre, | [src](../../../scripts/seed_cognitive_state.py#L118) |
+| function | `seed_compass` | `()` | Seed kompas-tilstanden (bearing, rationale, open_loop_count). | [src](../../../scripts/seed_cognitive_state.py#L164) |
+| function | `seed_rhythm` | `()` | Seed rytme-tilstanden ud fra nuværende UTC-time. | [src](../../../scripts/seed_cognitive_state.py#L180) |
+| function | `seed_chronicle` | `()` | Seed en initial chronicle-post (2026-W14: narrativ, key_events, lessons). | [src](../../../scripts/seed_cognitive_state.py#L208) |
+| function | `main` | `()` | Kør alle seed-funktioner i rækkefølge og print samlet status. | [src](../../../scripts/seed_cognitive_state.py#L241) |
+
+## `scripts/setup_google_calendar.py`
+_One-time OAuth setup for Google Calendar._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/setup_google_calendar.py#L17) |
+
+## `scripts/signal_noise_cleanup.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_signal_archive_table` | `(conn)` | — | [src](../../../scripts/signal_noise_cleanup.py#L31) |
+| function | `_archive_row` | `(conn, *, table, id_column, row, reason)` | — | [src](../../../scripts/signal_noise_cleanup.py#L52) |
+| function | `_row_is_noise` | `(row)` | — | [src](../../../scripts/signal_noise_cleanup.py#L87) |
+| function | `cleanup_signal_noise` | `(*, db_path=…)` | — | [src](../../../scripts/signal_noise_cleanup.py#L103) |
+| function | `_archive_low_support_run_audit_rows` | `(conn, *, table, id_column, keep_latest, where_clause)` | — | [src](../../../scripts/signal_noise_cleanup.py#L160) |
+| function | `main` | `()` | — | [src](../../../scripts/signal_noise_cleanup.py#L191) |
+
+## `scripts/silent_chain_verify.py`
+_Bagud-maaling af tavse kaede-knaek (10/10-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kald` | `(db, since)` | Shell-kald der baerer en exit-kode — substansen bagud-maalingen kraever. | [src](../../../scripts/silent_chain_verify.py#L48) |
+| function | `_knaek` | `(kald)` | Afspil den aegte detektor over historikken. | [src](../../../scripts/silent_chain_verify.py#L68) |
+| function | `_lessons` | `(db)` | Hvor mange fund har detektoren selv skrevet i drift? | [src](../../../scripts/silent_chain_verify.py#L78) |
+| function | `main` | `()` | — | [src](../../../scripts/silent_chain_verify.py#L88) |
+
+## `scripts/smoke_test_startup.py`
+_Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
+| function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
+| function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
+
+## `scripts/tag_untagged_skills.py`
+_Batch-tag untagged skills for C2 — Skills meta-tags._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `infer_tags` | `(name, description, use_when)` | Infer domain/context tags from skill metadata. | [src](../../../scripts/tag_untagged_skills.py#L81) |
+| function | `update_skill_md` | `(path)` | Add tags to SKILL.md frontmatter. Returns True if changed. | [src](../../../scripts/tag_untagged_skills.py#L101) |
+| function | `main` | `()` | — | [src](../../../scripts/tag_untagged_skills.py#L155) |
+
+## `scripts/think_language_ab.py`
+_Tænke-sprog A/B — snapshot og sammenligning (30/9-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_roundtime_proxy` | `(conn, lane, since, until)` | Median afstand mellem på hinanden følgende runder i samme run_id. | [src](../../../scripts/think_language_ab.py#L58) |
+| function | `snapshot` | `(since, until=…)` | Tag et snapshot af alle laner i vinduet [since, until). | [src](../../../scripts/think_language_ab.py#L88) |
+| function | `_fmt` | `(snap)` | — | [src](../../../scripts/think_language_ab.py#L141) |
+| function | `compare` | `(a, b)` | — | [src](../../../scripts/think_language_ab.py#L161) |
+| function | `main` | `()` | — | [src](../../../scripts/think_language_ab.py#L185) |
+
+## `scripts/tool_latency_report.py`
+_Read-only report for visible tool latency and prompt assembly cache behavior._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_number` | `(value)` | — | [src](../../../scripts/tool_latency_report.py#L25) |
+| function | `_percentile` | `(values, fraction)` | — | [src](../../../scripts/tool_latency_report.py#L31) |
+| function | `_stats` | `(values)` | — | [src](../../../scripts/tool_latency_report.py#L42) |
+| function | `_dominant_wait` | `(payload)` | — | [src](../../../scripts/tool_latency_report.py#L51) |
+| function | `aggregate` | `(events, *, slow_ms=…)` | Aggregate already-decoded event rows without changing runtime state. | [src](../../../scripts/tool_latency_report.py#L64) |
+| function | `load_events` | `(*, days, db_path=…)` | Read only the three report event kinds from a rolling UTC window. | [src](../../../scripts/tool_latency_report.py#L138) |
+| function | `_fmt_stats` | `(stats)` | — | [src](../../../scripts/tool_latency_report.py#L164) |
+| function | `_print_text` | `(report, *, days)` | — | [src](../../../scripts/tool_latency_report.py#L171) |
+| function | `main` | `()` | — | [src](../../../scripts/tool_latency_report.py#L185) |
+
+## `scripts/tool_result_cleanup.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/tool_result_cleanup.py#L6) |
+
+## `scripts/tool_router_bootstrap.py`
+_One-shot bootstrap: generate tool tags via cheap LLM and warm embedding cache._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/tool_router_bootstrap.py#L22) |
+
+## `scripts/user_md_learned_migration.py`
+_Flyt USER.md «## Durable Preferences» ind i «## Lært» (lærings-sløjfe, blok A)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_user_md_path` | `(workspace)` | — | [src](../../../scripts/user_md_learned_migration.py#L40) |
+| function | `migrate` | `(*, workspace, apply)` | — | [src](../../../scripts/user_md_learned_migration.py#L48) |
+| function | `main` | `()` | — | [src](../../../scripts/user_md_learned_migration.py#L118) |
+
+## `scripts/vaert_boot_vagt.py`
+_Boot-vagt paa pve i9: klassificér hver boot som REN eller CUT._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Boot` | `` | — | [src](../../../scripts/vaert_boot_vagt.py#L70) |
+| method | `Boot.udfald` | `(self)` | — | [src](../../../scripts/vaert_boot_vagt.py#L79) |
+| method | `Boot.varighed_s` | `(self)` | Sekunder mellem start og slut. Korte boots er i sig selv et signal. | [src](../../../scripts/vaert_boot_vagt.py#L87) |
+| function | `parse_boot_liste` | `(tekst)` | `journalctl --list-boots` → Boot-objekter. Header og tomme linjer springes over. | [src](../../../scripts/vaert_boot_vagt.py#L101) |
+| function | `klassificer` | `(haler)` | Journal-halen for ÉN boot → True hvis REN nedlukning, False hvis CUT. | [src](../../../scripts/vaert_boot_vagt.py#L125) |
+| function | `_ssh` | `(host, kommando, timeout=…)` | — | [src](../../../scripts/vaert_boot_vagt.py#L134) |
+| function | `maal` | `(host, antal=…)` | Hent boot-liste og klassificér de nyeste `antal` boots. | [src](../../../scripts/vaert_boot_vagt.py#L146) |
+| function | `nye_siden` | `(boots, kendte)` | Boots der ikke er rapporteret foer. Boot-id er noeglen — idx flytter sig. | [src](../../../scripts/vaert_boot_vagt.py#L164) |
+| function | `indlaes_state` | `(sti)` | — | [src](../../../scripts/vaert_boot_vagt.py#L169) |
+| function | `gem_state` | `(sti, kendte)` | — | [src](../../../scripts/vaert_boot_vagt.py#L180) |
+| function | `rapport` | `(boots, nye)` | — | [src](../../../scripts/vaert_boot_vagt.py#L190) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/vaert_boot_vagt.py#L219) |
+
+## `scripts/validate_commit_attribution.py`
+_Validate commit attribution for commit-msg and pre-push hooks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/validate_commit_attribution.py#L20) |
+| function | `validate_message_file` | `(path)` | Validate one COMMIT_EDITMSG-style file. | [src](../../../scripts/validate_commit_attribution.py#L29) |
+| function | `_rev_list` | `(repo, revision)` | — | [src](../../../scripts/validate_commit_attribution.py#L39) |
+| function | `commits_in_enforced_range` | `(repo, baseline, from_ref, to_ref)` | Return pushed commits that are also newer than the activation baseline. | [src](../../../scripts/validate_commit_attribution.py#L47) |
+| function | `validate_range` | `(repo, commits)` | Return validation failures keyed by commit hash. | [src](../../../scripts/validate_commit_attribution.py#L68) |
+| function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L88) |
+| function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L95) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L122) |
+
+## `scripts/verify_capability_reconciliation.py`
+_commit-msg-vagt: en ændret tool-kontrakt skal vurderes mod promptlaget._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `GitUtilgaengelig` | `` | git kunne ikke køre her (ikke et repo, eller git mangler). | [src](../../../scripts/verify_capability_reconciliation.py#L36) |
+| function | `_git` | `(*args)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L40) |
+| function | `er_kontrakt` | `(sti)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L51) |
+| function | `navne_fra_diff` | `(diff)` | Værktøjsnavne på tilføjede/fjernede linjer, dedupliceret, stabil orden. | [src](../../../scripts/verify_capability_reconciliation.py#L55) |
+| function | `prompt_filer` | `(rod)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L67) |
+| function | `rammer` | `(navne, rod)` | navn -> prompt-filer der nævner det som helt ord. | [src](../../../scripts/verify_capability_reconciliation.py#L75) |
+| function | `main` | `(argv)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L92) |
+
+## `scripts/verify_commit_test_evidence.py`
+_Require named test files when a commit message reports test counts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `has_traceable_test_count` | `(message)` | The file names identify what to rerun; they do not prove the count. | [src](../../../scripts/verify_commit_test_evidence.py#L16) |
+| function | `main` | `(argv)` | — | [src](../../../scripts/verify_commit_test_evidence.py#L21) |
+
+## `scripts/verify_fase_a.py`
+_Fase A acceptance (kør på containeren). Beviser aldrig-tør-bunden:_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `check_selection_floor_no_raise` | `()` | — | [src](../../../scripts/verify_fase_a.py#L9) |
+| function | `check_balancer_floor_no_raise` | `()` | — | [src](../../../scripts/verify_fase_a.py#L21) |
+| function | `check_central_visibility` | `()` | — | [src](../../../scripts/verify_fase_a.py#L33) |
+
+## `scripts/verify_guard_tests.py`
+_Vagt over vagterne: hver hook skal have en test der ser den sige nej._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `vagter` | `()` | Modulnavne på de scripts hookene kører. | [src](../../../scripts/verify_guard_tests.py#L38) |
+| function | `_tester_der_naevner` | `(modul)` | — | [src](../../../scripts/verify_guard_tests.py#L45) |
+| function | `mangler` | `()` | (vagt, årsag) for hver vagt uden en test der ser den afvise. | [src](../../../scripts/verify_guard_tests.py#L56) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_guard_tests.py#L69) |
+
+## `scripts/verify_history_reads.py`
+_Vagt: ingen NYE kaldere der læser en hel samtale-historik synkront._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_navn` | `(node)` | — | [src](../../../scripts/verify_history_reads.py#L49) |
+| function | `fund_i_fil` | `(sti)` | — | [src](../../../scripts/verify_history_reads.py#L54) |
+| function | `_filer` | `(a)` | — | [src](../../../scripts/verify_history_reads.py#L76) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_history_reads.py#L92) |
+
+## `scripts/verify_memory_status.py`
+_Skraldespærre mod statuspåstande i MEMORY.md der ikke kan efterprøves._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_qf_loft` | `()` | Promptens FAKTISKE klip-loft for QUICK_FACTS — læst fra kilden. | [src](../../../scripts/verify_memory_status.py#L164) |
+| function | `quick_facts_brud` | `(sti)` | QUICK_FACTS.md skal være et OPSLAG — ikke en hukommelsesbank. | [src](../../../scripts/verify_memory_status.py#L201) |
+| function | `_filer` | `()` | De vogtede filer — stien løses ved KALDSTID, ikke ved import. | [src](../../../scripts/verify_memory_status.py#L240) |
+| function | `fund_i_fil` | `(sti)` | (linjenummer, tekst) for hver `## `-overskrift der er en påstand uden spor. | [src](../../../scripts/verify_memory_status.py#L263) |
+| function | `fund_i_broedtekst` | `(sti)` | (linjenummer, tekst) for hver brødtekst-linje der er en påstand uden spor. | [src](../../../scripts/verify_memory_status.py#L275) |
+| function | `_navn` | `(sti)` | Kort, entydigt navn til grundlinjen: <workspace>/<fil>. | [src](../../../scripts/verify_memory_status.py#L301) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_memory_status.py#L306) |
+
+## `scripts/verify_notes.py`
+_Vagt: en note skal have en status, en slags, og sine fire overskrifter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `noter` | `()` | Kun noter i den NYE form. Den flade bunke er frosset og røres ikke. | [src](../../../scripts/verify_notes.py#L39) |
+| function | `fejl_i` | `(sti)` | — | [src](../../../scripts/verify_notes.py#L50) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_notes.py#L67) |
+
+## `scripts/verify_persistens.py`
+_Vagt: et nyt varigt format skal skrives ind i registret med en dato._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_strengkonstanter` | `(traeet)` | Modul-globale strenge, så `save_json(_NAVN, …)` kan slås op. | [src](../../../scripts/verify_persistens.py#L50) |
+| function | `_jsonl_stier` | `(traeet, konst)` | Filnavne på JSONL-filer der ÅBNES til skrivning i modulet. | [src](../../../scripts/verify_persistens.py#L76) |
+| function | `_filnavn_fra` | `(udtryk, konst)` | Træk det sidste filnavn ud af `_LOG_PATH` eller `dir / "x.jsonl"`. | [src](../../../scripts/verify_persistens.py#L104) |
+| function | `noegler_i_traeet` | `()` | nøgle -> filer der skriver eller læser den. | [src](../../../scripts/verify_persistens.py#L117) |
+| function | `_modulbeskrivelse` | `(rel_sti)` | Første linje af ejerens modul-docstring, eller en UDFYLD-plads. | [src](../../../scripts/verify_persistens.py#L153) |
+| function | `_register` | `()` | — | [src](../../../scripts/verify_persistens.py#L165) |
+| function | `afvigelser` | `()` | (uregistrerede nøgler, registrerede nøgler ingen rører længere). | [src](../../../scripts/verify_persistens.py#L172) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_persistens.py#L181) |
+
+## `scripts/verify_silent_except.py`
+_Vagt: en slugt undtagelse skal navngives, og dens `try` skal være kort._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_er_tavs` | `(handler)` | Sluger denne handler fejlen uden at sige noget? | [src](../../../scripts/verify_silent_except.py#L51) |
+| function | `_naevner_fejlen` | `(handler, kommentarlinjer)` | Er der en forklaring? En kommentar på `except`-linjen eller i kroppen. | [src](../../../scripts/verify_silent_except.py#L59) |
+| function | `_kommentarlinjer` | `(sti)` | — | [src](../../../scripts/verify_silent_except.py#L70) |
+| function | `fund_i_fil` | `(sti)` | (linje, årsag) for hver tavs handler uden forklaring. | [src](../../../scripts/verify_silent_except.py#L81) |
+| function | `_filer` | `(argumenter)` | — | [src](../../../scripts/verify_silent_except.py#L102) |
+| function | `_laes_grundlinje` | `()` | — | [src](../../../scripts/verify_silent_except.py#L118) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_silent_except.py#L125) |
+
+## `scripts/verify_sqlite_schema.py`
+_Compare the live SQLite schema with its reviewed, per-table snapshot._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_quote` | `(name)` | — | [src](../../../scripts/verify_sqlite_schema.py#L22) |
+| function | `timestamp_format` | `(value)` | — | [src](../../../scripts/verify_sqlite_schema.py#L26) |
+| function | `_timestamp_formats` | `(conn, table)` | — | [src](../../../scripts/verify_sqlite_schema.py#L41) |
+| function | `inventory` | `(conn)` | — | [src](../../../scripts/verify_sqlite_schema.py#L60) |
+| function | `_unobserved` | `(value)` | True når et format ikke er observeret — tom tabel eller ingen kolonne. | [src](../../../scripts/verify_sqlite_schema.py#L98) |
+| function | `compare` | `(current, expected)` | — | [src](../../../scripts/verify_sqlite_schema.py#L108) |
+| function | `_forklar` | `(issues, snapshot)` | Sig hvad der skal ske. En vagt der kun siger NEJ er en blokade. | [src](../../../scripts/verify_sqlite_schema.py#L162) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_sqlite_schema.py#L201) |
+
+## `scripts/verify_vaert_evner.py`
+_Vagt: de evner den SERVERENDE vært skal have, skal faktisk være der._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_mermaid` | `()` | — | [src](../../../scripts/verify_vaert_evner.py#L59) |
+| function | `tjek` | `()` | Kør alle evne-tjek. Returnér (navn, ok, grund, konsekvens) for hver. | [src](../../../scripts/verify_vaert_evner.py#L72) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_vaert_evner.py#L88) |
+
+## `scripts/verify_vagt_graenser.py`
+_Vagt: vagt-laget må NÆVNE et delsystem, aldrig importere det._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_importerede_moduler` | `(traeet)` | — | [src](../../../scripts/verify_vagt_graenser.py#L44) |
+| function | `brud` | `()` | — | [src](../../../scripts/verify_vagt_graenser.py#L55) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_vagt_graenser.py#L74) |
+

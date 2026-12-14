@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from core.identity.workspace_context import current_workspace_name
 import asyncio
 import json
 import logging
 import re
+import threading
 import time
 
 # BEVIDST "uvicorn.error" — den ENESTE logger i processen der har handlers.
@@ -221,20 +223,25 @@ from core.services.visible_model import (
 # model-stream fejler. Importeres på modul-niveau så testen kan monkeypatche
 # core.services.visible_runs.run_non_visible_with_fallback direkte.
 from core.services.non_visible_fallback import run_non_visible_with_fallback
+from core.services.provider_error_guard import looks_like_protocol_leak
 from core.memory.private_layer_pipeline import write_private_terminal_layers
-from core.costing.ledger import record_cost
 from core.eventbus.bus import event_bus
 from core.runtime.db import (
     connect,
     get_runtime_state_value,
-    recent_visible_work_notes,
-    recent_visible_work_units,
     set_runtime_state_value,
 )
 from core.runtime.settings import load_settings
 from core.tools.workspace_capabilities import (
     invoke_workspace_capability,
     load_workspace_capabilities,
+)
+
+# Session-neutral execution seam for new callers.  The mature SSE controller
+# remains intact while consumers migrate through the explicit adapter.
+from core.services.agentic_execution import (  # noqa: E402,F401
+    VisibleExecutionAdapter,
+    execute_agentic,
 )
 
 # Capability markup constants — udskilt til core/services/prompt_sections/capability_markup.py
@@ -399,6 +406,21 @@ def _publicer_approval_requested(
     engang maalbar, og det var betingelsen for at turde roere de sidste
     uportede veje. Self-safe: telemetri maa aldrig kunne forhindre kortet.
     """
+    # ── Historikken (31/10-2026) ─────────────────────────────────────────
+    # Kortet levede KUN i klientens `pendingApproval` og var væk efter reload.
+    # Her — hvor BEGGE veje til et kort mødes, og hvor `_set_visible_approval_
+    # state` allerede har gemt det fulde kort — skrives anmodningen ind i
+    # samtalens historik. Self-safe: en fejlet persistering må aldrig forhindre
+    # at kortet bliver vist.
+    try:
+        from core.services.approval_runtime import persist_approval_message
+        _kort = _get_visible_approval_state(approval_id) or {}
+        if _kort:
+            persist_approval_message(
+                approval_id=approval_id, kort=_kort, status="pending",
+            )
+    except Exception:
+        logger.debug("kunne ikke persistere godkendelses-anmodning", exc_info=True)
     try:
         event_bus.publish("tool.approval_requested", {
             "approval_id": approval_id,
@@ -454,6 +476,8 @@ from core.services.visible_runs_sections.run_control_state import (  # noqa: E40
     _mark_visible_run_cancelled,
     _set_active_visible_run,
     touch_active_visible_run,
+    mark_turn_closed,
+    turn_is_open,
     _set_visible_approval_state,
     _set_visible_run_control,
     _visible_run_approval_key,
@@ -476,6 +500,15 @@ from core.services.visible_turn_blocks import (  # noqa: E402,F401
 )
 
 
+# Stuck-run liveness helpers udskilt til visible_runs_sections/run_liveness.py
+# (Boy Scout, 6/12-2026). Re-eksporteret her for fuld bagudkompatibilitet.
+from core.services.visible_runs_sections.run_liveness import (  # noqa: E402,F401
+    _lever_i_anden_proces,
+    _stilhed_siden_aktivitet,
+    _stuck_run_dom,
+)
+
+
 @dataclass(slots=True)
 class VisibleRun:
     run_id: str
@@ -485,6 +518,10 @@ class VisibleRun:
     user_message: str
     session_id: str | None = None
     autonomous: bool = False  # True = heartbeat-triggered, no user present
+    # Brugerens egne ord UDEN indsat tredjepartstekst. `user_message` er allerede
+    # ekspanderet (paste-markoeren er vaek), saa samtykke-klassifikatoren kan ikke
+    # selv se forskel. None = ingen paste → hele user_message er hans egen.
+    consent_text: str | None = None
     trust_all: bool = False   # True = auto-approve all tool calls without prompting
     thinking_mode: str = "think"  # "fast" | "think" | "deep" — for reasoning models
     # True naar tilstanden blev VALGT af resolve_thinking_mode ud fra beskedens
@@ -523,6 +560,16 @@ class VisibleRun:
     # card». Routeren valgte enhed efter en rangliste; nu kan den i stedet
     # følge turen tilbage til den flade den kom fra.
     surface: str = ""
+    # Hvilket tool-scope turen kørte med: "chat", "code" eller "" (klient uden
+    # mode-signal). Feltet findes fordi scopet indtil 14/11-2026 KUN var en
+    # parameter gennem `start_visible_run` og aldrig landede på rækken — så
+    # efter kørslen var det usynligt hvilken prompt-variant turen havde brugt.
+    # Hver eneste cache-diagnose det døgn (min, Claudes, Codex') gættede sig
+    # frem ud fra `system_len` i telemetrien, fordi den direkte kilde ikke
+    # fandtes. Scopet skifter promptens FØRSTE tegn, så to varianter deler
+    # intet cache-prefix; uden feltet kan man ikke afgøre om et koldt prefix
+    # skyldes et reelt scope-skift eller noget andet.
+    tool_scope: str = ""
 
 
 @dataclass(slots=True)
@@ -631,14 +678,46 @@ def is_visible_run_alive(run_id: str) -> bool:
                     pass
         return True
     try:
-        if str(state.get("run_id") or "") != str(run_id) or state.get("cancelled"):
-            return False
-        ts = str(state.get("last_activity_at") or state.get("started_at") or "")
-        if not ts:
-            return False
         from datetime import UTC, datetime
-        age = (datetime.now(UTC) - datetime.fromisoformat(ts.replace("Z", "+00:00"))).total_seconds()
-        return age < _VISIBLE_RUN_STALE_S
+
+        def _alder_sekunder(ts: str) -> float | None:
+            if not ts:
+                return None
+            try:
+                return (
+                    datetime.now(UTC)
+                    - datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                ).total_seconds()
+            except Exception:  # ukendt tidsformat = ukendt alder, ikke "frisk"
+                return None
+
+        # 1) Aktiv-slot'en — kun hvis den faktisk er MIN.
+        if not state.get("cancelled") and str(state.get("run_id") or "") == str(run_id):
+            alder = _alder_sekunder(
+                str(state.get("last_activity_at") or state.get("started_at") or "")
+            )
+            if alder is not None:
+                return alder < _VISIBLE_RUN_STALE_S
+
+        # 2) Per-run-heartbeatet (29/10-2026). Aktiv-slot'en er ÉN plads: en kort
+        #    tur kan tage den, og naar den er faerdig rydder `unregister_visible_run`
+        #    pladsen — hvorefter denne funktion svarede False om et run der stadig
+        #    koerte. Maalt to gange 29/10: den udskudte genstart ventede 5-8 s i
+        #    stedet for 75 og draebte turen midt i svaret (14:51:40, 14:56:06).
+        #    `visible_runs.control.<run_id>` kan ikke stjaeles, saa den er den
+        #    autoritative kilde naar pladsen ikke er min.
+        kontrol = _get_visible_run_control(run_id)
+        if not kontrol or kontrol.get("cancelled") or kontrol.get("active") is False:
+            return False
+        alder = _alder_sekunder(
+            str(
+                kontrol.get("last_activity_at")
+                or kontrol.get("updated_at")
+                or kontrol.get("started_at")
+                or ""
+            )
+        )
+        return alder is not None and alder < _VISIBLE_RUN_STALE_S
     except Exception:
         return False
 
@@ -660,6 +739,71 @@ from core.services.visible_runs_watchdog import (  # noqa: E402
 )
 
 
+def _build_visible_input_with_scope(tool_scope: str, *args, **kwargs):
+    """Byg post-tool-prompten MED runnets tool-scope sat i denne worker-traad.
+
+    Maalt 22/10-2026: ``asyncio.to_thread`` kopierer event-loopets kontekst, og
+    dér stod scopet tomt — ``set_tool_scope`` kaldes inde i pumpe-traaden, ikke
+    i loopet. Resultatet var at FOERSTE bygning i et run fik «CHAT MODE», mens
+    genbygningen 12 sek. senere fik «UDEN mode-signal»: samme run, samme
+    session, samme traad. Prompten tabte altsaa sin egen orientering midt i
+    turen, og det var den variant modellen svarede ud fra.
+
+    Scopet saettes derfor eksplicit her, praecis som ``pump_first_pass`` og
+    ``_pump_agentic`` goer det, og ryddes i ``finally`` saa executor-traaden
+    ikke baerer det videre til en senere koersel.
+    """
+    if not tool_scope:
+        return _build_visible_input(*args, **kwargs)
+    from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
+
+    token = set_tool_scope(tool_scope)
+    try:
+        return _build_visible_input(*args, **kwargs)
+    finally:
+        reset_tool_scope(token)
+
+
+def _no_reply_terminal(
+    results: list, parts: list, *, batch_size: int | None = None,
+) -> dict | None:
+    """Er denne batch det terminale stilheds-udfald — eller blot et kald?
+
+    Værktøjet har selv valideret og registreret sporet
+    (`core/tools/no_reply_tools.py`, fail-closed). Her afgøres kun STRUKTUREN,
+    og den er den samme som i `agentic_execution._no_reply_udfald`: stilhed er
+    kun ærlig når der ikke er leveret tekst, og når kaldet står alene i sin
+    batch. Ellers fortsætter turen som et normalt svar.
+
+    Reglerne stod tidligere i to kopier med forskellig styrke: denne gren
+    tjekkede kun tekst, mens `execute_agentic` også krævede et enkeltstående
+    kald. Divergensen betød at `no_reply` kaldt sammen med `bash` tav i den
+    ene vej og svarede i den anden — samme værktøj, to kontrakter.
+
+    Returnerer payloaden når stilheden må ske, ellers ``None``.
+    """
+    if batch_size is not None and int(batch_size) != 1:
+        return None
+    if sum(len(str(p or "")) for p in (parts or [])) != 0:
+        return None
+    for _sr in (results or []):
+        if not isinstance(_sr, dict):
+            continue
+        if str(_sr.get("tool_name") or "") != "no_reply":
+            continue
+        _res = _sr.get("result") or {}
+        if not isinstance(_res, dict):
+            continue
+        if str(_res.get("status") or "") == "ok" and _res.get("tie") is True:
+            return {
+                "reason": str(_res.get("reason") or ""),
+                "reaction": str(_res.get("reaction") or ""),
+                "reaction_registered": bool(_res.get("reaction_registered")),
+                "message_id": str(_res.get("message_id") or ""),
+            }
+    return None
+
+
 def start_visible_run(
     message: str,
     session_id: str | None = None,
@@ -671,10 +815,24 @@ def start_visible_run(
     model_override: str = "",
     local_tool_exec: bool = False,
     surface: str = "",
+    recovery_task_id: str = "",
+    origin: str = "",
+    consent_text: str | None = None,
 ) -> AsyncIterator[str]:
     """Begin a visible run.
 
     Args:
+        consent_text: brugerens EGNE ord uden indsat (paste) tekst. None = hele
+            beskeden er hans egen. Kun samtykke-klassifikatoren laeser den.
+        recovery_task_id: opgavens id, naar denne tur er en GENOPTAGELSE.
+            Uden den journalfoerer den indre koersel sig under sit EGET id
+            (`mark_started` falder tilbage til `run_id`), og dens post baerer
+            derfor ikke opgaven. Maalt 14/10-2026: `_afregn_genoptaget_run`
+            laeste `task_id` fra den indre post, saa den fremmede sig selv —
+            afregningen blev afvist, opgaven laa tilbage, leasemaalet udloeb,
+            og dispatcheren tog den igen som generation 2 mens generation 1
+            koerte. Foeres opgaven med herind, baerer BAADE wrapperen og den
+            indre koersel den, og afregningen kan se hvad der er dens egen.
         surface: hvilken flade turen blev skrevet fra ("desk" | "mobil").
             Baeres med paa kørslen, saa en notifikation om den kan finde
             tilbage til den enhed han faktisk sad ved. Tom = ukendt.
@@ -728,14 +886,23 @@ def start_visible_run(
             except Exception:
                 age_s = 99999.0  # malformed timestamp → treat as very old
             relay_open = _relay_owns_open_run(stale_run_id)
-            should_clear_dead = (not still_alive) and age_s > 300 and not relay_open
-            should_clear_hung = age_s > 600 and not relay_open            # 10 min
-            if should_clear_dead or should_clear_hung:
+            # 27/10-2026: `still_alive` og `relay_open` er BEGGE lokale for
+            # denne proces. Et wakeup-run lever i jarvis-runtime, så herfra
+            # ser det dødt ud — og grenen ryddede det. Journalen er den
+            # delte sandhed; den må kun overrule os når controlleren ikke er
+            # her (er den her, er det vores eget run, og så er alderen et
+            # lokalt og gyldigt signal).
+            levende_ude = (not still_alive) and _lever_i_anden_proces(
+                stale_run_id, str(normalized_session_id or ""))
+            _stilhed_s = _stilhed_siden_aktivitet(stale_run_id, age_s)
+            _skal_rydde, _rydde_grund = _stuck_run_dom(
+                age_s=age_s, stilhed_s=_stilhed_s, still_alive=still_alive,
+                relay_open=relay_open, levende_ude=levende_ude)
+            if _skal_rydde:
                 logger.warning(
                     "visible_runs: clearing stuck active_run %s "
-                    "(age=%.0fs, in_memory=%s, reason=%s)",
-                    stale_run_id, age_s, still_alive,
-                    "no_controller" if should_clear_dead else "hung_too_long",
+                    "(age=%.0fs, stilhed=%.0fs, in_memory=%s, reason=%s)",
+                    stale_run_id, age_s, _stilhed_s, still_alive, _rydde_grund,
                 )
                 # If the controller IS in memory, try to also cancel it so
                 # any background work stops cleanly instead of zombie-ing.
@@ -804,7 +971,13 @@ def start_visible_run(
                 and normalized_session_id
                 and str(active.get("session_id") or "") == normalized_session_id
                 and str(active.get("run_id") or "") not in _VISIBLE_RUN_CONTROLLERS
-                and not _relay_owns_open_run(str(active.get("run_id") or ""))):
+                and not _relay_owns_open_run(str(active.get("run_id") or ""))
+                # 27/10-2026: de to tests ovenfor er BEGGE lokale for denne
+                # proces. Et wakeup-run fødes i jarvis-runtime og er derfor
+                # usynligt her — uden denne tredje test ryddede vi et LEVENDE
+                # run og startede et parallelt (målt 13 gange på 14 dage).
+                and not _lever_i_anden_proces(
+                    str(active.get("run_id") or ""), normalized_session_id)):
             logger.warning(
                 "visible_runs: same-session active_run %s has no live controller, "
                 "clearing and proceeding with fresh run",
@@ -843,7 +1016,13 @@ def start_visible_run(
             # uden at angribe legitime lange runs.
             _stale_threshold_s = 120.0
             if (_age_s > _stale_threshold_s
-                    and not _relay_owns_open_run(str(active.get("run_id") or ""))):
+                    and not _relay_owns_open_run(str(active.get("run_id") or ""))
+                    # 27/10-2026: alderen er målt LOKALT. Et wakeup-run der
+                    # har kørt i tre minutter i jarvis-runtime er ikke
+                    # «stale» — det er bare usynligt herfra. Journalen
+                    # afgør, og et run der rører sig er levende uanset alder.
+                    and not _lever_i_anden_proces(
+                        str(active.get("run_id") or ""), normalized_session_id)):
                 logger.warning(
                     "visible_runs: same-session active_run %s is stale "
                     "(age=%.0fs > %.0fs) — clearing and proceeding with fresh run",
@@ -927,6 +1106,23 @@ def start_visible_run(
             yield _sse("done", {"type": "done", "status": "failed"})
         logger.warning("visible-run afvist: %s", _model_problem)
         return _afvis_model()
+
+    # ÉN model pr. session (3/10-2026) — se `session_model_pin`. Laasen sidder
+    # EFTER par-valideringen, saa det der laases altid er et gyldigt par, og
+    # et eksplicit valg fra klienten vinder stadig: det laases i stedet, saa
+    # hans valg ogsaa holder paa NAESTE tur.
+    try:
+        from core.services import session_model_pin as _smp
+        if provider_override or model_override:
+            _smp.pin(normalized_session_id, _vis_provider, _vis_model)
+            _pin_kilde = "eksplicit"
+        else:
+            _vis_provider, _vis_model, _pin_kilde = _smp.resolve(
+                normalized_session_id, _vis_provider, _vis_model)
+        logger.info("visible-model session=%s %s/%s kilde=%s",
+                    normalized_session_id, _vis_provider, _vis_model, _pin_kilde)
+    except Exception:
+        logger.warning("model-laas fejlede — bruger routerens valg", exc_info=True)
     # Adaptiv tænkning (12. jul): 'think' fik deepseek til at ræsonnere ~9s FØR svar på
     # HVER tur — også simpel snak. resolve_thinking_mode skruer kode/opgave→think, resten→
     # fast (−9s TTFT); eksplicit fast/deep fra klienten respekteres. Kill-switch:
@@ -952,6 +1148,9 @@ def start_visible_run(
         local_tool_exec=bool(local_tool_exec),
         user_id=str(force_user_id or ""),
         surface=str(surface or "").strip().lower(),
+        origin=str(origin or "").strip().lower(),
+        tool_scope=str(tool_scope or "").strip().lower(),
+        consent_text=consent_text,
     )
     # KERNE-FORRANG (2026-07-22): markér den synlige tur som aktiv i HELE dens levetid
     # (assembly + streaming) via en in-proces gate, så private baggrunds-LLM-lag
@@ -959,349 +1158,43 @@ def start_visible_run(
     # SSE-læser via GIL-contention (bevist: DeepSeek 621ms isoleret → 9052ms under
     # baggrunds-tråde). enter ved første iteration, exit i finally (også ved klient-
     # drop/abort → GeneratorExit rammer finally). Se visible_stream_gate.
-    _inner_stream = _stream_visible_run(run, force_user_id=force_user_id, tool_scope=tool_scope)
-
-    async def _gated_visible_stream():
-        try:
-            from core.services.visible_stream_gate import enter_visible_stream, exit_visible_stream
-        except Exception:
-            async for _c in _inner_stream:
-                yield _c
-            return
-        enter_visible_stream()
-        try:
-            async for _c in _inner_stream:
-                yield _c
-        finally:
-            exit_visible_stream()
-
-    return _gated_visible_stream()
-
-
-def _observe_autonomous_run(*, run, session_id: str, outcome: str,
-                            frames: int = 0, error: str = "") -> None:
-    """#10 (Phase A): gør autonome runs (dream/idle/proaktiv) synlige som ENHED i Den
-    Intelligente Central. Før fangede INGEN cluster en autonom run der fejlede/loopede/brændte
-    tokens — ingen trace, ingen flag. Nu observe pr. run-udfald. Self-safe. Phase B/C (gradering
-    + akkumuleret deterministisk læring pr. run-type) er den adaptive del — bygges bevidst senere."""
-    try:
-        from core.services.central_core import central
-        central().observe({
-            "cluster": "autonomous", "nerve": "autonomous_run",
-            "run_id": getattr(run, "run_id", ""), "session_id": str(session_id or ""),
-            "provider": getattr(run, "provider", ""), "model": getattr(run, "model", ""),
-            "outcome": outcome, "frames": int(frames or 0),
-            "error": str(error or "")[:160],
-        })
-    except Exception:
-        pass
-    # Selv-awareness: Jarvis er ellers BLIND for sine egne autonome runs medmindre
-    # han aktivt leder. Drop en nudge i brønden (→ outbound_nudges → hans prompt-
-    # awareness) så han bliver bevidst når et run slutter — hvad det gjorde, status,
-    # fejl-id (run_id) og en review-invitation. Fejl/afbrud ALTID; completed kun når
-    # der faktisk skete noget (frames>0), så trivielle ticks ikke oversvømmer brønden.
-    # Redesign 4. sep 2026: "run færdig" er TELEMETRI (event + Central), ikke en
-    # besked til Bjørn — 89 % af brøndens 506 nudges/uge var denne linje, 0 blev
-    # sendt. Kun fejl/afbrud bliver en proaktiv kandidat (medium → digest når
-    # Bjørn har været væk), leveret af proactivity_bridge.
-    try:
-        _focus = str(getattr(run, "user_message", "") or "")[:160]
-        _rid = str(getattr(run, "run_id", "") or "")
-        try:
-            from core.eventbus.bus import event_bus as _eb_ar
-            _eb_ar.publish("runtime.autonomous_run_finished", {
-                "run_id": _rid, "outcome": str(outcome or ""), "frames": int(frames or 0),
-                "error": str(error or "")[:200], "focus": _focus,
-            })
-        except Exception:
-            pass
-        if outcome == "failed":
-            _msg = (f"Autonom run ✗ FEJLET [err_id={_rid}]: {_focus} — "
-                    f"{str(error or 'ukendt fejl')[:120]} — reviewe?")
-        elif outcome in ("interrupted", "looped", "burned"):
-            _msg = f"Autonom run ⏸ {outcome} [id={_rid}]: {_focus} — reviewe?"
-        else:
-            _msg = ""
-        if _msg:
-            from core.services.proactive_candidates import add_candidate
-            add_candidate(source="autonomous_run", kind="autonomous_run_failure",
-                          text=_msg, priority="medium")
-    except Exception:
-        pass
-    # #3 supervision: vurdér runnet (korrelér + fang løgn/loop/forbindelsesfejl) + flag.
-    try:
-        from core.services.autonomous_supervisor import supervise
-        supervise(getattr(run, "run_id", ""), outcome, error=str(error or ""))
-    except Exception:
-        pass
-
-
-def start_autonomous_run(message: str, session_id: str | None = None, follow: bool = False,
-                         origin: str | None = None) -> None:
-    """Trigger an autonomous (heartbeat-initiated) visible run in a background thread.
-
-    The run executes the visible model with tools available, persists results to
-    the given session (or the dedicated autonomous session), and auto-denies any
-    tool that requires user approval (no user is present). Fire-and-forget.
-
-    follow=True: publicér runnets v2-SSE-frames til run_follow-bufferen, så
-    jarvis-desk kan token-streame dem live via /chat/sessions/{id}/follow (i
-    stedet for at "dumpe" beskeden ind når den er færdig). Bruges af
-    operator_wakeup_fired (kører i api-processen → samme proces som follow-
-    endpointet → in-memory buffer virker).
-    """
-    import threading
-
-    # Rotér pr. oprindelse+dag (2026-07-06): et autonomt run uden eksplicit session
-    # lander IKKE længere i den ene udødelige "Autonomous"-silo (8373 beskeder, kontekst-
-    # fejl, usynlig), men i en afgrænset, kategoriseret `auto-{origin}-{dato}`-session.
-    # Eksplicit session_id (discord/telegram/continuation) vinder altid — uændret.
-    _origin = None
-    if not (session_id or "").strip():
-        try:
-            from core.services.autonomous_sessions import (
-                normalize_origin,
-                resolve_autonomous_session,
-            )
-            _origin = normalize_origin(origin)
-            resolved_session = resolve_autonomous_session(_origin)
-        except Exception:
-            # fail-safe: hvis rotationen svigter, brug et dato-stemplet fallback frem for
-            # at genoplive den udødelige silo.
-            from core.services.chat_sessions import create_chat_session
-            resolved_session = create_chat_session(title="Autonomous")["id"]
-    else:
-        resolved_session = session_id.strip()
-
-    # Spec D / D1-konsument (første ægte autoritet): når Centralen EJER agendaen (flag ON), kommer et
-    # retningsløst autonomt runs RETNING fra Centralens valgte næste-intention — Jarvis handler på SIN
-    # EGEN dagsorden, ikke en generisk check-in. Fylder KUN tomrummet (eksplicit besked vinder altid).
-    # Default OFF → uændret. Self-safe.
-    if not (message or "").strip():
-        try:
-            from core.services.central_agenda import authoritative_next_intention
-            _intent = authoritative_next_intention()
-            if _intent and _intent.get("text"):
-                message = str(_intent["text"])
-        except Exception:
-            pass
-
-    settings = load_settings()
-    # Bjørn-regel (2026-07-16): den BETALTE deepseek.com-API er KUN til visible lane.
-    # Autonome/baggrunds-runs kører på baggrunds-modellen (default ollama/
-    # deepseek-v4.1-flash:cloud). resolve_autonomous_model honorerer stadig lært præference
-    # + eksplorations-armen OVENPÅ baggrunds-basen, men hard-guarder mod at lande på den
-    # betalte deepseek-provider (lukkede også HTTP-400 ':cloud'-tag-til-deepseek.com-lækken).
-    from core.services.central_router_adapt import resolve_autonomous_model as _resolve_auto
-    _auto_provider, _auto_model = _resolve_auto(
-        autonomous_provider=settings.autonomous_model_provider,
-        autonomous_model=settings.autonomous_model_name)
-
-    # MODEL-PARRET SKAL OGSAA TJEKKES HER (10/9-2026). `resolve_safe` blev
-    # bygget da `ollama/glm-5.2` viste sig at give 162 tomme svar ud af 162 —
-    # men den blev kun koblet paa `start_visible_run`. Den AUTONOME sti gik
-    # udenom, og det er praecis dér de tomme koersler kom fra. Fundet fordi
-    # afregnings-skyggen blev ved med at melde uenighed paa netop det par.
-    #
-    # Forskellen fra den synlige sti: her er der INGEN at vise en fejl til.
-    # Kan parret ikke afgoeres, beholdes det oprindelige og det siges hoejt —
-    # at afvise ville lukke autonomt arbejde helt ned paa en tvivl.
-    try:
-        from core.services.model_pair_resolver import resolve_safe as _resolve_par
-        _p2, _m2, _problem = _resolve_par(_auto_provider, _auto_model)
-        if _problem:
-            logger.warning("autonomt model-par uafklaret (%s/%s): %s — beholder "
-                           "parret", _auto_provider, _auto_model, _problem)
-        else:
-            if (_p2, _m2) != (_auto_provider, _auto_model):
-                logger.info("autonomt model-par oversat: %s/%s -> %s/%s",
-                            _auto_provider, _auto_model, _p2, _m2)
-            _auto_provider, _auto_model = _p2, _m2
-    except Exception:
-        logger.warning("autonomt model-par-tjek fejlede — lader parret gaa",
-                       exc_info=True)
-    run = VisibleRun(
-        run_id=f"autonomous-{uuid4().hex}",
-        lane=settings.primary_model_lane,
-        provider=_auto_provider,
-        model=_auto_model,
-        user_message=(message or "").strip() or "Autonomous heartbeat check-in",
-        session_id=resolved_session,
-        autonomous=True,
-        origin=_origin,
+    _inner_stream = _stream_visible_run(
+        run,
+        force_user_id=force_user_id,
+        tool_scope=tool_scope,
+        recovery_task_id=recovery_task_id,
     )
-    event_bus.publish(
-        "runtime.autonomous_run_started",
-        {
-            "run_id": run.run_id,
-            "session_id": resolved_session,
-            "provider": run.provider,
-            "model": run.model,
-            "focus": run.user_message[:200],
-            "origin": _origin or "autonomous",
-            # run_closure_gate bruger dette til at skelne autonome nat-runs
-            # (ingen bruger til stede) fra synlige chats — auto-commit af
-            # efterladte ændringer må KUN ske når ingen sidder og kigger.
-            "autonomous": bool(run.autonomous),
-        },
-    )
-    # Lag 2 — gør den autonome historie synlig for Centralen (og dermed Jarvis' egen
-    # proprioception + Central-CLI). Egress-frit: kun oprindelse + liveness, intet indhold.
-    try:
-        from core.services.central_core import central as _central_auto
-        _central_auto().observe({
-            "cluster": "autonomous", "nerve": "autonomous_history",
-            "kind": "run_started", "origin": _origin or "autonomous",
-            "session_id": resolved_session, "run_id": run.run_id,
-        })
-    except Exception:
-        pass
 
-    def _in_thread() -> None:
-        import asyncio as _asyncio
+    from core.services.visible_stream_gate_wrapper import gate_visible_stream
 
-        loop = _asyncio.new_event_loop()
-        consumed_frames = 0
-        failed = False
-        try:
-            async def _consume() -> None:
-                nonlocal consumed_frames
-                if follow:
-                    # Tee runnets frames som v2 → run_follow-buffer (desk-streaming).
-                    from core.services.run_follow import (
-                        begin_follow,
-                        end_follow,
-                        publish_follow_frame,
-                    )
-                    from core.services.visible_runs_sse_v2 import translate_to_v2
-                    begin_follow(resolved_session, run.run_id)
-                    try:
-                        async for frame in translate_to_v2(
-                            _stream_visible_run(run),
-                            run_id=run.run_id, model=run.model, provider=run.provider,
-                            lane=run.lane, session_id=resolved_session,
-                            ping_interval_s=10.0,
-                        ):
-                            consumed_frames += 1
-                            publish_follow_frame(resolved_session, frame)
-                    finally:
-                        end_follow(resolved_session)
-                else:
-                    async for _ in _stream_visible_run(run):
-                        consumed_frames += 1
+    return gate_visible_stream(_inner_stream)
 
-            loop.run_until_complete(_consume())
-        except Exception as exc:
-            failed = True
-            event_bus.publish(
-                "runtime.autonomous_run_failed",
-                {
-                    "run_id": run.run_id,
-                    "session_id": resolved_session,
-                    "provider": run.provider,
-                    "model": run.model,
-                    "focus": run.user_message[:200],
-                    "error": str(exc)[:500],
-                    "consumed_frames": consumed_frames,
-                },
-            )
-            _observe_autonomous_run(run=run, session_id=resolved_session,
-                                    outcome="failed", frames=consumed_frames, error=str(exc))
-        finally:
-            if not failed:
-                outcome = get_last_visible_run_outcome() or {}
-                interrupted = (
-                    str(outcome.get("run_id") or "") == run.run_id
-                    and str(outcome.get("status") or "") == "interrupted"
-                )
-                if interrupted:
-                    event_bus.publish(
-                        "runtime.autonomous_run_interrupted",
-                        {
-                            "run_id": run.run_id,
-                            "session_id": resolved_session,
-                            "provider": run.provider,
-                            "model": run.model,
-                            "focus": run.user_message[:200],
-                            "error": str(outcome.get("error") or "")[:500],
-                            "consumed_frames": consumed_frames,
-                        },
-                    )
-                    _observe_autonomous_run(run=run, session_id=resolved_session,
-                                            outcome="interrupted", frames=consumed_frames,
-                                            error=str(outcome.get("error") or ""))
-                    loop.close()
-                    return
-                event_bus.publish(
-                    "runtime.autonomous_run_completed",
-                    {
-                        "run_id": run.run_id,
-                        "session_id": resolved_session,
-                        "provider": run.provider,
-                        "model": run.model,
-                        "focus": run.user_message[:200],
-                        "consumed_frames": consumed_frames,
-                        # run_closure_gate: samme flag som started-eventen —
-                        # se kommentar der.
-                        "autonomous": bool(run.autonomous),
-                    },
-                )
-                _observe_autonomous_run(run=run, session_id=resolved_session,
-                                        outcome="completed", frames=consumed_frames)
-            loop.close()
 
-    # EJEREN BINDES HVIS INGEN ER BUNDET (24/9-2026).
-    #
-    # Kopieringen nedenfor er korrekt — den har altid virket. Problemet var at
-    # der intet var at kopiere: `dreaming_session` fyrer fra sin egen daemon-
-    # traad uden nogen bundet identitet, og saa skrives turens beskeder med tom
-    # `user_id`. Sessionslisten kan kun vise en session hvis mindst én besked
-    # baerer den spoergendes id (privatlivs-vaernet mod at se andres samtaler),
-    # saa de sessioner var usynlige for Bjoern. For evigt.
-    #
-    # Maalt paa CT105 24/9-2026:
-    #
-    #     auto-recurring-   8859 beskeder   user_id = 1246415163603816499  <- ses
-    #     auto-dream-       3468 beskeder   user_id = tom                  <- ses ikke
-    #     auto-heartbeat-   2287 beskeder   user_id = tom                  <- ses ikke
-    #     auto-wakeup-      2779 beskeder   user_id = tom                  <- ses ikke
-    #
-    # `auto-recurring` er den eneste der virker, og kun fordi `scheduled_tasks`
-    # selv binder `user_context` foer den fyrer. Derfor hoerer bindingen HER, i
-    # den faelles tragt, og ikke hos hver kalder — ellers mangler den naeste
-    # oprindelse den igen.
-    #
-    # `bind_context_if_unset` roerer ikke en eksplicit binding, saa et run
-    # discord_gateway har bundet til Michelle forbliver hendes.
-    _ejer_token = None
-    try:
-        from core.identity.owner_resolver import owner_user_id
-        from core.identity.workspace_context import bind_context_if_unset
-        _ejer = owner_user_id()
-        if _ejer:
-            _ejer_token = bind_context_if_unset(user_id=_ejer)
-    except Exception:
-        logger.warning("autonomt run: kunne ikke binde ejeren — turen bliver "
-                       "usynlig i sessionslisten", exc_info=True)
+# Autonome runs (starter + observation) er flyttet til core/services/visible_autonomous_run.py
+# (Boy Scout, 2026-10-07; filen var 7.539 linjer). Re-eksporteret under de gamle navne, saa kaldere og
+# tests der importerer/monkeypatcher dem her virker uaendret.
+# DOVEN RE-EKSPORT (8/11-2026). Blokken var en haard import paa modulniveau,
+# men `visible_autonomous_run` importerer selv `visible_runs` i toppen — saa de
+# to moduler kunne ikke importeres ISOLERET. Maalt: `import
+# core.services.visible_autonomous_run` fejlede med «partially initialized
+# module», mens `import core.services.visible_runs` virkede. Fejlen var derfor
+# usynlig i drift (tjenesten importerer altid den anden vej foerst) og blev
+# foerst fanget af deployets stikproeve, som importerer hvert aendret modul
+# alene — den faeldede deployet 8/11 kl. 20:17.
+#
+# PEP 562 `__getattr__` bevarer begge navne for alle kaldere
+# (`from core.services.visible_runs import start_autonomous_run`) uden at
+# kraeve importen ved modul-load.
+_LAZY_AUTONOM = ("_observe_autonomous_run", "start_autonomous_run")
 
-    # Propagate ContextVars (workspace_name, user_id) into the new thread.
-    # threading.Thread does NOT inherit context by default — without this
-    # all downstream code would see default workspace regardless of what
-    # discord_gateway bound. This is the pivot for multi-user to work.
-    import contextvars as _ctxvars
-    _ctx = _ctxvars.copy_context()
-    # Kopien er taget; kalderens egen kontekst maa ikke baere bindingen videre.
-    if _ejer_token is not None:
-        try:
-            from core.identity.workspace_context import reset_context
-            reset_context(_ejer_token)
-        except Exception:
-            logger.warning("kunne ikke rulle ejer-bindingen tilbage", exc_info=True)
-    threading.Thread(
-        target=lambda: _ctx.run(_in_thread),
-        name="jarvis-autonomous-run",
-        daemon=True,
-    ).start()
+
+def __getattr__(name: str):
+    """Doven re-eksport af de autonome run-symboler (se note ovenfor)."""
+    if name in _LAZY_AUTONOM:
+        from core.services import visible_autonomous_run as _va
+
+        return getattr(_va, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _compact_llm_for_run(prompt: str) -> str:
@@ -1326,16 +1219,21 @@ def _handle_compact_command(run: "VisibleRun") -> str:
                 f"Jeg har netop komprimeret vores samtalehistorik. "
                 f"{cr.freed_tokens} tokens freed. Confirm briefly."
             )
-        return "Ingen historik at komprimere endnu — samtalen er stadig kort."
+        return "Intet nyt at komprimere — den seneste opsummering daekker allerede historikken."
     except Exception as exc:
         return f"Komprimering mislykkedes: {exc}"
 
 
+from core.services.visible_lifecycle_stream import work_content_stream  # noqa: E402
+
+
+@work_content_stream
 async def _stream_visible_run(
     run: VisibleRun,
     *,
     force_user_id: str | None = None,
     tool_scope: str = "",
+    recovery_task_id: str = "",
 ) -> AsyncIterator[str]:
     # Rebind workspace_context if the caller captured user_id at request
     # time. FastAPI's StreamingResponse iterates this generator AFTER the
@@ -1367,10 +1265,27 @@ async def _stream_visible_run(
                     user_id=force_user_id,
                     user_display_name="",
                 )
-        except Exception:
+        except Exception as exc:
             # Best-effort: if context binding fails, continue without it.
             # operator-tools will fall through to owner-fallback (existing
             # behaviour), which is the same as if force_user_id wasn't passed.
+            #
+            # MEN DEN MAA IKKE VAERE TAVS (4/11-2026). Maalt: 647 af 5.491
+            # `tool.invoked` (13 %) bar `user_id=UKENDT`, og moenstret var PR.
+            # RUN — hele runs manglede ejeren, mens naboerne i samme session
+            # havde den. Runnets egen raekke i `visible_runs` HAR ejeren (den
+            # skrives af samme `force_user_id`), saa bindingen her maa vaere
+            # faldet. Uden en loglinje kan «set_context fejlede» ikke skelnes
+            # fra «noget nulstillede konteksten undervejs», og begge veje
+            # ender samme sted: operator-vaerktoejer falder tilbage til EJEREN.
+            # Alle 647 var Bjoerns egne, saa faldet var tilfaeldigvis rigtigt —
+            # for en anden bruger ville det ikke vaere det (bug'en fra
+            # 2026-05-28, som kommentaren ovenfor beskriver).
+            logger.warning(
+                "visible-run %s: workspace-binding fejlede for user_id=%s — "
+                "operator-vaerktoejer falder tilbage til ejeren: %s",
+                run.run_id, force_user_id, exc,
+            )
             _ws_token = None
 
     # Tool-scope (chat/cowork/code) sættes her — inde i generator-body'en der
@@ -1408,9 +1323,28 @@ async def _stream_visible_run(
     # run-scopede moenster som workspace-trust nedenfor — og ikke et opslag paa
     # `autonomous-`-praefikset, som er en konvention og ikke en sandhed.
     try:
-        from core.services.run_autonomy_context import set_autonomous, set_run_identity
+        from core.services.run_autonomy_context import (
+            set_autonomous, set_run_identity, set_user_present,
+        )
         set_autonomous(bool(getattr(run, "autonomous", False)))
         set_run_identity(run.run_id, getattr(run, "origin", ""))
+        # KALDETS EGEN IDENTITET (7/12-2026): `run_autonomy_context` bærer
+        # run_id, men `inference_identity`-ContextVar'en — som `record_cost`
+        # læser attempt_id/producer/purpose fra — blev aldrig sat her. Målt i
+        # drift: `primary` og `agentic_round` havde 0 % attempt_id-dækning,
+        # mens cheap-lanerne havde 100 %. Bindes FØR `copy_context()` tages til
+        # pump-tråden, så første pas arver den uden selv at sætte den.
+        try:
+            from core.services.inference_identity import bind as _bind_ident
+            _bind_ident("visible_run", "user_turn")
+        except Exception:
+            pass
+        # TILSTEDEVÆRELSE (19/10-2026): en vækning der lander i Bjørns samtale
+        # skal arve den sessions værktøjssæt — ikke behandles som et
+        # baggrunds-run. Udledt af SESSIONEN, ikke af oprindelsen; se
+        # `autonomous_tool_policy.presence_for_run`.
+        from core.tools.autonomous_tool_policy import presence_for_run
+        set_user_present(presence_for_run(run))
     except Exception:
         pass
 
@@ -1485,8 +1419,10 @@ async def _stream_visible_run(
                                     "input_tokens": 0, "output_tokens": 0})
                 return
             if _hook_dom.get("action") == "inject" and _hook_dom.get("message"):
+                from core.services.run_trailing import runtime_instruction_message
                 run.user_message = (
-                    f"{run.user_message}\n\n[HOOK]\n{_hook_dom['message']}")
+                    f"{run.user_message}\n\n"
+                    f"{runtime_instruction_message('[HOOK] ' + str(_hook_dom['message']))['content']}")
             # Kun naar en hook faktisk gjorde noget — en linje pr. tur ville
             # vaere stoej, og den almindelige vej er «ingen hooks».
             if _hook_dom.get("action") != "allow":
@@ -1551,7 +1487,10 @@ async def _stream_visible_run(
         )
     # Journalfør den synlige tur og dens composer-indstillinger samlet.
     from core.services.visible_run_journal import mark_visible_run_started
-    mark_visible_run_started(run, tool_scope=tool_scope, force_user_id=force_user_id)
+    mark_visible_run_started(
+        run, tool_scope=tool_scope, force_user_id=force_user_id,
+        recovery_task_id=recovery_task_id,
+    )
     event_bus.publish(
         "runtime.visible_run_started",
         {
@@ -1594,7 +1533,32 @@ async def _stream_visible_run(
     # [CUTOFF-TRACE] Livscyklus-breadcrumb: opdateres ved hver fase så finally-downgrade
     # kan vise HVOR CancelledError ramte (tool-exec / agentic-runde / finalisering).
     _run_stage = "init"
-    markup_buffer = _CapabilityMarkupBuffer()
+    # 2/11-2026: filteret og turen deler ÉN Kilder-instans. Filteret laves her,
+    # FØR nogen søgning er kørt, saa kilderne kan ikke kendes nu — de fyldes af
+    # `TurnAccumulator.registrer_web_kilder` mens turen kører, og filteret ser
+    # dem fordi det holder den samme beholder.
+    from core.services.citation_markorer import Kilder as _Kilder
+    from core.services.context_proveniens import memory_i_kontekst as _mem_i_kontekst
+
+    # 2/11-2026: `memcite` blev godkendt uden kontrol af om memory overhovedet
+    # var i den aktuelle modelkontekst — kommentaren paastod at «runtime
+    # afgjorde det», men der fandtes ingen at spoerge. Proben spoerger
+    # `context_proveniens`, som `prompt_contract` registrerer i naar den
+    # bygger [HUKOMMELSE]. En CALLABLE og ikke et flag: prompten bygges EFTER
+    # dette punkt, saa en bool ville vaere False for evigt.
+    _turn_kilder = _Kilder(
+        memory_probe=lambda: _mem_i_kontekst(run.session_id or "")
+    )
+    markup_buffer = FirstPassOutputFilter(_turn_kilder)
+    # Flade-frigivelsesgate (2/12-2026): streaming-projektionen af den SAMME
+    # kontrakt persistensen bruger (`jarvis_ui_guard.normalisér`). En uafsluttet
+    # `jarvis-ui`-fence holdes tilbage til den er komplet, saa raa JSON aldrig
+    # naar skaermen mens databasen faar den degraderede form. Importeret her og
+    # ikke i modul-toppen: visible_runs importeres af sin egen outcome-modul, og
+    # et top-level import ville lukke cirklen.
+    from core.services.flade_stream_gate import FladeReleaseGate
+
+    _flade_gate = FladeReleaseGate(run_id=str(run.run_id or ""))
     _collected_native_tool_calls: list[dict] = []
     # Tur-niveau blok-akkumulatorer (spec: content_json). _a_tool_calls/_a_parts
     # nulstilles pr. runde → holder kun SIDSTE runde. Disse samler HELE turens
@@ -1605,7 +1569,7 @@ async def _stream_visible_run(
     # (core/services/visible_turn_accumulator.py). Udskilt 2026-09-09 efter Boy
     # Scout-reglen — fem loese variabler og fire lukninger blev ét objekt.
     from core.services.visible_turn_accumulator import TurnAccumulator
-    _turn = TurnAccumulator()
+    _turn = TurnAccumulator(kilder=_turn_kilder, content_protocol=True)
 
     # Akkumuleret first-pass-tekst + degenerations-vagt i ét objekt
     # (core/services/visible_first_pass_text.py).
@@ -1624,8 +1588,20 @@ async def _stream_visible_run(
                 "provider": run.provider,
                 "model": run.model,
                 "status": "started",
+                # HVEM startede turen (11/11-2026). Klienten kan ikke afgøre
+                # det af sig selv: en wakeup lander i SAMME session som turen
+                # der lige sluttede, og dens run-id er nyt — præcis som en ny
+                # runde i brugerens egen tur. Uden dette felt gættede reduceren
+                # «runde», og wakeup'ens tekst strømmede ind i den FORRIGE turs
+                # besked indtil appen blev genstartet. Tom = brugerens egen tur.
+                "origin": str(getattr(run, "origin", "") or ""),
             },
         )
+        # Rundens fødsel (autoritativ identitet, se visible_round_identity): første pas er runde 0.
+        from core.services.visible_round_identity import begin_round as _begin_round
+        _rf = _begin_round(run.run_id, _turn, 0)
+        if _rf:
+            yield _rf
         yield _sse(
             "working_step",
             {
@@ -1739,6 +1715,24 @@ async def _stream_visible_run(
                 if isinstance(item, Exception):
                     raise item
                 if controller.is_cancelled():
+                    _rem_cancel = _flade_gate.feed(markup_buffer.flush()) + _flade_gate.flush()
+                    if _rem_cancel:
+                        _turn.add_text(_rem_cancel)
+                    from core.services.visible_runs_sections.delivery_settlement import (
+                        persist_cancelled_prefix,
+                    )
+                    _cancel_reason = (
+                        "user-cancelled" if _visible_run_cancelled(run.run_id)
+                        else "client-disconnect"
+                    )
+                    visible_output_text = persist_cancelled_prefix(
+                        run,
+                        turn=_turn,
+                        outcome_state=_outcome_state,
+                        cancel_reason=_cancel_reason,
+                        fallback_text=_fp_text.text,
+                        update_first_pass_trace=True,
+                    )
                     for cancelled_chunk in _cancel_visible_run(run):
                         yield cancelled_chunk
                     await thread_future
@@ -1767,7 +1761,7 @@ async def _stream_visible_run(
                             run.run_id, _deg_why)
                         _degenerated_reason = _deg_why
                         break
-                    safe_text = markup_buffer.feed(item.delta)
+                    safe_text = _flade_gate.feed(markup_buffer.feed(item.delta))
                     if safe_text:
                         _turn.note_text()
                         _turn.add_text(safe_text)
@@ -1804,14 +1798,19 @@ async def _stream_visible_run(
                     # loggen tools, _trust_interleave faldt, og hele turen røg i
                     # fallback — tools først, ét samlet tekstblok til sidst.
                     # Præcis den fejl Bjørn så efter streaming (2026-09-02).
-                    for _ in (item.tool_calls or [None]):
-                        _turn.note_tool()
+                    for _tc in (item.tool_calls or []):
+                        _turn.note_tool(_tc)
                     _turn.close_segment()
                     continue
                 if isinstance(item, VisibleModelStreamDone):
                     result = item.result
-                    remaining = markup_buffer.flush()
+                    remaining = _flade_gate.feed(markup_buffer.flush())
+                    remaining += _flade_gate.flush()
+                    # 2/11-2026: fundene blev samlet i kontrakten og kastet
+                    # vaek her. Nu foelger de med turen videre til tracet.
+                    _turn.registrer_citationer(markup_buffer.fundet)
                     if remaining:
+                        _turn.add_text(remaining)
                         yield _sse(
                             "delta",
                             {
@@ -1827,28 +1826,38 @@ async def _stream_visible_run(
                             "provider_call_count": 1,
                             "first_pass_input_tokens": item.result.input_tokens,
                             "first_pass_output_tokens": item.result.output_tokens,
+                            # 2/11-2026: citationerne laa i en liste uden
+                            # laesere. Her er sporet der faktisk bliver laest
+                            # — kun sat naar der ER noget at vise, saa en
+                            # almindelig tur ikke faar et tomt felt med.
+                            **(
+                                {"citationer": list(_turn.citationer)}
+                                if _turn.citationer
+                                else {}
+                            ),
                         },
                     )
                     break
 
             await thread_future
         except VisibleModelStreamCancelled:
+            _rem_cancel = _flade_gate.feed(markup_buffer.flush()) + _flade_gate.flush()
+            if _rem_cancel:
+                _turn.add_text(_rem_cancel)
+            from core.services.visible_runs_sections.delivery_settlement import (
+                persist_cancelled_prefix,
+            )
             _cancel_reason = (
                 "user-cancelled" if _visible_run_cancelled(run.run_id)
                 else "client-disconnect"
             )
-            _update_visible_execution_trace(
+            visible_output_text = persist_cancelled_prefix(
                 run,
-                {
-                    "provider_first_pass_status": "cancelled",
-                    "provider_error_summary": _cancel_reason,
-                },
-            )
-            _persist_session_assistant_message(run, "Generation cancelled.")
-            _outcome_state.mark("cancelled")
-            set_last_visible_run_outcome(
-                run,
-                status="cancelled",
+                turn=_turn,
+                outcome_state=_outcome_state,
+                cancel_reason=_cancel_reason,
+                fallback_text=_fp_text.text,
+                update_first_pass_trace=True,
             )
             for cancelled_chunk in _cancel_visible_run(run):
                 yield cancelled_chunk
@@ -1867,7 +1876,7 @@ async def _stream_visible_run(
                 },
             )
             _persist_session_assistant_message(run, bounded_message)
-            _outcome_state.mark("failed")
+            _outcome_state.mark("failed", error=stage_error)
             set_last_visible_run_outcome(
                 run,
                 status="failed",
@@ -1899,6 +1908,15 @@ async def _stream_visible_run(
             user_message = friendly_provider_error_message(exc)
             stage_error = f"first-pass-provider-error: {raw_message}"
             logger.warning("visible_runs first-pass provider error: %s", raw_message)
+            # Slip model-laasen (3/10-2026). Uden dette ville en model der er
+            # nede kile sessionen fast: hver tur ville vaelge den igen, fejle,
+            # og laasen aldrig aendre sig. Naeste tur laaser routerens nye valg.
+            try:
+                from core.services import session_model_pin as _smp_rel
+                _smp_rel.release(str(run.session_id or ""),
+                                 grund=f"provider-fejl: {raw_message[:80]}")
+            except Exception:
+                logger.warning("kunne ikke slippe model-laasen", exc_info=True)
             _update_visible_execution_trace(
                 run,
                 {
@@ -1908,7 +1926,7 @@ async def _stream_visible_run(
                 },
             )
             _persist_session_assistant_message(run, user_message)
-            _outcome_state.mark("failed")
+            _outcome_state.mark("failed", error=stage_error)
             set_last_visible_run_outcome(
                 run,
                 status="failed",
@@ -1934,15 +1952,15 @@ async def _stream_visible_run(
                 },
             )
             _persist_session_assistant_message(run, _deg_user_msg)
-            _outcome_state.mark("failed")
+            _outcome_state.mark("failed", error=stage_error)
             set_last_visible_run_outcome(run, status="failed", error=stage_error)
             for failure_chunk in _fail_visible_run(run, stage_error):
                 yield failure_chunk
             return
 
         if result is None:
-            _outcome_state.mark("failed")  # ellers overskriver _post_process (finally) med "completed"+tom → falsk survival
             stage_error = "first-pass-provider-error: Visible model stream completed without final result"
+            _outcome_state.mark("failed", error=stage_error)  # ellers overskriver _post_process (finally) med "completed"+tom → falsk survival
             _update_visible_execution_trace(
                 run,
                 {
@@ -2133,6 +2151,11 @@ async def _stream_visible_run(
                 heartbeat_interval_s=5.0,
                 heartbeat_phase="first_pass_tools",
                 out=_fp_batch_out,
+                # Autoritativ rundeidentitet (8/12-2026): noeglen er mintet ved
+                # rundens FOEDSEL ovenfor og baeres herfra ind i exec-vejen.
+                # Foer blev den rekonstrueret af step_counter, hvilket gav en
+                # ANDEN noegle end den klienten og SSE-ledningen kender.
+                round_key=getattr(_turn, "round_key", None),
             ):
                 yield _frame
             simple_results = _fp_batch_out["results"]
@@ -2148,15 +2171,15 @@ async def _stream_visible_run(
                     for _lm_n in _lm_added:
                         if _lm_n and _lm_n not in _round_extra_tools:
                             _round_extra_tools.append(str(_lm_n))
-                    # 2026-09-05: udvid præfiks-låsen, så et værktøj han hentede
-                    # frem holder ved til næste tur i stedet for at forsvinde og
-                    # tvinge et nyt load_more_tools (og et nyt præfiks).
+                    # 2026-09-05: laasen holdt et hentet vaerktoej ved til
+                    # naeste tur i stedet for at tvinge en ny hentning.
+                    # 30/9-2026: det — og fletten nedenfor — springes over naar
+                    # `visible_tools_frozen` er sat, for begge aendrer arrayet,
+                    # og arrayet ligger foer hele samtalen. Se
+                    # `hentede_vaerktoejer.py` for maalingen og killswitchen.
                     if _lm_added:
-                        try:
-                            from core.services.session_tool_pin import extend as _pin_extend
-                            _pin_extend(run.session_id, [str(n) for n in _lm_added])
-                        except Exception:
-                            pass
+                        from core.services.hentede_vaerktoejer import udvid_laasen
+                        udvid_laasen(run.session_id, [str(n) for n in _lm_added])
                 except Exception:
                     pass
 
@@ -2169,6 +2192,35 @@ async def _stream_visible_run(
                     },
                 )
 
+                # Settle the cards while the completed command is still the
+                # newest fact.  Prompt assembly can be slow, but it must not
+                # hold a finished result hostage behind its own work.
+                _published: dict = {}
+                _approval_visible_input_pre = None
+                async for _frame in publish_first_pass_results(
+                    simple_results,
+                    run=run,
+                    step_counter=_step_counter,
+                    out=_published,
+                ):
+                    yield _frame
+                    if (_published.pop("approval_snapshot_needed", False)
+                            and _approval_visible_input_pre is None):
+                        # We resume here only after the approval_request frame
+                        # has been handed outward.  Complete the stable
+                        # pre-result snapshot before the resolver may append
+                        # role=tool in another request/thread.
+                        _approval_visible_input_pre = await asyncio.to_thread(
+                            _build_visible_input_with_scope,
+                            tool_scope or "",
+                            run.user_message,
+                            session_id=run.session_id,
+                            provider=run.provider,
+                            model=run.model,
+                            caller_phase="post_tool",
+                        )
+                _resolved_result_texts = _published["resolved_result_texts"]
+
                 # Capture base messages BEFORE any tool results are appended to DB.
                 # This gives us the correct conversation up to (but not including)
                 # the assistant's tool_calls, which we add manually below.
@@ -2177,44 +2229,41 @@ async def _stream_visible_run(
                 from core.services.ollama_visible_prompt import (
                     serialize_ollama_chat_messages,
                 )
-                # 2026-06-08: _build_visible_input blocks main_loop for 6-33s
-                # while waiting on relevance/cognitive_state/frame thread-pool
-                # futures (via .result() calls in prompt_contract). When run
-                # synchronously inside this async generator it freezes the
-                # event loop — bridge dispatch coroutines submitted via
-                # run_coroutine_threadsafe can't make progress, so subsequent
-                # tool calls stall (WORKER-SUBMITTED logged but no bridge
-                # START logged, then 60s WORKER-TIMEOUT). asyncio.to_thread
-                # offloads to a worker thread, keeping the loop free.
-                # KEEPALIVE OGSÅ HER (samme tavse-vindue-rod): _build_visible_input
-                # blokerer 6-33s i en tråd. Uden heartbeat gav dét den anden halvdel af
-                # det tavse vindue der fik forbindelsen cancellet. shield + 5s-beat.
-                _bvi_task = asyncio.ensure_future(asyncio.to_thread(
-                    _build_visible_input,
-                    run.user_message,
-                    session_id=run.session_id,
-                    provider=run.provider,
-                    model=run.model,
-                ))
-                _bvi_start = time.monotonic()
-                _bvi_beats = 0
-                while not _bvi_task.done():
-                    try:
-                        await asyncio.wait_for(asyncio.shield(_bvi_task), timeout=5.0)
-                    except asyncio.TimeoutError:
-                        _bvi_beats += 1
+                # Post-tool assembly reuses the turn cache when its safety
+                # fingerprint still matches.  A miss/expiry/unsafe rebuild is
+                # measured separately; keep it off the event loop and retain
+                # the five-second heartbeat while that worker is active.
+                if _approval_visible_input_pre is None:
+                    _bvi_task = asyncio.ensure_future(asyncio.to_thread(
+                        _build_visible_input_with_scope,
+                        tool_scope or "",
+                        run.user_message,
+                        session_id=run.session_id,
+                        provider=run.provider,
+                        model=run.model,
+                        caller_phase="post_tool",
+                    ))
+                    _bvi_start = time.monotonic()
+                    _bvi_beats = 0
+                    while not _bvi_task.done():
                         try:
-                            touch_active_visible_run(run.run_id)
-                        except Exception:
-                            pass
-                        yield _sse("heartbeat", {
-                            "type": "heartbeat",
-                            "run_id": run.run_id,
-                            "phase": "prompt_assembly_postool",
-                            "elapsed_s": int(time.monotonic() - _bvi_start),
-                            "beat": _bvi_beats,
-                        })
-                visible_input_pre = await _bvi_task
+                            await asyncio.wait_for(asyncio.shield(_bvi_task), timeout=5.0)
+                        except asyncio.TimeoutError:
+                            _bvi_beats += 1
+                            try:
+                                touch_active_visible_run(run.run_id)
+                            except Exception:
+                                pass
+                            yield _sse("heartbeat", {
+                                "type": "heartbeat",
+                                "run_id": run.run_id,
+                                "phase": "prompt_assembly_postool",
+                                "elapsed_s": int(time.monotonic() - _bvi_start),
+                                "beat": _bvi_beats,
+                            })
+                    visible_input_pre = await _bvi_task
+                else:
+                    visible_input_pre = _approval_visible_input_pre
                 base_messages = serialize_ollama_chat_messages(visible_input_pre)
                 # Turens hale. ALT der opstaar undervejs — styringer,
                 # nudges, hook-noter, baggrunds-noter, per-runde-vink —
@@ -2239,172 +2288,6 @@ async def _stream_visible_run(
                         )
                 except Exception:
                     pass
-
-                # Send tool results as SSE events.
-                # For approval_needed, block the run until the user approves/denies.
-                # DB appends happen AFTER this loop so base_messages stays clean.
-                _resolved_result_texts: dict[int, str] = {}
-
-                for _idx, sr in enumerate(simple_results):
-                    if sr["status"] == "approval_needed":
-                        if run.autonomous:
-                            # No user present — auto-deny approval-needed tools immediately
-                            _resolved_result_texts[_idx] = (
-                                f"[{sr['tool_name']}]: Autonomous run cannot approve tool calls — skipped."
-                            )
-                            yield _sse("capability", {
-                                "type": "tool_denied", "tool": sr["tool_name"],
-                                # Uden id'et ville udfaldet ikke finde den linje
-                                # der blev vist da kaldet startede — og der ville
-                                # staa to linjer om samme kald.
-                                "capability_id": str(sr.get("call_id") or ""),
-                            })
-                            continue
-                        if run.trust_all:
-                            # Trust gradient (E8): even in trust mode, DESTRUCTIVE
-                            # tool calls (rm -rf, force-push, drop table, etc.)
-                            # require explicit user approval. The bash tool tags
-                            # those with classification="destructive" in its
-                            # result; same for any future tool that adopts the
-                            # convention. Reversible/normal calls auto-approve
-                            # as before.
-                            _classification = str(sr["result"].get("classification", "") or "")
-                            if _classification == "destructive":
-                                # Fall through to approval-card path below.
-                                pass
-                            else:
-                                _resolved_result_texts[_idx] = str(sr["result"].get("result_text") or "")
-                                yield _sse("capability", {"type": "tool_approved", "tool": sr["tool_name"], "auto": True})
-                                continue
-                        approval_id = f"approval-{uuid4().hex[:12]}"
-                        created_at = datetime.now(UTC).isoformat()
-                        # Under laas: den ANDEN proces kan have kort vi ikke
-                        # kender, og en rå dict-skrivning + gemning ville slette dem.
-                        saet_godkendelse(approval_id, _ar.build_request(
-                            tool_name=sr["tool_name"],
-                            arguments=sr["arguments"],
-                            result=sr["result"],
-                            run=run, created_at=created_at))
-                        # 2026-05-24 (Claude): tag the sr so the persistence
-                        # loop can later check if resolve_pending_approval
-                        # already wrote role=tool to chat (chat_persisted flag
-                        # in approval state).
-                        sr["approval_id"] = approval_id
-                        # Skygge: registrér kaldet i godkendelses-broen, så
-                        # digesten over (værktøj, argumenter) gemmes SAMTIDIG
-                        # med at kortet vises. Ændrer intet — se
-                        # `approval_bridge_shadow`.
-                        try:
-                            from core.services.approval_bridge_shadow import note_requested
-                            note_requested(approval_id, tool_name=sr["tool_name"],
-                                           arguments=sr["arguments"],
-                                           run_id=run.run_id or "",
-                                           session_id=run.session_id or "")
-                        except Exception:
-                            pass
-                        _set_visible_approval_state(approval_id, {
-                            "approval_id": approval_id,
-                            "status": "pending",
-                            **_ar.build_request(
-                                tool_name=sr["tool_name"],
-                                arguments=sr["arguments"],
-                                result=sr["result"],
-                                run=run, created_at=created_at),
-                        })
-                        _publicer_approval_requested(
-                            approval_id=approval_id, tool=sr["tool_name"],
-                            run_id=run.run_id, session_id=run.session_id,
-                            result=sr["result"],
-                        )
-                        yield _sse("approval_request", {
-                            "type": "approval_request",
-                            "approval_id": approval_id,
-                            "tool": sr["tool_name"],
-                            "message": sr["result"].get("message", ""),
-                            "detail": (
-                                sr["result"].get("path")
-                                or sr["result"].get("command", "")
-                            ),
-                        })
-                        # Vent på brugeren — MED keepalive. Uden heartbeats tolker
-                        # _translation_loop 180s tavshed som en død kilde og river det
-                        # levende run ned (se approval_wait-modulets docstring).
-                        _appr_out: dict = {}
-                        async for _appr_frame in wait_for_approval(
-                            approval_id=approval_id, tool_name=sr["tool_name"],
-                            run_id=run.run_id, round_no=0, out=_appr_out,
-                        ):
-                            yield _appr_frame
-                        _resolved = _appr_out["result_text"]
-                        if _resolved is None:
-                            _resolved_result_texts[_idx] = f"[{sr['tool_name']}]: Tool call denied by user."
-                            yield _sse("capability", {
-                                "type": "tool_denied", "tool": sr["tool_name"],
-                                # Uden id'et ville udfaldet ikke finde den linje
-                                # der blev vist da kaldet startede — og der ville
-                                # staa to linjer om samme kald.
-                                "capability_id": str(sr.get("call_id") or ""),
-                            })
-                        else:
-                            _resolved_result_texts[_idx] = _resolved
-                            yield _sse("capability", {
-                                "type": "tool_result", "tool": sr["tool_name"],
-                                "status": "ok",
-                                "capability_id": str(sr.get("call_id") or ""),
-                            })
-                        continue
-                    # ── Gate-blocked tools (veto gate or decision gate) ──
-                    if sr["status"] == "gate_blocked":
-                        _gate_type = str(sr.get("result", {}).get("gate_type", "unknown"))
-                        _gate_msg = str(sr.get("result", {}).get("message", ""))
-                        _resolved_result_texts[_idx] = f"[{_gate_type}] {_gate_msg}"
-                        yield _sse("capability", {
-                            "type": "gate_blocked",
-                            "gate_type": _gate_type,
-                            "tool": sr["tool_name"],
-                            "message": _gate_msg,
-                        })
-                        yield _sse("working_step", {
-                            "type": "working_step",
-                            "run_id": run.run_id,
-                            "action": sr["tool_name"],
-                            "step": _step_counter - len(simple_results) + _idx + 1,
-                            "status": "done",
-                        })
-                        continue
-                    _resolved_result_texts[_idx] = sr["result_text"]
-                    from core.services.tool_chip_payload import build_tool_capability_payload
-                    yield _sse("capability", build_tool_capability_payload(
-                        tool=sr["tool_name"],
-                        status=sr["status"],
-                        arguments=sr.get("arguments"),
-                        result_text=sr.get("result_text", ""),
-                        # Modellens eget kald-id: uden det kan resultatet ikke
-                        # finde den linje der blev vist da kaldet startede.
-                        call_id=str(sr.get("call_id") or ""),
-                    ))
-                    yield _sse("working_step", {
-                        "type": "working_step",
-                        "run_id": run.run_id,
-                        "action": sr["tool_name"],
-                        "step": _step_counter - len(simple_results) + _idx + 1,
-                        "status": "done",
-                    })
-                    # App-self-control (spec 2026-06-15): hvis tool'et bad om et
-                    # app-skift (request_app_action), emit et inline system-event
-                    # som desk viser som godkendelseskort. run.user_message giver
-                    # den besked der skal gen-sendes efter godkendelse.
-                    try:
-                        from core.tools.app_control_tool import build_app_action_event
-                        _app_ev = build_app_action_event(
-                            sr.get("result"),
-                            user_message=run.user_message,
-                            session_id=run.session_id or "",
-                        )
-                        if _app_ev:
-                            yield _sse("app_action_request", _app_ev)
-                    except Exception:
-                        pass
 
                 # Persist tool results to session DB after all approvals are resolved.
                 # 2026-05-24 (Claude): skip when resolve_pending_approval already
@@ -2499,46 +2382,26 @@ async def _stream_visible_run(
                 except Exception:
                     _agentic_budget = {}
                 _AGENTIC_MAX_ROUNDS = int(_agentic_budget.get("max_rounds") or 100)
-                # Harness Part 1 (earned model-trust): set True if this run shows any degeneration
-                # (no-progress spin / hollow promise / and — at finalize — failed/interrupted status).
-                # Read at run finalize by record_run_outcome. Additive; changes no control flow.
-                _run_degenerated = False
-                _agentic_tools = _get_tool_defs()
-                # ── Tool router: scope tool defs to a relevant subset ──
-                # Falls back to the full list silently if anything goes wrong.
+                # Earned model-trust evidence is separate from loop control.
+                # Distinct causes prevent a recovered nudge from clearing a genuine failure.
+                from core.services.visible_run_trust import RunTrustEvidence
+                _run_trust = RunTrustEvidence()
+                # Boy Scout split (16/11-2026): agent-loopens toolbox-bygning
+                # bor nu i en fokuseret enhed og bruger SAMME builder som
+                # første pas. Scope gives eksplicit; en ContextVar der tabes
+                # over generator-/trådgrænsen må ikke skifte 84 ↔ 105 tools og
+                # invalidere hele DeepSeek-præfikset.
                 try:
-                    from core.services.tool_router import select_tools as _select_tools
-                    _selection = _select_tools(
-                        user_message=run.user_message,
-                        session_id=run.session_id,
-                        lane="autonomous" if run.autonomous else "visible",
-                        run_id=run.run_id,
+                    from core.services.visible_agentic_toolbox import build_agentic_toolbox
+                    _agentic_tools = build_agentic_toolbox(
+                        run,
+                        tool_scope=tool_scope or "",
+                        get_definitions=_get_tool_defs,
                     )
-                    if not _selection.fallback_used:
-                        # ── PRÆFIKS-LÅS (2026-09-05) ────────────────────────
-                        # Routeren valgte et NYT sæt pr. besked (målt 4/9: 58,
-                        # 59, 61, 80-88 værktøjer på forskellige ture). Tools-
-                        # arrayet ligger lige efter systembeskeden i DeepSeeks
-                        # template, så et nyt sæt bryder cachen dér og hele
-                        # historikken bagefter — op til 160k tokens — betales
-                        # fuldt hver tur. Hovedbogen viste hit frosset på
-                        # 6.400-8.320 (= systembeskeden) mens miss voksede til
-                        # 76k. Nu bestemmer routeren ÉN gang pr. session.
-                        from core.services.session_tool_pin import resolve as _pin_resolve
-                        _names, _pin_src = _pin_resolve(
-                            run.session_id, list(_selection.selected_names))
-                        _selected_set = set(_names)
-                        _agentic_tools = [
-                            d for d in _agentic_tools
-                            if ((d.get("function") or {}).get("name") or d.get("name") or "") in _selected_set
-                        ]
-                        logger.info(
-                            "tool-router run_id=%s valgt=%d sendt=%d kilde=%s",
-                            run.run_id, len(_selection.selected_names),
-                            len(_agentic_tools), _pin_src,
-                        )
                 except Exception:
-                    pass  # keep full list on any error
+                    # Samme fail-open som før: en router-/pin-fejl må ikke
+                    # koste turen alle dens værktøjer. Stadig eksplicit scope.
+                    _agentic_tools = _get_tool_defs(scope=tool_scope or "")
                 _all_followup_parts: list[str] = []
                 # I1-heal (2026-06-30): thinking-modeller (deepseek-v4-flash m.fl.) lægger
                 # nogle gange HELE svaret i reasoning. Vi akkumulerer reasoning-deltaerne
@@ -2555,16 +2418,28 @@ async def _stream_visible_run(
                 _ds_active: dict[str, str] = {}
                 from core.services import decision_signal_staging as _dss
 
+                # Klasse-2-advarsler til MODELLEN — ikke i _a_parts, saa Bjoern
+                # ikke ser en dublet. Begrundelser: visible_run_guard_notices.
+                _vaerns_advarsler: list[str] = []
+                from core.services import visible_run_guard_notices as _gn
+
                 def _exchange_text() -> str:
                     """Assistant-turen til modellen = rent svar (_a_parts) + efemere
-                    decision-noter. _a_parts forbliver ren (persist + resolution-tjek)."""
-                    return _dss.compose_exchange_text(_a_parts, _ds_active)
+                    decision-noter. _a_parts forbliver ren (persist + resolution-tjek).
+
+                    3/10: klasse-3-noter filtreres UD paa vejen til modellen — se
+                    visible_run_guard_notices. Listen selv roeres ikke.
+                    """
+                    _rene = _gn.fjern_menneske_noter(_a_parts)
+                    _tekst = _dss.compose_exchange_text(_rene, _ds_active)
+                    return _tekst + "".join(_vaerns_advarsler)
 
                 # Udskilt til visible_followup_results (Boy Scout, 18/9-2026) —
                 # og baerer nu kaldets status, saa en fejl ogsaa er en fejl i den
                 # gemte tur. Navnet bindes her, fordi begge kalde-steder nedenfor
                 # bruger det.
                 from core.services.visible_followup_results import (
+                    med_react_nudge as _med_react_nudge,
                     to_followup_results as _to_followup_results,
                 )
 
@@ -2575,12 +2450,16 @@ async def _stream_visible_run(
                 )
                 # Tur-akkumulering (first-pass native tools) — genbruger SAMME
                 # tool_calls + results som ToolExchange'en; side-effekt-frit.
+                #
+                # Den gemte tur faar den RENE liste (16/10-2026). Nudgen hoerer
+                # i prompt-kopien nedenfor: laa den her, blev den skrevet ind i
+                # `tool_result.content` og gjorde en JSON-streng ugyldig.
                 _turn.add_tools(_collected_native_tool_calls, _fp_followup_results)
                 _followup_exchanges: list[_vf.ToolExchange] = [
                     _vf.ToolExchange(
                         text="",
                         tool_calls=list(_collected_native_tool_calls),
-                        results=_fp_followup_results,
+                        results=_med_react_nudge(_fp_followup_results),
                         # Thinking-mode replay (Deepseek v4-pro/reasoner):
                         # the API rejects followups if reasoning_content from
                         # the prior assistant turn isn't sent back verbatim.
@@ -2648,7 +2527,7 @@ async def _stream_visible_run(
                     _oneiric_control_day = False
                 try:
                     from core.services.dream_bias_engine import get_active_dream_bias
-                    _bias = get_active_dream_bias(workspace_id="default")
+                    _bias = get_active_dream_bias(workspace_id=current_workspace_name())
                     if _bias and not _oneiric_control_day:
                         _persistence_mod = float(_bias["threshold_bias"].get("loop_persistence", 0.0))
                         _intensity = float(_bias.get("intensity") or 0.0)
@@ -2692,6 +2571,14 @@ async def _stream_visible_run(
                 # 70 annoncerede, tool_choice=required) — det er ikke dét.
                 _hollow_promise_nudges = 0
                 _HOLLOW_MAX_NUDGES = 2
+                # Skill-beslutning (2/10-2026): ét stærkt match = ét krav om
+                # svar. Cap 1, samme grund som hollow-promise-loftet.
+                _skill_gate_nudges = 0
+                _repetition_nudges = 0  # gentagelses-vagt: max ÉN pr. run
+                # Stillingtagen til næste skridt (Bjørn 7/10-2026): noten der
+                # fyrer ved tur-afslutning når turen udførte arbejde og intet
+                # forslag blev lagt. Cap 1, samme grund som de to ovenfor.
+                _suggest_standing_nudges = 0
                 _hollow_force_next = False      # redesign 4/9: næste runde tvinges m. tool_choice=required
                 _hollow_await_outcome = False   # udfald af den tvungne runde skal persisteres
                 # Eskalerende synthese-pause (Bjørn 2026-06-17 "spinner→død"-roden):
@@ -2706,9 +2593,16 @@ async def _stream_visible_run(
                 _forced_finalize_seen = False
                 _a_pending_tool_intent = False
                 _a_finish_reason = ""
-                # Batch-vink: maalt 13/9 kaldte 304 af 366 runder ÉT vaerktoej.
-                _forrige_runde_kald = 0
-                _batch_vink_vist = 0
+                # Batch-vinket blev FJERNET 10/10-2026. Det stod i halen i runde
+                # 4 af et run, og runde 5 fulgte — én ekstra runde pr. tur for
+                # et stil-raad. Målt samme døgn: syv runs ramte 45-runde-loftet
+                # med 65-110 kald (~1,8 kald pr. runde) efter tre uger hvor
+                # vinket kostede en runde pr. tur uden at flytte tallet. Det
+                # dublerede desuden workflow-kontrakten, der allerede står
+                # permanent i prompten: «call EVERY tool that step needs — all
+                # at once, in the same round». Se `run_trailing`s docstring om
+                # ARTEN: en raadgivning maa ikke vaere grunden til at turen
+                # fortsaetter.
                 # CUT-OFF-flag (12. sep 2026 — ROD-ÅRSAG til UnboundLocalError):
                 # initialiseres HER, ikke kun pr. forsøg inde i loopet. To tidlige
                 # udgange i loopets FØRSTE runde — `provider-not-supported` (~2729)
@@ -2771,6 +2665,17 @@ async def _stream_visible_run(
                     _agentic_temp, _agentic_top_p = 0.3, 0.9
                 for _agentic_round in range(_AGENTIC_MAX_ROUNDS):
                     _run_stage = f"agentic_round_{_agentic_round + 1}"
+                    # HVER RUNDE ER SIT EGET FORSØG (7/12-2026): turens
+                    # identitet blev bundet før første pas, men en agentisk
+                    # runde er et NYT fysisk kald til udbyderen. Uden en frisk
+                    # nøgle her deler alle runder turens attempt_id, og et
+                    # fejlet forsøg kan ikke skelnes fra det der erstattede
+                    # det. Nøglen er intern og genereres af os.
+                    try:
+                        from core.services.inference_identity import bind as _bind_round
+                        _bind_round("visible_run", "agentic_round")
+                    except Exception:
+                        pass
                     # LUKKER PROCESSEN? Så stop her, ved rundegrænsen.
                     #
                     # Målt 11/9-2026: uden dette kørte turen runde 3 → 10 EFTER
@@ -2811,6 +2716,30 @@ async def _stream_visible_run(
                         run_id=run.run_id, round_num=_agentic_round + 1,
                     )
                     _set_round_ctx(_round_event_id)
+                    # Samme runde-tal som `agentic_round_start`: iteration i er runde i+1 (første pas er 0).
+                    from core.services.visible_round_identity import begin_round as _begin_round
+                    _rf = _begin_round(run.run_id, _turn, _agentic_round + 1)
+                    if _rf:
+                        yield _rf
+                    # Rundemanifest (2/12-2026): runden findes, med hvilken
+                    # provider/model. Den faktiske størrelse pr. runde står
+                    # allerede i `costs` (input_tokens) — joinet på run_id, så
+                    # her registreres kun EKSISTENSEN af runden.
+                    # Kun synlige ture (2/12-2026): autonome koersler gaar gennem
+                    # SAMME loekke og har en raekke i `visible_runs`, saa uden
+                    # dette vaern skriver de 27 af 46 runder. Maalt foer vaernet.
+                    if str(run.run_id).startswith("visible-"):
+                        try:
+                            from core.services.visible_prompt_manifest import gem_runde as _gem_runde
+                            _gem_runde(
+                                run_id=run.run_id,
+                                round_num=_agentic_round + 1,
+                                provider=str(run.provider or ""),
+                                model=str(run.model or ""),
+                                prompt_chars=0, section_count=0,
+                            )
+                        except Exception:  # observabilitet maa aldrig vaelte en tur
+                            pass
                     # Measure inter-round gap: tid fra forrige round-end til
                     # at this round actually starts LLM work. Bjørn
                     # observed May 7 that the gap sometimes feels very
@@ -2872,6 +2801,26 @@ async def _stream_visible_run(
                             })
                         except Exception:
                             pass
+                    # ── Rundeskille (1/10-2026) ──────────────────────────────
+                    # Runderne blev lagt sammen med "".join() uden separator, så
+                    # runde N's sidste sætning og runde N+1's første smeltede
+                    # sammen. Målt i Bjørns besked 1/10-2026: «...koster én fil.
+                    # Skillen er læst...» blev gemt som «...koster én fil.Skillen
+                    # er læst...» — præcis ÉT lim-sted i 6.714 tegn, og det lå på
+                    # rundeskiftet. Det næste skift var rent, fordi modellen dér
+                    # selv skrev et indledende \n\n. Vi må ikke afhænge af det.
+                    # Separatoren lægges FØR snapshot'et nedenfor, så en retry-
+                    # trunkering beholder den; overskydende blanklinjer kollapses
+                    # af normalize_markdown_structure (\n{3,} → \n\n) på den
+                    # gemte tekst. Delta'en sendes også, så live-visningen
+                    # stemmer med det der persisteres.
+                    if _all_followup_parts and not _all_followup_parts[-1].endswith("\n"):
+                        _all_followup_parts.append("\n\n")
+                        yield _sse("delta", {
+                            "type": "delta",
+                            "run_id": run.run_id,
+                            "delta": "\n\n",
+                        })
                     _a_parts = []
                     _a_tool_calls: list[dict] = []
                     _a_round_reasoning: str = ""  # captured from FollowupDone
@@ -2888,6 +2837,7 @@ async def _stream_visible_run(
                     # retry would otherwise introduce). Snapshot is taken ONCE per
                     # round and is stable across attempts.
                     _round_partial_snapshot = len(_all_followup_parts)
+                    _turn.mark_round_partial()
                     # ── Lean agentic-prompt snapshot (spec §4.7, I7) ─────────────
                     # RETRY-IDENTITY-INVARIANT: lean-vs-full-beslutningen + de
                     # resulterende messages snapshottes HER, ÉN gang pr. runde, FØR
@@ -2918,6 +2868,16 @@ async def _stream_visible_run(
                     # Halen sendes nu som sin egen liste og haeftes paa EFTER
                     # exchanges, hvor den ikke forskyder noget.
                     _tur_hale.ny_runde()
+                    # agent-contract-v1 (B): terminale agent-resultater for netop dette
+                    # runs ejer + session claimes foer requesten. Vedvarende, saa
+                    # historikken ikke skifter mellem runder (se run_trailing).
+                    from core.services.agent_result_inbox import add_to_turn_tail as _ar_til_hale
+                    _ar_til_hale(
+                        _tur_hale,
+                        owner_user_id=run.user_id,
+                        session_id=run.session_id or "",
+                        runde=_agentic_round + 1,
+                    )
                     try:
                         if _agentic_round >= 1 and _vf.agentic_lean_prompt_enabled():
                             _lean_msgs, _lean_metrics = _vf.build_lean_base_messages(
@@ -3075,32 +3035,23 @@ async def _stream_visible_run(
                     # runder får derfor at vide hvor de er, så han kan samle sine
                     # kald og runde af i stedet for at blive klippet midt i en
                     # tanke. Append-only trailing tur → cache-præfikset er urørt.
+                    # Budget-varslet og Nexus-noten bor i `round_advisory_notes`
+                    # (Boy Scout-udskillelse 6/12-2026).
                     if not _is_last_round:
-                        try:
-                            from core.services.round_budget_notice import (
-                                round_budget_notice as _rbn,
-                            )
-                            _varsel = _rbn(
-                                round_index=_agentic_round,
-                                max_rounds=_AGENTIC_MAX_ROUNDS,
-                            )
-                        except Exception:
-                            _varsel = ""
-                        if _varsel:
-                            _tur_hale.tilfoej_runde(_varsel)
-                    if not _is_last_round:
-                        try:
-                            from core.services.tool_batch_notice import tool_batch_notice as _tbn
-                            _vink = _tbn(
-                                forrige_runde_kald=_forrige_runde_kald,
-                                runder_tilbage=_AGENTIC_MAX_ROUNDS - _agentic_round,
-                                gange_vist=_batch_vink_vist,
-                            )
-                        except Exception:
-                            _vink = ""
-                        if _vink:
-                            _batch_vink_vist += 1
-                            _tur_hale.tilfoej_runde(_vink)
+                        from core.services.round_advisory_notes import laeg_rundens_noter
+                        laeg_rundens_noter(
+                            _tur_hale, round_index=_agentic_round,
+                            max_rounds=_AGENTIC_MAX_ROUNDS, run_id=run.run_id,
+                            tool_scope=tool_scope or "")
+                    # 30/10-2026 (Bjørn): «suggest_next_task laver rod igen, så
+                    # det hjalp ikk. flyt den bare tilbage igen». Noten laa her
+                    # som RAADGIVNING i halen og blev FYRET — runtime-maalingen
+                    # viste raadgivning=1 i hver runde. Den hjalp ikke: den
+                    # gjorde forslaget til en fast takt i stedet for en
+                    # beslutning, og forslagene blev selv-refererende (de
+                    # handlede om noten selv). Reglen bor derfor igen KUN i
+                    # `output_discipline` i praefikset. Genindfoer den ikke uden
+                    # at maale mod baseline 17,8 assistent-beskeder/dag.
                     if _is_last_round:
                         _forced_finalize_seen = True
                         # Behold listen hos de udbydere der ER maalt til at
@@ -3119,18 +3070,34 @@ async def _stream_visible_run(
                             "Skriv nu dit endelige svar til brugeren i prosa, baseret "
                             "på værktøjs-resultaterne ovenfor. Kald IKKE flere værktøjer "
                             "— opsummer hvad du fandt og svar direkte.")
-                    # Merge in tools added by load_more_tools in previous rounds
+                    # Flet de hentede definitioner ind — med mindre arrayet er
+                    # frosset. Logikken og maalingen bor i
+                    # `hentede_vaerktoejer.flet_ind`; frosset koster hentningen
+                    # intet praefiks, men kraever at modellen bruger
+                    # `call_loaded_tool` for at kalde vaerktoejet.
                     if _round_tool_definitions is not None and _round_extra_tools:
-                        _all_defs = _get_tool_defs() or []
-                        _extra_set = set(_round_extra_tools)
-                        _existing_names = {
-                            ((d.get("function") or {}).get("name") or d.get("name") or "")
-                            for d in _round_tool_definitions
-                        }
-                        for _xd in _all_defs:
-                            _xn = (_xd.get("function") or {}).get("name") or _xd.get("name") or ""
-                            if _xn in _extra_set and _xn not in _existing_names:
-                                _round_tool_definitions = list(_round_tool_definitions) + [_xd]
+                        from core.services.hentede_vaerktoejer import flet_ind
+                        _round_tool_definitions = flet_ind(
+                            _round_tool_definitions, _round_extra_tools,
+                            _get_tool_defs(scope=tool_scope or "") or [])
+
+                    # ── Hale-telemetri (8/10-2026) ──────────────────────────
+                    # Halen sendes i HVER runde, men der fandtes intet tal paa
+                    # hvad den bar. Uden det kan en note der bliver haengende —
+                    # den gamle fejl var 2.226 gen-sendinger over 416 ture —
+                    # ikke ses i driften, kun ved at grave i koden. Ét event pr.
+                    # runde, taget her hvor rundens vink er lagt og halen er
+                    # komplet. Self-safe: telemetri maa ALDRIG vaelte en tur.
+                    try:
+                        from core.eventbus.bus import event_bus as _hale_eb
+                        _hale_eb.publish("runtime.visible_run_tail", {
+                            "run_id": run.run_id,
+                            "round": _agentic_round + 1,
+                            "session_id": run.session_id or "",
+                            **_tur_hale.telemetri(),
+                        })
+                    except Exception:
+                        logger.debug("hale-telemetri kunne ikke publiceres", exc_info=True)
 
                     # ── Fase 1 inner attempt-loop (spec §4.1): re-runs THIS round's
                     # model-sampling on a retryable transient failure (round-retry that
@@ -3190,7 +3157,29 @@ async def _stream_visible_run(
                             pump_temp=_agentic_temp,
                             pump_top_p=_agentic_top_p,
                             pump_tool_choice=_round_tool_choice,
+                            # Scope bindes som default-arg, saa hver attempt's
+                            # worker-traad ser praecis dette runs scope.
+                            pump_tool_scope=tool_scope or "",
                         ) -> None:
+                            # KONTEKST-PROPAGATION (2026-10-22, maalt rod): den
+                            # agentiske runde byggede sin prompt med TOMT scope —
+                            # `copy_context()` alene er ikke nok, fordi
+                            # `stream_visible_followup` kalder prompt-byggeren
+                            # inde i worker-traaden, hvor ContextVar'en ikke
+                            # foelger med. Maalt paa Bjorns egen tur
+                            # (visible-0d94113a): runde 1 fik CODE MODE, runde 2
+                            # fik "uden mode-signal" — orienteringen blev kastet
+                            # vaek i hver efterfoelgende runde. Saettes derfor
+                            # EKSPLICIT her, symmetrisk med `pump_first_pass`.
+                            _scope_token_ag = None
+                            try:
+                                from core.tools.tool_scoping import (
+                                    set_tool_scope as _set_scope_ag,
+                                )
+                                if pump_tool_scope:
+                                    _scope_token_ag = _set_scope_ag(pump_tool_scope)
+                            except Exception:
+                                _scope_token_ag = None
                             try:
                                 _gen = _vf.stream_visible_followup(
                                     provider=pump_provider,
@@ -3254,6 +3243,16 @@ async def _stream_visible_run(
                                 except Exception:
                                     pass
                             finally:
+                                # Executor-traade genbruges: lad aldrig dette
+                                # runs scope blive haengende til en senere
+                                # prompt-assembly i samme traad.
+                                try:
+                                    from core.tools.tool_scoping import (
+                                        reset_tool_scope as _reset_scope_ag,
+                                    )
+                                    _reset_scope_ag(_scope_token_ag)
+                                except Exception:
+                                    pass
                                 loop.call_soon_threadsafe(q.put_nowait, sentinel)
 
                         logger.info(
@@ -3406,12 +3405,18 @@ async def _stream_visible_run(
                                     # så en tur med flere runder tabte den helt.
                                     _turn.note_text()
                                     _ren = _skrub.foed(_a_item.delta)
-                                    if _ren:
-                                        _turn.add_text(_ren)
+                                    # Flade-frigivelsesgate på followup-vejen
+                                    # (2/12-2026): SAMME run-lokale gate som
+                                    # first-pass. Uden den gik followup-deltaer rå
+                                    # til SSE mens persistensen normaliserede — to
+                                    # projektioner af samme svar.
+                                    _safe = _flade_gate.feed(_ren) if _ren else ""
+                                    if _safe:
+                                        _turn.add_text(_safe)
                                         yield _sse("delta", {
                                             "type": "delta",
                                             "run_id": run.run_id,
-                                            "delta": _ren,
+                                            "delta": _safe,
                                         })
                                 continue
                             if isinstance(_a_item, _vf.FollowupReasoningDelta):
@@ -3429,8 +3434,8 @@ async def _stream_visible_run(
                                 continue
                             if isinstance(_a_item, _vf.FollowupToolCalls):
                                 _a_tool_calls.extend(_a_item.tool_calls)
-                                for _ in (_a_item.tool_calls or [None]):
-                                    _turn.note_tool()
+                                for _tc in (_a_item.tool_calls or []):
+                                    _turn.note_tool(_tc)
                                 _turn.close_segment()
                                 continue
                             if isinstance(_a_item, _vf.FollowupFailed):
@@ -3472,20 +3477,29 @@ async def _stream_visible_run(
                                 _a_finish_reason = str(_a_item.finish_reason or "")
                                 _a_pending_tool_intent = bool(
                                     getattr(_a_item, "pending_tool_intent", False))
+                                # Flade-gate på followup-vejen (2/12-2026).
+                                # Beslutning: flush ved HVER FollowupDone. Hver
+                                # followup-runde er en selvstændig modelfuldførelse
+                                # med sin egen komplette tekst; en fence der ikke
+                                # lukker inden runden slutter kan ikke blive en
+                                # gyldig flade i denne runde. At holde på tværs af
+                                # runder ville blande tekst fra to svar og lade en
+                                # uafsluttet fence stå og vente på et delta der
+                                # aldrig kommer. Følgen er bevidst: en flade kan
+                                # IKKE bygges over to followup-runder.
                                 _rest = _skrub.skyl()
+                                if _rest:
+                                    _rest = _flade_gate.feed(_rest)
+                                if _a_item.text and not _a_parts:
+                                    _a_parts.append(_a_item.text)
+                                    _all_followup_parts.append(_a_item.text)
+                                    _rest += _flade_gate.feed(_a_item.text)
+                                _rest += _flade_gate.flush()
                                 if _rest:
                                     _turn.add_text(_rest)
                                     yield _sse("delta", {
                                         "type": "delta", "run_id": run.run_id,
                                         "delta": _rest,
-                                    })
-                                if _a_item.text and not _a_parts:
-                                    _a_parts.append(_a_item.text)
-                                    _all_followup_parts.append(_a_item.text)
-                                    yield _sse("delta", {
-                                        "type": "delta",
-                                        "run_id": run.run_id,
-                                        "delta": _a_item.text,
                                     })
                                 # Stash reasoning so the ToolExchange built below
                                 # carries it forward to the next followup round.
@@ -3623,6 +3637,20 @@ async def _stream_visible_run(
                                 _fo_from_p, _fo_from_m = _active_provider, _active_model
                                 _active_provider, _active_model = _fo_target
                                 _did_failover = True
+                                # MN-004 (Bjoern 9/12-2026): de exchanges der nu
+                                # genbruges, kommer fra den provider vi forlod.
+                                # Uden markeringen ser det ud som om modellen
+                                # husker sin EGEN taenkning, mens den laeser en
+                                # andens. Markeringen foelger med exchangen ind i
+                                # beskedlisten og overlever replay.
+                                try:
+                                    import dataclasses as _dc_fo
+                                    _followup_exchanges = [
+                                        _dc_fo.replace(_ex_fo, reasoning_translated=True)
+                                        for _ex_fo in _followup_exchanges
+                                    ]
+                                except Exception:
+                                    pass
                                 # Budget: a failover consumes a turn-retry slot so the
                                 # whole turn stays bounded even if the fallback also dies.
                                 _turn_total_retries += 1
@@ -3671,6 +3699,7 @@ async def _stream_visible_run(
                                     pass
                                 _round_epoch += 1
                                 del _all_followup_parts[_round_partial_snapshot:]
+                                _turn.discard_round_partial()
                                 yield _sse("round_restart_discard_partial", {
                                     "type": "round_restart_discard_partial",
                                     "run_id": run.run_id,
@@ -3726,10 +3755,7 @@ async def _stream_visible_run(
                                 # truncated on the exhausting attempt) + an honest
                                 # note so the user never gets a blank loss. The
                                 # interruption nerve still fires below.
-                                _exhaust_note = (
-                                    "\n\n_(Forbindelsen blev ved med at glippe — "
-                                    "jeg prøvede igen et par gange men måtte give op. "
-                                    "Her er hvad jeg nåede; sig til, så fortsætter jeg.)_")
+                                _exhaust_note = _gn.forbindelsen_glippede()  # klasse 3
                                 _a_parts.append(_exhaust_note)
                                 _all_followup_parts.append(_exhaust_note)
                                 yield _sse("delta", {
@@ -3773,6 +3799,7 @@ async def _stream_visible_run(
                         #   persisted answer (_all_followup_parts) is already truncated;
                         #   only the live on-screen partial would briefly duplicate.
                         del _all_followup_parts[_round_partial_snapshot:]
+                        _turn.discard_round_partial()
                         yield _sse("round_restart_discard_partial", {
                             "type": "round_restart_discard_partial",
                             "run_id": run.run_id,
@@ -3886,24 +3913,27 @@ async def _stream_visible_run(
                     # abandoned mid-token; we'll re-enter the loop with the
                     # steer added so the next round picks up where we steered.
                     if _mid_round_steers:
-                        for s in _mid_round_steers:
-                            content = str(s.get("content") or "").strip()
-                            if not content:
-                                continue
-                            _tur_hale.tilfoej_vedvarende(content)
-                            stop_words = ("stop", "stop.", "cancel", "afbryd", "abort", "stop nu")
-                            if content.strip().lower() in stop_words:
-                                _agentic_loop_exit_reason = "user-steer-stop-mid-stream"
-                                break
                         # Record the abandoned partial as an empty exchange so
                         # the next prompt has a clean slate (no half-tool-calls
-                        # leaked into the followup history).
+                        # leaked into the followup history). Den laegges FOER
+                        # styringen: partialen blev skrevet foer brugeren greb
+                        # ind. Laa styringen foerst, stod partialen som den
+                        # SIDSTE besked og modellen ville fortsaette den
+                        # afbrudte tekst i stedet for at foelge styringen.
                         _followup_exchanges.append(
                             _vf.ToolExchange(
                                 text=_exchange_text(),
                                 tool_calls=[], results=[],
                             )
                         )
+                        # Styringen gaar i HISTORIKKEN, ikke i halen
+                        # (7/10-2026): i halen blev den gensendt som frisk
+                        # brugerbesked i hver runde. Se ToolExchange.user_message.
+                        from core.services.visible_run_steers import append_real_user_steers
+                        _, _mid_steer_stop = append_real_user_steers(
+                            _followup_exchanges, _mid_round_steers)
+                        if _mid_steer_stop:
+                            _agentic_loop_exit_reason = "user-steer-stop-mid-stream"
                         try:
                             _save_agentic_checkpoint(
                                 run_id=run.run_id,
@@ -4023,15 +4053,32 @@ async def _stream_visible_run(
                     # blev der kaldt et værktøj (resolved) eller ej (still_hollow)?
                     if _hollow_await_outcome:
                         _hollow_await_outcome = False
+                        _run_trust.hollow_outcome(tool_calls=len(_a_tool_calls or []))
                         _hp_resolved = True   # ved vi det ikke, siger vi ingenting
                         try:
                             from core.services.hollow_promise_round import note_outcome as _hp_out
+                            # Navnene med, ikke kun antallet: `resolved` siger
+                            # «et værktøj blev kaldt», og uden navnene kan ingen
+                            # senere måling afgøre om det var det rigtige (målt
+                            # 12/12-2026: 83 % resolved mod 1,4 % faktisk
+                            # opfølgning — forskellen var usynlig i payloaden).
+                            _hp_navne: list[str] = []
+                            for _tc in (_a_tool_calls or []):
+                                _n = None
+                                if isinstance(_tc, dict):
+                                    _fn = _tc.get("function")
+                                    if isinstance(_fn, dict):
+                                        _n = _fn.get("name")
+                                    _n = _n or _tc.get("name")
+                                if _n:
+                                    _hp_navne.append(str(_n))
                             _hp_resolved = _hp_out(
                                 run_id=run.run_id, provider=str(_active_provider or ""),
                                 model=str(_active_model or ""), round_index=_agentic_round + 1,
                                 session_id=str(run.session_id or ""),
                                 forced=bool(_hollow_forced_this_round),
-                                tool_calls=len(_a_tool_calls or []))
+                                tool_calls=len(_a_tool_calls or []),
+                                tool_names=_hp_navne)
                         except Exception:
                             pass
                         # ── BEGGE TVUNGNE FORSØG SLOG FEJL (2026-09-07) ─────────
@@ -4055,13 +4102,14 @@ async def _stream_visible_run(
                         # andet forsøg lykkes — og det gør det i ~78 % af
                         # tilfældene.
                         if not _hp_resolved and _hollow_promise_nudges >= _HOLLOW_MAX_NUDGES:
-                            _run_degenerated = True
+                            _run_trust.mark("hollow_exhausted")
                             from core.services.hollow_promise_round import (
                                 hollow_promise_note as _hp_note_fn,
                             )
                             _hp_note = _hp_note_fn(str(_active_model or ""))
                             _a_parts.append(_hp_note)
                             _all_followup_parts.append(_hp_note)
+                            _vaerns_advarsler.append(_gn.tomt_loefte_advarsel())  # klasse 2
                             yield _sse("delta", {
                                 "type": "delta", "run_id": run.run_id, "delta": _hp_note,
                             })
@@ -4122,13 +4170,20 @@ async def _stream_visible_run(
                                 )
                             ):
                                 _hollow_promise_nudges += 1
-                                _run_degenerated = True  # harness model-trust: hollow promise
+                                _run_trust.mark("hollow_pending")
                                 _followup_exchanges.append(
                                     _vf.ToolExchange(
                                         text=_exchange_text(), tool_calls=[], results=[]))
-                                _tur_hale.tilfoej_vedvarende(HOLLOW_PROMISE_NUDGE)
+                                # 7/10-2026: noten gaelder KUN naeste runde. Foer
+                                # laa den i halen som «vedvarende» og blev sendt
+                                # igen i hver runde til turen sluttede — maalt op
+                                # til 40 gen-sendinger i én tur.
+                                _tur_hale.tilfoej_naeste(HOLLOW_PROMISE_NUDGE)
                                 # Redesign 4/9: næste runde tvinger et tool-kald og udfaldet
                                 # persisteres (runtime.hollow_promise_detected/outcome).
+                                # 10/12-2026: mærket flytter svargrænsen til runden EFTER
+                                # værnet, så løftet ikke kan blive turens svar.
+                                _turn.mark_forced_round()
                                 _hollow_force_next = True
                                 _hollow_await_outcome = True
                                 try:
@@ -4169,13 +4224,9 @@ async def _stream_visible_run(
                                     last_round_tool_calls=0,
                                 )
                             ):
-                                _run_degenerated = True
+                                _run_trust.mark("pending_tool_intent")
                                 _agentic_loop_exit_reason = "pending-tool-intent"
-                                _stop_note = (
-                                    "\n\n_(Jeg stoppede her fordi løkken tvang en "
-                                    "afslutning — ikke fordi jeg var færdig. Sig til, "
-                                    "så tager jeg den derfra.)_"
-                                )
+                                _stop_note = _gn.loekken_tvang_en_afslutning()  # klasse 3
                                 _a_parts.append(_stop_note)
                                 _all_followup_parts.append(_stop_note)
                                 yield _sse("delta", {
@@ -4207,6 +4258,107 @@ async def _stream_visible_run(
                                     pass
                         except Exception:
                             pass  # fail-open → normal break nedenfor
+                        # ── GENTAGELSES-VAGT (5/11-2026, flag-gated, fail-open) ──
+                        # Som hollow-promise: LÆS svaret, indlæg korrektionen.
+                        try:
+                            from core.services import repetition_guard as _rg
+                            if (
+                                not _is_last_round
+                                and _repetition_nudges < 1
+                                and _rg.should_nudge("".join(_a_parts), run.session_id)
+                            ):
+                                _repetition_nudges += 1
+                                _followup_exchanges.append(_vf.ToolExchange(
+                                    text=_exchange_text(), tool_calls=[], results=[]))
+                                _tur_hale.tilfoej_naeste(_rg.REPETITION_NUDGE)
+                                continue  # ÉN mere runde med korrektionen
+                        except Exception:
+                            pass  # fail-open → normal break
+                        # ── SKILL-BESLUTNING (2/10-2026, flag-gated, fail-open) ──
+                        # Fladen skriver «[SKILLS DER MATCHER DENNE OPGAVE]» i
+                        # prompten, og Bjørn ser den i chatten. Men målt samme
+                        # dag: i de agentiske runder (117 værktøjer) overlevede
+                        # INTET skill-værktøj router+pin. Vejen til et skill var
+                        # tre trin mod bash' ét, og sidste faktiske brug var 29/9.
+                        # Et STÆRKT match må ikke ties ihjel: enten invokeres
+                        # det, eller svaret nævner det ved navn. ÉN nudge pr. tur.
+                        # Ligger efter hollow-promise-vagten med vilje: et brudt
+                        # løfte er en tillids-sag og vejer tungere end metode.
+                        if not _is_last_round and _skill_gate_nudges < 1:
+                            try:
+                                from core.services.skill_gate_guard import (
+                                    is_unanswered_skill_match as _sg_unanswered,
+                                    samle_kaldte_navne as _sg_navne,
+                                    skill_gate_guard_enabled as _sg_enabled,
+                                )
+                                from core.services.skill_relevance_surface import (
+                                    skill_flade_event as _sg_flade,
+                                )
+                                _sg_ev = _sg_flade(run.user_message) or {}
+                                _sg_primaere = [
+                                    str(m.get("name") or "")
+                                    for m in (_sg_ev.get("matches") or [])
+                                    if m.get("primary") and str(m.get("name") or "")
+                                ]
+                                # Navne-indsamlingen er udskilt til
+                                # `skill_gate_guard.samle_kaldte_navne` 3/10-2026:
+                                # den havde TO huller (transport-navnet, og den
+                                # aktuelle rundes kald der mangler fordi
+                                # `_a_tool_calls` er per-runde mens exchangen
+                                # lægges EFTER gaten) — begge fundet i produktion
+                                # frem for af en test, fordi koden sad inline i
+                                # denne generator. Kanterne er nu pinnede i
+                                # `tests/test_skill_gate_guard.py`.
+                                _sg_kaldte = _sg_navne(
+                                    _followup_exchanges, _a_tool_calls)
+                                if _sg_enabled() and _sg_unanswered(
+                                    primary_matches=_sg_primaere,
+                                    called_tool_names=_sg_kaldte,
+                                    final_text="".join(_a_parts),
+                                    nudged_already=bool(_skill_gate_nudges),
+                                    # 26/10-2026: maal KUN paa om et
+                                    # skill-vaerktoej blev kaldt. Prompten
+                                    # forbyder at omtale et fravalgt match i
+                                    # svaret, saa et krav om navnet i teksten
+                                    # gjorde hver maaling til falsk alarm.
+                                    kraev_navn=False,
+                                ):
+                                    _skill_gate_nudges += 1
+                                    logger.info(
+                                        "skill-gate run_id=%s — staerkt match uden "
+                                        "svar: %s", run.run_id, ", ".join(_sg_primaere[:3]))
+                                    try:
+                                        from core.eventbus.bus import event_bus as _sg_bus
+                                        _sg_bus.publish("skill_gate.nudge", {
+                                            "run_id": str(run.run_id or ""),
+                                            "session_id": str(run.session_id or ""),
+                                            "skills": _sg_primaere[:3],
+                                        })
+                                    except Exception as _sg_exc:
+                                        # Telemetri må ikke vælte turen — men den
+                                        # må heller ikke forsvinde i tavshed. Målt
+                                        # 3/10-2026: `skill_gate` stod ikke i
+                                        # ALLOWED_EVENT_FAMILIES, så HVERT publish
+                                        # kastede her og blev slugt. Gaten fyrede,
+                                        # sporet fandtes ikke.
+                                        logger.warning(
+                                            "skill-gate-telemetri fejlede "
+                                            "(turen fortsaetter): %s", _sg_exc)
+                                    # 26/10-2026: her stod `continue` — gaten
+                                    # startede en NY runde efter en tekstblok
+                                    # der allerede var et svar. Det er målt som
+                                    # Bjørns klage: «skill gaten rammer altid
+                                    # efter din slut besked, så jeg får din
+                                    # sidste syntese i stedet for slutbeskeden
+                                    # og skal folde hoved ud». Forpligtelsen
+                                    # står nu i PROMPTEN ved tur-start
+                                    # (`skill_relevance_surface`), hvor den
+                                    # hører: en regel før handling slår en
+                                    # irettesættelse efter. Vagten registrerer
+                                    # stadig — så vi kan måle om prompten bliver
+                                    # fulgt — men den skriver ikke mere i turen.
+                            except Exception:
+                                pass  # fail-open → normal break nedenfor
                         # ── Baggrunds-shells: slut ikke mens noget koerer ──
                         # `operator_run_in_background` er ubrugelig uden det her:
                         # man starter en kommando, turen slutter, og resultatet
@@ -4219,7 +4371,7 @@ async def _stream_visible_run(
                                 str(run.session_id or ""), str(force_user_id or ""))
                             if _bg_note and not _bg_resumed_this_turn:
                                 _bg_resumed_this_turn = True
-                                _tur_hale.tilfoej_vedvarende(_bg_note)
+                                _tur_hale.tilfoej_naeste(_bg_note)
                                 _followup_exchanges.append(
                                     _vf.ToolExchange(text=_exchange_text(),
                                                      tool_calls=[], results=[]))
@@ -4252,7 +4404,7 @@ async def _stream_visible_run(
                                     user_id=str(force_user_id or ""))
                                 if _sd.get("action") == "block":
                                     _stop_hook_resumed = True
-                                    _tur_hale.tilfoej_vedvarende("[HOOK] " + str(
+                                    _tur_hale.tilfoej_naeste("[HOOK] " + str(
                                         _sd.get("message") or "Du er ikke faerdig endnu."))
                                     _followup_exchanges.append(
                                         _vf.ToolExchange(text=_exchange_text(),
@@ -4263,6 +4415,58 @@ async def _stream_visible_run(
                                     continue
                         except Exception as _stop_exc:
                             logger.warning("Stop-hook fejlede: %r", _stop_exc)
+
+                        # ── Stillingtagen til næste skridt (Bjørn 7/10-2026) ──
+                        # Instruktionen fandtes allerede i `output_discipline`,
+                        # men som én linje blandt tyve langt oppe i prompten —
+                        # og den druknede (mål: forslag oprettet pr. dag faldt
+                        # fra 20-85 til under 10 efter 28/9, hvor Jarvis blev
+                        # eneste kilde). Vagten flytter den SAMME regel ned til
+                        # beslutningsøjeblikket.
+                        #
+                        # Formen er Bjørns: «tag stilling», ikke «kald
+                        # værktøjet». Et nej er et gyldigt svar.
+                        #
+                        # USYNLIG for Bjørn: noten går i halen, aldrig i
+                        # _a_parts. HØJST én gang pr. tur — en gate der altid
+                        # siger «bliv ved» må ikke kunne holde turen i live.
+                        # Ligger efter stop-hook med vilje: en hook der siger
+                        # «bliv ved» er en ordre, ikke en stillingtagen.
+                        if not _suggest_standing_nudges:
+                            try:
+                                from core.services.skill_gate_guard import (
+                                    samle_kaldte_navne as _ss_navne,
+                                )
+                                from core.services.suggest_standing_guard import (
+                                    build_nudge as _ss_nudge,
+                                    mangler_stilling as _ss_mangler,
+                                    suggest_standing_guard_enabled as _ss_enabled,
+                                )
+                                # Navnene samles med skill-gatens funktion — ÉN
+                                # definition af «hvilke værktøjer blev kaldt»,
+                                # udpakket gennem kaldt_vaerktoej.pak_ud. Læser
+                                # man kun _a_tool_calls, mangler man altid den
+                                # aktuelle runde; her er den per definition tom.
+                                _ss_kaldte = _ss_navne(_followup_exchanges, _a_tool_calls)
+                                if _ss_enabled() and _ss_mangler(
+                                    called_tool_names=_ss_kaldte,
+                                    nudged_already=bool(_suggest_standing_nudges),
+                                    final_text="".join(_a_parts),
+                                    is_last_round=bool(_is_last_round),
+                                    er_autonom=bool(getattr(run, "autonomous", False)),
+                                ):
+                                    _suggest_standing_nudges += 1
+                                    _tur_hale.tilfoej_naeste(_ss_nudge())
+                                    _followup_exchanges.append(
+                                        _vf.ToolExchange(text=_exchange_text(),
+                                                         tool_calls=[], results=[]))
+                                    logger.info(
+                                        "suggest-standing run_id=%s — turen fortsaetter "
+                                        "for stillingtagen til naeste skridt",
+                                        run.run_id)
+                                    continue
+                            except Exception:
+                                pass  # fail-open → normal break nedenfor
 
                         # No more tool calls — this round produced the final response.
                         break
@@ -4287,10 +4491,11 @@ async def _stream_visible_run(
                                     "agentic_loop_rounds_completed": _agentic_round + 1,
                                 },
                             )
-                            _empty_guard_msg = (
-                                f"⚠ I ran {_MAX_EMPTY_TEXT_ROUNDS} rounds without producing text. "
-                                "Something went wrong — try again."
-                            )
+                            # Klasse 1 — holder runnet i gang; naar modellen med vilje.
+                            _empty_guard_msg = _gn.ingen_tekst_i_runder(_MAX_EMPTY_TEXT_ROUNDS)
+                            _vaerns_advarsler.append(_gn.systemmaerket(
+                                "Et vaern afsluttede runden efter runder uden tekst. "
+                                "Det var runtimens beslutning, ikke brugerens."))
                             yield _sse("delta", {
                                 "type": "delta",
                                 "run_id": run.run_id,
@@ -4439,11 +4644,7 @@ async def _stream_visible_run(
                             )
                             # Yield a visible text message so the user always sees
                             # something in chat instead of "[Tool calls only]".
-                            _guard_msg = (
-                                "⚠ Jeg faldt i et tool-call loop — "
-                                f"{_consecutive_tool_only_rounds} runder uden synligt svar. "
-                                "Her er hvad jeg fandt:"
-                            )
+                            _guard_msg = _gn.tool_call_loekke(_consecutive_tool_only_rounds)  # klasse 3
                             yield _sse("delta", {
                                 "type": "delta",
                                 "run_id": run.run_id,
@@ -4518,6 +4719,7 @@ async def _stream_visible_run(
                         out=_a_batch_out,
                         exec_start=_a_exec_start,
                         er_afbrudt=controller.is_cancelled,
+                        round_key=getattr(_turn, "round_key", None),
                     ):
                         yield _frame
                     if _a_batch_out.get("afbrudt"):
@@ -4531,7 +4733,6 @@ async def _stream_visible_run(
                         _outcome_state.mark(_CANCELLED_STATUS, finalized=False)
                         _outcome_state.set_error("user-cancelled-during-tool-exec")
                         break
-                    _forrige_runde_kald = len(_a_tool_calls or [])
                     _a_results = _a_batch_out["results"]
                     _step_counter = _a_batch_out["step_counter"]
                     logger.info(
@@ -4540,6 +4741,46 @@ async def _stream_visible_run(
                         int((time.monotonic() - _a_exec_start) * 1000),
                         len(_a_results),
                     )
+                    # ── no_reply: det terminale stilheds-udfald (10/12-2026) ──────
+                    # Værktøjet validerer selv (fail-closed, spring_er_garanteret),
+                    # så her ses KUN på et gyldigt svar. Struktur-reglerne bor i
+                    # `_no_reply_terminal`, som `execute_agentic` deler: stilhed
+                    # kræver tom tekst OG et kald der står alene i sin batch.
+                    _nr_hit = _no_reply_terminal(
+                        _a_results, _a_parts, batch_size=len(_a_tool_calls or []),
+                    )
+                    if _nr_hit is not None:
+                        _agentic_loop_exit_reason = "no-reply"
+                        # Desk skal fjerne turens HOVED, ikke kun svaret: en
+                        # stilhed der efterlader «Tænkte i 3 s» er stadig en
+                        # tur på skærmen. Signalet går på den kanal der
+                        # allerede findes (`system_event`), så klienten kan
+                        # skelne denne afslutning fra et almindeligt svar.
+                        yield _sse("system_event", {
+                            "type": "system_event",
+                            "kind": "no_reply",
+                            "payload": {
+                                "run_id": run.run_id,
+                                "reason": str(_nr_hit.get("reason") or ""),
+                                "reaction": str(_nr_hit.get("reaction") or ""),
+                            },
+                        })
+                        _update_visible_execution_trace(
+                            run,
+                            {
+                                "agentic_loop_terminated_reason": "no-reply",
+                                "agentic_loop_rounds_completed": _agentic_round + 1,
+                                "no_reply_reason": str(_nr_hit.get("reason") or ""),
+                                "no_reply_reaction": str(_nr_hit.get("reaction") or ""),
+                            },
+                        )
+                        logger.info(
+                            "no-reply run_id=%s round=%d reason=%s reaction=%s",
+                            run.run_id, _agentic_round + 1,
+                            str(_nr_hit.get("reason") or ""),
+                            str(_nr_hit.get("reaction") or ""),
+                        )
+                        break
                     # ── LAG 3: result-aware no-progress-detektor (Bjørn 4. jul) ──────
                     # Byg rundens signatur = {(tool, args, result)} og sammenlign med
                     # forrige runde. Identisk → INTET nyt lært (modellen spinner på samme
@@ -4581,7 +4822,7 @@ async def _stream_visible_run(
                         _prev_round_sig = _round_sig
                         if _no_progress_rounds >= _MAX_NO_PROGRESS and not _force_finalize_next:
                             _force_finalize_next = True
-                            _run_degenerated = True  # harness model-trust: no-progress spin
+                            _run_trust.mark("no_progress")
                             try:
                                 from core.services.central_core import central as _central_np
                                 _central_np().observe({
@@ -4649,6 +4890,7 @@ async def _stream_visible_run(
                                 _a_resolved[_a_idx] = (
                                     f"[{_a_sr['tool_name']}]: skipped (autonomous)"
                                 )
+                                surface_tool_result(_a_sr, "denied")
                                 yield _sse("capability", {
                                     "type": "tool_denied", "tool": _a_sr["tool_name"]
                                 })
@@ -4661,6 +4903,7 @@ async def _stream_visible_run(
                                     pass  # fall through to approval-card path
                                 else:
                                     _a_resolved[_a_idx] = str(_a_sr["result"].get("result_text") or "")
+                                    surface_tool_result(_a_sr, "approved")
                                     yield _sse("capability", {"type": "tool_approved", "tool": _a_sr["tool_name"], "auto": True})
                                     continue
                             _a_apid = f"approval-{uuid4().hex[:12]}"
@@ -4700,6 +4943,21 @@ async def _stream_visible_run(
                                 run_id=run.run_id, session_id=run.session_id,
                                 result=_a_sr["result"],
                             )
+                            _a_live_registered = False
+                            try:
+                                from core.runtime.settings import load_settings as _load_settings
+                                if _load_settings().live_tool_output_enabled:
+                                    from core.services.tool_execution_trace import BoundedOutputBuffer
+                                    from core.services.visible_runs_sections.approval_wait import register_live_approval
+                                    register_live_approval(
+                                        _a_apid,
+                                        call_id=str(_a_sr.get("call_id") or ""),
+                                        run_id=str(run.run_id or ""),
+                                        output_buffer=BoundedOutputBuffer(),
+                                    )
+                                    _a_live_registered = True
+                            except Exception as _a_live_exc:
+                                logger.debug("agentic approval live-output registration failed: %s", _a_live_exc)
                             yield _sse("approval_request", {
                                 "type": "approval_request",
                                 "approval_id": _a_apid,
@@ -4714,22 +4972,43 @@ async def _stream_visible_run(
                             # HER run 6f6235b0 døde 21. aug: approval_needed i runde 15,
                             # 180s tavshed, hele svaret tabt.
                             _a_appr_out: dict = {}
-                            async for _a_appr_frame in wait_for_approval(
-                                approval_id=_a_apid, tool_name=_a_sr["tool_name"],
-                                run_id=run.run_id, round_no=_agentic_round + 1,
-                                out=_a_appr_out,
-                            ):
-                                yield _a_appr_frame
+                            try:
+                                async for _a_appr_frame in wait_for_approval(
+                                    approval_id=_a_apid, tool_name=_a_sr["tool_name"],
+                                    run_id=run.run_id, round_no=_agentic_round + 1,
+                                    out=_a_appr_out,
+                                ):
+                                    yield _a_appr_frame
+                            finally:
+                                if _a_live_registered:
+                                    from core.services.visible_runs_sections.approval_wait import unregister_live_approval
+                                    unregister_live_approval(_a_apid)
                             _a_res = _a_appr_out["result_text"]
+                            # Samme skelnen som den simple gren (25/10-2026):
+                            # et udløb er ikke et nej fra et menneske.
+                            _a_udfald = str(_a_appr_out.get("outcome") or "denied")
                             if _a_res is None:
-                                _a_resolved[_a_idx] = (
-                                    f"[{_a_sr['tool_name']}]: Tool call denied by user."
-                                )
-                                yield _sse("capability", {
-                                    "type": "tool_denied", "tool": _a_sr["tool_name"]
-                                })
+                                if _a_udfald in {"expired", "timeout"}:
+                                    _a_resolved[_a_idx] = (
+                                        f"[{_a_sr['tool_name']}]: Godkendelsen udløb "
+                                        "uden svar — kaldet blev ikke udført."
+                                    )
+                                    surface_tool_result(_a_sr, "expired")
+                                    yield _sse("capability", {
+                                        "type": "tool_expired",
+                                        "tool": _a_sr["tool_name"],
+                                    })
+                                else:
+                                    _a_resolved[_a_idx] = (
+                                        f"[{_a_sr['tool_name']}]: Tool call denied by user."
+                                    )
+                                    surface_tool_result(_a_sr, "denied")
+                                    yield _sse("capability", {
+                                        "type": "tool_denied", "tool": _a_sr["tool_name"]
+                                    })
                             else:
                                 _a_resolved[_a_idx] = _a_res
+                                surface_tool_result(_a_sr, "ok")
                                 yield _sse("capability", {
                                     "type": "tool_result",
                                     "tool": _a_sr["tool_name"],
@@ -4741,6 +5020,7 @@ async def _stream_visible_run(
                             _a_gt = str(_a_sr.get("result", {}).get("gate_type", "unknown"))
                             _a_gm = str(_a_sr.get("result", {}).get("message", ""))
                             _a_resolved[_a_idx] = f"[{_a_gt}] {_a_gm}"
+                            surface_tool_result(_a_sr, "gate_blocked")
                             yield _sse("capability", {
                                 "type": "gate_blocked",
                                 "gate_type": _a_gt,
@@ -4749,6 +5029,7 @@ async def _stream_visible_run(
                             })
                             continue
                         _a_resolved[_a_idx] = _a_sr["result_text"]
+                        surface_tool_result(_a_sr)
                         from core.services.tool_chip_payload import build_tool_capability_payload
                         yield _sse("capability", build_tool_capability_payload(
                             tool=_a_sr["tool_name"],
@@ -4824,6 +5105,24 @@ async def _stream_visible_run(
                                 except Exception as _a_retry_exc:
                                     _observe_persist_failed(run, _a_retry_exc)
 
+                    # ── RUNDE-GRÆNSEN for den AGENTISKE vej (målt 30/11-2026) ──
+                    # First-pass-vejen får sin grænse i `publish_first_pass_results`;
+                    # denne vej kalder `run_tool_batch` direkte og publicerer selv,
+                    # så den havde ingen. Uden den stod klientens `roundComplete`
+                    # falsk for hver agentisk runde, og den aktive rundelinje kunne
+                    # kun afvikles når den NÆSTE runde ankom — ikke af sin egen
+                    # lifecycle. Grænsen lægges EFTER publiceringen ovenfor: klienten
+                    # skal have resultaterne først, ellers lukker runden et tomt kald.
+                    _a_graense_kald = [
+                        {"id": str(_sr.get("call_id") or "")}
+                        for _sr in _a_results if _sr.get("call_id")
+                    ]
+                    if _a_graense_kald:
+                        from core.services.visible_run_wire import (
+                            round_complete as _round_complete,
+                        )
+                        yield _round_complete(str(run.run_id or ""), _a_graense_kald)
+
                     _a_followup_results = _to_followup_results(
                         _a_tool_calls,
                         _a_results,
@@ -4831,13 +5130,24 @@ async def _stream_visible_run(
                     )
                     # Tur-akkumulering (agentisk runde) — samme calls + results
                     # som ToolExchange'en; side-effekt-frit.
-                    _turn.add_tools(_a_tool_calls, _a_followup_results)
+                    #
+                    # `forced` bærer hollow-promise-værnets tvang videre: blev
+                    # runden fremtvunget med tool_choice="required", er kaldet
+                    # ikke arbejde Jarvis valgte, og blok-byggeren flytter det
+                    # op før hans afsluttende besked (målt 9/10-2026: 339 af
+                    # 369 fyringer tvang et kald, overvejende bash/edit_file).
+                    # Den gemte tur faar den RENE liste; nudgen hoerer i
+                    # prompt-kopien nedenfor (16/10-2026).
+                    _turn.add_tools(
+                        _a_tool_calls, _a_followup_results,
+                        forced=bool(_hollow_forced_this_round),
+                    )
                     _followup_exchanges.append(
                         _vf.ToolExchange(
                             text=_exchange_text(),
                             tool_calls=list(_a_tool_calls),
                             reasoning_content=_a_round_reasoning,
-                            results=_a_followup_results,
+                            results=_med_react_nudge(_a_followup_results),
                         )
                     )
                     try:
@@ -4901,19 +5211,21 @@ async def _stream_visible_run(
                     # ── Mid-flight steer ────────────────────────────────────
                     # Pick up any user messages that landed via
                     # POST /chat/runs/{id}/steer since the previous round.
-                    # Inject them as user-role messages in base_messages so
-                    # the next agentic round sees them; "stop"/"cancel"
-                    # steers break the loop cleanly.
+                    # De lægges i followup-HISTORIKKEN (exchanges) som
+                    # user-rolle, saa næste runde ser dem — og kun dér. Foer
+                    # 7/10-2026 laa de i halen, som genopbygges hver runde, saa
+                    # modellen svarede samme besked i hver eneste runde.
+                    # "stop"/"cancel" afbryder løkken rent.
                     try:
                         steers = consume_visible_run_steers(run.run_id)
                     except Exception:
                         steers = []
                     if steers:
-                        for s in steers:
-                            content = str(s.get("content") or "").strip()
-                            if not content:
-                                continue
-                            _tur_hale.tilfoej_vedvarende(content)
+                        from core.services.visible_run_steers import append_real_user_steers
+                        _accepted_steers, _steer_stop = append_real_user_steers(
+                            _followup_exchanges, steers)
+                        for s in _accepted_steers:
+                            content = s["content"]
                             yield _sse("steer_received", {
                                 "type": "steer_received",
                                 "run_id": run.run_id,
@@ -4924,10 +5236,8 @@ async def _stream_visible_run(
                                 "agentic-steer run_id=%s round=%d injected=%d_chars",
                                 run.run_id, _agentic_round + 1, len(content),
                             )
-                            stop_words = ("stop", "stop.", "cancel", "afbryd", "abort", "stop nu")
-                            if content.strip().lower() in stop_words:
-                                _agentic_loop_exit_reason = "user-steer-stop"
-                                break
+                        if _steer_stop:
+                            _agentic_loop_exit_reason = "user-steer-stop"
                         if _agentic_loop_exit_reason == "user-steer-stop":
                             break
 
@@ -4940,14 +5250,13 @@ async def _stream_visible_run(
                     try:
                         from core.services.tool_result_aging import (
                             age_tool_results, tool_result_aging_mode,
-                            aging_trigger_tokens)
-                        from core.services.model_trust import model_strength
+                            aging_trigger_tokens, tool_aging_allowed)
                         _age_mode = tool_result_aging_mode()
                         if _age_mode != "off":
                             _aged_ex, _age_metrics = age_tool_results(
                                 _followup_exchanges,
                                 mode=_age_mode,
-                                strength=model_strength(getattr(run, "model", "") or ""),
+                                allowed=tool_aging_allowed(getattr(run, "model", "") or ""),
                                 round_index=_agentic_round,
                                 compress_fn=_compact_llm_for_run,
                                 trigger_tokens=aging_trigger_tokens(),
@@ -4978,24 +5287,17 @@ async def _stream_visible_run(
                     from core.services.auto_continuation import OPBRUGT as _OPBRUGT
                     if _agentic_loop_exit_reason == "completed":
                         _agentic_loop_exit_reason = _OPBRUGT
-                # CUT-OFF (2026-08-19): loopet sluttede "completed", men en runde
-                # blev afkortet (finish_reason=length) → exit-grunden skal ikke
-                # lyve om ren succes. Status forbliver completed (der ER et svar),
-                # men telemetri/incident viser truncation ærligt.
-                if _a_truncated and _agentic_loop_exit_reason == "completed":
-                    _agentic_loop_exit_reason = "completed-truncated"
                 # DURABEL FØRST, DEREFTER SSE (opgave 3). Før afgjorde dette
                 # sted selv hvad turen blev til og sendte beskeden — og hvis
                 # processen døde i mellemrummet, havde klienten set en
-                # afslutning ingen journal kendte. `settle_segment_exit` skriver
-                # posten og giver os dommen tilbage.
-                from core.services.visible_run_segment_settlement import settle_segment_exit
-                try:
-                    from core.services.auto_continuation import kaede_nr as _recovery_kaede_nr
-                    _recovery_attempt = _recovery_kaede_nr(run.session_id)
-                except Exception:
-                    _recovery_attempt = 0
-                _terminal = settle_segment_exit(
+                # afslutning ingen journal kendte.
+                #
+                # Selve afgoerelsen bor i `visible_run_segment_exit`: den retter
+                # exit-grunden, laeser genoptagelses-kaeden og lader
+                # afregningen skrive posten. Kun SSE og tilstands-markeringen
+                # nedenfor bliver her, fordi de haenger paa generatoren.
+                from core.services.visible_run_segment_exit import afgoer_segment_udfald
+                _terminal = afgoer_segment_udfald(
                     run_id=run.run_id,
                     session_id=run.session_id,
                     exit_reason=_agentic_loop_exit_reason,
@@ -5003,8 +5305,7 @@ async def _stream_visible_run(
                     finish_reason=_a_finish_reason,
                     forced_finalize=_forced_finalize_seen,
                     pending_tool_intent=_a_pending_tool_intent,
-                    recovery_attempt=_recovery_attempt,
-                    summary=str(_agentic_loop_exit_reason or ""),
+                    truncated=bool(_a_truncated),
                 )
                 _agentic_loop_exit_reason = _terminal.exit_reason
                 if _terminal.decision.should_continue:
@@ -5123,23 +5424,36 @@ async def _stream_visible_run(
                     _had_tools_r = any(
                         getattr(_ex, "tool_calls", None) for _ex in _fu_ex_r)
                     if _had_tools_r:
+                        from core.services import visible_post_tool_synthesis as _vps
+                        _rescued = ""
+                        # Skrubningen bor i `visible_synthesis_stream` — ÉT
+                        # sted for begge syntese-strømme. To kopier af en
+                        # skrubning driver fra hinanden, og det var præcis
+                        # sådan fejlen opstod: tre skrub-steder blev til ét,
+                        # fordi ingen af dem var den samme kode.
+                        from core.services import visible_synthesis_stream as _vss
                         try:
-                            _rescued = await asyncio.to_thread(
-                                _vf.synthesize_final_answer,
-                                provider=run.provider, model=run.model,
-                                base_messages=locals().get("base_messages") or [],
-                                exchanges=_fu_ex_r,
-                            )
+                            async for _s in _vss.skrubbet_syntese(
+                                _vps.stream_final_synthesis(
+                                    provider=run.provider, model=run.model,
+                                    base_messages=locals().get("base_messages") or [],
+                                    exchanges=_fu_ex_r,
+                                ),
+                                delta_klasse=_vps.SynthesisDelta,
+                            ):
+                                if isinstance(_s, _vss.SyntesFacit):
+                                    _rescued = _s.tekst
+                                elif not run.autonomous:
+                                    _turn.note_text()
+                                    _turn.add_text(_s.tekst)
+                                    yield _sse("delta", {
+                                        "type": "delta", "run_id": run.run_id,
+                                        "delta": _s.tekst,
+                                    })
                         except Exception:
                             _rescued = ""
-                        _rescued = _vts.fjern_interne_markoerer(_rescued)
                         if _rescued:
                             followup_text = _rescued
-                            if not run.autonomous:
-                                yield _sse("delta", {
-                                    "type": "delta", "run_id": run.run_id,
-                                    "delta": _rescued,
-                                })
                             _observe_streamed_text_recovered(
                                 run, chars=len(_rescued), source="finalize_synthesis")
 
@@ -5181,21 +5495,28 @@ async def _stream_visible_run(
                     )
                     _fu_ex_guard = locals().get("_followup_exchanges") or []
                     if is_hollow_post_tool_answer(_real_answer, _fu_ex_guard):
-                        _synth_guard = await asyncio.to_thread(
-                            _vf.synthesize_final_answer,
-                            provider=run.provider, model=run.model,
-                            base_messages=locals().get("base_messages") or [],
-                            exchanges=_fu_ex_guard,
-                        )
-                        if should_replace_with_synthesis(_real_answer, _synth_guard):
-                            _synth_guard = _vts.fjern_interne_markoerer(_synth_guard)
-                            followup_text = _synth_guard
-                            _real_answer = _synth_guard
-                            if not run.autonomous:
+                        from core.services import visible_post_tool_synthesis as _vps
+                        _synth_guard = ""
+                        from core.services import visible_synthesis_stream as _vss
+                        async for _s in _vss.skrubbet_syntese(
+                            _vps.stream_final_synthesis(
+                                provider=run.provider, model=run.model,
+                                base_messages=locals().get("base_messages") or [],
+                                exchanges=_fu_ex_guard,
+                                min_chars=max(24, len(_real_answer.strip()) + 12),
+                            ),
+                            delta_klasse=_vps.SynthesisDelta,
+                        ):
+                            if isinstance(_s, _vss.SyntesFacit):
+                                _synth_guard = _s.tekst
+                            elif not run.autonomous:
                                 yield _sse("delta", {
                                     "type": "delta", "run_id": run.run_id,
-                                    "delta": _synth_guard,
+                                    "delta": _s.tekst,
                                 })
+                        if should_replace_with_synthesis(_real_answer, _synth_guard):
+                            followup_text = _synth_guard
+                            _real_answer = _synth_guard
                 except Exception:
                     pass
                 if not _real_answer and _outcome_state.status == "completed":
@@ -5272,7 +5593,9 @@ async def _stream_visible_run(
                 # tragt alt gemt indhold loeber igennem.
                 followup_text = _vts.fjern_interne_markoerer(followup_text)
                 total_input_tokens = result.input_tokens
-                total_output_tokens = result.output_tokens + _estimate_tokens(followup_text)
+                # Follow-up and delivery adapters book their own usage rows;
+                # never re-estimate delivered tokens on the first-pass row.
+                total_output_tokens = result.output_tokens
                 # 2026-06-13: denne agentiske completion-gren satte input/output
                 # men IKKE cache-vars — så cost-persistensen kastede
                 # UnboundLocalError og crashede HELE visible-run'et midt i
@@ -5280,6 +5603,40 @@ async def _stream_visible_run(
                 # result, ligesom hovedstien gør.
                 total_cache_hit_tokens = getattr(result, "cache_hit_tokens", 0)
                 total_cache_miss_tokens = getattr(result, "cache_miss_tokens", 0)
+                _was_completed_ag = _outcome_state.status == "completed"
+                from core.services.visible_runs_sections.delivery_settlement import (
+                    stream_terminal_delivery as _stream_terminal_delivery,
+                )
+                async for _deliv_frame in _stream_terminal_delivery(
+                    run,
+                    turn=_turn,
+                    outcome_state=_outcome_state,
+                    controller=controller,
+                    work_text=followup_text,
+                    reason="agentic-work-closed",
+                    base_messages=locals().get("base_messages"),
+                    exchanges=locals().get("_followup_exchanges"),
+                    tool_scope=tool_scope,
+                    provider=str(locals().get("_active_provider") or run.provider),
+                    model=str(locals().get("_active_model") or run.model),
+                ):
+                    yield _deliv_frame
+                if _was_completed_ag and _outcome_state.status in ("failed", "cancelled"):
+                    # R10 (review 7/12-2026): returnerer FØR den almindelige
+                    # bogføring længere nede — arbejdets tokens skal skrives først.
+                    from core.services.visible_runs_sections.delivery_settlement import (
+                        book_run_cost_before_exit,
+                    )
+                    book_run_cost_before_exit(
+                        run,
+                        input_tokens=total_input_tokens,
+                        output_tokens=total_output_tokens,
+                        cache_hit_tokens=total_cache_hit_tokens,
+                        cache_miss_tokens=total_cache_miss_tokens,
+                    )
+                    return
+                if _turn.delivery_status == "completed" and _turn.delivery_text:
+                    followup_text = _turn.delivery_text
                 visible_output_text = followup_text
                 try:
                     from core.services.prompt_section_impact import observe_last_prompt_answer_impact
@@ -5305,7 +5662,7 @@ async def _stream_visible_run(
                 set_last_visible_run_outcome(
                     run,
                     status=_outcome_state.status,
-                    text_preview=followup_text[:140],
+                    text_preview=_vpc.preview_til_skrivning(followup_text, lambda t: t[:140]),
                     error=_outcome_state.error,
                 )
                 if _outcome_state.status == "completed":
@@ -5342,6 +5699,50 @@ async def _stream_visible_run(
                         })
                 except Exception:
                     logger.debug("sidste runde-etiket fejlede", exc_info=True)
+
+                # FLADE-NORMALISERING (25/10-2026) — denne gren normaliserede
+                # slet ikke. Målt i DB: 15 af 15 `jarvis-ui`-blokke stod med
+                # JSON på markørens EGEN linje (` ```jarvis-ui {"type":… `). I
+                # CommonMark bliver hele resten af linjen en del af
+                # info-stringen, så rendereren ser ikke sproget `jarvis-ui` —
+                # og blokken falder tilbage til rå kode. Det er ikke en
+                # render-fejl: `jarvis_ui_guard.normalisér` retter formen
+                # deterministisk (målt: mast → tre linjer, JSON byte-identisk).
+                #
+                # First-pass-grenen normaliserede ved ~5923, men DENNE gren gik
+                # uden om — samme fejlform som comparison-guarden 24/10: et værn
+                # på én gren er ikke et værn. `followup_text` er allerede
+                # streamet til skærmen, så rettelsen sendes som
+                # `scan_correction` (samme kontrakt som claim-scanneren), så
+                # skærmen patcher den tekst brugeren ser. Fail-open: en fejl her
+                # må aldrig koste svaret.
+                try:
+                    from core.services.jarvis_ui_guard import (
+                        normalisér as _normalisér_flader,
+                    )
+                    _flade_normaliseret = _normalisér_flader(
+                        followup_text, run_id=str(run.run_id or ""),
+                    )
+                    # 25/10-2026 (Bjørn): en bar `jarvis-ui {…}` uden hegn slap
+                    # igennem til klienten og fejlede i renderen. Hegn-guarden
+                    # fandtes, men blev kun kaldt i first-pass-grenen — samme
+                    # fejlform som normaliseringen ovenfor: et værn på én gren
+                    # er ikke et værn. `_mekanisk_reparation` er deterministisk
+                    # og koster intet modelkald, så den hører på den fælles
+                    # udgang, før teksten både vises og gemmes.
+                    from core.services.flade_korrektion import (
+                        _mekanisk_reparation as _hegn_mekanisk,
+                    )
+                    _flade_normaliseret = _hegn_mekanisk(_flade_normaliseret)
+                    if _flade_normaliseret != followup_text:
+                        followup_text = _flade_normaliseret
+                        yield _sse("scan_correction", {
+                            "type": "scan_correction",
+                            "run_id": run.run_id,
+                            "corrected": _flade_normaliseret,
+                        })
+                except Exception:  # fail-open: en form-fejl må aldrig koste svaret
+                    pass
 
                 # Persist the assistant message BEFORE done so loadSession()
                 # finds it immediately (avoids "message disappears" race).
@@ -5396,16 +5797,15 @@ async def _stream_visible_run(
                 # Cost-ledger er en del af run-kontrakten, ikke best-effort
                 # efterbehandling. SSE-v2 lukker legacy-generatoren så snart den
                 # ser done; kode efter yield'et bliver derfor aldrig kørt.
-                record_cost(
-                    provider=run.provider,
-                    model=run.model,
+                from core.services.visible_run_cost import (
+                    bogfoer_koerslens_omkostning,
+                )
+                bogfoer_koerslens_omkostning(
+                    run,
                     input_tokens=total_input_tokens,
                     output_tokens=total_output_tokens,
-                    cost_usd=0.0,
-                    lane="visible",
                     cache_hit_tokens=total_cache_hit_tokens,
                     cache_miss_tokens=total_cache_miss_tokens,
-                    run_id=run.run_id,
                 )
                 try:
                     from core.services import turn_tail_timing as _hale
@@ -5549,10 +5949,11 @@ async def _stream_visible_run(
                 )
             except Exception:
                 pass
-            _outcome_state.mark("cancelled")
+            _outcome_state.mark("cancelled", error="user-cancelled")
             set_last_visible_run_outcome(
                 run,
                 status="cancelled",
+                error="user-cancelled",
             )
             for cancelled_chunk in _cancel_visible_run(run):
                 yield cancelled_chunk
@@ -5817,16 +6218,14 @@ async def _stream_visible_run(
             except Exception:
                 pass
 
-        record_cost(
-            lane=run.lane,
-            provider=run.provider,
-            model=run.model,
+        from core.services.visible_run_cost import bogfoer_koerslens_omkostning
+        bogfoer_koerslens_omkostning(
+            run,
             input_tokens=total_input_tokens,
             output_tokens=total_output_tokens,
-            cost_usd=total_cost_usd,
             cache_hit_tokens=total_cache_hit_tokens,
             cache_miss_tokens=total_cache_miss_tokens,
-            run_id=run.run_id,
+            cost_usd=total_cost_usd,
         )
         event_bus.publish(
             "cost.recorded",
@@ -5845,28 +6244,49 @@ async def _stream_visible_run(
                 "cache_miss_tokens": total_cache_miss_tokens,
             },
         )
-        finished_at = datetime.now(UTC).isoformat()
-        event_bus.publish(
-            "runtime.visible_run_completed",
-            {
-                "run_id": run.run_id,
-                "lane": run.lane,
-                "provider": run.provider,
-                "model": run.model,
-                "status": "completed",
-                "started_at": controller.started_at,
-                "finished_at": finished_at,
-                "input_tokens": total_input_tokens,
-                "output_tokens": total_output_tokens,
-                "cost_usd": total_cost_usd,
-            },
+        _was_completed_np = _outcome_state.status == "completed"
+        from core.services.visible_runs_sections.delivery_settlement import (
+            stream_terminal_delivery as _stream_terminal_delivery,
         )
+        async for _deliv_frame in _stream_terminal_delivery(
+            run,
+            turn=_turn,
+            outcome_state=_outcome_state,
+            controller=controller,
+            work_text=visible_output_text,
+            reason="first-pass-work-closed",
+            base_messages=locals().get("base_messages"),
+            exchanges=None,
+            tool_scope=tool_scope,
+        ):
+            yield _deliv_frame
+        if _was_completed_np and _outcome_state.status in ("failed", "cancelled"):
+            return
+        if _turn.delivery_status == "completed" and _turn.delivery_text:
+            visible_output_text = _turn.delivery_text
+        finished_at = datetime.now(UTC).isoformat()
+        if _outcome_state.status == "completed":
+            event_bus.publish(
+                "runtime.visible_run_completed",
+                {
+                    "run_id": run.run_id,
+                    "lane": run.lane,
+                    "provider": run.provider,
+                    "model": run.model,
+                    "status": "completed",
+                    "started_at": controller.started_at,
+                    "finished_at": finished_at,
+                    "input_tokens": total_input_tokens,
+                    "output_tokens": total_output_tokens,
+                    "cost_usd": total_cost_usd,
+                },
+            )
         _update_visible_execution_trace(
             run,
             {
                 "total_input_tokens": total_input_tokens,
                 "total_output_tokens": total_output_tokens,
-                "final_status": "completed",
+                "final_status": _outcome_state.status,
             },
         )
         yield _sse("trace", _visible_trace_payload(run))
@@ -5993,6 +6413,122 @@ async def _stream_visible_run(
         # frontend's loadSession() call immediately after done finds the
         # message in the DB (avoids the "message disappears" race condition).
         if visible_output_text:
+            # 24/10-2026 (målt): guarden sad KUN i anden/tredje-pass-grenene
+            # (linje 5583-5600). Førstepas-vejen — den almindelige — gik uden om,
+            # så otte skæve comparison-rækker i besked 220356 og 220381 blev
+            # persisteret uden padding. Målt i DB: 6 blokke siden 20:20, 8
+            # mismatch, 0 normaliseringer. Guarden hører på den FÆLLES udgang,
+            # før teksten både observeres og gemmes — ikke på én gren.
+            #
+            # 25/10-2026 (Bjørn): «hvis formatet ikke er korrekt, afvises den
+            # inden den vises og du kan korrigere … det er præcis sådan nogen
+            # fejl en bruger ikke må opleve.» Rækkefølgen var forkert: guarden
+            # kunne kun degradere, fordi den kørte efter svaret var formuleret.
+            # Nu spørges den FØRST hvad der er galt, og modellen får ÉN runde
+            # til at rette fladen. Kan den ikke, degraderes den som før.
+            try:
+                from core.services.jarvis_ui_guard import (
+                    fejl_i_flader as _fejl_i_flader,
+                    normalisér as _normalisér_flader,
+                )
+                _flade_fejl = _fejl_i_flader(visible_output_text)
+                if _flade_fejl:
+                    from core.services.flade_korrektion import (
+                        korriger_flader as _korriger_flader,
+                    )
+                    from core.services.visible_followup import (
+                        stream_visible_followup as _stream_followup,
+                    )
+                    _rettet = _korriger_flader(
+                        visible_output_text,
+                        _flade_fejl,
+                        stream_followup=_stream_followup,
+                        provider=str(run.provider or ""),
+                        model=str(run.model or ""),
+                        base_messages=locals().get("base_messages") or [],
+                        run_id=str(run.run_id or ""),
+                        session_id=str(run.session_id or ""),
+                    )
+                    if _rettet != visible_output_text:
+                        visible_output_text = _rettet
+                        yield _sse("scan_correction", {
+                            "type": "scan_correction",
+                            "run_id": run.run_id,
+                            "corrected": _rettet,
+                        })
+                # 25/10-2026: normaliseringen rettede teksten og gemte den —
+                # men sendte INTET til skærmen. Målt: DB'en kunne være korrekt
+                # mens brugeren så rå kode, fordi deltas allerede var streamet.
+                # Rettes der noget her, skal skærmen have besked, ellers er
+                # reparationen kun halv.
+                _flade_foer = visible_output_text
+                visible_output_text = _normalisér_flader(
+                    visible_output_text, run_id=str(run.run_id or ""),
+                )
+                # 25/10-2026: samme hegn-reparation som den agentiske gren.
+                # Den kørte først kun når `fejl_i_flader` havde fundet en fejl —
+                # men en bar `jarvis-ui {…}` uden hegn er ikke en JSON-fejl, så
+                # den blev aldrig set her. Mekanisk og gratis: sæt hegnet.
+                from core.services.flade_korrektion import (
+                    _mekanisk_reparation as _hegn_mekanisk,
+                )
+                visible_output_text = _hegn_mekanisk(visible_output_text)
+                # 4/11-2026 (Bjørn, tredje gang): «anden linje i din sidste
+                # besked burde være nyt linje efter den fede headline ?» —
+                # pseudo-overskriften `**🪶 Overskrift.** Brødtekst` nåede
+                # brugeren i HVERT primært svar, fordi prosa_struktur_guard
+                # kun blev kaldt i _finalize_second_pass_visible_text, og
+                # second pass er `skipped` for langt de fleste runs.
+                # Rettelsen er deterministisk og gratis: et linjeskift, ingen
+                # model, ingen tokens, ingen ekstra pas. Den sidder HER fordi
+                # dette er den fælles udgang — samme sted som flade-guarden
+                # blev flyttet til 24/10 efter præcis samme fejlform.
+                # Diskriminatoren er testet i tests/test_pseudo_overskrift_break.py
+                # i BEGGE retninger: former der skal rettes, og korrekt tekst
+                # der skal passere urørt. Fail-open.
+                try:
+                    from core.services.prosa_struktur_guard import (
+                        ret_pseudo_overskrift as _ret_pseudo_overskrift,
+                    )
+                    _pseudo_foer = visible_output_text
+                    visible_output_text = _ret_pseudo_overskrift(visible_output_text)
+                    if visible_output_text != _pseudo_foer:
+                        yield _sse("scan_correction", {
+                            "type": "scan_correction",
+                            "run_id": run.run_id,
+                            "corrected": visible_output_text,
+                        })
+                except Exception:  # fail-open: formatering maa aldrig koste et svar
+                    pass
+                # FLADE-REPAIR (side-41673c3b7e, flyttet her 4/12): guarden SÅ
+                # en tabel eller talmur uden flade og gemte kun en linje til
+                # næste tur. Nu tilføjes højst én flade — teksten omskrives
+                # aldrig, indholdet kopieres ordret, og den er fail-open.
+                # Den sidder HER fordi dette er den fælles udgang: samme sted
+                # pseudo-overskriften og flade-guarden blev flyttet til.
+                try:
+                    from core.services.flade_repair import (
+                        reparer_flade as _reparer_flade,
+                    )
+                    # Tom scope → fald tilbage til contextvar'en (samme kilde
+                    # som `_finalize_second_pass_visible_text` brugte), så
+                    # repairen ikke dør på et felt der ikke blev sat.
+                    _rep_scope = str(
+                        getattr(run, "tool_scope", "") or ""
+                    ).strip().lower()
+                    visible_output_text = _reparer_flade(
+                        visible_output_text, scope=_rep_scope or None,
+                    )
+                except Exception:  # fail-open: repair maa aldrig koste et svar
+                    pass
+                if visible_output_text != _flade_foer:
+                    yield _sse("scan_correction", {
+                        "type": "scan_correction",
+                        "run_id": run.run_id,
+                        "corrected": visible_output_text,
+                    })
+            except Exception:  # fail-open: en fejl i normaliseringen må ikke koste svaret — teksten sendes da uændret
+                pass
             try:
                 from core.services.prompt_section_impact import observe_last_prompt_answer_impact
                 observe_last_prompt_answer_impact(
@@ -6017,7 +6553,7 @@ async def _stream_visible_run(
             {
                 "type": "done",
                 "run_id": run.run_id,
-                "status": "completed",
+                "status": _outcome_state.status,
                 "input_tokens": total_input_tokens,
                 "output_tokens": total_output_tokens,
                 "total_tokens": total_input_tokens + total_output_tokens,
@@ -6092,6 +6628,22 @@ async def _stream_visible_run(
         # as "No response content returned". Guarantee: unregister happens
         # synchronously before we yield control to post-processing.
         unregister_visible_run(run.run_id)
+
+        # TUREN ER LUKKET (11/11-2026). Bjørn: «en tur skal afsluttes helt før
+        # et wakeup kan begyndes». `unregister_visible_run` rydder aktiv-slot'en
+        # med det samme, men det sidste frame er ikke nødvendigvis nået
+        # klienten, og `mark_completed` kører i en daemon-tråd bagefter. Uden
+        # denne kvittering startede en wakeup i det vindue, og dens tekst blev
+        # hængende i den forrige turs besked.
+        #
+        # Her og ikke på fejl-stien: `finally` er det ENESTE sted hver kørsel
+        # passerer — succes, fejl, GeneratorExit og CancelledError inklusive.
+        # Maalt 11/11: laa den kun paa fejl-stien, blev den aldrig skrevet paa
+        # den vej Bjørn faktisk ser (den normale afslutning).
+        try:
+            mark_turn_closed(str(run.session_id or ""), str(run.run_id or ""))
+        except Exception:  # self-safe: en manglende kvittering maa ikke vaelte turen — vagten falder saa tilbage til journalen
+            pass
 
         # Path B (local_tool_exec): fail any tool_calls still awaiting a client result
         # so a dropped SSE / client disconnect can't leave the broker holding pending
@@ -6193,18 +6745,22 @@ async def _stream_visible_run(
                     run,
                     status=_outcome_state.status,
                     error=_outcome_state.error,
-                    text_preview=_preview_text(visible_output_text),
+                    text_preview=_vpc.preview_til_skrivning(visible_output_text, _preview_text),
                 )
                 # Harness Part 1 (earned model-trust): record this run's outcome. Degeneration =
                 # a loop-spin flag OR a failed/interrupted/cancelled terminal status (which covers
                 # empty-completion/cutoff). Self-safe; NEVER affects the run. A clean streak earns the
                 # model 'strong'; one degeneration reverts it to 'weak'.
                 try:
-                    from core.services.model_trust import record_run_outcome as _rec_mt
-                    _mt_deg = bool(_run_degenerated) or _outcome_state.status in (
-                        "failed", "interrupted", "cancelled")
-                    _rec_mt(getattr(run, "model", "") or "", degenerated=_mt_deg)
+                    _run_trust.record(getattr(run, "model", "") or "", status=_outcome_state.status)
                 except Exception:
+                    pass
+                # A/B-armen (28/10-2026): UDFALDET FINDES FØRST HER. Prompt-bygningen
+                # kunne ikke sende det — den sker før turen. Self-safe; rører ikke run'et.
+                try:
+                    from core.services import central_prompt_explore as _cpe
+                    _cpe.record_turn_outcome(_outcome_state.status)
+                except Exception:  # self-safe: A/B-maaling maa ikke vaelte finalize
                     pass
                 _track_runtime_candidates(run, visible_output_text)
                 # ── Lag 1: record response_style choice ─────
@@ -6240,6 +6796,10 @@ async def _stream_visible_run(
                 # scans output for pause-patterns; on match it spawns
                 # an autonomous-run that wakes him again with context.
                 _maybe_trigger_continuation(run, visible_output_text)
+                # Bjørn-gate (16. jun 2026, udkoblet 13/11-2026 — side-02afb491ea):
+                # løfte-registrering køres UAFHÆNGIGT af continuation-spawning,
+                # så cooldown og spørgsmåls-guarden ikke afgør om et løfte huskes.
+                _record_promise_from_run(run, visible_output_text)
 
                 # ── TruthGate C4 (2026-06-22) ─────────────────────────────
                 # De gamle post-done effekt-gates (claim-block/fact_gate/diagnosis)
@@ -6445,6 +7005,7 @@ from core.services.prompt_sections.capability_markup import (  # noqa: E402
     _try_match_tool_text_markup,
     _visible_text_without_capability_markup,
 )
+from core.services.visible_first_pass_output import FirstPassOutputFilter  # noqa: E402
 
 
 
@@ -6505,6 +7066,10 @@ from core.services.simple_tool_executor import _execute_local_tool_calls  # noqa
 # Shared announce→execute→heartbeat pump (Boy-Scout extraction 2026-07-19). Imported
 # at module level; visible_tool_exec imports THIS module lazily → no cycle.
 from core.services.visible_tool_exec import run_tool_batch  # noqa: E402,F401
+from core.services.visible_first_pass_results import (  # noqa: E402,F401
+    publish_first_pass_results,
+    surface_tool_result,
+)
 
 
 # Grounded capability follow-up er flyttet til
@@ -6535,6 +7100,69 @@ def _finalize_second_pass_visible_text(text: str, *, fallback: str) -> str:
     # talte som `completed`. Samme princip som PresentationInvariantError — dét
     # værn fanger INTERNE artefakter, dette fanger FREMMED tekst. Fail-open:
     # enhver tvivl eller fejl → uændret adfærd.
+    # JARVIS-UI-NORMALISERING (24/10-2026). Målt tre gange på én aften: en
+    # ``jarvis-ui``-blok fejlede i chatview, og årsagen var MIN tekst, ikke
+    # rendereren. To former: (a) JSON skrevet på samme linje som fence-markøren,
+    # så hele JSON'en bliver en del af info-stringen og sproget ikke genkendes;
+    # (b) en entydig JSON-fejl som ``],"}"``. Begge normaliseres her, FØR teksten
+    # gemmes — en validering der kun kigger på dataene kan ikke se (a), fordi
+    # JSON'en er gyldig. Fail-open: fejler normaliseringen, sendes teksten uændret.
+    try:
+        from core.services.jarvis_ui_guard import normalisér as _normalisér_flader
+        if cleaned:
+            cleaned = _normalisér_flader(cleaned, run_id="")
+    except Exception:
+        pass
+    # PROSA-STRUKTUR (25/10-2026, Bjørn): «på teksten under overskifterne.. du
+    # bruger ikk - osv. istedet bliver en lang smøre til næste section». Reglen
+    # står i CHAT_FORMAT_CORE og blev brudt i samme svar hvor den blev citeret;
+    # en model-baseret korrektur gav nul effekt (commit 4b473aecd). Derfor måles
+    # det mekanisk. KUN som observation: en heuristik der gætter på struktur må
+    # ikke afvise et svar der flyder rigtigt, så den flagger og rører intet.
+    # Fail-open — fejler den, sendes teksten uændret.
+    # 25/10-2026 (Bjørn, anden gang om samme svar): «en prosa med en linje til
+    # Commit e4036a383 … er rodet». Guarden SÅ fejlen, men skrev den kun i
+    # central_incidents — et flag ingen læser er ikke en kontrol, det er en log.
+    # Nu rettes afsnittene FØR de vises, med samme kontrakt som flade-
+    # korrektionen: én runde, kun de ramte afsnit, fail-open.
+    try:
+        from core.services.prosa_struktur_guard import fejl_i_prosa as _fejl_i_prosa
+        _prosa_fejl = _fejl_i_prosa(cleaned) if cleaned else []
+        if _prosa_fejl:
+            from core.services.prosa_korrektion import (
+                korriger_prosa as _korriger_prosa,
+            )
+            from core.services.visible_followup import (
+                stream_visible_followup as _stream_followup_prosa,
+            )
+            _prosa_rettet = _korriger_prosa(
+                cleaned,
+                _prosa_fejl,
+                stream_followup=_stream_followup_prosa,
+                provider=str(run.provider or ""),
+                model=str(run.model or ""),
+                base_messages=locals().get("base_messages") or [],
+                run_id=str(run.run_id or ""),
+                session_id=str(run.session_id or ""),
+            )
+            if _prosa_rettet != cleaned:
+                cleaned = _prosa_rettet
+            # Mål efter korrektionen: bliver der noget tilbage, er det et
+            # signal om at modellen ikke kunne rette det — ikke om at vi ikke
+            # forsøgte.
+            _prosa_tilbage = _fejl_i_prosa(cleaned) if cleaned else []
+            if _prosa_tilbage:
+                from core.runtime.db_central_incidents import record_central_incident
+                record_central_incident(
+                    cluster="runtime",
+                    nerve="chat_format",
+                    kind="prosa_opremsning",
+                    severity="info",
+                    message="; ".join(_prosa_tilbage)[:400],
+                    dedup=True,
+                )
+    except Exception:  # fail-open: prosa-korrektionen må aldrig blokere et svar
+        pass
     try:
         from core.services.provider_error_guard import describe, looks_like_provider_error
         if cleaned and looks_like_provider_error(cleaned):
@@ -6550,6 +7178,30 @@ def _finalize_second_pass_visible_text(text: str, *, fallback: str) -> str:
             return fallback
     except Exception:
         pass
+    # FLADE-REPAIR (side-41673c3b7e) sidder i `_stream_visible_run`, ikke her:
+    # denne funktion er `skipped` for langt de fleste runs — samme fejlform som
+    # pseudo-overskriften og flade-guarden blev flyttet ud af 24/10 og 4/11.
+    # TABEL UDEN FLADE (5/11-2026): feedback, ikke en formfejl. Maalt i
+    # chat_messages over 14 dage: 578 af 591 tabel-svar var ren prosa, mens
+    # `vaelg_flade` blev kaldt 111 gange i alt — vaerktoejet virker, det bliver
+    # bare ikke kaldt. Linjen gemmes til NAESTE turs prompt og retter intet
+    # her; en omskrivning ville oedelaegge prosa der flyder rigtigt.
+    try:
+        from core.services.prosa_struktur_guard import (
+            flade_mangel as _flade_mangel,
+        )
+        from core.runtime import state_store as _state_store
+
+        _state_store.save_json(
+            "flade_paamindelse",
+            {
+                # tabel → talmur → opremsning; højst én linje (14/11-2026)
+                "linje": (_flade_mangel(cleaned) if cleaned else None) or "",
+                "run_id": str(run.run_id or ""),
+            },
+        )
+    except Exception:  # fail-open: en paamindelse maa aldrig koste et svar
+        pass
     if cleaned:
         return cleaned
     return fallback
@@ -6563,18 +7215,16 @@ def _bounded_error(error_message: str, limit: int = 160) -> str:
     return normalized[: limit - 1].rstrip() + "…"
 
 
-def _sse(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+from core.services.visible_run_wire import _sse  # noqa: E402 — compatibility re-export
 
 
-class PresentationInvariantError(RuntimeError):
-    """Raised when user-visible text contains internal runtime markers.
-
-    Internal runtime artifacts — tool-result markers like ``[search_memory]:``,
-    completion placeholders like ``[Completed: foo]`` — must never leak into
-    the visible chat stream or persisted assistant messages. This exception
-    exists so regressions fail loudly rather than silently polluting user UX.
-    """
+# The invariant class moved to `visible_run_presentation_invariants` so the
+# leak checks can be tested without the orchestrator. Re-exported here because
+# callers and the persistence path import it from this module — one class, two
+# import paths, never two identities.
+from core.services.visible_run_presentation_invariants import (  # noqa: E402
+    PresentationInvariantError,
+)
 
 
 _PRESENTATION_INVARIANT_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -6592,33 +7242,29 @@ _TOOL_CALL_LEAK_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-
-def _assert_presentation_invariant(text: str) -> None:
-    stripped = (text or "").lstrip()
-    if not stripped:
-        return
-    for pattern in _PRESENTATION_INVARIANT_PATTERNS:
-        if pattern.match(stripped):
-            logger.warning(
-                "presentation-invariant-leak kind=marker preview=%r",
-                stripped[:120],
-            )
-            raise PresentationInvariantError(
-                f"internal runtime marker leaked into user-visible text: "
-                f"{stripped[:80]!r}"
-            )
-    if _TOOL_CALL_LEAK_PATTERN.search(stripped):
-        logger.warning(
-            "presentation-invariant-leak kind=tool-call-as-prose preview=%r",
-            stripped[:200],
-        )
-        raise PresentationInvariantError(
-            f"tool-call emitted as prose instead of structured tool_calls: "
-            f"{stripped[:120]!r}"
-        )
+#: Protokol-token-lækage (målt 3/11-2026, se `provider_error_guard`): en model
+#: skrev sine værktøjskald som RÅ TEKST i sit eget token-format, og 536 tegn
+#: token-skov gik direkte i chatten. `_TOOL_CALL_LEAK_PATTERN` ovenfor leder efter
+#: `[navn]: {` og var blind for `<]minimax[>` og `[<tool_call>{`.
+#:
+#: Detektoren bor nu i `provider_error_guard.looks_like_protocol_leak`, fordi
+#: failover-kæden skal bruge PRÆCIS samme dom — og den kan ikke importere denne
+#: fil, som selv importerer fallback-modulet. Én definition, to brugere.
 
 
-from core.services.visible_tool_labels import (
+#: Én definition, ikke to (6/12-2026). Funktionen stod ordret identisk her og i
+#: ``visible_run_presentation_invariants``; testen kræver at det er SAMME
+#: objekt, så en rettelse i detektoren ikke kan ramme kun den ene kalder.
+from core.services.visible_run_presentation_invariants import (  # noqa: E402
+    _assert_presentation_invariant,
+)
+
+#: Re-eksport, ikke en dublet (6/12-2026). Da invariant-funktionen blev flyttet
+#: herfra, forsvandt den import-blok der også bar label-funktionerne med — og tre
+#: kaldesteder (`visible_turn_blocks` to steder, `test_tool_label_narration`)
+#: importerer dem fra DENNE fil. Det brød narrationen brugeren ser, ikke kun en
+#: test. Funktionerne bor i `visible_tool_labels`; her genudsendes de.
+from core.services.visible_tool_labels import (  # noqa: E402
     _TOOL_LABELS, _SCENE_LED, _NOEGLEORD, _PRAEFIKS, _OMDIRIGERING,
     _HINT_FELTER, _bash_hint, _hoved_og_genstand, _tool_hint, _tool_label,
 )
@@ -6691,6 +7337,17 @@ def _complete_visible_run_from_fallback(
     controller = get_visible_run_controller(run.run_id)
     finished_at = datetime.now(UTC).isoformat()
     text = str(fallback.get("text") or "")
+    # 25/10-2026: samme normalisering som de to synlige grene. Her sendes
+    # teksten som ÉT delta længere nede, så en rettelse kan følge med ind i
+    # selve deltaet — ingen `scan_correction` er nødvendig bagefter. Uden den
+    # her stod et autonomt svar med en mast `jarvis-ui`-blok i historikken på
+    # præcis samme måde som de synlige gjorde (målt: 15/15 maste).
+    try:
+        from core.services.jarvis_ui_guard import normalisér as _normalisér_flader
+        if text:
+            text = _normalisér_flader(text, run_id=str(run.run_id or ""))
+    except Exception:  # fail-open: en form-fejl må aldrig koste det autonome svar
+        pass
     lane = str(fallback.get("lane") or "")
     provider = str(fallback.get("provider") or "")
     _update_visible_execution_trace(
@@ -6705,7 +7362,8 @@ def _complete_visible_run_from_fallback(
     )
     _persist_session_assistant_message(run, text)
     set_last_visible_run_outcome(
-        run, status="completed", text_preview=text[:140],
+        run, status="completed",
+        text_preview=_vpc.preview_til_skrivning(text, lambda t: t[:140]),
     )
     _set_orb_phase("idle")
     yield _sse("trace", _visible_trace_payload(run))
@@ -6738,131 +7396,12 @@ def _complete_visible_run_from_fallback(
     )
 
 
-def _fail_visible_run(
-    run: VisibleRun,
-    error_message: str,
-    *,
-    partial_text: str = "",
-) -> AsyncIterator[str]:
-    controller = get_visible_run_controller(run.run_id)
-    finished_at = datetime.now(UTC).isoformat()
-    bounded_error = _bounded_error(error_message)
-    interruption = _classify_visible_run_interruption(
-        (
-            (get_last_visible_execution_trace() or {}).get("provider_error_summary")
-            or bounded_error
-        )
-    )
-    _update_visible_execution_trace(
-        run,
-        {
-            "final_status": "failed",
-            "provider_error_summary": (
-                get_last_visible_execution_trace() or {}
-            ).get("provider_error_summary")
-            or bounded_error,
-        },
-    )
-    _set_orb_phase("idle")
-    yield _sse("trace", _visible_trace_payload(run))
-    # If we have accumulated partial text that the frontend hasn't seen
-    # (e.g. because the provider stream was killed mid-token), send it
-    # before the failed/done events so the user sees what was produced.
-    partial = (partial_text or "").strip()
-    if partial:
-        yield _sse(
-            "delta",
-            {
-                "type": "delta",
-                "run_id": run.run_id,
-                "delta": partial,
-            },
-        )
-    event_bus.publish(
-        "runtime.visible_run_failed",
-        {
-            "run_id": run.run_id,
-            "lane": run.lane,
-            "provider": run.provider,
-            "model": run.model,
-            "status": "failed",
-            "started_at": controller.started_at if controller else None,
-            "finished_at": finished_at,
-            "error": bounded_error,
-            **interruption,
-        },
-    )
-    yield _sse(
-        "failed",
-        {
-            "type": "failed",
-            "run_id": run.run_id,
-            "status": "failed",
-            "error": bounded_error,
-        },
-    )
-    yield _sse(
-        "done",
-        {
-            "type": "done",
-            "run_id": run.run_id,
-            "status": "failed",
-            "error": bounded_error,
-        },
-    )
-
-
-def _cancel_visible_run(run: VisibleRun) -> AsyncIterator[str]:
-    controller = get_visible_run_controller(run.run_id)
-    shared = _get_visible_run_control(run.run_id)
-    finished_at = datetime.now(UTC).isoformat()
-    interruption = _classify_visible_run_interruption(
-        str(
-            (get_last_visible_execution_trace() or {}).get("provider_error_summary")
-            or "cancelled"
-        )
-    )
-    _update_visible_execution_trace(
-        run,
-        {
-            "final_status": "cancelled",
-            "provider_first_pass_status": (
-                get_last_visible_execution_trace() or {}
-            ).get("provider_first_pass_status")
-            or "cancelled",
-        },
-    )
-    _set_orb_phase("idle")
-    yield _sse("trace", _visible_trace_payload(run))
-    event_bus.publish(
-        "runtime.visible_run_cancelled",
-        {
-            "run_id": run.run_id,
-            "lane": run.lane,
-            "provider": run.provider,
-            "model": run.model,
-            "status": "cancelled",
-            "started_at": controller.started_at if controller else shared.get("started_at"),
-            "finished_at": finished_at,
-            **interruption,
-        },
-    )
-    yield _sse(
-        "cancelled",
-        {
-            "type": "cancelled",
-            "run_id": run.run_id,
-            "status": "cancelled",
-        },
-    )
-    yield _sse(
-        "done",
-        {
-            "type": "done",
-            "run_id": run.run_id,
-            "status": "cancelled",
-        },
-    )
+# Udskilt til visible_runs_sections.terminal_frames (Boy Scout-reglen) og
+# re-eksporteret, så kaldere og tests virker uændret.
+from core.services.visible_runs_sections.terminal_frames import (  # noqa: E402,F401
+    _cancel_visible_run,
+    _fail_visible_run,
+)
 
 
 def register_visible_run(run: VisibleRun) -> VisibleRunController:
@@ -6955,181 +7494,15 @@ def get_active_visible_run() -> dict[str, str] | None:
     }
 
 
-def get_visible_work() -> dict[str, object]:
-    active_run = get_active_visible_run()
-    if active_run:
-        return {
-            "active": True,
-            "run_id": active_run.get("run_id"),
-            "status": "running",
-            "lane": active_run.get("lane"),
-            "provider": active_run.get("provider"),
-            "model": active_run.get("model"),
-            "started_at": active_run.get("started_at"),
-            "current_user_message_preview": active_run.get(
-                "current_user_message_preview"
-            ),
-            "capability_id": active_run.get("capability_id"),
-        }
-
-    last_outcome = get_last_visible_run_outcome() or {}
-    last_capability_use = get_last_visible_capability_use() or {}
-    return {
-        "active": False,
-        "run_id": last_outcome.get("run_id"),
-        "status": last_outcome.get("status") or "idle",
-        "lane": last_outcome.get("lane"),
-        "provider": last_outcome.get("provider"),
-        "model": last_outcome.get("model"),
-        "started_at": None,
-        "current_user_message_preview": last_outcome.get("text_preview"),
-        "capability_id": last_capability_use.get("capability_id"),
-    }
-
-
-def get_visible_work_surface() -> dict[str, object]:
-    visible_work = get_visible_work()
-    recent_units = recent_visible_work_units(limit=5)
-    current_unit = recent_units[0] if recent_units else {}
-    return {
-        "active": bool(visible_work.get("active")),
-        "current_work_id": current_unit.get("work_id"),
-        "current_run_id": visible_work.get("run_id") or current_unit.get("run_id"),
-        "status": visible_work.get("status") or current_unit.get("status"),
-        "lane": visible_work.get("lane") or current_unit.get("lane"),
-        "provider": visible_work.get("provider") or current_unit.get("provider"),
-        "model": visible_work.get("model") or current_unit.get("model"),
-        "started_at": visible_work.get("started_at") or current_unit.get("started_at"),
-        "finished_at": current_unit.get("finished_at"),
-        "current_user_message_preview": visible_work.get("current_user_message_preview")
-        or current_unit.get("user_message_preview"),
-        "capability_id": visible_work.get("capability_id")
-        or current_unit.get("capability_id"),
-        "recent_work_ids": [
-            str(item.get("work_id") or "").strip()
-            for item in recent_units
-            if str(item.get("work_id") or "").strip()
-        ],
-        "latest_work_preview": current_unit.get("work_preview"),
-    }
-
-
-def get_visible_selected_work_surface() -> dict[str, object]:
-    visible_work_surface = get_visible_work_surface()
-    recent_units = recent_visible_work_units(limit=5)
-    selected_unit = recent_units[0] if recent_units else {}
-    return {
-        "active": bool(visible_work_surface.get("active")),
-        "selected_work_id": visible_work_surface.get("current_work_id")
-        or selected_unit.get("work_id"),
-        "selected_run_id": visible_work_surface.get("current_run_id")
-        or selected_unit.get("run_id"),
-        "status": visible_work_surface.get("status") or selected_unit.get("status"),
-        "lane": visible_work_surface.get("lane") or selected_unit.get("lane"),
-        "provider": visible_work_surface.get("provider")
-        or selected_unit.get("provider"),
-        "model": visible_work_surface.get("model") or selected_unit.get("model"),
-        "selected_user_message_preview": visible_work_surface.get(
-            "current_user_message_preview"
-        )
-        or selected_unit.get("user_message_preview"),
-        "selected_capability_id": visible_work_surface.get("capability_id")
-        or selected_unit.get("capability_id"),
-        "selected_work_preview": visible_work_surface.get("latest_work_preview")
-        or selected_unit.get("work_preview"),
-        "recent_work_ids": [
-            str(item.get("work_id") or "").strip()
-            for item in recent_units
-            if str(item.get("work_id") or "").strip()
-        ],
-    }
-
-
-def get_visible_selected_work_item() -> dict[str, object]:
-    visible_work = get_visible_work()
-    visible_work_surface = get_visible_work_surface()
-    visible_selected_work_surface = get_visible_selected_work_surface()
-    recent_units = recent_visible_work_units(limit=5)
-    selected_unit = recent_units[0] if recent_units else {}
-    return {
-        "active": bool(visible_selected_work_surface.get("active")),
-        "selected_work_id": visible_selected_work_surface.get("selected_work_id")
-        or visible_work_surface.get("current_work_id")
-        or selected_unit.get("work_id"),
-        "selected_run_id": visible_selected_work_surface.get("selected_run_id")
-        or visible_work_surface.get("current_run_id")
-        or visible_work.get("run_id")
-        or selected_unit.get("run_id"),
-        "selected_status": visible_selected_work_surface.get("status")
-        or visible_work_surface.get("status")
-        or selected_unit.get("status"),
-        "selected_lane": visible_selected_work_surface.get("lane")
-        or visible_work_surface.get("lane")
-        or selected_unit.get("lane"),
-        "selected_provider": visible_selected_work_surface.get("provider")
-        or visible_work_surface.get("provider")
-        or selected_unit.get("provider"),
-        "selected_model": visible_selected_work_surface.get("model")
-        or visible_work_surface.get("model")
-        or selected_unit.get("model"),
-        "selected_user_message_preview": visible_selected_work_surface.get(
-            "selected_user_message_preview"
-        )
-        or visible_work_surface.get("current_user_message_preview")
-        or selected_unit.get("user_message_preview"),
-        "selected_capability_id": visible_selected_work_surface.get(
-            "selected_capability_id"
-        )
-        or visible_work_surface.get("capability_id")
-        or selected_unit.get("capability_id"),
-        "selected_work_preview": visible_selected_work_surface.get(
-            "selected_work_preview"
-        )
-        or visible_work_surface.get("latest_work_preview")
-        or selected_unit.get("work_preview"),
-        "recent_work_ids": list(
-            visible_selected_work_surface.get("recent_work_ids") or []
-        ),
-        "selection_source": "active-visible-work"
-        if visible_selected_work_surface.get("active")
-        else "persisted-visible-work-unit",
-        "recent_count": len(recent_units),
-    }
-
-
-def get_visible_selected_work_note() -> dict[str, object]:
-    selected_work_item = get_visible_selected_work_item()
-    recent_notes = recent_visible_work_notes(limit=5)
-    selected_note = recent_notes[0] if recent_notes else {}
-    return {
-        "active": bool(selected_note),
-        "note_id": selected_note.get("note_id"),
-        "work_id": selected_note.get("work_id")
-        or selected_work_item.get("selected_work_id"),
-        "run_id": selected_note.get("run_id")
-        or selected_work_item.get("selected_run_id"),
-        "status": selected_note.get("status")
-        or selected_work_item.get("selected_status"),
-        "lane": selected_note.get("lane") or selected_work_item.get("selected_lane"),
-        "provider": selected_note.get("provider")
-        or selected_work_item.get("selected_provider"),
-        "model": selected_note.get("model") or selected_work_item.get("selected_model"),
-        "user_message_preview": selected_note.get("user_message_preview")
-        or selected_work_item.get("selected_user_message_preview"),
-        "capability_id": selected_note.get("capability_id")
-        or selected_work_item.get("selected_capability_id"),
-        "work_preview": selected_note.get("work_preview")
-        or selected_work_item.get("selected_work_preview"),
-        "selection_source": selected_note.get("projection_source")
-        or selected_work_item.get("selection_source"),
-        "created_at": selected_note.get("created_at"),
-        "finished_at": selected_note.get("finished_at"),
-        "recent_note_ids": [
-            str(item.get("note_id") or "").strip()
-            for item in recent_notes
-            if str(item.get("note_id") or "").strip()
-        ],
-    }
+# Visible-work-flader: udskilt til core/services/visible_work_surfaces.py (Boy Scout,
+# 2026-10-07). Re-eksporteret så kaldesteder og tests ikke brækker.
+from core.services.visible_work_surfaces import (  # noqa: E402,F401
+    get_visible_selected_work_item,
+    get_visible_selected_work_note,
+    get_visible_selected_work_surface,
+    get_visible_work,
+    get_visible_work_surface,
+)
 
 
 def get_last_visible_run_outcome() -> dict[str, str] | None:
@@ -7203,6 +7576,70 @@ def set_last_visible_capability_use(
     }
 
 
+def _register_consent_from_run(
+    *, preview: str, full: str | None, user_id: str, session_id: str | None, run_id: str
+) -> None:
+    """Classify the FULL user message (never the 64-char preview) for consent."""
+    from core.services.consent_registry import register_from_message
+
+    # Sentence-level rule classification lives in the registry; a bare
+    # "altid"/"husk at" substring is no longer evidence of a preference.
+    register_from_message(
+        # None = ingen separat fuld tekst → preview. "" er et SVAR (ren paste:
+        # intet af hans eget) og maa ikke falde tilbage til den ekspanderede preview.
+        preview if full is None else full,
+        user_id=user_id,
+        session_id=str(session_id or ""),
+        run_id=run_id,
+    )
+
+
+#: (7/12-2026) Idempotens-vagt for den tunge cognitive-kæde.
+#:
+#: ``set_last_visible_run_outcome`` kaldes fra ni terminale stier, og et
+#: autonomt run kan ramme mere end én af dem. Hver gang kørte hele kæden
+#: igen — personality_vector, taste, relationship, cadence-producenterne.
+#: Målt i ``costs``: 1639 personality_vector-kald fordelt på kun 13 run-id'er,
+#: op til fire kald pr. run med sekunders mellemrum. Lanen kostede $8,01 i
+#: ugen, og gentagelserne er ren spild: signalerne er per-run, ikke per-status.
+#:
+#: Vagten er indsættelsesordnet og loftet, så den ikke vokser ubegrænset i en
+#: langtkørende proces. Den er in-memory: en genstart glemmer den, men
+#: dobbeltfyringen sker inden for sekunder i samme proces.
+_COGNITIVE_SEEN: dict[str, None] = {}
+_COGNITIVE_SEEN_MAX = 4096
+
+#: Hvor længe post-run-kæden venter på at en producents EFFEKT lander.
+#: Fire producenter (personality, taste, relationship, experiential) starter
+#: deres egen tråd; uden denne ventetid blev ``ok=True`` en påstand om at
+#: tråden blev startet, ikke om at arbejdet blev gjort (GPT-review 7/12-2026).
+#: 120 s fordi ``create_experiential_memory_from_run`` laver et LLM-kald (målt
+#: 7/12-2026: den rammer heartbeat-provider-kæden). De tre andre er
+#: DB-skrivninger og er færdige på millisekunder. Grænsen er ikke en
+#: forventet varighed — den forhindrer at en hængt producent holder stagen
+#: åben i det uendelige. Er tråden stadig levende, tælles det som fejl, og
+#: stagen frigives så sweep'en kan genoptage den.
+PRODUCER_WAIT_SECONDS = 120.0
+_COGNITIVE_LOCK = threading.Lock()
+
+
+def _forget_cognitive_seen(run_id: str) -> None:
+    """Frigiv proces-vagten for et run hvis cognitive-arbejdet ikke blev gjort.
+
+    ``_COGNITIVE_SEEN`` betyder «startet i denne proces», og posten lever
+    indtil den evictes. En worker der FEJLEDE efterlod derfor sin post, og en
+    genoptagelse i samme proces blev permanent blokeret af vagten — præcis den
+    tilstand «frigiv leasen» skulle undgå. Kaldes kun efter et vellykket
+    stage-claim: dér ejer vi stagen, så der er intet løbende arbejde at
+    beskytte. Rettet 7/12-2026 sammen med session-kolonnen (defekt 3).
+    """
+    rid = str(run_id or "")
+    if not rid:
+        return
+    with _COGNITIVE_LOCK:
+        _COGNITIVE_SEEN.pop(rid, None)
+
+
 def _update_cognitive_systems_async(
     *,
     run_id: str,
@@ -7211,23 +7648,224 @@ def _update_cognitive_systems_async(
     user_message: str,
     assistant_response: str,
     outcome_status: str,
+    user_id: str = "",
+    full_user_message: str | None = None,
+    completion: "Callable[[], None] | None" = None,
 ) -> None:
-    """Fire-and-forget updates to all cognitive accumulation systems."""
-    import threading
+    """Fire-and-forget updates to all cognitive accumulation systems.
 
-    def _run() -> None:
+    ``user_message`` is the (possibly 64-char) PREVIEW and stays a display
+    value. ``full_user_message`` is the complete message; it is used only where
+    the whole text is evidence (consent classification). Callers that do not
+    pass it fall back to ``user_message`` (backward compatible).
+
+    ``completion`` kaldes naar workeren er FAERDIG — ikke naar traaden er
+    startet (H2, 7/12-2026). Forskellen er hele pointen: ``dispatch`` er ikke
+    ``completion``, og en stage der stemples faerdig ved dispatch lyver om
+    arbejde der maaske aldrig blev gjort.
+
+    Callbacket faar et ``ok``-flag (rettet 7/12-2026 efter GPT-review): uden
+    det stemplede en worker der KASTEDE sin stage som faerdig, og sweep'en
+    genoptog den derfor aldrig. ``ok=False`` betyder «frigiv leasen», ikke
+    «stempl faerdig» — en fejlet worker skal give næste forsøg pladsen med det
+    samme i stedet for at holde leasen til udloeb.
+
+    Den tidlige retur (``_COGNITIVE_SEEN``) kalder ALDRIG ``completion``:
+    dér er arbejdet startet af en anden traad der stadig kører, saa et
+    «faerdig» herfra ville stemple mens den foerste worker var midt i det.
+    Den gren frigiver sin egen lease og lader den kørende worker afgøre sagen.
+
+    Kører højst ÉN gang pr. ``run_id`` — se ``_COGNITIVE_SEEN``.
+    """
+    rid = str(run_id or "")
+    if rid:
+        with _COGNITIVE_LOCK:
+            if rid in _COGNITIVE_SEEN:
+                logger.debug(
+                    "_update_cognitive_systems_async: %s er allerede behandlet — springer over",
+                    rid,
+                )
+                # H2 (7/12-2026, rettet efter GPT-review): her maa completion
+                # IKKE kaldes. `_COGNITIVE_SEEN` betyder «startet», ikke
+                # «faerdig» — den foerste worker koerer stadig, og et «faerdig»
+                # herfra ville stemple stagen mens arbejdet var midt i det.
+                # Kalderen faar `ok=False`, saa den FRIGIVER sin lease og
+                # lader den koerende worker afgoere udfaldet.
+                if completion is not None:
+                    try:
+                        # «unknown», ikke «failed» (rettet 7/12-2026): den
+                        # anden worker koerer stagen LIGE NU. En frigivelse
+                        # ville saette sweep'en til at starte en tvilling paa
+                        # arbejde der er i gang. Den koerende worker stempler
+                        # selv; doer den uden, udloever leasen, og saa tager
+                        # sweep'en den som den skal.
+                        completion("unknown")
+                    except Exception:
+                        logger.warning(
+                            "_update_cognitive_systems_async: completion fejlede "
+                            "paa den tidlige retur for %s", rid[:24], exc_info=True)
+                return
+            _COGNITIVE_SEEN[rid] = None
+            while len(_COGNITIVE_SEEN) > _COGNITIVE_SEEN_MAX:
+                _COGNITIVE_SEEN.pop(next(iter(_COGNITIVE_SEEN)))
+
+    def _run() -> tuple[dict[str, str], dict[str, str]]:
+        """Kør producenterne og klassificér hvad der gik galt.
+
+        Returnerer ``(fejl, uafklaret)``. Skellet er hele pointen (rettet
+        7/12-2026 efter GPT-review: «timeout må ikke blive dobbeltarbejde»):
+
+        ``fejl`` — en OBSERVERET fejl. Tråden døde og efterlod en undtagelse.
+        Arbejdet skete ikke, så leasen må frigives med det samme og et nyt
+        forsøg kan tage den.
+
+        ``uafklaret`` — ventetiden løb ud mens tråden STADIG kører. Vi ved
+        hverken at effekten landede eller at den ikke gjorde. Her må leasen
+        ikke frigives: tråden kan fuldføre om lidt, og en frigivelse ville
+        sætte sweep'en til at starte en konkurrerende tvilling på arbejde der
+        allerede er i gang. Leasen får lov at løbe ud — dør processen, udløber
+        den af sig selv, og så genoptager sweep'en som den skal.
+
+        Begge tomme betyder at alle effekter landede.
+        """
+        fejl: dict[str, str] = {}
+        uafklaret: dict[str, str] = {}
+
+        # ── Én stage-noegle pr. producent (7/12-2026) ────────────────────
+        #
+        # HVORFOR: «failed» frigav HELE cognitive-stagen, saa én fejlende
+        # producent fik sweep'en til at koere alle atten igen — ogsaa dem der
+        # allerede var landet. Falsk succes blev byttet for dobbeltarbejde
+        # (GPT-review, punkt 3). Med sin egen noegle pr. producent rammer en
+        # genoptagelse kun dem der faktisk ikke landede.
+        #
+        # Umbrella-noeglen ``cognitive`` bestaar: den ejes af kalderen og
+        # beskriver kaeden som helhed. Noeglerne herunder beskriver hver
+        # enkelt producents EFFEKT, og de har deres egen lease og deres eget
+        # fencing-token i samme tabel — derfor kan to producenter ikke
+        # stemple hinandens arbejde.
+        _stage_ok = True
+        _faerdige_producenter: set[str] = set()
+        try:
+            from core.runtime.db_visible import (
+                claim_post_run_stage as _claim_stage,
+                fenced_stages_done as _fenced_done,
+                mark_post_run_stage_fenced as _mark_stage,
+                release_post_run_stage as _release_stage,
+            )
+            from core.services.visible_runs_outcomes import (
+                _post_run_owner as _owner_fn,
+            )
+            _owner = _owner_fn()
+            _faerdige_producenter = _fenced_done(rid)
+        except Exception:
+            logger.warning(
+                "_update_cognitive_systems_async: stage-tilstanden kunne ikke "
+                "laeses for %s — hver producent koerer uden egen noegle",
+                rid[:24], exc_info=True)
+            _stage_ok = False
+
+        def _afvent(navn: str, traad: object) -> None:
+            """Vent på at producentens EFFEKT landede — ikke at tråden startede.
+
+            Producenterne sluger deres egen fejl (de må ikke vælte kæden), så
+            udfaldet læses fra den ``fejl``-attribut de sætter på tråden.
+            """
+            join = getattr(traad, "join", None)
+            if join is None:
+                # De fire kald her er alle ``*_async``-wrappers, og deres
+                # kontrakt er at returnere deres traad. Returnerer en af dem
+                # alligevel None, er kontrakten brudt — og det er en OBSERVERET
+                # fejl, ikke en tavs succes. Foer faldt den gennem uden at
+                # registrere noget, saa udfaldet blev «færdig» uden at nogen
+                # havde maalt effekten (GPT-review 7/12/2026, punkt 1).
+                fejl[navn] = "returnerede ingen traad"
+                return
+            join(timeout=PRODUCER_WAIT_SECONDS)
+            if getattr(traad, "is_alive", lambda: False)():
+                uafklaret[navn] = f"timeout efter {PRODUCER_WAIT_SECONDS:.0f}s"
+            elif getattr(traad, "fejl", None) is not None:
+                fejl[navn] = type(traad.fejl).__name__
+
+        def _producent(navn: str, start) -> None:
+            """Kør ÉN producent under sin egen stage-noegle.
+
+            ``start`` tager et ``(run_id, stage, fencing_token)`` og returnerer
+            producentens traad. Tokenet gives videre helt ind i skrivningen,
+            saa en ejer hvis lease er overtaget ikke kan skrive effekten
+            (fence ved EFFEKTEN, ikke kun ved stemplingen). Noeglen
+            ``cognitive:<navn>`` claim'es FOER arbejdet og stemples kun faerdig
+            naar effekten er maalt — saa en genoptagelse springer praecis de
+            producenter over der allerede landede, og kun den fejlendes arbejde
+            koeres igen.
+
+            Kan stage-tilstanden ikke laeses, falder vi tilbage til den gamle
+            adfaerd: koer producenten og lad ``_afvent`` afgoere udfaldet. En
+            stage-bogfoering der ikke kan foeres maa ikke blokere kaeden.
+            """
+            if not _stage_ok:
+                _afvent(navn, start(None))
+                return
+            noegle = f"cognitive:{navn}"
+            if noegle in _faerdige_producenter:
+                logger.debug(
+                    "_update_cognitive_systems_async: %s — %s er allerede "
+                    "landet, springer over", rid[:24], navn)
+                return
+            tok = _claim_stage(rid, noegle, _owner)
+            if not tok:
+                # Noeglen er laast af en anden, opbrugt efter for mange
+                # forsoeg — eller stemplet faerdig af en anden worker siden vi
+                # laeste tilstanden. Kun den sidste er «landet»; de to foerste
+                # er fravaeret af en maaling og meldes som fejl, saa de ikke
+                # passerer som succes.
+                if noegle in _fenced_done(rid):
+                    logger.debug(
+                        "_update_cognitive_systems_async: %s — %s blev stemplet "
+                        "af en anden worker, springer over", rid[:24], navn)
+                    return
+                fejl[navn] = "stage kunne ikke tages"
+                logger.warning(
+                    "_update_cognitive_systems_async: %s — kunne ikke tage "
+                    "stage-noeglen %s", rid[:24], noegle)
+                return
+            try:
+                traad = start((rid, noegle, tok))
+            except Exception as exc:
+                _release_stage(rid, noegle, tok)
+                fejl[navn] = type(exc).__name__
+                logger.warning(
+                    "_update_cognitive_systems_async: %s fejlede for %s",
+                    navn, rid[:24], exc_info=True)
+                return
+            _afvent(navn, traad)
+            if navn in uafklaret:
+                # Traaden koerer stadig. Leasen beholdes med vilje — en
+                # frigivelse ville saette sweep'en til at starte en tvilling
+                # paa arbejde der er i gang.
+                return
+            if navn in fejl:
+                _release_stage(rid, noegle, tok)
+            else:
+                _mark_stage(rid, noegle, tok)
+
         try:
             from core.services.personality_vector import (
                 update_personality_vector_async,
             )
-            update_personality_vector_async(
+            _producent("personality_vector", lambda fence: update_personality_vector_async(
                 run_id=run_id,
+                session_id=session_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
-            )
-        except Exception:
-            pass
+                fence=fence,
+            ))
+        except Exception as exc:
+            fejl["personality_vector"] = type(exc).__name__
+            logger.warning(
+                "_update_cognitive_systems_async: personality_vector fejlede for %s",
+                rid[:24], exc_info=True)
 
         try:
             from core.services.taste_profile import update_taste_async
@@ -7237,27 +7875,35 @@ def _update_cognitive_systems_async(
                 m in msg_lower
                 for m in ("nej", "forkert", "ikke det", "det er stadig", "prøv igen")
             )
-            update_taste_async(
+            _producent("taste_profile", lambda fence: update_taste_async(
                 run_id=run_id,
                 user_message=user_message,
                 was_corrected=was_corrected,
                 outcome_status=outcome_status,
-            )
-        except Exception:
-            pass
+                fence=fence,
+            ))
+        except Exception as exc:
+            fejl["taste_profile"] = type(exc).__name__
+            logger.warning(
+                "_update_cognitive_systems_async: update_taste_async fejlede for %s",
+                rid[:24], exc_info=True)
 
         try:
             from core.services.relationship_texture import (
                 update_relationship_async,
             )
-            update_relationship_async(
+            _producent("relationship", lambda fence: update_relationship_async(
                 run_id=run_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
-            )
-        except Exception:
-            pass
+                fence=fence,
+            ))
+        except Exception as exc:
+            fejl["relationship"] = type(exc).__name__
+            logger.warning(
+                "_update_cognitive_systems_async: relationship fejlede for %s",
+                rid[:24], exc_info=True)
 
         # Fase C konsolidering (2026-07-01): habit_tracker.track_habit_from_run (88L stub uden friction/
         # suggestion) er AFLØST af habits_pipeline.record_habit_signal (kaldt nedenfor). Dual-write fjernet
@@ -7271,13 +7917,17 @@ def _update_cognitive_systems_async(
                 run_id=run_id,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: scan_for_shared_terms fejlede for %s",
+                rid[:24], exc_info=True)
 
         try:
             from core.services.rhythm_engine import update_rhythm_state
             update_rhythm_state()
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: update_rhythm_state fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- User emotional resonance ---
         detected_mood = "neutral"
@@ -7289,7 +7939,9 @@ def _update_cognitive_systems_async(
             )
             detected_mood = mood_result.get("detected_mood", "neutral")
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: detect_user_mood fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Baggrunds-recall (12. jul): kør den tunge relevans-scoring HER, på
         # turens faktiske besked, i stedet for inline i næste turs prompt-assembly.
@@ -7300,22 +7952,28 @@ def _update_cognitive_systems_async(
             from core.services.recall_scheduler import trigger_background_recall
             trigger_background_recall(user_message)
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: trigger_background_recall fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Experiential memory ---
         try:
             from core.services.experiential_memory import (
                 create_experiential_memory_async,
             )
-            create_experiential_memory_async(
+            _producent("experiential_memory", lambda fence: create_experiential_memory_async(
                 run_id=run_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
                 user_mood=detected_mood,
-            )
-        except Exception:
-            pass
+                fence=fence,
+            ))
+        except Exception as exc:
+            fejl["experiential_memory"] = type(exc).__name__
+            logger.warning(
+                "_update_cognitive_systems_async: experiential_memory fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Morning thread — kontinuitet der føles ---
         # Fyrer kun ved ægte nye sessioner (>30 min gap siden sidst).
@@ -7325,14 +7983,18 @@ def _update_cognitive_systems_async(
             from core.services.session_continuity import generate_morning_thread
             generate_morning_thread()
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: generate_morning_thread fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Auto-seed planting from conversation ---
         try:
             from core.services.seed_system import auto_plant_seeds_from_conversation
             auto_plant_seeds_from_conversation(user_message=user_message)
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: auto_plant_seeds_from_conversation fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Context-based seed activation ---
         # Use user_message as current_context so seeds with
@@ -7343,16 +8005,31 @@ def _update_cognitive_systems_async(
             from core.services.seed_system import check_seed_activation
             check_seed_activation(current_context=user_message)
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: check_seed_activation fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Habit signal recording ---
-        # Hver bruger-besked tracker habit-patterns + friction.
-        # Trigger'er automation-suggestions når thresholds nås.
-        try:
-            from core.services.habits_pipeline import record_habit_signal
-            record_habit_signal(message=user_message)
-        except Exception:
-            pass
+        # 2026-10-01: KUN rigtige brugerbeskeder. Kommentaren her sagde
+        # «hver bruger-besked», men `user_message` er i en AUTONOM kørsel
+        # daemonens eget prompt — ikke Bjørns ord. Målt i DB'en: top-1
+        # «vane» var drømme-daemonens systemprompt (838 forekomster),
+        # nr. 2 var runtime-inspektionsopgaven (319). Mit eget maskinrum
+        # blev registreret som brugeradfærd og injiceret i heartbeat som
+        # indsigt om ham.
+        #
+        # Autonome sessioner har prefix `auto-` (se `_origin_of_session` i
+        # visible_runs_outcomes.py: «auto-dream-20260902» → «dream»; tom for
+        # almindelige samtaler). `session_id` er i scope her, så gaten er ét
+        # led — ingen parameter-ændring i kalderen.
+        if not str(session_id or "").startswith("auto-"):
+            try:
+                from core.services.habits_pipeline import record_habit_signal
+                record_habit_signal(message=user_message)
+            except Exception:
+                logger.warning(
+                    "_update_cognitive_systems_async: record_habit_signal fejlede for %s",
+                    rid[:24], exc_info=True)
 
         # --- Self-surprise detection ---
         # Kaldsstedet leverer IKKE længere forventningen — detektoren udleder den selv
@@ -7370,7 +8047,9 @@ def _update_cognitive_systems_async(
                 run_id=run_id,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: detect_self_surprise fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Gratitude tracking ---
         try:
@@ -7383,7 +8062,9 @@ def _update_cognitive_systems_async(
                 was_corrected=was_corrected,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: detect_gratitude_from_interaction fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Value formation ---
         try:
@@ -7394,7 +8075,9 @@ def _update_cognitive_systems_async(
                 user_mood=detected_mood,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: detect_value_from_outcome fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Flow state update ---
         try:
@@ -7406,7 +8089,9 @@ def _update_cognitive_systems_async(
                 correction_count=corrections,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: update_flow_detection fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- HJERTESLAG: Cadence producers (vække døde signaler) ---
         _run_visible_cadence_updates(
@@ -7436,28 +8121,20 @@ def _update_cognitive_systems_async(
                     confidence=0.5,
                 )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: generate_counterfactual fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Consent registry: detect user preferences/boundaries ---
         try:
-            from core.services.consent_registry import register_consent
-            _msg = user_message.lower()
-            _avoid = ("gør ikke", "stop med", "undgå", "vil ikke have at du", "ikke mere", "aldrig igen", "lad være med")
-            _prefer = ("altid", "foretrækker", "vil gerne have at du", "husk at", "jeg vil have at du", "sørg for at")
-            if any(p in _msg for p in _avoid):
-                register_consent(
-                    kind="avoid",
-                    statement=user_message[:200],
-                    source_session_id=run_id,
-                )
-            elif any(p in _msg for p in _prefer):
-                register_consent(
-                    kind="prefer",
-                    statement=user_message[:200],
-                    source_session_id=run_id,
-                )
+            _register_consent_from_run(
+                preview=user_message, full=full_user_message,
+                user_id=user_id, session_id=session_id, run_id=run_id,
+            )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: ukendt fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Conflict memory: track pushback outcomes ---
         try:
@@ -7471,9 +8148,60 @@ def _update_cognitive_systems_async(
                     topic=user_message[:100],
                 )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: track_pushback_outcome fejlede for %s",
+                rid[:24], exc_info=True)
 
-    threading.Thread(target=_run, daemon=True).start()
+        return fejl, uafklaret
+
+    def _worker() -> None:
+        """Kør den tunge kæde og kvitterér bagefter — H2, 7/12-2026.
+
+        ``completion`` kaldes i ``finally`` med et ``ok``-flag. Det er ikke
+        «kastede kæden?» men «landede effekterne?»: ``_run`` returnerer de
+        producenter der fejlede, så et run hvor producenterne slugte deres
+        egen fejl nu melder ``ok=False`` i stedet for at stemple stagen
+        færdig. Forskellen er ikke kosmetisk — en fejlende worker skal FRIGIVE
+        sin lease, så sweep'en kan genoptage. Stemplede den færdig, ville
+        sweep'en aldrig samle arbejdet op, og fejlen ville være usynlig.
+        """
+        udfald = "unknown"
+        try:
+            fejl, uafklaret = _run()
+            if fejl:
+                udfald = "failed"
+                logger.warning(
+                    "_update_cognitive_systems_async: %s — %d producent(er) "
+                    "fejlede, frigiver cognitive-stagen: %s",
+                    rid[:24], len(fejl), fejl,
+                )
+            elif uafklaret:
+                # Tråden lever stadig. Leasen beholdes med vilje: en frigivelse
+                # ville sætte sweep'en til at starte en tvilling på arbejde der
+                # er i gang. Leasen udløber af sig selv hvis den aldrig lander.
+                logger.warning(
+                    "_update_cognitive_systems_async: %s — %d producent(er) "
+                    "svarede ikke inden %.0f s; beholder leasen til den udløber: %s",
+                    rid[:24], len(uafklaret), PRODUCER_WAIT_SECONDS, uafklaret,
+                )
+            else:
+                udfald = "done"
+        except Exception:
+            # Kæden kastede. Det ER en observeret fejl — arbejdet skete ikke.
+            udfald = "failed"
+            logger.warning(
+                "_update_cognitive_systems_async: %s — kæden kastede",
+                rid[:24], exc_info=True)
+        finally:
+            if completion is not None:
+                try:
+                    completion(udfald)
+                except Exception:
+                    logger.warning(
+                        "_update_cognitive_systems_async: completion-callback "
+                        "fejlede for %s", rid[:24], exc_info=True)
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 
@@ -7484,6 +8212,7 @@ def _update_cognitive_systems_async(
 # modul-globals så bare kald i _stream_visible_run + test-monkeypatches virker.
 from core.services.visible_runs_memory import (  # noqa: E402
     _maybe_trigger_continuation,
+    _record_promise_from_run,
     _recent_internal_tool_context,
     _run_memory_postprocess,
 )
@@ -7509,6 +8238,7 @@ from core.services.visible_runs_cognitive import (  # noqa: E402
     _track_runtime_candidates,
     _track_step_failed,
 )
+from core.services import visible_preview_crypto as _vpc  # noqa: E402
 from core.services.visible_runs_outcomes import (  # noqa: E402
     _append_chat_message_with_retry,
     _guarantee_visible_outcome,

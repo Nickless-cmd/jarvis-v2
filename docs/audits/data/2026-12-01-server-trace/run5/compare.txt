@@ -1,0 +1,11 @@
+round_start (i rækkefølge): b:round:0, b:round:1
+LIVE   blokke  : tool_use | thinking | text(final_answer)
+LIVE   runder  : b:round:0 | b:round:1 | 
+LIVE   struktur: runde[tool_use] | runde[thinking]
+LIVE   tilstand: b:round:0{mek:true,tænk:false,afbr:false} b:round:1{mek:true,tænk:false,afbr:false}
+GEMT   blokke  : tool_use | thinking | progress | text(final_answer)
+GEMT   runder  : b:round:0 | b:round:1 |  | 
+GEMT   struktur: runde[tool_use] | runde[thinking,spor]
+LIVE = GEMT (runde pr. blok, uden progress): JA
+LIVE = GEMT (struktur, med progress): NEJ (det gemte `progress`-spor findes ikke live)
+LIVE = GEMT (struktur, uden progress): JA

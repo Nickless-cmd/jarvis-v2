@@ -22,10 +22,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+import logging
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from core.services import central_hypothesis_governance as gov
+
+logger = logging.getLogger(__name__)
 
 # Trigger-parametre.
 _EDGE_WINDOW = 2000          # seneste kanter der scannes
@@ -63,7 +66,8 @@ def ensure_schema() -> None:
                   grounded_samples INTEGER NOT NULL DEFAULT 0,
                   created_at TEXT NOT NULL,
                   resolved_at TEXT,
-                  notation_il TEXT
+                  notation_il TEXT,
+                  test_contract_json TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_ch_status ON central_hypotheses(status);
                 CREATE INDEX IF NOT EXISTS idx_ch_provfam ON central_hypotheses(source, status);
@@ -84,6 +88,12 @@ def ensure_schema() -> None:
             cols = [r[1] for r in c.execute("PRAGMA table_info(central_hypotheses)").fetchall()]
             if "notation_il" not in cols:
                 c.execute("ALTER TABLE central_hypotheses ADD COLUMN notation_il TEXT")
+            # Migration: test_contract_json (4/11-2026). Kontrakten gemmes PÅ hypotesen —
+            # en fil-reference ville kunne ændre betydningen af en hypotese oprettet for
+            # måneder siden. Legacy-rækker får NULL og fortsætter gennem broen: ingen
+            # automatisk migrering og ingen kontrakt-generering ud fra prosafelterne.
+            if "test_contract_json" not in cols:
+                c.execute("ALTER TABLE central_hypotheses ADD COLUMN test_contract_json TEXT")
             c.commit()
     except Exception:
         pass
@@ -120,7 +130,13 @@ def _stable_id(provenance: dict[str, Any], created_at: str) -> str:
 # ── Registrering: governance-gated ───────────────────────────────────────────────────
 def register_governed_hypothesis(candidate: dict[str, Any]) -> dict[str, Any]:
     """Registrér en kandidat SOM governed hypotese — men KUN hvis den er fuldt pre-registreret
-    (§8 validate_preregistration). Tildeler stabilt server-id. Self-safe."""
+    (§8 validate_preregistration). Tildeler stabilt server-id. Self-safe.
+
+    Bærer kandidaten en `test_contract`, VALIDERES den her mod `CONTRACT_TYPES` før indsættelse.
+    En model må foreslå en kontrakt; Centralen afviser den hvis typen, versionen eller
+    evaluatoren ikke findes. Et gyldigt JSON-objekt er ikke en gyldig kontrakt — og en
+    hypotese der ikke kan efterprøves må ikke se ud som om den kan.
+    """
     ensure_schema()
     created = _now()
     prov = candidate.get("provenance") or {}
@@ -136,6 +152,12 @@ def register_governed_hypothesis(candidate: dict[str, Any]) -> dict[str, Any]:
     ok, missing = gov.validate_preregistration(hyp)
     if not ok:
         return {"status": "rejected", "missing": missing}
+    contract = candidate.get("test_contract")
+    if contract is not None:
+        from core.services import central_test_contract as tc
+        cok, cmissing = tc.validate(contract)
+        if not cok:
+            return {"status": "rejected", "missing": cmissing, "reason": "ugyldig test_contract"}
     hyp_id = _stable_id(prov, created)
     try:
         from core.runtime.db import connect
@@ -148,15 +170,17 @@ def register_governed_hypothesis(candidate: dict[str, Any]) -> dict[str, Any]:
             c.execute(
                 "INSERT INTO central_hypotheses (hyp_id, source, statement, prediction, null_hypothesis, "
                 "success_criterion, sample_size, ttl_seconds, provenance_json, confidence, status, "
-                "outcome, grounded_samples, created_at, resolved_at, notation_il) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,'active',NULL,0,?,NULL,?)",
+                "outcome, grounded_samples, created_at, resolved_at, notation_il, test_contract_json) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,'active',NULL,0,?,NULL,?,?)",
                 (hyp_id, src, hyp["statement"],
                  hyp["prediction"], hyp["null_hypothesis"], hyp["success_criterion"],
                  hyp["sample_size"], hyp["ttl_seconds"], json.dumps(prov),
-                 float(candidate.get("confidence") or _INITIAL_CONFIDENCE), created, notation),
+                 float(candidate.get("confidence") or _INITIAL_CONFIDENCE), created, notation,
+                 json.dumps(contract) if contract is not None else None),
             )
             c.commit()
-        return {"status": "registered", "hyp_id": hyp_id}
+        return {"status": "registered", "hyp_id": hyp_id,
+                "contract": bool(contract)}
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
 
@@ -170,7 +194,7 @@ def _load(hyp_id: str) -> dict[str, Any] | None:
                 return None
             h = dict(row)
             samples = c.execute(
-                "SELECT supports, falsifies, source, ground_ref, triggered_by "
+                "SELECT supports, falsifies, source, ground_ref, triggered_by, created_at "
                 "FROM central_hypothesis_samples WHERE hyp_id=?", (hyp_id,)).fetchall()
         h["_samples"] = [dict(s) for s in samples]
         return h
@@ -193,25 +217,74 @@ def record_governed_sample(hyp_id: str, *, supports: bool, falsifies: bool = Fal
     h = _load(hyp_id)
     if not h:
         return {"status": "error", "error": f"unknown hyp_id {hyp_id}"}
-    if h.get("status") != "active":
-        return {"status": "noop", "reason": f"hypotese er {h.get('status')!r}"}
+    status_now = str(h.get("status") or "")
+    if status_now not in ("active", "expired"):
+        return {"status": "noop", "reason": f"hypotese er {status_now!r}"}
+    if status_now == "expired":
+        # 30/10-2026: udloeb er en TILSTAND, ikke en endelig dom. Et nyt grounded sample er
+        # praecis den evidens der manglede, saa hypotesen vaagner og gaar gennem den fulde
+        # doedsmekanisme (evaluate) som enhver anden — den faar ikke lov at overleve uden.
+        try:
+            from core.runtime.db import connect
+            with connect() as c:
+                c.execute("UPDATE central_hypotheses SET status='active', resolved_at=NULL "
+                          "WHERE hyp_id=? AND status='expired'", (hyp_id,))
+                c.commit()
+        except Exception as exc:  # en fejlet genoplivning maa ikke se ud som et gemt sample
+            return {"status": "error", "error": f"kunne ikke genoplive udloebet hypotese: {exc}"}
+    # VARIG IDEMPOTENS (målt 4/11-2026): dedup'en i `gov.evaluate()` virker kun INDEN FOR én
+    # evaluering. Her blev samme observation indsat som en NY række hver gang, og `evaluate()`
+    # tager udgangspunkt i den GEMTE confidence — så samme falsifikation leveret ved to
+    # evalueringer gav 0,8 → 0,4 → 0,2. Målt i drift: 4.815 hypoteser havde samme
+    # (source, ground_ref) mere end én gang (op til 5×), 13.744 overskydende evidensposter.
+    # Nøglen er den samme som i evaluate(): (source, ground_ref) — det anker der gør evidensen
+    # eksternt jordet. Et sample UDEN ground_ref er ikke jordet og flytter ikke confidence, så
+    # det indsættes uændret (det er stadig et spor).
+    _key_source = str(source or "")
+    _key_ref = str(ground_ref or "").strip()
     try:
         from core.runtime.db import connect
         with connect() as c:
+            if _key_ref:
+                dup = c.execute(
+                    "SELECT 1 FROM central_hypothesis_samples "
+                    "WHERE hyp_id=? AND source=? AND ground_ref=? LIMIT 1",
+                    (hyp_id, _key_source, _key_ref)).fetchone()
+                if dup:
+                    # Set før: rør ikke evidenssættet. Hypotesens tilstand er allerede
+                    # resultatet af denne observation, så vi gen-evaluerer ikke.
+                    return {"status": "noop", "reason": "duplikat-evidens", "hyp_id": hyp_id,
+                            "source": _key_source, "ground_ref": _key_ref}
             c.execute(
                 "INSERT INTO central_hypothesis_samples (hyp_id, supports, falsifies, source, "
                 "ground_ref, triggered_by, created_at) VALUES (?,?,?,?,?,?,?)",
-                (hyp_id, 1 if supports else 0, 1 if falsifies else 0, str(source),
-                 str(ground_ref), str(triggered_by), _now()))
+                (hyp_id, 1 if supports else 0, 1 if falsifies else 0, _key_source,
+                 _key_ref, str(triggered_by), _now()))
             c.commit()
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
 
     # Re-hent + evaluér gennem governance.
     h = _load(hyp_id) or h
-    evidence = _to_evidence(h.get("_samples") or [])
-    grounded_n = sum(1 for e in evidence
-                     if gov.is_externally_grounded(e, verifier=verifier))
+    # TIDSLIG INVARIANT (maalt 4/11-2026): et sample der ankommer EFTER den
+    # praeregistrerede TTL maa ikke aendre dommen. Maalt gennem hele kaeden:
+    # fire supports foer fristen + det femte 23 doegn efter gav status='resolved',
+    # saa det sene sample forlaengede kontrakten bagudrettet og sweeperen fik
+    # aldrig chancen. Dommen beregnes derfor KUN paa evidens inden for horisonten;
+    # det sene sample gemmes stadig som spor.
+    _deadline = _ttl_deadline_iso(h.get("created_at"), h.get("ttl_seconds"))
+    _samples = h.get("_samples") or []
+    if _deadline:
+        _samples = [x for x in _samples
+                    if str(x.get("created_at") or "") <= _deadline]
+    evidence = _to_evidence(_samples)
+    # Jordet evidens maales ÉN gang og genbruges: baade sample_size-gaten og
+    # retningen af dommen skal bygge paa praecis samme maengde. At taelle
+    # `ground_ref` direkte her ville vaere en ANDEN definition end den
+    # `is_externally_grounded` giver — og saa kunne de to dele af dommen
+    # vaere uenige om hvad der overhovedet er evidens.
+    _jordet = [e for e in evidence if gov.is_externally_grounded(e, verifier=verifier)]
+    grounded_n = len(_jordet)
     hyp_for_eval = {
         "id": hyp_id, "statement": h["statement"], "prediction": h["prediction"],
         "null_hypothesis": h["null_hypothesis"], "success_criterion": h["success_criterion"],
@@ -229,8 +302,25 @@ def record_governed_sample(hyp_id: str, *, supports: bool, falsifies: bool = Fal
     elif not verdict.alive:
         new_status, outcome, resolved_at = "dead", "falsified", _now()
     elif grounded_n >= int(h["sample_size"]):
-        new_status, resolved_at = "resolved", _now()
-        outcome = "supported" if verdict.confidence >= gov.MIN_ACT_CONFIDENCE else "contradicted"
+        # OUTCOME FRA EVIDENS, IKKE FRA ET TAL (maalt 4/11-2026): den gamle regel
+        # satte 'contradicted' naar confidence < 0,5. Maalt i drift: 16.658 af 32.983
+        # contradicted (50,5 %) havde stoette >= modsigelse — fx 4 stoettende mod 1
+        # modsigende, stemplet 'modbevist' fordi confidence var 0,22. Samme fejlform
+        # som 0/0 -> 0.0: et tal der ikke maaler det navnet siger. Kontrakten siger
+        # "uden lige saa mange der modsiger den".
+        _stott = sum(1 for e in _jordet if e.get("supports"))
+        _mods = sum(1 for e in _jordet if e.get("falsifies"))
+        if _stott > _mods:
+            new_status, resolved_at, outcome = "resolved", _now(), "supported"
+        elif _mods > _stott:
+            new_status, resolved_at, outcome = "resolved", _now(), "contradicted"
+        # Ellers: jordede observationer UDEN flertal — enten retningsneutrale (0-0)
+        # eller lige mange (fx 2-2). Kontrakten kraever at overgangen GENTAGER sig,
+        # og det er ikke observeret; der findes ingen side der har flertal. En dom
+        # ville vaere en pastand uden grundlag, saa ingen afsiges — TTL-sweep'en
+        # afgoer senere. Maalt 4/11-2026: 4.936 af 140.775 afgjorte (3,5 %) havde
+        # denne form; 2.896 var stemplet 'supported' og 2.040 'contradicted' paa et
+        # grundlag der hverken stottede eller modsagde hypotesen.
     try:
         from core.runtime.db import connect
         with connect() as c:
@@ -240,6 +330,37 @@ def record_governed_sample(hyp_id: str, *, supports: bool, falsifies: bool = Fal
             c.commit()
     except Exception:
         pass
+
+    # 29/10-2026: den LEVENDE kaldevej til drømmene. `meta_learning_hypotheses`
+    # er tom (0 rækker målt i dag), så broen derfra fyrer aldrig — dette er det
+    # maskineri der faktisk afgør hypoteser (134.765 resolved). En afgjort
+    # hypotese er netop den eksterne evidens `confirm_dream` aldrig fik, fordi
+    # intet kaldte den. `record_dream_evidence` kræver stadig to uafhængige
+    # pegepinde, så én afgørelse bekræfter intet alene.
+    if new_status in {"resolved", "dead"} and outcome:
+        try:
+            from core.services.dream_carry_over import record_evidence_for_hypothesis
+            from core.services.dream_domains import domaene_for_tur
+
+            # Domænet kommer af hypotesens EGEN påstand (ikke en gættet etiket).
+            # None → beviset afvises i broen (husets fejlmodel: intet grundlag
+            # tæller ikke som svagt grundlag) og løftet udebliver.
+            record_evidence_for_hypothesis(
+                hyp_id,
+                domain=domaene_for_tur(str(h.get("statement") or "")),
+                supports=outcome == "supported",
+                source="central_hypothesis_generator",
+                evidence=(
+                    f"hypotese {hyp_id} afgjort som {outcome} "
+                    f"(status {new_status}, {grounded_n} grounded samples)"
+                ),
+                evidence_ref=f"central-hypothesis:{hyp_id}:{resolved_at}",
+            )
+        except Exception as exc:
+            # En drøm der ikke kan opdateres må ikke vælte en gennemført
+            # hypotese-afgørelse — men fejlen skal kunne forklares bagefter.
+            logger.warning("central_hypothesis_generator: drømme-bro fejlede: %s", exc)
+
     return {"status": "ok", "confidence": verdict.confidence, "hyp_status": new_status,
             "outcome": outcome, "acts": verdict.acts, "reason": verdict.reason}
 
@@ -502,17 +623,179 @@ def register_hypothesis_generator_producer() -> None:
 
 
 def list_active_hypotheses(*, limit: int = 10) -> list[dict[str, Any]]:
+    """Aktive hypoteser der IKKE har passeret deres TTL, sorteret på confidence.
+
+    30/10-2026: TTL-filteret manglede her. Målt i den levende base stod 478 af 872
+    aktive rækker med en passeret frist — op til 118 dage gamle — og denne funktion
+    føder `format_governed_hypotheses_for_awareness()`, altså Jarvis' egen prompt.
+    Filtreringen sker i Python via SAMME `gov.is_expired` som dødsdommen bruger, fordi
+    `created_at` er ISO med tidszone-offset som SQLites `strftime` ikke læser ensartet.
+    LIMIT anvendes EFTER filtreringen, så udløbne ikke brænder pladser.
+    """
     ensure_schema()
     try:
         from core.runtime.db import connect
         with connect() as c:
             rows = c.execute(
-                "SELECT hyp_id, statement, confidence, grounded_samples, sample_size, created_at "
+                "SELECT hyp_id, statement, confidence, grounded_samples, sample_size, "
+                "created_at, ttl_seconds "
                 "FROM central_hypotheses WHERE status='active' "
-                "ORDER BY confidence DESC LIMIT ?", (max(int(limit), 1),)).fetchall()
-        return [dict(r) for r in rows]
+                "ORDER BY confidence DESC").fetchall()
+        now = datetime.now(timezone.utc)
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            if gov.is_expired(r["created_at"], r["ttl_seconds"], now=now):
+                continue
+            d = dict(r)
+            d.pop("ttl_seconds", None)
+            out.append(d)
+            if len(out) >= max(int(limit), 1):
+                break
+        return out
     except Exception:
         return []
+
+
+def _ttl_deadline_iso(created_at_iso: Any, ttl_seconds: Any) -> str | None:
+    """Tidspunktet hvor fristen udløb — None hvis datoen ikke kan læses."""
+    try:
+        t = datetime.fromisoformat(str(created_at_iso).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        return (t + timedelta(seconds=float(ttl_seconds))).isoformat()
+    except Exception:  # ulaeselig dato er ikke et bevis paa liv — samme kontrakt som is_expired
+        return None
+
+
+def _sen_sample_afgjorde(conn: Any, hyp_id: str, deadline: str) -> bool:
+    """Flyttede et sample EFTER fristen hypotesens dom — eller findes det bare?
+
+    Målt 4/11-2026: det gamle tjek spurgte kun om der FANDTES et sample efter fristen.
+    56 af 58 udløbne aktive havde et, og alle 58 var uafgjorte både ved fristen og nu —
+    så værnet mod at afslutte forkert blev et værnet mod at afslutte. Her sammenlignes
+    dommen på evidensen FØR fristen med dommen på al evidens: kun hvis de er forskellige,
+    har det sene sample faktisk flyttet hypotesen og skal holde den i live.
+    """
+    try:
+        row = conn.execute(
+            "SELECT sample_size FROM central_hypotheses WHERE hyp_id=?", (hyp_id,)).fetchone()
+        krav = int((row["sample_size"] if row else 0) or 5)
+        samples = conn.execute(
+            "SELECT supports, falsifies, ground_ref, created_at "
+            "FROM central_hypothesis_samples WHERE hyp_id=?", (hyp_id,)).fetchall()
+
+        def _dom(sup: int, fal: int) -> str:
+            if sup >= krav and fal < sup:
+                return "contract_met"
+            if fal >= krav and fal >= sup:
+                return "contradicted"
+            return "undecided"
+
+        pre_sup = pre_fal = all_sup = all_fal = 0
+        seneste = ""
+        for s in samples:
+            if not s["ground_ref"]:
+                continue
+            ts = str(s["created_at"] or "")
+            if ts > seneste:
+                seneste = ts
+            if s["supports"]:
+                all_sup += 1
+            if s["falsifies"]:
+                all_fal += 1
+            if ts <= deadline:
+                if s["supports"]:
+                    pre_sup += 1
+                if s["falsifies"]:
+                    pre_fal += 1
+        # Et sent sample der FLYTTEDE dommen (fx opfyldte kontrakten) er en gyldig afgoerelse
+        # og maa ikke udloebes. Flyttede det den ikke, er der intet nyt at vente paa.
+        # Maalt 4/11-2026: 56 af 58 udloebne aktive havde et sent sample, og ALLE 58 var
+        # uafgjorte baade ved fristen og nu — de sad fast i 'active' for evigt.
+        # BEMAERK: en genoplivet hypotese (sweep -> nyt sample -> naeste sweep) er i databasen
+        # IDENTISK med en der aldrig blev genoplivet: status='active', resolved_at=None, ét
+        # sent sample. Der findes ingen markoer der skelner dem, saa reglen her lukker BEGGE.
+        # Det er en bevidst kontrakt: TTL er en del af den praeregistrerede testbetingelse, og
+        # et sent sample maa ikke bagudrettet forlaenge den. Skal en hypotese undersoeges
+        # videre, kraever det en NY evalueeringsperiode — ikke en tavs genoplivning.
+        return _dom(pre_sup, pre_fal) != _dom(all_sup, all_fal)
+    except Exception:  # kan det ikke maales, maa det ikke holde hypotesen fanget for evigt
+        return False
+
+
+def expire_overdue_hypotheses(*, now: datetime | None = None) -> dict[str, Any]:
+    """Sweep: skriv døden for hypoteser hvis TTL er udløbet, men som stadig står 'active'.
+
+    30/10-2026: dødsdommen i `gov.evaluate()` fyrer KUN når et sample ankommer — og en
+    udløbet hypotese er netop den der ikke får samples. Den blev derfor stående som
+    'active' i op til 118 dage (målt: 478 rækker, 315 med nul samples), stadig testet af
+    sampler'en hvert 30. minut og stadig vist i awareness-prompten. Denne sweep eksekverer
+    den samme dom uden at vente på et sample, så tabellen afspejler virkeligheden.
+
+    TTL måler tid UDEN ny evidens: har hypotesen fået et grounded sample efter sin frist,
+    er den ikke længere «udløbet uden bekræftelse» og springes over — ellers ville en
+    genoplivet hypotese blive dræbt igen ved næste sweep, og genoplivningen var meningsløs.
+
+    Udløbet er IKKE falsificeret: rækken bevares, `outcome` røres ikke, og et nyt grounded
+    sample genopliver hypotesen (se `record_governed_sample`). Self-safe — kaster ALDRIG.
+    """
+    ensure_schema()
+    n = now or datetime.now(timezone.utc)
+    try:
+        from core.runtime.db import connect
+        with connect() as c:
+            rows = c.execute(
+                "SELECT hyp_id, created_at, ttl_seconds FROM central_hypotheses "
+                "WHERE status='active'").fetchall()
+            overdue: list[str] = []
+            for r in rows:
+                hyp_id = str(r["hyp_id"])
+                if not gov.is_expired(r["created_at"], r["ttl_seconds"], now=n):
+                    continue
+                deadline = _ttl_deadline_iso(r["created_at"], r["ttl_seconds"])
+                # 4/11-2026: beskyttelsen mod at udloebe en hypotese hvis sene sample
+                # "afgjorde" den er FJERNET. Den var noedvendig saa laenge dommen blev
+                # beregnet paa AL evidens — men netop derfor var den ogsaa et vaern mod at
+                # afslutte: 56 af 58 udloebne aktive havde et sent sample og sad fast i
+                # 'active' for evigt. Nu beregner record_governed_sample dommen KUN paa
+                # evidens inden for horisonten (tidslig invariant), saa et sent sample kan
+                # per konstruktion ikke flytte dommen. Der er intet at beskytte.
+                overdue.append(hyp_id)
+            if overdue:
+                c.executemany(
+                    "UPDATE central_hypotheses SET status='expired', resolved_at=? "
+                    "WHERE hyp_id=? AND status='active'",
+                    [(n.isoformat(), h) for h in overdue])
+                c.commit()
+        if overdue:
+            logger.info("expire_overdue_hypotheses: %d hypoteser markeret udloebet", len(overdue))
+        return {"status": "ok", "expired": len(overdue), "ids": overdue[:20]}
+    except Exception as exc:
+        # En fejlende sweep maa ikke vaekke noget — men den skal kunne forklares bagefter.
+        logger.warning("expire_overdue_hypotheses fejlede: %s", exc)
+        return {"status": "error", "error": str(exc), "expired": 0}
+
+
+def run_hypothesis_expiry_tick(*, trigger: str = "cadence",
+                               last_visible_at: str = "") -> dict[str, object]:
+    """Cadence-producer: sweep udløbne hypoteser. Kaldes af internal_cadence — ikke kun defineret."""
+    return expire_overdue_hypotheses()
+
+
+def register_hypothesis_expiry_producer() -> None:
+    """Registrér TTL-sweep'en som cadence-producer (hvert 30. min, samme kadence som sampler'en).
+
+    Uden denne registrering ville sweep'en være død kode: defineret, testet og aldrig kaldt.
+    Det er præcis den fejlform der blev målt 29/10 (en guard-emitter med nul kaldere).
+    """
+    from core.services.internal_cadence import ProducerSpec, register_producer
+    register_producer(ProducerSpec(
+        name="central_hypothesis_expiry",
+        cooldown_minutes=30,
+        visible_grace_minutes=0,
+        run_fn=run_hypothesis_expiry_tick,
+        priority=8,
+    ))
 
 
 def format_governed_hypotheses_for_awareness(*, limit: int = 3) -> str | None:

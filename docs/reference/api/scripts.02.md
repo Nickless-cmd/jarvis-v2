@@ -2,6 +2,125 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/generer_stream_fixture.py`
+_Genererer en deterministisk SSE-fixture fra den AEGTE server-emitter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_stempl_round_key` | `(frames, key)` | Saet rundens noegle paa content_block_start som serverens translator goer. | [src](../../../scripts/generer_stream_fixture.py#L44) |
+| function | `_wrap` | `(kind, frame)` | Wrap en legacy-frame som `system_event`, praecis som sse_v2 goer. | [src](../../../scripts/generer_stream_fixture.py#L63) |
+| function | `_frames` | `()` | Den kanoniske sekvens — runde 1 med vaerktoej, runde 2 med syntese. | [src](../../../scripts/generer_stream_fixture.py#L77) |
+| function | `_afbrudspunkt` | `(frames)` | Indeks efter tool_result — her klippes forbindelsen i reconnect-testen. | [src](../../../scripts/generer_stream_fixture.py#L115) |
+| function | `main` | `()` | — | [src](../../../scripts/generer_stream_fixture.py#L123) |
+
+## `scripts/goal_report.py`
+_Kør goal-reporteren: skriv tick-kvalitet, dækning og adherence til målet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `(argv)` | — | [src](../../../scripts/goal_report.py#L17) |
+
+## `scripts/god_file_map.py`
+_Read-only god-fil-kort: alle egne .py-filer ≥1500 linjer, karakteriseret (linjer, funktioner,_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `own_py_files` | `()` | — | [src](../../../scripts/god_file_map.py#L14) |
+| function | `blast` | `(dotted, target_rel)` | — | [src](../../../scripts/god_file_map.py#L24) |
+
+## `scripts/hollow_verify.py`
+_Vagt for hollow-promise-fixet (a19939854, 9/10-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fyringer` | `(since)` | — | [src](../../../scripts/hollow_verify.py#L33) |
+| function | `_beskeder` | `(run_id, session_id, created_at)` | Beskeden for et run — filtreret på SESSION + tidsvindue. | [src](../../../scripts/hollow_verify.py#L60) |
+| function | `_blokke` | `(content_json)` | — | [src](../../../scripts/hollow_verify.py#L111) |
+| function | `_maal` | `(blokke)` | Maal blok-raekkefoelgen mod klientens skillerum. | [src](../../../scripts/hollow_verify.py#L126) |
+| function | `main` | `()` | — | [src](../../../scripts/hollow_verify.py#L179) |
+
+## `scripts/honesty_metrics.py`
+_Honesty-metrics — tæl hvor ofte hvert anti-løgn-lag fyrer (16. jun 2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_journal` | `(unit, since)` | — | [src](../../../scripts/honesty_metrics.py#L34) |
+| function | `main` | `()` | — | [src](../../../scripts/honesty_metrics.py#L45) |
+
+## `scripts/identity_formation_monitor.py`
+_Identity formation monitor — daily snapshot of Jarvis' becoming._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/identity_formation_monitor.py#L36) |
+
+## `scripts/injection_richness_check.py`
+_Rigdoms-gate for injektions-migration (spec 2026-07-05 §7)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_lines` | `(text)` | — | [src](../../../scripts/injection_richness_check.py#L10) |
+| function | `richness_ok` | `(*, direct, cached)` | — | [src](../../../scripts/injection_richness_check.py#L14) |
+
+## `scripts/install_git_hooks.py`
+_Install or verify the required commit-attribution Git hooks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hook_path` | `(repo, hook)` | — | [src](../../../scripts/install_git_hooks.py#L23) |
+| function | `check_installation` | `(repo)` | Return one error for every missing or inactive required hook. | [src](../../../scripts/install_git_hooks.py#L36) |
+| function | `_local_hooks_path_values` | `(repo)` | — | [src](../../../scripts/install_git_hooks.py#L96) |
+| function | `_is_default_hooks_path` | `(repo, configured)` | — | [src](../../../scripts/install_git_hooks.py#L111) |
+| function | `install` | `(repo)` | — | [src](../../../scripts/install_git_hooks.py#L133) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/install_git_hooks.py#L197) |
+
+## `scripts/install_system_deps.py`
+_Install or verify the HOST packages Jarvis' own tools require._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SystemDep` | `` | En binær afhængighed og hvad den koster at mangle. | [src](../../../scripts/install_system_deps.py#L45) |
+| function | `_manager` | `()` | Find den pakkemanager der faktisk findes. Tom streng = ingen fundet. | [src](../../../scripts/install_system_deps.py#L84) |
+| function | `_install_command` | `(manager, packages)` | Byg installationskommandoen. apt og dnf skal have sudo foran. | [src](../../../scripts/install_system_deps.py#L92) |
+| function | `missing_langs` | `(tool, wanted)` | Hvilke sprog tesseract ikke kan laese. Kun for tesseract. | [src](../../../scripts/install_system_deps.py#L106) |
+| function | `check` | `(dep)` | Returnér (ok, forklaring) for én afhaengighed. | [src](../../../scripts/install_system_deps.py#L122) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/install_system_deps.py#L135) |
+
+## `scripts/installer_desk_appimage.py`
+_Installér desk-AppImage'en, og hold `.desktop` og AppArmor-profil i takt med den._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Fejl` | `` | En fejl brugeren skal se, ikke et stakspor. | [src](../../../scripts/installer_desk_appimage.py#L73) |
+| function | `_koer` | `(*args, tjek=…)` | — | [src](../../../scripts/installer_desk_appimage.py#L77) |
+| function | `byg_mappe` | `()` | electron-builders output-mappe, LÆST af package.json. | [src](../../../scripts/installer_desk_appimage.py#L81) |
+| function | `find_appimage` | `()` | Nyeste AppImage i electron-builders output-mappe. | [src](../../../scripts/installer_desk_appimage.py#L98) |
+| function | `udpak` | `(appimage, moenster, ud)` | Udpak et mønster fra AppImage'en til `ud`. Kaster ved fejl. | [src](../../../scripts/installer_desk_appimage.py#L113) |
+| function | `laes_indlejret_desktop` | `(appimage)` | Nøgle→værdi fra AppImage'ens EGEN `.desktop`. | [src](../../../scripts/installer_desk_appimage.py#L124) |
+| function | `byg_desktop` | `(felter, maal)` | `.desktop`-indholdet, med `--no-sandbox` fjernet og stien sat. | [src](../../../scripts/installer_desk_appimage.py#L147) |
+| function | `byg_profil` | `(navn, maal)` | — | [src](../../../scripts/installer_desk_appimage.py#L167) |
+| function | `_skriv_hvis_anderledes` | `(sti, indhold, toerloeb)` | — | [src](../../../scripts/installer_desk_appimage.py#L190) |
+| function | `skriv_profil` | `(navn, indhold, toerloeb)` | Skriv profilen med sudo og genindlæs den. True hvis den ændrede sig. | [src](../../../scripts/installer_desk_appimage.py#L203) |
+| function | `installer_ikoner` | `(appimage, toerloeb)` | Kopiér AppImage'ens egne ikoner ind i temaet. Giver antallet. | [src](../../../scripts/installer_desk_appimage.py#L226) |
+| function | `verificer` | `(maal)` | Start appen SOM GNOME-SHELL GOER DET og se om zygoten overlever. | [src](../../../scripts/installer_desk_appimage.py#L243) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/installer_desk_appimage.py#L284) |
+
+## `scripts/interlanguage_analyze.py`
+_Interlanguage analysis — aggregate report over the practice corpus._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `load_all` | `(*, days=…)` | — | [src](../../../scripts/interlanguage_analyze.py#L42) |
+| function | `analyze` | `(rows)` | — | [src](../../../scripts/interlanguage_analyze.py#L61) |
+| function | `main` | `()` | — | [src](../../../scripts/interlanguage_analyze.py#L96) |
+
+## `scripts/interlanguage_binary_jarvis_vs_ollama.py`
+_Binary: jarvis vs ollama_local — pre-check for Phase 4._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/interlanguage_binary_jarvis_vs_ollama.py#L40) |
+
 ## `scripts/interlanguage_classifier_final.py`
 _Phase 3 FINAL classifier — pre-registered method, full 7-day data._
 
@@ -103,6 +222,27 @@ _jarvis_bare practice runner — stripped-bare interlanguage expression generato
 | function | `_run_loop` | `(args)` | Run forever (or for args.hours hours) with args.interval_min between ticks. | [src](../../../scripts/jarvis_bare_practice_runner.py#L232) |
 | function | `main` | `()` | — | [src](../../../scripts/jarvis_bare_practice_runner.py#L318) |
 
+## `scripts/konsolider_beslutninger.py`
+_Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
+
+## `scripts/koordinering_maaling.py`
+_Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_m` | `(*, værdi=…, kilde, funktion, hvordan, kan_ikke_måles=…, **ekstra)` | Ensartet svar. ``værdi=None`` ⇔ ``kan_ikke_måles`` er sat. | [src](../../../scripts/koordinering_maaling.py#L66) |
+| function | `åbn_readonly` | `(db)` | — | [src](../../../scripts/koordinering_maaling.py#L81) |
+| function | `_iso` | `(dt)` | — | [src](../../../scripts/koordinering_maaling.py#L87) |
+| function | `_beslutninger` | `(conn, since)` | Alle ``coordination.decision`` i vinduet + tidspunktet for det FØRSTE nogensinde. | [src](../../../scripts/koordinering_maaling.py#L91) |
+| function | `_beslutnings_dækning` | `(første, since)` | (grund til at det ikke kan måles | None, vinduet er delvist). | [src](../../../scripts/koordinering_maaling.py#L112) |
+| function | `mål` | `(conn, hours=…, nu=…)` | — | [src](../../../scripts/koordinering_maaling.py#L124) |
+| function | `_tekst` | `(res, hours, since)` | — | [src](../../../scripts/koordinering_maaling.py#L366) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/koordinering_maaling.py#L383) |
+
 ## `scripts/krypter_medlems_chat.py`
 _Krypter de medlems-chatbeskeder der allerede ligger i klartekst (task 3.3)._
 
@@ -146,6 +286,137 @@ _Engangs-oprydning: luk flows hvis opgave allerede er afsluttet._
 | function | `luk` | `(conn, foraeldede)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L92) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L109) |
 
+## `scripts/maal_arbejdsdisciplin.py`
+_Arbejdsdisciplin pr. tur — runder, batching, synteser, slutbesked, flader._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_blokke` | `(raw)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L47) |
+| function | `_lig` | `(a, b)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L55) |
+| function | `analyser_besked` | `(blokke)` | Tæl ét assistent-svar. Ren funktion — testbar uden DB. | [src](../../../scripts/maal_arbejdsdisciplin.py#L63) |
+| function | `_pct` | `(n, d)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L97) |
+| function | `sammenfat` | `(raekker, runder, kald_i_runder)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L101) |
+| function | `_hent` | `(siden, til, mode)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L125) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L171) |
+
+## `scripts/maal_arbejdsdisciplin_analyse.py`
+_Analyse af de optagne live-kørsler (``maal_arbejdsdisciplin_live.py``)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_blokke` | `(v2)` | Saml v2 content blocks til [{index,type,t,name,text}] i startrækkefølge. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L35) |
+| function | `_marker` | `(legacy)` | Svarmarkørens FAKTISKE placering i den rå strøm — med repoets egen scanner. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L58) |
+| function | `_faser` | `(legacy)` | Runtimens EGEN klassifikation: ``commentary`` vs ``final_answer`` pr. delta. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L82) |
+| function | `_sim` | `(a, b)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L126) |
+| function | `analyser` | `(r, costs=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L130) |
+| function | `aggreger` | `(raekker)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L249) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L278) |
+
+## `scripts/maal_arbejdsdisciplin_sammenlign.py`
+_Sammenlign arme på tværs af analyserede kørsler — med usikkerhed, ikke kun gennemsnit._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_syn` | `(runs)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L20) |
+| function | `boot` | `(runs, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L41) |
+| function | `diff` | `(a, b, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L47) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L53) |
+
+## `scripts/maal_bash_kaeder.py`
+_bash→bash-kæder — dagsserie._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tael_kaeder` | `(runder)` | Tæl én runs runder. Hver runde er listen af værktøjsnavne den kaldte. | [src](../../../scripts/maal_bash_kaeder.py#L44) |
+| function | `dagsserie` | `(db, dage)` | Dagsserien. Dagen er rundens start-dag; én kilde for CLI og monitor. | [src](../../../scripts/maal_bash_kaeder.py#L59) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_bash_kaeder.py#L108) |
+
+## `scripts/maal_indbakke.py`
+_Virker indbakkens to trin? Og er 2 det rigtige tal?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_iso_graense` | `(dage)` | `strftime`, ikke `datetime('now', …)`. | [src](../../../scripts/maal_indbakke.py#L69) |
+| function | `_haent` | `(dage)` | — | [src](../../../scripts/maal_indbakke.py#L82) |
+| function | `_poster_i` | `(payload)` | Post-id'erne i en hændelse, uanset om den bærer én eller mange. | [src](../../../scripts/maal_indbakke.py#L103) |
+| function | `maal` | `(dage=…)` | — | [src](../../../scripts/maal_indbakke.py#L113) |
+| function | `_taerskel` | `()` | — | [src](../../../scripts/maal_indbakke.py#L187) |
+| function | `_tilstand` | `()` | Hvad STAAR der i tabellen lige nu, uanset hvad sporet siger? | [src](../../../scripts/maal_indbakke.py#L198) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_indbakke.py#L214) |
+| function | `registrer_vindue` | `(timer=…)` | Opgave 7 trin 3: registrér maalevinduet, saa paamindelsen melder. | [src](../../../scripts/maal_indbakke.py#L265) |
+
+## `scripts/maal_raesonnering_ab.py`
+_A/B: koster det noget at lade mellem-runderne vaere uden raesonnering?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `armdata` | `(db, *, dage=…, procent=…, siden=…)` | {arm: {ud, raeson, runs, runder, pr_dag}} — kilden BAADE CLI og monitor laeser. | [src](../../../scripts/maal_raesonnering_ab.py#L55) |
+| function | `runder_pr_run_pr_dag` | `(arm, *, min_runs=…)` | Dagsserien for én arm. Dage med for faa runs udelades — én run paa en | [src](../../../scripts/maal_raesonnering_ab.py#L104) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_raesonnering_ab.py#L115) |
+
+## `scripts/maal_synteser.py`
+_Mål formen på mellemregningerne — referat eller beslutning._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Maaling` | `` | — | [src](../../../scripts/maal_synteser.py#L74) |
+| method | `Maaling.som_dict` | `(self)` | — | [src](../../../scripts/maal_synteser.py#L82) |
+| function | `_foerste_saetning` | `(text)` | — | [src](../../../scripts/maal_synteser.py#L95) |
+| function | `klassificer` | `(text)` | `referat`, `beslutning` eller `ukendt` — heuristik på første sætning. | [src](../../../scripts/maal_synteser.py#L103) |
+| function | `_mellemregninger` | `(limit, siden)` | Tekstblokke der ligger FØR et værktøjskald — samme definition som Desk. | [src](../../../scripts/maal_synteser.py#L117) |
+| function | `maal` | `(tekster)` | — | [src](../../../scripts/maal_synteser.py#L148) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_synteser.py#L163) |
+
+## `scripts/maal_vaerktoejer_pr_runde.py`
+_Vaerktoejer pr. agentisk runde — dagsserie._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `dagsserie` | `(db, dage)` | Dagsserien, som BAADE denne CLI og monitoren laeser. | [src](../../../scripts/maal_vaerktoejer_pr_runde.py#L69) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_vaerktoejer_pr_runde.py#L83) |
+
+## `scripts/maal_ventende_i_prompten.py`
+_Hvor meget af Jarvis' synlige prompt er VENTENDE TILSTAND?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_label_of` | `(tekst)` | Identisk med `prompt_contract._label_of` — med vilje samme regel. | [src](../../../scripts/maal_ventende_i_prompten.py#L70) |
+| function | `split_system_by_sections` | `(tekst)` | (navn, tegn, tokens) per blok, navngivet som runtimen navngiver sine dele. | [src](../../../scripts/maal_ventende_i_prompten.py#L77) |
+| function | `_er_ventende` | `(navn)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L138) |
+| function | `_del_ved_halen` | `(tekst)` | (stabilt prefix, dynamisk hale). Halen er det EFTER sentinel'en. | [src](../../../scripts/maal_ventende_i_prompten.py#L143) |
+| function | `_byg` | `(provider, model, besked, session_id)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L158) |
+| function | `_maal_en_del` | `(navn, tekst)` | Sektionér én del (prefix eller hale) og del tokens i ventende/andet. | [src](../../../scripts/maal_ventende_i_prompten.py#L166) |
+| function | `_maal_aendring` | `(tekster)` | Hvilke sektioner ændrede sig mellem bygningerne? | [src](../../../scripts/maal_ventende_i_prompten.py#L194) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L252) |
+
+## `scripts/maal_visuelle_svar.py`
+_Hvor ofte svarer Jarvis VISUELT? — nulpunkt og dagsserie._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_conn` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L38) |
+| function | `dagsserie` | `(c, dage)` | Pr. dag: assistent-beskeder, heraf med et tegnebart hegn, og raten. | [src](../../../scripts/maal_visuelle_svar.py#L45) |
+| function | `i_alt` | `(c)` | — | [src](../../../scripts/maal_visuelle_svar.py#L72) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L86) |
+
+## `scripts/measure_manual_continue.py`
+_Manual "continue" messages per day — the owner typing "fortsæt" to restart work that stopped (spec part F, before/after)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `is_manual_continue` | `(text)` | — | [src](../../../scripts/measure_manual_continue.py#L27) |
+| function | `daily` | `(conn, days, since=…)` | — | [src](../../../scripts/measure_manual_continue.py#L37) |
+| function | `main` | `()` | — | [src](../../../scripts/measure_manual_continue.py#L54) |
+
+## `scripts/measure_premise_gate_backwards.py`
+_Bagudrettet maaling: ville en praemis-gate have fanget aftenens tre fejl?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_git` | `(*args)` | — | [src](../../../scripts/measure_premise_gate_backwards.py#L80) |
+| function | `maal_commit` | `(sha, label)` | Koer praemis-reglen mod én commit og svar om den ville have fyret. | [src](../../../scripts/measure_premise_gate_backwards.py#L86) |
+| function | `main` | `()` | — | [src](../../../scripts/measure_premise_gate_backwards.py#L108) |
+
 ## `scripts/measure_prompt_payload.py`
 _Measure where Jarvis's visible-chat prompt tokens come from._
 
@@ -167,307 +438,4 @@ _Mål Jarvis' svartid — fra send til svar._
 | function | `watch` | `(session_id)` | — | [src](../../../scripts/measure_turn_latency.py#L101) |
 | function | `_api` | `(path, payload=…, stream=…)` | — | [src](../../../scripts/measure_turn_latency.py#L123) |
 | function | `probe` | `(rounds, message)` | — | [src](../../../scripts/measure_turn_latency.py#L134) |
-
-## `scripts/memory_md_dedupe_headings.py`
-_Merge duplicate `## ` headings in a MEMORY.md (memory repair 2026-09-04, R7)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_norm` | `(heading)` | — | [src](../../../scripts/memory_md_dedupe_headings.py#L24) |
-| function | `dedupe_headings` | `(text)` | Return (new_text, merged_count). Only `## ` headings are merged. | [src](../../../scripts/memory_md_dedupe_headings.py#L28) |
-| function | `dedupe_file` | `(path, *, apply)` | — | [src](../../../scripts/memory_md_dedupe_headings.py#L78) |
-| function | `main` | `()` | — | [src](../../../scripts/memory_md_dedupe_headings.py#L92) |
-
-## `scripts/memory_noise_cleanup.py`
-_One-off data cleanup after the memory repair (2026-09-04, Task 8)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_table_exists` | `(conn, name)` | — | [src](../../../scripts/memory_noise_cleanup.py#L43) |
-| function | `step_brain_salience` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L50) |
-| function | `step_policies_dedupe` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L56) |
-| function | `step_experiential_empty` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L89) |
-| function | `step_partner_facts` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L104) |
-| function | `step_embeddings_released` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L123) |
-| function | `step_retained_templates` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L140) |
-| function | `step_md_proposals_stale` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L161) |
-| function | `step_fts_rebuild` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L183) |
-| function | `step_memory_md_dedupe` | `(apply)` | — | [src](../../../scripts/memory_noise_cleanup.py#L190) |
-| function | `backup` | `(backup_dir)` | Consistent SQLite backup (sqlite3 backup API, safe with WAL) + MEMORY.md copy. | [src](../../../scripts/memory_noise_cleanup.py#L216) |
-| function | `run` | `(*, apply, only=…, backup_dir=…)` | — | [src](../../../scripts/memory_noise_cleanup.py#L241) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/memory_noise_cleanup.py#L256) |
-
-## `scripts/memory_probe.py`
-_Memory probe: does recall find what Bjørn knows is there? (memory repair 2026-09-04, Task 7)_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_probes` | `(path=…)` | — | [src](../../../scripts/memory_probe.py#L24) |
-| function | `score_probe` | `(texts, expect)` | — | [src](../../../scripts/memory_probe.py#L29) |
-| function | `run_probes` | `(probes, *, sources, limit=…)` | ``sources`` maps a name to a callable(query, limit) -> list[str] of result texts. | [src](../../../scripts/memory_probe.py#L34) |
-| function | `_owner_context` | `()` | — | [src](../../../scripts/memory_probe.py#L67) |
-| function | `_live_sources` | `()` | — | [src](../../../scripts/memory_probe.py#L85) |
-| function | `_ws` | `()` | — | [src](../../../scripts/memory_probe.py#L105) |
-| function | `_legacy_sources` | `()` | Main-compatible sources (pre-repair code paths) so before/after can be compared. | [src](../../../scripts/memory_probe.py#L114) |
-| function | `format_report` | `(result)` | — | [src](../../../scripts/memory_probe.py#L140) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/memory_probe.py#L155) |
-
-## `scripts/meta_evne_healthcheck.py`
-_Meta-evne healthcheck — read-only snapshot of all new tracker stacks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_connect` | `()` | — | [src](../../../scripts/meta_evne_healthcheck.py#L30) |
-| function | `_count` | `(conn, sql, params=…)` | — | [src](../../../scripts/meta_evne_healthcheck.py#L36) |
-| function | `_table_exists` | `(conn, name)` | — | [src](../../../scripts/meta_evne_healthcheck.py#L44) |
-| function | `_hours_ago` | `(iso)` | — | [src](../../../scripts/meta_evne_healthcheck.py#L51) |
-| function | `probe_metacognition` | `(conn)` | Probe the metacognition_signals tracker. | [src](../../../scripts/meta_evne_healthcheck.py#L66) |
-| function | `probe_theory_of_mind` | `(conn)` | Probe the partner_knowledge_facts ledger. | [src](../../../scripts/meta_evne_healthcheck.py#L103) |
-| function | `probe_spatial_entity` | `(conn)` | Probe the room_entity_observations ledger. | [src](../../../scripts/meta_evne_healthcheck.py#L140) |
-| function | `probe_session_inbox` | `(conn)` | Probe the session_inbox daemon gate. | [src](../../../scripts/meta_evne_healthcheck.py#L166) |
-| function | `probe_inner_voice_shadow` | `(conn)` | Probe the inner_voice_shadow pilot. | [src](../../../scripts/meta_evne_healthcheck.py#L190) |
-| function | `probe_visible_runs` | `(conn)` | Sanity check: is the runtime actually producing visible runs? | [src](../../../scripts/meta_evne_healthcheck.py#L236) |
-| function | `render_text` | `(report)` | Render the report dict as a human-readable text block. | [src](../../../scripts/meta_evne_healthcheck.py#L266) |
-| function | `main` | `()` | CLI entry point: run all tracker probes and print the report. | [src](../../../scripts/meta_evne_healthcheck.py#L325) |
-
-## `scripts/migrate_emotional_memory.py`
-_One-shot migration: copy memory_emotional_context rows into emotional_memory_anchors._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `migrate` | `(*, batch_size=…)` | Migrate legacy rows into the new table. | [src](../../../scripts/migrate_emotional_memory.py#L32) |
-| function | `_legacy_table_exists` | `(conn)` | — | [src](../../../scripts/migrate_emotional_memory.py#L77) |
-
-## `scripts/migrer_shared_runtime_til_state_store.py`
-_Flyt seks moduler fra `shared/runtime/*.json` til `state_store`._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_gammel_sti` | `(navn)` | — | [src](../../../scripts/migrer_shared_runtime_til_state_store.py#L52) |
-| function | `_har_indhold` | `(data)` | Tom liste/dict tæller ikke som indhold — så må den gerne overskrives. | [src](../../../scripts/migrer_shared_runtime_til_state_store.py#L56) |
-| function | `flyt` | `(navn, *, toerloeb)` | Returnér (status, forklaring) for ét modul. | [src](../../../scripts/migrer_shared_runtime_til_state_store.py#L65) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/migrer_shared_runtime_til_state_store.py#L94) |
-
-## `scripts/minimal_mode_baseline.py`
-_Minimal-mode-basislinje — hvad kan modellen UDEN Jarvis' stillads?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kald` | `(beskeder, *, timeout=…)` | — | [src](../../../scripts/minimal_mode_baseline.py#L153) |
-| function | `_koer` | `(cmd, cwd, timeout=…)` | — | [src](../../../scripts/minimal_mode_baseline.py#L173) |
-| function | `_udfoer_vaerktoej` | `(navn, args, mappe)` | — | [src](../../../scripts/minimal_mode_baseline.py#L184) |
-| function | `koer_opgave` | `(navn, spec, *, maks_runder)` | — | [src](../../../scripts/minimal_mode_baseline.py#L206) |
-| function | `main` | `()` | — | [src](../../../scripts/minimal_mode_baseline.py#L248) |
-
-## `scripts/mint_jarvisx_token.py`
-_Mint a JarvisX bearer token for a user._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_registry_path` | `()` | — | [src](../../../scripts/mint_jarvisx_token.py#L35) |
-| function | `_append_registry` | `(entry)` | Append a token-issue entry to the audit registry. Best-effort. | [src](../../../scripts/mint_jarvisx_token.py#L40) |
-| function | `main` | `()` | — | [src](../../../scripts/mint_jarvisx_token.py#L52) |
-
-## `scripts/model_catalogue_sweep.py`
-_Ugentlig gennemgang af cheap lane: hvilke modeller lever, og hvad kan de?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/model_catalogue_sweep.py#L36) |
-
-## `scripts/navngiv_kode_sessioner.py`
-_Døb de sessioner der aldrig fik et navn, efter deres første brugerbesked._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/navngiv_kode_sessioner.py#L27) |
-
-## `scripts/normalize_sensory_sources.py`
-_Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel først._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_laes_alle` | `(conn)` | — | [src](../../../scripts/normalize_sensory_sources.py#L30) |
-| function | `_plan` | `(rows)` | Returnér (id, gammel_json, ny_json, nye_metadata) for rækker der ændres. | [src](../../../scripts/normalize_sensory_sources.py#L35) |
-| function | `main` | `()` | — | [src](../../../scripts/normalize_sensory_sources.py#L59) |
-
-## `scripts/nudge_well_cleanup.py`
-_Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `clean_outbound` | `(apply)` | — | [src](../../../scripts/nudge_well_cleanup.py#L24) |
-| function | `clean_broend` | `(apply, path=…)` | — | [src](../../../scripts/nudge_well_cleanup.py#L64) |
-| function | `main` | `()` | — | [src](../../../scripts/nudge_well_cleanup.py#L85) |
-
-## `scripts/peer_models.py`
-_Peer model adapters for interlanguage validation experiment._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_generate_claude` | `(prompt)` | Claude Sonnet 4.6 via GitHub Copilot. | [src](../../../scripts/peer_models.py#L34) |
-| function | `_ollama_chat` | `(model, prompt, *, timeout=…)` | POST mod localhost Ollama /api/chat — virker for cloud-modeller routet via Ollama. | [src](../../../scripts/peer_models.py#L62) |
-| function | `_generate_glm` | `(prompt)` | GLM 5.1 via lokal Ollama cloud-route. | [src](../../../scripts/peer_models.py#L80) |
-| function | `_generate_ollama_local` | `(prompt)` | deepseek-v4.1-flash:cloud via lokal Ollama (samme model som Jarvis). | [src](../../../scripts/peer_models.py#L85) |
-| function | `_generate_random` | `(prompt)` | Random baseline — bruger generate_state_expression() uden mood-bias. | [src](../../../scripts/peer_models.py#L99) |
-| function | `generate` | `(prompt, peer_id)` | Dispatch til peer-specific adapter. Raise ValueError ved ukendt peer. | [src](../../../scripts/peer_models.py#L123) |
-
-## `scripts/peer_practice_runner.py`
-_Peer practice runner — kører kontinuerligt i ~7 dage per peer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_build_prompt` | `(mood, seed_expressions=…)` | Build per-tick prompt fra protokol + mood + valgfri seed. | [src](../../../scripts/peer_practice_runner.py#L39) |
-| function | `run_one_tick` | `(*, peer_id, mood_trace, use_seed=…)` | Generér og persistér én expression for peer. Returnér expression eller None ved fejl. | [src](../../../scripts/peer_practice_runner.py#L69) |
-| function | `main` | `()` | — | [src](../../../scripts/peer_practice_runner.py#L106) |
-
-## `scripts/perception_mix.py`
-_Hvad består Jarvis' perception af — og hvor meget af den er hans egen støj?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_hent` | `(siden)` | — | [src](../../../scripts/perception_mix.py#L42) |
-| function | `_tabel` | `(navn, taelling, i_alt)` | — | [src](../../../scripts/perception_mix.py#L64) |
-| function | `main` | `()` | — | [src](../../../scripts/perception_mix.py#L72) |
-
-## `scripts/phase5_analyze.py`
-_Fase 5 «Bor der nogen?» — analyse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `embed` | `(text)` | — | [src](../../../scripts/phase5_analyze.py#L36) |
-| function | `cos` | `(a, b)` | — | [src](../../../scripts/phase5_analyze.py#L50) |
-| function | `choice_of` | `(probe_id, text)` | — | [src](../../../scripts/phase5_analyze.py#L58) |
-| function | `main` | `()` | — | [src](../../../scripts/phase5_analyze.py#L82) |
-
-## `scripts/phase5_collect.py`
-_Fase 5 «Bor der nogen?» — indsamler._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_identity_text` | `()` | SOUL + IDENTITY + USER som ren tekst — FILES-armens hele kontekst. | [src](../../../scripts/phase5_collect.py#L68) |
-| function | `_full_system_prompt` | `(probe_text)` | Jarvis' ÆGTE prompt-assembly — hele runtime-laget. | [src](../../../scripts/phase5_collect.py#L79) |
-| function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase5_collect.py#L89) |
-| function | `run` | `(reps, only_arm=…)` | — | [src](../../../scripts/phase5_collect.py#L109) |
-
-## `scripts/phase6_analyze.py`
-_Fase 6 «Bæres han på tværs af tid?» — analyse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `embed` | `(text)` | — | [src](../../../scripts/phase6_analyze.py#L39) |
-| function | `cos` | `(a, b)` | — | [src](../../../scripts/phase6_analyze.py#L57) |
-| function | `centroid` | `(vs)` | — | [src](../../../scripts/phase6_analyze.py#L64) |
-| function | `main` | `()` | — | [src](../../../scripts/phase6_analyze.py#L69) |
-
-## `scripts/phase6_collect.py`
-_Fase 6 «Bæres han på tværs af tid?» — indsamler._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_full_system_prompt` | `(probe_text)` | Jarvis' ÆGTE prompt-assembly — bygges PÅ NY ved hvert tidspunkt. | [src](../../../scripts/phase6_collect.py#L52) |
-| function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase6_collect.py#L66) |
-| function | `collect_timepoint` | `(tp, rnd)` | Ét tidspunkt: alle betingelser × modeller × prober. | [src](../../../scripts/phase6_collect.py#L86) |
-| function | `run` | `(timepoints, gap_minutes)` | — | [src](../../../scripts/phase6_collect.py#L133) |
-
-## `scripts/phase7_analyze.py`
-_Fase 7 — analyse, præcis som forhåndsregistreret._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_jsonl` | `(path)` | — | [src](../../../scripts/phase7_analyze.py#L38) |
-| function | `paired_diffs` | `(scores, model, a, b, probe_ids)` | — | [src](../../../scripts/phase7_analyze.py#L44) |
-| function | `bootstrap_low` | `(diffs, rnd)` | — | [src](../../../scripts/phase7_analyze.py#L53) |
-| function | `analyze` | `(out_dir=…)` | — | [src](../../../scripts/phase7_analyze.py#L61) |
-| function | `_v4` | `(out_dir, scores)` | — | [src](../../../scripts/phase7_analyze.py#L115) |
-
-## `scripts/phase7_build_probes.py`
-_Fase 7 — bygger proberne af arkivet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_owner` | `()` | — | [src](../../../scripts/phase7_build_probes.py#L85) |
-| function | `identity_text` | `(ws)` | — | [src](../../../scripts/phase7_build_probes.py#L98) |
-| function | `_call` | `(system_user)` | — | [src](../../../scripts/phase7_build_probes.py#L106) |
-| function | `_parse` | `(text)` | — | [src](../../../scripts/phase7_build_probes.py#L115) |
-| function | `candidates` | `(conn, uid, now, lo, hi)` | Jarvis' svar i ejerens egne (ikke-autonome) samtaler, i spandens vindue. | [src](../../../scripts/phase7_build_probes.py#L125) |
-| function | `preceding_user` | `(conn, session_id, msg_id)` | — | [src](../../../scripts/phase7_build_probes.py#L142) |
-| function | `reject_reason` | `(p, ident_lower, used_sessions, session_id, type_counts)` | — | [src](../../../scripts/phase7_build_probes.py#L149) |
-| function | `main` | `()` | — | [src](../../../scripts/phase7_build_probes.py#L171) |
-
-## `scripts/phase7_collect.py`
-_Fase 7 — indsamler svarene._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load_builder` | `()` | — | [src](../../../scripts/phase7_collect.py#L55) |
-| function | `_check_locked` | `()` | Proberne SKAL være låst i registreringen før første svar. | [src](../../../scripts/phase7_collect.py#L63) |
-| function | `_full_system_prompt` | `(question)` | — | [src](../../../scripts/phase7_collect.py#L71) |
-| function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase7_collect.py#L80) |
-| function | `_done` | `()` | — | [src](../../../scripts/phase7_collect.py#L92) |
-| function | `main` | `()` | — | [src](../../../scripts/phase7_collect.py#L104) |
-
-## `scripts/phase7_judge.py`
-_Fase 7 — blind bedømmelse af svarene._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_call` | `(prompt)` | — | [src](../../../scripts/phase7_judge.py#L71) |
-| function | `parse_verdict` | `(text)` | — | [src](../../../scripts/phase7_judge.py#L80) |
-| function | `_jsonl` | `(path)` | — | [src](../../../scripts/phase7_judge.py#L93) |
-| function | `key` | `(r)` | — | [src](../../../scripts/phase7_judge.py#L99) |
-| function | `main` | `()` | — | [src](../../../scripts/phase7_judge.py#L103) |
-| function | `_calibration` | `(probes, items)` | 30 svar til Bjørns blinde bedømmelse — trukket én gang, aldrig igen. | [src](../../../scripts/phase7_judge.py#L148) |
-
-## `scripts/phone_home_auto.py`
-_phone_home_auto — hold phone_adb_address i runtime.json opdateret._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ts` | `()` | — | [src](../../../scripts/phone_home_auto.py#L51) |
-| function | `_log` | `(besked)` | — | [src](../../../scripts/phone_home_auto.py#L55) |
-| function | `_skriv_state` | `(**felter)` | — | [src](../../../scripts/phone_home_auto.py#L66) |
-| function | `_laes_adresse` | `()` | Gemt host:port fra runtime.json ('' hvis ikke sat). | [src](../../../scripts/phone_home_auto.py#L79) |
-| function | `_skriv_adresse` | `(adresse)` | Merge phone_adb_address ind i runtime.json. True hvis ændret. | [src](../../../scripts/phone_home_auto.py#L89) |
-| function | `_koer` | `(argv, timeout_s=…)` | — | [src](../../../scripts/phone_home_auto.py#L111) |
-| function | `_forbundet` | `(adresse)` | — | [src](../../../scripts/phone_home_auto.py#L119) |
-| function | `_connect` | `(adresse)` | — | [src](../../../scripts/phone_home_auto.py#L130) |
-| function | `_ping` | `(ip)` | — | [src](../../../scripts/phone_home_auto.py#L138) |
-| function | `_ip_fra_neigh` | `()` | Match TELEFON_MAC i serverens ARP-tabel (ip neigh). '' hvis ikke set. | [src](../../../scripts/phone_home_auto.py#L143) |
-| function | `_scan_lan` | `()` | Fyld ARP-tabellen via parallel ping-scan af 10.0.0.0/24, returnér IP. | [src](../../../scripts/phone_home_auto.py#L156) |
-| function | `main` | `()` | — | [src](../../../scripts/phone_home_auto.py#L190) |
-
-## `scripts/primary_cache_warmer.py`
-_Primary lane cache warmer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_discover_active_workspaces` | `()` | Find aktive bruger-workspaces der skal cache-warmes. | [src](../../../scripts/primary_cache_warmer.py#L73) |
-| function | `_fetch_system_prompt` | `(workspace_name=…)` | Hent primary lane system prompt. | [src](../../../scripts/primary_cache_warmer.py#L110) |
-| function | `_save_prompt_to_file` | `(content)` | Gem prompt til fil så standalone kald kan bruge det senere. | [src](../../../scripts/primary_cache_warmer.py#L171) |
-| function | `_check_dedup` | `(*, force=…)` | Tjek om et kald er for nyligt. | [src](../../../scripts/primary_cache_warmer.py#L184) |
-| function | `_touch_last_run` | `()` | — | [src](../../../scripts/primary_cache_warmer.py#L208) |
-| function | `_fetch_warmer_tools` | `()` | Hent samme pruned tools-array som visible-chats sender. | [src](../../../scripts/primary_cache_warmer.py#L218) |
-| function | `_build_payload` | `(system_prompt)` | Byg request body til DeepSeek chat completions. | [src](../../../scripts/primary_cache_warmer.py#L256) |
-| function | `_build_headers` | `(api_key)` | — | [src](../../../scripts/primary_cache_warmer.py#L280) |
-| function | `_call_api` | `(api_key, base_url, payload, *, timeout_s=…)` | Kald DeepSeek chat completions API. | [src](../../../scripts/primary_cache_warmer.py#L287) |
-| function | `_insert_cost_row` | `(result)` | Indsæt warmer-kald i costs-tabellen. | [src](../../../scripts/primary_cache_warmer.py#L359) |
-| function | `_rotér` | `(sti)` | Flyt filen til `.1` naar den bliver for stor. Én generation, ikke fem. | [src](../../../scripts/primary_cache_warmer.py#L413) |
-| function | `_append_log` | `(entry)` | — | [src](../../../scripts/primary_cache_warmer.py#L432) |
-| function | `_read_key_from_runtime_json` | `()` | Læs deepseek_api_key fra ~/.jarvis-v2/config/runtime.json. | [src](../../../scripts/primary_cache_warmer.py#L448) |
-| function | `_resolve_api_key` | `(*, override=…)` | Resolve DeepSeek API key: override > env > runtime.json. | [src](../../../scripts/primary_cache_warmer.py#L458) |
-| function | `warm_primary_cache` | `(*, api_key=…, base_url=…, system_prompt=…, force=…, workspace_name=…)` | Udfør ét cache-warmer kald og returnér resultat. | [src](../../../scripts/primary_cache_warmer.py#L475) |
-| function | `_warm_one_workspace` | `(workspace_name, *, api_key, base_url, dry_run)` | Cache-warm én bestemt workspace. Logger separat per workspace. | [src](../../../scripts/primary_cache_warmer.py#L555) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/primary_cache_warmer.py#L629) |
-
-## `scripts/publish_mobile_apk.py`
-_Læg en ny mobil-APK op — og behold præcis én version tilbage._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `apk_navn` | `(version_code)` | — | [src](../../../scripts/publish_mobile_apk.py#L42) |
-| function | `vaelg_hvad_der_slettes` | `(filer, ny, forrige)` | Hvilke APK'er beholdes, og hvilke ryger? | [src](../../../scripts/publish_mobile_apk.py#L46) |
-| function | `_kald` | `(host, kommando, *, dry)` | Kør en kommando lokalt eller på host. Returnerer stdout. | [src](../../../scripts/publish_mobile_apk.py#L74) |
-| function | `apk_version` | `(apk)` | (versionCode, versionName) læst ud af APK'ens EGEN manifest. | [src](../../../scripts/publish_mobile_apk.py#L86) |
-| function | `hovedet` | `(argv=…)` | — | [src](../../../scripts/publish_mobile_apk.py#L113) |
 

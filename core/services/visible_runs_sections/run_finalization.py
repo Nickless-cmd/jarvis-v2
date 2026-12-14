@@ -159,12 +159,27 @@ def svar_for_run(run_id: str) -> str:
             except Exception:
                 gammel = True
             if not gammel:
-                return str(frisk.get("text_preview") or "")
+                # SAMME vaern som DB-grenen nedenfor — ikke en raa laesning.
+                # Klartekst passerer uaendret; chiffertekst dekrypteres kun
+                # med en beviselig noegle, ellers bliver den pladsholderen.
+                # Maalt 25/11-2026: grenen returnerede `frisk["text_preview"]`
+                # raat, saa garantien «aldrig chiffertekst ud» gjaldt kun den
+                # ene af de to veje til samme svar.
+                from core.services.visible_preview_crypto import laesbaar_preview
+                return str(
+                    laesbaar_preview(
+                        frisk.get("text_preview"),
+                        session_id=frisk.get("session_id"),
+                        user_id=frisk.get("user_id"),
+                    )
+                    or ""
+                )
     from core.runtime.db import connect
+    from core.services.visible_preview_crypto import reveal_preview
     with connect() as conn:
         raekke = conn.execute(
-            "SELECT text_preview FROM visible_runs WHERE run_id = ?", (run_id,)).fetchone()
-    return str(raekke[0] or "") if raekke and raekke[0] else ""
+            "SELECT text_preview, user_id FROM visible_runs WHERE run_id = ?", (run_id,)).fetchone()
+    return str(reveal_preview(raekke[0], raekke[1]) or "") if raekke else ""
 
 
 def finalize_run(session_id: str, *, status: str) -> None:
@@ -211,11 +226,17 @@ def finalize_in_flight(
 def _ejer_og_titel(session_id: str) -> tuple[str, str]:
     """(ejer, samtale-titel).
 
-    To ting maalt paa skemaet 21/9-2026, som planens foerste udkast tog fejl af:
-    noeglen hedder `session_id` (`id` er et autoincrement-HELTAL), og der findes
-    INGEN `user_id`-kolonne — samtaler er ikke bruger-scopede. Ejeren afgoeres
-    derfor som i godkendelses-stien (`visible_runs._godkendelses_ejer`): den
-    kaldende brugers id hvis der er et, ellers husets ejer.
+    Maalt 21/9-2026 og RETTET 30/10-2026: noeglen hedder `session_id` (`id` er et
+    autoincrement-HELTAL). Den gamle docstring skrev at der ikke fandtes en
+    ejer-kolonne — det er ikke laengere sandt: `chat_sessions.owner_user_id`
+    findes og er i SAMME id-rum som notifikationerne. Den skal vinde over
+    fallback'en, for i et autonomt rutine-koersel er `current_user_id()` tom, og
+    Mikkels og Michelles morgenbriefs endte derfor som push til husets ejer
+    (maalt 30/10-2026 kl. 06:01: tre `run_done` til Bjørn, nul til dem).
+    Fallback'en staar stadig som foer: kaldende bruger, ellers husets ejer.
+
+    Titlen dekrypteres: medlems-samtaler gemmer den som `enc:v1:…`, og uden
+    dekryptering fik modtageren ciffertekst som overskrift.
 
     Fanger IKKE DB-fejl. Kalderen har sit eget net og logger — men en fejl her
     betyder at DEN notifikation er tabt for altid, for run-raekker har ingen
@@ -223,11 +244,15 @@ def _ejer_og_titel(session_id: str) -> tuple[str, str]:
     """
     from core.identity.workspace_context import current_user_id
     from core.runtime.db import connect
+    from core.services.chat_session_private_metadata import decrypt_session_text
     from core.services.notifikations_emittere import _owner_id
 
-    uid = str(current_user_id() or "").strip() or (_owner_id() or "")
     with connect() as conn:
         raekke = conn.execute(
-            "SELECT title FROM chat_sessions WHERE session_id = ?",
+            "SELECT owner_user_id, title FROM chat_sessions WHERE session_id = ?",
             (session_id,)).fetchone()
-    return uid, (str(raekke[0]) if raekke and raekke[0] else "samtalen")
+    ejer = str(raekke[0] or "").strip() if raekke else ""
+    uid = ejer or str(current_user_id() or "").strip() or (_owner_id() or "")
+    raa_titel = str(raekke[1] or "") if raekke else ""
+    titel = decrypt_session_text(raa_titel, session_id) if raa_titel else "samtalen"
+    return uid, titel

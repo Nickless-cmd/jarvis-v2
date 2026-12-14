@@ -44,3 +44,30 @@ export function gemBredde(px: number): void {
 export function anvendBredde(px: number): void {
   document.documentElement.style.setProperty('--sidebar-bredde', `${klem(px)}px`)
 }
+
+/** Fold sidepanelet sammen til en smal skinne (Bjørn 4/12-2026).
+ *
+ *  PWA'en har haft en fold-knap siden 18/10; desk manglede den. Tilstanden
+ *  gemmes pr. maskine, som bredden — den er et layout-valg, ikke en
+ *  samtale-indstilling. */
+export const FOLD_NOEGLE = 'jarvis-desk:sidebar-foldet'
+export const SKINNE_BREDDE = 44
+
+/** `null` naar brugeren ALDRIG har valgt. Forskellen betyder noget: PWA'en
+ *  skal starte foldet ind (18/10-2026), desk udfoldet — og et gemt valg skal
+ *  vinde over begge. `laesFoldet` skjuler forskellen for kaldere der kun vil
+ *  have en boolean. */
+export function laesFoldetValg(): boolean | null {
+  try {
+    const gemt = localStorage.getItem(FOLD_NOEGLE)
+    return gemt === null ? null : gemt === '1'
+  } catch { return null }
+}
+
+export function laesFoldet(): boolean {
+  return laesFoldetValg() ?? false
+}
+
+export function gemFoldet(foldet: boolean): void {
+  try { localStorage.setItem(FOLD_NOEGLE, foldet ? '1' : '0') } catch { /* se ovenfor */ }
+}

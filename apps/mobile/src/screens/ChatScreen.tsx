@@ -22,6 +22,9 @@ import { Composer } from '../components/Composer'
 import { KantFade } from '../components/KantFade'
 import { ResearchStatus } from '../components/ResearchStatus'
 import { arbejdslinjeTekst } from '../lib/arbejdslinje'
+import { visibleStreamBlocks } from '../lib/streamReducer'
+import { activePauseAsk, withoutPauseAsk } from '../lib/pauseAsk'
+import { PauseAndAskCard } from '../components/PauseAndAskCard'
 import { useVoiceConversation } from '../lib/useVoiceConversation'
 import { useComposerDictation } from '../lib/useComposerDictation'
 import { VoiceOverlay } from '../components/VoiceOverlay'
@@ -32,6 +35,7 @@ import { ErrorCard } from '../components/ErrorCard'
 import { OfflineNotice } from '../components/OfflineNotice'
 import { GreetingHero } from '../components/GreetingHero'
 import { MessageList, type MessageListHandle } from '../components/MessageList'
+import { WidgetPrompt } from '../components/WidgetFlade'
 import { ScrollToBottom } from '../components/ScrollToBottom'
 import { KoeChip } from '../components/KoeChip'
 import { useFollowupQueue, type FollowupItem } from '../lib/useFollowupQueue'
@@ -82,6 +86,7 @@ import { useStream } from '../state/StreamContext'
 import { tokens } from '../theme/tokens'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { LiveSamtale } from '../components/LiveSamtale'
+import { useFladeLogSender } from '../lib/fladeLog'
 
 // Rolle-bevidst model-valg (spejler desktop-composeren):
 // member er LÅST til Standard/Pro (= ollama deepseek flash/pro, mappes
@@ -132,6 +137,7 @@ export function ChatScreen({
   const { config } = useAuth()
   const sessions = useSessions()
   const stream = useStream()
+  useFladeLogSender(config, stream.state.activeRunId)
 
   // ── Varslet om arbejde der aldrig blev faerdigt ────────────────────────
   // Her, i ChatScreen, fordi App holder BEGGE skaerme monteret (skjult, ikke
@@ -340,6 +346,31 @@ export function ChatScreen({
   }, [panelOpen, config])
   const unreadIds = computeUnread(sessions.sessions ?? [], lastSeen, sessions.activeId)
   const listRef = useRef<MessageListHandle>(null)
+  /** En widget bad om at sige noget i samtalen.
+   *
+   *  Teksten er FAERDIG-MAERKET af serveren (`[fra widget «…»] …`) og sendes som
+   *  den er — formatet har ÉN kilde, saa mobil og desk ikke kan drive fra
+   *  hinanden. Staaende regel (Bjoern 3/10-2026): alt der ikke er skrevet fra
+   *  composeren skal vaere maerket, og maerket staar derfor i selve beskeden —
+   *  ikke i et felt en klient kunne glemme at vise. `WidgetFlade` sender slet
+   *  ikke uden maerke. */
+  //: `sendNu` defineres 600 linjer laengere nede, og provideren skal monteres
+  //: foer den. En ref loeser raekkefoelgen uden at flytte noget: callbacken har
+  //: stabil identitet, saa WebView'en ikke gentegnes (det ville nulstille
+  //: widget'ens egen tilstand midt i en betjening).
+  const sendNuRef = useRef<((t: string) => Promise<void>) | null>(null)
+  const widgetPrompt = useCallback((markeretTekst: string) => {
+    const t = markeretTekst.trim()
+    // (14/11/2026) Fladen faar et UDFALD. `delivered` lover AFLEVERING, ikke
+    // succes: `sendNuRef` er en Promise, saa turen koerer videre efter dette
+    // svar og dens fejl opstaar bagefter. Samme graense som i desk.
+    if (!t) return { status: 'failed' as const, kode: 'empty_action' as const, besked: '', retryable: false }
+    if (!sendNuRef.current) {
+      return { status: 'failed' as const, kode: 'component_unavailable' as const, besked: '', retryable: false }
+    }
+    void sendNuRef.current(t)
+    return { status: 'delivered' as const, retryable: false as const }
+  }, [])
   // Rul-til-bunden: vises naar man har rullet OP i traaden. Listen er inverteret,
   // saa offset 0 = nederst ved det nyeste. Taerskel paa en halv skaerm — under det
   // er man reelt stadig i bunden, og en knap ville bare staa og blinke.
@@ -702,7 +733,7 @@ export function ChatScreen({
     // code-samtale og en chat-liste — præcis den modstrid han beskrev.
     if (!didRestore.current) {
       didRestore.current = true
-      loadLastSession().then((plads) => {
+      loadLastSession(kodeTilstand).then((plads) => {
         if (!plads) return
         if (plads.kode !== null && plads.kode !== kodeTilstand) onSkiftFlade?.(plads.kode)
         sessions.select(config, plads.id)
@@ -728,16 +759,44 @@ export function ChatScreen({
     }
   }, [config])
 
-  // Skift af flade henter listen om. EGEN effekt frem for at haenge `art` paa
-  // [config]: den ovenfor kalder ogsaa whoami og gendanner sidste session, og
-  // begge dele ville koere igen hver gang man trykkede Code.
+  // Skift af flade henter listen om OG tager den rigtige samtale med.
+  //
+  // Bjørn 18/10-2026: «hvis jeg skifter fra code mode til chat mode skifter
+  // chatview ikk til enten den sidste aktive session i chat mode eller ny chat
+  // skærmen». Effekten hentede kun listen — `activeId` stod urørt, så man blev
+  // i den samtale man kom fra, nu vist i den forkerte flade.
+  //
+  // Samme løsning som desk: den man FORLADER gemmes under sin egen flade, og
+  // den nye flade åbner sin egen huskede samtale — eller en ny chat. Samtalen
+  // slås op i listen, så en slettet samtale ikke genopstår som en tom flade.
   //
   // Foerste gang springes over - effekten ovenfor har lige hentet.
   const forrigeArt = useRef(art)
   useEffect(() => {
     if (forrigeArt.current === art) return
+    const forrige = forrigeArt.current
     forrigeArt.current = art
-    if (config) sessions.refresh(config, art).catch(() => undefined)
+    if (!config) return
+
+    // Den forladte flades plads skal skrives FØR opslaget, ellers pegede den
+    // stadig på den samtale vi er ved at forlade.
+    const forladt = sessions.activeId
+    if (forladt) void saveLastSession(forladt, forrige === 'code')
+
+    void (async () => {
+      // Listen kommer fra refresh' RETURVÆRDI, ikke fra `sessions.sessions`:
+      // den closure-værdi er den FORRIGE flades liste, så opslaget nedenfor
+      // ville aldrig finde den huskede samtale og altid lande på ny chat.
+      const liste = await sessions.refresh(config, art).catch(() => null)
+      const plads = await loadLastSession(art === 'code')
+      // Kun en samtale der findes i DENNE flades liste må åbnes: ellers ville
+      // et skift vise en code-samtale i chat-fladen, som er fejlen selv.
+      if (plads && (liste ?? []).some((s) => s.id === plads.id)) {
+        await sessions.select(config, plads.id).catch(() => undefined)
+        return
+      }
+      sessions.newChat()
+    })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [art, config])
 
@@ -896,11 +955,12 @@ export function ChatScreen({
     return () => { levende = false }
   }, [sessions.activeId, config?.apiBaseUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ensureSessionAndSend = async (text: string) => {
-    if (!config) return
+  const ensureSessionAndSend = async (text: string, requireReceipt = false) => {
+    if (!config) throw new Error('Log ind igen')
+    if (requireReceipt && (connectivity === 'offline' || stream.state.status === 'working' || serverBusy)) throw new Error('Indsat tekst er gemt. Send når forbindelsen og samtalen er klar.')
     setTilbagespolet(null) // fortryd lukker ved næste besked (Claude Desktop §8)
     setSpolFejl('')
-    if (pendingAttachments.some((a) => a.status === 'uploading')) return
+    if (pendingAttachments.some((a) => a.status === 'uploading')) throw new Error('Vent på vedhæftningerne')
     // Uploadene er FÆRDIGE her (en igangværende upload er afvist ovenfor), så
     // deres `attachment_id` kan hentes straks. Blokkene bygges derfor allerede
     // nu og følger med ind i den optimistiske besked. Uden dem stod brugerens
@@ -940,7 +1000,7 @@ export function ChatScreen({
       followups.enqueue(text, attachmentIds, tilStreamFelter(chatCfg, kodeTilstand), attachmentBlocks)
       return
     }
-    await sendNu(text, attachmentIds, undefined, attachmentBlocks)
+    await sendNu(text, attachmentIds, undefined, attachmentBlocks, requireReceipt)
   }
 
   const sendNu = async (
@@ -948,16 +1008,35 @@ export function ChatScreen({
     attachmentIds?: string[],
     controls?: FollowupItem['controls'],
     attachmentBlocks?: PersistedBlock[],
+    requireReceipt = false,
   ) => {
     if (!config) throw new Error('Forbindelsen er ikke klar')
     const sessionId = sessions.activeId ?? (await opretSession()).id
     if (!sessions.activeId) void gemIndstillinger(sessionId, chatCfg)
     const cfg = controls ?? tilStreamFelter(chatCfg, kodeTilstand)
-    stream.send(config, sessionId, text, {
-      ...cfg,
-      attachmentIds,
-      attachmentBlocks,
-    })
+    if (requireReceipt) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Kvittering mangler. Kontrollér samtalen før du prøver igen.')), 30000)
+        stream.send(config, sessionId, text, { ...cfg, attachmentIds, attachmentBlocks,
+          onAccepted: () => { clearTimeout(timer); resolve() },
+          onRejected: error => { clearTimeout(timer); reject(error) },
+        })
+      })
+    } else stream.send(config, sessionId, text, { ...cfg, attachmentIds, attachmentBlocks })
+  }
+
+  // Ref'en peger paa den NUVAERENDE sendNu, saa en widget sender med de valg
+  // der gaelder nu — ikke dem der gjaldt da provideren blev monteret.
+  sendNuRef.current = (t: string) => sendNu(t)
+
+  // Skub en tekst ind i det KØRENDE run i stedet for at starte et nyt. Delt af
+  // komponistens «Send nu» og af kortets svar: begge steder er teksten en
+  // fortsættelse af et run der allerede kører — ikke en ny besked.
+  const steerAktivtRun = async (tekst: string) => {
+    if (!config) throw new Error('Forbindelsen er ikke klar')
+    const runId = stream.state.activeRunId || activeRunId
+    if (!runId) throw new Error('Venter på run-id. Prøv igen om lidt.')
+    await steerRun(config, runId, tekst)
   }
 
   const followups = useFollowupQueue({
@@ -965,13 +1044,32 @@ export function ChatScreen({
     busy: stream.state.status === 'working' || serverBusy,
     online: connectivity !== 'offline',
     send: (item) => sendNu(item.text, item.attachmentIds, item.controls, item.attachmentBlocks),
-    steer: async (item) => {
-      if (!config) throw new Error('Forbindelsen er ikke klar')
-      const runId = stream.state.activeRunId || activeRunId
-      if (!runId) throw new Error('Venter på run-id. Prøv igen om lidt.')
-      await steerRun(config, runId, item.text)
-    },
+    steer: (item) => steerAktivtRun(item.text),
   })
+
+  // Et svar på et spørgsmål er ikke en NY besked — det er afslutningen på det
+  // run der stillede spørgsmålet.
+  //
+  // Gik det gennem `ensureSessionAndSend`, blev det lagt i followup-KØEN,
+  // fordi `busy` er sand netop mens runnet venter på svaret. Og køen tømmes
+  // først når `busy` falder — men runnet venter på netop dét svar. Svaret
+  // kunne derfor aldrig leveres (målt 16/10-2026 på Bjørns telefon: kortet
+  // stod, knappen sagde «Sender…», og der skete ingenting).
+  //
+  // Den gamle test kunne ikke se fejlen: dens stream-status var `error`, altså
+  // ikke-busy. Virkelighedens tilstand er `working` — runnet venter.
+  //
+  // Steer-vejen er den rigtige her: teksten skubbes ind i det ventende run i
+  // stedet for at vente på et run der venter på den.
+  const answerPauseAsk = async (answer: string) => {
+    if (!config) throw new Error('Forbindelsen er ikke klar')
+    const busy = stream.state.status === 'working' || serverBusy
+    if (busy && (stream.state.activeRunId || activeRunId)) {
+      await steerAktivtRun(answer)
+      return
+    }
+    await ensureSessionAndSend(answer)
+  }
 
   // Samtale-mode (Trin 3): voice-hook. sendMessage=ensureSessionAndSend, text fra text-blocks.
   const _voiceExtract = (blocks: ContentBlock[]) =>
@@ -1176,15 +1274,11 @@ export function ChatScreen({
   // nedenfor findes — en klods uden noget at holde afstand fra er bare et hul.
   // Banneret taeller med: det ligger i samme blok som kortene, og uden det
   // ville det mangle den afstandsklods der holder det over komposeren.
-  const hasCard = canRetry || Boolean(stream.approval && config) || Boolean(genoptagelse?.message)
-
-  // Arbejdslinjens token-tal: HELE konteksten turen bærer — input, cache-hit,
-  // cache-miss og output — ikke kun svaret. Samme fire led som desk summerer
-  // (`ChatView.tsx:138`), så de to klienter viser samme tal for samme tur.
-  // Læses direkte fra streamen: `input` sættes ved `message_start`, `output`
-  // regnes løbende, så tallet vokser mens der arbejdes.
-  const brugteTokens = stream.state.usage.input + stream.state.usage.cacheHit
-    + stream.state.usage.cacheMiss + stream.state.usage.output
+  const pendingPauseAsk = activePauseAsk(
+    sessions.messages,
+    stream.state.status === 'working' ? visibleStreamBlocks(stream.state) : [],
+  )
+  const hasCard = canRetry || Boolean(stream.approval && config) || Boolean(genoptagelse?.message) || Boolean(pendingPauseAsk)
 
   return (
     <View style={styles.root}>
@@ -1206,14 +1300,40 @@ export function ChatScreen({
           {showGreeting ? (
             <GreetingHero userName={displayName} presence={presence} />
           ) : (
+            <WidgetPrompt.Provider value={widgetPrompt}>
             <MessageList
               ref={listRef}
+              sessionId={sessions.activeId}
+              presentation={art}
+              runId={stream.state.activeRunId}
+              outputTokens={stream.state.usage.output}
               topInset={topInset}
               messages={sessions.messages}
-              blocks={stream.state.blocks}
-              working={stream.state.status === 'working' || serverBusy}
+              blocks={withoutPauseAsk(visibleStreamBlocks(stream.state)) ?? []}
+              // Liveness-værnet (spejlet fra desk 3/10-2026, `8b054042f`):
+              // serverens «kører»-svar dækker også runnets EFTERSLÆB —
+              // `/active-runs` melder først færdig når `mark_done` er kørt til
+              // sidst i runnets `finally`. Er det run serveren rapporterer vores
+              // EGET (samme id som streamen kører under), er der intet fremmed
+              // at vente på, og linjen skal ikke holdes oppe af det. Er id'et
+              // tomt, falder vi tilbage til «vis» — som desk's `!currentRun?.run_id`.
+              working={
+                stream.state.status === 'working'
+                || (serverBusy && !(activeRunId && activeRunId === stream.state.activeRunId))
+              }
+              finalAnswerStarted={stream.state.finalAnswerStarted}
               arbejdslinje={arbejdslinjeTekst(stream.state.workingStep, stream.state.workingAction)}
-              arbejdslinjeTokens={brugteTokens}
+              // Turens ur findes KUN mens turen kører (Bjørn 11/10-2026: «tid
+              // skal kun vises i den aktuelle linje, ikk i de færdige»).
+              //
+              // `working` dur IKKE som vagt her, hvor nærliggende den end er:
+              // den tænder også på serverens EFTERSLÆB (`serverBusy`), så i
+              // vinduet mellem `message_stop` og runnets `mark_done` stod uret
+              // på en linje hvor alt arbejde var færdigt — og tikkede videre.
+              // Målt 11/10: med én `done`-blok og `working` tegnes BÅDE linjen
+              // og uret. `status` er det skarpe signal — den er 'working' kun
+              // mens turen kører, uanset om det enkelte kald er færdigt.
+              turStart={stream.state.status === 'working' ? stream.state.turStart : null}
               // Rundens overskrift — «Rettede fejl i login». Uden den her linje
               // ville etiketten blive regnet, sendt og gemt i tilstanden uden
               // nogensinde at naa skaermen: husets hyppigste fejl.
@@ -1230,6 +1350,7 @@ export function ChatScreen({
               onScrollOffset={onScrollOffset}
               bottomInset={liftPadding}
             />
+            </WidgetPrompt.Provider>
           )}
         </Animated.View>
         {!showGreeting ? (
@@ -1304,6 +1425,13 @@ export function ChatScreen({
             onDeny={() => void stream.deny(config)}
           />
         ) : null}
+        {pendingPauseAsk ? (
+          <PauseAndAskCard
+            key={pendingPauseAsk.question}
+            ask={pendingPauseAsk}
+            onAnswer={answerPauseAsk}
+          />
+        ) : null}
         </View>
         {/* Komponisten SVÆVER: tråden ruller bag den, som i ChatGPT-appen.
             Den løftes selv af tastaturet (bottom: liftPadding) frem for at
@@ -1364,6 +1492,8 @@ export function ChatScreen({
         <Composer
         config={config}
           sessionId={sessions.activeId}
+          pasteWorkspace={JSON.stringify([kodeTilstand ? 'code' : 'chat', ws.kind, ws.root])}
+          pasteSendReady={connectivity !== 'offline' && !arbejder && !serverBusy}
           indsaet={indsaet}
           disabled={!config || pendingAttachments.some((a) => a.status === 'uploading')}
           working={stream.state.status === 'working' || serverBusy}

@@ -12,6 +12,8 @@ understøtte den nye jarvis-desk app der bygges sideløbende.
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -23,6 +25,8 @@ from core.services.visible_runs import start_visible_run
 from core.services.visible_runs_sse_v2 import translate_to_v2
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+logger = logging.getLogger(__name__)
 
 
 def udled_tool_scope(mode: str, kind: str | None) -> str:
@@ -117,6 +121,12 @@ class _ToolResultItem(BaseModel):
     call_id: str
     content: str = ""
     is_error: bool = False
+    #: Hvordan kaldet endte, naar klienten selv kan se det: "partial" (noget
+    #: blev udfoert) eller "unknown_outcome" (klienten ved det ikke). Uden
+    #: feltet kunne klienten kun sige ok/fejl, saa et afbrudt kald midt i en
+    #: mutation blev laest som «fejlede» og inviterede til et gentag oven paa
+    #: en mulig virkning (arkitekt-fund 8, 8/12-2026).
+    kind: str = ""
 
 
 class _ToolResultsBody(BaseModel):
@@ -130,7 +140,13 @@ async def chat_tool_results(body: _ToolResultsBody) -> dict:
     from core.services import local_tool_broker
     resolved = 0
     for item in body.results:
-        if local_tool_broker.resolve(item.call_id, item.content, is_error=item.is_error):
+        # Sessionen foelger med (7/12-2026): uden den kunne et svar afgoere et
+        # kald der blev registeret for en ANDEN session — identiteten bandt
+        # resultatet til den forkerte ejer, og et kendt call_id var nok.
+        if local_tool_broker.resolve(item.call_id, item.content,
+                                     is_error=item.is_error,
+                                     session_id=body.session_id,
+                                     kind=item.kind):
             resolved += 1
     return {"resolved": resolved, "total": len(body.results), "session_id": body.session_id}
 
@@ -177,6 +193,7 @@ async def chat_warm(body: _WarmBody) -> dict:
         user_id=current_user_id() or "",
         role=_role,
         workspace_name=current_workspace_name() or "bjorn",
+        tool_scope=str(body.mode or "chat").strip().lower() or "chat",
     )
     return {"status": "warming", "session_id": sid}
 
@@ -233,6 +250,53 @@ def _override_v2_response(
     )
 
 
+def _skipped_v2_response(
+    reason: str, reaction: str, *, session_id: str, model: str, provider: str, lane: str,
+    message_id: str = "", reaction_registered: bool = False,
+) -> StreamingResponse:
+    """Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok).
+
+    Klienten forlader kun 'working' på message_stop — derfor SKAL hele
+    sekvensen emitteres, præcis som override-kvitteringen. Forskellen:
+    der åbnes INGEN content-blok, så der vises ingen assistent-boble.
+    `reply_skipped` er en system_event-kind (dokumenteret i SystemEvent).
+    Klienter der ikke kender den, ignorerer den. Ingen assistent-række
+    persisteres — stilhed er stilhed, ikke et tomt svar.
+
+    `run_id="skipped"` er et sentinel, ikke et run: det må aldrig
+    subscribes, genoptages, cancelles eller steeres (se SystemEvent).
+    `message_id` er den ægte korrelation (den persisterede brugerbesked).
+    `reaction` er kun sat når `reaction_registered` er sand — en tom
+    reaktion betyder "ingen reaktion", aldrig "registrering fejlede i det
+    skjulte".
+    """
+    from apps.api.jarvis_api.sse_v2_events import (
+        MessageStart, MessageDelta, MessageStop, SystemEvent,
+    )
+
+    async def _gen():
+        yield MessageStart(run_id="skipped", model=model, provider=provider,
+                           lane=lane, session_id=session_id).to_sse_line()
+        yield SystemEvent(kind="reply_skipped", payload={
+            "reason": reason, "reaction": reaction,
+            "message_id": message_id,
+            "reaction_registered": bool(reaction_registered),
+        }).to_sse_line()
+        yield MessageDelta(stop_reason="end_turn").to_sse_line()
+        yield MessageStop().to_sse_line()
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Stream-Protocol": "v2-anthropic",
+            "X-Run-Id": "skipped",
+        },
+    )
+
+
 @router.post("/stream/v2")
 async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     """Anthropic-style streaming alternative til /chat/stream.
@@ -249,6 +313,9 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
         )
     if get_chat_session(session_id) is None:
         raise HTTPException(status_code=404, detail="Chat session not found")
+    from core.identity.session_access import maa_tilgaa_session
+    if not maa_tilgaa_session(session_id):
+        raise HTTPException(status_code=403, detail="Ikke din samtale")
 
     # Prepend attachment-direktiv-blok (delt helper med v1) så Jarvis ser billeder
     # via analyze_image. Empty-check sker på effective_message → billede-kun virker.
@@ -295,7 +362,7 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     except Exception:
         _att_json = None  # aldrig blokere en besked på en visnings-detalje
 
-    append_chat_message(
+    _user_msg = append_chat_message(
         session_id=session_id,
         role="user",
         content=request.message,
@@ -313,6 +380,25 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
         model_message = project_paste_for_model(effective_message)
     except Exception:
         model_message = effective_message
+    # Samtykke-klassifikatoren maa kun se hans EGNE ord — ekspansionen ovenfor
+    # sletter markoeren, saa indsat tredjepartstekst ellers blev til en regel.
+    try:
+        from core.services.paste_store import own_text_without_pastes
+        _consent_text = own_text_without_pastes(effective_message)
+    except Exception:
+        _consent_text = None
+
+    # `@sti` i beskeden (22/11-2026): uden dette er file_mention_resolver død kode, og
+    # en mention når modellen som rå tekst den kan tage for filindhold. Opløsningen
+    # læser bytes fra disk og mærker dem som server-læste. Fejler den — ukendt,
+    # tvetydig eller for stor fil — passerer beskeden uændret: en tastefejl i en
+    # mention må ikke dræbe turen, og et gæt på filens indhold er værre end ingen fil.
+    if "@" in model_message:
+        try:
+            from core.services.file_mention_resolver import resolve_file_mentions
+            model_message = resolve_file_mentions(model_message, session_id=session_id)
+        except Exception as exc:
+            logger.warning("fil-mention blev ikke opløst: %s", exc)
 
     # Load model/provider/lane settings så vi kan inkludere dem i
     # message_start metadata (klienten skal bruge dem til at display'e
@@ -377,6 +463,107 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
             lane=settings.primary_model_lane,
         )
 
+    # Skip-reply (Bjørn 2026-12-09: svar kun når der er noget at svare
+    # på): samme beslutning som Discord-kanalen. En ren kvittering
+    # starter INTET run og persisterer INGEN assistent-række — svaret er
+    # et protokol-korrekt v2-stream uden content-blok, så klienten ikke
+    # viser en tom boble (streamReducer: message_start sætter kun
+    # status 'working'; message_stop finaliserer kun eksisterende
+    # blokke; ukendte system_event-kinds ignoreres). Emoji-kvitteringen
+    # registreres via den eksisterende registrer_jarvis_reaktion og kan
+    # hentes via GET /sessions/{id}/assistant-reactions.
+    # Kører EFTER override- og identity-guard, så de aldrig rammes.
+    # V2 (del A): beslutningen kræver en medsendt kontekst — uden den
+    # svares der altid. Konteksten samles her, EFTER at brugerbeskeden er
+    # persisteret (se samle_svar_kontekst).
+    # RETTET efter GPT's PR #29-review (P1): konteksten forankres på den
+    # præcise persisterede message_id — uden den er historikken ikke
+    # bevist at dække den indkommende besked, og der svares.
+    # En fejl i BESLUTNINGEN må aldrig spærre turen: så svares der som
+    # normalt (beslutningen fejler fail-closed til svar).
+    # Reaktionen er GARANTIEN, ikke pynten (Bjørn 10/12-2026): tier jeg
+    # uden at der landede et spor, er der ingen forskel på «Jarvis valgte
+    # stilhed» og «Jarvis var der ikke» — og så gør jeg min egen
+    # tilstedeværelse til noget brugeren skal gætte om. Kan reaktionen
+    # ikke registreres, SVARER jeg derfor i stedet for at tie. Undtagelse:
+    # har brugeren selv slået reaktioner fra, har de fravalgt gestussen —
+    # ikke svaret — og stilheden står.
+    # Reaktionen påstås kun i SSE når registreringen returnerede ok.
+    # Brugerens fravalg (message_reactions_enabled == False) undertrykker
+    # både registrering og påstand; stilheden står stadig.
+    _besked_id = str((_user_msg or {}).get("id") or "")
+    try:
+        from core.services.reply_decision import decide_reply, samle_svar_kontekst
+        _beslutning = decide_reply(
+            effective_message,
+            has_attachments=bool(request.attachment_ids),
+            context=lambda: samle_svar_kontekst(session_id, message_id=_besked_id),
+        )
+    except Exception:
+        _beslutning = None
+    if _beslutning is not None and not _beslutning.reply:
+        _reaktion = str(_beslutning.reaction or "")
+        _registreret = False
+        # Fravalg: samme autoritative resolver som react_to_message
+        # bruger (reply_decision.reaktion_er_tillaadt). RETTET efter
+        # GPT's PR #29-review (P1): fail-closed til INGEN reaktion ved
+        # ukendt præference, manglende _uid eller læsefejl — den gamle
+        # kode defaultede til True og kunne ignorere et opt-out.
+        # Stilheden står uanset: den er selvstændigt berettiget af
+        # decide_reply (kontekst + whitelist), ikke af reaktionen.
+        # `reaction_registered` i SSE betyder DB-registreret — ikke
+        # levering til Discord (se discord_gateway.py).
+        _reaktioner_til = False
+        if _reaktion:
+            from core.services.reply_decision import reaktion_er_tillaadt
+
+            _reaktioner_til = reaktion_er_tillaadt(_uid)
+        if _reaktion and _reaktioner_til:
+            try:
+                from core.services.message_feedback import registrer_jarvis_reaktion
+                _reg = registrer_jarvis_reaktion(
+                    message_id=_besked_id,
+                    session_id=session_id,
+                    scope_user_id=_uid or "",
+                    reaction=_reaktion,
+                )
+                _registreret = str((_reg or {}).get("status") or "") == "ok"
+                if not _registreret:
+                    logger.warning(
+                        "chat/stream/v2: reaktion ikke registreret (%s), påstår den ikke i SSE",
+                        str((_reg or {}).get("error") or "ukendt fejl")[:200],
+                    )
+            except Exception:
+                logger.warning("chat/stream/v2: reaktion kunne ikke registreres", exc_info=True)
+        _reaktion_ud = _reaktion if _registreret else ""
+        # GARANTIEN (Bjørn 10/12-2026): stilhed uden et landede spor er et
+        # hul, ikke en gestus. Reglen selv bor i spring_er_garanteret, så den
+        # kan testes uden at starte routen.
+        from core.services.reply_decision import spring_er_garanteret
+
+        _kan_tie = spring_er_garanteret(
+            _reaktion,
+            reaktioner_tillaadt=_reaktioner_til,
+            registreret=_registreret,
+        )
+        if not _kan_tie:
+            logger.warning(
+                "chat/stream/v2: reaktion ikke registreret — svarer i stedet for "
+                "at tie uden spor (reason=%s)",
+                _beslutning.reason,
+            )
+        else:
+            print(f"[chat/stream/v2] springer svar over ({_beslutning.reason}) session={session_id[:20]}", flush=True)
+            return _skipped_v2_response(
+                _beslutning.reason, _reaktion_ud,
+                session_id=session_id,
+                model=settings.visible_model_name,
+                provider=settings.visible_model_provider,
+                lane=settings.primary_model_lane,
+                message_id=_besked_id,
+                reaction_registered=_registreret,
+            )
+
     # Mode → tool-scope. "chat" begrænser værktøjs-listen til samtale-
     # allowlisten (se core.tools.tool_scoping). Andre modes / tom = ubegrænset
     # (rolle-filter gælder stadig).
@@ -405,10 +592,32 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
             if _m == "code":
                 raise HTTPException(status_code=403, detail=KODE_NAEGTET)
             _tool_scope = "chat"
+    # ÉT scope pr. SESSION (16/11-2026). Denne rute udleder chat/code, mens den
+    # ældre rute sender "" (ubegrænset) for ejeren — samme samtale fik derfor
+    # 38 ↔ 110 værktøjer mellem to ture, og hvert skift gjorde hele præfikset
+    # koldt: målt 58,7 % cache-hit på runden efter et skift mod 96,6 % ellers.
+    # Et eksplicit mode vinder stadig og bliver den nye faste værdi.
+    try:
+        from core.services.session_tool_scope import resolve_scope
+        _tool_scope = resolve_scope(session_id, _tool_scope)
+    except Exception as _scope_exc:  # scope-opslaget er en optimering: fejler det, kører turen med rutens eget scope
+        logger.warning("chat_stream_v2: kunne ikke fastgøre scope: %s", _scope_exc)
     # Path B (server-owned transcript, LOCAL tool execution): only honoured in code
     # scope — the jarvis-code client is the one that runs the tools locally. Default
     # OFF everywhere → existing clients are byte-identical.
     _local_exec = bool(getattr(request, "local_tool_exec", False)) and _tool_scope == "code"
+
+    # Plan mode er en code-mode-undertilstand, ikke tekst i brugerbeskeden.
+    # Afvis et forkert scope tydeligt i stedet for at lade UI'et love en mode
+    # serveren ikke håndhæver. Valget persisteres pr. session, så reconnect og
+    # recovery ikke genvinder skriveadgang midt i samme planforløb.
+    if bool(request.plan_mode) and _tool_scope != "code":
+        raise HTTPException(status_code=400, detail="Plan mode kræver code mode")
+    _plan_mode = bool(request.plan_mode) and _tool_scope == "code"
+    if _tool_scope == "code":
+        from core.services.plan_mode import set_session_plan_mode
+
+        set_session_plan_mode(session_id, _plan_mode)
 
     # Persistér code-mode workspace-binding på sessionen, så run-enforcement
     # (trusted-folder gate i visible_runs) læser den AKTUELLE workspace — ikke en
@@ -492,14 +701,54 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
             lane=settings.primary_model_lane,
             local_tool_exec=_local_exec,
             research_mode=bool(request.research_mode),
+            plan_mode=_plan_mode,
             surface=getattr(request, "surface", "") or "",
+            **({"consent_text": _consent_text} if _consent_text is not None else {}),
         )
+        if not _attached:
+            # TTFT-uret starter HER: i det oejeblik runnet begynder, foer noget
+            # er sendt mod udbyderen. Ved `_attached` er runnet allerede i gang
+            # — saa ville vi maale fra DETTE kald og faa en TTFT der ser ud som
+            # om modellen var hurtig, fordi den havde arbejdet i forvejen.
+            try:
+                from core.services import svar_tempo
+                svar_tempo.start(run_id)
+            except Exception as _tempo_exc:  # noqa: BLE001
+                logger.warning("chat/stream/v2: TTFT-uret kunne ikke starte: %s", _tempo_exc)
         if _attached:
             print(
                 f"[chat/stream/v2] single-flight: session={session_id[:20]} "
                 f"attached til live run {run_id[:24]} (ingen nyt run)",
                 flush=True,
             )
+
+        def _dt_ud(sid: str, ramme: str) -> None:
+
+            """Notér én udgaaende ramme i delta-sporet.
+
+
+            Taeller kun TEKST-rammer: ping og terminale rammer er ikke
+
+            indhold, og de ville faa fordelingen til at se jaevnere ud end
+
+            den er — praecis den slags udglatning maalingen findes for at
+
+            undgaa. Slaar kun op naar sporet er taendt."""
+
+            try:
+
+                from core.services import delta_trace as _dt
+
+                if not _dt.taendt() or 'text_delta' not in ramme:
+
+                    return
+
+                _dt.noter('ud', sid, len(ramme))
+
+            except Exception:  # et spor maa aldrig afbryde streamen mod desk
+
+                pass
+
 
         async def _subscribe():
             import asyncio as _a
@@ -525,6 +774,11 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
                     for f in frames:
                         if "message_stop" in f:
                             saw_stop = True
+                        # Delta-sporets punkt «ud»: hvad desk FAKTISK modtager.
+                        # Sammenholdt med punkt «ind» i adapteren afgoer det om
+                        # en klump er modellens, vores egen kaedes eller desks
+                        # visning. Slukket som standard; se `delta_trace`.
+                        _dt_ud(session_id, f)
                         yield f
                         _last_emit = _xt.monotonic()
                     if saw_stop:
@@ -587,6 +841,15 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
                     await _a.sleep(0.015)
             finally:
                 rel.subscriber_closed(run_id)
+                # Delta-sporets opsummering — ÉN linje per maalepunkt, naar
+                # turen er slut. En linje per delta ville drukne journalen og
+                # selv koste tid; se `delta_trace`s hoved.
+                try:
+                    from core.services import delta_trace as _dt_slut
+                    _dt_slut.afslut(session_id, run_id=run_id)
+                    _dt_slut.afslut_laesning(session_id, run_id=run_id)
+                except Exception:  # sporet maa ikke kunne forhindre oprydningen
+                    pass
 
         return StreamingResponse(
             _subscribe(),
@@ -620,6 +883,9 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
         ) if research_enabled() else start_visible_run(**_legacy_args)
     else:
         legacy_iter = start_visible_run(**_legacy_args)
+
+    from core.services.plan_mode import wrap_stream as _plan_wrap_stream
+    legacy_iter = _plan_wrap_stream(legacy_iter, enabled=_plan_mode)
 
     v2_stream = translate_to_v2(
         legacy_iter,

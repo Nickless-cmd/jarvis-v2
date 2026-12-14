@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kør goal-reporteren: skriv tick-kvalitet, heed-rate og adherence til målet.
+"""Kør goal-reporteren: skriv tick-kvalitet, dækning og adherence til målet.
 
 Brug:
     python scripts/goal_report.py              # mål og skriv

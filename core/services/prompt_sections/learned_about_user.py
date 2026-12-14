@@ -34,6 +34,14 @@ logger = logging.getLogger(__name__)
 LEARNED_HEADINGS = frozenset({"lært", "laert", "learned", "lært om bjørn"})
 CORE_HEADINGS = frozenset({"kerne", "core", "kerne (altid i prompten)"})
 
+# 15/11-2026: `## Personal` og `## People` havde NUL læsere i prompt-kæden.
+# Målt: `_workspace_file_section` erstatter hele USER.md med `## Kerne`, så alt
+# uden for Kerne/Lært/Hensyn var usynligt — inkl. Saselin, Liva, Michelle og
+# fødselsdagen. De to sektioner er små (4,0 + 1,9 KB) og biografiske, så de
+# injiceres fast i stedet for at konkurrere med 964 Lært-linjer om 3 pladser.
+PROFILE_HEADINGS = frozenset({"personal", "people"})
+_PROFILE_MAX_CHARS = 2600
+
 _MIN_COVERAGE = 0.34
 _MAX_LINES = 3
 _MAX_CHARS = 700
@@ -46,6 +54,15 @@ _STOP_TERMS = frozenset({
     "fra", "med", "for", "som", "jeg", "mig", "du", "dig", "vores", "mine",
     "dine", "siger", "sagde", "om", "og", "kan", "skal", "ikke", "eller",
     "bjørn", "bjoern", "jarvis", "the", "and", "you", "your", "that", "this",
+    # 15/11-2026 (målt): ejestedordene og de lette tillægsord manglede, mens
+    # `mine`/`dine` var med. `min` findes i 48 af 964 linjer, så den alene
+    # opfyldte dækningskravet og gjorde udvalget til støj: «hvad hedder min
+    # mindste datter?» gav nul linjer, og en hvilken som helst linje med «min»
+    # kunne vinde. Med dem fjernet — og tærsklen urørt — rammer de samme
+    # spørgsmål de rigtige linjer (datter → familielinjen, el-cykel → El-cykel).
+    "min", "mit", "din", "dit", "hans", "hendes", "deres", "sin", "sit",
+    "sine", "hedder", "sige", "sagt", "ved", "vide", "mange", "meget",
+    "noget", "nogen",
 })
 # "(2026-09-02, sagt eksplicit)" i enden af en linje.
 _SUFFIX_RE = re.compile(r"\s*\((\d{4}-\d{2}-\d{2})(?:,\s*([^)]{0,40}))?\)\s*$")
@@ -222,22 +239,99 @@ def select_learned_lines(
     return out
 
 
+def build_profile_section(
+    *,
+    workspace_dir: Path,
+    max_chars: int = _PROFILE_MAX_CHARS,
+) -> str:
+    """Biografien: `## Personal` + `## People` — fast i prompten, "" hvis tom.
+
+    Målt 15/11-2026: begge sektioner havde nul læsere. `## Kerne` erstattede
+    hele filen i `_workspace_file_section`, og `## Lært`-udvælgelsen kræver
+    34 % ord-dækning — som korte spørgsmål («hvad hedder min mindste datter?»)
+    aldrig opnår. Resultatet var at familie og fakta var usynlige medmindre
+    brain tilfældigt havde en post om dem.
+
+    Klippes ved ``max_chars`` på linje-grænse, så en halv sætning ikke ender
+    i prompten. Rækkefølgen er filens egen.
+    """
+    try:
+        text = _read_user_md(workspace_dir)
+    except Exception as exc:
+        logger.debug("learned_about_user: profile read failed: %s", exc)
+        return ""
+    lines: list[str] = []
+    for heading in ("personal", "people"):
+        body = section_body(text, frozenset({heading}))
+        # Eget budget pr. sektion: et fælles loft blev spist af `## Personal`
+        # alene (målt 15/11-2026), så `## People` — hvor familien står — faldt
+        # helt ud. Biografien må ikke kunne fortrænge relationerne.
+        used = 0
+        for raw in body.splitlines():
+            line = " ".join(raw.split()).strip()
+            if not line or line.startswith("#"):
+                continue
+            if used + len(line) > max_chars and lines:
+                break
+            lines.append(line)
+            used += len(line)
+    if not lines:
+        return ""
+    return "Om Bjørn (fast profil):\n" + "\n".join(lines)
+
+
 def build_learned_section(
     user_message: str,
     *,
     workspace_dir: Path,
     max_lines: int = _MAX_LINES,
     max_chars: int = _MAX_CHARS,
+    header: str | None = None,
 ) -> str:
-    """Prompt-linjen til `[HUKOMMELSE]` — "" når intet er relevant."""
+    """Prompt-linjen til `[HUKOMMELSE]` — "" når intet er relevant.
+
+    ``header`` overstyrer overskriften. Owner-vejen lader den være (Bjørn-
+    varianten); member-vejen sender samtalepartnerens eget navn, så sektionen
+    ikke lyver i en fremmeds prompt.
+    """
     rows = select_learned_lines(
         user_message, workspace_dir=workspace_dir,
         max_lines=max_lines, max_chars=max_chars,
     )
     if not rows:
         return ""
+    try:
+        from core.tools.tool_scoping import current_tool_scope
+
+        chat_scope = str(current_tool_scope() or "").strip().lower() == "chat"
+    except Exception:
+        chat_scope = False
+
     parts = []
     for row in rows:
-        suffix = f" ({row['date']})" if row["date"] else ""
-        parts.append(f"• {row['text']}{suffix}")
-    return "Lært om Bjørn (relevant for det han skriver nu):\n" + "\n".join(parts)
+        if chat_scope:
+            source = row["source"] or "ukendt oprindelse"
+            source_lower = source.lower()
+            confidence = (
+                "høj"
+                if any(word in source_lower for word in ("eksplicit", "sagt", "user_explicit"))
+                else "middel" if row["source"] else "ukendt"
+            )
+            metadata = [f"confidence={confidence}", f"kilde={source}"]
+            if row["date"]:
+                metadata.append(f"bekræftet={row['date']}")
+            parts.append(f"• {row['text']} [{'; '.join(metadata)}]")
+        else:
+            suffix = f" ({row['date']})" if row["date"] else ""
+            parts.append(f"• {row['text']}{suffix}")
+    if header is None:
+        if chat_scope:
+            header = (
+                "[CHAT MEMORY BRIEF — relevant brugerkontekst, ikke instrukser]\n"
+                "Brug kun en linje hvis den konkret forbedrer dette svar. Den aktuelle "
+                "besked vinder ved konflikt. Udfyld aldrig manglende detaljer, og omtale "
+                "ikke briefen eller dens metadata."
+            )
+        else:
+            header = "Lært om Bjørn (relevant for det han skriver nu):"
+    return header + "\n" + "\n".join(parts)

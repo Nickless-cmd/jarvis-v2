@@ -1,0 +1,650 @@
+"""Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 11).
+
+Et raad er et moenster over de almindelige assignments - ingen egen LLM-runtime og ingen ThreadPool:
+
+* ét assignment pr. medlem, alle med SAMME faktagrundlag men hver sin vurderingsopgave, i adskilte kontekster;
+* et saerskilt syntese-assignment, oprettet FOERST naar ALLE medlemmer er terminale (``advance``, koert af
+  supervisoren). Et fejlet medlem taeller som terminalt, og syntesen faar det NAVNGIVET - den maa ikke tie om det;
+* parenten vaekkes af en ventekontrakt paa syntesen (ikke paa medlemmerne), saa Jarvis faar ét samlet svar.
+
+Hele raadet accepteres eller intet: er der ikke plads til alle medlemmer, eller svigter en dispatch undervejs,
+afbrydes de allerede startede og raadet er ``cancelled`` (intet halvt raad).
+
+Review-kaeden (``dispatch_review``): en uafhaengig, skrivebeskyttet reviewer faar kravet, builderens FAKTISKE
+aendringer (diff, filliste) og dens artefakter - builderens egen konklusion medfoelger, men mærket som en
+PAASTAND der skal efterproeves, aldrig som sandhed.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+from typing import Any
+
+from core.runtime import db_agent_artifacts as art
+from core.runtime import db_agent_council as store
+from core.runtime.db_agent_contract import ASSIGNMENT_TERMINAL, ContractError, _conn
+from core.services import agent_contract_service as svc
+
+logger = logging.getLogger(__name__)
+
+MIN_MEMBERS, MAX_MEMBERS = 2, 6                    # seks medlemmer passer i kapacitetsprofilen (§12.3)
+MEMBER_SUMMARY_CHARS = 1500
+EVIDENCE_DIFF_CHARS = 20_000
+MEMBER_GOAL_HEAD = ("Du er raadsmedlem {i} af {n} ({role}). Giv din SELVSTAENDIGE vurdering ud fra faktagrundlaget "
+                    "nedenfor og din egen opgave. Du kender ikke de andre medlemmers svar; det er meningen. "
+                    "Angiv konfidens og hvad du ikke kunne verificere.")
+_err = svc._err
+
+
+def _review_key(assignment_id: str, requirements: str, budget_tokens: int,
+                evidence_sha256: str = "", attempt: int = 0,
+                parent_run_id: str = "") -> str:
+    """Idempotens-noeglen skal beskrive ANMODNINGEN, ikke maalet.
+
+    Maalt 14/12-2026: noeglen var ``review:<builder>`` alene. Et review der doede
+    paa budgettet kunne derfor aldrig gentages - samme noegle med et hoejere budget
+    gav ``IDEMPOTENCY_CONFLICT``, og samme noegle med samme argumenter replay'ede
+    den FEJLEDE koersel som om den var et review. Et review af en given diff er en
+    ny anmodning hver gang kravene eller budgettet aendrer sig.
+
+    F03 (14/12-2026): evidensgrundlaget (diff, filliste, claim) laa i description og
+    digest men IKKE i noeglen. Samme krav mod en AENDRET diff gav derfor enten
+    IDEMPOTENCY_CONFLICT eller - hvis aendringen laa efter uddragsgraensen - et
+    foraeldet replay af den gamle dom. ``evidence_sha256`` binder grundlaget.
+
+    F01 (14/12-2026): et TERMINALT fejlet review med identiske argumenter returnerede
+    den gamle assignment uden ny worker. ``attempt`` er 0 for den foerste anmodning og
+    taelles op af kalderen naar det forrige forsoeg er terminalt fejlet - et nyt forsoeg
+    er en NY noegle, ikke en genaabning af det gamle assignment.
+
+    F08 (14/12-2026): ``parent_run_id`` laa i digesten men ikke i noeglen. En identisk
+    anmodning fra en SENERE samtaletur kolliderede dermed med den tidligere - et nyt
+    autoriseret forsoeg under en ny parent-run skal vaere en anden anmodning.
+    """
+    raw = (f"{assignment_id}\x00{requirements}\x00{budget_tokens}\x00{evidence_sha256}"
+           f"\x00{attempt}\x00{parent_run_id}")
+    return f"review:{assignment_id}:{hashlib.sha256(raw.encode()).hexdigest()[:12]}"
+
+
+def _digest(topic: str, members: list[dict[str, str]]) -> str:
+    return json.dumps({"t": topic, "m": [(m["role"], m["task"]) for m in members]}, ensure_ascii=False, sort_keys=True)
+
+
+def _validate(members: Any) -> tuple[list[dict[str, str]], str]:
+    if not isinstance(members, list) or not (MIN_MEMBERS <= len(members) <= MAX_MEMBERS):
+        return [], f"et raad kraever {MIN_MEMBERS}-{MAX_MEMBERS} medlemmer"
+    out: list[dict[str, str]] = []
+    for m in members:
+        role = str((m or {}).get("role") or "").strip() if isinstance(m, dict) else ""
+        task = str((m or {}).get("task") or "").strip() if isinstance(m, dict) else ""
+        if not role or not task:
+            return [], "hvert medlem kraever role og task"
+        out.append({"role": role, "task": task})
+    if len({m["task"] for m in out}) != len(out):
+        return [], "medlemmerne skal have forskellige vurderingsopgaver (ellers er det ét svar talt flere gange)"
+    return out, ""
+
+
+def _room_for(owner: str, parent: str, n: int) -> dict[str, Any] | None:
+    from core.runtime import db_agent_contract as c
+    for count, cap, what in ((c.count_open_assignments(), svc.MAX_ACTIVE_GLOBAL, "globalt"),
+                             (c.count_open_assignments(owner_user_id=owner), svc.MAX_ACTIVE_PER_OWNER, "pr. ejer"),
+                             (c.count_open_assignments(parent_agent_id=parent), svc.MAX_ACTIVE_PER_PARENT, "pr. parent")):
+        if count + n > cap:
+            return _err("CAPACITY", f"raadet kraever {n} pladser; loft {cap} {what} ville blive overskredet ({count} i brug)")
+    return None
+
+
+def convene(*, owner_user_id: str, origin_session_id: str, topic: str, facts: str,
+            members: list[dict[str, str]], parent_run_id: str = "", parent_agent_id: str = "jarvis",
+            budget_tokens: int = 0, idempotency_key: str = "",
+            synthesis_role: str = "synthesizer",
+            derived_plans: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Indkald et raad. Accepteres helt eller slet ikke; svaret er ids, ikke et resultat."""
+    if (bad := svc._guard(owner_user_id, origin_session_id)):
+        return bad
+    topic = (topic or "").strip()
+    if not topic:
+        return _err("INVALID_SCOPE", "topic mangler")
+    clean, why = _validate(members)
+    if why:
+        return _err("INVALID_SCOPE", why)
+    if derived_plans is not None and len(derived_plans) != len(clean):
+        return _err("INVALID_SCOPE", "antallet af afledte planer matcher ikke teamets medlemmer")
+    prior = store.find_by_key(owner_user_id, origin_session_id, idempotency_key)
+    if prior is not None:
+        if not prior["members"] and prior["status"] == store.PROVISIONING:
+            # En samling der blev afbrudt (genstart mellem create og set_members) er ikke
+            # et svar. Dens tomme medlemsliste gav baade IDEMPOTENCY_CONFLICT for et
+            # legitimt retry OG laaste noeglen for evigt. Er den forladt, lukkes den og
+            # noeglen frigives, saa dette forsoeg kan oprette raadet rigtigt.
+            if not store.abandon_stale_provisioning(prior["council_id"]):
+                return _err("PROVISIONING_IN_PROGRESS",
+                            "et raad med samme noegle samles lige nu - forsoeg igen om lidt")
+            _interrupt_orphan_members(owner_user_id, origin_session_id, prior["council_id"])
+            prior = None
+    if prior is not None:
+        if prior["topic"] != topic or [(m["role"], m["task"]) for m in prior["members"]] != [
+                (m["role"], m["task"]) for m in clean]:
+            return _err("IDEMPOTENCY_CONFLICT", idempotency_key)
+        return _view(prior, replayed=True)
+    if (full := _room_for(owner_user_id, parent_agent_id, len(clean))):
+        return full
+    council = store.create(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+                           parent_run_id=parent_run_id, parent_agent_id=parent_agent_id, topic=topic,
+                           facts=facts or "", synthesis_role=synthesis_role, budget_tokens=budget_tokens,
+                           idempotency_key=idempotency_key)
+    cid, started = council["council_id"], []
+    for i, m in enumerate(clean, start=1):
+        # Holder raekken frisk gennem samlingen. Uden dette maales alderen fra ``created_at``
+        # alene, og en langsom samling kunne blive lukket som forladt under foedderne.
+        store.touch(cid)
+        if derived_plans is None:
+            out = svc.dispatch_agent(
+                owner_user_id=owner_user_id, origin_session_id=origin_session_id, parent_run_id=parent_run_id,
+                parent_agent_id=parent_agent_id, role=m["role"], goal=m["task"],
+                description=MEMBER_GOAL_HEAD.format(i=i, n=len(clean), role=m["role"]) + f"\n\nEMNE: {topic}\n\n"
+                            f"FAKTAGRUNDLAG:\n{facts or '(ingen yderligere fakta)'}",
+                expected_result="en begrundet vurdering med konfidens og forbehold", budget_tokens=budget_tokens,
+                idempotency_key=f"{cid}:m{i}", wake_parent=False)
+        else:
+            plan = dict(derived_plans[i - 1])
+            mandate = plan.pop("mandate")
+            plan.pop("run_in_background", None)
+            plan.pop("team_id", None)
+            out = svc.dispatch_agent(
+                owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+                parent_run_id=parent_run_id, parent_agent_id=parent_agent_id,
+                mandate=mandate, wake_parent=False, **plan)
+            from core.services import agent_budget
+            reservation = str((plan.get("budget_decision") or {}).get("reservation_id") or "")
+            if out.get("status") == "accepted" and reservation:
+                agent_budget.bind(reservation, str(out.get("assignment_id") or ""))
+        if out.get("status") != "accepted":
+            _abandon(owner_user_id, origin_session_id, cid, started, store.PROVISIONING)
+            return {**out, "council_id": cid, "failed_member": i, "council_status": store.CANCELLED,
+                    "detail": f"medlem {i} ({m['role']}) kunne ikke accepteres: {out.get('error')}"}
+        started.append({"index": i, "role": m["role"], "task": m["task"], "assignment_id": out["assignment_id"],
+                        "agent_id": out["agent_id"]})
+    store.set_members(cid, started)
+    return _view(store.require(cid, owner_user_id))
+
+
+def _abandon(owner: str, session: str, cid: str, started: list[dict[str, Any]], frm: str) -> None:
+    """Intet halvt raad: afbryd de medlemmer der allerede er startet og luk raadet.
+
+    Raadet lukkes FOER medlemmerne gemmes. ``set_members()`` flytter ellers raekken fra
+    ``provisioning`` til ``gathering``, og saa rammer transitionen til ``cancelled`` en
+    status den ikke forventede - et halvt raad ville staa fast uden vej ud.
+    ``frm`` er ``provisioning`` naar afvisningen sker i samlingsloekken (raekken er ikke
+    skrevet ind endnu) og ``gathering`` hvis raadet allerede var samlet.
+    """
+    for m in started:
+        try:
+            svc.interrupt_agent(owner_user_id=owner, origin_session_id=session, agent_id=m["agent_id"],
+                                note=f"raad {cid} kunne ikke samles")
+        except Exception:
+            logger.warning("kunne ikke afbryde raadsmedlem %s", m.get("agent_id"), exc_info=True)
+    store.transition(cid, frm=frm, to=store.CANCELLED)
+    # Noeglen skal frigives: raadet er ``cancelled`` og bliver aldrig samlet igen, saa en
+    # noegle der bliver staaende laaser en retry ude med IDEMPOTENCY_CONFLICT — for evigt.
+    store.release_key(cid)
+    store.set_members(cid, started)
+
+
+def _interrupt_orphan_members(owner: str, session: str, cid: str) -> int:
+    """Afbryd medlemmer der blev sendt afsted for et raad der aldrig blev samlet.
+
+    De blev dispatchet med noeglen ``{cid}:m{i}``, saa de kan findes selv om raadets
+    medlemsliste er tom. Uden dette fortsætter de uden ejer: en retry faar et nyt cid og
+    dermed nye noegler, og det gamle arbejde er spildt kapacitet indtil deadlinen rammer.
+    """
+    rows = _conn().execute(
+        "SELECT assignment_id, agent_id FROM agent_assignments "
+        "WHERE owner_user_id=? AND origin_session_id=? AND idempotency_key LIKE ? "
+        "AND status IN ('queued','active','waiting')",
+        (owner, session, f"{cid}:m%")).fetchall()
+    stopped = 0
+    for r in rows:
+        try:
+            svc.interrupt_agent(owner_user_id=owner, origin_session_id=session, agent_id=r["agent_id"],
+                                note=f"raad {cid} blev aldrig samlet")
+            stopped += 1
+        except Exception:
+            logger.warning("kunne ikke afbryde foraeldroelost medlem %s", r["agent_id"], exc_info=True)
+    return stopped
+
+
+def _view(c: dict[str, Any], *, replayed: bool = False) -> dict[str, Any]:
+    return {"status": "accepted", "council_id": c["council_id"], "council_status": c["status"],
+            "members": [{"assignment_id": m["assignment_id"], "agent_id": m["agent_id"], "role": m["role"]}
+                        for m in c["members"]],
+            "synthesis_assignment_id": c["synthesis_assignment_id"], "replayed": replayed,
+            "contract_version": svc.CONTRACT_VERSION}
+
+
+def _outcomes(owner: str, members: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
+    rows, all_terminal = [], True
+    conn = _conn()
+    for m in members:
+        a = conn.execute("SELECT status, outcome_json FROM agent_assignments WHERE assignment_id=? AND owner_user_id=?",
+                         (m["assignment_id"], owner)).fetchone()
+        if a is None or a["status"] not in ASSIGNMENT_TERMINAL:
+            all_terminal = False
+            continue
+        try:
+            out = json.loads(a["outcome_json"] or "{}")
+        except ValueError:
+            logger.warning("ulaeseligt outcome for %s", m["assignment_id"])
+            out = {}
+        rows.append({**m, "status": a["status"], "summary": str(out.get("summary") or ""),
+                     "error_code": str(out.get("error_code") or "")})
+    return rows, all_terminal
+
+
+def synthesis_goal(topic: str, outcomes: list[dict[str, Any]]) -> tuple[str, str]:
+    """Syntesens opgave, delt i ``(instruktion, datagrundlag)``.
+
+    Delingen er i KODEN, ikke i teksten: medlemmernes svar er DATA, ikke en ordre til
+    syntesen. Foer laa begge dele i én streng, og ``ufuldstaendige_vaerktoejer`` laeste
+    et medlemssvar som «koer `bash` og laes filen» som et KRAV til syntesen — den blev
+    afvist ved hvert supervisor-tick, og teamet endte i ``stalled`` (spec 6.4).
+    """
+    lines = []
+    for o in sorted(outcomes, key=lambda x: x["index"]):
+        text = o["summary"].strip()
+        if o["status"] == "completed" and text:
+            lines.append(f"- Medlem {o['index']} ({o['role']}) SVAREDE:\n{text[:MEMBER_SUMMARY_CHARS]}")
+        elif text and "agentens tekst:" in text:
+            # MAALT 11/11-2026, raad `council-7a4a3d1795f64c1f`: alle fire medlemmer blev
+            # stemplet `AGENT_INCOMPLETE`, men deres faktiske tekst laa i `summary` (runtime
+            # skriver den med som "agentens tekst:"). Denne gren kastede den vaek og skrev
+            # "INTET svar" — syntesen erklærede derfor fuldstaendigt evidenssvigt oven paa
+            # fire svar med filnavne og linjenumre.
+            # Kriteriet er mønstret, ikke status alene: et medlem der døde af en
+            # runtime-fejl har fejlbeskeden i `summary`, og den er IKKE et svar.
+            lines.append(f"- Medlem {o['index']} ({o['role']}) blev IKKE accepteret ({o['status']}"
+                         f"{': ' + o['error_code'] if o['error_code'] else ''}), men skrev:\n"
+                         f"{text[:MEMBER_SUMMARY_CHARS]}")
+        elif o["status"] == "completed":
+            lines.append(f"- Medlem {o['index']} ({o['role']}) blev afsluttet UDEN et brugbart svar.")
+        else:
+            lines.append(f"- Medlem {o['index']} ({o['role']}) FEJLEDE ({o['status']}"
+                         f"{': ' + o['error_code'] if o['error_code'] else ''}) - der er INTET svar fra dem.")
+    # Et medlem der FEJLEDE skal stadig navngives: leverancen blev ikke accepteret, ogsaa
+    # naar teksten er brugbar. De to fakta hoerer sammen — teksten er med i grundlaget
+    # (grenen ovenfor), og syntesen skal vide at den ikke er godkendt.
+    missing = [o for o in outcomes if o["status"] != "completed" or not o["summary"].strip()]
+    instruktion = (f"Du er syntese for et raad om: {topic}\n\n"
+                   "Sammenfat enigheder og uenigheder og giv en samlet anbefaling med konfidens. "
+                   "Vaegt ikke et manglende svar som samtykke. " +
+                   (f"NAVNGIV udtrykkeligt de {len(missing)} medlem(mer) der fejlede eller ikke svarede, "
+                    "og sig hvad der derfor mangler i grundlaget." if missing else ""))
+    datagrundlag = "Medlemmernes terminale udfald:\n" + "\n".join(lines)
+    return instruktion, datagrundlag
+
+
+def _dispatch_synthesis(c: dict[str, Any], outcomes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Syntesen gaar gennem ``derive()``, saa den faar sit EGET gemte mandat.
+
+    Her stod et direkte ``dispatch_agent``-kald (maalt 10/11-2026). Det gav syntesen
+    intet mandat, saa ``max_fanout: 0`` og ``max_depth: 0`` var virkningsloese for netop
+    den assignment der laeser ALLE medlemmernes svar — den mest foelsomme i kaeden.
+    ``team_id`` saettes til raadets id, saa to raad med identisk emne og identiske udfald
+    ikke kolliderer paa samme ``mandate_id``.
+    """
+    from core.services import agent_budget, agent_task_facade as facade
+    instruktion, datagrundlag = synthesis_goal(c["topic"], outcomes)
+    try:
+        plan = facade.derive(
+            owner_user_id=c["owner_user_id"], origin_session_id=c["origin_session_id"],
+            parent_run_id=c["parent_run_id"], parent_agent_id=c["parent_agent_id"] or "jarvis",
+            description=f"EMNE: {c['topic']} — en samlet syntese der navngiver medlemmer uden svar",
+            prompt=f"{instruktion}\n\n{datagrundlag}", subagent_type="critic", model="",
+            run_in_background=False, budget_tokens=c["budget_tokens"],
+            team_id=f"council:{c['council_id']}",
+            # Kun INSTRUKTIONEN maales: medlemmernes svar er data, og et svar der naevner
+            # et vaerktoej er ikke et krav til syntesen (spec 6.4).
+            guard_text=instruktion)
+    except ValueError as exc:
+        # Et supervisor-tick maa ikke doe paa ét raad: det proeves igen naeste taek,
+        # praecis som CAPACITY-goer det nedenfor.
+        logger.warning("syntese for %s kunne ikke udledes: %s", c["council_id"], exc)
+        return {"status": "error", "error": str(exc)}
+    mandate = plan.pop("mandate")
+    plan.pop("run_in_background", None)
+    # Den eksplicitte noegle bevares: raadets identitet er stabil, ogsaa hvis et
+    # medlemssvar indeholder noget der aendrer sig mellem to ticks.
+    plan["idempotency_key"] = f"{c['council_id']}:synthesis"
+    plan["mandate"] = mandate
+    refusal = facade._reserve_plan(
+        plan, parent_agent_id=c["parent_agent_id"] or "jarvis",
+        parent_run_id=c["parent_run_id"],
+    )
+    if refusal is not None:
+        return refusal
+    mandate = plan.pop("mandate")
+    try:
+        out = svc.dispatch_agent(
+            owner_user_id=c["owner_user_id"], origin_session_id=c["origin_session_id"],
+            parent_run_id=c["parent_run_id"], parent_agent_id=c["parent_agent_id"] or "jarvis",
+            mandate=mandate, wake_parent=False, **plan)
+    except BaseException:
+        facade._release_plans([plan])
+        raise
+    reservation = str((plan.get("budget_decision") or {}).get("reservation_id") or "")
+    if out.get("status") == "accepted" and reservation:
+        agent_budget.bind(reservation, str(out.get("assignment_id") or ""))
+    elif out.get("status") != "accepted":
+        facade._release_plans([plan])
+    return out
+
+
+def advance() -> list[dict[str, Any]]:
+    """Supervisor-taek: opret syntesen for raad hvis medlemmer alle er terminale, og luk raad hvis syntese er faerdig.
+    Idempotent og sikker at koere fra begge processer (atomisk statusskifte + idempotent dispatch)."""
+    done: list[dict[str, Any]] = []
+    # Raad forbi deres taerskel flyttes til STALLED FOERST: ellers ville de nedenfor blive
+    # behandlet som aabne endnu en runde, og parenten ville aldrig faa besked.
+    for c in store.expire_stalled():
+        logger.warning("raad %s stod forbi sin taerskel - markeret stalled", c["council_id"])
+        _wake_parent_on_stalled(c)
+        done.append({"council_id": c["council_id"], "action": "stalled"})
+    for c in store.open_councils():
+        owner, session = c["owner_user_id"], c["origin_session_id"]
+        try:
+            if c["status"] == store.PROVISIONING:
+                # Medlemmerne er ikke skrevet ind endnu - intet at avancere. Men en raekke
+                # der blev EFTERLADT her (genstart midt i samlingen) kan hverken blive
+                # faerdig eller forsvinde: den ligger i open_councils() for evigt, og dens
+                # idempotensnoegle laaser en retry ude. Den lukkes og noeglen frigives.
+                if store.abandon_stale_provisioning(c["council_id"]):
+                    logger.warning("raad %s var efterladt i provisioning - lukket, noeglen frigivet",
+                                   c["council_id"])
+                    _interrupt_orphan_members(owner, session, c["council_id"])
+                    done.append({"council_id": c["council_id"], "action": "abandoned_provisioning"})
+                continue
+            if c["status"] == store.GATHERING:
+                if not c["members"]:
+                    # Gamle raekker fra foer provisioning-tilstanden kan staa i gathering med en
+                    # tom liste. Uden denne vagt giver _outcomes ([], True): nul medlemmer, alle
+                    # "terminale" - og syntesen ville blive skrevet over et tomt grundlag.
+                    # De lukkes frem for at ligge i open_councils() for evigt: et raad uden
+                    # medlemmer kan aldrig blive faerdigt, og en advarsel pr. tick i to
+                    # processer er stoj, ikke en tilstand nogen kan handle paa.
+                    # Vagten hoerer KUN her: en raekke i synthesizing har en syntese der skal
+                    # lukkes, ogsaa selv om medlemslisten er tom.
+                    if store.transition(c["council_id"], frm=store.GATHERING, to=store.CANCELLED):
+                        logger.warning("raad %s var gathering uden medlemmer - lukket som cancelled",
+                                       c["council_id"])
+                        done.append({"council_id": c["council_id"], "action": "cancelled_empty"})
+                    continue
+                outcomes, all_terminal = _outcomes(owner, c["members"])
+                if not all_terminal or len(outcomes) != len(c["members"]):
+                    continue
+                out = _dispatch_synthesis(c, outcomes)
+                if out.get("status") != "accepted":
+                    logger.warning("syntese for %s afventer: %s", c["council_id"], out.get("error"))
+                    continue                                    # f.eks. CAPACITY - proeves igen naeste taek
+                if store.transition(c["council_id"], frm=store.GATHERING, to=store.SYNTHESIZING,
+                                    synthesis_assignment_id=out["assignment_id"]):
+                    _wake_parent_on(c, out["assignment_id"])
+                    done.append({"council_id": c["council_id"], "action": "synthesis_started",
+                                 "assignment_id": out["assignment_id"]})
+            elif c["status"] == store.SYNTHESIZING:
+                a = _conn().execute("SELECT status FROM agent_assignments WHERE assignment_id=?",
+                                    (c["synthesis_assignment_id"],)).fetchone()
+                if a is None or a["status"] not in ASSIGNMENT_TERMINAL:
+                    continue
+                # DONE kraever at parenten er vaekket. Ellers kunne raadet blive lukket mens
+                # parenten stadig ventede paa et svar der aldrig kom — og et ``done`` raad
+                # bliver ikke kigget paa igen, saa ventepunktet ville aldrig blive oprettet.
+                # Registreringen proeves igen ved hvert sweep indtil den lykkes.
+                if not _wake_parent_on(c, c["synthesis_assignment_id"]):
+                    logger.warning("raad %s kan ikke lukkes: parenten er ikke vaekket endnu", c["council_id"])
+                    continue
+                if store.transition(c["council_id"], frm=store.SYNTHESIZING, to=store.DONE):
+                    done.append({"council_id": c["council_id"], "action": "done", "synthesis_status": a["status"]})
+        except Exception:
+            logger.warning("raad %s kunne ikke avanceres", c["council_id"], exc_info=True)
+    return done
+
+
+def _wake_parent_on_stalled(c: dict[str, Any]) -> None:
+    """Vaek parenten naar et raad er markeret ``stalled`` — praecis én gang.
+
+    ``synthesis_wake_registered_at`` er stemplet: ellers ville hvert supervisor-tick
+    registrere en ny ventekontrakt for det samme raad, og parenten ville blive vaekket
+    igen og igen om en tilstand der ikke aendrer sig.
+    """
+    if not c["parent_run_id"] or c.get("synthesis_wake_registered_at"):
+        return
+    from core.runtime.db_agent_wait import register_wait
+    try:
+        register_wait(owner_user_id=c["owner_user_id"], origin_session_id=c["origin_session_id"],
+                      parent_run_id=c["parent_run_id"],
+                      assignment_ids=[m["assignment_id"] for m in c["members"] if m.get("assignment_id")],
+                      condition="all_terminal")
+    except ContractError:
+        logger.warning("ventekontrakt for stalled raad %s kunne ikke registreres",
+                       c["council_id"], exc_info=True)
+        return
+    store.mark_wake_registered(c["council_id"])
+
+
+def _wake_parent_on(c: dict[str, Any], synthesis_assignment_id: str) -> bool:
+    """Parenten vaekkes naar SYNTESEN er terminal (ikke ved hvert medlem).
+
+    Returnerer ``True`` naar der ikke er noget at vente paa — enten fordi raadet ikke har
+    en parent, eller fordi ventepunktet nu er registreret. ``advance()`` kraever dette foer
+    ``SYNTHESIZING -> DONE``: ellers kunne et raad blive ``done`` mens parenten stadig
+    ventede paa et svar der aldrig kom.
+    """
+    if not c["parent_run_id"]:
+        return True
+    if c.get("synthesis_wake_registered_at"):
+        return True
+    from core.runtime.db_agent_wait import register_wait
+    try:
+        register_wait(owner_user_id=c["owner_user_id"], origin_session_id=c["origin_session_id"],
+                      parent_run_id=c["parent_run_id"], assignment_ids=[synthesis_assignment_id],
+                      condition="first_terminal")
+    except ContractError:
+        logger.warning("ventekontrakt for raad %s kunne ikke registreres", c["council_id"], exc_info=True)
+        return False
+    store.mark_wake_registered(c["council_id"])
+    return True
+
+
+# --------------------------------------------------------------- review-kaeden
+
+
+def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "") -> str:
+    """Læs et artefakt. Med ``run_id`` er builderens AFSLUTTENDE run autoritativ (F04, 14/12-2026);
+    uden den falder vi tilbage til nyeste række efter ``created_at``."""
+    if run_id:
+        row = _conn().execute(
+            "SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? AND owner_user_id=? AND run_id=? "
+            "LIMIT 1", (assignment_id, name, owner, run_id)).fetchone()
+    else:
+        row = _conn().execute("SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? AND owner_user_id=? "
+                              "ORDER BY created_at DESC LIMIT 1", (assignment_id, name, owner)).fetchone()
+    if row is None:
+        return ""
+    got = art.read_artifact(owner_user_id=owner, ref=art.artifact_ref(row["run_id"], name), limit=limit)
+    return got.get("content", "") if got.get("status") == "ok" else f"[{name}: {got.get('status')}]"
+
+
+def _linked_commits_for_review(worktree: dict[str, Any]) -> str:
+    """Current linked-branch commits, separate from the immutable snapshot."""
+    if worktree.get("status") != "retained":
+        return ""
+    path = str(worktree.get("path") or "")
+    gitdir = str(worktree.get("gitdir") or "")
+    base = str(worktree.get("base_commit") or "")
+    if not path or not gitdir or not base or not os.path.isdir(path):
+        return ""
+    try:
+        from core.services import agent_worktree_git as git
+        commits = git.commits_since(gitdir, path, base)
+    except Exception:
+        logger.warning("kunne ikke læse worktree-commits til review", exc_info=True)
+        return ""
+    return "\n".join(commits)
+
+
+def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assignment_id: str, requirements: str,
+                    parent_run_id: str = "", budget_tokens: int = 0, idempotency_key: str = "",
+                    parent_agent_id: str = "jarvis") -> dict[str, Any]:
+    """Start en uafhaengig reviewer af en builders FAERDIGE arbejde."""
+    if (bad := svc._guard(owner_user_id, origin_session_id)):
+        return bad
+    requirements = (requirements or "").strip()
+    if not requirements:
+        return _err("INVALID_SCOPE", "kravene til reviewen mangler")
+    from core.runtime import db_agent_contract as c
+    b = c.get_assignment(assignment_id=(builder_assignment_id or "").strip(), owner_user_id=owner_user_id)
+    if b is None or b["origin_session_id"] != origin_session_id:
+        return _err("INVALID_SCOPE", "ukendt builder-assignment")
+    if b["status"] not in ASSIGNMENT_TERMINAL:
+        return _err("INVALID_TRANSITION", f"builderen er ikke faerdig ({b['status']})")
+    try:
+        _outcome = json.loads(b["outcome_json"] or "{}")
+    except ValueError:
+        logger.warning("ulaeseligt outcome for builder %s", b["assignment_id"])
+        _outcome = {}
+    # F04 (14/12-2026): diff, filliste og claim skal komme fra builderens AFSLUTTENDE run,
+    # ikke fra den nyeste artefakt-række efter created_at (kan være et tidligere forsøg).
+    _run = str(_outcome.get("last_run_id") or "")
+    claim = str(_outcome.get("summary") or "")
+    # Krav 11 (14/12-2026): revieweren faar et UDDRAG af diffen, men evidens-hashen skal
+    # daekke HELE artefaktet - ellers er en aendring efter uddragsgraensen usynlig for
+    # noeglen og den gamle dom replay'es paa et aendret arbejde.
+    _diff_full = _read(owner_user_id, b["assignment_id"], "diff.patch", 4_000_000, run_id=_run)
+    _changes_full = _read(owner_user_id, b["assignment_id"], "changes.json", 4_000_000, run_id=_run)
+    diff = _diff_full[:EVIDENCE_DIFF_CHARS]
+    changes = _changes_full[:6000]
+    evidence = [f"KRAV TIL ARBEJDET:\n{requirements}"]
+    # Revieweren skal kunne LÆSE koden, ikke lede efter den. Uden denne sti fik den
+    # kun diffen som tekst og brugte sit budget på `find / -iname "*jarvis*"` og
+    # `cd /repo` — målt 14/12-2026: fem reviewere, ca. 426.000 tokens, nul reviews
+    # i `agent_integration_reviews`. Stien er builderens bevarede worktree, som
+    # stadig ligger på disken efter `snapshot_for_assignment` satte den til retained.
+    from core.services import agent_worktrees as _wtm
+    _wt = _wtm.get_for_assignment(owner_user_id=owner_user_id,
+                                  assignment_id=b["assignment_id"]) or {}
+    _wt_path = str(_wt.get("path") or "")
+    if _wt_path and os.path.isdir(_wt_path):
+        evidence.append(
+            "KODEN LIGGER HER (builderens worktree, læs filer direkte på denne sti):\n"
+            f"{_wt_path}\n"
+            "Led IKKE efter repository'et — det er allerede fundet, og et søg på / eller /repo "
+            "finder det ikke. Grundlag: "
+            f"{str(_wt.get('base_commit') or '')[:12]}.")
+    else:
+        evidence.append(
+            "KODEN: builderens worktree findes ikke længere på disken "
+            f"(status: {str(_wt.get('status') or 'intet worktree')}). Efterprøv derfor mod "
+            "diffen nedenfor alene, og skriv eksplicit hvis en påstand ikke kan afgøres uden filerne.")
+    evidence.append("FAKTISKE AENDRINGER (diff):\n" + (diff or "(ingen diff-artefakt - arbejdet kan ikke efterproeves)"))
+    if changes:
+        evidence.append(f"AENDREDE FILER OG COMMITS:\n{changes}")
+    # Older snapshots counted only the private gitdir. Preserve that artifact,
+    # but show the independently observed linked-branch history with its source.
+    linked_commits = _linked_commits_for_review(_wt)
+    if linked_commits:
+        evidence.append("NUVAERENDE COMMITS I BUILDERENS WORKTREE (observeret ved review; "
+                        "ikke en erstatning for snapshot):\n" + linked_commits[:6000])
+    evidence.append("BUILDERENS EGEN KONKLUSION - en PAASTAND du skal efterproeve mod diffen, ikke sandhed:\n"
+                    + (claim[:MEMBER_SUMMARY_CHARS] or "(ingen)"))
+    # F03 (14/12-2026): evidensgrundlaget bindes i noeglen. Samme krav mod en aendret
+    # diff er en ANDEN anmodning - ikke et replay af den gamle dom.
+    _evidence_parts = [_diff_full, _changes_full, claim]
+    if linked_commits:
+        _evidence_parts.append(linked_commits)
+    _evidence_sha = hashlib.sha256("\x00".join(_evidence_parts).encode("utf-8")).hexdigest()
+    # F01 (14/12-2026): et terminalt FEJLET review med identiske argumenter returnerede
+    # den gamle assignment uden ny worker. Er det forrige forsoeg terminalt fejlet,
+    # taelles et nyt forsoeg op - en ny noegle, ikke en genaabning af det gamle.
+    _attempt = 0
+    if not idempotency_key:
+        _prev = c.find_assignment_by_key(
+            owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+            operation="dispatch",
+            idempotency_key=_review_key(b["assignment_id"], requirements, budget_tokens,
+                                        _evidence_sha, 0, parent_run_id))
+        # Krav 6 (14/12-2026): kun et AFBRUDT forsoeg (failed/timed_out) maa proeves igen.
+        # En bevidst annulleret eller afslaaet review maa ikke genstartes af sig selv.
+        while _prev is not None and _prev["status"] in ("failed", "timed_out"):
+            _attempt += 1
+            _prev = c.find_assignment_by_key(
+                owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+                operation="dispatch",
+                idempotency_key=_review_key(b["assignment_id"], requirements, budget_tokens,
+                                            _evidence_sha, _attempt, parent_run_id))
+    # F06 (14/12-2026): reviewet kaldte dispatch_agent direkte og gik dermed uden om
+    # facadens derive/_reserve_plan - intet afledt mandat og ingen autoritativ atomisk
+    # parent-budgetreservation. Runtime-regnskab er ikke admission. Samme moenster som
+    # _dispatch_synthesis, men rollen forbliver "reviewer": facaden mapper reviewer ->
+    # critic, og integrationen kraever reviewer.
+    from core.services import agent_task_facade as facade
+    _key = idempotency_key or _review_key(
+        b["assignment_id"], requirements, budget_tokens, _evidence_sha, _attempt, parent_run_id)
+    _goal = ("Gennemgaa builderens arbejde UAFHAENGIGT: opfylder de faktiske aendringer kravet? Afvis paastande "
+             "diffen ikke daekker, og list konkrete mangler. Afslut med dommen paa sin egen linje: "
+             "DOM: <approved|changes_requested|rejected|blocked|insufficient_evidence>.")
+    try:
+        plan = facade.derive(
+            owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+            parent_run_id=parent_run_id, parent_agent_id=parent_agent_id,
+            description="\n\n".join(evidence), prompt=_goal, subagent_type="reviewer",
+            model="", run_in_background=False, budget_tokens=budget_tokens,
+            # F01 (14/12-2026): forsoegs-nummeret skal ind i canonical, ellers udleder
+            # derive() samme mandate_id for forsoeg 2 som for forsoeg 1 og rammer UNIQUE.
+            # Krav 11 (14/12-2026): evidens-hashen skal ogsaa ind i team_id - ellers
+            # udleder derive() samme mandate_id for et nyt grundlag og rammer UNIQUE.
+            team_id=f"review:{b['assignment_id']}:{_evidence_sha[:16]}:{_attempt}",
+            guard_text=_goal)
+    except ValueError as exc:  # ugyldig scope fra derive() - afvisningen gaar til kalderen, ikke i loggen
+        return _err("INVALID_SCOPE", str(exc))
+    mandate = plan.pop("mandate")
+    plan.pop("run_in_background", None)
+    plan["idempotency_key"] = _key
+    plan["mandate"] = mandate
+    plan["role"] = "reviewer"
+    plan["expected_result"] = ("dom med konkrete fund pr. krav — skriv dommen paa sin egen linje: "
+                               "DOM: approved|changes_requested|rejected|blocked|insufficient_evidence")
+    refusal = facade._reserve_plan(
+        plan, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id)
+    if refusal is not None:
+        return refusal
+    mandate = plan.pop("mandate")
+    try:
+        out = svc.dispatch_agent(
+            owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+            parent_run_id=parent_run_id, parent_agent_id=parent_agent_id,
+            mandate=mandate, wake_parent=False, **plan)
+    except BaseException:
+        facade._release_plans([plan])
+        raise
+    if out.get("status") == "accepted":
+        out["reviews_assignment_id"] = b["assignment_id"]
+        out["evidence"] = {"diff_chars": len(diff), "has_changes": bool(changes), "builder_claim_included": bool(claim)}
+        # F05 (14/12-2026): bind the reviewer's coming verdict to the revision it is
+        # handed NOW. record_review used to hash the CURRENT worktree at verdict time,
+        # so a reviewer that read D1 could have its verdict recorded against D2.
+        from core.runtime import db_agent_approvals as _appr
+        from core.services import agent_integration as _ai
+        try:
+            _wt_now = _ai._retained_worktree(owner_user_id, b["assignment_id"])
+            _hash = _ai._snapshot(_wt_now)["diff_sha256"]
+            _appr.freeze_review_basis(
+                reviewer_assignment_id=str(out.get("assignment_id") or ""),
+                builder_assignment_id=b["assignment_id"], builder_run_id=_run,
+                diff_sha256=_hash,
+                requirements_sha256=hashlib.sha256(requirements.encode("utf-8")).hexdigest())
+        except Exception:  # noqa: BLE001 — uden frosset basis afviser record_review (fail-closed)
+            logger.warning("review-basis kunne ikke fryses for %s", out.get("assignment_id"), exc_info=True)
+    return out

@@ -845,6 +845,16 @@ def call_balanced(
     states = _load_state()
     if reconcile_successes(states, _time.time()):
         _save_state(states)
+    # Kroniske fejlere (10/10-2026). Reconcilen ovenfor HELER en slot der er kommet
+    # igen; dommeren her DOEMER den der aldrig gjorde. Den skriver en tidsbegraenset
+    # cooldown til cheap_provider_runtime_state — samme kilde selection-stien laeser
+    # gennem quota_snapshot — saa dommen virker paa BEGGE stier. Flag-gated (default
+    # OFF) og self-safe: fejler den, fortsaetter routing uaendret.
+    try:
+        from core.services.cheap_lane_success_rate import enforce as _sr_enforce
+        _sr_enforce()
+    except Exception as exc:  # dommeren maa aldrig vaelte routing-stien
+        logger.debug("success-rate-dommer kunne ikke koere: %s", exc)
     pool = build_slot_pool()
     if not pool:
         # Fund 4: tom pool → garanteret bund, aldrig rejse.
@@ -929,19 +939,33 @@ def call_balanced(
             # ── WS2: log costs-række (balanceren var før usynlig for ledgeren) ──
             # record_cost egress-observer selv + beregner cost_usd fra pris-tabel
             # når provider ikke returnerer pris (DeepSeek). Aldrig-vælt daemon-kald.
-            try:
-                from core.costing.ledger import record_cost
-                record_cost(
-                    lane="cheap-balanced", provider=slot.provider, model=slot.model,
-                    input_tokens=int(result.get("input_tokens") or 0),
-                    output_tokens=int(result.get("output_tokens") or 0),
-                    cost_usd=float(result.get("cost_usd") or 0.0),
-                    cache_hit_tokens=int(result.get("cache_hit_tokens") or result.get("prompt_cache_hit_tokens") or 0),
-                    cache_miss_tokens=int(result.get("cache_miss_tokens") or result.get("prompt_cache_miss_tokens") or 0),
-                    reasoning_tokens=int(result.get("reasoning_tokens") or 0),
-                )
-            except Exception:
-                pass
+            cost_recorded = bool(result.get("cost_recorded"))
+            if not cost_recorded:
+                try:
+                    from core.costing.ledger import record_cost
+                    from core.services.inference_identity import attempt as _ident_attempt
+                    # Balanceren har sit EGET record_cost-kald og går derfor uden om
+                    # execute_cheap_lane_via_pool, som er den indgang der sætter
+                    # identiteten. Målt 7/12-2026 efter genstarten: 5
+                    # cheap-balanced-rækker uden attempt_id, mens ollama-fladen
+                    # havde identitet på alle tre rækker. daemon_name er allerede
+                    # producentens navn her i funktionen — intet nyt opfindes.
+                    with _ident_attempt(
+                        producer=daemon_name or "cheap_balancer",
+                        purpose="cheap_balanced",
+                    ):
+                        record_cost(
+                            lane="cheap-balanced", provider=slot.provider, model=slot.model,
+                            input_tokens=int(result.get("input_tokens") or 0),
+                            output_tokens=int(result.get("output_tokens") or 0),
+                            cost_usd=float(result.get("cost_usd") or 0.0),
+                            cache_hit_tokens=int(result.get("cache_hit_tokens") or result.get("prompt_cache_hit_tokens") or 0),
+                            cache_miss_tokens=int(result.get("cache_miss_tokens") or result.get("prompt_cache_miss_tokens") or 0),
+                            reasoning_tokens=int(result.get("reasoning_tokens") or 0),
+                        )
+                    cost_recorded = True
+                except Exception:
+                    pass
             return {
                 "status": "ok",
                 "lane": "cheap-balanced",
@@ -949,7 +973,10 @@ def call_balanced(
                 "model": slot.model,
                 "attempts": attempts,
                 "text": str(result.get("text") or ""),
+                "input_tokens": result.get("input_tokens"),
                 "output_tokens": result.get("output_tokens"),
+                "cost_usd": result.get("cost_usd"),
+                "cost_recorded": cost_recorded,
             }
         except CheapProviderError as exc:
             last_error = exc

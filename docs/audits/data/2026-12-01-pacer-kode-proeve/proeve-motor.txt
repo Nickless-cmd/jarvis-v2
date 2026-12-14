@@ -1,0 +1,3 @@
+kort-h80.json      frames 1956 · maks. afvigelse 3 tegn · gennemsnit 0.44 · slut simuleret 1630 / målt 1630 af 1630
+lang-h80.json      frames 2474 · maks. afvigelse 4 tegn · gennemsnit 1.00 · slut simuleret 3604 / målt 3604 af 3604
+traengt-h80.json   frames 1175 · maks. afvigelse 6 tegn · gennemsnit 2.43 · slut simuleret 4240 / målt 4240 af 4240

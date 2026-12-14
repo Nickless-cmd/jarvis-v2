@@ -34,6 +34,10 @@ def build_runtime_resource_signal_surface() -> dict[str, object]:
 
     return {
         "active": bool(rows),
+        "observed_at": datetime.now(UTC).isoformat(),
+        "window": {"kind": "latest_cost_rows", "limit": 40, "rows": len(rows)},
+        "quota_remaining": None,
+        "pressure_kind": "cost_heuristic_not_provider_quota",
         "today": {
             "runs": len(today_rows),
             "input_tokens": today_input,
@@ -91,8 +95,11 @@ def build_runtime_resource_prompt_section() -> str | None:
     pressure = str(surface.get("pressure") or "low")
     lines = [
         "Runtime resource awareness (bounded telemetry, internal-only):",
+        "- This is a sample of at most 40 ledger entries, not complete daily totals.",
+        "- Pressure is a cost heuristic, not measured provider quota or fatigue. Remaining quota is unknown.",
+        "- Only explain a constraint when current evidence shows its effect on the task; never infer exhaustion or escalate budget from this sample.",
         (
-            f"- today: runs={today.get('runs') or 0}"
+            f"- recent entries dated today (UTC): calls={today.get('runs') or 0}"
             f" | tokens={today.get('total_tokens') or 0}"
             f" (in={today.get('input_tokens') or 0}/out={today.get('output_tokens') or 0})"
             f" | cost=${today.get('cost_usd') or 0.0:.4f}"

@@ -53,7 +53,7 @@ def _fresh_modules():
         importlib.import_module("core.services.session_boot_reconciler"))
 
 
-def _vis_row(run_id, *, age_s=1000, status="running", finished_at=""):
+def _vis_row(run_id, *, age_s=1000, status="running", finished_at="", error=None):
     """Skriv én række direkte i `visible_runs` (den isolerede DB)."""
     from core.runtime.db import connect
     from core.runtime.db_visible import ensure_visible_tables
@@ -67,7 +67,7 @@ def _vis_row(run_id, *, age_s=1000, status="running", finished_at=""):
             " text_preview, error, capability_id) "
             "VALUES (?,?,?,?,?,?,?,?,?,?)",
             (run_id, "primary", "ollama", "glm-5.2:cloud", status, started,
-             finished_at, "arbejde", None, None),
+             finished_at, "arbejde", error, None),
         )
 
 
@@ -147,6 +147,45 @@ def test_recovering_med_finished_at_LUKKES_ikke_stemples_doed(isolated_runtime):
     assert afloest.call_count == 1
 
 
+def test_shutdown_draebt_autonom_run_terminaliseres_uden_recovery_vej(
+        isolated_runtime):
+    """En autonom post kan ikke tages af recovery-dispatcheren.
+
+    Den konkrete fejl fra 14/11 havde ``finished_at`` og ``error='shutdown'``
+    i ``visible_runs``, mens journalen stod ``recovering`` med
+    ``kind='autonomous'``. En sådan post er ikke en levende ejer: husets eneste
+    recovery-dispatcher tager kun ``kind='visible'``. Fejeren skal derfor lukke
+    begge sandhedslag og bevare afbrydelsesgrunden.
+    """
+    rec = _fresh_modules()
+    from core.services import in_flight_runs as runs
+
+    run_id = "autonomous-shutdown-vagt"
+    runs.mark_started(
+        run_id=run_id,
+        session_id="auto-heartbeat-20261114",
+        user_message="fortsaet sweepet",
+        kind="autonomous",
+    )
+    runs.settle_recovering(run_id, reason="shutdown", summary="shutdown")
+    _vis_row(
+        run_id, status="recovering", finished_at=_nu(), age_s=30,
+        error="shutdown",
+    )
+
+    assert rec._ryd_visible_drift(enforced=True) == 1
+    assert _vis_status(run_id) == "interrupted"
+    from core.runtime.db import connect
+    with connect() as conn:
+        assert conn.execute(
+            "SELECT error FROM visible_runs WHERE run_id=?", (run_id,),
+        ).fetchone()["error"] == "shutdown"
+    journal = runs.get_record(run_id)
+    assert journal is not None
+    assert journal["status"] == "failed_terminal"
+    assert journal["exit_reason"] == "shutdown"
+
+
 # ── udløseren: den periodiske indgang ───────────────────────────────────────
 
 def test_periodisk_rydning_skriver_naar_flaget_er_ON(isolated_runtime, monkeypatch):
@@ -206,18 +245,37 @@ def test_medlemmet_er_registreret_i_infra_familien():
     assert "visible_drift_cleanup" in navne
 
 
-def test_medlemmet_throttler_paa_30_minutter(monkeypatch):
+def test_medlemmet_throttler_IKKE_laengere(monkeypatch):
+    """Throttlen er fjernet 6/10-2026 — med vilje, og det er en ADFÆRDSÆNDRING.
+
+    Den gamle test pinnede ``("visible_drift_cleanup", 30)``. Begrundelsen var at
+    «en række bliver ikke mere sand af at blive talt oftere». Det er rigtigt om
+    sandheden og forkert om nytten: reglens tredje gren kræver SELV 30 minutters
+    alder, så to uafhængige 30-minutters-ure gav et vindue på 30 til 60 minutter.
+    Og fasen var tilfældig, fordi ``_INFRA_THROTTLE`` er en in-process dict som
+    hver genstart nulstiller.
+
+    Målt samme dag: ``visible-bd1727a4`` stod fejeberettiget fra 19:06 og var
+    stadig ``running`` 19:24, gennem omkring ni familie-tick. Hvert af de
+    minutter blokerede genstarts-vagten, altså et deploy.
+
+    Hvad der IKKE må ske er at rettelsen blev bredere end medlemmet — se
+    ``test_fejerens_synlighed.test_de_OEVRIGE_medlemmer_throttler_stadig``.
+    """
     from core.services import cluster_daemon_families as cdf
 
-    noegler: list[tuple[str, float]] = []
+    kaldt: list[tuple[str, float]] = []
     monkeypatch.setattr(
         cdf, "_infra_throttle_ready",
-        lambda key, minutes: (noegler.append((key, minutes)), False)[1])
+        lambda key, minutes: (kaldt.append((key, minutes)), False)[1])
+    monkeypatch.setattr(
+        "core.services.session_boot_reconciler.ryd_visible_drift_periodisk",
+        lambda: {"status": "ok", "ryddet": 0, "enforced": True})
 
     ud = cdf._infra_visible_drift_live({})
 
-    assert ud["status"] == "throttled"
-    assert noegler == [("visible_drift_cleanup", 30)]
+    assert ud["status"] == "ok"
+    assert kaldt == [], f"medlemmet spurgte stadig throttlen: {kaldt}"
 
 
 def test_medlemmet_KALDER_den_periodiske_rydning(monkeypatch):

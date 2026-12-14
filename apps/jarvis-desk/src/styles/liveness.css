@@ -17,7 +17,7 @@
   cursor: pointer;
 }
 .liveness-jobs-button:hover { color: var(--fg-1); -webkit-text-fill-color: var(--fg-1); }
-.liveness-jobs-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.liveness-jobs-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
 .liveness-label {
   color: var(--fg-3); -webkit-text-fill-color: var(--fg-3);
   flex: 1; min-width: 0; line-height: 1.45;
@@ -36,7 +36,81 @@
   text-decoration: line-through;
 }
 .liveness-dot {
-  width: 7px; height: 7px; border-radius: 50%; background: var(--warn-fg);
+  width: 7px; height: 7px; border-radius: var(--radius-cirkel); background: var(--warn-fg);
   animation: liveness-pulse 1.4s ease-in-out infinite;
 }
 @keyframes liveness-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+/* ── Rullende tal (4/10-2026) ──────────────────────────────────────────
+   Bjørn: «sådan som tallende ruller nede fra og op … osse token tællerne i
+   linjen». Hvert ciffer er sit eget hjul, klippet til ÉN ciffer-højde, så
+   rullingen sker indefra og der ikke er nogen synlig bane.
+
+   MÅLT 4/10-2026 med headless chromium: hjulet er 8,05 × 13 px på en linje
+   med 20,15 px line-height — det sidder uden at flytte linjen. Ulaempet
+   token-rulning stod stille 20 % af tiden ved ~60 opdateringer/sek; derfor
+   har token-hjulene en strammere fjeder (se `HJUL_HURTIG_TRANSITION`). */
+.rullende {
+  display: inline-flex; align-items: baseline;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.rullende .hjul {
+  position: relative; display: inline-grid;
+  width: .62em; height: 1em; overflow: hidden;
+  line-height: 1; white-space: nowrap;
+}
+/* ── Den usynlige STIV — den bærer hjulets baseline (4/10-2026) ─────────
+   Bjørn: «tallende sidder højere oppe end bogstaverne».
+
+   Årsagen er ikke en gættet forskydning: `.rullende` er `inline-flex`, og et
+   flex-item med `overflow: hidden` har INGEN baseline — browseren
+   syntetiserer en fra BUNDKANTEN. Hjulet landede derfor med sin bund på
+   tekstens baseline, og cifferet løftedes med fontens underlængde (~0,2em).
+
+   `vertical-align` kunne ikke rette det: det gælder kun for inline-bokse, og
+   et flex-item er ikke en. Derfor står den ikke her længere.
+
+   Denne `::before` er et almindeligt in-flow tegn (usynligt, men med i
+   layoutet), så hjulet får en ÆGTE baseline fra fontens egne mål — uden et
+   magisk tal der skal rammes pr. font.
+
+   MÅLT 4/10-2026 med headless chromium (blækkets nederste række, ciffer mod
+   bogstaverne i «tokens»):
+     uden stiven  → cifferet 3,0 px for højt
+     med stiven   → 0,0 px (identisk) */
+.rullende .hjul::before,
+.rullende .hjul-ciffer { grid-area: 1 / 1; }
+.rullende .hjul::before { content: "0"; visibility: hidden; }
+/* Hvert synligt ciffer bliver i NORMAL tekst-layout. Den gamle 0-9-strimmel
+   var absolut positioneret og flyttet flere `em`; Chromium kunne derfor ikke
+   tage det valgte ciffer med i ancestorens tekstmaske. Inde i shimmeren stod
+   kun de faste tegn tilbage: «k tokens» og «m s».
+
+   To cifferlag i samme gridcelle giver samme hjulbevægelse, men begge har
+   deres tekstmaske på den rigtige plads. Dermed er cifrene både synlige og
+   en del af det ENE shimmerfelt over hele linjen. */
+.rullende .hjul-ciffer {
+  display: flex; width: 100%; height: 1em;
+  align-items: center; justify-content: center;
+  will-change: transform;
+}
+.rullende .hjul-ciffer--ind-op { animation: hjul-ind-op var(--hjul-transition-varighed) var(--hjul-transition-kurve) both; }
+.rullende .hjul-ciffer--ud-op { animation: hjul-ud-op var(--hjul-transition-varighed) var(--hjul-transition-kurve) both; }
+.rullende .hjul-ciffer--ind-ned { animation: hjul-ind-ned var(--hjul-transition-varighed) var(--hjul-transition-kurve) both; }
+.rullende .hjul-ciffer--ud-ned { animation: hjul-ud-ned var(--hjul-transition-varighed) var(--hjul-transition-kurve) both; }
+@keyframes hjul-ind-op { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes hjul-ud-op { from { transform: translateY(0); } to { transform: translateY(-100%); } }
+@keyframes hjul-ind-ned { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+@keyframes hjul-ud-ned { from { transform: translateY(0); } to { transform: translateY(100%); } }
+.rullende .tegn {
+  color: var(--fg-3);
+  /* Et separat flex-item med kun et mellemrum kollapser ellers til nul bredde:
+     `1m 5s` ender visuelt som `1m5s`. */
+  white-space: pre;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rullende .hjul-ciffer { animation: none; }
+  .rullende .hjul-ciffer--forrige { display: none; }
+}

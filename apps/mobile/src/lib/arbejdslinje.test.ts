@@ -1,4 +1,4 @@
-import { arbejdslinjeTekst, kortTokens } from './arbejdslinje'
+import { arbejdslinjeTekst } from './arbejdslinje'
 
 /**
  * Arbejdslinjens sætning. Hver test er mutationsprøvet — se `MUT`-noterne:
@@ -41,9 +41,11 @@ describe('arbejdslinjeTekst', () => {
   })
 
   it('hele sætninger uden genstand bruges som de er', () => {
-    // MUT: flyt convene_council til MED_GENSTAND → «Indkalder rådet rådet» → fanger.
-    expect(arbejdslinjeTekst('Indkalder råd: noget', 'convene_council'))
-      .toBe('Indkalder rådet')
+    // Forlægget var `convene_council` — fjernet 7/10-2026. Reglen er den samme:
+    // et værktøj i UDEN_GENSTAND må ikke få detailens genstand klistret bagpå.
+    // MUT: flyt read_dreams til MED_GENSTAND → «Læser drømmene drømmene» → fanger.
+    expect(arbejdslinjeTekst('Læser drømme: noget', 'read_dreams'))
+      .toBe('Læser drømmene')
   })
 
   it('tom eller manglende workingStep tegner intet', () => {
@@ -70,19 +72,5 @@ describe('arbejdslinjeTekst', () => {
     // «Todo set: 3 opgaver». Her bliver den «Sætter 3 opgaver».
     // MUT: fjern todo_set fra MED_GENSTAND → «Todo set: 3 opgaver» → fanger.
     expect(arbejdslinjeTekst('Todo set: 3 opgaver', 'todo_set')).toBe('Sætter 3 opgaver')
-  })
-})
-
-describe('kortTokens', () => {
-  it('forkorter over tusind — «1.2k», som desk', () => {
-    // Desk's regel, ord for ord (`LivenessIndicator.tsx`). MUT: fjern
-    // forkortelsen → «45200 tokens» fylder linjen → fanger.
-    expect(kortTokens(1234)).toBe('1.2k')
-    expect(kortTokens(45200)).toBe('45.2k')
-  })
-
-  it('lader tal under tusind stå som de er', () => {
-    expect(kortTokens(0)).toBe('0')
-    expect(kortTokens(999)).toBe('999')
   })
 })

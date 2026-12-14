@@ -36,16 +36,24 @@ def save_tool_result(
     result_content: str,
     *,
     created_at: str | None = None,
+    root: Path | None = None,
+    summary: str | None = None,
+    max_chars: int | None = None,
+    extra_fields: dict[str, object] | None = None,
 ) -> str:
-    _sikr_privat_rod()
+    """Gem ét resultat. De fire sidste parametre bruges af G2-referencelaget
+    (`reference_contract`): egen rod, intet nyttelast-uddrag i `summary`, aldrig
+    klipning under det loft kalderen selv håndhæver, og ekstra felter."""
+    _sikr_privat_rod(root)
+    loft = _MAX_STORED_CHARS if max_chars is None else max_chars
     result_id = f"tool-result-{uuid4().hex}"
     timestamp = created_at or datetime.now(UTC).isoformat()
     raa = str(result_content or "")
     stored = raa
-    klippet = len(raa) > _MAX_STORED_CHARS
+    klippet = len(raa) > loft
     if klippet:
         from core.services.text_clip import clip_head_tail
-        stored = clip_head_tail(stored, limit=_MAX_STORED_CHARS)
+        stored = clip_head_tail(stored, limit=loft)
     # EJERSKAB (Fase 3, K11). Maalt 9/9-2026: 0 af 30.640 laesbare poster havde
     # en ejer — men 22.207 havde `_runtime_user_id` med i argumenterne. Oplysningen
     # der skal til for at autorisere en hentning, LAA der allerede; den laa bare
@@ -71,13 +79,15 @@ def save_tool_result(
         "original_chars": len(raa),
         "stored_chars": len(stored),
         "created_at": timestamp,
-        "summary": _redact(summarize_result(result_content)),
+        "summary": _redact(summarize_result(result_content) if summary is None else summary),
         # Digest over det GEMTE indhold, ikke over originalen: handlen skal
         # kunne verificere det den faktisk leverer. Et digest over noget der
         # blev klippet væk, ville bevise en ting og udlevere en anden.
         "digest": _digest(stored),
     }
-    target = _result_path(result_id)
+    for navn, vaerdi in (extra_fields or {}).items():
+        payload.setdefault(navn, vaerdi)  # kan aldrig overskrive kernefelterne
+    target = _result_path(result_id, root)
     tmp_target = target.parent / f"{target.stem}.{uuid4().hex}.tmp"
     # Ejer-only OG eksklusiv: filen må ikke kunne findes af andre, og en
     # eksisterende fil må ikke overskrives i tavshed.
@@ -93,7 +103,8 @@ def save_tool_result(
 
 
 def get_tool_result(result_id: str, *,
-                    user_id: str | None = None) -> dict[str, object] | None:
+                    user_id: str | None = None,
+                    root: Path | None = None) -> dict[str, object] | None:
     """Hent en gemt handle.
 
     `user_id` er den der SPOERGER. Er den sat, og posten har en anden ejer,
@@ -108,7 +119,7 @@ def get_tool_result(result_id: str, *,
     if not normalized:
         return None
     try:
-        path = _result_path(normalized)
+        path = _result_path(normalized, root)
     except UnsafeResultId as e:
         # Ikke tavst: et forsøg på at læse uden for storen er et signal, ikke
         # et uheld. Modellen skriver selv denne streng.
@@ -126,7 +137,27 @@ def get_tool_result(result_id: str, *,
     # felt må ikke læses som «ufuldstændig» — vi ved det ikke, og at gætte ville
     # gøre gammelt, komplet output mistænkeligt. `None` siger «ukendt».
     ejer = str(data.get("owner_user_id") or "").strip()
+    # ``None`` = bibliotekets default (ingen spoerger oplyst). En TOM streng er
+    # derimod et opkald der PÅSTÅR en identitet og ikke har nogen — den må ikke
+    # glide igennem som «anonym».
+    if user_id is not None and not str(user_id).strip():
+        logger.warning(
+            "tool_result_store: naegtede hentning af %s — tom spoerger", normalized
+        )
+        return None
     spoerger = str(user_id or "").strip()
+    # P6 (agent-review 8/12-2026, bekræftet): en post MED ejer maa ikke kunne
+    # laeses af en spoerger der ikke er identificeret. Foer gled `None` igennem
+    # som «bibliotekets default», saa en model uden runtime-id kunne hente en
+    # anden brugers raadata ved at kende id'et. Legacy-poster UDEN ejer slipper
+    # stadig igennem — deres beskyttelse er den private rod, og at afvise dem
+    # ville goere hele arkivet ulaeseligt.
+    if ejer and not spoerger:
+        logger.warning(
+            "tool_result_store: naegtede hentning af %s — posten har en ejer, "
+            "men spoergeren er ikke identificeret", normalized,
+        )
+        return None
     if ejer and spoerger and ejer != spoerger:
         # Ikke tavst: at en handle fra en anden brugers session bliver slaaet
         # op, er et signal — ikke et uheld.
@@ -214,6 +245,42 @@ def parse_tool_result_reference(content: str) -> dict[str, str] | None:
     }
 
 
+#: Hvor stor en del af budgettet der gaar til BEGYNDELSEN. Resten er halen.
+#:
+#: 30/9-2026: afkortningen var hoved-KUN (`normalized[: max_chars - 1] + "…"`),
+#: og halen blev droppet. For et `bash`-resultat er halen oftest svaret —
+#: exit-status, den sidste linje, tallet man bad om — mens begyndelsen er
+#: kommandoen og opvarmningen. Maalt paa en faktisk request: `bash` var
+#: to tredjedele af alt vaerktoejs-output i prompten, saa det er netop dér
+#: formen betyder noget.
+#:
+#: Samme princip som desk fik samme dag (`udeladelse.ts`): hoved, hale, og en
+#: notits der siger hvor meget der mangler — saa modellen VED at der er mere,
+#: i stedet for at tro at outputtet stopper dér.
+#:
+#: 70/30 fordi konteksten staar forrest og svaret bagest. Deterministisk: samme
+#: input giver samme output, saa gengivelsen er stadig byte-identisk tur efter
+#: tur, og cachen holder (se kommentaren i `transcript_sections`).
+_HOVED_ANDEL = 0.70
+
+
+def _hoved_og_hale(tekst: str, budget: int) -> str:
+    """Behold begyndelsen OG slutningen, og sig hvor meget der er udeladt.
+
+    Resultatet overskrider aldrig ``budget``: notitsen regnes med i regnskabet.
+    Er budgettet for lille til en meningsfuld hale, falder den tilbage til
+    hoved-kun — en hale paa tre tegn oplyser ingen.
+    """
+    udeladt = len(tekst) - budget
+    notits = f" …[{udeladt} tegn udeladt]… "
+    plads = budget - len(notits)
+    if plads < 80:
+        return tekst[: budget - 1].rstrip() + "…"
+    hoved = int(plads * _HOVED_ANDEL)
+    hale = plads - hoved
+    return tekst[:hoved].rstrip() + notits + tekst[-hale:].lstrip()
+
+
 def render_tool_result_for_prompt(
     content: str,
     *,
@@ -246,7 +313,7 @@ def render_tool_result_for_prompt(
         normalized = " ".join(raw.split()).strip()
         if len(normalized) <= max_chars:
             return normalized
-        return normalized[: max_chars - 1].rstrip() + "…"
+        return _hoved_og_hale(normalized, max_chars)
 
     data = get_tool_result(ref["result_id"])
     if not data:
@@ -301,16 +368,17 @@ def _digest(text: str) -> str:
     return "sha256:" + hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
 
 
-def _sikr_privat_rod() -> None:
+def _sikr_privat_rod(root: Path | None = None) -> None:
     """Roden er 0700 — kun ejeren. Værktøjsresultater indeholder alt hvad et
     værktøj så: filindhold, kommando-output, argumenter."""
-    TOOL_RESULTS_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    rod = TOOL_RESULTS_DIR if root is None else Path(root)
+    rod.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
-        if TOOL_RESULTS_DIR.stat().st_mode & 0o077:
-            TOOL_RESULTS_DIR.chmod(0o700)
+        if rod.stat().st_mode & 0o077:
+            rod.chmod(0o700)
     except Exception:
         logger.warning("tool_result_store: kunne ikke stramme rettighederne paa %s",
-                       TOOL_RESULTS_DIR, exc_info=True)
+                       rod, exc_info=True)
 
 
 #: Et gyldigt result_id. Alt andet afvises FØR der bygges en sti.
@@ -321,7 +389,7 @@ class UnsafeResultId(ValueError):
     """`result_id` peger uden for storen — eller kunne gøre det."""
 
 
-def _result_path(result_id: str) -> Path:
+def _result_path(result_id: str, root: Path | None = None) -> Path:
     """Stien til ét resultat. Afviser alt der kan pege ud af roden.
 
     MÅLT 9/9-2026: `TOOL_RESULTS_DIR / f"{result_id}.json"` uden validering var
@@ -337,7 +405,7 @@ def _result_path(result_id: str) -> Path:
     rid = str(result_id or "").strip()
     if not _ID_MOENSTER.match(rid):
         raise UnsafeResultId(f"ugyldigt result_id: {rid[:60]!r}")
-    rod = TOOL_RESULTS_DIR.resolve()
+    rod = (TOOL_RESULTS_DIR if root is None else Path(root)).resolve()
     sti = (rod / f"{rid}.json").resolve()
     if sti.parent != rod:
         raise UnsafeResultId(f"result_id peger uden for storen: {rid[:60]!r}")

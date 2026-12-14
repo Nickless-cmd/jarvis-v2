@@ -130,7 +130,10 @@ def _collect_dream_material() -> dict[str, Any]:
 
     # 3. Active dream carry-over hypotheses
     try:
-        from core.services.dream_carry_over import build_dream_carry_over_surface
+        from core.services.dream_carry_over import (
+            build_dream_carry_over_surface,
+            dream_prompt_priority,
+        )
         surface = build_dream_carry_over_surface()
         active = surface.get("active_dreams") or []
         if active:
@@ -142,7 +145,13 @@ def _collect_dream_material() -> dict[str, Any]:
                     "carry_count": d.get("session_carry_count", 0),
                     "status": d.get("status", "active"),
                 }
-                for d in active[:5]
+                # Prioriteringen bor i dream_carry_over.py, som gaten selv
+                # bruger. Målt 23/10-2026 sorterede dette sted på den
+                # PERMANENTE `presented`-boolean, mens gaten bruger
+                # `presented_in_session` — så prompten og gaten var uenige om
+                # hvad "upræsenteret" betyder, og præsentable drømme kunne
+                # ligge uden for `[:5]`.
+                for d in dream_prompt_priority(active, limit=5)
             ]
     except Exception as exc:
         material["dream_carry_over_error"] = str(exc)[:100]
@@ -197,6 +206,21 @@ def _collect_dream_material() -> dict[str, Any]:
     return material
 
 
+def _conf(value: Any, default: float = 0.0) -> float:
+    """Confidence som float — carry-over bærer historisk BÅDE ``0.8`` og ``"0.8"``.
+
+    Målt 22/10-2026: én post med streng-confidence fik hele drømme-sessionen til
+    at fejle med ``Unknown format code 'f' for object of type 'str'``. Fejlen
+    blev kastet fra ``_build_dream_prompt``, fanget af ``fire``-ens brede
+    ``except`` og logget som «failed to fire» — så drømmen fyrede ALDRIG, så
+    længe posten lå i FIFO-vinduet på fem, uden at nogen enkelt-post så forkert ud.
+    """
+    try:
+        return float(value)
+    except (TypeError, ValueError):  # ikke en fejl: en manglende eller gemt confidence skal bare give default, ikke dræbe drømmen
+        return default
+
+
 def _build_dream_prompt(material: dict[str, Any]) -> str:
     """Build the full dream prompt from collected material."""
     sections: list[str] = []
@@ -249,7 +273,7 @@ def _build_dream_prompt(material: dict[str, Any]) -> str:
             status_mark = "✓" if d.get("confirmed") else "○"
             sec.append(
                 f"- {status_mark} \"{d['content']}\" "
-                f"(conf={d['confidence']:.1f}, carry={d.get('carry_count', 0)})"
+                f"(conf={_conf(d.get('confidence')):.1f}, carry={d.get('carry_count', 0)})"
             )
         sections.append("\n".join(sec))
 
@@ -280,7 +304,7 @@ def _build_dream_prompt(material: dict[str, Any]) -> str:
         for h in hyps:
             sec.append(
                 f"- \"{h.get('hypothesis', '')[:120]}\" "
-                f"(conf={h.get('confidence', 0.0):.1f})"
+                f"(conf={_conf(h.get('confidence')):.1f})"
             )
         sections.append("\n".join(sec))
 
@@ -301,6 +325,42 @@ def _build_dream_prompt(material: dict[str, Any]) -> str:
     )
 
     return "\n\n".join(sections)
+
+
+def _registrer_dream_i_indbakken(session_id: str, content_keys: list[str]) -> None:
+    """Læg drømmesessionen i indbakken som en SYNLIG, ikke-gatende post.
+
+    Punkt 4 (15/10-2026), Bjørn: «disse drømmesession osse lander i inbak
+    ellers er de usynlige for os». Sessionen fyrer i en baggrundstråd
+    (`_threading.Thread` → `dispatch_system`) og har derfor intet run og intet
+    `runtime.autonomous_run_completed`-event — run-closure-gaten kan slet ikke
+    se den (den fyrer kun for `origin=recurring` + `task_id`). Resultatet blev
+    læst af ingen.
+
+    Kildetypen `dream` står i `IKKE_GATENDE_KILDETYPER`: posten er INFORMATION.
+    Huset må oprette den, aldrig nægte en mutation på den. Idempotent pr.
+    (bruger, `dream`, session_id), så et genkald ikke dublerer. Self-safe: en
+    indbakke der ikke kan skrives må ikke vælte sessionen.
+    """
+    try:
+        from core.services.inbox_state import _ejer_id, registrer_kilde
+
+        bruger = _ejer_id()
+        if not bruger:
+            return
+        kilder = ", ".join(str(k) for k in content_keys[:4])
+        registrer_kilde(
+            bruger_id=bruger,
+            kildetype="dream",
+            kilde_id=session_id,
+            paastaaet_ejer="huset",
+            beskrivelse=(
+                f"Drømmesession {session_id} kørt på {len(content_keys)} "
+                f"kildetyper ({kilder}). Note i ~/dreams/."
+            ),
+        )
+    except Exception:
+        logger.debug("dreaming_session: indbakke-registrering fejlede", exc_info=True)
 
 
 def _record_session(material: dict[str, Any], dream_prompt_preview: str) -> str:
@@ -357,11 +417,24 @@ def trigger_dream_session() -> dict[str, Any]:
 
         session_id = _record_session(material, prompt)
 
+        # Punkt 4 (15/10-2026): gør sessionen SYNLIG i indbakken, ellers er den
+        # usynlig for både run-closure-gaten og Bjørn.
+        _registrer_dream_i_indbakken(session_id, content_keys)
+
         # Fire the autonomous run in a background thread
         def _fire() -> None:
             try:
-                from core.services.visible_runs import start_autonomous_run
-                start_autonomous_run(message=prompt, session_id=None, origin="dream")
+                from core.services.routine_trigger_adapters import dispatch_system
+
+                def _legacy() -> None:
+                    from core.services.visible_runs import start_autonomous_run
+
+                    start_autonomous_run(message=prompt, session_id=None, origin="dream")
+
+                dispatch_system(
+                    "dream", session_id,
+                    trigger_inputs={"prompt": prompt}, legacy=_legacy,
+                )
             except Exception as exc:
                 logger.error("dreaming_session: background fire failed: %s", exc)
 

@@ -8,25 +8,63 @@ Log keyed pr. RUN → ingen kollision mellem overlappende runs (A3's fejl elimin
 from __future__ import annotations
 
 import logging
+import threading
 from uuid import uuid4
 
 
 logger = logging.getLogger(__name__)
 
 
-def _afregn_genoptaget_run(task_id: str, inner_run_id: str, *, generation: int) -> None:
+def _afregn_genoptaget_run(
+    task_id: str, inner_run_id: str, *, generation: int, wrapper_run_id: str = "",
+) -> None:
     """Close or retry the *same* task using the synchronous run journal.
 
     The visible_runs DB outcome is persisted in a background thread. Reading it
     here can race that write, leaving a completed task leased for another turn.
+
+    ``inner_run_id`` er det id den første ``system_event(kind=run)``-ramme bar.
+    I en DELT samtale kan den ramme tilhøre et ANDET run — og så er dens udfald
+    ikke et bevis for at vores fortsættelse er færdig. Målt 14/10-2026: en
+    kørende genoptagelse blev lukket fordi brugerens næste tur sluttede.
+    Værnet nedenfor afviser et fremmed log-id; opgaven bliver da liggende og
+    tages igen i stedet for at blive dræbt på et fremmed signal.
     """
+    from core.services import run_event_log as rel
     from core.services.in_flight_runs import (
         current_owner, get_record, release_recovery_claim, settle_terminal,
     )
     from core.services.visible_runs_outcomes import run_er_terminal
     from core.services.visible_terminal_policy import is_non_retryable_recovery_reason
 
+    ejerskab = rel.ramme_ejerskab(inner_run_id, wrapper_run_id)
+    if ejerskab != rel.EJERSKAB_OWNED:
+        # FOREIGN og UNKNOWN afvises BEGGE (ChatGPT's fjerde indvending,
+        # 14/10-2026): et UKENDT id er ikke det samme som et EJET. Foer stod
+        # der fail-open paa ukendte id'er — og det genskabte praecis den fejl
+        # vaernet findes for. Tvivlen skal bevare opgaven, ikke lukke den.
+        logger.error(
+            "afregning: run %s er %s for %s — ikke vores fortsaettelse. "
+            "Opgave %s bliver liggende; et fremmed eller ukendt 'faerdig' "
+            "er ikke et bevis.",
+            inner_run_id, ejerskab, wrapper_run_id or task_id, task_id,
+        )
+        return
+
     rec = get_record(inner_run_id)
+    # OPGAVE-RELATIONEN (ChatGPT's tredje indvending, 14/10-2026). Ejerskabet
+    # ovenfor siger «dette id er VORES run». Det siger IKKE «dette run baerer
+    # VORES opgave» — og det er en anden paastand. Journal-posten goer: den
+    # skrives ved oprettelsen med opgavens id og er DURABEL, i modsaetning til
+    # ``_RUNS``/``_ALIASER`` der er proceslokale og forsvinder ved genstart.
+    # Et runs «faerdig» maa ikke afgoere en ANDEN opgaves skaebne.
+    if rec and str(rec.get("task_id") or "") not in ("", task_id):
+        logger.error(
+            "afregning: run %s baerer opgave %s — ikke %s. Et runs 'faerdig' "
+            "maa ikke afgoere en anden opgaves skaebne; den bliver liggende.",
+            inner_run_id, rec.get("task_id"), task_id,
+        )
+        return
     status = str((rec or {}).get("status") or "")
     if status in {"completed", "cancelled", "failed_terminal"} or (
         status not in {"recovering", "interrupted"}
@@ -60,19 +98,165 @@ def _afregn_genoptaget_run(task_id: str, inner_run_id: str, *, generation: int) 
 
 
 def _hold_recovery_lease(task_id: str, generation: int, owner: str, stop) -> None:
-    """Hold et langt levende run claimet, indtil det selv afregner opgaven."""
-    from core.services.in_flight_runs import renew_recovery_lease
+    """Hold et langt levende run claimet, indtil det selv afregner opgaven.
 
+    ## Sporet (14/10-2026)
+
+    Tråden var tavs i BEGGE ender: dens fødsel, hver fornyelse og dens død
+    fandtes ikke i loggen. Da et lejemaal udløb midt i et kørende run
+    (`visible-a8323914`, 20:17:38 → genoptaget igen 20:25:09), kunne jeg derfor
+    ikke skelne tre vidt forskellige forløb fra hinanden:
+
+    * tråden blev aldrig født (betingelsen i `start_user_run_detached` svigtede),
+    * den fornyede i det stille, indtil runnet selv sluttede, eller
+    * den døde i sit FØRSTE tick uden at nå at forny noget.
+
+    Advarslen nedenfor blev slaaet 0 gange i hele loggen den dag — og det er
+    netop tvetydigt, fordi fraværet af en advarsel baade betyder «alt gik
+    godt» og «løkken kørte aldrig». Uden spor er målingen en rekonstruktion;
+    med det er den et faktum. Log-linjerne ændrer ingen adfærd.
+    """
+    from core.services.in_flight_runs import get_record, renew_recovery_lease
+
+    # EJERSKABS-TJEK VED FOEDSEL (15/10-2026). Traaden blev foedt
+    # BETINGELSESLOEST naar `recovery_task_id` var sat — ogsaa naar posten for
+    # laengst var givet tilbage. Maalt 15/10: en genoptagelse (`78dee41e`) blev
+    # foedt 07:01:27 paa en opgave der var givet tilbage fire sekunder foer
+    # (status `recovering`, ejer ryddet). Dens foerste fornyelse kunne derfor
+    # ikke andet end at fejle, og advarslen fyrede korrekt med 0 fornyelser —
+    # men traaden var DOEDSDOMT FRA FOEDSELEN, og det saa ud som en fejl i
+    # fornyelsen i stedet for i foedslen.
+    #
+    # `renew_recovery_lease` kraever `status == "running"` OG matchende owner
+    # OG generation. Vi spoerger derfor om PRAECIS det samme her, foer loekken
+    # begynder: er posten ikke vores, er der intet at holde, og traaden skal
+    # ikke foedes. Det goer forloebet entydigt — «traaden blev aldrig foedt» og
+    # «traaden doede i sit foerste tick» er to vidt forskellige ting, og de maa
+    # ikke se ens ud i loggen.
+    rec = get_record(task_id)
+    if rec is None:
+        logger.warning(
+            "lease-traad IKKE foedt for opgave %s: posten findes ikke "
+            "(generation %d, owner=%s)", task_id, generation, owner or "-",
+        )
+        return
+    if (
+        str(rec.get("recovery_owner") or "") != str(owner)
+        or int(rec.get("recovery_generation") or 0) != int(generation)
+        or str(rec.get("status") or "") != "running"
+    ):
+        logger.warning(
+            "lease-traad IKKE foedt for opgave %s: kravet er ikke vores "
+            "(status=%s, ejer=%s, generation=%s — vi er owner=%s, generation=%d). "
+            "Posten er givet tilbage eller overtaget; intet at holde.",
+            task_id, rec.get("status") or "-", rec.get("recovery_owner") or "-",
+            rec.get("recovery_generation"), owner or "-", generation,
+        )
+        return
+
+    logger.info("lease-traad startet for opgave %s (generation %d, owner=%s)",
+                task_id, generation, owner or "-")
+    fornyelser = 0
     while not stop.wait(30.0):
         try:
             if not renew_recovery_lease(
                 task_id, generation, owner=owner, lease_seconds=120.0,
             ):
-                logger.warning("opgave %s mistede sit recovery-lejemaal", task_id)
+                logger.warning(
+                    "opgave %s mistede sit recovery-lejemaal "
+                    "(fornyelser i alt: %d, generation %d, owner=%s)",
+                    task_id, fornyelser, generation, owner or "-",
+                )
                 return
+            fornyelser += 1
+            logger.info("lease fornyet for opgave %s (#%d, generation %d)",
+                        task_id, fornyelser, generation)
         except Exception:
             logger.warning("kunne ikke forny recovery-lejemaal for %s", task_id,
                            exc_info=True)
+    logger.info("lease-traad stoppet for opgave %s (fornyelser i alt: %d)",
+                task_id, fornyelser)
+
+
+#: Hvor længe et detached run må stå uden sin FØRSTE frame, før fødsels-vagten
+#: erklærer det aldrig-født og lukker det. Kan overstyres med
+#: `JARVIS_RUN_BIRTH_DEADLINE_S`.
+#: (Ingen env-læsning her: et modul-import efter kode er E402, og en konstant
+#: læst ved import kan ikke overstyres under kørsel alligevel. Testene
+#: monkeypatcher `_FOEDSELSFRIST_S` direkte.)
+_FOEDSELSFRIST_S = 120.0
+
+
+def _foedselsvagt(
+    *,
+    run_id: str,
+    sid: str,
+    task_id: str,
+    generation: int,
+    owner: str,
+    birth: "threading.Event",
+    stop: "threading.Event",
+) -> None:
+    """Luk et run der blev ANONNCERET men aldrig født.
+
+    ## Hullet (målt 14/10-2026)
+
+    `visible-b52c63a8` blev annonceret kl. 18:01:24 — «detached-run …
+    fortsaetter opgave …» — og dispatcheren kvitterede «genoptog». Derefter:
+    ingen frame, ingen fejl, ingen række i `visible_runs`. Klienten pollede det
+    64 gange på fire minutter (503/404) og slap først da søskende-sweepet lukkede
+    posten seks minutter senere.
+
+    *Hvorfor* fødslen udebliver er ikke bevist — kun at den gør. Vagten her
+    måler derfor det ene der ER et faktum: et run der står ÅBENT uden sin første
+    frame. Den spørger ikke hvorfor; den lukker. Det holder uanset mekanismen,
+    og det er hele pointen — en vagt der hviler på en ubevist årsag ville tie
+    netop når årsagen er en anden.
+    """
+    frist = float(_FOEDSELSFRIST_S)
+    if birth.wait(frist):
+        return          # født — vagten har intet at gøre
+    if stop.is_set():
+        return          # turen sluttede af sig selv i vinduet
+    try:
+        import core.services.run_event_log as rel
+    except Exception:  # noqa: BLE001 — uden journalen kan intet lukkes, og et
+        # run der IKKE kan ses maa ikke lukkes i blinde. Saa hellere lade det staa.
+        return
+    if not rel.is_open(run_id):
+        return          # allerede afsluttet — der er intet at lukke
+    logger.error(
+        "foedselsvagt: %s blev annonceret men aldrig foedt — %.0fs uden en "
+        "eneste frame (opgave=%s session=%s). Lukker runnet og frigiver klienten.",
+        run_id, frist, task_id[:24] or "-", sid[:28],
+    )
+    try:
+        import core.services.run_event_log as rel
+
+        rel.append(run_id, rel.synthetic_terminal_frame(
+            run_id, sid, reason="run_never_born"))
+    except Exception:
+        logger.warning("foedselsvagt: kunne ikke sende terminal-frame for %s", run_id)
+    try:
+        import core.services.run_event_log as rel
+
+        rel.mark_done(run_id)
+    except Exception:
+        logger.warning("foedselsvagt: kunne ikke markere %s som done", run_id)
+    if not task_id:
+        return
+    try:
+        from core.services.in_flight_runs import settle_terminal
+
+        settle_terminal(
+            task_id, status="failed_terminal", reason="run-never-born",
+            expected_generation=generation, expected_owner=owner,
+        )
+        logger.error("foedselsvagt: opgave %s lukket som failed_terminal "
+                     "(runnet blev aldrig foedt)", task_id[:24])
+    except Exception:
+        logger.warning("foedselsvagt: kunne ikke lukke opgave %s", task_id,
+                       exc_info=True)
 
 
 def start_user_run_detached(
@@ -92,6 +276,7 @@ def start_user_run_detached(
     run_id: str | None = None,
     local_tool_exec: bool = False,
     research_mode: bool = False,
+    plan_mode: bool | None = None,
     # Genoptagelse (opgave 4): hvilken OPGAVE denne kørsel fortsætter, og
     # hvilken generation af kravet den hører til. Uden dem ville fortsættelsen
     # være en ny, løsrevet kørsel, og journalen kunne ikke se at opgaven blev
@@ -102,6 +287,10 @@ def start_user_run_detached(
     # Fladen turen blev skrevet fra ("desk" | "mobil"). Baeres med saa en
     # notifikation om turen kan finde tilbage til den enhed han sad ved.
     surface: str = "",
+    # HVEM startede turen — tom for brugerens egen. Bæres ned i `run`-framen.
+    origin: str = "",
+    # Brugerens egne ord uden indsat tekst (None = hele beskeden er hans egen).
+    consent_text: str | None = None,
 ) -> str:
     """Start et server-autoritativt run. Returnerer run_id (klienten abonnerer
     via run_event_log gennem /chat/stream/v2 eller /chat/runs/{id}/subscribe)."""
@@ -112,6 +301,18 @@ def start_user_run_detached(
     from core.services.visible_runs_sse_v2 import translate_to_v2
 
     sid = (session_id or "").strip()
+    # ÉT scope pr. SESSION (16/11-2026) — også for de kørsler der ikke kommer fra
+    # en klient. En agent-vækning og en genoptagelse starter HER med
+    # `tool_scope=""` (ubegrænset), så de brød sessionens faste scope: målt
+    # 19:16-19:23 samme dag sendte tre vækninger i code-sessionen 112-113
+    # værktøjer mod 44-52 ellers, og hvert skift gav 66-72k miss. `resolve_scope`
+    # lader et tomt scope arve det gemte; et eksplicit scope vinder som før.
+    # Her og ikke hos hver kalder, ellers mangler den næste oprindelse den igen.
+    try:
+        from core.services.session_tool_scope import resolve_scope
+        tool_scope = resolve_scope(sid, tool_scope)
+    except Exception as _scope_exc:  # scope-opslaget er en optimering: fejler det, kører turen med kaldets eget scope
+        logger.warning("detached-run: kunne ikke fastgøre scope for %s: %s", sid[:24], _scope_exc)
     if not run_id:
         run_id = f"visible-{uuid4().hex}"
         rel.create(run_id, sid)  # synkront FØR retur → straks synlig i live_run_ids
@@ -122,6 +323,20 @@ def start_user_run_detached(
     if recovery_task_id:
         logger.info("detached-run %s fortsaetter opgave %s (generation %d, forsoeg %d)",
                     run_id, recovery_task_id, recovery_generation, recovery_attempt)
+        # Og skriv kaeden ned, ikke kun ud. Indtil 30/9-2026 var log-linjen
+        # ovenfor det ENESTE `recovery_attempt` naaede: `start_visible_run`
+        # tager ingen recovery-parametre, saa den journalfoerte hver
+        # genoptagelse som forsoeg 0. Baade loftet i `claim_due_recovery` og
+        # dommen i `visible_terminal_policy` talte derfor forfra ved hvert led,
+        # og kaederne kunne laegge sig i forlaengelse af hinanden uden ende.
+        from core.services.in_flight_runs import stempl_genoptagelse
+        stempl_genoptagelse(
+            run_id=run_id,
+            session_id=sid,
+            task_id=recovery_task_id,
+            recovery_attempt=recovery_attempt,
+            recovery_generation=recovery_generation,
+        )
     visible_args = {
         "message": message,
         "session_id": session_id,
@@ -133,6 +348,10 @@ def start_user_run_detached(
         "model_override": model_override,
         "local_tool_exec": local_tool_exec,
         "surface": surface,
+        # Opgavens id foelger med ind i den INDRE koersel (14/10-2026). Uden
+        # den journalfoerer den sig under sit eget id, og afregningen kan ikke
+        # se at den hoerer til opgaven — se `start_visible_run`s docstring.
+        "recovery_task_id": recovery_task_id,
     }
     if research_mode:
         from core.services.research_orchestrator import research_enabled, stream_research_run
@@ -145,7 +364,22 @@ def start_user_run_detached(
         legacy_iter = None
     if legacy_iter is None:
         from core.services.visible_runs import start_visible_run
-        legacy_iter = start_visible_run(**visible_args)
+        # Kun når den er sat: research-stien tager ikke parameteren.
+        legacy_iter = start_visible_run(
+            **visible_args, **({"origin": origin} if origin else {}),
+            **({"consent_text": consent_text} if consent_text is not None else {}))
+    from core.services.plan_mode import (
+        session_plan_mode as _session_plan_mode,
+        wrap_stream as _plan_wrap_stream,
+    )
+    # Recovery/auto-continuation har ingen klient-request at læse flaget fra.
+    # I den vej er den persistente sessionsværdi sandheden; databasefejl
+    # lukker konservativt for mutationer frem for at genvinde skriveadgang.
+    _plan_enabled = (
+        _session_plan_mode(sid, fail_closed=True)
+        if plan_mode is None else bool(plan_mode)
+    )
+    legacy_iter = _plan_wrap_stream(legacy_iter, enabled=_plan_enabled)
 
     # Ny tur: den forrige turs udfald maa ikke kunne arves (auto_continuation).
     try:
@@ -166,11 +400,30 @@ def start_user_run_detached(
 
         loop = _asyncio.new_event_loop()
         lease_stop = threading.Event()
+        # 14/10-2026: fødsels-vagten. Et run der annonceres uden at blive født
+        # stod åbent i minutter og holdt klienten i 503/404. `birth` sættes af
+        # den første frame; udebliver den, lukker vagten runnet og frigiver
+        # klienten i stedet for at lade den polle et run der ikke findes.
+        birth = threading.Event()
+        watchdog_stop = threading.Event()
+        try:
+            from core.services.in_flight_runs import current_owner as _co
+            _owner = _co()
+        except Exception:
+            _owner = ""
+        threading.Thread(
+            target=_foedselsvagt,
+            kwargs={
+                "run_id": run_id, "sid": sid, "task_id": recovery_task_id,
+                "generation": recovery_generation, "owner": _owner,
+                "birth": birth, "stop": watchdog_stop,
+            },
+            name="jarvis-birth-watchdog", daemon=True,
+        ).start()
         if recovery_task_id:
-            from core.services.in_flight_runs import current_owner
             threading.Thread(
                 target=_hold_recovery_lease,
-                args=(recovery_task_id, recovery_generation, current_owner(), lease_stop),
+                args=(recovery_task_id, recovery_generation, _owner, lease_stop),
                 name="jarvis-recovery-lease", daemon=True,
             ).start()
 
@@ -182,6 +435,7 @@ def start_user_run_detached(
                 provider=eff_provider,
                 lane=lane,
                 session_id=sid,
+                origin=origin,
                 ping_interval_s=5.0,
             )
             aliaseret = False
@@ -195,14 +449,44 @@ def start_user_run_detached(
                         rel.append(run_id, frame)
                     except Exception:
                         pass
+                    # FØRSTE FRAME = RUNNET ER FØDT. Fødsels-vagten venter på
+                    # netop dette signal og lukker runnet hvis det udebliver.
+                    birth.set()
                     # Runnets eget id kommer i system_event(kind=run) — det er
                     # det id klienten genoptager med. Se run_event_log._ALIASER.
                     if not aliaseret and '"run"' in frame and "system_event" in frame:
                         eget = rel.run_id_fra_ramme(frame)
-                        if eget:
+                        # EJERSKAB FOER ALIAS (ChatGPT's fjerde indvending,
+                        # 14/10-2026). Stod aliaseringen her ukritisk, gjorde
+                        # en fremmed ramme sig selv til «vores» — og saa ville
+                        # ejerskabs-tjekket ved afregningen vaere CIRKULAERT:
+                        # det ville bekraefte et alias som rammen selv havde
+                        # sat. En ramme der beviseligt er fremmed maa derfor
+                        # ikke faa lov at binde vores stream.
+                        if eget and rel.ramme_ejerskab(eget, run_id) == rel.EJERSKAB_FOREIGN:
+                            logger.warning(
+                                "detached-run: ramme med FREMMED id %s afvist — "
+                                "binder ikke alias for %s", eget, run_id,
+                            )
+                        elif eget:
                             rel.alias(eget, run_id)
                             indre_run_id = eget
                             aliaseret = True
+                            # Gør parret VARIGT (29/11-2026). `rel.alias` lever
+                            # kun i denne proces' hukommelse, så en korrelation
+                            # mellem `svar_tempo_maalinger` (nøglet på wrapperen)
+                            # og `visible_runs`/cache-telemetrien (nøglet på det
+                            # indre id) måtte ellers gættes på tidsafstand.
+                            # Samme gren som ejerskabs-tjekket godkendte, så et
+                            # fremmed id aldrig kan skrive sig ind i parret.
+                            try:
+                                from core.runtime import db_run_alias as _alias_db
+                                _alias_db.gem_alias(run_id, eget)
+                            except Exception:
+                                logger.warning(
+                                    "detached-run: kunne ikke gemme alias %s -> %s",
+                                    run_id, eget, exc_info=True,
+                                )
             finally:
                 try:
                     await gen.aclose()  # -> _stream_visible_run finally -> unregister
@@ -226,6 +510,9 @@ def start_user_run_detached(
                         _afregn_genoptaget_run(
                             recovery_task_id, indre_run_id or run_id,
                             generation=recovery_generation,
+                            # Vores EGET log-id: det eneste der afgør om et
+                            # indre id er vores run eller en anden samtales.
+                            wrapper_run_id=run_id,
                         )
                     except Exception:
                         logger.warning("kunne ikke lukke opgave %s", recovery_task_id,
@@ -310,6 +597,7 @@ def start_user_run_detached(
                 logger.warning("kunne ikke markere %s som done", run_id)
         finally:
             lease_stop.set()
+            watchdog_stop.set()
             loop.close()
 
     _ctx = _ctxvars.copy_context()

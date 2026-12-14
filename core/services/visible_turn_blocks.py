@@ -121,12 +121,56 @@ def _tanke_blok(par: tuple) -> dict:
     return blok
 
 
+def _mark_text_phases(blocks: list[dict]) -> list[dict]:
+    """Gem den autoritative chat-lane på hver tekstblok.
+
+    Uden tools er tekst et direkte svar. Med tools er tekst før/samme side af
+    sidste kald commentary, mens tekst efter sidste kald er slutsvaret. Den
+    eksisterende rækkefølge-fallback for gamle beskeder kan dermed udfases
+    gradvist uden en DB-migrering: fasen bor i ``content_json``.
+
+    30/10-2026: reglen var POSITIONS-baseret — en tekstblok blev kun
+    ``final_answer`` hvis den lå efter det sidste ``tool_use``. Målt 24 timer
+    efter ``b967bef32`` (slutblok-fixet på SSE-vejen, live fra 16:16:29Z):
+    9 af 169 completed ture (5,3 %, baseline 2,8 %) havde stadig ingen
+    slutblok, fordi værktøjskaldet kom EFTER svaret. Klientens
+    reload-fallback ekskluderer eksplicit ``commentary``
+    (``chatFlowModel.ts:186``), så svaret rendrede i arbejdsområdet — præcis
+    den fold Bjørn beskrev som «et tomrun».
+
+    Reglen er nu den samme som SSE-fixets: **turens SIDSTE tekstblok ER
+    svaret** — det er den brugeren læser. Er der slet ingen tekst, gøres
+    intet: en tur der kun kørte værktøjer skal ikke opfinde et svar.
+
+    Fasen sættes EFTER ``_med_interne_kald_foer_svaret`` har flyttet halen op
+    (se ``visible_turn_accumulator.build_blocks``), så blokkene står i den
+    rækkefølge klienten faktisk tegner. Uden det beskrev fasen en rækkefølge
+    der ikke findes længere.
+    """
+    from core.services.code_answer_boundary import mark_code_answer_start
+
+    mark_code_answer_start(blocks)
+    sidste_tekst = max(
+        (index for index, block in enumerate(blocks) if block.get("type") == "text"),
+        default=-1,
+    )
+    if sidste_tekst < 0:
+        return blocks
+    for index, block in enumerate(blocks):
+        if block.get("type") != "text":
+            continue
+        block["phase"] = "final_answer" if index == sidste_tekst else "commentary"
+    return blocks
+
+
 def _build_turn_blocks(
     *, text: str, tool_calls: list[dict], tool_results: list[dict],
     interleave: list[str] | None = None,
     text_segments: list[str] | None = None,
     thinking_segments: list[str] | None = None,
     thinking_seconds: list | None = None,
+    text_segment_keys: list | None = None,
+    thinking_segment_keys: list | None = None,
 ) -> list[dict]:
     """Byg den kanoniske content-blok-array for en assistant-tur (spec §4).
 
@@ -190,21 +234,30 @@ def _build_turn_blocks(
         # Segmenter: ét pr. text-markør, i rækkefølge. Er de der, placeres hvert
         # segment hvor det hørte hjemme — det er dét der genskaber
         # fortælling → værktøj → fortælling.
-        segments = [s for s in (text_segments or []) if str(s or "").strip()]
+        _sn = list(text_segment_keys or [])
+        _sn += [None] * (len(text_segments or []) - len(_sn))
+        _seg_par = [(s, k) for s, k in zip(text_segments or [], _sn) if str(s or "").strip()]
+        segments = [s for s, _k in _seg_par]
+        segment_keys = [k for _s, k in _seg_par]
         seg_i = 0
         # Tid og tekst holdes PARVIS. Filtrerer man kun teksterne, skrider
         # indekset, og tanke nr. 3 faar tanke nr. 2's varighed.
+        _tn = list(thinking_segment_keys or [])
+        _tn += [None] * (len(thinking_segments or []) - len(_tn))
         _par = list(zip(
             thinking_segments or [],
             (thinking_seconds or []) + [None] * len(thinking_segments or []),
+            _tn,
         ))
-        tanker = [(t, sek) for t, sek in _par if str(t or "").strip()]
+        tanker = [(t, sek) for t, sek, _k in _par if str(t or "").strip()]
+        tanke_keys = [k for t, _sek, k in _par if str(t or "").strip()]
         tank_i = 0
         for idx, kind in enumerate(deduped):
             if kind == "text":
                 if segments:
                     if seg_i < len(segments):
-                        blocks.append({"type": "text", "text": segments[seg_i].strip()})
+                        blocks.append({"type": "text", "text": segments[seg_i].strip(),
+                                       **({"round_key": segment_keys[seg_i]} if segment_keys[seg_i] else {})})
                         seg_i += 1
                         text_placed = True
                 elif not text_placed and clean and idx == last_text_idx:
@@ -212,7 +265,10 @@ def _build_turn_blocks(
                     text_placed = True
             elif kind == "think":
                 if tank_i < len(tanker):
-                    blocks.append(_tanke_blok(tanker[tank_i]))
+                    _tb = _tanke_blok(tanker[tank_i])
+                    if tanke_keys[tank_i]:
+                        _tb["round_key"] = tanke_keys[tank_i]
+                    blocks.append(_tb)
                     tank_i += 1
             elif kind == "tool":
                 if pi < len(tool_pairs):
@@ -223,11 +279,13 @@ def _build_turn_blocks(
                         "id": tid,
                         "name": str(tc.get("name") or ""),
                         "input": tc.get("input") or {},
+                        **({"round_key": tc["round_key"]} if tc.get("round_key") else {}),
                     })
                     r = results_by_id.get(tid)
                     if r is not None:
                         status = str(r.get("status") or "done")
                         blocks.append({
+                            **({"round_key": r["round_key"]} if r.get("round_key") else {}),
                             "type": "tool_result",
                             "tool_use_id": tid,
                             "status": "error" if (r.get("is_error") or status == "error") else "done",
@@ -241,11 +299,13 @@ def _build_turn_blocks(
             tc = tool_pairs[pi]
             tid = str(tc.get("id") or "")
             blocks.append({"type": "tool_use", "id": tid,
-                           "name": str(tc.get("name") or ""), "input": tc.get("input") or {}})
+                           "name": str(tc.get("name") or ""), "input": tc.get("input") or {},
+                           **({"round_key": tc["round_key"]} if tc.get("round_key") else {})})
             r = results_by_id.get(tid)
             if r is not None:
                 status = str(r.get("status") or "done")
                 blocks.append({
+                    **({"round_key": r["round_key"]} if r.get("round_key") else {}),
                     "type": "tool_result", "tool_use_id": tid,
                     "status": "error" if (r.get("is_error") or status == "error") else "done",
                     "content": str(r.get("content") or ""), "is_error": bool(r.get("is_error")),
@@ -253,7 +313,10 @@ def _build_turn_blocks(
             pi += 1
         # Rester: tanker der ikke fik en markør må ikke tabes.
         while tank_i < len(tanker):
-            blocks.append(_tanke_blok(tanker[tank_i]))
+            _tb = _tanke_blok(tanker[tank_i])
+            if tanke_keys[tank_i]:
+                _tb["round_key"] = tanke_keys[tank_i]
+            blocks.append(_tb)
             tank_i += 1
         # Rester: segmenter der ikke fik en markør må ikke tabes.
         if segments:
@@ -281,11 +344,13 @@ def _build_turn_blocks(
                 "id": tid,
                 "name": str(tc.get("name") or ""),
                 "input": tc.get("input") or {},
+                **({"round_key": tc["round_key"]} if tc.get("round_key") else {}),
             })
             r = results_by_id.get(tid)
             if r is not None:
                 status = str(r.get("status") or "done")
                 blocks.append({
+                    **({"round_key": r["round_key"]} if r.get("round_key") else {}),
                     "type": "tool_result",
                     "tool_use_id": tid,
                     "status": "error" if (r.get("is_error") or status == "error") else "done",
@@ -298,9 +363,25 @@ def _build_turn_blocks(
     # (interleave + fallback): ét settlet element pr. tool-kald + narration.
     # Fail-open: en fejl her må aldrig vælte blok-bygningen for et live run.
     try:
-        blocks.extend(_build_progress_blocks(tool_calls, tool_results))
+        _spor = _build_progress_blocks(tool_calls, tool_results)
     except Exception:
-        pass
-    return blocks
+        # Fail-open: et brudt spor maa ikke vaelte blok-bygningen for et live run
+        _spor = []
+    if _spor:
+        # 30/10-2026 (Bjoern: «knaekket i enden»): spoeret blev lagt BAGEST, saa
+        # en gemt besked med mange kald sluttede i 41 progress-blokke (maalt:
+        # chat_messages 236638, svar paa index 143, spor 144-184). Klienten
+        # tegner dem som efter-arbejde, og turen ser ud som om den fortsatte
+        # efter den var slut. Spoeret skal ligge FOER den sidste tekstblok, saa
+        # beskeden slutter i `final_answer` — samme regel som
+        # `_flyt_afslutning_til_sidst` bruger paa live-vejen.
+        if blocks and blocks[-1].get("type") == "text":
+            # Kun naar SVARET er kernens sidste blok. Er teksten en mellemtekst
+            # (flere kald bagefter), hoerer spoeret til hele turen og skal
+            # fortsat bagerst — ellers flyttede vi sporet ind midt i arbejdet.
+            blocks[-1:-1] = _spor
+        else:
+            blocks.extend(_spor)
+    return _mark_text_phases(blocks)
 
 

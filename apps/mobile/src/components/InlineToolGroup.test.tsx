@@ -114,34 +114,46 @@ it('en tanke EFTER det sidste kald staar til sidst i folden', async () => {
   expect(r.indexOf('Læste a.py')).toBeLessThan(r.indexOf('thinking-summary'))
 })
 
-it('runde-linjen har hverken prikker eller klokke mens den kører — de er flyttet', async () => {
-  // Bjørn 30/9-2026: de tre prikker og min/sec-tælleren sad i runde-linjen, men
-  // runden slukkes undervejs mens arbejdet fortsætter. Begge hører derfor til
-  // arbejdslinjen nederst nu (se `Arbejdslinje.test.tsx`), og her skal de ikke
-  // længere findes — hverken mens runden kører eller efter.
-  const s = await render(<InlineToolGroup items={[item({ running: true }), item()]} />)
+it('turens ur staar paa linjen naar den faar et starttidspunkt', async () => {
+  // Bjørn 11/10-2026: klokken er flyttet TILBAGE hertil fra arbejdslinjen —
+  // men det er nu TURENS tid (`turStart`), ikke rundens egen levetid. Uden et
+  // starttidspunkt (fx en runde der ikke er turens sidste) staar der intet tal.
+  const s = await render(
+    <InlineToolGroup items={[item({ running: true }), item()]} turStart={Date.now() - 3000} />,
+  )
   expect(s.getByText('Læser 2 filer')).toBeTruthy()
+  expect(s.getByTestId('runde-tid')).toBeTruthy()
+  // Prikkerne kommer derimod IKKE tilbage: pulsen i spidsen bærer «der sker noget».
   expect(s.queryByTestId('prikker', { includeHiddenElements: true })).toBeNull()
-  expect(s.queryByTestId('runde-tid')).toBeNull()
+  const uden = await render(<InlineToolGroup items={[item(), item()]} />)
+  expect(uden.queryByTestId('runde-tid')).toBeNull()
 })
 
-it('caret\'en kommer FOERST når runden er færdig — mens den kører er der ingen', async () => {
-  // Prikkerne delte cellen med caret'en. Da de flyttede, stod cellen tom mens
-  // runden kørte — og et tomt løfte er værre end ingen dør: chevronen vises
-  // nu kun når der faktisk ER noget at folde ud.
+it("caret'en afslutter linjen — ogsaa mens runden kører", async () => {
+  // Bjørn 11/10-2026: `>` er linjens afslutning, ikke bare rundens dør når den
+  // er færdig. Før stod den kun på færdige runder, fordi prikkerne delte
+  // cellen med den.
   const kører = await render(<InlineToolGroup items={[item({ running: true }), item()]} />)
-  expect(kører.queryByTestId('tool-status-caret')).toBeNull()
+  expect(kører.getByTestId('tool-status-caret')).toBeTruthy()
   const færdig = await render(<InlineToolGroup items={[item(), item()]} />)
   expect(færdig.getByTestId('tool-status-caret')).toBeTruthy()
 })
 
-it('</> står fast — også når runden er færdig (Bjørn 19/9-2026)', async () => {
+it('cellen skifter ikke bredde når mærket skifter — linjen må ikke hoppe', async () => {
+  // Måler `tool-spark`-CELLEN, ikke glyfen: puls og `</>` har forskellig form,
+  // men skal bo i samme kasse. Ellers ville hele linjen rykke hver gang mærket
+  // skifter — og det sker nu gennem hele turen.
+  //
+  // Hed oprindeligt «</> står fast» (Bjørns valg 19/9-2026). Mærket skifter nu
+  // med `arbejder`; kassen gør ikke.
   const bredde = (s: Awaited<ReturnType<typeof render>>) => {
     const st = s.getByTestId('tool-spark').props.style
     return Object.assign({}, ...(Array.isArray(st) ? st.filter(Boolean) : [st])).width
   }
-  const koer = await render(<InlineToolGroup items={[item({ running: true }), item()]} />)
-  expect(bredde(koer)).toBe(20)
+  const arbejder = await render(
+    <InlineToolGroup items={[item()]} streaming sidste svarBegyndt={false} />,
+  )
+  expect(bredde(arbejder)).toBe(20)
   const faerdig = await render(<InlineToolGroup items={[item(), item()]} />)
   expect(bredde(faerdig)).toBe(20)
 })
@@ -193,28 +205,33 @@ it('uden sætning står den mekaniske tekst', async () => {
 })
 
 /**
- * Klokken er flyttet til arbejdslinjen (Bjørn 30/9-2026).
+ * Klokken er flyttet ud af den enkelte runde (Bjørn 30/9-2026).
  *
  * Runde-linjen bar sin egen min/sec-tæller. Men runden er kort og slukkes
  * undervejs, mens arbejdet fortsætter — så et tal der forsvinder midt i
- * arbejdet er værre end ingen tal. Tælleren bor nu i arbejdslinjen nederst i
- * beskeden, sammen med prikkerne og token-tallet (`Arbejdslinje.test.tsx`).
+ * arbejdet er værre end ingen tal.
  *
- * Her skal derfor INTET tal stå — hverken mens runden kører eller efter.
- * «0s»-reglen er væk med den: den fandtes kun fordi klokken stod her.
+ * Bjørn 11/10-2026: tallet flyttede IND i runde-linjen igen — men som TURENS
+ * ur (`turStart`), ikke rundens eget. Det er hele forskellen: bærer linjen
+ * sit eget ur, starter det forfra hver gang den monteres. Tallet læses
+ * gennem `RullendeUr`s accessibilityLabel, fordi hvert ciffer er sit eget
+ * hjul (`RullendeTal.test.tsx`).
  */
-it('runde-linjen viser INGEN tid — klokken er flyttet til arbejdslinjen', async () => {
-  jest.useFakeTimers()
-  try {
-    const s = await render(<InlineToolGroup items={[item({ running: true }), item()]} />)
-    await act(async () => { jest.advanceTimersByTime(3000) })
-    await s.rerender(<InlineToolGroup items={[item(), item()]} />)
-    expect(s.queryByTestId('runde-tid')).toBeNull()
-    expect(s.queryByText('3s')).toBeNull()
-    expect(s.queryByText('0s')).toBeNull()
-  } finally {
-    jest.useRealTimers()
-  }
+it('turens ur foelger starttidspunktet — ikke hvornaar linjen blev monteret', async () => {
+  // Det var hele pointen med at flytte uret ud af komponenten: baerer linjen
+  // sit eget ur (`useRef(Date.now())`), starter det forfra hver gang den
+  // monteres, og tiden springer tilbage midt i turen. Med `turStart` udefra
+  // maaler den TUREN — ogsaa naar runden skifter.
+  const start = Date.now()
+  const s = await render(
+    <InlineToolGroup items={[item({ running: true }), item()]} turStart={start - 3000} />,
+  )
+  // `RullendeUr` deler tallet i ét hjul pr. CIFER, så der findes ingen enkelt
+  // tekst-node «3s» — tallet læses gennem komponentens eget accessibilityLabel.
+  expect(s.getByLabelText('3s')).toBeTruthy()
+  await s.rerender(<InlineToolGroup items={[item(), item()]} turStart={start - 9000} />)
+  expect(s.getByLabelText('9s')).toBeTruthy()
+  expect(s.queryByLabelText('0s')).toBeNull()
 })
 
 /**
@@ -523,7 +540,16 @@ describe('linjen holder sig inden for skaermen', () => {
     // [0] er SVG-rammen i den koerende gren; [1] er label-skiftets lag og [2]
     // cellen — de to findes i begge tilstande.
     for (const running of [true, false]) {
-      const s = await render(<InlineToolGroup items={[item({ label: 'x'.repeat(200), running })]} />)
+      // Shimmer-tilstanden kraever HELE kaeden siden 4/10-2026: `running` alene
+      // er ikke nok — runden skal ogsaa vaere turens SIDSTE, og slutsvaret maa
+      // ikke vaere begyndt (se `visShimmer` i `InlineToolGroup`). Testen maaler
+      // stadig layoutet i BEGGE tilstande; den fremkalder dem blot som fladen
+      // nu goer. Uden `streaming`/`sidste` faldt den koerende gren tilbage til
+      // den faerdige, og `glidende-tekst` fandtes ikke i traeet.
+      const s = await render(<InlineToolGroup
+        items={[item({ label: 'x'.repeat(200), running })]}
+        streaming={running} sidste={running}
+      />)
       const vej = vejTil(s.toJSON(), running ? 'glidende-tekst' : 'linje-titel')
       expect(vej).not.toBeNull()
       // Sidste led i vejen er knuden selv; foraeldrene ligger lige foer den.
@@ -558,5 +584,116 @@ describe('linjen holder sig inden for skaermen', () => {
     expect(boern.filter((b) => b.flexShrink === 1)).toHaveLength(1)
     expect(boern.filter((b) => b.flexShrink === 0)).toHaveLength(boern.length - 1)
     expect(stil(vejTil(s.toJSON(), 'tool-status-caret')!.at(-1)).flexShrink).toBe(0)
+  })
+})
+
+// ── Shimmeren lever gennem hullet mellem runder (4/10-2026) ────────────────
+//
+// Bjørn 3/10-2026: «i runde linjerne … skal shimmer fortsætte til første tænke
+// i næste runde, ellers opstår der et par sekunders stilhed hvor du tænker».
+//
+// `running` alene slukker i samme sekund sidste kald får sit resultat — og
+// præcis dér tænker modellen på den næste. Reglen er derfor
+// `streaming && sidste && (running || !svarBegyndt)`, spejlet fra desk's
+// `RaekkeTranskript.tsx:341`. Den er ikke «der er kommet tekst efter
+// værktøjet»: rundeopsummeringen lander MED resultatet og ville slukke
+// shimmeren i det vindue den skal dække.
+describe('shimmeren lever gennem hullet mellem runder', () => {
+  const glimter = (s: Awaited<ReturnType<typeof render>>) =>
+    vejTil(s.toJSON(), 'glidende-tekst') !== null
+
+  it('en FAERDIG runde glimter stadig — naar slutsvaret ikke er begyndt', async () => {
+    const s = await render(
+      <InlineToolGroup items={[item()]} streaming sidste svarBegyndt={false} />,
+    )
+    expect(glimter(s)).toBe(true)
+  })
+
+  it('den slukker naar slutsvaret begynder', async () => {
+    const s = await render(<InlineToolGroup items={[item()]} streaming sidste svarBegyndt />)
+    expect(glimter(s)).toBe(false)
+  })
+
+  it('en runde der IKKE er turens sidste glimter ikke', async () => {
+    // Alt før den sidste er overhalet af noget der kom bagefter — det er
+    // selve beviset for at den er færdig.
+    const s = await render(
+      <InlineToolGroup items={[item()]} streaming sidste={false} svarBegyndt={false} />,
+    )
+    expect(glimter(s)).toBe(false)
+  })
+
+  it('en historisk runde — ikke streaming — glimter ikke', async () => {
+    const s = await render(<InlineToolGroup items={[item()]} />)
+    expect(glimter(s)).toBe(false)
+  })
+
+  it('et KOERENDE kald glimter — ogsaa naar svaret er begyndt', async () => {
+    const s = await render(
+      <InlineToolGroup items={[item({ running: true })]} streaming sidste svarBegyndt />,
+    )
+    expect(glimter(s)).toBe(true)
+  })
+})
+
+it('pacing skjuler hele den aktive linje uden at afmontere ur eller indhold', async () => {
+  const start = Date.now() - 3000
+  const s = await render(
+    <InlineToolGroup items={[item({ running: true })]} streaming sidste
+      turStart={start} pacingSkjult />,
+  )
+  const linje = s.getByTestId('active-work-line', { includeHiddenElements: true })
+  expect(linje.props.accessibilityElementsHidden).toBe(true)
+  expect(linje.props.pointerEvents).toBe('none')
+  expect(s.getByTestId('runde-tid', { includeHiddenElements: true })).toBeTruthy()
+
+  await s.rerender(
+    <InlineToolGroup items={[item({ running: true })]} streaming sidste
+      turStart={start} pacingSkjult={false} />,
+  )
+  expect(s.getByTestId('active-work-line').props.accessibilityElementsHidden).toBe(false)
+  expect(s.getByTestId('runde-tid')).toBeTruthy()
+})
+
+describe('maerket i spidsen lever HELE den aktive linje', () => {
+  const pulser = (s: Awaited<ReturnType<typeof render>>) =>
+    vejTil(s.toJSON(), 'runde-puls') !== null
+
+  it('pulsen bliver i linjen i hullet mellem to kald — ogsaa naar forklaringen lander', async () => {
+    // Bjørn 11/10-2026: «animation vises et split sekund og saa skiftes den
+    // naar forklaring kommer». Mellem to kald er `running` false mens
+    // forklaringen lander — og maerket faldt til `</>`. Pulsen hoerer til
+    // HELE den aktive linje, ikke til det enkelte kald.
+    //
+    // MUT: giv maerket `running` i stedet for `arbejder` → pulsen forsvinder
+    // praecis i det vindue Bjørn pegede paa → fanger.
+    const s = await render(
+      <InlineToolGroup items={[item()]} streaming sidste svarBegyndt={false} />,
+    )
+    expect(pulser(s)).toBe(true)
+  })
+
+  it('`</>` kommer tilbage naar slutsvaret begynder', async () => {
+    const s = await render(<InlineToolGroup items={[item()]} streaming sidste svarBegyndt />)
+    expect(pulser(s)).toBe(false)
+  })
+
+  it('en FAERDIG runde i traaden baerer `</>` — ikke pulsen', async () => {
+    const s = await render(<InlineToolGroup items={[item()]} />)
+    expect(pulser(s)).toBe(false)
+  })
+
+  it('en runde der IKKE er turens sidste baerer `</>`', async () => {
+    const s = await render(
+      <InlineToolGroup items={[item()]} streaming sidste={false} svarBegyndt={false} />,
+    )
+    expect(pulser(s)).toBe(false)
+  })
+
+  it('et KOERENDE kald pulser — ogsaa naar slutsvaret er begyndt', async () => {
+    const s = await render(
+      <InlineToolGroup items={[item({ running: true })]} streaming sidste svarBegyndt />,
+    )
+    expect(pulser(s)).toBe(true)
   })
 })

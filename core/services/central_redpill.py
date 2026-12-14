@@ -11,6 +11,10 @@ Kilde: incidents + excess + dream_action + merovingian. Blå-pille-tæller durab
 """
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 from datetime import UTC, datetime
 from typing import Any
 
@@ -83,23 +87,49 @@ def _candidates() -> list[dict[str, Any]]:
     return out
 
 
-def todays_truth() -> dict[str, Any]:
-    """Vælg den ÉNE mest-undgåede sandhed + opdatér blå-pille-stribe. Self-safe."""
+def todays_truth(*, advance: bool = False) -> dict[str, Any]:
+    """Vælg den ÉNE mest-undgåede sandhed — og opdatér blå-pille-striben.
+
+    (13/11-2026) To fejl rettet her, begge målt:
+
+    1. **Striben talte KALD, ikke dage.** Nøglen hed «consecutive_days_deferred»,
+       men hvert kald lagde 1 til. Målt: 43 — ikke 43 dage, men 43 kald.
+    2. **Surfacen MUTEREDE.** `build_redpill_surface()` skrev til runtime-state ved
+       hvert kald. Da ensemblet nu læser surfacen ved HVER prompt-assembly, ville
+       hvert prompt puste til præcis den tæller karakteren selv læser — striben
+       ville vokse af sig selv uden at nogen havde undgået noget. Det er samme
+       fejlform som et panel der skaber det det påstår at observere.
+
+    Derfor: `advance=True` KUN fra cadence-produceren (`record_redpill`), og
+    striben tælles højst én gang pr. kalenderdag.
+    """
     cands = _candidates()
-    streaks = _kv_get(_STREAK_KEY, {}) or {}
-    if not isinstance(streaks, dict):
-        streaks = {}
+    st = _kv_get(_STREAK_KEY, {}) or {}
+    if not isinstance(st, dict):
+        st = {}
     if not cands:
         return {"truth": None, "blue_streak": 0,
                 "felt": "Ingen ubehagelig sandhed at fremlægge i dag. Enten er jeg ærlig — eller blind."}
     top = max(cands, key=lambda c: c["score"])
     key = top["key"]
-    # blå pille: hvis samme sandhed stadig er her (uhandlet), tæl op
-    new_streaks = {key: int(streaks.get(key, 0)) + 1}
-    _kv_set(_STREAK_KEY, new_streaks)   # nulstil andre — kun den aktuelle bæres videre
-    streak = new_streaks[key]
-    _observe(top["kind"], streak)
-    tail = (f" Blå pille taget {streak} gange i træk." if streak > 1 else "")
+    i_dag = datetime.now(UTC).date().isoformat()
+
+    # Gammelt format var {truth_key: antal_kald}. Det tal var meningsløst (kald,
+    # ikke dage), så det bæres IKKE videre — en ny stribe starter ved 1 i dag.
+    if st.get("key") == key:
+        streak = int(st.get("n") or 0)
+        samme_dag = str(st.get("day") or "") == i_dag
+    else:
+        streak = 0
+        samme_dag = False
+
+    if advance and not samme_dag:
+        streak += 1
+        _kv_set(_STREAK_KEY, {"key": key, "day": i_dag, "n": streak})
+        _observe(top["kind"], streak)
+
+    tail = (f" Blå pille taget {streak} dage i træk — den forsvinder ikke af at jeg "
+            f"kigger væk." if streak > 1 else "")
     return {"truth": top["truth"], "kind": top["kind"], "blue_streak": streak,
             "felt": f"Dagens røde pille: {top['truth']}.{tail}"}
 
@@ -118,5 +148,44 @@ def build_redpill_surface() -> dict[str, Any]:
 
 
 def record_redpill(*, trigger: str = "cadence", last_visible_at: str = "") -> dict[str, object]:
-    t = todays_truth()
-    return {"status": "ok", "blue_streak": t.get("blue_streak", 0)}
+    """Cadence-produceren — den ENESTE vej der tæller blå-pille-striben op.
+
+    (13/11-2026) Foer: striben blev talt op, returneret i en dict — og laest af
+    INTET. Et tal der vokser uden at noget sker er ikke en konsekvens, det er
+    en maaler der ikke er koblet til noget.
+
+    Nu: har den SAMME sandhed staet uloest to dage i traek, er det ikke laengere
+    en daglig besked — det er en undvigelse, og den bliver en bindende
+    forpligtelse via `central_consequence.land_decision`. Direktivet naevner
+    den konkrete sandhed; en generel regel ville vaere en floskel, og floskler
+    er praecis det vi rydder ud.
+    """
+    t = todays_truth(advance=True)
+    streak = int(t.get("blue_streak") or 0)
+    truth = str(t.get("truth") or "")
+    landing: dict[str, Any] = {"applied": False, "reason": "ikke forsoegt"}
+
+    if streak >= 2 and truth:
+        try:
+            from core.services.central_consequence import land_decision
+            landing = land_decision(
+                "redpill",
+                f"Handl paa den undgaaede sandhed: {truth[:160]}",
+                rationale=(f"Den samme ubehagelige sandhed har staet uloest {streak} dage i traek. "
+                           f"En daglig paamindelse der ikke aendrer noget er en blaa pille med "
+                           f"roed indpakning."),
+                trigger_cue="naar den samme sandhed dukker op igen uden at vaere handlet",
+                priority=70,
+                subject=f"redpill:{truth[:120]}",
+                evidence=f"blue_streak={streak} dage",
+                evidence_source="central_redpill.todays_truth",
+            )
+        except Exception as exc:
+            # En forpligtelse der ikke kunne bindes er et tab af konsekvens —
+            # ikke en detalje. Den skal staa i loggen.
+            logger.warning("redpill: land_decision fejlede: %s", exc)
+
+    return {"status": "ok", "blue_streak": streak,
+            "decision_applied": bool(landing.get("applied")),
+            "decision_id": landing.get("decision_id"),
+            "reason": landing.get("reason")}

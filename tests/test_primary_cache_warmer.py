@@ -348,6 +348,9 @@ class TestMainEntryPoint:
     @pytest.fixture(autouse=True)
     def _mock_prompt(self, monkeypatch):
         """Mock _fetch_system_prompt so main() doesn't try to import core (12s delay)."""
+        monkeypatch.setattr("scripts.primary_cache_warmer._nyeste_session_id", lambda **kw: "fixture-session")
+        monkeypatch.setattr("scripts.primary_cache_warmer._sæt_warmer_kontekst", lambda *a, **kw: object())
+        monkeypatch.setattr("scripts.primary_cache_warmer._nulstil_warmer_kontekst", lambda token: None)
         monkeypatch.setattr(
             "scripts.primary_cache_warmer._fetch_system_prompt",
             # **kwargs: warmeren er multi-user → kalder med workspace_name=...
@@ -405,7 +408,7 @@ def test_fetch_warmer_tools_are_normalized_with_type(monkeypatch):
     monkeypatch.setattr(w, "_fetch_warmer_tools", w._fetch_warmer_tools)  # ensure real
     import core.tools.simple_tools as st
     import core.tools.copilot_tool_pruning as ctp
-    monkeypatch.setattr(st, "get_tool_definitions", lambda: raw)
+    monkeypatch.setattr(st, "get_tool_definitions", lambda **_kw: raw)
     monkeypatch.setattr(ctp, "select_tools_for_visible",
                         lambda tools, **kw: list(tools))
     out = w._fetch_warmer_tools()
@@ -413,3 +416,187 @@ def test_fetch_warmer_tools_are_normalized_with_type(monkeypatch):
     # ALLE tools skal nu have 'type' (ellers 400 på DeepSeek).
     assert all("type" in t for t in out), f"u-normaliseret: {[t for t in out if 'type' not in t]}"
     assert all(t.get("type") == "function" for t in out)
+
+
+def test_varmeren_sender_det_LAaste_saet_ikke_prunerens(monkeypatch):
+    """REGRESSION (målt 14/11-2026): varmeren kaldte `select_tools_for_visible`
+    direkte og sendte 58 værktøjer, mens hver ægte session sendte 85-103. To
+    forskellige arrays er to cache-segmenter, så den har aldrig ramt en tur —
+    og intet fejlede, fordi et varmt kald uden hit ser ud som et varmt kald.
+
+    Vagten holder fast at varmeren går gennem den LÅSTE liste når den findes.
+    """
+    import scripts.primary_cache_warmer as w
+    import core.tools.simple_tools as st
+    import core.services.turens_vaerktoejer as tv
+
+    laast = [{"type": "function", "function": {"name": "kun_fra_laasen"}}]
+    monkeypatch.setattr(st, "get_tool_definitions", lambda **_kw: [{"type": "function",
+                        "function": {"name": "fra_kataloget"}}])
+    monkeypatch.setattr(tv, "vaerktoejer_for_session",
+                        lambda alle, *, session_id: list(laast))
+
+    out = w._fetch_warmer_tools(session_id="en-session")
+    navne = {(t.get("function") or {}).get("name") for t in out or []}
+    assert navne == {"kun_fra_laasen"}, (
+        f"varmeren brugte ikke det låste sæt: {sorted(navne)}")
+
+
+def test_varmeren_falder_tilbage_naar_intet_er_laast(monkeypatch):
+    """Uden en lås (ny session, eller compaction flyttede epoken) findes der
+    intet rigtigt array at matche. Så skal den falde tilbage til pruneren —
+    ikke sende ingenting."""
+    import scripts.primary_cache_warmer as w
+    import core.tools.simple_tools as st
+    import core.services.turens_vaerktoejer as tv
+    import core.tools.copilot_tool_pruning as ctp
+
+    monkeypatch.setattr(st, "get_tool_definitions", lambda **_kw: [
+        {"type": "function", "function": {"name": "fra_kataloget"}}])
+    monkeypatch.setattr(tv, "vaerktoejer_for_session", lambda alle, *, session_id: None)
+    monkeypatch.setattr(ctp, "select_tools_for_visible",
+                        lambda tools, **kw: list(tools))
+
+    out = w._fetch_warmer_tools(session_id="en-session")
+    navne = {(t.get("function") or {}).get("name") for t in out or []}
+    assert navne == {"fra_kataloget"}, "faldt ikke tilbage til pruneren"
+
+
+def test_varmeren_henter_kataloget_i_samme_scope_som_prompten(monkeypatch):
+    import scripts.primary_cache_warmer as w
+    import core.tools.simple_tools as st
+
+    scopes: list[str] = []
+    monkeypatch.setattr(
+        st, "get_tool_definitions",
+        lambda *, scope: scopes.append(scope) or [
+            {"type": "function", "function": {"name": "scope_tool"}},
+        ],
+    )
+    monkeypatch.setattr(
+        "core.tools.copilot_tool_pruning.select_tools_for_visible",
+        lambda tools, **_kw: tools,
+    )
+    w._fetch_warmer_tools(tool_scope="code")
+    assert scopes == ["code"]
+
+
+def test_den_tomme_scope_varmes_ikke():
+    """Den tomme variant skal IKKE varmes — det er målt, ikke antaget.
+
+    Historikken er værd at huske, fordi den er min egen fejl: 14/11-2026 blev
+    ``""`` tilføjet til ``_WARM_SCOPES`` ud fra en hypotese om at 15 % af
+    turene kørte iskolde fordi varianten ikke blev varmet. Timen efter viste
+    målingen det modsatte — de tomme ture ramte deres egen cache lige så godt
+    som chat-turene:
+
+        tom  : 145 ture, 7 kolde (4,8 %), median 99,1 % hit
+        chat : 723 ture, 37 kolde (5,1 %), median 99,5 % hit
+
+    Varmeren fik 3,4 % hit til $0,0025 pr. kald — den bygger prefixet ti
+    minutter før nogen tur bruger det, og så er netop dét prefix udløbet.
+    Målt pris: ~$3,24/dag for nul gavn.
+
+    Tilføjer nogen den igen, skal de kunne pege på en måling der viser at de
+    tomme ture ER kolde. Denne vagt kræver det modsatte bevis.
+    """
+    import scripts.primary_cache_warmer as w
+
+    assert "" not in w._WARM_SCOPES, (
+        "den tomme scope-variant blev varmet igen. Det kostede ~$3,24/dag for "
+        "3,4 % hit i den ene måling vi har — de tomme ture rammer deres egen "
+        "cache (4,8 % kolde mod chat-variantens 5,1 %). Vis en ny måling først.")
+    assert "chat" in w._WARM_SCOPES
+
+
+def test_foraeldroese_workspaces_varmes_ikke(_fake_home, _fake_env, monkeypatch):
+    """En workspace uden bruger må ikke varmes.
+
+    Målt 25/11-2026: 11 mapper blev varmet, hvoraf 7 var forældreløse
+    (``Bjorn``, ``Bjørn``, ``freelance``, ``public``, ``superteam``,
+    ``toku-agent``, ``toku-job``). De har alle SOUL.md og USER.md, så
+    discovery-heuristikken alene fanger dem ikke — og 14 af 22 kald per
+    kørsel gik til en prefix-variant ingen samtale kan ramme.
+    """
+    import scripts.primary_cache_warmer as w
+
+    monkeypatch.setattr(w, "_nyeste_session_id", lambda **kw: "owned-session")
+    monkeypatch.setattr(w, "_sæt_warmer_kontekst", lambda *a, **kw: object())
+    monkeypatch.setattr(w, "_nulstil_warmer_kontekst", lambda token: None)
+    monkeypatch.setattr(w, "_fetch_system_prompt", lambda *a, **kw: "prompt")
+    monkeypatch.setattr(w, "_discover_active_workspaces", lambda: ["bjorn", "foraeldroes"])
+    monkeypatch.setattr(w, "_brugere_pr_workspace", lambda: {"bjorn": "uid-bjorn"})
+    varmet: list[str] = []
+    monkeypatch.setattr(w, "_warm_one_workspace", lambda navn, **kw: varmet.append(navn))
+    monkeypatch.setattr(w, "_touch_last_run", lambda: None)
+
+    assert w.main(["--dry-run"]) == 0
+    assert set(varmet) == {"bjorn"}, f"forældreløs workspace blev varmet: {varmet}"
+
+
+def test_fejlende_brugeropslag_slukker_ikke_varmeren(_fake_home, _fake_env, monkeypatch):
+    """Kan brugerlisten ikke læses, skal varmeren køre som før — ikke springe alt over.
+
+    Forskellen mellem «ingen bruger» og «ved det ikke» er hele pointen: det
+    første er grund til at springe over, det andet er en fejl der ikke må
+    slukke en baggrundsjob. Målt undervejs: uden denne gren sprang varmeren
+    alle workspaces over i et miljø hvor brugeropslaget fejlede, og skrev
+    derfor ingen log overhovedet.
+    """
+    import scripts.primary_cache_warmer as w
+
+    monkeypatch.setattr(w, "_nyeste_session_id", lambda **kw: "owned-session")
+    monkeypatch.setattr(w, "_sæt_warmer_kontekst", lambda *a, **kw: object())
+    monkeypatch.setattr(w, "_nulstil_warmer_kontekst", lambda token: None)
+    monkeypatch.setattr(w, "_fetch_system_prompt", lambda *a, **kw: "prompt")
+    monkeypatch.setattr(w, "_discover_active_workspaces", lambda: ["bjorn", "lotte"])
+    monkeypatch.setattr(w, "_brugere_pr_workspace", lambda: None)
+    varmet: list[str] = []
+    monkeypatch.setattr(w, "_warm_one_workspace", lambda navn, **kw: varmet.append(navn))
+    monkeypatch.setattr(w, "_touch_last_run", lambda: None)
+
+    assert w.main(["--dry-run"]) == 0
+    assert set(varmet) == {"bjorn", "lotte"}, "et fejlende opslag må ikke slukke varmeren"
+
+
+def test_varmer_prefixet_er_den_besked_turen_faktisk_sender():
+    """Vagten måler mod det der SENDES, ikke mod en funktion.
+
+    Det er hele fejlklassen: `TestCachePrefixInvariant` sammenlignede to
+    funktioner med hinanden og var grøn i månedsvis mens varmeren byggede en
+    anden prompt end turen. Her bygges begge sider ad den vej der faktisk
+    bruges — varmerens `_fetch_system_prompt` mod
+    `_build_visible_chat_messages_for_github`, som er den der leverer
+    systembeskeden til provideren.
+
+    ``code`` er udeladt med vilje og med tal: varmeren bygger 71.729 tegn,
+    turen sender 71.606 — 123 tegn for meget, en sektion code-varianten ikke
+    har. Det er en egen divergens (code er ~7 % af turene) og skal løses for
+    sig; en vagt her ville ellers melde den som denne fejls skyld.
+    """
+    from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
+    from core.services.visible_model import _build_visible_chat_messages_for_github
+    import scripts.primary_cache_warmer as w
+
+    session_id = "chat-1fa646106874479db4c6c4b8b8868f59"
+    for scope in ("chat", ""):
+        token = set_tool_scope(scope)
+        try:
+            warm = w._fetch_system_prompt("bjorn", tool_scope=scope)
+            msgs = _build_visible_chat_messages_for_github(
+                "hej", session_id=session_id,
+                provider="deepseek", model=w.DEFAULT_MODEL)
+            sendt = [m for m in msgs if m.get("role") == "system"][0]["content"]
+        finally:
+            reset_tool_scope(token)
+
+        assert warm, f"varmeren byggede intet for scope={scope!r}"
+        if warm == sendt:
+            continue
+        i = 0
+        while i < min(len(warm), len(sendt)) and warm[i] == sendt[i]:
+            i += 1
+        raise AssertionError(
+            f"scope={scope!r}: varmer ({len(warm)}) != sendt ({len(sendt)}), "
+            f"divergerer ved tegn {i}: varmer={warm[max(0,i-40):i+60]!r} "
+            f"sendt={sendt[max(0,i-40):i+60]!r}")

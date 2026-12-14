@@ -20,6 +20,12 @@ export interface StreamState {
   provider: string
   lane: string
   blocks: ContentBlock[]
+  /** Løbende tekst, som serveren endnu ikke har klassificeret som syntese/slutsvar. */
+  provisionalText: string
+  /** Den bekræftede blok holdes skjult, indtil den kan afløse forhåndsvisningen. */
+  provisionalBlockIndex: number | null
+  /** Bekræftet tekst-delta uden startblok efter et relay-gap. */
+  provisionalMissingBlockIndex: number | null
   workingStep: string | null
   /**
    * Værktøjets RÅ navn fra `working_step` (fx `read_file`).
@@ -29,6 +35,45 @@ export interface StreamState {
    * bygge sætningen i Jarvis' egen (se `lib/arbejdslinje.ts`).
    */
   workingAction: string | null
+
+  /**
+   * Når TUREN begyndte — ikke runden. Millisekunder, eller null før første tur.
+   *
+   * Linjen nederst viser hele turens tid, og den skal overleve at linjen
+   * remonteres mellem to værktøjskald. Et ur inde i komponenten
+   * (`useRef(Date.now())`) starter forfra hver gang den monteres — det gjorde
+   * tiden til RUNDENS, og den nulstillede midt i turen hver gang et værktøj
+   * skiftede. Starttidspunktet hører til turen og bor derfor her.
+   *
+   * Sættes ved `message_start` når en NY tur begynder, og bevares gennem en
+   * genforbindelse: et ur der springer tilbage midt i svaret er værre end
+   * ingen ur.
+   */
+  turStart: number | null
+
+  /**
+   * Serveren har bekræftet at ARBEJDSFASEN er slut — `final_answer_start`.
+   *
+   * Det er ikke «der er kommet tekst efter værktøjet»: rundeopsummeringen
+   * (`tool_use_summary`) lander lige når værktøjet er færdigt, og talte den
+   * som «svaret er begyndt», døde runde-linjens shimmer i præcis det vindue
+   * hvor modellen tænker på næste runde. Bjørn 3/10-2026 (desk): «shimmer
+   * skal fortsætte til første tænke i næste runde, ellers opstår der et par
+   * sekunders stilhed hvor du tænker».
+   */
+  finalAnswerStarted: boolean
+
+  /**
+   * SKIP-TUR (skip-reply v2, rettet efter GPT's PR #29-review, P2).
+   *
+   * `true` = den aktuelle tur blev åbnet af en `message_start` med
+   * `run_id="skipped"`, altså en sprunget tur uden reelt run. Kun da må
+   * `reply_skipped` afslutte turen. Et forsinket/fremmed skip uden markør
+   * ignoreres, så det ikke kan lukke et nyere aktivt run. Rydes af et
+   * reelt `message_start`, af `message_stop` og af `reply_skipped` selv.
+   * Sentinel'et alene er ikke korrelation nok.
+   */
+  skipTur: boolean
 
   research: ResearchUiState | null
   usage: { input: number; output: number; cacheHit: number; cacheMiss: number }
@@ -75,11 +120,26 @@ export function initialStreamState(): StreamState {
     provider: '',
     lane: '',
     blocks: [],
+    provisionalText: '',
+    provisionalBlockIndex: null,
+    provisionalMissingBlockIndex: null,
     workingStep: null,
     workingAction: null,
+    turStart: null,
+    finalAnswerStarted: false,
+    skipTur: false,
     research: null,
     usage: { input: 0, output: 0, cacheHit: 0, cacheMiss: 0 }
   }
+}
+
+/** Vis uafklaret tekst live uden at vise den bekræftede kopi to gange. */
+export function visibleStreamBlocks(state: StreamState): ContentBlock[] {
+  if (!state.provisionalText) return state.blocks
+  const blocks = state.provisionalBlockIndex == null
+    ? state.blocks
+    : state.blocks.filter((_, index) => index !== state.provisionalBlockIndex)
+  return [...blocks, { type: 'text', text: state.provisionalText }]
 }
 
 function estimateOutputTokens(blocks: ContentBlock[]): number {
@@ -130,27 +190,72 @@ function medEtiket(
 
 export function streamReducer(state: StreamState, event: StreamEvent): StreamState {
   switch (event.type) {
-    case 'message_start':
+    case 'message_start': {
+      // ── BLINKET (Bjørn 1/10-2026) ────────────────────────────────────────
+      // `message_start` bærer kun et run_id hvis et tidligere legacy-event har
+      // båret det (visible_runs_sse_v2.py:705) — kommer den før, er id'et TOMT,
+      // og `system_event(kind='run')` sætter derefter det rigtige. Her blev
+      // `blocks` ryddet UBETINGET ved hvert message_start, så et replay eller en
+      // genforbindelse slettede hele svaret og fyldte det ind igen på én gang.
+      //
+      // Desk havde en vagt mod netop det (samme run → behold blokke), men den
+      // sammenlignede mod et tomt id og fejlede. Mobilen havde ingen vagt.
+      // Begge rettet samme dag — de to klienter må ikke drive fra hinanden.
+      // 'skipped' er et sentinel, ikke et run — det må ikke tælle som
+      // "samme run" ved to skips i træk (GPT's PR #29-review, P2): et tomt
+      // id fra et replay tæller stadig som samme run (blink-vagten), men
+      // et sentinel er et NYTT run-fravær, ikke en genudsendelse.
+      // `_erSkip` sætter desuden `skipTur`-markøren nedenfor, som
+      // `reply_skipped` kræver — sentinel'et alene er ikke korrelation nok.
+      const _erSkip = event.message.id === 'skipped'
+      const _indkommende = _erSkip ? '' : (event.message.id || '')
+      const _sammeRun = !_erSkip && (!_indkommende || _indkommende === state.activeRunId)
+      // Turens ur starter KUN på en ny tur. `_sammeRun` alene dur ikke som
+      // signal: den FØRSTE `message_start` i en tur bærer et tomt run-id, så
+      // den ville tælle som «samme kørsel» og aldrig starte uret. Derfor også
+      // status: stod vi ikke og arbejdede, begynder der en ny tur nu.
+      const _nyTur = !_sammeRun || state.status !== 'working'
       return {
         ...state,
         status: 'working',
-        activeRunId: event.message.id,
+        activeRunId: _indkommende || state.activeRunId,
+        // Et reelt run-id rydder skip-markøren (en forsinket skip-stream
+        // kan ikke overtage en tur et reelt run allerede har åbnet); et
+        // tomt id (replay) lader den stå.
+        skipTur: _erSkip ? true : (_indkommende ? false : state.skipTur),
         model: event.message.model,
         provider: event.message.provider,
         lane: event.message.lane,
-        blocks: [],
+        blocks: _sammeRun ? state.blocks : [],
+        // Samme vagt som `blocks` — og som desk har haft siden 1/10.
+        // Et tomt eller identisk run-id må IKKE rive den LIVE foreløbige
+        // tekst væk. Uden vagten forsvandt den streamende syntese ved en
+        // genforbindelse/replay, og `provisionalBlockIndex = null` gjorde
+        // at blokken ikke længere blev filtreret — så kom teksten igen som
+        // ÉT hug. Det er præcis dumpet `blocks`-vagten blev indført mod;
+        // rettelsen 1/10 ramte kun `blocks` og glemte de tre felter her.
+        provisionalText: _sammeRun ? state.provisionalText : '',
+        provisionalBlockIndex: _sammeRun ? state.provisionalBlockIndex : null,
+        provisionalMissingBlockIndex: _sammeRun ? state.provisionalMissingBlockIndex : null,
         // En NY kørsel har sin egen skill-flade; samme kørsel beholder sin.
-        skillFlade: event.message.id === state.activeRunId ? state.skillFlade : undefined,
+        skillFlade: _sammeRun ? state.skillFlade : undefined,
         workingStep: null,
         workingAction: null,
+        turStart: _nyTur ? Date.now() : state.turStart,
+        // En NY kørsel har ikke begyndt sit slutsvar endnu. Samme run beholder
+        // flaget — en genforbindelse midt i svaret må ikke tænde shimmeren igen.
+        finalAnswerStarted: _sammeRun ? state.finalAnswerStarted : false,
         research: null,
         usage: { ...state.usage, input: event.message.usage.input_tokens, output: 0 }
       }
+    }
 
     case 'content_block_start': {
       const blocks = state.blocks.slice()
       const cb = event.content_block
-      if (cb.type === 'text') blocks[event.index] = { type: 'text', text: cb.text }
+      if (cb.type === 'text') blocks[event.index] = {
+        type: 'text', text: cb.text, ...(cb.phase ? { phase: cb.phase } : {}),
+      }
       else if (cb.type === 'thinking') {
         // Taenketiden maales HER. Serveren sender den ikke, og ThinkingSummary
         // har kunnet vise «Taenkte i X s» hele tiden — feltet blev bare aldrig
@@ -195,6 +300,23 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           kilde: cb.kilde,
           tool_use_id: cb.tool_use_id,
         }
+      } else if (cb.type === 'file' || cb.type === 'video') {
+        // 7/10-2026: grenen fandtes ikke, og udsenderen sendte heller ikke
+        // blokken — se `_live_udgivne_blokke` i visible_runs_sse_v2.py. En
+        // widget er `text/html` → typen `file`, så fladen faldt til jorden
+        // her og dukkede først op når tråden blev genindlæst fra serveren.
+        blocks[event.index] = {
+          type: cb.type,
+          src: cb.src,
+          alt: cb.alt,
+          attachment_id: cb.attachment_id,
+          url: cb.url,
+          filename: cb.filename,
+          mime_type: cb.mime_type,
+          size_bytes: cb.size_bytes,
+          kilde: cb.kilde,
+          tool_use_id: cb.tool_use_id,
+        }
       } else if (cb.type === 'tool_result') {
         // Fold resultatet ind på sin matchende tool_use-blok (via tool_use_id) i
         // stedet for at fylde `blocks[event.index]`. Dette er MED VILJE — hvis vi
@@ -216,12 +338,20 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           }
         }
       }
-      return { ...state, blocks }
+      return {
+        ...state, blocks,
+        provisionalBlockIndex: cb.type === 'text' && state.provisionalText
+          ? event.index : state.provisionalBlockIndex,
+      }
     }
 
     case 'content_block_delta': {
       const existing = state.blocks[event.index]
-      if (!existing) return state
+      if (!existing) {
+        return event.delta.type === 'text_delta' && state.provisionalText
+          ? { ...state, provisionalMissingBlockIndex: event.index }
+          : state
+      }
       const blocks = state.blocks.slice()
       const d = event.delta
       if (d.type === 'text_delta' && existing.type === 'text') {
@@ -245,6 +375,88 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
     }
 
     case 'system_event':
+      if (event.kind === 'provisional_text_delta') {
+        const runId = String(event.payload.run_id ?? '')
+        if (!runId || (state.status === 'working' && state.activeRunId && runId !== state.activeRunId)
+          || (state.status === 'done' && state.activeRunId === runId)) return state
+        const delta = String(event.payload.delta ?? '')
+        if (!delta) return state
+        // Ved sen tilkobling kan ring-bufferen have rullet message_start ud.
+        // Deltaen bærer stadig run-id, så den kan vække live-visningen selv.
+        const nytRun = state.activeRunId && state.activeRunId !== runId
+        return {
+          ...state, status: 'working', activeRunId: runId,
+          blocks: nytRun ? [] : state.blocks,
+          provisionalText: (nytRun ? '' : state.provisionalText) + delta,
+          provisionalBlockIndex: nytRun ? null : state.provisionalBlockIndex,
+          provisionalMissingBlockIndex: nytRun ? null : state.provisionalMissingBlockIndex,
+          finalAnswerStarted: nytRun ? false : state.finalAnswerStarted,
+        }
+      }
+      if (event.kind === 'provisional_text_commit') {
+        if (String(event.payload.run_id ?? '') !== state.activeRunId) return state
+        const blocks = state.blocks.slice()
+        if (state.provisionalMissingBlockIndex != null && state.provisionalText) {
+          blocks[state.provisionalMissingBlockIndex] = { type: 'text', text: state.provisionalText }
+        }
+        return {
+          ...state, blocks, provisionalText: '', provisionalBlockIndex: null,
+          provisionalMissingBlockIndex: null,
+        }
+      }
+      // Arbejdsfasen er slut. Signalet kommer fra serveren (`visible_runs_sse_v2
+      // .py:450`) og er UAFHÆNGIGT af hvilke blokke der lander — derfor kan det
+      // skelne «han tænker på næste runde» fra «han er begyndt at svare», hvor
+      // rundeopsummeringen ikke kan. Desk bruger det til shimmeren
+      // (`RaekkeTranskript.tsx:341`); mobilen havde hverken flaget eller grenen.
+      //
+      // Run-id'et tjekkes, så en FORSINKET `final_answer_start` fra en tidligere
+      // kørsel ikke slukker shimmeren i den vi ser på nu.
+      if (event.kind === 'final_answer_start') {
+        const rid = String(event.payload.run_id ?? '')
+        return rid && rid === state.activeRunId
+          ? { ...state, finalAnswerStarted: true }
+          : state
+      }
+      // ── REPLY_SKIPPED (skip-reply v2, WIP — rettet efter GPT's PR #29-review, P2) ─
+      // Ligger EFTER de run-id-tjekkede grene ovenfor: et skip må ikke
+      // springe guarden over og lukke en tur et andet run ejer. Anvendes
+      // kun når DENNE tur blev åbnet af en skip-`message_start` (`skipTur`)
+      // og stadig arbejder — et forsinket eller fremmed skip uden markør
+      // ignoreres. `message_stop` kommer lige efter og bekræfter; uden
+      // markør (fx tabt `message_start` ved reconnect) rydder `message_stop`
+      // stadig `working`. `finalAnswerStarted` nulstilles med: et skip har
+      // intet slutsvar, og flaget må ikke blive hængende fra forrige tur.
+      if (event.kind === 'reply_skipped') {
+        if (state.skipTur !== true || state.status !== 'working') return state
+        return { ...state, status: 'done', activeRunId: null, skipTur: false,
+                 blocks: state.blocks,
+                 provisionalText: '', provisionalBlockIndex: null,
+                 provisionalMissingBlockIndex: null, finalAnswerStarted: false }
+      }
+      // Tekst før første værktøj er uafklaret på første token. Serveren
+      // afgør den senere uden at gensende indholdet: et efterfølgende tool gør
+      // den til commentary, mens en ren teksttur gør den til final_answer.
+      // Desk/PWA håndterer samme event; uden denne gren blev APK'en stående i
+      // den gamle fase og foldede først ved message_stop.
+      if (event.kind === 'text_phase_update') {
+        const runId = String(event.payload.run_id ?? '')
+        const index = Number(event.payload.index)
+        const phase = event.payload.phase
+        if ((runId && state.activeRunId && runId !== state.activeRunId)
+          || !Number.isInteger(index) || index < 0
+          || (phase !== 'commentary' && phase !== 'final_answer')) return state
+        const current = state.blocks[index]
+        if (!current || current.type !== 'text') return state
+        const blocks = state.blocks.slice()
+        blocks[index] = { ...current, phase }
+        return {
+          ...state,
+          blocks,
+          finalAnswerStarted: phase === 'final_answer'
+            || blocks.some((block) => block?.type === 'text' && block.phase === 'final_answer'),
+        }
+      }
       // SSE-v2 oversætter den gamle strøm og pakker UKENDTE event-navne som
       // `system_event` med `kind = event_name`. Etiketten kom derfor aldrig
       // frem til `case 'tool_round_label'` ovenfor — målt i produktion 14/9 på
@@ -441,11 +653,18 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // Et værktøj hvis rigtige blok aldrig kom (afbrudt run, tabt
       // forbindelse) ville ellers stå og snurre under et svar der er slut.
       const uden = state.blocks.slice()
+      if (state.provisionalMissingBlockIndex != null && state.provisionalText) {
+        uden[state.provisionalMissingBlockIndex] = { type: 'text', text: state.provisionalText }
+      }
       for (let i = 0; i < uden.length; i++) {
         const b = uden[i]
-        if (b && b.type === 'tool_use' && b.foreloebig) delete uden[i]
+        if (b && b.type === 'tool_use' && b.foreloebig) { delete uden[i]; continue }
+        // Samme kontrakt som Desk (`message_stop`): svaret er slut, så intet
+        // kører mere. Et kald — også et mediekald — hvis resultat aldrig kom,
+        // lukkes i stedet for at snurre under et færdigt svar.
+        if (b && b.type === 'tool_use' && (b.status ?? 'running') === 'running') uden[i] = { ...b, status: 'done' }
       }
-      return { ...state, status: 'done', blocks: uden }
+      return { ...state, status: 'done', blocks: uden, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null, skipTur: false }
     }
 
     case 'tool_round_label':
@@ -462,7 +681,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // den live visning ville kortvarigt vise dubleret tekst. `retry`-eventet
       // (ren "Reconnecting n/m"-signalering) falder gennem default = no-op,
       // præcis som desk's reducer.
-      return { ...state, status: 'working', blocks: [] }
+      return { ...state, status: 'working', blocks: [], provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null }
 
     default:
       // Den DIREKTE form af `skill_surface` (SSE-v1) står ikke i typen; den

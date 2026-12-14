@@ -25,16 +25,13 @@ Family #6 — memory / maintenance
 
 The MEMORY-MAINTENANCE family. Eight daemons that keep Jarvis' memory stores
 healthy: decay/forgetting, pruning, MEMORY.md dedup, missed-save safeguard,
-selective consolidation, associative recall, the async write queue, plus the one
-LLM member (council_memory). Runs LIVE (prove-then-retire END STATE), replacing
-the 8 old daemons. TWO tiers (mirrors the cognition family #5):
+selective consolidation, associative recall and the async write queue. Runs LIVE
+(prove-then-retire END STATE), replacing the 8 old daemons.
 
-  * GATED / LLM member — ``council_memory`` — sits behind the family's ONE
-    ``should_generative_fire("cluster_memory", …)`` gate. It was a cooldown-timed
-    cheap-LLM similarity call; the family gives it the event-driven salience gate
-    it lacked. When the gate fires its ``live`` dispatches to the old tick (which
-    still self-throttles on its 10-min cooldown), so council.memory_injected keeps
-    filling the heartbeat's ``council_memory`` context section.
+Familien havde ÉT gatet LLM-medlem, ``council_memory``. Det er fjernet 7/10-2026
+sammen med den blinde indkaldelse; kun de ikke-LLM medlemmer er tilbage, og de
+har aldrig haft en gate. Se ``build_memory_family`` for hvad den tomme
+medlemsliste betyder for familiens egen rapport.
 
   * NON-LLM members — the other 7 — have NO generative gate; each is a
     rules/DB-driven maintenance tick with its OWN internal cadence, run
@@ -74,73 +71,60 @@ MEMORY_FAMILY = "cluster_memory"
 
 
 # ---------------------------------------------------------------------------
-# Shared snapshot (only the gated council_memory member needs gate signals)
+# Shared snapshot — tom, fordi familien ikke laengere har et gatet medlem
 # ---------------------------------------------------------------------------
 
 
 def _collect_memory_snapshot() -> dict[str, Any]:
-    """Gather the memory family's shared snapshot once per tick.
+    """Familiens faelles snapshot. Tom siden 7/10-2026.
 
-    Only the gated member (council_memory) needs a gate signal — its salience is
-    the volume of council-log conclusions available to inject — plus a best-effort
-    ``recent_context`` (recent chat) for the relevance LLM. The 7 non-LLM members
-    self-collect inside their own ticks and need nothing here. Self-safe: degrades
-    to neutral defaults on any error; the family still ticks.
+    Den hentede `council_entry_count` og `recent_context` UDELUKKENDE til det
+    gatede `council_memory`-medlem, som er fjernet med den blinde indkaldelse.
+    De syv ikke-LLM medlemmer selv-indsamler inde i deres egne tik og har
+    aldrig brugt noget herfra.
+
+    Funktionen bliver staaende frem for at forsvinde: primitivets
+    én-gate/Central-spor-kontrakt forventer et snapshot, og en familie uden
+    ét ville vaere den eneste der afviger. Samme form som `cluster_infra`.
+
+    Sidegevinst: den laeste `recent_chat_session_messages` ved hvert tik — en
+    historik-laesning der kun eksisterede for et medlem der ikke laengere findes.
     """
-    snap: dict[str, Any] = {"council_entry_count": 0, "recent_context": ""}
-    try:
-        from core.services.council_memory_service import read_all_entries
-        entries = read_all_entries() or []
-        snap["council_entry_count"] = len(entries)
-    except Exception:
-        pass
-    try:
-        from core.services.chat_sessions import recent_chat_session_messages
-        msgs = recent_chat_session_messages(limit=3) or []
-        snap["recent_context"] = " ".join(str(m.get("content") or "") for m in msgs)[:400]
-    except Exception:
-        pass
-    return snap
+    return {}
 
 
 # ---------------------------------------------------------------------------
-# GATED LLM member — council_memory
+# Familien (ingen gatede medlemmer siden 7/10-2026)
 # ---------------------------------------------------------------------------
-
-
-def _mem_council_signals(snap: dict) -> dict[str, float]:
-    """council_memory gate signal: how much council history there is to weigh."""
-    n = float(snap.get("council_entry_count", 0) or 0)
-    return {"entries": min(n / 3.0, 1.0)}
-
-
-def _mem_council_live(snap: dict) -> dict[str, Any]:
-    from core.services.council_memory_daemon import tick_council_memory_daemon
-    return tick_council_memory_daemon(recent_context=str(snap.get("recent_context", "")))
 
 
 def build_memory_family() -> ClusterDaemon:
     """Construct the memory/maintenance cluster-daemon (family #6), LIVE.
 
-    ONE gated LLM member (council_memory) behind the family gate. The seven
-    NON-LLM maintenance members are run UNCONDITIONALLY by
-    ``tick_cluster_memory``, not gated here.
+    ## INGEN gatede medlemmer mere (7/10-2026)
+
+    Familiens ENESTE gatede medlem var `council_memory`, og det er fjernet med
+    rådet. De syv NON-LLM vedligeholdelses-medlemmer køres fortsat
+    UBETINGET af ``tick_cluster_memory`` — de har aldrig ligget her.
+
+    **Rapporten er nu falsk, og det er med vilje ikke rettet her.**
+    ``ClusterDaemon._gate_fires`` har en fail-open: «if not agg: return True».
+    Uden medlemmer er der ingen signaler, så den fyrer UDEN at spørge gaten —
+    og melder `fired: True, gate_calls: 1` selv om gaten blev spurgt NUL gange.
+    Virkningen er harmløs (medlems-løkken er tom), men tallet lyver.
+
+    `cluster_daemon.py` er fælles for ALLE familier. At ændre fail-open'en her
+    ville ændre adfærd for ni andre familier i en commit der handler om rådet.
+    Sandheden er i stedet pinnet i
+    `tests/test_cluster_memory.py::test_familien_uden_medlemmer_melder_fired_uden_at_spoerge`
+    med samme begrundelse, så den der en dag retter fail-open'en kan se at
+    nogen har set den.
     """
     return ClusterDaemon(
         family_name=MEMORY_FAMILY,
         cluster="cognition",
         collect_snapshot=_collect_memory_snapshot,
-        members=[
-            ClusterMember(
-                name="council_memory",
-                signals=_mem_council_signals,
-                observe=_iv_surface_observe(
-                    ("core.services.council_memory_daemon", "build_council_memory_surface"),
-                    ("last_llm_call_at", "injected_count"),
-                ),
-                live=_mem_council_live,
-            ),
-        ],
+        members=[],
     )
 
 
@@ -213,6 +197,12 @@ def _mem_write_queue_live(_snap: dict) -> dict[str, Any]:
     return tick_memory_write_queue_daemon()
 
 
+def _mem_candidate_digest_live(_snap: dict) -> dict[str, Any]:
+    """Ugentlig push-digest over kandidat-review-koeen (1/10-2026). Self-throttler."""
+    from core.services.candidate_review_digest import tick_candidate_review_digest
+    return tick_candidate_review_digest()
+
+
 # (member_name, live_fn) in a stable order. memory_write_queue is placed FIRST so
 # the load-bearing drain runs even under tight scheduling.
 _MEMORY_UNCONDITIONAL: tuple[tuple[str, Callable[[dict], Any]], ...] = (
@@ -223,6 +213,7 @@ _MEMORY_UNCONDITIONAL: tuple[tuple[str, Callable[[dict], Any]], ...] = (
     ("memory_safeguard", _mem_safeguard_live),
     ("selective_consolidation", _mem_selective_consolidation_live),
     ("associative_recall", _mem_associative_recall_live),
+    ("candidate_review_digest", _mem_candidate_digest_live),
 )
 
 
@@ -246,10 +237,11 @@ def tick_cluster_memory(snapshot: dict | None = None, *, shadow: bool | None = N
     """Heartbeat entry-point for the memory/maintenance cluster-daemon family (#6).
 
     Runs LIVE by default (``shadow=False``) — the prove-then-retire end state
-    replacing the 8 old memory daemons. Two-tier: the gated LLM member
-    (council_memory) runs behind the ONE family gate via ``memory_family().tick()``;
-    the seven NON-LLM maintenance members run UNCONDITIONALLY every tick (each has
-    its own internal cadence). Self-safe: NEVER raises into the heartbeat.
+    replacing the 8 old memory daemons. Familiens ENESTE gatede medlem
+    (``council_memory``) er fjernet 7/10-2026; ``memory_family().tick()`` kaldes
+    fortsat for Central-sporet, men har ingen medlemmer at koere. De syv NON-LLM
+    vedligeholdelses-medlemmer koerer UBETINGET hvert tik (hver med sin egen
+    kadence). Self-safe: NEVER raises into the heartbeat.
     """
     try:
         snap = _collect_memory_snapshot() if snapshot is None else snapshot
@@ -1260,19 +1252,79 @@ def _infra_visible_drift_live(_snap: dict) -> dict[str, Any]:
     """Luk `visible_runs`-rækker der står `recovering`, men er beviseligt slut.
 
     Samme regel som boot-reconcileren bruger (`_ryd_visible_drift`), men uden at
-    vente på en genstart. Self-throttler på 30 min: reglen er billig, og en række
-    bliver ikke mere sand af at blive talt oftere — `finished_at` er beviset
-    uanset hvor tit vi kigger.
+    vente på en genstart.
 
     Målt 25/9-2026: 16 rækker stod `recovering` med `finished_at` sat, den nyeste
     29 sekunder gammel. Ingen proces kendte dem. Boot-vejen krævede enten en
     genstart eller seks timers alder, så de lå der indtil nogen ryddede dem i
     hånden. Nu lukker familien dem af sig selv.
+
+    ## Throttlen er fjernet (6/10-2026)
+
+    Medlemmet self-throttlede på 30 min, med den begrundelse at «en række bliver
+    ikke mere sand af at blive talt oftere». Det er rigtigt om SANDHEDEN og
+    forkert om NYTTEN, og forskellen koster deploys.
+
+    Reglens tredje gren kræver selv 30 minutters alder. To uafhængige
+    30-minutters-ure giver et vindue på 30 TIL 60 minutter, afhængigt af fase —
+    og fasen er ren tilfældighed, fordi `_INFRA_THROTTLE` er en in-process dict
+    som hver genstart nulstiller. Målt samme dag: `visible-bd1727a4` stod
+    fejeberettiget fra 19:06 og var stadig `running` 19:24, gennem ~9
+    familie-tick. Hvert af de minutter er et minut hvor genstarts-vagten
+    blokerer, altså hvor der ikke kan deployes.
+
+    Reglen er én indekseret forespørgsel mod `visible_runs` plus en læsning af
+    `in_flight_runs`. Familien tikker hvert 2. minut, så det er prisen — og den
+    er lavere end at lade en zombie blokere en halv time ekstra.
     """
-    if not _infra_throttle_ready("visible_drift_cleanup", 30):
-        return {"status": "throttled", "cadence_minutes": 30}
     from core.services.session_boot_reconciler import ryd_visible_drift_periodisk
     return ryd_visible_drift_periodisk()
+
+
+def _infra_beslutninger_i_indbakken_live(_snap: dict) -> dict[str, Any]:
+    """Giv beslutninger under tærsklen en adresse i indbakken.
+
+    Self-throttler på 60 min: listen ændrer sig når en adherence-score bliver
+    reviewet, og det sker i timer, ikke minutter.
+
+    Hvorfor den findes: gatens `_MAKS_LINJER` er 12, og målt 4/10-2026 stod 34
+    beslutninger under tærsklen — 22 uden for prompten, syv af dem kritiske.
+    Gaten siger «… og N flere under tærsklen», men et tal uden id'er er ikke
+    en adresse. Indbakken bærer dem uden at vokse prompten, fordi `inbox` er
+    et værktøj han kalder.
+
+    Brugeren hentes gennem `inbox_state.laese_bruger()` — ÉN definition, delt
+    med indbakkens tre læse-steder. Er den ubundet, springer vi over frem for
+    at gætte: en beslutnings-post i den forkerte indbakke er værre end ingen.
+
+    RETTET 4/10-2026. Her stod en fjerde kopi af reglen:
+
+        current_user_id() or current_workspace_name()
+
+    og det var DENNE der prægede den anden indbakke. Målt samme dag:
+    `bjorn` bar 36 poster, heraf 35 beslutninger, ingen af dem lukket —
+    mens de samme 34 kilde_id'er også stod under `1246415163603816499`,
+    hvor Jarvis faktisk arbejder. Daemonen kører uden bundet kontekst, så
+    `current_user_id()` var tom hver gang og workspace-NAVNET vandt.
+
+    Lækagen blev fundet i læse-vejene; vagten dækkede kun dem. Skriveren stod
+    tilbage og blev ved — de to raekker jeg flyttede manuelt var allerede
+    blevet selskab af en ny. Det er femte gang i dette spor at to definitioner
+    af samme regel driver fra hinanden, og den eneste rettelse der holder er
+    at der kun er én.
+    """
+    if not _infra_throttle_ready("beslutninger_i_indbakken", 60):
+        return {"status": "throttled", "cadence_minutes": 60}
+    try:
+        from core.services.inbox_state import laese_bruger
+        bruger = laese_bruger()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("cluster_infra: kunne ikke laese brugeren: %s", exc)
+        return {"status": "error", "error": str(exc)}
+    if not bruger:
+        return {"status": "skipped", "grund": "ingen bruger i konteksten"}
+    from core.services.decision_adherence_gate import registrer_i_indbakken
+    return registrer_i_indbakken(bruger)
 
 
 def _infra_approval_expiry_live(_snap: dict) -> dict[str, Any]:
@@ -1306,6 +1358,11 @@ _INFRA_UNCONDITIONAL: tuple[tuple[str, Callable[[dict], Any]], ...] = (
     ("file_awareness", _infra_file_awareness_live),
     ("cache_maintenance", _infra_cache_maintenance_live),
     ("approval_expiry", _infra_approval_expiry_live),
+    # Uden denne linje er registreringen built_but_not_connected — den
+    # fejl har ramt indbakke-sporet TRE gange paa to doegn: skriveren
+    # manglede, laeseren i prompten manglede, og lukkeren saa et andet
+    # sted end visningen. En funktion ingen kalder er ikke bygget.
+    ("beslutninger_i_indbakken", _infra_beslutninger_i_indbakken_live),
     ("feedback_review", _infra_feedback_review_live),
     ("signal_decay", _infra_signal_decay_live),
     ("wakeup_cleanup", _infra_wakeup_cleanup_live),

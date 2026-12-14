@@ -76,3 +76,49 @@ def test_manglende_beskrivelser_er_efterslaeb_og_blokerer_ikke(tmp_path, monkeyp
 def test_repoets_eget_register_er_komplet():
     nye, forsvundne = v.afvigelser()
     assert nye == [] and forsvundne == []
+
+
+# --- JSONL: append-only-filer skrives ikke gennem save_json -------------
+# Målt 2/12-2026: `flade_log.jsonl` og `visible_svar_dublet_log.jsonl` var
+# usynlige for detektoren, mens testen meldte grønt. Den så kun
+# `save_json`/`load_json` og sprang alt andet over.
+
+def test_en_jsonl_fil_aabnet_til_skrivning_er_et_format(tmp_path, monkeypatch):
+    _opsaet(tmp_path, monkeypatch,
+            'from pathlib import Path\n'
+            '_LOG = Path("/tmp") / "min_log.jsonl"\n'
+            'with _LOG.open("a", encoding="utf-8") as fh:\n'
+            '    fh.write("x")\n', {})
+    assert "min_log.jsonl" in v.noegler_i_traeet()
+
+
+def test_en_jsonl_fil_aabnet_til_laesning_er_ikke_et_skriveformat(tmp_path, monkeypatch):
+    """`open("rb")` skriver intet — den må ikke tælle som ejer."""
+    _opsaet(tmp_path, monkeypatch,
+            'from pathlib import Path\n'
+            '_LOG = Path("/tmp") / "kun_laest.jsonl"\n'
+            'with _LOG.open("rb") as fh:\n'
+            '    fh.read()\n', {})
+    assert "kun_laest.jsonl" not in v.noegler_i_traeet()
+
+
+def test_en_uregistreret_jsonl_fil_AFVISES(tmp_path, monkeypatch, capsys):
+    """Kernen i rettelsen: en JSONL-fil uden registrering skal fejle."""
+    _opsaet(tmp_path, monkeypatch,
+            'from pathlib import Path\n'
+            '_LOG = Path("/tmp") / "ny_log.jsonl"\n'
+            'with _LOG.open("a", encoding="utf-8") as fh:\n'
+            '    fh.write("x")\n', {})
+    assert v.main([]) == 1
+    assert "ny_log.jsonl" in capsys.readouterr().out
+
+
+def test_den_annoterede_form_findes_ogsaa(tmp_path, monkeypatch):
+    """`_LOG: Path = STATE_DIR / "x.jsonl"` er formen modulerne bruger."""
+    _opsaet(tmp_path, monkeypatch,
+            'from pathlib import Path\n'
+            'STATE_DIR = Path("/tmp")\n'
+            '_LOG: Path = STATE_DIR / "annot_log.jsonl"\n'
+            'with _LOG.open("a", encoding="utf-8") as fh:\n'
+            '    fh.write("x")\n', {})
+    assert "annot_log.jsonl" in v.noegler_i_traeet()

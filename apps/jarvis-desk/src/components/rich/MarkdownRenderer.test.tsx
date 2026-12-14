@@ -1,8 +1,17 @@
-import { describe, it, expect } from 'vitest'
-import { render } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { render, fireEvent } from '@testing-library/react'
 import { MarkdownRenderer } from './MarkdownRenderer'
 
 describe('MarkdownRenderer', () => {
+  it('opens a safe link from the browser UI', () => {
+    vi.stubGlobal('jarvisDesk', undefined)
+    const open = vi.fn(() => ({}))
+    vi.stubGlobal('open', open)
+    const { container } = render(<MarkdownRenderer text="[docs](https://example.com/docs)" streaming={false} />)
+    fireEvent.click(container.querySelector('a')!)
+    expect(open).toHaveBeenCalledWith('https://example.com/docs', '_blank', 'noopener,noreferrer')
+    vi.unstubAllGlobals()
+  })
   it('renders bold markdown as <strong>', () => {
     const { container } = render(<MarkdownRenderer text="**fed**" streaming={false} />)
     expect(container.querySelector('strong')?.textContent).toBe('fed')
@@ -33,5 +42,12 @@ describe('MarkdownRenderer', () => {
   it('liste-punkter forbliver separate <li>', () => {
     const { container } = render(<MarkdownRenderer text={'- et\n- to\n- tre'} streaming={false} />)
     expect(container.querySelectorAll('li').length).toBe(3)
+  })
+  it.each([false, true])('viser 1 · punkterne som én liste under streaming=%s', (streaming) => {
+    const text = '**1 · Skill-testen.**\nDen er stadig rød.\n\n**2 · Doc-drift.** To kommentarer er forældede.'
+    const { container } = render(<MarkdownRenderer text={text} streaming={streaming} />)
+    expect(container.querySelectorAll('ol')).toHaveLength(1)
+    expect(container.querySelectorAll('li')).toHaveLength(2)
+    expect(container.querySelector('li')?.textContent).toContain('Den er stadig rød.')
   })
 })

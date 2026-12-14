@@ -69,15 +69,20 @@ def _ngrams(text: str) -> list[str]:
 
 
 def _load_recent_user_messages(days: int = 30, limit: int = 500) -> list[dict[str, Any]]:
+    from core.identity.samtale_scope import aktuel_samtale_workspace
+
+    ws = aktuel_samtale_workspace()
+    if not ws:
+        return []
     since = datetime.now(UTC) - timedelta(days=max(1, int(days)))
     since_iso = since.isoformat().replace("+00:00", "Z")
     try:
         with connect() as conn:
             rows = conn.execute(
                 "SELECT session_id, content, created_at FROM chat_messages "
-                "WHERE role = 'user' AND created_at >= ? "
+                "WHERE role = 'user' AND workspace_name = ? AND created_at >= ? "
                 "ORDER BY id DESC LIMIT ?",
-                (since_iso, int(limit)),
+                (ws, since_iso, int(limit)),
             ).fetchall()
         return [dict(r) for r in rows]
     except Exception:

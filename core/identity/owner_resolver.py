@@ -183,6 +183,152 @@ def session_is_external_channel(session_id: str | None) -> bool:
         return False
 
 
+def is_owner_app_session(session_id: str | None) -> bool:
+    """Er dette BEVIST Bjørns egen app-samtale? Fail-CLOSED.
+
+    Det modsatte spørgsmål af ``session_is_external_channel``, og med vilje
+    ikke den samme funktion (Bjørn 19/10-2026: «kun din egen app-samtale
+    tæller»).
+
+    ``session_is_external_channel`` er fail-OPEN: ved tvivl svarer den «ikke
+    ekstern», fordi den bruges til at ROUTE en besked, og der er den farlige
+    fejl at tabe beskeden. Her er beslutningen en anden — svaret afgør om en
+    kørsel får Bjørns fulde owner-værktøjer (``bash``, ``operator_bash``,
+    ``write_file``). Der er den farlige fejl at give dem væk, så her kræves
+    positivt bevis.
+
+    Fem led, og hvert af dem lukker en målt fejlvej:
+
+    1. Sessionen skal FINDES. ``get_chat_session`` svarer ``None`` for et
+       ukendt id, og den gamle vej behandlede det som «app» fordi
+       ``parse_channel_from_session_title(None)`` giver ``("webchat", None)``.
+       Målt 19/10-2026: en test bed af den gren i en tom shield-DB og bestod
+       af den forkerte grund.
+    2. Titlen skal findes og være læsbar. En ``enc:v1:``-titel er en
+       MEDLEMS-session (se ``chat_crypto``: «hverken Bjørn eller Jarvis må
+       kunne læse andres private sessioner»), altså ikke hans samtale. Det er
+       ikke et gæt på et præfiks — det er formatets semantik.
+    3. Klassifikationen må ikke være en ekstern kanal.
+    4. EJERSKABS-BEVISET, i to lag. FØRST stemplet på sessionen ved
+       oprettelsen (``chat_sessions.owner_user_id``, 19/10-2026): det blev
+       skrevet i det øjeblik nogen bad om samtalen, hvor vi vidste hvem det
+       var — ikke udledt bagefter. Er stemplet sat, er sagen afgjort, og en
+       delt samtale kan ikke skifte ejer ved næste besked. Er det sat til en
+       anden end ejeren, er svaret nej uanset hvem der har skrevet i den.
+       DEREFTER, kun for historik fra før kolonnen (tomt stempel): kun ejerens
+       ``user_id`` må optræde i sessionens beskeder. Se den lange begrundelse
+       ved opslaget nedenfor — kort sagt er «han har skrevet her» ikke nok,
+       fordi et autonomt run skriver hans id på sin egen prompt, og seks
+       sessioner har både hans og andres id.
+    5. Enhver fejl undervejs → ``False``.
+
+    Læser KUN metadata-kolonner (``title`` og ``owner_user_id``).
+    ``get_chat_session`` er udfaset og forbudt for
+    nye kaldere (``scripts/verify_history_reads.py``); en tilstedeværelses-
+    beslutning skal ikke bære 21,5 MB historik for at se ét felt.
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return False
+    try:
+        from core.runtime.db import connect
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT title FROM chat_sessions WHERE session_id = ?", (sid,)
+            ).fetchone()
+        if not row:
+            return False
+        title = str(row[0] or "").strip()
+        if not title:
+            return False
+        if title.startswith("enc:v1:"):
+            return False
+        from core.services.autonomous_sessions import is_system_session
+        if is_system_session(sid):
+            # En `auto-recurring-…`-silo har titlen «Autonom · Tilbagevendende»,
+            # som klassificeres som `unknown` og derfor ellers slap igennem.
+            # Reglen skal holde selvstændigt — ikke kun fordi `presence_for_run`
+            # tilfældigvis tjekker siloen først.
+            return False
+        # EJERSKABS-BEVISET (19/10-2026). Bjørn: «giv sessioner et
+        # ejerskabs-bevis i stedet for kanal-gæt».
+        #
+        # Indtil nu var grænsen INDIREKTE: en medlems-session blev afvist
+        # fordi dens titel var `enc:v1:`-krypteret, ikke fordi nogen kunne
+        # bevise hvem der ejede den. Krypterer vi en dag medlems-sessioner
+        # mindre, åbner grænsen uden at nogen har rørt den.
+        #
+        # Beviset findes allerede: `chat_messages.user_id`. `list_chat_sessions`
+        # har brugt det hele tiden. Målt 19/10-2026 mod de 648 levende
+        # sessioner:
+        #
+        #   * 243 har mindst én besked fra ejeren — men det er IKKE nok.
+        #     `auto-recurring-20261019` har 139 af dem, fordi et autonomt run
+        #     skriver Bjørns id på sin EGEN prompt. Et rent «har han skrevet
+        #     her?» beviser «noget kørte i hans navn».
+        #   * SEKS sessioner har både hans og andres id — én med 11230 hans
+        #     og 1935 andres. Det er en DELT samtale, og et rent
+        #     tilstedeværelses-opslag ville åbne den.
+        #
+        # Derfor den stærke form: han skal have skrevet der, og INGEN andre
+        # må. Målt: 189 af 648 består — inkl. hans nuværende samtale. De delte
+        # og medlems-sessionerne består ikke, og det gælder nu DIREKTE frem
+        # for gennem en krypterings-antagelse.
+        #
+        # To ting beviset ikke er, og som skal stå her så det ikke overdrives:
+        # `user_id` stemples af runnet, ikke af et menneske — det beviser
+        # «kun Bjørns identitet har talt her», ikke «en person sad og skrev».
+        # Og tomme `user_id`-rækker (877 i alt) tælles hverken med eller
+        # imod; de er ældre rækker uden stempel.
+        from core.services.chat_sessions import parse_channel_from_session_title
+        if parse_channel_from_session_title(title)[0] in ("discord", "telegram"):
+            return False
+        ejer = owner_user_id()
+        if not ejer:
+            # Uden en kendt ejer kan vi ikke bevise noget — og så lukker vi.
+            return False
+        # STEMPLET VED OPRETTELSEN (19/10-2026). Bjørn: «stemple ejerskab på
+        # sessionen ved oprettelsen». Det er det stærkeste bevis der findes:
+        # det blev skrevet i det øjeblik nogen bad om samtalen, ikke udledt
+        # bagefter af hvem der tilfældigvis skrev sidst. Er det stemplet og
+        # stemplet er ejerens, er sagen afgjort — vi behøver ikke tælle
+        # beskeder, og en delt samtale kan ikke skifte ejer ved næste besked.
+        #
+        # Er stemplet sat til en ANDEN end ejeren, er svaret nej med det samme:
+        # så er samtalen oprettet i en andens navn, uanset hvem der har skrevet
+        # i den siden.
+        #
+        # Tomt stempel = historik fra før kolonnen fandtes → faldback til
+        # besked-beviset nedenfor, som er den gamle regel uændret.
+        with connect() as conn:
+            try:
+                stemplet_row = conn.execute(
+                    "SELECT owner_user_id FROM chat_sessions WHERE session_id = ?",
+                    (sid,),
+                ).fetchone()
+            except Exception:
+                # Kolonnen findes ikke i denne base endnu (doven migrering).
+                stemplet_row = None
+            stemplet = str(stemplet_row[0] or "").strip() if stemplet_row else ""
+            if stemplet:
+                return stemplet == ejer
+            if not conn.execute(
+                "SELECT 1 FROM chat_messages WHERE session_id = ? AND user_id = ? LIMIT 1",
+                (sid, ejer),
+            ).fetchone():
+                return False
+            if conn.execute(
+                "SELECT 1 FROM chat_messages "
+                "WHERE session_id = ? AND COALESCE(user_id, '') <> '' AND user_id <> ? "
+                "LIMIT 1",
+                (sid, ejer),
+            ).fetchone():
+                return False
+        return True
+    except Exception:  # fail-closed: en brækket læsning må ikke åbne sættet
+        return False
+
+
 def _senest_aktive_app_session(sessions: list[Any] | None) -> str:
     """Sidste udvej: den senest opdaterede APP-session med bruger-beskeder.
 

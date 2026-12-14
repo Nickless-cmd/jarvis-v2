@@ -172,6 +172,61 @@ def _ensure_user_scope_154(conn: sqlite3.Connection) -> None:
             )
 
 
+#: Tabeller hvor per-bruger-felter blev skrevet under det GAMLE workspace-navn
+#: ``default``. Målt 2/11-2026: alle syv havde rækker under ``default`` og NUL
+#: under ``bjorn`` — mens ``workspace_context.current_workspace_name()`` har
+#: returneret ``bjorn`` siden Task 5. Navnene har altså været uenige hele tiden.
+_WORKSPACE_DEFAULT_TABLES = (
+    "user_temperature_active",
+    "dream_bias_active",
+    "counterfactuals",
+    "workspace_prompt_versions",
+    "prospective_seeds",
+    "absence_traces",
+    "generalized_policies",
+)
+
+
+def _migrate_default_workspace_to_bjorn(conn: sqlite3.Connection) -> None:
+    """Flyt rækker skrevet under ``default`` til ``bjorn`` — ejerens workspace.
+
+    MÅLT 2/11-2026 (side-c7f338f7b5). Baggrunden er en tavs fejl der blev
+    synlig da de hardkodede kaldesteder blev rettet: koden spurgte på ``bjorn``
+    (det navn resolveren altid har returneret), men data lå under ``default``
+    (det navn kaldestederne skrev). Resultatet var ikke en lækage men noget
+    værre at se: **felterne blev tomme**. ``get_active_field`` svarede ``None``
+    for den bruger der ejede data.
+
+    ``default`` er enbruger-æraens navn — rækkerne er derfor ejerens, og der
+    findes ingen medlems-data under det (målt: nul medlemmer har nogensinde
+    haft en code-samtale, og alle enheder i registret er ejerens).
+
+    Idempotent og konservativ: en tabel springes HELT over hvis der allerede
+    findes en ``bjorn``-række, så en gentagen kørsel aldrig overskriver nyere
+    data med gammel.
+    """
+    for tbl in _WORKSPACE_DEFAULT_TABLES:
+        try:
+            cols = {r[1] for r in conn.execute(f"PRAGMA table_info({tbl})")}
+        except Exception:  # tabellen findes ikke endnu — der er intet at flytte
+            continue
+        if "workspace_id" not in cols:
+            continue
+        try:
+            har_bjorn = conn.execute(
+                f"SELECT 1 FROM {tbl} WHERE workspace_id = 'bjorn' LIMIT 1"
+            ).fetchone()
+            if har_bjorn:
+                continue
+            conn.execute(
+                f"UPDATE {tbl} SET workspace_id = 'bjorn' WHERE workspace_id = 'default'"
+            )
+        except Exception as exc:  # en manglende tabel maa ikke vaelte init_db
+            _logger.warning(
+                "workspace-migrering sprang %s over: %s", tbl, str(exc)[:120]
+            )
+
+
 def _ensure_skill_audit_table(conn: sqlite3.Connection) -> None:
     """Create skill_audit_log table for skills versionering (C1)."""
     conn.execute(
@@ -226,13 +281,44 @@ def _ensure_skill_usage_table(conn: sqlite3.Connection) -> None:
 
 
 def _ensure_chat_session_workspace_columns(conn) -> None:
-    """Tilføj nullable workspace-kolonner til chat_sessions (Code-mode binding).
-    Idempotent — kan kaldes ved hver init/connect."""
+    """Tilføj nyere sessionfelter idempotent.
+
+    Workspace-felterne binder code mode til et arbejdstræ. ``plan_mode``
+    bærer den serverstyrede samarbejdstilstand gennem reconnect/recovery, og
+    ``title_origin`` skelner et automatisk rånavn fra brugerens eget navn.
+
+    ``owner_user_id`` hører HER og ikke kun i ``core.services.chat_sessions``
+    (målt 2/11-2026). Kolonnen blev oprindeligt tilføjet af en ALTER inde i
+    service-modulet, som kun kører når nogen åbner samtalelisten. Konsekvensen
+    var usynlig i drift men skarp: den LEVENDE base havde kolonnen fordi
+    modulet for længst havde kørt, mens enhver FRISK base — tests, en ny
+    installation — ikke havde den. ``run_finalization._ejer_og_titel`` slår
+    ``SELECT owner_user_id … FROM chat_sessions`` op, så to tests fejlede med
+    ``no such column: owner_user_id``, og en ny installation ville tabe
+    ejerskabet på hver afsluttet kørsel. Schema-hjælperen kører ved bootstrap
+    og er den autoritative vej; ALTER'en i service-modulet er nu redundant.
+    """
     cols = {r[1] for r in conn.execute("PRAGMA table_info(chat_sessions)").fetchall()}
     if "workspace_kind" not in cols:
         conn.execute("ALTER TABLE chat_sessions ADD COLUMN workspace_kind TEXT")
     if "workspace_root" not in cols:
         conn.execute("ALTER TABLE chat_sessions ADD COLUMN workspace_root TEXT")
+    if "plan_mode" not in cols:
+        conn.execute(
+            "ALTER TABLE chat_sessions ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0"
+        )
+    if "title_origin" not in cols:
+        conn.execute(
+            "ALTER TABLE chat_sessions ADD COLUMN title_origin TEXT NOT NULL DEFAULT 'legacy'"
+        )
+    if "owner_user_id" not in cols:
+        # Stemplet ved OPRETTELSEN (19/10-2026), ikke udledt af seneste besked:
+        # et autonomt run skriver ejerens id på sin egen prompt, så en udledning
+        # ville give den forkerte modtager af notifikationen. Tom streng =
+        # rækker fra før kolonnen fandtes; de falder tilbage til den gamle vej.
+        conn.execute(
+            "ALTER TABLE chat_sessions ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''"
+        )
 
 
 def _ensure_notification_tables(conn) -> None:
@@ -260,8 +346,14 @@ def _ensure_notification_tables(conn) -> None:
             importance    TEXT NOT NULL DEFAULT 'normal',
             deliver_after TEXT NOT NULL,
             created_at    TEXT NOT NULL,
-            delivered     INTEGER NOT NULL DEFAULT 0
+            delivered     INTEGER NOT NULL DEFAULT 0,
+            delivered_at  TEXT
         )""")
+    delayed_cols = {
+        r[1] for r in conn.execute("PRAGMA table_info(delayed_notifications)").fetchall()
+    }
+    if "delivered_at" not in delayed_cols:
+        conn.execute("ALTER TABLE delayed_notifications ADD COLUMN delivered_at TEXT")
     # Notifikations-feeden (spec 2026-09-21). Raekken PEGER paa sin ejer gennem
     # kilde+ref og kopierer ham ikke: en godkendelse har sin egen livscyklus, og
     # en kopi her ville kunne staa og lyve om at noget stadig venter.
@@ -275,10 +367,14 @@ def _ensure_notification_tables(conn) -> None:
             session_id  TEXT,
             titel       TEXT NOT NULL,
             tekst       TEXT NOT NULL DEFAULT '',
+            data_json   TEXT NOT NULL DEFAULT '{}',
             oprettet    TEXT NOT NULL,
             klaret      TEXT,
             udfald      TEXT
         )""")
+    notif_cols = {r[1] for r in conn.execute("PRAGMA table_info(notifikationer)").fetchall()}
+    if "data_json" not in notif_cols:
+        conn.execute("ALTER TABLE notifikationer ADD COLUMN data_json TEXT NOT NULL DEFAULT '{}'")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS ix_notif_aaben "
         "ON notifikationer(user_id, klaret, oprettet)")
@@ -296,6 +392,50 @@ def _ensure_notification_tables(conn) -> None:
             kanal   TEXT NOT NULL,
             PRIMARY KEY (user_id, slags)
         )""")
+
+
+def _ensure_chat_flow_preferences_table(conn) -> None:
+    """Per-authenticated-user Desk Chat presentation preferences."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS chat_flow_preferences (
+            principal_id           TEXT PRIMARY KEY,
+            preference             TEXT NOT NULL DEFAULT 'living',
+            onboarding_seen        INTEGER NOT NULL DEFAULT 0,
+            onboarding_claim_id    TEXT,
+            onboarding_claim_run   TEXT,
+            onboarding_claim_until TEXT,
+            explicit_user_choice   INTEGER NOT NULL DEFAULT 0,
+            suggestions_enabled    INTEGER NOT NULL DEFAULT 1,
+            message_reactions_enabled INTEGER NOT NULL DEFAULT 1,
+            reaction_learning_enabled INTEGER NOT NULL DEFAULT 0,
+            last_suggestion_kind   TEXT,
+            last_suggestion_at     TEXT,
+            suggestion_rejections INTEGER NOT NULL DEFAULT 0,
+            short_direct_runs      INTEGER NOT NULL DEFAULT 0,
+            multi_step_runs        INTEGER NOT NULL DEFAULT 0,
+            work_expansions        INTEGER NOT NULL DEFAULT 0,
+            living_overrides       INTEGER NOT NULL DEFAULT 0,
+            calm_overrides         INTEGER NOT NULL DEFAULT 0,
+            updated_at             TEXT NOT NULL
+        )""")
+    columns = {str(r[1]) for r in conn.execute("PRAGMA table_info(chat_flow_preferences)")}
+    if "message_reactions_enabled" not in columns:
+        conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN message_reactions_enabled INTEGER NOT NULL DEFAULT 1")
+    for name, declaration in (
+        ('presence_enabled', 'INTEGER NOT NULL DEFAULT 0'),
+        ('presence_timezone', "TEXT NOT NULL DEFAULT 'UTC'"),
+        ('quiet_start', 'INTEGER NOT NULL DEFAULT 22'),
+        ('quiet_end', 'INTEGER NOT NULL DEFAULT 8'),
+        ('last_opening_at', "TEXT NOT NULL DEFAULT ''"),
+        ('presence_last_seen_at', "TEXT NOT NULL DEFAULT ''"),
+        ('presence_return_at', "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if name not in columns:
+            conn.execute(f'ALTER TABLE chat_flow_preferences ADD COLUMN {name} {declaration}')
+    if "followups_enabled" not in columns:
+        conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN followups_enabled INTEGER NOT NULL DEFAULT 0")
+    if "reaction_learning_enabled" not in columns:
+        conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN reaction_learning_enabled INTEGER NOT NULL DEFAULT 0")
 
 
 def _ensure_security_guard_tables(conn) -> None:
@@ -357,6 +497,70 @@ def init_db() -> None:
             )
             """
         )
+        # 2026-10-12: events havde INGEN indekser — 1,1 mio rækker, 606 MB, og
+        # hver kind-filtreret læsning var en fuld scan af hele tabellen. Målt i
+        # drift: 16+ kaldesteder scanner den hvert minut (longing_signal_daemon,
+        # memory_recall_telemetry, daemon_memory_safeguard, system_cartographer
+        # m.fl.), og ét kald fra cluster_innervoice læste 107.436 sider for ÉN
+        # række. Det var den vedvarende DB-læsning i runtime-trådene.
+        #
+        # (kind, created_at) — IKKE (kind) alene. Målt på en kopi af tabellen:
+        # (kind) gør det VÆRRE (743.818 preads mod 479.686), fordi DISTINCT-kind
+        # og COUNT(*)-læserne så tvinges gennem indekset i stedet for tabellen.
+        # (kind, created_at) er derimod en COVERING INDEX for dem og et præcist
+        # SEARCH for kind+created: 479.686 -> 37.798 preads i alt (12,7x), og de
+        # enkelte hot-queries 107.436 -> 9 (11.900x).
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_kind_created "
+            "ON events (kind, created_at)"
+        )
+        # (created_at) alene — 12/10-2026. `idx_events_kind_created` dækker KUN
+        # queries hvor `kind` står i WHERE. Læsere der filtrerer på TID uden kind
+        # tvinger stadig en fuld tabel-scan, og de er de dyreste i runtime:
+        # emergence._fetch_recent_events (21 dage, hver 30. heartbeat-tick, kaldt
+        # fra cadence_producers) læste 461.054 preads pr. kald = 1,84 GB.
+        # Målt på lille test-DB: SCAN + TEMP B-TREE uden indeks, SEARCH med.
+        # På den levende DB: 403.215 -> 540 preads for samme query-form (747x).
+        # To indekser er nødvendige — (kind, created_at) kan ikke søge på tid
+        # alene, og (created_at) kan ikke søge på kind alene. Pris ~74 MB.
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_created_at "
+            "ON events (created_at)"
+        )
+        # AKTØR-ATTRIBUTION (A3, 2/12-2026): hvem udførte handlingen?
+        #
+        # Målt før denne kolonne: `events` havde fire kolonner (id, kind,
+        # payload_json, created_at) og INGEN aktør. 56 `tool.mcp_invoked`-events
+        # i døgnet navngav værktøjet men aldrig principalen, så det var umuligt
+        # at afgøre om et kald kom fra Claude, Codex, en member eller Jarvis
+        # selv — og dermed også umuligt at identificere deres faktiske
+        # forbindelsesveje.
+        #
+        # Kolonnen er NULL-bar med vilje: ældre rækker har ingen aktør, og en
+        # tom værdi betyder «ikke registreret», ikke «anonym». Den sættes
+        # udelukkende af `publish()` ud fra den ContextVar som
+        # `CapabilityGate` fylder fra et VERIFICERET token — aldrig fra
+        # klientens argumenter eller headers.
+        _event_cols = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
+        if "actor_json" not in _event_cols:
+            conn.execute("ALTER TABLE events ADD COLUMN actor_json TEXT")
+        # (kind, id) — 12/10-2026. De seks 5-sekunders-pollere (theory_of_mind,
+        # spatial_entity_ledger, session_inbox, verification_gate_telemetry,
+        # metacognition_signal_tracker) kører alle samme form:
+        #   SELECT id, payload_json FROM events
+        #   WHERE id > ? AND kind = ? ORDER BY id ASC LIMIT 100
+        # Den kan hverken bruge (kind, created_at) eller PK'en alene: med
+        # (kind, created_at) tvinges TEMP B-TREE-sortering, og med PK'en scannes
+        # alle rækker med kind'en for at finde de 100 første. (kind, id) giver
+        # ren indeks-seek: SEARCH ... USING INDEX (kind=? AND id>?), ingen
+        # sortering. Målt: tool.completed 1.699 -> 120 preads (14x);
+        # channel.chat_message_appended 2.548 -> 1.534. De fire hot-queries fra
+        # i dag er uændrede (11.319 vs 11.324; 19.038 vs 19.195 — inden for 1%).
+        # Pris ~74 MB.
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_kind_id "
+            "ON events (kind, id)"
+        )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS runtime_state_kv (
@@ -414,6 +618,30 @@ def init_db() -> None:
         # kræver reasoning_content sendt tilbage ved tool-kald, hvor det lægges
         # i konteksten og dermed i miss-zonen) kan ikke prissættes. Historiske
         # rækker beholder 0 — «ikke målt», ikke «ingen tænkning».
+        # 7/12-2026 (H6): request_id. Attributions-hullet i auditten var målt
+        # som at kun 22,4 % af kaldene kunne henføres til et run — 78 % havde
+        # tom run_id, og uden et request-id kan to ÆGTE kald med identisk
+        # payload ikke skelnes fra ét bogført to gange. Det var derfor
+        # dublet-analysen måtte stoppe ved «hypotese». request_id er den
+        # kanoniske nøgle fra wire-laget; historiske rækker beholder ''.
+        if "request_id" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN request_id TEXT NOT NULL DEFAULT ''")
+        # 7/12-2026 (fase 2): identiteten på kaldet, ikke kun på kørslen.
+        # Målt: run_id var tom i 27.522 cheap-, 13.091 cheap-balanced- og 650
+        # daemon-rækker, og konklusionen «kørselsløse kald» var forkert — en
+        # ContextVar arves ikke af en ny tråd (målt 'visible-abc123' -> '' i
+        # barnetråden). attempt_id er VORES nøgle og findes uanset provider;
+        # provider_request_id er providerens eget id og kan kun FANGES efter
+        # svaret. De må ikke blandes sammen: et kald uden provider-id er stadig
+        # fuldt sporet internt.
+        if "attempt_id" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN attempt_id TEXT NOT NULL DEFAULT ''")
+        if "producer" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN producer TEXT NOT NULL DEFAULT ''")
+        if "purpose" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN purpose TEXT NOT NULL DEFAULT ''")
+        if "provider_request_id" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN provider_request_id TEXT NOT NULL DEFAULT ''")
         if "reasoning_tokens" not in _cost_cols:
             conn.execute("ALTER TABLE costs ADD COLUMN reasoning_tokens INTEGER NOT NULL DEFAULT 0")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_costs_run_id ON costs (run_id)")
@@ -489,12 +717,15 @@ def init_db() -> None:
                 session_id TEXT NOT NULL UNIQUE,
                 title TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                plan_mode INTEGER NOT NULL DEFAULT 0,
+                title_origin TEXT NOT NULL DEFAULT 'legacy'
             )
             """
         )
         _ensure_chat_session_workspace_columns(conn)
         _ensure_notification_tables(conn)
+        _ensure_chat_flow_preferences_table(conn)
         _ensure_security_guard_tables(conn)  # identity-guard & abuse (spec 2026-06-21)
         conn.execute(
             """
@@ -936,12 +1167,22 @@ def init_db() -> None:
         _ensure_scheduled_tasks_table(conn)
         _ensure_tool_router_tables(conn)
         _ensure_decision_trigger_column(conn)
+        _ensure_decision_scope_column(conn)
         _ensure_chat_messages_reasoning_column(conn)
         _ensure_chat_messages_content_json_column(conn)
         _ensure_chat_messages_encrypted_column(conn)
+        _ensure_chat_messages_run_id_column(conn)
         _ensure_counterfactuals_table(conn)
         _ensure_absence_traces_table(conn)
         _ensure_reasoning_conclusions_table(conn)
+        from core.services.recall_ownership_migration import ensure_recall_ownership_migration_tables
+        ensure_recall_ownership_migration_tables(conn)
+        # 17/10-2026: `CREATE INDEX IF NOT EXISTS` ser kun NAVNET. Et index der
+        # blev oprettet paa (score DESC) blev derfor staaende da koden bad om
+        # (user_id, score DESC) — og hver soegning maatte sortere hele tabellen.
+        # Sikringen bor i service-modulet, saa der kun findes ÉN definition.
+        from core.services.associative_recall import ensure_active_memories_schema
+        ensure_active_memories_schema(conn)
         _ensure_soft_deleted_at_columns(conn)
         _ensure_dream_bias_active_table(conn)
         _ensure_user_temperature_active_table(conn)
@@ -964,6 +1205,9 @@ def init_db() -> None:
         _ensure_multiuser_columns(conn)
         # SECURITY #154: streng per-bruger-scope + backfill på private tabeller
         _ensure_user_scope_154(conn)
+        # 2/11-2026: workspace-navnet "default" (enbruger-æraen) → "bjorn".
+        # Uden denne ville felterne være TOMNE for den bruger der ejer data.
+        _migrate_default_workspace_to_bjorn(conn)
         _ensure_skill_audit_table(conn)
         _ensure_skill_usage_table(conn)
         # 2026-09-04 (memory repair, R5): FTS5 over session_summaries + chat_messages.
@@ -1007,6 +1251,35 @@ def _ensure_decision_trigger_column(conn: sqlite3.Connection) -> None:
         "UPDATE behavioral_decisions SET trigger_name = 'backend_unresolved_3_calls' "
         "WHERE decision_id = 'dec_56d4dbb03e22'"
     )
+
+
+def _ensure_decision_scope_column(conn: sqlite3.Connection) -> None:
+    """Add ``behavioral_decisions.scope_tools`` — hvilke værktøjer en beslutning gælder.
+
+    Målt 10/11-2026: gaten matcher ét ord i direktivet mod værktøjs-konteksten og
+    kan ikke se en hensigt. `dec_6a234cd30460` («undgå researcher til git-historik»)
+    blokerede derfor hver eneste redigering af en fil der nævnte ordet — også en
+    budget-tabel pr. rolle, som intet har med dispatch at gøre. 20 falske
+    blokeringer var allerede målt i november; dette er samme fejlform et lag oppe.
+
+    Kolonnen er en JSON-liste af værktøjsnavne. NULL/tom = alle værktøjer, så en
+    beslutning uden scope opfører sig præcis som før. Idempotent.
+    """
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(behavioral_decisions)").fetchall()}
+    if not cols:
+        return
+    if "scope_tools" not in cols:
+        try:
+            conn.execute("ALTER TABLE behavioral_decisions ADD COLUMN scope_tools TEXT")
+        except sqlite3.OperationalError as exc:
+            if "duplicate column" not in str(exc).lower():
+                raise
+    # Intet scope sættes her. Kolonnen er generel infrastruktur; hvilke
+    # beslutninger der har et scope hører på beslutningen, ikke i en migrering.
+    # 10/11-2026 stod der en hardkodet UPDATE på `dec_6a234cd30460` — den
+    # beslutning er nu tilbagekaldt, og en migrering der peger på et dødt id
+    # genopliver den ikke, men den bærer den heller ikke længere.
+    conn.commit()
 
 
 def _ensure_chat_messages_reasoning_column(conn: sqlite3.Connection) -> None:
@@ -1067,6 +1340,28 @@ def _ensure_chat_messages_encrypted_column(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE chat_messages ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0"
         )
+
+
+def _ensure_chat_messages_run_id_column(conn: sqlite3.Connection) -> None:
+    """Tilfoej `chat_messages.run_id`. Idempotent.
+
+    Uden den kan `hollow_promise_census` ikke parre en besked med de
+    guard-fyringer der baerer `run_id` — parringen faldt tilbage paa session
+    (grov) og model-attributionen paa en tidsmaessig nabo. DEFAULT '' og ingen
+    backfill: aeldre raekker har intet run at pege paa, og '' siger det ærligt
+    (ukendt) i stedet for at gaette.
+    """
+    cols = [
+        r[1] for r in conn.execute("PRAGMA table_info(chat_messages)").fetchall()
+    ]
+    if "run_id" not in cols:
+        conn.execute(
+            "ALTER TABLE chat_messages ADD COLUMN run_id TEXT NOT NULL DEFAULT ''"
+        )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_chat_messages_run_id "
+        "ON chat_messages(run_id) WHERE run_id != ''"
+    )
 
 
 def _ensure_causal_edges_table(conn: sqlite3.Connection) -> None:
@@ -1235,6 +1530,7 @@ def _ensure_reasoning_conclusions_table(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS reasoning_conclusions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             conclusion_id TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))),
+            user_id TEXT,
             source TEXT NOT NULL,
             conclusion_text TEXT NOT NULL,
             context TEXT NOT NULL DEFAULT '',
@@ -1253,6 +1549,13 @@ def _ensure_reasoning_conclusions_table(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_reasoning_conclusions_created "
         "ON reasoning_conclusions(created_at DESC)"
+    )
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(reasoning_conclusions)").fetchall()}
+    if "user_id" not in columns:
+        conn.execute("ALTER TABLE reasoning_conclusions ADD COLUMN user_id TEXT")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_reasoning_conclusions_user_created "
+        "ON reasoning_conclusions(user_id, created_at DESC)"
     )
 
 

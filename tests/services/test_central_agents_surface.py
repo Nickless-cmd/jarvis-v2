@@ -79,12 +79,73 @@ def test_build_council_surface(isolated_runtime):
 
 
 def test_surface_self_safe(isolated_runtime, monkeypatch):
-    # DB/read-fejl inde i surfacen → valid dict, aldrig raise.
+    # DB/read-fejl inde i surfacen → valid dict med degraded=True, aldrig raise.
     def boom(*a, **k):
         raise RuntimeError("db offline")
 
     monkeypatch.setattr(cas, "connect", boom)
     a = cas.build_agents_surface(window="today")
     assert isinstance(a, dict) and "windows" in a
+    assert a["agents"] == [] and a["count"] == 0
+    assert a["degraded"] is True and a["error_type"] == "RuntimeError"
     c = cas.build_council_surface(window="today")
     assert isinstance(c, dict) and "convocations" in c
+
+
+def test_build_agents_surface_includes_runtime_agents(isolated_runtime):
+    from core.runtime.db import connect
+    from core.runtime.db_agent_runtime import _ensure_agent_runtime_tables
+
+    with connect() as conn:
+        _ensure_agent_runtime_tables(conn)
+        conn.execute(
+            """
+            INSERT INTO agent_registry (
+                agent_id, kind, role, goal, status, tokens_burned,
+                provider, model, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "agent-done-1", "subagent", "researcher", "Gammel opgave", "completed",
+                500, "deepseek", "deepseek-chat",
+                "2026-12-06T00:00:00Z", "2026-12-06T00:10:00Z",
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO agent_registry (
+                agent_id, kind, role, goal, status, tokens_burned,
+                provider, model, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "agent-live-1", "subagent", "executor", "Aktiv opgave", "active",
+                1200, "agy-cli", "default",
+                "2026-12-06T00:01:00Z", "2026-12-06T00:05:00Z",
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO agent_runs (
+                run_id, agent_id, status, execution_mode, started_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "run-1", "agent-live-1", "running", "isolated",
+                "2026-12-06T00:01:00Z", "2026-12-06T00:01:00Z", "2026-12-06T00:05:00Z",
+            ),
+        )
+        conn.commit()
+
+    s = cas.build_agents_surface(window="today", limit=10)
+    assert "degraded" not in s
+    assert isinstance(s["roster"], list)
+    assert s["count"] == 2
+    assert len(s["agents"]) == 2
+    # Aktive agenter sorteres før afsluttede uanset opdateringstidspunkt.
+    assert s["agents"][0]["agent_id"] == "agent-live-1"
+    assert s["agents"][0]["status"] == "active"
+    assert s["agents"][0]["role"] == "executor"
+    assert s["agents"][0]["tokens_burned"] == 1200
+    assert s["agents"][0]["run_count"] == 1
+    assert s["agents"][1]["agent_id"] == "agent-done-1"

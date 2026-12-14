@@ -1,0 +1,1 @@
+{"name":"@jarvis/nexus-client","private":true,"type":"module","exports":"./client.js","scripts":{"test":"node --test client.test.js"}}

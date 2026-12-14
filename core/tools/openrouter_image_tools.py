@@ -59,10 +59,16 @@ _PROVIDER = "openrouter"
 # det var netop den kobling der var tavst brudt 13/9-2026.
 _EVENT_KIND = "tool.openrouter_image_generated"
 
-# Default = den model Bjørn husker, og den der blev målt 12/9. Den tegner skarpt.
-# Billigere alternativ: google/gemini-3.1-flash-lite-image (~$0,034).
-# Dyrere/bedre: google/gemini-3-pro-image (~$0,13).
-_DEFAULT_MODEL = "google/gemini-2.5-flash-image"
+# MÅLT LIVE 20/11-2026 (samme prompt, samme nøgle, tre kald i træk):
+#   google/gemini-2.5-flash-image          -> HTTP 400 «Gemini could not generate
+#                                         an image (STOP)». Den virkede frem til
+#                                         28/9 (42 kald i costs) og er holdt op.
+#   google/gemini-3.1-flash-lite-image -> OK, 4,7 s, 44 KB JPEG, $0,0336
+#   google/gemini-3.1-flash-image      -> OK, 7,3 s, 815 KB PNG,  $0,0672
+# Defaulten er derfor den billigste af dem der FAKTISK kan generere — ikke den
+# der stod her før, som nu kun svarer 400. Se
+# tests/test_openrouter_image_tools.py::test_standardmodellen_kan_faktisk_generere.
+_DEFAULT_MODEL = "google/gemini-3.1-flash-lite-image"
 
 _TIMEOUT = 180
 _USER_AGENT = "Jarvis-v2/openrouter-image"
@@ -489,7 +495,7 @@ def edit_image(
 # ---------------------------------------------------------------------------
 
 
-def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> None:
+def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> int:
     """Læg det genererede billede på turen, så klienten kan vise det i tråden.
 
     Målt 13/9-2026: billedet blev skrevet til disken OG registreret som
@@ -502,7 +508,13 @@ def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> None:
     over det user-scopede ``/attachments/image/{id}``, ikke over ``/files/``.
 
     Kaster aldrig: en visning må ikke brække en generering der lykkedes.
+
+    Returnerer ANTALLET af billeder der faktisk blev lagt på turen. Et billede
+    uden ``attachment_id`` eller uden fil på disken noteres IKKE: det ville
+    blive en blok uden kilde, som klienten tegner halvt. Kalderen skal i
+    stedet sige ærligt at billedet ikke er synligt.
     """
+    haengt = 0
     try:
         from core.services.published_files import note as _note
         billeder = result.get("images")
@@ -513,7 +525,13 @@ def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> None:
                 continue
             sti = str(billede.get("path") or "")
             aid = str(billede.get("attachment_id") or "")
-            if not aid and not sti:
+            # Uden attachment-reference kan klienten ikke hente billedet — stien
+            # alene er ikke en adresse klienten kan bruge (ingen /files/-rute).
+            if not aid:
+                logger.warning(
+                    "openrouter_image: billedet noteres ikke (attachment=%r, sti=%r)",
+                    aid, sti,
+                )
                 continue
             _note(
                 str(args.get("_runtime_turn_id") or args.get("_runtime_run_id") or ""),
@@ -523,8 +541,22 @@ def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> None:
                 attachment_id=aid,
                 tool_use_id=str(args.get("_runtime_tool_use_id") or ""),
             )
+            haengt += 1
     except Exception:
         logger.debug("openrouter_image: kunne ikke haefte paa turen", exc_info=True)
+    return haengt
+
+
+def _synlighed_tekst(haengt: int, result: dict[str, Any]) -> str:
+    """Tom når alle billeder er synlige; ellers en ærlig advarsel til modellen."""
+    total = len(result.get("images") or []) or 1
+    if haengt >= total:
+        return ""
+    return (
+        f" ADVARSEL: {total - haengt} af {total} billede(r) kunne ikke vises i "
+        "samtalen (mangler fil eller attachment-registrering) — de ligger kun "
+        "på disken. Påstå ikke at brugeren kan se dem."
+    )
 
 
 def _exec_openrouter_image(args: dict[str, Any]) -> dict[str, Any]:
@@ -548,12 +580,13 @@ def _exec_openrouter_image(args: dict[str, Any]) -> dict[str, Any]:
         references=[str(r) for r in refs] if refs else None,
     )
     if result.get("status") == "ok":
-        _haeng_paa_turen(args, result)
+        haengt = _haeng_paa_turen(args, result)
         return {
             "status": "ok",
             "text": (
                 f"Billede genereret ({result['bytes']} bytes, {result['media_type']}, "
                 f"${result['cost_usd']:.4f}) gemt i {result['path']}"
+                + _synlighed_tekst(haengt, result)
             ),
             **result,
         }
@@ -579,12 +612,13 @@ def _exec_openrouter_image_edit(args: dict[str, Any]) -> dict[str, Any]:
         seed=args.get("seed"),
     )
     if result.get("status") == "ok":
-        _haeng_paa_turen(args, result)
+        haengt = _haeng_paa_turen(args, result)
         return {
             "status": "ok",
             "text": (
                 f"Billede redigeret ({result['bytes']} bytes, {result['media_type']}, "
                 f"${result['cost_usd']:.4f}) gemt i {result['path']}"
+                + _synlighed_tekst(haengt, result)
             ),
             **result,
         }
@@ -603,8 +637,8 @@ OPENROUTER_IMAGE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "diagrams, clean illustrations. The Gemini image models DRAW rather than "
                 "diffuse, so edges are hard and strokes even; for soft photographic "
                 "looks use pollinations_image (free) instead. "
-                "Models: google/gemini-2.5-flash-image (default, proven), "
-                "google/gemini-3.1-flash-lite-image (cheapest), "
+                "Models: google/gemini-3.1-flash-lite-image (default, proven), "
+                "google/gemini-3.1-flash-image (higher detail, ~$0.067), "
                 "google/gemini-3-pro-image (best, ~$0.13). "
                 "Returns the saved image path; the image is also registered so it is "
                 "visible in the conversation."
@@ -619,8 +653,8 @@ OPENROUTER_IMAGE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "model": {
                         "type": "string",
                         "description": (
-                            "google/gemini-2.5-flash-image (default) | "
-                            "google/gemini-3.1-flash-lite-image (cheapest) | "
+                            "google/gemini-3.1-flash-lite-image (default, cheapest) | "
+                            "google/gemini-3.1-flash-image | "
                             "google/gemini-3-pro-image (best) | "
                             "google/gemini-3.1-flash-image | "
                             "black-forest-labs/flux.2-pro | openai/gpt-image-1"
@@ -691,8 +725,8 @@ OPENROUTER_IMAGE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "model": {
                         "type": "string",
                         "description": (
-                            "google/gemini-2.5-flash-image (default) | "
-                            "google/gemini-3.1-flash-lite-image (cheapest) | "
+                            "google/gemini-3.1-flash-lite-image (default, cheapest) | "
+                            "google/gemini-3.1-flash-image | "
                             "google/gemini-3-pro-image (best)"
                         ),
                     },

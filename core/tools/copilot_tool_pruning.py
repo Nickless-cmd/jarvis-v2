@@ -5,7 +5,9 @@ Jarvis currently exposes 162 tools. This module picks the best 128 per
 request so nothing is silently dropped by the provider.
 
 Strategy is deterministic (no LLM call):
-  1. Tier 1 — core tools always included (~95)
+  1. Always-on (``TIER_1_ALWAYS_ON``) — guaranteed, never cut. Must fit under
+     ``VISIBLE_MAX_TOOLS``
+  1b. ``TIER_1_PRIORITY`` — goes first for the remaining slots, MAY be cut
   2. Tier 2 default "comfort" set — common channels/HA, always if budget allows
   3. Tier 2 keyword-matched tools — scored against user_message + recent usage
   4. Remainder filled lexicographically for stability
@@ -27,10 +29,25 @@ logger = logging.getLogger(__name__)
 
 
 MAX_TOOLS = 128
-VISIBLE_MAX_TOOLS = 48
+# 56 -> 58 (10/11-2026). Regnestykket er maalt, ikke gaettet: de kraevede
+# navne (REQUIRED_LAZY_TOOL_NAMES + SAFETY_FLOOR + agent_contract_pinned) var
+# praecis 56 naar `call_loaded_tool` taelles med — den ligger ikke i kataloget,
+# den injiceres i `select_tools_for_visible`. Gulvet fyldte derfor loftet med
+# NUL plads til overs.
+#
+# Da `gmail_send` og `gmail_get` kom i gulvet, blev det 58 mod et loft paa 56.
+# `_faestn_kraevede` kunne ikke skaere i de kraevede, saa trunkeringen faldt
+# tilbage paa KATALOG-RAEKKEFOELGEN — og de to sidste i den raekkefoelge var
+# `call_loaded_tool` og `load_more_tools`. Maalt: begge forsvandt fra arrayet.
+# Det er den vaerste mulige udgang, fordi de to ER vejen til alle de andre.
+#
+# Loftet haves derfor med praecis de to pladser. Prisen er to smaa
+# definitioner i praefikset; alternativet var at smide halen ind til de rare
+# vaerktoejer ud, og det er dyrere.
+VISIBLE_MAX_TOOLS = 58
 # Vaerktoejer der ALTID skal overleve kappen. `load_more_tools` er halen ind til
 # de rare; de oevrige er tilfoejet 6/9-2026 efter en maaling: i cowork-scope er
-# kataloget 452 og kappen 48, og Tier 1 (107 navne) har INGEN intern prioritet —
+# kataloget 452 og den daværende kappe 48, og Tier 1 (107 navne) har INGEN intern prioritet —
 # den trunkeres i ankomstraekkefoelge. Derfor faldt netop de vaerktoejer ud som
 # prompten og kataloget ellers peger paa. `explore` er det tydeligste tilfaelde:
 # scope tillod det, kataloget naevnte det, prompten anbefalede det — og pruneren
@@ -38,7 +55,7 @@ VISIBLE_MAX_TOOLS = 48
 #: Vaerktoejer hvis FRAVAER er en adfaerdsregression, ikke en latens-optimering:
 #: tab af stemme, af godkendelsesvej, af hukommelse. Listen stod foer KUN i
 #: `scripts/regenerate_tier1.py` og blev unioneret ind i `TIER_1_ALWAYS_ON` ved
-#: regenerering — men Tier 1 er 118 navne mod et loft paa 48 og trunkeres i
+#: regenerering — men Tier 1 er 118 navne mod et mindre synligt loft og trunkeres i
 #: ankomstraekkefoelge, saa gulvet var et krav ingen haandhaevede.
 #:
 #: Maalt 30/9-2026: 7 af de 28 registrerede gulv-navne blev IKKE sendt, heriblandt
@@ -56,9 +73,14 @@ SAFETY_FLOOR: tuple[str, ...] = (
     # Godkendelse og politik
     "approve_proposal", "propose_source_edit", "list_proposals",
     # Selvindsigt
-    "read_self_state", "read_mood", "read_self_docs", "read_chronicles",
+    #
+    # `read_chronicles` er flyttet til TIER_1_PRIORITY (10/12-2026): maalt 0
+    # brug over 14 dage (114.972 tool-events), og den er ren laesning der kan
+    # hentes naar den skal bruges. Pladsen gik til `verify_file_contains`, som
+    # R2-gaten selv peger paa — se REQUIRED_LAZY_TOOL_NAMES.
+    "read_self_state", "read_mood", "read_self_docs",
     # Hukommelse
-    "search_memory", "recall_memories", "memory_upsert_section",
+    "recall", "search_memory", "recall_memories", "memory_upsert_section",
     "memory_check_duplicate", "recall_before_act",
     # Filer
     "read_file", "write_file", "edit_file", "search", "find_files", "bash",
@@ -68,11 +90,53 @@ SAFETY_FLOOR: tuple[str, ...] = (
     "schedule_task", "list_initiatives",
     # Git
     "git_status", "git_log", "git_diff",
+    # ── Commit-vejen UDEN shell (30/10-2026) ────────────────────────────────
+    #
+    # `commit_attributed` tager beskeden som JSON-argument og skriver den til
+    # en temp-fil; `git` kaldes med argv, saa backticks, `$variabler` og
+    # citationstegn ikke kan fortolkes. Det er ikke en paamindelse — det er en
+    # anden handlingsvej.
+    #
+    # Maalt samme aften: beskeden ``fix(turn): `running` er ikke terminalt``
+    # mistede ordet `running` til bash-substitution, med reglen om praecis
+    # dette staaende i prompten den tur. Information var tilgaengelig; dens
+    # indflydelse paa handlingen udeblev. Reglen forsvandt ikke — den blev
+    # ikke omsat, fordi `bash` er den nemmeste vej naar værktøjet ikke er i
+    # arrayet.
+    #
+    # Derfor hoerer den her og ikke i routing: et værktøj der SKAL hentes med
+    # `load_more_tools` midt i en travl tur er et værktøj man ikke griber, og
+    # saa falder man tilbage paa den shell-vej hele aftenen handlede om at
+    # fjerne. Gulvet fylder dermed praecis loftet (56/56) — nul routing-plads
+    # tilbage til Tier 2. Det er bevidst: et værktøj der ikke kan kaldes er
+    # dyrere end en mistet routing-plads.
+    "commit_attributed",
+    # ── Sendeværktøjet til mail (10/11-2026) ───────────────────────────────
+    #
+    # Målt 10/11-2026: kataloget har 527 værktøjer og kappen er 56. `gmail_send`
+    # stod IKKE i gulvet, og `TIER_2_CATEGORIES["email"]` peger kun på
+    # `send_mail`/`read_mail` — så da Bjørn skrev «send en mail til
+    # selskabsinfo», «svar på mailen fra krak» eller «skriv til
+    # info@selskabsinfo.dk», var hverken `gmail_send` eller `send_mail` i turen.
+    # Routeren gav læse-vejen (`gmail_search`, `gmail_list`) men ikke sende-vejen,
+    # så svaret blev «her er teksten, send den selv».
+    #
+    # Det er samme fejlform som `commit_attributed` ovenfor: et værktøj der SKAL
+    # hentes midt i en travl tur er et værktøj man ikke griber. Forskellen er at
+    # her kostede det en ekstern handling, ikke bare en shell-vej.
+    "gmail_send",
+    # Læse-vejen til den anden halvdel. Uden `gmail_get` kan jeg kun se et
+    # uddrag, og 10/11-2026 kunne jeg ikke afgøre hvad Krak faktisk havde
+    # forbeholdt sig, fordi svaret lå efter snippet-grænsen.
+    "gmail_get",
 )
 
 
 REQUIRED_LAZY_TOOL_NAMES: tuple[str, ...] = (
     "load_more_tools",
+    # Side-opgaver skal kunne registreres og afsluttes i samme run, også når
+    # den stabile synlige værktøjsliste rammer loftet.
+    "flag_side_task", "activate_side_task", "dismiss_side_task", "update_side_task",
     # ── De fire hyppigst HENTEDE (30/9-2026, maalt over 30 dage) ───────────
     #
     # Alle fire stod allerede i TIER_1_ALWAYS_ON — og blev alligevel hentet
@@ -92,16 +156,52 @@ REQUIRED_LAZY_TOOL_NAMES: tuple[str, ...] = (
     "record_sensory_memory",
     "send_webchat_message",
     "recall_sensory_memories",
+    # ── Verifikations-vejen FAST (10/12-2026) ──────────────────────────────
+    #
+    # `verify_file_contains` stod i `TIER_1_PRIORITY` — altsaa INGEN garanti.
+    # Maalt i dag: 0 aegte kald i hele event-tabellen (1.297.828 raekker over
+    # 14 doegn), mens `read_file` blev kaldt 12.074 gange i samme vindue. Det
+    # er ikke sjaelden brug; det er et vaerktoej der aldrig naar arrayet.
+    #
+    # Hvorfor netop dette skal have en garanti og ikke bare forrang:
+    #   * R2-gaten peger selv paa det — «overvej verify_file_contains» — saa
+    #     anbefalingen peger paa et vaerktoej der ikke er i haanden.
+    #   * Gatens reaktionsvindue er 60 sekunder. Vejen gennem `load_more_tools`
+    #     + `call_loaded_tool` koster en HEL runde, saa selv naar advarslen staar
+    #     foran mig, ligger det noedvendige vaerktoej uden for fristen. Pinnet
+    #     er derfor en forudsaetning for kriteriet, ikke en bekvemmelighed.
+    #   * Det er det eneste vaerktoej der kan flytte maalets AERLIGE akse
+    #     (strict verify efter en surface) vaek fra 0.
+    "verify_file_contains",
     # Vejen til de hentede vaerktoejer (30/9-2026). Uden den i arrayet kan et
     # hentet vaerktoej ikke kaldes — DeepSeek afviser et vaerktoej der ikke er
     # deklareret — og saa er den eneste vej tilbage at flette definitionen ind
     # i arrayet, hvilket koster hele samtalen. Se `kaldt_vaerktoej.py`.
     "call_loaded_tool",
-    "scout_agent",
-    "spawn_agent_task",
-    # Fast i hans flade (Bjørn 17/9-2026): kode-flåden. Jarvis: «de er ikke i min
-    # standard-værktøjsflade, så jeg griber dem ikke af mig selv».
-    "dispatch_code_mode_task",
+    # ── FAST fra 3/10-2026: `skill_invoke` var BETINGET, og det kostede ──
+    #
+    # Pinnet 15/9 betinget af et skill-match, med den begrundelse at «en plads
+    # ud af 48 ikke er gratis»: uden match ville `skill_invoke` vaere et
+    # vaerktoej uden et navn at give det.
+    #
+    # Betingelsen gjorde arrayet BESKED-afhaengigt, og arrayet ligger foer hele
+    # samtalen i praefikset. Det var usynligt indtil 3/10, fordi taersklen stod
+    # paa 0,70 og matchede naesten alt — «hej hvordan går det?» matchede
+    # `ui-ux-pro-max`. Pinnet var altsaa i praksis fast, og
+    # `test_visible_tool_pool_is_cache_stable_across_user_messages` var groen
+    # af den FORKERTE grund.
+    #
+    # Da Jarvis 3/10 hævede gulvet til primaer-taersklen (`ef8f7b0d5` — og det
+    # var rigtigt; baandet var 88 % stoej), blev en naesten-konstant en aegte
+    # variabel: en hilsen pinner ikke, en kodebesked goer, og arrayet skifter
+    # mellem to ture. Vagten blev roed, og det var den foerste aegte maaling.
+    #
+    # Prisen er maalt tre gange og staar oeverst i denne liste: én aendring i
+    # arrayet koster alt fra aendringspunktet og frem — 92 % -> 26 % hit,
+    # +419 tegn -> 62.672 miss-tokens. Én plads ud af 48 er billigere end hele
+    # praefikset hver gang en besked krydser taersklen anderledes end den
+    # forrige. Derfor: fast.
+    "skill_invoke",
     "read_attachment",
     "recall_memories",
     # Uden den kan han ikke AABNE kanalen til sin egen maskine — og saa er alt
@@ -111,12 +211,60 @@ REQUIRED_LAZY_TOOL_NAMES: tuple[str, ...] = (
     "mcp",
     # En fortrydelse man ikke kan naa er ingen fortrydelse.
     "checkpoint",
+    # ── Kontinuitetens to haandtag (4/10-2026, Bjoern: «de to vaerktoejer ──
+    #    hoerer til i det faste saet»)
+    #
+    # `start_session` og `write_handover` blev bygget 4/10 og laa i
+    # `_TOOL_HANDLERS`, men i INGEN af de to lister der afgoer hvad der
+    # faktisk sendes. Maalt i drift samme dag:
+    #
+    #     scope=None -> 491 defs -> 48 sendt | begge: IKKE sendt
+    #     scope=chat ->  65 defs -> 48 sendt | begge: IKKE sendt
+    #
+    # De var altsaa kaldbare og alligevel usynlige — samme moenster som
+    # `read_attachment` (6/9) og billedvaerktoejerne (13/9): bygget, korrekt,
+    # og naaet via `load_more_tools` hver eneste gang.
+    #
+    # Prisen er ikke bare en hentning. Session-laasen
+    # (`services/session_tool_pin`) fryser saettet ved sessionens FOERSTE tur,
+    # og `_med_garanterede` forener netop denne liste ind i laasen. Uden
+    # medlemskab her staar et nyt vaerktoej udenfor i HELE sessionens levetid
+    # — laasen nulstilles foerst ved compaction. Maalt 4/10: `auto-dream`
+    # (laast 03:30) og `auto-recurring` (laast 05:00) bar ingen af dem, fordi
+    # begge blev bygget senere samme dag.
+    #
+    # Begge hoerer her og ikke i `SAFETY_FLOOR`: gulvet er vaerktoejer hvis
+    # FRAVAER er en adfaerdsregression. Disse to er snarere et haandtag der
+    # skal kunne gripes i den tur hvor behovet opstaar — et run man vil saette
+    # i gang, en overdragelse man vil skrive — og et haandtag man foerst skal
+    # hente midt i turen er et haandtag man ikke griber.
+    "start_session",
+    "write_handover",
 )
 
 
-# Tier 1 — tools that are always included in the pruned set, regardless of
-# user message or recent usage. Goal: cover Jarvis' daily-driver toolkit so
-# pruning never hides something he reaches for routinely.
+# ── To lister, to loefter (10/12-2026) ──────────────────────────────────────
+#
+# Indtil nu hed listen nedenfor `TIER_1_ALWAYS_ON`: 120 navne mod et synligt
+# loft paa 58. Maalt (owner, fuldt katalog, agent-motoren taendt) blev 84 af dem
+# ikke sendt — navnet lovede noget loftet ikke kunne holde.
+#
+# Loftet haeves IKKE: den lille native pulje er et bevidst valg (se
+# `select_tools_for_visible`, 48 den 4/9), og resten naas gennem
+# `load_more_tools`. Derfor er listen delt efter hvad den faktisk kan love:
+#
+#   TIER_1_ALWAYS_ON  garanteret. Afledt af de to pin-lister, saa der er én
+#                     kilde. Sammen med agent-vaerktoejerne <= loftet (testet).
+#   TIER_1_PRIORITY   forrang til de ledige pladser. INGEN garanti: den skaeres
+#                     i katalog-raekkefoelge naar kataloget er stort.
+#
+# Skal et vaerktoej ALTID med, saa laeg det i `REQUIRED_LAZY_TOOL_NAMES` eller
+# `SAFETY_FLOOR` — og goer plads under loftet.
+TIER_1_ALWAYS_ON: frozenset[str] = frozenset(REQUIRED_LAZY_TOOL_NAMES) | frozenset(SAFETY_FLOOR)
+
+
+# Tier 1 priority — preferred over Tier 2 for free slots. Goal: cover Jarvis'
+# daily-driver toolkit when the cap leaves room (small scopes, copilot's 128).
 #
 # Last regenerated: 2026-04-29 (data-driven from 30-day usage).
 # Composition: tools used >= 3 times in the last 30 days, UNIONed with a
@@ -136,22 +284,38 @@ REQUIRED_LAZY_TOOL_NAMES: tuple[str, ...] = (
 # faktisk skal bruges, og det er praecis den handel den mekanisme findes til.
 # I alt stod 21 af de 48 sendte vaerktoejer ubrugte i 30 dage; disse fire er de
 # foerste der gav plads, ikke de sidste der kan.
-TIER_1_ALWAYS_ON: frozenset[str] = frozenset({
+TIER_1_PRIORITY: frozenset[str] = frozenset({
     "adjust_mood", "analyze_image", "approve_proposal", "bash",
     "bash_session_open", "bash_session_run", "browser_click", "browser_navigate",
     "browser_read", "browser_screenshot", "browser_type", "cancel_agent",
     "cancel_task", "comfyui_history", "comfyui_objects", "comfyui_status",
-    "comfyui_workflow", "compact_context", "control_daemon", "convene_council",
+    "comfyui_workflow", "compact_context", "control_daemon",
     "daemon_status", "db_query", "decision_create", "decision_list",
     "deep_analyze", "discord_channel", "discord_status", "edit_file",
     "edit_task", "eventbus_recent", "find_files", "get_news",
     "get_weather",
+    "madopskrift",
     "route_directions",
     "git_diff", "git_log", "git_status",
     "goal_create", "goal_list", "heartbeat_status", "hf_vision_analyze",
     "home_assistant", "internal_api", "list_agents", "list_events",
     "list_initiatives", "list_plans", "list_proposals", "list_recurring",
     "list_scheduled_tasks", "list_self_wakeups", "list_signal_surfaces", "look_around",
+    # Indbakken (Opgave 5, 3/10-2026). Alle TRE boer sendes, og det er en
+    # bevidst pris paa tre skemaer i det cachebare prefix. Forrang her
+    # garanterer det IKKE i pruneren naar kataloget er stort.
+    #
+    # Grunden: naegtelsen fra `inbox_gate` siger «kald inbox» og «luk med
+    # inbox_done/inbox_drop». Var de ikke sendt, skulle han hente dem midt
+    # i turen — og en hentning midt i turen kostede MAALT 92 % -> 26 %
+    # cache-hit, fordi tools staar FOER beskederne. En blokering man kun
+    # kan komme ud af ved at buste sin egen cache er en blokering man
+    # ikke kan komme ud af.
+    "inbox", "inbox_done", "inbox_drop",
+    # Nexus-posten skal kunne læses uden en hentning midt i turen — samme
+    # cache-begrundelse som indbakken ovenfor (Bjørn 6/12-2026).
+    "nexus_post",
+    "flag_side_task", "activate_side_task", "dismiss_side_task", "update_side_task",
     "load_more_tools",  # escape-hatch til de ~316 ikke-sendte tools — SKAL altid være på
     # App-self-control: Jarvis styrer jarvis-desk indefra (skift mode, åbn paneler).
     # Kernede kontrol-værktøjer = altid native, så han aldrig skal loade+gætte schema.
@@ -162,15 +326,15 @@ TIER_1_ALWAYS_ON: frozenset[str] = frozenset({
     "jarvis_browser_click", "jarvis_browser_type", "jarvis_browser_screenshot",
     "jarvis_browser_tabs", "jarvis_browser_close",
     "mark_wakeup_consumed", "memory_check_duplicate", "memory_list_headings", "memory_upsert_section",
-    "my_project_journal_write", "my_project_status", "notify_user", "propose_git_commit",
-    "propose_source_edit", "publish_file", "push_initiative", "quick_council_check",
+    "my_project_journal_write", "my_project_status", "notify_user",
+    "propose_source_edit", "publish_file", "push_initiative",
     "read_chronicles", "read_dreams", "read_file", "read_mail",
     "read_model_config", "read_mood", "read_self_docs", "read_self_state",
     "read_signal_surface", "read_tool_result", "read_visual_memory", "recall_before_act",
     "recall_memories", "recall_sensory_memories", "schedule_self_wakeup", "schedule_task",
     "search", "search_chat_history", "search_memory", "search_sessions",
     "semantic_search_code", "send_discord_dm", "send_ntfy", "send_webchat_message",
-    "service_status", "smart_outline", "spawn_agent_task", "todo_update_status",
+    "service_status", "smart_outline", "todo_update_status",
     "trigger_heartbeat_tick", "verify_file_contains", "web_fetch", "web_scrape",
     "web_search", "wolfram_query", "write_file",
 })
@@ -179,7 +343,7 @@ TIER_1_ALWAYS_ON: frozenset[str] = frozenset({
 TIER_2_COMFORT_DEFAULTS: tuple[str, ...] = (
     "discord_status", "send_discord_dm", "send_telegram_message", "send_mail",
     "home_assistant", "list_events", "create_event",
-    "spawn_agent_task", "list_agents",
+    "Task", "list_agents", "wait_agents",
 )
 
 
@@ -239,7 +403,7 @@ TIER_2_CATEGORIES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "agents": (
         ("agent", "sub-agent", "subagent", "delegate", "spawn", "council"),
-        ("spawn_agent_task", "send_message_to_agent", "list_agents",
+        ("Task", "send_message_to_agent", "list_agents", "wait_agents",
          "relay_to_agent", "cancel_agent"),
     ),
     "daemon_control": (
@@ -320,7 +484,8 @@ def select_tools_for_copilot(
 ) -> list[dict]:
     """Return at most ``max_tools`` tool definitions, prioritised for this call.
 
-    - Tier 1 tools are always included.
+    - ``TIER_1_ALWAYS_ON`` is always included (if it fits ``max_tools``).
+    - ``TIER_1_PRIORITY`` gets the free slots first and may be cut.
     - Comfort defaults fill first from Tier 2.
     - Remaining slots go to Tier 2 tools scored by user-message keywords
       and recent usage (last ~10 min).
@@ -349,7 +514,7 @@ def select_tools_for_copilot(
 
     # Tier 1
     for name in by_name:
-        if name in TIER_1_ALWAYS_ON and name not in seen:
+        if name in TIER_1_PRIORITY and name not in seen:
             selected_names.append(name)
             seen.add(name)
 
@@ -362,6 +527,7 @@ def select_tools_for_copilot(
         # saa de pinnede navne endte til sidst i arrayet. Det er den udgang der
         # tages naar Tier 1 alene spraenger kappen — altsaa cowork, hans rige
         # bane. Se test_visible_tool_pool_keeps_catalog_order_for_deepseek_cache.
+        _meld_afskaarne(by_name, selected_names[:max_tools], max_tools)
         _kat = {n: i for i, n in enumerate(by_name)}
         selected_names.sort(key=lambda n: _kat.get(n, 1 << 30))
         return [by_name[n] for n in selected_names[:max_tools]]
@@ -374,7 +540,7 @@ def select_tools_for_copilot(
 
     tier2_candidates: list[tuple[int, int, str]] = []
     for name in by_name:
-        if name in seen or name in TIER_1_ALWAYS_ON:
+        if name in seen or name in TIER_1_PRIORITY:
             continue
         score = keyword_scores.get(name, 0)
         if name in TIER_2_COMFORT_DEFAULTS:
@@ -395,6 +561,8 @@ def select_tools_for_copilot(
     selected_names = _faestn_kraevede(
         selected_names, seen, by_name, max_tools, user_message)
 
+    _meld_afskaarne(by_name, selected_names, max_tools)
+
     # Preserve original catalog order for consistent caching/debug.
     original_order: dict[str, int] = {
         (t.get("function", {}).get("name") or ""): i
@@ -403,6 +571,16 @@ def select_tools_for_copilot(
     selected_names.sort(key=lambda n: original_order.get(n, 10_000))
 
     return [by_name[n] for n in selected_names if n in by_name]
+
+
+def agent_contract_pinned() -> tuple[str, ...]:
+    """De syv agent-vaerktoejer, FASTE i Jarvis' flade naar motoren er taendt (§7.3).
+
+    En konstant funktion af ét flag - ikke af beskeden - saa arrayet er byte-stabilt
+    fra tur til tur og kun skifter naar flaget skifter. Tom naar motoren er slukket.
+    """
+    from core.tools.agent_contract_tools import contract_tool_names_advertised
+    return contract_tool_names_advertised()
 
 
 def _faestn_kraevede(
@@ -423,45 +601,77 @@ def _faestn_kraevede(
     # skrevet som «must always be available regardless of past usage» og var
     # ikke haandhaevet nogen steder — se kommentaren over `SAFETY_FLOOR`.
     kraevede = (tuple(REQUIRED_LAZY_TOOL_NAMES) + tuple(SAFETY_FLOOR)
-                + _betinget_kraevede(user_message))
+                + agent_contract_pinned())
+    # Intet pinnes BETINGET laengere (3/10-2026): et besked-afhaengigt array
+    # koster hele praefikset, og `skill_invoke` staar nu fast ovenfor. Kaldet
+    # her er KUN sporet matched -> surfaced -> tilgaengelig -> invoked; det
+    # returnerer altid (), se `spor_skill_match`.
+    spor_skill_match(user_message)
     for navn in kraevede:
         if navn in by_name and navn not in seen:
             selected_names.append(navn)
             seen.add(navn)
     if len(selected_names) > max_tools:
         paakraevet = set(kraevede)
+        antal = sum(1 for n in selected_names if n in paakraevet)
+        if antal > max_tools:  # brudt garanti — kalderens slice smider pinnede ud
+            logger.error("[tool-loft] %d garanterede vaerktoejer mod et loft paa %d "
+                         "— garantien er brudt", antal, max_tools)
         beholdt = [n for n in selected_names if n in paakraevet]
         oevrige = [n for n in selected_names if n not in paakraevet]
         selected_names = oevrige[: max(0, max_tools - len(beholdt))] + beholdt
     return selected_names
 
 
-def _betinget_kraevede(user_message: str) -> tuple[str, ...]:
-    """Vaerktoejer der SKAL med netop denne tur, fordi prompten naevner dem.
+# Allerede meldte afskaeringer i denne proces — én linje pr. saet, ikke pr. tur.
+_MELDT_AFSKAARNE: set[tuple[int, frozenset[str]]] = set()
 
-    ## Atomaritet (15/9-2026)
 
-    Runtimen maa aldrig bede modellen kalde noget der ikke ligger i kaldet.
-    Maalt samme dag: prompten skriver ordret ``skill_invoke("<navn>")``, og af
-    kataloget paa 471 vaerktoejer overlevede INGEN af de 24 skill-vaerktoejer
-    beskaeringen til 48 — heller ikke paa «brug pdf skill».
+def _meld_afskaarne(
+    by_name: dict[str, dict], sendt: list[str], max_tools: int,
+) -> None:
+    """Navngiv de forrangs-vaerktoejer loftet skar vaek. Aendrer ikke arrayet."""
+    tabte = frozenset((TIER_1_PRIORITY & set(by_name)) - set(sendt))
+    if not tabte or (max_tools, tabte) in _MELDT_AFSKAARNE:
+        return
+    _MELDT_AFSKAARNE.add((max_tools, tabte))
+    logger.info("[tool-loft] %d forrangs-vaerktoejer skaaret vaek af loftet %d "
+                "(naas via load_more_tools): %s",
+                len(tabte), max_tools, ", ".join(sorted(tabte)))
 
-    Jarvis gjorde derfor det rationelle: fandt filen med ``explore`` og laeste
-    SKILL.md i haanden. Det var ikke ulydighed; det var den eneste vej han
-    kunne se.
 
-    Tredje gang moensteret bider. Kommentaren over ``REQUIRED_LAZY_TOOL_NAMES``
-    beskriver praecis det samme for ``explore`` 6/9: «scope tillod det,
-    kataloget naevnte det, prompten anbefalede det — og pruneren fjernede det».
+def spor_skill_match(user_message: str) -> tuple[str, ...]:
+    """Spor at et skill matchede. Fæstner INGENTING — og det er hele rettelsen.
 
-    BETINGET og ikke fast: uden et match naevner prompten ingen skills, og saa
-    ville ``skill_invoke`` vaere et vaerktoej uden et navn at give det — en
-    spildt plads ud af 48. Betingelsen er praecis den samme som prompt-
-    sektionens, og den deler dens opslag, saa de to ikke kan komme til at sige
-    hver sit.
+    ## Hvad den gjorde indtil 3/10-2026
 
-    Kaster aldrig: kan vi ikke afgoere det, faestner vi ingenting og er praecis
-    lige saa daarligt stillet som foer — aldrig vaerre.
+    Hed `_betinget_kraevede` og returnerede `("skill_invoke",)` ved et match.
+    Begrundelsen stod i dens egen docstring: «en plads ud af 48 er ikke gratis;
+    uden et match ville `skill_invoke` være et værktøj uden et navn at give
+    det».
+
+    ## Hvorfor den ikke må fæstne noget
+
+    Et betinget pin gør værktøjs-arrayet besked-afhængigt, og arrayet ligger
+    FØR hele samtalen i præfikset. Prisen er målt tre gange: 92 % → 26 % hit,
+    og +419 tegn → 62.672 miss-tokens.
+
+    Det var usynligt fordi tærsklen stod på 0,70 og matchede næsten alt — «hej
+    hvordan går det?» matchede `ui-ux-pro-max`. Pinnet var i praksis fast, og
+    cache-vagten var grøn af den FORKERTE grund. Da gulvet 3/10 blev hævet til
+    primær-tærsklen, blev en næsten-konstant en ægte variabel, og vagten blev
+    rød. `skill_invoke` står nu fast i `REQUIRED_LAZY_TOOL_NAMES`.
+
+    ## Hvorfor funktionen så stadig findes
+
+    Logge-linjen er det eneste spor for kæden matched → surfaced → TILGÆNGELIG
+    → invoked. Det andet spor, `cognitive_state.skill_invoked`, bærer kun
+    `{"name": ...}` og hverken run- eller session-id, så man kan ikke engang
+    skelne en ægte invokering fra en test. Uden dette led kan man ikke svare på
+    «virkede rettelsen».
+
+    Returnerer derfor altid `()`. Kaster aldrig: et spor må ikke kunne vælte
+    en tur.
     """
     besked = str(user_message or "").strip()
     if not besked:
@@ -470,17 +680,18 @@ def _betinget_kraevede(user_message: str) -> tuple[str, ...]:
         from core.services.skill_relevance_surface import matchede_skills
         navne = matchede_skills(besked)
         if navne:
-            # Spor for kaeden matched → surfaced → TILGAENGELIG → invoked.
-            # Uden dette led kan man ikke svare paa «virkede rettelsen»: det
-            # eneste andet spor, cognitive_state.skill_invoked, baerer kun
-            # {"name": ...} og hverken run- eller session-id, saa man kan ikke
-            # engang skelne en aegte invokering fra en test.
-            logger.info("[skill-atomaritet] faestner skill_invoke — match: %s",
+            logger.info("[skill-atomaritet] match: %s — `skill_invoke` staar "
+                        "FAST i arrayet, intet pinnes betinget",
                         ", ".join(navne[:3]))
-            return ("skill_invoke",)
     except Exception:
         logger.debug("kunne ikke afgoere om skills blev naevnt", exc_info=True)
     return ()
+
+
+#: Bagudkompatibelt navn. De to kaldesteder (denne fil og `visible_runs`) kan
+#: opdateres naturligt; indtil da peger det gamle navn på sporet, så ingen
+#: import brækker. Boy Scout: ryd op når call-sites er fulgt med.
+_betinget_kraevede = spor_skill_match
 
 
 def _stable_idx(name: str) -> int:
@@ -508,6 +719,9 @@ def select_tools_for_visible(
         cap, while still leaving keyword-routed headroom.
       - 48 (2026-09-04) — CC-style small native pool. Rare tools are reached
         through load_more_tools, which is pinned into the cap.
+      - 56 (2026-10-27) — the Task contract adds eleven fixed lifecycle tools.
+        Together with the lazy-tool and safety floors they occupy 55 unique
+        slots, so 48 silently evicted required tools. One routing slot remains.
     """
     # Dispatcheren laegges i INPUT, ikke oven paa resultatet: saa gaelder
     # loftet, pin-logikken og `REQUIRED_LAZY_TOOL_NAMES` for den som for

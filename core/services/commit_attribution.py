@@ -22,6 +22,32 @@ MANAGED_TRAILERS = (
 _TRAILER_LINE = re.compile(r"^([A-Za-z0-9-]+):[ \t]*(.*)$")
 _POLICY_ID = re.compile(r"^policy:[a-z0-9][a-z0-9._-]*$")
 _MANUAL_SUFFIX = re.compile(r"^[A-Za-z0-9._-]+$")
+# 24/10-2026: en skabelon-markør er ikke en kørsel. Målt på Run-ID-traileren
+# over de sidste 300 commits (populationen ved `ba2109749`, læst fra RÅ
+# committekst — ikke fra `%(trailers:...)`, som falder ud for den ene commit
+# hvis besked består af trailerlinjer uden subject/body-adskillelse):
+#
+#   280  kanoniske `manual-<ts>-<hex8>`
+#    14  skabelonmarkører fundet af den oprindelige regex
+#     1  `manual-<ts>-COMMITHEX` — også en skabelon, men usynlig for den
+#    ---- så 15 skabelonmarkører i alt
+#     5  øvrige legitime formater (fx `20261023T035234Z-fd99fcb9`)
+#   ---
+#   300
+#
+# Hele historikken rummer 18 (de tidligere 17 plus COMMITHEX). De passerede
+# fordi feltet kun skulle være til stede og ikke-tomt. Dette er bevidst en
+# MARKØR-detektor og ikke en format-validering: historikken rummer 3363×
+# `manual-<ts>-<hex8>` (målt på rå `%B` ved ba2109749 — trailer-projektionen
+# giver 3362, fordi den taber én commit hvis besked er trailerlinjer alene),
+# plus varianter som `-mobile`, `-merge`, `visible-*`,
+# `tool-discovery-nudge-*`, `-fletning`, `-droemme` og UUID-formede id'er —
+# og en streng format-regel ville afvise legitime commits. Suffiks-ord som
+# `merge`/`billed`/`fletning` er menneskelige labels, ikke skabeloner, og må
+# passere.
+_PLACEHOLDER_RUN_ID = re.compile(
+    r"PLACEHOLDER|COMMITHEX|^__[A-Za-z0-9_]+__$", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -63,6 +89,18 @@ ACTOR_REGISTRY: dict[str, ActorRule] = {
     "jarvis": ActorRule("agent", frozenset({"autonomous", "interactive"})),
     "codex": ActorRule("agent", frozenset({"interactive", "delegated"})),
     "opus": ActorRule("agent", frozenset({"interactive", "delegated"})),
+    # 22/11-2026: claude-cli er en fast delegationsrute (Task/agent_task_facade)
+    # og skriver commits som denne aktør. Uden den måtte agenten enten springe
+    # hooken over eller skrive en anden agents navn — begge er værre.
+    "claude": ActorRule("agent", frozenset({"interactive", "delegated"})),
+    # 2/12-2026: agy-cli (Antigravity) er den tredje faste delegationsrute og
+    # skriver commits som denne aktør, af samme grund som `claude` ovenfor.
+    "agy": ActorRule("agent", frozenset({"interactive", "delegated"})),
+    # 10/12-2026: Muse er en ekstern agent der skrev PR #29 (skip-reply v2) i
+    # dette repo og committer som denne aktør. Samme grund som `claude` og
+    # `agy`: uden posten måtte hendes commits enten springe hooken over eller
+    # bære en anden agents navn — begge gør revisionen usand.
+    "muse": ActorRule("agent", frozenset({"interactive", "delegated"})),
 }
 
 
@@ -131,6 +169,25 @@ def validate_trailers(
         if len(values["Approved-By"]) == 1
         else ""
     )
+    run_id = values["Run-ID"][0] if len(values["Run-ID"]) == 1 else ""
+
+    if run_id and _PLACEHOLDER_RUN_ID.search(run_id):
+        errors.append(
+            f"Run-ID {run_id!r} is a template placeholder, not a run id"
+        )
+
+    # 20/11-2026: `a1b2c3d4` er ikke en tilfaeldig hex — den er en indtastet
+    # placeholder. Maalt med `git log --all`: den stod i 17 commits, bl.a.
+    # 16687fdf6 og 265415d73. Vagtens MARKOER-liste kendte den ikke, saa en
+    # konstant gik gennem som en unik koersel — praecis den fejlklasse
+    # traileren findes for at forhindre.
+    _kendte_hex = {"a1b2c3d4", "deadbeef", "00000000", "12345678", "abcdef01"}
+    _hale = run_id.rsplit("-", 1)[-1].lower() if run_id else ""
+    if _hale in _kendte_hex:
+        errors.append(
+            f"Run-ID {run_id!r} ends in the placeholder hex {_hale!r}, "
+            "not a random run id"
+        )
 
     rule = ACTOR_REGISTRY.get(actor)
     if len(values["Actor"]) > 1:

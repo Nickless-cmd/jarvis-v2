@@ -322,8 +322,98 @@ def test_opslaget_bruger_FAKTISK_graensen(_lager, monkeypatch):
     samme uanset hvad der spoerges om."""
     from datetime import UTC, datetime
     valgt = datetime(2026, 9, 16, 13, 39, tzinfo=UTC)
+    uden_omk = datetime(2026, 9, 16, 19, 39, tzinfo=UTC)
     monkeypatch.setattr(sbr, "_drift_graense", lambda *a, **kw: valgt)
+    # Tredje gren (3/10-2026) spoerger om SIN EGEN, kortere graense. Begge skal
+    # komme fra deres hjaelper — og de skal komme i den RAEKKEFOELGE som `?`erne
+    # staar i forespoergslen, ellers maaler de hver sin forkerte gren.
+    monkeypatch.setattr(sbr, "_uden_omkostning_graense", lambda *a, **kw: uden_omk)
     _lager["raekker"] = [("autonomous-zombie", "running")]
     _lager["kendte"] = {}
     sbr._ryd_visible_drift(True)
-    assert _lager["sidste_parametre"] == (valgt.isoformat(),)
+    assert _lager["sidste_parametre"][:2] == (valgt.isoformat(), uden_omk.isoformat())
+    assert len(_lager["sidste_parametre"]) == 3
+
+
+def test_TERMINAL_post_er_IKKE_et_fritagelsesbrev(_lager):
+    """En post med terminal status beskriver en kørsel der ER slut.
+
+    Den kan derfor ikke være ejer af en række der stadig står `recovering` i det
+    andet lager. Filteret spurgte før «findes run_id'et i lageret?» — og en
+    afsluttet post findes stadig, så svaret var altid ja.
+
+    Målt 29/10-2026: `autonomous-43dcbb1f…` stod `recovering` med `finished_at`
+    sat siden 27/10 kl. 06:52 — 47 timer — mens dens post i `in_flight_runs`
+    sagde `failed_terminal` med `settled_at` dagen efter. SQL-grenen fandt
+    rækken ved HVER opstart (den kræver ingen alder), og filteret smed den væk
+    hver gang. Oprydningen rapporterede nul — og havde «set» posten, så intet
+    så forkert ud noget sted.
+    """
+    _lager["raekker"] = [("autonomous-43dcbb1f", "recovering")]
+    _lager["kendte"] = {
+        "autonomous-43dcbb1f": {
+            "run_id": "autonomous-43dcbb1f",
+            "status": "failed_terminal",
+        }
+    }
+    assert sbr._ryd_visible_drift(True) == 1
+    assert _lager["afloest"] == [
+        ("autonomous-43dcbb1f", "genoptaget under et andet run_id")]
+
+
+def test_AFSLUTTET_post_frigiver_en_running_raekke(_lager):
+    """Samme regel for `running`: er kørslen `completed` i det ene lager, er der
+    ingen proces der streamer den i det andet."""
+    _lager["raekker"] = [("visible-blev-faerdig", "running")]
+    _lager["kendte"] = {
+        "visible-blev-faerdig": {"run_id": "visible-blev-faerdig", "status": "completed"}
+    }
+    assert sbr._ryd_visible_drift(True) == 1
+    assert _lager["stemplet"] == [
+        ("visible-blev-faerdig", "proces doede uden at afslutte koerslen")]
+
+
+def test_LEVENDE_post_beskytter_stadig(_lager):
+    """Modstykket: en post der faktisk kører må ikke røres af den nye regel."""
+    _lager["raekker"] = [("visible-koerer-nu", "running")]
+    _lager["kendte"] = {
+        "visible-koerer-nu": {"run_id": "visible-koerer-nu", "status": "running"}
+    }
+    assert sbr._ryd_visible_drift(True) == 0
+    assert _lager["stemplet"] == []
+
+
+@pytest.mark.parametrize('enforced', [False, True])
+def test_future_timestamps_are_found_without_touching_live_owners(_lager, monkeypatch, enforced):
+    import sqlite3
+    from datetime import UTC, datetime, timedelta
+    from contextlib import contextmanager
+    import core.runtime.db as db
+
+    conn = sqlite3.connect(':memory:')
+    conn.execute('CREATE TABLE visible_runs (run_id TEXT, status TEXT, finished_at TEXT, started_at TEXT)')
+    conn.execute('CREATE TABLE costs (run_id TEXT)')
+    now = datetime.now(UTC)
+    future = (now + timedelta(days=20)).isoformat()
+    conn.executemany('INSERT INTO visible_runs VALUES (?, ?, ?, ?)', [
+        ('future-running', 'running', None, future),
+        ('future-recovering', 'recovering', '', future),
+        ('future-owned', 'running', None, future),
+        ('recent', 'running', None, now.isoformat()),
+        ('completed', 'completed', now.isoformat(), future),
+    ])
+    # Even a cost row must not hide a future-dated orphan.
+    conn.execute("INSERT INTO costs VALUES ('future-running')")
+    _lager['kendte'] = {'future-owned': {'run_id': 'future-owned', 'status': 'running'}}
+
+    @contextmanager
+    def connect():
+        yield conn
+
+    monkeypatch.setattr(db, 'connect', connect)
+    try:
+        assert sbr._ryd_visible_drift(enforced) == 2
+        assert [rid for rid, _ in _lager['stemplet']] == (['future-running'] if enforced else [])
+        assert [rid for rid, _ in _lager['afloest']] == (['future-recovering'] if enforced else [])
+    finally:
+        conn.close()

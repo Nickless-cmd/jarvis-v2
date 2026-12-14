@@ -80,8 +80,8 @@ class RuntimeSettings:
     # snapshot sammenlignes ved hvert hit i cognitive_state_assembly) — så en
     # ægte mood/bearing/chronicle/rhythm-ændring invaliderer STRAKS uanset TTL.
     # Derfor er en høj TTL sikker: den beskytter kun STABILE perioder (0 LLM-kald),
-    # mens ægte indre-liv-skift stadig fanges øjeblikkeligt. Heartbeat re-varmer
-    # hvert ~3 min (cognitive_state_warm-producer), så hit-raten er ~konstant.
+    # mens ægte indre-liv-skift stadig fanges øjeblikkeligt. Warmerne validerer
+    # snapshotten og fornyer TTL; de tvangsbygger ikke stabil state periodisk.
     cognitive_state_cache_ttl: int = 600
     # Cognitive state cache on/off toggle (independent of TTL).
     cognitive_state_cache_enabled: bool = True
@@ -119,6 +119,12 @@ class RuntimeSettings:
     # ripping the tool out of the schema. Default on; flip to False if
     # the gate fires too aggressively or HF embed latency hurts UX.
     skill_gate_enabled: bool = True
+    # Skip-reply (Bjørn 2026-12-09): Jarvis må vælge IKKE at svare på en
+    # ren kvittering ("modtaget", "tak", kun emoji) i stedet for altid at
+    # starte et run. Default on; flip til False for at vende tilbage til
+    # altid-svar. Beslutningen selv er fail-closed (ved tvivl svares der),
+    # så flaget styrer kun om den overhovedet spørges.
+    reply_skip_enabled: bool = True
     # Governs jarvis-code skill auto-surfacing (catalog injection + client
     # auto-call restricted to the owner-approved allowlist in
     # skill_autosurface.json). Default OFF: the whole Fase 3 skill-trigger
@@ -320,6 +326,16 @@ class RuntimeSettings:
     # (87% af vinduet) UDEN nogensinde at compacte → near-fuldt vindue → loop/cut-off. 130k
     # rammer overgroede sessioner men lader sunde (~80k) være, og giver glm ~70k headroom.
     context_compact_threshold_tokens: int = 130_000
+
+    #: A/B 5/10-2026: andel af SYNLIGE runs der koerer mellem-runderne UDEN
+    #: raesonnering. 32,9 % af alt output er raesonnering, og latensen er
+    #: naesten linjaer i output — men det er paa mellem-runderne han vaelger
+    #: vaerktoej, saa kvalitetsprisen er umaalt. Armen er binaer: probet mod
+    #: API'en ignorerer deepseek-v4-flash `reasoning_effort` i tavshed
+    #: (high/medium/low giver alle 296-317 raeson-tokens), saa den eneste
+    #: indstilling der virker er `thinking: disabled`.
+    #: 0 = ingen eksponering. Se `core/services/raesonnering_eksperiment.py`.
+    raesonnering_daempet_procent: int = 20
     # 2026-06-30: model-BEVIDST compaction-tærskel. 130k flat var GLM-æra (200k-
     # vindue) — på deepseek-v4-flash (1M-vindue) betød det compaction ved ~13% af
     # vinduet = unødigt tidligt cache-reset hver gang en session voksede lidt. Hver
@@ -355,9 +371,115 @@ class RuntimeSettings:
     # voksede til 76k. Med laasen bestemmer routeren én gang pr. session.
     # Saet False for at koere pr. tur igen (gammel adfaerd, uden deploy).
     session_tool_pin_enabled: bool = True
+    #: Ett scope pr. SESSION, ikke ett pr. tur (16/11-2026).
+    #:
+    #: Maalt paa Bjoerns egen session: saettet skiftede 38 <-> 44 <-> 110
+    #: mellem to ture, fordi scopet blev udledt af klientens `mode` OG af
+    #: hvilken rute beskeden kom ind ad (`chat.py` sender "" = ubegraenset,
+    #: `chat_stream_v2` udleder chat/code). Hvert skift koster hele praefikset:
+    #: maalt cache-hit 58,7 % paa runden efter et skift mod 96,6 % ellers —
+    #: og 38 -> 110 gav 18 %. Saet False for at udlede pr. tur igen.
+    session_tool_scope_sticky: bool = True
+    #: Samme laas, ét lag op: ÉN model pr. session (3/10-2026).
+    #:
+    #: Bjoern: «stortset alle mine beskeder kolder starter». Maalt paa CT105:
+    #: runderne INDE i en tur ligger paa 95-96,5 % hit, mens aabneren ligger
+    #: paa 50-56 % — og hit-tallene gentager sig (16.512 x2, 19.584 x4,
+    #: 10.112 x2) paa input fra 41k til 126k. Samme signatur som ovenfor.
+    #:
+    #: Aarsagen var at TRE modeller betjente nabo-ture i samme samtale
+    #: (deepseek-flash, deepseek-v4-flash, glm-5.2:cloud). DeepSeek cacher per
+    #: model, saa to modeller deler ingen cache uanset byte-stabilitet — og
+    #: modelnavnet staar ved tegn ~80 i systembeskeden. Timer med ÉN model gav
+    #: 95,1 og 96,5 % hit; timer med to faldt til 50,4 %.
+    #:
+    #: Et EKSPLICIT valg fra klienten vinder altid og laases i stedet.
+    #: Saet False for at vaelge pr. tur igen (gammel adfaerd, uden deploy).
+    session_model_pin_enabled: bool = True
+    #: Indbakke-gaten (Opgave 4, 3/10-2026). To trin, som Bjoern formulerede
+    #: det: «foerst bede ham checke indbox, og hvis ignoreret eskalerer som
+    #: den goer nu». Foerste udkast af spec'en kollapsede det til oejeblikkelig
+    #: blokering — det var en vurdering sat i stedet for hans form.
+    #:
+    #: Kontakten er her, fordi en gate der skaerer skal kunne slukkes uden et
+    #: deploy. False = indbakken paaminder aldrig og blokerer aldrig.
+    inbox_gate_enabled: bool = True
+    #: Hvor mange LEVEREDE, ubesvarede paamindelser foer en mutation naegtes.
+    #:
+    #: 2 er et STARTPUNKT, ikke en maaling. R2's 15 % er ikke inboxens
+    #: heed-rate, og Opgave 7 skal maale begge trins rater hver for sig foer
+    #: tallet kan forsvares. Det staar som en settings-vaerdi netop derfor.
+    inbox_paamindelser_foer_blok: int = 2
+    #: Samme vaerktoejskasse i BEGGE trin af en tur (30/9-2026).
+    #:
+    #: Foerste pas brugte `select_tools_for_visible` (48 vaerktoejer), de
+    #: agentiske runder `tool_router` + laasen (~119). Saettene var ikke
+    #: indlejrede: 77 vaerktoejer kunne KUN kaldes i runderne, og 6 kun i
+    #: foerste pas — heriblandt `read_tool_result`, som laeser resultater fra
+    #: andre vaerktoejer og manglede netop i de runder hvor resultater laeses.
+    #:
+    #: Maalt: 95 % af alle ture har mere end én runde og bruger altsaa
+    #: vaerktoejer (median 9 runder). Den lille foerste kasse sparer derfor
+    #: noget paa 5 % af turene og tvinger en omvej i de 95 %, hvor det store
+    #: array alligevel sendes fra runde 1. Forenet sendes ÉT array pr. tur i
+    #: stedet for to, og prosa-turene rammer samme varme praefiks som resten.
+    #:
+    #: Killswitch: saet den til false i settings.json. `load_settings()` laeser
+    #: filen ved HVERT kald, saa den virker UDEN genstart.
+    visible_tools_unified: bool = True
+    #: Hold vaerktoejsarrayet HELT stille efter en `load_more_tools`-hentning
+    #: (30/9-2026). Baade fletten i `visible_runs` og udvidelsen af
+    #: `session_tool_pin` springes over, saa praefikset er byte-identisk paa
+    #: tvaers af ture og sessioner.
+    #:
+    #: Maalt: én ny definition i arrayet koster 8.704 tokens mod DeepSeeks API,
+    #: og +419 tegn kostede 62.672 miss i produktion — fordi arrayet ligger foer
+    #: hele samtalen. Skemaerne staar allerede i hentningens RESULTAT, altsaa i
+    #: beskederne, hvor de koster ~0; `call_loaded_tool` kalder dem derfra.
+    #:
+    #: RISIKOEN: bruger modellen ikke dispatcheren, kan et hentet vaerktoej ikke
+    #: kaldes — DeepSeek afviser et vaerktoej der ikke er deklareret. Derfor er
+    #: den en killswitch der virker UDEN genstart: `load_settings()` laeser
+    #: filen ved hvert kald.
+    visible_tools_frozen: bool = True
+
+    #: Braek lange prosa-linjer op i afsnit ved saetningsgraenser.
+    #:
+    #: Jarvis byggede splitningen 1/10-2026 (prop-2389e27bfb36444f) mod en
+    #: maalt virkelighed: 227 text-blokke over 200 tegn uden ét linjeskift.
+    #: Samme dag fjernede Codex prompt-kravet om korte afsnit. Tilbage stod en
+    #: mekanisk haandhaevelse af en regel huset netop havde droppet.
+    #:
+    #: Og den koerer KUN i udfalds-stien, ikke under streaming. Teksten du saa
+    #: flyde som ét afsnit blev derfor til tre i det oejeblik turen sluttede —
+    #: ikke ny tekst, men den du allerede havde laest der FLYTTEDE sig. Bjoern
+    #: 1/10: «det ser ud som om teksten bliver dumpet ind».
+    #:
+    #: Slaaet FRA som standard. Jarvis' maaling er ikke forkert, saa koden
+    #: bliver staaende: én vaerdi i runtime.json taender den igen, og
+    #: `load_settings()` laeser filen ved hvert kald — ingen genstart.
+    markdown_split_lange_linjer: bool = False
     legacy_regex_learning_detectors_enabled: bool = False
     context_attention_budget_tokens: int = 80_000     # high-water: trigger her
     context_attention_low_water_tokens: int = 35_000  # compact ned til ~dette
+    #: Hvor mange tokens af de NYESTE runder der beholdes ORDRET i markøren
+    #: (målt 9/11-2026). Før blev halen udledt som `low_water × 0,8` = 28.000,
+    #: og markøren blev dermed 98% rå hale og 2% resumé: målt 28.584 tokens i
+    #: alt, hvoraf 27.986 var hale med 126 tool-linjer og kun 597 var resumé.
+    #: Efter hver komprimering stod 35% af opmærksomheds-budgettet (80.000)
+    #: derfor optaget af rå tekst — derfor «aldrig helt ned hvor den burde».
+    #:
+    #: Værdien er EKSPLICIT og fælles for alle fire indgange (auto, /compact og
+    #: de to compact-værktøjer). Før fik de hver sin hale, fordi `low_water`
+    #: blev sendt inkonsistent: auto sendte 35.000 (hale 28.000), de tre andre
+    #: kaldte uden parameter og fik default 15.000 (hale 12.000). Samme session
+    #: komprimerede altså forskelligt alt efter hvem der bad om det.
+    #:
+    #: Halen er stadig RÅ og ukappet — den er arbejdsmaterialet i code mode,
+    #: hvor fil-indhold og diffs skal stå ordret. 14.000 giver ~65.000 tokens
+    #: luft under 80.000-tærsklen mod ~50.000 før, og beholder flere hele
+    #: tool-runder end en ren halvering ville. 0 = brug den faste reserve.
+    context_compact_tail_tokens: int = 14_000
     # Model-BEVIDST sikkerhedsloft (backstop). Hvis transcript på trods af budgettet
     # nærmer sig det AKTIVE models reelle vindue (glm-5.1 256k / glm-5.2·deepseek 1M),
     # tving compaction. Skalerer med modellen; fanger kun ekstreme tilfælde.
@@ -376,9 +498,20 @@ class RuntimeSettings:
     # (2026-09-04): old tool outputs move to stable cold stubs only at compaction
     # epochs or hard ceilings, preserving DeepSeek's cacheable prefix between turns.
     tool_result_lifecycle_enabled: bool = True
+    # Visible tool observability rollout. Timing is low-volume durable metadata;
+    # raw output stays opt-in until the full bridge/Desk path is deployed.
+    tool_execution_timing_enabled: bool = True
+    live_tool_output_enabled: bool = False
     tool_warm_run_window: int = 8          # keep last N user-turns warm
     tool_warm_token_ceiling: int = 40000   # ceiling on warm tool-result tokens
     tool_warm_hysteresis: float = 0.25     # advance margin (no thrash)
+    # Sikkerhedsventilen SKAL ligge over triggeren — triggeren er
+    # `ceiling × (1+hysteresis)` = 50.000. Laa ventilen paa triggeren selv, kunne
+    # `only_on_compact`-gaten pr. konstruktion aldrig naas: begge taerskler fyrede
+    # samtidig, og gaten var dermed doed kode. Maalt 10/10-2026: alle fire ryk den
+    # dag kom via ventilen og nul via gaten — og tre af dem landede bag en
+    # compact-markoer, hvor de kostede et cache-brud uden at goere en besked kold.
+    tool_warm_hard_ceiling: int = 80000    # safety valve — must sit ABOVE the trigger
     tool_run_hot_budget: int = 30000       # within-run (later plan)
     server_authoritative_runs: bool = False
     device_awareness_enabled: bool = True
@@ -505,11 +638,18 @@ class RuntimeSettings:
     # 6/9-2026: 0,40 → 0,375, kalibreret paa 189 beskeder stratificeret over
     # seks maaneder (op til 40 pr. maaned, saa én lang samtale ikke dominerer).
     #
-    # Hvorfor 0,40 var for hoejt: confidence-formlens LOFT er adaptive_floor =
-    # max(0,30 · 0,60 − load_more_rate·2) = 0,440 ved den nuvaerende rate. Med et
-    # loft paa 0,440 og en taerskel paa 0,400 er der ti procents luft i HELE
-    # skalaen — porten afgoeres af marginaler. Maalt paa aegte vaerktoejs-
-    # foresp0rgsler:
+    # Hvorfor 0,40 var for hoejt: confidence-formlens LOFT var dengang
+    # adaptive_floor = max(0,30 · 0,60 − load_more_rate·2) = 0,440 ved den
+    # davaerende rate. Med et loft paa 0,440 og en taerskel paa 0,400 var der ti
+    # procents luft i HELE skalaen — porten blev afgjort af marginaler.
+    #
+    # 14/11-2026: loftet er nu KONSTANT 0,60 — se `_CONFIDENCE_CEILING` i
+    # `core/services/tool_router.py`. Koblingen til load_more-raten var cirkulaer
+    # og havde omvendt fortegn: raten gik 0,033 → 0,102, loftet faldt 0,534 →
+    # 0,396, og taersklen 0,380 endte OVER loftet — 47 % af turene fik kun
+    # kernen. Genscoring af 3.736 faktiske beslutninger over 14 dage: 38,6 % →
+    # 6,5 %. Tallene nedenfor er maalt mod det GAMLE loft og er derfor ca. 1,12x
+    # lavere end den samme besked scorer i dag; de er historik, ikke nutid.
     #     0,40128  «hvad er der i min kalender i morgen»   (slap igennem)
     #     0,38016  «kan du laegge et moede ind i min kalender»
     #     0,37488  «kan du laese den fil og rette fejlen»
@@ -547,6 +687,29 @@ class RuntimeSettings:
     tool_router_k_embeddings: int = 30
     tool_router_embedding_model: str = "nomic-embed-text"
     tool_router_embedding_provider: str = "ollama"
+    #: Deadline paa routerens ENE embed-kald, i sekunder.
+    #:
+    #: Maalt 6/10-2026 paa CT105, 1.650 beslutninger over 7 dage:
+    #:   MED picks  (1.407): p50 364 ms · p75 2.246 · p90 5.346 · p99 12.487
+    #:   UDEN picks   (243): p50 15.197 ms — HVER ENESTE var `timeout=15`
+    #: De 243 ventede altsaa et kvarter og fik INGEN picks. De gik videre med
+    #: de 70 kerne-vaerktoejer — praecis det de ville have faaet med det samme.
+    #:
+    #: Aarsagen er koe, ikke en kold model: `nomic-embed-text` er varm
+    #: (KEEP_ALIVE=-1), men ollama SERIALISERER pr. model, og `memory_search`
+    #: bruger samme model paa samme vaert. Maalt alene: 28 ms. Maalt under en
+    #: batch: 5-7 s.
+    #:
+    #: 4 sekunder er KNAEET i maalingen, ikke et oensket tal:
+    #:    500 ms → taber picks paa 33,8 % · sparer 88 min/uge
+    #:   2000 ms → 26,1 % · 73 min/uge
+    #:   4000 ms → 14,6 % · 55 min/uge   ← holder 85 % af picks
+    #:   8000 ms → 3,6 %  · 31 min/uge
+    #: Og prisen for at miste picks er maalt: `load_more`-raten gaar fra 6,8 %
+    #: til 8,2 % — 1,4 procentpoint. Degraderingen fandtes i forvejen
+    #: (`except` → `sim = []` → koer videre); den udloeses nu efter 4 s i
+    #: stedet for efter 15.
+    tool_router_embed_timeout_s: float = 4.0
     # Anthropic-compat endpoint (added 2026-05-06)
     anthropic_compat_enabled: bool = True
     # When true, requests without x-api-key are accepted in dev (resolves to default workspace).
@@ -631,10 +794,16 @@ _TIDLIGERE_UINDLAESTE = (
     "cognitive_state_cache_ttl", "cognitive_state_cache_enabled",
     "agentic_followup_temperature", "agentic_followup_top_p",
     "context_compact_threshold_fraction", "session_tool_pin_enabled",
+    "session_model_pin_enabled", "session_tool_scope_sticky",
+    "inbox_gate_enabled", "inbox_paamindelser_foer_blok",
+    "visible_tools_unified", "visible_tools_frozen",
+    "markdown_split_lange_linjer",
     "legacy_regex_learning_detectors_enabled", "tool_result_history_max_chars",
+    "tool_execution_timing_enabled", "live_tool_output_enabled",
     "tool_router_enabled", "tool_router_threshold", "tool_router_always_core_size",
     "tool_router_k_embeddings", "tool_router_embedding_model",
-    "tool_router_embedding_provider", "anthropic_compat_enabled",
+    "tool_router_embedding_provider", "tool_router_embed_timeout_s",
+    "anthropic_compat_enabled",
     "anthropic_compat_dev_mode_open", "decision_signals_enabled",
 )
 
@@ -681,6 +850,9 @@ def load_settings() -> RuntimeSettings:
         ),
         tool_warm_hysteresis=float(
             data.get("tool_warm_hysteresis", defaults.tool_warm_hysteresis)
+        ),
+        tool_warm_hard_ceiling=int(
+            data.get("tool_warm_hard_ceiling", defaults.tool_warm_hard_ceiling)
         ),
         tool_run_hot_budget=int(
             data.get("tool_run_hot_budget", defaults.tool_run_hot_budget)
@@ -774,6 +946,9 @@ def load_settings() -> RuntimeSettings:
         ),
         skill_gate_enabled=_som_bool(
             data.get("skill_gate_enabled", defaults.skill_gate_enabled)
+        ),
+        reply_skip_enabled=_som_bool(
+            data.get("reply_skip_enabled", defaults.reply_skip_enabled)
         ),
         skill_autosurface_enabled=_som_bool(
             data.get("skill_autosurface_enabled", defaults.skill_autosurface_enabled)
@@ -1031,10 +1206,12 @@ def load_settings() -> RuntimeSettings:
         visible_ollama_num_predict=int(data.get("visible_ollama_num_predict", defaults.visible_ollama_num_predict)),
         visible_context_headroom_tokens=int(data.get("visible_context_headroom_tokens", defaults.visible_context_headroom_tokens)),
         context_compact_threshold_tokens=int(data.get("context_compact_threshold_tokens", defaults.context_compact_threshold_tokens)),
+        raesonnering_daempet_procent=int(data.get("raesonnering_daempet_procent", defaults.raesonnering_daempet_procent)),
         context_run_compact_threshold_tokens=int(data.get("context_run_compact_threshold_tokens", defaults.context_run_compact_threshold_tokens)),
         context_keep_recent=int(data.get("context_keep_recent", defaults.context_keep_recent)),
         context_attention_budget_tokens=int(data.get("context_attention_budget_tokens", defaults.context_attention_budget_tokens)),
         context_attention_low_water_tokens=int(data.get("context_attention_low_water_tokens", defaults.context_attention_low_water_tokens)),
+        context_compact_tail_tokens=int(data.get("context_compact_tail_tokens", defaults.context_compact_tail_tokens)),
         context_compact_safety_fraction=float(data.get("context_compact_safety_fraction", defaults.context_compact_safety_fraction)),
         server_authoritative_runs=_som_bool(data.get("server_authoritative_runs", defaults.server_authoritative_runs)),
         device_awareness_enabled=_som_bool(data.get("device_awareness_enabled", defaults.device_awareness_enabled)),

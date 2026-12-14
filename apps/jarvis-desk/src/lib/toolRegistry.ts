@@ -1,9 +1,8 @@
 import {
   Wrench, Terminal, FileText, FilePen, FilePlus, FolderTree, Search, Globe,
   Database, MessageSquare, Cpu, PanelRight, Image, Brain, Bell, Calendar,
-  Activity, Bot, ListChecks, AlarmClock, GitBranch, RotateCw, Monitor,
-  CloudSun, Home, Plug, FileCheck, Users,
-  type LucideIcon,
+  Activity, Bot, ListChecks, AlarmClock, GitBranch, RotateCw, Monitor, Inbox,
+  CloudSun, Home, Plug, FileCheck, type LucideIcon,
 } from 'lucide-react'
 
 export interface ToolMeta {
@@ -90,8 +89,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   // Notifikation
   notify_user: { label: 'Notifikation', Icon: Bell, summarize: (a) => firstStr(a, ['message', 'text']) },
   // Dispatch
-  dispatch_to_claude_code: { label: 'Kode-dispatch', Icon: Cpu, summarize: (a) => firstStr(a, ['task', 'prompt', 'goal']) },
-  dispatch_code_mode_task: { label: 'Kode-opgave', Icon: Cpu, summarize: (a) => firstStr(a, ['task', 'prompt', 'goal']) },
+  Task: { label: 'Agentopgave', Icon: Cpu, summarize: (a) => firstStr(a, ['description', 'prompt']) },
   read_model_config: { label: 'Model-konfig', Icon: Database, summarize: () => '' },
   // Shell-sessioner
   bash_session_run: { label: 'Terminal', Icon: Terminal, summarize: (a) => kommandoEmne(String(a.command ?? '')) },
@@ -135,14 +133,18 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   // Git
   git_log: { label: 'Git-log', Icon: GitBranch, summarize: () => '' },
   // Agenter / opgaver
-  spawn_agent_task: { label: 'Send agent', Icon: Bot, summarize: (a) => firstStr(a, ['task', 'prompt', 'goal']) },
   list_agents: { label: 'Agenter', Icon: Bot, summarize: () => '' },
-  scout_agent: { label: 'Spejder', Icon: Bot, summarize: (a) => firstStr(a, ['query', 'question', 'task']) },
-  convene_council: { label: 'Råd', Icon: Users, summarize: (a) => firstStr(a, ['question', 'topic']) },
   todo_set: { label: 'Opgaveliste', Icon: ListChecks, summarize: () => '' },
   todo_update_status: { label: 'Opdater opgave', Icon: ListChecks, summarize: (a) => firstStr(a, ['todo_id', 'status']) },
   schedule_self_wakeup: { label: 'Planlæg vækning', Icon: AlarmClock, summarize: (a) => firstStr(a, ['prompt', 'reason']) },
   list_self_wakeups: { label: 'Vækninger', Icon: AlarmClock, summarize: () => '' },
+  // Indbakken (Opgave 5, 3/10-2026). Begge klienter i SAMME commit — tool-
+  // linjens tekst findes i desk OG mobil, og mobilen stod to dage bagud
+  // sidst de blev rørt hver for sig.
+  inbox: { label: 'Indbakke', Icon: Inbox, summarize: () => '' },
+  inbox_done: { label: 'Kvittér post', Icon: Inbox, summarize: (a) => firstStr(a, ['id']) },
+  inbox_drop: { label: 'Afvis post', Icon: Inbox, summarize: (a) => firstStr(a, ['id', 'reason']) },
+  nexus_post: { label: 'Nexus-post', Icon: Inbox, summarize: (a) => [String(a.handling ?? 'nye'), String(a.message_id ?? '')].filter(Boolean).join(' ') },
   mark_wakeup_consumed: { label: 'Kvittér vækning', Icon: AlarmClock, summarize: (a) => firstStr(a, ['wakeup_id']) },
   // Operator-kanal
   operator_channel: { label: 'Operatør-kanal', Icon: Monitor, summarize: (a) => String(a.action ?? '') },
@@ -163,8 +165,9 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
  *
  * 23/9-2026 ryddede vi døde navne ud af `TOOL_REGISTRY` og `KENDTE`. Det var
  * rigtigt — ingen af dem findes i registrets 482 værktøjer. Men `explore`
- * fandtes: den hedder `scout_agent` nu (omdøbt 17/9-2026). Forskellen er
- * hele pointen — et dødt navn skal ud, et OMDØBT skal pege videre.
+ * fandtes siden som `scout_agent` og er nu samlet i kontraktværktøjet `Task`.
+ * Forskellen er hele pointen — et dødt navn skal ud, en kompatibel historisk
+ * visning skal pege på den levende kontraktvej.
  *
  * Kun omdøbninger hvor stammen er mekanisk indlysende er med her. Navne hvor
  * vi ikke kan vide om de blev omdøbt eller slettet (fx `channel`,
@@ -172,8 +175,8 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
  * lyver om hvad værktøjet gør — værre end den generiske dump.
  */
 export const GAMLE_NAVNE: Record<string, string> = {
-  // omdøbt 17/9-2026 — samme værktøj, nyt navn
-  explore: 'scout_agent',
+  // historisk read-only agentkald — vises med den nuværende agentkontrakt
+  explore: 'Task',
   // `_run` tilføjet for at skelne kald fra åbn/luk af sessionen
   bash_session: 'bash_session_run',
   operator_bash_session: 'operator_bash_session_run',

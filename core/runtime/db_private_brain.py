@@ -12,11 +12,14 @@ status/salience-update er bevidst uscopet (intern housekeeping pr. record_id).
 """
 from __future__ import annotations
 
+import logging
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
-from core.runtime.db_core import connect
+from core.runtime.db_core import connect, _install_ensure_once_cache_for
+
+logger = logging.getLogger(__name__)
 
 
 def _ensure_private_brain_records_table(conn: sqlite3.Connection) -> None:
@@ -44,16 +47,23 @@ def _ensure_private_brain_records_table(conn: sqlite3.Connection) -> None:
         """
     )
     # Idempotente kolonne-tilføjelser for eksisterende tabeller.
-    try:
-        conn.execute("ALTER TABLE private_brain_records ADD COLUMN salience REAL NOT NULL DEFAULT 1.0")
-        conn.commit()
-    except Exception:
-        pass
-    try:
-        conn.execute("ALTER TABLE private_brain_records ADD COLUMN domain TEXT NOT NULL DEFAULT ''")
-        conn.commit()
-    except Exception:
-        pass
+    #
+    # Skemaet læses FØRST. SQLite har ingen «ADD COLUMN IF NOT EXISTS», så et
+    # blindt ALTER kaster «duplicate column name» hver gang kolonnen findes.
+    # Målt 27/11-2026: funktionen kaldes fra 11 steder i denne fil, og det gav
+    # 130 WARNING-linjer på fire minutter — støj der skjuler de ægte fejl i
+    # journalen. Værre: en LÅST eller korrupt DB gav præcis samme udfald som
+    # «kolonnen findes», så de to tilstande kunne ikke skelnes.
+    _kolonner = {str(r[1]) for r in conn.execute("PRAGMA table_info(private_brain_records)")}
+    if "salience" not in _kolonner:
+        conn.execute(
+            "ALTER TABLE private_brain_records ADD COLUMN salience REAL NOT NULL DEFAULT 1.0"
+        )
+    if "domain" not in _kolonner:
+        conn.execute(
+            "ALTER TABLE private_brain_records ADD COLUMN domain TEXT NOT NULL DEFAULT ''"
+        )
+    conn.commit()
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_private_brain_records_status "
         "ON private_brain_records(status, id DESC)"
@@ -61,6 +71,21 @@ def _ensure_private_brain_records_table(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_private_brain_records_session "
         "ON private_brain_records(session_id, id DESC)"
+    )
+    # PARTIAL + COVERING, målt 13/10-2026: semantic_indexer's sweeper kalder
+    # backfill_all() hvert 5. minut (288x/døgn), og dens id-query
+    #   SELECT record_id FROM private_brain_records
+    #    WHERE status NOT IN ('released','archived','superseded','deleted')
+    #    ORDER BY created_at DESC
+    # ramte en FULD SCAN + TEMP B-TREE: 204.210 rækker gennemlæst for at bruge ~17.000.
+    # 92% af tabellen er released/archived og filtreres væk EFTER læsning.
+    # Partial-vilkåret spejler queryens WHERE, så indekset kun bærer de aktive rækker
+    # (1,1 MB mod tabellens 130 MB). record_id er med, så planen bliver covering og
+    # tabelopslaget forsvinder helt. Målt: 0,06 s -> 0,00 s.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_private_brain_records_active_created "
+        "ON private_brain_records(created_at DESC, record_id) "
+        "WHERE status NOT IN ('released','archived','superseded','deleted')"
     )
 
 
@@ -165,6 +190,7 @@ def list_private_brain_records(
     session_id: str | None = None,
     status: str | None = None,
     record_type: str | None = None,
+    exclude_record_types: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     from core.services.user_scope import scope_uid
     with connect() as conn:
@@ -184,6 +210,10 @@ def list_private_brain_records(
         if record_type:
             clauses.append("record_type = ?")
             params.append(record_type)
+        if exclude_record_types:
+            placeholders = ", ".join("?" for _ in exclude_record_types)
+            clauses.append(f"(record_type IS NULL OR record_type NOT IN ({placeholders}))")
+            params.extend(exclude_record_types)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = conn.execute(
             f"SELECT * FROM private_brain_records {where} ORDER BY id DESC LIMIT ?",
@@ -322,6 +352,50 @@ def update_private_brain_record_salience(record_id: str, salience: float) -> Non
         conn.commit()
 
 
+def private_brain_salience_stats() -> dict[str, Any]:
+    """Henfaldet over HELE den aktive population — ikke over prompt-vinduet.
+
+    HVORFOR (23/11-2026, maalt). Laengslens integritet skal maales paa de poster
+    der baeres, men `build_private_brain_context` er bundet til 6 poster af
+    prompt-oekonomi — og de 6 er de NYESTE, saa deres gennemsnit er naesten per
+    definition 1.0. Det ville goere koblingen tautologisk («de nyeste er
+    friske»). Aggregatet her laeses i SQL over alle aktive poster, saa tallet
+    beskriver den popula­tion der faktisk baeres over tid.
+
+    En tom eller manglende maaling svarer 1.0: intet sporet er ikke det samme
+    som alt glemt.
+    """
+    try:
+        from core.services.user_scope import scope_uid
+        _uid = scope_uid()
+    except Exception:
+        _uid = ""
+    with connect() as conn:
+        _ensure_private_brain_records_table(conn)
+        if _uid:
+            row = conn.execute(
+                "SELECT COUNT(*), AVG(salience), "
+                "SUM(CASE WHEN salience < 0.5 THEN 1 ELSE 0 END) "
+                "FROM private_brain_records WHERE status = 'active' AND user_id = ?",
+                (_uid,),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT COUNT(*), AVG(salience), "
+                "SUM(CASE WHEN salience < 0.5 THEN 1 ELSE 0 END) "
+                "FROM private_brain_records WHERE status = 'active'",
+            ).fetchone()
+    tracked = int(row[0] or 0) if row else 0
+    avg = float(row[1]) if row and row[1] is not None else 1.0
+    faded = int(row[2] or 0) if row else 0
+    return {
+        "integrity": round(max(0.0, min(1.0, avg)), 4),
+        "tracked": tracked,
+        "faded": faded,
+        "source": "private-brain-salience" if tracked else "empty-population",
+    }
+
+
 def get_salient_private_brain_records(
     threshold: float = 0.3, limit: int = 20
 ) -> list[dict[str, Any]]:
@@ -393,3 +467,9 @@ def decay_private_brain_records_by_domain(
             counts[bucket] = counts.get(bucket, 0) + 1
         conn.commit()
     return counts
+
+
+# DDL'en kørte før ved HVERT opslag — funktionen har 11 kaldesteder i denne fil.
+# Cachen kører den én gang pr. database-forbindelse i stedet; samme mønster som
+# db_session_ledger og db_capability_approval bruger.
+_install_ensure_once_cache_for(__name__)

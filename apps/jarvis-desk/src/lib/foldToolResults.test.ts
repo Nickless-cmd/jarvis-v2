@@ -2,6 +2,16 @@ import { describe, it, expect } from 'vitest'
 import { foldToolResults } from './foldToolResults'
 
 describe('foldToolResults', () => {
+  it('bevarer tekstfasen fra den gemte besked', () => {
+    expect(foldToolResults([
+      { type: 'text', text: 'Arbejdsnote', phase: 'commentary' },
+      { type: 'text', text: 'Svar', phase: 'final_answer' },
+    ])).toEqual([
+      { type: 'text', text: 'Arbejdsnote', phase: 'commentary' },
+      { type: 'text', text: 'Svar', phase: 'final_answer' },
+    ])
+  })
+
   it('bevarer billedets generation og kald-id til galleriet efter genindlæsning', () => {
     const [image] = foldToolResults([{
       type: 'image', attachment_id: 'att-1', filename: 'a.png',
@@ -96,5 +106,23 @@ describe('foldToolResults', () => {
   it('en fil uden navn faar et brugbart fallback', () => {
     const out = foldToolResults([{ type: 'file', url: 'https://x/files/y' }] as any)
     expect((out[0] as any).filename).toBe('fil')
+  })
+})
+
+describe('foldToolResults: gemte felter overlever genindlæsning', () => {
+  it('bærer rundeidentiteten på et resultat uden kald', () => {
+    const [blok] = foldToolResults([
+      { type: 'tool_result', tool_use_id: 'x', content: 'ud', round_key: 'run:round:3' },
+    ])
+    expect(blok).toMatchObject({ type: 'tool_use', anomali: 'uden-kald', roundKey: 'run:round:3' })
+  })
+
+  it('bærer tanke-resuméet, også når runden ingen sætning fik', () => {
+    const blokke = foldToolResults([
+      { type: 'tool_use_summary', summary: '', thinking_summary: 'Ville se filen', preceding_tool_use_ids: ['t1'] },
+    ])
+    expect(blokke).toEqual([
+      { type: 'tool_use_summary', summary: '', thinking_summary: 'Ville se filen', preceding_tool_use_ids: ['t1'] },
+    ])
   })
 })

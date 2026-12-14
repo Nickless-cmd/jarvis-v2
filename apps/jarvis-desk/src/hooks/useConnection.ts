@@ -13,12 +13,19 @@ export function useConnection(config: { apiBaseUrl: string; authToken: string | 
   const [online, setOnline] = useState(false)
 
   useEffect(() => {
+    if (!config.apiBaseUrl) { setOnline(false); setLatencyMs(null); return }
     let alive = true
     const tick = async () => {
-      const ms = await pingServer(config)
-      if (!alive) return
-      setLatencyMs(ms)
-      setOnline(ms !== null)
+      try {
+        const ms = await pingServer(config)
+        if (!alive) return
+        setLatencyMs(ms)
+        setOnline(ms !== null)
+      } catch {
+        if (!alive) return
+        setLatencyMs(null)
+        setOnline(false)
+      }
     }
     void tick()
     const id = setInterval(tick, 10_000)

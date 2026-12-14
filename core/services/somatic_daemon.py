@@ -1,6 +1,8 @@
 """Somatic daemon — LLM-generated body-state description from structured metrics."""
 from __future__ import annotations
 
+import time
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -54,6 +56,31 @@ def record_latency_sample(ms: float) -> None:
     _latency_samples.append(ms)
     if len(_latency_samples) > _MAX_LATENCY_SAMPLES:
         _latency_samples = _latency_samples[-_MAX_LATENCY_SAMPLES:]
+
+
+@contextmanager
+def track_request():
+    """Mål ét modelkald: aktiv-tæller op/ned + latenstid ind i kropslaget.
+
+    Uden denne omslutning blev ``record_request_start/end`` og
+    ``record_latency_sample`` aldrig kaldt (målt 7/11-2026), så snapshot'et stod
+    konstant på ``active_requests=0`` og ``latency_ms=0``. Latenstiden tælles
+    også ved fejl: et kald der timede ud er præcis den langsomme krop. Self-safe —
+    målingen må aldrig kunne vælte selve kaldet.
+    """
+    t0 = time.monotonic()
+    try:
+        record_request_start()
+    except Exception:  # maalingen maa aldrig vaelte det kald den maaler
+        pass
+    try:
+        yield
+    finally:
+        try:
+            record_request_end()
+            record_latency_sample((time.monotonic() - t0) * 1000.0)
+        except Exception:  # telemetri-fejl er ikke en fejl i modelkaldet
+            pass
 
 
 def get_latest_somatic_phrase() -> str:
@@ -146,6 +173,7 @@ def _collect_snapshot(energy_level: str) -> dict[str, object]:
         round(sum(_latency_samples) / len(_latency_samples), 0)
         if _latency_samples else 0.0
     )
+    latency_sampled = bool(_latency_samples)
 
     resolved_energy = energy_level
     clock_phase = ""
@@ -163,6 +191,7 @@ def _collect_snapshot(energy_level: str) -> dict[str, object]:
         "ram_used_gb": ram_used_gb,
         "ram_total_gb": ram_total_gb,
         "latency_ms": latency_ms,
+        "latency_sampled": latency_sampled,
         "active_requests": _active_requests,
         "energy_level": resolved_energy,
         "clock_phase": clock_phase,
@@ -210,8 +239,15 @@ def _read_loadavg() -> float:
 def _build_raw_phrase(snapshot: dict[str, object]) -> str:
     """Byg frasen udelukkende fra rå metrics — ingen LLM.
 
-    Fx: ``cpu 8% · 56°C · 21.3GB fri · load 0.0``. Temp udelades pænt hvis
-    sensoren ikke svarer.
+    Fx: ``cpu 8% · 56°C · 21.3GB fri · load 0.0 · svar 340ms``. Temp udelades
+    pænt hvis sensoren ikke svarer.
+
+    Latens-båndet er med her fordi raw-mode er den gren der FAKTISK kører
+    (flaget ``raw_signal_mode`` er tændt). Uden det fodrede ``track_request``
+    sine samples ind i et snapshot som ingen frase læste — målingen fandtes,
+    men nåede aldrig en flade (målt 7/11-2026). Samples findes kun når der har
+    været et modelkald siden opstart; ellers udelades feltet frem for at
+    påstå ``0ms``.
     """
     cpu_pct = float(snapshot.get("cpu_pct") or 0.0)
     ram_used = float(snapshot.get("ram_used_gb") or 0.0)
@@ -219,12 +255,15 @@ def _build_raw_phrase(snapshot: dict[str, object]) -> str:
     ram_free = max(ram_total - ram_used, 0.0)
     temp_c = _read_cpu_temp_c()
     load = _read_loadavg()
+    latency_ms = float(snapshot.get("latency_ms") or 0.0)
 
     parts = [f"cpu {cpu_pct:.0f}%"]
     if temp_c is not None:
         parts.append(f"{temp_c:.0f}°C")
     parts.append(f"{ram_free:.1f}GB fri")
     parts.append(f"load {load:.1f}")
+    if snapshot.get("latency_sampled"):
+        parts.append(f"svar {latency_ms:.0f}ms")
     return " · ".join(parts)
 
 

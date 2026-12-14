@@ -22,7 +22,6 @@ er irriterende men ikke kritisk; vi prøver igen næste time.
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import sqlite3
@@ -32,6 +31,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from core.identity.samtale_scope import aktuel_samtale_workspace
+from core.services.daily_journal_entry import write_journal
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +48,19 @@ _CHECK_INTERVAL_SECONDS = 3600.0
 
 
 def _connect():
+    """Frisk forbindelse der LUKKES ved `with`-exit (rettet 12/10-2026).
+
+    Før lukkede `with _connect() as conn:` aldrig: `Connection.__exit__`
+    committer kun, kalder ikke `close()`. Målt 12/10: 204 samtidige DB-håndtag og
+    110 WAL-håndtag i runtime holdt WAL'ens læsemarkør bagud, så
+    `wal_checkpoint(TRUNCATE)` svarede busy=1. `ClosingConnection` lukker rigtigt
+    ved exit — samme wrapper db_core selv bruger i NOPOOL-stien. Modulets egen
+    DB_PATH bevares med vilje: poolen er nøglet på db_core.DB_PATH.
+    """
+    from core.runtime.db_core import ClosingConnection
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH))
+    conn = sqlite3.connect(str(DB_PATH), factory=ClosingConnection)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -61,7 +72,9 @@ def _journal_path_for(day: date) -> Path:
 
 def journal_exists_for(day: date) -> bool:
     """Findes der allerede en journal for denne dato?"""
-    return _journal_path_for(day).exists()
+    path = _journal_path_for(day)
+    # Arkiveret ≠ mangler: uden dette ville en arkiveret dag se ud som en dag uden dagbog.
+    return path.exists() or (OBSERVATION_DIR.parent / "_archive" / "observation" / path.name).exists()
 
 
 def _fetch_chat_pairs_for_day(day: date, limit: int = 80) -> list[dict[str, str]]:
@@ -194,7 +207,7 @@ def synthesize_daily_journal(
         day = datetime.now(UTC).date()
 
     path = _journal_path_for(day)
-    if path.exists() and not force:
+    if journal_exists_for(day) and not force:
         return {"status": "skipped", "reason": "already exists", "path": str(path)}
 
     chat_pairs = _fetch_chat_pairs_for_day(day)
@@ -225,7 +238,7 @@ def synthesize_daily_journal(
     body = synthesis.strip() + "\n"
 
     try:
-        path.write_text(header + body, encoding="utf-8")
+        write_journal(path, day, header + body)
     except Exception as exc:
         logger.warning("daily_journal: write failed: %s", exc)
         return {"status": "error", "reason": f"write failed: {exc}", "path": str(path)}

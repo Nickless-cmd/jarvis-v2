@@ -12,7 +12,7 @@ Design constraints:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 # ---------------------------------------------------------------------------
@@ -43,6 +43,28 @@ class AttentionBudget:
     liveness: SectionBudget
     capability_truth: SectionBudget
     cognitive_state: SectionBudget = SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9)
+    #: Hvilket rum prompten bygges i (chat vs code). Default = slukket, så
+    #: heartbeat- og øvrige profiler er urørte; kun de to visible-profiler
+    #: tænder den. Se `_visible_mode_orientation_instruction`.
+    mode_orientation: SectionBudget = SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9)
+    #: Tonefaldet i chat mode. Default = slukket, så heartbeat- og øvrige
+    #: profiler er urørte; kun de to visible-profiler tænder den. Indholdet
+    #: er tomt uden for scope=chat, så code mode betaler intet for den.
+    chat_tone: SectionBudget = SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9)
+    # Heartbeat-only safety lane. Critical runtime truths bypass the ordinary
+    # self_knowledge cap without inflating that lower-priority budget.
+    critical_self_knowledge: SectionBudget = SectionBudget(
+        max_chars=0, max_items=0, must_include=False, priority=9
+    )
+    #: Output-disciplinen: svarlaner, værktøjsvalg og de æstetiske principper.
+    #: Default = slukket, så heartbeat er urørt; de to visible-profiler tænder
+    #: den i V2. Målt 9/12-2026: sektionen blev sendt ind i `raw_sections` men
+    #: havde ingen post her — og løkken i `select_sections_under_budget`
+    #: itererer kun over dens EGEN dict, så den blev droppet i stilhed. Den
+    #: stod 0 gange i 1.186 prompt-manifester.
+    output_discipline: SectionBudget = SectionBudget(
+        max_chars=0, max_items=0, must_include=False, priority=9
+    )
 
 
 # Pre-defined budget profiles
@@ -62,11 +84,31 @@ BUDGET_VISIBLE_COMPACT = AttentionBudget(
     liveness=SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9),
     capability_truth=SectionBudget(max_chars=700, max_items=8, must_include=True, priority=2),
     cognitive_state=SectionBudget(max_chars=250, max_items=3, must_include=False, priority=3),
+    # Orienteringen er billig (~400 tegn) og skal ikke kunne fortrænges: uden
+    # den gætter modellen på hvilket rum den er i. Prioritet 0 = først i
+    # budget-rækkefølgen. max_items=8 dækker de 4-6 linjer sektionen har.
+    mode_orientation=SectionBudget(max_chars=700, max_items=8, must_include=True, priority=0),
+    # Tonen er ~900 tegn og kun til stede i chat mode. must_include=False
+    # med vilje: i code mode er indholdet tomt, og en must_include på tom
+    # tekst ville bare fylde budgettet med ingenting.
+    chat_tone=SectionBudget(max_chars=1400, max_items=12, must_include=False, priority=1),
 )
 
 BUDGET_VISIBLE_FULL = AttentionBudget(
     profile="visible_full",
-    total_char_target=3500,
+    # 3500 → 4400 (22/10-2026). Målt i drift: `chat_tone` blev klippet fra 2270
+    # til 1300 tegn, fordi loftet var dimensioneret til den gamle tone alene
+    # (~900 tegn) og ikke til tone + samtale-regler (1141 tegn). `remaining`
+    # kappede den også (2121 ved tonens tur), så et højere max_chars alene
+    # havde ikke været nok. De 900 ekstra tegn er ~1 % af en ~90k prompt.
+    # 4400 → 5000 (2/11-2026): de skærpede memory-værn tilføjede ca. 400
+    # tegn til chat_tone. Mode + capability_truth kommer før/ved siden af tonen;
+    # uden samlet headroom blev den sidste regel stadig kappet trods højere loft.
+    # 5000 (7/12-2026): loftet blev IKKE hævet. Målt: en hævning til 7200
+    # slap en ekstra sektion ind i CODE MODE, som er frossen (golden-testen
+    # fejlede på sektionslisten). I stedet fik `chat_tone` prioritet 0, så
+    # den ikke længere klippes af sektioner der behandles efter den.
+    total_char_target=5000,
     cognitive_frame=SectionBudget(max_chars=500, max_items=4, must_include=True, priority=2),
     private_brain=SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9),
     self_knowledge=SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9),
@@ -76,8 +118,28 @@ BUDGET_VISIBLE_FULL = AttentionBudget(
     inner_visible_bridge=SectionBudget(max_chars=200, max_items=2, must_include=False, priority=4),
     continuity=SectionBudget(max_chars=420, max_items=4, must_include=False, priority=6),
     liveness=SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9),
-    capability_truth=SectionBudget(max_chars=900, max_items=10, must_include=True, priority=1),
+    # 900 → 1200 (6/12-2026). MÅLT: sektionen er 1.043 tegn efter at
+    # chat-capabiliteten blev AFledt af det faktiske katalog (B+): to linjer
+    # mere end den håndskrevne variant. Ved 900 klippede trimmen ved sidste
+    # newline og fjernede præcis «Chat has no generic shell …» — altså den
+    # linje der fortæller modellen at den ikke har shell i chat. Målt
+    # konsekvens: modellen fik ikke sin egen grænse at vide, og varmerens
+    # prefix matchede ikke turen (test_varmer_prefixet_er_den_besked_turen_faktisk_sender).
+    # En must_include-sikkerhedssektion må ikke klippes midt i.
+    capability_truth=SectionBudget(max_chars=1200, max_items=10, must_include=True, priority=1),
     cognitive_state=SectionBudget(max_chars=500, max_items=6, must_include=False, priority=3),
+    # Se noten i visible_compact: must_include, prioritet 0, rigelig plads.
+    mode_orientation=SectionBudget(max_chars=900, max_items=10, must_include=True, priority=0),
+    # Se noten i visible_compact: kun chat mode har indhold her.
+    # 3200 (2/11-2026) giver plads til de skærpede relevans-, sandheds- og
+    # følsomhedsværn. Et loft under hele sektionen lover mere end kroppen
+    # holder — værre end ingen sektion.
+    # priority 1 → 0 (7/12-2026). MÅLT: tonen nåede prompten som 1385 af
+    # 3124 tegn, fordi `remaining` var spist da den blev behandlet, og den
+    # sidste regel («Brugerens aktuelle besked overtrumfer gemte antagelser»)
+    # forsvandt — et memory-værn, ikke kosmetik. Prioritet 0 behandler den
+    # sammen med orienteringen, før de øvrige sektioner tager pladsen.
+    chat_tone=SectionBudget(max_chars=3200, max_items=20, must_include=False, priority=0),
 )
 
 BUDGET_HEARTBEAT = AttentionBudget(
@@ -93,6 +155,52 @@ BUDGET_HEARTBEAT = AttentionBudget(
     liveness=SectionBudget(max_chars=300, max_items=3, must_include=False, priority=5),
     capability_truth=SectionBudget(max_chars=300, max_items=4, must_include=True, priority=1),
     cognitive_state=SectionBudget(max_chars=400, max_items=5, must_include=False, priority=3),
+    critical_self_knowledge=SectionBudget(
+        max_chars=10_000, max_items=20, must_include=True, priority=0
+    ),
+)
+
+# V2 enlarges only the selector envelope needed by the stable mode contract.
+# The legacy constants remain byte/behavior compatible behind the kill switch.
+# Lofterne er hævet efter MÅLTE størrelser (6/12-2026), ikke efter et skøn.
+# Chat-orienteringen er vokset bevidst — `CHAT_MODE_HOW_I_TALK` alene er
+# 24.497 tegn og blev redigeret i fem commits i december — så V2-loftet på
+# 14.500/19.000 klippede 20.603/15.577 tegn af hver tur. Det var ikke kosmetik:
+# trimmen skærer ved sidste newline, så det der forsvandt var HALEN af
+# flade-reglerne (»4. Fladerne — formen følger tanken«) plus
+# `_scope_stable_blocks()`. Samme fejlklasse som capability_truth ved 900:
+# en `must_include`-sektion der lover mere end budgettet holder.
+#
+# Målt: chat er 31.423 tegn (fuld) og 29.904 (compact); code er ~2.400.
+# Headroomet er det samme som før (3.000 fuld / 1.500 compact), så de øvrige
+# sektioner ikke bliver fattigere af ændringen.
+BUDGET_VISIBLE_COMPACT_V2 = replace(
+    BUDGET_VISIBLE_COMPACT,
+    # 34000 → 40000 (9/12-2026). Loftet er en CAP, ikke en fyldning: code mode
+    # har kun ~20.3k i orientering og vokser derfor ikke af hævningen. Det er
+    # chat mode (orientering ~32.0k) der skal have plads til output_discipline
+    # (5.364 tegn), som hidtil blev droppet i stilhed i 100 % af prompterne.
+    total_char_target=40000,
+    mode_orientation=SectionBudget(
+        max_chars=32500, max_items=40, must_include=True, priority=0,
+    ),
+    # Prioritet 2 = efter orientering (0) og capability_truth (1). Ikke
+    # must_include: i code mode er sektionen kortere (dubletter fjernet), og
+    # en tom sektion skal ikke tvinges ind.
+    output_discipline=SectionBudget(
+        max_chars=6000, max_items=80, must_include=False, priority=2,
+    ),
+)
+BUDGET_VISIBLE_FULL_V2 = replace(
+    BUDGET_VISIBLE_FULL,
+    # Se noten i compact-V2 ovenfor.
+    total_char_target=40500,
+    mode_orientation=SectionBudget(
+        max_chars=32500, max_items=60, must_include=True, priority=0,
+    ),
+    output_discipline=SectionBudget(
+        max_chars=6000, max_items=80, must_include=False, priority=2,
+    ),
 )
 
 _PROFILES: dict[str, AttentionBudget] = {
@@ -104,6 +212,14 @@ _PROFILES: dict[str, AttentionBudget] = {
 
 def get_attention_budget(profile: str) -> AttentionBudget:
     """Get a named attention budget profile."""
+    if profile in {"visible_compact", "visible_full"}:
+        try:
+            from core.services.prompt_mode_layout import mode_layout_v2_enabled
+            if mode_layout_v2_enabled():
+                return (BUDGET_VISIBLE_COMPACT_V2 if profile == "visible_compact"
+                        else BUDGET_VISIBLE_FULL_V2)
+        except Exception:  # A switch-read failure must not break prompt assembly; use legacy limits.
+            pass
     return _PROFILES.get(profile, BUDGET_VISIBLE_FULL)
 
 
@@ -346,6 +462,17 @@ def select_sections_under_budget(
         "liveness": budget.liveness,
         "capability_truth": budget.capability_truth,
         "cognitive_state": budget.cognitive_state,
+        # Uden denne linje ville en sektion i `sections` blive DROPPET i
+        # stilhed: løkken itererer kun over denne dict, ikke over input.
+        "mode_orientation": budget.mode_orientation,
+        # Uden denne linje ville sektionen blive DROPPET i stilhed — samme
+        # fælde som mode_orientation blev fanget i 22/10-2026.
+        "chat_tone": budget.chat_tone,
+        "critical_self_knowledge": budget.critical_self_knowledge,
+        # Samme fælde som mode_orientation (22/10-2026) og chat_tone: uden en
+        # linje her droppes sektionen i stilhed. Målt 9/12-2026 stod
+        # output_discipline 0 gange i 1.186 prompt-manifester.
+        "output_discipline": budget.output_discipline,
     }
 
     # Sort by priority (lowest number = highest priority)
@@ -389,6 +516,19 @@ def select_sections_under_budget(
         total_chars += section_result.chars_used
 
     trace.total_chars_used = total_chars
+    # Accounting observes the existing decision, including unknown input keys;
+    # it never changes selection or promotes an unknown section into the prompt.
+    from core.services.prompt_section_accounting import note
+    for name in sections.keys() - section_budgets.keys():
+        note(name, "attention-budget", "unmapped", sections[name], reason="no budget entry")
+    for item in trace.sections:
+        before, after = sections.get(item.name), result.get(item.name)
+        outcome = "included" if after else "excluded"
+        if not before:
+            outcome = "empty"
+        elif after and before != after:
+            outcome = "truncated"
+        note(item.name, "attention-budget", outcome, after, reason=item.omission_reason or "")
     if total_chars > budget.total_char_target:
         trace.budget_overshoot = True
         trace.overshoot_chars = total_chars - budget.total_char_target

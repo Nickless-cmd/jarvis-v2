@@ -27,6 +27,16 @@ describe('skill_surface i strømmen', () => {
     expect(liveBlokke(s).map((b) => b.type)).toEqual(['skill_surface', 'text'])
   })
 
+  it('bevarer blok-arrayets identitet ved timer-ticks uden nyt indhold', () => {
+    let s = streamReducer(initialStreamState(), start('r1'))
+    s = streamReducer(s, { type: 'skill_surface', matches, primary: true })
+    const foerste = liveBlokke(s)
+    expect(liveBlokke({ blocks: s.blocks, skillFlade: s.skillFlade })).toBe(foerste)
+
+    s = streamReducer(s, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'hej' } })
+    expect(liveBlokke(s)).not.toBe(foerste)
+  })
+
   it('nyt run nulstiller, samme run (replay) beholder', () => {
     let s = streamReducer(initialStreamState(), start('r1'))
     s = streamReducer(s, { type: 'skill_surface', matches, primary: true })
@@ -57,12 +67,13 @@ describe('SkillSurfaceLine', () => {
 })
 
 describe('kobling', () => {
-  it('begge views tegner live-beskeden gennem liveBlokke', async () => {
+  it('begge views tegner live-beskeden gennem deres bevidste projektion', async () => {
     const fs = await import('fs')
-    for (const v of ['ChatView', 'CodeView']) {
-      const k = fs.readFileSync(`src/views/${v}.tsx`, 'utf-8')
-      expect(k).toMatch(/liveBlokke\(stream\)/)
-      expect(k).not.toMatch(/withoutPauseAsk\(stream\.blocks\)/)
-    }
+    const chat = fs.readFileSync('src/views/ChatView.tsx', 'utf-8')
+    const code = fs.readFileSync('src/views/CodeView.tsx', 'utf-8')
+    expect(chat).toMatch(/liveChatBlokke\(stream\)/)
+    expect(code).toMatch(/liveBlokke\(stream\)/)
+    expect(chat).not.toMatch(/withoutPauseAsk\(stream\.blocks\)/)
+    expect(code).not.toMatch(/withoutPauseAsk\(stream\.blocks\)/)
   })
 })

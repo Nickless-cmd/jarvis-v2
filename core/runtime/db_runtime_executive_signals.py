@@ -22,8 +22,10 @@ families; contract_candidate carries an extra
 from __future__ import annotations
 
 import sqlite3
+from uuid import uuid4
 
 from core.runtime.db_core import (
+    _accumulated_counts,
     connect,
     _merge_text_fragments,
     _stronger_ranked_value,
@@ -32,6 +34,17 @@ from core.runtime.db_core import (
     _CONFIDENCE_RANKS,
     _SOURCE_KIND_RANKS,
     _EVIDENCE_CLASS_RANKS,
+    TERMINAL_CANDIDATE_STATUSES,
+)
+from core.runtime.db_runtime_open_loop_threads import (
+    THREAD_DECLARERS,
+    _declare_runtime_thread_in_conn,
+    _ensure_runtime_thread_registry_table,
+    _require_open_thread,
+    declare_runtime_thread,
+    get_open_runtime_thread_by_name,
+    get_runtime_thread,
+    list_runtime_threads,
 )
 
 
@@ -178,11 +191,11 @@ def upsert_runtime_goal_signal(
                 str(existing["status_reason"] or ""),
                 status_reason,
             )
-            merged_support_count = max(
-                int(existing["support_count"] or 0), max(int(support_count or 0), 1)
-            )
-            merged_session_count = max(
-                int(existing["session_count"] or 0), max(int(session_count or 0), 1)
+            merged_support_count, merged_session_count = _accumulated_counts(
+                existing,
+                support_count=support_count,
+                session_count=session_count,
+                session_id=session_id,
             )
             same_payload = (
                 merged_status == str(existing["status"] or "")
@@ -196,8 +209,6 @@ def upsert_runtime_goal_signal(
                 and merged_status_reason == str(existing["status_reason"] or "")
                 and run_id == str(existing["run_id"] or "")
                 and session_id == str(existing["session_id"] or "")
-                and merged_support_count == int(existing["support_count"] or 0)
-                and merged_session_count == int(existing["session_count"] or 0)
             )
             if same_payload:
                 meta = {
@@ -621,11 +632,11 @@ def upsert_runtime_world_model_signal(
                 str(existing["status_reason"] or ""),
                 status_reason,
             )
-            merged_support_count = max(
-                int(existing["support_count"] or 0), max(int(support_count or 0), 1)
-            )
-            merged_session_count = max(
-                int(existing["session_count"] or 0), max(int(session_count or 0), 1)
+            merged_support_count, merged_session_count = _accumulated_counts(
+                existing,
+                support_count=support_count,
+                session_count=session_count,
+                session_id=session_id,
             )
             same_payload = (
                 merged_status == str(existing["status"] or "")
@@ -639,8 +650,6 @@ def upsert_runtime_world_model_signal(
                 and merged_status_reason == str(existing["status_reason"] or "")
                 and run_id == str(existing["run_id"] or "")
                 and session_id == str(existing["session_id"] or "")
-                and merged_support_count == int(existing["support_count"] or 0)
-                and merged_session_count == int(existing["session_count"] or 0)
             )
             if same_payload:
                 meta = {
@@ -1064,13 +1073,11 @@ def upsert_runtime_development_focus(
                 str(existing["status_reason"] or ""),
                 status_reason,
             )
-            merged_support_count = max(
-                int(existing["support_count"] or 0),
-                max(int(support_count or 0), 1),
-            )
-            merged_session_count = max(
-                int(existing["session_count"] or 0),
-                max(int(session_count or 0), 1),
+            merged_support_count, merged_session_count = _accumulated_counts(
+                existing,
+                support_count=support_count,
+                session_count=session_count,
+                session_id=session_id,
             )
             same_payload = (
                 merged_status == str(existing["status"] or "")
@@ -1084,8 +1091,6 @@ def upsert_runtime_development_focus(
                 and merged_status_reason == str(existing["status_reason"] or "")
                 and run_id == str(existing["run_id"] or "")
                 and session_id == str(existing["session_id"] or "")
-                and merged_support_count == int(existing["support_count"] or 0)
-                and merged_session_count == int(existing["session_count"] or 0)
             )
             if same_payload:
                 meta = {
@@ -1678,16 +1683,61 @@ def upsert_runtime_open_loop_signal(
     status_reason: str = "",
     run_id: str = "",
     session_id: str = "",
+    thread_id: str = "",
+    source_run_id: str = "",
+    thread_name: str = "",
+    thread_declared_by: str = "",
 ) -> dict[str, object]:
     """Insert or merge a runtime open-loop signal via the shared ``_upsert_signal``
-    helper (lookup statuses: open/softening/closed/stale).
+    helper (lookup statuses: open/softening/stale). Closed rows are immutable
+    history; a later observation with the same key creates a new row.
+
+    ``thread_id`` binds the row to a thread in ``runtime_thread_registry``.
+    ``thread_name`` asks this insert to create that thread atomically when no
+    active row exists. ``run_id`` is the latest run that touched the row;
+    ``source_run_id`` is the run that created it (set once, never overwritten).
+    A thread-bound row can only be written open/softening against an open thread —
+    closing goes through ``close_runtime_thread`` and its evidence requirement.
 
     Returns the persisted row dict enriched with the upsert meta
     (``was_created``/``was_updated``/``merge_state``). Raises if the row cannot
     be re-read.
     """
+    thread_id = str(thread_id or "").strip()
     with connect() as conn:
         _ensure_runtime_open_loop_signal_table(conn)
+        if thread_id:
+            _require_open_thread(conn, thread_id)
+            if status not in {"open", "softening"}:
+                raise ValueError(
+                    f"thread-bound open loop cannot be written as {status!r}; "
+                    "use close_runtime_thread with evidence"
+                )
+        elif thread_name and status in {"open", "softening"}:
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
+            existing = conn.execute(
+                """
+                SELECT thread_id
+                FROM runtime_open_loop_signals
+                WHERE canonical_key = ?
+                  AND status IN ('open', 'softening', 'stale')
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (canonical_key,),
+            ).fetchone()
+            if existing is not None:
+                thread_id = str(existing["thread_id"] or "")
+            else:
+                thread = _declare_runtime_thread_in_conn(
+                    conn,
+                    name=thread_name,
+                    declared_by=thread_declared_by,
+                    opened_at=created_at,
+                    opened_in_run_id=str(source_run_id or run_id or ""),
+                )
+                thread_id = str(thread["thread_id"])
         resolved_id, meta = _upsert_signal(
             conn=conn,
             table="runtime_open_loop_signals",
@@ -1696,7 +1746,7 @@ def upsert_runtime_open_loop_signal(
             id_val=signal_id,
             type_val=signal_type,
             canonical_key=canonical_key,
-            lookup_statuses=('open', 'softening', 'closed', 'stale'),
+            lookup_statuses=('open', 'softening', 'stale'),
             overwrite_cols=[
                 ("status", status),
                 ("title", title),
@@ -1704,6 +1754,7 @@ def upsert_runtime_open_loop_signal(
                 ("rationale", rationale),
                 ("run_id", run_id),
                 ("session_id", session_id),
+                ("thread_id", thread_id),
             ],
             rank_cols=[
                 ("source_kind", source_kind, _SOURCE_KIND_RANKS),
@@ -1721,6 +1772,13 @@ def upsert_runtime_open_loop_signal(
             created_at=created_at,
             updated_at=updated_at,
         )
+        # Skabelsesstedet er immutabelt: kun den tomme værdi kan sættes.
+        conn.execute(
+            "UPDATE runtime_open_loop_signals SET source_run_id = ? "
+            "WHERE signal_id = ? AND source_run_id = ''",
+            (str(source_run_id or run_id or ""), resolved_id),
+        )
+        conn.commit()
 
     signal = get_runtime_open_loop_signal(resolved_id)
     if signal is None:
@@ -1763,6 +1821,8 @@ def list_runtime_open_loop_signals(
                 status_reason,
                 run_id,
                 session_id,
+                thread_id,
+                source_run_id,
                 support_count,
                 session_count,
                 merge_count,
@@ -1799,6 +1859,8 @@ def get_runtime_open_loop_signal(signal_id: str) -> dict[str, object] | None:
                 status_reason,
                 run_id,
                 session_id,
+                thread_id,
+                source_run_id,
                 support_count,
                 session_count,
                 merge_count,
@@ -1830,7 +1892,7 @@ def update_runtime_open_loop_signal_status(
         _ensure_runtime_open_loop_signal_table(conn)
         row = conn.execute(
             """
-            SELECT signal_id
+            SELECT signal_id, thread_id
             FROM runtime_open_loop_signals
             WHERE signal_id = ?
             LIMIT 1
@@ -1839,6 +1901,11 @@ def update_runtime_open_loop_signal_status(
         ).fetchone()
         if row is None:
             return None
+        if row["thread_id"] and status in {"closed", "superseded"}:
+            raise ValueError(
+                "thread-bound open loop is closed only by close_runtime_thread "
+                "with evidence"
+            )
         conn.execute(
             """
             UPDATE runtime_open_loop_signals
@@ -1885,6 +1952,110 @@ def supersede_runtime_open_loop_signals_for_domain(
         return int(cursor.rowcount or 0)
 
 
+# ---------------------------------------------------------------------------
+# Thread registry (5/11-2026): en tråd får et SAT navn, ikke et udledt.
+# Tekst-nøgler er 1:1 med kørsler (99,94 % unikke) og embedding-similarity kan
+# ikke skelne tråde (median 0,770 mellem forskellige, p99 0,870), så der findes
+# Runtime-afledte signaler får automatisk tråd i upsert. Den eksplicitte
+# ``declare_runtime_thread``-vej bevarer et menneske-/Jarvis-sat navn; besvaret
+# lukning kræver fortsat bevis, mens stilhedsudløb registreres som ``expired``.
+# ---------------------------------------------------------------------------
+
+def close_runtime_thread(
+    thread_id: str,
+    *,
+    evidence: str,
+    answered_in_run_id: str,
+    closed_at: str,
+) -> dict[str, object]:
+    """Luk en tråd og dens loop-rækker. Kræver bevis: en ikke-tom ``evidence``
+    og den kørsel der besvarede spørgsmålet. Kørslen må ikke være den der åbnede
+    tråden — det var netop den selvopfyldende lukning, der blev fjernet i
+    38a1339a0 (betingelsen opfyldt ved fødslen). En kørsels afslutning er ikke
+    bevis; kun et peg på svaret er."""
+    clean_evidence = " ".join(str(evidence or "").split())
+    answering_run = str(answered_in_run_id or "").strip()
+    if not clean_evidence:
+        raise ValueError("closing a thread requires evidence that it was answered")
+    if not answering_run:
+        raise ValueError("closing a thread requires the run that answered it")
+    with connect() as conn:
+        _ensure_runtime_open_loop_signal_table(conn)
+        thread = _require_open_thread(conn, thread_id)
+        origin_runs = {str(thread["opened_in_run_id"] or "")} | {
+            str(r["source_run_id"] or "")
+            for r in conn.execute(
+                "SELECT source_run_id FROM runtime_open_loop_signals WHERE thread_id = ?",
+                (thread_id,),
+            )
+        }
+        if answering_run in origin_runs:
+            raise ValueError(
+                "the run that opened the thread cannot be the run that answers it"
+            )
+        reason = f"Answered in {answering_run}: {clean_evidence}"
+        conn.execute(
+            """
+            UPDATE runtime_thread_registry
+            SET status = 'closed', closed_at = ?, closed_in_run_id = ?,
+                closure_evidence = ?
+            WHERE thread_id = ?
+            """,
+            (closed_at, answering_run, clean_evidence, thread_id),
+        )
+        conn.execute(
+            """
+            UPDATE runtime_open_loop_signals
+            SET status = 'closed', status_reason = ?, updated_at = ?
+            WHERE thread_id = ? AND status IN ('open', 'softening', 'stale')
+            """,
+            (reason, closed_at, thread_id),
+        )
+        conn.commit()
+    closed = get_runtime_thread(thread_id)
+    if closed is None:
+        raise RuntimeError("runtime thread vanished while closing")
+    return closed
+
+
+def expire_runtime_thread_for_inactivity(
+    thread_id: str,
+    *,
+    expired_at: str,
+    status_reason: str,
+) -> dict[str, object]:
+    """Expire a silent thread without claiming that its question was answered."""
+    clean_reason = " ".join(str(status_reason or "").split())
+    if not clean_reason:
+        raise ValueError("expiring a thread requires an inactivity reason")
+    with connect() as conn:
+        _ensure_runtime_open_loop_signal_table(conn)
+        _require_open_thread(conn, thread_id)
+        conn.execute(
+            """
+            UPDATE runtime_thread_registry
+            SET status = 'expired', closed_at = ?,
+                closed_in_run_id = 'runtime-inactivity', closure_evidence = ''
+            WHERE thread_id = ?
+            """,
+            (expired_at, thread_id),
+        )
+        conn.execute(
+            """
+            UPDATE runtime_open_loop_signals
+            SET status = 'closed', status_reason = ?, updated_at = ?
+            WHERE thread_id = ? AND status IN ('open', 'softening', 'stale')
+            """,
+            (clean_reason, expired_at, thread_id),
+        )
+        conn.commit()
+    expired = get_runtime_thread(thread_id)
+    if expired is None:
+        raise RuntimeError("runtime thread vanished while expiring")
+    return expired
+
+
+
 def _ensure_runtime_open_loop_signal_table(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
@@ -1904,12 +2075,38 @@ def _ensure_runtime_open_loop_signal_table(conn: sqlite3.Connection) -> None:
             status_reason TEXT NOT NULL DEFAULT '',
             run_id TEXT NOT NULL DEFAULT '',
             session_id TEXT NOT NULL DEFAULT '',
+            thread_id TEXT NOT NULL DEFAULT '',
+            source_run_id TEXT NOT NULL DEFAULT '',
             support_count INTEGER NOT NULL DEFAULT 1,
             session_count INTEGER NOT NULL DEFAULT 1,
             merge_count INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )
+        """
+    )
+    existing_cols = {
+        row[1] for row in conn.execute("PRAGMA table_info(runtime_open_loop_signals)")
+    }
+    if "thread_id" not in existing_cols:
+        conn.execute(
+            "ALTER TABLE runtime_open_loop_signals "
+            "ADD COLUMN thread_id TEXT NOT NULL DEFAULT ''"
+        )
+    if "source_run_id" not in existing_cols:
+        conn.execute(
+            "ALTER TABLE runtime_open_loop_signals "
+            "ADD COLUMN source_run_id TEXT NOT NULL DEFAULT ''"
+        )
+        # Eksisterende rækker er per-tur: deres run_id ER skabelseskørslen.
+        conn.execute(
+            "UPDATE runtime_open_loop_signals SET source_run_id = run_id "
+            "WHERE source_run_id = ''"
+        )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_runtime_open_loop_signals_thread
+        ON runtime_open_loop_signals(thread_id, id DESC)
         """
     )
     conn.execute(
@@ -1942,6 +2139,8 @@ def _runtime_open_loop_signal_from_row(row: sqlite3.Row) -> dict[str, object]:
         "status_reason": row["status_reason"],
         "run_id": row["run_id"],
         "session_id": row["session_id"],
+        "thread_id": row["thread_id"],
+        "source_run_id": row["source_run_id"],
         "support_count": int(row["support_count"] or 0),
         "session_count": int(row["session_count"] or 0),
         "merge_count": int(row["merge_count"] or 0),
@@ -2268,9 +2467,10 @@ def upsert_runtime_contract_candidate(
     status_reason: str = "",
     proposed_value: str = "",
     write_section: str = "",
+    owner_workspace: str = "",
 ) -> dict[str, object]:
     """Insert or merge a runtime contract candidate, keyed on
-    (candidate_type, target_file, canonical_key).
+    (candidate_type, target_file, canonical_key, owner_workspace).
 
     Looks up an existing proposed/approved row for that key; inserts when none
     exists, otherwise merges (stronger source_kind/confidence/evidence_class,
@@ -2279,6 +2479,11 @@ def upsert_runtime_contract_candidate(
     ``approved`` status is preserved). Returns the persisted row dict with
     ``was_created``/``was_updated``/``merge_state`` meta. Raises if the row cannot
     be re-read.
+
+    ``owner_workspace`` (9/10-2026) er kandidatens ophav. Den er en del af
+    nøglen, så to brugeres kandidater med samme canonical_key ikke flettes til
+    én række — og så apply-vejen kan skrive til den rigtige fil i stedet for
+    til den workspace der tilfældigvis er aktiv.
     """
     with connect() as conn:
         _ensure_runtime_contract_candidate_table(conn)
@@ -2312,14 +2517,26 @@ def upsert_runtime_contract_candidate(
                 WHERE candidate_type = ?
                   AND target_file = ?
                   AND canonical_key = ?
-                  AND status IN ('proposed', 'approved')
+                  AND owner_workspace = ?
                 ORDER BY id DESC
                 LIMIT 1
                 """,
-                (candidate_type, target_file, canonical_key),
+                (candidate_type, target_file, canonical_key, owner_workspace),
             ).fetchone()
 
-        if existing is None:
+        if existing is not None and str(existing["status"] or "") in TERMINAL_CANDIDATE_STATUSES:
+            # 2/10-2026: opslaget så før kun `proposed`/`approved`, så en
+            # `applied` nøgle var USYNLIG. Samme kendsgerning blev derfor
+            # indsat på ny og dræbt på ny som `superseded` — 21.258 af 21.460
+            # stable-context-rækker var den sløjfe. Er nøglen afgjort, returnér
+            # den eksisterende række uændret; indsæt intet og flet intet.
+            resolved_id = str(existing["candidate_id"])
+            upsert_meta = {
+                "was_created": False,
+                "was_updated": False,
+                "merge_state": "duplicate-terminal",
+            }
+        elif existing is None:
             conn.execute(
                 """
                 INSERT INTO runtime_contract_candidates (
@@ -2332,6 +2549,7 @@ def upsert_runtime_contract_candidate(
                     actor,
                     session_id,
                     run_id,
+                    owner_workspace,
                     canonical_key,
                     summary,
                     reason,
@@ -2348,7 +2566,7 @@ def upsert_runtime_contract_candidate(
                     created_at,
                     updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     candidate_id,
@@ -2360,6 +2578,7 @@ def upsert_runtime_contract_candidate(
                     actor,
                     session_id,
                     run_id,
+                    owner_workspace,
                     canonical_key,
                     summary,
                     reason,
@@ -2413,13 +2632,11 @@ def upsert_runtime_contract_candidate(
                 str(existing["status_reason"] or ""),
                 status_reason,
             )
-            merged_support_count = max(
-                int(existing["support_count"] or 0),
-                max(int(support_count or 0), 1),
-            )
-            merged_session_count = max(
-                int(existing["session_count"] or 0),
-                max(int(session_count or 0), 1),
+            merged_support_count, merged_session_count = _accumulated_counts(
+                existing,
+                support_count=support_count,
+                session_count=session_count,
+                session_id=session_id,
             )
             merged_summary = summary
             merged_reason = reason
@@ -2448,8 +2665,6 @@ def upsert_runtime_contract_candidate(
                 and write_section == str(existing["write_section"] or "")
                 and merged_confidence == str(existing["confidence"] or "")
                 and merged_evidence_class == str(existing["evidence_class"] or "")
-                and merged_support_count == int(existing["support_count"] or 0)
-                and merged_session_count == int(existing["session_count"] or 0)
             )
             if same_payload:
                 upsert_meta = {
@@ -2556,6 +2771,7 @@ def list_runtime_contract_candidates(
                 actor,
                 session_id,
                 run_id,
+                owner_workspace,
                 canonical_key,
                 summary,
                 reason,
@@ -2581,6 +2797,40 @@ def list_runtime_contract_candidates(
     return [_runtime_contract_candidate_from_row(row) for row in rows]
 
 
+def runtime_contract_candidate_status_for_key(
+    *,
+    candidate_type: str,
+    target_file: str,
+    canonical_key: str,
+) -> str | None:
+    """Returnér status for den nyeste kandidat med præcis denne nøgle, ellers None.
+
+    Findes fordi `_candidate_already_applied` i services-laget scannede de 20
+    nyeste rækker af (type, fil) og derefter ledte efter nøglen *i det vindue*.
+    Målt 2/10-2026 for `user-preference:reminders:assumption-caution`: den
+    `applied`-række lå på id 82615, mens vinduets yngste grænse var 92229 — så
+    gaten svarede «ikke applied» for evigt, og nøglen blev genskabt 680 gange.
+    Et opslag direkte på nøglen er både billigere og korrekt.
+    """
+    if not canonical_key:
+        return None
+    with connect() as conn:
+        _ensure_runtime_contract_candidate_table(conn)
+        row = conn.execute(
+            """
+            SELECT status
+            FROM runtime_contract_candidates
+            WHERE candidate_type = ?
+              AND target_file = ?
+              AND canonical_key = ?
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (candidate_type, target_file, canonical_key),
+        ).fetchone()
+    return str(row["status"]) if row is not None else None
+
+
 def get_runtime_contract_candidate(candidate_id: str) -> dict[str, object] | None:
     """Return the contract-candidate row dict for ``candidate_id``, or None if absent."""
     with connect() as conn:
@@ -2597,6 +2847,7 @@ def get_runtime_contract_candidate(candidate_id: str) -> dict[str, object] | Non
                 actor,
                 session_id,
                 run_id,
+                owner_workspace,
                 canonical_key,
                 summary,
                 reason,
@@ -2737,6 +2988,7 @@ def _ensure_runtime_contract_candidate_table(conn: sqlite3.Connection) -> None:
             actor TEXT NOT NULL DEFAULT '',
             session_id TEXT NOT NULL DEFAULT '',
             run_id TEXT NOT NULL DEFAULT '',
+            owner_workspace TEXT NOT NULL DEFAULT '',
             canonical_key TEXT NOT NULL DEFAULT '',
             summary TEXT NOT NULL,
             reason TEXT NOT NULL DEFAULT '',
@@ -2777,6 +3029,11 @@ def _ensure_runtime_contract_candidate_table(conn: sqlite3.Connection) -> None:
         "support_count": "INTEGER NOT NULL DEFAULT 1",
         "session_count": "INTEGER NOT NULL DEFAULT 1",
         "merge_count": "INTEGER NOT NULL DEFAULT 0",
+        # 9/10-2026 (B før A): kandidaten skal kunne huske HVEM den tilhører.
+        # Uden den skrev apply-vejen til den workspace der tilfældigvis var
+        # aktiv — et heartbeat kører med konteksten 'bjorn', så en kandidat
+        # skabt i Michelles samtale ville lande i Bjørns USER.md.
+        "owner_workspace": "TEXT NOT NULL DEFAULT ''",
     }
     for name, spec in required_columns.items():
         if name in existing:
@@ -2797,6 +3054,7 @@ def _runtime_contract_candidate_from_row(row: sqlite3.Row) -> dict[str, object]:
         "actor": row["actor"],
         "session_id": row["session_id"],
         "run_id": row["run_id"],
+        "owner_workspace": row["owner_workspace"],
         "canonical_key": row["canonical_key"],
         "summary": row["summary"],
         "reason": row["reason"],

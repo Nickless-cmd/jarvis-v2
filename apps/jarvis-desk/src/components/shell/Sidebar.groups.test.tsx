@@ -19,8 +19,6 @@ const SESSIONER = [
     workspace_root: '/media/projects/jarvis-v2' },
   { id: 'chat-ddd', title: 'andet projekt', updated_at: 'x', workspace_kind: 'code',
     workspace_root: '/home/bs/andet' },
-  { id: 'auto-heartbeat-20260908', title: 'Autonom · Hjerteslag · 2026-09-08', updated_at: 'x' },
-  { id: 'auto-dream-20260908', title: 'Autonom · Drømme · 2026-09-08', updated_at: 'x' },
   { id: 'proactivity-bridge', title: '💭 Proaktive spørgsmål', updated_at: 'x' },
 ]
 
@@ -32,7 +30,13 @@ vi.mock('../../hooks/useSessions', () => ({
   }),
 }))
 vi.mock('../../hooks/useSettings', () => ({ useSettings: () => ({ settings: null }) }))
-vi.mock('../../hooks/useStream', () => ({ useStream: () => ({ workingSessionId: null }) }))
+vi.mock('../../hooks/useStream', () => ({
+  useStream: () => ({ workingSessionId: null }),
+  // Udsnits-abonnementet gaar gennem SAMME tilstand (4/10-2026):
+  // Sidebar laeser nu ÉT felt, saa den ikke rendrer hele listen om
+  // ved hver stream-chunk.
+  useStreamUdsnit: (vaelg: (v: any) => unknown) => vaelg(({ workingSessionId: null })),
+}))
 vi.mock('../../lib/api', () => ({
   searchSessions: vi.fn().mockResolvedValue([]),
   getActiveRuns: vi.fn().mockResolvedValue([]),
@@ -45,12 +49,14 @@ const vis = (surface: 'chat' | 'code' = 'chat') =>
 const gruppe = (navn: string) => screen.getByRole('button', { name: new RegExp(navn, 'i') })
 
 describe('sessions-listen er inddelt', () => {
-  it('chat-mode viser samtaler og de autonome — ikke kode', () => {
+  it('chat-mode viser samtaler og Rutiner — ikke proaktive/autonome sessioner eller kode', () => {
     // Bjørn 8/9-2026: «istedet for at vise chat samtale i code mode og omvendt
     // … sådan de samtaler der hører til det pågældende mode kun bliver vist».
     vis('chat')
     expect(within(gruppe('samtaler')).getByText('2')).toBeInTheDocument()
-    expect(within(gruppe('proaktive & autonome')).getByText('3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rutiner' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /proaktive|autonome/i })).toBeNull()
+    expect(screen.queryByText('💭 Proaktive spørgsmål')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Projekter/i })).toBeNull()
     expect(screen.queryByText('ret lige den fil')).not.toBeInTheDocument()
   })
@@ -63,9 +69,7 @@ describe('sessions-listen er inddelt', () => {
     expect(screen.queryByRole('button', { name: /proaktive/i })).toBeNull()
   })
 
-  it('de autonome følger chat, ikke kode — de har intet workspace', () => {
-    // Havde de ligget begge steder, ville de dukke op to gange, og det er
-    // præcis den slags rod inddelingen blev lavet for at fjerne.
+  it('de autonome vises heller ikke i code — de hører under Rutiner', () => {
     vis('code')
     expect(screen.queryByRole('button', { name: /proaktive/i })).toBeNull()
   })
@@ -87,20 +91,6 @@ describe('sessions-listen er inddelt', () => {
     render(<Sidebar surface="chat" onSurface={() => {}} userName="Bjørn" onSearch={onSearch} />)
     fireEvent.click(screen.getByLabelText(/Søg \(Ctrl\+K\)/i))
     expect(onSearch).toHaveBeenCalled()
-  })
-
-  it('de autonome er FOLDET SAMMEN — 181 kørsler ville drukne resten', () => {
-    vis()
-    expect(screen.queryByText('Autonom · Hjerteslag · 2026-09-08')).not.toBeInTheDocument()
-    expect(screen.queryByText('💭 Proaktive spørgsmål')).not.toBeInTheDocument()
-    expect(gruppe('proaktive & autonome')).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('de kan foldes ud', () => {
-    vis()
-    fireEvent.click(gruppe('proaktive & autonome'))
-    expect(screen.getByText('💭 Proaktive spørgsmål')).toBeInTheDocument()
-    expect(gruppe('proaktive & autonome')).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('og hans egne kan foldes sammen', () => {

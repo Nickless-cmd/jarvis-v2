@@ -41,6 +41,51 @@ _PROTOKOL_VERSION = "2024-11-05"
 _KLIENT_NAVN = "jarvis-v2"
 _STDIO_TIMEOUT_S = 20
 _HTTP_TIMEOUT_S = 20
+MCP_APPS_EXTENSION = "io.modelcontextprotocol/ui"
+MCP_APP_MIME = "text/html;profile=mcp-app"
+
+
+def parse_mcp_http_body(tekst: str, content_type: str = "") -> dict[str, Any]:
+    """Læs et MCP-over-HTTP-svar — JSON *eller* SSE.
+
+    MÅLT 18/10-2026: Context7 (`https://mcp.context7.com/mcp`) svarer
+    `text/event-stream`, ikke `application/json`. Klienten kaldte
+    `response.json()`, som kaster på `event: message\\ndata: {...}` — den
+    meldte altså en sund server som død. MCP-specifikationen tillader begge
+    formater for HTTP-transport, så det er klienten der var for snæver.
+
+    SSE kan bære flere `data:`-linjer; vi tager den FØRSTE der er gyldig
+    JSON, fordi et request/response-kald kun har ét svar. `[DONE]` og tomme
+    linjer springes over.
+    """
+    tekst = (tekst or "").strip()
+    if not tekst:
+        return {"error": "tomt svar fra MCP-serveren"}
+    ser_sse = (
+        "event-stream" in (content_type or "").lower()
+        or tekst.startswith("event:")
+        or tekst.startswith("data:")
+    )
+    if ser_sse:
+        for linje in tekst.splitlines():
+            linje = linje.strip()
+            if not linje.startswith("data:"):
+                continue
+            raa = linje[len("data:"):].strip()
+            if not raa or raa == "[DONE]":
+                continue
+            try:
+                pakke = json.loads(raa)
+            except Exception:
+                continue
+            if isinstance(pakke, dict):
+                return pakke
+        return {"error": "SSE-svar uden gyldig JSON-data"}
+    try:
+        pakke = json.loads(tekst)
+    except Exception:
+        return {"error": f"ikke-JSON svar fra MCP-serveren: {tekst[:200]}"}
+    return pakke if isinstance(pakke, dict) else {"error": "uventet svarform"}
 
 
 class MCPClient:
@@ -57,6 +102,14 @@ class MCPClient:
         self.connect_error: str | None = None
         self._request_id = 0
         self._connected = False
+        # MÅLT 18/10-2026: et stdio-kald der timer ud efterlader læsetråden
+        # blokeret på readline(). Det forsinkede svar bliver derfor læst af det
+        # NÆSTE kald, og forbindelsen er derefter permanent ude af sync — målt:
+        # efter ét timeout timede selv et `1+1`-kald ud. Derfor en lås om
+        # skriv+læs, og et brudt-flag der tvinger en frisk forbindelse.
+        self._io_lock = threading.Lock()
+        self._broken = False
+        self._session_id: str | None = None  # Mcp-Session-Id fra initialize (streamable HTTP)
 
     # ── forbindelse ────────────────────────────────────────────────────────
 
@@ -107,6 +160,7 @@ class MCPClient:
         if not self.url:
             self.connect_error = "http-transport kræver 'url'"
             return False
+        self._session_id = None  # ny forbindelse = nyt håndtryk, aldrig en gammel session
         try:
             if not self._initialize():
                 return False
@@ -130,12 +184,15 @@ class MCPClient:
                     pass
             self.process = None
         self._connected = False
+        self._broken = False
+        self._session_id = None
 
     @property
     def connected(self) -> bool:
         if self.transport == "http":
             return self._connected
-        return (self._connected and self.process is not None
+        return (self._connected and not self._broken
+                and self.process is not None
                 and self.process.poll() is None)
 
     # ── JSON-RPC ───────────────────────────────────────────────────────────
@@ -152,6 +209,15 @@ class MCPClient:
     def _send_stdio(self, req: dict) -> dict[str, Any]:
         if not self.process or not self.process.stdin or not self.process.stdout:
             return {"error": "ikke forbundet"}
+        # Låsen er ikke kosmetik: uden den kan to samtidige kald skrive og læse
+        # på samme rør og få hinandens svar. MCP's stdio-transport er strengt
+        # sekventiel, så kaldene SKAL serialiseres.
+        with self._io_lock:
+            return self._send_stdio_locked(req)
+
+    def _send_stdio_locked(self, req: dict) -> dict[str, Any]:
+        if self._broken:
+            return {"error": f"{self.name}: forbindelsen er brudt og skal genoprettes"}
         # En server der aldrig svarer maa ikke haenge turen. jarvis-code kunne
         # leve med et blokerende readline i en REPL; her ville det spaerre en
         # request-tråd i api'et.
@@ -173,15 +239,37 @@ class MCPClient:
         t.start()
         t.join(timeout=_STDIO_TIMEOUT_S)
         if t.is_alive():
+            # Rørene kan ikke reddes: læsetråden hænger stadig på readline()
+            # og vil stjæle det næste svar. Målt 18/10-2026 — derfor markeres
+            # forbindelsen brudt, så næste kald starter en frisk proces.
+            self._broken = True
             return {"error": f"{self.name} svarede ikke inden {_STDIO_TIMEOUT_S}s"}
         return svar or {"error": "intet svar"}
 
     def _http_headers(self) -> dict[str, str]:
+        headers: dict[str, str] = {}
         try:
             from core.services import mcp_auth
-            return mcp_auth.resolve_headers(self.name, self.config)
-        except Exception:
-            return {}
+            headers = dict(mcp_auth.resolve_headers(self.name, self.config) or {})
+        except Exception as exc:
+            # En server uden auth (Context7) skal stadig kunne forbindes: at
+            # mangle et token er en gyldig tilstand, ikke en fejl. Men den
+            # sluges ikke tavst — den logges, så et brudt auth-modul kan
+            # skelnes fra en server der bare ikke kræver nøgle.
+            logger.debug("mcp %s: ingen auth-headere (%s)", self.name, exc)
+            headers = {}
+        # MÅLT 18/10-2026: Context7 svarer `406 Not Acceptable` uden denne.
+        # MCP over HTTP må svare enten JSON eller SSE, så klienten skal
+        # annoncere at den kan læse BEGGE — ellers afviser serveren før den
+        # overhovedet svarer, og det ser ud som om serveren er nede.
+        headers.setdefault("Accept", "application/json, text/event-stream")
+        # MÅLT 4/12-2026: en stateful streamable-HTTP-server (FastMCP, Nexus-fladen)
+        # svarer `initialize` med `Mcp-Session-Id` og afviser alt efterfølgende med
+        # `400 Missing session ID`, hvis klienten ikke bærer den videre. Det gav
+        # `tools/list` = [] mod `jarvis-nexus` mens `initialize` så ud til at virke.
+        if self._session_id:
+            headers["Mcp-Session-Id"] = self._session_id
+        return headers
 
     def _send_http(self, req: dict) -> dict[str, Any]:
         try:
@@ -194,10 +282,17 @@ class MCPClient:
                     if mcp_auth.refresh(self.name):
                         svar = httpx.post(self.url, json=req, timeout=_HTTP_TIMEOUT_S,
                                           headers=self._http_headers())
-                except Exception:
-                    pass
+                except Exception as exc:
+                    # Refresh er et FORSØG, ikke et krav: fejler den, er det
+                    # oprindelige 401 stadig det sande svar, og det returneres
+                    # nedenfor. Men den logges — ellers kan et brudt auth-modul
+                    # ikke skelnes fra en server der afviser vores token.
+                    logger.debug("mcp %s: token-refresh fejlede (%s)", self.name, exc)
             svar.raise_for_status()
-            return svar.json()
+            sid = svar.headers.get("mcp-session-id")
+            if sid:
+                self._session_id = sid
+            return parse_mcp_http_body(svar.text, svar.headers.get("content-type", ""))
         except Exception as exc:
             return {"error": str(exc)}
 
@@ -219,7 +314,14 @@ class MCPClient:
         `tools/list` indtil det er kørt."""
         svar = self._send_request("initialize", {
             "protocolVersion": _PROTOKOL_VERSION,
-            "capabilities": {},
+            # MCP Apps er en capability-extension, ikke et privat Jarvis-format.
+            # En gammel server ignorerer feltet; en ny server kan derimod sende
+            # `_meta.ui.resourceUri` og vide at klienten kan tegne ressourcen.
+            "capabilities": {
+                "extensions": {
+                    MCP_APPS_EXTENSION: {"mimeTypes": [MCP_APP_MIME]},
+                },
+            },
             "clientInfo": {"name": _KLIENT_NAVN, "version": "2"},
         })
         if "error" in svar:
@@ -235,14 +337,52 @@ class MCPClient:
             return []
         return list((svar.get("result") or {}).get("tools") or [])
 
-    def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    def tool(self, tool_name: str) -> dict[str, Any] | None:
+        """Den fulde tool-definition, inkl. MCP Apps `_meta`."""
+        navn = str(tool_name or "")
+        return next((dict(t) for t in self.tools if str(t.get("name") or "") == navn), None)
+
+    def read_resource(self, uri: str) -> dict[str, Any]:
+        """Læs én MCP-resource i dens rå protokolform.
+
+        Den bruges både til den første `ui://`-flade og til appens senere
+        `resources/read`-kald. Tillidsgaten ligger stadig foran forbindelsen.
+        """
+        svar = self._send_request("resources/read", {"uri": str(uri or "")})
+        if "error" in svar:
+            return {"status": "error", "error": svar["error"]}
+        result = svar.get("result")
+        return result if isinstance(result, dict) else {
+            "status": "error", "error": "MCP-serveren returnerede en ugyldig resource",
+        }
+
+    def call_tool_raw(self, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Kald et tool og behold MCP-strukturen urørt.
+
+        Kun host-broen må bruge denne. Modelvejen går gennem `call_tool`, som
+        hegner fremmed tekst ind før den kommer tilbage i prompten.
+        """
+        if self.transport != "http" and self._broken:
+            self.disconnect()
+            if not self.connect():
+                return {"status": "error", "error": self.connect_error
+                        or f"{self.name}: kunne ikke genoprette forbindelsen"}
         svar = self._send_request("tools/call",
                                   {"name": tool_name, "arguments": arguments or {}})
         if "error" in svar:
             return {"status": "error", "error": svar["error"]}
         result = svar.get("result")
-        if not isinstance(result, dict):
-            result = {"status": "ok", "content": str(result)}
+        return result if isinstance(result, dict) else {"content": [{
+            "type": "text", "text": str(result),
+        }]}
+
+    def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        # Et tidligere timeout har efterladt rørene ude af sync. At genoprette
+        # her koster ~2 s og er den ærlige pris — alternativet er en forbindelse
+        # der svarer forkert eller hænger for evigt (målt 18/10-2026).
+        result = self.call_tool_raw(tool_name, arguments)
+        if result.get("status") == "error":
+            return result
         # En fremmed server er praecis den slags kilde der kan vaere SKREVET
         # til at ligne en instruks. Hegnet siger til modellen at det er data.
         try:

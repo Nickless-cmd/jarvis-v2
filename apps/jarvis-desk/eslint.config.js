@@ -19,7 +19,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'dist-electron/**', 'release/**', 'node_modules/**'],
+    ignores: ['dist/**', 'dist-web/**', 'dist-electron/**', 'release/**', 'node_modules/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -77,5 +77,93 @@ export default tseslint.config(
     // goere en linter glad ville vaere at aendre virkende kode uden grund.
     files: ['src/components/PresenceOrb.tsx'],
     rules: { '@typescript-eslint/no-unused-expressions': 'off' },
+  },
+  {
+    // Mockups er standalone forhaandsvisninger — HTML + vanilla JS der aabnes
+    // i en browser, ikke i appen. De bruger browser-globaler, og de bruger
+    // `this`-aliaser med vilje (mekanikken kopieres direkte ind i en .html-fil).
+    //
+    // MAALT 4/10-2026: uden denne blok faldt CI med 38 fejl paa `document`,
+    // `window` og `setTimeout` alene. Mockups laa ikke i `ignores`, saa
+    // app'ens regelsaet blev koert paa browser-kode. Blokken her er valgt
+    // frem for et ignore, saa filerne stadig bliver laest igennem.
+    files: ['mockups/**/*.js'],
+    languageOptions: {
+      globals: {
+        document: 'readonly', window: 'readonly', console: 'readonly',
+        setTimeout: 'readonly', clearTimeout: 'readonly',
+        setInterval: 'readonly', clearInterval: 'readonly',
+        getComputedStyle: 'readonly', requestAnimationFrame: 'readonly',
+      },
+    },
+    rules: { '@typescript-eslint/no-this-alias': 'off' },
+  },
+  {
+    // Browser-harnessen (`src/harness/`) er Playwright-scripts: de koerer i
+    // Node, men naesten al deres kode ligger inde i `page.evaluate`-callbacks
+    // og eksekveres i Chromium. De er derfor hverken Node- eller app-kode.
+    //
+    // MAALT 27/11-2026: uden denne blok faldt ci med 96 `no-undef`-fejl paa
+    // `window`, `document`, `performance`, `console` og
+    // `requestAnimationFrame` — alle i de fire `.mjs`-filer. Fejlen stod i
+    // hver eneste commit fra `720760114` til `8901c22d7`, mens jeg lokalt
+    // koerte `tsc` og `vitest`, som begge springer lint over. Blokken er
+    // valgt frem for et ignore, saa maalingerne stadig bliver laest igennem.
+    files: ['src/harness/**/*.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        process: 'readonly', console: 'readonly', URL: 'readonly',
+        Buffer: 'readonly', __dirname: 'readonly', __filename: 'readonly',
+        setTimeout: 'readonly', clearTimeout: 'readonly',
+        setInterval: 'readonly', clearInterval: 'readonly',
+        fetch: 'readonly', performance: 'readonly',
+        document: 'readonly', window: 'readonly', localStorage: 'readonly',
+        navigator: 'readonly', getComputedStyle: 'readonly',
+        requestAnimationFrame: 'readonly', cancelAnimationFrame: 'readonly',
+        // `Node.DOCUMENT_POSITION_FOLLOWING` i `maal-ekstra-runde.mjs` maaler
+        // om hale-containeren staar EFTER besvarelsen i DOM'en. Uden den her
+        // faldt ci paa praecis én `no-undef` — blokken ovenfor blev skrevet
+        // samme dag og dækkede alt andet, saa fejlen var usynlig i 96-fixet.
+        Node: 'readonly',
+      },
+    },
+  },
+  {
+    // Standalone Node-scripts (fx `scripts/syntest.mjs`) koerer uden for
+    // bundleren, men refererer ogsaa browser-globaler inde i `page.evaluate`-
+    // callbacks, fordi koden eksekveres i den side der testes.
+    //
+    // MAALT 9/11-2026: uden denne blok faldt ci med 23 `no-undef`-fejl paa
+    // `process`, `console`, `document`, `window`, `localStorage` og `URL` —
+    // alle i `scripts/syntest.mjs`, som blev tilfoejet i 070310cff. Blokken er
+    // valgt frem for et ignore, saa scriptet stadig bliver laest igennem.
+    files: ['scripts/**/*.{mjs,js}', 'proeve-flade-browser.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        process: 'readonly', console: 'readonly', URL: 'readonly',
+        Buffer: 'readonly', __dirname: 'readonly', __filename: 'readonly',
+        setTimeout: 'readonly', clearTimeout: 'readonly',
+        setInterval: 'readonly', clearInterval: 'readonly',
+        fetch: 'readonly', performance: 'readonly',
+        document: 'readonly', window: 'readonly', localStorage: 'readonly',
+        navigator: 'readonly',
+        // MAALT 30/11-2026: `verify-code-lifecycle.mjs` og
+        // `verify-code-realistic.mjs` maaler computed style og DOM-mutationer
+        // inde i `page.evaluate`-callbacks, saa koden koerer i Chromium — ikke
+        // i Node. Uden de fem faldt ci med 12 `no-undef`-fejl, og
+        // `desk-release` blev en kladde Bjoern ikke kunne hente.
+        getComputedStyle: 'readonly', requestAnimationFrame: 'readonly',
+        cancelAnimationFrame: 'readonly', MutationObserver: 'readonly',
+        Element: 'readonly',
+      },
+    },
+    rules: {
+      // Maalevaerktoej, ikke produktionskode: en ubrugt lokal midt i en
+      // maaling er stoej, ikke en fejl der skal blokere en release.
+      'no-unused-vars': 'warn',
+      '@typescript-eslint/no-unused-vars': 'warn',
+    },
   },
 )

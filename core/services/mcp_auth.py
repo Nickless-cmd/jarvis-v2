@@ -23,7 +23,27 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-TOKENS_PATH = Path("~/.jarvis-v2/config/mcp_tokens.json").expanduser()
+
+def tokens_path() -> Path:
+    """Token-filen — løst ved KALDSTID, ikke ved import.
+
+    Læser ``JARVIS_HOME`` gennem ``workspace_paths._jarvis_home()``, så
+    conftest-skjoldet (som sætter netop den variabel) dækker filen. Stien var
+    tidligere en import-tids-konstant med ``~/.jarvis-v2`` hardcodet — samme
+    fejlform som ``agent_transcript`` havde, hvor den gjorde skjoldet
+    virkningsløst og lod en test rydde produktionen.
+
+    Her er risikoen en anden og større: filen bærer OAuth-tokens. En test der
+    skrev gennem ``set_token`` uden at overskrive konstanten ville skrive
+    hemmeligheder ind i produktionens token-lager — eller overskrive dem.
+
+    Produktions-adfærden er uændret: uden ``JARVIS_HOME`` giver den
+    ``~/.jarvis-v2/config/mcp_tokens.json``, præcis som før.
+    """
+    from core.runtime.workspace_paths import _jarvis_home
+    return _jarvis_home() / "config" / "mcp_tokens.json"
+
+
 _ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 # Foernyer lidt FOER udloeb — et token der udloeber mens requesten er i luften
 # giver en 401 vi kunne have undgaaet.
@@ -37,16 +57,17 @@ def _expand_env(value: Any) -> str:
 
 def _load() -> dict[str, Any]:
     try:
-        return json.loads(TOKENS_PATH.read_text(encoding="utf-8"))
+        return json.loads(tokens_path().read_text(encoding="utf-8"))
     except Exception:
         return {}
 
 
 def _save(data: dict[str, Any]) -> None:
     try:
-        TOKENS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        TOKENS_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        os.chmod(TOKENS_PATH, 0o600)
+        sti = tokens_path()
+        sti.parent.mkdir(parents=True, exist_ok=True)
+        sti.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.chmod(sti, 0o600)
     except Exception:
         logger.warning("mcp_auth: kunne ikke gemme tokens", exc_info=True)
 
@@ -85,7 +106,12 @@ def needs_refresh(name: str) -> bool:
     try:
         return time.time() >= float(rec["expires_at"]) - _MARGIN_S
     except (TypeError, ValueError):
-        return False
+        # `expires_at` FINDES men kan ikke laeses. Foer 4/10-2026 svarede vi «intet at
+        # fornye» — og tokenet blev aldrig fornyet, saa auth fejlede senere med en fejl
+        # der pegede paa credentials i stedet for paa tidsstemplet. Vi kan ikke bevise
+        # at tokenet er frisk → forny.
+        logger.warning("mcp_auth: ulaeseligt expires_at for %s — fornyer", name)
+        return True
 
 
 def refresh(name: str) -> bool:
@@ -129,7 +155,24 @@ def resolve_headers(name: str, config: dict[str, Any]) -> dict[str, str]:
     auth = config.get("auth") or {}
     atype = str(auth.get("type") or "").lower()
     token = ""
-    if atype == "bearer" and auth.get("token"):
+    if atype == "jit":
+        # Server-mintet, kortlivet token til loopback ind i Jarvis' egen
+        # Nexus-flade. Mintes her fordi kun serveren kan — og fordi et token
+        # der ligger i en config-fil ville vaere praecis den langlivede
+        # hemmelighed fladen afviser. Se core/services/nexus_jit.py.
+        from core.services import nexus_jit
+
+        try:
+            token = nexus_jit.mint(
+                str(auth.get("principal") or "jarvis"),
+                ttl_seconds=int(auth.get("ttl_seconds") or nexus_jit.DEFAULT_TTL_S),
+            )
+        except Exception:
+            logger.warning(
+                "mcp_auth: JIT-token kunne ikke mintes for %s", name, exc_info=True
+            )
+            token = ""
+    elif atype == "bearer" and auth.get("token"):
         token = _expand_env(auth["token"])
     elif atype in ("oauth", "bearer", ""):
         if needs_refresh(name):

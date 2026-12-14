@@ -3,7 +3,7 @@
 Bjørn 12/9-2026: «et sted hvor brugeren kan se de aktive opgaver der kører,
 uanset om det er bash commander eller andre ting».
 
-Der er TO kilder, og det er ikke en designfejl — de to slags arbejde er
+Kilderne er forskellige, og det er ikke en designfejl — de slags arbejde er
 virkelig forskellige:
 
 ``supervisor``
@@ -40,6 +40,14 @@ virkelig forskellige:
     kort kan sige hvad der kører og hvor længe. Operator-siden kan det ikke:
     dens `run` er ét bro-hop uden noget der holder tilstanden imens.
 
+``tool``
+    Værktøjskald fra et model-run, læst ud af de `tool.invoked`/`tool.completed`
+    events runtime allerede udgiver. Tilføjet 3/10-2026 — Bjørn: «alle hans
+    opgaver/bash commandoer bliver vist i baggrunds panelet... det sker ikk på
+    vores?». De øvrige kilder er BEHOLDERE; et bash-kald er en kommando inde i
+    en shell, og den blev aldrig til en række. Se `_tool_jobs` for hvorfor kun
+    kald med et `run_id` kommer med.
+
 Et panel der kun viste den ene ville være sandt om sin form og tavst om sit
 indhold — man ville tro der ikke kørte noget, mens der gjorde.
 
@@ -54,6 +62,7 @@ med i samme svar frem for at skulle gættes.
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -71,15 +80,96 @@ _LISTE_CMD = (
     f'rc=""; [ -f "{_ROD}/$id.rc" ] && rc=$(cat "{_ROD}/$id.rc" 2>/dev/null); '
     'st="dead"; if kill -0 "$pid" 2>/dev/null; then st=$(ps -o stat= -p "$pid" 2>/dev/null | cut -c1); fi; '
     'start=$(stat -c %Y "$f" 2>/dev/null); '
-    'cmd=$(tr "\\n" " " < "$f".cmd 2>/dev/null | cut -c1-200); '
-    'titel=$(tr "\\n" " " < "$f".title 2>/dev/null | cut -c1-120); '
-    'echo "$id|$pid|$st|$rc|$start|$cmd|$titel"; '
+    # `$id`, IKKE `"$f"`. `$f` ER pid-filen, saa `"$f".cmd` pegede paa
+    # `<id>.pid.cmd` — en fil der ikke findes. `operator_background` skriver
+    # `<id>.cmd` og `<id>.title`. Maalt 6/10-2026 paa ni aegte jobs: begge
+    # felter var TOMME, saa hvert operator-job stod som «(baggrunds-shell)» —
+    # ogsaa efter at titlen blev bygget 3/10 praecis for at raade bod paa at
+    # «Jarvis' kommandoer var usynlige». Stien var det sidste led.
+    #
+    # Titlen staar nu FOER kommandoen og faar sine egne `|` fjernet, og
+    # kommandoen samles igen fra resten: en pipe i kommandoen delte foer linjen
+    # midt over, saa titel-feltet fik halen af kommandoen i stedet for titlen.
+    f'titel=$(tr "\\n|" "  " < "{_ROD}/$id.title" 2>/dev/null | cut -c1-120); '
+    f'cmd=$(tr "\\n" " " < "{_ROD}/$id.cmd" 2>/dev/null | cut -c1-200); '
+    'echo "$id|$pid|$st|$rc|$start|$titel|$cmd"; '
     'done'
 )
 
 
 def _nu() -> float:
     return datetime.now(UTC).timestamp()
+
+
+# ── Bro-svars-cache (10/10-2026) ──────────────────────────────────────────
+#
+# Målt 10/10: desk-broens job-poll var 11.351 `operator_bash`-kald i døgnet —
+# 34.079 events, 59 % af HELE begivenhedsstrømmen. Median-interval 4,98 s
+# (panelets 5-sekunders-ur), men 14 af 62 kald lå under ét sekund fra det
+# foregående: desk OG mobil poller oveni hinanden, og hvert kald er en fuld
+# tur over broen til Bjørns maskine gennem hele tool-laget.
+#
+# Cachen sidder på BRO-SVARET, ikke på den færdige liste. Det er den dyre del
+# (netværksturen), og den er identisk for alle kaldere i vinduet — også når
+# de beder om forskellige `session_id`, fordi `_LISTE_CMD` ikke kender nogen
+# samtale. Filtreringen bagefter er billig og kører uændret pr. kald.
+#
+# 10 s (hævet fra 4, 10/10-2026): begge klienter poller nu hvert 10. sekund —
+# desk OG mobil, samme ur. To pollere der tikker samtidig rammer derfor ind
+# inden for samme vindue, og ét bro-hop dækker dem begge. Ved 4 s gjorde de
+# det modsatte: de to ure drev fra hinanden, og hvert panel betalte sin egen
+# tur. Vinduet skal matche intervallet, ikke ligge under det.
+#
+# Prisen er ærlig: et svar kan være op til 10 s gammelt. Panelet viser hvad
+# der KØRER — ikke hvor mange sekunder der er gået — og varigheden regnes
+# fortsat pr. kald ud fra `start`-stemplet, så tallet er ikke frosset.
+_CACHE_TTL_S = 10.0
+_bro_cache: dict[str, tuple[float, str]] = {}
+
+
+def glem_bro_cache(uid: str = "") -> None:
+    """Glem det cachede bro-svar — kaldes efter en MUTATION.
+
+    Cachen sparer netvaerksture over broen (maalt 10/10-2026: 11.351 kald i
+    doegnet). Det er rigtigt for en LAESNING og forkert lige efter en
+    SKRIVNING: rydder man et faerdigt operator-job, ville panelets naeste
+    hentning faa det GAMLE svar og vise jobbet igen i op til ti sekunder — en
+    knap der ser ud som om den ikke virkede.
+
+    Tom `uid` toemmer hele cachen. Der ligger ét svar pr. bruger, saa det er
+    billigt og kan ikke skade.
+    """
+    if uid:
+        _bro_cache.pop(str(uid), None)
+    else:
+        _bro_cache.clear()
+
+
+def _bro_svar(uid: str, exec_fn) -> str:
+    """Bro-svaret, cachet i `_CACHE_TTL_S`. Kun SUCCES caches.
+
+    En fejl må ikke caches: `BroTier` betyder «vi VED ikke hvad der kører
+    derovre», og et cachet nej ville gøre et forbigående bro-hop til fire
+    sekunders blindhed — netop den tilstand panelet har et eget felt for at
+    kunne vise.
+    """
+    nu = _nu()
+    hit = _bro_cache.get(uid)
+    if hit is not None and (nu - hit[0]) < _CACHE_TTL_S:
+        return hit[1]
+    # Pollen er systemets EGET kald, ikke et model-kald: uden dette skriver hvert
+    # poll `tool.invoked` + `tool.completed` + outcome-memory — maalt 34.079
+    # events i doegnet, 59 % af hele begivenhedsstroemmen. Flaget saettes HER,
+    # hvor bro-kaldet faktisk sker, saa alle tre kaldere (ruten, vagtposten,
+    # baggrundsjob-vagten) er daekket og ingen fremtidig kalder kan glemme det.
+    from core.tools.tool_call_telemetry import internt_kald
+    with internt_kald():
+        res = exec_fn("operator_bash", {"command": _LISTE_CMD, "_user_id": uid})
+    if res.get("status") != "ok":
+        raise BroTier(str(res.get("error") or res.get("reason") or "broen svarede ikke"))
+    ud = str((res.get("result") or {}).get("stdout") or "")
+    _bro_cache[uid] = (nu, ud)
+    return ud
 
 
 def _operator_jobs(uid: str, exec_fn) -> list[dict[str, Any]]:
@@ -89,10 +179,7 @@ def _operator_jobs(uid: str, exec_fn) -> list[dict[str, Any]]:
     derovre, og panelet siger det med et eget felt — ikke ved at lade som om
     listen var tom.
     """
-    res = exec_fn("operator_bash", {"command": _LISTE_CMD, "_user_id": uid})
-    if res.get("status") != "ok":
-        raise BroTier(str(res.get("error") or res.get("reason") or "broen svarede ikke"))
-    ud = str((res.get("result") or {}).get("stdout") or "")
+    ud = _bro_svar(uid, exec_fn)
     jobs: list[dict[str, Any]] = []
     nu = _nu()
     for linje in ud.splitlines():
@@ -100,8 +187,8 @@ def _operator_jobs(uid: str, exec_fn) -> list[dict[str, Any]]:
         if len(dele) < 5 or not dele[0]:
             continue
         jid, pid, st, rc, start = dele[0], dele[1], dele[2], dele[3], dele[4]
-        kommando = dele[5] if len(dele) > 5 else ""
-        titel = dele[6] if len(dele) > 6 else ""
+        titel = dele[5].strip() if len(dele) > 5 else ""
+        kommando = "|".join(dele[6:]).strip() if len(dele) > 6 else ""
         levende = st not in ("dead", "", "Z")
         jobs.append({
             "id": jid,
@@ -113,6 +200,10 @@ def _operator_jobs(uid: str, exec_fn) -> list[dict[str, Any]]:
             # i tooltip + aria-label.
             "navn": titel or kommando or "(baggrunds-shell)",
             "kommando": kommando,
+            # Titlen baeres ogsaa raa videre: `navn` falder tilbage paa
+            # kommandoen, og en forbruger skal kunne se forskel paa «Jarvis
+            # gav den et navn» og «vi viser kommandoen i mangel af bedre».
+            "titel": titel,
             # T = standset af et signal. Den kommer GRATIS med i `ps -o stat=`
             # og skulle ellers gaettes.
             "status": "paused" if st == "T" else ("running" if levende else "exited"),
@@ -164,6 +255,12 @@ def _supervisor_jobs() -> list[dict[str, Any]]:
             "pid": p.get("pid"),
             "sekunder": int(sek) if isinstance(sek, (int, float)) else None,
             "exit_code": p.get("exit_code"),
+            # 3/10-2026: `stopped_at` med, fordi registret er et ARKIV uden
+            # oprydning — processer fra maj ligger side om side med dem der
+            # døde i dag. Uden et tidspunkt kan en læser ikke skelne dem, og
+            # en vagtpost ville melde en proces der døde for fire måneder
+            # siden som om den lige var færdig.
+            "stopped_at": p.get("stopped_at"),
             "can_pause": bool(p.get("can_pause")),
         })
     return jobs
@@ -185,8 +282,15 @@ def _iso_ts(v: Any) -> float | None:
         return None
 
 
-def _scout_jobs() -> list[dict[str, Any]]:
-    """Scout-agenter der kører — og dem der blev færdige den seneste time."""
+def _scout_jobs(session_id: str = "") -> list[dict[str, Any]]:
+    """Scout-agenter der kører — og dem der blev færdige den seneste time.
+
+    `session_id` (8/10-2026): en scout startet fra en samtale bærer den i
+    `agent_assignments.origin_session_id`, og den filtreres så en anden
+    samtales scouts ikke står i dette panel. Registret selv har ingen
+    session-kolonne, så en scout UDEN et assignment kan ikke henføres — den
+    vises derfor, og `liste` tæller den med i `uspecificeret`.
+    """
     from core.runtime.db_agent_runtime import list_agent_registry_entries
     nu = _nu()
     jobs: list[dict[str, Any]] = []
@@ -194,6 +298,12 @@ def _scout_jobs() -> list[dict[str, Any]]:
         if str(a.get("role") or "") != "researcher":
             continue
         if str(a.get("tool_policy") or "") not in _SCOUT_POLICIES:
+            continue
+        # Samtalen, hvis den findes. Slås op i assignments — registret bærer
+        # den ikke. Et opslag pr. scout er prisen for at kunne skelne; der
+        # ligger sjældent mere end en håndfuld scouts i vinduet.
+        scout_session = _scout_session(str(a.get("agent_id") or ""))
+        if session_id and scout_session and scout_session != session_id:
             continue
         status = str(a.get("status") or "")
         start = _iso_ts(a.get("created_at"))
@@ -219,6 +329,185 @@ def _scout_jobs() -> list[dict[str, Any]]:
             # (_skal_vises); en annulleret eller udløbet scout er ikke gået galt.
             "exit_code": None if aktiv else (1 if status == "failed" else 0),
             "can_pause": False,
+            "session_id": scout_session,
+        })
+    return jobs
+
+
+def _scout_session(agent_id: str) -> str:
+    """Samtalen en scout blev startet fra — "" når den ikke kan afgøres.
+
+    Kilden er `agent_assignments.origin_session_id`, som er den fencede
+    sandhed om hvem der bad om arbejdet. Registret har ingen session-kolonne,
+    så en scout uden assignment (fx en ældre række) giver "" — og "" betyder
+    «ved det ikke», ikke «hører til ingen».
+    """
+    if not agent_id:
+        return ""
+    try:
+        from core.runtime.db_agent_contract import _conn
+        row = _conn().execute(
+            "SELECT origin_session_id FROM agent_assignments "
+            "WHERE agent_id=? ORDER BY created_at DESC LIMIT 1",
+            (agent_id,),
+        ).fetchone()
+    except Exception:
+        # Ingen session at hente: kontrakt-tabellen kan mangle i en ældre DB,
+        # og et opslag der fejler må ikke tage scout-listen med sig. "" betyder
+        # «ved det ikke» — scouten vises derfor, og tælles i `uspecificeret`.
+        return ""
+    return str(row["origin_session_id"] or "") if row else ""
+
+
+#: Hvor mange events kilden læser bagud. Målt 3/10-2026: 2.000 rækker koster
+#: ~7 ms inkl. JSON-parse, og panelet henter hvert 5. sekund — så det er
+#: gratis. Vinduet skal kunne rumme et LANGT kald: kører der en bygning eller
+#: en fuld testsuite i femten minutter mens hundredevis af andre kald passerer,
+#: skal dens `tool.invoked` stadig være inden for rækkevidden.
+_TOOL_VINDUE = 2000
+
+#: Hvor længe et kald uden parret `tool.completed` må stå som «kører».
+#: Et kald der aldrig fik sit svar — fx fordi processen blev genstartet midt i
+#: det — ville ellers stå som kørende for evigt. Det er en TIDSGRÆNSE, ikke en
+#: påstand om at kaldet lever.
+_TOOL_SPOEGER_VINDUE_S = 1800
+
+
+def _tool_jobs(session_id: str = "") -> list[dict[str, Any]]:
+    """Værktøjskald fra et model-run — dem der kører lige nu.
+
+    Panelet kendte indtil 3/10-2026 kun BEHOLDERE: supervisor-processer, åbne
+    shells og scout-agenter. Et `bash`-kald er en kommando INDE i en shell —
+    den kører, svarer og forsvinder, og der blev aldrig skrevet en række.
+    Claude Desktop viser hvert kald med titel og ur; her var de usynlige.
+    (Bjørn 3/10-2026: «alle hans opgaver/bash commandoer bliver vist i
+    baggrunds panelet... det sker ikk på vores?»)
+
+    Kilden læser de to events runtime ALLEREDE udgiver ved hvert kald og
+    parrer dem på `tool_use_id`. Uparret = kører stadig. Der er intet nyt at
+    føre bog over: begge events har ligget i `events` hele tiden.
+
+    ## Hvorfor kun kald med et `run_id`
+
+    Et kald fra et model-run bærer `run_id` (sat af `simple_tool_executor`).
+    UI'ets EGNE bro-kald gør ikke: panelets eget poll af `/api/jobs` kalder
+    `operator_bash` gennem `execute_tool` uden om executoren, og hverken run
+    eller session følger med. Målt 3/10-2026: **151 af 152** `operator_bash`-
+    kald i et kvarters events var netop dét poll — ét hvert femte sekund.
+
+    Uden reglen ville panelet vise sig selv. Med den viser det Jarvis' arbejde
+    og ikke sin egen puls. Det er også derfor kilden ikke kræver at nogen
+    markerer deres kald: skellet findes allerede i data.
+
+    ## Hvad den ikke viser
+
+    Et kald der er FÆRDIGT forsvinder — også når det gik galt. Det er med
+    vilje: fejlen står i samtalen, hvor man kan læse hvad der skete, og et
+    panel der samlede fejl op ville vokse uden grænse. Det panel viser er
+    «hvad kører NU», og det er dét man åbner det for.
+    """
+    from core.runtime.db import connect
+    from core.tools.tool_call_telemetry import UKENDT
+
+    try:
+        with connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, kind, payload_json, created_at
+                FROM events
+                WHERE kind IN ('tool.invoked', 'tool.completed')
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (_TOOL_VINDUE,),
+            ).fetchall()
+    except Exception:
+        logger.warning("background_jobs: kunne ikke laese tool-events", exc_info=True)
+        return []
+
+    # Nyeste foerst fra SQL; parringen skal gaa kronologisk.
+    rows.reverse()
+
+    aabne: dict[str, dict[str, Any]] = {}
+    for event_id, kind, payload, created in rows:
+        try:
+            d = json.loads(payload)
+        except Exception:
+            continue  # en enkelt ulaesbar raekke maa ikke tage hele listen
+        if kind == "tool.invoked":
+            run_id = str(d.get("run_id") or "")
+            if not run_id or run_id == UKENDT:
+                continue  # UI-plumbing, ikke et model-run
+            # Samtalen kaldet hører til. `identitet()` skriver den i eventets
+            # ROD (8/10-2026), så den kan læses uden at gå gennem `arguments`.
+            # UKENDT betyder «vi ved det ikke» — ikke «hører til ingen», og
+            # sådan et kald må ikke skjules for en samtale der spørger.
+            kald_session = str(d.get("session_id") or "")
+            args = d.get("arguments") or {}
+            noegle = str(args.get("_runtime_tool_use_id") or "")
+            if not noegle:
+                # Uden kald-id kan to kald ikke skelnes. Raekkefoelgen er den
+                # eneste rest — den bruges, og raekkens eget id goer noeglen unik.
+                noegle = f"{d.get('tool')}#{event_id}"
+            aabne[noegle] = {
+                "tool": str(d.get("tool") or ""),
+                "args": args,
+                "start": _iso_ts(created),
+                "session_id": kald_session,
+            }
+            continue
+        # tool.completed — luk det kald den hoerer til.
+        kald_id = str(d.get("tool_use_id") or "")
+        if kald_id and kald_id in aabne:
+            aabne.pop(kald_id, None)
+            continue
+        # Ældre completed-events (foer 3/10-2026) bar intet id. De parres paa
+        # værktøjsnavn i rækkefølge — upræcist naar to kald af samme værktøj
+        # kører samtidig, men bedre end at lade dem stå som kørende for evigt.
+        for k, v in list(aabne.items()):
+            if v["tool"] == d.get("tool"):
+                aabne.pop(k, None)
+                break
+
+    nu = _nu()
+    jobs: list[dict[str, Any]] = []
+    for v in aabne.values():
+        start = v["start"]
+        if start is None or nu - start > _TOOL_SPOEGER_VINDUE_S:
+            continue
+        tool = v["tool"]
+        args = v["args"]
+        # Samtale-filteret (8/10-2026). Spørger en samtale, vises KUN dens egne
+        # kald — plus dem hvor vi ikke ved hvem der ejer dem (`UKENDT`/tom).
+        # At skjule et kald vi ikke kan henføre ville være at påstå det ikke
+        # kører; at vise et kald fra en ANDEN samtale er den fejl Bjørn fandt.
+        kald_session = str(v.get("session_id") or "")
+        if session_id and kald_session and kald_session != UKENDT \
+                and kald_session != session_id:
+            continue
+        # Titel er hvad kaldet LAVER — den beskrivelse Jarvis selv skriver til
+        # det. Uden den er kommandoen den aerlige faldback, og værktøjets navn
+        # den sidste.
+        titel = str(args.get("description") or args.get("titel") or "").strip()
+        kommando = str(args.get("command") or "").strip()
+        jobs.append({
+            "id": f"{tool}#{int(start)}",
+            "kilde": "tool_operator" if tool.startswith("operator_") else "tool",
+            "navn": titel or kommando[:120] or tool,
+            # Samme form som shell-kortet: værktøj og kommando i tooltip.
+            "kommando": f"{tool} · {kommando[:200]}" if kommando else tool,
+            "status": "running",
+            "pid": None,
+            "sekunder": max(0, int(nu - start)),
+            "exit_code": None,
+            # Et kald inde i et run kan hverken pauses eller stoppes udefra —
+            # det ville rive turen i stykker. Panelet skal ikke tilbyde en knap
+            # der ikke kan holde hvad den lover.
+            "can_pause": False,
+            "can_stop": False,
+            # Båret videre så `liste` kan tælle hvor mange job der ikke KAN
+            # henføres til en samtale. Tom = «ved det ikke», ikke «ingen».
+            "session_id": "" if kald_session == UKENDT else kald_session,
         })
     return jobs
 
@@ -407,23 +696,55 @@ def _shell_sessioner() -> list[dict[str, Any]]:
     return jobs
 
 
-def liste(*, uid: str = "", exec_fn=None, kun_aktive: bool = True) -> dict[str, Any]:
-    """Alle jobs fra alle fire kilder.
+def liste(*, uid: str = "", exec_fn=None, kun_aktive: bool = True,
+          session_id: str = "") -> dict[str, Any]:
+    """Alle jobs fra alle kilder.
 
     `kun_aktive` fjerner det der er FÆRDIGT — Bjørn: «de skal automatisk
     forsvinde når opgave er fuldført». Et job der fejlede bliver derimod
     stående: det er ikke fuldført, det er gået galt, og det er netop dem man
     skal se. Et panel der altid er tomt bliver et panel man holder op med at
     åbne.
+
+    ## `session_id` — panelet viser DENNE samtales arbejde (8/10-2026)
+
+    Bjørn: «baggrundsjobs panel i desk skal osse være sessions bestemt... lige
+    nu vises baggrundsjobs fra andre session i panelet». Panelet hentede hele
+    maskinens arbejde, så en samtale i gang med at bygge viste en anden
+    samtales builds som sine egne.
+
+    Filtreringen kan ikke være ens for alle kilder, fordi de ikke bærer det
+    samme spor. Den er derfor delt i to, og forskellen SIGES i svaret:
+
+    * **Bærer samtalen** — `tool` (værktøjskald bærer `session_id` i eventets
+      rod, sat af `tool_call_telemetry.identitet`) og `agent` (scout-registret
+      bærer `origin_session_id`). Disse filtreres hårdt på `session_id`.
+    * **Bærer den IKKE** — `supervisor` (serverens egne langtidsservices),
+      `shell` (daemonen kender ingen samtale) og `operator` (filer i
+      `/tmp/jarvis-bg/`). De vises UANSET, fordi de er maskinens arbejde og
+      ikke samtalens: en trading-bot hører ikke til en chat, og en shell Jarvis
+      åbnede i en anden samtale er stadig åben. At skjule dem ville være at
+      påstå at de ikke kører.
+
+    `uspecificeret` i svaret tæller de viste job der ikke KAN henføres til en
+    samtale. Uden det tal ville et panel i en samtale uden egne job se tomt ud
+    og skjule at der kører seks ting på maskinen — samme fejlklasse som
+    `bridge_ok=false`: en tom liste og «vi ved det ikke» er ikke det samme.
     """
     jobs = _supervisor_jobs()
     jobs += _shell_sessioner()
     try:
-        jobs += _scout_jobs()
+        jobs += _scout_jobs(session_id=session_id)
     except Exception:
         # Registret er en tilføjelse til panelet, ikke dets fundament: fejler det,
         # skal supervisor- og operator-jobbene stadig vises.
         logger.warning("background_jobs: kunne ikke læse scout-agenter", exc_info=True)
+    try:
+        jobs += _tool_jobs(session_id=session_id)
+    except Exception:
+        # Samme afvejning som scout-registret: de øvrige kilder skal stå, selv
+        # om værktøjssporet ikke kan læses.
+        logger.warning("background_jobs: kunne ikke laese tool-kald", exc_info=True)
     bro_ok = True
     if exec_fn is not None:
         try:
@@ -436,7 +757,8 @@ def liste(*, uid: str = "", exec_fn=None, kun_aktive: bool = True) -> dict[str, 
     # Koerende foerst, derefter laengst koerende oeverst. Det man skal gribe
     # ind i staar oeverst; det der bare koerer og koerer staar under.
     jobs.sort(key=lambda j: (j["status"] == "exited", -(j.get("sekunder") or 0)))
-    return {"jobs": jobs, "bridge_ok": bro_ok}
+    uspecificeret = sum(1 for j in jobs if not j.get("session_id"))
+    return {"jobs": jobs, "bridge_ok": bro_ok, "uspecificeret": uspecificeret}
 
 
 def _skal_vises(job: dict[str, Any]) -> bool:

@@ -9,7 +9,9 @@ andens samtale, hvis de kendte id'et.
 
 - **Ejeren må alt.** Det er hans server; de andres arbejdsrum er krypteret
   i forvejen, og han er den der skal kunne rydde op.
-- **Alle andre må kun deres egne samtaler.** Sammenlignet på ARBEJDSRUM, ikke
+- **Alle andre må kun deres egne samtaler.** Ejeren kommer fra den seneste
+  stemplede BRUGERbesked; assistant/tool-rækker kan have proces-identitet og
+  må ikke overtage samtalen. Sammenlignet på ARBEJDSRUM, ikke
   på rå id: målt på CT105 findes Bjørns samtaler under tre stempler
   (hans Discord-id, `bjorn`, `system`), og et id-for-id-tjek ville have
   låst ham ude af 47 af sine egne.
@@ -28,7 +30,32 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["maa_tilgaa_session", "arbejdsrum_for"]
+__all__ = [
+    "maa_tilgaa_session",
+    "arbejdsrum_for",
+    "identitetsaliaser_for_bruger",
+    "ejerstempel_tilhoerer_bruger",
+    "session_tilhoerer_bruger",
+]
+
+
+def identitetsaliaser_for_bruger(uid: str) -> tuple[str, ...]:
+    """Rå og kanoniske id'er der beviseligt tilhører samme bruger."""
+    token = (uid or "").strip()
+    if not token:
+        return ()
+    aliases = {token}
+    try:
+        from core.services.routine_migration import (
+            canonical_identity_aliases,
+            resolve_canonical_identity,
+        )
+        canonical = resolve_canonical_identity(token)
+        if canonical:
+            aliases.update(canonical_identity_aliases(canonical))
+    except Exception:
+        logger.debug("session_access: aliasopslag af %s fejlede", token, exc_info=True)
+    return tuple(sorted(aliases))
 
 
 def arbejdsrum_for(uid: str) -> str:
@@ -48,7 +75,40 @@ def arbejdsrum_for(uid: str) -> str:
             return str(bruger.workspace)
     except Exception:
         logger.debug("session_access: opslag af %s fejlede", u, exc_info=True)
+    try:
+        from core.runtime import db
+        from core.services.routine_migration import resolve_canonical_identity
+        canonical = resolve_canonical_identity(u)
+        row = db.get_user_row(canonical) if canonical else None
+        if row and row.get("workspace"):
+            return str(row["workspace"])
+    except Exception:
+        logger.debug("session_access: kanonisk opslag af %s fejlede", u, exc_info=True)
     return u
+
+
+def ejerstempel_tilhoerer_bruger(owner_user_id: str, user_id: str) -> bool:
+    """Har et ejer-stempel samme arbejdsrum som brugeren?"""
+    ejer = (owner_user_id or "").strip()
+    bruger = (user_id or "").strip()
+    if not ejer or not bruger:
+        return True
+    return arbejdsrum_for(ejer) == arbejdsrum_for(bruger)
+
+
+def session_tilhoerer_bruger(session_id: str, user_id: str) -> bool:
+    """Har seneste stemplede brugerbesked samme arbejdsrum som brugeren?
+
+    Ustemplede legacy-samtaler bevarer den hidtidige åbne adgang. Hjælperen
+    bruges både af adgangsgaten og sessionslisten, så listen ikke tilbyder en
+    samtale som efterfølgende bliver afvist ved åbning eller afsendelse.
+    """
+    sid = (session_id or "").strip()
+    bruger = (user_id or "").strip()
+    if not sid or not bruger:
+        return True
+    from core.services.chat_sessions import get_session_owner
+    return ejerstempel_tilhoerer_bruger(get_session_owner(sid) or "", bruger)
 
 
 def maa_tilgaa_session(session_id: str) -> bool:
@@ -62,8 +122,4 @@ def maa_tilgaa_session(session_id: str) -> bool:
     bruger = (current_user_id() or "").strip()
     if not bruger:
         return True
-    from core.services.chat_sessions import get_session_owner
-    ejer = (get_session_owner(sid) or "").strip()
-    if not ejer:
-        return True
-    return arbejdsrum_for(ejer) == arbejdsrum_for(bruger)
+    return session_tilhoerer_bruger(sid, bruger)

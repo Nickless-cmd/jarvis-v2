@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate TIER_1_ALWAYS_ON in copilot_tool_pruning.py from 30-day usage data.
+"""Regenerate TIER_1_PRIORITY in copilot_tool_pruning.py from 30-day usage data.
 
 Composition rule:
   - Include every tool called >= USAGE_THRESHOLD times in the last 30 days
@@ -94,7 +94,7 @@ def compute_new_tier1(usage: dict[str, int], registered: set[str]) -> set[str]:
 
 
 def render_literal(names: set[str]) -> str:
-    """Render the tool names as the source text of a TIER_1_ALWAYS_ON frozenset
+    """Render the tool names as the source text of a TIER_1_PRIORITY frozenset
     literal, sorted and wrapped four names per line.
     """
     sorted_names = sorted(names)
@@ -102,18 +102,18 @@ def render_literal(names: set[str]) -> str:
     for i in range(0, len(sorted_names), 4):
         line = ", ".join(f'"{n}"' for n in sorted_names[i:i + 4])
         chunks.append(f"    {line},")
-    return "TIER_1_ALWAYS_ON: frozenset[str] = frozenset({\n" + "\n".join(chunks) + "\n})"
+    return "TIER_1_PRIORITY: frozenset[str] = frozenset({\n" + "\n".join(chunks) + "\n})"
 
 
 def replace_literal_in_file(new_literal: str) -> bool:
-    """Rewrite the TIER_1_ALWAYS_ON literal in copilot_tool_pruning.py in place.
+    """Rewrite the TIER_1_PRIORITY literal in copilot_tool_pruning.py in place.
 
     Locates the existing literal from its assignment prefix to the first "})"
     and replaces it with new_literal. Returns False (without writing) if the
     literal or its closing brace cannot be found.
     """
     text = PRUNING_FILE.read_text(encoding="utf-8")
-    start = text.find("TIER_1_ALWAYS_ON: frozenset[str] = frozenset({")
+    start = text.find("TIER_1_PRIORITY: frozenset[str] = frozenset({")
     if start < 0:
         return False
     # Find the matching close brace by walking forward.
@@ -129,7 +129,7 @@ def replace_literal_in_file(new_literal: str) -> bool:
 def main() -> int:
     """CLI entry point: compute the new Tier-1 set and print the diff vs current.
 
-    Loads usage, registered tools, and the current TIER_1_ALWAYS_ON, prints
+    Loads usage, registered tools, and the current TIER_1_PRIORITY, prints
     demoted/promoted tools, then either writes the new literal (with --apply)
     or shows a truncated preview. Returns a process exit code.
     """
@@ -146,8 +146,8 @@ def main() -> int:
 
     # Compare to current
     sys.path.insert(0, str(REPO_ROOT))
-    from core.tools.copilot_tool_pruning import TIER_1_ALWAYS_ON  # noqa: E402
-    current = TIER_1_ALWAYS_ON & registered
+    from core.tools.copilot_tool_pruning import TIER_1_PRIORITY  # noqa: E402
+    current = TIER_1_PRIORITY & registered
 
     removed = sorted(current - new_tier1)
     added = sorted(new_tier1 - current)
@@ -179,10 +179,10 @@ def main() -> int:
         if replace_literal_in_file(new_literal):
             print(f"✓ Updated {PRUNING_FILE.relative_to(REPO_ROOT)}")
         else:
-            print("✗ Could not locate TIER_1_ALWAYS_ON literal to replace")
+            print("✗ Could not locate TIER_1_PRIORITY literal to replace")
             return 1
     else:
-        print("--- Suggested new TIER_1_ALWAYS_ON literal ---")
+        print("--- Suggested new TIER_1_PRIORITY literal ---")
         print(textwrap.indent(new_literal[:400] + "\n... (truncated)", "  "))
         print()
         print("Re-run with --apply to write it to copilot_tool_pruning.py")

@@ -10,10 +10,13 @@ const mockFollowSession = jest.fn()
 const mockCancelRun = jest.fn()
 const mockApproveTool = jest.fn()
 const mockDenyTool = jest.fn()
+const mockSelect = jest.fn()
+const mockGetActiveRunSnapshot = jest.fn()
 
 jest.mock('./SessionContext', () => ({
   useSessions: () => ({
-    appendLocalMessage: (message: unknown) => mockAppendLocalMessage(message)
+    appendLocalMessage: (message: unknown) => mockAppendLocalMessage(message),
+    select: (...args: unknown[]) => mockSelect(...args)
   })
 }))
 
@@ -25,7 +28,8 @@ jest.mock('../lib/streamClient', () => ({
 jest.mock('../lib/apiClient', () => ({
   approveTool: (...args: unknown[]) => mockApproveTool(...args),
   cancelRun: (...args: unknown[]) => mockCancelRun(...args),
-  denyTool: (...args: unknown[]) => mockDenyTool(...args)
+  denyTool: (...args: unknown[]) => mockDenyTool(...args),
+  getActiveRunSnapshot: (...args: unknown[]) => mockGetActiveRunSnapshot(...args)
 }))
 
 const config = {
@@ -73,6 +77,47 @@ beforeEach(() => {
   })
   mockApproveTool.mockResolvedValue(undefined)
   mockDenyTool.mockResolvedValue(undefined)
+  mockSelect.mockResolvedValue(undefined)
+  mockGetActiveRunSnapshot.mockResolvedValue([])
+})
+
+it('reconcile refreshes transcript and active runs without inventing message_stop', async () => {
+  const screen = await render(<StreamProvider><Probe /></StreamProvider>)
+  await act(async () => { screen.getByText('send').props.onPress() })
+  const handlers = mockStartStream.mock.calls[0][1] as StreamHandlers
+
+  await act(async () => { handlers.onReconcile?.('unknown') })
+  await waitFor(() => expect(mockSelect).toHaveBeenCalledWith(config, 'session-1'))
+
+  expect(mockGetActiveRunSnapshot).toHaveBeenCalledWith(config)
+  expect(screen.getByText('done')).toBeTruthy()
+  expect(mockAppendLocalMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ role: 'assistant' })
+  )
+})
+
+it('reconcile reattaches the live run with GET semantics and saved cursor', async () => {
+  const abort = jest.fn()
+  mockStartStream.mockReturnValueOnce({
+    abort,
+    getRunId: () => 'run-old',
+    getOffset: () => 6
+  }).mockReturnValue({ abort: jest.fn(), getRunId: () => 'run-new', getOffset: () => 6 })
+  mockGetActiveRunSnapshot.mockResolvedValue([
+    { sessionId: 'session-1', runId: 'run-new', status: 'working' }
+  ])
+  const screen = await render(<StreamProvider><Probe /></StreamProvider>)
+  await act(async () => { screen.getByText('send').props.onPress() })
+  const handlers = mockStartStream.mock.calls[0][1] as StreamHandlers
+
+  await act(async () => { handlers.onReconcile?.('pruned') })
+  await waitFor(() => expect(mockStartStream).toHaveBeenCalledTimes(2))
+
+  expect(abort).toHaveBeenCalled()
+  expect(mockStartStream.mock.calls[1][0]).toMatchObject({
+    message: '',
+    genoptag: { runId: 'run-new', fromIdx: 6 }
+  })
 })
 
 it('genbruger en levende follow og prøver igen efter passivt SSE-brud', async () => {
@@ -684,4 +729,59 @@ it('stream-tekst mætter ikke JS med en render på hver hurtig skærmframe', asy
     raf.mockRestore()
     now.mockRestore()
   }
+})
+
+it('foreløbige syntese-deltaer bruger samme render-begrænsning som tekst', async () => {
+  const now = jest.spyOn(performance, 'now').mockReturnValue(1000)
+  const frames: Array<(t: number) => void> = []
+  const raf = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((cb) => {
+    frames.push(cb as (t: number) => void)
+    return frames.length
+  })
+  let handlers: StreamHandlers | undefined
+  mockStartStream.mockImplementation((_request: unknown, nextHandlers: StreamHandlers) => {
+    handlers = nextHandlers
+    return { abort: jest.fn(), getRunId: () => 'run-123', getOffset: () => 0 }
+  })
+  let renders = 0
+  function Taeller() {
+    const { state } = useStream()
+    renders += 1
+    return <Text>{state.provisionalText}</Text>
+  }
+  try {
+    const screen = await render(<StreamProvider><Probe /><Taeller /></StreamProvider>)
+    await act(async () => { screen.getByText('send').props.onPress() })
+    await act(async () => {
+      handlers?.onEvent({ type: 'message_start', message: { id: 'run-123', usage: { input_tokens: 1 } } } as StreamEvent)
+    })
+    const before = renders
+    for (let i = 1; i <= 3; i++) {
+      await act(async () => {
+        handlers?.onEvent({ type: 'system_event', kind: 'provisional_text_delta', payload: { run_id: 'run-123', delta: 'x' } })
+        frames.shift()?.(1000 + i * 8)
+      })
+    }
+    expect(renders - before).toBe(0)
+    await act(async () => { frames.splice(0).forEach((frame) => frame(1040)) })
+    expect(screen.getByText('xxx')).toBeTruthy()
+  } finally {
+    raf.mockRestore()
+    now.mockRestore()
+  }
+})
+it('reports send acceptance only once an actual run identity arrives', async () => {
+  const accepted = jest.fn(), rejected = jest.fn()
+  function ReceiptProbe() {
+    const { send } = useStream()
+    return <Text onPress={() => send(config, 'session-1', 'canonical paste', { onAccepted: accepted, onRejected: rejected })}>receipt-send</Text>
+  }
+  const screen = await render(<StreamProvider><ReceiptProbe /></StreamProvider>)
+  await act(async () => { screen.getByText('receipt-send').props.onPress() })
+  const handlers = mockStartStream.mock.calls[0][1] as StreamHandlers
+  expect(accepted).not.toHaveBeenCalled()
+  await act(async () => { handlers.onRunId?.('actual-run'); handlers.onRunId?.('actual-run') })
+  expect(accepted).toHaveBeenCalledTimes(1)
+  await act(async () => { handlers.onError?.(new Error('later stream failure')) })
+  expect(rejected).not.toHaveBeenCalled()
 })

@@ -28,14 +28,54 @@ def ensure_runtime_signals_tables(conn: sqlite3.Connection) -> None:
             result_status TEXT NOT NULL,
             result_summary TEXT NOT NULL DEFAULT '',
             result_json TEXT NOT NULL DEFAULT '{}',
+            run_id TEXT NOT NULL DEFAULT '',
+            session_id TEXT NOT NULL DEFAULT '',
             recorded_at TEXT NOT NULL
         )
+        """
+    )
+    # 4/11-2026: ANKERET der goer handlingen sammenlignelig med intentionen.
+    # Maalt foer kolonnen fandtes: 288.544 raekker med action_id + result_status,
+    # men NUL af dem kunne knyttes til den koersel de skete i. Fokus- og
+    # goal-lagene baerer run_id; handlings-laget gjorde ikke — saa «hvad jeg
+    # sagde jeg arbejdede paa» og «hvad jeg faktisk gjorde» kunne aldrig moedes.
+    # Det er ikke et domaene-ord der manglede: koerslen ER ankret, og 286
+    # koersler producerer allerede 3-4 lag samtidig. Kolonnen er tilfoejet
+    # additivt, saa gamle raekker staar med '' (ukendt anker, ikke gættet).
+    for _kolonne in ("run_id", "session_id"):
+        try:
+            conn.execute(
+                f"ALTER TABLE runtime_action_outcomes "
+                f"ADD COLUMN {_kolonne} TEXT NOT NULL DEFAULT ''"
+            )
+        except sqlite3.OperationalError:  # kolonnen findes allerede — migration er idempotent
+            pass
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_runtime_action_outcomes_run
+        ON runtime_action_outcomes(run_id, recorded_at DESC)
         """
     )
     conn.execute(
         """
         CREATE INDEX IF NOT EXISTS idx_runtime_action_outcomes_lookup
         ON runtime_action_outcomes(action_id, recorded_at DESC)
+        """
+    )
+    # 28/10-2026: den manglende PIL. Alt andet i denne fil INSERT'er en ny raekke;
+    # denne tabel er den ENESTE der OPDATERER en vaegt. Maalt foer den fandtes:
+    # runtime_action_outcomes havde 274.614 raekker, men decision_score havde kun
+    # 6 distinkte vaerdier for 257.027 ok-raekker — et facit-notat skrevet EFTER
+    # udfaldet kan ikke have paavirket det valg det beskriver. `term` er her
+    # handlingens identitet (action_id), fordi det er den noegle valget slaar op med.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS central_word_weights (
+            term TEXT PRIMARY KEY,
+            weight REAL NOT NULL DEFAULT 0.5,
+            n_samples INTEGER NOT NULL DEFAULT 0,
+            last_updated TEXT NOT NULL
+        )
         """
     )
     conn.execute(
@@ -94,6 +134,8 @@ def _runtime_action_outcome_from_row(row: sqlite3.Row) -> dict[str, object]:
         "result_status": row["result_status"],
         "result_summary": row["result_summary"],
         "result": result if isinstance(result, dict) else {},
+        "run_id": str(row["run_id"] or "") if "run_id" in row.keys() else "",
+        "session_id": str(row["session_id"] or "") if "session_id" in row.keys() else "",
         "recorded_at": row["recorded_at"],
     }
 
@@ -133,6 +175,8 @@ def recent_runtime_action_outcomes(limit: int = 10) -> list[dict[str, object]]:
                 result_status,
                 result_summary,
                 result_json,
+                run_id,
+                session_id,
                 recorded_at
             FROM runtime_action_outcomes
             ORDER BY id DESC
@@ -141,6 +185,37 @@ def recent_runtime_action_outcomes(limit: int = 10) -> list[dict[str, object]]:
             (max(limit, 1),),
         ).fetchall()
     return [_runtime_action_outcome_from_row(row) for row in rows]
+
+
+def recent_heartbeat_outcome_counts(*, minutes: int = 30) -> dict[str, int]:
+    """Antal udfald pr. status inden for de sidste ``minutes`` minutter.
+
+    (13/11-2026) Fire moduler kaldte denne funktion — ``temporal_rhythm``,
+    ``desperation_awareness``, ``mortality_awareness`` og
+    ``prompt_mutation_loop`` — men den fandtes ikke. Hvert kald lå i en
+    ``try/except`` der returnerede nul, så alle fire mekanismer var
+    strukturelt døde: pulsen kunne ikke se at der blev arbejdet, og
+    desperation og mortality kunne ikke se fejl. Målt i produktionen:
+    5.268 ``ok`` og 131 ``error`` i ``runtime_action_outcomes`` sidste
+    døgn, mens alle fire meldte nul.
+
+    Kilden er ``runtime_action_outcomes.result_status``. Nøglerne er de
+    statusser der faktisk findes (``ok``, ``error``, ``guard_blocked`` …),
+    ikke en oversat normalform — en læser der leder efter ``blocked`` skal
+    se at feltet hedder ``guard_blocked``, ikke få det skjult bag et alias.
+    """
+    vindue = max(int(minutes), 1)
+    with connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT result_status, COUNT(*) AS n
+            FROM runtime_action_outcomes
+            WHERE datetime(recorded_at) >= datetime('now', ?)
+            GROUP BY result_status
+            """,
+            (f"-{vindue} minutes",),
+        ).fetchall()
+    return {str(row["result_status"] or "unknown"): int(row["n"]) for row in rows}
 
 
 def recent_runtime_learning_signals(limit: int = 25) -> list[dict[str, object]]:
@@ -179,6 +254,8 @@ def record_runtime_action_outcome(
     result_summary: str,
     result_json: dict[str, object] | None,
     recorded_at: str,
+    run_id: str = "",
+    session_id: str = "",
 ) -> dict[str, object]:
     outcome_id = f"rao-{uuid4().hex[:12]}"
     with connect() as conn:
@@ -194,9 +271,11 @@ def record_runtime_action_outcome(
                 result_status,
                 result_summary,
                 result_json,
+                run_id,
+                session_id,
                 recorded_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 outcome_id,
@@ -208,6 +287,8 @@ def record_runtime_action_outcome(
                 result_status,
                 result_summary,
                 _json.dumps(result_json or {}, ensure_ascii=False, sort_keys=True),
+                run_id,
+                session_id,
                 recorded_at,
             ),
         )
@@ -225,6 +306,8 @@ def record_runtime_action_outcome(
                 result_status,
                 result_summary,
                 result_json,
+                run_id,
+                session_id,
                 recorded_at
             FROM runtime_action_outcomes
             WHERE outcome_id = ?
@@ -306,3 +389,114 @@ def record_runtime_learning_signal(
     if row is None:
         raise RuntimeError("runtime learning signal was not persisted")
     return _runtime_learning_signal_from_row(row)
+
+
+# ── Vaegt-loekken (28/10-2026) ────────────────────────────────────────────
+# Skrive-vejen: udfaldet flytter vaegten. Laese-vejen: valget konsulterer den.
+# Foer dette fandtes kun en SNAPSHOT (summarize_executive_feedback) der blev
+# genberegnet ved hver laesning ud fra de SAMME raa raekker — den kunne pr.
+# konstruktion ikke flytte sig over tid. Det saa ud som akkumulering, men var
+# en re-derivation.
+
+# Hvad et udfald peger imod. Bevidst groft: et udfald er ikke en finmasket
+# dom, og en vaegt der bevaege sig i spring paa 0.01 ville vaere stoj.
+_OUTCOME_TARGET = {
+    "executed": 1.0,
+    "recorded": 1.0,
+    "sent": 1.0,
+    "success": 1.0,
+    "ok": 1.0,
+    "proposed": 0.6,   # skete ikke — halvt fremskridt, ikke et nej
+    "blocked": 0.25,
+    "failed": 0.0,
+    "error": 0.0,
+}
+
+
+def outcome_target(status: str) -> float:
+    """Et udfalds retning som tal i [0,1]. Ukendt status giver 0.5 (neutral)."""
+    return _OUTCOME_TARGET.get(str(status or "").strip().lower(), 0.5)
+
+
+def load_action_weights(terms: list[str] | None = None) -> dict[str, dict[str, object]]:
+    """Laese-vejen: persisterede vaegte pr. term (action_id).
+
+    Kaldes FOER valget. Returnerer ``{term: {weight, n_samples, last_updated}}``.
+    En term der aldrig er set mangler i mappet — kalderen skal behandle det som
+    «ingen viden», ikke som neutral vaegt 0.5. Forskellen er hele pointen.
+    """
+    with connect() as conn:
+        ensure_runtime_signals_tables(conn)
+        if terms:
+            placeholders = ",".join("?" for _ in terms)
+            rows = conn.execute(
+                f"SELECT term, weight, n_samples, last_updated "
+                f"FROM central_word_weights WHERE term IN ({placeholders})",
+                tuple(terms),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT term, weight, n_samples, last_updated FROM central_word_weights"
+            ).fetchall()
+    return {
+        str(row["term"]): {
+            "weight": float(row["weight"]),
+            "n_samples": int(row["n_samples"]),
+            "last_updated": str(row["last_updated"]),
+        }
+        for row in rows
+    }
+
+
+def apply_action_weight_update(
+    *,
+    term: str,
+    outcome_status: str,
+    recorded_at: str,
+) -> dict[str, object]:
+    """Skrive-vejen: udfaldet flytter vaegten — UPDATE, ikke INSERT.
+
+    Vaegten er et loebende gennemsnit mod udfaldets retning::
+
+        weight <- weight + rate * (target - weight),  rate = 1/(n_samples+1)
+
+    Læringsraten er AFledt af forloebet, ikke valgt frit: jo flere samples, jo
+    mindre flytter den enkelte observation. En haandplukket konstant ville vaere
+    en indstilling, ikke en laering.
+
+    Atomisk i ÉN saetning: der er ingen laes-saa-skriv-der kan skilles ad, saa to
+    samtidige udfald kan ikke overskrive hinandens sample-tal.
+    """
+    key = str(term or "").strip()
+    if not key:
+        return {}
+    target = outcome_target(outcome_status)
+    with connect() as conn:
+        ensure_runtime_signals_tables(conn)
+        conn.execute(
+            """
+            INSERT INTO central_word_weights (term, weight, n_samples, last_updated)
+            VALUES (?, ?, 1, ?)
+            ON CONFLICT(term) DO UPDATE SET
+                weight = central_word_weights.weight
+                    + (1.0 / (central_word_weights.n_samples + 1.0))
+                    * (? - central_word_weights.weight),
+                n_samples = central_word_weights.n_samples + 1,
+                last_updated = excluded.last_updated
+            """,
+            (key, target, recorded_at, target),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT term, weight, n_samples, last_updated "
+            "FROM central_word_weights WHERE term = ?",
+            (key,),
+        ).fetchone()
+    if row is None:
+        raise RuntimeError("action weight was not persisted")
+    return {
+        "term": str(row["term"]),
+        "weight": float(row["weight"]),
+        "n_samples": int(row["n_samples"]),
+        "last_updated": str(row["last_updated"]),
+    }

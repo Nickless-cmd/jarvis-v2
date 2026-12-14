@@ -35,63 +35,194 @@ logger = logging.getLogger(__name__)
 
 _TICK_EVAL_KEY = "tick_quality_evaluations"
 _GOAL_PROGRESS_KEY = "goal_progress_tracking"
-_MAX_TICK_EVALS_KEPT = 200
-_GOAL_STALE_DAYS = 3
+# 3/11-2026: var 200. Ved ~90 slag i døgnet rakte det 2,2 døgn, så
+# `tick_quality_summary(days=7)`, `(14)` og `(30)` returnerede PRÆCIS samme
+# tal — et vindue der ikke kan rumme sin egen etiket. Målt samme dag: 200
+# poster dækkede 1/11 09:56 → 3/11 14:11. 3000 dækker 30+ døgn.
+_MAX_TICK_EVALS_KEPT = 3000
+# Kun de nyeste poster bruges til nyheds-sammenligningen (den læser `[-1]`),
+# og en måned gammel historik behøver tal, ikke hvilke event-arter der skrev
+# den gang. Målt: en fuld post er 1.629 bytes, en uden trace_kinds/actions er
+# 324 — uden klipning ville 3.000 poster veje ~4,8 MB og blive parset ved
+# hvert slag.
+_FULL_DETAIL_KEPT = 50
+# 3/11-2026 (aften): spor-leddet er FJERNET. Det læste `events` globalt, og
+# tabellen har ingen kolonne der binder et event til det slag der målte det.
+# Målt: et typisk 90-sekunders vindue havde 48.821 events fra 279 arter —
+# 17.860 af dem fra én forgetting-daemon. Scoren belønnede systemets puls, ikke
+# slagets arbejde. Alle led læses nu af `tick_result`: slagets EGET svar.
+_SWEEP_POINT = 10            # daemon-sweepet kørte (koert > 0)
+_PER_DAEMON_FAILURE = 8      # træk pr. fejlet daemon, gulv 0 for leddet
+# 3/11-2026 (aften): kun `executed` blev godkendt, men produktionen skriver
+# også `sent`. Målt i heartbeat_runtime_ticks: 681 rækker med `sent`, heraf
+# 195 webchat-heartbeat-ping og 173 discord-heartbeat-ping — pings der FAKTISK
+# blev afsendt og alligevel blev dømt som resultatløse. `recorded` er bevidst
+# IKKE med: det er `recorded-preview` (heartbeat_runtime.py:4474) med TOM
+# `action_type`, hvor intet blev sendt. Husets feedback-domæne i
+# `runtime_operational_memory.py:209` regner også `recorded` som succes, men
+# dér måles om posten blev registreret — her måles om handlingen blev
+# effektueret, og det er et andet spørgsmål.
+_EFFECTUERENDE_STATUS = frozenset({"executed", "sent"})
+_REACTION_MAX = 35           # så noget → dannede prioritet → handlede
+_REACTION_NO_ACTION = 15     # prioriterede, men udrettede intet
+_IDLE_WITH_ACTION = 20       # intet at reagere på; ledig drift udrettede noget
+_NOVELTY_MAX = 10
+_OUTCOME_MAX = 35            # bestået verify uden lokale værktøjsfejl
+_UNVERIFIED_OUTCOME = 5      # dispatch havde udfald, men blev ikke efterprøvet
+_PER_FAILED_TOOL = 10
+_TOOL_FAILURE_STATUS = frozenset({"blocked", "denied", "error", "failed", "timeout"})
+_TOOL_SUCCESS_STATUS = frozenset({"completed", "executed", "ok", "passed", "sent", "success"})
+_GOAL_STALE_DAYS = 14
+# 28/10-2026: var 3. Et LANGTIDSMÅL er pr. definition noget der strækker sig
+# over uger — med 3 dage var alle fem aktive mål altid «stale», og så
+# ignorerer man signalet. Målt samme dag: med 14 dage rammer vagten 4 af 5
+# (29-170 dage), mens det ni dage gamle mål er frisk. Det er den forskel
+# der gør tallet læsbart i stedet for konstant.
 
 
 # ── Tick quality scoring ──────────────────────────────────────────
 
 
 
-# ── Tick-spor: hvad efterlod slaget i verden ──────────────────────
+# ── Tick-kvalitet: kun slagets eget svar ──────────────────────────
 #
 # 2026-09-05: den gamle scoring gav 70 til 199 af 200 tick. Den målte formen på
 # et tick, ikke udbyttet: +10 for at sanse fem signaltyper (sker altid), +40 for
-# ≥2 idle-handlinger (sker altid — de samme syv hver gang), +20 for sund tid
-# (sker altid). De to poster der KUNNE variere, +15 for priorities og +30 for at
-# dispatche på dem, fyrede aldrig, fordi der aldrig er priorities. 70 var loftet
-# for et tomt slag, og «stable» betød «kan ikke bevæge sig».
+# ≥2 idle-handlinger (sker altid), +20 for sund tid (sker altid).
 #
-# To kørsler af productive_idle i træk gav præcis den samme handlingsliste
-# (personality_snapshot, personality_drift_tick, tick_elapsed, dreams, wants,
-# boredom, idle_daemon:event_trigger_shadow). At tælle dem måler ingenting.
+# 2026-11-03 formiddag: spor-leddet blev indført — antallet af ikke-strukturelle
+# event-arter skrevet mellem to slag. Samme defekt i ny indpakning, målt om
+# aftenen: `events` har fire kolonner (id, kind, payload_json, created_at), og
+# ingen af dem binder et event til det slag der målte det. Et 90-sekunders
+# vindue indeholdt 48.821 events fra 279 arter — 17.860 af dem skrevet af
+# `forgetting_curve.py`, ikke af slaget. Et slag kunne altså score 100 ved at
+# sove mens en baggrundsdaemon arbejdede.
 #
-# Derfor måler vi nu SPOR: hvilke ikke-strukturelle event-arter der blev skrevet
-# i vinduet mellem dette slag og det forrige. Et slag der får credit_assignment,
-# learning_pipeline og thought_stream til at skrive, har udrettet noget. Et slag
-# hvor kun heartbeat-bogholderiet rører sig, har ikke — og skal kunne ses.
-
-# Arter der hører til bogholderiet eller til Bjørns egne ture — ikke til slagets
-# udbytte. Alt andet tæller som et spor.
-_STRUCTURAL_EVENT_PREFIXES = (
-    "heartbeat.",
-    "prompt.",
-    "tool.",
-    "tool_router.",
-    "runtime.visible_run",
-    "runtime.agentic_round",
-)
+# Alle fem led læses nu af `tick_result`, som `tick_with_phases` returnerer.
+# Intet led rører en global tabel.
 
 
-def _trace_kinds_since(since: datetime, until: datetime) -> list[str]:
-    """Ikke-strukturelle event-arter skrevet i vinduet. Self-safe: [] ved fejl."""
+def _som_int(vaerdi: Any) -> int:
+    """Læs et tælletal fra et signal — 0 hvis det ikke kan læses.
+
+    Signal-felterne kommer fra `sense_phase` og er normalt int. Ændrer et felt
+    form, må det ikke vælte scoringen — men det må heller ikke forsvinde som et
+    stille nul: derfor logges det, så en ændret signalform kan ses i drift.
+    """
     try:
-        from core.runtime.db import connect
+        return int(vaerdi or 0)
+    except (TypeError, ValueError) as exc:
+        logger.debug("tick_quality: signal kunne ikke laeses som tal: %r (%s)",
+                     vaerdi, exc)
+        return 0
 
-        with connect() as conn:
-            rows = conn.execute(
-                "SELECT DISTINCT kind FROM events WHERE created_at > ? AND created_at <= ?",
-                (since.isoformat(), until.isoformat()),
-            ).fetchall()
-    except Exception as exc:
-        logger.debug("tick_quality: kunne ikke laese spor: %s", exc)
-        return []
-    ud = []
-    for row in rows:
-        kind = str(row["kind"] or "")
-        if kind and not kind.startswith(_STRUCTURAL_EVENT_PREFIXES):
-            ud.append(kind)
-    return sorted(ud)
+
+def _score_daemons(indre: dict[str, Any]) -> tuple[int, str]:
+    """0-10: kørte daemon-sweepet, og hvad kostede fejlene?
+
+    `tik_indre_daemoner()` svarer `{koert, fejlet, brugere}` — slagets egen
+    rapport om de ~30 indre daemoner. Leddet giver point for at sweepet kørte
+    (det sker ikke af sig selv) og trækker for hver daemon der fejlede.
+    """
+    koert = _som_int(indre.get("koert"))
+    fejlet = _som_int(indre.get("fejlet"))
+    if koert <= 0:
+        return 0, "daemon-sweepet kørte ikke"
+    point = max(0, _SWEEP_POINT - _PER_DAEMON_FAILURE * fejlet)
+    note = f"{koert} daemoner kørt" + (f", {fejlet} fejlet" if fejlet else "")
+    return point, note
+
+
+def _dispatch_udrettede(act: dict[str, Any]) -> tuple[bool, str]:
+    """Udleder om et dispatch faktisk udrettede noget — af dets EGNE felter.
+
+    3/11-2026: `tick_dispatched` returnerede kun `tick_status`, så reaktions-
+    leddet så nul handlinger uanset udfald. `act_phase` bærer nu det ægte
+    outcome fra `HeartbeatExecutionResult.tick` (persisteret i
+    heartbeat_runtime_ticks). Formen er målt i produktion, ikke opfundet:
+
+        action_status = "executed" | "sent" | "blocked" | "recorded" | ""
+        action_type   = "productive_idle" | "ping" | ...
+        blocked_reason = "active-chat-gate" | ""
+
+    Et dispatch der blev blokeret, eller hvis handling var `productive_idle`,
+    udrettede intet — uanset at `tick_status` er "ok".
+    """
+    result = act.get("result") or {}
+    if not isinstance(result, dict):
+        return False, "dispatch uden læsbart resultat"
+    status = str(result.get("action_status") or "").strip().lower()
+    action_type = str(result.get("action_type") or "").strip().lower()
+    blocked = str(result.get("blocked_reason") or "").strip()
+    if blocked:
+        return False, f"dispatch blokeret ({blocked})"
+    if status not in _EFFECTUERENDE_STATUS:
+        return False, f"dispatch uden udført handling (status={status or 'tom'})"
+    if action_type in ("", "productive_idle"):
+        return False, "dispatch udførte kun ledig drift"
+    return True, f"dispatch udførte {action_type}"
+
+
+def _score_reaktion(
+    signals: dict[str, Any], priorities: list[Any], actions: list[str],
+    *, act: dict[str, Any] | None = None,
+) -> tuple[int, str, list[str]]:
+    """0-45: så slaget noget der krævede handling — og handlede det?
+
+    Grundene er præcis de signaler `_identify_priorities` bygger prioriteter af,
+    så leddet måler om kæden signal → prioritet → handling holdt hele vejen.
+
+    `actions` findes kun i `productive_idle`-grenen. Et `tick_dispatched` bærer
+    sit outcome i `act["result"]` i stedet, og det læses nu — ellers kunne et
+    resultatløst dispatch ikke skelnes fra et vellykket.
+
+    Returnerer de EFFEKTIVE handlinger sammen med point og note (3/11-2026,
+    aften): den syntetiske dispatch-handling blev før kun dannet lokalt her, så
+    nyheds-leddet og historikken stadig så en tom liste — hvert dispatch blev
+    gemt med `actions: []` og fik 0 nyhedspoint, selv når handlingstypen var
+    ny. Kalderen skal bruge den samme liste hele vejen igennem.
+    """
+    act = act or {}
+    dispatch_note = ""
+    if not actions and str(act.get("kind") or "") in (
+        "tick_dispatched", "tick_blocked_then_idle",
+    ):
+        udrettede, hvorfor = _dispatch_udrettede(act)
+        if udrettede:
+            actions = [hvorfor]
+        else:
+            # Årsagen skal med i noten — ellers kan et resultatløst dispatch
+            # ikke skelnes fra et der slet ikke forsøgte.
+            dispatch_note = hvorfor
+    grunde: list[str] = []
+    if _som_int(signals.get("failed_verifies")) >= 1:
+        grunde.append("failed_verifies")
+    if _som_int(signals.get("unverified_mutations")) >= 3:
+        grunde.append("unverified_mutations")
+    if _som_int(signals.get("errors_last_hour")) >= 5:
+        grunde.append("errors")
+    if str(signals.get("context_pressure_level") or "") in ("high", "critical"):
+        grunde.append("context_pressure")
+    if signals.get("active_goals"):
+        grunde.append("active_goals")
+
+    if grunde:
+        hvad = ", ".join(grunde)
+        if priorities and actions:
+            # Noten skal sige HVAD der blev gjort, ikke kun hvad der blev set —
+            # ellers kan man ikke læse af historikken hvad slaget udrettede.
+            udrettet = actions[0] if len(actions) == 1 else f"{len(actions)} handlinger"
+            return _REACTION_MAX, f"reagerede på {hvad} ({udrettet})", actions
+        if priorities:
+            if dispatch_note:
+                return _REACTION_NO_ACTION, f"så {hvad}, men {dispatch_note}", actions
+            return _REACTION_NO_ACTION, f"så {hvad}, men udrettede intet", actions
+        return 0, f"så {hvad}, dannede ingen prioritet", actions
+    if actions:
+        return _IDLE_WITH_ACTION, "intet at reagere på; ledig drift udrettede noget", actions
+    if dispatch_note:
+        return 0, f"intet at reagere på; {dispatch_note}", actions
+    return 0, "intet at reagere på, intet udrettet", actions
 
 
 def _previous_eval() -> dict[str, Any] | None:
@@ -105,105 +236,213 @@ def _previous_eval() -> dict[str, Any] | None:
     return None
 
 
-def _score_traces(antal: int) -> int:
-    """Bredden af spor. Trapper frem for lineær, så små udsving ikke støjer."""
-    if antal <= 0:
-        return 0
-    if antal <= 2:
-        return 20
-    if antal <= 5:
-        return 35
-    return 50
-
-
-def _score_novelty(nu: list[str], foer: list[str]) -> tuple[int, str]:
+def _score_novelty(nu: list[str], foer: list[str] | None) -> tuple[int, str]:
     """Gav dette slag noget ANDET end det forrige?
 
     Et system der gør præcis det samme hver gang, er ikke produktivt — det
-    kører bare. Uden et forrige slag at måle mod giver vi fuld kredit; vi
-    straffer ikke det første.
+    kører bare. Sammenligningen bruger slagets EGNE handlinger (3/11-2026: før
+    event-arter fra en global tabel, som slaget ikke kunne henføre til sig
+    selv). Uden et forrige slag at måle mod gives fuld kredit; det første
+    straffes ikke.
     """
+    if foer is None:
+        # 3/11-2026: gav før fuld kredit. Målt: et helt tomt slag (intet sweep,
+        # intet at reagere på, ingen handlinger) scorede 45 alene på dette led.
+        # Kan vi ikke måle, giver vi hverken credit eller straf — leddet er 0.
+        return 0, "intet forrige slag at sammenligne med"
     if not foer:
-        return 30, "intet forrige slag at sammenligne med"
+        # 13/12-2026: `not foer` dækkede BEGGE tilstande — ingen forrige post og
+        # en forrige post uden handlinger — og skrev «intet forrige slag» i dem
+        # begge. Målt i den levende historik: 575 af 3.000 poster bar den note,
+        # og i alle 575 fandtes det forrige slag; det var bare tomt. Noten er
+        # data nogen læser senere, og den påstod noget usandt om systemet.
+        # Scoren er uændret (0 i begge grene) — kun diagnosen bliver sand.
+        return 0, "forrige slag udrettede intet at være ny i forhold til"
     if not nu:
-        return 0, "ingen spor at være ny med"
+        return 0, "ingen handlinger at være ny med"
     nye = set(nu) - set(foer)
     andel = len(nye) / max(len(set(nu)), 1)
     if andel >= 0.5:
-        return 30, f"{len(nye)} af {len(set(nu))} spor var nye"
+        return _NOVELTY_MAX, f"{len(nye)} af {len(set(nu))} handlinger var nye"
     if andel > 0:
-        return 15, f"kun {len(nye)} af {len(set(nu))} spor var nye"
-    return 0, "samme spor som forrige slag"
+        return _NOVELTY_MAX // 2, f"kun {len(nye)} af {len(set(nu))} handlinger var nye"
+    return 0, "samme handlinger som forrige slag"
+
+
+def _score_outcome(
+    act: dict[str, Any], actions: list[str],
+) -> tuple[int, str, int, int, bool]:
+    """0-35: blev slagets eget arbejde efterprøvet, og fejlede lokale kald?
+
+    Kun ``act.result`` læses. Et globalt event- eller værktøjsopslag kan ikke
+    henføre baggrundsarbejde til dette slag og må derfor aldrig give point her.
+    Den aktuelle dispatch-form bærer ``action_type``/``action_status``; nyere
+    dispatchere kan desuden bære deres egne ``tool_calls`` i samme resultat.
+    """
+    result = act.get("result") or {}
+    if not isinstance(result, dict):
+        return 0, "intet læsbart dispatch-udfald", 0, 0, False
+
+    tool_calls = result.get("tool_calls") or []
+    if not isinstance(tool_calls, list):
+        tool_calls = []
+    passed_verifies = 0
+    failed_tools = 0
+    for call in tool_calls:
+        if not isinstance(call, dict):
+            continue
+        function = call.get("function") or {}
+        name = str(
+            call.get("name") or call.get("tool")
+            or (function.get("name") if isinstance(function, dict) else "")
+            or ""
+        ).strip().lower()
+        call_result = call.get("result") or {}
+        nested_status = (
+            call_result.get("status") if isinstance(call_result, dict) else ""
+        )
+        status = str(call.get("status") or nested_status or "").strip().lower()
+        if status in _TOOL_FAILURE_STATUS:
+            failed_tools += 1
+        elif name.startswith("verify") and status in _TOOL_SUCCESS_STATUS:
+            passed_verifies += 1
+
+    dispatch_had_outcome, _ = _dispatch_udrettede(act)
+    action_type = str(result.get("action_type") or "").strip().lower()
+    action_status = str(result.get("action_status") or "").strip().lower()
+    # Den nuværende dispatch-form har ét action-kald og ingen ``tool_calls``-
+    # liste. Dets fejlede status er derfor selv det lokale værktøjsfejlsignal.
+    if not tool_calls and action_type and action_status in _TOOL_FAILURE_STATUS:
+        failed_tools = 1
+    if (
+        action_type.startswith("verify")
+        and action_status in _TOOL_SUCCESS_STATUS
+        and dispatch_had_outcome
+    ):
+        passed_verifies += 1
+
+    if not actions:
+        base = 0
+        note = "ingen handling at efterprøve"
+    elif passed_verifies:
+        base = _OUTCOME_MAX
+        note = f"{passed_verifies} verify bestod"
+    elif dispatch_had_outcome:
+        base = _UNVERIFIED_OUTCOME
+        note = "dispatch havde udfald, men ingen verify bestod"
+    else:
+        base = 0
+        note = "arbejdet havde intet efterprøvet udfald"
+
+    point = max(0, base - _PER_FAILED_TOOL * failed_tools)
+    if failed_tools:
+        note += f", {failed_tools} fejlet værktøjskald"
+    return point, note, passed_verifies, failed_tools, dispatch_had_outcome
+
+
+def _slim_history(evals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Behold fuld detalje i de nyeste poster, skær den af de ældre.
+
+    Nyheds-målingen læser kun den sidste post, og et 30-dages vindue behøver
+    kun score og tidsstempel. Uden klipningen vejer 3.000 fulde poster ~4,8 MB
+    og parses ved hvert slag — med klipningen ~1 MB.
+    """
+    if len(evals) <= _FULL_DETAIL_KEPT:
+        return evals
+    graense = len(evals) - _FULL_DETAIL_KEPT
+    ud: list[dict[str, Any]] = []
+    for i, post in enumerate(evals):
+        if i < graense and isinstance(post, dict):
+            post = {
+                k: v for k, v in post.items()
+                if k not in ("trace_kinds", "actions", "priorities")
+            }
+        ud.append(post)
+    return ud
 
 
 def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
-    """Score et slag på hvad det EFTERLOD — ikke på hvilken form det havde.
+    """Score et slag på hvad SLAGET SELV rapporterede — intet globalt opslag.
 
-    Fire led, max 100:
-      +10  sund tid (0 < elapsed < 180s)
-      +10  slaget handlede overhovedet (≥1 handling)
-      0-50 spor: bredden af ikke-strukturelle event-arter i vinduet siden
-           forrige slag — dvs. hvad slagets arbejde faktisk fik skrevet
-      0-30 nyhed: adskiller sporene sig fra forrige slag, eller kører den
-           samme runde igen?
+    Fem led, max 100:
+      +10  sund tid (0 < elapsed < 180s) — ren fornuftskontrol, ikke en dom
+      0-10 daemon-sweepet kørte, minus 8 pr. fejlet daemon
+      0-35 reaktion: så slaget noget der krævede handling, og handlede det?
+      0-10 nyhed: er slagets egne handlinger anderledes end sidste slags?
+      0-35 udfald: bestod lokal verify, fejlede kald, havde dispatch udfald?
 
-    Ingen LLM. Se kommentaren over _STRUCTURAL_EVENT_PREFIXES for hvorfor den
-    gamle formbaserede scoring altid gav 70.
+    3/11-2026 (aften): det tidligere spor-led læste `events` globalt, men
+    tabellen har ingen kolonne der binder et event til det slag der målte det.
+    Målt: 17.860 af 48.821 events i ét vindue kom fra én forgetting-daemon, så
+    leddet belønnede baggrundsstøj. Se kommentaren over `_score_daemons`.
+
+    Konsekvensen er bevidst: et ledigt slag med de samme syv handlinger som
+    sidst kan ikke længere score 90-100. Det udrettede intet nyt, og scoren
+    siger det nu.
     """
     score = 0
     notes: list[str] = []
     phases = tick_result.get("phases") or {}
 
+    sense = phases.get("sense") or {}
     reflect = phases.get("reflect") or {}
-    priorities = reflect.get("priorities") or []
+    priorities = list(reflect.get("priorities") or [])
     act = phases.get("act") or {}
     act_kind = str(act.get("kind") or "")
-    actions = (act.get("result") or {}).get("actions") or act.get("actions") or []
+    raw_actions = (act.get("result") or {}).get("actions") or act.get("actions") or []
+    actions = [str(a) for a in raw_actions]
+    indre = tick_result.get("indre_daemoner") or {}
 
     # 1. Sund tid — ren fornuftskontrol, ikke en kvalitetsdom.
     elapsed_ms = int(tick_result.get("elapsed_ms") or 0)
+    # 10/12-2026: led 1 skrev sit point som prosa uden "→ Np", mens de tre andre
+    # led skrev det. Målt: en revision der summerer "→ Np" over 14 dage (1.219
+    # poster) meldte 1.163 afvigelser — alle præcis 10 for lave. Tallet var
+    # rigtigt; noten var ikke selvforklarende. Formatet følger nu de andre led,
+    # så hele arkivet kan efterprøves mekanisk. Poster før denne dato har stadig
+    # det gamle format og kræver +10 når linjen findes.
     if 0 < elapsed_ms < 180_000:
         score += 10
-        notes.append(f"sund tid ({elapsed_ms}ms)")
+        notes.append(f"sund tid ({elapsed_ms}ms) → 10p")
     elif elapsed_ms >= 180_000:
-        notes.append(f"SLAGET HANG ({elapsed_ms}ms)")
+        notes.append(f"SLAGET HANG ({elapsed_ms}ms) → 0p")
 
-    # 2. Handlede den overhovedet.
-    if actions:
-        score += 10
-        notes.append(f"{len(actions)} handlinger")
-    else:
-        notes.append("ingen handlinger")
+    # 2. Daemon-sweepet — slagets egen rapport om de indre daemoner.
+    daemon_point, daemon_note = _score_daemons(indre)
+    score += daemon_point
+    notes.append(f"{daemon_note} → {daemon_point}p")
 
-    # 3. Spor — vinduet går fra forrige slags evaluering, så alt der skete
-    #    mellem to slag tilskrives dette. Falder tilbage til elapsed hvis der
-    #    ikke er et forrige slag at måle fra.
-    nu = datetime.now(UTC)
-    forrige = _previous_eval()
-    vindue_start = None
-    if forrige:
-        try:
-            vindue_start = datetime.fromisoformat(
-                str(forrige.get("evaluated_at") or "").replace("Z", "+00:00")
-            ).astimezone(UTC)
-        except Exception:
-            vindue_start = None
-    if vindue_start is None or vindue_start >= nu:
-        vindue_start = nu - timedelta(milliseconds=max(elapsed_ms, 1000))
-
-    trace_kinds = _trace_kinds_since(vindue_start, nu)
-    spor_point = _score_traces(len(trace_kinds))
-    score += spor_point
-    notes.append(f"{len(trace_kinds)} spor-arter → {spor_point}p")
-
-    # 4. Nyhed — gør slaget noget andet end sidst?
-    nyhed_point, nyhed_note = _score_novelty(
-        trace_kinds, list((forrige or {}).get("trace_kinds") or [])
+    # 3. Reaktion — signal → prioritet → handling.
+    #    `actions` REBINDES med de effektive handlinger: et dispatch bærer sit
+    #    outcome i `act["result"]` og ikke som en liste, så uden dette så
+    #    nyheds-leddet og historikken en tom liste for hvert dispatch.
+    reaktion_point, reaktion_note, actions = _score_reaktion(
+        sense, priorities, actions, act=act
     )
+    score += reaktion_point
+    notes.append(f"reaktion: {reaktion_note} → {reaktion_point}p")
+
+    # 4. Nyhed — slagets egne handlinger mod det forrigeslags.
+    forrige = _previous_eval()
+    # None = ingen forrige post; [] = forrige post fandtes, men udrettede intet.
+    # Forskellen er ikke kosmetisk: den ene er en førstegangs-tilstand, den anden
+    # er en gentaget tomhed, og noten skal kunne skelnes af en der læser den.
+    forrige_handlinger = (
+        None if forrige is None else [str(a) for a in (forrige.get("actions") or [])]
+    )
+    nyhed_point, nyhed_note = _score_novelty(actions, forrige_handlinger)
     score += nyhed_point
     notes.append(f"nyhed: {nyhed_note} → {nyhed_point}p")
 
+    # 5. Udfald — kun data båret af dette slags eget act-resultat.
+    udfald_point, udfald_note, passed_verifies, failed_tools, had_outcome = (
+        _score_outcome(act, actions)
+    )
+    score += udfald_point
+    notes.append(f"udfald: {udfald_note} → {udfald_point}p")
+
     score = max(0, min(100, score))
+    nu = datetime.now(UTC)
     eval_record = {
         "eval_id": f"teval-{uuid4().hex[:10]}",
         "evaluated_at": nu.isoformat(),
@@ -214,9 +453,13 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
         "elapsed_ms": elapsed_ms,
         # Gemmes så nyheds-målingen har noget at sammenligne med NÆSTE gang —
         # og så en senere analyse kan se HVAD slaget udrettede, ikke kun et tal.
-        "actions": [str(a)[:80] for a in actions][:20],
-        "trace_kinds": trace_kinds[:40],
-        "window_seconds": round((nu - vindue_start).total_seconds(), 1),
+        "actions": [a[:80] for a in actions][:20],
+        "priorities": [str(p)[:60] for p in priorities][:10],
+        "daemon_koert": int(indre.get("koert") or 0),
+        "daemon_fejlet": int(indre.get("fejlet") or 0),
+        "passed_verifies": passed_verifies,
+        "failed_tool_calls": failed_tools,
+        "dispatch_had_outcome": had_outcome,
     }
 
     # Persist (rolling window)
@@ -225,7 +468,7 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(existing, list):
             existing = []
         existing.append(eval_record)
-        save_json(_TICK_EVAL_KEY, existing[-_MAX_TICK_EVALS_KEPT:])
+        save_json(_TICK_EVAL_KEY, _slim_history(existing[-_MAX_TICK_EVALS_KEPT:]))
     except Exception as exc:
         logger.debug("tick eval persist failed: %s", exc)
 
@@ -258,6 +501,17 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
     scores = [int(e.get("score") or 0) for e in recent]
     distinct = sorted(set(scores))
     laast = len(distinct) == 1 and len(recent) >= 10
+    # 3/11-2026: et 30-dages vindue over 2,2 døgns historik er en etiket, ikke
+    # en måling — de tre kald gav identiske tal. Nu står det i svaret hvor
+    # langt historikken rækker, og om vinduet faktisk er dækket.
+    stamps = [
+        ts for ts in (_parse_ts(e.get("evaluated_at")) for e in evals if isinstance(e, dict))
+        if ts is not None
+    ]
+    historik_dage = None
+    if len(stamps) >= 2:
+        historik_dage = round((max(stamps) - min(stamps)).total_seconds() / 86400, 1)
+    daekket = historik_dage is not None and historik_dage >= days - 0.5
     ud = {
         "status": "ok",
         "count": len(recent),
@@ -267,7 +521,14 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
         "window_days": days,
         "distinct_scores": len(distinct),
         "score_range": [min(scores), max(scores)],
+        "history_days": historik_dage,
+        "window_covered": daekket,
     }
+    if not daekket:
+        ud["coverage_warning"] = (
+            f"historikken rækker {historik_dage} døgn — vinduet på {days} dage "
+            "er ikke dækket, og tallet gælder kun den del der findes"
+        )
     if laast:
         ud["warning"] = (
             "alle %d slag scorede %d — målingen er låst og siger intet"
@@ -279,26 +540,104 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
 # ── Stale goal detection ─────────────────────────────────────────
 
 
-def detect_stale_goals(*, stale_days: int = _GOAL_STALE_DAYS) -> list[dict[str, Any]]:
-    """Find active goals with no recent progress signal."""
-    try:
-        from core.services.autonomous_goals import list_goals
-        active = list_goals(status="active", parent_id="any", limit=50)
-    except Exception:
-        return []
+def _parse_ts(raw: Any) -> datetime | None:
+    """Parse et ISO-tidsstempel fra basen — ``Z`` og ``+00:00`` er samme tid.
 
-    cutoff = (datetime.now(UTC) - timedelta(days=stale_days)).isoformat()
+    28/10-2026: de to formater lever side om side i samme kolonne (målt i
+    ``causal_edges``: 102.419 rækker med ``Z``, resten med ``+00:00``).
+    Derfor kan de IKKE sammenlignes som strenge — ``'...Z' >= '...+00:00'``
+    er sandt uanset hvad klokken er. Ukendt eller ulæseligt giver ``None``,
+    som kalderen skal behandle som «ukendt», aldrig som «friskt».
+    """
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        d = datetime.fromisoformat(s)
+    except Exception:
+        # Bevidst: et ulæseligt tidsstempel skal give «ukendt», aldrig «friskt».
+        # Kalderen lægger målet i stale-listen med days_stale=None i stedet for
+        # at skjule det — tavshed om det mål vagten ikke forstår er værre end
+        # en upræcis alder.
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def _load_active_and_progress() -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """(aktive mål, sidste reelle fremskridt pr. mål-id) — rå læsning."""
+    from core.services.long_horizon_goals import last_progress_map, list_active_goals
+
+    active = list_active_goals(limit=50)
+    ids = [str(g.get("goal_id")) for g in active if g.get("goal_id")]
+    return active, last_progress_map(ids)
+
+
+def _active_with_last_progress() -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Self-safe indpakning: en ulæselig mål-kilde må ikke vælte heartbeat'et."""
+    try:
+        return _load_active_and_progress()
+    except Exception:
+        # Bevidst: tomt svar = «intet at rapportere», ikke en gættet tilstand.
+        # Falder mod det der standser (ingen sektion), ikke mod det der
+        # fortsætter (en sektion bygget på halve data).
+        return [], {}
+
+
+def detect_stale_goals(*, stale_days: int = _GOAL_STALE_DAYS) -> list[dict[str, Any]]:
+    """Find aktive mål hvis sidste REELLE fremskridt er ældre end ``stale_days``.
+
+    28/10-2026, rettelse to samme dag: første udgave målte ``updated_at``.
+    Det gjorde vagten blind for sin egen bruger — jeg skrev en statusnote på
+    tre forladte mål (noten SAGDE at de var forladte), ``updated_at`` blev
+    rørt, og vagten svarede pludselig 0. En vagt der kan gøres blind ved at
+    skrive til den måler RØRELSE, ikke FREMSKRIDT.
+
+    Nu tælles kun opdateringer med ``progress_delta``. Et mål uden en enkelt
+    sådan opdatering måles fra ``created_at`` — det har aldrig flyttet sig og
+    er dermed forladt fra fødslen, ikke friskt.
+    """
+    # 28/10-2026: denne vagt laeste `autonomous_goals` — en ANDEN tabel end
+    # den prompten viser (`long_horizon_goals`). Maalt samme dag: 0 aktive
+    # raekker der, 5 aktive her, hvoraf 4 var uroert i 29-170 dage. Vagten
+    # svarede derfor altid [] og kunne pr. konstruktion ikke fange noget.
+    # En vagt der peger paa en tom tabel er ikke en vagt — den er tavshed
+    # med et funktionsnavn.
+    active, fremskridt = _active_with_last_progress()
+
+    nu = datetime.now(UTC)
+    graense = nu - timedelta(days=stale_days)
     stale: list[dict[str, Any]] = []
     for g in active:
-        updated = str(g.get("updated_at") or g.get("created_at") or "")
-        if updated and updated < cutoff:
+        gid = str(g.get("goal_id") or "")
+        sidste_fremskridt = fremskridt.get(gid)
+        # Uden et eneste fremskridt er fødslen det ærlige udgangspunkt.
+        grundlag = "progress" if sidste_fremskridt else "created"
+        raa = sidste_fremskridt or str(g.get("created_at") or "")
+        ts = _parse_ts(raa)
+        if ts is None:
+            # Kan alderen ikke måles, må den ikke forsvinde — så ville vagten
+            # tie om netop det mål den ikke forstår.
             stale.append({
                 "goal_id": g.get("goal_id"),
                 "title": g.get("title"),
                 "priority": g.get("priority"),
-                "last_update": updated,
-                "days_stale": stale_days,
+                "last_update": raa or None,
+                "days_stale": None,
+                "basis": grundlag,
             })
+            continue
+        if ts >= graense:
+            continue
+        stale.append({
+            "goal_id": g.get("goal_id"),
+            "title": g.get("title"),
+            "priority": g.get("priority"),
+            "last_update": raa,
+            "days_stale": (nu - ts).days,
+            "basis": grundlag,
+        })
     return stale
 
 
@@ -306,9 +645,12 @@ def stale_goals_section() -> str | None:
     stale = detect_stale_goals()
     if not stale:
         return None
-    lines = [f"⏰ {len(stale)} aktive mål uden progress i ≥{_GOAL_STALE_DAYS} dage:"]
+    lines = [f"⏰ {len(stale)} aktive mål uden fremskridt i ≥{_GOAL_STALE_DAYS} dage:"]
     for g in stale[:5]:
-        lines.append(f"  • [{g.get('priority', '?')}] {g.get('title', '?')} (sidst opdateret {g.get('last_update', '?')[:10]})")
+        dage = g.get("days_stale")
+        alder = "alder ukendt" if dage is None else f"{dage}d"
+        hvad = "sidste fremskridt" if g.get("basis") == "progress" else "intet fremskridt siden oprettelse"
+        lines.append(f"  • [{g.get('priority', '?')}] {g.get('title', '?')} ({hvad} · {alder})")
     return "\n".join(lines)
 
 
@@ -328,7 +670,14 @@ def decision_adherence_summary() -> dict[str, Any]:
     """
     try:
         from core.runtime.db_decisions import list_decisions
-        decisions = list_decisions(status="active", limit=50) or []
+        # INGEN grænse (5/10-2026). `limit=50` skar de sidste væk, og
+        # sorteringen er `priority DESC, updated_at DESC` — så et opdateret
+        # direktiv rykker op og skubber et andet UD af målingen uden at nogen
+        # kan se hvilke. Målt 5/10: 80 aktive beslutninger, 30 usynlige for
+        # tallet i prompten. Præcis samme fejl som `_ALL_ACTIVE=500` rettede i
+        # `decision_review_prompter` og `_ALLE_AKTIVE=500` i `decision_gate`;
+        # `list_decisions` tillader `limit=None` netop til dette.
+        decisions = list_decisions(status="active", limit=None) or []
     except Exception:
         return {"status": "ok", "score": None, "note": "no behavioral_decisions table or list API"}
     if not decisions:
@@ -355,6 +704,8 @@ def decision_adherence_summary() -> dict[str, Any]:
                 })
         except (TypeError, ValueError):
             unreviewed += 1
+    # Værst først: recovery-planen tager `[:3]`, og DB-rækkefølgen er ikke efter score.
+    low_decisions.sort(key=lambda item: item["adherence_score"])
     total = len(decisions)
 
     if not scores:
@@ -369,7 +720,17 @@ def decision_adherence_summary() -> dict[str, Any]:
 
     mean = sum(scores) / len(scores)
     score = round(mean * 100, 1)
-    flag = "under 60% — review and either revoke or strengthen" if score < 60 else None
+    # HANDLINGSANVISNINGEN UD AF TELEMETRIEN (målt 28/10-2026). Her stod
+    # «under 60% — review and either revoke or strengthen». Den sætning er en
+    # ORDRE i jeg-form, og den blev injiceret i prompten hver tur som en del af
+    # Self-signals — en blok der ellers kalder sig «data about you, not who you
+    # are». Resultatet var at jeg citerede den som min egen konklusion («min
+    # adherence er 44 %, det er mig der lover for meget»), altså solgte
+    # injiceret telemetri som egen indsigt. `flag` beskriver nu KUN data —
+    # hvad der mangler — ikke hvad nogen skal gøre. Selve recovery-planen
+    # (`recovery.actions`) bærer stadig handlingsforslagene, på et sted hvor
+    # de er markeret som forslag og ikke som mine tanker.
+    flag = "under 60% tærskel" if score < 60 else None
     recovery = _adherence_recovery_plan(
         score=score,
         low_decisions=low_decisions,

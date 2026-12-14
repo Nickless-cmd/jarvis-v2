@@ -12,7 +12,17 @@ from core.services import mcp_auth
 
 @pytest.fixture(autouse=True)
 def _egen_fil(tmp_path, monkeypatch):
-    monkeypatch.setattr(mcp_auth, "TOKENS_PATH", tmp_path / "mcp_tokens.json")
+    """Peger token-filen paa ``tmp_path`` gennem FUNKTIONEN, ikke en konstant.
+
+    ``TOKENS_PATH`` blev beregnet ved import og hardcodede ``~/.jarvis-v2``, saa
+    ``JARVIS_HOME``-skjoldet i conftest ikke daekkede den. Fixturen holdt
+    ulykken vaek her — men kun fordi den findes. Enhver ANDEN test der kaldte
+    ``set_token`` uden at overskrive konstanten skrev i produktionens
+    token-lager. Rettet 16/10-2026 til kaldstids-oplosning, samme form som
+    ``agent_transcript.transcript_dir()``.
+    """
+    fil = tmp_path / "mcp_tokens.json"
+    monkeypatch.setattr(mcp_auth, "tokens_path", lambda: fil)
     yield
 
 
@@ -26,7 +36,7 @@ def test_gemt_token_kan_laeses_igen():
 def test_filen_er_kun_laesbar_for_ejeren():
     import os
     mcp_auth.set_token("s", access_token="abc")
-    assert oct(os.stat(mcp_auth.TOKENS_PATH).st_mode)[-3:] == "600"
+    assert oct(os.stat(mcp_auth.tokens_path()).st_mode)[-3:] == "600"
 
 
 def test_ukendt_server_har_intet_token():
@@ -74,3 +84,23 @@ def test_manglende_env_giver_ingen_authorization():
 
 def test_uden_token_og_uden_config_er_der_ingen_headers():
     assert mcp_auth.resolve_headers("s", {}) == {}
+
+
+# ── Et ulæseligt `expires_at` er ikke «intet at fornye» (4/10-2026) ───────────
+#
+# Tidsstemplet FINDES, men kan ikke læses. Før svarede vi False — og tokenet blev
+# aldrig fornyet, så auth fejlede senere med en fejl der pegede på credentials i
+# stedet for på tidsstemplet.
+
+def test_ulaeseligt_expires_at_fornyer(monkeypatch):
+    monkeypatch.setattr(
+        mcp_auth, "get_token",
+        lambda name: {"access_token": "a", "expires_at": "ikke-et-tal"},
+    )
+    assert mcp_auth.needs_refresh("s") is True
+
+
+def test_manglende_expires_at_er_stadig_intet_at_fornye(monkeypatch):
+    """Modprøven: uden et tidsstempel er der intet at sammenligne med."""
+    monkeypatch.setattr(mcp_auth, "get_token", lambda name: {"access_token": "a"})
+    assert mcp_auth.needs_refresh("s") is False

@@ -14,11 +14,15 @@ Kilde: db_central_incidents (persistente incidents). Self-safe. Relateret: [[cen
 """
 from __future__ import annotations
 
+import logging
+import re
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
 from core.runtime.db_core import connect
+
+logger = logging.getLogger(__name__)
 
 _SEVERITY_RANK = {"severe": 3, "error": 2, "warning": 1, "info": 0}
 
@@ -141,9 +145,164 @@ def build_rca_surface() -> dict[str, Any]:
     return {"unresolved": unresolved, "next_incident": nxt, "recent_rca": rcas, "felt": felt}
 
 
+def _norm_msg(s: str) -> str:
+    """Besked uden tal og tidsstempler — så to forekomster af SAMME fejl ligner hinanden."""
+    return re.sub(r"\d+", "#", str(s or "").lower()).strip()[:200]
+
+
+def recurring_nerves(*, min_unresolved: int = 3, limit: int = 5) -> list[dict[str, Any]]:
+    """Grupper af uløste incidents der deler en FEJLSIGNATUR — ikke blot et sted. READ-ONLY.
+
+    (13/11-2026, foerste version) Grupperede paa `(cluster, nerve)`. Det maaler at noget
+    sker samme STED, ikke at det er samme FEJL: seks incidents paa én nerve kan vaere
+    seks forskellige problemer. Fundet er relevant for en undersoegelse, men det er en
+    staerkere paastand at kalde dem én gentaget rodaarsag. (Bjørns indvending, og den
+    er rigtig.)
+
+    Grupperingen er nu `(cluster, nerve, kind)`, og hver gruppe baerer:
+      * ``same_message``      — om alle raekker deler samme normaliserede besked, saa
+                                «samme fejl» er MAALT og ikke antaget
+      * ``distinct_messages`` — hvor mange forskellige beskeder der faktisk ligger
+      * ``enforcement``       — om gruppen er gate-haandhaevelser (``gate_enforce`` +
+                                ``info``). Det er ikke et uloest problem: det er en
+                                vagt der virkede. Den rangeres nederst, for en
+                                forpligtelse om at «grave i» en fungerende gate
+                                sender mig ud i at undersoege noget der ikke er i
+                                stykker.
+    """
+    try:
+        from core.runtime.db_central_incidents import list_central_incidents
+        rows = list_central_incidents(limit=200, unresolved_only=True)
+    except Exception as exc:
+        logger.warning("rca: kunne ikke hente incidents: %s", exc)
+        return []
+    agg: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for r in rows:
+        key = (str(r.get("cluster") or ""), str(r.get("nerve") or ""),
+               str(r.get("kind") or ""))
+        agg.setdefault(key, []).append(r)
+    out: list[dict[str, Any]] = []
+    for (cluster, nerve, kind), group in agg.items():
+        if len(group) < int(min_unresolved):
+            continue
+        msgs = {_norm_msg(r.get("message")) for r in group}
+        sev = max((str(r.get("severity") or "") for r in group),
+                  key=lambda s: _SEVERITY_RANK.get(s, 0))
+        out.append({
+            "cluster": cluster,
+            "nerve": nerve,
+            "kind": kind,
+            "unresolved": len(group),
+            "same_message": len(msgs) == 1,
+            "distinct_messages": len(msgs),
+            "enforcement": kind == "gate_enforce" and sev == "info",
+            # (13/12-2026) Samme klasse som `enforcement`, men uden en adfærd at ændre:
+            # en EKSTERN hændelse som et forsvar ALLEREDE har håndteret. Målt i drift:
+            # `infra/pfsense_security/security` stod med 9 uløste, alle severity=info,
+            # alle med beskeden «… BLOKERET af pfSense». `kind="security"` skrives fra
+            # præcis ét sted (infra_sense.py:602) og betyder altid netop det.
+            #
+            # Antallet er ikke en fejlrate: internettet scanner konstant, og
+            # `expire_orphan_incidents` lukker dem efter 6 timer — så hviletilstanden er
+            # «scan-rate × 6 timer» ≈ 9-10, ikke nul. En forpligtelse om at «grave i» den
+            # kan derfor ALDRIG indfries, og adherence faldt til 33 % (imperativ band) på
+            # netop den beslutning. Synlighed er rigtigt; en bindende forpligtelse er løgn.
+            "handled": kind == "security" and sev == "info",
+            "oldest_id": min(int(r.get("id") or 0) for r in group),
+            "severity": sev,
+            "message": str(group[0].get("message") or "")[:160],
+        })
+    # Ægte fejl før fungerende værn; derefter efter antal og alvor.
+    out.sort(key=lambda d: (bool(d["enforcement"] or d.get("handled")),
+                            -int(d["unresolved"]),
+                            -_SEVERITY_RANK.get(str(d["severity"]), 0)))
+    return out[:limit]
+
+
 def record_rca(*, trigger: str = "cadence", last_visible_at: str = "") -> dict[str, object]:
-    """Cadence: observér uløst-antal + næste-mål (metadata-only). Self-safe. Investigerer IKKE
-    automatisk — det er en bevidst handling."""
+    """Cadence: observér uløst-antal + næste-mål — og lad et GENTAGET mønster lande.
+
+    (13/11-2026) Produceren observerede kun metadata: 15 uløste, 6 af dem paa samme
+    nerve, og intet fulgte. En nerve der fejler seks gange er ikke seks hændelser —
+    det er én systemisk fejl. Den lander nu som en bindende forpligtelse, og
+    `evidence` bærer de maalte tal saa stoej-vetoet ikke doemmer et MAALT fund
+    som stoej (det veto er bygget til FORMULEREDE moenstre, ikke til maalinger).
+
+    Investigerer stadig IKKE automatisk — at grave er en bevidst handling.
+    """
     surf = build_rca_surface()
     _observe("pending", {"unresolved": surf["unresolved"], "has_next": bool(surf["next_incident"])})
-    return {"status": "ok", "unresolved": surf["unresolved"]}
+    out: dict[str, object] = {"status": "ok", "unresolved": surf["unresolved"]}
+    rec = recurring_nerves()
+    if rec:
+        top = rec[0]
+        n = int(top["unresolved"])
+        try:
+            from core.services.central_consequence import land_decision
+            # (13/11-2026) Paastanden foelger nu maalingen, ikke en staerkere antagelse:
+            # gruppen er dannet paa FEJLSIGNATUR (cluster+nerve+kind), og `same_message`
+            # siger om beskeden ogsaa er identisk. En gruppe der kun deler sted er ikke
+            # en gentaget rodaarsag, og en gate-haandhaevelse er ikke et uloest problem.
+            if top["enforcement"]:
+                # (13/11-2026, tredje runde — Bjørns anden indvending) «med samme
+                # begrundelse» stod ubetinget, ogsaa naar `same_message` var False.
+                # Paastanden skal foelge maalingen: er beskederne ikke identiske, er
+                # det stadig en fungerende gate, men jeg ved ikke at grunden er den
+                # samme — og saa maa jeg ikke sige det.
+                if top["same_message"]:
+                    directive = (f"Jeg blev standset {n} gange af gaten "
+                                 f"«{top['nerve']}» med samme begrundelse — skift adfærd, "
+                                 f"ikke gate")
+                    grund = (f"Gaten har blokeret {n} gange paa "
+                             f"{top['cluster']}/{top['nerve']} ({top['kind']}) med IDENTISK "
+                             f"besked. Det er ikke en fejl i vagten: den virker. Det er min "
+                             f"adfærd der gentager sig, og det er den der skal aendre sig. "
+                             f"Besked: {top['message']}")
+                else:
+                    directive = (f"Jeg blev standset {n} gange af gaten "
+                                 f"«{top['nerve']}» — skift adfærd, ikke gate")
+                    grund = (f"Gaten har blokeret {n} gange paa "
+                             f"{top['cluster']}/{top['nerve']} ({top['kind']}), men med "
+                             f"{top['distinct_messages']} FORSKELLIGE beskeder. At vagten "
+                             f"virker er maalt; at begrundelsen er den samme er det IKKE. "
+                             f"Seneste: {top['message']}")
+            elif top.get("handled"):
+                # (13/12-2026) Et forsvar der ALLEREDE har haandteret haendelsen: pfSense
+                # blokerede scannet. Der er intet at grave i og ingen adfaerd at aendre —
+                # saa der landes INGEN forpligtelse. Den skal stadig SES: `_observe`
+                # baerer den til Centralens feed, og `skipped` baerer den til kalderen.
+                # Tavshed ville vaere det modsatte problem (jf. dec_cbbe38f54815).
+                out["skipped"] = {
+                    "cluster": top["cluster"],
+                    "nerve": top["nerve"],
+                    "kind": top["kind"],
+                    "unresolved": n,
+                    "reason": ("ekstern haendelse som forsvaret allerede har blokeret — "
+                               "synlighed, ikke en forpligtelse; antallet er "
+                               "scan-rate x udloebsvinduet, ikke en fejlrate"),
+                }
+                _observe("handled_external", out["skipped"])
+            else:
+                samlet = ("med identisk besked" if top["same_message"]
+                          else f"med {top['distinct_messages']} forskellige beskeder")
+                directive = (f"Grav i {top['cluster']}/{top['nerve']} — {n} uløste "
+                             f"incidents af typen «{top['kind']}»")
+                grund = (f"{n} uløste incidents af SAMME type ({top['kind']}) {samlet} på "
+                         f"{top['cluster']}/{top['nerve']}. Grupperet på fejlsignatur, ikke "
+                         f"på sted — de øvrige incidents på nerven tælles ikke med her. "
+                         f"Seneste: {top['message']}")
+            out["landing"] = land_decision(
+                "rca",
+                directive,
+                subject=f"recurring:{top['cluster']}/{top['nerve']}/{top['kind']}",
+                rationale=grund,
+                trigger_cue="naar flere uloeste incidents deler samme fejlsignatur",
+                priority=60,
+                evidence=(f"uloeste={n} samme_besked={top['same_message']} "
+                          f"forskellige_beskeder={top['distinct_messages']} "
+                          f"severity={top['severity']} incidenter_i_alt={surf['unresolved']}"),
+                evidence_source="central_rca.recurring_nerves",
+            )
+        except Exception as exc:
+            logger.warning("rca: kunne ikke lande gentaget moenster: %s", exc)
+    return out

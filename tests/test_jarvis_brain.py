@@ -447,6 +447,23 @@ def test_rebuild_index_idempotent(tmp_path, monkeypatch):
     assert n2 == 0
 
 
+def test_rebuild_index_skips_yaml_for_unchanged_files(tmp_path, monkeypatch):
+    """Fem-minutters-passet må ikke parse hele brain når intet er ændret."""
+    from core.services import jarvis_brain
+    monkeypatch.setattr(jarvis_brain, "_workspace_root", lambda: tmp_path / "ws")
+    monkeypatch.setattr(jarvis_brain, "_state_root", lambda: tmp_path / "state")
+    jarvis_brain.write_entry(
+        kind="fakta", title="Uændret", content="krop",
+        visibility="personal", domain="d", skip_temporal=True,
+    )
+
+    def _maa_ikke_parse(_path):
+        raise AssertionError("uændret fil blev YAML-parset")
+
+    monkeypatch.setattr(jarvis_brain, "parse_frontmatter", _maa_ikke_parse)
+    assert jarvis_brain.rebuild_index_from_files() == 0
+
+
 def test_rebuild_index_picks_up_manual_file(tmp_path, monkeypatch):
     from core.services import jarvis_brain
     monkeypatch.setattr(jarvis_brain, "_workspace_root", lambda: tmp_path / "ws")
@@ -469,3 +486,75 @@ def test_rebuild_index_picks_up_manual_file(tmp_path, monkeypatch):
     assert n == 1
     e = jarvis_brain.read_entry(eid)
     assert e.title == "Manual"
+
+
+def test_rebuild_index_counts_missing_frontmatter_once_without_traceback(
+    tmp_path, monkeypatch, caplog,
+):
+    """Headerløse filer må være synlige uden én traceback per fil."""
+    from core.services import jarvis_brain
+
+    monkeypatch.setattr(jarvis_brain, "_workspace_root", lambda: tmp_path / "ws")
+    monkeypatch.setattr(jarvis_brain, "_state_root", lambda: tmp_path / "state")
+    fakta_dir = jarvis_brain.brain_dir() / "fakta"
+    fakta_dir.mkdir(parents=True, exist_ok=True)
+    (fakta_dir / "uden-frontmatter-1.md").write_text("# Legacy 1\n", encoding="utf-8")
+    (fakta_dir / "uden-frontmatter-2.md").write_text("# Legacy 2\n", encoding="utf-8")
+
+    eid = jarvis_brain.new_brain_id()
+    (fakta_dir / "gyldig.md").write_text(
+        "---\n"
+        f"id: {eid}\n"
+        "kind: fakta\nvisibility: personal\ndomain: d\n"
+        "title: Gyldig\ncreated_at: 2026-11-24T10:00:00+00:00\n"
+        "updated_at: 2026-11-24T10:00:00+00:00\n"
+        "---\n\nbody\n",
+        encoding="utf-8",
+    )
+
+    with caplog.at_level("WARNING", logger=jarvis_brain.__name__):
+        assert jarvis_brain.rebuild_index_from_files() == 1
+
+    warnings = [
+        record for record in caplog.records
+        if record.name == jarvis_brain.__name__ and record.levelname == "WARNING"
+    ]
+    assert len(warnings) == 1
+    assert "2" in warnings[0].getMessage()
+    assert "frontmatter" in warnings[0].getMessage()
+    assert warnings[0].exc_info is None
+
+
+def test_rebuild_index_opdaterer_fil_uden_updated_at(tmp_path, monkeypatch):
+    """11/10-2026: en fil UDEN `updated_at` i frontmatter kunne ikke opdateres.
+
+    UPDATE-grenen sendte `fm.get("updated_at")` direkte, og kolonnen er NOT NULL —
+    så anden kørsel (file_hash ændret) kastede IntegrityError og dræbte HELE
+    reindex-passet, ikke bare den ene fil. INSERT-grenen faldt allerede tilbage
+    til created_at; nu gør UPDATE det samme.
+    """
+    from core.services import jarvis_brain
+    monkeypatch.setattr(jarvis_brain, "_workspace_root", lambda: tmp_path / "ws")
+    monkeypatch.setattr(jarvis_brain, "_state_root", lambda: tmp_path / "state")
+    fakta_dir = jarvis_brain.brain_dir() / "fakta"
+    fakta_dir.mkdir(parents=True, exist_ok=True)
+    eid = jarvis_brain.new_brain_id()
+    # Bevidst UDEN updated_at — kun created_at.
+    md = (
+        "---\n"
+        f"id: {eid}\n"
+        "kind: fakta\nvisibility: personal\ndomain: d\n"
+        "title: UdenUpdatedAt\ncreated_at: 2026-05-02T10:00:00+00:00\n"
+        "salience_base: 1.0\nsalience_bumps: 0\nstatus: active\n"
+        "trigger: spontaneous\n"
+        "---\n\nfoerste krop\n"
+    )
+    sti = fakta_dir / "manual.md"
+    sti.write_text(md, encoding="utf-8")
+    # Foerste pass: INSERT-grenen (har fallback) — filen kommer ind.
+    assert jarvis_brain.rebuild_index_from_files() == 1
+    # AEndr kroppen → file_hash skifter → UPDATE-grenen rammes.
+    sti.write_text(md.replace("foerste krop", "aendret krop"), encoding="utf-8")
+    # Kastede IntegrityError foer fixet — og tog hele passet med sig.
+    assert jarvis_brain.rebuild_index_from_files() == 1
+    assert jarvis_brain.read_entry(eid).title == "UdenUpdatedAt"

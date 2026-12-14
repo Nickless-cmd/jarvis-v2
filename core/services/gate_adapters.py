@@ -9,9 +9,12 @@ Disse tre hører til TruthGate-clusteret (post_output, kognitiv → fail-OPEN).
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from core.services.gate_kernel import Decision, GateClass, Verdict
+
+logger = logging.getLogger(__name__)
 
 
 def claim_scanner_adapter(ctx: dict[str, Any]) -> Verdict:
@@ -27,6 +30,53 @@ def claim_scanner_adapter(ctx: dict[str, Any]) -> Verdict:
         return Verdict("claim_scanner", Decision.YELLOW, "uverificerede claims markeret (fodnote)",
                        action="warn", evidence={"annotated": True})
     return Verdict("claim_scanner", Decision.GREEN, "ren")
+
+
+def fabricated_claim_adapter(ctx: dict[str, Any]) -> Verdict:
+    """detect_fabricated_work_claims: work-claim uden tool-evidens → YELLOW.
+
+    Dækker et hul de to andre truth-adaptere ikke har: `scan_response` og
+    `fact_gate_enforce` læser begge kun TEKSTEN. Denne adapter kobler påstanden
+    til de værktøjer der faktisk kørte i samme run — «jeg har committet X» uden
+    et commit-kald i runnet er en anden fejl end et forkert tal.
+
+    Målt 7/11-2026: funktionen havde nul kaldesteder i produktion (kun en
+    kommentar og sin egen definition), så hele evidens-koblingen var død kode.
+    Den kører nu som skygge-gate via ``gate_shadow._GATES`` — ren
+    observabilitet; den blokerer eller omskriver aldrig teksten.
+    """
+    text = str(ctx.get("text") or "")
+    if not text.strip():
+        return Verdict("fabricated_claim", Decision.GREEN, "empty")
+    tools = ctx.get("tool_names") or ctx.get("tools_used") or []
+    from core.services.claim_scanner import detect_fabricated_work_claims
+    claims = detect_fabricated_work_claims(text, list(tools)) or []
+    if not claims:
+        return Verdict("fabricated_claim", Decision.GREEN, "alle work-claims har tool-evidens")
+    lead = claims[0]
+    # Revisionsspor: én post pr. fund, så en enkelt dom kan efterprøves.
+    from core.runtime.db_gate_verdicts import record_claim_audit
+    for _c in claims:
+        try:
+            record_claim_audit(
+                run_id=str(ctx.get("run_id") or ""),
+                session_id=str(ctx.get("session_id") or ""),
+                pattern_name=_c.pattern_name,
+                matched_text=_c.matched_text,
+                tools_in_run=list(tools),
+            )
+        except Exception:
+            logger.warning("fabricated_claim audit-skrivning fejlede", exc_info=True)
+    return Verdict(
+        "fabricated_claim",
+        Decision.YELLOW,
+        f"{len(claims)} work-claim(s) uden tool-evidens: {lead.pattern_name}",
+        action="warn",
+        detected_text=str(lead.matched_text)[:120],
+        trigger_pattern=str(lead.pattern_name),
+        session_id=str(ctx.get("session_id") or ""),
+        run_id=str(ctx.get("run_id") or ""),
+    )
 
 
 def fact_gate_adapter(ctx: dict[str, Any]) -> Verdict:
@@ -71,17 +121,54 @@ def fact_gate_adapter(ctx: dict[str, Any]) -> Verdict:
     return Verdict("fact_gate", Decision.GREEN, "ok")
 
 
+def _publish_diagnosis_event(kind: str, result: Any, session_id: str, run_id: str) -> None:
+    """Publicér det signal mood-regulatoren abonnerer på.
+
+    Self-safe: et tabt signal er ikke et tabt output — gaten må ikke vælte turen.
+    """
+    try:
+        from core.eventbus.bus import event_bus
+        event_bus.publish(kind, {
+            "session_id": session_id, "run_id": run_id,
+            "claim": getattr(result, "claim_snippet", ""),
+            "pattern": getattr(result, "pattern", ""),
+            "blocked": False, "annotated": False,
+        })
+    except Exception:  # signal-tab maa ikke koste turens sandheds-verdict
+        pass
+
+
 def diagnosis_adapter(ctx: dict[str, Any]) -> Verdict:
-    """analyze_completion_claim: blocked→RED, ikke-verificeret completion→YELLOW."""
+    """Uverificeret completion-claim ELLER diagnose → YELLOW 'warn'.
+
+    Publicerer samtidig ``promise.unverified`` og ``diagnosis.unverified``, som
+    ``central_mood_regulator`` mapper til correction/confabulation. Uden dem var den
+    mapping død kode: den eneste publisher var ``diagnosis_gate_enforce``, som intet
+    kaldested har (målt 7/11-2026) — så Jarvis' stemning blev aldrig jordet når han
+    konfabulerede eller lovede noget han ikke havde gjort.
+    """
     text = str(ctx.get("text") or "")
     tools = ctx.get("tools_used") or ctx.get("tool_names") or []
-    from core.services.diagnosis_gate import analyze_completion_claim
-    r = analyze_completion_claim(text, tools_used=list(tools))
+    session_id = str(ctx.get("session_id") or "")
+    run_id = str(ctx.get("run_id") or "")
+    from core.services.diagnosis_gate import analyze_completion_claim, analyze_diagnosis
+
     # 2026-07-06: diagnosis blokerer aldrig mere → uverificeret completion-claim
     # bliver YELLOW 'warn' (fodnote i bunden), ikke RED 'block'.
-    if getattr(r, "detected", False) and not getattr(r, "verified", True):
+    promise = analyze_completion_claim(text, tools_used=list(tools))
+    if getattr(promise, "detected", False) and not getattr(promise, "verified", True):
+        _publish_diagnosis_event("promise.unverified", promise, session_id, run_id)
         return Verdict("diagnosis", Decision.YELLOW,
-                       getattr(r, "reason", "") or "uverificeret completion", action="warn")
+                       getattr(promise, "reason", "") or "uverificeret completion",
+                       action="warn")
+
+    diag = analyze_diagnosis(text, tools_used=list(tools))
+    if getattr(diag, "detected", False) and not getattr(diag, "verified", True):
+        _publish_diagnosis_event("diagnosis.unverified", diag, session_id, run_id)
+        return Verdict("diagnosis", Decision.YELLOW,
+                       getattr(diag, "reason", "") or "uverificeret diagnose",
+                       action="warn")
+
     return Verdict("diagnosis", Decision.GREEN, "ok")
 
 

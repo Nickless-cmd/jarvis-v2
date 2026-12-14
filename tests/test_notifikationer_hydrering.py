@@ -257,6 +257,77 @@ def test_svar_for_run_er_tom_for_ukendt_koersel(isolated_runtime) -> None:
     assert svar_for_run("findes-ikke") == ""
 
 
+def _saet_frisk_outcome(**felter) -> None:
+    """Skriv `_LAST_VISIBLE_RUN_OUTCOME` som `set_last_visible_run_outcome` gør."""
+    from core.services import visible_runs as vr
+
+    vr._LAST_VISIBLE_RUN_OUTCOME = dict(felter)
+
+
+def test_svar_for_run_giver_aldrig_chiffertekst_fra_den_friske_hukommelse(isolated_runtime) -> None:
+    """Den friske in-memory gren er en ANDEN vej til samme svar — og den
+    manglede det vaern DB-grenen har (maalt 25/11-2026).
+
+    `set_last_visible_run_outcome` saetter `_LAST_VISIBLE_RUN_OUTCOME`
+    synkront, og `svar_for_run` laeser den FOER DB-raekken (saa svaret findes
+    i det oejeblik raekken foedes). Returnerede den teksten raat, slap
+    `enc:v1:…` ud til `run_done`-kortet — en bredt laest flade. Det er
+    praecis den fejlklasse `laesbaar_preview` blev skrevet for, og garantien
+    «aldrig chiffertekst ud» gjaldt kun den ene af de to veje.
+    """
+    import base64
+    from datetime import UTC, datetime
+
+    from core.services import visible_runs as vr
+    from core.services.visible_preview_crypto import PLADSHOLDER_KRYPTERET
+    from core.services.visible_runs_sections.run_finalization import svar_for_run
+
+    chiffer = "enc:v1:" + base64.b64encode("hemmeligt medlems-svar".encode()).decode()
+    _saet_frisk_outcome(
+        run_id="r-frisk",
+        status="completed",
+        finished_at=datetime.now(UTC).isoformat(),
+        text_preview=chiffer,
+        user_id="ukendt-uden-noegle",
+        session_id="chat-ukendt",
+    )
+    try:
+        svar = svar_for_run("r-frisk")
+    finally:
+        vr._LAST_VISIBLE_RUN_OUTCOME = None
+
+    assert svar == PLADSHOLDER_KRYPTERET, (
+        f"chiffertekst slap ud af den friske gren: {svar[:60]!r}"
+    )
+
+
+def test_svar_for_run_lader_klartekst_passere_fra_den_friske_hukommelse(isolated_runtime) -> None:
+    """Vaernet maa ikke goere den normale vej langsommere eller tom.
+
+    Klartekst er allerede et svar; `laesbaar_preview` skal vaere en
+    pass-through, ellers ville hver eneste friske kørsel miste sin tekst.
+    """
+    from datetime import UTC, datetime
+
+    from core.services import visible_runs as vr
+    from core.services.visible_runs_sections.run_finalization import svar_for_run
+
+    _saet_frisk_outcome(
+        run_id="r-frisk-klar",
+        status="completed",
+        finished_at=datetime.now(UTC).isoformat(),
+        text_preview="Jeg byggede det, og her er hvad jeg fandt.",
+        user_id="1246415163603816499",
+        session_id="chat-1",
+    )
+    try:
+        svar = svar_for_run("r-frisk-klar")
+    finally:
+        vr._LAST_VISIBLE_RUN_OUTCOME = None
+
+    assert svar == "Jeg byggede det, og her er hvad jeg fandt."
+
+
 def test_run_done_baerer_svaret_ikke_kun_titlen(isolated_runtime, monkeypatch) -> None:
     """Kortet blev foedt med en titel og en TOM tekst, saa fladen kunne sige
     at der var et svar uden at vise det (Bjoern 26/9-2026)."""
@@ -320,3 +391,108 @@ def test_godkendelse_i_den_aktive_samtale_skjules_IKKE(isolated_runtime, monkeyp
     poster = h.feed("bjorn", er_owner=True, aktiv_session="chat-her")
     assert len(poster) == 1
     assert poster[0]["kan_afgoere"] is True
+
+
+# --- Foraeldede familier (maalt 7/11-2026) ---------------------------------
+# Ingen kvitterer infra_security / session_inbox / reach_out / release. De
+# stod aabne i op til 24 dage og blev loadet, JSON-parset og sendt til Desk
+# ved HVER poll (hvert 8. sekund).
+
+def _alder(nid: str, dage: int) -> None:
+    from datetime import UTC, datetime, timedelta
+    from core.runtime.db import connect
+    ts = (datetime.now(UTC) - timedelta(days=dage)).isoformat()
+    with connect() as conn:
+        conn.execute("UPDATE notifikationer SET oprettet=? WHERE id=?", (ts, nid))
+        conn.commit()
+
+
+def _frisk_feed(h, monkeypatch):
+    """Nulstil throttlen, saa feed() faktisk faar lov at lukke."""
+    monkeypatch.setattr(h, "_sidst_foraeldet", None)
+    return h.feed("bjorn", er_owner=True)
+
+
+def test_feed_lukker_aldrende_stoejfamilier_men_ikke_friske(isolated_runtime, monkeypatch) -> None:
+    from core.runtime.db import connect
+    from core.services import notifikationer as n
+    from core.services import notifikationer_hydrering as h
+
+    gamle = {}
+    for slags in ("infra_security", "session_inbox:genstart",
+                 "session_inbox:proactivity-bridge"):
+        gamle[slags] = n.opret(user_id="bjorn", slags=slags, kilde="egen",
+                               ref=f"{slags}-gammel", titel=f"{slags} gammel")
+        _alder(gamle[slags], 3)
+    frisk = n.opret(user_id="bjorn", slags="infra_security", kilde="egen",
+                    ref="infra-frisk", titel="frisk")
+
+    poster = _frisk_feed(h, monkeypatch)
+
+    assert [p["id"] for p in poster] == [frisk]
+    # Intet gaar tabt: raekkerne ligger i historikken med udfald «foraeldet».
+    with connect() as conn:
+        udfald = {r[0]: (r[1], r[2]) for r in conn.execute(
+            "SELECT id, klaret, udfald FROM notifikationer WHERE klaret IS NOT NULL")}
+    assert set(udfald) == set(gamle.values())
+    assert all(k is not None and u == "foraeldet" for k, u in udfald.values())
+    assert {t["id"] for t in h.tidligere("bjorn", er_owner=True)} == set(gamle.values())
+
+
+def test_reach_out_og_release_har_laengere_graense(isolated_runtime, monkeypatch) -> None:
+    from core.services import notifikationer as n
+    from core.services import notifikationer_hydrering as h
+
+    tre = n.opret(user_id="bjorn", slags="reach_out", kilde="egen", ref="r3", titel="3 dage")
+    otte = n.opret(user_id="bjorn", slags="reach_out", kilde="egen", ref="r8", titel="8 dage")
+    rel = n.opret(user_id="bjorn", slags="release", kilde="egen", ref="v8", titel="release 8 dage")
+    _alder(tre, 3)
+    _alder(otte, 8)
+    _alder(rel, 8)
+
+    assert [p["id"] for p in _frisk_feed(h, monkeypatch)] == [tre]
+
+
+def test_feed_lukker_aldrig_noget_der_kan_vaere_en_opgave(isolated_runtime, monkeypatch) -> None:
+    """Godkendelser afgoeres hos ejeren; keymaker/reminder/approval_expired kan
+    vaere noget nogen skal handle paa. Alder alene er ikke et skoen."""
+    from core.services import approval_runtime
+    from core.services import notifikationer as n
+    from core.services import notifikationer_hydrering as h
+
+    monkeypatch.setattr(approval_runtime, "alle_pending_for_owner", lambda uid: [])
+    monkeypatch.setattr(approval_runtime, "state",
+                        lambda aid: {"status": "pending", "tool_name": "bash"})
+    ids = [
+        n.opret(user_id="bjorn", slags="approval", kilde="approval", ref="a-1", titel="a"),
+        n.opret(user_id="bjorn", slags="keymaker_key_pending", kilde="egen", ref="k", titel="k"),
+        n.opret(user_id="bjorn", slags="reminder", kilde="egen", ref="rem", titel="rem"),
+        n.opret(user_id="bjorn", slags="approval_expired", kilde="egen", ref="ae", titel="ae"),
+    ]
+    for nid in ids:
+        _alder(nid, 30)
+
+    assert {p["id"] for p in _frisk_feed(h, monkeypatch)} == set(ids)
+
+
+def test_feed_throttler_lukningen_og_overlever_en_fejl(isolated_runtime, monkeypatch) -> None:
+    from core.services import notifikationer as n
+    from core.services import notifikationer_hydrering as h
+
+    kald = []
+    ægte = n.luk_foraeldede
+    monkeypatch.setattr(n, "luk_foraeldede", lambda *a, **k: kald.append(1) or ægte(*a, **k))
+    monkeypatch.setattr(h, "_sidst_foraeldet", None)
+
+    h.feed("bjorn", er_owner=True)
+    h.feed("bjorn", er_owner=True)
+    assert kald == [1], "anden poll inden for intervallet maa ikke skrive"
+
+    # En lukning der kaster maa ikke tomme feeden for det andet.
+    frisk = n.opret(user_id="bjorn", slags="infra_security", kilde="egen",
+                    ref="i-frisk", titel="frisk")
+    def sprang(*_a, **_k):
+        raise RuntimeError("db laast")
+    monkeypatch.setattr(n, "luk_foraeldede", sprang)
+    monkeypatch.setattr(h, "_sidst_foraeldet", None)
+    assert [p["id"] for p in h.feed("bjorn", er_owner=True)] == [frisk]

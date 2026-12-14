@@ -3,9 +3,13 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+from apps.api.jarvis_api.ui_static import DeskUiFiles, ui_build_dir
+from apps.api.jarvis_api.mcp_slash_rewrite import McpSlashRewrite
+
+
 
 from core.services.heartbeat_runtime import (
     start_heartbeat_scheduler,
@@ -76,6 +80,10 @@ from core.services.session_inbox import (
     start_session_inbox,
     stop_session_inbox,
 )
+from core.services.post_run_compaction import (
+    start_post_run_compaction,
+    stop_post_run_compaction,
+)
 from core.services.auto_remember_subscriber import (
     start_auto_remember_subscriber,
     stop_auto_remember_subscriber,
@@ -105,9 +113,21 @@ from apps.api.jarvis_api.routes.companion import router as companion_router
 from apps.api.jarvis_api.routes.files import router as files_router
 from apps.api.jarvis_api.routes.visning import router as visning_router
 from apps.api.jarvis_api.routes.chat import router as chat_router
+from apps.api.jarvis_api.routes.chat_run_streams import (
+    router as chat_run_streams_router,
+)
+from apps.api.jarvis_api.routes.chat_workspace_trust import (
+    router as chat_workspace_trust_router,
+)
+from apps.api.jarvis_api.routes.chat_inbox import (
+    router as chat_inbox_router,
+)
 from apps.api.jarvis_api.routes.review import router as review_router
 from apps.api.jarvis_api.routes.mobile_memory import router as mobile_memory_router
 from apps.api.jarvis_api.routes.chat_stream_v2 import router as chat_stream_v2_router
+from apps.api.jarvis_api.routes.flade_deferred_turn import (
+    router as flade_deferred_turn_router,
+)
 from apps.api.jarvis_api.routes.cowork import router as cowork_router
 from apps.api.jarvis_api.routes.plugins import router as plugins_router
 from apps.api.jarvis_api.routes.totp import router as totp_router
@@ -116,8 +136,11 @@ from apps.api.jarvis_api.routes.transcribe import router as transcribe_router
 from apps.api.jarvis_api.routes.health import router as health_router
 from apps.api.jarvis_api.routes.jarvisx import router as jarvisx_router
 from apps.api.jarvis_api.routes.status import router as status_router
+from apps.api.jarvis_api.routes.peak import router as peak_router
 from apps.api.jarvis_api.routes.sensory import router as sensory_router
 from apps.api.jarvis_api.routes.live import router as live_router
+from apps.api.jarvis_api.routes.browser_stream import router as browser_stream_router
+from apps.api.jarvis_api.routes.desktop_stream import router as desktop_stream_router
 from apps.api.jarvis_api.routes.jarvisx_bridge import router as jarvisx_bridge_router
 from apps.api.jarvis_api.routes.tts import router as tts_router
 from apps.api.jarvis_api.routes.voice_live import router as voice_live_router
@@ -127,16 +150,23 @@ from apps.api.jarvis_api.routes.cheap_balancer import router as cheap_balancer_r
 from apps.api.jarvis_api.routes.provider_registry import router as provider_registry_router
 from apps.api.jarvis_api.routes.cheap_lane_control import router as cheap_lane_control_router
 from apps.api.jarvis_api.routes.agent_pool import router as agent_pool_router
+from apps.api.jarvis_api.routes.agent_pool_control import router as agent_pool_control_router
+from apps.api.jarvis_api.routes.agent_approvals import router as agent_approvals_router
+from apps.api.jarvis_api.routes.agent_contract_view import router as agent_contract_view_router
+from apps.api.jarvis_api.routes.chat_projects import router as chat_projects_router
+from apps.api.jarvis_api.routes.chat_documents import router as chat_documents_router
 from apps.api.jarvis_api.routes.agentic_guards import router as agentic_guards_router
 from apps.api.jarvis_api.routes.tool_router import router as tool_router_router
 from apps.api.jarvis_api.routes.anthropic_compat import router as anthropic_compat_router
 from apps.api.jarvis_api.routes.openai_compat import router as openai_compat_router
-from apps.api.jarvis_api.routes.agent_loop import router as agent_loop_router
-from apps.api.jarvis_api.routes.agent_audit import router as agent_audit_router
 from apps.api.jarvis_api.routes.openai_auth import router as openai_auth_router
 from apps.api.jarvis_api.routes.system_health import router as system_health_router
 from apps.api.jarvis_api.routes.internal_discord import router as internal_discord_router
 from apps.api.jarvis_api.routes.internal_errors import router as internal_errors_router
+from apps.api.jarvis_api.routes.internal_run_stream import (
+    router as internal_run_stream_router,
+)
+from apps.api.jarvis_api.routes.routines import router as routines_router
 from apps.api.jarvis_api.mcp_server import create_mcp_app
 from core.eventbus.bus import event_bus
 from core.identity.workspace_bootstrap import ensure_default_workspace
@@ -212,6 +242,9 @@ def create_app() -> FastAPI:
     ensure_default_workspace()
 
     mcp_app = create_mcp_app()
+    from apps.api.jarvis_api.nexus_surface import create_nexus_app
+
+    nexus_app = create_nexus_app()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -316,6 +349,12 @@ def create_app() -> FastAPI:
             logger.warning("kunne ikke starte recovery-dispatcheren", exc_info=True)
         if runtime_services_enabled:
             try:
+                from core.services.routine_runtime import start_routine_runtime
+                start_routine_runtime()
+                logger.info("routine runtime started")
+            except Exception:
+                logger.warning("routine runtime could not start", exc_info=True)
+            try:
                 # Lytterne bor her, men desk'ens chat kører i API-processen.
                 # Relæet leverer den anden proces' events til lokale lyttere
                 # (core/eventbus/krydsproces.py, målt 19/9-2026).
@@ -352,9 +391,17 @@ def create_app() -> FastAPI:
             start_theory_of_mind_tracker()
             start_spatial_entity_ledger()
             start_session_inbox()
+            start_post_run_compaction()
             start_auto_remember_subscriber()
             start_daily_journal_daemon()
             start_discord_gateway()
+            # Vagthund: gatewayens klienttraad doer paa en enkelt 503 fra
+            # Discord og blev aldrig rejst igen — 11 timer doed kanal
+            # 1-2/10-2026. Supervisoren tjekker ejerskabet og rejser den.
+            from core.services.discord_gateway_supervisor import (
+                start_discord_gateway_supervisor,
+            )
+            start_discord_gateway_supervisor()
             start_telegram_gateway()
             start_voice_daemon()
             try:
@@ -366,6 +413,22 @@ def create_app() -> FastAPI:
                 logger.info("approval outbox dispatcher started")
             except Exception as _exc:
                 logger.warning("approval outbox dispatcher start failed: %s", _exc)
+            try:
+                from core.services.nexus_events.dispatcher import start_dispatcher
+
+                start_dispatcher()
+                logger.info("nexus events dispatcher started")
+            except Exception as _exc:
+                logger.warning("nexus events dispatcher start failed: %s", _exc)
+            # Vækninger fyres af en dedikeret tråd (12/11-2026), ikke kun af 60 s-jobbet
+            # via jobkøen: målt 3-59 s for sent (median 32 s). Jobbet er sikkerhedsnet.
+            try:
+                from core.services.wakeup_ticker import start_wakeup_ticker
+
+                start_wakeup_ticker()
+                logger.info("wakeup ticker started")
+            except Exception as _exc:
+                logger.warning("wakeup ticker start failed: %s", _exc)
             try:
                 from core.services.my_projects import ensure_my_projects_running
                 _mp_result = ensure_my_projects_running()
@@ -492,6 +555,29 @@ def create_app() -> FastAPI:
             except Exception as _exc:
                 logger.warning("intentions-fejning fejlede: %s", _exc)
             try:
+                # Udløbne godkendelses-kort (11/11-2026). `sweep_expired` fandtes
+                # men blev kaldt af INGEN i produktionen — kun af tests. Målt
+                # 11/11: fire kort, 5,7–14,5 timer gamle, lå i
+                # `pending_approvals.json` og blev returneret som «ventende».
+                # Klienten ryddede dem ved fristen og fik dem igen to sekunder
+                # senere: en notifikations-løkke og 3.778 kald til
+                # /chat/approvals/pending på fire minutter.
+                from core.services.approval_runtime import sweep_expired
+                _fej = sweep_expired()
+                if _fej.get("fejet"):
+                    logger.info("udloebne godkendelses-kort fejet: %s", _fej)
+            except Exception as _exc:
+                logger.warning("godkendelses-fejning fejlede: %s", _exc)
+            try:
+                # Et stille arbejdsforløb flyttes tilbage til ventende. Kun
+                # eksplicit verificering må markere sideopgaven færdig.
+                from core.services.side_tasks import fej_faerdige as _fej_side
+                _side = _fej_side()
+                if _side.get("tilbage_til_venter"):
+                    logger.info("side-opgaver tilbage til ventende ved opstart: %s", _side)
+            except Exception as _exc:
+                logger.warning("side-opgave-fejning fejlede: %s", _exc)
+            try:
                 # Fase 8: et raad hvis proces doede staar i «deliberating» for
                 # evigt — `run_council_round`s finally naar ikke at koere.
                 from core.services.council_settlement import (
@@ -502,6 +588,13 @@ def create_app() -> FastAPI:
                     logger.info("raad afregnet efter genstart: %s", _raad)
             except Exception as _exc:
                 logger.warning("raads-afregning fejlede: %s", _exc)
+            try:
+                from core.services.agent_contract_service import resume_after_restart
+                _agent_resume = resume_after_restart()
+                if _agent_resume:
+                    logger.info("contract agent restart recovery: %s", _agent_resume)
+            except Exception as _exc:
+                logger.warning("contract agent restart recovery failed: %s", _exc)
             try:
                 from core.services.agent_runtime import recover_crashed_agents
                 recovery = recover_crashed_agents()
@@ -586,6 +679,30 @@ def create_app() -> FastAPI:
         except Exception as _exc:
             logger.warning("assembly prewarm loop dispatch failed: %s", _exc)
 
+        # Erfaring-substratets embedder (24/10-2026). Kold initialisering måler
+        # 153 % CPU i 0,39 s (130 % med threads=4) og efterlader 10-12 tråde —
+        # samme signatur som bygerne på 8011. Uden denne varmning rammer
+        # spidsen den første tur der rører substratet; med den rammer den
+        # opstarten, hvor ingen tur venter. Samme mønster som prewarm ovenfor.
+        try:
+            import threading as _threading
+
+            def _prewarm_experience_embedder() -> None:
+                from core.services.experience_substrate import warm_embedder
+
+                if warm_embedder():
+                    logger.info("experience-substrate embedder prewarm complete")
+                else:
+                    logger.warning("experience-substrate embedder prewarm failed")
+
+            _threading.Thread(
+                target=_prewarm_experience_embedder,
+                name="experience-embedder-prewarm",
+                daemon=True,
+            ).start()
+        except Exception as _exc:
+            logger.warning("experience embedder prewarm dispatch failed: %s", _exc)
+
         # Release-vagten (20/9-2026). GitHub kan ikke skubbe til en klient, saa
         # appen ventede op til 15 min (desktop, electron/main.ts) eller til man
         # gik ind og ud af appen (mobil). Vagten opdager releasen selv og laegger
@@ -601,8 +718,39 @@ def create_app() -> FastAPI:
             except Exception as _exc:
                 logger.warning("release-vagt kunne ikke startes: %s", _exc)
 
+            # Efterladte RUN (14/11-2026). `stamp_visible_run_interrupted`
+            # fandtes, men blev kun kaldt ved opstart og ved nedlukning — saa et
+            # run der doede midt i en tur blev staaende `running` indtil næste
+            # genstart. Raekken laaser sin session: `ChatView` saetter
+            # `bgActive` saa længe `/chat/active-runs` melder den, og klienten
+            # genaabner `subscribe` i det uendelige mod et run der aldrig sender
+            # flere events. Maalt i journalen: attach/detach flere gange i
+            # sekundet paa et KONSTANT `from_idx`. For Bjørn: «streamen resetter
+            # hele tiden».
+            #
+            # Cross-proces (den delte `in_flight_runs` + /proc), saa den ser
+            # ogsaa runtime-processens runs — men stempler kun naar BEGGE
+            # kilder siger at runnet ikke lever. Se modulet for vaernene.
+            try:
+                from core.services.efterladt_run_vagt import start_efterladt_run_vagt
+                start_efterladt_run_vagt()
+            except Exception as _exc:
+                logger.warning("efterladt-run-vagt kunne ikke startes: %s", _exc)
+
+        # Efterladte API-processer (18/10-2026). En genstart efterlod den gamle
+        # proces i live med 172 traade og 261 DB-forbindelser mod samme
+        # jarvis.db. Den lyttede ikke paa porten, saa intet syntes galt — men
+        # den skrev videre som en konkurrerende skriver. Aarsag: KillMode=process
+        # draeber kun MainPID. Vagten venter 90 s (saa en legitim nedlukning er
+        # forbi) og RAPPORTERER; den draeber ikke.
+        try:
+            from core.services.process_identity import start_efterladt_vagt
+            start_efterladt_vagt()
+        except Exception as _exc:
+            logger.warning("efterladt-proces-vagt kunne ikke startes: %s", _exc)
+
         logger.info("jarvis api startup complete")
-        async with mcp_app.lifespan(app):
+        async with mcp_app.lifespan(app), nexus_app.lifespan(app):
             yield
         # FOERST af alt i nedlukningen: saet flaget, saa alt arbejde der naar en
         # naturlig graense kan stoppe selv i stedet for at blive tvunget.
@@ -625,6 +773,13 @@ def create_app() -> FastAPI:
             stop_release_vagt()
         except Exception:
             logger.warning("kunne ikke stoppe release-vagten", exc_info=True)
+        # Stop FØR nedluknings-sweepen nedenfor: begge stempler `running`-rækker,
+        # og vagten skal ikke køre midt i den bogføring der allerede er i gang.
+        try:
+            from core.services.efterladt_run_vagt import stop_efterladt_run_vagt
+            stop_efterladt_run_vagt()
+        except Exception:
+            logger.warning("kunne ikke stoppe efterladt-run-vagten", exc_info=True)
         try:
             from core.runtime.process_lifecycle import markér_nedlukning
             markér_nedlukning("lifespan-shutdown")
@@ -658,7 +813,12 @@ def create_app() -> FastAPI:
                 # post er ikke forfalden for dispatcheren, så en synlig tur
                 # dræbt af nedlukningen ville aldrig blive taget op igen —
                 # arbejdet, værktøjskaldene og checkpointet var tabt ved
-                # genstarten. Autonome kørsler beholder scheduleren.
+                # genstarten.
+                #
+                # Autonome kørsler har ingen scheduler der tager dem (målt
+                # 14/10-2026 — se `session_boot_reconciler`): de stemples
+                # `interrupted` og udløber nu efter genoptagelses-vinduet i
+                # stedet for at ligge urørt for evigt.
                 if str(_r.get("kind") or "visible") == "visible":
                     from core.services.in_flight_runs import settle_recovering
                     settle_recovering(
@@ -702,12 +862,23 @@ def create_app() -> FastAPI:
         _trin: list[tuple[str, object]] = []
         if runtime_services_enabled:
             _trin += [
+                ("stop_routine_runtime",
+                 _senere("core.services.routine_runtime", "stop_routine_runtime")),
                 ("stop_heartbeat_scheduler", stop_heartbeat_scheduler),
                 ("stop_notification_bridge", stop_notification_bridge),
                 ("stop_scheduled_tasks_service", stop_scheduled_tasks_service),
+                ("stop_discord_gateway_supervisor",
+                 _senere("core.services.discord_gateway_supervisor",
+                         "stop_discord_gateway_supervisor")),
                 ("stop_discord_gateway", stop_discord_gateway),
                 ("stop_telegram_gateway", stop_telegram_gateway),
                 ("stop_auto_remember_subscriber", stop_auto_remember_subscriber),
+                ("stop_post_run_compaction", stop_post_run_compaction),
+                ("stop_session_inbox", stop_session_inbox),
+                ("stop_spatial_entity_ledger", stop_spatial_entity_ledger),
+                ("stop_theory_of_mind_tracker", stop_theory_of_mind_tracker),
+                ("stop_metacognition_tracker", stop_metacognition_tracker),
+                ("stop_run_closure_gate", stop_run_closure_gate),
                 ("stop_daily_journal_daemon", stop_daily_journal_daemon),
                 ("stop_voice_daemon", stop_voice_daemon),
                 ("stop_watcher_daemon", _senere("core.services.process_watcher",
@@ -822,9 +993,14 @@ def create_app() -> FastAPI:
             import asyncio
             klient = request.headers.get("x-jarvis-klient") or ""
             version = request.headers.get("x-jarvis-klientversion") or ""
+            # Build-id'et (git-sha) er det ENESTE der kan skelne to builds af
+            # samme version — målt 25/10-2026 stod begge som 0.6.263. Klienten
+            # har sendt det siden da; her blev det kastet væk (målt 20/11-2026).
+            build = request.headers.get("x-jarvis-build") or ""
             if klient and version:
                 from core.services.klient_versioner import noter
-                asyncio.get_running_loop().run_in_executor(None, noter, klient, version)
+                asyncio.get_running_loop().run_in_executor(
+                    None, noter, klient, version, build)
         except Exception as exc:  # noqa: BLE001 — en version er ikke kaldet vaerd
             logger.debug("kunne ikke notere klientversion: %s", exc)
         return await call_next(request)
@@ -892,15 +1068,38 @@ def create_app() -> FastAPI:
     from apps.api.jarvis_api.routes.auth_enheder import router as auth_enheder_router
     app.include_router(auth_enheder_router)
     app.include_router(files_router)
+    from apps.api.jarvis_api.routes.nexus_shared_files import router as nexus_shared_files_router
+    app.include_router(nexus_shared_files_router)
     app.include_router(visning_router)
+    # Klientlog ved renderbeslutningen (25/10-2026, side-155f2dc398). Bærer et
+    # øjebliksbillede af hvad browseren så da en jarvis-ui-blok IKKE blev en
+    # flade. `POST /internal-errors/report` kunne ikke bruges: den er
+    # loopback-only og afviser proxy-forwarded, og desk'en taler gennem Caddy.
+    from apps.api.jarvis_api.routes.flade_log import router as flade_log_router
+    app.include_router(flade_log_router)
+    # G5 lag 2: durable flade-revisioner. Lageret er `core/services/
+    # flade_revision.py`; ruten er kun forbindelsen til Desk.
+    from apps.api.jarvis_api.routes.flade_revision_rute import router as flade_revision_router
+    app.include_router(flade_revision_router)
     app.include_router(chat_router)
+    from apps.api.jarvis_api.routes.desk_operations import router as desk_operations_router
+    app.include_router(desk_operations_router)
+    app.include_router(chat_run_streams_router)
+    # Boy-scout split 3/10-2026: samme /chat-praefiks, egne tillids-ruter.
+    app.include_router(chat_workspace_trust_router)
+    app.include_router(chat_inbox_router)
     app.include_router(review_router)
     app.include_router(mobile_memory_router)
     app.include_router(chat_stream_v2_router)
+    app.include_router(flade_deferred_turn_router)
     from apps.api.jarvis_api.routes.push import router as push_router
     app.include_router(push_router)
     from apps.api.jarvis_api.routes.presence import router as presence_router
     app.include_router(presence_router)
+    from apps.api.jarvis_api.routes.geo import router as geo_router
+    app.include_router(geo_router)
+    from apps.api.jarvis_api.routes.chat_flow_preferences import router as chat_flow_preferences_router
+    app.include_router(chat_flow_preferences_router)
     from apps.api.jarvis_api.routes.mobile_update import router as mobile_update_router
     app.include_router(mobile_update_router)
     from apps.api.jarvis_api.routes.app_release import router as app_release_router
@@ -913,6 +1112,8 @@ def create_app() -> FastAPI:
     app.include_router(notifikations_valg_router)
     from apps.api.jarvis_api.routes.central import router as central_router
     app.include_router(central_router)
+    from apps.api.jarvis_api.routes.widgets_live import router as widgets_live_router
+    app.include_router(widgets_live_router)
     from apps.api.jarvis_api.routes import central_governance as _central_governance
     app.include_router(_central_governance.router)
     # Fase 9: profil-forklaringen. MC findes ikke laengere — central_cli og desk
@@ -927,6 +1128,10 @@ def create_app() -> FastAPI:
     app.include_router(_central_feel.router)
     from apps.api.jarvis_api.routes import central_affect as _central_affect
     app.include_router(_central_affect.router)
+    # DB-pool-attribution (15/10-2026): tællerne er proces-lokale, så routen giver
+    # både api'ens (direkte) og runtime'ens (over 8011) pool i ét svar.
+    from apps.api.jarvis_api.routes import central_db_pool as _central_db_pool
+    app.include_router(_central_db_pool.router)
     from apps.api.jarvis_api.routes import central_autonomous as _central_autonomous
     app.include_router(_central_autonomous.router)
     from apps.api.jarvis_api.routes import central_connections as _central_connections
@@ -967,6 +1172,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(jarvisx_router)
     app.include_router(status_router)
+    app.include_router(peak_router)
     app.include_router(sensory_router)
     app.include_router(mc_router)
     from apps.api.jarvis_api.routes.mission_control_dashboard import router as mc_dashboard_router
@@ -976,17 +1182,22 @@ def create_app() -> FastAPI:
     app.include_router(provider_registry_router)
     app.include_router(cheap_lane_control_router)
     app.include_router(agent_pool_router)
+    app.include_router(agent_pool_control_router)
+    app.include_router(agent_approvals_router)
+    app.include_router(agent_contract_view_router)
+    app.include_router(chat_projects_router)
+    app.include_router(chat_documents_router)
     app.include_router(agentic_guards_router)
     app.include_router(tool_router_router)
     app.include_router(anthropic_compat_router)
     app.include_router(live_router)
+    app.include_router(browser_stream_router)
+    app.include_router(desktop_stream_router)
     app.include_router(jarvisx_bridge_router)
     app.include_router(tts_router, prefix="/api/tts", tags=["tts"])
     app.include_router(voice_live_router)
     app.include_router(system_health_router, prefix="/mc")
     app.include_router(openai_compat_router)
-    app.include_router(agent_loop_router)
-    app.include_router(agent_audit_router)
     app.include_router(openai_auth_router)
     from apps.api.jarvis_api.routes.auth import router as user_auth_router
     app.include_router(user_auth_router)
@@ -994,38 +1205,21 @@ def create_app() -> FastAPI:
     app.include_router(users_admin_router)
     app.include_router(internal_discord_router)
     app.include_router(internal_errors_router)  # Fase 0: canonical error reporter (loopback)
-    app.mount("/mcp", mcp_app)
+    app.include_router(internal_run_stream_router)
+    app.include_router(routines_router)
+    # MCP Events (2/12-2026): the entry layer answers events/* and advertises `events` to a principal that holds the
+    # mandate, and forwards everything else untouched. `mcp_app` itself (its lifespan) is still the wrapped app.
+    from core.services.nexus_events.asgi import EventsLayer
 
-    # Serve the built React UI from apps/ui/dist — must be LAST so API routes
-    # take priority. html=True makes the SPA work (serves index.html for 404s).
-    _ui_dist = os.path.join(
-        os.path.dirname(__file__), "..", "..", "..", "apps", "ui", "dist"
-    )
-    _ui_dist = os.path.normpath(_ui_dist)
-    if os.path.isdir(_ui_dist):
-        # ── SKALLEN MAA ALDRIG CACHES (15/9-2026) ────────────────────────
-        # Vite giver hvert bundt et indholds-hash i navnet, saa navnet SKIFTER
-        # ved hver bygning. index.html peger paa det aktuelle navn.
-        #
-        # StaticFiles satte kun etag og last-modified — ingen Cache-Control.
-        # Uden den cacher browsere heuristisk (typisk 10% af filens alder), og
-        # en gammel index.html peger saa paa et bundt der ikke findes mere.
-        # Maalt paa Bjoern 15/9: han loggede ind, saa intet ske, og «da jeg
-        # manuelt opdaterede siden kom jeg ind». Filen paa serveren havde
-        # ligget uroert siden 6. juli, saa det heuristiske vindue var dage.
-        #
-        # Aktiverne maa til gengaeld gerne caches for evigt — deres navn
-        # ÆNDRER sig naar indholdet goer, saa en cache kan ikke blive forkert.
-        class _UiFiler(StaticFiles):
-            async def get_response(self, path, scope):
-                svar = await super().get_response(path, scope)
-                if path.startswith("assets/"):
-                    svar.headers["cache-control"] = "public, max-age=31536000, immutable"
-                else:
-                    svar.headers["cache-control"] = "no-cache"
-                return svar
+    app.add_middleware(McpSlashRewrite)
+    app.mount("/mcp", EventsLayer(mcp_app))
+    # The narrow, principal-bound surface the private tunnel is pointed at (external Nexus principals only).
+    app.mount("/nexus", nexus_app)
 
-        app.mount("/", _UiFiler(directory=_ui_dist, html=True), name="ui")
+    # Last route: API endpoints keep precedence over the web renderer.
+    _ui_dist = ui_build_dir(Path(__file__).resolve().parents[3])
+    if _ui_dist is not None:
+        app.mount("/", DeskUiFiles(directory=str(_ui_dist), html=True), name="ui")
 
     return app
 

@@ -25,11 +25,14 @@ import { hentNaesteForslag, INTET_FORSLAG, type Forslag } from '../lib/forslag'
  * tomt, så der er ingen der venter på forslaget.
  */
 export const HENT_PAUSE_MS = 700
+const GENTAG_PAUSE_MS = 2000
 
 export function useForslag(
   config: ApiConfig | undefined,
   sessionId: string | null | undefined,
   aktiv: boolean,
+  /** En tur koerer lige nu. Se hvorfor den er sit eget argument nedenfor. */
+  turAktiv = false,
 ): Forslag {
   // Siden 20/9-2026 bærer forslaget sit eget id med (fase 2): komponisten
   // skal kunne melde tilbage hvad der skete med NETOP dette forslag — Tab,
@@ -44,18 +47,41 @@ export function useForslag(
     // seneste svar — er ikke længere et bud på hvad der kunne skrives nu.
     setForslag(INTET_FORSLAG)
     if (!aktiv || !base || !sid) return
-
     const ctrl = new AbortController()
+    let gentag: number | undefined
     const t = window.setTimeout(() => {
-      void hentNaesteForslag({ apiBaseUrl: base, authToken: token }, sid, ctrl.signal)
-        .then((f) => { if (!ctrl.signal.aborted) setForslag(f) })
+      const hent = (sidsteForsøg: boolean) => {
+        void hentNaesteForslag({ apiBaseUrl: base, authToken: token }, sid, ctrl.signal)
+          .then((f) => {
+            if (ctrl.signal.aborted) return
+            if (f.tekst) setForslag(f)
+            else if (!sidsteForsøg) gentag = window.setTimeout(() => hent(true), GENTAG_PAUSE_MS)
+          })
+      }
+      hent(false)
     }, HENT_PAUSE_MS)
 
     return () => {
       window.clearTimeout(t)
+      window.clearTimeout(gentag)
       ctrl.abort()
     }
   }, [base, token, sid, aktiv])
+
+  // En NY TUR starter — og et forslag fra den forrige tur hører ikke til denne.
+  // Bjørn 7/10-2026: «dine suggested next task skal altid nulstilles i
+  // composer når en ny tur starter, ellers hænger gamle ved over mange
+  // beskeder».
+  //
+  // Effekten ovenfor rydder når `aktiv` falder — men `aktiv` er
+  // `tomtFelt && !compacting && !streaming`, altså tre ting stablet sammen.
+  // Turen er den ene af dem der betyder noget her, og den skal stå alene:
+  // ellers forsvinder garantien den dag nogen ændrer hvordan `aktiv` stilles
+  // sammen. `turAktiv` er derfor sit eget argument, og rydningen sker på
+  // selve turen — ikke på om feltet tilfældigvis er tomt.
+  useEffect(() => {
+    if (turAktiv) setForslag(INTET_FORSLAG)
+  }, [turAktiv])
 
   return forslag
 }

@@ -15,11 +15,16 @@ import { apiFetch, type ApiConfig } from './api'
  */
 export interface BackgroundJob {
   id: string
+  job_key?: string
   /** 'supervisor' = serverens egne services. 'operator' = Bjørns maskine.
    *  'agent' = en scout-agent (17/9-2026) — kan stoppes, ikke pauses.
    *  'shell' / 'shell_operator' = en ÅBEN shell-session (26/9-2026), på
-   *  henholdsvis serveren og Bjørns maskine. Kan kun lukkes. */
+   *  henholdsvis serveren og Bjørns maskine. Kan kun lukkes.
+   *  'tool' / 'tool_operator' = et VÆRKTØJSKALD der kører lige nu (3/10-2026),
+   *  på serveren eller hans maskine. Kan hverken pauses eller stoppes —
+   *  `can_stop` er false, så panelet ikke tilbyder en knap der ikke virker. */
   kilde: 'supervisor' | 'operator' | 'agent' | 'shell' | 'shell_operator'
+    | 'tool' | 'tool_operator'
   navn: string
   kommando: string
   status: 'running' | 'paused' | 'exited' | string
@@ -27,6 +32,15 @@ export interface BackgroundJob {
   sekunder?: number | null
   exit_code?: number | null
   can_pause?: boolean
+  /** false = der findes ingen måde at stoppe den herfra. Udeladt = kan stoppes
+   *  (den hidtidige adfærd for supervisor, operator og agent). */
+  can_stop?: boolean
+  error?: string
+  finished_at?: string
+  liveOutput?: string
+  liveOutputSeq?: number
+  liveOutputTruncated?: boolean
+  stale?: boolean
 }
 
 export interface JobsSvar {
@@ -34,13 +48,27 @@ export interface JobsSvar {
   /** false = vi VED ikke hvad der kører på hans maskine. Det er noget ANDET
    *  end at der ikke kører noget, og panelet skal sige forskel. */
   bridge_ok: boolean
+  /** Antal viste job der IKKE kan henføres til en samtale (8/10-2026): serverens
+   *  egne services, åbne shells, operatørens filer. De vises i alle samtaler,
+   *  fordi de er maskinens arbejde og ikke samtalens — men panelet skal kunne
+   *  sige at de er der, så en samtale uden egne job ikke ser tom ud. */
+  uspecificeret?: number
 }
 
-export async function listJobs(config: ApiConfig, medFaerdige = false): Promise<JobsSvar> {
-  const d = await apiFetch<Partial<JobsSvar>>(
-    config, `/api/jobs?include_done=${medFaerdige ? 'true' : 'false'}`,
-  )
-  return { jobs: d.jobs ?? [], bridge_ok: d.bridge_ok !== false }
+export async function listJobs(
+  config: ApiConfig, medFaerdige = false, sessionId?: string | null,
+): Promise<JobsSvar> {
+  const q = new URLSearchParams({ include_done: medFaerdige ? 'true' : 'false' })
+  // Samtalen sendes med, så panelet viser DENNE samtales arbejde. Uden den
+  // hentede panelet hele maskinens job — og en anden samtales builds stod i
+  // dette panel som om de var ens egne (Bjørn 8/10-2026).
+  if (sessionId) q.set('session_id', sessionId)
+  const d = await apiFetch<Partial<JobsSvar>>(config, `/api/jobs?${q.toString()}`)
+  return {
+    jobs: d.jobs ?? [],
+    bridge_ok: d.bridge_ok !== false,
+    uspecificeret: typeof d.uspecificeret === 'number' ? d.uspecificeret : undefined,
+  }
 }
 
 export async function stopJob(config: ApiConfig, job: BackgroundJob): Promise<void> {
@@ -55,6 +83,17 @@ export async function pauseJob(config: ApiConfig, job: BackgroundJob): Promise<v
 
 export async function resumeJob(config: ApiConfig, job: BackgroundJob): Promise<void> {
   await apiFetch(config, `/api/jobs/${job.kilde}/${encodeURIComponent(job.id)}/resume`,
+                 { method: 'POST' })
+}
+
+/** Fjern et FÆRDIGT job fra listen. Rydder op, dræber ikke.
+ *
+ *  Supervisor-job fjernes fra registret; operatørens shells er FILER på hans
+ *  egen maskine og slettes over broen (12/10-2026). Et job der stadig kører
+ *  nægtes af serveren — filerne ER jobbet, og et `rm` på et levende job ville
+ *  fjerne pid-filen mens processen kørte videre uden at kunne stoppes. */
+export async function removeJob(config: ApiConfig, job: BackgroundJob): Promise<void> {
+  await apiFetch(config, `/api/jobs/${job.kilde}/${encodeURIComponent(job.id)}/remove`,
                  { method: 'POST' })
 }
 
@@ -78,6 +117,9 @@ export function kildeNavn(kilde: string): string {
   if (kilde === 'agent') return 'Agent'
   // 'shell_operator' skal med her: uden den faldt en shell paa HANS maskine
   // igennem til 'Server' — praecis den forveksling den samlede liste findes
-  // for at fjerne.
-  return kilde === 'operator' || kilde === 'shell_operator' ? 'Din maskine' : 'Server'
+  // for at fjerne. 'tool_operator' er samme fælde ét lag nede (3/10-2026):
+  // et operator_bash-kald er et vaerktoejskald, men det koerer DEROVRE.
+  return kilde === 'operator' || kilde === 'shell_operator' || kilde === 'tool_operator'
+    ? 'Din maskine'
+    : 'Server'
 }

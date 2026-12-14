@@ -42,6 +42,47 @@ def test_member_chat_no_cross_agent_recall() -> None:
     assert is_tool_allowed("cross_agent_recall", role="member", mode="chat") is False
 
 
+# ── Partner: husstand, ellers medlems-rettigheder ───────────────────────────
+
+def test_partner_has_husadgang_member_does_not() -> None:
+    # `partner` er husstand (ROLE_HOUSEHOLD i core/identity/household.py),
+    # `member` er ekstern. Bjørn 22/11-2026: «husagang er tilgængelige for
+    # både Michelle og jeg.. resten er ikk brugere her i huset, de er externe.»
+    # Husadgangen må derfor ikke følge med member-sættet.
+    from core.services.permission_engine import is_tool_allowed
+
+    assert is_tool_allowed("home_assistant", role="partner", mode="chat") is True
+    assert is_tool_allowed("home_assistant", role="partner", mode="code") is True
+    assert is_tool_allowed("home_assistant", role="member", mode="chat") is False
+    assert is_tool_allowed("home_assistant", role="member", mode="code") is False
+    assert is_tool_allowed("home_assistant", role="guest", mode="chat") is False
+
+
+def test_partner_otherwise_member_rights() -> None:
+    # Partner deler rettigheder med member bortset fra en EKSPLICIT liste af
+    # husstands-tillæg. Listen står navngivet her, så en tilføjelse til
+    # `_PARTNER_*_EXTRA` ikke kan snige sig ind: testen fejler, og man må skrive
+    # værktøjet her OG tage stilling til om member-sættet også skal have det.
+    #
+    # 25/11-2026: `search_sessions` og `search_chat_history` kom til, fordi
+    # Bjørn bad om at husstanden kan søge i EGNE samtaler. De er BEVIDST ikke
+    # lagt i member-sættet: member dækker også eksterne brugere, og den
+    # udvidelse er en anden beslutning end husstandens. Sikkerheden er uændret
+    # i begge tilfælde, fordi begge værktøjer scope-filtererer på den kaldendes
+    # eget id — de kan per konstruktion ikke returnere en andens sessioner.
+    from core.services.permission_engine import allowed_tools
+
+    tillæg = {"home_assistant", "search_sessions", "search_chat_history"}
+    for mode in ("chat", "code"):
+        partner = allowed_tools(role="partner", mode=mode)
+        member = allowed_tools(role="member", mode=mode)
+        assert partner - member == tillæg, mode
+        assert not (member - partner), mode
+        # Ekstern bruger må stadig ikke søge i samtale-historik.
+        assert "search_sessions" not in member, mode
+        assert "search_chat_history" not in member, mode
+
+
 # ── Member CODE ─────────────────────────────────────────────────────────────
 
 def test_member_code_has_operator_not_server_shell() -> None:

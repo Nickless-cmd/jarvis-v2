@@ -3,6 +3,27 @@ from __future__ import annotations
 
 from unittest.mock import Mock
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _ingen_identitets_sketch_llm(monkeypatch):
+    """`compact_session_history` kalder `update_identity_sketch` ved hver
+    komprimering (Memory Fix Phase 2), og den kalder `compact_llm` → en rigtig
+    provider.
+
+    Maalt 26/10-2026: testen timede ud efter 45 s inde i
+    `cheap_provider_runtime_adapters._execute_opencode_chat`, som poller til sin
+    egen deadline. Test-vagten stoppede netvaerket, men poll-loekken ventede
+    alligevel — saa fejlen saa ud som en logik-fejl i komprimeringen.
+
+    Skitsen er ikke emnet for nogen test i denne fil; den mockes vaek. Samme
+    moenster som `tests/test_compact_dobbelt_markoer.py:18`.
+    """
+    monkeypatch.setattr(
+        "core.services.identity_sketch.update_identity_sketch", lambda **k: None
+    )
+
 
 # ── Task 1: token_estimate ─────────────────────────────────────────────────
 
@@ -215,6 +236,229 @@ def test_compact_session_history_compresses_only_old_messages(monkeypatch):
     assert len(captured_input["msgs"]) == 5
 
 
+def test_ny_besked_under_opsummering_reddes_ind_i_halen(monkeypatch):
+    """En ny række under opsummeringen må hverken forsvinde ELLER blokere markøren.
+
+    Ændret 9/11-2026. Den tidligere regel kasserede markøren ved enhver ændring,
+    fordi markøren appendes sidst og den nye række derfor ville få en id FØR den
+    og falde ud af næste prompt. Men i en aktiv session lander der altid en række
+    i de op til 45 sekunder opsummeringen tager: målt 32 kasseringer på 14 dage og
+    nul markører. Række 272 bar et færdigt resultat på 13.753 tokens fra 81.073 —
+    og smed det væk. Det er «compacter oftere og oftere uden at komme ned».
+
+    Rene tilføjelser indlejres derfor i den hale markøren alligevel bærer: intet
+    går tabt, og komprimeringen lander.
+    """
+    from core.context import session_compact
+    stored = {}
+
+    messages = []
+    for k in range(6):
+        messages.append({"role": "user", "content": f"BRUGERTEKST-{k} " + "x" * 300})
+        messages.append({"role": "assistant", "content": f"SVAR-{k} " + "z" * 300})
+    ny = {"role": "tool", "name": "bash", "content": "NY-RAEKKE-UNDER-COMPACT"}
+
+    reads = iter([messages, [*messages, ny]])
+    monkeypatch.setattr(session_compact, "_get_all_session_messages", lambda sid: next(reads))
+    monkeypatch.setattr(
+        session_compact, "_store_marker",
+        lambda sid, text, git_sha="": stored.update(content=text) or "m",
+    )
+
+    result = session_compact.compact_session_history(
+        "s", keep_recent_tokens=200, summarise_fn=lambda m: "SUMMARY-OF-OLD",
+    )
+
+    assert result is not None
+    assert "NY-RAEKKE-UNDER-COMPACT" in stored["content"]
+
+
+def test_nye_raekker_over_hale_budgettet_kasserer_markoeren(monkeypatch):
+    """Redningen må ikke gøre markøren STØRRE end den hale den afløser.
+
+    Målt 9/11-2026: `_kept` vælges op til `keep_recent_tokens`, og de nye
+    rækker blev lagt UBEGRÆNSET ovenpå. I den aktive session landede der pr.
+    45-sekunders vindue median +795 tokens over budgettet, p90 +2.049, og i
+    værste vindue +16.822 — altså en markør på op mod 30.000 tokens, større
+    end den 28.000-hale der netop var halveret. En markør der ikke er et
+    fremskridt udskyder bare næste komprimering.
+
+    Er de nye rækker alene større end budgettet, kasseres derfor som før.
+    """
+    from core.context import session_compact
+    stored = {}
+    logged = []
+
+    messages = []
+    for k in range(6):
+        messages.append({"role": "user", "content": f"BRUGERTEKST-{k} " + "x" * 300})
+        messages.append({"role": "assistant", "content": f"SVAR-{k} " + "z" * 300})
+    # ~3.000 tegn ≈ 900 tokens: alene mere end keep_recent_tokens=200.
+    ny = {"role": "tool", "name": "bash", "content": "KÆMPE-" + "y" * 3000}
+
+    reads = iter([messages, [*messages, ny]])
+    monkeypatch.setattr(session_compact, "_get_all_session_messages", lambda sid: next(reads))
+    monkeypatch.setattr(
+        session_compact, "_store_marker",
+        lambda sid, text, git_sha="": stored.update(content=text) or "m",
+    )
+    import core.context.kompaktering as komp
+    monkeypatch.setattr(komp, "log_komprimering", lambda *a, **k: logged.append(k))
+
+    result = session_compact.compact_session_history(
+        "s", keep_recent_tokens=200, summarise_fn=lambda m: "SUMMARY-OF-OLD",
+    )
+
+    assert result is None, "en markør større end budgettet må ikke skrives"
+    assert "content" not in stored
+    assert logged, "afslaget skal stå i compaction_log"
+    assert "nye-raekker-over-budget" in str(logged[-1].get("fejl") or ""), logged[-1]
+
+
+def _runder(n: int, tegn_per_besked: int = 400) -> list[dict]:
+    """n hele runder à (user + assistant). 800 tegn pr. runde ≈ 200 tokens."""
+    out = []
+    for k in range(n):
+        out.append({"role": "user", "content": f"BRUGER-{k}-" + "x" * tegn_per_besked})
+        out.append({"role": "assistant", "content": f"SVAR-{k}-" + "z" * tegn_per_besked})
+    return out
+
+
+def test_samlet_hale_over_loftet_kasserer_markoeren(monkeypatch):
+    """Loftet skal måle den SAMLEDE hale, ikke kun de nye rækker.
+
+    Målt 9/11-2026 (review): loftet sammenlignede `_nye` isoleret med
+    budgettet. `_kept` vælges round-atomic op til det samme budget, så
+    `_kept` + `_nye` kunne blive op til det dobbelte, mens loftet sagde god
+    for det — 2.000 nye rækker er ikke et problem i sig selv, men 13.800
+    gamle plus 2.000 nye er 15.800 mod et budget på 14.000.
+
+    Her: budget 1.000, `_kept` fylder 1.000 (5 runder), og der lander 2 nye
+    runder (400 tokens) under opsummeringen. Summen 1.400 bryder loftet.
+    """
+    from core.context import session_compact
+    stored = {}
+    logged = []
+
+    messages = _runder(12)  # 12 runder à 200 tokens = 2.400
+    ny = _runder(2)
+    reads = iter([messages, [*messages, *ny]])
+    monkeypatch.setattr(session_compact, "_get_all_session_messages", lambda sid: next(reads))
+    monkeypatch.setattr(
+        session_compact, "_store_marker",
+        lambda sid, text, git_sha="": stored.update(content=text) or "m",
+    )
+    import core.context.kompaktering as komp
+    monkeypatch.setattr(komp, "log_komprimering", lambda *a, **k: logged.append(k))
+
+    result = session_compact.compact_session_history(
+        "s", keep_recent_tokens=1000, summarise_fn=lambda m: "SUMMARY-OF-OLD",
+    )
+
+    assert result is None, "en samlet hale over loftet må ikke skrives"
+    assert "content" not in stored
+    assert logged, "afslaget skal stå i compaction_log"
+    assert "nye-raekker-over-budget" in str(logged[-1].get("fejl") or ""), logged[-1]
+
+
+def test_normal_variation_i_nye_raekker_reddes(monkeypatch):
+    """Den modsatte kant: almindelig trafik under opsummeringen må IKKE kasseres.
+
+    Kasserede vi hver gang der landede en enkelt række, ville vi genindføre
+    det problem fixet løser (32 kasseringer på 14 dage, nul markører). Én ny
+    runde oven på en fuld hale skal derfor stadig give en markør.
+    """
+    from core.context import session_compact
+    stored = {}
+
+    messages = _runder(12)
+    ny = _runder(1)  # 200 tokens — inden for loftets margin
+    reads = iter([messages, [*messages, *ny]])
+    monkeypatch.setattr(session_compact, "_get_all_session_messages", lambda sid: next(reads))
+    monkeypatch.setattr(
+        session_compact, "_store_marker",
+        lambda sid, text, git_sha="": stored.update(content=text) or "m",
+    )
+
+    result = session_compact.compact_session_history(
+        "s", keep_recent_tokens=1000, summarise_fn=lambda m: "SUMMARY-OF-OLD",
+    )
+
+    assert result is not None, "normal trafik må ikke koste markøren"
+    assert "content" in stored
+    assert "BRUGER-11-" in stored["content"], "den nye række skal være i halen"
+
+
+def test_round_atomic_hale_over_loftet_blokerer_ikke(monkeypatch):
+    """En hale der ALENE er over loftet må ikke koste markøren.
+
+    Målt 9/11-2026 efter loft-fixet: `select_for_compaction` er round-atomic og
+    kan ikke splitte en runde. Er den nyeste runde stor, bliver `_kept` større
+    end budgettet — målt i drift på 13 af 39 sessioner, op til 562 % af loftet
+    (auto-heartbeat-sessionerne, som komprimeres oftest).
+
+    Målte loftet `_kept + _nye` uden at se på hvorfor, blev betingelsen ALTID
+    sand for dem: én ny række på ~230 tokens oven på en hale på ~6.800 vælter
+    et loft på 1.200. Så blev markøren kasseret hver gang — præcis den sygdom
+    fixet findes for at kurere, genindført for de hårdest ramte sessioner.
+
+    Årsagen til en hale over loftet er round-atomic udvælgelse, ikke de nye
+    rækker. De skal ikke straffes for den.
+    """
+    from core.context import session_compact
+    stored = {}
+
+    messages = _runder(12)
+    # Sidste runde er kæmpe: 24.000 tegn ≈ 6.800 tokens. Round-atomic kan
+    # ikke splitte den, så `_kept` bliver hele runden — langt over loftet
+    # på 1.200 (budget 1.000 × 1,2).
+    messages[-2] = {"role": "user", "content": "KÆMPE-" + "x" * 12_000}
+    messages[-1] = {"role": "assistant", "content": "KÆMPE-SVAR-" + "z" * 12_000}
+    # Unikt mærke: `_runder(1)` starter selv på BRUGER-0-, så en assertion på
+    # det navn ville også matche den GAMLE del og bevise intet (review 9/11).
+    ny = [{"role": "user", "content": "NY-RAEKKE-EFTER-COMPACT"}]
+    reads = iter([messages, [*messages, *ny]])
+    monkeypatch.setattr(session_compact, "_get_all_session_messages", lambda sid: next(reads))
+    monkeypatch.setattr(
+        session_compact, "_store_marker",
+        lambda sid, text, git_sha="": stored.update(content=text) or "m",
+    )
+
+    result = session_compact.compact_session_history(
+        "s", keep_recent_tokens=1000, summarise_fn=lambda m: "SUMMARY-OF-OLD",
+    )
+
+    assert result is not None, (
+        "en round-atomic hale over loftet må ikke blokere markøren — "
+        "de nye rækker forårsagede ikke overskridelsen"
+    )
+    assert "content" in stored
+    assert "NY-RAEKKE-EFTER-COMPACT" in stored["content"], "den nye række skal være i halen"
+
+
+def test_fjernet_besked_under_opsummering_kasserer_markoeren(monkeypatch):
+    """Kan halen ikke reparere tabet, må markøren ikke skrives.
+
+    Er en række FJERNET eller omskrevet (rewind, sletning), dækker markøren over
+    en besked der ikke findes — det er værre end ingen markør. Her kasseres som
+    før.
+    """
+    from core.context import session_compact
+
+    messages = [{"role": "user", "content": f"msg {i}"} for i in range(25)]
+    reads = iter([messages, messages[:20]])
+    store = Mock(return_value="should-not-be-written")
+    monkeypatch.setattr(session_compact, "_get_all_session_messages", lambda sid: next(reads))
+    monkeypatch.setattr(session_compact, "_store_marker", store)
+
+    result = session_compact.compact_session_history(
+        "session-x", keep_recent=20, summarise_fn=lambda _: "Summary",
+    )
+
+    assert result is None
+    store.assert_not_called()
+
+
 def test_compact_session_history_round_atomic_path_never_splits_tool_pair(monkeypatch):
     """New 2026-07-18 keep_recent_tokens path: round-atomic. A tool_use and its tool_result
     must never end up on opposite sides of the compaction boundary."""
@@ -343,7 +587,7 @@ def test_build_transcript_no_marker_no_prepend(monkeypatch):
     result = prompt_contract._build_structured_transcript_messages(
         "session-x", limit=60, include=True
     )
-    assert result[0]["content"] == "hello"
+    assert result[0]["content"] == "[2026-01-01 01:00] hello"
 
 
 # ── Task 9: compact_context tool ──────────────────────────────────────────
@@ -364,6 +608,15 @@ def test_compact_context_tool_no_compact_when_short(monkeypatch):
     result = simple_tools._exec_compact_context({})
     assert result["status"] == "ok"
     assert result["freed_tokens"] == 0
+    # Beskeden maa ikke paastaa at SAMTALEN er kort. `None` betyder «intet NYT
+    # at komprimere» — den forrige opsummering daekker allerede historikken —
+    # og en session paa 6.000 beskeder kan sagtens give praecis det svar.
+    # Maalt 8/11-2026: beskeden sagde «samtalen er stadig kort» om en session
+    # med 6.012 beskeder, hvilket ville faa en senere mig til at tro at
+    # komprimeringen ikke virkede.
+    besked = str(result.get("message") or "").lower()
+    assert "stadig kort" not in besked
+    assert "intet nyt" in besked
 
 
 def test_compact_context_tool_returns_freed_tokens(monkeypatch):

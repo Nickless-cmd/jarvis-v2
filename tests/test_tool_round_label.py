@@ -376,6 +376,36 @@ def test_et_forholdsord_til_sidst_ryger_ogsaa_UDEN_klipning(monkeypatch):
     assert trl.etiket([_v("write_file", {"path": "a.py"})]) == "Skrev den nye fil til disken"
 
 
+def test_en_klippet_etiket_uden_led_MARKERES(monkeypatch):
+    """«Undersøgte hvordan etiketter bliver» ser faerdig ud og er det ikke.
+
+    Maalt 18/11-2026 paa Jarvis' egne runde-linjer: tre af dem endte paa et
+    verbum hvis objekt var klippet vaek, og hverken et led eller et bindeord
+    kunne fjernes. Uden markering staar der en uafsluttet saetning foran
+    brugeren som om den var hel.
+    """
+    monkeypatch.setattr(
+        trl, "_kald_model",
+        lambda p: "Undersøgte hvordan etiketter bliver klippet når de er for lange")
+    ud = trl.etiket([_v("read_file", {"path": "a.py"})])
+    assert ud.endswith("…"), ud
+    assert len(ud) <= trl.MAKS_ETIKET, ud
+
+
+def test_en_klippet_etiket_MED_led_faar_ingen_markering(monkeypatch):
+    """Skete der en oprydning, er saetningen hel og skal staa uden markering.
+
+    Ellers ville vaernet goere hver eneste klippede etiket til en afbrydelse,
+    ogsaa dem der slutter praecist.
+    """
+    monkeypatch.setattr(
+        trl, "_kald_model",
+        lambda p: "Restartede crash-beacon og hentede logfilerne bagefter ogsaa")
+    ud = trl.etiket([_v("bash", {"command": "systemctl restart crash-beacon"})])
+    assert ud == "Restartede crash-beacon", ud
+    assert not ud.endswith("…"), ud
+
+
 # ─────────────────────────────────────────── verbet må ikke lyve (19/9-2026)
 
 def test_skrive_verbum_over_en_ren_laesning_kasseres(monkeypatch):
@@ -426,3 +456,288 @@ def test_flere_kald_faar_stadig_etiket(monkeypatch):
     a = _v("bash", {"command": "git status", "description": "Vis status"})
     b = _v("bash", {"command": "git log", "description": "Vis historik"})
     assert trl.etiket([a, b]) == "Tjekkede repoet"
+
+
+# ────────────────────── Jarvis' egen linje for HELE runden (18/11-2026)
+#
+# `description` beskriver ÉT kald og bruges kun når runden ER det ene kald.
+# Ved flere kald fandtes ingen plads til hans eget sprog, så etiketten blev
+# altid modellens. `runde_etiket` er den plads — og den er ikke en fritagelse:
+# teksten går gennem PRÆCIS samme værn som modellens svar.
+
+def test_egen_linje_bruges_ved_FLERE_kald(monkeypatch):
+    """Kernen i laget: én linje skrevet i ét kald dækker hele forløbet."""
+    kaldt = []
+    monkeypatch.setattr(trl, "_kald_model", lambda p: kaldt.append(p) or "Modellens linje")
+    a = _v("bash", {"command": "grep -rn x", "runde_etiket": "Fandt de tre kaldesteder"})
+    b = _v("read_file", {"path": "/x/y.py"})
+    assert trl.etiket([a, b]) == "Fandt de tre kaldesteder"
+    assert kaldt == [], "modellen skal ikke kaldes når Jarvis selv skrev linjen"
+
+
+def test_egen_linje_kan_staa_i_et_SENERE_kald(monkeypatch):
+    """Runden er forløbet, ikke det første kald — feltet læses fra alle."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Modellens linje")
+    a = _v("bash", {"command": "ls"})
+    b = _v("bash", {"command": "git log", "runde_etiket": "Sammenlignede to logs"})
+    assert trl.etiket([a, b]) == "Sammenlignede to logs"
+
+
+def test_egen_linje_i_openai_form(monkeypatch):
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Modellens linje")
+    v = {"id": "c1", "type": "function", "function": {
+        "name": "bash", "arguments": '{"command": "ls", "runde_etiket": "Listede mappen"}'}}
+    assert trl.etiket([v]) == "Listede mappen"
+
+
+def test_runde_etiket_har_forrang_over_description_ved_ET_kald(monkeypatch):
+    """Ellers blev feltet tavst ignoreret netop når runden var ét kald.
+
+    `_har_egen_beskrivelse` returnerer `""` for ét kald med en brugbar
+    `description` — så et `runde_etiket` skrevet i samme kald forsvandt uden
+    spor. Feltet ville se ud som om det virkede, men aldrig gøre det.
+    """
+    kaldt = []
+    monkeypatch.setattr(trl, "_kald_model", lambda p: kaldt.append(p) or "Modellens linje")
+    v = _v("bash", {"command": "git status", "description": "Vis arbejdstræets status",
+                    "runde_etiket": "Tjekkede om træet var rent"})
+    assert trl.etiket([v]) == "Tjekkede om træet var rent"
+    assert kaldt == [], "hans egen linje skal bruges — ikke modellen"
+
+
+def test_OPDIGTET_navn_i_egen_linje_kasseres(monkeypatch):
+    """Værnet læser KALDENE, ikke hans egen tekst. Ellers kunne han opfinde et
+    filnavn og få det godkendt fordi det stod i hans egen sætning."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Læste konfigurationen")
+    a = _v("bash", {"command": "ls", "runde_etiket": "Rettede fejlen i auth/login.py"})
+    assert trl.etiket([a]) == "Læste konfigurationen", "den opdigtede sti skal kasseres"
+
+
+def test_danske_sammensætninger_med_bindestreg_slipper_igennem(monkeypatch):
+    """Bindestreg er dansk ortografi, ikke en sti-separator.
+
+    Målt 18/11-2026: fem af seks ægte linjer blev kasseret — «tænke-resuméet»,
+    «runde-etiketten», «tool-linjen», «selv-tilliden», «etiket-maskineriet» —
+    fordi navne-vægten læste dem som opdigtede filnavne. En vagt der afviser
+    korrekt sprog er ikke en vagt; den er en tavs etiket-dræber, og runden
+    faldt tilbage til den lokale model uden at nogen så hvorfor.
+    """
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "skal ikke kaldes")
+    a = _v("read_file", {"path": "/x/y.py", "runde_etiket": "Læste tænke-resuméet"})
+    assert trl.etiket([a]) == "Læste tænke-resuméet"
+
+
+def test_en_sti_med_bindestreg_efterproeves_STADIG(monkeypatch):
+    """Undtagelsen gælder sammensatte ORD — ikke stier.
+
+    En sti med bindestreg har stadig et skråstreg eller en endelse, så den
+    skal fanges på præcis samme måde som før. Ellers ville rettelsen ovenfor
+    have åbnet et hul hvor opdigtede filnavne slap igennem.
+    """
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Læste konfigurationen")
+    a = _v("read_file", {"path": "/x/y.py", "runde_etiket": "Rettede auth-login.ts"})
+    assert trl.etiket([a]) == "Læste konfigurationen", "stien skal stadig kasseres"
+
+
+def test_SKRIVE_verbum_over_ren_laesning_kasseres(monkeypatch):
+    """Målt 19/9: modellen skrev «Redigerede …» over en ren læsning. Jarvis må
+    ikke kunne gøre det samme bare fordi det er ham."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Læste filen")
+    a = _v("read_file", {"path": "/x/y.py", "runde_etiket": "Redigerede y.py"})
+    assert trl.etiket([a]) == "Læste filen"
+
+
+def test_KOMMANDOLINJE_som_egen_linje_kasseres(monkeypatch):
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Søgte i filen")
+    a = _v("bash", {"command": "grep -rn x", "runde_etiket": "grep -rn x"})
+    assert trl.etiket([a]) == "Søgte i filen"
+
+
+def test_et_noegent_verbum_som_egen_linje_kasseres(monkeypatch):
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Søgte i filen")
+    a = _v("bash", {"command": "grep -rn x", "runde_etiket": "Søgte"})
+    assert trl.etiket([a]) == "Søgte i filen"
+
+
+def test_egen_linje_klippes_og_ryddes_som_modellens(monkeypatch):
+    """Anførselstegn, punktum og længde: samme `_ryd` som modellens svar."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Modellens linje")
+    a = _v("bash", {"command": "ls", "runde_etiket": '"Listede mappen."'})
+    assert trl.etiket([a]) == "Listede mappen"
+
+
+def test_egen_runde_etiket_finder_feltet_og_ellers_tom():
+    assert trl.egen_runde_etiket([_v("bash", {"runde_etiket": "  Noget  "})]) == "Noget"
+    assert trl.egen_runde_etiket([_v("bash", {"command": "ls"})]) == ""
+    assert trl.egen_runde_etiket([]) == ""
+
+
+def test_egen_runde_etiket_taaler_oedelagt_json():
+    v = {"name": "bash", "input": "{ikke json"}
+    assert trl.egen_runde_etiket([v]) == ""
+
+
+def test_parameter_egen_gaar_forud_for_feltet(monkeypatch):
+    """Kalderen kan sende linjen direkte; feltet er den anden vej ind."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Modellens linje")
+    a = _v("bash", {"command": "ls", "runde_etiket": "Fra feltet"})
+    assert trl.etiket([a], egen="Fra parameteren") == "Fra parameteren"
+
+
+def test_uden_egen_linje_er_adfaerden_uaendret(monkeypatch):
+    """Ingen regression: uden feltet skriver modellen som før."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Tjekkede repoet")
+    a = _v("bash", {"command": "git status"})
+    b = _v("bash", {"command": "git log"})
+    assert trl.etiket([a, b]) == "Tjekkede repoet"
+
+
+# ─────────────────────────────────────────── tiden: aktiv = nutid, færdig = datid
+#
+# Bjørn 18/11-2026: «det aktive runde linje skal være nutid og den færdige runde
+# linjes samlet forløb datid». Den kørende linje skrives i klienten
+# (`summarizeRound`, «Læser 3 filer»). Denne funktion skriver den FÆRDIGE, og
+# den skal derfor stå i datid. Målt over 400 linjer 18/11: «Gør måling til
+# test» stod 11 gange og «Måler …» enkelte — alle tre i den færdige rundes
+# linje, hvor de lyver om tiden.
+
+
+def test_linje_i_NUTID_kasseres(monkeypatch):
+    """«Måler …» beskriver noget der sker nu — ikke et afsluttet forløb."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Måler 19/11-fødslen")
+    v = _v("bash", {"command": "ls"})
+    assert trl.etiket([v]) == ""
+
+
+def test_linje_i_BYDEform_kasseres(monkeypatch):
+    """«Gør måling til test» er en opgave, ikke et forløb — målt 11 gange."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Gør måling til test")
+    v = _v("bash", {"command": "ls"})
+    assert trl.etiket([v]) == ""
+
+
+def test_linje_i_DATID_slipper_igennem(monkeypatch):
+    """Værnet må ikke afvise det rigtige: datid er hele pointen."""
+    monkeypatch.setattr(trl, "_kald_model", lambda p: "Målte fødslen")
+    v = _v("bash", {"command": "ls"})
+    assert trl.etiket([v]) == "Målte fødslen"
+
+
+def test_egen_linje_i_NUTID_kasseres_ogsaa(monkeypatch):
+    """Værnet gælder BEGGE forfattere.
+
+    Ellers ville «jeg skriver den selv» betyde «jeg godkender den selv», og så
+    forsvandt den eneste uafhængige læser af kaldene. Min linje afvises, og
+    modellen overtager — med datid.
+    """
+    kaldt: list[str] = []
+    monkeypatch.setattr(trl, "_kald_model", lambda p: kaldt.append(p) or "Søgte i filerne")
+    v = _v("bash", {"command": "ls", "runde_etiket": "Søger i filerne"})
+    assert trl.etiket([v]) == "Søgte i filerne"
+    assert kaldt, "modellen skulle have overtaget efter afvisningen"
+
+
+# ──────────────────── feltet skal sidde paa de vaerktoejer der ARBEJDER
+#
+# Maalt 18/11-2026: `runde_etiket` blev monteret paa elleve fil- og
+# soegevaerktoejer, men `bash_session_run` — netop den kanal husets egne regler
+# foretraekker frem for loese bash-kald — fik det ikke. Ingen test fangede det;
+# det blev opdaget ved at maale det INDLAESTE skema. En runde der kun koerer
+# gennem sessionen fik derfor modellens linje, og det er de runder hvor hans
+# eget sprog betyder mest.
+
+#: De vaerktoejer en RUNDE kan bestaa af. Kommer der en ny shell- eller
+#: fil-kanal, hoerer den her — ellers faar dens runder modellens linje.
+_RUNDE_VAERKTOEJER = (
+    "bash",
+    "operator_bash",
+    "bash_session_run",
+    "operator_bash_session_run",
+    "operator_session_run",
+    "read_file",
+    "operator_read_file",
+    "write_file",
+    "operator_write_file",
+    "edit_file",
+    "operator_edit_file",
+    "operator_multi_edit",
+    "search",
+    "find_files",
+)
+
+
+def test_feltet_sidder_paa_de_vaerktoejer_der_ARBEJDER():
+    """Vagten der ville have fanget hullet den 18/11."""
+    from core.tools.simple_tools_definitions import TOOL_DEFINITIONS
+
+    props: dict[str, dict] = {}
+    for d in TOOL_DEFINITIONS:
+        f = d.get("function") or {}
+        navn = f.get("name")
+        if navn:
+            props[str(navn)] = (f.get("parameters") or {}).get("properties") or {}
+
+    # Et navn der er forsvundet maa ikke goere vagten tavst groen: saa pegede
+    # listen paa noget andet end det der koerer, og den vogtede ingenting.
+    forsvundet = [n for n in _RUNDE_VAERKTOEJER if n not in props]
+    assert not forsvundet, f"listen peger paa vaerktoejer der ikke findes: {forsvundet}"
+
+    mangler = [n for n in _RUNDE_VAERKTOEJER if "runde_etiket" not in props[n]]
+    assert not mangler, (
+        f"disse kan baere en runde, men mangler runde_etiket: {mangler}. "
+        "Uden feltet skriver den lokale model linjen for deres runder."
+    )
+
+
+def test_et_SESSION_kald_baerer_linjen(monkeypatch):
+    """Den kanal husets regler foretraekker skal ogsaa kunne baere linjen."""
+    kaldt: list[str] = []
+    monkeypatch.setattr(trl, "_kald_model", lambda p: kaldt.append(p) or "Modellens linje")
+    v = _v("bash_session_run", {
+        "session_id": "s1", "command": "pytest -q",
+        "runde_etiket": "Kørte testene i sessionen",
+    })
+    assert trl.etiket([v]) == "Kørte testene i sessionen"
+    assert not kaldt, "modellen skulle ikke vaere kaldt naar linjen holdt"
+
+
+# ───────────────────────────────── værn mod opdigtede SHA'er og verber der ikke passer (2/12-2026, tur 331191)
+
+def _bash(kommando: str, res: object = "ok") -> dict:
+    return _v("bash_session_run", {"command": kommando}, res)
+
+
+@pytest.mark.parametrize(
+    "tekst, kald, forventet",
+    [
+        # SHA i etiketten der ikke står i kaldene → kasseret
+        ("Pushede HEAD 7a3b2c1 til main", [_bash("git push origin main", "To github.com b48a2d697..48f7fc99b main -> main")], ""),
+        # Versalt første ord (kommando, ikke verbum) → kasseret
+        ("PUSH til main, HEAD: opdateret", [_bash("git push origin main")], ""),
+        # SHA der STÅR i kaldets output er sand → bevares
+        ("Pushede b48a2d697 til main", [_bash("git push origin main", "To github.com 123..b48a2d697 main -> main")], "Pushede b48a2d697 til main"),
+        # Versionsnumre er ikke hex
+        ("Pushede release 0.6.473", [_bash("git push origin main", "release 0.6.473")], "Pushede release 0.6.473"),
+    ],
+)
+def test_hex_og_versaler_doemmes_mod_kaldene(tekst, kald, forventet):
+    assert trl._doem(tekst, kald, trl.byg_prompt(kald)) == forventet
+
+
+@pytest.mark.parametrize(
+    "tekst, kald, forventet",
+    [
+        # commit-beskeden gengivet som handling → erstattet af familiens eget verbum
+        ("Undersøgede hvorfor fejl gentog", [_v("commit_attributed", {"message": "docs: undersøg hvorfor fejl gentog"})], "Committede ændringerne"),
+        ("Fjernede release-note for Desk", [_bash("git merge origin/main --no-edit", "Merge made")], "Flettede ændringerne"),
+        ("Hentede historikken for main", [_bash("git push origin main")], "Pushede ændringerne"),
+        # rigtigt verbum bevares
+        ("Committede docs-rettelsen", [_v("commit_attributed", {"message": "docs: rettelse"})], "Committede docs-rettelsen"),
+        ("Pushede til main", [_bash("git push origin main")], "Pushede til main"),
+        # sammensat kommando og blandede runder dømmes ikke af handlingsværnet
+        ("Rettede og pushede filen", [_bash("git commit -am x && git push")], "Rettede og pushede filen"),
+        ("Læste historikken for main", [_bash("git log --oneline"), _bash("git push origin main")], "Læste historikken for main"),
+    ],
+)
+def test_verbet_er_givet_af_vaerktoejet(tekst, kald, forventet):
+    assert trl._doem(tekst, kald, trl.byg_prompt(kald)) == forventet

@@ -65,6 +65,10 @@ def _last_outreach_timestamp() -> str | None:
     db = _runtime_db_path()
     if not db.exists():
         return None
+    # Luk i `finally` — ikke midt i try-blokken. Rettet 15/10-2026: en fejlende
+    # query efterlod forbindelsen indtil GC. Samme klasse som de ni
+    # connect-uden-close der blev lukket 12/10 (15bed9f11).
+    conn = None
     try:
         conn = sqlite3.connect(str(db))
         conn.row_factory = sqlite3.Row
@@ -72,9 +76,11 @@ def _last_outreach_timestamp() -> str | None:
             "SELECT created_at FROM events WHERE kind='impulse.outreach.sent' "
             "ORDER BY id DESC LIMIT 1"
         ).fetchone()
-        conn.close()
     except sqlite3.Error:
         return None
+    finally:
+        if conn is not None:
+            conn.close()
     return str(row["created_at"]) if row else None
 
 
@@ -84,6 +90,8 @@ def _last_user_message_context() -> dict[str, Any]:
     out = {"preview": "", "hours_since": None, "channel_hint": "webchat"}
     if not db.exists():
         return out
+    # Luk i `finally` (rettet 15/10-2026) — se _last_outreach_timestamp.
+    conn = None
     try:
         conn = sqlite3.connect(str(db))
         conn.row_factory = sqlite3.Row
@@ -96,11 +104,14 @@ def _last_user_message_context() -> dict[str, Any]:
             ORDER BY id DESC LIMIT 1
             """
         ).fetchone()
-        conn.close()
     except sqlite3.Error:
         return out
+    finally:
+        if conn is not None:
+            conn.close()
     if row:
-        out["preview"] = str(row["user_message_preview"] or "")[:200]
+        from core.services.visible_preview_crypto import laesbaar_preview
+        out["preview"] = str(laesbaar_preview(row["user_message_preview"]) or "")[:200]
         out["hours_since"] = _hours_since(str(row["finished_at"] or ""))
         cap = str(row["capability_id"] or "").lower()
         if "discord" in cap:
@@ -218,19 +229,23 @@ def _call_visible_model(prompt: str, *, timeout: int = 30) -> str:
         return ""
 
     try:
-        url = f"{base_url}/api/chat"
-        payload = json.dumps({
-            "model": model,
-            "messages": [{"role": "user", "content": prompt}],
-            "stream": False,
-            "options": {"num_predict": 200, "temperature": 0.85},
-        }).encode()
-        req = urllib_request.Request(
-            url, data=payload, headers={"Content-Type": "application/json"}
+        # Visible-lanen er i dag en CLOUD-provider (deepseek, OpenAI-formen) —
+        # ikke en lokal Ollama. Det gamle kald gik til {base_url}/api/chat uden
+        # auth-header og fik 401 HVER gang (målt 16/10-2026: 7 forsøg, 7 fejl —
+        # hele reach_out-loopet var dødt). Vi genbruger husets egen
+        # OpenAI-kompatible kalder, som henter nøglen og sætter Bearer-headeren.
+        from core.services.heartbeat_provider_fallback import (
+            execute_openai_compat_heartbeat_prompt,
         )
-        with urllib_request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read())
-        text = str((data.get("message") or {}).get("content") or "").strip()
+        compat_target = dict(target)
+        compat_target["model"] = model
+        compat_target["auth_profile"] = (
+            str(compat_target.get("auth_profile") or "").strip() or "default"
+        )
+        res = execute_openai_compat_heartbeat_prompt(
+            prompt=prompt, target=compat_target, max_tokens=200, temperature=0.85,
+        )
+        text = str(res.get("text") or "").strip()
         # Strip leading/trailing quotes that some models add
         text = text.strip().strip('"').strip("'").strip()
         # Collapse leading "Hej Bjørn:" or "Jarvis:" prefixes some models add

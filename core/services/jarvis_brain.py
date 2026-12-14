@@ -6,8 +6,11 @@ Ingen LLM-kald (konsolidering ligger i daemonen).
 Spec: docs/superpowers/specs/2026-05-02-jarvis-brain-design.md
 """
 from __future__ import annotations
+
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 import hashlib
@@ -24,6 +27,12 @@ import numpy as np
 import yaml
 
 from core.services import brain_vector_cache
+from core.services.brain_file_io import MissingFrontmatterError
+from core.services.brain_file_io import atomic_write as _atomic_write
+from core.services.brain_file_io import parse_frontmatter
+from core.services.jarvis_brain_identity import derive_created_by
+
+logger = logging.getLogger(__name__)
 
 # Prøv python-ulid først, fallback til lokal Crockford b32 generator.
 try:
@@ -90,6 +99,10 @@ class BrainEntry:
     superseded_by: Optional[str] = None
     source_chronicle: Optional[str] = None
     source_url: Optional[str] = None
+    # Hvem der SKREV posten. Udledt af kalderens identitet ved skrivning
+    # (`derive_created_by`), aldrig hardkodet: en fremmed models post maa kunne
+    # skelnes fra Jarvis' egen (GPT-kontamineringen 30/10, brn_01M665681WJ3W2NC54HR7T3Z4A).
+    created_by: str = "visible_jarvis"
 
     def __post_init__(self) -> None:
         if self.kind not in _VALID_KINDS:
@@ -98,41 +111,21 @@ class BrainEntry:
             raise ValueError(f"invalid visibility: {self.visibility!r}")
         if self.status not in _VALID_STATUS:
             raise ValueError(f"invalid status: {self.status!r}")
-        if self.trigger not in _VALID_TRIGGER:
+        # `trigger` er BESKRIVENDE proveniens, ikke en sikkerheds-vaerdi. Et
+        # ukendt navn maa derfor ikke goere posten ulaeselig — kun et TOMT
+        # navn er en fejl. Maalt 15/10-2026: 31 poster bar fritekst som
+        # `arkiv-migrering (11/10-2026)` og `dybdesession (30 min)`, og
+        # `b4_catchup_infer` fejlede hver time paa dem (den læser posten
+        # gennem `read_entry` → `entry_from_frontmatter` → her).
+        # Vaernet fandtes kun her og beskyttede intet: intet forgrener paa
+        # trigger, og skrive-stederne sender gyldige navne selv.
+        if not str(self.trigger or "").strip():
             raise ValueError(f"invalid trigger: {self.trigger!r}")
-
-
-# ---------------------------------------------------------------------------
-# File I/O helpers — frontmatter + atomic write
-# ---------------------------------------------------------------------------
-
-
-def _atomic_write(path: Path, content: str) -> None:
-    """Atomic file write via tmp + rename. Creates parent dirs as needed."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    tmp.replace(path)
-
-
-def parse_frontmatter(path: Path) -> tuple[dict, str]:
-    """Parse YAML frontmatter + body from a markdown file.
-
-    Returns (frontmatter_dict, body_string). Raises ValueError if frontmatter
-    is missing or unterminated.
-    """
-    text = path.read_text(encoding="utf-8")
-    if not text.startswith("---\n"):
-        raise ValueError(f"missing frontmatter in {path}")
-    parts = text.split("\n---\n", 1)
-    if len(parts) != 2:
-        raise ValueError(f"unterminated frontmatter in {path}")
-    yaml_text = parts[0][len("---\n"):]
-    body = parts[1]
-    fm = yaml.safe_load(yaml_text) or {}
-    if not isinstance(fm, dict):
-        raise ValueError(f"frontmatter is not a mapping in {path}")
-    return fm, body
+        if self.trigger not in _VALID_TRIGGER:
+            logging.getLogger(__name__).debug(
+                "jarvis_brain: ukendt trigger %r paa %s — bevaret som fritekst",
+                self.trigger, self.id,
+            )
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -167,7 +160,7 @@ def render_entry_markdown(entry: BrainEntry) -> str:
         "created_at": _iso(entry.created_at),
         "updated_at": _iso(entry.updated_at),
         "last_used_at": _iso(entry.last_used_at),
-        "created_by": "visible_jarvis",
+        "created_by": entry.created_by or "visible_jarvis",
         "trigger": entry.trigger,
         "salience_base": entry.salience_base,
         "salience_bumps": entry.salience_bumps,
@@ -210,6 +203,7 @@ def entry_from_frontmatter(fm: dict, body: str) -> BrainEntry:
         superseded_by=fm.get("superseded_by"),
         source_chronicle=fm.get("source_chronicle"),
         source_url=fm.get("source_url"),
+        created_by=str(fm.get("created_by") or "visible_jarvis"),
     )
 
 
@@ -238,6 +232,9 @@ CREATE TABLE IF NOT EXISTS brain_index (
     status          TEXT NOT NULL DEFAULT 'active',
     superseded_by   TEXT,
     file_hash       TEXT NOT NULL,
+    file_mtime_ns   INTEGER,
+    file_size       INTEGER,
+    temporal_attempt_file_hash TEXT,
     embedding       BLOB,
     embedding_dim   INTEGER,
     indexed_at      TEXT NOT NULL
@@ -356,6 +353,14 @@ def _ensure_wal(conn: sqlite3.Connection, key: str) -> None:
     try:
         row = conn.execute("PRAGMA journal_mode=WAL").fetchone()
     except sqlite3.OperationalError:
+        # Bevidst fallback (busy_timeout tager næste forsøg), men ikke tavst:
+        # uden WAL serialiseres alle læsere gennem én skrive-lock, og det var
+        # netop de 98 "database is locked" maalt 13/9-2026. Et kast her er
+        # derfor en advarsel om at den tilstand kan komme tilbage.
+        logger.warning(
+            "brain: kunne ikke slaa WAL til for %s — falder tilbage til "
+            "rullejournal (laasekonflikter mulige)", key, exc_info=True,
+        )
         return
     if row and str(row[0]).lower() == "wal":
         _WAL_READY.add(key)
@@ -442,7 +447,22 @@ def _ensure_index_schema_migrations(conn: sqlite3.Connection) -> None:
         except sqlite3.OperationalError:
             # brain_relations may not exist yet on a fresh DB — leave
             # default '[]' and let write_entry populate it going forward.
-            pass
+            # Logget fordi de to aarsager ikke er ens: en manglende tabel er
+            # harmloes, en laas betyder at backfill'en ikke skete og at
+            # `related` staar tom for alle eksisterende poster.
+            logger.warning(
+                "brain: kunne ikke backfille related fra brain_relations "
+                "(manglende tabel eller laas) — related staar '[]'",
+                exc_info=True,
+            )
+    if "file_mtime_ns" not in cols:
+        conn.execute("ALTER TABLE brain_index ADD COLUMN file_mtime_ns INTEGER")
+    if "file_size" not in cols:
+        conn.execute("ALTER TABLE brain_index ADD COLUMN file_size INTEGER")
+    if "temporal_attempt_file_hash" not in cols:
+        conn.execute(
+            "ALTER TABLE brain_index ADD COLUMN temporal_attempt_file_hash TEXT"
+        )
 
     # 2026-09-27: de to dækkende indeks på `brain_temporal_edges` fandtes KUN i
     # produktionen — de var lavet i hånden på CT105 og stod ingen steder i
@@ -459,7 +479,12 @@ def _ensure_index_schema_migrations(conn: sqlite3.Connection) -> None:
         except sqlite3.OperationalError:
             # Et DROP der ikke kan tages nu (lås) er ikke værd at fejle på —
             # næste opstart tager den. Indekset koster plads, ikke korrekthed.
-            pass
+            # Men det er 59,3 MB der bliver liggende uden at nogen ved det,
+            # saa faldet faar et spor.
+            logger.warning(
+                "brain: kunne ikke droppe doedt indeks %s — bliver liggende "
+                "til naeste opstart", doedt_indeks, exc_info=True,
+            )
 
 
 def _slugify(s: str, max_len: int = 40) -> str:
@@ -514,6 +539,7 @@ def write_entry(
         importance=importance, related=related, tags=tags,
         trigger=trigger, status="active", superseded_by=None,
         source_chronicle=source_chronicle, source_url=source_url,
+        created_by=derive_created_by(),
     )
 
     md = render_entry_markdown(entry)
@@ -526,6 +552,7 @@ def write_entry(
 
     rel_path = str(fpath.relative_to(_workspace_root()))
     fhash = _file_hash(md)
+    file_stat = fpath.stat()
 
     conn = connect_index()
     try:
@@ -533,12 +560,14 @@ def write_entry(
             """INSERT INTO brain_index
                (id, path, kind, visibility, domain, title, created_at, updated_at,
                 last_used_at, salience_base, salience_bumps, recall_count, importance,
-                tags, related, status, superseded_by, file_hash, embedding, embedding_dim, indexed_at)
+                tags, related, status, superseded_by, file_hash,
+                file_mtime_ns, file_size, embedding, embedding_dim, indexed_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, ?, ?, ?,
-                       'active', NULL, ?, NULL, NULL, ?)""",
+                       'active', NULL, ?, ?, ?, NULL, NULL, ?)""",
             (new_id, rel_path, kind, visibility, domain, title,
              _iso(now), _iso(now), salience_base, importance,
-             json.dumps(tags), json.dumps(related), fhash, _iso(now)),
+             json.dumps(tags), json.dumps(related), fhash,
+             file_stat.st_mtime_ns, file_stat.st_size, _iso(now)),
         )
         for to_id in related:
             conn.execute(
@@ -554,8 +583,14 @@ def write_entry(
         try:
             infer_temporal_edges(new_id, now=now)
         except Exception:
-            # Never let inference failure block the write
-            pass
+            # Never let inference failure block the write — men posten bliver
+            # saa staaende uden kanter, og den staar i catch-up-saettet for
+            # evigt (maalt 25/9-2026: 126 advarsler/dag, 9 pr. post). Uden et
+            # spor her ser det ud som om inferensen aldrig var noedvendig.
+            logger.warning(
+                "brain: temporal-inferens fejlede for %s — posten skrevet, "
+                "men uden kanter", new_id, exc_info=True,
+            )
 
     # LivingNeuron HUKOMMELSE: Centralen ser nu at noget HUSKES (92k-rækkers private_brain, var 0 observe).
     # Egress-frit, kun metadata (kind + vigtighed — ALDRIG selve minde-teksten).
@@ -564,7 +599,13 @@ def write_entry(
         observe_hub("brain_write", meta={"kind": str(kind), "importance": round(float(importance), 2)},
                     cluster="memory")
     except Exception:
-        pass
+        # Egress-fri telemetri til Centralen. Et kast her betyder at skrivningen
+        # ikke blev SET — og den slags tavshed goer «Centralen ser at noget
+        # huskes» til en paastand ingen kan efterproeve.
+        logger.warning(
+            "brain: observe_hub('brain_write') kastede — skrivningen blev ikke "
+            "observeret i Centralen", exc_info=True,
+        )
     return new_id
 
 
@@ -582,6 +623,58 @@ def read_entry(entry_id: str) -> BrainEntry:
     path = _workspace_root() / row[0]
     fm, body = parse_frontmatter(path)
     return entry_from_frontmatter(fm, body)
+
+
+def verify_brain_entry(entry_id: str) -> dict[str, Any]:
+    """Slå en brain-post op i BEGGE lag — indekset OG filen på disken.
+
+    Målt 28/10-2026: en post kan være skrevet korrekt til filen og alligevel
+    se tabt ud, fordi indekset (``state/jarvis_brain_index.sqlite``) og filerne
+    (``shared/jarvis_brain/<kind>/``) er to lag. Et opslag der kun kender det
+    ene melder «findes ikke» om noget der ligger der — og en korrekt skrivning
+    bliver læst som en tavs fiasko.
+
+    Skellet mellem tilstandene er med vilje, ikke kosmetik:
+
+    * ``ok`` — både indeks og fil findes.
+    * ``not_found`` — indekset kender ikke id'et. Posten blev ikke skrevet.
+    * ``index_uden_fil`` — indekset peger på en fil der ikke er der. Skrivningen
+      skete halvt, og det er en anden fejl end «ikke skrevet».
+    * ``fil_ulaeselig`` — filen findes, men kunne ikke parses.
+    * ``index_ulaeseligt`` — «ved ikke», aldrig «findes ikke».
+    """
+    eid = str(entry_id or "").strip()
+    lager = {"index": str(index_db_path()), "filer": str(brain_dir())}
+    if not eid:
+        return {"status": "error", "error": "entry_id er tomt", "lager": lager}
+    try:
+        rel = _index_path_for(eid)
+    except KeyError:  # indekset kender ikke id'et — det er et SVAR, ikke en fejl
+        return {"status": "not_found", "id": eid, "lager": lager,
+                "index_findes": False, "fil_findes": False}
+    except Exception as exc:  # noqa: BLE001 — «ukendt» maa ikke laeses som «findes ikke»
+        logger.warning("brain: kunne ikke laese indekset for %s: %s", eid, exc)
+        return {"status": "error", "error": "index_ulaeseligt", "id": eid,
+                "lager": lager, "details": str(exc)[:200]}
+    fpath = _workspace_root() / rel
+    fil_findes = fpath.exists()
+    out: dict[str, Any] = {
+        "status": "ok" if fil_findes else "index_uden_fil",
+        "id": eid, "lager": lager, "index_findes": True,
+        "fil": str(fpath), "fil_findes": fil_findes,
+    }
+    if fil_findes:
+        try:
+            fm, _body = parse_frontmatter(fpath)
+            out["title"] = fm.get("title")
+            out["kind"] = fm.get("kind")
+            out["domain"] = fm.get("domain")
+            out["visibility"] = fm.get("visibility")
+        except Exception as exc:  # noqa: BLE001 — filen ER der; kun indholdet fejler
+            logger.warning("brain: filen for %s kunne ikke parses: %s", eid, exc)
+            out["status"] = "fil_ulaeselig"
+            out["details"] = str(exc)[:200]
+    return out
 
 
 def _index_path_for(entry_id: str) -> str:
@@ -610,6 +703,119 @@ _HALFLIFE_DAYS = {
     "reference": float("inf"),
 }
 _SALIENCE_FLOOR = 0.02
+
+# Rangordens-vaegte (5/11-2026). Maalt mod det levende indeks: cosinus-spaendvidden
+# (max - median) er 0,10-0,19 og p99-minus-median 0,06-0,07, fordi nomic har en
+# hoej baseline-cosinus (median 0,52-0,58). Med 0.7/0.3 kunne salience give op til
+# 0,30 — ca. 2,3x hele relevans-spaendvidden — og en topisk irrelevant men
+# hoej-importance post vandt. Nu giver salience hoejst 0,05 (spaend mellem
+# importance 0,3 og 0,95 = 0,03), altsaa UNDER spaendvidden: den afgoer kun poster
+# der er naer-lige paa relevans. Vaegtene summer stadig til 1,0, saa scoren ligger
+# paa omtrent samme skala som foer og `min_score` betyder det samme.
+_COSINE_WEIGHT = 0.95
+_SALIENCE_WEIGHT = 0.05
+
+# Titel-led (målt 15/11-2026). Ren vektor kan ikke skelne et emne-ord fra en
+# tilfaeldig naerhed: nomic giver ALT i et dansk faktasæt 0,68-0,75, så
+# «Bjørn laver gærdej med mælk og smør» (0,685) slog «Bjørns køretøjer:
+# Gogobest GF750+ cykel» (0,617) på spørgsmålet «hvilken cykle har jeg?» —
+# ordet stod bogstaveligt i den rigtige titel og blev aldrig talt med.
+# Leddet er derfor leksikalsk og lille: det kan løfte en titel-match over
+# vektor-støjen, men ikke flytte poster hvis titel ikke matcher.
+_TITLE_WEIGHT = 0.15
+
+# Spørgeord og funktionsord der står i næsten enhver titel-kontekst uden at
+# sige noget om emnet. Uden dem ville «hvilken» og «hvad» give hit hos alle.
+_TITLE_STOPWORDS = frozenset({
+    "hvad", "hvilken", "hvilket", "hvilke", "hvordan", "hvornaar", "hvornår",
+    "hvorfor", "hvor", "hvem", "gerne", "ogsaa", "også", "meget", "mere",
+    "bare", "altsaa", "altså", "faktisk", "egentlig", "sadan", "sådan",
+    "noget", "nogle", "nogen", "dette", "denne", "disse", "mine", "dine",
+    "siger", "sige", "sagde", "ved", "har", "have", "haft", "kan", "kunne",
+    "skal", "skulle", "vil", "ville", "bliver", "blev", "vaere", "være",
+    "vaeret", "været", "denne", "selv", "ogsaa", "igen", "lige", "siden",
+})
+
+_TITLE_WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+# Under denne lighed er ordene ikke i nærheden af hinanden. Uden gulvet gav
+# «cykle» mod «michelle» stadig 0,375 (de deler bigrammet «le») og bidrog med
+# 0,056 — nok til at flytte rangordenen i støj-båndet omkring cos 0,6.
+_TITLE_MIN_SIM = 0.5
+
+
+@lru_cache(maxsize=64)
+def _title_tokens(query_text: str) -> tuple[str, ...]:
+    """Emne-ordene i et spørgsmål. Cachet: samme streng spørges for hver kandidat."""
+    return tuple(
+        t for t in _TITLE_WORD_RE.findall((query_text or "").lower())
+        if len(t) >= 4 and t not in _TITLE_STOPWORDS
+    )
+
+
+def _title_bigrams(word: str) -> set[str]:
+    return {word[i:i + 2] for i in range(len(word) - 1)}
+
+
+def _damerau_similarity(a: str, b: str) -> float:
+    """1 - (Damerau-Levenshtein afstand / længste ord). 0.0-1.0.
+
+    Damerau og ikke ren Levenshtein: «cykle» og «cykel» er ÉN ombytning fra
+    hinanden (e/l), ikke to substitutioner. Målt 15/11-2026 var det præcis den
+    ombytning der gjorde at spørgsmålet «hvilken cykle har jeg?» ikke fandt
+    «Gogobest GF750+ cykel» — en simpel tegn-praefiks ramte slet ikke.
+    """
+    la, lb = len(a), len(b)
+    if la == 0 or lb == 0:
+        return 0.0
+    prev2: list[int] = []
+    prev = list(range(lb + 1))
+    for i in range(1, la + 1):
+        cur = [i] + [0] * lb
+        for j in range(1, lb + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if (
+                i > 1 and j > 1
+                and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]
+            ):
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        prev2, prev = prev, cur
+    return max(0.0, 1.0 - prev[lb] / max(la, lb))
+
+
+def _title_lexical_score(query_text: str, title: str) -> float:
+    """Hvor meget af spørgsmålets emne-ord der faktisk står i titlen. 0.0-1.0.
+
+    Bigram-overlap bruges som GRATIS forfilter (deler to ord ikke ét eneste
+    bigram, er de ikke i nærheden af hinanden), og først derefter regnes
+    Damerau-afstanden — den er dyrere og skal kun køres på reelle kandidater.
+    """
+    tokens = _title_tokens(query_text or "")
+    if not tokens or not title:
+        return 0.0
+    words = [
+        (w, _title_bigrams(w))
+        for w in _TITLE_WORD_RE.findall(title.lower())
+        if len(w) >= 3
+    ]
+    if not words:
+        return 0.0
+
+    total = 0.0
+    for token in tokens:
+        tb = _title_bigrams(token)
+        if not tb:
+            continue
+        best = 0.0
+        for word, wb in words:
+            if not (tb & wb):
+                continue
+            sim = _damerau_similarity(token, word)
+            if sim >= _TITLE_MIN_SIM and sim > best:
+                best = sim
+        total += best
+    return total / len(tokens)
 
 
 def compute_effective_salience(entry: BrainEntry, now: datetime) -> float:
@@ -694,6 +900,15 @@ def embed_pending_entries() -> int:
             try:
                 _, body = parse_frontmatter(full)
             except Exception:
+                # Posten bliver IKKE embeddet og bliver derfor liggende i
+                # pending-saettet for evigt — den er usynlig for vektor-soegning
+                # uden at nogen kan se hvorfor. Det er praecis samme form som
+                # `verify_brain_entry` blev bygget til at afdaekke: «findes» og
+                # «ulaeselig» maa ikke se ens ud.
+                logger.warning(
+                    "brain: kunne ikke laese %s for embedding — posten forbliver "
+                    "upaaagtet i pending-saettet", rel_path, exc_info=True,
+                )
                 continue
             text = f"{title}\n\n{body}"
             v = _embed_text(text)
@@ -725,7 +940,9 @@ def search_brain(
     min_score: float = 0.0,
     min_cosine: float = 0.0,
 ) -> list[BrainEntry]:
-    """Hybrid embedding search: 0.7*cosine + 0.3*effective_salience + temporal boost.
+    """Hybrid embedding search: 0.95*cosine + 0.05*effective_salience + temporal boost.
+
+    Relevans dominerer; salience er tiebreaker (se _COSINE_WEIGHT).
 
     Visibility_ceiling filtrerer ud poster med højere visibility-niveau.
     Tags: hvis angivet, returnér kun entries der har ALLE de angivne tags (AND-match).
@@ -772,7 +989,7 @@ def search_brain_scored(
     # nøgle sammen med id'et — se modulets docstring for hvorfor det er nok.
     sql = """SELECT id, kind, visibility, salience_base, salience_bumps,
                     last_used_at, embedding_dim, created_at, tags,
-                    importance, indexed_at
+                    importance, indexed_at, title
              FROM brain_index
              WHERE embedding IS NOT NULL"""
     params: list = []
@@ -804,8 +1021,20 @@ def search_brain_scored(
         try:
             importance = float(row[9]) if len(row) > 9 and row[9] is not None else 1.0
         except (TypeError, ValueError):
+            # En raekke med en ikke-numerisk importance faar 1.0 — det HOEJESTE
+            # loft. En korrupt vaerdi loefter altsaa posten til maksimal vaegt
+            # i stedet for at falde tilbage til kind-defaulten. Retningen er
+            # bevaret (den er maalt), men den skal kunne ses.
+            logger.warning(
+                "brain: importance for %s er ikke numerisk (%r) — bruger 1.0",
+                row[0], row[9] if len(row) > 9 else None,
+            )
             importance = 1.0
         indexed_at = row[10] if len(row) > 10 else ""
+        # Titel hentes fra indekset, ikke fra filen: den ligger allerede i
+        # brain_index, så det leksikalske led koster ét felt mere i SELECT —
+        # ingen fil-I/O, ingen ny tabel. (15/11-2026)
+        entry_title = row[11] if len(row) > 11 and row[11] else ""
         if _VIS_LEVEL[vis] > ceiling_lvl:
             continue
 
@@ -814,12 +1043,20 @@ def search_brain_scored(
             try:
                 entry_tags = json.loads(entry_tags_raw) if isinstance(entry_tags_raw, str) else (entry_tags_raw or [])
             except (json.JSONDecodeError, TypeError):
+                # Uden et spor betyder en korrupt tags-kolonne «ingen tags», og
+                # posten falder UD af ethvert tag-filter — den bliver usynlig
+                # i praecis de soegninger hvor nogen bad om den.
+                logger.warning(
+                    "brain: tags for %s er ikke gyldig JSON (%r) — behandles "
+                    "som tom", entry_id, entry_tags_raw,
+                )
                 entry_tags = []
             if not all(t in entry_tags for t in tags):
                 continue
 
         beholdt.append(
-            (entry_id, kind, sal_base, bumps, last_used, created_at, importance)
+            (entry_id, kind, sal_base, bumps, last_used, created_at, importance,
+             entry_title)
         )
         noegler.append((entry_id, indexed_at or ""))
 
@@ -828,9 +1065,8 @@ def search_brain_scored(
     # ANDET PAS: relevans-filter og salience, nu hvor cosinus allerede er regnet.
     candidate_ids: list[str] = []
     scored: list[tuple[float, str]] = []
-    for (entry_id, kind, sal_base, bumps, last_used, created_at, importance), cos_np in zip(
-        beholdt, cosinusser
-    ):
+    for (entry_id, kind, sal_base, bumps, last_used, created_at, importance,
+         entry_title), cos_np in zip(beholdt, cosinusser):
         cos = float(cos_np)
 
         # Relevans-floor på COS-komponenten (Jarvis-spec 2026-06-23 #3, runde 2):
@@ -852,7 +1088,8 @@ def search_brain_scored(
         # loftet var bumps en positiv feedback-loop (R1, 2026-09-04).
         eff = max(_SALIENCE_FLOOR, min(raw_eff, importance))
 
-        score = 0.7 * cos + 0.3 * eff
+        lex = _title_lexical_score(query_text, entry_title)
+        score = _COSINE_WEIGHT * cos + _SALIENCE_WEIGHT * eff + _TITLE_WEIGHT * lex
         scored.append((score, entry_id))
         candidate_ids.append(entry_id)
 
@@ -889,7 +1126,7 @@ def search_brain_scored(
     scored.sort(reverse=True)
     # Relevans-cutoff (Jarvis-spec 2026-06-23 #3): FØR returneredes top-K uanset hvor
     # lav scoren var → 6 af 8 brain-fakta var irrelevante for samtalen. min_score skærer
-    # støjen (score = 0.7*cos + 0.3*eff). Default 0.0 = bagudkompatibel (intet filter).
+    # støjen (score = 0.95*cos + 0.05*eff). Default 0.0 = bagudkompatibel (intet filter).
     if min_score > 0.0:
         scored = [(s, eid) for s, eid in scored if s >= min_score]
     return scored[:limit]
@@ -922,13 +1159,19 @@ TEMPORAL_EDGE_MAX_PER_NODE = 64
 #: Bruges til at afskære hvilke kandidater der overhovedet kan flytte sig ind
 #: i top-K. Hæves `boost_factor`, skal dette tal følge med, ellers bliver
 #: afskæringen for stram og rangeringen ændrer sig stille.
-_MAX_TEMPORAL_BOOST = 0.15
+#:
+#: 5/11-2026: sænket 0,15 -> 0,03. Boosten er uafhængig af relevans, og 0,15 var
+#: større end hele cosinus-spændvidden (p99-minus-median 0,06-0,07) — efter at
+#: salience var rettet løftede den stadig topisk irrelevante poster ind på
+#: plads 2-3 ("hvad er el-cyklens watt"). 0,03 ligger under spændvidden, så den
+#: kun afgør nær-lige poster, ligesom salience (_SALIENCE_WEIGHT).
+_MAX_TEMPORAL_BOOST = 0.03
 
 
 def _compute_search_temporal_boost(
     candidate_ids: list[str],
     *,
-    boost_factor: float = 0.15,
+    boost_factor: float = _MAX_TEMPORAL_BOOST,
     min_confidence: float = TEMPORAL_EDGE_READ_MIN_CONFIDENCE,
 ) -> dict[str, float]:
     """Compute temporal boost for search candidates.
@@ -1138,7 +1381,14 @@ def prune_orphaned_index_rows(*, maks_andel: float = 0.10) -> dict[str, int]:
                     "(%.0f%%) — oprydning AFVIST, det ligner en utilgaengelig mappe "
                     "snarere end slettede poster", antal, i_alt, 100 * antal / i_alt)
             except Exception:
-                pass
+                # Logningen selv fejlede. Saa forsvinder det ENESTE spor om at
+                # oprydningen blev afvist — og afvisningen ser ud som en
+                # vellykket oprydning med nul slettede poster.
+                logger.warning(
+                    "brain: kunne ikke logge den afviste oprydning (%d/%d "
+                    "foraeldroese) — afvisningen skete stadig", antal, i_alt,
+                    exc_info=True,
+                )
             return {"fjernet": 0, "foraeldreloese": antal, "afvist": 1}
 
         conn.executemany("DELETE FROM brain_index WHERE id = ?",
@@ -1159,6 +1409,7 @@ def rebuild_index_from_files() -> int:
     if not root.exists():
         return 0
     changes = 0
+    missing_frontmatter = 0
     now = datetime.now(timezone.utc)
     conn = connect_index()
     try:
@@ -1169,17 +1420,44 @@ def rebuild_index_from_files() -> int:
             if kind not in _VALID_KINDS:
                 continue
             for md_path in kind_dir.glob("*.md"):
+                rel = str(md_path.relative_to(_workspace_root()))
+                try:
+                    file_stat = md_path.stat()
+                except OSError:  # Filen kan forsvinde mellem glob og stat; næste pass tager den.
+                    continue
+                row = conn.execute(
+                    """SELECT id, file_hash, file_mtime_ns, file_size
+                       FROM brain_index WHERE path = ?""",
+                    (rel,),
+                ).fetchone()
+                if (
+                    row is not None
+                    and row[2] == file_stat.st_mtime_ns
+                    and row[3] == file_stat.st_size
+                ):
+                    continue
                 try:
                     fm, _body = parse_frontmatter(md_path)
+                except MissingFrontmatterError:
+                    missing_frontmatter += 1
+                    continue
                 except Exception:
+                    # Filen findes men kan ikke parses. Uden et spor ser det ud
+                    # som om den ikke var aendret — og indekset beholder en
+                    # foraeldet raekke der peger paa et indhold der ikke findes.
+                    logger.warning(
+                        "brain: kunne ikke parses under reindex — springer over: %s",
+                        md_path, exc_info=True,
+                    )
                     continue
                 text = md_path.read_text(encoding="utf-8")
                 fhash = _file_hash(text)
-                row = conn.execute(
-                    "SELECT file_hash FROM brain_index WHERE id = ?",
-                    (fm["id"],),
-                ).fetchone()
-                rel = str(md_path.relative_to(_workspace_root()))
+                if row is None or row[0] != fm["id"]:
+                    row = conn.execute(
+                        """SELECT id, file_hash, file_mtime_ns, file_size
+                           FROM brain_index WHERE id = ?""",
+                        (fm["id"],),
+                    ).fetchone()
                 if row is None:
                     conn.execute(
                         """INSERT INTO brain_index
@@ -1187,8 +1465,9 @@ def rebuild_index_from_files() -> int:
                             created_at, updated_at, last_used_at,
                             salience_base, salience_bumps, recall_count,
                             importance, tags, related, status, superseded_by,
-                            file_hash, embedding, embedding_dim, indexed_at)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,?)""",
+                            file_hash, file_mtime_ns, file_size,
+                            embedding, embedding_dim, indexed_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,?)""",
                         (
                             fm["id"], rel, kind, fm["visibility"], fm["domain"],
                             fm["title"], fm["created_at"],
@@ -1203,23 +1482,34 @@ def rebuild_index_from_files() -> int:
                             fm.get("status", "active"),
                             fm.get("superseded_by"),
                             fhash,
+                            file_stat.st_mtime_ns,
+                            file_stat.st_size,
                             _iso(now),
                         ),
                     )
                     changes += 1
-                elif row[0] != fhash:
+                elif row[1] != fhash:
                     conn.execute(
                         """UPDATE brain_index
                            SET path=?, kind=?, visibility=?, domain=?, title=?,
                                updated_at=?, last_used_at=?, salience_base=?,
                                salience_bumps=?, recall_count=?, importance=?,
                                tags=?, related=?, status=?, superseded_by=?,
-                               file_hash=?, embedding=NULL, embedding_dim=NULL,
+                               file_hash=?, file_mtime_ns=?, file_size=?,
+                               embedding=NULL, embedding_dim=NULL,
                                indexed_at=?
                            WHERE id=?""",
                         (
                             rel, kind, fm["visibility"], fm["domain"], fm["title"],
-                            fm.get("updated_at"), fm.get("last_used_at"),
+                            # 11/10-2026: UPDATE-grenen sendte `fm.get("updated_at")`
+                            # direkte. Kolonnen er NOT NULL, så en fil uden
+                            # `updated_at` i frontmatter kastede
+                            # "NOT NULL constraint failed: brain_index.updated_at"
+                            # og HELE reindex-passet døde — ikke bare den ene fil.
+                            # INSERT-grenen ovenfor faldt allerede tilbage til
+                            # created_at; nu gør UPDATE det samme.
+                            fm.get("updated_at") or fm["created_at"],
+                            fm.get("last_used_at"),
                             fm.get("salience_base", 1.0),
                             fm.get("salience_bumps", 0),
                             int(fm.get("recall_count", 0)),
@@ -1229,11 +1519,29 @@ def rebuild_index_from_files() -> int:
                             fm.get("status", "active"),
                             fm.get("superseded_by"),
                             fhash,
+                            file_stat.st_mtime_ns,
+                            file_stat.st_size,
                             _iso(now),
                             fm["id"],
                         ),
                     )
                     changes += 1
+                else:
+                    # Første pass efter migrationen udfylder kun stat-cachen.
+                    # Det er ikke en indholdsændring og skal derfor ikke nulstille
+                    # embedding eller tælle som en ændret brain-post.
+                    conn.execute(
+                        """UPDATE brain_index
+                           SET file_mtime_ns = ?, file_size = ?
+                           WHERE id = ?""",
+                        (file_stat.st_mtime_ns, file_stat.st_size, fm["id"]),
+                    )
+        if missing_frontmatter:
+            logger.warning(
+                "brain: sprang over %d filer uden frontmatter under reindex; "
+                "indekset er ufuldstaendigt",
+                missing_frontmatter,
+            )
         conn.commit()
     finally:
         conn.close()
@@ -1483,6 +1791,14 @@ def infer_temporal_edges(
                 cand_id, rel_path=cand_path, title=cand_title
             )
         except (KeyError, FileNotFoundError, OSError, ValueError, yaml.YAMLError):
+            # Kandidaten kan ikke laeses. Den springes over — men uden et spor
+            # ser det ud som om den ikke havde noget tilfaelles med posten, og
+            # kanten bliver aldrig udledt. Maalt 25/9-2026: 2 af 7954 filer var
+            # misdannede og holdt 14 poster fast i catch-up-saettet for evigt.
+            logger.warning(
+                "brain: kunne ikke laese kandidat %s under temporal-inferens — "
+                "springer over", cand_id, exc_info=True,
+            )
             continue
         entity_score = entity_overlap_score(new_text, cand_text)
 
@@ -1492,6 +1808,12 @@ def infer_temporal_edges(
             try:
                 cand_related = json.loads(cand_related_raw) if isinstance(cand_related_raw, str) else (cand_related_raw or [])
             except (json.JSONDecodeError, TypeError):
+                # En korrupt related-kolonne betyder «ingen kanter» — kandidaten
+                # faar derfor ingen chain-signal og kanten udledes aldrig.
+                logger.warning(
+                    "brain: related for kandidat %s er ikke gyldig JSON (%r) — "
+                    "behandles som tom", cand_id, cand_related_raw,
+                )
                 cand_related = []
         # 2026-06-09 (Claude): kind/visibility were hardcoded to ""
         # which fails BrainEntry.__post_init__ validation. Pull the

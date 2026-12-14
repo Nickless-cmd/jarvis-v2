@@ -17,9 +17,10 @@ def _seed(sti):
     c = sqlite3.connect(sti)
     c.executescript("""
         CREATE TABLE chat_messages (message_id TEXT, session_id TEXT, role TEXT,
-                                    content TEXT, created_at TEXT);
+                                    content TEXT, created_at TEXT,
+                                    workspace_name TEXT DEFAULT 'bjorn');
         CREATE TABLE visible_runs (run_id TEXT, model TEXT,
-                                   started_at TEXT, finished_at TEXT);
+                                   started_at TEXT, finished_at TEXT, session_id TEXT);
         CREATE TABLE events (kind TEXT, payload_json TEXT, created_at TEXT);
     """)
     return c
@@ -44,17 +45,17 @@ def db(tmp_path, monkeypatch):
     return c
 
 
-def _tur(c, session, model, minut, svar, med_vaerktoej):
-    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?)",
-              (f"run-{minut}", model, _tid(minut), _tid(minut + 1)))
+def _tur(c, session, model, minut, svar, med_vaerktoej, workspace="bjorn"):
+    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+              (f"run-{minut}", model, _tid(minut), _tid(minut + 1), session))
     # Rækkefølgen INDE i turen bærer betydningen: bruger → (værktøj) → svar.
-    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?)",
-              (f"u{minut}", session, "user", "gør noget", _tid(minut, 1)))
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+              (f"u{minut}", session, "user", "gør noget", _tid(minut, 1), workspace))
     if med_vaerktoej:
-        c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?)",
-                  (f"t{minut}", session, "tool", "[resultat]", _tid(minut, 20)))
-    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?)",
-              (f"a{minut}", session, "assistant", svar, _tid(minut, 40)))
+        c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+                  (f"t{minut}", session, "tool", "[resultat]", _tid(minut, 20), workspace))
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+              (f"a{minut}", session, "assistant", svar, _tid(minut, 40), workspace))
     c.commit()
 
 
@@ -85,29 +86,35 @@ def test_raten_regnes_pr_model(db):
     assert pr_model["flash"]["hollow_pct"] == 0.0
 
 
-def test_escaped_er_dem_vaernet_IKKE_greb(db):
-    """Tallet der betyder noget. Et værn der fanger 12 af 31 ser perfekt ud
-    hvis man kun tæller sine egne fangster."""
-    for i, minut in enumerate((10, 20, 30)):
-        _tur(db, "s1", "vision", minut, "Lad mig tjekke config'en.", med_vaerktoej=False)
-    db.execute("INSERT INTO events VALUES (?,?,?)",
-               ("runtime.hollow_promise_detected", "{}", _tid(11)))
-    db.commit()
-    r = hpc.census(24)
-    assert r["hollow_total"] == 3
-    assert r["guard_detected"] == 1
-    assert r["escaped"] == 2
-
-
 def test_overlappende_runs_taeller_ikke_samme_svar_flere_gange(db):
     """Første udgave brugte et JOIN og matchede ét svar mod hvert overlappende
     run — 1.959 «ture» hvor der var nogle få snese."""
     _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
-    db.execute("INSERT INTO visible_runs VALUES (?,?,?,?)",
-               ("run-overlap", "flash", _tid(9), _tid(30)))
+    db.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+               ("run-overlap", "flash", _tid(9), _tid(30), "s1"))
     db.commit()
     r = hpc.census(24)
     assert sum(m["turns"] for m in r["models"]) == 1
+
+
+def test_samtidig_anden_session_kan_ikke_overtage_model_eller_runstart(db):
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=True)
+    db.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+               ("andet-run", "flash", _tid(10, 30), _tid(11), "s2"))
+    db.commit()
+    r = hpc.census(24)
+    assert r["models"] == [{"model": "vision", "turns": 1, "hollow": 0, "hollow_pct": 0.0}]
+    assert r["unmatched_run_messages"] == 0
+
+
+def test_svar_uden_match_i_samme_session_vises_som_umaalt(db):
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    db.execute("UPDATE visible_runs SET session_id = ''")
+    db.commit()
+    r = hpc.census(24)
+    assert r["models"] == []
+    assert r["unmatched_run_messages"] == 1
+    assert r["guard_scope"] == "global"
 
 
 def test_en_daarlig_database_giver_tomt_svar_ikke_en_exception(monkeypatch):
@@ -115,6 +122,21 @@ def test_en_daarlig_database_giver_tomt_svar_ikke_en_exception(monkeypatch):
                         lambda: (_ for _ in ()).throw(RuntimeError("nede")))
     r = hpc.census(24)
     assert r["available"] is False and r["models"] == []
+
+
+def test_census_afgraenser_til_aktuel_workspace_og_tom_giver_intet(db, monkeypatch):
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False, workspace="bjorn")
+    _tur(db, "s2", "vision", 20, "Lad mig tjekke config'en.", med_vaerktoej=False, workspace="michelle")
+    _tur(db, "s3", "vision", 30, "Lad mig tjekke config'en.", med_vaerktoej=False, workspace="")
+    r = hpc.census(24)
+    assert r["hollow_total"] == 1
+    assert sum(m["turns"] for m in r["models"]) == 1
+
+    monkeypatch.setattr(hpc, "aktuel_samtale_workspace", lambda: "")
+    r_tom = hpc.census(24)
+    assert r_tom["available"] is True
+    assert r_tom["hollow_total"] == 0
+    assert r_tom["models"] == []
 
 
 # ── Planen, ikke kun resultatet (26/9-2026) ─────────────────────────────
@@ -160,3 +182,95 @@ def test_indeksene_staar_i_skemaet_saa_en_frisk_db_faar_dem():
 
     assert "idx_visible_runs_vindue" in inspect.getsource(db_visible.ensure_visible_tables)
     assert "idx_chat_messages_rolle_tid" in inspect.getsource(db_schema)
+
+
+def test_escaped_er_none_naar_kilderne_modsiger_hinanden(db):
+    """MÅLT 12/12-2026: 24 t gav 18 løfter mod 5 fyringer («13 escaped»),
+    mens 7 døgn gav ca. 135 mod 238 — differencen bliver NEGATIV.
+
+    Den gamle `max(tomme - detected, 0)` gjorde den uenighed til «nul slap
+    forbi»: samme adfærd, modsatrettet konklusion, alt efter vinduet. Et loft
+    der klampes i nul kan ikke skelnes fra en ægte nul. Nu er svaret `None`.
+    """
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    for minut in (11, 12, 13):
+        db.execute("INSERT INTO events VALUES (?,?,?)",
+                   ("runtime.hollow_promise_detected", "{}", _tid(minut)))
+    db.commit()
+    r = hpc.census(24)
+    assert r["hollow_total"] == 1
+    assert r["guard_detected"] == 3
+    assert r["escaped"] is None
+    assert r["sources_consistent"] is False
+
+
+# ── Den autonome tur har ingen bruger at måle «før» imod (13/12-2026) ────────
+# MÅLT i drift (7 døgn, 1.181 assistantsvar): 137 flag med den gamle grænse.
+# 114 af dem lå i sessioner UDEN nogen bruger-række, og 103 af dem tilhørte
+# runs der kaldte værktøjer (tool.completed findes for run_id'et).
+# Årsagen er aritmetisk, ikke en vurdering: `MAX(u.created_at)` over nul
+# brugermeddelelser er NULL, og `t.created_at > NULL` er NULL — så COUNT blev
+# 0 uanset hvor mange værktøjer kørslen faktisk kaldte. Autonome kørsler blev
+# dermed pr. konstruktion dømt som «ingen værktøjskald».
+# Korrigeret grænse (COALESCE til ''): 8 af 69 i stedet for 137 af 409.
+
+def _autonom_tur(c, session, model, minut, svar, med_vaerktoej):
+    """En kørsel uden brugermeddelelse — sådan ser auto-heartbeat ud."""
+    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+              (f"run-{minut}", model, _tid(minut), _tid(minut + 1), session))
+    if med_vaerktoej:
+        c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+                  (f"t{minut}", session, "tool", "[resultat]", _tid(minut, 20), "bjorn"))
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+              (f"a{minut}", session, "assistant", svar, _tid(minut, 40), "bjorn"))
+    c.commit()
+
+
+def test_autonom_tur_der_kaldte_vaerktoejer_er_ikke_tom(db):
+    """Uden denne gren dømmer folketællingen hver autonom kørsel som tom."""
+    _autonom_tur(db, "auto-1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=True)
+    assert hpc.census(24)["hollow_total"] == 0
+
+
+def test_autonom_tur_helt_uden_vaerktoejer_er_stadig_tom(db):
+    """Retningen må ikke blive «alt autonome er fint» — intet kald er intet kald."""
+    _autonom_tur(db, "auto-2", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    assert hpc.census(24)["hollow_total"] == 1
+
+
+# ── side-af453b29a5 / side-82da7dd782 ────────────────────────────────────────
+
+def test_to_autonome_runs_i_samme_session_run_A_frikender_ikke_run_B(db):
+    """Kryds-run-lækage: grænsen var '' uden bruger-række, så A's værktøj talte for B."""
+    _autonom_tur(db, "auto-samme", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=True)
+    _autonom_tur(db, "auto-samme", "vision", 20, "Lad mig hente loggen.", med_vaerktoej=False)
+    r = hpc.census(24)
+    assert r["hollow_total"] == 1
+
+
+def _med_guard(db, antal):
+    for i in range(antal):
+        db.execute("INSERT INTO events VALUES (?,?,?)",
+                   ("runtime.hollow_promise_detected", "{}", _tid(11, i)))
+    db.commit()
+
+
+def test_escaped_er_aldrig_et_tal_og_kan_ikke_skifte_fortegn_mellem_vinduer(db):
+    """Samme data, to «vinduer» (guard-antal under/over census) → samme konklusion."""
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    _med_guard(db, 0)
+    under = hpc.census(24)
+    _med_guard(db, 3)
+    over = hpc.census(168)
+    for r in (under, over):
+        assert r["escaped"] is None
+        assert r["sources_consistent"] is False
+    assert under["hollow_total"] == over["hollow_total"] == 1
+
+
+def test_loefte_i_census_og_grebet_taelles_ikke_to_gange(db):
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    _med_guard(db, 1)
+    r = hpc.census(24)
+    assert r["hollow_total"] == 1 and r["guard_detected"] == 1
+    assert r["escaped"] is None  # ingen subtraktion af uidentitetsmatchede mængder

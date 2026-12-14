@@ -90,13 +90,18 @@ def _approval_denial_streak_last_hour() -> int:
 
 
 def _recent_tool_errors_last_10min() -> int:
-    """Count tool.completed events with status=error in last 10 minutes (fatigue proxy)."""
+    """Count distinct failing tools in 10 minutes as a fatigue proxy.
+
+    One broken tool retried in a loop is one operational fault, not twenty
+    independent signs of fatigue. Repeated operator_bash errors previously
+    saturated the score and made unrelated tools hit the fatigue veto.
+    """
     try:
         events = event_bus.recent(limit=60)
     except Exception:
         return 0
     cutoff = datetime.now(UTC) - timedelta(minutes=10)
-    count = 0
+    failing_tools: set[str] = set()
     for ev in events:
         if str(ev.get("kind") or "") != "tool.completed":
             continue
@@ -111,8 +116,8 @@ def _recent_tool_errors_last_10min() -> int:
             continue
         payload = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
         if str(payload.get("status") or "") == "error":
-            count += 1
-    return count
+            failing_tools.add(str(payload.get("tool") or "unknown"))
+    return len(failing_tools)
 
 
 def read_emotional_snapshot() -> EmotionalSnapshot:
@@ -162,6 +167,7 @@ def apply_emotional_controls(
     *,
     kernel_action: str = "execute",
     snapshot: EmotionalSnapshot | None = None,
+    risk: str = "high",
 ) -> tuple[str, str | None]:
     """Transform a kernel action based on current emotional state.
 
@@ -195,16 +201,28 @@ def apply_emotional_controls(
         return "escalate_user", "frustration_threshold_exceeded"
 
     if snap.confidence < _CONFIDENCE_VERIFY and action == "execute":
-        # Positive override: joy can lift this gate
+        # Positive override: joy can lift this gate — men KUN for lav risiko.
+        #
+        # A7-analog (jf. gut_engine, 3/11-2026: «en irreversibel opgave er
+        # ALDRIG et proceed på global statistik»): en stemning må ikke fjerne
+        # den eneste vagt en farlig handling har. Målt 11/11-2026: uden denne
+        # grænse kunne joy≥0.50 løfte en high-risk handling til execute, fordi
+        # kaldsstedet kun blokerer verify_first ved high/medium — glæde var
+        # dermed den ENESTE vej en high-risk handling med lav confidence kunne
+        # køre på. `risk` kommer fra _classify_action_risk på kaldsstedet.
         joy_intensity = active_concepts.get("joy", 0.0)
-        if joy_intensity >= _JOY_OVERRIDE_THRESHOLD:
+        if joy_intensity >= _JOY_OVERRIDE_THRESHOLD and risk == "low":
             return action, "joy_lifts_low_confidence"
         return "verify_first", "low_confidence_guard"
 
     if snap.fatigue > _FATIGUE_SIMPLIFY:
-        # Positive override: accomplishment can lift this gate
+        # Positive override: accomplishment can lift this gate — men KUN for
+        # lav risiko. A7-analogt med joy-gaten må en stemning ikke fjerne den
+        # eneste vagt en farlig handling har: kaldsstedet blokerer kun
+        # simplify_plan ved high risk, så et high-risk løft ville være den
+        # eneste vej gennem fatigue-vagten.
         accomplishment_intensity = active_concepts.get("accomplishment", 0.0)
-        if accomplishment_intensity >= _ACCOMPLISHMENT_LIFT_THRESHOLD:
+        if accomplishment_intensity >= _ACCOMPLISHMENT_LIFT_THRESHOLD and risk == "low":
             return action, "accomplishment_lifts_fatigue"
         return "simplify_plan", "fatigue_threshold"
 

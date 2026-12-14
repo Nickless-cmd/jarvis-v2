@@ -23,7 +23,7 @@ export async function loadAuthConfig(): Promise<ApiConfig | null> {
     return null
   }
 
-  const { apiBaseUrl, authToken } = parsed as Partial<ApiConfig>
+  const { apiBaseUrl, authToken, localUserId } = parsed as Partial<ApiConfig>
   if (typeof authToken !== 'string' || typeof apiBaseUrl !== 'string') {
     return null
   }
@@ -35,14 +35,16 @@ export async function loadAuthConfig(): Promise<ApiConfig | null> {
 
   return {
     apiBaseUrl: normalizeApiBaseUrl(apiBaseUrl),
-    authToken: trimmedToken
+    authToken: trimmedToken,
+    ...(typeof localUserId === 'string' && localUserId ? { localUserId } : {})
   }
 }
 
 export async function saveAuthConfig(config: ApiConfig): Promise<void> {
   const normalized: ApiConfig = {
     apiBaseUrl: normalizeApiBaseUrl(config.apiBaseUrl),
-    authToken: config.authToken.trim()
+    authToken: config.authToken.trim(),
+    ...(config.localUserId ? { localUserId: config.localUserId } : {})
   }
 
   if (!normalized.authToken) {

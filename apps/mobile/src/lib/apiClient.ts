@@ -458,6 +458,17 @@ export async function hentAgentKald(config: ApiConfig, agentId: string): Promise
   return data.tool_calls ?? []
 }
 
+/** Kortlivet signeret link til én udgivet fil (`POST /files/link`, samme som desk).
+ *  `/files/…` kræver Authorization, og `Linking.openURL` kan ikke bære en header. */
+export async function hentSigneretFilLink(config: ApiConfig, filnavn: string): Promise<string> {
+  const r = await apiFetch<{ url?: string }>(config, '/files/link', {
+    method: 'POST', body: { filename: filnavn },
+  })
+  const sti = String(r?.url || '').trim()
+  if (!sti) throw new ApiError('unknown', 'serveren gav intet link', null)
+  return new URL(sti, config.apiBaseUrl).toString()
+}
+
 export interface ActiveRunSnapshot {
   sessionId: string
   runId: string
@@ -846,6 +857,44 @@ export async function sendMessageFeedback(
     method: 'POST',
     body: { vote, session_id: sessionId },
   })
+}
+
+export type ReactionMap = Record<string, string>
+
+export async function sendMessageReaction(
+  config: ApiConfig, messageId: string, reaction: string, sessionId: string, expectedRevision?: number,
+): Promise<{ status: string; reaction: string; revision?: number }> {
+  return apiFetch(config, `/chat/messages/${encodeURIComponent(messageId)}/reaction`, {
+    method: 'POST', body: { reaction, session_id: sessionId, expected_revision: expectedRevision },
+  })
+}
+
+function kunStrenge(raw: unknown): ReactionMap {
+  if (!raw || typeof raw !== 'object') return {}
+  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+}
+
+/** Egne reaktioner plus revisioner (også for fjernede) til compare-and-set. */
+export async function getReactionState(
+  config: ApiConfig, sessionId: string,
+): Promise<{ reactions: ReactionMap; revisions: Record<string, number> }> {
+  const result = await apiFetch<{ reactions?: unknown; revisions?: Record<string, number> }>(
+    config, `/chat/sessions/${encodeURIComponent(sessionId)}/reaction-state`,
+  )
+  return { reactions: kunStrenge(result?.reactions), revisions: { ...(result?.revisions ?? {}) } }
+}
+
+/** Jarvis' egne udtryk på brugerens beskeder — kun læsning. */
+export async function getAssistantReactions(config: ApiConfig, sessionId: string): Promise<ReactionMap> {
+  const result = await apiFetch<{ reactions?: unknown }>(
+    config, `/chat/sessions/${encodeURIComponent(sessionId)}/assistant-reactions`,
+  )
+  return kunStrenge(result?.reactions)
+}
+
+export async function getMessageReactionPreference(config: ApiConfig): Promise<boolean> {
+  const result = await apiFetch<{ message_reactions_enabled?: unknown }>(config, '/api/chat-flow/preferences')
+  return result?.message_reactions_enabled === true
 }
 
 /** Notifikations-feeden — samme kontrakt som desk (notifikationerApi.ts).

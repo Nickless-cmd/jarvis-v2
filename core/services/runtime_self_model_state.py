@@ -551,6 +551,27 @@ def _mineness_source_snapshot() -> dict[str, object]:
     except Exception:
         pass
 
+    # Henfaldet paa det baarne (23/11-2026, anden rettelse samme aften).
+    # Foerste forsoeg laeste `private_brain_salience_stats()`, men det tal er et
+    # GENNEMSNIT over 72.297 poster hvoraf 60.090 staar paa praecis 1.0 — det
+    # bliver 0.985 uanset hvor meget der er faldet, og kan derfor aldrig give
+    # `fading`. Forgetting-kurven maaler derimod henfald pr. post, og efter at
+    # daemon-telemetrien er filtreret vaek ligger den paa 0.531 over 111 reelt
+    # relationelle poster. Egen try/except: en manglende maaling maa ikke koste
+    # brain-konteksten, og falder tilbage paa 1.0 — ikke 0.
+    carried_decay_integrity = 1.0
+    carried_decay_tracked = 0
+    carried_decay_faded = 0
+    try:
+        from core.services.forgetting_curve import carried_integrity as _ci
+
+        _integritet = _ci()
+        carried_decay_integrity = float(_integritet.get("integrity") or 1.0)
+        carried_decay_tracked = int(_integritet.get("tracked") or 0)
+        carried_decay_faded = int(_integritet.get("faded") or 0)
+    except Exception:  # en manglende henfaldsmaaling maa ikke laeses som glemsel
+        pass
+
     open_loop_open_count = 0
     open_loop_signal = ""
     try:
@@ -570,6 +591,9 @@ def _mineness_source_snapshot() -> dict[str, object]:
         "brain_record_count": brain_record_count,
         "brain_top_focus": brain_top_focus,
         "brain_continuity_summary": brain_continuity_summary,
+        "carried_decay_integrity": carried_decay_integrity,
+        "carried_decay_tracked": carried_decay_tracked,
+        "carried_decay_faded": carried_decay_faded,
         "open_loop_open_count": open_loop_open_count,
         "open_loop_signal": open_loop_signal,
     }
@@ -669,6 +693,13 @@ def _derive_mineness_ownership(
         "self_relevance": self_relevance,
         "carried_thread_state": carried_thread_state,
         "carried_thread_count": carried_thread_count,
+        # Henfaldet paa de poster der baeres — samme vindue som
+        # `carried_thread_count` taelles fra, saa de to tal beskriver SAMME
+        # popula­tion. Laengslen laeser dem her; den skal ikke hente et
+        # gennemsnit fra forgetting-kurven, hvis poster primaert er telemetri.
+        "carried_decay_integrity": float(sources.get("carried_decay_integrity") or 1.0),
+        "carried_decay_tracked": int(sources.get("carried_decay_tracked") or 0),
+        "carried_decay_faded": int(sources.get("carried_decay_faded") or 0),
         "return_ownership": return_ownership,
         "narrative": narrative,
         "authority": "derived-runtime-truth",

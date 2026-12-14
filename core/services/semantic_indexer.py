@@ -124,7 +124,7 @@ def _subscriber_loop(*, subscriber: queue.Queue[dict[str, Any] | None]) -> None:
             elif kind == _PRIVATE_BRAIN_EVENT:
                 _handle_private_brain(payload)
         except Exception as exc:
-            logger.debug("semantic_indexer: handler error: %s", exc)
+            logger.warning("semantic_indexer: handler error: %s", exc)
             # A handler that fails every event still looks alive from outside;
             # make persistent failure visible to the Central drift-monitor.
             # Self-safe: observe errors never touch loop behaviour (spins on).

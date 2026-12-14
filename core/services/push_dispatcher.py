@@ -35,8 +35,96 @@ def _push_to_user(user_id: str, data: dict) -> bool:
     return sent
 
 
+def _endpoint_host(endpoint: object) -> str:
+    """Bare vaerten af et push-endpoint (fx ``web.push.apple.com``).
+
+    Selve URL'en er en hemmelighed — den ER adgangen til at sende til enheden —
+    så den må ikke havne i events-tabellen. Vaerten er nok til at se hvilken
+    platform der blev leveret til.
+    """
+    try:
+        from urllib.parse import urlparse
+        return urlparse(str(endpoint or "")).hostname or ""
+    except Exception:  # self-safe: en uparserbar URL må ikke vælte pushet
+        return ""
+
+
+def _push_event(kind: str, payload: dict) -> None:
+    """Skriv ét push-udfald til events-tabellen (6/11-2026).
+
+    ``_push_to_web`` loggede før KUN fejl. En vellykket push efterlod intet
+    spor, og «nul abonnementer» var helt tavst — så spørgsmålet «fik hun den?»
+    kunne ikke besvares af nogen, heller ikke mig.
+
+    En log-linje er ikke nok: push kører i runtime-processen, og en INFO-linje
+    lander ikke nødvendigvis nogen steder. Events-tabellen kan forespørges
+    bagefter, uanset hvilken proces der sendte.
+    """
+    try:
+        from core.eventbus.bus import event_bus
+        event_bus.publish(kind, payload)
+    except Exception as e:
+        # IKKE `pass` (maalt 6/11-2026): en uregistreret familie kastede
+        # «Unsupported event family», og en tavs except gjorde maalingen blind
+        # uden at nogen fejl var synlig. Telemetri maa ikke vaelte leveringen,
+        # men den SKAL sige til naar den ikke kan lande.
+        logger.warning("web-push: kunne ikke skrive %s til events: %s", kind, e)
+
+
+def _push_to_web(user_id: str, data: dict) -> bool:
+    """Web-push — fjerde udgang (side-67aea8c5b6). Additiv: FCM/routing røres ikke.
+
+    Web-abonnementer er ikke med i device-rangeringen (en browser kan ikke melde
+    presence som en app), så de får ALTID beskeden når en notifikation
+    dispatches. Det er med vilje: et dobbelt-varsel er bedre end et tabt.
+
+    Hvert udfald skrives til events (``push.web_sent`` / ``push.web_failed`` /
+    ``push.web_skipped``), så en leverance kan efterprøves. Payloaden bærer
+    ALDRIG endpoint-URL, titel eller brødtekst.
+    """
+    try:
+        from core.services import web_push_subscriptions as wps
+        from core.services.web_push_gateway import send as _web_send
+    except Exception as e:
+        logger.warning("web-push: kunne ikke indlæse moduler: %s", e)
+        _push_event("push.web_failed", {
+            "user_id": user_id, "code": "import", "kind": str(data.get("kind") or ""),
+        })
+        return False
+    subs = wps.list_for_user(user_id)
+    if not subs:
+        # Tavshed her var den værste form for tavshed: ingen abonnement og en
+        # leveret push så ens ud i journalen — begge efterlod nul linjer.
+        _push_event("push.web_skipped", {
+            "user_id": user_id, "reason": "no_subscription",
+            "kind": str(data.get("kind") or ""),
+        })
+        return False
+    sent = False
+    for sub in subs:
+        host = _endpoint_host(sub.get("endpoint"))
+        try:
+            ok, code = _web_send(sub, data)
+            sent = sent or bool(ok)
+            _push_event("push.web_sent" if ok else "push.web_failed", {
+                "user_id": user_id, "host": host, "code": code,
+                "kind": str(data.get("kind") or ""),
+                "run_id": str(data.get("run_id") or ""),
+            })
+            if not ok and code == "invalid":
+                wps.delete(sub["endpoint"])
+        except Exception as e:
+            logger.warning("web-push: send-fejl for abonnement: %s", e)
+            _push_event("push.web_failed", {
+                "user_id": user_id, "host": host, "code": "exception",
+                "kind": str(data.get("kind") or ""),
+            })
+    return sent
+
+
 def _route_or_blast(user_id: str, data: dict, kind: str) -> bool:
     """Flag ON → intelligent device-routing; OFF → gammel FCM-blast (bagudkompat)."""
+    web_sent = _push_to_web(user_id, data)
     try:
         from core.runtime.settings import load_settings
         if load_settings().device_awareness_enabled:
@@ -53,10 +141,10 @@ def _route_or_blast(user_id: str, data: dict, kind: str) -> bool:
             # kunne prøve igen.
             from core.services import device_tokens as _dt
             notification_router.route_device_aware(user_id, data, kind)
-            return bool(list(_dt.list_for_user(user_id)))
+            return bool(list(_dt.list_for_user(user_id))) or web_sent
     except Exception as e:
         logger.warning("push: routing-fejl, falder tilbage til blast: %s", e)
-    return _push_to_user(user_id, data)
+    return _push_to_user(user_id, data) or web_sent
 
 
 def _last_assistant_preview(session_id: str, *, width: int = 160) -> str:
@@ -81,10 +169,36 @@ def _dispatch_run_done(run_id: str) -> None:
     from core.services import run_event_log as rel
     if rel.was_consumed_or_active(run_id):
         logger.warning("push: answer_ready UNDERTRYKT (run %s set live)", run_id[:12])
+        _push_event("push.answer_ready_skipped", {"run_id": run_id, "gate": "seen_live"})
         return  # nogen saa det live
     sid = rel.session_for_run(run_id)
     owner = _owner_of_run(run_id)
     if not owner:
+        # TAVST TAB (maalt 26/10-2026): her faldt Michelles to notifikationer
+        # 25/10 ud af journalen. `session_for_run` laeser en IN-MEMORY registry —
+        # er runnet pruned eller runtime genstartet, giver den None, og
+        # notifikationen blev droppet UDEN én linje. 220 push blev undertrykt
+        # den dag mod 1 dispatch, og for hendes runs stod der intet: et tab man
+        # ikke kan se i journalen, er et tab man ikke kan finde.
+        #
+        # De to aarsager er forskellige og skal kunne skelnes, ellers peger
+        # loglinjen paa det forkerte sted: intet run i det hele taget
+        # (pruned/genstartet) vs. et run hvis session ikke kan knyttes til en
+        # ejer (slettet session, ukendt workspace).
+        if not sid:
+            logger.warning(
+                "push: answer_ready DROPPET — run %s findes ikke i run_event_log "
+                "(pruned eller runtime genstartet)", run_id[:12],
+            )
+            _push_event("push.answer_ready_skipped",
+                        {"run_id": run_id, "gate": "run_not_in_memory"})
+        else:
+            logger.warning(
+                "push: answer_ready DROPPET — session %s for run %s har ingen "
+                "ejer at sende til", sid[:12], run_id[:12],
+            )
+            _push_event("push.answer_ready_skipped",
+                        {"run_id": run_id, "gate": "no_owner"})
         return
     # SPRING pushet over hvis runnet ikke producerede et synligt assistant-svar (rent
     # autonomt internt arbejde) → ingen tomme spam-notifikationer (Bjørn 3. jul).
@@ -97,6 +211,7 @@ def _dispatch_run_done(run_id: str) -> None:
     preview = _last_assistant_preview(sid)
     if not preview:
         logger.warning("push: answer_ready SPRUNGET OVER (run %s uden svar-tekst)", run_id[:12])
+        _push_event("push.answer_ready_skipped", {"run_id": run_id, "gate": "no_preview"})
         return
     logger.warning("push: answer_ready DISPATCH for run %s", run_id[:12])
     # preview MEDsendes som FALLBACK-tekst (mobil-appen bruger den hvis dens egen fetchLatest

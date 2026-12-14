@@ -1,0 +1,5 @@
+normal                         : 2 lukkede runder (rigtigt: 2)
+replay (frames to gange)       : 4 ← naiv optælling tæller replay som nye runder
+replay, dedup på round_id      : 2 (kræver at round_id findes og bevares; reduceren kasserer det i dag)
+round_complete c0 mangler      : 1 ← runde 1 lukkes aldrig; c1 havner i runde 1
+afbrudt midt i runde 2         : 1 (runde 2 er åben; ingen frame siger at den er afbrudt)

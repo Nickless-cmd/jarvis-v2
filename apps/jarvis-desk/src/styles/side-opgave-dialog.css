@@ -1,0 +1,231 @@
+/* Opret-sideopgave-boksen. Formen er den samme som `.privacy-dialog` — se den
+   fils kommentar for hvorfor `position: fixed; inset: 0; margin: auto` er
+   nødvendigt: husets `* { margin: 0 }`-reset i tokens.css staar i
+   AUTHOR-origin og slår UA'ens `dialog { margin: auto }`, så uden den lander
+   `dialog:modal` i øverste venstre hjørne i stedet for midt på skærmen. */
+.sod {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(620px, calc(100vw - 32px));
+  max-height: min(760px, calc(100vh - 32px));
+  padding: 0;
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-lg);
+  background: var(--overlay-bg);
+  color: var(--fg-1);
+  box-shadow: var(--modal-shadow);
+  overflow: auto;
+}
+.sod::backdrop { background: rgb(0 0 0 / 65%); }
+
+.sod-indi {
+  position: relative;
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.sod-luk {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-3);
+  color: var(--fg-1);
+  cursor: pointer;
+}
+.sod-luk:hover { background: var(--bg-4); }
+
+.sod-overskrift { margin: 0; font-size: 17px; font-weight: 600; }
+.sod-hint { margin: 0; color: var(--muted); font-size: 12.5px; }
+
+.sod-felt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+.sod-felt input,
+.sod-felt textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg-1);
+  font: inherit;
+}
+.sod-felt textarea { resize: vertical; }
+.sod-felt input:focus,
+.sod-felt textarea:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+.sod-fejl { margin: 0; color: var(--error-fg); font-size: 12.5px; }
+
+.sod-knapper { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+.sod-knap {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-3);
+  color: var(--fg-1);
+  font: inherit;
+  cursor: pointer;
+}
+.sod-knap:hover:not(:disabled) { background: var(--bg-4); }
+.sod-knap:disabled { opacity: .55; cursor: default; }
+.sod-knap:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+/* Accenten er lys teal — teksten på den skal være mørk, ikke hvid. */
+.sod-primaer { background: var(--accent); border-color: var(--accent); color: #0e1a18; }
+.sod-primaer:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+
+@media (max-width: 600px) { .sod-indi { padding: 20px; } }
+
+/* ── regler: autonomi og budget (25/10-2026) ──────────────────────────────
+   Autonomi er en AUTORISATION, ikke en indstilling. Derfor staar betydningen
+   under valget i klartekst — `local_write` betyder at opgaven maa skrive filer
+   i Bjørns navn uden at spoerge igen, og det skal ikke se ud som en farve. */
+.sod-felt select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg-1);
+  font: inherit;
+}
+.sod-felt select:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+.sod-forklaring {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.sod-budget { display: flex; gap: 10px; }
+.sod-felt--lille { flex: 1; }
+
+/* Scrollbaren i boksen. Uden regler arver den Electron/Chromiums standard, som
+   er lys og fremmed i det moerke tema — samme problem som panelet havde. */
+.sod { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.sod::-webkit-scrollbar { width: 8px; }
+.sod::-webkit-scrollbar-track { background: transparent; }
+.sod::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: var(--radius-xs);
+}
+.sod::-webkit-scrollbar-thumb:hover { background: var(--bg-4); }
+
+/* Læsning i detalje-boksen (6/12-2026). Samme form som et felt, men uden
+   input-ramme: teksten skal kunne læses som tekst, ikke se ud som noget man
+   kan skrive i. `pre-wrap` fordi en opgaves prompt ofte er flere linjer. */
+.sod-laes {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--fg-1);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── redigering, kommentarer og styring (6/12-2026) ──────────────────────
+   Bjørn: «side opgave modal som du bygget mangler mulighed for at læse og
+   redigere eller commentere på opgaven. Eller sætte state på opgaven eller
+   sende en agenten via tasks på en specifik opgave direkt fra modal og
+   selvfølgelig slet knappen i modal mangler». */
+
+.sod-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+.sod-input,
+.sod-tekst {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg-1);
+  font: inherit;
+}
+.sod-tekst { resize: vertical; }
+.sod-input:focus,
+.sod-tekst:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+.sod-regler { display: flex; gap: 10px; }
+.sod-regler .sod-label { flex: 1; }
+
+.sod-kommentarer {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sod-kommentar {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.sod-kommentar p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sod-kommentar-hoved {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.sod-kommentar-skriv {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  margin-top: 8px;
+}
+.sod-kommentar-skriv .sod-tekst { flex: 1; }
+
+/* Styringen staar som en stribe knapper under indholdet, adskilt med en linje —
+   den er handlinger paa opgaven, ikke en del af dens tekst. */
+.sod-styring {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+/* «Afvis» er terminal. Den skal se ud som noget der ikke kan fortrydes. */
+.sod-fare { color: var(--error-fg); border-color: var(--error-fg); }
+.sod-fare:hover:not(:disabled) { background: color-mix(in srgb, var(--error-fg) 12%, transparent); }
+
+.sod-lukke {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-3);
+}
+
+.sod-besked { margin: 0; color: var(--fg-2); font-size: 12.5px; }

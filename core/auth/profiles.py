@@ -64,6 +64,23 @@ def list_auth_profiles() -> list[dict[str, str]]:
     return items
 
 
+def _invalidate_auth_scan() -> None:
+    """Slå auth-snapshottet ihjel efter en credential-ændring (24/10-2026).
+
+    Uden det ville en ny nøgle være usynlig i op til 60 s, og ``revoke_provider``
+    ville efterlade en død nøgle i cheap-puljen indtil TTL'en udløb.
+    Lazy import: ``auth_profile_scan`` importerer ``cheap_provider_runtime_adapters``,
+    som importerer denne modul — en top-level import ville være cirkulær.
+    En import-fejl må ikke blokere en gemning, så den sluges bevidst.
+    """
+    try:
+        from core.services.auth_profile_scan import clear_cache
+
+        clear_cache()
+    except Exception:  # pragma: no cover - import-fejl må ikke blokere en gemning
+        pass
+
+
 def save_provider_credentials(
     *,
     profile: str,
@@ -94,6 +111,7 @@ def save_provider_credentials(
         json.dumps(state, indent=2) + "\n",
         encoding="utf-8",
     )
+    _invalidate_auth_scan()
     return state
 
 
@@ -208,8 +226,15 @@ def get_provider_credentials(*, profile: str, provider: str) -> dict[str, Any] |
     return _read_json(credentials_path)
 
 
-def provider_has_real_credentials(*, profile: str, provider: str) -> bool:
-    credentials = get_provider_credentials(profile=profile, provider=provider)
+def credentials_are_real(credentials: dict[str, Any] | None) -> bool:
+    """Er denne credentials-dict en ægte, brugbar nøgle? Ren funktion — ingen I/O.
+
+    Skilt ud 24/10-2026 så `provider_auth_ready` kan vurdere de credentials den
+    ALLEREDE har hentet, i stedet for at hente dem igen gennem
+    `provider_has_real_credentials`. Målt: hvert `get_provider_credentials()`
+    læser både state.json og credentials.json, så dobbeltkaldet var fire
+    JSON-læsninger per readiness-tjek.
+    """
     if not credentials:
         return False
 
@@ -236,6 +261,12 @@ def provider_has_real_credentials(*, profile: str, provider: str) -> bool:
     access_token = str(credentials.get("access_token") or "").strip()
     refresh_token = str(credentials.get("refresh_token") or "").strip()
     return bool(api_key or access_token or refresh_token)
+
+
+def provider_has_real_credentials(*, profile: str, provider: str) -> bool:
+    return credentials_are_real(
+        get_provider_credentials(profile=profile, provider=provider)
+    )
 
 
 def get_provider_auth_material_kind(*, profile: str, provider: str) -> str:
@@ -468,6 +499,7 @@ def revoke_provider(*, profile: str, provider: str) -> dict[str, Any] | None:
 
     state_path = _profile_dir(profile) / "providers" / provider / "state.json"
     state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    _invalidate_auth_scan()
     return state
 
 

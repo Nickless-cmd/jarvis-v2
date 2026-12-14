@@ -19,6 +19,7 @@ from core.services.chat_sessions import (
 )
 from core.services.attributed_git_commit import commit_with_attribution
 from core.services.commit_attribution import CommitAttribution, new_manual_run_id
+from core.services.run_stream_locator import active_locations, live_run_for_session
 from core.services.visible_runs import (
     cancel_visible_run,
     resolve_pending_approval,
@@ -90,10 +91,60 @@ def _kraev_kode() -> None:
         raise HTTPException(status_code=403, detail=KODE_NAEGTET)
 
 
+#: Klienter der ser HELE session-listen. Desk er den centrale flade hvor
+#: enheder godkendes, og `cli` kører i containeren. Alt andet — PWA (`web`),
+#: mobil, og kald uden header — ser kun det brugeren selv har gjort synligt.
+#: Standarden er «intet», så en glemt header lukker ned frem for op.
+_KLIENTER_MED_FULD_OVERSIGT = ("desk", "cli")
+
+
+def _klient_ser_alt(request: Request | None) -> bool:
+    """Er dette en klient der må se alle sessioner?"""
+    klient = ""
+    if request is not None:
+        klient = str(request.headers.get("x-jarvis-klient") or "").strip().lower()
+    return klient in _KLIENTER_MED_FULD_OVERSIGT
+
+
+def _kraev_remote_synlig(session_id: str, request: Request | None) -> None:
+    """404 når KODE-sessionen ikke er delt og klienten står uden for Desk.
+
+    404 og ikke 403: en klient uden for huset skal ikke kunne bruge fejlkoden
+    til at afgøre om samtalen findes overhovedet.
+
+    Gælder KUN kode-sessioner (Bjørn 5/12-2026). Chat-sessioner er altid
+    synlige i alle klienter, så en gate her ville give 404 på netop de
+    samtaler listen stadig viser.
+    """
+    if _klient_ser_alt(request):
+        return
+    from core.services.chat_sessions import session_kind, session_remote_visible
+    if session_kind(session_id) != "code":
+        return
+    if session_remote_visible(session_id):
+        return
+    raise HTTPException(status_code=404, detail="Chat session not found")
+
+
 def _kraev_adgang(session_id: str) -> None:
     """403 hvis brugeren ikke må røre samtalen — se `core.identity.session_access`."""
     from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
     kraev_adgang(session_id)
+
+
+def _resolve_tool_scope(session_id: str, requested: str) -> str:
+    """Ét scope pr. session — se `core.services.session_tool_scope`.
+
+    Denne rute sender ``""`` (ubegrænset) for ejeren, mens v2-ruten udleder
+    chat/code. Uden en fast værdi pr. session skifter værktøjssættet midt i en
+    samtale, og så er hele præfikset koldt hver gang. Self-safe: en fejl her
+    må ikke koste turen dens værktøjer, så det kaldte scope returneres uændret.
+    """
+    try:
+        from core.services.session_tool_scope import resolve_scope
+        return resolve_scope(session_id, requested)
+    except Exception:
+        return requested
 
 @router.get("/file")
 async def chat_read_file(
@@ -451,32 +502,13 @@ class SessionPermissionRequest(BaseModel):
     approval_mode: str = "ask"
 
 
-class MessageFeedbackRequest(BaseModel):
-    # "" fortryder. Se message_feedback for hvorfor det SLETTER frem for at
-    # gemme en tom streng.
-    vote: str = ""
-    session_id: str = ""
-
-
-@router.post("/messages/{message_id}/feedback")
-def chat_message_feedback(message_id: str, req: MessageFeedbackRequest) -> dict:
-    """Tommel op/ned på ét svar.
-
-    Knappen har hidtil været ren pynt — `MessageBubble` sagde det selv: «der er
-    ingen feedback-kanal til serveren endnu». Det her er kanalen. Hvad der sker
-    med stemmerne bagefter står i `message_feedback`.
-    """
-    from core.identity.workspace_context import current_user_id
-    from core.services.message_feedback import sæt_stemme
-    ud = sæt_stemme(
-        message_id=message_id,
-        session_id=req.session_id or "",
-        user_id=current_user_id() or "",
-        vote=req.vote or "",
-    )
-    if ud.get("status") == "error":
-        raise HTTPException(status_code=400, detail=ud.get("error") or "ugyldig stemme")
-    return ud
+# Compatibility exports: callers still import these names from chat.
+from apps.api.jarvis_api.routes.chat_feedback import (
+    MessageFeedbackRequest, MessageReactionRequest, chat_message_feedback,
+    chat_session_feedback, chat_message_reaction, chat_session_reactions,
+    router as feedback_router,
+)
+router.include_router(feedback_router)
 
 
 @router.get("/approvals/pending")
@@ -495,7 +527,7 @@ def chat_pending_approval_any() -> dict:
     """
     from core.identity.workspace_context import current_user_id
     try:
-        from core.services.approval_runtime import pending_for_owner
+        from core.services.approval_runtime import pending_for_owner, udloeb_tid
         kort = pending_for_owner(current_user_id() or "")
     except Exception:
         # chat.py har ingen modul-logger; en opsamling der fejler skal svare
@@ -510,6 +542,11 @@ def chat_pending_approval_any() -> dict:
         "run_id": str(kort.get("run_id") or ""),
         "session_id": str(kort.get("session_id") or ""),
         "created_at": str(kort.get("created_at") or ""),
+        # Fristen følger med (25/10-2026): klienten skal kunne vise en
+        # nedtælling OG rydde kortet når det udløber. Uden den stoppede
+        # desk med at spørge så snart den HAVDE et kort, og et server-side
+        # udløb blev aldrig opdaget — kortet hang til evig tid.
+        "expires_at": udloeb_tid(kort),
     }}
 
 
@@ -879,28 +916,6 @@ async def chat_git_status(kind: str = "container", root: str = "") -> dict:
     return svar
 
 
-@router.get("/workspace-trust")
-def get_workspace_trust(kind: str = "container", root: str = "") -> dict:
-    """Er det aktuelle workspace betroet for den indloggede bruger?"""
-    from core.identity.workspace_context import current_user_id
-    from core.services.workspace_trust import is_trusted
-    uid = current_user_id() or None
-    return {"kind": kind, "root": root, "trusted": is_trusted(uid, kind, root)}
-
-
-@router.get("/workspace-trust/list")
-def list_workspace_trust(kind: str = "") -> dict:
-    """De mapper brugeren har betroet — grundlaget for workstation-vaelgeren.
-
-    Uden den her kunne desk kun spoerge «er DENNE mappe betroet?», og en
-    vaelger skal kende kandidaterne foer den kan vise dem.
-    """
-    from core.identity.workspace_context import current_user_id
-    from core.services.workspace_trust import list_trusted
-    uid = current_user_id() or None
-    return {"folders": list_trusted(uid, kind or None)}
-
-
 @router.get("/git/branches")
 async def chat_git_branches(kind: str = "container", root: str = "") -> dict:
     """Alle branches i workspacet. Blokerende git offloades til en traad."""
@@ -955,24 +970,6 @@ async def chat_git_worktree(request: GitWorktreeRequest) -> dict:
     )
 
 
-class WorkspaceTrustRequest(BaseModel):
-    kind: str = "container"
-    root: str = ""
-    trusted: bool = True
-
-
-@router.post("/workspace-trust")
-def set_workspace_trust(request: WorkspaceTrustRequest) -> dict:
-    """Markér/afmarkér et workspace som betroet (skrive/exec-gate i code-mode)."""
-    from core.identity.workspace_context import current_user_id
-    from core.services.workspace_trust import set_trusted
-    if not request.root.strip():
-        raise HTTPException(status_code=400, detail="root må ikke være tom")
-    uid = current_user_id() or None
-    trusted = set_trusted(uid, request.kind, request.root, request.trusted)
-    return {"kind": request.kind, "root": request.root, "trusted": trusted}
-
-
 class ChatStreamRequest(BaseModel):
     message: str = ""
     session_id: str = ""
@@ -994,6 +991,9 @@ class ChatStreamRequest(BaseModel):
     # låser kode-tools op (tool_scope="code"). "" = ubegrænset (rolle-filter
     # gælder stadig). Sættes af jarvis-desk pr. mode.
     mode: str = ""
+    # Server-authoritative collaboration mode. Honoured only when effective
+    # tool scope is code; chat mode can never inherit the planning contract.
+    plan_mode: bool = False
     # Code-mode workspace (hvor Jarvis' fil-tools arbejder).
     workspace_kind: str = ""   # "container" | "workstation" | ""
     workspace_root: str = ""
@@ -1265,6 +1265,9 @@ class ChatSessionCreateRequest(BaseModel):
     # `workspace_kind` ovenfor. To felter med næsten samme navn, to helt
     # forskellige spørgsmål.
     kind: str = "chat"
+    # Hvilken samtale den nye arver tilladelses-niveau fra (3/10-2026).
+    # Tom = ingen arv, altsaa `ask` som foer. Se `session_permission.arv_permission`.
+    inherit_from: str = ""
 
 
 class ChatSessionRenameRequest(BaseModel):
@@ -1272,7 +1275,7 @@ class ChatSessionRenameRequest(BaseModel):
 
 
 @router.get("/sessions")
-def chat_sessions(kind: str = "", inkluder_arkiverede: bool = False) -> dict:
+def chat_sessions(request: Request, kind: str = "", inkluder_arkiverede: bool = False) -> dict:
     """List chat sessions.
 
     When the request carries an X-JarvisX-User header (set by the
@@ -1293,18 +1296,33 @@ def chat_sessions(kind: str = "", inkluder_arkiverede: bool = False) -> dict:
     from core.identity.workspace_context import current_user_id
     uid = current_user_id() or None
     return {"items": list_chat_sessions(
-        user_id=uid, kind=(kind or None), inkluder_arkiverede=inkluder_arkiverede)}
+        user_id=uid, kind=(kind or None), inkluder_arkiverede=inkluder_arkiverede,
+        kun_delte=not _klient_ser_alt(request))}
 
 
 # Bemærk: defineres FØR /sessions/{session_id} så "search" ikke fanges som id.
 @router.get("/sessions/search")
-def chat_search_sessions(q: str = "", limit: int = 30) -> dict:
+def chat_search_sessions(request: Request, q: str = "", limit: int = 30) -> dict:
     """Søg sessioner på titel + besked-indhold. Scopes pr. bruger som
-    /sessions. Returnerer {items: [{session_id, title, snippet, updated_at}]}."""
+    /sessions. Returnerer {items: [{session_id, title, snippet, updated_at}]}.
+
+    5/12-2026: søgningen går på ALT indhold, så filteret lægges bagefter for
+    klienter uden for Desk — ellers kunne PWA'en læse titler på sessioner den
+    ikke må åbne, og så var synlighedsknappen staffage.
+    """
     from core.identity.workspace_context import current_user_id
     from core.services.chat_sessions import search_chat_sessions
     uid = current_user_id() or None
-    return {"items": search_chat_sessions(q, user_id=uid, limit=limit)}
+    items = search_chat_sessions(q, user_id=uid, limit=limit)
+    if not _klient_ser_alt(request):
+        from core.services.chat_sessions import session_remote_visible
+        # Kun kode-sessioner kræver at være gjort synlige (Bjørn 5/12-2026).
+        items = [
+            i for i in items
+            if str(i.get("kind") or "chat") != "code"
+            or session_remote_visible(str(i.get("session_id") or ""))
+        ]
+    return {"items": items}
 
 
 @router.get("/sessions/{session_id}/recovery")
@@ -1329,245 +1347,47 @@ def chat_session_recovery(session_id: str, response: Response) -> dict:
     return snapshot
 
 
-@router.get("/active-runs")
-def chat_active_runs() -> dict:
-    """Sessioner med et aktivt visible-run lige nu (#8 — autonome/baggrunds-runs).
-
-    Bruges af Sidebar til at vise en arbejds-indikator på en session der ikke er
-    fremme. Højst ét aktivt visible-run ad gangen. Friskheds-guard mod phantom-
-    state (et run der døde uden at rydde op): kun med hvis < 10 min gammelt og
-    ikke cancelled."""
-    # Autoritativ liveness via run_follow-bufferen (SAMME proces som de afkoblede
-    # runs + dette endpoint) — paalideligt for detached A3-runs og rydder
-    # OEJEBLIKKELIGT op naar et run afsluttes (end_follow). Erstatter det DELTE
-    # active-run-heartbeat, der halter cross-proces for detached runs og fik
-    # desktop-aktivitetsprikkerne til at haenge (Bjoern 2026-06-18).
-    from core.runtime.settings import load_settings
-    if load_settings().server_authoritative_runs:
-        import core.services.run_event_log as rel
-        sids: list[str] = []
-        sessions: list[dict] = []
-        for rid in rel.live_run_ids():
-            sid = rel.session_for_run(rid)
-            if sid and sid not in sids:
-                sids.append(sid)
-                item = {"session_id": sid, "run_id": rid, "status": "working"}
-                try:
-                    from core.services.research_store import active_for_session
-                    research = active_for_session(sid)
-                    if research:
-                        item.update({
-                            "research_run_id": str(research["id"]),
-                            "research_status": str(research["status"]),
-                            "research_tier": str(research["tier"]),
-                        })
-                except Exception:
-                    pass
-                sessions.append(item)
-        return {"session_ids": sids, "sessions": sessions}
-    # FLAG OFF -> run_follow.live_sessions (uaendret)
-    from core.services.run_follow import live_sessions
-    try:
-        sids = live_sessions()
-        return {"session_ids": sids, "sessions": [{"session_id": sid, "run_id": "", "status": "working"} for sid in sids]}
-    except Exception:
-        return {"session_ids": []}
-
-
 @router.post("/sessions/{session_id}/cancel-active")
 def chat_cancel_active(session_id: str) -> dict:
     """Afbryd det run der kører for sessionen (mobil/desk stop-knap naar klienten
-    ikke selv streamer runnet — fx efter baggrund hvor serveren stadig arbejder)."""
+    ikke selv streamer runnet — fx efter baggrund hvor serveren stadig arbejder).
+
+    16/11-2026: opslaget er PER SESSION (`live_run_for_session`), ikke den globale
+    slot `visible_runs.active_run`. Slotten er ÉN nøgle uden session-suffiks og
+    har plads til ét run, saa et samtidigt run i en anden samtale overskrev den:
+    stop i din egen samtale svarede `cancelled: false` mens dit run kørte videre.
+    Slotten blev aldrig et forkert mord (den sammenlignede `session_id`), men den
+    kunne ikke ramme det rigtige run.
+
+    16/11-2026 (anden rettelse): stop rammer ALLE kørende runs i samtalen, ikke
+    kun det nyeste. `live_run_for_session` giver `candidates[-1]`, så et
+    samtidigt run i samme session — fx en vækning mens brugeren selv sender —
+    blev efterladt kørende. Brugeren trykkede stop og så arbejdet fortsætte.
+    En stop-knap i en samtale stopper samtalens arbejde.
+    """
     _kraev_adgang(session_id)  # 19/9-2026: «luk hullet i de gamle»
-    from core.services.visible_runs import (
-        _get_active_visible_run_state,
-        cancel_visible_run,
-    )
     sid = (session_id or "").strip()
-    try:
-        st = _get_active_visible_run_state() or {}
-        if str(st.get("session_id") or "") == sid:
-            rid = str(st.get("run_id") or "")
-            if rid:
-                _settle_user_stop(rid, sid)
-                return {"cancelled": bool(cancel_visible_run(rid)), "run_id": rid}
-    except Exception:
-        pass
-    return {"cancelled": False}
-
-
-@router.get("/runs/{run_id}/subscribe")
-async def chat_run_subscribe(run_id: str, from_idx: int = 0):
-    """Gen-abonner paa et server-autoritativt run fra et offset (mobil-reconnect
-    efter socket-drop). Catch-up fra from_idx + live-hale til done. 404 hvis
-    run_id ukendt/pruned -> klient falder tilbage til sessions.select."""
-    import asyncio
-    from fastapi import HTTPException
-    from fastapi.responses import StreamingResponse
-    import core.services.run_event_log as rel
-
-    if rel.session_for_run(run_id) is None:
-        raise HTTPException(status_code=404, detail="run not found")
-
-    async def _gen():
-        import time as _xt
-        from apps.api.jarvis_api.sse_v2_events import Ping as _Ping
-        rel.subscriber_opened(run_id)
-        saw_stop = False
-        # Klient-keepalive: egen ping hvert _PING_GAP_S i content-gap, så klientens
-        # 90s ping-watchdog ikke fyrer mens et langt run/tool-runde er stille
-        # (detached-pings droppes fra relay-bufferen → når aldrig klienten). Se chat_stream_v2.
-        _PING_GAP_S = 5.0
-        _last_emit = _xt.monotonic()
-        try:
-            idx = max(0, int(from_idx))
-            empty = 0
-            while True:
-                # read_from: ring-bevidst (globalt next_idx + gap-markør). Se run_event_log.
-                frames, done, idx = rel.read_from(run_id, idx)
-                for f in frames:
-                    if "message_stop" in f:
-                        saw_stop = True
-                    yield f
-                    _last_emit = _xt.monotonic()
-                if done:
-                    # Terminal-garanti: run done UDEN message_stop → syntetisér (ellers
-                    # hænger en re-subscriber/reattach på 'working'). Se chat_stream_v2.
-                    if not saw_stop:
-                        yield rel.synthetic_terminal_frame(run_id, reason="run_done_no_stop")
-                    rel.mark_consumed(run_id)
-                    break
-                if frames:
-                    empty = 0
-                else:
-                    empty += 1
-                    if (_xt.monotonic() - _last_emit) >= _PING_GAP_S:
-                        yield _Ping().to_sse_line()
-                        _last_emit = _xt.monotonic()
-                    if empty > 300 and rel.is_open(run_id):
-                        empty = 0  # run lever stadig (langsom) → bliv ved (se chat_stream_v2)
-                    elif empty > 300:
-                        # H1/G6: syntetisk terminal-frame + subscriber_timeout-nerve.
-                        yield rel.synthetic_terminal_frame(
-                            run_id, reason="run_subscribe_idle"
-                        )
-                        break
-                await asyncio.sleep(0.08)
-        finally:
-            rel.subscriber_closed(run_id)
-
-    return StreamingResponse(_gen(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Run-Id": run_id})
-
-
-@router.get("/sessions/{session_id}/live")
-async def chat_session_live(session_id: str):
-    """Attach til sessionens aktive run fra offset 0 (cross-device + foreground-
-    attach). 204 hvis intet aktivt run."""
-    _kraev_adgang(session_id)  # 19/9-2026: «luk hullet i de gamle»
-    import asyncio
-    from fastapi import Response
-    from fastapi.responses import StreamingResponse
-    import core.services.run_event_log as rel
-
-    run_id = rel.active_run_for_session(session_id)
-    if not run_id:
-        return Response(status_code=204)
-
-    async def _gen():
-        import time as _xt
-        from apps.api.jarvis_api.sse_v2_events import Ping as _Ping
-        rel.subscriber_opened(run_id)
-        saw_stop = False
-        _PING_GAP_S = 5.0          # klient-keepalive i content-gap (se chat_stream_v2)
-        _last_emit = _xt.monotonic()
-        try:
-            idx = 0
-            empty = 0
-            while True:
-                # read_from: ring-bevidst (globalt next_idx + gap-markør). Se run_event_log.
-                frames, done, idx = rel.read_from(run_id, idx)
-                for f in frames:
-                    if "message_stop" in f:
-                        saw_stop = True
-                    yield f
-                    _last_emit = _xt.monotonic()
-                if done:
-                    if not saw_stop:
-                        yield rel.synthetic_terminal_frame(
-                            run_id, session_id, reason="run_done_no_stop")
-                    rel.mark_consumed(run_id)
-                    break
-                if frames:
-                    empty = 0
-                else:
-                    empty += 1
-                    if (_xt.monotonic() - _last_emit) >= _PING_GAP_S:
-                        yield _Ping().to_sse_line()
-                        _last_emit = _xt.monotonic()
-                    if empty > 300 and rel.is_open(run_id):
-                        empty = 0  # run lever stadig (langsom) → bliv ved (se chat_stream_v2)
-                    elif empty > 300:
-                        # H1/G6: syntetisk terminal-frame + subscriber_timeout-nerve.
-                        yield rel.synthetic_terminal_frame(
-                            run_id, session_id, reason="session_live_idle"
-                        )
-                        break
-                await asyncio.sleep(0.08)
-        finally:
-            rel.subscriber_closed(run_id)
-
-    return StreamingResponse(_gen(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Run-Id": run_id})
-
-
-@router.get("/sessions/{session_id}/follow")
-async def chat_session_follow(session_id: str):
-    """Token-stream det aktive autonome run i sessionen (desk-pickup af wakeup).
-
-    Poller run_follow-bufferen og videresender v2-SSE-frames: catch-up fra start
-    (så en sen attach stadig får hele svaret) + live-tail indtil done. Desk'en
-    fodrer dem ind i SAMME streamReducer → renderer token-for-token i stedet for
-    at "dumpe" den færdige besked ind (Bjørn 2026-06-13)."""
-    _kraev_adgang(session_id)  # 19/9-2026: «luk hullet i de gamle»
-    import asyncio
-
-    from fastapi.responses import StreamingResponse
-
-    from core.services.run_follow import snapshot_from
-    import core.services.run_event_log as rel
-
-    async def _gen():
-        idx = 0
-        empty_polls = 0
-        saw_stop = False
-        while True:
-            frames, done, idx = snapshot_from(session_id, idx)
-            for f in frames:
-                if "message_stop" in f:
-                    saw_stop = True
-                yield f
-            if done:
-                if not saw_stop:
-                    run_id = rel.active_run_for_session(session_id) or ""
-                    yield rel.synthetic_terminal_frame(
-                        run_id, session_id, reason="run_done_no_stop")
-                break
-            if frames:
-                empty_polls = 0
-            else:
-                empty_polls += 1
-                if empty_polls > 150:  # ~12s uden frames → intet aktivt run, giv op
-                    # H1/G6 (§11.2 4. site): syntetisk terminal-frame + nerve så en
-                    # desk-follow ikke hænger i 'working' når runnet aldrig dukker op.
-                    run_id = rel.active_run_for_session(session_id) or ""
-                    yield rel.synthetic_terminal_frame(
-                        run_id, session_id, reason="session_follow_idle"
-                    )
-                    break
-            await asyncio.sleep(0.08)
-
-    return StreamingResponse(_gen(), media_type="text/event-stream")
+    if not sid:
+        return {"cancelled": False}
+    location = live_run_for_session(sid)
+    if location is None or location.lifecycle != "running":
+        return {"cancelled": False}
+    rid = location.run_id
+    # `active_locations` dækker både den proces-lokale log og runs ejet af den
+    # anden proces, så en vækning startet i runtime også rammes herfra.
+    alle = [
+        item.run_id
+        for item in active_locations()
+        if item.session_id == sid and item.lifecycle == "running"
+    ]
+    if rid not in alle:
+        alle.append(rid)
+    ramte: list[str] = []
+    for run_id in alle:
+        _settle_user_stop(run_id, sid)
+        if cancel_visible_run(run_id):
+            ramte.append(run_id)
+    return {"cancelled": bool(ramte), "run_id": rid, "run_ids": ramte}
 
 
 # Bevar de gamle importnavne; kontekst-ruterne har deres egen afgraensede enhed.
@@ -1603,7 +1423,11 @@ def chat_model_context(provider: str = "", model: str = "") -> dict:
     model fylder forskelligt)."""
     from core.runtime.settings import load_settings
     from core.services.model_context import model_context_window, effective_context_limit
-    compact = int(load_settings().context_compact_threshold_tokens or 0)
+    settings = load_settings()
+    # Én sandhed for ringen og motoren: auto-compaction styres af attention-
+    # budgettet. Den gamle context_compact_threshold_tokens er et legacy-
+    # sikkerhedsloft og fik 80k-compaction til at se ud som 40 % af 200k.
+    compact = int(getattr(settings, "context_attention_budget_tokens", 35_000) or 35_000)
     window = model_context_window(provider, model)
     effective = effective_context_limit(provider, model, compact)
     return {"window": window, "compact_at": compact, "effective": int(effective)}
@@ -1613,12 +1437,63 @@ def chat_model_context(provider: str = "", model: str = "") -> dict:
 def chat_create_session(request: ChatSessionCreateRequest) -> dict:
     """Opret en ny chat-session (valgfrit bundet til et code-mode workspace).
     Returnerer {session: ...}."""
-    return {"session": create_chat_session(
+    ny = create_chat_session(
         title=request.title,
         workspace_kind=request.workspace_kind or None,
         workspace_root=request.workspace_root or None,
         kind=request.kind or "chat",
-    )}
+    )
+    # Tilladelses-arven (3/10-2026). Bjoern: «composer arver ikk permissions».
+    # En ny samtale havde ingen vaerdi i `approval_mode`, saa serveren svarede
+    # `ask` — og desks PermissionContext laeser netop serveren naar samtalen
+    # skifter, saa den overskrev hans «fuld adgang». Arven sker KUN her, ved
+    # oprettelsen, og kun fra en samtale der findes.
+    #
+    # `_kraev_adgang` paa foraelderen: man maa ikke arve et niveau fra en
+    # samtale man ikke selv har adgang til.
+    _arv = str(getattr(request, "inherit_from", "") or "").strip()
+    if _arv:
+        _kraev_adgang(_arv)
+        from core.services.session_permission import arv_permission
+        _sid = str((ny or {}).get("id") or (ny or {}).get("session_id") or "")
+        _res = arv_permission(_sid, _arv)
+        if _res.get("arvet"):
+            ny = dict(ny)
+            ny["approval_mode"] = _res.get("approval_mode")
+    return {"session": ny}
+
+
+class RemoteVisibleRequest(BaseModel):
+    visible: bool
+
+
+@router.get("/sessions/{session_id}/remote-visible")
+def chat_get_remote_visible(session_id: str, request: Request) -> dict:
+    """Er denne session synlig i andre klienter end Desk?
+
+    Desk maa altid spoerge — den er fladen hvor knappen sidder. En klient uden
+    for Desk faar 404 paa en ikke-delt session, som paa hentning.
+    """
+    _kraev_adgang(session_id)
+    _kraev_remote_synlig(session_id, request)
+    from core.services.chat_sessions import session_remote_visible
+    return {"id": session_id, "visible": session_remote_visible(session_id)}
+
+
+@router.put("/sessions/{session_id}/remote-visible")
+def chat_set_remote_visible(session_id: str, request: RemoteVisibleRequest) -> dict:
+    """Taend/sluk for synlighed uden for Desk. Standard er slukket.
+
+    Ingen udloeb: tilstanden bliver staaende til brugeren selv aendrer den
+    (Bjørn 5/12-2026). Knappen styrer hvem der SER — den standser intet loebende
+    run; det fortsaetter i Desk.
+    """
+    _kraev_adgang(session_id)
+    from core.services.chat_sessions import set_session_remote_visible
+    svar = set_session_remote_visible(session_id, bool(request.visible))
+    if svar.get("status") != "ok":
+        raise HTTPException(status_code=404, detail=str(svar.get("error") or "ukendt samtale"))
+    return svar
 
 
 @router.get("/sessions/{session_id}")
@@ -1640,12 +1515,14 @@ def chat_session(session_id: str, request: Request, response: Response):
     (React Native har ikke den HTTP-cache, så mobil får kun server-gevinsten.)
     """
     _kraev_adgang(session_id)  # 19/9-2026: «luk hullet i de gamle»
+    # 5/12-2026: en session der ikke er delt, findes ikke uden for Desk.
+    _kraev_remote_synlig(session_id, request)
     version = session_version(session_id)
     if version is None:
         raise HTTPException(status_code=404, detail="Chat session not found")
 
     # Prewarm-on-return: at åbne en session = intent om at chatte. Varm dens
-    # DeepSeek-prefix nu (throttlet 45s, kun owner→deepseek) så den første besked
+    # DeepSeek-prefix nu (throttlet 20 min pr. session, _COOLDOWN_S, kun owner→deepseek) så den første besked
     # efter en pause rammer cachen i stedet for cold prefill (~32k). Dækker ALLE
     # klienter (desk, code-view, jarvis-code) uden per-klient-wiring. Self-safe,
     # fire-and-forget. Composer-fokus dækker desuden "vend tilbage til åben session".
@@ -1664,6 +1541,7 @@ def chat_session(session_id: str, request: Request, response: Response):
                 provider="deepseek", model="deepseek-v4-flash",
                 user_id=current_user_id() or "", role="owner",
                 workspace_name=current_workspace_name() or "bjorn",
+                tool_scope="chat",
             )
     except Exception:
         pass
@@ -1896,7 +1774,14 @@ async def chat_stream(request: ChatStreamRequest) -> StreamingResponse:
             # Den ældre rute giver ingen mode og kører derfor UBEGRÆNSET. Er
             # enheds-reglen tændt og enheden ikke tilføjet, bliver den til chat
             # (19/9-2026) — ellers var den en bagdør udenom reglen.
-            tool_scope="" if _kode_tilladt() else "chat",
+            #
+            # Men den må ikke give en IGANGVÆRENDE samtale et andet sæt end den
+            # rute brugeren skriver i (16/11-2026): samme session skiftede
+            # 38 ↔ 110 værktøjer mellem to ture, og hvert skift gjorde hele
+            # præfikset koldt. Derfor arver et tomt scope det sessionen husker.
+            tool_scope=_resolve_tool_scope(
+                session_id, "" if _kode_tilladt() else "chat",
+            ),
         ),
         media_type="text/event-stream",
         headers={
@@ -2004,3 +1889,27 @@ def chat_client_tool_result(run_id: str, body: dict) -> dict:
     if not ok:
         raise HTTPException(status_code=404, detail="No pending client tool for call_id")
     return {"ok": True, "run_id": run_id, "call_id": call_id, "resolved": True}
+
+
+# ── Boy-scout split 3/10-2026: workspace-tillid flyttet ────────────────────
+# De tre `/chat/workspace-trust`-ruter bor nu i `chat_workspace_trust.py`
+# (samme URL, samme adfaerd). Navnene re-eksporteres her, saa eksisterende
+# imports fra `routes.chat` ikke braekker. Ryd op naar call-sites er fulgt med.
+from apps.api.jarvis_api.routes.chat_workspace_trust import (  # noqa: E402,F401
+    WorkspaceTrustRequest,
+    get_workspace_trust,
+    list_workspace_trust,
+    set_workspace_trust,
+)
+
+# Boy-scout split 14/10-2026: active-run discovery og replayable follow-ruter
+# bor i deres egen enhed. Re-eksportér handlerne for eksisterende imports/tests.
+from apps.api.jarvis_api.routes.chat_run_streams import (  # noqa: E402,F401
+    _AKTIVE_RUNS_ALDER_LOFT_S,
+    _JOURNAL_STILSTAND_LOFT_S,
+    _journal_sessions,
+    chat_active_runs,
+    chat_run_subscribe,
+    chat_session_follow,
+    chat_session_live,
+)

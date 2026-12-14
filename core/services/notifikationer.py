@@ -13,6 +13,7 @@ der lige er klaret. `ryd_gamle()` fjerner dem efter en uge.
 from __future__ import annotations
 
 import logging
+import json
 import sqlite3
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -46,7 +47,8 @@ def _nu() -> str:
 
 def opret(*, user_id: str, slags: str, kilde: str, titel: str,
           tekst: str = "", ref: str | None = None,
-          session_id: str | None = None) -> str:
+          session_id: str | None = None,
+          data: dict[str, Any] | None = None) -> str:
     """Laeg en notifikation. Returnerer id.
 
     Findes samme (slags, ref) i forvejen — ogsaa en KLARET — returneres den
@@ -67,9 +69,10 @@ def opret(*, user_id: str, slags: str, kilde: str, titel: str,
         try:
             conn.execute(
                 "INSERT INTO notifikationer"
-                " (id, user_id, slags, kilde, ref, session_id, titel, tekst, oprettet)"
-                " VALUES (?,?,?,?,?,?,?,?,?)",
-                (nid, user_id, slags, kilde, ref, session_id, titel, tekst, _nu()))
+                " (id, user_id, slags, kilde, ref, session_id, titel, tekst, data_json, oprettet)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (nid, user_id, slags, kilde, ref, session_id, titel, tekst,
+                 json.dumps(data or {}, ensure_ascii=False), _nu()))
         except sqlite3.IntegrityError:
             # GREN "fandtes i forvejen": vores INSERT tabte kaploebet (eller
             # raekken laa der bare i forvejen, klaret eller ej). Dette er
@@ -107,14 +110,14 @@ def aabne(user_id: str, *, er_owner: bool) -> list[dict[str, Any]]:
     del er_owner  # se docstring
     with connect() as conn:
         raekker = conn.execute(
-            "SELECT id, user_id, slags, kilde, ref, session_id, titel, tekst,"
+            "SELECT id, user_id, slags, kilde, ref, session_id, titel, tekst, data_json,"
             " oprettet, klaret, udfald"
             " FROM notifikationer WHERE user_id=? AND klaret IS NULL"
             " ORDER BY oprettet DESC",
             (user_id,)).fetchall()
     kolonner = ("id", "user_id", "slags", "kilde", "ref", "session_id",
-                "titel", "tekst", "oprettet", "klaret", "udfald")
-    return [dict(zip(kolonner, r)) for r in raekker]
+                "titel", "tekst", "data_json", "oprettet", "klaret", "udfald")
+    return [_med_data(dict(zip(kolonner, r))) for r in raekker]
 
 
 def afsluttede(user_id: str, *, dage: int = 7) -> list[dict[str, Any]]:
@@ -133,15 +136,43 @@ def afsluttede(user_id: str, *, dage: int = 7) -> list[dict[str, Any]]:
     graense = (datetime.now(UTC) - timedelta(days=dage)).isoformat()
     with connect() as conn:
         raekker = conn.execute(
-            "SELECT id, user_id, slags, kilde, ref, session_id, titel, tekst,"
+            "SELECT id, user_id, slags, kilde, ref, session_id, titel, tekst, data_json,"
             " oprettet, klaret, udfald"
             " FROM notifikationer WHERE user_id=? AND klaret IS NOT NULL"
             " AND klaret >= ?"
             " ORDER BY klaret DESC",
             (user_id, graense)).fetchall()
     kolonner = ("id", "user_id", "slags", "kilde", "ref", "session_id",
-                "titel", "tekst", "oprettet", "klaret", "udfald")
-    return [dict(zip(kolonner, r)) for r in raekker]
+                "titel", "tekst", "data_json", "oprettet", "klaret", "udfald")
+    return [_med_data(dict(zip(kolonner, r))) for r in raekker]
+
+
+def _med_data(raekke: dict[str, Any]) -> dict[str, Any]:
+    try:
+        raekke["data"] = json.loads(str(raekke.pop("data_json") or "{}"))
+    except (TypeError, ValueError):
+        raekke.pop("data_json", None)
+        raekke["data"] = {}
+    return raekke
+
+
+def opdater(slags: str, ref: str, *, titel: str, tekst: str = "",
+            data: dict[str, Any] | None = None) -> bool:
+    """Opdater den samme feed-post, fx mens et release gaar gennem CI."""
+    with connect() as conn:
+        raekke = conn.execute(
+            "SELECT id, user_id FROM notifikationer WHERE slags=? AND ref=?",
+            (slags, ref),
+        ).fetchone()
+        if raekke is None:
+            return False
+        conn.execute(
+            "UPDATE notifikationer SET titel=?, tekst=?, data_json=? WHERE id=?",
+            (titel, tekst, json.dumps(data or {}, ensure_ascii=False), str(raekke[0])),
+        )
+        conn.commit()
+    _udsend("opdateret", str(raekke[0]), str(raekke[1]), slags)
+    return True
 
 
 def luk(notif_id: str, udfald: str) -> None:
@@ -188,6 +219,72 @@ def genaabn(slags: str, ref: str) -> bool:
     if raekke:
         _udsend("genaabnet", str(raekke[0]), str(raekke[1]), slags)
     return bool(markoer.rowcount)
+
+
+#: Familier ingen kvitterer, og hvor gammel en aaben raekke maa vaere foer den
+#: flyttes fra klokken til historikken (dage).
+#:
+#: Maalt 7/11-2026 mod den levende DB: 0 af ~1.000 raekker i disse familier er
+#: nogensinde lukket (`seen` fra Desk, eller andet) — den aeldste har staaet
+#: aaben siden 14/10. De er hverken afgoerelser eller opgaver, kun stoej der
+#: samler sig. Med VILJE ikke med: `approval`/`proposal` (afgoeres hos
+#: ejeren), `keymaker_key_pending`, `reminder`, `approval_expired`, `drift`,
+#: `central_flag` — de kan vaere noget nogen skal handle paa.
+FORAELDES_EFTER_DAGE: dict[str, int] = {
+    "run_done": 2,
+    "infra_security": 2,
+    "session_inbox:genstart": 2,
+    "session_inbox:proactivity-bridge": 2,
+    "reach_out": 7,
+    "release": 7,
+}
+
+
+def luk_foraeldede(dage: int | None = None, *, slags: str | None = None) -> int:
+    """Luk AABNE raekker der er blevet foraeldede. Returnerer antal lukkede.
+
+    Uden argumenter daekkes alle familier i `FORAELDES_EFTER_DAGE`, hver med
+    sin egen graense. `slags` snaevrer ind til en enkelt familie; `dage`
+    tilsidesaetter graensen for de valgte familier. (Foer 7/11-2026 var
+    standard `slags="run_done"`, og de andre familier blev aldrig lukket.)
+
+    Maalt 24/10-2026: **3.551 `run_done` stod aabne siden 25/9** — op mod
+    130 i doegnet — fordi INTET lukker dem med mindre brugeren klikker dem
+    vaek. `ryd_gamle` rydder kun KLAREDE raekker (`klaret IS NOT NULL`), saa
+    de aabne voksede ubegraenset. De to funktioner daekkede hver sin halvdel,
+    og den aabne halvdel var den der kostede.
+
+    Det var ikke bare skrald i en liste. `feed()` hydrerer HVER aaben raekke,
+    og for `run_done` betyder det `svar_for_run`, som aabner sin EGEN
+    DB-forbindelse og dekrypterer svaret (`reveal_preview`). 3.551 raekker =
+    3.551 forbindelser + 3.551 dekrypteringer pr. poll, koert SYNKRONT inde
+    i en async-rute — altsaa i hovedtraaden. Maalt som byger paa 213-545 %
+    CPU: `feed` -> `_hydrer` -> `_hydrer_run` -> `svar_for_run`.
+
+    Et svar der er mere end `dage` gammelt er ikke laengere noget nogen
+    laeser — det er historik. Raekken BEVARES (klaret + udfald saettes), saa
+    intet gaar tabt; den flytter bare fra klokken til historikken, hvor
+    `tidligere()` viser den uden at hydrere noget. Det gaelder ogsaa de
+    familier der kom til 7/11-2026.
+    """
+    if slags is None:
+        familier = {s: (dage if dage is not None else d)
+                    for s, d in FORAELDES_EFTER_DAGE.items()}
+    else:
+        familier = {slags: dage if dage is not None
+                    else FORAELDES_EFTER_DAGE.get(slags, 2)}
+    lukket = 0
+    nu = datetime.now(UTC)
+    with connect() as conn:
+        for familie, graense_dage in familier.items():
+            graense = (nu - timedelta(days=graense_dage)).isoformat()
+            markoer = conn.execute(
+                "UPDATE notifikationer SET klaret=?, udfald='foraeldet'"
+                " WHERE klaret IS NULL AND slags=? AND oprettet < ?",
+                (_nu(), familie, graense))
+            lukket += int(markoer.rowcount or 0)
+        conn.commit()
+    return lukket
 
 
 def ryd_gamle(dage: int = 7) -> int:

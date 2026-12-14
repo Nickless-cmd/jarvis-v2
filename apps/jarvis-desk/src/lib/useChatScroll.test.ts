@@ -17,6 +17,7 @@ import {
   PIN_INTERVAL_MS,
   FOELG_TAERSKEL_PX,
   SCROLL_SAMPLE_INTERVAL_MS,
+  EFTERSLAEB_MS,
 } from './useChatScroll'
 
 interface Maal {
@@ -82,11 +83,11 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers() })
 
-function opsæt(maal: Maal, props: { arbejder?: boolean; aktiv?: boolean } = {}) {
+function opsæt(maal: Maal, props: { arbejder?: boolean; aktiv?: boolean; pacer?: boolean } = {}) {
   const ref = { current: null as HTMLElement | null }
   const hook = renderHook(
-    (p: { arbejder: boolean; aktiv: boolean }) => useChatScroll(ref, p),
-    { initialProps: { arbejder: false, aktiv: false, ...props } },
+    (p: { arbejder: boolean; aktiv: boolean; pacer?: boolean }) => useChatScroll(ref, p),
+    { initialProps: { arbejder: false, aktiv: false, pacer: false, ...props } as { arbejder: boolean; aktiv: boolean; pacer?: boolean } },
   )
   act(() => { hook.result.current.containerRef(maal.el) })
   return { hook, ref }
@@ -312,14 +313,22 @@ describe('useChatScroll — den ene skriver', () => {
 
   it('stopper intervallet når arbejdet slutter', () => {
     // MUTATION: fjern `if (!aktiv) return` → intervallet fortsætter efter
-    // rerender → fejler.
+    // rerender → ruden følger vækst EFTER efterslæbs-vinduet → fejler.
+    //
+    // 25/10-2026: efterslæbet (tre tidspunkter, maks 350 ms) følger den
+    // afsluttende vækst med vilje — det er en ANDEN mekanisme og er testet for
+    // sig. Her måles intervallet: efter vinduet skal ruden stå stille, uanset
+    // hvor meget der vokser bagefter. Ellers ville et svar holde rullen fanget
+    // i al evighed.
     vi.useFakeTimers()
     const maal = rude(1000)
     const { hook } = opsæt(maal, { aktiv: true })
     act(() => { hook.rerender({ arbejder: false, aktiv: false }) })
+    act(() => { vi.advanceTimersByTime(EFTERSLAEB_MS[EFTERSLAEB_MS.length - 1]!) })
+    const stille = maal.top()
     maal.voksTil(1800)
     act(() => { vi.advanceTimersByTime(PIN_INTERVAL_MS * 4) })
-    expect(maal.top()).toBe(500)
+    expect(maal.top()).toBe(stille)
   })
 
   it('stopper intervallet når hooken afmonteres', () => {
@@ -365,5 +374,236 @@ describe('useChatScroll — den ene skriver', () => {
     // skal ikke «justeres lidt» uden at nogen tager stilling til hvorfor.
     expect(FOELG_TAERSKEL_PX).toBe(25)
     expect(SCROLL_SAMPLE_INTERVAL_MS).toBe(500)
+  })
+})
+
+describe('useChatScroll — composerens vækst er ikke en læserbevægelse', () => {
+  it('composerens vækst må ikke akkumulere til at slippe bunden (3.-linje-hoppet)', () => {
+    // Målt 20/10-2026: composeren har `rows={2}` + `min-height: 48px`, så den
+    // vokser FØRST ved 3. linje — og der hoppede chatview, mens 4. linje var rolig.
+    // Forklaringen er akkumulation: 12,5 px (2. linje) + 23,25 px (3. linje)
+    // = 35,75 px > FOELG_TAERSKEL_PX (25). Afregningen konkluderede derfor at
+    // læseren havde forladt bunden; den beslutning flipper `atBottom`, slukker
+    // bund-fade'en og tænder JumpToLatest — dét er hoppet. Ved 4. linje var
+    // tilstanden allerede «sluppet», så intet nyt skete.
+    //
+    // MUTATION: fjern `- viewportDeltaRef.current` i afregn → 36,75 > 25 →
+    // atBottom bliver false → fejler.
+    vi.useFakeTimers()
+    const maal = rude(2000) // gulv = 1500
+    const { hook } = opsæt(maal, { aktiv: false })
+    // Læseren rører hjulet 1 px op: uafregnet, intet afgjort endnu.
+    act(() => { maal.el.scrollTop = 1499; hook.result.current.onScroll() })
+    // Composeren vokser: 2. linje (+12,5) og 3. linje (+23,25).
+    maal.saetHoejde(487.5)
+    act(() => { MockRO.alle.forEach((r) => r.fyr()) })
+    maal.saetHoejde(464.25)
+    act(() => { MockRO.alle.forEach((r) => r.fyr()) })
+    // Afregningen falder: læseren stod 1 px fra gulvet — ikke 36,75 px fra.
+    act(() => { maal.slut() })
+    expect(hook.result.current.atBottom).toBe(true)
+  })
+
+  it('en læser der har scrollet op rykkes ikke af composerens vækst', () => {
+    // Værn mod over-retning: viewport-korrektionen må ikke gøre koordinatoren
+    // til en der stjæler scrollen tilbage fra en der læser længere oppe.
+    const maal = rude(2000)
+    const { hook } = opsæt(maal, { aktiv: false })
+    act(() => { maal.el.scrollTop = 500; hook.result.current.onScroll() })
+    act(() => { maal.slut() })
+    expect(hook.result.current.atBottom).toBe(false)
+    maal.saetHoejde(464.25)
+    act(() => { MockRO.alle.forEach((r) => r.fyr()) })
+    expect(maal.top()).toBe(500)
+    expect(hook.result.current.atBottom).toBe(false)
+  })
+
+  it('composer-vækst tænder ikke scroll-til-bund-pilen — rullen i bund ER beslutningen', () => {
+    // MÅLT 31/10-2026 (side-9ac73a90fe) i ÆGTE Chromium 130, ikke i jsdom:
+    //   composer vokser 400→425→448 px  → scrollTop står STILLE (1801) mens
+    //                                     gulvet hæves til 1849 — INTET scroll-event
+    //   composer krymper 400→300 px     → ét scroll-event, rullen ender på gulvet
+    // Kæden «onScroll nulstiller viewportDelta → afregning konkluderer forlod
+    // bunden» kan altså ikke starte ved composer-vækst: der kommer ingen
+    // scroll-event. Pilen tændes ikke i drift.
+    //
+    // HULEN VAR VAGTEN, ikke koden. Testen «pinner når containeren krymper»
+    // asserterede kun `top === max` og rørte aldrig `atBottom` — den var grøn
+    // selv hvis beslutningen stod forkert. Her måles begge, ved hvert trin.
+    //
+    // MUTATION: fjern `if (foelgerRef.current) skrivTilBund()` i resize-grenen
+    // → rullen bliver stående 100 px over gulvet → fejler.
+    const maal = rude(2000, 500) // gulv = 1500; læseren står i bunden
+    const { hook } = opsæt(maal, { aktiv: false })
+    act(() => { MockRO.alle[0]!.fyr() }) // grundlinje — Chromium fyrer altid én initial callback
+    expect(hook.result.current.atBottom).toBe(true)
+
+    // 2. → 3. linje i composeren: to små trin, som den ægte måling.
+    maal.saetHoejde(425)
+    act(() => { MockRO.alle[0]!.fyr() })
+    expect(maal.top()).toBe(maal.max())
+    expect(hook.result.current.atBottom).toBe(true)
+
+    maal.saetHoejde(400)
+    act(() => { MockRO.alle[0]!.fyr() })
+    expect(maal.top()).toBe(maal.max())
+    expect(hook.result.current.atBottom).toBe(true)
+  })
+
+  it('når afregningen siger «vi følger», bliver læseren STÅENDE — tolerancen må ikke skrive', () => {
+    // MÅLT OG VENDT 20/10-2026 (Bjørn, i den kørende PWA): «fucker scroll hvis
+    // du ikk scroller hurtigt forbi sidste assistentsvar — nulstiller scroll
+    // tilbage til bunden». Et hjultrin på 4–25 px blev smidt til bunden, mens
+    // 26 px blev stående; grænsen lå præcis på FOELG_TAERSKEL_PX.
+    //
+    // Den gamle kontrakt (porteret fra DSH) krævede at afregningen SKREV når
+    // tolerancen var opfyldt. Det gjorde tolerancen til et snap: en læser der
+    // bevidst flyttede sig 12 px op blev hentet tilbage. Nu er de to ting
+    // skilt — `atBottom` (visningen) beholder tolerancen, men EJERSKABET
+    // kræver at man faktisk står på gulvet.
+    //
+    // MUTATION: skriv igen ubetinget når `vedBunden` → ruden ryger til 1500 → fejler.
+    const maal = rude(2000) // gulv = 1500
+    const { hook } = opsæt(maal, { aktiv: false })
+    act(() => { maal.el.scrollTop = 1480; hook.result.current.onScroll() }) // 20 px op
+    act(() => { maal.slut() })
+    expect(hook.result.current.atBottom).toBe(true) // visningen: stadig «ved bunden»
+    expect(maal.top()).toBe(1480) // …men læseren står hvor han stod
+  })
+
+  it('et lille hjultrin (12 px) må ikke smides tilbage til bunden', () => {
+    // Bjørns eget måletal: trin 4/8/12/18/22/24/25 px → afstand 0 (smidt til
+    // bund), trin 26+ → blev stående. 12 px er midt i det døde område.
+    //
+    // MUTATION: lad afregn skrive når `vedBunden` (tolerancen) → 12 ≤ 25 →
+    // ruden skrives til 1500 → fejler.
+    const maal = rude(2000) // gulv = 1500
+    const { hook } = opsæt(maal, { aktiv: false })
+    act(() => { maal.el.scrollTop = 1488; hook.result.current.onScroll() }) // 12 px op
+    act(() => { maal.slut() })
+    expect(maal.top()).toBe(1488)
+  })
+
+  // ── Efterslæbet: den sidste vækst efter arbejdet slutter ──────────────────
+  // Bjørn 25/10-2026 (målt i den kørende PWA): svaret sluttede under folden og
+  // måtte hentes med hånden. Årsagen er at bund-forankringen (`overflow-anchor`)
+  // kun findes i Chromium — desk ER Chromium, PWA'en er det ikke.
+  describe('efterslæb efter arbejdet slutter', () => {
+    it('følger den afsluttende vækst når læseren stod i bunden', () => {
+      // MUTATION: fjern efterslæbs-effekten → ruden bliver stående 500 → fejler.
+      vi.useFakeTimers()
+      const maal = rude(1000) // gulv = 500
+      const { hook } = opsæt(maal, { arbejder: true, aktiv: true })
+      expect(maal.top()).toBe(maal.max())
+
+      act(() => { hook.rerender({ arbejder: false, aktiv: false }) })
+      // Pacingen færdiggør svaret, kilder og knapper dukker op — EFTER `aktiv`
+      // blev false, så interval-nettet er allerede stoppet her.
+      maal.voksTil(1400)
+      act(() => { vi.advanceTimersByTime(EFTERSLAEB_MS[EFTERSLAEB_MS.length - 1]!) })
+
+      expect(maal.top()).toBe(maal.max())
+    })
+
+    it('rører IKKE ruden når læseren havde rullet op', () => {
+      // MUTATION: lad efterslæbet skrive direkte (`skrivTilBund()`) i stedet for
+      // at melde `indhold` → en læsende bruger rives ned i bunden → fejler.
+      vi.useFakeTimers()
+      const maal = rude(2000) // gulv = 1500
+      const { hook } = opsæt(maal, { arbejder: true, aktiv: true })
+      act(() => { maal.el.scrollTop = 1200; hook.result.current.onScroll() })
+      act(() => { vi.advanceTimersByTime(SCROLL_SAMPLE_INTERVAL_MS) })
+      const skrivninger = maal.antalSkrivninger()
+
+      act(() => { hook.rerender({ arbejder: false, aktiv: false }) })
+      maal.voksTil(2400)
+      act(() => { vi.advanceTimersByTime(EFTERSLAEB_MS[EFTERSLAEB_MS.length - 1]!) })
+
+      expect(maal.top()).toBe(1200)
+      // Ingen skrivning overhovedet: ikke bare «endte samme sted».
+      expect(maal.antalSkrivninger()).toBe(skrivninger)
+    })
+
+    it('følger også når væksten kom EFTER sidste pin men før afslutningen', () => {
+      // Dette er fejlen der startede det hele. Interval-nettets kadence er
+      // 250 ms, så ved overgangen kan der være vokset indhold siden sidste pin
+      // — læseren har ikke rørt hjulet, og i en browser uden `overflow-anchor`
+      // flytter væksten ikke ruden. Ejerskabet er stadig «følg».
+      //
+      // MUTATION: gate efterslæbet på `gulv - top` → læseren står 200 px over
+      // gulvet → efterslæbet nægter → ruden bliver stående → fejler.
+      vi.useFakeTimers()
+      const maal = rude(1000) // gulv = 500, læseren står i bunden
+      const { hook } = opsæt(maal, { arbejder: true, aktiv: true })
+      maal.voksTil(1200) // vokser uden at nogen melder noget
+      expect(maal.top()).toBe(500)
+
+      act(() => { hook.rerender({ arbejder: false, aktiv: false }) })
+      act(() => { vi.advanceTimersByTime(EFTERSLAEB_MS[EFTERSLAEB_MS.length - 1]!) })
+
+      expect(maal.top()).toBe(maal.max())
+    })
+
+    it('er afgrænset — vækst efter sidste prøve følges ikke', () => {
+      // MUTATION: gør efterslæbet til et interval i stedet for tre tidspunkter
+      // → ruden holdes fanget i bunden i al evighed → fejler.
+      vi.useFakeTimers()
+      const maal = rude(1000)
+      const { hook } = opsæt(maal, { arbejder: true, aktiv: true })
+      act(() => { hook.rerender({ arbejder: false, aktiv: false }) })
+      maal.voksTil(1400)
+      act(() => { vi.advanceTimersByTime(EFTERSLAEB_MS[EFTERSLAEB_MS.length - 1]!) })
+      const efterEfterslaeb = maal.top()
+      expect(efterEfterslaeb).toBe(maal.max())
+
+      // Nu er der ikke mere at følge — ruden skal stå stille.
+      maal.voksTil(2000)
+      act(() => { vi.advanceTimersByTime(PIN_INTERVAL_MS * 4) })
+      expect(maal.top()).toBe(efterEfterslaeb)
+    })
+  })
+})
+
+describe('useChatScroll — pacing-fasen holder nettet', () => {
+  /**
+   * Bjørn 25/10-2026: «det ruller stadig ned bag composer?»
+   *
+   * Fejlen var ikke efterslæbet — det var gaten. Nettet stoppede da serveren
+   * meldte `done`, men paceren skriver svaret ud i flere sekunder EFTER det.
+   * I den fase voksede indholdet mens intet holdt bunden, og i PWA'en (uden
+   * `overflow-anchor`) rullede svaret ned bag composeren.
+   */
+  it('følger indhold der vokser efter arbejdet er slut, når paceren skriver', () => {
+    // MUTATION: fjern `|| pacer` fra `aktivNu` → ruden bliver stående på 500
+    // mens max er 1800 → fejler.
+    //
+    // Væksten lægges BEVIDST efter efterslæbet (0/120/350 ms). Ellers redder
+    // efterslæbet testen, og den ville være grøn uden `pacer` — målt 25/10:
+    // første udgave af denne test kørte kun 250 ms og fangede intet.
+    vi.useFakeTimers()
+    const maal = rude(1000)
+    const { hook } = opsæt(maal, { arbejder: true, aktiv: true })
+    act(() => { hook.rerender({ arbejder: false, aktiv: false, pacer: true }) })
+    act(() => { vi.advanceTimersByTime(EFTERSLAEB_MS[EFTERSLAEB_MS.length - 1]!) })
+    maal.voksTil(1800)
+    act(() => { vi.advanceTimersByTime(PIN_INTERVAL_MS) })
+    expect(maal.top()).toBe(maal.max())
+  })
+
+  it('slipper ruden når paceren melder færdig', () => {
+    // MUTATION: ignorér `pacer` i oprydningen (lad nettet køre videre) →
+    // ruden følger vækst der aldrig kommer → fejler.
+    vi.useFakeTimers()
+    const maal = rude(1000)
+    const { hook } = opsæt(maal, { arbejder: false, aktiv: false, pacer: true })
+    act(() => { vi.advanceTimersByTime(PIN_INTERVAL_MS) })
+    act(() => { hook.rerender({ arbejder: false, aktiv: false, pacer: false }) })
+    act(() => { vi.advanceTimersByTime(EFTERSLAEB_MS[EFTERSLAEB_MS.length - 1]!) })
+    const efterPacing = maal.top()
+    expect(efterPacing).toBe(maal.max())
+
+    maal.voksTil(2400)
+    act(() => { vi.advanceTimersByTime(PIN_INTERVAL_MS * 4) })
+    expect(maal.top()).toBe(efterPacing)
   })
 })

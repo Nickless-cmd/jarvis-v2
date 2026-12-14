@@ -9,10 +9,9 @@ og bygge prompt-sektioner ud af dem:
 Re-eksporteres fra prompt_contract.py så eksisterende imports + monkeypatches
 i tests ikke knækker.
 
-2026-06-09: tilføjet `_resolve_with_shared_fallback` — hvis workspace-
+2026-06-09: tilføjet `_resolve_with_shared_fallback` — hvis ejer-workspace-
 versionen er stub-tynd (<500 bytes), prøv ~/.jarvis-v2/shared/<navn>
-som fallback. Multi-user spec'en gør shared/ til owner-state og
-workspaces/<user>/ til per-user overrides, men hvis owner-workspace
+som fallback. shared/ er owner-state og må aldrig bruges til medlemmer. Hvis ejer-workspace
 indeholder en bootstrap-stub (typisk fra workspace_bootstrap) skulle
 shared-versionen vinde. Uden denne fallback læste vi tynde stubs for
 SOUL/IDENTITY/MILESTONES selvom rige versioner lå i shared/.
@@ -48,8 +47,7 @@ def _effective_size(path: Path) -> int:
 
 
 def _resolve_with_shared_fallback(path: Path) -> Path:
-    """Hvis `path` peger på en stub-tynd identitets-fil og shared/<navn>
-    har en større version, returner shared-versionen i stedet.
+    """Brug kun shared/ som fallback for ejerens stub-tynde identitetsfil.
 
     Garanteret aldrig at returnere en sti der ikke eksisterer hvis den
     oprindelige eksisterede — fallback bruges KUN når shared har mere
@@ -57,6 +55,15 @@ def _resolve_with_shared_fallback(path: Path) -> Path:
     """
     filename = path.name
     if filename not in _FALLBACK_FILENAMES:
+        return path
+    # Shared/ indeholder ejerens profil og hukommelse. En medlemsfil på under
+    # 500 bytes må aldrig erstattes af dem (Michelle/PWA 8/10-2026).
+    try:
+        from core.identity.users import get_owner
+        owner = get_owner()
+        if owner is None or path.parent.name != owner.workspace:
+            return path
+    except Exception:  # Kan ejerrollen ikke bevises, må shared/ ikke læses.
         return path
     try:
         own = _effective_size(path)
@@ -120,6 +127,33 @@ def _core_section_text(text: str) -> str:
     return "\n".join(out).strip()
 
 
+def _merge_core_continuations(text: str, max_chars: int) -> list[str]:
+    """Slå indrykkede fortsættelseslinjer sammen med deres regel (kun `## Kerne`).
+
+    Målt 14/12-2026 på USER.md: Kernen er 50 «linjer» men kun ~36 regler. 8 af
+    linjerne var et kodehegn med trailere (```, `Actor: jarvis` …), og flere
+    regler har indrykkede underpunkter. Linjeloftet talte dem hver for sig, så
+    ti bærende regler (linje 41-50) blev klippet mens loftet var brugt på
+    hegn-fragmenter. En regel er en top-level linje + dens indrykkede haler.
+    En hale der ville sprænge `max_chars` bliver stående som sin egen linje
+    (samme adfærd som før), så intet indhold klippes ekstra.
+    """
+    items: list[str] = []
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        normalized = " ".join(stripped.split())
+        indented = raw[:1] in (" ", "\t")
+        if indented and items:
+            joined = f"{items[-1]} {normalized}"
+            if len(joined) <= max_chars:
+                items[-1] = joined
+                continue
+        items.append(normalized)
+    return items
+
+
 def _workspace_file_section(
     path: Path,
     *,
@@ -145,11 +179,14 @@ def _workspace_file_section(
     if core_text:
         text = core_text
     lines: list[str] = []
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        normalized = " ".join(line.split())
+    if core_text:
+        source_lines = _merge_core_continuations(text, max_chars)
+    else:
+        source_lines = [
+            " ".join(raw.split()) for raw in text.splitlines()
+            if raw.strip() and not raw.strip().startswith("#")
+        ]
+    for normalized in source_lines:
         if len(normalized) > max_chars:
             normalized = normalized[: max_chars - 1].rstrip() + "…"
         lines.append(f"- {normalized}")

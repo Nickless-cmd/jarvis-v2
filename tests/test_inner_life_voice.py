@@ -331,3 +331,104 @@ def test_build_section_never_raises_with_new_lines():
     # No mocks → against the real (possibly empty) producers, must not raise.
     out = vil.build_inner_life_section()
     assert out is None or isinstance(out, str)
+
+
+# ---------------------------------------------------------------------------
+# _memory_resurfacing_line — 7/11-2026
+#
+# Laget blev droppet med begrundelsen «random pick-handling, surface er stub,
+# ingen tilstands-aflæsning». Fladen læser nu rigtig tilstand, men linjen nåede
+# aldrig prompten: den lå kun i describe_self(), og _self_narrative_line vælger
+# ÉT salient fragment på max 80 tegn — «genfundet» stod ikke i _SELF_SALIENT, så
+# den tabte altid til fx «bærer». Testene her måler derfor KOBLINGEN: at linjen
+# bliver en selvstændig linje i den blok der faktisk går i prompten.
+# ---------------------------------------------------------------------------
+
+def _resurfacing_surface(total=3, distinct=2, active=True):
+    return {
+        "mode": "memory-resurfacing",
+        "active": active,
+        "signals": {"resurfaced_total": total, "distinct_headings": distinct,
+                    "last_resurfaced_at": "2026-11-07T19:00:00+00:00",
+                    # Sektionen viser SELVE mindet, ikke kun et tal — den læser
+                    # overskriften herfra. Uden feltet er sektionen tom.
+                    "recent": [{"heading": "Et gammelt afsnit om noget jeg byggede",
+                                "at": "2026-11-07T19:00:00+00:00",
+                                "trigger": "cadence"}]},
+        "summary": f"{total} resurfacinger",
+    }
+
+
+def test_resurfacing_line_built_from_real_surface(monkeypatch):
+    _install_fake_module(
+        monkeypatch, "core.services.memory_resurfacing",
+        build_memory_resurfacing_surface=lambda: _resurfacing_surface(3, 2),
+    )
+    line = vil._memory_resurfacing_line()
+    assert line is not None
+    assert line.startswith("Genfundet: ")
+    assert "2 glemte minder" in line
+    # 7/11-2026: linjen viser nu SELVE mindet, ikke kun et tal — den er derfor
+    # laengere end de gamle 80 tegn. Loftet er 120 (jf. _truncate_clean i
+    # _memory_resurfacing_line); et tal alene var sandt men ubrugeligt.
+    assert len(line) <= 120
+
+
+def test_resurfacing_line_singular(monkeypatch):
+    _install_fake_module(
+        monkeypatch, "core.services.memory_resurfacing",
+        build_memory_resurfacing_surface=lambda: _resurfacing_surface(5, 1),
+    )
+    line = vil._memory_resurfacing_line()
+    assert line is not None
+    assert "1 glemt minde" in line
+
+
+def test_resurfacing_line_silent_when_inactive(monkeypatch):
+    """Tom log → ingen linje. En tavs linje er ærlig; «0 minder» er støj."""
+    _install_fake_module(
+        monkeypatch, "core.services.memory_resurfacing",
+        build_memory_resurfacing_surface=lambda: _resurfacing_surface(0, 0, active=False),
+    )
+    assert vil._memory_resurfacing_line() is None
+
+
+def test_resurfacing_line_survives_producer_raising(monkeypatch):
+    def _boom():
+        raise RuntimeError("db nede")
+
+    _install_fake_module(
+        monkeypatch, "core.services.memory_resurfacing",
+        build_memory_resurfacing_surface=_boom,
+    )
+    assert vil._memory_resurfacing_line() is None
+
+
+def test_resurfacing_reaches_the_prompt_as_its_own_section(monkeypatch):
+    """Den ægte kobling — men i den form den har efter 7/11-2026.
+
+    Første version af denne test krævede at linjen stod i
+    ``build_inner_life_section()``. Det var rigtigt indtil samme dag, hvor det
+    blev målt at den blok har chat-vægt 0.1 mod tærsklen 0.3 og derfor skæres
+    HELT i en ren samtaletur. Linjen stod altså i en blok der ikke når den
+    kanal hvor et gammelt minde er mest værd.
+
+    Kontrakten er nu: mindet lever som EGEN sektion
+    (``build_resurfaced_memory_section``), og den må ikke samtidig stå i den
+    blok der skæres — ét sted, ikke to.
+    """
+    _install_fake_module(
+        monkeypatch, "core.services.memory_resurfacing",
+        build_memory_resurfacing_surface=lambda: _resurfacing_surface(3, 2),
+    )
+    # Sektionen importerer kilden inde i funktionen, saa fake-modulet skal
+    # installeres i sys.modules — det goer _install_fake_module.
+    sektion = vil.build_resurfaced_memory_section() or ""
+    assert sektion, (
+        "resurfacing-sektionen er tom — så når mindet ikke prompten i chat"
+    )
+    block = vil.build_inner_life_section() or ""
+    assert "Genfundet:" not in block, (
+        "mindet står stadig i [INDRE LIV], som skæres i chat-scope — "
+        "det skal have ét sted, ikke to"
+    )

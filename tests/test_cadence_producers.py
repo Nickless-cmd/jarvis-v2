@@ -202,3 +202,136 @@ def test_stoejvagten_er_UROERT_for_de_andre():
     assert is_noisy_signal_text("Du glemmer hele tiden hvad vi aftalte i går")
     assert not is_noisy_signal_text(
         "din hukommelse på tværs af sessioner i runtime holder ikke")
+
+
+# ── support_count er ANTAL OBSERVATIONER, ikke et versionsnummer ────────────
+# Målt 4/11-2026: `support_count=int(pv.get("version", 1))` gav op til 51.808
+# med session_count=1 — altså 51.808 observationer i én session. Et
+# versionsnummer er ikke en observation, og tallet forgiftede de signaler der
+# byggede videre på det (internal-opposition rapporterede 51.808 «supports»).
+
+
+def test_support_count_er_ikke_personality_version(isolated_runtime, monkeypatch) -> None:
+    from core.services import cadence_producers
+
+    monkeypatch.setattr(
+        cadence_producers,
+        "get_latest_cognitive_personality_vector",
+        lambda: {
+            "version": 51808,
+            "confidence_by_domain": '{"python": 0.4}',
+            "current_bearing": "neutral",
+            "strengths_discovered": '["kan måle"]',
+            "recurring_mistakes": '["målte ikke"]',
+        },
+    )
+
+    cadence_producers.sync_personality_to_self_model()
+
+    db = isolated_runtime.db
+    rows = db.list_runtime_self_model_signals(limit=50)
+    assert rows, "producenten skulle have skrevet mindst ét signal"
+    for row in rows:
+        assert int(row.get("support_count") or 0) <= 10, (
+            f"support_count={row.get('support_count')} er versionsnummeret, ikke antal observationer"
+        )
+
+
+# ── En titel der slutter midt i et ord lyver om at tanken er hel (5/11-2026) ─
+#
+# Målt: alle 51 open-loop-titler sluttede i et ordfragment («… og bekræfter
+# det med»). Kilden er `title=bearing[:80]` i fokus-producenten — et råt
+# tegn-snit der hverken respekterer ordgrænser eller markerer at noget
+# mangler. Læseren ser en færdig sætning; virkeligheden er et afsnit af en
+# længere tanke. Det er samme fejlform som de to nøgle-fejl ovenfor: teksten
+# ser rigtig ud, men bærer ikke den betydning den udgiver sig for.
+
+
+def test_klippet_respekterer_ordgraensen():
+    # MUTATION: brug `udsnit` direkte i stedet for ordgrænse-grenen → snittet
+    # lander inde i et ord og denne test fejler. (Første udgave af testen
+    # brugte bredde 40, hvor snittet tilfældigvis ramte et mellemrum, og
+    # mutationen slap igennem — målt, ikke gættet.)
+    from core.services.cadence_producers import _klippet
+
+    lang = (
+        "Får open-loop-opgaven ud af blokering og i faktisk kørsel, "
+        "og bekræfter det med en måling"
+    )
+    ud = _klippet(lang, 39)
+    assert ud.endswith("…"), "afskæringen er ikke markeret — så lyver titlen"
+    kerne = ud[:-1]
+    assert lang.startswith(kerne), "afskæringen er ikke et præfiks af kilden"
+    assert lang[len(kerne)] == " ", (
+        f"snittet lander inde i et ord: {lang[len(kerne)-6:len(kerne)+6]!r}"
+    )
+
+
+def test_klippet_roerer_ikke_korte_tekster():
+    # MUTATION: fjern længde-gaten → korte tekster får en falsk «…».
+    from core.services.cadence_producers import _klippet
+
+    kort = "Kort sætning"
+    assert _klippet(kort, 80) == kort
+    assert _klippet("", 80) == ""
+
+
+def test_fokus_titlen_bruger_ordgraense():
+    # MUTATION: skriv `title=bearing[:80]` tilbage → denne fejler.
+    kilde = _kilde()
+    assert "title=_klippet(bearing, 80)" in kilde
+    assert "title=bearing[:80]" not in kilde
+
+
+def test_boredom_monotony_is_observed_not_counter_derived(monkeypatch):
+    import core.runtime.db_heartbeat as dbh
+    from core.services import boredom_engine, cadence_producers
+
+    boredom_engine.reset_boredom_state()
+    assert "tick_count % 100" not in _kilde().replace(
+        "`tick_count % 100`", "")  # only the explanatory comment may mention it
+    # too little history -> attempted but unavailable, not 0
+    monkeypatch.setattr(dbh, "recent_heartbeat_runtime_ticks", lambda limit=10: [])
+    assert cadence_producers._measure_tick_monotony() is None
+    cadence_producers.tick_frozen_detectors(15)
+    field = boredom_engine.get_boredom_state()["fields"]["tick_monotony"]
+    assert field["unavailable"] and field["stale"]
+
+    def rows(types):
+        return lambda limit=10: [{"decision_type": t, "action_type": a} for t, a in types]
+
+    same = [("execute", "follow_open_loop")] * 7 + [("noop", "")] * 3
+    monkeypatch.setattr(dbh, "recent_heartbeat_runtime_ticks",
+                        rows([("tick_dispatched", "")] * 5 + same))
+    assert cadence_producers._measure_tick_monotony() == 7  # dispatch rows skipped
+    cadence_producers.tick_frozen_detectors(15)
+    assert boredom_engine.get_boredom_state()["fields"]["tick_monotony"]["value"] == 7
+
+    # a failing source invalidates instead of leaving the old value fresh
+    def boom(limit=10):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(dbh, "recent_heartbeat_runtime_ticks", boom)
+    cadence_producers.tick_frozen_detectors(15)
+    f = boredom_engine.get_boredom_state()["fields"]["tick_monotony"]
+    assert f["unavailable"] and f["stale"]
+    boredom_engine.reset_boredom_state()
+
+
+def test_monotony_not_scheduled_leaves_existing_field_untouched(monkeypatch):
+    from core.services import boredom_engine, cadence_producers
+
+    boredom_engine.reset_boredom_state()
+    boredom_engine.update_boredom_state(
+        tick_monotony=6, source="cadence_producers"
+    )
+    before = boredom_engine.get_boredom_state()["fields"]["tick_monotony"].copy()
+
+    monkeypatch.setattr(
+        cadence_producers,
+        "_measure_tick_monotony",
+        lambda: pytest.fail("monotony producer must not run off cadence"),
+    )
+    cadence_producers.tick_frozen_detectors(7)
+
+    assert boredom_engine.get_boredom_state()["fields"]["tick_monotony"] == before
+    boredom_engine.reset_boredom_state()

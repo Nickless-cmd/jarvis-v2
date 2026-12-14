@@ -16,6 +16,7 @@ prompt-input builders from ``visible_model`` at top — safe because by the time
 
 from __future__ import annotations
 
+from core.identity.workspace_context import current_workspace_name
 import json
 import logging
 
@@ -31,6 +32,7 @@ from core.auth.copilot_oauth import get_copilot_oauth_truth
 from core.auth.copilot_session import (
     get_copilot_session_token,
     invalidate_session_cache as invalidate_copilot_session_cache,
+    resolve_copilot_profile as _resolve_copilot_profile,
 )
 from core.auth.profiles import get_provider_state, list_auth_profiles
 from core.services.non_visible_lane_execution import (
@@ -256,6 +258,29 @@ def _stream_openai_compatible_model(
     deepseek-chat (non-thinking compat-alias). Andre openai-compat
     providere ignorerer (de har ikke thinking-mode).
     """
+    def _dt_noter(tekst: str) -> None:
+        """Notér én delta i delta-sporet.
+
+        NOEGLEN ER SESSIONEN, ikke run-id'et. Foerste udgave brugte
+        `aktivt_run_id()`, og den maalte INTET: maalt 3/10-2026 kom der nul
+        «ind»-linjer mod én «ud». Run-id'et hentes fra en ContextVar
+        (`run_autonomy_context`), og gatens globale fallback er — ifoelge dens
+        egen kommentar — «tom i jarvis-api, hvor de synlige ture koerer».
+        Adapteren koerer i en arbejdstraad, hvor ContextVar'en ikke foelger
+        med, saa nøglen var tom og hver maaling blev droppet.
+
+        `session_id` er derimod en parameter til denne funktion. Den findes
+        ogsaa i udgangen, saa de to punkter kan sammenlignes.
+        """
+        try:
+            from core.services import delta_trace as _dt
+            if not _dt.taendt():
+                return
+            _dt.noter("ind", str(session_id or ""), len(tekst))
+        except Exception:  # et spor maa aldrig vaelte en tur; den tavse vej er
+            # her den rigtige, fordi alternativet er at miste svaret.
+            pass
+
     from core.services.cheap_provider_runtime import (
         _iter_openai_compatible_chat_events,
         provider_runtime_defaults,
@@ -272,19 +297,10 @@ def _stream_openai_compatible_model(
             deepseek_request_for_thinking_mode,
         )
         model, _thinking_body = deepseek_request_for_thinking_mode(model, thinking_mode)
-    # Thinking-mode-modeller (deepseek-v4-flash thinking, deepseek-v4-pro,
-    # deepseek-reasoner) kræver at PRIOR assistant turns indeholder
-    # reasoning_content. Legacy chat-history rækker uden det vil fejle
-    # requesten. Strip assistant-messages uden reasoning_content når vi
-    # går til thinking-mode model. Pris: tab af gamle assistant-turns.
-    # Værdi: API'et accepterer requesten.
-    _is_thinking_model = (
-        provider == "deepseek"
-        and model in ("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-reasoner")
-    )
-    # NB: filtreringen anvendes nedenfor på chat_messages efter de er bygget
+    from core.services import provider_adapter as _pa
+    _profile = _pa.resolve_profile(provider, model)
     from core.tools.simple_tools import get_tool_definitions
-    from core.tools.copilot_tool_pruning import select_tools_for_visible
+    from core.services.turens_vaerktoejer import vaerktoejer_for_turen
 
     defaults = provider_runtime_defaults(provider)
     base_url = str(defaults.get("base_url") or "")
@@ -305,28 +321,19 @@ def _stream_openai_compatible_model(
     chat_messages = _build_visible_chat_messages_for_github(
         message=message, session_id=session_id, provider=provider, model=model,
     )
-    # Legacy assistant-turns uden reasoning_content: Deepseek thinking-mode
-    # afviser requesten hvis et felt mangler. Vi STRIP'ede tidligere hele
-    # turn'en — det fjernede kontekst og fik Jarvis til at "glemme" prior
-    # samtale (Bjørn observerede 7. maj). Bedre: tilføj placeholder-reasoning
-    # så API'et accepterer requesten OG indholdet bevares. Verificeret at
-    # Deepseek accepterer placeholder og recall stadig virker.
-    if _is_thinking_model:
-        _LEGACY_REASONING_PLACEHOLDER = (
-            "[legacy turn — reasoning trace not preserved before "
-            "reasoning_content persistence shipped]"
+    # G3/MN-004: kontinuitet og reasoning-krav styres af HarnessProfile via
+    # provider_adapter — aldrig en hardkodet model- eller provider-streng.
+    _adapted = _pa.adapt_messages_for_profile(
+        chat_messages, target_profile=_profile, has_tools=True, strict=False,
+    )
+    chat_messages = _adapted.messages
+    _continuity = _adapted.report
+    if _adapted.unresolved_capabilities:
+        logger.warning(
+            "visible-stream uafklarede capabilities for %s: %s",
+            _profile.id, ", ".join(_adapted.unresolved_capabilities),
         )
-        chat_messages = [
-            (
-                m if not (
-                    m.get("role") == "assistant"
-                    and not str(m.get("reasoning_content") or "").strip()
-                )
-                else {**m, "reasoning_content": _LEGACY_REASONING_PLACEHOLDER}
-            )
-            for m in chat_messages
-        ]
-    tools = select_tools_for_visible(
+    tools = vaerktoejer_for_turen(
         get_tool_definitions(), user_message=message, session_id=session_id,
     )
 
@@ -339,28 +346,21 @@ def _stream_openai_compatible_model(
     _mod_temp, _mod_top_p = compute_unconscious_modulation(
         base_temperature=None,
         base_top_p=None,
-        workspace_id="default",
+        workspace_id=current_workspace_name(),
     )
 
-    # TEMP-DIAG: gated full-prompt dump (touch /tmp/jarvis-prompt-dump). Rotates
-    # latest.json → prev.json so two consecutive real turns can be diffed to find
-    # what MUTATES in the deepseek-cached prefix (cache dropped 98%→73%).
+    # Gated fuld-payload-dump (touch /tmp/jarvis-prompt-dump): skriver HELE
+    # requesten — messages, tools og params — så den kan læses/diff'es.
+    # Se core/services/prompt_dump.py + scripts/prompt_dump_split.py.
     try:
-        import os as _os_pd
-        if _os_pd.path.exists("/tmp/jarvis-prompt-dump"):
-            import json as _json_pd
-            _dd = "/tmp/jarvis-prompt-dumps"
-            _os_pd.makedirs(_dd, exist_ok=True)
-            if _os_pd.path.exists(_dd + "/latest.json"):
-                try:
-                    _os_pd.replace(_dd + "/latest.json", _dd + "/prev.json")
-                except Exception:
-                    pass
-            with open(_dd + "/latest.json", "w", encoding="utf-8") as _fh_pd:
-                _json_pd.dump({"provider": provider, "model": model,
-                               "messages": chat_messages}, _fh_pd,
-                              indent=2, ensure_ascii=False)
-    except Exception:
+        from core.services import prompt_dump as _pd
+        _pd.dump_payload(
+            provider=provider, model=model, messages=chat_messages,
+            tools=tools or None, lane="visible-stream",
+            params={"temperature": _mod_temp, "top_p": _mod_top_p,
+                    "extra_body": _thinking_body or None, "stream": True},
+        )
+    except Exception:  # self-safe: en dump maa ikke kaste ind i stream-stien
         pass
     try:
         from core.services import turn_trace as _tt
@@ -369,20 +369,11 @@ def _stream_openai_compatible_model(
         _tt = None
     _tt_first_tok = True
     # ── ÉT NYT FORSOEG NAAR UDBYDEREN TAV (15/9-2026) ────────────────────
-    # Bjoern 14/9: seks koersler doede efter 906-940 sekunder uden ét tegn paa
-    # skaermen. Kl. 22:27 sendte han det SAMME spoergsmaal igen og fik svar paa
-    # fem sekunder, mens det foerste forsoeg stadig hang. Han leverede altsaa
-    # selv beviset for at et genforsoeg virker.
-    #
-    # Kun paa _vf.STALL_KODE, som stroem-funktionen kun rejser naar den ikke
-    # har sendt ét eneste event. Hver `yield` herunder drives af et `ev`, saa
-    # den kode er samtidig beviset for at intet er naaet skaermen.
-    #
-    # ÉT forsoeg. Samme regel som bro-failoveren: en aerlig fejl er bedre end
-    # en langsom. Genforsoeget staar FOER observationen i handleren, saa den
-    # endelige fejl stadig bliver bogfoert i Centralen.
+    # Samme-provider retry er kun sikkert før første event. Politikken nedenfor
+    # dækker både tavshed og korte DeepSeek-503-overbelastninger.
     from core.services import visible_run_firstpass as _vf
-    for _forsoeg in range(_vf.MAKS_GENFORSOEG + 1):
+    for _forsoeg in range(_vf.MAKS_FOERSTE_KALD_GENFORSOEG + 1):
+        _har_streamet_event = False
         try:
             for ev in _iter_openai_compatible_chat_events(
                 provider=provider,
@@ -395,6 +386,7 @@ def _stream_openai_compatible_model(
                 top_p=_mod_top_p,
                 extra_body=_thinking_body or None,
             ):
+                _har_streamet_event = True
                 if controller is not None and controller.is_cancelled():
                     raise VisibleModelStreamCancelled("visible-run-cancelled")
                 kind = ev.get("kind")
@@ -404,6 +396,11 @@ def _stream_openai_compatible_model(
                         if _tt_first_tok and _tt is not None:
                             _tt.mark("deepseek_first_token", f"{provider}/{model}")
                             _tt_first_tok = False
+                        # Delta-sporets punkt «ind»: hvad UDBYDEREN sender, foer
+                        # noget af vores egen kaede roerer det. Sammenholdt med
+                        # punkt «ud» i `chat_stream_v2` afgoer det om en klump
+                        # er modellens, vores eller desks. Slukket som standard.
+                        _dt_noter(delta)
                         yield VisibleModelDelta(delta=delta)
                 elif kind == "reasoning_delta":
                     # Thinking-modeller sender ræsonnering FØR svaret. Videresend den
@@ -558,14 +555,22 @@ def _stream_openai_compatible_model(
         except Exception as _prov_exc:
             if controller is not None and controller.is_cancelled():
                 raise VisibleModelStreamCancelled("visible-run-cancelled")
-            if (getattr(_prov_exc, "code", "") == _vf.STALL_KODE
-                    and _forsoeg < _vf.MAKS_GENFORSOEG):
-                # Udbyderen tav FOER sit foerste event, saa intet er naaet
-                # skaermen og et nyt forsoeg kan ikke gentage tekst.
+            _ventetid = _vf.genforsoeg_ventetid_s(
+                provider=provider,
+                status_code=getattr(_prov_exc, "status_code", None),
+                error_code=str(getattr(_prov_exc, "code", "")),
+                forsoeg=_forsoeg,
+                har_streamet_event=_har_streamet_event,
+            )
+            if _ventetid is not None:
                 logger.warning(
-                    "[stille-udbyder] %s/%s tav — proever igen (forsoeg %s): %s",
-                    provider, model, _forsoeg + 2, _prov_exc,
+                    "[provider-retry] %s/%s fejlede før output — "
+                    "prøver igen om %.1fs (forsøg %s): %s",
+                    provider, model, _ventetid, _forsoeg + 2, _prov_exc,
                 )
+                if _ventetid:
+                    import time as _time
+                    _time.sleep(_ventetid)
                 continue
             # Stream-cluster: visible-lanens DEFAULT-provider-sti (deepseek/glm/openai-
             # compat) var blind — en 429/4xx/timeout her forsvandt mod visible_runs uden
@@ -612,9 +617,20 @@ def _run_openai_compatible_visible(
         provider=provider,
         model=model,
     )
+    from core.services import provider_adapter as _pa
+    _profile = _pa.resolve_profile(provider, model)
+    _adapted = _pa.adapt_messages_for_profile(
+        chat_messages, target_profile=_profile, has_tools=True, strict=False,
+    )
+    chat_messages = _adapted.messages
+    if _adapted.unresolved_capabilities:
+        logger.warning(
+            "visible-execute uafklarede capabilities for %s: %s",
+            _profile.id, ", ".join(_adapted.unresolved_capabilities),
+        )
     _assembly_ms = int((_time.monotonic() - _t_assembly) * 1000)
-    from core.tools.copilot_tool_pruning import select_tools_for_visible
-    tools = select_tools_for_visible(
+    from core.services.turens_vaerktoejer import vaerktoejer_for_turen
+    tools = vaerktoejer_for_turen(
         get_tool_definitions(), user_message=message, session_id=session_id,
     )
     _prompt_chars = sum(len(str(m.get("content", ""))) for m in chat_messages)
@@ -641,24 +657,18 @@ def _run_openai_compatible_visible(
     _mod_temp, _mod_top_p = compute_unconscious_modulation(
         base_temperature=None,
         base_top_p=None,
-        workspace_id="default",
+        workspace_id=current_workspace_name(),
     )
+    # Gated fuld-payload-dump (touch /tmp/jarvis-prompt-dump): se prompt_dump.py.
     try:
-        import os as _os_pd
-        if _os_pd.path.exists("/tmp/jarvis-prompt-dump"):
-            import json as _json_pd
-            _dd = "/tmp/jarvis-prompt-dumps"
-            _os_pd.makedirs(_dd, exist_ok=True)
-            if _os_pd.path.exists(_dd + "/latest.json"):
-                try:
-                    _os_pd.replace(_dd + "/latest.json", _dd + "/prev.json")
-                except Exception:
-                    pass
-            with open(_dd + "/latest.json", "w", encoding="utf-8") as _fh_pd:
-                _json_pd.dump({"provider": provider, "model": model,
-                               "messages": chat_messages}, _fh_pd,
-                              indent=2, ensure_ascii=False)
-    except Exception:
+        from core.services import prompt_dump as _pd
+        _pd.dump_payload(
+            provider=provider, model=model, messages=chat_messages,
+            tools=tools or None, lane="visible-execute",
+            params={"temperature": _mod_temp, "top_p": _mod_top_p,
+                    "extra_body": extra_body},
+        )
+    except Exception:  # self-safe: en dump maa ikke kaste ind i stream-stien
         pass
     try:
         from core.services import turn_trace as _tt
@@ -923,7 +933,7 @@ def _stream_openai_codex_model(
     """
     from core.services.cheap_provider_runtime import _iter_openai_codex_chat_events
     from core.tools.simple_tools import get_tool_definitions
-    from core.tools.copilot_tool_pruning import select_tools_for_visible
+    from core.services.turens_vaerktoejer import vaerktoejer_for_turen
 
     provider_config = _provider_router_config(provider="openai-codex")
     profile = str(provider_config.get("auth_profile") or "").strip() or "codex"
@@ -931,7 +941,7 @@ def _stream_openai_codex_model(
     prompt = _vm()._build_openai_codex_visible_prompt(
         message=message, model=model, session_id=session_id,
     )
-    tools = select_tools_for_visible(
+    tools = vaerktoejer_for_turen(
         get_tool_definitions(), user_message=message, session_id=session_id,
     )
 
@@ -1203,30 +1213,6 @@ def _stream_openai_model(
             ),
         )
     )
-
-
-def _resolve_copilot_profile(preferred: str) -> str:
-    """Find profilen der faktisk HAR github-copilot-creds.
-
-    2026-06-13: copilot-auth (VSCode-session-impersonation) gemmes typisk under
-    en EGEN profil ("copilot"), ikke den globale visible_auth_profile ("default").
-    Når owner valgte Copilot i composeren looked vi i "default" → missing-profile
-    → tavst run-fejl, selvom token var gyldigt. Self-healing: brug preferred hvis
-    den har copilot-state; ellers find en profil der har."""
-    try:
-        from core.auth.profiles import get_provider_state, list_auth_profiles
-        if get_provider_state(profile=preferred, provider="github-copilot") is not None:
-            return preferred
-        # list_auth_profiles() giver DICTS. Indtil 2026-09-02 blev de sendt
-        # direkte videre som profilnavn → TypeError på første iteration →
-        # slugt af except nedenfor → self-healingen virkede aldrig, kun
-        # maskeret af at "copilot" står hårdkodet først.
-        for p in ["copilot", *[str(i.get("profile") or "") for i in list_auth_profiles()]]:
-            if p and get_provider_state(profile=p, provider="github-copilot") is not None:
-                return p
-    except Exception:
-        pass
-    return preferred
 
 
 def _stream_github_copilot_model(

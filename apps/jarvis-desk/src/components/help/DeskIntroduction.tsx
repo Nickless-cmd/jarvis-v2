@@ -50,13 +50,13 @@ export function DeskIntroduction({ onClose, onNavigate }: {
           <button type="button" onClick={() => choose('code')}>Åbn Code</button>
         </section>
         <section><LayoutGrid aria-hidden="true" size={23} /><h3>Arbejde</h3>
-          <p>Følg opgaver og godkendelser, forbind værktøjer, og tilpas Desk under Indstillinger.</p>
-          <p className="intro-example">Start med oversigten, eller vælg Generelt i sidemenuen.</p>
+          <p>Følg opgaver, rutiner, agenter og godkendelser i én samlet arbejdsflade.</p>
+          <p className="intro-example">Start med Mission Control i sidemenuen — og åbn Indstillinger i konto-menuen.</p>
           <button type="button" onClick={() => choose('cowork')}>Åbn Arbejde</button>
         </section>
       </div>
       <p className="intro-help">Puls-mærket bevæger sig, når Jarvis arbejder. Brug stopknappen ved skrivefeltet for at afbryde et svar. Tilladelser afhænger af samtalens valgte niveau.</p>
-      <footer><span>Du finder introduktionen igen under Arbejde → Om og hjælp.</span><button type="button" onClick={onClose}>Kom i gang</button></footer>
+      <footer><span>Du finder introduktionen igen under Indstillinger → Forbindelse og om.</span><button type="button" onClick={onClose}>Kom i gang</button></footer>
     </dialog>
   )
 }

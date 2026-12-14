@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { StreamProvider } from './StreamContext'
 import { useStream } from '../hooks/useStream'
+import { onUnauthorized } from '../lib/authEvents'
 
 interface FakeHandlers {
   onEvent: (e: unknown) => void
@@ -61,6 +62,48 @@ describe('StreamContext', () => {
     act(() => { handlersRef.current?.onEvent({ type: 'message_stop' }) })
     await ventRamme()
     expect(result.current.status).toBe('done')
+  })
+
+  it('follows a recovering segment instead of completing the agentic run', async () => {
+    followRunMock.mockClear()
+    const { result, unmount } = renderHook(() => useStream(), { wrapper })
+    act(() => { result.current.send('hej', { sessionId: 'recover-session' }) })
+    act(() => {
+      handlersRef.current?.onEvent({ type: 'message_delta', delta: { stop_reason: 'recovering' },
+        usage: { input_tokens: 0, output_tokens: 0 } })
+      handlersRef.current?.onEvent({ type: 'message_stop' })
+      handlersRef.current?.onComplete()
+    })
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1100)))
+    expect(result.current.status).toBe('reconnecting')
+    expect(followRunMock).toHaveBeenCalled()
+    const onEvent = followRunMock.mock.calls.at(-1)![2] as (event: unknown) => void
+    const onComplete = followRunMock.mock.calls.at(-1)![3] as (reason: string) => void
+    const calls = followRunMock.mock.calls.length
+    act(() => {
+      onEvent({ type: 'message_delta', delta: { stop_reason: 'recovering' },
+        usage: { input_tokens: 0, output_tokens: 0 } })
+      onEvent({ type: 'message_stop' })
+      onComplete('terminal')
+    })
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1100)))
+    expect(followRunMock.mock.calls.length).toBeGreaterThan(calls)
+    expect(result.current.status).toBe('reconnecting')
+    unmount()
+  })
+
+  it('knytter et live approval-kort til den afsendende session', () => {
+    const { result } = renderHook(() => useStream(), { wrapper })
+    act(() => { result.current.send('hej', { sessionId: 'session-a' }) })
+    act(() => {
+      handlersRef.current?.onEvent({
+        type: 'system_event', kind: 'approval_request',
+        payload: { approval_id: 'approval-a', tool: 'bash', message: 'ls' },
+      })
+    })
+    expect(result.current.pendingApproval).toMatchObject({
+      approvalId: 'approval-a', sessionId: 'session-a',
+    })
   })
 
   it('onHung → hung status', () => {
@@ -142,6 +185,46 @@ describe('StreamContext', () => {
     expect(result.current.streamError).toBeNull() // ikke en terminal fejl
   })
 
+  it('onInterrupted starter sikker reattach foer det manuelle kort vises', () => {
+    vi.useFakeTimers()
+    try {
+      followRunMock.mockClear()
+      const { result } = renderHook(() => useStream(), { wrapper })
+      act(() => { result.current.send('hej', { sessionId: 's' }) })
+
+      act(() => { handlersRef.current?.onInterrupted() })
+
+      expect(result.current.status).toBe('reconnecting')
+      expect(result.current.status).not.toBe('interrupted')
+      act(() => { vi.advanceTimersByTime(1000) })
+      expect(followRunMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('et gammelt Genoptag-klik er harmlost efter forbindelsen er sund igen', () => {
+    vi.useFakeTimers()
+    try {
+      followRunMock.mockClear()
+      const { result } = renderHook(() => useStream(), { wrapper })
+      act(() => { result.current.send('hej', { sessionId: 's' }) })
+      act(() => { handlersRef.current?.onInterrupted() })
+      const gammeltGenoptag = result.current.continueFromPartial
+      act(() => { vi.advanceTimersByTime(1000) })
+      const onEvent = followRunMock.mock.calls[0]?.[2] as ((event: unknown) => void) | undefined
+      act(() => { onEvent?.({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'tilbage' } }) })
+      expect(result.current.status).toBe('working')
+
+      act(() => { gammeltGenoptag() })
+
+      expect(result.current.status).toBe('working')
+      expect(followRunMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('ikke-retryable fejl → terminal error med struktureret besked', () => {
     const { result } = renderHook(() => useStream(), { wrapper })
     act(() => { result.current.send('hej', { sessionId: 's' }) })
@@ -149,6 +232,33 @@ describe('StreamContext', () => {
     act(() => { handlersRef.current?.onError(authErr as unknown as Error) })
     expect(result.current.status).toBe('error')
     expect(result.current.streamError?.code).toBe('auth')
+  })
+
+  it('serverens afvisning (5xx med forklaring) viser dens ord — ikke «Forbindelsen blev afbrudt»', () => {
+    // 8/10-2026: en 503 fra medlemschat-spærringen endte som en løgn om
+    // forbindelsen. Kategorien `refused` bærer serverens egen besked igennem.
+    const { result } = renderHook(() => useStream(), { wrapper })
+    act(() => { result.current.send('hej', { sessionId: 's' }) })
+    const refused = Object.assign(new Error('Medlemschat er sat på pause.'), {
+      category: 'refused', retryable: false, statusCode: 503,
+    })
+    act(() => { handlersRef.current?.onError(refused as unknown as Error) })
+    expect(result.current.status).toBe('error')
+    expect(result.current.streamError?.message).toBe('Medlemschat er sat på pause.')
+    expect(result.current.streamError?.retryable).toBe(false)
+  })
+
+  it('a v2 stream 401 invalidates browser login without marking the run done', () => {
+    let unauthorized = 0
+    const stop = onUnauthorized(() => { unauthorized += 1 })
+    try {
+      const { result } = renderHook(() => useStream(), { wrapper })
+      act(() => { result.current.send('hej', { sessionId: 's' }) })
+      const authErr = Object.assign(new Error('401'), { category: 'auth', retryable: false, statusCode: 401 })
+      act(() => { handlersRef.current?.onError(authErr as unknown as Error) })
+      expect(unauthorized).toBe(1)
+      expect(result.current.status).toBe('error')
+    } finally { stop() }
   })
 })
 
@@ -312,6 +422,17 @@ describe('generations-hegn paa reattach', () => {
  * men kun i præcis det vindue hvor han venter.
  */
 describe('StreamContext · opsamling af ventende godkendelse', () => {
+  it('bevarer sessions-id fra en godkendelse hentet paa tvaers af sessioner', async () => {
+    const { hentVentendeGodkendelseOveralt } = await import('../lib/api')
+    vi.mocked(hentVentendeGodkendelseOveralt).mockResolvedValueOnce({
+      approvalId: 'approval-b', tool: 'bash', action: 'pwd', sessionId: 'session-b', expiresAt: '',
+    })
+    const { result } = renderHook(() => useStream(), { wrapper })
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    expect(result.current.pendingApproval).toMatchObject({
+      approvalId: 'approval-b', sessionId: 'session-b',
+    })
+  })
   it('spørger IKKE når der ikke kører en tur', async () => {
     const { hentVentendeGodkendelse } = await import('../lib/api')
     ;(hentVentendeGodkendelse as unknown as { mockClear: () => void }).mockClear()

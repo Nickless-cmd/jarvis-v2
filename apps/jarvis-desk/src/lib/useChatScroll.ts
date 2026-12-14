@@ -4,6 +4,17 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 export const PIN_INTERVAL_MS = 250
 
 /**
+ * Hvornår efterslæbet kigger forbi, efter arbejdet er slut (ms fra overgangen).
+ *
+ * Tre tidspunkter, ikke et interval: det første fanger den vækst der allerede
+ * står i DOM'en, de to næste fanger pacingen og de kilder/knapper der dukker op
+ * et øjeblik senere. Målt 25/10-2026: den afsluttende pacing sker over ~300 ms,
+ * så 350 ms er den sidste relevante prøve — derefter er der intet tilbage at
+ * følge, og ruden skal ikke røres igen.
+ */
+export const EFTERSLAEB_MS: readonly number[] = [0, 120, 350]
+
+/**
  * Hvor langt fra gulvet der stadig tæller som «på gulvet», i px.
  *
  * 25 er DSH's eget tal, læst i kilden — `useScrollFollow(state.followingTail, 25)`
@@ -113,7 +124,7 @@ export interface ChatScroll {
  */
 export function useChatScroll(
   ref: RefObject<HTMLElement | null>,
-  { arbejder, aktiv }: { arbejder: boolean; aktiv: boolean },
+  { arbejder, aktiv, pacer = false }: { arbejder: boolean; aktiv: boolean; pacer?: boolean },
 ): ChatScroll {
   const [atBottom, setAtBottom] = useState(true)
   const [unread, setUnread] = useState(0)
@@ -133,6 +144,12 @@ export function useChatScroll(
   // `scrollend` eller på sample-intervallet — og imens rører intet andet ruden.
   const afventendeRef = useRef(false)
   const sampleTimerRef = useRef<number | null>(null)
+
+  // Hvor meget containerens HØJDE er ændret siden læseren sidst rørte ruden
+  // (positiv = den er blevet lavere). Se `afregn`: et krympende viewport hæver
+  // gulvet uden at læseren har flyttet sig, så uden dette tal måler tærsklen
+  // composerens vækst som en læserbevægelse.
+  const viewportDeltaRef = useRef(0)
 
   /** Én geometrilæsning. Gulvet er den største scrollTop browseren tillader. */
   const maal = useCallback(() => {
@@ -157,6 +174,8 @@ export function useChatScroll(
       // læses som en læserbevægelse.
       sampletTopRef.current = m.el.scrollTop
     }
+    // Vi står nu på gulvet — den akkumulerede viewport-ændring er afregnet.
+    viewportDeltaRef.current = 0
   }, [maal])
 
   /** Drop en afventende afregning uden at lade den falde. */
@@ -180,11 +199,45 @@ export function useChatScroll(
     const m = maal()
     if (!m) return
     sampletTopRef.current = m.top
-    const foelger = m.gulv - m.top <= FOELG_TAERSKEL_PX
-    foelgerRef.current = foelger
-    setAtBottom(foelger)
-    if (foelger) setUnread(0)
-  }, [afbrydAfventende, maal])
+    // Tærsklen måles på den geometri der gjaldt da læseren flyttede sig. Er
+    // viewportet krympet siden (composeren voksede), er gulvet hævet med samme
+    // antal px UDEN at læseren har flyttet sig. Uden korrektionen læses den
+    // vækst som «læseren forlod bunden» — og det er præcis den beslutning der
+    // får chatview til at hoppe ved 3. linje i composeren.
+    //
+    // ── TOLERANCE ER IKKE EN TILLADELSE (målt 20/10-2026) ──────────────────
+    //
+    // `FOELG_TAERSKEL_PX` blev brugt til to ting på én gang: at afgøre om
+    // læseren er «ved bunden» (UI), og om rullen må flyttes (ejerskab). Det
+    // gjorde tolerancen til et snap: Bjørn målte i den kørende PWA at et
+    // hjultrin på 4–25 px blev smidt tilbage til bunden, mens 26 px blev
+    // stående — grænsen lå præcis på tærsklen. En læser der bevidst flyttede
+    // sig 12 px op blev altså hentet tilbage.
+    //
+    // Nu er de to ting skilt: EJERSKABET kræver at man faktisk står på gulvet
+    // (1 px margin for subpixel), mens VISNINGEN beholder tolerancen — så
+    // composerens vækst stadig ikke flimrer `atBottom`, og testen der holder
+    // DSH's tal fast består uændret.
+    const afstand = m.gulv - viewportDeltaRef.current - m.top
+    const paaGulvet = afstand <= 1
+    const vedBunden = afstand <= FOELG_TAERSKEL_PX
+    viewportDeltaRef.current = 0
+    foelgerRef.current = paaGulvet
+    setAtBottom(vedBunden)
+    if (vedBunden) setUnread(0)
+    if (paaGulvet) {
+      // Beslutningen skal gælde NU — ikke først når interval-nettet rammer sin
+      // næste tick op til 250 ms senere. Det er den forsinkelse der ses som et hop.
+      //
+      // Gaten er `paaGulvet`, ikke `vedBunden` (rettet 20/10-2026 efter CI):
+      // skrev vi på tolerancen, blev et hjultrin på 12 px hentet tilbage til
+      // bunden — præcis den snap commit-beskeden lovede var væk. Den ligger
+      // stadig her for composer-tilfældet: krymper viewportet, hæves gulvet
+      // uden at læseren flyttede sig, og `viewportDeltaRef` gør afstanden 0 —
+      // så står vi på gulvet og skal følge det med det samme.
+      skrivTilBund()
+    }
+  }, [afbrydAfventende, maal, skrivTilBund])
 
   /** Bunden er ønsket: følg den, bliv der, og ryd en ældre afventende afregning. */
   const foelgNu = useCallback(() => {
@@ -249,6 +302,16 @@ export function useChatScroll(
       return
     }
 
+    // Læseren har flyttet sig: viewport-ændringer måles herfra, ikke fra før.
+    //
+    // MÅLT 31/10-2026 i ægte Chromium 130 (side-9ac73a90fe): ved composer-VÆKST
+    // fyrer der intet scroll-event, og `scrollTop` står stille (1801 mens gulvet
+    // hæves til 1849) — så denne gren nås slet ikke af den vej. Ved composer-
+    // KRYMPNING fyrer ét event, og rullen ender på gulvet, hvor `onScroll`
+    // rammer `m.top >= m.gulv` og følger med det samme. Der er altså ingen
+    // bevægelse at attribuere forkert, og en undtagelse her ville være død kode.
+    viewportDeltaRef.current = 0
+
     if (m.top >= m.gulv) {
       // Læseren ramte PRÆCIS gulvet. Ingen tvivl at vente på.
       foelgNu()
@@ -256,16 +319,26 @@ export function useChatScroll(
     }
 
     // Al anden læserbevægelse er afventende — også inden for tærsklen.
-    if (!afventendeRef.current) {
-      afventendeRef.current = true
-      sampleTimerRef.current = window.setTimeout(afregn, SCROLL_SAMPLE_INTERVAL_MS)
+    //
+    // Timeren GEN-ARMES ved fortsat bevægelse (målt 20/10-2026). Før blev den
+    // kun arméet én gang, så de 500 ms fyrede MIDT i en vedvarende gestus og
+    // besluttede på et tidspunkt hvor læseren stadig flyttede sig. Det er
+    // derfor Bjørn kun kunne forlade bunden ved at scrolle langt i ét træk:
+    // en hurtig fling var ude over tærsklen før afregningen faldt, en langsom
+    // bevægelse var det ikke.
+    if (sampleTimerRef.current !== null) {
+      clearTimeout(sampleTimerRef.current)
     }
+    afventendeRef.current = true
+    sampleTimerRef.current = window.setTimeout(afregn, SCROLL_SAMPLE_INTERVAL_MS)
   }, [afregn, foelgNu, maal, skrivTilBund])
 
   // ── Pin ved overgangen til «arbejder» ─────────────────────────────────────
   // Kun ved OVERGANGEN — ikke hver gang der kommer indhold. Har man scrollet op
   // mens svaret kører, respekteres det (nettet nedenfor holder kun når man ER i bund).
   const foerArbejdede = useRef(arbejder)
+  // Overgangen aktiv → ikke-aktiv. Bruges af efterslæbet nedenfor.
+  const foerAktiv = useRef(aktiv)
   useEffect(() => {
     const startede = arbejder && !foerArbejdede.current
     foerArbejdede.current = arbejder
@@ -278,8 +351,16 @@ export function useChatScroll(
   // scroll-events; uden anker gav fallbacken 4 skrivninger/4 events på 1,4 s.
   // At fjerne intervallet sparer altså ingen skrivninger når CSS virker, men
   // mister dækningen for erstattede beskeder og autonome refreshes ovenfor.
+  // `pacer` er den fase hvor svaret er FÆRDIG-genereret men stadig skrives ud
+  // på skærmen. Den ligger efter `aktiv` er blevet false, og det var fejlen
+  // målt 25/10-2026: nettet stoppede i samme øjeblik serveren meldte `done`,
+  // mens paceren fortsatte med at tilføje tekst i flere sekunder. I desk holdt
+  // `overflow-anchor` bunden alligevel; i PWA'en gjorde den ikke, og teksten
+  // rullede ned bag composeren. Netttet skal holde så længe INDHOLDET kan
+  // vokse — ikke så længe serveren arbejder.
+  const aktivNu = aktiv || pacer
   useEffect(() => {
-    if (!aktiv) return
+    if (!aktivNu) return
     // Beslutningen om der MÅ følges ligger i `melder` — ikke her. Intervallet
     // melder bare; kører det mens man er scrollet op, sker der ingenting. To
     // værn om samme sag ville gøre det umuligt at mutationsprøve hvilket af dem
@@ -287,7 +368,43 @@ export function useChatScroll(
     melder('indhold')
     const id = setInterval(() => melder('indhold'), PIN_INTERVAL_MS)
     return () => clearInterval(id)
-  }, [aktiv, melder])
+  }, [aktivNu, melder])
+
+  // ── Efterslæb: den sidste vækst EFTER arbejdet slutter ────────────────────
+  // Bjørn 25/10-2026: «i web buildt … køre streamen ned bag composer og slutter,
+  // så skal man selv scrolle ned for at se svaret. I desk sker det ikke.»
+  //
+  // Årsagen er ikke layoutet. Begge builds deler CSS og DOM, og højde-kæden er
+  // intakt i begge (.chatview → .transcript-wrap → .transcript, alle med
+  // `min-height: 0`). Forskellen er HVEM der holder bunden efter kørslen:
+  //
+  // Interval-nettet ovenfor stopper i samme øjeblik `aktiv` bliver false — det
+  // er kontrakten, og den er testet. Derefter er bund-forankringen det eneste
+  // der holder ruden nede: `overflow-anchor: auto` på `.bund-anker`. Den
+  // egenskab findes KUN i Chromium. Desk ER Chromium (Electron); PWA'en kører i
+  // Safari eller Firefox, hvor reglen ignoreres. Dér flytter den afsluttende
+  // vækst — pacingen der færdiggør svaret, kilder og knapper der dukker op, den
+  // gemte besked der erstatter den levende række — ruden op, og bunden bliver
+  // stående under folden.
+  //
+  // Rettelsen er IKKE at lade intervallet køre videre: så ville et svar holde
+  // rullen fanget i al evighed. Det er et afgrænset efterslæb på tre
+  // tidspunkter — nok til at pacing og efterfølgende layout har sat sig, kort
+  // nok til ikke at føles som en låst rude.
+  //
+  // Gaten er EJERSKABET, ikke geometrien: `melder('indhold')` skriver kun når
+  // `foelgerRef` er sand, og den ref sættes af `onScroll`/`afregn` — dvs. af
+  // læseren selv. En målt gulv-afstand her ville være både overflødig og
+  // forkert: er der gået 240 ms siden sidste pin (interval-nettets kadence), står
+  // læseren teknisk set over gulvet uden at have rørt hjulet, og så ville
+  // efterslæbet nægte at følge præcis den afslutning vi retter.
+  useEffect(() => {
+    const sluttede = foerAktiv.current && !aktivNu
+    foerAktiv.current = aktivNu
+    if (!sluttede) return
+    const ids = EFTERSLAEB_MS.map((ms) => window.setTimeout(() => melder('indhold'), ms))
+    return () => { for (const id of ids) clearTimeout(id) }
+  }, [aktivNu, melder])
 
   // ── Afregning ved browserens scrollend ────────────────────────────────────
   // Uden den ville et lille hjul-trin først blive afregnet efter op til 500 ms.
@@ -304,7 +421,19 @@ export function useChatScroll(
   // fanger ALLE layout-ændringer generisk og straks, uanset årsag.
   useEffect(() => {
     if (!container || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => melder('resize'))
+    // Første callback er grundlinjen; derefter er hvert hop i højden en
+    // VIEWPORT-ændring — fx composeren der vokser når man skriver. Den hæver
+    // gulvet uden at indholdet er blevet større, så den skal bogføres for sig
+    // (se `afregn`) og ikke blandes sammen med indholdsvækst.
+    let forrigeHoejde: number | undefined
+    const ro = new ResizeObserver(() => {
+      const hoejde = container.clientHeight
+      if (forrigeHoejde !== undefined && hoejde !== forrigeHoejde) {
+        viewportDeltaRef.current += forrigeHoejde - hoejde
+      }
+      forrigeHoejde = hoejde
+      melder('resize')
+    })
     ro.observe(container)
     return () => ro.disconnect()
   }, [container, melder])

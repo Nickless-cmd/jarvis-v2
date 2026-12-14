@@ -12,7 +12,14 @@ _Vent på brugerens godkendelse — uden at runnet dør imens._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `wait_for_approval` | `(*, approval_id, tool_name, run_id, round_no, out, window_s=…, heartbeat_interval_s=…)` | Poll godkendelsestilstanden og yield keepalive imens. | [src](../../../core/services/visible_runs_sections/approval_wait.py#L57) |
+| function | `_kortets_levetid_s` | `()` | Kortets TTL — den ENESTE kilde til hvor længe et kort kan besvares. | [src](../../../core/services/visible_runs_sections/approval_wait.py#L76) |
+| function | `register_live_approval` | `(approval_id, *, call_id, run_id, output_buffer)` | Attach same-process ephemeral output state to an approval wait. | [src](../../../core/services/visible_runs_sections/approval_wait.py#L96) |
+| function | `unregister_live_approval` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/approval_wait.py#L113) |
+| function | `_live_approval` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/approval_wait.py#L118) |
+| function | `execute_approved_tool` | `(approval_id, tool, arguments, executor)` | Run an approved tool inside its original trace/output binding when local. | [src](../../../core/services/visible_runs_sections/approval_wait.py#L123) |
+| function | `_drain_live_frames` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/approval_wait.py#L145) |
+| function | `wait_for_approval` | `(*, approval_id, tool_name, run_id, round_no, out, window_s=…, heartbeat_interval_s=…)` | Poll godkendelsestilstanden og yield keepalive imens. | [src](../../../core/services/visible_runs_sections/approval_wait.py#L169) |
+| function | `_varsko_om_udloeb` | `(*, approval_id, tool_name, run_id, waited_s, outcome)` | Fortæl ejeren at et godkendelses-kort faldt på gulvet. Kaster aldrig. | [src](../../../core/services/visible_runs_sections/approval_wait.py#L303) |
 
 ## `core/services/visible_runs_sections/client_tool_delegation.py`
 _Klient-tool-delegering — udskilt enhed (Boy Scout: holder visible_runs.py lille)._
@@ -22,15 +29,25 @@ _Klient-tool-delegering — udskilt enhed (Boy Scout: holder visible_runs.py lil
 | function | `begin_client_tool` | `(call_id, *, tool_name, arguments, run_id, session_id)` | Registrér en delegeret klient-tool som pending, før loopet emitterer tool_use. | [src](../../../core/services/visible_runs_sections/client_tool_delegation.py#L36) |
 | function | `await_client_tool_result` | `(call_id, *, timeout_s=…)` | Blokér (poll) til klienten leverer resultatet, eller deadline rammes. | [src](../../../core/services/visible_runs_sections/client_tool_delegation.py#L56) |
 
+## `core/services/visible_runs_sections/delivery_settlement.py`
+_Cancel-prefix persistence and terminal delivery settlement for visible runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `persist_cancelled_prefix` | `(run, *, turn, outcome_state, cancel_reason, fallback_text=…, update_first_pass_trace=…)` | Persist already-streamed prefix + turn blocks on cancel before returning. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L19) |
+| function | `stream_terminal_delivery` | `(run, *, turn, outcome_state, controller, work_text, reason, base_messages=…, exchanges=…, tool_scope=…, provider=…, model=…)` | Run ``complete_delivery`` and settle failure/cancel without replaying text. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L78) |
+| function | `book_run_cost_before_exit` | `(run, *, input_tokens, output_tokens, cache_hit_tokens, cache_miss_tokens)` | Bogfør et runs token-forbrug FØR en tidlig exit fra den agentiske gren. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L175) |
+
 ## `core/services/visible_runs_sections/detached_run.py`
 _Detached (request-uafhængig) bruger-run → server-autoritativt via run_event_log._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_afregn_genoptaget_run` | `(task_id, inner_run_id, *, generation)` | Close or retry the *same* task using the synchronous run journal. | [src](../../../core/services/visible_runs_sections/detached_run.py#L17) |
-| function | `_hold_recovery_lease` | `(task_id, generation, owner, stop)` | Hold et langt levende run claimet, indtil det selv afregner opgaven. | [src](../../../core/services/visible_runs_sections/detached_run.py#L62) |
-| function | `start_user_run_detached` | `(*, message, original_message=…, session_id, approval_mode=…, thinking_mode=…, force_user_id=…, tool_scope=…, provider_override=…, model_override=…, eff_model=…, eff_provider=…, lane=…, run_id=…, local_tool_exec=…, research_mode=…, recovery_task_id=…, recovery_generation=…, recovery_attempt=…, surface=…)` | Start et server-autoritativt run. Returnerer run_id (klienten abonnerer | [src](../../../core/services/visible_runs_sections/detached_run.py#L78) |
-| function | `start_or_attach_user_run` | `(*, message, session_id, nudge_enabled=…, **kw)` | Single-flight pr. session for server-autoritative runs. | [src](../../../core/services/visible_runs_sections/detached_run.py#L320) |
+| function | `_afregn_genoptaget_run` | `(task_id, inner_run_id, *, generation, wrapper_run_id=…)` | Close or retry the *same* task using the synchronous run journal. | [src](../../../core/services/visible_runs_sections/detached_run.py#L18) |
+| function | `_hold_recovery_lease` | `(task_id, generation, owner, stop)` | Hold et langt levende run claimet, indtil det selv afregner opgaven. | [src](../../../core/services/visible_runs_sections/detached_run.py#L100) |
+| function | `_foedselsvagt` | `(*, run_id, sid, task_id, generation, owner, birth, stop)` | Luk et run der blev ANONNCERET men aldrig født. | [src](../../../core/services/visible_runs_sections/detached_run.py#L190) |
+| function | `start_user_run_detached` | `(*, message, original_message=…, session_id, approval_mode=…, thinking_mode=…, force_user_id=…, tool_scope=…, provider_override=…, model_override=…, eff_model=…, eff_provider=…, lane=…, run_id=…, local_tool_exec=…, research_mode=…, plan_mode=…, recovery_task_id=…, recovery_generation=…, recovery_attempt=…, surface=…, origin=…, consent_text=…)` | Start et server-autoritativt run. Returnerer run_id (klienten abonnerer | [src](../../../core/services/visible_runs_sections/detached_run.py#L262) |
+| function | `start_or_attach_user_run` | `(*, message, session_id, nudge_enabled=…, **kw)` | Single-flight pr. session for server-autoritative runs. | [src](../../../core/services/visible_runs_sections/detached_run.py#L608) |
 
 ## `core/services/visible_runs_sections/run_control_state.py`
 _Visible-run control state — udskilt fra visible_runs.py (Boy Scout)._
@@ -43,18 +60,22 @@ _Visible-run control state — udskilt fra visible_runs.py (Boy Scout)._
 | function | `_get_visible_run_control` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L44) |
 | function | `_set_active_visible_run` | `(payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L49) |
 | function | `_get_active_visible_run_state` | `()` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L53) |
-| function | `relay_owns_open_run` | `(run_id)` | Whether the detached relay still owns this run, independent of age. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L58) |
-| function | `touch_active_visible_run` | `(run_id)` | Heartbeat: opdatér last_activity_at i den DELTE active-run state (DB), | [src](../../../core/services/visible_runs_sections/run_control_state.py#L67) |
-| function | `_visible_run_cancelled` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L82) |
-| function | `_mark_visible_run_cancelled` | `(run_id, *, cancelled=…)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L86) |
-| function | `append_visible_run_steer` | `(run_id, content)` | Append a mid-flight 'steer' message that the agentic loop will pick | [src](../../../core/services/visible_runs_sections/run_control_state.py#L95) |
-| function | `consume_visible_run_steers` | `(run_id)` | Pop unread steers for this run. Marks them consumed in shared state | [src](../../../core/services/visible_runs_sections/run_control_state.py#L119) |
-| function | `_set_visible_approval_state` | `(approval_id, payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L140) |
-| function | `_get_visible_approval_state` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L144) |
-| function | `_visible_run_client_tool_key` | `(call_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L152) |
-| function | `_set_visible_client_tool_state` | `(call_id, payload)` | Sæt state for en delegeret klient-tool (cross-worker via DB). | [src](../../../core/services/visible_runs_sections/run_control_state.py#L156) |
-| function | `_get_visible_client_tool_state` | `(call_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L161) |
-| function | `resolve_visible_client_tool` | `(call_id, result_text)` | Klienten leverer resultatet af en delegeret tool. Flip pending → resolved | [src](../../../core/services/visible_runs_sections/run_control_state.py#L166) |
+| function | `_turn_closed_key` | `(session_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L77) |
+| function | `mark_turn_closed` | `(session_id, run_id=…)` | Kvittér at turen i denne session er HELT afsluttet. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L81) |
+| function | `turn_is_open` | `(session_id)` | Kører der stadig en tur i denne session? Spørger journalen, ikke et ur. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L103) |
+| function | `turn_closed_at` | `(session_id)` | Hvornår blev turen i denne session kvitteret HELT lukket? ``""`` = ukendt. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L144) |
+| function | `relay_owns_open_run` | `(run_id)` | Whether the detached relay still owns this run, independent of age. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L163) |
+| function | `touch_active_visible_run` | `(run_id)` | Heartbeat: opdatér last_activity_at i den DELTE active-run state (DB), | [src](../../../core/services/visible_runs_sections/run_control_state.py#L172) |
+| function | `_visible_run_cancelled` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L206) |
+| function | `_mark_visible_run_cancelled` | `(run_id, *, cancelled=…)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L210) |
+| function | `append_visible_run_steer` | `(run_id, content)` | Append a mid-flight 'steer' message that the agentic loop will pick | [src](../../../core/services/visible_runs_sections/run_control_state.py#L219) |
+| function | `consume_visible_run_steers` | `(run_id)` | Pop unread steers for this run. Marks them consumed in shared state | [src](../../../core/services/visible_runs_sections/run_control_state.py#L243) |
+| function | `_set_visible_approval_state` | `(approval_id, payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L264) |
+| function | `_get_visible_approval_state` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L268) |
+| function | `_visible_run_client_tool_key` | `(call_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L276) |
+| function | `_set_visible_client_tool_state` | `(call_id, payload)` | Sæt state for en delegeret klient-tool (cross-worker via DB). | [src](../../../core/services/visible_runs_sections/run_control_state.py#L280) |
+| function | `_get_visible_client_tool_state` | `(call_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L285) |
+| function | `resolve_visible_client_tool` | `(call_id, result_text)` | Klienten leverer resultatet af en delegeret tool. Flip pending → resolved | [src](../../../core/services/visible_runs_sections/run_control_state.py#L290) |
 
 ## `core/services/visible_runs_sections/run_finalization.py`
 _Hvad der skal ske NÅR et visible run er slut — samlet ét sted._
@@ -64,9 +85,18 @@ _Hvad der skal ske NÅR et visible run er slut — samlet ét sted._
 | function | `advance_tool_lifecycle` | `(session_id)` | Ryk tool-result cold_floor frem (spec 2026-07-16). Self-safe. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L49) |
 | function | `status_for_run` | `(run_id)` | Koerslens status, eller "" hvis den ikke findes. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L74) |
 | function | `svar_for_run` | `(run_id)` | Kørslens svar — den tekst assistenten skrev — eller "". | [src](../../../core/services/visible_runs_sections/run_finalization.py#L130) |
-| function | `finalize_run` | `(session_id, *, status)` | Kaldes fra run-afslutningens finally — uanset hvordan runnet endte. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L170) |
-| function | `finalize_in_flight` | `(*, run_id, session_id, status, error=…)` | Resolve durable recovery state without erasing resumable work. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L181) |
-| function | `_ejer_og_titel` | `(session_id)` | (ejer, samtale-titel). | [src](../../../core/services/visible_runs_sections/run_finalization.py#L211) |
+| function | `finalize_run` | `(session_id, *, status)` | Kaldes fra run-afslutningens finally — uanset hvordan runnet endte. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L185) |
+| function | `finalize_in_flight` | `(*, run_id, session_id, status, error=…)` | Resolve durable recovery state without erasing resumable work. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L196) |
+| function | `_ejer_og_titel` | `(session_id)` | (ejer, samtale-titel). | [src](../../../core/services/visible_runs_sections/run_finalization.py#L226) |
+
+## `core/services/visible_runs_sections/run_liveness.py`
+_Stuck-run liveness and cross-process activity checks for visible runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_stilhed_siden_aktivitet` | `(run_id, age_s)` | Sekunder siden runnet sidst rørte sig — eller alderen, hvis vi intet ved. | [src](../../../core/services/visible_runs_sections/run_liveness.py#L14) |
+| function | `_stuck_run_dom` | `(*, age_s, stilhed_s, still_alive, relay_open, levende_ude)` | Skal den aktive kørsel ryddes? ``(bool, grund)``. | [src](../../../core/services/visible_runs_sections/run_liveness.py#L43) |
+| function | `_lever_i_anden_proces` | `(run_id, session_id)` | Kører DETTE run stadig — set fra en proces der ikke ejer det? (27/10-2026) | [src](../../../core/services/visible_runs_sections/run_liveness.py#L70) |
 
 ## `core/services/visible_runs_sections/stream_observers.py`
 _Stream-observabilitets-nerver — Boy Scout-udtrækning fra visible_runs.py._
@@ -75,4 +105,12 @@ _Stream-observabilitets-nerver — Boy Scout-udtrækning fra visible_runs.py._
 |---|---|---|---|---|
 | function | `observe_persist_failed` | `(run, exc)` | H5 (spec §2/§4.5): persistering af assistant-beskeden fejlede MENS svaret | [src](../../../core/services/visible_runs_sections/stream_observers.py#L18) |
 | function | `observe_streamed_text_recovered` | `(run, *, chars, source)` | DAG-ÉT DIVERGENS-NERVE (2026-06-30, Bjørn: provider-agnostisk cutoff fra | [src](../../../core/services/visible_runs_sections/stream_observers.py#L41) |
+
+## `core/services/visible_runs_sections/terminal_frames.py`
+_Terminale SSE-frames for et synligt run: fejlet og annulleret._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fail_visible_run` | `(run, error_message, *, partial_text=…)` | — | [src](../../../core/services/visible_runs_sections/terminal_frames.py#L18) |
+| function | `_cancel_visible_run` | `(run)` | — | [src](../../../core/services/visible_runs_sections/terminal_frames.py#L94) |
 

@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+# Poll-cachen i agent_contract_projection maa ikke lække feed mellem tests (samme ejer-id).
+# Skal staa FOER modulet importeres; cache-testene saetter selv en TTL.
+os.environ.setdefault("JARVIS_FEED_CACHE_TTL_S", "0")
 
 # Ensure repo root is on sys.path for ALL tests at collection time, not
 # only those that use the isolated_runtime fixture. Tests that import
@@ -370,6 +375,25 @@ def pytest_terminal_summary(terminalreporter, config):
 
 
 @pytest.fixture(autouse=True)
+def _g2_test_harness():
+    """Markér at G2-referencelaget måles ISOLERET af test-infrastrukturen.
+
+    Kontrakten er FAIL-CLOSED som standard: en principal hvis identitet ingen
+    levende runtime-kontekst kan bekræfte får ingen adgang. Det låste
+    acceptgrundlag i ``tests/g2/`` konstruerer ``AccessContext`` direkte for at
+    måle kontrakten — ikke koblingen — og kræver derfor denne markør. Den
+    sættes KUN her; produktionskode har ingen vej til den (se
+    ``tests/test_reference_contract_production_entrypoints.py``). Tests der
+    bevidst simulerer produktionskonteksten slår den fra med
+    ``reference_contract.test_harness(False)``.
+    """
+    from core.services.reference_contract import test_harness
+
+    with test_harness(True):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _pin_deployment_env_for_tests(monkeypatch):
     """Ingen test må arve maskinens levende deploy-env (§20-sikkerhedsflag).
 
@@ -398,6 +422,20 @@ def _pin_deployment_env_for_tests(monkeypatch):
     """
     monkeypatch.setenv("JARVISX_AUTH_REQUIRED", "0")
     monkeypatch.setenv("JARVISX_HTTPS_REDIRECT", "0")
+    # Kryptering: `JARVISX_ENCRYPT_WORKSPACES=1` er sat i DRIFT (verificeret
+    #    1/10-2026: env-varen står i serverens miljø — ikke i runtime.json, ikke
+    #    i koden).
+    #    Uden dette punkt skriver member-workspaces `.enc` i stedet for
+    #    plaintext, og enhver test der læser `workspaces/<navn>/MEMORY.md`
+    #    fejler med FileNotFoundError: grøn i CI, rød i drift. Målt på to filer
+    #    (test_workspace_bootstrap, test_multi_user) — samme familie som
+    #    punkterne ovenfor: testen arvede maskinens tilstand.
+    #
+    #    Tests der VIL måle kryptering sætter selv flaget pr. test
+    #    (test_workspace_crypto, test_file_tools_exec, test_workspace_files,
+    #    test_workspace_capabilities, test_prompt_relevance_backend) — deres
+    #    opsætning kører EFTER denne fixture og vinder.
+    monkeypatch.setenv("JARVISX_ENCRYPT_WORKSPACES", "0")
     # 3. `config/runtime.json` bærer maskinens levende flag — bl.a. Fase-4's
     #    `agent_step_*`, `client_turn_*`, `skill_autosurface_*` og
     #    `cache_split_*`. `load_settings()` læser filen hvis den findes, så
@@ -440,6 +478,32 @@ def _pin_deployment_env_for_tests(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_workspace_context_between_tests():
+    """Ingen test må arve en tidligere tests bruger-/session-identitet.
+
+    ``workspace_context`` er proces-global ContextVar-state og modulet reloades
+    desuden af ``isolated_runtime``. En token fra før reload kan derfor ikke
+    nulstille det nye modul. Vi binder den neutrale kontekst ved start og
+    rydder igen på det modul, der faktisk er levende ved teardown.
+    """
+    import core.identity.workspace_context as wsctx
+
+    token = wsctx.set_context(workspace_name="bjorn")
+    try:
+        yield
+    finally:
+        current = sys.modules.get("core.identity.workspace_context")
+        if current is wsctx:
+            try:
+                wsctx.reset_context(token)
+                return
+            except (RuntimeError, ValueError):
+                pass
+        if current is not None and hasattr(current, "set_context"):
+            current.set_context(workspace_name="bjorn")
+
+
+@pytest.fixture(autouse=True)
 def _guard_prod_db_path(request, monkeypatch):
     """Sikkerhedsnet: INGEN test må skrive i den ægte ~/.jarvis-v2/state/jarvis.db."""
     if request.node.get_closest_marker("real_db") is not None:
@@ -454,6 +518,74 @@ def _guard_prod_db_path(request, monkeypatch):
             monkeypatch.setattr(db_core, "DB_PATH", shield)
     except Exception:
         pass
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _afvis_skrivning_til_prod_db(request, monkeypatch):
+    """Databaseadgangen selv afviser skrivning til den ægte produktionsbase.
+
+    `_guard_prod_db_path` ovenfor peger `db_core.DB_PATH` mod en shield — men den
+    rammer kun den modul-instans der ligger i `sys.modules` i det øjeblik testen
+    starter. Et modul der binder `connect` på modul-niveau
+    (`from core.runtime.db_core import connect`) holder en FUNKTIONSKOPI fra den
+    instans der var importeret dengang; `isolated_runtime` reloader `db_core`, så
+    kopien kan pege på en anden `DB_PATH` end den patch'ede.
+
+    Målt 4/11-2026: 154 moduler i `core/` binder `connect` sådan (57 fra
+    `db_core`, 97 fra `db`). `db_cadence_journal.py` gjorde det samme, og under
+    arbejdet med den landede 121 rækker i den levende base mens hele suiten var
+    grøn. Fejlen blev først synlig fordi jeg tilfældigt kiggede i tabellen — ikke
+    fordi noget målte den.
+
+    Denne vagt måler ikke VEJEN men PORTEN: `db_core` kalder `sqlite3.connect` som
+    attribut-opslag (`sqlite3.connect(DB_PATH, …)`), så en patch her rammer enhver
+    kalder — bundet reference, literal sti eller en ny modul-instans. Læseadgang
+    slippes igennem (`mode=ro`), fordi `_prod_db_shield_path` kopierer prods skema
+    derfra; et værn der også blokerede læsning ville tvinge shielden til at gætte
+    skemaet.
+
+    `@pytest.mark.real_db` slipper igennem, som for de øvrige DB-værn.
+    """
+    if request.node.get_closest_marker("real_db") is not None:
+        yield
+        return
+    try:
+        from core.runtime.config import STATE_DIR as _real_state
+        _prod_sti = (Path(_real_state) / "jarvis.db").resolve()
+    except Exception:
+        yield
+        return
+
+    import sqlite3 as _sqlite3
+
+    _oprindelig_connect = _sqlite3.connect
+
+    def _vagt_connect(database, *args, **kwargs):
+        _tekst = str(database)
+        if "mode=ro" not in _tekst:
+            _sti_tekst = (
+                _tekst[len("file:"):].split("?", 1)[0]
+                if _tekst.startswith("file:")
+                else _tekst
+            )
+            try:
+                _loest = Path(_sti_tekst).resolve()
+            except Exception:
+                _loest = None
+            if _loest is not None and _loest == _prod_sti:
+                raise AssertionError(
+                    "test-vagt: testen åbnede den ÆGTE produktionsdatabase "
+                    f"({_prod_sti}) til SKRIVNING. `_guard_prod_db_path` peger "
+                    "DB_PATH mod en shield, men en modul-bundet `connect` "
+                    "(`from core.runtime.db_core import connect`) holder en kopi "
+                    "fra en ældre modul-instans og rammer derfor prod. Importér "
+                    "`connect` LAZY inde i funktionen — eller markér testen "
+                    "@pytest.mark.real_db hvis den bevidst må røre den ægte base."
+                )
+        return _oprindelig_connect(database, *args, **kwargs)
+
+    monkeypatch.setattr(_sqlite3, "connect", _vagt_connect)
     yield
 
 
@@ -488,10 +620,23 @@ def _guard_prod_shared_dir(request, monkeypatch, _prod_home_shield_dir):
     yield
 
 
-@pytest.fixture(scope="session")
-def _prod_state_shield_dir(tmp_path_factory):
-    """Én tmp-mappe pr. session som `state_store`s JSON-filer peges mod."""
-    return tmp_path_factory.mktemp("prod_state_shield")
+@pytest.fixture()
+def _prod_state_shield_dir(tmp_path):
+    """Én tmp-mappe pr. TEST som `state_store`s JSON-filer peges mod.
+
+    Var session-scoped indtil 8/12-2026. Det gav ÉN delt mappe for hele
+    suiten, saa et mandat skrevet af én test var aktiv i alle foelgende tests:
+    `session_mandates.json` ligger i `state_store` og blev derfor laest paa
+    tvaers af testfiler. En unik session i den enkelte test var ikke nok
+    isolation — lageret selv var delt. Per-test er den eneste grad der ikke
+    kan laekke, og den daekker ALLE state-filer, ikke kun mandaterne.
+    """
+    #: Mappen skal FINDES (ellers FileNotFoundError i stedet for isolation),
+    #: men den maa ikke ligge INDE i `tmp_path`: file_watch overvaager
+    #: `tmp_path` og talte den som en ekstra aendring (maalt 9/12-2026).
+    sti = tmp_path.parent / f"{tmp_path.name}-state" / "prod_state_shield"
+    sti.mkdir(parents=True, exist_ok=True)
+    return sti
 
 
 @pytest.fixture(autouse=True)
@@ -604,8 +749,35 @@ import time as _time_modul  # noqa: E402
 _ECHTE_MONOTONIC = _time_modul.monotonic
 
 
+def _vent_paa_nye_traade(foer: set[object]) -> tuple[float, list[object]]:
+    """Drain test-started threads, including descendants created while joining."""
+    import threading
+
+    start = _ECHTE_MONOTONIC()
+    frist = start + float(os.environ.get("JARVIS_TEST_TRAADVENT_S", "3.0"))
+    while True:
+        nye = [
+            t for t in threading.enumerate()
+            if t not in foer and t is not threading.current_thread() and t.is_alive()
+        ]
+        if not nye:
+            break
+        for t in nye:
+            rest = frist - _ECHTE_MONOTONIC()
+            if rest <= 0:
+                return _ECHTE_MONOTONIC() - start, nye
+            t.join(timeout=rest)
+        if _ECHTE_MONOTONIC() >= frist:
+            break
+    stadig = [
+        t for t in threading.enumerate()
+        if t not in foer and t is not threading.current_thread() and t.is_alive()
+    ]
+    return _ECHTE_MONOTONIC() - start, stadig
+
+
 @pytest.fixture(autouse=True)
-def _vent_paa_testens_egne_traade():
+def _vent_paa_testens_egne_traade(monkeypatch):
     """Lad testens egne baggrundstråde skrive færdigt i testens EGEN database.
 
     Forbindelses-poolen (db_core.connect) peger automatisk om når DB_PATH
@@ -623,31 +795,23 @@ def _vent_paa_testens_egne_traade():
     import threading
     foer = set(threading.enumerate())
     yield
-    # _ECHTE_MONOTONIC, ikke time.monotonic: tests patcher den (fx
-    # test_turn_tail_timing med en endelig iterator), og denne oprydning kan
-    # køre før deres patch er fjernet.
-    frist = _ECHTE_MONOTONIC() + float(os.environ.get("JARVIS_TEST_TRAADVENT_S", "3.0"))
-    for t in threading.enumerate():
-        if t in foer or t is threading.current_thread() or not t.is_alive():
-            continue
-        rest = frist - _ECHTE_MONOTONIC()
-        if rest <= 0:
-            break
-        t.join(timeout=rest)
+    # Afhængigheden af monkeypatch er bevidst: denne teardown skal køre FØR
+    # testens stubs rulles tilbage, så en sen tråd ikke pludselig rammer drift.
+    _ = monkeypatch
+    ventet, stadig = _vent_paa_nye_traade(foer)
     _log = os.environ.get("JARVIS_TEST_TRAADLOG")
     if _log:
         with open(_log + ".tid", "a", encoding="utf-8") as f:
-            f.write(f"{3.0 - max(0.0, frist - _ECHTE_MONOTONIC()):.2f}\t{_hvem()}\n")
+            f.write(f"{ventet:.2f}\t{_hvem()}\n")
         with open(_log, "a", encoding="utf-8") as f:
-            for t in threading.enumerate():
-                if t not in foer and t.is_alive() and t is not threading.current_thread():
-                    f.write(f"{t.name}\t{getattr(getattr(t, '_target', None), '__qualname__', '?')}\n")
-                    if os.environ.get("JARVIS_TEST_TRAADSTAK"):
-                        import sys as _sys
-                        import traceback as _tb
-                        fr = _sys._current_frames().get(t.ident)
-                        if fr is not None:
-                            f.write("".join(_tb.format_stack(fr)[-22:-8]) + "\n")
+            for t in stadig:
+                f.write(f"{t.name}\t{getattr(getattr(t, '_target', None), '__qualname__', '?')}\n")
+                if os.environ.get("JARVIS_TEST_TRAADSTAK"):
+                    import sys as _sys
+                    import traceback as _tb
+                    fr = _sys._current_frames().get(t.ident)
+                    if fr is not None:
+                        f.write("".join(_tb.format_stack(fr)[-22:-8]) + "\n")
 
 
 @pytest.fixture(autouse=True)
@@ -1464,6 +1628,19 @@ def isolated_runtime(
         mission_control=modules["apps.api.jarvis_api.routes.mission_control"],
     )
 
+    # ── In-memory kørselstilstand må ikke overleve en test ────────────────
+    # `_LAST_VISIBLE_RUN_OUTCOME` er en modul-global i core.services.visible_runs,
+    # som bevidst ALDRIG reloades (klasse-identitets-ankret, se blokken ovenfor).
+    # En test der kalder `set_last_visible_run_outcome` efterlader derfor en FRISK
+    # outcome — `_FRISK_HUKOMMELSE_S` er 30 s — og næste test læser den i stedet
+    # for sin egen DB-række. Målt 2/11-2026: test_notifikations_kobling satte
+    # run_id "r-1" med tom text_preview, hvorefter tre hydrerings-tests der bruger
+    # samme id fik "" i stedet for svaret fra DB. Nulstilles her, så hver test
+    # starter uden en fremmed kørsel i hukommelsen.
+    _vr_mod = sys.modules.get("core.services.visible_runs")
+    if _vr_mod is not None:
+        _vr_mod._LAST_VISIBLE_RUN_OUTCOME = None
+
     try:
         yield _ns
     finally:
@@ -1584,3 +1761,73 @@ def _tomt_godkendelses_lager():
     except Exception:
         pass   # lageret findes maaske ikke i en minimal testkontekst
     yield
+
+
+@pytest.fixture
+def ejeren_er_bjorn(monkeypatch):
+    """Lås ejer-identiteten til `"bjorn"` under indbakke-testene.
+
+    Uden den læser `owner_resolver.owner_user_id()` den RIGTIGE bruger-tabel:
+    på CT105 svarer den `1246415163603816499`, på min maskine noget andet, og
+    i CI ingenting. En test der sammenligner læserens id med ejerens ville
+    altså måle hvilken maskine den kørte på — og `_min_post`s regel om
+    ejerløse poster ville aldrig blive målt nogen steder.
+
+    Patch på MODULET, ikke på `inbox_state._ejer_id`: den sidste ER reglen
+    under test. Og importen inde i `_ejer_id` henter attributten ved kaldet,
+    så en patch af modulet bliver set — havde den stået på modulniveau, bandt
+    `from … import …` en kopi, og patchen ville ramme ved siden af.
+    """
+    import core.identity.owner_resolver as _or
+    monkeypatch.setattr(_or, "owner_user_id", lambda: "bjorn")
+    # Advarslen er proces-global og "én gang per proces" — nulstil den, eller
+    # ser kun den FØRSTE test der rammer faldet den.
+    from core.services import inbox_state as _is
+    _is._HAR_ADVARET[0] = False
+    return "bjorn"
+
+
+_ROUTE_TEST_MODULES = {"tests.test_agent_model_policy", "tests.test_agent_model_router"}
+
+
+@pytest.fixture(autouse=True)
+def _agent_ruten_er_fastlaast(request, monkeypatch):
+    """Gør agentens modelvalg uafhængigt af maskinen (agent-contract-v1 D).
+
+    ``decide_route`` læser den RIGTIGE udbyderkonfiguration: på CT105 findes der kandidater, på en
+    ren CI-maskine ingen, og en dispatch-test ville måle hvilken maskine den kørte på. De to
+    ruttefiler styrer selv deres kandidater (på sømmen under ``_agent_candidates``) og er undtaget;
+    alle andre får én fast pulje- og én fast cheap-lane-kandidat."""
+    if request.module.__name__ in _ROUTE_TEST_MODULES:
+        yield
+        return
+    from core.services import agent_model_policy as pol
+
+    def _fast(*, role, min_tokens, exclude, allow_paid):
+        pool = [("copilot-premium", "claude-sonnet-5")] if allow_paid else []
+        return pool + [("kilo", "test/fri-model-120b")]
+
+    monkeypatch.setattr(pol, "_agent_candidates", _fast)
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _reset_post_run_vagt():
+    """Nulstil post-run-vagten mellem tests.
+
+    ``visible_runs_outcomes._POST_RUN_SEEN`` er proces-global med vilje: i drift
+    er et ``run_id`` unikt pr. kørsel, så vagten skal netop leve så længe
+    processen gør. I tests genbruges ``run_id`` på tværs af testfunktioner, og
+    uden denne nulstilling ville en senere test se sin kørsel som «allerede
+    behandlet» — en falsk negativ der intet siger om koden.
+    """
+    def _tom() -> None:
+        try:
+            import core.services.visible_runs_outcomes as _vro
+            _vro._POST_RUN_SEEN.clear()
+        except Exception:
+            pass
+
+    _tom()
+    yield
+    _tom()

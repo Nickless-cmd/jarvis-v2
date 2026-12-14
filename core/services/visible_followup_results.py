@@ -21,10 +21,28 @@ from core.services import visible_followup_events as _vf
 # paa det SIDSTE tool-resultat, saa modellen moeder den lige foer den beslutter
 # naeste runde. Statisk + append-only → cache-sikker; delt af first-pass og
 # alle agentiske runder, saa den rammer alle providers ens.
-_NUDGE = (
-    "\n\n(⟳ Før du fortsætter: skriv én kort sætning om hvad disse resultater "
-    "betyder og hvad du gør nu.)"
-)
+#
+# Den ligger i `med_react_nudge` — PROMPT-laget — og ikke i `to_followup_results`,
+# fordi den ellers blev persisteret ind i den gemte turs `tool_result.content`
+# (maalt 16/10-2026: besked 198525). Data-laget skal vaere rent.
+def _nudge() -> str:
+    """The runtime nudge, worded from the SAME numbers as the workflow contract.
+
+    10/12-2026: it used to demand «one short sentence» after EVERY round, which
+    contradicted the contract («skip the synthesis when nothing new emerged») and
+    turned each round into a mandatory receipt. It now asks for a note only when
+    the results change something, and keeps the work visible when they do — it
+    does not ask for silence.
+    """
+    from core.services.prompt_workflow_contract import SYNTHESIS_TARGET_CHARS
+
+    lo, hi = SYNTHESIS_TARGET_CHARS
+    return (
+        "\n\n(⟳ Before you continue: if these results change something, add one "
+        f"short note ({lo}–{hi} characters, in Danish) on what changed and what "
+        "you do next. If nothing new emerged, go straight to the next step — no "
+        "recap.)"
+    )
 
 
 def _billede(result: object) -> str:
@@ -47,6 +65,23 @@ def to_followup_results(
             or ((tc.get("function") or {}).get("name") or tc.get("name") or "tool")
         )
         status = str(sr.get("status") or "")
+        # DIL lag 1 læser den STRUKTUREREDE værdi, ikke den formatterede
+        # modeltekst. Registrér ved den fælles konvertering, efter approval og
+        # lokal execution er afgjort, så alle resultatveje får samme semantik.
+        if sr.get("result") is not None and status not in {
+            "duplicate_suppressed", "gate_blocked", "approval_needed",
+        }:
+            try:
+                from core.services.tool_result_binding_store import registrer
+            except ImportError:  # binding er additiv; mangler storen, svarer turen som før
+                registrer = None
+            if registrer is not None:
+                argumenter = sr.get("arguments") or {}
+                registrer(
+                    str(argumenter.get("_runtime_turn_id") or ""),
+                    str(tc.get("id") or ""),
+                    sr.get("result"),
+                )
         if not content:
             if idx >= len(round_results):
                 content = (
@@ -67,13 +102,33 @@ def to_followup_results(
                 status=status,
             )
         )
-    if out:
-        last = out[-1]
-        out[-1] = _vf.ToolResult(
-            tool_call_id=last.tool_call_id,
-            tool_name=last.tool_name,
-            image_data_url=last.image_data_url,
-            status=last.status,
-            content=last.content.rstrip() + _NUDGE,
-        )
     return out
+
+
+def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
+    """PROMPT-kopien: samme resultater, men det sidste baerer ReAct-nudgen.
+
+    Nudgen er en INSTRUKS til modellen — ikke en del af vaerktoejets svar. Den
+    maa derfor kun ligge i den kopi der gaar til naeste runde, aldrig i den
+    gemte tur (16/10-2026).
+
+    Foer laa den i `to_followup_results`, og SAMME liste gik baade til
+    `_turn.add_tools` (persistens) og til `ToolExchange` (prompt). Nudgen blev
+    derfor skrevet ind i `tool_result.content` i den gemte historik — maalt:
+    besked 198525, position 2630. En JSON-streng med nudgen haeftet paa er
+    UGYLDIG JSON, saa enhver laeser der parser blokken fejlede: mobilens
+    spoergsmaals-kort døde, og tre klienter kompenserede hver for sig med
+    samme regex. Nu er kilden ren, og kun prompten baerer instruksen.
+    """
+    if not results:
+        return results
+    last = results[-1]
+    ud = list(results)
+    ud[-1] = _vf.ToolResult(
+        tool_call_id=last.tool_call_id,
+        tool_name=last.tool_name,
+        image_data_url=last.image_data_url,
+        status=last.status,
+        content=last.content.rstrip() + _nudge(),
+    )
+    return ud

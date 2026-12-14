@@ -1,0 +1,31 @@
+{
+  "captured_at": "2026-12-09T06:42:28.499329+00:00",
+  "usage": {
+    "tool": "vis_widget",
+    "kind": "native",
+    "call_count": 319,
+    "error_count": 106,
+    "last_used_at": "2026-12-09T05:31:57.180449+00:00"
+  },
+  "baseline_calls": 316,
+  "baseline_errors": 103,
+  "events": [
+    {
+      "id": 11411840,
+      "created_at": "2026-12-09T05:01:08.386379+00:00",
+      "payload_json": "{\"tool\": \"vis_widget\", \"status\": \"error\", \"run_id\": \"\", \"tool_use_id\": \"\", \"error\": \"der er ingen aktiv samtale at vise fladen i (fx et baggrundsrun eller en rutine) — skriv indholdet som tekst i svaret i stedet\"}"
+    },
+    {
+      "id": 11412622,
+      "created_at": "2026-12-09T05:16:04.825559+00:00",
+      "payload_json": "{\"tool\": \"vis_widget\", \"status\": \"error\", \"run_id\": \"\", \"tool_use_id\": \"\", \"error\": \"der er ingen aktiv samtale at vise fladen i (fx et baggrundsrun eller en rutine) — skriv indholdet som tekst i svaret i stedet\"}"
+    },
+    {
+      "id": 11412916,
+      "created_at": "2026-12-09T05:31:57.116195+00:00",
+      "payload_json": "{\"tool\": \"vis_widget\", \"status\": \"error\", \"run_id\": \"\", \"tool_use_id\": \"\", \"error\": \"der er ingen aktiv samtale at vise fladen i (fx et baggrundsrun eller en rutine) — skriv indholdet som tekst i svaret i stedet\"}"
+    }
+  ],
+  "matched_delta_calls": 3,
+  "matched_terminal_events": 3
+}

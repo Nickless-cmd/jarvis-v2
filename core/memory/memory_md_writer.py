@@ -112,8 +112,26 @@ def upsert_section(
     body_lines = [ln.rstrip() for ln in str(body or "").strip().splitlines()]
     if not heading:
         raise ValueError("heading is required")
+    # 5/11-2026: en kalder kan sende overskriften MED i kroppen. Målt tre gange
+    # i MEMORY.md (3/11, 4/11 og 5/11) blev resultatet "## X / tom linje /
+    # ## X / indhold" — altså en tom sektion efterfulgt af en dublet, fordi
+    # dublet-overskriften selv afslutter den tomme sektion. Overskriften ejes af
+    # `heading`-argumentet; en gentaget overskrift som første kropslinje er
+    # aldrig tilsigtet. Fjern den (og blanke linjer) før sektionen bygges.
+    while body_lines and not body_lines[0].strip():
+        body_lines.pop(0)
+    if body_lines:
+        _m = _HEADING_RE.match(body_lines[0])
+        if _m and normalize_heading(_m.group(2)) == normalize_heading(heading):
+            body_lines.pop(0)
+            while body_lines and not body_lines[0].strip():
+                body_lines.pop(0)
     level = max(1, min(6, int(level)))
-    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    # §16 (9/10-2026): læs sti-nøglet. `path.read_text()` fandt ikke en
+    # krypteret member-fil (.enc), så en skrivning til et member-workspace
+    # læste "" og overskrev dermed ikke — den DIVERGEREDE fra den rigtige fil.
+    from core.services.workspace_crypto import read_text_for_path
+    text = read_text_for_path(path) or ""
     sections = parse_sections(text)
     key = normalize_heading(heading)
     target = next((s for s in sections if s["heading"] and normalize_heading(s["heading"]) == key), None)
@@ -135,6 +153,33 @@ def upsert_section(
         target["heading"] = heading
         target["level"] = level
         action = "updated"
+        # 30/10-2026: når det NYE indhold selv indeholder heading-linjer, ser
+        # `parse_sections` dem som selvstændige sektioner ved NÆSTE upsert.
+        # MÅLT: anden upsert efterlod den gamle krop som en forældreløs
+        # "## Under"-sektion, så filen voksede 4 linjer pr. kald mens værktøjet
+        # svarede «updated successfully». MEMORY.md nåede 34.584 linjer.
+        #
+        # Vi fjerner derfor en efterfølgende sektion KUN når både dens heading
+        # og hele dens krop optræder i det vi netop skrev — så er den den gamle
+        # hale, ikke en anden sektion der tilfældigvis hedder det samme.
+        nye_headings = {
+            normalize_heading(m.group(2))
+            for m in (_HEADING_RE.match(ln) for ln in body_lines)
+            if m
+        }
+        if nye_headings:
+            nye_linjer = {" ".join(ln.split()) for ln in body_lines if ln.strip()}
+            idx = sections.index(target)
+            while idx + 1 < len(sections):
+                nxt = sections[idx + 1]
+                if not nxt["heading"]:
+                    break
+                if normalize_heading(nxt["heading"]) not in nye_headings:
+                    break
+                krop = {" ".join(ln.split()) for ln in nxt["body"] if ln.strip()}
+                if not krop <= nye_linjer:
+                    break
+                sections.pop(idx + 1)
 
     # blank line before every heading except the first
     for i, sec in enumerate(sections):
@@ -142,7 +187,12 @@ def upsert_section(
             prev = sections[i - 1]
             if prev["body"] and prev["body"][-1].strip():
                 prev["body"].append("")
-    _atomic_write(path, _render(sections))
+    # §16 (9/10-2026): skriv sti-nøglet og atomisk. `_atomic_write` skrev rå
+    # plaintext — i et member-workspace betød det en klartekst-fil ved siden af
+    # den krypterede (.enc). `atomic_write_text_for_path` bevarer atomiciteten
+    # (temp + rename) og vælger selv .enc for member-filer.
+    from core.services.workspace_crypto import atomic_write_text_for_path
+    atomic_write_text_for_path(path, _render(sections))
     return {"action": action, "heading": heading, "path": str(path)}
 
 

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { PanelProvider } from '../contexts/PanelContext'
 import { usePanel } from '../hooks/usePanel'
 import { UiPanelWatcher } from './UiPanelWatcher'
+import { onOpenSettingsModal, type SettingsOpenTarget } from '../lib/settingsModal'
 
 const pending: unknown[] = []
 vi.mock('../lib/coworkApi', () => ({
@@ -43,10 +44,23 @@ describe('UiPanelWatcher', () => {
     expect(panelRef?.target?.type === 'artifact' ? panelRef.target.artifact.kind : undefined).toBe('markdown')
   })
 
-  it('panel=settings → skifter surface til cowork', async () => {
+  it('panel=settings → åbner den selvstændige indstillingsmodal uden at skifte til cowork', async () => {
     const surfaces: string[] = []
+    let opened: SettingsOpenTarget | null = null
+    const off = onOpenSettingsModal((target) => { opened = target })
     pending.push({ id: 'st1', panel: 'settings', action: 'open', session_id: '', detail: '', status: 'pending', created_at: '' })
     wrap(<UiPanelWatcher config={cfg} setSurface={(s) => surfaces.push(s)} />)
-    await waitFor(() => expect(surfaces).toContain('cowork'))
+    await waitFor(() => expect(opened).toEqual({ category: 'general' }))
+    expect(surfaces).not.toContain('cowork')
+    off()
+  })
+
+  it('panel=settings med detail=privacy → åbner modalen direkte på konto/privatliv', async () => {
+    let opened: SettingsOpenTarget | null = null
+    const off = onOpenSettingsModal((target) => { opened = target })
+    pending.push({ id: 'st2', panel: 'settings', action: 'open', session_id: '', detail: 'privacy', status: 'pending', created_at: '' })
+    wrap(<UiPanelWatcher config={cfg} setSurface={vi.fn()} />)
+    await waitFor(() => expect(opened).toEqual({ category: 'account', focusSection: 'privacy' }))
+    off()
   })
 })

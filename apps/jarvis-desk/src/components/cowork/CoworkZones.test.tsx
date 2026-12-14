@@ -16,15 +16,21 @@ describe('CoworkZones', () => {
     expect(getByText('zone:mc')).toBeInTheDocument()
   })
 
-  it('skifter zone når emitZone kaldes', () => {
+  it('skifter zone når emitZone kaldes med en arbejdszone', () => {
     const { getByText } = render(<CoworkZones>{(z) => <div>zone:{z}</div>}</CoworkZones>)
-    act(() => emitZone('marketplace'))
-    expect(getByText('zone:marketplace')).toBeInTheDocument()
+    act(() => emitZone('capacity'))
+    expect(getByText('zone:capacity')).toBeInTheDocument()
   })
 
-  it('husker en navigation der sker før fladen monteres', () => {
-    emitZone('general')
+  it('husker en arbejdszone-navigation der sker før fladen monteres', () => {
+    emitZone('workspace')
     const { getByText } = render(<CoworkZones>{(z) => <div>zone:{z}</div>}</CoworkZones>)
-    expect(getByText('zone:general')).toBeInTheDocument()
+    expect(getByText('zone:workspace')).toBeInTheDocument()
+  })
+
+  it('lader arbejdszonen være urørt når emitZone kaldes med en indstillingszone', () => {
+    const { getByText } = render(<CoworkZones>{(z) => <div>zone:{z}</div>}</CoworkZones>)
+    act(() => emitZone('general'))
+    expect(getByText('zone:mc')).toBeInTheDocument()
   })
 })

@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-09-29 from app.routes (live) — 619 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-10 from app.routes (live) — 766 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -10,25 +10,50 @@
 | DELETE | `/account/data/{layer}` | dict | account |
 | POST | `/account/erase` | dict | account |
 | GET | `/account/export` | dict | account |
+| GET | `/account/export.zip` | Any | account |
 | GET | `/account/jarvis` | dict | account |
 | POST | `/account/jarvis/visible-model` | dict | account |
 | PATCH | `/account/language` | dict | account |
 | GET | `/account/mcp` | dict | account |
 | POST | `/account/mcp` | dict | account |
+| GET | `/account/mcp/catalog` | dict | account |
+| POST | `/account/mcp/catalog/{catalog_id}/install` | dict | account |
 | GET | `/account/mcp/trust` | dict | account |
 | DELETE | `/account/mcp/{server_id}` | dict | account |
 | POST | `/account/mcp/{server_name}/allow` | dict | account |
+| POST | `/account/mcp/{server_name}/apps/call` | dict | account |
+| POST | `/account/mcp/{server_name}/apps/resource` | dict | account |
 | POST | `/account/mcp/{server_name}/revoke` | dict | account |
 | GET | `/account/me` | dict | account |
 | GET | `/account/memory` | dict | account |
 | GET | `/account/memory/search` | dict | account |
+| POST | `/account/memory/suppress` | dict | account |
+| DELETE | `/account/memory/suppress/{suppression_id}` | dict | account |
 | GET | `/account/permissions` | dict | account |
 | GET | `/account/quota` | dict | account |
 | GET | `/account/workspace` | dict | account |
+| GET | `/agents/approvals` | dict | agent_approvals |
+| GET | `/agents/approvals/state` | dict | agent_approvals |
+| POST | `/agents/approvals/{approval_id}/decision` | dict | agent_approvals |
+| GET | `/agents/contract/agents/{agent_id}` | dict | agent_contract_view |
+| GET | `/agents/contract/agents/{agent_id}/artifacts/{run_id}/{name}` | dict | agent_contract_view |
+| POST | `/agents/contract/agents/{agent_id}/close` | dict | agent_contract_view |
+| POST | `/agents/contract/agents/{agent_id}/followup` | dict | agent_contract_view |
+| POST | `/agents/contract/agents/{agent_id}/message` | dict | agent_contract_view |
+| POST | `/agents/contract/agents/{agent_id}/stop` | dict | agent_contract_view |
+| POST | `/agents/contract/assignments/{assignment_id}/acknowledge` | dict | agent_contract_view |
+| POST | `/agents/contract/dispatch` | dict | agent_contract_view |
+| GET | `/agents/contract/feed` | dict | agent_contract_view |
+| POST | `/agents/contract/feed/{ref_kind}/{ref_id}/read` | dict | agent_contract_view |
+| GET | `/agents/contract/overview` | dict | agent_contract_view |
 | POST | `/anthropic/v1/messages` |  | anthropic_compat |
 | GET | `/anthropic/v1/models` |  | anthropic_compat |
 | GET | `/api/app-release/latest` | dict | app_release |
 | GET | `/api/auth/enheder` | dict | auth_enheder |
+| POST | `/api/auth/enheder/browser-anmodning` | dict | auth_enheder |
+| GET | `/api/auth/enheder/browser-anmodning/{request_id}` | dict | auth_enheder |
+| POST | `/api/auth/enheder/browser-anmodning/{request_id}/beslutning` | dict | auth_enheder |
+| GET | `/api/auth/enheder/browser-anmodninger` | dict | auth_enheder |
 | POST | `/api/auth/enheder/denne-computer` | dict | auth_enheder |
 | DELETE | `/api/auth/enheder/{enheds_id}` | dict | auth_enheder |
 | PUT | `/api/auth/enheds-krav` | dict | auth_enheder |
@@ -46,6 +71,12 @@
 | GET | `/api/auth/verify-email` |  | auth |
 | GET | `/api/auth/whoami-token` | dict | jarvisx_authtokens |
 | GET | `/api/channels/state` | dict | jarvisx_channels |
+| POST | `/api/chat-flow/observations` | dict | chat_flow_preferences |
+| POST | `/api/chat-flow/onboarding/ack` | dict | chat_flow_preferences |
+| POST | `/api/chat-flow/onboarding/claim` | dict | chat_flow_preferences |
+| GET | `/api/chat-flow/preferences` | dict | chat_flow_preferences |
+| PATCH | `/api/chat-flow/preferences` | dict | chat_flow_preferences |
+| POST | `/api/chat-flow/suggestions/outcome` | dict | chat_flow_preferences |
 | GET | `/api/chat/search` | dict | jarvisx_sessions |
 | POST | `/api/chronicle` | dict | jarvisx_workspace |
 | GET | `/api/connectors` |  | connectors |
@@ -55,14 +86,20 @@
 | GET | `/api/dispatches/budget` | dict | jarvisx_dispatches |
 | GET | `/api/dispatches/{task_id}` | dict | jarvisx_dispatches |
 | GET | `/api/dispatches/{task_id}/diff` | dict | jarvisx_dispatches |
+| GET | `/api/github/ci` | dict | github |
+| POST | `/api/github/pr` | dict | github |
+| GET | `/api/github/prs` | dict | github |
 | POST | `/api/identity-pins` | dict | jarvisx_workspace |
 | DELETE | `/api/identity-pins/{pin_id}` | dict | jarvisx_workspace |
 | POST | `/api/internal/discord/dispatch` | dict | internal_discord |
 | POST | `/api/internal/errors/report` |  | internal_errors |
 | POST | `/api/internal/jarvisx-bridge/dispatch` |  | jarvisx_bridge |
+| GET | `/api/internal/run-stream/{run_id}` |  | internal_run_stream |
 | GET | `/api/internal/runtime-surface/{name}` | dict | internal_runtime_surface |
 | GET | `/api/jobs` | dict | jarvisx_processes |
+| GET | `/api/jobs/stream` |  | jarvisx_processes |
 | POST | `/api/jobs/{kilde}/{job_id}/pause` | dict | jarvisx_processes |
+| POST | `/api/jobs/{kilde}/{job_id}/remove` | dict | jarvisx_processes |
 | POST | `/api/jobs/{kilde}/{job_id}/resume` | dict | jarvisx_processes |
 | POST | `/api/jobs/{kilde}/{job_id}/stop` | dict | jarvisx_processes |
 | GET | `/api/mind/snapshot` | dict | jarvisx_workspace |
@@ -87,6 +124,26 @@
 | POST | `/api/project/watch/add` | dict | jarvisx_project |
 | POST | `/api/project/watch/clear` | dict | jarvisx_project |
 | POST | `/api/project/watch/poll` | dict | jarvisx_project |
+| GET | `/api/projects` | dict | chat_projects |
+| POST | `/api/projects` | dict | chat_projects |
+| GET | `/api/routines` | list | routines |
+| POST | `/api/routines` | dict | routines |
+| GET | `/api/routines/active-runs` | list | routines |
+| GET | `/api/routines/diagnostics/runs/{run_id}` | dict | routines |
+| GET | `/api/routines/inbox-defaults` | dict | routines |
+| PUT | `/api/routines/inbox-defaults` | dict | routines |
+| GET | `/api/routines/runs/{run_id}` | dict | routines |
+| GET | `/api/routines/runs/{run_id}/activation` | dict | routines |
+| POST | `/api/routines/runs/{run_id}/cancel` | dict | routines |
+| GET | `/api/routines/runs/{run_id}/events` | list | routines |
+| DELETE | `/api/routines/{routine_id}` | dict | routines |
+| GET | `/api/routines/{routine_id}` | dict | routines |
+| PATCH | `/api/routines/{routine_id}` | dict | routines |
+| POST | `/api/routines/{routine_id}/actions/{action}` | dict | routines |
+| GET | `/api/routines/{routine_id}/chat-session` | dict | routines |
+| GET | `/api/routines/{routine_id}/origin-sessions` | list | routines |
+| GET | `/api/routines/{routine_id}/runs` | list | routines |
+| POST | `/api/routines/{routine_id}/runs` | dict | routines |
 | GET | `/api/scheduling/state` | dict | jarvisx_channels |
 | GET | `/api/sensory` | dict | sensory |
 | POST | `/api/sensory` | dict | sensory |
@@ -99,6 +156,12 @@
 | POST | `/api/staged-edits/discard` | dict | jarvisx_sessions |
 | GET | `/api/todos` | dict | jarvisx_sessions |
 | POST | `/api/todos/status` | dict | jarvisx_sessions |
+| GET | `/api/tool-hooks` | dict | tool_hooks |
+| PUT | `/api/tool-hooks` | dict | tool_hooks |
+| GET | `/api/tool-hooks/config` | dict | tool_hooks |
+| GET | `/api/tool-hooks/log` | dict | tool_hooks |
+| POST | `/api/tool-hooks/reload` | dict | tool_hooks |
+| POST | `/api/tool-hooks/validate` | dict | tool_hooks |
 | GET | `/api/tool-result/{result_id}` | dict | jarvisx_sessions |
 | GET | `/api/tools/inventory` | dict | jarvisx_sessions |
 | GET | `/api/trading/state` | dict | jarvisx_processes |
@@ -140,6 +203,7 @@
 | GET | `/central/belief-gap` | dict | central_matrix |
 | GET | `/central/body` | dict | central_affect |
 | POST | `/central/breakers/{nerve:path}/reset` | dict | central_breakers |
+| GET | `/central/central-state` | dict | central |
 | POST | `/central/command` | dict | central |
 | GET | `/central/connections` | dict | central_connections |
 | GET | `/central/construct` | dict | central_matrix |
@@ -148,7 +212,9 @@
 | GET | `/central/costs-daily` | dict | central_absorb_routes |
 | GET | `/central/council` | dict | central |
 | GET | `/central/council` | dict | central_absorb_routes |
+| GET | `/central/daemon-state` | dict | central |
 | GET | `/central/dark-products` | dict | central_absorb_routes |
+| GET | `/central/db-pool` | dict | central_db_pool |
 | GET | `/central/decentralization` | dict | central_decentralization |
 | GET | `/central/dejavu` | dict | central_matrix |
 | GET | `/central/diagnostics` | dict | central |
@@ -170,13 +236,17 @@
 | GET | `/central/healers` | dict | central_healers |
 | POST | `/central/healers/flag` | dict | central_healers |
 | GET | `/central/identity-canon` | dict | central_matrix |
+| GET | `/central/infra-state` | dict | central |
 | GET | `/central/initiative` | dict | central_absorb_routes |
 | GET | `/central/inner-life` | dict | central_self |
+| GET | `/central/inner-state` | dict | central |
 | GET | `/central/integrity` | dict | central_absorb_routes |
 | GET | `/central/keys` | dict | central_keys |
 | POST | `/central/keys/{key_id}/approve` | dict | central_keys |
+| POST | `/central/keys/{key_id}/reject` | dict | central_keys |
 | GET | `/central/machines` | dict | central_matrix |
 | GET | `/central/memory-health` | dict | central_absorb_routes |
+| GET | `/central/memory-state` | dict | central |
 | GET | `/central/merovingian` | dict | central_matrix |
 | POST | `/central/merovingian/{hyp_id}/explain` | dict | central_matrix |
 | GET | `/central/mind` | dict | central |
@@ -197,10 +267,12 @@
 | GET | `/central/reasoning-interceptor` | dict | central_matrix |
 | GET | `/central/red-dress` | dict | central_matrix |
 | GET | `/central/redpill` | dict | central_matrix |
+| GET | `/central/relation-state` | dict | central |
 | GET | `/central/relational` | dict | central_matrix |
 | GET | `/central/runs` | dict | central_absorb_routes |
 | GET | `/central/runs/{run_id}` | dict | central_absorb_routes |
 | GET | `/central/self` | dict | central_self |
+| GET | `/central/self-state` | dict | central |
 | GET | `/central/sentinel` | dict | central_matrix |
 | POST | `/central/sentinel/{attack_id}/defend` | dict | central_matrix |
 | GET | `/central/seraph` | dict | central_matrix |
@@ -214,13 +286,14 @@
 | POST | `/central/surgery/{pid}/{step}` | dict | central_matrix |
 | GET | `/central/timeseries` | dict | central |
 | GET | `/central/tone` | dict | central_absorb_routes |
+| GET | `/central/tool-infra` | dict | central |
 | GET | `/central/trainman` | dict | central_matrix |
 | GET | `/central/twins` | dict | central_matrix |
 | GET | `/central/users` | dict | central_users |
 | GET | `/central/white-rabbit` | dict | central_matrix |
 | GET | `/central/work` | dict | central_absorb_routes |
 | GET | `/chat/active-file` | dict | chat |
-| GET | `/chat/active-runs` | dict | chat |
+| GET | `/chat/active-runs` | dict | chat_run_streams |
 | GET | `/chat/approvals/pending` | dict | chat |
 | POST | `/chat/approvals/{approval_id}/approve` | dict | chat |
 | POST | `/chat/approvals/{approval_id}/deny` | dict | chat |
@@ -228,17 +301,34 @@
 | POST | `/chat/compact-now` | dict | chat_context_usage |
 | GET | `/chat/context-info` | dict | chat_context_usage |
 | GET | `/chat/context-usage` | dict | chat_context_usage |
+| GET | `/chat/documents/{document_id}` | dict | chat_documents |
+| PUT | `/chat/documents/{document_id}` | dict | chat_documents |
+| POST | `/chat/documents/{document_id}/publish` | dict | chat_documents |
+| POST | `/chat/documents/{document_id}/suggest` | dict | chat_documents |
 | GET | `/chat/file` | dict | chat |
 | POST | `/chat/file` | dict | chat |
 | POST | `/chat/file/commit` | dict | chat |
 | POST | `/chat/file/commit-message` | dict | chat |
+| POST | `/chat/flade/deferred-turn` | dict | flade_deferred_turn |
+| POST | `/chat/flade/deferred-turn/status` | dict | flade_deferred_turn |
+| POST | `/chat/git-panel/commit` | dict | git_panel |
+| GET | `/chat/git-panel/diff` | dict | git_panel |
+| GET | `/chat/git-panel/log` | dict | git_panel |
+| POST | `/chat/git-panel/push` | dict | git_panel |
+| POST | `/chat/git-panel/stage` | dict | git_panel |
+| GET | `/chat/git-panel/status` | dict | git_panel |
+| POST | `/chat/git-panel/unstage` | dict | git_panel |
+| GET | `/chat/git-panel/worktrees` | dict | git_panel |
 | GET | `/chat/git-status` | dict | chat |
 | GET | `/chat/git/branches` | dict | chat |
 | POST | `/chat/git/checkout` | dict | chat |
+| GET | `/chat/git/ci-status` | dict | chat_projects |
 | POST | `/chat/git/commit-all` | dict | chat |
 | POST | `/chat/git/create-pr` | dict | chat |
 | POST | `/chat/git/worktree` | dict | chat |
-| POST | `/chat/messages/{message_id}/feedback` | dict | chat |
+| POST | `/chat/inbox/flag` | dict | chat_inbox |
+| POST | `/chat/messages/{message_id}/feedback` | dict | chat_feedback |
+| POST | `/chat/messages/{message_id}/reaction` | dict | chat_feedback |
 | GET | `/chat/messages/{message_id}/reasoning` | dict | chat |
 | GET | `/chat/messages/{message_id}/tool-result/{tool_use_id}` | dict | chat |
 | GET | `/chat/model-context` | dict | chat |
@@ -247,7 +337,7 @@
 | GET | `/chat/roots` | dict | chat |
 | POST | `/chat/runs/{run_id}/cancel` | dict | chat |
 | POST | `/chat/runs/{run_id}/steer` | dict | chat |
-| GET | `/chat/runs/{run_id}/subscribe` |  | chat |
+| GET | `/chat/runs/{run_id}/subscribe` |  | chat_run_streams |
 | POST | `/chat/runs/{run_id}/tool-result` | dict | chat |
 | GET | `/chat/session-milestones` | dict | chat |
 | GET | `/chat/sessions` | dict | chat |
@@ -255,14 +345,25 @@
 | GET | `/chat/sessions/search` | dict | chat |
 | DELETE | `/chat/sessions/{session_id}` | dict | chat |
 | GET | `/chat/sessions/{session_id}` |  | chat |
+| GET | `/chat/sessions/{session_id}/assistant-reactions` | dict | chat_feedback |
 | POST | `/chat/sessions/{session_id}/cancel-active` | dict | chat |
+| GET | `/chat/sessions/{session_id}/documents` | dict | chat_documents |
+| POST | `/chat/sessions/{session_id}/documents` | dict | chat_documents |
+| GET | `/chat/sessions/{session_id}/feedback` | dict | chat_feedback |
 | PATCH | `/chat/sessions/{session_id}/flags` | dict | chat |
-| GET | `/chat/sessions/{session_id}/follow` |  | chat |
-| GET | `/chat/sessions/{session_id}/live` |  | chat |
+| GET | `/chat/sessions/{session_id}/follow` |  | chat_run_streams |
+| GET | `/chat/sessions/{session_id}/live` |  | chat_run_streams |
 | GET | `/chat/sessions/{session_id}/pending-approval` | dict | chat |
 | GET | `/chat/sessions/{session_id}/permission` | dict | chat |
 | POST | `/chat/sessions/{session_id}/permission` | dict | chat |
+| GET | `/chat/sessions/{session_id}/project` | dict | chat_projects |
+| PUT | `/chat/sessions/{session_id}/project` | dict | chat_projects |
+| GET | `/chat/sessions/{session_id}/reaction-reviews` | dict | chat_feedback |
+| GET | `/chat/sessions/{session_id}/reaction-state` | dict | chat_feedback |
+| GET | `/chat/sessions/{session_id}/reactions` | dict | chat_feedback |
 | GET | `/chat/sessions/{session_id}/recovery` | dict | chat |
+| GET | `/chat/sessions/{session_id}/remote-visible` | dict | chat |
+| PUT | `/chat/sessions/{session_id}/remote-visible` | dict | chat |
 | PUT | `/chat/sessions/{session_id}/rename` | dict | chat |
 | POST | `/chat/sessions/{session_id}/rewind` | dict | chat_rewind |
 | POST | `/chat/sessions/{session_id}/rewind/{rewind_id}/undo` | dict | chat_rewind |
@@ -277,19 +378,22 @@
 | GET | `/chat/tree` | dict | chat |
 | GET | `/chat/visible-providers` | dict | chat |
 | POST | `/chat/warm` | dict | chat_stream_v2 |
-| GET | `/chat/workspace-trust` | dict | chat |
-| POST | `/chat/workspace-trust` | dict | chat |
-| GET | `/chat/workspace-trust/list` | dict | chat |
+| GET | `/chat/workspace-trust` | dict | chat_workspace_trust |
+| POST | `/chat/workspace-trust` | dict | chat_workspace_trust |
+| GET | `/chat/workspace-trust/list` | dict | chat_workspace_trust |
 | GET | `/companion/presence` | dict | companion |
 | GET | `/companion/senses` | dict | companion |
 | GET | `/companion/thoughts` | dict | companion |
 | POST | `/composer/choice` | dict | composer_suggest_routes |
 | GET | `/composer/moenster` | dict | composer_suggest_routes |
+| GET | `/composer/sessions/{session_id}/followups` | dict | composer_suggest_routes |
+| POST | `/composer/sessions/{session_id}/followups/claim` | dict | composer_suggest_routes |
 | POST | `/composer/suggest` | dict | composer_suggest_routes |
 | GET | `/cowork/agents` | dict | cowork |
 | GET | `/cowork/app-dispatch/pending` | dict | cowork |
 | POST | `/cowork/app-dispatch/{dispatch_id}/ack` | dict | cowork |
 | GET | `/cowork/channels` | dict | cowork |
+| GET | `/cowork/nexus/observability` | dict | cowork |
 | GET | `/cowork/opmaerksomhed` | dict | cowork |
 | POST | `/cowork/opmaerksomhed/set/{session_id}` | dict | cowork |
 | GET | `/cowork/plans` | dict | cowork |
@@ -299,7 +403,15 @@
 | GET | `/cowork/share-guard` | dict | cowork |
 | POST | `/cowork/share-guard/{decision_id}/resolve` | dict | cowork |
 | GET | `/cowork/side-tasks` | dict | cowork |
+| POST | `/cowork/side-tasks` | dict | cowork |
+| GET | `/cowork/side-tasks/stream` |  | cowork |
+| GET | `/cowork/side-tasks/{side_task_id}/kommentarer` | dict | cowork |
+| POST | `/cowork/side-tasks/{side_task_id}/kommentarer` | dict | cowork |
+| POST | `/cowork/side-tasks/{side_task_id}/rediger` | dict | cowork |
+| POST | `/cowork/side-tasks/{side_task_id}/skjul` | dict | cowork |
+| POST | `/cowork/side-tasks/{side_task_id}/snooze` | dict | cowork |
 | POST | `/cowork/side-tasks/{side_task_id}/status` | dict | cowork |
+| POST | `/cowork/side-tasks/{side_task_id}/tildel` | dict | cowork |
 | GET | `/cowork/todos` | dict | cowork |
 | POST | `/cowork/todos` | dict | cowork |
 | DELETE | `/cowork/todos/{todo_id}` | dict | cowork |
@@ -308,7 +420,14 @@
 | GET | `/cowork/ui-panel/pending` | dict | cowork |
 | POST | `/cowork/ui-panel/{request_id}/ack` | dict | cowork |
 | GET | `/files/` | dict | files |
+| POST | `/files/link` | dict | files |
 | GET | `/files/{filename}` |  | files |
+| POST | `/flade-log` |  | flade_log |
+| GET | `/flade/revision` |  | flade_revision_rute |
+| POST | `/flade/revision` | RevisionSvar | flade_revision_rute |
+| GET | `/flade/revisioner` | dict | flade_revision_rute |
+| GET | `/geo/reverse` | dict | geo |
+| GET | `/geo/search` | dict | geo |
 | GET | `/health` | HealthResponse | health |
 | GET | `/interlanguage-blind` |  | interlanguage_blind |
 | GET | `/interlanguage-blind/` |  | interlanguage_blind |
@@ -330,6 +449,11 @@
 | GET | `/mc/agency-map` | dict | mission_control_introspection |
 | GET | `/mc/agent-lineage` | dict | mission_control_agents |
 | GET | `/mc/agent-pool` | dict | agent_pool |
+| POST | `/mc/agent-pool/agents` | dict | agent_pool_control |
+| POST | `/mc/agent-pool/agents/{agent_id}/close` | dict | agent_pool_control |
+| POST | `/mc/agent-pool/agents/{agent_id}/followup` | dict | agent_pool_control |
+| POST | `/mc/agent-pool/agents/{agent_id}/interrupt` | dict | agent_pool_control |
+| GET | `/mc/agent-pool/routes` | dict | agent_pool_control |
 | GET | `/mc/agent-pool/summary` | dict | agent_pool |
 | GET | `/mc/agent-pool/work` | dict | agent_pool |
 | GET | `/mc/agentic-guards-state` | dict | agentic_guards |
@@ -462,6 +586,11 @@
 | GET | `/mc/loop-runtime` | dict | mission_control_jarvis_state |
 | GET | `/mc/main-agent-selection` | dict | mission_control_runtime_config |
 | PUT | `/mc/main-agent-selection` | dict | mission_control_runtime_config |
+| GET | `/mc/matrix-karakterer` | dict | mission_control_introspection |
+| GET | `/mc/media/overview` | dict | mission_control_media |
+| GET | `/mc/media/veo/jobs` | dict | mission_control_media |
+| GET | `/mc/media/video-budget` | dict | mission_control_media |
+| POST | `/mc/media/video-budget/policy` | dict | mission_control_media |
 | GET | `/mc/memory` | dict | mission_control_skills_hardening_lab |
 | GET | `/mc/memory-decay` | dict | mission_control_living_mind |
 | POST | `/mc/memory-decay/hold-fast/{record_id}` | dict | mission_control_living_mind |
@@ -485,6 +614,7 @@
 | GET | `/mc/procedure-bank-pipeline` | dict | mission_control_introspection |
 | GET | `/mc/procedures` | dict | mission_control_introspection |
 | GET | `/mc/prompt-evolution` | dict | mission_control_jarvis_state |
+| GET | `/mc/prompt-manifest` | dict | mission_control_dashboard |
 | GET | `/mc/provider-models` | dict | mission_control_runtime_config |
 | GET | `/mc/provider-registry` | dict | provider_registry |
 | POST | `/mc/provider-registry/add` | dict | provider_registry |
@@ -571,6 +701,25 @@
 | GET | `/mobile/download` |  | mobile_update |
 | GET | `/mobile/latest` | dict | mobile_update |
 | POST | `/mobile/memory` | dict | mobile_memory |
+| POST | `/nexus-files/links/{link_id}/revoke` | dict | nexus_shared_files |
+| GET | `/nexus-files/private/{link_id}` |  | nexus_shared_files |
+| GET | `/nexus-files/public-policy` | dict | nexus_shared_files |
+| PUT | `/nexus-files/public-policy` | dict | nexus_shared_files |
+| DELETE | `/nexus-files/public-policy/{principal_id}` | dict | nexus_shared_files |
+| GET | `/nexus-files/public/{token}` |  | nexus_shared_files |
+| GET | `/nexus-files/workspaces` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces` | dict | nexus_shared_files |
+| GET | `/nexus-files/workspaces/{workspace_id}/files` | dict | nexus_shared_files |
+| PUT | `/nexus-files/workspaces/{workspace_id}/files` | dict | nexus_shared_files |
+| GET | `/nexus-files/workspaces/{workspace_id}/files/{file_id}/download` |  | nexus_shared_files |
+| GET | `/nexus-files/workspaces/{workspace_id}/files/{file_id}/history` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/files/{file_id}/restore` | dict | nexus_shared_files |
+| GET | `/nexus-files/workspaces/{workspace_id}/links` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/links/private` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/links/public` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/uploads` | dict | nexus_shared_files |
+| PUT | `/nexus-files/workspaces/{workspace_id}/uploads/{upload_id}/chunks` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/uploads/{upload_id}/commit` | dict | nexus_shared_files |
 | POST | `/notifications/ack` | dict | presence |
 | GET | `/notifications/pending` | dict | presence |
 | GET | `/notifications/preferences` | dict | presence |
@@ -583,6 +732,7 @@
 | POST | `/notifikations-valg` | dict | notifikations_valg |
 | POST | `/paste` | dict | paste |
 | GET | `/paste/{paste_id}` | dict | paste |
+| GET | `/peak/state` | dict | peak |
 | GET | `/plugins` | dict | plugins |
 | POST | `/plugins/channel/{plugin_id}/inbound` | dict | plugins |
 | GET | `/plugins/channel/{plugin_id}/response` | dict | plugins |
@@ -590,30 +740,27 @@
 | GET | `/plugins/rulesets/{plugin_id}` | dict | plugins |
 | PUT | `/plugins/rulesets/{plugin_id}` | dict | plugins |
 | GET | `/presence/debug` | dict | presence |
+| POST | `/presence/opening` | dict | presence |
 | POST | `/presence/ping` | dict | presence |
 | GET | `/presence/state` | dict | presence |
 | POST | `/push/register` | dict | push |
 | POST | `/push/unregister` | dict | push |
+| POST | `/push/web/subscribe` | dict | push |
+| POST | `/push/web/unsubscribe` | dict | push |
+| GET | `/push/web/vapid` | dict | push |
 | GET | `/review/changes` | dict | review |
 | GET | `/review/lessons` | dict | review |
 | POST | `/review/lessons/{lesson_id}` | dict | review |
 | GET | `/status` | dict | status |
+| GET | `/status/public` | dict | status |
 | POST | `/transcribe` | dict | transcribe |
 | GET | `/ui/view-requests/pending` | dict | ui_view_requests |
 | POST | `/ui/view-requests/{request_id}/svar` | dict | ui_view_requests |
-| GET | `/v1/agent/audit` | dict | agent_audit |
-| POST | `/v1/agent/step` |  | agent_loop |
-| POST | `/v1/agent/turn-absorb` |  | agent_loop |
-| POST | `/v1/agent/turn-begin` |  | agent_loop |
-| POST | `/v1/agent/turn-end` |  | agent_loop |
 | POST | `/v1/chat/completions` |  | openai_compat |
 | GET | `/v1/models` |  | openai_compat |
-| GET | `/v1/tools/catalog` |  | agent_loop |
-| POST | `/v1/tools/execute` |  | agent_loop |
-| GET | `/v1/tools/native` |  | agent_loop |
-| POST | `/v1/tools/native` |  | agent_loop |
 | GET | `/visning/billede` |  | visning |
 | POST | `/voice/samtale` | dict | voice_live |
+| GET | `/widgets/live/{kilde}` |  | widgets_live |
 | GET | `/workbench/checkpoints` | dict | workbench |
 | POST | `/workbench/checkpoints/rollback` | dict | workbench |
 | GET | `/workbench/context` | dict | workbench |

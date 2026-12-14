@@ -75,6 +75,83 @@ def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object
         # Forældreløse afsendelser (15/9-2026) — se broen. Samme fejning, en
         # anden tilstand: `expire_stale` roerer stadig aldrig `dispatching`.
         foraeldreloese = int(abandon_orphaned_dispatching(now=nu))
+        # ── Indbakkens fejer (5/10-2026) ────────────────────────────────────
+        #
+        # `db_inbox.fej_udloebne()` er den SAMME fejlform som `expire_stale`
+        # havde: den fandtes, den var testet, og den blev kaldt NUL steder.
+        # Målt 5/10-2026: nul poster havde nogensinde båret en frist.
+        #
+        # Den hører her fordi spørgsmålet er det samme — «en post ingen læser
+        # skal alligevel have sin terminale tilstand SKREVET» — og fordi
+        # kadencen passer: fem minutter er rigeligt til at en udløbet post ikke
+        # ligger og ser uafklaret ud. Indbakken DRÆBER selv posten ved
+        # læsningen (`er_udloebet` i `_post_fra_raekke`); fejeren gør kun
+        # tilstanden durabel.
+        # Egen try/except, ikke den ydre: en fejl i INDBakken må ikke slukke
+        # fejningen af godkendelser. De to er uafhængige mekanismer, og et
+        # fælles fejlpunkt ville gøre det ene subsystems fejl til det andets.
+        # Fejlen er stadig LOUD — den logges og står i `sidste_resultat()`.
+        try:
+            from core.runtime.db_inbox import (
+                fej_udloebne,
+                luk_forældede_informerende,
+            )
+            udloebne_indbakke = int(fej_udloebne().get("fejet") or 0)
+            # ── Oprydning af informerende poster (14/10-2026) ───────────────
+            #
+            # En informerende post får INGEN frist (bevidst valg, se
+            # `opret_eller_hent`), så uden denne fejer har den ingen vej ud
+            # over et manuelt `inbox_done`. Målt: en `run_closure`-post stod
+            # åben efter at have beskrevet en tilstand der var væk.
+            #
+            # Samme kadence og samme sted som `fej_udloebne`: begge svarer på
+            # «en post ingen læser skal alligevel have sin tilstand skrevet».
+            opryddede_indbakke = int(
+                luk_forældede_informerende().get("opryddet") or 0)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("approval_expiry: indbakkens fejer kunne ikke køre: %s", exc)
+            # -1, ikke 0: «kunne ikke køre» og «intet at feje» må ikke se ens
+            # ud. Det er husets hyppigste fejlform, og her ville den skjule at
+            # en fejer er død bag et tal der betyder «alt er fint».
+            udloebne_indbakke = -1
+            opryddede_indbakke = -1
+        # ── Køens fejer (4/11-2026) ─────────────────────────────────────────
+        #
+        # `proactive_candidates.expire_stale()` er den TREDJE forekomst af
+        # samme fejlform i denne fil: den fandtes, den var testet — og den blev
+        # kaldt NUL steder uden for tests. Målt 4/11-2026 i drift: 26 poster
+        # stod «åbne», de ældste 45 dage gamle, altså 31 dage over
+        # `_STILLET_EXPIRE_DAYS` på 14.
+        #
+        # Den hører her af samme grund som de to andre: «en post ingen læser
+        # skal alligevel have sin terminale tilstand SKREVET». Køen har ingen
+        # anden udgang — `mark()` flytter kun `pending`, og en post der blev
+        # vist men aldrig besvaret får aldrig et svar at blive lukket af.
+        try:
+            from core.services.proactive_candidates import expire_stale as _pc_expire
+            udloebne_kandidater = int(_pc_expire())
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("approval_expiry: køens fejer kunne ikke køre: %s", exc)
+            # -1 af samme grund som ovenfor: «kunne ikke køre» må ikke se ud
+            # som «intet at feje».
+            udloebne_kandidater = -1
+        # ── Capability-kortenes fejer (22/11-2026) ──────────────────────────
+        #
+        # FJERDE forekomst af samme fejlform i denne fil. `is_stale` nægtede
+        # eksekvering af et gammelt kort fra dag ét — men ingen skrev tilstanden.
+        # Målt 22/11-2026: 22 poster stod `pending` og 8 stod `approved` uden at
+        # være kørt, de ældste syv måneder gamle. Ingen kunne eksekveres, og
+        # tabellen løj om sin egen tilstand: «venter på dig» og «glemt» så ens.
+        try:
+            from core.runtime.db_capability_approval import (
+                expire_stale_capability_approval_requests as _cap_expire,
+            )
+            udloebne_capability = int(_cap_expire(now=nu))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("approval_expiry: capability-kortenes fejer kunne ikke køre: %s", exc)
+            # -1 af samme grund som de øvrige: «kunne ikke køre» må ikke se ud
+            # som «intet at feje».
+            udloebne_capability = -1
     except Exception as exc:
         # Familien isolerer allerede fejl, men en fejer der stille holder op
         # med at virke er praecis den fejl denne fil blev skrevet for at rette.
@@ -85,7 +162,11 @@ def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object
 
     _last_tick_at = nu
     _last_result = {"fejet": True, "udloebet": antal,
-                    "foraeldreloese_afsendelser": foraeldreloese}
+                    "foraeldreloese_afsendelser": foraeldreloese,
+                    "udloebne_indbakke": udloebne_indbakke,
+                    "opryddede_indbakke": opryddede_indbakke,
+                    "udloebne_kandidater": udloebne_kandidater,
+                    "udloebne_capability_kort": udloebne_capability}
 
     if foraeldreloese:
         logger.warning("approval_expiry: %d afsendelse(r) uden afslutning — "
@@ -113,3 +194,46 @@ def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object
 def sidste_resultat() -> dict[str, object]:
     """Hvad fejeren sidst udrettede — så en læser kan se om den kører."""
     return dict(_last_result)
+
+
+def build_approval_expiry_daemon_surface() -> dict[str, object]:
+    """Mission Control-surface: hvad udløb, og kører fejeren overhovedet?
+
+    To kilder, bevidst adskilt: (1) processens egen `_last_result` — gælder KUN
+    den proces surface'en kaldes i, og er tom indtil fejeren har tikket her —
+    og (2) eventbussens ``approvals.expired``, som overlever på tværs af
+    processer. Fejeren publicerer kun når noget udløb, så (2) viser udløb, ikke
+    at fejeren lever.
+    """
+    base = {"mode": "approval-expiry-daemon"}
+    tick = {
+        "ticked_in_this_process": _last_tick_at is not None,
+        "last_tick_at": _last_tick_at.isoformat() if _last_tick_at else None,
+        "last_result": dict(_last_result),
+        "cadence_minutes": _CADENCE_MINUTES,
+    }
+    try:
+        from core.eventbus.bus import event_bus
+        expired_events = event_bus.recent_by_family("approvals", limit=500)
+    except Exception as exc:  # surface skal melde årsagen, ikke kaste ind i MC
+        return {**base, "active": False, "signals": {"tick": tick},
+                "reason": f"eventbussen kunne ikke læses: {type(exc).__name__}: {exc}"[:300],
+                "summary": "udløbs-events ulæselige"}
+    expired = [e for e in expired_events if e.get("kind") == "approvals.expired"]
+    expired_total = sum(int((e.get("payload") or {}).get("count") or 0) for e in expired)
+    last_expired_at = expired[0].get("created_at") if expired else None
+    if _last_tick_at is None and not expired:
+        return {**base, "active": False,
+                "signals": {"tick": tick, "expired_events": 0, "expired_total": 0},
+                "reason": ("fejeren har ikke tikket i denne proces og ingen approvals.expired "
+                           "findes blandt de seneste 500 approvals-events"),
+                "summary": "ingen tegn på at fejeren har kørt"}
+    return {
+        "active": True, **base,
+        "signals": {"tick": tick, "expired_events": len(expired),
+                    "expired_total": expired_total, "last_expired_at": last_expired_at},
+        "summary": (f"{expired_total} godkendelser udløbet i {len(expired)} events "
+                    f"(seneste {last_expired_at or 'aldrig'}); "
+                    + (f"sidste tick i denne proces {tick['last_tick_at']}" if _last_tick_at
+                       else "ikke tikket i denne proces")),
+    }

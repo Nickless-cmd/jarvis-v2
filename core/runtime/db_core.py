@@ -43,6 +43,15 @@ _DB_CONNECT_LOGGED: bool = False
 _DB_WAL_INITIALIZED: bool = False
 _core_logger = _logging.getLogger("uvicorn.error")
 _CONFIDENCE_RANKS = {"low": 1, "medium": 2, "high": 3}
+
+#: Status'er hvor en kandidat er AFGJORT og ikke må genopstå med samme nøgle.
+#: Målt 2/10-2026: `upsert_runtime_contract_candidate` slog kun op på
+#: `proposed`/`approved`, så en `applied` nøgle var usynlig for opslaget —
+#: samme kendsgerning blev indsat igen og dræbt igen som `superseded`.
+#: 21.258 af 21.460 stable-context-rækker var præcis den sløjfe.
+#: `rejected` tælles med: afvises den SAMME linje (samme nøgle) igen, er den
+#: ikke ny viden, og et system der spørger igen om et afvist svar er støj.
+TERMINAL_CANDIDATE_STATUSES = frozenset({"applied", "superseded", "rejected"})
 _EVIDENCE_CLASS_RANKS = {
     "weak_signal": 1,
     "runtime_support_only": 2,
@@ -80,9 +89,37 @@ class PooledConnection(sqlite3.Connection):
 
 import os as _os_pool
 import threading as _threading_pool
+import gc as _gc  # kun til sweepet: en død tråds forbindelse frigives først ved collect
 _conn_pool = _threading_pool.local()
 # Kill-switch: JARVIS_DB_NOPOOL=1 → gammel adfærd (frisk forbindelse pr. connect()).
 _POOL_DISABLED = bool(_os_pool.environ.get("JARVIS_DB_NOPOOL"))
+
+
+def _journal_size_limit() -> int:
+    """WAL-filens loft i bytes efter et reset. Kan tunes uden commit.
+
+    SQLite's default er -1 = ingen grænse. I WAL-mode betyder det, at filen
+    beholder sin high-water-mark for evigt: hver gang WAL'en resettes (efter en
+    fuldført checkpoint), sammenligner SQLite filens størrelse med denne grænse
+    og klipper den ned — men kun hvis grænsen er sat. Målt 12/10-2026: filen stod
+    på 79,9 MB med 0 levende frames (mxFrame=678); den var allokeret, ikke i brug.
+    32 MB ligger over den målte arbejdsstørrelse (~12 MB, nået på ~4 min under
+    normal last) og under den patologiske — så et reset klipper kun sjældent, men
+    kan aldrig efterlade 80 MB. 0 eller negativ = ingen grænse.
+    """
+    raw = _os_pool.environ.get("JARVIS_DB_JOURNAL_SIZE_LIMIT")
+    if raw is None:
+        return 32 * 1024 * 1024
+    try:
+        return int(raw)
+    except ValueError:
+        _core_logger.warning(
+            "JARVIS_DB_JOURNAL_SIZE_LIMIT=%r er ikke et tal — bruger 32 MB", raw
+        )
+        return 32 * 1024 * 1024
+
+
+_JOURNAL_SIZE_LIMIT: int = _journal_size_limit()
 
 
 def _make_connection(_factory) -> sqlite3.Connection:
@@ -98,6 +135,11 @@ def _make_connection(_factory) -> sqlite3.Connection:
             conn.execute("PRAGMA journal_mode = WAL")  # læsere + 1 writer samtidigt (§4. jul)
             _DB_WAL_INITIALIZED = True
         conn.execute("PRAGMA synchronous = NORMAL")
+        # WAL-filen klippes ned ved hvert reset (§12. okt). Uden en grænse
+        # beholder den sin high-water-mark for evigt — målt 79,9 MB med 0
+        # levende frames. Billig per-forbindelse, som synchronous: ingen
+        # fillås, ingen header-skrivning (modsat journal_mode=WAL ovenfor).
+        conn.execute(f"PRAGMA journal_size_limit = {_JOURNAL_SIZE_LIMIT}")
     except Exception:
         pass
     if not _DB_CONNECT_LOGGED:
@@ -110,6 +152,155 @@ def _make_connection(_factory) -> sqlite3.Connection:
     return conn
 
 
+# === Pool-attribution (15/10-2026) ==========================================
+# Sporet fra side-fbe495ba3c: de ~92 åbne forbindelser til jarvis.db kunne ikke
+# henføres til en tråd. /proc/PID/task/TID/fd er ÉN delt fd-tabel (målt 15/10:
+# alle TIDs viste samme 105 fds), og `lsof -K` kan ikke læse tråd-niveau på
+# denne host. Tællingen sker derfor ved FØDSEL og DØD — aldrig ved genbrug, så
+# den varme genbrugsvej i connect() er urørt (ingen ekstra fillås, intet PRAGMA).
+#
+# Det afgørende spørgsmål den besvarer: findes der pool-forbindelser hvis EJER-
+# TRÅD er død? Det er den eneste klasse der kan vokse monotont over dage og
+# ende i fd-udmattelse. `pool_connection_stats()` melder dem som `orphaned`.
+#
+# KENDT BEGRÆNSNING: thread-ident kan genbruges af en ny tråd efter en død, og
+# så overskrives posten — en forældreløs forbindelse kan altså skjules af en ny
+# tråd med samme ident. Tællingen er derfor et nedre grænse-estimat, ikke et
+# eksakt tal. Det er nok til at skelne "vokser" fra "flad".
+_pool_births: dict[int, dict] = {}
+_pool_events_lock = _threading_pool.Lock()
+_POOL_BIRTH_SEQ: int = 0
+_POOL_DEATH_SEQ: int = 0
+
+
+def _note_pool_birth() -> None:
+    """Registrér at DENNE tråd netop fik en NY pool-forbindelse. Self-safe."""
+    global _POOL_BIRTH_SEQ
+    try:
+        th = _threading_pool.current_thread()
+        with _pool_events_lock:
+            _POOL_BIRTH_SEQ += 1
+            seq = _POOL_BIRTH_SEQ
+            _pool_births[th.ident] = {
+                "seq": seq,
+                "thread_name": th.name,
+                "daemon": bool(th.daemon),
+                "live_threads_at_birth": _threading_pool.active_count(),
+                # INGEN conn-reference her — og det er med vilje.
+                # Målt 17/10-2026: en pinnet reference holdt filen åben efter
+                # trådens død (2 fd), mens den samme proces gik til 0 fd så
+                # snart referencen blev sluppet. Thread-local storage frigives
+                # når tråden dør, så refcounting lukker forbindelsen af sig
+                # selv — hvis altså ikke dette dict holder den fast.
+            }
+            pooled = len(_pool_births)
+        _core_logger.info(
+            "DB_POOL_BIRTH #%d: thread=%s ident=%s daemon=%s live_threads=%d pooled=%d",
+            seq, th.name, th.ident, bool(th.daemon),
+            _threading_pool.active_count(), pooled,
+        )
+    except Exception:  # self-safe: en tæller må aldrig kunne vælte et DB-kald
+        pass
+
+
+def _note_pool_death() -> None:
+    """Registrér at DENNE tråds pool-forbindelse blev lukket rigtigt. Self-safe."""
+    global _POOL_DEATH_SEQ
+    try:
+        th = _threading_pool.current_thread()
+        with _pool_events_lock:
+            _POOL_DEATH_SEQ += 1
+            _pool_births.pop(th.ident, None)
+            pooled = len(_pool_births)
+        _core_logger.info(
+            "DB_POOL_DEATH: thread=%s ident=%s pooled=%d", th.name, th.ident, pooled
+        )
+    except Exception:  # self-safe: en tæller må aldrig kunne vælte et DB-kald
+        pass
+
+
+def _sweep_orphaned_pool_connections() -> dict:
+    """Ryd bogholderiet for døde trådes poster. Self-safe.
+
+    HVORFOR DEN IKKE LUKKER FORBINDELSEN — målt 17/10-2026:
+    ``sqlite3.Connection.close()`` på en anden tråds forbindelse kaster
+    ``ProgrammingError: SQLite objects created in a thread can only be used in
+    that same thread``. Pool-forbindelserne oprettes uden
+    ``check_same_thread=False``, så en sweeper kan per konstruktion ikke lukke
+    dem — den fejlede tavst bag ``except: pass``, og fd-tallet steg mens
+    ``deaths_total`` steg.
+
+    Det er heller ikke nødvendigt. Thread-local storage frigives når tråden
+    dør, så refcounting lukker forbindelsen af sig selv — forudsat at
+    ``_pool_births`` IKKE holder den fast. Målt i isoleret proces: 2 fd med en
+    pinnet ``conn``-reference, 0 fd så snart referencen blev sluppet.
+
+    Sweepet gør derfor kun én ting: fjerner posten, så der ikke længere findes
+    nogen reference fra dette modul. Filen lukkes af refcounting bagefter.
+
+    Thread-ident-genbrug er værn: en post hvis ident findes blandt de LEVENDE
+    tråde røres ikke, så en ny tråd der har fået en gammel ident ikke mister
+    sin post.
+    """
+    global _POOL_DEATH_SEQ
+    try:
+        live = {t.ident for t in _threading_pool.enumerate()}
+        with _pool_events_lock:
+            dead = [i for i in _pool_births if i not in live]
+            if not dead:
+                return {"closed": 0, "remaining": len(_pool_births)}
+            for ident in dead:
+                _pool_births.pop(ident, None)
+                _POOL_DEATH_SEQ += 1
+            remaining = len(_pool_births)
+        # Refcounting alene frigiver dem ikke: thread-local storage og trådens
+        # objekter danner en cyklus, så filen holdes åben indtil en collect
+        # rammer den. Målt 17/10-2026: 2 fd indtil collect, 0 fd efter.
+        # FULD collect, ikke kun generation 0: de døde trådes objekter kan
+        # allerede være promoveret (målt: collect(0) frigav intet i et løb med
+        # otte tråde, fuld collect frigav dem). Kører kun når der faktisk VAR
+        # døde poster, så den almindelige connect-sti er urørt.
+        _gc.collect()
+        _core_logger.info(
+            "DB_POOL_SWEEP: slap %d forældreløse poster, %d tilbage",
+            len(dead), remaining,
+        )
+        return {"closed": len(dead), "remaining": remaining}
+    except Exception:  # self-safe: en sweeper må aldrig kunne vælte et DB-kald
+        return {"closed": 0, "remaining": -1}
+
+
+def pool_connection_stats() -> dict:
+    """Øjebliksbillede: hvilke LEVENDE tråde ejer en pool-forbindelse.
+
+    Det afgørende tal er `pooled_live` — forbindelser hvis ejer-tråd findes nu.
+    `pooled` er bogholderiets størrelse (unikke identer set siden start, minus
+    eksplicit lukkede) og kan kun stige i en proces med daemon-tråde; det blev
+    læst som en lækage 3/11-2026. `orphaned_count`/`orphaned` er den klasse der
+    faktisk kan vokse monotont: poster hvis tråd er død.
+    """
+    with _pool_events_lock:
+        births = dict(_pool_births)
+        seq_b, seq_d = _POOL_BIRTH_SEQ, _POOL_DEATH_SEQ
+    levende = {t.ident: t.name for t in _threading_pool.enumerate()}
+    foraeldreloese = {
+        ident: rec for ident, rec in births.items() if ident not in levende
+    }
+    # `pooled` er bogholderiets størrelse — unikke tråd-identer set siden start,
+    # minus dem der blev lukket eksplicit. Da daemon-tråde sjældent dør, kan det
+    # tal kun stige, og det blev læst som en lækage 3/11-2026. Det ægte tal er
+    # `pooled_live`: forbindelser hvis ejer-tråd findes NU.
+    return {
+        "pooled_live": len(births) - len(foraeldreloese),
+        "pooled": len(births),
+        "orphaned_count": len(foraeldreloese),
+        "births_total": seq_b,
+        "deaths_total": seq_d,
+        "threads_alive": len(levende),
+        "orphaned": foraeldreloese,
+    }
+
+
 def close_pooled_connection() -> None:
     """Luk DENNE tråds pooled forbindelse rigtigt (shutdown/tests). Self-safe."""
     conn = getattr(_conn_pool, "conn", None)
@@ -119,6 +310,7 @@ def close_pooled_connection() -> None:
         except Exception:
             pass
         _conn_pool.conn = None
+        _note_pool_death()
 
 
 def connect() -> sqlite3.Connection:
@@ -143,6 +335,7 @@ def connect() -> sqlite3.Connection:
         except Exception:
             pass
         _conn_pool.conn = None
+        _note_pool_death()
         conn = None
     if conn is not None:
         try:
@@ -159,6 +352,8 @@ def connect() -> sqlite3.Connection:
     conn = _make_connection(PooledConnection)
     _conn_pool.conn = conn
     _conn_pool.conn_path = DB_PATH
+    _note_pool_birth()  # NY pool-forbindelse for denne tråd (ikke genbrug)
+    _sweep_orphaned_pool_connections()  # luk døde trådes forbindelser (17/10-2026)
     return conn
 
 
@@ -185,6 +380,53 @@ def _merge_text_fragments(current: str, proposed: str, *, limit: int = 3) -> str
             if len(parts) >= limit:
                 return " | ".join(parts)
     return " | ".join(parts)
+
+
+def _accumulated_counts(
+    existing: sqlite3.Row | dict[str, object],
+    *,
+    support_count: int,
+    session_count: int,
+    session_id: str = "",
+) -> tuple[int, int]:
+    """Akkumulér support- og session-tal ved merge — addition, ikke ``max()``.
+
+    Målt 4/11-2026: alle 15 merge-implementeringer brugte
+    ``max(existing, incoming)``, mens kaldestederne sender INKREMENTET (næsten
+    altid 1). Tallet kunne derfor aldrig vokse: 967 af 967 reflective critics
+    stod på 1 — også de to der var merget 194 og 84 gange. Samme tørke i 22
+    tabeller. Otte moduler har porte der derfor var beviseligt døde:
+    ``support_count >= 2`` i ``self_model_signal_tracking`` (selvmodellen),
+    ``world_model_signal_tracking`` (verdensbilledet), ``>= 3`` i
+    ``witness_signal_tracking`` — og derigennem oppositionens
+    ``challenge-calibration``, som kræver ``active_self_model``.
+
+    ``session_count`` tæller DISTINKTE sessioner: samme session må ikke tælles
+    op igen, ellers bliver antal kald til antal sessioner og «uafhængig
+    støtte» til en tæller for hvor længe man blev ved.
+
+    En tabel uden ``session_id``-kolonne tæller ikke sessioner op — den sporer
+    dem ikke, og et opkald er så ikke et vidnesbyrd om en ny session.
+
+    Målt 4/11-2026 EFTER genstart: akkumuleringen virker — et selvmodel-signal
+    gik fra 1 til 3 (merge_count 47), to fokus-rækker fra 1 til 2. Men
+    ``session_count`` stod på 1 i 967/967 critics og 16.976/16.976
+    world-model-rækker: sessioner mødes aldrig igen, så en port på
+    ``session_count >= 2`` ville gøre alle porte permanent døde — samme fejlform
+    som ``max()`` var. ``support_count`` tæller derfor OBSERVATIONER, ikke
+    uafhængige kilder. Skal uafhængighed måles, kræver det en dimension der
+    faktisk bevæger sig; det er en datamodel-beslutning, ikke en tærskel.
+    """
+    base_support = int(existing["support_count"] or 0)
+    base_session = int(existing["session_count"] or 0)
+    merged_support = base_support + max(int(support_count or 0), 1)
+    try:
+        forrige_session = str(existing["session_id"] or "")
+    except (IndexError, KeyError):
+        forrige_session = ""
+    indkommende = str(session_id or "").strip()
+    ny_session = bool(indkommende) and indkommende != forrige_session
+    return merged_support, base_session + (1 if ny_session else 0)
 
 
 def _upsert_signal(
@@ -217,8 +459,10 @@ def _upsert_signal(
       (source_kind, confidence, evidence_class, ...).
     - ``merge_text_cols`` → ``_merge_text_fragments`` against the existing row
       (evidence_summary, support_summary, status_reason, ...).
-    - ``accumulate_cols`` → ``max(existing, max(incoming, 1))`` (support_count,
-      session_count, ...); on INSERT stored as ``max(incoming, 1)``.
+    - ``accumulate_cols`` → ``support_count`` og ``session_count`` går gennem
+      ``_accumulated_counts`` (addition; session_count kun for NYE sessioner).
+      Øvrige akkumulator-kolonner beholder ``max(existing, max(incoming, 1))``.
+      On INSERT stored as ``max(incoming, 1)``.
     - ``merge_count``     → 0 on insert, ``COALESCE(merge_count,0)+1`` on update.
     - ``created_at``      → immutable on existing (only written on insert).
     - ``updated_at``      → written on both insert and update.
@@ -292,16 +536,31 @@ def _upsert_signal(
             col: _merge_text_fragments(str(existing[col] or ""), val, limit=limit)
             for col, val, limit in merge_text_cols
         }
+        _accum_vals = dict(accumulate_cols)
+        _merged_support, _merged_session = _accumulated_counts(
+            existing,
+            support_count=int(_accum_vals.get("support_count") or 0),
+            session_count=int(_accum_vals.get("session_count") or 0),
+            session_id=str(dict(overwrite_cols).get("session_id") or ""),
+        )
         merged_accum = {
-            col: max(int(existing[col] or 0), max(int(val or 0), 1))
+            col: (
+                _merged_support
+                if col == "support_count"
+                else _merged_session
+                if col == "session_count"
+                else max(int(existing[col] or 0), max(int(val or 0), 1))
+            )
             for col, val in accumulate_cols
         }
 
+        # Tællingerne indgår IKKE i samme-payload-tjekket: de vokser ved hver
+        # ny observation, så de ville gøre grenen «unchanged» strukturelt
+        # uopnåelig — og dermed skjule at et identisk kald ikke er ny støtte.
         same_payload = (
             all(val == str(existing[col] or "") for col, val in overwrite_cols)
             and all(merged_rank[col] == str(existing[col] or "") for col, _, _ in rank_cols)
             and all(merged_text[col] == str(existing[col] or "") for col, _, _ in merge_text_cols)
-            and all(merged_accum[col] == int(existing[col] or 0) for col, _ in accumulate_cols)
         )
         if same_payload:
             meta = {
@@ -416,6 +675,47 @@ def get_runtime_state_value(key: str, default: object = None) -> object:
     return _val
 
 
+class RuntimeStateUnreadable(RuntimeError):
+    """Nøglen findes i ``runtime_state_kv``, men dens værdi kan ikke læses sikkert."""
+
+
+def get_runtime_state_value_strict(key: str, default: object = None) -> object:
+    """Som :func:`get_runtime_state_value`, men en korrupt værdi KASTER.
+
+    ``get_runtime_state_value`` returnerer ``default`` i to forskellige tilstande:
+    nøglen findes ikke, OG nøglen findes men dens JSON er ødelagt. For en blokliste
+    er de ikke ens — «ingen nøgle» betyder «intet er tilbagekaldt», mens «ødelagt
+    værdi» betyder «vi ved det ikke», og det må ikke læses som en tom liste.
+
+    Cache-hit på ``_RS_MISS`` springes over med vilje: den kan stamme fra den
+    ikke-strenge læsning, som netop gemte «kunne ikke parses» som et miss.
+    """
+    normalized_key = str(key or "").strip()
+    if not normalized_key:
+        return default
+    _now = _time_rs.monotonic()
+    with _RS_LOCK:
+        _hit = _RS_CACHE.get(normalized_key)
+        if _hit is not None and _hit[1] > _now and _hit[0] is not _RS_MISS:
+            return _hit[0]
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT value_json FROM runtime_state_kv WHERE key = ?",
+            (normalized_key,),
+        ).fetchone()
+    if row is None:
+        _rs_cache_put(normalized_key, _RS_MISS)
+        return default
+    try:
+        _val = _json.loads(str(row["value_json"]))
+    except Exception as exc:
+        raise RuntimeStateUnreadable(
+            f"runtime state key {normalized_key!r} exists but is unreadable"
+        ) from exc
+    _rs_cache_put(normalized_key, _val)
+    return _val
+
+
 # Strings that a human/CLI/migration might store for a boolean flag but that
 # bool() would misread. bool("off") is True (non-empty str) — that trap left
 # agent_tools_enabled reading ON while stored as the string "off" (2026-07-14).
@@ -476,6 +776,53 @@ def skriv_med_genforsoeg(skriv, *, forsoeg: int = 4, pause: float = 0.15):
 def _now_iso() -> str:
     from datetime import UTC, datetime
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def fence_effect_guard(
+    conn: sqlite3.Connection, run_id: str, stage: str, fencing_token: int,
+) -> bool:
+    """Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives.
+
+    Fencen ved *stemplingen* (:func:`claim_post_run_stage` /
+    :func:`mark_post_run_stage_fenced`) beviser kun hvem der må stemple stagen
+    færdig. Den siger intet om hvem der må **skrive effekten**: en ejer hvis
+    lease er udløbet og overtaget kan stadig kalde sin producent, og rækken
+    bliver skrevet. Rettet 7/12-2026 efter GPT-review.
+
+    Her tages ``BEGIN IMMEDIATE`` først, så RESERVED-låsen holdes mens tokenet
+    læses. Det er forskellen mellem en fence og en check-then-act: ingen anden
+    proces kan overtage stagen mellem kontrollen og skrivningen, fordi
+    overtagelsen selv kræver en skrivning.
+
+    Kaldes på den SAMME forbindelse som skrivningen bruger, inde i den
+    transaktion der committer effekten. Returnerer ``False`` — og kalderen må
+    ikke skrive — hvis tokenet er forældet, stagen er færdig, eller tabellen
+    ikke kan læses. Ukendt udfald vælger «skriv ikke»: en effekt uden gyldigt
+    token er netop det dobbeltarbejde fencen findes for at forhindre.
+    """
+    rid = str(run_id or "").strip()
+    st = str(stage or "").strip()
+    try:
+        tok = int(fencing_token or 0)
+    except (TypeError, ValueError):
+        tok = 0
+    if not rid or not st or tok <= 0:
+        return False
+    try:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT 1 FROM visible_post_run_stages "
+            " WHERE run_id = ? AND stage = ? AND fencing_token = ?"
+            "   AND COALESCE(done_at, '') = ''",
+            (rid, st, tok),
+        ).fetchone()
+        return row is not None
+    except sqlite3.Error:
+        _logging.getLogger(__name__).warning(
+            "fence_effect_guard: kunne ikke verificere %s paa %s — skriver ikke",
+            st, rid[:24], exc_info=True)
+        return False
 
 
 # === _SIGNAL_TABLES_WITH_STATUS (verbatim from db.py L33554-33590) ===

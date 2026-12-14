@@ -45,8 +45,24 @@ logger = logging.getLogger(__name__)
 _OVERRIDE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r'^\s*(ja|kør|kør på|do it|go ahead|proceed)\s*\.?\s*$', re.IGNORECASE),
     re.compile(r'^\s*(godkendt|accepteret|approved|accept|ok|okay)\s*\.?\s*$', re.IGNORECASE),
+)
+
+# Uforankret override: «gør det» kan stå midt i en sætning og kan derfor ikke
+# forankres som de to ovenfor. I stedet en længde-grænse: en konsent-kommando
+# er KORT.
+#
+# Målt 26/10-2026 på 392 historiske brugerbeskeder: mønstret ramte 12. De 9 var
+# 2.590-6.434 tegn og bestod af Jarvis' EGNE svar gengivet som user-beskeder —
+# altså hans egen tekst der gav ham tilladelse. De 3 ægte var 7, 73 og 101
+# tegn. Gabet (101 → 2.590) betyder at grænsen ikke rammer et tilfældigt
+# cutoff; enhver værdi mellem 200 og 2.500 giver samme resultat.
+#
+# Samme fejlklasse som de to andre rettelser samme dag: gaten kontrollerede
+# ordet, ikke hvem der sagde det.
+_OVERRIDE_UFORANKRET: tuple[re.Pattern[str], ...] = (
     re.compile(r'\bg(?:ør|å) det\b', re.IGNORECASE),
 )
+_MAX_CONSENT_LEN = 800
 
 # Negation markers — words that flip consent into refusal.
 # When any of these appear before a consent token (within ~30 chars),
@@ -62,24 +78,54 @@ _NEGATION_RE = re.compile(
 # Consent-in-context: when a consent word appears near a risk marker,
 # the user is explicitly approving the risky operation — not commanding it.
 # E.g. "godkendt restart" → consent, not risk.
+#
+# 26/10-2026: FORANKRET til beskedens START (^\s*), som _OVERRIDE_PATTERNS
+# hele tiden har været. Før søgte mønstret hvor som helst i beskeden, så et
+# konsent-ord inde i IND-SAT tredjepartstekst talte som Bjørns samtykke.
+# Målt: «Her er et forslag fra Claude:\n> Godkendt restart af jarvis-api.\n
+# Implementer det.» gav override — forslaget gav sig selv tilladelse.
+#
+# Reglen er nu: konsent skal STÅ FØRST i beskeden. En lang besked med et
+# indlejret konsent-ord er ikke konsent; den er en samtale der skal læses.
+# Slutningen er bevidst IKKE forankret — «godkendt restart af jarvis-api.»
+# er stadig konsent, selvom der står mere efter risiko-ordet.
+# Friktionsomkostningen er målt: 2 af 392 historiske beskeder («kør restart
+# self først» midt i en sætning) kræver nu et eksplicit ord. Til gengæld
+# forsvandt 2 falske positiver, hvor indsat tekst gav sig selv tilladelse.
 _CONSENT_NEAR_RISK = re.compile(
-    r'\b(godkendt|ja|kør|accepteret|approved|accept|ok)\b.{0,40}\b'
+    r'^\s*\b(godkendt|ja|kør|accepteret|approved|accept|ok)\b.{0,40}\b'
     r'(restart|deploy|merge|slet|delete|purge|force)\b',
     re.IGNORECASE,
 )
 
 
+_NEGATION_WINDOW = 30
+
+
 def _is_negated(user_message: str, consent_start_idx: int) -> bool:
-    """True if a negation word appears within ~30 chars BEFORE the consent token.
+    """True if a negation word appears within ~30 chars of the consent token.
 
     Catches "ikke godkendt restart", "aldrig approved", "nej, kør restart" etc.
     Window is 30 chars (~5-6 words) — Danish negations cling close to the verb.
+
+    26/10-2026: kigger nu BEGGE veje. Før kiggede den kun bagud, så en negation
+    der stod EFTER konsent-ordet blev læst som samtykke — præcis den form hvor
+    Bjørn citerer ordet for at afvise det. Målt: «Claude skrev 'godkendt
+    restart' - det er jeg ikke enig i» gav override, altså det stik modsatte af
+    hvad beskeden sagde.
+
+    Retningen er bevidst: en tvivlsom negation skal standse, ikke fortsætte.
+    En falsk negativ koster ét klik; en falsk positiv koster en tilladelse.
     """
-    if consent_start_idx <= 0:
+    if consent_start_idx < 0:
         return False
-    window_start = max(0, consent_start_idx - 30)
-    window = user_message[window_start:consent_start_idx]
-    return bool(_NEGATION_RE.search(window))
+
+    back_start = max(0, consent_start_idx - _NEGATION_WINDOW)
+    if _NEGATION_RE.search(user_message[back_start:consent_start_idx]):
+        return True
+
+    ahead_end = min(len(user_message), consent_start_idx + _NEGATION_WINDOW)
+    return bool(_NEGATION_RE.search(user_message[consent_start_idx:ahead_end]))
 
 
 def _check_token_signal_gate(user_message: str, tool_name: str) -> bool:
@@ -101,6 +147,14 @@ def _check_token_signal_gate(user_message: str, tool_name: str) -> bool:
         m = pattern.search(user_message)
         if m and not _is_negated(user_message, m.start()):
             return True
+
+    # «gør det» er ikke forankret — den gælder derfor kun korte beskeder, så en
+    # lang indsat tekst ikke kan give sig selv tilladelse ved at citere frasen.
+    if len(user_message) <= _MAX_CONSENT_LEN:
+        for pattern in _OVERRIDE_UFORANKRET:
+            m = pattern.search(user_message)
+            if m and not _is_negated(user_message, m.start()):
+                return True
 
     # Consent near risk marker: "godkendt restart" = explicit approval
     m = _CONSENT_NEAR_RISK.search(user_message)
@@ -348,9 +402,37 @@ _BASE_THRESHOLDS: dict[str, dict[str, float]] = {
     },
 }
 
+# De følelser en BESLUTNING kan slå op med.
+#
+# `_affective_pressure` (pushback.py) er den eneste producent af `feeling` på
+# beslutningsvejen — `check_veto` → `_extract_feeling(section)` → her — og den
+# kan kun returnere disse fem. Alt andet der havner i `veto_events.feeling` er
+# skrevet af en anden kalder (fx `r2_5_haandhaevelse`, der sender sin NERVE
+# `r2_5_gate`) og bliver aldrig læst af en beslutning.
+_OPERATIVE_FEELINGS = frozenset({
+    "irritation", "unease", "fatigue", "protectiveness", "hesitation",
+})
+
 # Adjustment per outcome. Override = false positive, raise threshold.
 # Honored = correct gate, lower threshold (resensitize).
+#
+# 3/11-2026: bumpen var lineær (+0,05 pr. override) og ramte 0,98 efter fem.
+# Målt i veto_adaptive_counters: restart_self+protectiveness og
+# edit_file+r2_5_gate stod BEGGE på loftet med 7 overrides, altså blinde for
+# enhver intensitet under 0,98. Syv overrides fordelt over fire måneder er
+# ikke bevis for at værktøjet aldrig skal gates igen — det er en bivirkning
+# af at lægge et fast beløb oven på en fast basis. Stigningen er nu aftagende
+# og nærmer sig `_OVERRIDE_CEILING` asymptotisk.
+# Første override giver stadig +0,05; tredje giver +0,10 hvor den før gav +0,15.
+# En 0,75-basis har en matematisk grænse på 0,95 (0,75 + 0,20 når n→∞), så
+# den kan aldrig nå clamp-loftet 0,98. Ved n=1000 er værdien 0,9494 — det er
+# en målt værdi, ikke grænsen. En basis på 0,95 eller derover
+# rammer stadig loftet ved FØRSTE override (0,95+0,05 = 1,00 → 0,98) — kurven
+# dækker de baser der findes (alle i drift står på 0,75), ikke en hypotetisk
+# høj basis.
 _OVERRIDE_BUMP = 0.05
+_OVERRIDE_CEILING = 0.20
+_OVERRIDE_HALF = 3.0
 _HONORED_DAMPEN = 0.02
 
 # Hard clamp per spec
@@ -520,17 +602,29 @@ def _base_threshold(tool_name: str, feeling: str) -> float:
     return tool_table.get(feeling, _BASE_THRESHOLDS["default"].get(feeling, 0.75))
 
 
+def _override_lift(overrides: int) -> float:
+    """Aftagende stigning pr. override: ceiling * n/(n+half).
+
+    n=0 → 0, n=1 → +0,05, n=3 → +0,10, n=7 → +0,14, n→∞ → +0,20.
+    Kurven gør at et par aldrig kan nå 0,98 fra en 0,75-basis, uanset hvor
+    mange gange nogen har sagt «kør alligevel».
+    """
+    if overrides <= 0:
+        return 0.0
+    return _OVERRIDE_CEILING * (overrides / (overrides + _OVERRIDE_HALF))
+
+
 def _adaptive_threshold(tool_name: str, feeling: str, intensity: float) -> float:
     """Compute the effective veto threshold for this (tool, feeling) pair.
 
     base = per-(tool, feeling) value from _BASE_THRESHOLDS
-    adjustment = (overrides * +0.05) - (honored * -0.02)
+    adjustment = _override_lift(overrides) - (honored * 0.02)
     clamped to [0.30, 0.98]
     """
     base = _base_threshold(tool_name, feeling)
     overrides = _get_override_count(tool_name, feeling)
     honored = _get_honored_count(tool_name, feeling)
-    adjustment = (overrides * _OVERRIDE_BUMP) - (honored * _HONORED_DAMPEN)
+    adjustment = _override_lift(overrides) - (honored * _HONORED_DAMPEN)
     effective = base + adjustment
     return max(_THRESHOLD_MIN, min(_THRESHOLD_MAX, effective))
 
@@ -541,6 +635,7 @@ _ALWAYS_ALLOWED_TOOLS = frozenset({
     "read_file", "read_tool_result", "read_self_docs", "search",
     "find_files", "web_fetch", "web_scrape", "web_search",
     "get_weather", "get_exchange_rate", "get_news", "wolfram_query",
+    "madopskrift",
     "geolocation_lookup", "geocode", "reverse_geocode", "route_directions", "nearby_search",
     "analyze_image", "list_initiatives", "list_proposals",
     "list_scheduled_tasks", "list_plans", "todo_list", "monitor_list",
@@ -556,7 +651,14 @@ _ALWAYS_ALLOWED_TOOLS = frozenset({
     "list_arcs", "list_crisis_markers", "list_recurring",
     "list_self_wakeups", "list_events",
     # Read-only git operations — observability into the repo, no mutation.
-    "git_log", "git_diff", "git_status", "git_show",
+    "git_log", "git_diff", "git_status",
+    # 3/11-2026: rene læsere der blev blokeret af protectiveness. Målt i
+    # veto_events: db_query 20, verify_file_contains 17, read_mood 11,
+    # eventbus_recent 9, read_dreams 5, read_self_state 3, recall 3,
+    # semantic_search_code 2. En gate kan ikke beskytte noget ved at blokere
+    # en SELECT eller en fillæsning — den gør blot arbejdet blindt.
+    "db_query", "verify_file_contains", "read_mood", "eventbus_recent",
+    "read_dreams", "read_self_state", "semantic_search_code",
     # bash — arbitrary shell exec. Owner-calibrated trust: Bjørn
     # explicitly enabled this 2026-05-03 ("han har haft det hele tiden").
     # Side effects are Jarvis's responsibility; veto_gate doesn't gate it.
@@ -575,6 +677,33 @@ _ALWAYS_ALLOWED_TOOLS = frozenset({
     # spørger brugeren i stedet. En gate der blokerer «spørg først» presser
     # mod handling, ikke væk fra den.
     "override_gate", "gate_override_status", "pause_and_ask",
+    # ── Forslaget til næste opgave (8/10-2026) ─────────────────────────────
+    # `suggest_next_task` skriver ÉN linje i Bjørns skrivefelt. Det er ikke en
+    # handling i verden — det er hvordan Jarvis afslutter en tur med et tilbud
+    # om hvad der følger. Målt 8/10-2026: gaten blokerede den fem gange i samme
+    # tur på `risk marker: 'merge'`, fordi turen TALTE om en merge. Forslaget
+    # blev aldrig lagt, og Bjørn stod med et tomt felt uden at vide hvorfor.
+    #
+    # At gate den kan ikke beskytte noget: den rører ingen fil, sender intet,
+    # og et forslag han ikke vil have, ignorerer han ved at skrive noget andet.
+    # Samme klasse som gatens egen svarkanal ovenfor — en gate der blokerer
+    # «her er næste skridt» presser mod tavshed, ikke mod forsigtighed.
+    "suggest_next_task",
+    # ── Værktøjsopdagelse (26/10-2026, Bjørns regel) ───────────────────────
+    # `load_more_tools` henter KUN et skema — den udfører intet. Uden den
+    # kan `override_gate` ikke nås når den ikke allerede er i værktøjslisten,
+    # og så blokerer gaten sin egen udvej: målt 26/10, hvor både en
+    # MEMORY-rettelse og `override_gate`s eget skema blev afvist i samme tur
+    # (event-ids veto-063b9826d64d, veto-1d70ccac3b60).
+    # Samme klasse som gatens svarkanal ovenfor.
+    #
+    # `call_loaded_tool` behøver IKKE at stå her, og det er ikke en
+    # forglemmelse: `_prepare_call` i simple_tool_executor.py pakker
+    # dispatcheren ud FØR alle gates (målt 26/10-2026), så gaten ser det
+    # ÆGTE navn — `call_loaded_tool(navn="override_gate", …)` når herind som
+    # `override_gate` og slippes igennem på den linje ovenfor. At undtage
+    # dispatcheren selv ville være virkningsløst, ikke farligt.
+    "load_more_tools",
 })
 
 
@@ -856,16 +985,47 @@ def build_veto_gate_surface() -> dict[str, object]:
     except Exception:
         recent_events = []
 
-    # Collect adaptive threshold summary for recently-blocked tools
-    threshold_summary: dict[str, dict[str, float]] = {}
+    # Collect adaptive threshold summary for recently-seen (tool, feeling) pairs.
+    #
+    # 3/11-2026: nøglen var `tool` ALENE — `if t not in threshold_summary` lod
+    # den første hændelse for et værktøj bestemme hvilken feeling der blev vist,
+    # og dermed hvilken tærskel. `_adaptive_threshold` er defineret pr.
+    # (tool, feeling), så oversigten mistede en dimension. Målt: 31 af 81
+    # værktøjer har mere end én feeling i `veto_events`; `edit_file` har fire
+    # operative plus `r2_5_gate`.
+    #
+    # Hver post bærer nu sin egen `authority`. En tærskel er kun
+    # beslutningsgrundlag når feelingen er en `check_veto` faktisk kan slå op
+    # med, OG værktøjet ikke står i `_ALWAYS_ALLOWED_TOOLS`. Ellers er den
+    # telemetri: tællingerne er ægte, virkningen findes ikke. Målt eksempel før
+    # rettelsen: `bash → threshold 0.73, honored 1` — en nerve-feeling på et
+    # værktøj der aldrig gates.
+    threshold_summary: dict[str, dict[str, object]] = {}
     for ev in recent_events:
-        t = ev.get("tool_name", "")
-        f = ev.get("feeling", "")
-        if t and f and t not in threshold_summary:
-            threshold_summary[t] = {
-                "threshold": _adaptive_threshold(t, f, 1.0),
-                "overrides": _get_override_count(t, f),
-            }
+        t = str(ev.get("tool_name") or "")
+        f = str(ev.get("feeling") or "")
+        if not (t and f):
+            continue
+        key = f"{t}/{f}"
+        if key in threshold_summary:
+            continue
+        operative = f in _OPERATIVE_FEELINGS
+        gate_exempt = t in _ALWAYS_ALLOWED_TOOLS
+        threshold_summary[key] = {
+            "tool_name": t,
+            "feeling": f,
+            "threshold": _adaptive_threshold(t, f, 1.0),
+            "overrides": _get_override_count(t, f),
+            # 3/11-2026: honored blev aldrig vist, og asymmetrien var derfor
+            # usynlig — overrides akkumulerer, honored gør ikke (den eneste
+            # kalder af resolve_veto_event sender «overridden_by_jarvis»).
+            "honored": _get_honored_count(t, f),
+            "operative": operative,
+            "gate_exempt": gate_exempt,
+            "authority": (
+                "decision" if (operative and not gate_exempt) else "telemetry_only"
+            ),
+        }
 
     return {
         "active": True,

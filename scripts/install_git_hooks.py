@@ -72,6 +72,24 @@ def check_installation(repo: Path) -> tuple[str, ...]:
                 errors.append(
                     f"{hook}: implementation is not executable at {implementation}"
                 )
+            else:
+                # Existence is not parity.  Measured 3/12-2026: the installed
+                # copy was 68 lines behind the source and --check still said
+                # "active", so the gate in drift was weaker than the gate in
+                # the repository (no single-use consumption, no OID anchor).
+                source = root / "scripts" / "block_unattributed_ref_rewrite.py"
+                try:
+                    if source.is_file() and (
+                        implementation.read_bytes() != source.read_bytes()
+                    ):
+                        errors.append(
+                            f"{hook}: installed implementation differs from "
+                            f"{source} - run the installer"
+                        )
+                except OSError as exc:
+                    errors.append(
+                        f"{hook}: cannot compare implementation: {exc}"
+                    )
     return tuple(errors)
 
 

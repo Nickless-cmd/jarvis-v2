@@ -53,6 +53,21 @@ def test_en_forladt_opgave_genoptages_praecis_EN_gang(spawn):
     assert spawn[0]["recovery_generation"] == 1
 
 
+def test_halv_relay_post_uden_anmodning_maa_ikke_starte_betalt_run(spawn):
+    """Den ydre stream har et andet id end modellens run og bærer ingen tekst."""
+    ifr.stempl_genoptagelse(
+        run_id="relay-1", session_id="chat-1", task_id="old-task",
+        recovery_attempt=2, recovery_generation=2,
+    )
+    ifr.settle_recovering("relay-1", reason="shutdown")
+
+    assert D.recover_due_once()["started"] == 0
+    assert spawn == []
+    post = ifr.get_record("relay-1")
+    assert post["status"] == "failed_terminal"
+    assert post["notice_pending"] is False
+
+
 def test_genoptagelse_bevarer_composer_og_afsenderflade(spawn, monkeypatch):
     monkeypatch.setattr("core.services.session_permission.hent_permission", lambda sid: "trust")
     ifr.mark_started(
@@ -419,3 +434,431 @@ def test_et_opgivet_run_faar_ikke_at_vide_at_checkpointet_kan_genoptages():
     lever = recovery_notice("pending-tool-intent", continuing=True)
     assert "fortsaetter automatisk" in lever["message"]
     assert lever["continuing"] is True
+
+
+# ── Samtalen der gik videre (3/10-2026) ─────────────────────────────────────
+#
+# Maalt 3/10-2026: `visible-6d1c15e7` doede 13:24:48 uden at svare. Den blev
+# genoptaget 13:43:31 — nitten minutter senere — og en fortsaettelse faar HELE
+# samtale-historikken med. Saa den svarede paa Bjoerns NYESTE besked, som en
+# levende koersel havde besvaret 26 sekunder foer. Ét spoergsmaal, to svar.
+#
+# Vaernet fandtes ikke: `recover_due_once` spurgte kun «koerer der noget LIGE
+# NU». Det spoergsmaal er sandt i et kort vindue og falsk igen bagefter — det
+# ser ikke at samtalen er gaaet videre imens posten ventede.
+#
+# Reglen: har brugeren skrevet noget NYT i denne samtale efter posten doede, er
+# opgaven forladt. Ikke et tab: skrev han noget, findes der et nyere run der
+# baerer hans spoergsmaal, og det bliver genoptaget for sig selv hvis det ogsaa
+# doer. Vi dropper kun det gamle.
+
+def _falsk_chat(rows: list[tuple[str, str, str]]):
+    """En RIGTIG SQLite-forbindelse med en `chat_messages`-tabel.
+
+    Vi tester SQL'en og ikke et mock. Fejlen her var et spoergsmaal der aldrig
+    blev stillet, og et mock ville svare paa hvad vi nu engang skrev ned.
+    `datetime()`-sammenligningen er hele pointen: den laeser baade `+00:00` og
+    `Z`, og giver NULL paa skrald.
+    """
+    import sqlite3
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _connect():
+        conn = sqlite3.connect(":memory:")
+        conn.execute(
+            "CREATE TABLE chat_messages (session_id TEXT, role TEXT, created_at TEXT)")
+        conn.executemany("INSERT INTO chat_messages VALUES (?, ?, ?)", rows)
+        yield conn
+        conn.close()
+
+    return _connect
+
+
+def _doede_for(run_id: str, *, minutter: int) -> None:
+    """Flyt postens doedstidspunkt tilbage i tiden."""
+    from datetime import UTC, datetime, timedelta
+    poster = ifr._load()
+    n = ifr._record_key(poster, run_id)
+    t = (datetime.now(UTC) - timedelta(minutes=minutter)).isoformat()
+    poster[n]["settled_at"] = t
+    poster[n]["interrupted_at"] = t
+    poster[n]["first_interrupted_at"] = t
+    ifr._save(poster)
+
+
+def _besked_for(minutter_siden: int, *, rolle: str = "user",
+                session: str = "chat-1") -> tuple[str, str, str]:
+    from datetime import UTC, datetime, timedelta
+    t = (datetime.now(UTC) - timedelta(minutes=minutter_siden)).isoformat()
+    return (session, rolle, t)
+
+
+def test_en_forladt_opgave_droppes_naar_brugeren_skrev_noget_nyere(spawn, monkeypatch):
+    """Det praecise tilfaelde: posten ventede, og imens gik samtalen videre."""
+    monkeypatch.setattr(
+        "core.runtime.db.connect",
+        _falsk_chat([_besked_for(10)]),
+    )
+    _forladt_opgave()
+    _doede_for("task-1", minutter=20)       # doede for 20 min siden
+    # ... og han skrev for 10 min siden: samtalen er gaaet videre
+
+    svar = D.recover_due_once()
+    assert svar["started"] == 0 and svar["error"] == "samtalen-gik-videre"
+    assert spawn == [], "der blev startet en fortsaettelse han ikke ventede paa"
+
+
+def test_ny_besked_mellem_to_afbrydelser_opgiver_den_gamle_opgave(spawn, monkeypatch):
+    """En senere retry maa ikke flytte graensen for om brugeren gik videre."""
+    monkeypatch.setattr("core.runtime.db.connect", _falsk_chat([
+        _besked_for(10, rolle="user"),
+    ]))
+    _forladt_opgave()
+    _doede_for("task-1", minutter=5)
+    poster = ifr._load()
+    poster["task-1"]["first_interrupted_at"] = _besked_for(20)[2]
+    ifr._save(poster)
+
+    svar = D.recover_due_once()
+    assert svar["error"] == "samtalen-gik-videre"
+    assert spawn == []
+
+
+def test_foerste_afbrydelse_bevares_naar_samme_opgave_dor_igen():
+    _forladt_opgave()
+    foerste = ifr.get_record("task-1")["first_interrupted_at"]
+    ifr.settle_recovering("task-1", reason="shutdown")
+    assert ifr.get_record("task-1")["first_interrupted_at"] == foerste
+
+
+def test_en_forladt_opgave_uden_nye_beskeder_genoptages_stadig(spawn, monkeypatch):
+    """Modproeven — og den vigtigste. Vaernet maa ikke draebe al genoptagelse.
+
+    Skrev han INTET efter den doede, venter han stadig. Saa skal opgaven
+    fortsaettes, uanset hvor laenge den har ligget.
+    """
+    monkeypatch.setattr(
+        "core.runtime.db.connect",
+        _falsk_chat([_besked_for(30)]),      # hans besked kom FOER den doede
+    )
+    _forladt_opgave()
+    _doede_for("task-1", minutter=20)
+
+    assert D.recover_due_once()["started"] == 1
+    assert spawn[0]["session_id"] == "chat-1"
+
+
+def test_en_forladt_opgave_lukkes_og_bliver_ikke_liggende(spawn, monkeypatch):
+    """Den maa ikke bare springes over: saa laa den som `recovering` for evigt
+    og LIGNEDE noget der stadig kunne hentes — og naeste tick tog den igen."""
+    monkeypatch.setattr("core.runtime.db.connect", _falsk_chat([_besked_for(10)]))
+    _forladt_opgave()
+    _doede_for("task-1", minutter=20)
+    D.recover_due_once()
+
+    post = ifr.get_record("task-1")
+    assert post["status"] == "cancelled"
+    assert post["exit_reason"] == "samtalen gik videre efter afbrydelsen"
+    assert post["notice_pending"] is False, "en foraeldet opgave skal ikke varsle"
+    # ... og den kan ikke tages en gang til.
+    assert D.recover_due_once() == {"started": 0, "released": 0, "claimed": ""}
+    assert spawn == []
+
+
+def test_en_proaktiv_besked_er_ikke_ham_der_gik_videre(spawn, monkeypatch):
+    """Graensen gaar paa ROLLE. En heartbeat-ping i samtalen er ikke et svar.
+
+    Talte vi ogsaa assistent-beskeder, ville enhver proaktiv besked droppe en
+    opgave han stadig ventede paa.
+    """
+    monkeypatch.setattr(
+        "core.runtime.db.connect",
+        _falsk_chat([_besked_for(5, rolle="assistant")]),
+    )
+    _forladt_opgave()
+    _doede_for("task-1", minutter=20)
+
+    assert D.recover_due_once()["started"] == 1
+    assert spawn[0]["session_id"] == "chat-1"
+
+
+def test_en_anden_samtales_beskeder_taeller_ikke(spawn, monkeypatch):
+    """Reglen er pr. SAMTALE — praecis den fejl `_allerede_besvaret` har.
+
+    `living_executive` spoerger `visible_runs` uden sessions-filter, saa en
+    afsluttet koersel i ENHVER samtale kan droppe genoptagelsen her.
+    """
+    monkeypatch.setattr(
+        "core.runtime.db.connect",
+        _falsk_chat([_besked_for(5, session="chat-en-helt-anden")]),
+    )
+    _forladt_opgave()
+    _doede_for("task-1", minutter=20)
+
+    assert D.recover_due_once()["started"] == 1
+
+
+def test_en_ulaeselig_chat_tabel_blokerer_ikke_genoptagelsen(spawn, monkeypatch):
+    """Self-safe: kan vi ikke se efter, maa arbejdet ikke gaa i staa.
+
+    Samme afvejning som `active_run_for_session`: et run maa aldrig doe tavst,
+    saa tvivlen falder ud til fordel for at proeve.
+    """
+    def _braekker():
+        raise RuntimeError("databasen er vaek")
+    monkeypatch.setattr("core.runtime.db.connect", _braekker)
+    _forladt_opgave()
+    _doede_for("task-1", minutter=20)
+
+    assert D.recover_due_once()["started"] == 1
+
+
+def test_et_ulaeseligt_tidsstempel_dropper_ikke_opgaven(spawn, monkeypatch):
+    """`datetime()` giver NULL paa skrald — og saa skal vi genoptage.
+
+    Uden det ville en raa streng-sammenligning se skrald som «senere end» alt
+    og droppe en opgave i utide.
+    """
+    monkeypatch.setattr(
+        "core.runtime.db.connect",
+        _falsk_chat([("chat-1", "user", "ikke-et-tidspunkt")]),
+    )
+    _forladt_opgave()
+    _doede_for("task-1", minutter=20)
+
+    assert D.recover_due_once()["started"] == 1
+
+
+# ── Lease-traaden gennem den AEGTE genoptagelses-vej (14/10-2026) ───────────
+#
+# Maalt-behov: i drift udloeb et lejemaal midt i et koerende run
+# (`visible-a8323914`, 20:17:38 → opgaven taget igen 20:25:09), og spoergsmaalet
+# «fornyede traaden overhovedet?» kunne ikke afgoeres bagud: sporet fandtes ikke,
+# og posten var ryddet.
+#
+# Jeg skrev FOERST at fornyelsen rammer en post hvis `status != "running"` og
+# derfor fejler. Det var maalt i en repro hvor jeg SELV konstruerede
+# journaltilstanden — og den tilstand er ikke den oprettelsesvejen producerer.
+# Kilden siger det modsatte: `claim_due_recovery` saetter `recovery_owner` paa
+# ORIGINALEN, og `mark_started` skriver `recovery_owner: ""` paa GENOPTAGELSEN.
+# `_record_key` rammer originalen, som HAR ejerskabet — saa fornyelsen burde
+# lykkes. Praemissen blev trukket tilbage, og her maales den i stedet gennem
+# den vej der faktisk koerer:
+#
+#     recover_due_once() → claim_due_recovery() → start_user_run_detached()
+#     → mark_started() → lease-traaden
+
+
+def _gennem_den_aege_vej(monkeypatch, *, opgave: str = "task-1"):
+    """Kør en forladt opgave gennem den ægte genoptagelses-vej.
+
+    Kun model-laget patches — `run_event_log`s IO og `start_visible_run`s
+    stream. Dispatcheren, `claim_due_recovery`, `stempl_genoptagelse`,
+    `mark_started`, `renew_recovery_lease` og lease-traaden er ALLE de ægte.
+
+    Turen holdes i live af et event, saa lease-traaden ikke dør af sig selv
+    mens vi maaler — praecis som et rigtigt run der arbejder i minutter.
+    Returnerer `(frigiv, oprettede)`; kalderen SKAL saette `frigiv`.
+    """
+    import asyncio
+    import threading
+    import time
+
+    from core.services import run_event_log as rel
+    import core.services.visible_runs as vr
+    import core.services.visible_runs_sse_v2 as v2
+
+    frigiv = threading.Event()
+    oprettede: list[str] = []
+
+    monkeypatch.setattr(rel, "create", lambda rid, sid: oprettede.append(rid))
+    monkeypatch.setattr(rel, "set_surface", lambda rid, s: None)
+    monkeypatch.setattr(rel, "append", lambda rid, f: None)
+    monkeypatch.setattr(rel, "mark_done", lambda rid: None)
+    monkeypatch.setattr(rel, "prune", lambda: None)
+    monkeypatch.setattr(rel, "active_run_for_session", lambda sid: None)
+
+    def _start(**kw):
+        # Den ægte skrivevej er `start_visible_run` → `mark_visible_run_started`
+        # → `mark_started`. Vi kalder den ÆGTE `mark_started` med de samme
+        # parametre — ikke en efterligning — og holder saa turen i live.
+        ifr.mark_started(
+            run_id=oprettede[-1],
+            session_id=str(kw.get("session_id") or ""),
+            user_message=str(kw.get("message") or ""),
+            kind="visible",
+        )
+
+        async def _gen():
+            while not frigiv.is_set():
+                await asyncio.sleep(0.02)
+            return
+            yield  # pragma: no cover
+
+        return _gen()
+
+    monkeypatch.setattr(vr, "start_visible_run", _start)
+    monkeypatch.setattr(v2, "translate_to_v2", lambda it, **kw: it)
+
+    _forladt_opgave(opgave)
+    svar = D.recover_due_once()
+    assert svar["started"] == 1, "den forladte opgave skulle genoptages"
+    # Traaden foedes et oejeblik EFTER posterne skrives: `stempl_genoptagelse`
+    # og `mark_started` skriver synkront inde i `start_user_run_detached`, mens
+    # traaden startes i `_in_thread` bagefter. Maalt 14/10-2026 — uden
+    # ventetiden her maalte testen sin EGEN race og meldte «traaden blev aldrig
+    # foedt» om en traad der var der ~30 ms senere.
+    for _ in range(250):
+        if "jarvis-recovery-lease" in [t.name for t in threading.enumerate()]:
+            break
+        time.sleep(0.02)
+    return frigiv, oprettede
+
+
+def _stop_lease_traaden(frigiv) -> None:
+    import threading
+
+    frigiv.set()
+    for t in threading.enumerate():
+        if t.name == "jarvis-recovery-lease":
+            t.join(timeout=2.0)
+
+
+def test_lease_traaden_bliver_foedt_og_fornyer_gennem_den_aege_vej(monkeypatch):
+    """(a) bliver traaden foedt, og (b) lykkes dens fornyelse?
+
+    Det er praecis de to spoergsmaal sporet i loggen skal kunne svare paa, og
+    her maales de uden at vente 30 sekunder: traaden skal LEVE, og fornyelsen
+    kaldes mod den tilstand vejen FAKTISK gav — ikke en jeg selv byggede.
+    """
+    import threading
+
+    frigiv, _ = _gennem_den_aege_vej(monkeypatch)
+    try:
+        # (a) BLEV TRAADEN FOEDT? — ventetiden ligger i `_gennem_den_aege_vej`.
+        navne = [t.name for t in threading.enumerate()]
+        assert "jarvis-recovery-lease" in navne, (
+            "lease-traaden blev aldrig foedt — udfald (c) i spooret, og det "
+            "ville betyde at betingelsen i start_user_run_detached svigtede"
+        )
+
+        # (b) LYKKES FORNYELSEN MOD DEN TILSTAND VEJEN GAV?
+        generation = int(ifr.get_record("task-1")["recovery_generation"])
+        assert ifr.renew_recovery_lease(
+            "task-1", generation, owner=ifr.current_owner()
+        ) is True, (
+            "fornyelsen ramte ikke kravet — her er fejlen, og den er denne "
+            "gang maalt gennem den aegte oprettelsesvej"
+        )
+    finally:
+        _stop_lease_traaden(frigiv)
+
+
+def test_originalen_beholder_ejerskabet_gennem_hele_oprettelsen(monkeypatch):
+    """Hvem har kravet EFTER den ægte vej har skrevet begge poster?
+
+    Kilden siger: `claim_due_recovery` saetter `recovery_owner` paa ORIGINALEN,
+    og `mark_started` skriver `recovery_owner: ""` paa GENOPTAGELSEN. Det er
+    den modsatte fordeling af hvad jeg foerst skrev — og hele grunden til at
+    fornyelsen kan lykkes. Maalt her, ikke laest.
+    """
+    import time
+
+    frigiv, oprettede = _gennem_den_aege_vej(monkeypatch)
+    try:
+        for _ in range(200):
+            if len(ifr._load()) >= 2:
+                break
+            time.sleep(0.02)
+
+        original = ifr.get_record("task-1")
+        genoptagelse = ifr.get_record(oprettede[-1])
+
+        assert original["status"] == "running"
+        assert original["recovery_owner"] == ifr.current_owner(), (
+            "originalen skal baere kravet — det er den lease-traaden fornyer"
+        )
+        assert original["recovery_generation"] == 1
+
+        assert genoptagelse["task_id"] == "task-1", (
+            "genoptagelsen skal arve OPGAVENS id, ikke faa sit eget"
+        )
+        assert genoptagelse["recovery_owner"] == "", (
+            "genoptagelsens post skrives med tom owner — kravet bor paa originalen"
+        )
+    finally:
+        _stop_lease_traaden(frigiv)
+
+
+def test_fornyelsen_fejler_naar_originalens_status_er_skiftet(monkeypatch):
+    """MODPROEVEN: hvis originalen ikke laengere er `running`, fejler den.
+
+    Uden den ville testen ovenfor kun bevise at funktionen kan svare ja. Her
+    flyttes den ene af `renew_recovery_lease`s fire betingelser — `status` — og
+    fornyelsen skal svare nej. Det er den gren der skal fyre advarslen med
+    tallet i loggen.
+    """
+    import time
+
+    frigiv, _ = _gennem_den_aege_vej(monkeypatch)
+    try:
+        for _ in range(200):
+            if len(ifr._load()) >= 2:
+                break
+            time.sleep(0.02)
+
+        generation = int(ifr.get_record("task-1")["recovery_generation"])
+        poster = ifr._load()
+        noegle = ifr._record_key(poster, "task-1")
+        poster[noegle]["status"] = "interrupted"
+        ifr._save(poster)
+
+        assert ifr.renew_recovery_lease(
+            "task-1", generation, owner=ifr.current_owner()
+        ) is False, (
+            "fornyelsen skal fejle naar posten ikke laengere er `running` — "
+            "ellers er det ikke status der styrer den"
+        )
+    finally:
+        _stop_lease_traaden(frigiv)
+
+
+@pytest.mark.parametrize("samtalens_niveau", ["trust", "ask"])
+def test_en_agent_vaekning_arver_samtalens_niveau_ikke_et_haardkodet_ask(
+        spawn, monkeypatch, samtalens_niveau):
+    """Målt 12/11-2026 på CT105: 20 godkendelses-kort i ÉN genoptagelse
+    (`agentwake-wait-…`) i en samtale der stod på `trust`. `stage_wake` skrev
+    `approval_mode="ask"` på opgaven, og dispatcheren læser opgavens værdi FØR
+    samtalens — så fallbacken til samtalen blev aldrig nået."""
+    from core.services import agent_wake_intentions as aw
+
+    monkeypatch.setattr("core.services.session_permission.hent_permission",
+                        lambda sid: samtalens_niveau)
+    aw.stage_wake(task_id="agentwake-wait-1", session_id="chat-1",
+                  owner_user_id="owner-1", message="[SYSTEM — agentvækning]")
+
+    assert D.recover_due_once()["started"] == 1
+    assert spawn[0]["approval_mode"] == samtalens_niveau
+
+
+def test_en_agent_vaekning_meldes_som_selvstaendig_tur_almindelig_genoptagelse_ikke(
+        spawn, monkeypatch):
+    """Klientens reducer fletter en tur med TOM origin ind i den forrige besked
+    som «en runde» (streamReducer, `run`-frame). En agent-vækning er en
+    selvstændig tur og skal derfor bære origin; en genoptagelse af brugerens
+    EGEN tur skal blive ved med at være tom."""
+    from core.services import agent_wake_intentions as aw
+
+    monkeypatch.setattr("core.services.session_permission.hent_permission", lambda sid: "ask")
+    aw.stage_wake(task_id="agentwake-wait-2", session_id="chat-1",
+                  owner_user_id="owner-1", message="[SYSTEM — agentvækning]")
+    _forladt_opgave("task-bruger", besked="ret koden")
+    # Den anden session, så de to ikke samles til én fortsættelse.
+    ifr.mark_started(run_id="task-bruger-2", session_id="chat-2", user_message="ret mere")
+    ifr.settle_recovering("task-bruger-2", reason="shutdown")
+
+    while D.recover_due_once()["started"]:
+        pass
+    af_opgave = {k["recovery_task_id"]: k.get("origin", "") for k in spawn}
+    assert af_opgave == {"agentwake-wait-2": "agent-wake", "task-bruger": "", "task-bruger-2": ""}

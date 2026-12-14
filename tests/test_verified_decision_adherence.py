@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import sqlite3
 
+import pytest
+
 from core.runtime import db_decisions
 
 
@@ -17,12 +19,31 @@ def _database(monkeypatch, tmp_path):
     monkeypatch.setattr(db_decisions, "connect", connect)
 
 
+@pytest.mark.parametrize(("unknown", "irrelevant", "expected"), [
+    (17, 0, None), (2, 0, 1.0), (0, 5, 1.0),
+])
+def test_score_requires_measured_coverage(monkeypatch, tmp_path, unknown, irrelevant, expected):
+    _database(monkeypatch, tmp_path)
+    did = db_decisions.create_decision(directive="Observe the decision")["decision_id"]
+    for verdict in ["kept"] * 3 + ["unknown"] * unknown + ["irrelevant"] * irrelevant:
+        result = db_decisions.append_review(decision_id=did, verdict=verdict, note="Observation")
+    assert result["adherence_score"] == expected
+    with db_decisions.connect() as conn:
+        score, _, unmeasured = db_decisions._verified_adherence(conn, did)
+    assert score == expected
+    assert unmeasured == unknown
+
+
 def test_verified_review_ignores_legacy_auto_breaches(monkeypatch, tmp_path):
     _database(monkeypatch, tmp_path)
     did = db_decisions.create_decision(directive="Cite a correction")["decision_id"]
     db_decisions.append_review(
         decision_id=did, verdict="broken", note="Auto-detected breach: possible",
     )
+    # Tre tællende domme, ikke én: et maal kraever mere end et par domme
+    # (`_MIN_VERDICTS`, 5/10-2026). Se den sidste test i filen.
+    db_decisions.append_review(decision_id=did, verdict="kept", note="Observed citation")
+    db_decisions.append_review(decision_id=did, verdict="kept", note="Observed citation")
     result = db_decisions.append_review(decision_id=did, verdict="kept", note="Observed citation")
     assert result["adherence_score"] == 1.0
 
@@ -31,6 +52,8 @@ def test_repair_removes_legacy_suspicion_from_existing_scores(monkeypatch, tmp_p
     _database(monkeypatch, tmp_path)
     did = db_decisions.create_decision(directive="Cite a correction")["decision_id"]
     db_decisions.append_review(decision_id=did, verdict="kept", note="Observed citation")
+    db_decisions.append_review(decision_id=did, verdict="kept", note="Observed citation")
+    db_decisions.append_review(decision_id=did, verdict="kept", note="Observed citation")
     db_decisions.append_review(
         decision_id=did, verdict="broken", note="Auto-detected breach: possible",
     )
@@ -38,6 +61,24 @@ def test_repair_removes_legacy_suspicion_from_existing_scores(monkeypatch, tmp_p
     result = db_decisions.get_decision(did)
     assert result["adherence_score"] == 1.0
     assert result["last_reviewed_at"] == db_decisions.list_reviews(did)[1]["created_at"]
+
+
+def test_en_score_dannes_IKKE_paa_under_tre_domme(monkeypatch, tmp_path):
+    """Et maal kraever mere end et par domme (5/10-2026).
+
+    Maalt samme dag: 72 af 80 aktive beslutninger havde <=2 taellende domme, og
+    ALLE 19 der stod paa 0.0 havde <=2 — ingen havde >=5. Gennemsnittet lober
+    over 20 domme, som de fleste beslutninger aldrig naar, saa to domme i traek
+    gav 0.0 i ugevis. Testen maaler BEGGE sider: under graensen er svaret «ikke
+    maalt» (None), ved graensen dannes scoren.
+    """
+    _database(monkeypatch, tmp_path)
+    did = db_decisions.create_decision(directive="Cite a correction")["decision_id"]
+    db_decisions.append_review(decision_id=did, verdict="broken", note="Observed")
+    result = db_decisions.append_review(decision_id=did, verdict="broken", note="Observed")
+    assert result["adherence_score"] is None, "to domme er ikke et maal"
+    result = db_decisions.append_review(decision_id=did, verdict="broken", note="Observed")
+    assert result["adherence_score"] == 0.0, "tre domme ER et maal"
 
 
 def test_repair_marks_auto_only_decision_unreviewed(monkeypatch, tmp_path):

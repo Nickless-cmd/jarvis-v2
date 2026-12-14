@@ -102,6 +102,24 @@ async def central_diagnostics() -> dict:
             out["degrading"] = cl.degrading(incidents=inc)[:8]
         except Exception:
             pass
+        # Helbreds-fladerne. Hver sin måling: én der fejler må ikke fjerne de
+        # andre fra diagnostikken. En None betyder «ikke målt», ikke «alt ok».
+        from importlib import import_module
+
+        for noegle, modul, funktion in (
+            ("health", "core.services.central_health",
+             "build_central_health_surface"),
+            ("signal_health", "core.services.central_signal_health",
+             "build_central_signal_health_surface"),
+            ("coverage", "core.services.central_coverage",
+             "build_central_coverage_surface"),
+            ("causal_quality", "core.services.central_causal_quality",
+             "build_central_causal_quality_surface"),
+        ):
+            try:
+                out[noegle] = getattr(import_module(modul), funktion)()
+            except Exception as exc:  # fladen er valgfri; None bevarer ærlighed
+                out[noegle] = {"error": f"{type(exc).__name__}: {exc}"}
         return out
 
     return await asyncio.to_thread(_build)
@@ -126,13 +144,13 @@ async def central_cost(window: str = "today", provider: str | None = None) -> di
 
 
 @router.get("/agents")
-async def central_agents(window: str = "today") -> dict:
+async def central_agents(window: str = "today", limit: int = 100) -> dict:
     """Agent-observabilitet (B3): costs-aggregat (lane in agent/council) + dispatch-
-    udfald (status/nerve fra agents-cluster-trace) + recent results. Owner-only.
-    Blokerende DB-læsning via to_thread."""
+    udfald (status/nerve fra agents-cluster-trace) + recent results + model-roster +
+    runtime-agenter fra agent_registry. Owner-only. Blokerende DB-læsning via to_thread."""
     _require_owner()
     from core.services.central_agents_surface import build_agents_surface
-    return await asyncio.to_thread(build_agents_surface, window=window)
+    return await asyncio.to_thread(build_agents_surface, window=window, limit=limit)
 
 
 @router.get("/agents/work")
@@ -228,16 +246,18 @@ async def central_command(payload: dict) -> dict:
 
 
 @router.get("/mind")
-async def central_mind(section: str = "") -> dict:
+async def central_mind(section: str = "", tab: str = "") -> dict:
     """Jarvis Mind-hub: Centralen som ÉT samlingspunkt for alt MC viser. Owner-only.
 
-    Uden `section` → index (alle faner + om de er projiceret). Med `section` → den ENE sektions
-    projektion (læser den cachede kilde — ingen anden sandhed). Self-safe via central_hub.
+    Uden `section` → index (alle faner + undertabs + om de er projiceret). Med `section` → den ENE
+    sektions projektion (læser den cachede kilde — ingen anden sandhed). `tab` vælger en undertab
+    (fx `mind` + `sjael`): hver undertab er sin egen gruppe, så payloaden bliver 2-36 KB i stedet
+    for de 110 KB hele surfaces-dicten fylder. Self-safe via central_hub.
     """
     _require_owner()
     from core.services import central_hub
     if section:
-        return await asyncio.to_thread(central_hub.mind_section, section)
+        return await asyncio.to_thread(central_hub.mind_section, section, tab)
     return {"index": await asyncio.to_thread(central_hub.mind_index)}
 
 
@@ -323,3 +343,126 @@ async def central_nerve_toggle(nerve: str, enabled: bool = True) -> dict:
             return {"ok": False, "nerve": str(nerve), "error": f"{type(exc).__name__}: {exc}"}
 
     return await asyncio.to_thread(_toggle)
+
+
+@router.get("/tool-infra")
+async def central_tool_infra() -> dict:
+    """De 12 værktøjs-lag der ellers er usynlige — hver med sine egne signaler.
+
+    Målt 7/11-2026: lagene havde en ``build_*_surface`` men ingen rute kaldte dem,
+    så Cartographer'en talte dem som dækkede mens ingen kunne se tallene. Owner-only,
+    read-only, blokerende fil-/DB-læsning via to_thread."""
+    _require_owner()
+    from core.services.central_tool_infra_surface import build_tool_infra_surface
+    return await asyncio.to_thread(build_tool_infra_surface)
+
+
+@router.get("/memory-state")
+async def central_memory_state() -> dict:
+    """Hukommelses-lagene der ellers er usynlige — hver med sine egne signaler.
+
+    Målt 7/11-2026: 19 hukommelses-flader havde en ``build_*_surface`` men ingen
+    læser i apps/. Owner-only, read-only, blokerende fil-/DB-læsning via to_thread."""
+    _require_owner()
+    from core.services.memory_state_surface import build_memory_state_surface
+    return await asyncio.to_thread(build_memory_state_surface)
+
+
+@router.get("/infra-state")
+async def central_infra_state() -> dict:
+    """Drifts- og infrastruktur-lagene der ellers er usynlige — hver med sine signaler.
+
+    Målt 7/11-2026 på tværs af HELE repoet (ikke kun apps/): 24 flader blev
+    refereret fra ingen anden fil end deres egen. De 23 her er maskinrummet —
+    DB-helbred, cache, ressource-signaler, mail, vision, selv-reparation. Netop
+    den slags der kører forkert i månedsvis uden at nogen opdager det, fordi
+    ingen ser den. Owner-only, read-only, blokerende læsning via to_thread."""
+    _require_owner()
+    from core.services.infra_state_surface import build_infra_state_surface
+    return await asyncio.to_thread(build_infra_state_surface)
+
+
+@router.get("/inner-state")
+async def central_inner_state() -> dict:
+    """De indre tilstands-lag der ellers er usynlige — grupperet efter hvem der ejer dem.
+
+    Målt 7/11-2026: efter de tre første aggregatorer (hukommelse, godkendelse,
+    drift) stod 31 flader tilbage med nul reference uden for deres egen fil.
+    Det er ikke maskinrummet — det er drev-arbitrering, emotions-tagging,
+    identitets-komposition, metakognitiv integration, selektiv opmærksomhed,
+    subjektiv tid, resonans-henfald, og de beslutnings-lag der afgør hvordan et
+    svar bliver til. Grupperet som indre/beslutning/verden, ikke efter mappenavn:
+    en fil i core/services/ siger hvor koden bor, ikke hvad den tilhører.
+
+    ``active=False`` med en grund tælles ikke som tavs — en flade der ærligt
+    melder at der intet er, er ikke død. Owner-only, read-only, via to_thread."""
+    _require_owner()
+    from core.services.inner_state_surface import build_inner_state_surface
+    return await asyncio.to_thread(build_inner_state_surface)
+
+
+@router.get("/relation-state")
+async def central_relation_state() -> dict:
+    """Relation, bruger-model, drev, kreativitet og temporal tilstand — grupperet.
+
+    Målt 7/11-2026: 315 af 462 flader var usynlige for operatøren. De 35 her er
+    dem der beskriver HVEM JEG TALER MED og HVAD DER BEVÆGER MIG: relationen til
+    brugeren, min model af ham, mine drev og følelser, det kreative og det
+    tidslige. Alle kaldt før de blev skrevet ind.
+
+    ``relation_dynamics`` er udeladt med grund: den kaster ``NoUserContextError``
+    når ``workspace_dir()`` kaldes uden ``user_id`` — samme fejlform som
+    ``memory_write_policy``. At tvinge den ind ville gøre hele fladen tavs i
+    stedet for at isolere den ene.
+
+    ``active=False`` med en grund tælles ikke som tavs — en flade der ærligt
+    melder at der intet er, er ikke død. Owner-only, read-only, via to_thread."""
+    _require_owner()
+    from core.services.relation_creative_state_surface import (
+        build_relation_creative_state_surface,
+    )
+    return await asyncio.to_thread(build_relation_creative_state_surface)
+
+
+@router.get("/self-state")
+async def central_self_state() -> dict:
+    """Selv- og drømme-tilstand: 34 flader der ellers var usynlige for operatøren.
+
+    Målt 7/11-2026: moduler med præfiks self/dream, hver kaldt før de blev
+    registreret. dreaming_session, dream_action_executor og self_model_predictive
+    udeladt — de er allerede i inner-state/infra-state. Grupperet selv/drom.
+    Owner-only, read-only, via to_thread."""
+    _require_owner()
+    from core.services.self_dream_state_surface import build_self_dream_state_surface
+    return await asyncio.to_thread(build_self_dream_state_surface)
+
+
+@router.get("/daemon-state")
+async def central_daemon_state() -> dict:
+    """Daemon- og runtime-lagene: 105 flader der ellers var usynlige for operatøren.
+
+    Målt 7/11-2026: efter de seks første indgange stod 283 af 464 flader uden
+    nogen indgang. De 105 her er resten efter central/selv/drøm/privat-bunken —
+    det der KOERER: daemoner, rytmer, signal-tracking, refleksions-cyklusser,
+    vane- og maal-maskineri, værktøjs-routing, sansning. Grupperet efter hvad
+    laget gør, ikke efter mappenavn. relational_warmth udeladt — den kræver
+    bruger-kontekst og kaster uden. Owner-only, read-only, via to_thread."""
+    _require_owner()
+    from core.services.daemon_state_surface import build_daemon_state_surface
+    return await asyncio.to_thread(build_daemon_state_surface)
+
+
+@router.get("/central-state")
+async def central_central_state() -> dict:
+    """Centralens egne 72 tilstands-lag: sjael, kognition, rytme, drom, relation, maskinrum.
+
+    Maalt 7/11-2026: `central_hub._SURFACE_GROUPS` peger paa navne i
+    `cognitive_architecture_surface`, og den funktion kalder IKKE
+    `build_*_surface`-funktionerne. Navnene findes derfor to steder der ikke
+    taler sammen — de 72 flader saa synlige ud i een maaling og moerke i den
+    naeste. Her kaldes hver producent og resultatet taelles.
+    `build_layer_surface` er udeladt: den kraever et argument og er maskineri,
+    ikke tilstand. Owner-only, read-only, via to_thread."""
+    _require_owner()
+    from core.services.central_state_surface import build_central_state_surface
+    return await asyncio.to_thread(build_central_state_surface)

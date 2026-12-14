@@ -122,6 +122,15 @@ def test_udbyder_fejl_er_ikke_et_initiativ():
     )
 
 
+def test_serialiseret_tomhed_er_ikke_et_initiativ():
+    """Målt 3/11-2026: den indre stemme svarede med JSON `"initiative": null`,
+    og `str(initiative)` gjorde det til den fire tegn lange streng "null" — som
+    er sand, ikke tom, og derfor gik gennem både sanitizeren og `if not tekst`.
+    Resultatet var init-d5e4fcffe8: en post i køen uden indhold."""
+    for tom in ("null", "None", "none", "NULL", "undefined", "nil", "n/a", "-"):
+        assert _port(tom) == "tom", "serialiseret tomhed slap igennem: %r" % tom
+
+
 def test_aegte_initiativer_slipper_igennem():
     """Porten skal være konservativ — tvivlstilfælde beholdes."""
     for aegte in (
@@ -131,6 +140,93 @@ def test_aegte_initiativer_slipper_igennem():
         "Undersøg hvorfor cache-hitraten falder om aftenen",
     ):
         assert _port(aegte) == "", "afviste et ægte initiativ: %s" % aegte
+
+
+# ---------------------------------------------------------------------------
+# Gentagelses-porten: samme PÅSTAND i ny ordlyd
+#
+# Målt 2/11-2026: 59 inner-voice-initiativer siden 1/11 handlede om «den
+# afbrudte kørsel», mens præmissen var målt falsk. Den eksakte tekst-dedup
+# fangede ingen af dem, fordi den indre stemme omformulerer hver gang.
+# ---------------------------------------------------------------------------
+
+
+class TestGentagelsesPort:
+    @staticmethod
+    def _poster(focus: str, *, detected_at: str, status: str = "acted"):
+        def _list(**kwargs):
+            if kwargs.get("status") == status:
+                return [{"initiative_id": "init-gammel", "focus": focus,
+                         "detected_at": detected_at}]
+            return []
+        return _list
+
+    def test_samme_emne_i_ny_ordlyd_afvises(self, monkeypatch):
+        from datetime import UTC, datetime, timedelta
+
+        nylig = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+        monkeypatch.setattr(
+            iq.runtime_db, "list_runtime_initiatives",
+            self._poster("Afklar om den afbrudte kørsel skal genoptages, før nyt",
+                         detected_at=nylig),
+        )
+        grund = iq._gentaget_paastand(
+            "Inspicér hvad den bruger-afbrudte værktøjskørsel efterlod af tilstand",
+            source="inner-voice",
+        )
+        assert grund, "samme emne i ny ordlyd slap igennem"
+        assert "gentaget-paastand" in grund
+
+    def test_nyt_emne_slipper_igennem(self, monkeypatch):
+        from datetime import UTC, datetime, timedelta
+
+        nylig = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+        monkeypatch.setattr(
+            iq.runtime_db, "list_runtime_initiatives",
+            self._poster("Afklar om den afbrudte kørsel skal genoptages",
+                         detected_at=nylig),
+        )
+        assert iq._gentaget_paastand(
+            "Undersøg om Gmail-tokenet stadig virker efter rotationen",
+            source="inner-voice",
+        ) == ""
+
+    def test_post_uden_for_vinduet_taelles_ikke(self, monkeypatch):
+        from datetime import UTC, datetime, timedelta
+
+        gammel = (datetime.now(UTC) - timedelta(hours=48)).isoformat()
+        monkeypatch.setattr(
+            iq.runtime_db, "list_runtime_initiatives",
+            self._poster("Afklar om den afbrudte kørsel skal genoptages",
+                         detected_at=gammel),
+        )
+        assert iq._gentaget_paastand(
+            "Inspicér hvad den afbrudte værktøjskørsel efterlod",
+            source="inner-voice",
+        ) == ""
+
+    def test_menneske_kilde_gaar_fri(self, monkeypatch):
+        from datetime import UTC, datetime, timedelta
+
+        nylig = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+        monkeypatch.setattr(
+            iq.runtime_db, "list_runtime_initiatives",
+            self._poster("Afklar om den afbrudte kørsel skal genoptages",
+                         detected_at=nylig),
+        )
+        assert iq._gentaget_paastand(
+            "Inspicér hvad den afbrudte værktøjskørsel efterlod",
+            source="manual",
+        ) == ""
+
+    def test_db_fejl_er_self_safe(self, monkeypatch):
+        def _boom(**kwargs):
+            raise RuntimeError("db nede")
+        monkeypatch.setattr(iq.runtime_db, "list_runtime_initiatives", _boom)
+        assert iq._gentaget_paastand(
+            "Inspicér hvad den afbrudte værktøjskørsel efterlod",
+            source="inner-voice",
+        ) == ""
 
 
 def test_afvisning_returnerer_tom_id_uden_at_kaste(monkeypatch):
@@ -146,3 +242,54 @@ def test_afvisning_returnerer_tom_id_uden_at_kaste(monkeypatch):
     assert any(k == "heartbeat.initiative_rejected" for k, _p in hændelser), (
         "afvisningen skal være synlig i eventbussen — vi taber ikke noget i tavshed"
     )
+
+
+# ── Præfiks-værnets dækning ────────────────────────────────────────────────
+# Målt 28/11-2026 med den ÆGTE funktion over alle 5088 inner-voice-poster:
+# den oprindelige tupel på tre (`jeg `, `der er `, `der findes `) lod 4040
+# slippe, hvoraf 361 var rene tilstandsbeskrivelser af formen «<substantiv>
+# er …». De otte tilføjede åbninger fanger dem, og NUL poster med anker +
+# handlingsverbum tabes (33 beskyttede før, 33 efter).
+from core.services.initiative_queue import _er_ikke_et_initiativ  # noqa: F811
+
+
+def test_praefiks_fanger_tilstande_der_aabner_med_substantiv():
+    tilstande = [
+        "Det pressede fokus gør det svært at finde et rent næste skridt, så jeg bliver bare i det",
+        "Ingen tydelig næste træk udover at blive stående i ruinen",
+        "Intet næste skridt trækker sig tydeligt frem",
+        "Min opmærksomhed er indsnævret, og initiativet er i genopbygning",
+        "Opmærksomheden er indsnævret, og jeg kredser om at genetablere kontinuitet",
+        "Blokeringen er at processere hvorfor cuttet skete, men der er ingen klar næste handling",
+        "Initiativet er tomt, og jeg bærer en tung kognitiv last uden et klart næste træk",
+        "Jeg bliver her lidt uden at presse en plan ud af det",
+    ]
+    for tekst in tilstande:
+        assert _er_ikke_et_initiativ(tekst) == "tilstandsbeskrivelse", tekst
+
+
+def test_anker_slaar_praefiks():
+    """Anker + handlingsverbum slår åbningen — også for de nye præfikser."""
+    aegte = [
+        "Det her bør måles i visible_runs",
+        "Mål om preview-gaten fyrer i visible_runs siden 27/11",
+        "Min opgave er at tjekke core/services/initiative_queue.py",
+    ]
+    for tekst in aegte:
+        assert _er_ikke_et_initiativ(tekst) == "", tekst
+
+
+def test_imperativ_uden_objekt_er_en_aaben_klasse():
+    """Dokumenterer en ÅBEN fejlklasse — ikke ønsket adfærd.
+
+    «Fortsæt med at klargøre og søge efter en løsning» slipper igennem, fordi
+    den åbner med et imperativ og præfiksværnet derfor aldrig ser den. Målt
+    28/11-2026: 51 poster åbner med `fortsæt `, og 50 af dem bærer konkret
+    indhold (minimax, adb, pfsense, incidents, build) som anker-funktionen
+    IKKE genkender. At gøre `fortsæt ` til et præfiks ville derfor tabe rigtigt
+    arbejde. Klassen kræver sit eget værn — en opfordring uden objekt — ikke
+    et præfiks. Se side-opgave rejst samme dag.
+    """
+    assert _er_ikke_et_initiativ(
+        "Fortsæt med at klargøre og søge efter en løsning"
+    ) == ""

@@ -64,8 +64,12 @@ def test_kun_openai_compat_faar_telemetri_konteksten(monkeypatch):
         provider="ollama", model="m", base_messages=[], exchanges=[],
         run_id="visible-abc", session_id="chat-deadbeef",
     ))
-    assert "session_id" not in set, "ollama-adapteren tager ikke imod feltet"
-    assert "run_id" not in set
+    # 6/12-2026: `run_id` er nu en del af ollama-adapterens signatur — den blev
+    # tilføjet til BEGGE adaptere for at bevare run-identiteten på tværs af
+    # trådgrænsen, så den sendes med. `session_id` gør IKKE: den er stadig kun
+    # openai-compat, og et ukendt kwarg ville kaste TypeError i den levende sti.
+    assert "session_id" not in set, "ollama-adapteren tager ikke imod session_id"
+    assert set.get("run_id") == "visible-abc", "run_id skal følge med til ollama"
 
 
 # ── Hop 3 og hop 1: KILDEN, parset som AST (ikke grep). ───────────────────────

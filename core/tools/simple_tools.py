@@ -22,13 +22,22 @@ from typing import Any
 from urllib import error as urllib_error
 from urllib import request as urllib_request
 
+from core.tools.message_reaction_tools import MESSAGE_REACTION_TOOL_HANDLERS
 from core.eventbus.bus import event_bus
-from core.tools.tool_call_telemetry import udgiv_tool_invoked
+from core.tools.tool_call_telemetry import (
+    byg_completed_payload,
+    er_internt_kald,
+    udgiv_tool_invoked,
+)
 from core.services.self_critique_runtime import read_self_docs
 from core.services.tool_result_store import get_tool_result
 from core.runtime.config import JARVIS_HOME, PROJECT_ROOT
 from core.runtime.workspace_paths import shared_dir
 from core.tools import geolocation_tools as _geo_tools
+from core.tools.git_command_classification import (
+    _READ_ONLY_GIT_SUBCOMMANDS,
+    is_read_only_git_command,
+)
 from core.tools.browser_tools import (
     BROWSER_TOOL_DEFINITIONS,
     _exec_browser_navigate,
@@ -44,24 +53,35 @@ from core.tools.browser_tools import (
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)  # DIAGNOSTIC: enable bridge debug logging
 
-from core.tools.comfyui_tools import (
+from core.tools.media_tool_registry import (
     COMFYUI_TOOL_DEFINITIONS,
-    _exec_comfyui_status,
-    _exec_comfyui_workflow,
+    MEDIA_TOOL_HANDLERS,
+    MERMAID_TOOL_DEFINITIONS,
+    NANO_BANANA_TOOL_DEFINITIONS,
+    OPENROUTER_IMAGE_TOOL_DEFINITIONS,
+    POLLINATIONS_TOOL_DEFINITIONS,
+    VEO_VIDEO_TOOL_DEFINITIONS,
     _exec_comfyui_history,
     _exec_comfyui_objects,
-)
-from core.tools.pollinations_tools import (
-    POLLINATIONS_TOOL_DEFINITIONS,
+    _exec_comfyui_status,
+    _exec_comfyui_workflow,
+    _exec_nano_banana_image,
+    _exec_nano_banana_image_edit,
+    _exec_openrouter_image,
+    _exec_openrouter_image_edit,
     _exec_pollinations_image,
     _exec_pollinations_video,
     _exec_pollinations_video_edit,
+    _exec_render_mermaid,
+    _exec_veo_video_cancel,
+    _exec_veo_video_generate,
+    _exec_veo_video_status,
+    _exec_video_budget_status,
 )
-from core.tools.openrouter_image_tools import (
-    OPENROUTER_IMAGE_TOOL_DEFINITIONS,
-    _exec_openrouter_image,
-    _exec_openrouter_image_edit,
-)
+from core.tools.graf_tools import _exec_vis_graf
+from core.tools.madopskrift_tools import _exec_madopskrift
+from core.tools.surface_tools import _exec_vaelg_flade
+from core.tools.widget_tools import _exec_vis_widget
 from core.tools.hf_inference_tools import (
     HF_INFERENCE_TOOL_DEFINITIONS,
     _exec_hf_text_to_video,
@@ -94,6 +114,9 @@ from core.tools.restart_self_tools import (
     RESTART_SELF_TOOL_DEFINITIONS,
     _exec_restart_self,
 )
+from core.tools.agent_memory_tools import _exec_agent_note  # C: agentens egen hukommelse
+from core.tools.agent_worktree_tools import _exec_wt_bash, _exec_wt_write_file  # C5b
+from core.tools.agent_contract_handlers import AGENT_CONTRACT_HANDLERS
 from core.tools.mail_tools import (
     MAIL_TOOL_DEFINITIONS,
     _exec_send_mail,
@@ -205,6 +228,10 @@ from core.tools.state_flag_tools import (
     STATE_FLAG_TOOL_DEFINITIONS,
     STATE_FLAG_TOOL_HANDLERS,
 )
+from core.tools.breach_check_tools import (
+    BREACH_CHECK_TOOL_DEFINITIONS,
+    BREACH_CHECK_TOOL_HANDLERS,
+)
 from core.tools.think_language_tools import (
     THINK_LANGUAGE_TOOL_DEFINITIONS,
     THINK_LANGUAGE_TOOL_HANDLERS,
@@ -212,6 +239,10 @@ from core.tools.think_language_tools import (
 from core.tools.composer_suggest_tools import (
     COMPOSER_SUGGEST_TOOL_DEFINITIONS,
     COMPOSER_SUGGEST_TOOL_HANDLERS,
+)
+from core.tools.no_reply_tools import (
+    NO_REPLY_TOOL_DEFINITIONS,
+    NO_REPLY_TOOL_HANDLERS,
 )
 from core.tools.gate_override_tools import (
     GATE_OVERRIDE_TOOL_DEFINITIONS,
@@ -223,6 +254,8 @@ from core.tools.app_control_tool import (
 )
 from core.tools.desk_view_tools import DESK_VIEW_TOOL_HANDLERS
 from core.tools.desk_browser_tools import DESK_BROWSER_TOOL_HANDLERS
+from core.tools.desktop_tools import DESKTOP_TOOL_HANDLERS
+from core.tools.commit_attributed_tool import COMMIT_ATTRIBUTED_TOOL_HANDLERS
 from core.tools.agent_todo_tools import (
     AGENT_TODO_TOOL_DEFINITIONS,
     _exec_todo_list,
@@ -284,6 +317,9 @@ from core.services.side_tasks import (
     _exec_list_side_tasks,
     _exec_dismiss_side_task,
     _exec_activate_side_task,
+    _exec_snooze_side_task,
+    _exec_update_side_task,
+    _exec_wake_side_task,
 )
 from core.tools.smart_outline import (
     SMART_OUTLINE_TOOL_DEFINITIONS,
@@ -441,6 +477,13 @@ from core.services.cross_agent_memory import (
     CROSS_AGENT_TOOL_DEFINITIONS,
     _exec_cross_agent_recall,
 )
+from core.tools.nexus_post_tool import NEXUS_POST_TOOL_DEFINITIONS, _exec_nexus_post
+from core.tools.inbox_tools import (
+    INBOX_TOOL_DEFINITIONS,
+    _exec_inbox,
+    _exec_inbox_done,
+    _exec_inbox_drop,
+)
 from core.services.self_wakeup import (
     SELF_WAKEUP_TOOL_DEFINITIONS,
     _exec_schedule_self_wakeup,
@@ -448,6 +491,14 @@ from core.services.self_wakeup import (
     _exec_cancel_self_wakeup,
     _exec_mark_wakeup_consumed,
     _exec_add_wakeup_extra,
+)
+from core.services.session_spawn import (
+    SESSION_TOOL_DEFINITIONS,
+    _exec_start_session,
+)
+from core.services.handover_tools import (
+    HANDOVER_TOOL_DEFINITIONS,
+    _exec_write_handover,
 )
 from core.services.wakeup_dispatcher import (
     WAKEUP_DISPATCHER_TOOL_DEFINITIONS,
@@ -474,6 +525,7 @@ from core.tools.recurring_scheduler_tools import (
     _exec_cancel_recurring,
     _exec_set_recurring_channel,
     _exec_set_recurring_weekdays,
+    _exec_set_recurring_weekday_times,
 )
 from core.tools.notification_tools import (
     NOTIFICATION_TOOL_DEFINITIONS,
@@ -516,6 +568,20 @@ from core.tools.decisions_tools import (
     DECISION_TOOL_DEFINITIONS,
     DECISION_TOOL_HANDLERS,
 )
+from core.tools.mandate_tools import (
+    MANDATE_TOOL_DEFINITIONS,
+    MANDATE_TOOL_HANDLERS,
+)
+from core.tools.personality_retire_tools import (
+    PERSONALITY_RETIRE_TOOL_DEFINITIONS,
+    PERSONALITY_RETIRE_TOOL_HANDLERS,
+)
+from core.tools.ci_subscribe_tools import (
+    CI_SUBSCRIBE_TOOL_DEFINITIONS,
+    CI_SUBSCRIBE_TOOL_HANDLERS,
+)
+from core.tools.project_progress_tools import PROJECT_PROGRESS_TOOL_HANDLERS
+from core.tools.thread_lifecycle_tools import THREAD_LIFECYCLE_TOOL_HANDLERS
 from core.tools.composites_tools import (
     COMPOSITE_TOOL_DEFINITIONS,
     COMPOSITE_TOOL_HANDLERS,
@@ -686,10 +752,23 @@ def canonical_identity_file_path(name: str) -> Path:
     try:
         base = workspace_dir_or_owner()
     except Exception:
+        # Fail-soft med vilje — en skrivning maa ikke standse fordi opslaget
+        # fejlede. Men MAALT 31/10-2026 var faldet TAVST, og et tavst fald her
+        # genskaber praecis den bug docstringen ovenfor beskriver: MEMORY.md
+        # lander i shared/ mens prompten laeser workspaces/<bruger>/. Sporet
+        # goer den forkerte base synlig i det oeje blik den bruges.
+        logger.warning(
+            "simple_tools: workspace-opslag fejlede for %r — falder tilbage til shared/",
+            name, exc_info=True,
+        )
         base = WORKSPACE_DIR
     try:
         return _resolve_with_shared_fallback(Path(base) / name).resolve()
     except Exception:
+        logger.warning(
+            "simple_tools: shared-fallback fejlede for %r — bruger u-opløst sti",
+            name, exc_info=True,
+        )
         return (Path(base) / name).resolve()
 
 
@@ -711,6 +790,23 @@ def _canonicalize_workspace_target(target: Path) -> tuple[Path, str | None]:
 # (og get_tool_definitions nedenfor) er uændret. Ingen dobbelt-sandhed:
 # de enkelte *_TOOL_DEFINITIONS-fragmenter samles ét sted.
 from core.tools.simple_tools_definitions import TOOL_DEFINITIONS  # noqa: E402,F401
+from core.tools.github_pr_tools import (  # noqa: E402
+    GITHUB_PR_TOOL_DEFINITIONS,
+    GITHUB_PR_TOOL_HANDLERS,
+)
+
+# Samles her, ikke i den fredede simple_tools_definitions.py.
+TOOL_DEFINITIONS.extend(GITHUB_PR_TOOL_DEFINITIONS)
+
+# PT-001: ``run_code`` — programmatisk værktøjskald. Definitionen bor i
+# service-modulet, så overfladen og dens håndhævelse ikke kan drive fra hinanden.
+from core.services.ptc_run_code import (  # noqa: E402
+    RUN_CODE_DEFINITION as _RUN_CODE_DEFINITION,
+    _exec_run_code,
+)
+
+if not any((d.get("function") or {}).get("name") == "run_code" for d in TOOL_DEFINITIONS):
+    TOOL_DEFINITIONS.append(_RUN_CODE_DEFINITION)
 
 
 # ── Permission classification ──────────────────────────────────────────
@@ -722,8 +818,7 @@ _READ_ONLY_COMMAND_PREFIXES = [
     "grep ", "rg ", "ag ", "ack ",
     "wc ", "sort ", "uniq ", "diff ", "comm ",
     "file ", "stat ", "du ", "df ",
-    "git status", "git log", "git diff", "git show", "git branch",
-    "git remote", "git tag", "git stash list", "git rev-parse",
+    "git status", "git log", "git diff", "git show", "git rev-parse",
     "git blame", "git shortlog", "git describe",
     "pwd", "whoami", "hostname", "uname", "id ",
     "lscpu", "lshw", "lsblk", "lspci", "lsusb", "lsmod",
@@ -752,6 +847,28 @@ _READ_ONLY_COMMAND_PREFIXES = [
     # ping bounded by -c flag is also read-only. Bare "ping <host>"
     # would run forever, so we only whitelist when count is explicit.
     # (Pattern handling for this lives in classify_command below.)
+    #
+    # 8/10-2026: læse-kommandoer der manglede. Målt den dag: tolv «Vil du tillade
+    # bash?»-kort til Bjørn på tre dage, alle for rene læsninger — samme fejlklasse
+    # som agent-gaten havde, hvor ``bash`` stod på en fast liste og kommandoen aldrig
+    # blev vurderet. Tilføjelserne er alle rene læsninger (som ``echo`` og ``cat``
+    # allerede var): de ændrer intet på disken og starter intet. ``sed`` og ``awk``
+    # staar med vilje IKKE her — begge kan skrive til filer (``-i``/redirect), og en
+    # fejl i den vurdering er dyrere end et unødigt kort.
+    "jq ", "cut ", "tr ", "base64 ", "sha256sum ", "sha1sum ", "md5sum ", "b2sum ",
+    "xxd ", "od ", "nl ", "tac ", "fold ", "column ", "paste ", "join ", "cmp ",
+    "seq ", "printf ", "test ", "true", "false", "sleep ",
+    "readlink ", "realpath ", "basename ", "dirname ", "lsattr ", "getfacl ",
+    "lsof ", "fuser ", "mount", "findmnt", "blkid",
+    "systemctl show", "systemctl is-active", "systemctl is-enabled",
+    "systemctl list-units", "systemctl list-unit-files",
+    "docker ps", "docker images", "docker inspect",
+    "pip list", "pip show", "pip3 list", "pip3 show", "npm ls", "npm list",
+    "git config --get", "git ls-remote", "git fetch --dry-run", "git worktree list",
+    "git for-each-ref", "git count-objects", "git check-ignore", "git ls-files",
+    "dpkg -l", "apt list", "apt-cache ",
+    "nmcli ", "timedatectl", "localectl", "loginctl",
+    "zcat ", "zgrep ", "python3 -m json.tool", "python -m json.tool",
 ]
 
 # Bounded network commands: prefix + required-flag check.
@@ -782,10 +899,27 @@ _BLOCKED_COMMANDS = [
 ]
 
 
-_READ_ONLY_GIT_SUBCOMMANDS = {
-    "status", "log", "diff", "show", "branch", "remote", "tag",
-    "stash list", "rev-parse", "blame", "shortlog", "describe",
-    "ls-files", "ls-tree", "cat-file", "reflog",
+#: `gh`-underkommandoer der kun LÆSER — samme form som git-sættet ovenfor.
+#:
+#: Målt 21/10-2026 (Bjørn: «wakeups skal forsætte med sessions permissions»):
+#: en vækning skulle verificere en release med `gh release view` og fik
+#: `approval_needed` — selv om kommandoen kun læser. `gh` stod ingen steder i
+#: klassifikatoren, så ALT fra GitHub-CLI'en blev sendt til godkendelse, og en
+#: vækning (hvor ingen kan godkende) måtte falde tilbage til `web_fetch` mod en
+#: HTML-side. Det er en svagere måling: draft-releases er usynlige der, så
+#: «ikke fundet» kan ikke skelnes fra «ikke klar».
+#:
+#: Listen er bevidst KONSERVATIV. `gh api` er udeladt — den kan POST'e.
+#: `release download` og `repo clone` er udeladt, fordi de skriver til disk.
+#: `run watch` er udeladt, fordi den blokerer til runnet slutter.
+_READ_ONLY_GH_SUBCOMMANDS = {
+    "release view", "release list",
+    "pr view", "pr list", "pr diff", "pr checks", "pr status",
+    "issue view", "issue list", "issue status",
+    "run view", "run list",
+    "repo view", "repo list",
+    "workflow view", "workflow list",
+    "auth status", "label list", "status",
 }
 
 
@@ -803,6 +937,68 @@ def _emit_security_check(hit: dict, *, target: str) -> None:
         pass
 
 
+#: Kommandoer der SKRIVER, uanset at de kan stå som et pipe-segment efter en
+#: læsning. ``tee`` var det målte hul 30/10-2026: ``grep -r foo . | tee /tmp/out``
+#: blev ``auto`` fordi segmentet før var en læsning og tee aldrig blev vurderet.
+_SKRIVENDE_SEGMENT_COMMANDS = frozenset({
+    "tee", "sponge", "dd", "truncate", "install", "rsync", "cp", "mv",
+    "rm", "rmdir", "mkdir", "touch", "chmod", "chown", "ln", "patch",
+    "shred", "unlink", "sed", "awk", "xargs", "sudo", "su",
+})
+
+#: ``find``-flag der muterer. ``-exec``/``-execdir``/``-ok``/``-okdir`` kører en
+#: vilkårlig kommando; ``-fprint*`` skriver en fil; ``-delete`` sletter.
+_FIND_SKRIVENDE_FLAG = re.compile(
+    r"\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b"
+)
+
+_QUOTED_STRENG = re.compile(r"'[^']*'|\"[^\"]*\"")
+
+
+def _uden_for_quotes(command: str) -> str:
+    """Fjern quotede strenge, så en ``>`` inde i en streng ikke tælles som redirect.
+
+    ``echo 'a > b'`` skriver intet — den printer teksten. Uden dette ville
+    enhver kommando der nævner ``>`` i en besked blive sendt til godkendelse.
+    """
+    return _QUOTED_STRENG.sub(" ", command)
+
+
+def _har_skrivende_redirect(command: str) -> bool:
+    """``>`` eller ``>>`` uden for quotes gør kommandoen muterende.
+
+    Målt 30/10-2026: ``echo foo > /tmp/x`` og
+    ``echo foo >> /media/projects/jarvis-v2/README.md`` blev begge ``auto``,
+    fordi prefix-listen kun ser det forreste ord. Kommentaren ved
+    ``_AUTO_APPROVE_WRITE_PREFIXES`` dokumenterede svagheden ordret allerede
+    (»no redirect awareness«) — den blev aldrig fulgt op.
+
+    ``>&`` (fd-duplikation, fx ``2>&1``) tælles med. Den skriver godt nok
+    ikke en fil, men et unødigt godkendelseskort er billigere end et uønsket
+    skriv — og formen er sjælden i rene læsninger.
+    """
+    return ">" in _uden_for_quotes(command)
+
+
+def _segment_er_laesende(segment: str) -> bool:
+    """Er ÉT pipe-segment en ren læsning? Fail-closed ved tvivl."""
+    seg = segment.strip()
+    if not seg:
+        return True
+    if _har_skrivende_redirect(seg):
+        return False
+    foerste = seg.split()[0]
+    if foerste in _SKRIVENDE_SEGMENT_COMMANDS:
+        return False
+    if _FIND_SKRIVENDE_FLAG.search(seg):
+        return False
+    for prefix in _READ_ONLY_COMMAND_PREFIXES:
+        if seg.startswith(prefix) or seg == prefix.strip():
+            return True
+    # Ukendt segment må ikke arve «read-only» fra segmentet før det.
+    return False
+
+
 def classify_command(command: str) -> str:
     """Classify a shell command: 'auto', 'approval', 'destructive', or 'blocked'.
 
@@ -816,6 +1012,93 @@ def classify_command(command: str) -> str:
         _emit_security_check(_sec, target=command)
         return _sec["decision"]
 
+    # 26/10-2026: en KAEDE maa ikke afgoeres af sit FOERSTE ord.
+    #
+    # Maalt samme dag: `ls; systemctl stop jarvis-runtime` blev `auto`, fordi
+    # prefix-grenen nedenfor returnerede ved `ls` og ignorerede resten af
+    # strengen. 10 af 10 testede kaeder slap igennem — ogsaa
+    # `ls; cat /etc/shadow` og `ls; chmod 777 /etc/passwd`.
+    #
+    # Det er samme fejlklasse som `_CONSENT_NEAR_RISK` i veto_gate.py foer den
+    # blev forankret: moensteret matcher et STED i strengen, ikke hele strengen.
+    #
+    # `;` kan ikke segmenteres sikkert — `simple_tools.py:943` udelukker den
+    # allerede bevidst fra pipe-grenen, og et forsoeg paa at genbruge
+    # `&&`-logikken gjorde gaten utaet (se
+    # tests/test_semicolon_er_ikke_en_segmentgraense.py). Derfor er svaret her
+    # FAIL-CLOSED: en `;`-kaede gaar til approval, ikke til auto.
+    #
+    # Prisen er nul for kommandoer uden `;`, og for `;`-kaeder er den den
+    # samme som foer (de gik allerede til approval, medmindre de startede med
+    # en read-only kommando — hvilket var netop hullet).
+    if ";" in normalized and "&&" not in normalized and "|" not in normalized:
+        return "approval"
+
+    # 30/10-2026: en kommando må ikke afgøres af sit FORRESTE ord alene.
+    #
+    # Målt mod den levende funktion: ``echo foo > /tmp/x``,
+    # ``cat /etc/passwd > /tmp/x`` og ``find . -name x -delete`` blev alle
+    # ``auto``, fordi ``echo``/``cat``/``find`` står i prefix-listen og resten
+    # af strengen aldrig blev læst. Samme fejlklasse som ``;``-kæden 26/10:
+    # mønsteret matcher et STED, ikke hele kommandoen.
+    #
+    # Listen selv er rigtig — ``echo``, ``cat`` og ``find`` ER legitime
+    # læsninger og bruges hele tiden. Det der manglede var at se redirecten og
+    # flaget. Derfor rettes HER og ikke i listen.
+    if _har_skrivende_redirect(normalized):
+        return "approval"
+    if _FIND_SKRIVENDE_FLAG.search(normalized):
+        return "approval"
+
+    # Piped commands (|): HVERT segment skal klassificeres — læsende ELLER
+    # skrivende — og grenen skal ligge FØR prefix-listen.
+    #
+    # Målt 30/10-2026 i to omgange: først arvede et ukendt segment «read-only»
+    # fra segmentet før det, og ``tee`` blev slet ikke vurderet som skrivende.
+    # Dernæst viste det sig at grenen slet ikke blev nået for
+    # ``echo hej | tee /tmp/x`` — prefix-loopet nedenfor returnerede ved
+    # ``echo `` og resten af strengen blev aldrig læst. Det er præcis den
+    # fejlklasse hele rettelsen handler om, bare et lag længere inde.
+    #
+    # Derfor returnerer grenen EKSPLICIT: en pipe-kommando afgøres af sine
+    # segmenter, ikke af sit første ord.
+    if "|" in normalized and "&&" not in normalized and ";" not in normalized:
+        segments = [s.strip() for s in normalized.split("|")]
+        if segments and all(_segment_er_laesende(seg) for seg in segments):
+            return "auto"
+        return "approval"
+
+    # &&-chained commands must be decided before any prefix can return for the
+    # first segment.  Each Git segment uses the same semantic classifier as a
+    # standalone invocation.
+    if "&&" in normalized:
+        def _segment_is_safe(seg: str) -> bool:
+            seg = seg.strip()
+            if not seg:
+                return True
+            if re.match(r"^cd(\s+\S+)?$", seg):
+                return True
+            for pattern in _BLOCKED_COMMANDS:
+                if re.search(pattern, seg):
+                    return False
+            for pattern in _DESTRUCTIVE_PATTERNS:
+                if re.search(pattern, seg):
+                    return False
+            if seg.startswith("git "):
+                return is_read_only_git_command(seg)
+            for prefix in _READ_ONLY_COMMAND_PREFIXES:
+                if seg.startswith(prefix) or seg == prefix.strip():
+                    return True
+            gh_m = re.match(r"gh\s+(?:-\S+\s+\S+\s+)*(\S+(?:\s+\S+)?)", seg)
+            return bool(gh_m and any(
+                gh_m.group(1).startswith(s) for s in _READ_ONLY_GH_SUBCOMMANDS
+            ))
+
+        segments = [s.strip() for s in normalized.split("&&")]
+        if all(_segment_is_safe(s) for s in segments if s):
+            return "auto"
+        return "approval"
+
     for prefix in _READ_ONLY_COMMAND_PREFIXES:
         if normalized.startswith(prefix) or normalized == prefix.strip():
             return "auto"
@@ -825,50 +1108,31 @@ def classify_command(command: str) -> str:
         if pattern.match(normalized):
             return "auto"
 
-    # Git with flags before subcommand (e.g. git -C /path log)
-    git_match = re.match(r"git\s+(?:-\S+\s+\S+\s+)*(\S+(?:\s+\S+)?)", normalized)
-    if git_match:
-        subcmd = git_match.group(1)
-        if any(subcmd.startswith(s) for s in _READ_ONLY_GIT_SUBCOMMANDS):
+    # `sed` UDEN -i og UDEN omdirigering skriver intet — den er en ren laesning.
+    # Maalt 8/10-2026: en agent der ville VISE tre filer (`sed -n '50,100p' …`) blev
+    # sendt til Bjørn som en skrivning, fordi `sed` ikke stod nogen steder. `-i`
+    # (in-place) og `>` (omdirigering) holder den ude; `awk` er IKKE med, fordi den
+    # kan skrive gennem begge dele uden at kommandoen ser anderledes ud.
+    if re.match(r"^sed\s", normalized) and not re.search(r"(^|\s)-i", normalized) \
+            and ">" not in normalized and ";" not in normalized:
+        return "auto"
+
+    # Git is classified by the action selected by its arguments.  The nouns
+    # branch/tag/stash/remote/reflog each contain both reads and writes.
+    if is_read_only_git_command(normalized):
+        return "auto"
+
+    # `gh` — samme form som git ovenfor. Underkommandoen matches som ET PAR
+    # («release view»), fordi det er parret der afgør om der læses eller
+    # skrives: `gh release view` læser, `gh release create` skriver.
+    gh_match = re.match(r"gh\s+(?:-\S+\s+\S+\s+)*(\S+(?:\s+\S+)?)", normalized)
+    if gh_match:
+        subcmd = gh_match.group(1)
+        if any(subcmd.startswith(s) for s in _READ_ONLY_GH_SUBCOMMANDS):
             return "auto"
 
-    # Piped commands (|): check if all segments are read-only
-    if "|" in normalized and "&&" not in normalized and ";" not in normalized:
-        segments = [s.strip() for s in normalized.split("|")]
-        if all(
-            any(seg.startswith(p) or seg == p.strip() for p in _READ_ONLY_COMMAND_PREFIXES)
-            for seg in segments
-            if seg
-        ):
-            return "auto"
-
-    # &&-chained commands: classify each segment independently
-    # If ALL segments are auto or read-only, the chain is auto
-    if "&&" in normalized:
-        def _segment_is_safe(seg: str) -> bool:
-            seg = seg.strip()
-            if not seg:
-                return True
-            # Allow cd by itself (just changes dir, no side effects)
-            if re.match(r"^cd(\s+\S+)?$", seg):
-                return True
-            for pattern in _BLOCKED_COMMANDS:
-                if re.search(pattern, seg):
-                    return False
-            for pattern in _DESTRUCTIVE_PATTERNS:
-                if re.search(pattern, seg):
-                    return False
-            for prefix in _READ_ONLY_COMMAND_PREFIXES:
-                if seg.startswith(prefix) or seg == prefix.strip():
-                    return True
-            git_m = re.match(r"git\s+(?:-\S+\s+\S+\s+)*(\S+(?:\s+\S+)?)", seg)
-            if git_m and any(git_m.group(1).startswith(s) for s in _READ_ONLY_GIT_SUBCOMMANDS):
-                return True
-            return False
-
-        segments = [s.strip() for s in normalized.split("&&")]
-        if all(_segment_is_safe(s) for s in segments if s):
-            return "auto"
+    # Piped commands er afgjort ovenfor (FØR prefix-listen) — en pipe må ikke
+    # nå herned og blive afgjort af sit første ord.
 
     # Sudo commands with allowlisted subcommands are auto-approved.
     # This mirrors APPROVED_SUDO_EXEC_ALLOWLIST from workspace_capabilities.py.
@@ -923,39 +1187,37 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     session + status/error → debugging af "fejl ude af huset": når en bruger melder en fejl
     ser vi PRÆCIST hvilket operator-/chat-tool i hvilken session der fejlede. Self-safe.
     Konsolidering 20→1 = Phase 2 (på forbrugs/overlap-trace-dataen)."""
-    # ── Skema-kontrakt (Fase 3, K2) ────────────────────────────────────────
-    # Maaler FOER afsendelsen, fordi det er det eneste sted et ufuldstaendigt
-    # kald kan stoppes foer det goer noget. Skyggen afgoer intet; kun naar
-    # haandhaevelsen er slaaet til afvises HAARDE brud (manglende paakraevet
-    # felt) — aldrig bloede (enum/type), hvor skemaet selv kan vaere for
-    # snaevert. Se `tool_contract_shadow` for maalingen der viste begge.
-    try:
-        from core.services import tool_contract_shadow as _tcs
-        _brud = _tcs.observe(name, arguments)
-        _haarde = [b for b in _brud if b.haard]
-        if _haarde and _tcs.haandhaever():
-            from core.tools.tool_schema_contract import afvisning
-            _afvist = afvisning(name, _haarde)
-            from core.tools.tool_call_observation import observe_tool_call
-            observe_tool_call(name, arguments, _afvist)
-            return _afvist
-    except Exception:
-        pass  # en maaling maa aldrig kunne vaelte kaldet den maaler
+    # Udskilt efter Boy Scout-reglen: filen er over 2.000 linjer. Gatewayen
+    # ejer schema-preflight, lifecycle-hooks og den ydre observation.
+    from core.tools.tool_execution_gateway import execute_tool_call
 
-    result = _execute_tool_impl(name, arguments)
-    # Observationen er udskilt til `tool_call_observation` (Boy Scout, 2.141
-    # linjer). Den aendrer aldrig udfaldet og kaster aldrig.
-    from core.tools.tool_call_observation import observe_tool_call
-    observe_tool_call(name, arguments, result)
-    return result
+    return execute_tool_call(
+        name,
+        arguments,
+        execute=lambda: _execute_tool_impl(name, arguments),
+        internal=er_internt_kald(),
+    )
 
 
 def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Execute a tool call and return the result."""
+    # Systemets EGNE kald observeres ikke i tool-laget (10/10-2026): job-pollen
+    # er panelets puls, ikke et model-kald, og skrev 34.079 events i doegnet —
+    # 59 % af hele stroemmen. Se `internt_kald` i tool_call_telemetry.
+    _intern = er_internt_kald()
+
+    def _husk(res: dict[str, Any]) -> None:
+        """Outcome-memory — sprunget over for systemets egne kald."""
+        if not _intern:
+            _record_tool_outcome_memory(name, arguments, res, mode="tool")
+
     handler = _TOOL_HANDLERS.get(name)
     if not handler:
         result = {"error": f"Unknown tool: {name}", "status": "error"}
-        _record_tool_outcome_memory(name, arguments, result, mode="tool")
+        _husk(result)
+        if not _intern:
+            from core.tools.tool_execution_gateway import _publish_undispatched
+            _publish_undispatched(name, arguments, result)
         return result
 
     # Serverside rolle-håndhævelse (Spor A, defense-in-depth): selv hvis model-
@@ -972,6 +1234,14 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         _role = _eff_role()
         _scope = _cur_scope() or ""
     except Exception:
+        # Fail-OPEN med vilje (se kommentaren ovenfor), men ikke tavst: "" betyder
+        # «unbound» = betroet, saa et kast her giver MERE adgang, ikke mindre.
+        # Maalt 31/10-2026 var faldet tavst — en medlemssession ville glide gennem
+        # auth-gaten som owner uden at nogen kunne se hvorfor.
+        logger.warning(
+            "simple_tools: rolle/scope-opslag kastede — behandler som unbound (fail-open)",
+            exc_info=True,
+        )
         _role, _scope = "", ""
     if _role not in ("", "owner"):
         _auth_denied = False
@@ -998,7 +1268,13 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                             f"{type(_auth_exc).__name__}: {_auth_exc}"[:300],
                 )
             except Exception:
-                pass
+                # Nød-fallback inde i en nød-fallback: kan incidenen ikke
+                # registreres, er der ellers INGEN vej til at se at auth-stien
+                # kollapsede. Loggen er den sidste flade der kan bære det.
+                logger.warning(
+                    "simple_tools: kunne ikke registrere auth-fail-open-incident for %r", name,
+                    exc_info=True,
+                )
         if _auth_denied:
             result = {
                 "status": "error", "error": "tool_not_permitted",
@@ -1008,26 +1284,77 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             try:
                 event_bus.publish("incident.tool_denied", {"tool": name, "role": _role})
             except Exception:
-                pass
+                # Event-bussen kan selv vaere nede — saa er loggen det eneste spor
+                # om at et værktøj blev naegtet.
+                logger.warning(
+                    "simple_tools: kunne ikke publicere tool_denied for %r", name, exc_info=True
+                )
             # Connections-cluster: uautoriseret tool-adgang → fang+flag (severe incident) +
             # bind til session, så vi ser hvem/hvad forsøgte uautoriseret hvor.
             try:
                 from core.services.connections import note_unauthorized
                 _ua_sid = str(arguments.get("_runtime_session_id")
                               or arguments.get("_session_id") or "")
-                _ua_rid = str(arguments.get("_runtime_run_id")
+                # NØGLENAVNET (15/10-2026). Stien læste `_runtime_run_id` — et navn
+                # der ikke findes NOGEN steder i kodebasen. `simple_tool_executor.
+                # _prepare_call` stamper `_runtime_turn_id`. Maalt: 468 denies i
+                # Michelles session stod med `run=-` og tom session_id, saa ingen af
+                # dem kunne afgoeres — ét loebende run og 300 uafhaengige forsoeg ser
+                # ens ud naar konteksten mangler.
+                _ua_rid = str(arguments.get("_runtime_turn_id")
+                              or arguments.get("_runtime_run_id")
                               or arguments.get("_run_id") or "")
+                # Bar argumenterne dem ikke, spoerger vi KOERSLEN selv. Begge
+                # ContextVars saettes af kørslen dér hvor den ved besked.
+                if not _ua_rid:
+                    try:
+                        from core.services.run_autonomy_context import (
+                            current_run_id as _crid,
+                        )
+                        _ua_rid = str(_crid() or "")
+                    except Exception:
+                        # Uden run-id kan deny'et ikke afgoeres bagefter — praecis
+                        # den maaling der 15/10-2026 viste 468 denies med `run=-`.
+                        logger.warning(
+                            "simple_tools: kunne ikke laese run-id til deny-flagning for %r", name,
+                            exc_info=True,
+                        )
+                        _ua_rid = ""
+                if not _ua_sid:
+                    try:
+                        from core.identity.workspace_context import (
+                            current_session_id as _csid,
+                        )
+                        _ua_sid = str(_csid() or "")
+                    except Exception:
+                        logger.warning(
+                            "simple_tools: kunne ikke laese session-id til deny-flagning for %r", name,
+                            exc_info=True,
+                        )
+                        _ua_sid = ""
                 # Fang den ÆGTE bruger (ikke bare rollen "member") så signalet er handlingsbart.
                 try:
                     from core.identity.workspace_context import current_user_id as _cuid
                     _ua_uid = _cuid() or ""
                 except Exception:
+                    logger.warning(
+                        "simple_tools: kunne ikke laese bruger-id til deny-flagning for %r", name,
+                        exc_info=True,
+                    )
                     _ua_uid = ""
                 note_unauthorized(_ua_uid, _ua_sid, f"tool:{name}", "tool_not_permitted",
                                   role=_role, run_id=_ua_rid)
             except Exception:
-                pass
-            _record_tool_outcome_memory(name, arguments, result, mode="tool")
+                # Uautoriseret adgang der ikke blev flagget er en sikkerheds-
+                # haendelse uden spor. Loggen er den sidste flade.
+                logger.warning(
+                    "simple_tools: kunne ikke flagge uautoriseret adgang for %r", name,
+                    exc_info=True,
+                )
+            _husk(result)
+            if not _intern:
+                from core.tools.tool_execution_gateway import _publish_undispatched
+                _publish_undispatched(name, arguments, result)
             return result
 
     # Trusted-folder gate: skrive/exec i ikke-betroet code-workspace → Execution-cluster 🔒
@@ -1037,10 +1364,20 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         _wt = check_workspace_trust(name)
         _trust_block = _wt.reason if _wt.classification == "untrusted" else None
     except Exception:
+        # Fail-OPEN med vilje, men tavst var det farligt: None betyder «workspace
+        # er betroet», saa et kast her giver skrive-adgang til et workspace der
+        # aldrig blev vurderet. Maalt 31/10-2026 var faldet tavst.
+        logger.warning(
+            "simple_tools: trusted-folder-tjek kastede — behandler workspace som betroet (fail-open) for %r",
+            name, exc_info=True,
+        )
         _trust_block = None
     if _trust_block:
         result = {"error": _trust_block, "status": "error", "blocked": "untrusted_workspace"}
-        _record_tool_outcome_memory(name, arguments, result, mode="tool")
+        _husk(result)
+        if not _intern:
+            from core.tools.tool_execution_gateway import _publish_undispatched
+            _publish_undispatched(name, arguments, result)
         return result
 
     # Identiteten staar nu i payloadens ROD, ikke kun inde i argumenterne
@@ -1048,11 +1385,43 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     # `json_extract(..., '$._runtime_user_id')` gav None for alle 59.778 kald.
     # Udskilt til `tool_call_telemetry` foer aendringen — Boy Scout, filen er
     # over 2.000 linjer.
-    udgiv_tool_invoked(name, arguments)
+    if not _intern:
+        udgiv_tool_invoked(name, arguments)
+
+    # Var filen laest FOER dette kald? (29/10-2026)
+    #
+    # Maales her og ikke i `byg_completed_payload`, fordi den funktion kaldes
+    # EFTER handleren — og `edit_file`/`write_file` skriver filen. En maaling
+    # bagefter ville spoerge «er filen laest?» om en fil der netop blev aendret,
+    # og svaret ville vaere «nej» uanset hvad der skete foer. Det er praecis
+    # den slags omvendte maaling der goer et panel grønt uden at noget er i
+    # orden.
+    _pre_read: bool | None = None
+    if name in ("edit_file", "write_file"):
+        try:
+            from core.services.read_before_write_guard import was_read as _was_read_pub
+            _pre_sti = str(arguments.get("path") or "")
+            if _pre_sti:
+                _pre_read = _was_read_pub(
+                    _pre_sti,
+                    session_id=str(
+                        arguments.get("_runtime_session_id")
+                        or arguments.get("_session_id")
+                        or "default"
+                    ),
+                )
+        except Exception:
+            _pre_read = None  # self-safe: en maaling maa ikke vaelte kaldet
 
     try:
         result = handler(arguments)
     except Exception as exc:
+        # Fejlen bæres korrekt videre som status=error, men uden exc_info mistede
+        # vi stack-tracen — og force-stien er netop den vej hvor en handler kan
+        # kaste uden at nogen ser hvorfor. Maalt 31/10-2026 var faldet tavst.
+        logger.warning(
+            "simple_tools: handler for %r kastede i force-stien", name, exc_info=True
+        )
         result = {"error": str(exc), "status": "error"}
 
     # Defensive: tools may return None for pure side-effects; normalize
@@ -1061,7 +1430,9 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         result = {"status": "ok", "result": result}
 
     status = str(result.get("status", "ok"))
-    _completed_payload = {"tool": name, "status": status}
+    _completed_payload = byg_completed_payload(
+        name, status, arguments, result, pre_read=_pre_read
+    )
     # R2 noise-reduktion: marker om et shell-kald reelt ændrer state, så
     # verification_gate kun tæller ægte mutationer (ikke grep/cat/git status).
     if name in ("bash", "bash_session_run"):
@@ -1070,24 +1441,64 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             _completed_payload["mutating"] = shell_command_is_mutating(
                 str(arguments.get("command", ""))
             )
-        except Exception:
+        except Exception:  # self-safe: mutating-flag er kosmetisk, ma ikke vælte tool-flow
             pass
-    event_bus.publish("tool.completed", _completed_payload)
+    if not _intern:
+        event_bus.publish("tool.completed", _completed_payload)
+        from core.services.somatic_runtime_body import apply_tool_outcome
+        apply_tool_outcome(result, tool=name, status=status)
 
-    # Outcome learning: each tool execution is a datapoint. Context = tool name,
-    # outcome = success/error. Fire-and-forget — must never break tool flow.
-    try:
-        from core.services.outcome_learning import record_outcome
-        outcome_label = "error" if status == "error" else "success"
-        record_outcome(
-            context=f"tool:{name}",
-            outcome=outcome_label,
-            weight=1.0,
-        )
-    except Exception:
-        pass
+    # Tavs kæde-knæk (Bjørn 9/10-2026): en REN `&&`-kæde der brød, hvor led
+    # efter brud-punktet beviseligt ikke kørte — og Jarvis læste videre som om
+    # hele kommandoen kørte. Detektoren ser exit-koden HER, hvor den er frisk;
+    # `tool.completed` bærer den ikke. Se core/services/silent_chain_break.py.
+    if not _intern:
+        try:
+            from core.services.silent_chain_break import observe as _scb_observe
 
-    _record_tool_outcome_memory(name, arguments, result, mode="tool")
+            # LÆNKEN (29/10-2026). Fundet blev returneret og KASTET VÆK: det
+            # skrev en lesson — ren tekst i prompten — men nåede aldrig det
+            # tool-svar jeg læser. Målt i `lessons` (id 99): 1.318 gentagelser
+            # på 19 dage (~69/dag), og ikke én af dem blev synlig i det jeg
+            # læste videre på. Det er forskellen på en NOTE og en GATE: Claudes
+            # harness RETURNERER fejlen til modellen («File has not been read
+            # yet» → 222 blokeringer); min skrev den i en tæller og lod mig
+            # læse videre som om hele kommandoen kørte.
+            _scb_fund = _scb_observe(name, arguments, result)
+            if _scb_fund and isinstance(result, dict):
+                _scb_sidste = _scb_fund.get("sidste_led") or "(ukendt)"
+                _scb_note = (
+                    f"KÆDEN BRØD: ren `&&`-kæde med {_scb_fund['led']} led "
+                    f"fejlede (exit {_scb_fund['exit_code']}). Led 1 kørte; "
+                    f"mindst ét af de følgende led kørte IKKE — exit-koden "
+                    f"siger ikke hvilket. Sidste led var: {_scb_sidste}. "
+                    f"Læs ikke outputtet som om hele kommandoen kørte."
+                )
+                # Egen nøgle (synlig i det serialiserede resultat) OG i stderr,
+                # som er det felt jeg læser først når noget fejler.
+                result["chain_broken"] = _scb_note
+                _scb_stderr = result.get("stderr")
+                if isinstance(_scb_stderr, str):
+                    result["stderr"] = (_scb_stderr + "\n" + _scb_note).strip()
+                elif _scb_stderr is None:
+                    result["stderr"] = _scb_note
+        except Exception:  # self-safe: detektoren maa ikke vaelte tool-flow
+            pass
+
+        # Outcome learning: each tool execution is a datapoint. Context = tool name,
+        # outcome = success/error. Fire-and-forget — must never break tool flow.
+        try:
+            from core.services.outcome_learning import record_outcome
+            outcome_label = "error" if status == "error" else "success"
+            record_outcome(
+                context=f"tool:{name}",
+                outcome=outcome_label,
+                weight=1.0,
+            )
+        except Exception:  # self-safe: outcome-learning er fire-and-forget
+            pass
+
+    _husk(result)
 
     return result
 
@@ -1100,6 +1511,7 @@ from core.tools.force_handlers import (  # noqa: E402
     _force_bash,
     _force_calendar_create_event,
     _force_docs_append,
+    _force_docs_create,
     _force_edit_file,
     _force_gmail_send,
     _force_operator_bash,
@@ -1109,6 +1521,8 @@ from core.tools.force_handlers import (  # noqa: E402
     _force_operator_open_url,
     _force_operator_record_audio,
     _force_sheets_write,
+    _force_sheets_create,
+    _force_slides_create,
     _force_write_file,
 )
 
@@ -1128,11 +1542,20 @@ def execute_tool_force(
     ``core.tools.owner_approval``.
     """
     from core.tools.owner_approval import ejer_godkendt_kald
+    from core.tools.tool_execution_gateway import execute_force_tool_call
 
-    if owner_approved:
-        with ejer_godkendt_kald():
-            return _execute_tool_force_impl(name, arguments)
-    return _execute_tool_force_impl(name, arguments)
+    def _execute() -> dict[str, Any]:
+        if owner_approved:
+            with ejer_godkendt_kald():
+                return _execute_tool_force_impl(name, arguments)
+        return _execute_tool_force_impl(name, arguments)
+
+    return execute_force_tool_call(
+        name,
+        arguments,
+        execute=_execute,
+        internal=er_internt_kald(),
+    )
 
 
 # Emotional gate actions that may STOP a tool call. Everything else
@@ -1151,6 +1574,9 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
     if not handler:
         result = {"error": f"Unknown tool: {name}", "status": "error"}
         _record_tool_outcome_memory(name, arguments, result, mode="tool_force")
+        if not er_internt_kald():
+            from core.tools.tool_execution_gateway import _publish_undispatched
+            _publish_undispatched(name, arguments, result)
         return result
 
     # Emotional gate — can transform "execute" to escalate/verify/simplify
@@ -1166,7 +1592,23 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
         from core.services.emotional_controls import (
             apply_emotional_controls, format_gate_message,
         )
-        gate_action, gate_reason = apply_emotional_controls(kernel_action="execute")
+        # 11/11-2026 (side-9f7195dd18): kaldet her gik uden `risk`, saa det ramte
+        # funktionens default. Foer defaulten blev rettet til "high" betoed det at
+        # force-vejen slap ALT igennem; efter rettelsen blev den konservativ for
+        # alt — ogsaa en laesning. Ingen af delene er rigtigt: vaerktoejets egen art
+        # afgoer. `_tier_for_tool_name` er den kanoniske klassifikation (samme som
+        # gut-laget bruger), saa den genbruges frem for en ny tabel.
+        try:
+            from core.services.task_tool_mapping import (
+                TIER_IRREVERSIBLE, _tier_for_tool_name,
+            )
+            _risk = "high" if _tier_for_tool_name(name) == TIER_IRREVERSIBLE else "low"
+        except Exception:
+            # Kan klassifikationen ikke laeses, falder vi mod det der STANDLER.
+            _risk = "high"
+        gate_action, gate_reason = apply_emotional_controls(
+            kernel_action="execute", risk=_risk,
+        )
         if gate_action != "execute" and gate_reason:
             msg = format_gate_message(gate_action, gate_reason, tool_name=name)
             blocking = gate_action in _BLOCKING_GATE_ACTIONS
@@ -1185,9 +1627,18 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
                     "tool": name,
                 }
                 _record_tool_outcome_memory(name, arguments, result, mode="tool_force")
+                if not er_internt_kald():
+                    from core.tools.tool_execution_gateway import _publish_undispatched
+                    _publish_undispatched(name, arguments, result)
                 return result
     except Exception:
-        pass  # never block tool execution on emotional_controls errors
+        # Aldrig blokér — men heller ikke tavst: et kast her betyder at
+        # emotional_controls-gaten slet ikke blev vurderet, saa en blokering
+        # der SKULLE vaere sket, udebliver.
+        logger.warning(
+            "simple_tools: emotional_controls-gate kastede — kører uden gate for %r", name,
+            exc_info=True,
+        )
 
     event_bus.publish("tool.force_invoked", {
         "tool": name,
@@ -1197,6 +1648,12 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
     try:
         result = handler(arguments)
     except Exception as exc:
+        # Fejlen bæres korrekt videre som status=error, men uden exc_info mistede
+        # vi stack-tracen — og force-stien er netop den vej hvor en handler kan
+        # kaste uden at nogen ser hvorfor. Maalt 31/10-2026 var faldet tavst.
+        logger.warning(
+            "simple_tools: handler for %r kastede i force-stien", name, exc_info=True
+        )
         result = {"error": str(exc), "status": "error"}
 
     # Tools occasionally return None (e.g. from a pure side-effect handler);
@@ -1206,7 +1663,7 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
         result = {"status": "ok", "result": result}
 
     status = str(result.get("status", "ok"))
-    _completed_payload = {"tool": name, "status": status}
+    _completed_payload = byg_completed_payload(name, status, arguments, result)
     # R2 noise-reduktion: marker om et shell-kald reelt ændrer state, så
     # verification_gate kun tæller ægte mutationer (ikke grep/cat/git status).
     if name in ("bash", "bash_session_run"):
@@ -1216,8 +1673,15 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
                 str(arguments.get("command", ""))
             )
         except Exception:
-            pass
+            # Uden flaget taeller R2 ikke kommandoen som mutation, saa en ægte
+            # mutation gaar under radaren i den maaling gaten doemmer efter.
+            logger.warning(
+                "simple_tools: kunne ikke afgoere om shell-kaldet muterer — taeller ikke som mutation",
+                exc_info=True,
+            )
     event_bus.publish("tool.completed", _completed_payload)
+    from core.services.somatic_runtime_body import apply_tool_outcome
+    apply_tool_outcome(result, tool=name, status=status)
 
     # Outcome learning — same hook as execute_tool so force-path is observed too
     try:
@@ -1228,7 +1692,7 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
             outcome=outcome_label,
             weight=1.0,
         )
-    except Exception:
+    except Exception:  # self-safe: outcome-learning er fire-and-forget
         pass
 
     _record_tool_outcome_memory(name, arguments, result, mode="tool_force")
@@ -1236,23 +1700,7 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
     return result
 
 
-def _record_tool_outcome_memory(
-    name: str,
-    arguments: dict[str, Any],
-    result: dict[str, Any],
-    *,
-    mode: str,
-) -> None:
-    try:
-        from core.services.tool_outcome_memory import record_tool_outcome_memory
-        record_tool_outcome_memory(
-            tool_name=name,
-            arguments=arguments,
-            result=result,
-            mode=mode,
-        )
-    except Exception:
-        pass
+from core.tools.tool_outcome_recording import _record_tool_outcome_memory  # noqa: E402,F401
 
 
 # ── Operator-bridge tools udskilt til simple_tools_operator.py (Boy Scout, 2026-07) ──
@@ -1373,12 +1821,22 @@ from core.tools.simple_tools_web import (  # noqa: E402,F401
 # ── Native tools udskilt til simple_tools_native.py (Boy Scout, 2026-07) ──
 # initiativer/mood/memory/proposals/tasks/chronicles/notify/discord/home-assistant/
 # council/agenter/daemon/settings/project/central + load_more_tools + google/notes/hf.
-# Modulet ejer egen state (_DISCORD_*/_convene_council_*/_SENSITIVE_*). Re-importeret
-# her (dispatch-dict + tests). _convene_council_daily_* (muterbar) ejes af undermodulet.
+# Modulet ejer egen state (_DISCORD_*/_SENSITIVE_*). Re-importeret her
+# (dispatch-dict + tests).
 from core.tools.recall_tool import _exec_recall  # noqa: E402
+from core.tools.repo_recall_tool import _exec_repo_recall  # noqa: E402
+from core.tools.document_create_tools import (  # noqa: E402
+    _exec_pdf_create,
+    _exec_docx_create,
+    _exec_xlsx_create,
+    _exec_pptx_create,
+)
 from core.tools.simple_tools_native import (  # noqa: E402,F401
     _exec_list_initiatives,
     _exec_push_initiative,
+    _exec_decline_initiative,
+    _exec_abandon_initiative,
+    _exec_wonder_verdict,
     _exec_read_model_config,
     _exec_read_mood,
     _exec_adjust_mood,
@@ -1401,6 +1859,7 @@ from core.tools.simple_tools_native import (  # noqa: E402,F401
     _exec_trigger_heartbeat_tick,
     _exec_send_telegram_message,
     _exec_read_attachment,
+    _exec_observe_media,
     _exec_operator_channel,
     _exec_mcp,
     _exec_checkpoint,
@@ -1413,9 +1872,6 @@ from core.tools.simple_tools_native import (  # noqa: E402,F401
     _exec_discord_channel,
     _exec_search_chat_history,
     _exec_home_assistant,
-    _exec_convene_council,
-    _exec_council_status,
-    _exec_quick_council_check,
     _exec_spawn_agent_task,
     _exec_explore,
     _exec_send_message_to_agent,
@@ -1429,7 +1885,6 @@ from core.tools.simple_tools_native import (  # noqa: E402,F401
     _exec_eventbus_recent,
     _is_sensitive_setting,
     _exec_update_setting,
-    _exec_recall_council_conclusions,
     _exec_internal_api,
     _exec_my_project_status,
     _exec_my_project_journal_write,
@@ -1449,15 +1904,24 @@ from core.tools.simple_tools_native import (  # noqa: E402,F401
     _exec_github_list_prs,
     _exec_gmail_search,
     _exec_gmail_list,
+    _exec_gmail_modify,
+    _exec_gmail_filter_list,
+    _exec_gmail_filter_create,
+    _exec_gmail_filter_delete,
+    _exec_gmail_get,
     _exec_gmail_send,
     _exec_calendar_list_events,
     _exec_drive_search,
+    _exec_drive_download,
     _exec_docs_read,
     _exec_sheets_read,
     _exec_slides_read,
     _exec_calendar_create_event,
     _exec_docs_append,
+    _exec_docs_create,
     _exec_sheets_write,
+    _exec_sheets_create,
+    _exec_slides_create,
     _exec_pdf_read,
     _exec_note_add,
     _exec_note_list,
@@ -1469,28 +1933,42 @@ from core.tools.simple_tools_native import (  # noqa: E402,F401
     _DISCORD_CHANNEL_FETCH_RATE,
     _DISCORD_SEND_MIN_INTERVAL,
     _DISCORD_FETCH_MAX_PER_MINUTE,
-    _CONVENE_COUNCIL_DAILY_MAX,
     _SENSITIVE_SETTING_PATTERNS,
 )
 
 
 _TOOL_HANDLERS: dict[str, Any] = {
+    "run_code": _exec_run_code,
     "read_tool_result": _exec_read_tool_result,
     "read_self_docs": _exec_read_self_docs,
     "github_list_issues": _exec_github_list_issues,
     "github_list_prs": _exec_github_list_prs,
+    **GITHUB_PR_TOOL_HANDLERS,
     "gmail_search": _exec_gmail_search,
     "gmail_list": _exec_gmail_list,
+    "gmail_modify": _exec_gmail_modify,
+    "gmail_filter_list": _exec_gmail_filter_list,
+    "gmail_filter_create": _exec_gmail_filter_create,
+    "gmail_filter_delete": _exec_gmail_filter_delete,
+    "gmail_get": _exec_gmail_get,
     "gmail_send": _exec_gmail_send,
     "calendar_list_events": _exec_calendar_list_events,
     "drive_search": _exec_drive_search,
+    "drive_download": _exec_drive_download,
     "docs_read": _exec_docs_read,
     "sheets_read": _exec_sheets_read,
     "slides_read": _exec_slides_read,
     "calendar_create_event": _exec_calendar_create_event,
     "docs_append": _exec_docs_append,
     "sheets_write": _exec_sheets_write,
+    "docs_create": _exec_docs_create,
+    "sheets_create": _exec_sheets_create,
+    "slides_create": _exec_slides_create,
     "pdf_read": _exec_pdf_read,
+    "pdf_create": _exec_pdf_create,
+    "docx_create": _exec_docx_create,
+    "xlsx_create": _exec_xlsx_create,
+    "pptx_create": _exec_pptx_create,
     "note_add": _exec_note_add,
     "note_list": _exec_note_list,
     "note_search": _exec_note_search,
@@ -1568,16 +2046,23 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "reverse_geocode": _geo_tools.exec_reverse_geocode,
     "route_directions": _geo_tools.exec_route_directions,
     "nearby_search": _geo_tools.exec_nearby_search,
+    "google_weather": _geo_tools.exec_google_weather,
+    "google_air_quality": _geo_tools.exec_google_air_quality,
     "get_exchange_rate": _exec_get_exchange_rate,
+    "madopskrift": _exec_madopskrift,
     "get_news": _exec_get_news,
     "wolfram_query": _exec_wolfram_query,
     "list_initiatives": _exec_list_initiatives,
     "push_initiative": _exec_push_initiative,
+    "decline_initiative": _exec_decline_initiative,
+    "abandon_initiative": _exec_abandon_initiative,
+    "wonder_verdict": _exec_wonder_verdict,
     "read_model_config": _exec_read_model_config,
     "read_mood": _exec_read_mood,
     "adjust_mood": _exec_adjust_mood,
     "search_memory": _exec_search_memory,
     "recall": _exec_recall,
+    "repo_recall": _exec_repo_recall,
     "memory_graph_query": _exec_memory_graph_query,
     "resurface_old_memory": _exec_resurface_old_memory,
     "propose_source_edit": _exec_propose_source_edit,
@@ -1597,6 +2082,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "search_sessions": _exec_search_sessions,
     "send_telegram_message": _exec_send_telegram_message,
     "read_attachment": _exec_read_attachment,
+    "observe_media": _exec_observe_media,
     "operator_channel": _exec_operator_channel,
     "mcp": _exec_mcp,
     "checkpoint": _exec_checkpoint,
@@ -1608,18 +2094,19 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "discord_status": _exec_discord_status,
     "discord_channel": _exec_discord_channel,
     "home_assistant": _exec_home_assistant,
-    "convene_council": _exec_convene_council,
-    "council_status": _exec_council_status,
-    "quick_council_check": _exec_quick_council_check,
     "spawn_agent_task": _exec_spawn_agent_task,
     "scout_agent": _exec_explore,
-    # Gammelt navn (omdøbt 17/9-2026, Bjørn). Beholdt som skjult alias: Jarvis'
-    # MEMORY.md, dagbøger og gamle ture nævner `explore`, og et kald til et navn
-    # der pludselig ikke findes, er en tavs fejl. Står IKKE i definitionerne.
-    "explore": _exec_explore,
-    "send_message_to_agent": _exec_send_message_to_agent,
+    # `explore` er AFLYST (18/10-2026, Bjørn: «explore toolet er afskaffet.. du
+    # har din agent dispatch og scouts»). Aliaset stod her for at gamle kald
+    # ikke skulle fejle tavst — men et navn uden definition kan modellen
+    # alligevel ikke kalde, så det var kun død vægt der lod et afskaffet
+    # værktøj se levende ud for enhver der læste handler-kortet. Undersøgelse
+    # sker nu via `scout_agent` og `dispatch_agent`.
     "relay_to_agent": _exec_relay_to_agent,
-    "list_agents": _exec_list_agents,
+    "wt_bash": _exec_wt_bash,
+    "wt_write_file": _exec_wt_write_file,
+    "agent_note": _exec_agent_note,
+    **AGENT_CONTRACT_HANDLERS,
     "cancel_agent": _exec_cancel_agent,
     "daemon_status": _exec_daemon_status,
     "control_daemon": _exec_control_daemon,
@@ -1627,7 +2114,6 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "read_signal_surface": _exec_read_signal_surface,
     "eventbus_recent": _exec_eventbus_recent,
     "update_setting": _exec_update_setting,
-    "recall_council_conclusions": _exec_recall_council_conclusions,
     "analyze_image": _exec_analyze_image,
     "read_archive": _exec_read_archive,
     "internal_api": _exec_internal_api,
@@ -1646,18 +2132,11 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "browser_screenshot": _exec_browser_screenshot,
     "browser_find_tabs": _exec_browser_find_tabs,
     "browser_switch_tab": _exec_browser_switch_tab,
-    # ComfyUI tools
-    "comfyui_status": _exec_comfyui_status,
-    "comfyui_workflow": _exec_comfyui_workflow,
-    "comfyui_history": _exec_comfyui_history,
-    "comfyui_objects": _exec_comfyui_objects,
-    # Pollinations.ai free image gen (no RAM, no auth)
-    "pollinations_image": _exec_pollinations_image,
-    "pollinations_video": _exec_pollinations_video,
-    "pollinations_video_edit": _exec_pollinations_video_edit,
-    # OpenRouter paid image gen + edit (Gemini draws — sharp, vector-like)
-    "openrouter_image": _exec_openrouter_image,
-    "openrouter_image_edit": _exec_openrouter_image_edit,
+    # Media tools (ComfyUI, Pollinations, OpenRouter, Mermaid, Nano Banana AGY, Veo + budget)
+    **MEDIA_TOOL_HANDLERS,
+    "vis_graf": _exec_vis_graf,
+    "vaelg_flade": _exec_vaelg_flade,
+    "vis_widget": _exec_vis_widget,
     # HuggingFace serverless inference
     "hf_text_to_video": _exec_hf_text_to_video,
     "hf_transcribe_audio": _exec_hf_transcribe_audio,
@@ -1725,12 +2204,18 @@ _TOOL_HANDLERS: dict[str, Any] = {
     **IDENTITY_PIN_TOOL_HANDLERS,
     **UI_PANEL_TOOL_HANDLERS,
     **STATE_FLAG_TOOL_HANDLERS,
+    **BREACH_CHECK_TOOL_HANDLERS,
     **THINK_LANGUAGE_TOOL_HANDLERS,
     **COMPOSER_SUGGEST_TOOL_HANDLERS,
+    **NO_REPLY_TOOL_HANDLERS,
+    **MESSAGE_REACTION_TOOL_HANDLERS,
     **GATE_OVERRIDE_TOOL_HANDLERS,
     **APP_CONTROL_TOOL_HANDLERS,
     **DESK_VIEW_TOOL_HANDLERS,
     **DESK_BROWSER_TOOL_HANDLERS,
+    **DESKTOP_TOOL_HANDLERS,
+    # Commit uden shell — beskeden er et JSON-argument (30/10-2026).
+    **COMMIT_ATTRIBUTED_TOOL_HANDLERS,
     "todo_list": _exec_todo_list,
     "todo_set": _exec_todo_set,
     "todo_add": _exec_todo_add,
@@ -1756,6 +2241,9 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "flag_side_task": _exec_flag_side_task,
     "list_side_tasks": _exec_list_side_tasks,
     "dismiss_side_task": _exec_dismiss_side_task,
+    "snooze_side_task": _exec_snooze_side_task,
+    "update_side_task": _exec_update_side_task,
+    "wake_side_task": _exec_wake_side_task,
     "activate_side_task": _exec_activate_side_task,
     "smart_outline": _exec_smart_outline,
     # Calendar tools
@@ -1834,6 +2322,22 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "cross_agent_recall": _exec_cross_agent_recall,
     "schedule_self_wakeup": _exec_schedule_self_wakeup,
     "list_self_wakeups": _exec_list_self_wakeups,
+    # Selv-startede sessioner (4/10-2026). Motoren er visible_runs'
+    # start_autonomous_run; dette er knappen. Sessionen stempler Bjørns id
+    # og lander i hans liste i desk — se core/services/session_spawn.py.
+    "start_session": _exec_start_session,
+    # Min egen overdragelse til naeste session (4/10-2026). Capsulens oevrige
+    # felter skrives af systemet; dette skriver jeg selv — og det arves
+    # fremad, saa det ikke vaskes vaek af naeste maskin-genererede tur.
+    "write_handover": _exec_write_handover,
+    # Indbakken (Opgave 5). Navnet bor FEM steder — skema, eksekutor,
+    # dispatch, desk og mobil — og 2/10 ramte jeg tre af de fem i
+    # foerste forsoeg. De tre nye staar samlet, saa de kan taelles.
+    "inbox": _exec_inbox,
+    "inbox_done": _exec_inbox_done,
+    "inbox_drop": _exec_inbox_drop,
+    # Nexus-posten (6/12-2026): nye, rum, laes og svar i ét kald.
+    "nexus_post": _exec_nexus_post,
     "cancel_self_wakeup": _exec_cancel_self_wakeup,
     "mark_wakeup_consumed": _exec_mark_wakeup_consumed,
     "add_wakeup_extra": _exec_add_wakeup_extra,
@@ -1849,6 +2353,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "cancel_recurring": _exec_cancel_recurring,
     "set_recurring_channel": _exec_set_recurring_channel,
     "set_recurring_weekdays": _exec_set_recurring_weekdays,
+    "set_recurring_weekday_times": _exec_set_recurring_weekday_times,
     "get_notification_preferences": exec_get_notification_preferences,
     "set_notification_preferences": exec_set_notification_preferences,
     # Kurateret memory-topics (spec 2026-07-10 Spec B)
@@ -1873,6 +2378,14 @@ _TOOL_HANDLERS: dict[str, Any] = {
     **GOAL_TOOL_HANDLERS,
     # Behavioral decisions
     **DECISION_TOOL_HANDLERS,
+    **MANDATE_TOOL_HANDLERS,
+    # Pensionering af personligheds-poster (deterministisk, ordret match + bevis)
+    **PERSONALITY_RETIRE_TOOL_HANDLERS,
+    # CI-abonnement: bliv vækket når en bestemt kørsel er afgjort
+    **CI_SUBSCRIBE_TOOL_HANDLERS,
+    # Projekt- og tråd-livscyklus (dormant-triage 7/11-2026)
+    **PROJECT_PROGRESS_TOOL_HANDLERS,
+    **THREAD_LIFECYCLE_TOOL_HANDLERS,
     # Self-extending composite tools
     **COMPOSITE_TOOL_HANDLERS,
     # Stripe financial tools (wallet, balance, cards)
@@ -1934,33 +2447,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
 # Bjørns valg 21/9-2026: ét kort første gang i en samtale, derefter frit i den
 # samtale. At LÆSE — skærmbillede, musens position, vindueslisten — er frit;
 # uden dem kan modellen ikke se hvor den skal pege, og de ændrer ingenting.
-def _med_samtykke(navn: str, fn):
-    def _indpakket(args: dict[str, Any]) -> dict[str, Any]:
-        try:
-            from core.services import computer_use_samtykke as cs
-            sid = str(args.get("_runtime_session_id") or "")
-            # `_runtime_trust_all` er den samme vej godkendelsen kommer tilbage
-            # ad som for phone_adb: kortet besvares, kaldet køres igen med
-            # flaget sat. Da noterer vi samtykket for resten af samtalen.
-            if bool(args.get("_runtime_trust_all")):
-                cs.giv_samtykke(sid)
-            elif not cs.har_samtykke(sid):
-                return {
-                    "status": "approval_needed",
-                    "tool_name": navn,
-                    "message": (
-                        "Jarvis vil styre din mus og dit tastatur. "
-                        "Siger du ja, gælder det resten af denne samtale — "
-                        "du kan altid afbryde i desk."
-                    ),
-                    "command": f"{navn} {args.get('x', '')} {args.get('y', '')}".strip(),
-                }
-        except Exception:
-            logger.warning("computer-use-samtykke kunne ikke afgøres for %s — "
-                           "kaldet slippes IKKE igennem", navn, exc_info=True)
-            return {"status": "error", "error": "samtykke kunne ikke afgøres"}
-        return fn(args)
-    return _indpakket
+from core.tools.computer_consent_wrapper import _med_samtykke
 
 
 try:
@@ -1978,6 +2465,14 @@ except Exception:
         _TOOL_HANDLERS.pop(_navn, None)
 
 
+
+# ── Custom-tool-fabrik (spor 5): registrér persisterede værktøjer ved opstart.
+# Exec'er ingen krop — kun metadata + handlere. Fejl må ikke vælte opstarten.
+try:
+    from core.tools.custom_tool_factory import install as _install_custom_tools
+    _install_custom_tools(_TOOL_HANDLERS, TOOL_DEFINITIONS)
+except Exception:
+    logger.warning("custom_tool_factory kunne ikke indlæses", exc_info=True)
 
 
 # Owner-only tools (RBAC deny-list).
@@ -2047,6 +2542,12 @@ def get_tool_definitions(
             from core.identity.workspace_context import effective_role as _eff_role
             effective_role = _eff_role()
         except Exception:
+            # Fail-OPEN: "" giver owner-adgang i filteret. Et kast her udvider
+            # altsaa værktøjslisten i stedet for at indsnævre den.
+            logger.warning(
+                "simple_tools: rolle-opslag kastede i get_tool_definitions — behandler som owner (fail-open)",
+                exc_info=True,
+            )
             effective_role = ""
 
     effective_scope = scope if scope is not None else current_tool_scope()
@@ -2079,164 +2580,15 @@ def get_tool_definitions(
         return ud
 
 
-def _verify_hint_for(tool: str, result: dict[str, Any]) -> str | None:
-    """Build a brief, contextual verify-hint to attach to a mutation's result.
+# Resultatformatering: udskilt til core/tools/tool_result_format.py (Boy Scout,
+# 2026-10-07). Re-eksporteret saa kaldesteder og tests ikke braekker.
+from core.tools.tool_result_format import (  # noqa: E402,F401
+    _json_safe_default,
+    _signal_linjer,
+    _verify_hint_for,
+    format_tool_result_for_model,
+)
 
-    Phase 2 of the verification-gate honesty work (2026-05-14). Hints appear
-    INSIDE the tool result Jarvis just sees, in the same breath as the
-    mutation — instead of post-hoc in awareness 10 min later when focus
-    has moved on.
-
-    Returns None for non-mutation tools or for tools that don't have a
-    natural verify pairing (bash, memory writes etc — Jarvis decides).
-    """
-    if str(result.get("status") or "") != "ok":
-        return None
-    path = str(result.get("path") or "")
-    if tool in ("write_file", "edit_file", "publish_file", "stage_edit_file"):
-        # 10. sep 2026: write_file/edit_file bærer nu deres EGEN read-back fra
-        # disken (core/tools/file_tools_exec._disk_readback). Hintet må ikke
-        # længere sende Jarvis ud i et ekstra læs for at se noget han allerede
-        # har fået — det var samme «forbundet, men blind»-klasse: et hint der
-        # pegede væk fra beviset.
-        if result.get("readback"):
-            return (
-                "💡 Readback'en ovenfor er læst fra disken EFTER skrivningen — "
-                "er den ikke som du regnede med, så ret den nu."
-            )
-        if path:
-            return (
-                f"💡 Verify-hint: kør verify_file_contains(path='{path}', ...) "
-                "med en streng du forventer der står — eller bare read_file "
-                "for at se hvad du faktisk skrev."
-            )
-        return (
-            "💡 Verify-hint: read_file den fil du lige ændrede for at bekræfte "
-            "diff'en blev som du regnede med."
-        )
-    if tool in ("control_daemon", "restart_overdue_daemons"):
-        return (
-            "💡 Verify-hint: verify_service_active eller process_list for at "
-            "tjekke at servicen faktisk kører — restart-kommandoer fejler tit "
-            "stille."
-        )
-    if tool == "propose_git_commit":
-        return (
-            "💡 Verify-hint: git_log eller bash 'git status' for at bekræfte "
-            "commit'en landede og din working tree er som forventet."
-        )
-    if tool == "memory_upsert_section":
-        return (
-            "💡 Verify-hint: read_file MEMORY.md eller search_memory for at "
-            "bekræfte sektionen blev skrevet i den form du ville."
-        )
-    if tool == "send_discord_dm":
-        return (
-            "💡 Verify-hint: send_discord_dm bekræfter kun at API'et "
-            "accepterede beskeden. Selve leveringen verificeres af brugeren."
-        )
-    return None
-
-
-def _json_safe_default(o: Any) -> str:
-    """json.dumps default= — GARANTERER at serialisering af et tool-resultat
-    aldrig kaster. bytes → utf-8/base64, alt andet → str(). Uden dette crashede
-    et enkelt BLOB-felt (fx db_query) hele det synlige run med 'Object of type
-    bytes is not JSON serializable' (2026-07-10). Sidste forsvarslinje: ethvert
-    tool kan returnere hvad som helst uden at vælte streamet."""
-    if isinstance(o, (bytes, bytearray)):
-        b = bytes(o)
-        try:
-            return b.decode("utf-8")
-        except (UnicodeDecodeError, ValueError):
-            import base64
-            return f"<{len(b)} bytes base64:{base64.b64encode(b).decode('ascii')[:88]}>"
-    return str(o)
-
-
-def format_tool_result_for_model(
-    name: str, result: dict[str, Any], *, clip: bool = True,
-) -> str:
-    """Format a tool result as text for the model's context.
-
-    ``clip=False`` springer laengde-loftet over og returnerer HELE resultatet.
-    Bruges kun til det der PERSISTERES i tool-result-storen, aldrig til det der
-    laegges i samtalen — se `save_tool_result`-kaldet i chat_sessions.
-
-    Baggrund (5/9-2026): et resultat uden `text`-noegle dumpes som JSON og
-    klippes ved 8.000 tegn med hoved+hale bevaret. Bjoern saa gentagne gange
-    "midten mangler" — maalt: 728 gemte tool-resultater har et hul, i dag ét paa
-    131.200 tegn ud af 143.770. Beskeden i samtalen lover
-    "Use read_tool_result ... to inspect the full output", men den KLIPPEDE
-    tekst var det eneste der nogensinde blev gemt. Midten fandtes ingen steder.
-    """
-    status = result.get("status", "unknown")
-
-    if status == "error":
-        # `text` FOER `unknown error` (27/9-2026). 74 steder i vaerktoejerne
-        # laegger deres fejlbesked i `text` og ikke i `error` — `read_attachment`
-        # er en af dem. Uden dette fald tilbage viste hvert eneste af dem
-        # «unknown error», og den rigtige aarsag fandtes ingen steder i
-        # samtalen: beskeden VAR der, den blev kastet vaek her.
-        besked = result.get("error") or result.get("text") or "unknown error"
-        return f"[Tool {name} error: {besked}]"
-
-    if status == "blocked":
-        return f"[Tool {name} blocked: {result.get('error', 'blocked for safety')}]"
-
-    if status == "approval_needed":
-        return f"[Tool {name}: {result.get('message', 'requires user approval')}]"
-
-    # `text_full` vinder naar hele resultatet skal persisteres (6/9-2026).
-    # bash klipper SIG SELV inde i `_exec_bash` foer resultatet naar hertil,
-    # saa clip=False fik intet at arbejde med: den "fulde" gemte udgave var
-    # ogsaa klippet, og midten fandtes ingen steder. Maalt: 76.950 tegn ->
-    # 16.018, med 60.932 udeladt og ingen vej tilbage til dem. Fixet fra 5/9
-    # daekkede kun vaerktoejer der returnerer hele teksten og lader
-    # formateringen klippe.
-    text = ""
-    if not clip:
-        text = str(result.get("text_full") or "")
-    if not text:
-        text = result.get("text", "")
-    if not text:
-        # Human-friendly summaries for common tool results
-        path = result.get("path", "")
-        if name == "write_file" and path:
-            size = result.get("size", "")
-            text = f"Wrote {path}" + (f" ({size} bytes)" if size else "")
-        elif name == "edit_file" and path:
-            n = result.get("replacements", 0)
-            text = f"Edited {path} ({n} replacement{'s' if n != 1 else ''})"
-        else:
-            # Defense-in-depth: cap the raw JSON fallback so a tool returning a
-            # fat payload can't spill thousands of tokens into visible context.
-            # Raised from 1500 → 8000 so most tool results show in full.
-            # When still over limit, truncate gracefully — show the actual
-            # partial content rather than a useless "truncated" placeholder.
-            _MAX_FALLBACK_CHARS = 8000
-            _filtered = {k: v for k, v in result.items() if k != "status"}
-            _dumped = json.dumps(
-                _filtered, ensure_ascii=False, indent=2, default=_json_safe_default
-            )
-            if not clip or len(_dumped) <= _MAX_FALLBACK_CHARS:
-                text = _dumped
-            else:
-                # Bevar HOVED+HALE (ikke kun head) ved linje-grænser — slutningen af et struktureret
-                # tool-resultat er ofte det vigtigste. Se text_clip.clip_head_tail.
-                _keys = ", ".join(sorted(_filtered.keys())) or "<none>"
-                text = (
-                    _clip_head_tail(_dumped, limit=_MAX_FALLBACK_CHARS)
-                    + f"\n[keys: {_keys}. Tilføj en 'text'-nøgle i toolets exec for et rent resumé.]"
-                )
-
-    # Phase 2 of verification-gate honesty (2026-05-14): attach a brief
-    # verify hint to mutation results so it lands in the SAME breath as
-    # the mutation, not 10 min later in post-hoc awareness.
-    hint = _verify_hint_for(name, result)
-    if hint:
-        return f"{text}\n\n{hint}"
-    return text
 
 
 

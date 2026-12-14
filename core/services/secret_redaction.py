@@ -64,6 +64,22 @@ _MOENSTRE: tuple[re.Pattern[str], ...] = (
     # det i ARGUMENTERNE — naesten alle en `curl -H "Authorization: Bearer …"`
     # paa en bash-kommandolinje. Den form gaar ogsaa i prompten.
     re.compile(r"(?i)\bbearer\s+([A-Za-z0-9._\-+/=]{16,})"),
+    # (7/12-2026, review R3) Tre former der slap igennem — alle målt ved at
+    # køre redact() på syntetiske værdier, ikke ved at læse mønstrene.
+    #
+    # Discord bot-token: tre punktum-adskilte segmenter (id, tidsstempel, HMAC).
+    # `(?!eyJ)` holder en JWT ude — den ejer bearer-mønstret ovenfor, og dens
+    # segmenter har helt andre længder.
+    re.compile(r"\b(?!eyJ)[A-Za-z0-9_-]{23,28}\.[A-Za-z0-9_-]{6,7}\.[A-Za-z0-9_-]{27,}\b"),
+    # Credentials i en URL (bruger og adgangskode foran @ i vært-delen). Kun
+    # adgangskoden maskeres, så man stadig kan se hvilken tjeneste og bruger.
+    re.compile(r"\b[A-Za-z][A-Za-z0-9+.\-]{1,15}://[^/\s:@\"']*:([^/\s@\"']+)@"),
+    # AWS secret access key: 40 tegn base64, med ordet `secret` foran — med
+    # eller uden `=`/`:`. Access key-id'et (AKIA…) fanges allerede ovenfor.
+    re.compile(
+        r"(?i)\b(?:aws[_-]?)?secret(?:[_-]?access)?(?:[_-]?key)?\b\s*[:=]?\s*[\"']?"
+        r"([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])"
+    ),
 )
 
 
@@ -87,6 +103,26 @@ def redact(text: str) -> str:
         else:
             ud = m.sub(_MASKE, ud)
     return ud
+
+
+def redact_structure(value):
+    """Maskér hemmeligheder i HVER streng-værdi i en struktur. Muterer ikke inddata.
+
+    (7/12-2026, review R9) Brug denne — ikke ``redact(json.dumps(x))`` — når en
+    struktur skal gemmes. ``json.dumps`` skriver et linjeskift som de to tegn
+    ``\\n`` og en tab som ``\\t``, så en nøgle der STARTER en linje står efter
+    bogstavet «n»/«t» og matcher ikke de ord-grænse-forankrede mønstre. Målt:
+    ``sk-ant-…``, ``ghp_…``, ``api_key=…`` og ``password: …`` lækkede alle efter
+    et linjeskift — netop den form en læst .env/config har. Her redigeres hver
+    værdi som den rå tekst den er.
+    """
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {k: redact_structure(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_structure(v) for v in value]
+    return value
 
 
 def read_for_prompt(path) -> str | None:

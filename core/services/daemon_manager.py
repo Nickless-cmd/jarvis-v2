@@ -162,7 +162,7 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "reset_var": "_last_tick_at",
         "reset_value": None,
         "default_cadence_minutes": 1440,
-        "default_enabled": False,  # PENSIONERET 2026-07-15 — cluster_innervoice overtager; _latest_wonder-output BEVARET (convene_judge/proactivity_bridge/visible_inner_life)
+        "default_enabled": False,  # PENSIONERET 2026-07-15 — cluster_innervoice overtager; _latest_wonder-output BEVARET (persisted surface + visible prompt)
         "retired": "2026-07-15",
         "description": "[PENSIONERET → cluster_innervoice] Self-generated philosophical questions from self-observation",
     },
@@ -265,6 +265,19 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "retired": "2026-07-15",
         "description": "[PENSIONERET → cluster_relation] Theory of mind — models user preferences and patterns",
     },
+    "user_hensyn": {
+        "module": "core.services.user_hensyn",
+        "reset_var": "_last_tick_at",
+        "reset_value": None,
+        "default_cadence_minutes": 60,
+        "default_enabled": True,
+        "description": (
+            "Handlingsrelevante HENSYN om brugeren med varig/situationel levetid. "
+            "Måler indhold, ikke stil (det gør user_model). Hver linje bærer sin "
+            "egen grænse, og et hensyn der ikke rammer et svar i N_TURE_UDEN_EFFEKT "
+            "ture erklæres støj og fjernes."
+        ),
+    },
     "desire": {
         "module": "core.services.desire_daemon",
         "reset_var": "_last_generated_at",
@@ -273,24 +286,6 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "default_enabled": False,  # PENSIONERET 2026-07-15 — cluster_affect overtager (samme generering, én familie-gate)
         "retired": "2026-07-15",
         "description": "[PENSIONERET → cluster_affect] Emergent appetites with intensity-based lifecycle",
-    },
-    "autonomous_council": {
-        "module": "core.services.autonomous_council_daemon",
-        "reset_var": "_last_council_at",
-        "reset_value": None,
-        "default_cadence_minutes": 30,
-        "default_enabled": False,  # PENSIONERET 2026-07-13 (Lag 6) — convene_judge overtager; motor (convene_council + council_deliberation_controller) bevaret. GENINDSAT i cognition-familien 5/9, TAGET UD IGEN 15/9 (cluster_daemon._COGNITION_UNCONDITIONAL) — den blinde trigger er vaek, motoren intakt.
-        "retired": "2026-07-13",
-        "description": "[PENSIONERET] Blind, automatisk raadsindkaldelse via signal-scoring — ingen familie kalder den laengere (taget ud 15/9-2026). Motoren (convene_council + council_deliberation_controller + council-tabellerne) er intakt: raadet samles kun on-demand.",
-    },
-    "council_memory": {
-        "module": "core.services.council_memory_daemon",
-        "reset_var": "_last_llm_call_at",
-        "reset_value": None,
-        "default_cadence_minutes": 10,
-        "default_enabled": False,  # PENSIONERET 2026-07-15 — cluster_memory overtager (GATED LLM member bag familiens ÉNE should_generative_fire — cooldown-timer LLM → salience-gatet; self-throttler stadig 10min cooldown). council.memory_injected + heartbeat council_memory-context BEVARET.
-        "retired": "2026-07-15",
-        "description": "[PENSIONERET → cluster_memory] Injects relevant past council conclusions into heartbeat context",
     },
     "signal_decay": {
         "module": "core.services.signal_decay_daemon",
@@ -555,6 +550,16 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "default_enabled": True,
         "description": "Fase C: 60min self-heal — 3+ providers nede samtidig → eskalér til Bjørn (Discord); model-drift (404) fjernes reaktivt",
     },
+    "peak_varsel": {
+        "module": "core.services.peak_varsel_daemon",
+        "reset_var": "_unused_reset_marker",
+        "reset_value": None,
+        "default_cadence_minutes": 5,
+        # Sikkert at auto-køre: sender højst ÉT varsel pr. vindue (dedup i
+        # runtime_state_kv), kun man-fre, kun dagvinduet. Nul LLM-tokens.
+        "default_enabled": True,
+        "description": "Varsel 15 min før DeepSeeks myldretid åbner (man-fre, dagvinduet) → notifikations-feed + mobil push",
+    },
     "cluster_somatic": {
         "module": "core.services.cluster_daemon",
         "reset_var": "_SOMATIC_FAMILY",
@@ -664,9 +669,13 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         # memory_write_queue + council_memory foldet ind i ÉN Central-styret familie
         # (i cluster_daemon_families.py — cluster_daemon.py har ramt 1500-linjers
         # kodegrænsen). Kører LIVE (prove-then-retire END STATE) — de 8 gamle daemons
-        # er PENSIONERET (default_enabled=False, retired 2026-07-15). To tiers: DET ENE
-        # LLM-medlem (council_memory, tidl. cooldown-timer LLM) bag familiens ÉNE
-        # should_generative_fire event-gate → salience-gatet; de 7 non-LLM
+        # er PENSIONERET (default_enabled=False, retired 2026-07-15).
+        #
+        # 7/10-2026: familiens ENESTE LLM-medlem var `council_memory`, som
+        # injicerede tidligere raadskonklusioner i heartbeat-konteksten. Det
+        # medlem er fjernet med den blinde indkaldelse — familien har nu
+        # INGEN LLM-medlemmer, og `should_generative_fire`-gaten har derfor
+        # intet at gate. De 7 non-LLM
         # vedligeholdelses-medlemmer kører UBETINGET hver tick med hver deres interne
         # cadence (write_queue 120s, decay 24t, pruning 6t, maintenance 12t,
         # consolidation 24t, associative ~2min, safeguard hver tick). memory_write_queue
@@ -675,7 +684,7 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         # fungerende live tick. default_cadence_minutes=2 markerer den hyppigste rytme
         # (write_queue-drain); heartbeaten gater på is_enabled, medlemmerne
         # self-throttler. Self-safe: ét fejlende medlem blokerer aldrig de andre.
-        "description": "cluster-daemon FAMILIE #6 (memory/maintenance) LIVE: council_memory (gated LLM, ÉN event-gate) + memory_write_queue+memory_decay+memory_pruning+memory_maintenance+memory_safeguard+selective_consolidation+associative_recall (non-LLM, ubetinget) foldet i ÉN familie; erstatter de 8 pensionerede daemons; bevarer alle outputs (write-queue-drain, rediscovery, recall-persistens, council-injektion).",
+        "description": "cluster-daemon FAMILIE #6 (memory/maintenance) LIVE: memory_write_queue+memory_decay+memory_pruning+memory_maintenance+memory_safeguard+selective_consolidation+associative_recall (non-LLM, ubetinget) foldet i ÉN familie; erstatter de 8 pensionerede daemons; bevarer write-queue-drain, rediscovery og recall-persistens. Raads-injektionen (council_memory, familiens eneste LLM-medlem) er fjernet 7/10-2026 — familien har nu nul LLM-medlemmer.",
     },
     "cluster_aesthetic": {
         "module": "core.services.cluster_daemon_families",
@@ -855,13 +864,66 @@ def get_effective_cadence(name: str) -> int:
     return int(_REGISTRY[name]["default_cadence_minutes"])
 
 
+#: Felter der svarer på «hvad udrettede tikket», og som derfor skal stå FØRST i
+#: resuméet. Resten følger efter i deres egen rækkefølge.
+_SUMMARY_FORTRIN: tuple[str, ...] = (
+    "status", "members_ran", "member_errors", "members_skipped", "ryddet",
+    "error", "skipped",
+)
+#: Tegn-budget for resuméet. En grænse der klipper i tavshed er værre end ingen,
+#: så en afkortning navngives — se `_tick_resume`.
+_SUMMARY_MAKS_TEGN = 400
+
+
+def _tick_resume(result: dict[str, Any]) -> str:
+    """Et resumé der kan svare på om et medlem kørte.
+
+    ## Hullet (målt 6/10-2026)
+
+    Resuméet var ``", ".join(... for k, v in list(result.items())[:3])``. For
+    ``cluster_infra`` er de tre første nøgler ``family``, ``shadow`` og
+    ``gate_calls``, så ledgeren stod på::
+
+        family: cluster_infra, shadow: False, gate_calls: 1
+
+    ``members_ran`` — det ENESTE felt der siger hvilke medlemmer der faktisk
+    kørte — lå efter snittet og nåede aldrig frem. Da `visible_drift_cleanup`
+    ikke fejede en zombie der havde stået fejeberettiget i 18 minutter, fandtes
+    der derfor ingen måde at se udefra om medlemmet overhovedet blev nået. Det
+    måtte gættes, og et gæt kostede en forkert konklusion.
+
+    En grænse på antal NØGLER skjuler halen uden at sige det. Her er grænsen
+    derfor på tegn, de svarende felter står først, og bliver der klippet, står
+    der hvor mange felter der mangler.
+
+    Bærer resultatet selv en ``summary``-streng, er den kalderens eget ord og
+    vinder over alt dette.
+    """
+    egen = result.get("summary")
+    if isinstance(egen, str) and egen.strip():
+        return egen.strip()[:_SUMMARY_MAKS_TEGN]
+
+    noegler = [k for k in _SUMMARY_FORTRIN if k in result]
+    noegler += [k for k in result if k not in _SUMMARY_FORTRIN and k != "summary"]
+
+    dele: list[str] = []
+    brugt = 0
+    for i, k in enumerate(noegler):
+        del_ = f"{k}: {result[k]}"
+        if brugt + len(del_) > _SUMMARY_MAKS_TEGN and dele:
+            return ", ".join(dele) + f", …+{len(noegler) - i} felter"
+        dele.append(del_)
+        brugt += len(del_) + 2
+    return ", ".join(dele)
+
+
 def record_daemon_tick(name: str, result: dict[str, Any]) -> None:
     """Record last_run_at and a summary of the tick result. Called by heartbeat_runtime."""
     if name not in _REGISTRY:
         return
     now = datetime.now(UTC).isoformat()
-    summary = ", ".join(f"{k}: {v}" for k, v in list(result.items())[:3])
-    _set_daemon_state(name, {"last_run_at": now, "last_result_summary": summary})
+    _set_daemon_state(
+        name, {"last_run_at": now, "last_result_summary": _tick_resume(result or {})})
 
 
 def _hours_since(iso: str | None) -> float | None:

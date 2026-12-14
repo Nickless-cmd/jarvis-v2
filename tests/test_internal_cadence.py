@@ -34,6 +34,11 @@ def _reset_cadence_state():
     cadence_mod._last_tick_at = ""
     cadence_mod._last_tick_results.clear()
     yield
+    # Stop persistente workers (18/10-2026): de er daemon-tråde der lever
+    # videre, så uden dette ville hver test efterlade en tråd og en
+    # DB-forbindelse — og testsuiten selv blive den lækage den måler på.
+    for _navn in list(cadence_mod._workers):
+        cadence_mod._stop_worker(_navn)
     cadence_mod._i_flugt.clear()
     cadence_mod._producers.clear()
     cadence_mod._last_run_at.clear()
@@ -201,6 +206,41 @@ def test_tick_dispatches_in_priority_order(isolated_runtime) -> None:
     result = cadence.run_cadence_tick(trigger="test")
     assert order == ["high_priority", "mid_priority", "low_priority"]
     assert set(result["ran"]) == {"high_priority", "mid_priority", "low_priority"}
+
+
+def test_tick_budget_udsaetter_overskud_uden_at_tabe_det(isolated_runtime) -> None:
+    """Synkroniserede producenter fordeles over minutter, ikke droppes."""
+    cadence = isolated_runtime.internal_cadence
+    kaldt: list[str] = []
+    total = cadence._MAX_DISPATCHES_PER_TICK + 3
+
+    for i in range(total):
+        navn = f"samlet-{i:02d}"
+
+        def run_fn(*, trigger, last_visible_at="", _navn=navn):
+            kaldt.append(_navn)
+            return {"ran": True}
+
+        cadence.register_producer(ProducerSpec(
+            name=navn,
+            cooldown_minutes=60,
+            visible_grace_minutes=0,
+            run_fn=run_fn,
+            priority=5,
+        ))
+
+    first = cadence.run_cadence_tick(trigger="samlet-1")
+    assert len(first["ran"]) == cadence._MAX_DISPATCHES_PER_TICK
+    assert first["deferred"] == [
+        f"samlet-{i:02d}"
+        for i in range(cadence._MAX_DISPATCHES_PER_TICK, total)
+    ]
+    assert len(kaldt) == cadence._MAX_DISPATCHES_PER_TICK
+
+    second = cadence.run_cadence_tick(trigger="samlet-2")
+    assert second["ran"] == first["deferred"]
+    assert second["deferred"] == []
+    assert len(kaldt) == total
 
 
 # ---------------------------------------------------------------------------
@@ -419,6 +459,41 @@ def test_dep_stale_when_parent_ran_too_long_ago(isolated_runtime) -> None:
     assert status == "blocked" and "dependency-stale:parent" in reason
 
 
+def test_dep_satisfied_af_holdbart_claim_efter_genstart(isolated_runtime) -> None:
+    """VAGT (5/11-2026): dependency-grenen skal læse den HOLDBARE kilde.
+
+    Målt 4/11-2026: efter en genstart stod 12 producers i indre-liv-kæden
+    permanent som ``dependency-not-met:brain_continuity`` — selv om
+    brain_continuity HAVDE et holdbart claim fra samme dag. Årsagen var at
+    denne gren kun læste ``_last_run_at``, som er en hukommelses-ordbog der
+    tømmes ved genstart, mens cooldown-grenen nedenfor allerede havde
+    ``cadence_claims`` som fallback.
+
+    Scenariet her ER genstarten: ``_last_run_at`` er tom, men forælderen har
+    et holdbart claim inden for sit cooldown-vindue. Barnet skal være ``due``.
+    """
+    from core.services import cadence_claims
+
+    parent = ProducerSpec(name="parent", cooldown_minutes=30, visible_grace_minutes=0,
+                          run_fn=lambda **_k: {}, priority=5)
+    cadence_mod.register_producer(parent)
+    child, _ = _make_recorder("child")
+    child.depends_on = ["parent"]
+    now = datetime.now(UTC)
+
+    # Genstarten: hukommelsen er tom, kun den holdbare tilstand er tilbage.
+    cadence_mod._last_run_at.pop("parent", None)
+    cadence_claims.note_producer_ran("parent", now=now - timedelta(minutes=20))
+
+    status, reason = _evaluate_producer(
+        child, now=now, last_visible_at=None, ran_this_tick=set(),
+    )
+    assert status == "due", (
+        "barnet blev blokeret selv om foraelderen havde et holdbart claim "
+        f"inden for sit vindue — status={status} reason={reason}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Traad-laek ved timeout (målt 26/9-2026)
 # ---------------------------------------------------------------------------
@@ -501,3 +576,171 @@ def test_registret_vokser_ikke_naar_traaden_er_doed(isolated_runtime, monkeypatc
     _t.sleep(1.0)
     assert cadence_mod.stadig_i_flugt("kort") is False
     assert "kort" not in cadence_mod._i_flugt, "den doede traad blev liggende"
+
+
+# ---------------------------------------------------------------------------
+# Worker-genbrug: DB-forbindelsen fødes ÉN gang, ikke pr. kørsel (18/10-2026)
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Sen succes (22/11-2026)
+# ---------------------------------------------------------------------------
+#
+# Naar `ferdig.wait()` gav op, blev resultatet i `box["r"]` laest ALDRIG — saa
+# en koersel der blev faerdig efter 76 s var en succes der forsvandt i tavshed,
+# og `report_background_recovered` blev aldrig kaldt. Det er praecis den vej
+# der lod posterne ophobe sig.
+
+
+def test_sen_succes_rapporteres_naar_kalderen_har_opgivet(isolated_runtime, monkeypatch):
+    import time as _t
+    kaldt = []
+    monkeypatch.setattr(cadence_mod, "_rapporter_sen_succes",
+                        lambda navn: kaldt.append(navn))
+
+    def run_fn(*, trigger: str, last_visible_at: str = ""):
+        _t.sleep(0.25)
+        return {"ran": True}
+
+    spec = ProducerSpec(name="sen_succes_probe", cooldown_minutes=0,
+                        visible_grace_minutes=0, run_fn=run_fn, priority=5)
+    try:
+        cadence_mod._run_producer_bounded(
+            spec, trigger="test", last_visible_at="", timeout_s=0.05)
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("timeout blev ikke rejst")
+
+    # Workeren bliver faerdig bagefter — den skal selv melde succesen.
+    for _ in range(80):
+        if kaldt:
+            break
+        _t.sleep(0.05)
+    assert kaldt == ["sen_succes_probe"], \
+        "en sen succes forsvandt i tavshed — posten kan ikke lukke sig selv"
+
+
+def test_workeren_genbruges_saa_db_forbindelsen_ikke_foedes_pr_koersel(isolated_runtime):
+    """Kernen i fixet: samme tråd → samme thread-lokale SQLite-forbindelse.
+
+    Før 18/10-2026 startede hver kørsel en NY tråd. `db_core._conn_pool` er
+    `threading.local()`, så hver tråd åbnede sin egen forbindelse — og
+    `sqlite3` nægter at lade en anden tråd lukke den, så den blev liggende i
+    poolen som forældreløs. Målt: 9.912 pool-fødsler på 16 timer (~10/minut),
+    hver med WAL-åbning + PRAGMA×2.
+
+    Testen måler det direkte: tråd-identiteten og forbindelses-objektets id
+    skal være UÆNDRET på tværs af tre kørsler.
+    """
+    import threading as _th
+
+    from core.runtime import db_core
+
+    traade: list[int] = []
+    forbindelser: list[int] = []
+
+    def run_fn(*, trigger, last_visible_at=""):
+        traade.append(_th.get_ident())
+        forbindelser.append(id(db_core.connect()))
+        return {"ran": True}
+
+    register_producer(ProducerSpec(
+        name="genbrug", cooldown_minutes=0, visible_grace_minutes=0,
+        run_fn=run_fn, priority=5,
+    ))
+
+    for _ in range(3):
+        run_cadence_tick(trigger="test")
+
+    assert len(traade) == 3, f"producenten kørte ikke tre gange: {traade}"
+    assert len(set(traade)) == 1, f"tråden blev skiftet mellem kørsler: {traade}"
+    assert len(set(forbindelser)) == 1, (
+        f"DB-forbindelsen blev født på ny pr. kørsel: {forbindelser}"
+    )
+
+
+def test_en_worker_pr_producent_ikke_en_pr_koersel(isolated_runtime):
+    """Registret skal have ÉN worker pr. producer — ikke en der vokser."""
+    calls: list[int] = []
+
+    def run_fn(*, trigger, last_visible_at=""):
+        calls.append(1)
+        return {"ran": True}
+
+    for navn in ("a", "b"):
+        register_producer(ProducerSpec(
+            name=navn, cooldown_minutes=0, visible_grace_minutes=0,
+            run_fn=run_fn, priority=5,
+        ))
+
+    for _ in range(4):
+        run_cadence_tick(trigger="test")
+
+    assert len(calls) == 8, f"forventede 4 kørsler × 2 producenter: {len(calls)}"
+    assert set(cadence_mod._workers) == {"a", "b"}, (
+        f"worker-registret voksede: {sorted(cadence_mod._workers)}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Genbrug af tråd og DB-forbindelse (18/10-2026)
+# ---------------------------------------------------------------------------
+#
+# `core.runtime.db_core._conn_pool` er `threading.local()`. Derfor er
+# «genbruges tråden?» og «genbruges DB-forbindelsen?» det SAMME spørgsmål —
+# og det er hele pointen med de persistente workers: før startede hver kørsel
+# en ny tråd, som åbnede en frisk SQLite-forbindelse der per konstruktion
+# ikke kunne lukkes af en anden tråd. Målt: 9.912 pool-fødsler på 16 timer.
+
+
+def test_samme_producer_genbruger_traad_og_thread_lokal_forbindelse():
+    import threading as _th
+
+    traade: list[int] = []
+    lokalt: list[object] = []
+    _markoer = _th.local()
+
+    def run_fn(*, trigger: str, last_visible_at: str = "") -> dict[str, object]:
+        traade.append(_th.get_ident())
+        # Thread-lokal state der KUN overlever hvis det er samme tråd —
+        # præcis den mekanisme pool-forbindelsen hviler på.
+        lokalt.append(getattr(_markoer, "sat", None))
+        _markoer.sat = "ja"
+        return {"ran": True}
+
+    register_producer(ProducerSpec(name="genbrug", cooldown_minutes=0,
+                                   visible_grace_minutes=0, run_fn=run_fn, priority=5))
+    for _ in range(5):
+        run_cadence_tick(trigger="test")
+
+    assert len(traade) == 5, f"producenten koerte {len(traade)} gange, ikke 5"
+    assert len(set(traade)) == 1, (
+        f"der blev brugt {len(set(traade))} traade — traaden blev ikke genbrugt"
+    )
+    assert lokalt == [None, "ja", "ja", "ja", "ja"], (
+        f"thread-lokal state overlevede ikke: {lokalt}"
+    )
+
+
+def test_en_haengende_producer_blokerer_ikke_de_andre(monkeypatch):
+    """Én fast tråd pr. producer — ikke én delt. Ellers ville en hængende
+    producent fryse hele cadence-laget, som er den fejl 17/6-fixet fjernede."""
+    monkeypatch.setattr(cadence_mod, "_PRODUCER_TIMEOUT_S", 0.2)
+    spec_langsom, _ = _langsom("haenger", 3.0)
+    spec_langsom.priority = 1  # kører først
+    register_producer(spec_langsom)
+
+    koerte: list[str] = []
+
+    def hurtig_fn(*, trigger: str, last_visible_at: str = "") -> dict[str, object]:
+        koerte.append("hurtig")
+        return {"ran": True}
+
+    register_producer(ProducerSpec(name="hurtig", cooldown_minutes=0,
+                                   visible_grace_minutes=0, run_fn=hurtig_fn, priority=9))
+    run_cadence_tick(trigger="test")
+
+    assert koerte == ["hurtig"], (
+        "den hurtige producent blev blokeret af den haengende — workerne er delt"
+    )

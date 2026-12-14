@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { PauseAndAskCard } from './PauseAndAskCard'
 import { ToolCard } from './ToolCard'
 import { BlocksRenderer } from './BlocksRenderer'
+import { RaekkeTranskript } from './RaekkeTranskript'
 import { onPauseSvar } from '../../lib/pauseAsk'
 
 const ask = {
@@ -20,18 +21,58 @@ describe('PauseAndAskCard', () => {
     expect(screen.getByRole('button', { name: 'Nej, bare ret' })).toBeTruthy()
   })
 
-  it('sender option-teksten videre som svar ved klik', () => {
+  it('sender først et enkelt valg ved Send svar', () => {
     const set = vi.fn()
     const af = onPauseSvar(set)
     render(<PauseAndAskCard ask={ask} />)
     fireEvent.click(screen.getByRole('button', { name: 'Ja, split først' }))
+    expect(set).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Send svar' }))
     expect(set).toHaveBeenCalledWith('Ja, split først')
+    expect(screen.getByRole('status')).toHaveTextContent('Dit svar: Ja, split først')
+    expect(screen.getByRole('button', { name: 'Svar sendt' })).toBeDisabled()
     af()
   })
 
-  it('siger til når der ingen knapper er, i stedet for at stå tom', () => {
+  it('samler flere markerede valg i ét svar når Jarvis tillader det', () => {
+    const set = vi.fn()
+    const af = onPauseSvar(set)
+    render(<PauseAndAskCard ask={{ ...ask, options: ['Desk', 'Mobil', 'Web UI'], allowMultiple: true }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Desk' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mobil' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send svar' }))
+    expect(set).toHaveBeenCalledWith('Jeg vælger:\n- Desk\n- Mobil')
+    af()
+  })
+
+  it('lader et eget svar erstatte de markerede muligheder', () => {
+    const set = vi.fn()
+    const af = onPauseSvar(set)
+    render(<PauseAndAskCard ask={ask} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, split først' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Skriv dit eget svar' }), { target: { value: 'Spørg mig i morgen' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send svar' }))
+    expect(set).toHaveBeenCalledWith('Spørg mig i morgen')
+    af()
+  })
+
+  it('giver et skrivefelt når Jarvis ikke har forslag', () => {
     render(<PauseAndAskCard ask={{ ...ask, options: [] }} />)
-    expect(screen.getByText(/Svar i feltet/)).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Skriv dit eget svar' })).toBeTruthy()
+  })
+
+  it('har et kryds der lukker uden at sende et svar', () => {
+    // 15/11-2026 (Bjørn): «det mangler et kryds til at trykke den væk hvis man
+    // ikk vil bruge den». Krydset må ikke gå gennem svar-kanalen — et afvist
+    // spørgsmål er ikke et svar og skal ikke sende en opdigtet besked i run'et.
+    const sendt = vi.fn()
+    const lukket = vi.fn()
+    const af = onPauseSvar(sendt)
+    render(<PauseAndAskCard ask={ask} onLuk={lukket} />)
+    fireEvent.click(screen.getByLabelText('luk'))
+    expect(lukket).toHaveBeenCalledTimes(1)
+    expect(sendt).not.toHaveBeenCalled()
+    af()
   })
 })
 
@@ -63,5 +104,16 @@ describe('ToolCard · pause_and_ask', () => {
 
     expect(screen.getByText(ask.question)).toBeTruthy()
     expect(container.querySelector('.toolgroup')).toBeNull()
+  })
+
+  it('står uden for Code-visningens sammenfoldede arbejdsspor', () => {
+    const json = JSON.stringify({ kind: 'pause_and_ask', ...ask })
+    const { container } = render(
+      <RaekkeTranskript blocks={[blok(json) as never]} streaming />,
+    )
+
+    expect(screen.getByText(ask.question)).toBeVisible()
+    expect(container.querySelector('.rv-inline-question')).toBeTruthy()
+    expect(container.querySelector('.rv-gruppe')).toBeNull()
   })
 })

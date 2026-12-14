@@ -16,6 +16,13 @@ export interface Notifikation {
   oprettet: string
   kan_afgoere: boolean
   foraeldet: boolean
+  data?: {
+    version?: string
+    phase?: 'building' | 'ready' | 'failed'
+    progress?: number
+    label?: string
+    workflow_url?: string
+  }
 }
 
 export interface Feed { poster: Notifikation[]; antal: number; venter: number }
@@ -64,7 +71,8 @@ export async function afgoerNotifikation(
 }
 
 export async function setNotifikation(config: ApiConfig, id: string): Promise<void> {
-  await apiFetch(config, `/notifikationer/${encodeURIComponent(id)}/set`, { method: 'POST' })
+  const svar = await apiFetch<{ ok: boolean }>(config, `/notifikationer/${encodeURIComponent(id)}/set`, { method: 'POST' })
+  if (!svar.ok) throw new Error('Notifikationen kunne ikke afsluttes.')
 }
 
 export async function hentNotifikationsValg(config: ApiConfig): Promise<{ valg: Record<string, string> }> {

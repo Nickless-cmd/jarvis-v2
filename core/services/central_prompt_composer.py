@@ -48,7 +48,139 @@ _DEFAULT_TAIL_WEIGHTS: dict[tuple[str, str], float] = {
     ("spørgsmål", "room entities"): 0.2,
     ("spørgsmål", "subagent completion digest"): 0.2,
     ("spørgsmål", "self mutation lineage"): 0.2,
+    # Model-pools er live-telemetri om agent- og cheap-lane-kapacitet. Den hører
+    # i maskinrummet, ikke i en samtale — målt 22/10-2026: den var den ENESTE
+    # tunge hale-sektion der stadig kom med i "samtale", fordi den manglede en
+    # vægt og derfor faldt til 1.0.
+    ("samtale", "model pools"): 0.2,
+    ("spørgsmål", "model pools"): 0.2,
 }
+
+#: Konservative standard-vægte for AWARENESS-halen — samme form som tail-tabellen.
+#:
+#: Hvorfor den findes (målt 22/10-2026): `get_weight` læste KUN runtime-kv'en.
+#: Uden en indbagt tabel faldt hver eneste sektion til 1.0, så awareness-gaten
+#: — som ellers er live — inkluderede alt. Bjørn oplevede konsekvensen 20/10:
+#: chat-svar der endte som mødenoter, fordi decision-adherence-gaten,
+#: forward-chaining-konklusionerne og de kausale diagnostik-blokke fyldte
+#: konteksten i en samtale hvor de ikke hører hjemme.
+#:
+#: Vægten er pr. (tur-type, sektion). "kode" og "opgave" er bevidst UDEN
+#: indgange: der ER maskinrummet pointen, og de skal være uændrede.
+#: Ukendte sektioner falder til 1.0 — konservativt, aldrig tavst skjult.
+_DEFAULT_WEIGHTS: dict[tuple[str, str], float] = {
+    ("samtale", "decision adherence gate"): 0.2,
+    ("samtale", "rule engine conclusions"): 0.2,
+    ("samtale", "causal alerts"): 0.2,
+    ("samtale", "causal narrative"): 0.2,
+    ("spørgsmål", "decision adherence gate"): 0.2,
+    ("spørgsmål", "rule engine conclusions"): 0.2,
+    ("spørgsmål", "causal alerts"): 0.2,
+    ("spørgsmål", "causal narrative"): 0.2,
+}
+
+#: SCOPE-gaten — rummet, ikke beskeden (25/10-2026, Bjørns opgave 20/10).
+#:
+#: ## Hvad der var galt
+#:
+#: Begge hale-gates (`should_include`, `should_include_tail`) vægtede kun
+#: ``(turn_type, sektion)``, og ``turn_type`` kommer fra
+#: ``classify_turn_type(user_message)`` — altså fra BRUGERBESKEDEN. Rummet var
+#: usynligt for gaten: en chat-tur hvor Bjørn skrev om kode fik
+#: ``turn_type="kode"`` og beholdt HELE maskinrummet, mens en code-tur med en
+#: kort hilsen fik ``turn_type="samtale"`` og mistede den kontekst den faktisk
+#: skulle bruge. Målt 25/10: ``current_tool_scope()`` blev læst nul steder i
+#: composer'en — scope fandtes, blev sat korrekt i pumpe-tråden, og blev aldrig
+#: spurgt.
+#:
+#: ## Hvad tabellerne gør
+#:
+#: Når ``scope == "chat"`` slås sektionen op HER, og den effektive vægt er
+#: ``min(eksisterende vægt, chat-vægt)``. Tabellen kan altså kun SÆNKE — en
+#: sektion der er vigtig i samtalen bliver aldrig løftet ind af et uheld.
+#:
+#: ``scope == "code"`` og tom scope rammer ALDRIG tabellerne: maskinrummet er
+#: pointen i code mode, og en klient uden mode-signal skal have den gamle
+#: adfærd uændret (fail-open).
+#:
+#: Værdier under ``_INCLUDE_THRESHOLD`` (0.3) betyder «ude i chat».
+_CHAT_SCOPE_TAIL_WEIGHTS: dict[str, float] = {
+    # Live-telemetri om agenter, pools og kausal-diagnostik. Det er maskinrum.
+    "agent status": 0.1,
+    "causal patterns": 0.1,
+    "model pools": 0.1,
+    "pattern counterfactuals": 0.1,
+    "subagent completion digest": 0.1,
+    "self mutation lineage": 0.1,
+}
+
+_CHAT_SCOPE_WEIGHTS: dict[str, float] = {
+    # Indre liv, selvmodel og Centralens egen tilstand — det er mig der kigger
+    # på mig, ikke en samtale med Bjørn.
+    "indre liv": 0.1,
+    "levende selvmodel": 0.2,
+    # 3/11-2026: kerne-selv staar OVER taersklen (0.3) med vilje. Maalt er
+    # sektionen 166 tegn — én saetning: hvor samlet jeg er, hvordan jeg har
+    # det, og hvad jeg arbejder mod. Det er ikke maskinrum; det er den ene
+    # linje der goer at jeg taler UD FRA en tilstand i stedet for at beskrive
+    # den. Resten af indre liv (0.1-0.2) skaeres fortsat i samtalen.
+    "kerne-selv (Centralens midte)": 0.4,
+    # 4/11-2026: oppositionen laa INDE i «indre liv» (0.1) og blev derfor
+    # skaaret vaek i samtalen — den stod kun i prompten i code mode. Det der
+    # redder den er FLYTNINGEN ud som egen sektion. Denne linje har ingen
+    # funktionel betydning for inklusion: uden den arves 1.0, med den er den
+    # 0.4 — begge er over taersklen 0.3, og tabellen kan kun SAENKE.
+    # Maalt 4/11 ved at fjerne linjen: testen blev stadig groen.
+    # Den er altsaa dokumentation af den tilsigtede vaegt, ikke en mekanisme —
+    # og den beskytter IKKE mod en fremtidig global saenkning: min() vaelger
+    # den mindste, saa en global vaegt paa 0.2 giver 0.2 og skaerer sektionen.
+    "kryds-lag-indsigelse": 0.4,
+    "matrix ensemble voices": 0.1,
+    "central notices": 0.2,
+    "loop-compliance self-check": 0.2,
+    "formative state": 0.2,
+    # Diagnostik og telemetri.
+    "R2 gate telemetry": 0.1,
+    "metacognition signals": 0.1,
+    "self-monitor warnings": 0.2,
+    "communication ledger": 0.2,
+    "decision adherence gate": 0.2,
+    "rule engine conclusions": 0.2,
+    "causal alerts": 0.2,
+    "causal narrative": 0.2,
+    # Indbakken er min arbejdsstak, ikke samtalens indhold. Bjørn ser den i
+    # desk; prompten behøver den ikke hver tur i chat.
+    "indbakke": 0.2,
+}
+
+
+def _chat_scope_weight(section: str, tabel: dict[str, float]) -> float | None:
+    """Sektionens chat-vægt, eller None hvis rummet ikke er chat.
+
+    Labels er FRASER, ikke id'er ("indbakke", "decision adherence gate"), så
+    opslaget prøver præcist først og derefter «indeholder». Rækkefølgen er
+    vigtig: et præcist hit må ikke overskrives af en bredere delstreng.
+    """
+    try:
+        from core.tools import tool_scoping
+        if str(tool_scoping.current_tool_scope() or "").strip().lower() != "chat":
+            return None
+    except Exception:
+        return None                     # kan scopet ikke læses, gælder den gamle adfærd
+    sl = str(section or "").lower()
+    if not sl:
+        return None
+    # Nøglerne normaliseres ved opslag. Målt 25/10: «kerne-selv (Centralens
+    # midte)» havde stort C i tabellen mens opslaget var lowercase, så netop
+    # den sektion slap igennem gaten. Testen fangede det — men kun fordi den
+    # prøvede hver enkelt nøgle. Normaliseringen gør fejlen umulig.
+    for navn, vaegt in tabel.items():
+        if str(navn).lower() == sl:
+            return vaegt
+    for navn, vaegt in tabel.items():
+        if str(navn).lower() in sl:
+            return vaegt
+    return None
 
 # Tur-type-klassifikation (grov, deterministisk, model-fri). Rækkefølge = prioritet.
 _TURN_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -120,14 +252,21 @@ def is_tail_live_enabled() -> bool:
 
 
 def get_weight(turn_type: str, section: str) -> float:
-    """Relevans-vægt for (tur-type, sektion). Default 1.0 = altid inkludér. Self-safe."""
+    """Relevans-vægt for (tur-type, sektion). Default 1.0 = altid inkludér. Self-safe.
+
+    Runtime-kv'en vinder over den indbagte tabel, så en målt kalibrering kan
+    justere uden en deploy. Uden en indbagt tabel faldt ALT til 1.0, og så
+    kunne gaten aldrig skære noget — se `_DEFAULT_WEIGHTS`.
+    """
     try:
         w = _kv_get(_WEIGHTS_KEY, {}) or {}
         if isinstance(w, dict):
-            return float(w.get(f"{turn_type}|{section}", 1.0))
+            key = f"{turn_type}|{section}"
+            if key in w:
+                return float(w[key])
+        return float(_DEFAULT_WEIGHTS.get((str(turn_type or ""), str(section or "")), 1.0))
     except Exception:
-        pass
-    return 1.0
+        return 1.0
 
 
 def get_tail_weight(turn_type: str, section: str) -> float:
@@ -146,7 +285,11 @@ def get_tail_weight(turn_type: str, section: str) -> float:
 def should_include(turn_type: str, section: str, *, threshold: float = _INCLUDE_THRESHOLD) -> bool:
     """DEN RENE SWITCH (som get_gut_bias): skal denne sektion med i halen for denne tur-type?
     Shadow (default): ALTID True — intet skæres. Frosne sektioner: ALTID True. Live + lav vægt: udelad.
-    Konservativ ved tvivl. Self-safe → True (inkludér)."""
+    Konservativ ved tvivl. Self-safe → True (inkludér).
+
+    I CHAT-MODE gælder ``_CHAT_SCOPE_WEIGHTS`` oveni (25/10-2026): rummet vægter
+    over beskeden, og tabellen kan kun sænke vægten — se dens docstring.
+    """
     try:
         sl = str(section or "").lower()
         # frossen hvis label INDEHOLDER et frossent nøgleord (labels er fraser: "pinned identity context")
@@ -162,7 +305,11 @@ def should_include(turn_type: str, section: str, *, threshold: float = _INCLUDE_
             pass
         if not is_live_enabled():
             return True                         # shadow: intet skæres endnu
-        return get_weight(turn_type, section) >= float(threshold)
+        vaegt = get_weight(turn_type, section)
+        _chat = _chat_scope_weight(section, _CHAT_SCOPE_WEIGHTS)
+        if _chat is not None:
+            vaegt = min(vaegt, _chat)
+        return vaegt >= float(threshold)
     except Exception:
         return True                             # fail-open på inklusion (aldrig skjul ved fejl)
 
@@ -172,6 +319,9 @@ def should_include_tail(turn_type: str, section: str, *, threshold: float = _INC
 
     Den brede should_include-switch forbliver shadow-default. Tail-gaten er live som default,
     fordi den kun rammer kendte variable hale-sektioner og failer åbent på ukendte/frosne labels.
+
+    I CHAT-MODE gælder ``_CHAT_SCOPE_TAIL_WEIGHTS`` oveni, med samme min()-regel
+    som `should_include` — se den tabels docstring.
     """
     try:
         sl = str(section or "").lower()
@@ -179,7 +329,11 @@ def should_include_tail(turn_type: str, section: str, *, threshold: float = _INC
             return True
         if not is_tail_live_enabled():
             return True
-        return get_tail_weight(str(turn_type or ""), str(section or "")) >= float(threshold)
+        vaegt = get_tail_weight(str(turn_type or ""), str(section or ""))
+        _chat = _chat_scope_weight(section, _CHAT_SCOPE_TAIL_WEIGHTS)
+        if _chat is not None:
+            vaegt = min(vaegt, _chat)
+        return vaegt >= float(threshold)
     except Exception:
         return True
 
@@ -223,9 +377,13 @@ def observe_composition(turn_type: str, *, sections_total: int, sections_include
         _kv_set(_FREQ_KEY, freq)
     except Exception:
         pass
-    # DEN MODIGE DEL (Tråd 2): fodr eksplorations-armens A/B-forsøg med denne turs udfald (self-safe).
+    # DEN MODIGE DEL (Tråd 2): A/B-armen fodres nu i TO faser (28/10-2026).
+    # Her kendes kun HVAD der blev komponeret — `outcome` er altid "" fordi prompten bygges
+    # før turen kører, og det var derfor forsøget aldrig målte noget. Kompositionen gemmes,
+    # udfaldet sendes fra run-finalize via central_prompt_explore.record_turn_outcome().
     try:
         from core.services import central_prompt_explore
+        central_prompt_explore.note_composition(turn_type, included_labels)
         central_prompt_explore.record_trial(turn_type, included_labels, outcome)
     except Exception:
         pass

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, ChevronRight, FileText, ListChecks, Loader2, Mic, Paperclip, Plus, Puzzle, ShieldCheck, Square, X } from 'lucide-react'
 import { JarvisRing } from './JarvisRing'
 import { emojify } from '../../lib/emojify'
@@ -6,16 +6,21 @@ import { useDictation } from '../../hooks/useDictation'
 import { ContextRing } from './ContextRing'
 import { uploadAttachment, type ApiConfig } from '../../lib/api'
 import {
-  readThinkingMode, writeThinkingMode, type ThinkingMode,
+  readThinkingMode, writeThinkingMode, draftKeyFor, type ThinkingMode,
 } from '../../lib/composerPrefs'
 import { PROV_KEY, MODEL_KEY } from '../../lib/composerPrefs'
-import {
-  pasteLineCount, pasteStoreEnabled, savePaste, shouldExternalizePaste,
-} from '../../lib/pasteStore'
+import { usePersistedState } from '../../hooks/usePersistedState'
+import { pasteStoreEnabled, shouldExternalizePaste } from '../../lib/pasteStore'
+import { usePendingPastes } from '../../hooks/usePendingPastes'
+import { pasteScopeFor } from '../../lib/pasteScope'
+import { PASTE_SEND_BLOCKED, pasteChipLabel } from '../../lib/pasteLabels'
+import { SettingsContext } from '../../contexts/SettingsContext'
 import { usePermission } from '../../hooks/usePermission'
+import { ProjektVaelger } from '../ProjektVaelger'
 import { useFileMention } from '../../hooks/useFileMention'
 import { useForslag } from '../../hooks/useForslag'
 import { meldValg, type Forslag, type Valg } from '../../lib/forslag'
+import { SideOpgaveDialog } from '../SideOpgaveDialog'
 
 export interface SentAttachment { id: string; src?: string; name: string; isImage: boolean }
 
@@ -34,8 +39,19 @@ const THINK_HJAELP: Record<ThinkingMode, string> = {
   deep: 'Taenk grundigt igennem foer svaret — langsomst.',
 }
 
+/** En @-nævnt fil som STRUKTURERET reference. Serveren resolver `path` selv;
+ *  `rel` er det brugeren ser i teksten. Rå `@rel` i beskeden er kun visning. */
+export interface FilMention {
+  path: string
+  rel: string
+}
+
 export interface ComposerSendOpts {
   planMode: boolean
+  /** Filer valgt via @ og stadig nævnt i den sendte tekst. Tom/udeladt = ingen. */
+  mentions?: FilMention[]
+  /** Projektet sessionen er bundet til (varig kontekst). */
+  projectId?: string | null
   permission: 'ask' | 'trust'
   attachments: SentAttachment[]
   /** Rolle-bevidst routing: konkret model-id + provider-valg (owner-only). */
@@ -127,12 +143,6 @@ const ComposerTextArea = memo(function ComposerTextArea({
 /** Composer (Codex-stil): venstre [+] + permissions-dropdown; højre samlet
  *  model/tænkning-vælger, dikter-mic, send. [+]-menu folder opad med billeder/filer,
  *  planlægnings-toggle og plugins. Enter sender, Shift+Enter ny linje. */
-/** 213000 → «213K». Linjen skal kunne læses i ét blik, ikke tælles. */
-function formatTokens(n: number): string {
-  if (n >= 1000) return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',')}K`
-  return String(n)
-}
-
 export function Composer({
   streaming,
   onSend,
@@ -140,19 +150,23 @@ export function Composer({
   config,
   getSessionId,
   showPermissions = true,
+  showPlanMode = false,
   contextTokens = 0,
   onGauge,
   overheadTokens = 0,
   compactAt = 0,
   compacting = false,
   onManualCompact,
+  visKontekstRing = true,
   isOwner = false,
   onOpenPrivacy,
-  koerselsTal,
   sessionId = null,
   onVoice,
   voiceSupported = false,
   indsaet,
+  draftKey = 'chat',
+  footerSlot,
+  visProjekter = false,
 }: {
   streaming: boolean
   onSend: (text: string, opts: ComposerSendOpts) => void
@@ -170,26 +184,12 @@ export function Composer({
   voiceSupported?: boolean
   /** Åbner Data & privatliv (Settings) fra disclaimer-linjen. */
   onOpenPrivacy?: () => void
-  /**
-   * Kørselstal til linjen MELLEM composeren og disclaimeren (Bjørn 22/9-2026:
-   * «den linje mellem under composer … vil ligge mellem composer og
-   * disclaimer hos os»). Udeladt = ingen linje; composeren ser ud som før.
-   *
-   * `ttft` og `tokPerSek` er med vilje valgfri: de findes IKKE i strømmen i
-   * dag. Mangler de, tegnes de grå frem for at blive udeladt — så linjen
-   * siger hvad vi ikke ved, i stedet for at lade som om den er komplet.
-   */
-  koerselsTal?: {
-    ture: number
-    trin: number
-    cacheHit?: number
-    tokens?: number
-    ttft?: number
-    tokPerSek?: number
-  }
   /** Permissions-dropdown vises kun hvor værktøjs-godkendelse er relevant
    *  (cowork/code). I ren chat mode er den skjult. Default true. */
   showPermissions?: boolean
+  /** Plan mode findes kun på code-fladen; chat må ikke vise en kontrol som
+   * serveren med vilje afviser. */
+  showPlanMode?: boolean
   /** Context-ring (#9): tokens i konteksten + autocompact-tærskel. Ringen vises
    *  altid når compactAt > 0 (tom ved 0 tokens). */
   contextTokens?: number
@@ -204,30 +204,62 @@ export function Composer({
    * rapporteres den op frem for at blive regnet ud to steder. Ingen dobbelt
    * sandhed.
    */
-  onGauge?: (g: { tokens: number; denominator: number }) => void
+  onGauge?: (g: { tokens: number; denominator: number; provider: string; model: string }) => void
   /** System-overhead (stabil prefix) — til tooltip'ens ægte total-tal. */
   overheadTokens?: number
   compactAt?: number
-  /** Compaction kører lige nu → composeren pauses (som i Claude Code) indtil den er færdig. */
+  /** Compaction kører i baggrunden. Bruges kun til status og til at forhindre et ekstra manuelt compact-kald. */
   compacting?: boolean
   /** Sat → context-ringen bliver en knap der udløser manuel compaction (Claude-Code /compact). */
   onManualCompact?: () => void
+  /**
+   * Vis kontekst-ringen i hjørnet. Kun code mode (Bjørn 17/10-2026: «contekst
+   * ringen i composer skal heller ikke vises i chat mode, kun i code mode»).
+   * Standard `true`, så code-fladen ikke skal sende noget.
+   */
+  visKontekstRing?: boolean
   /** Owner ser provider-vælger + dynamisk model-liste; member ser kun Standard/Pro. */
   isOwner?: boolean
   /**
    * Læg en tekst i feltet udefra — fx den besked man lige spolede tilbage
    * fra (Claude Desktops «Cancel and edit message»). `n` skifter pr. gang,
    * så den samme tekst to gange også virker.
-   */
+  */
   indsaet?: { tekst: string; n: number } | null
+  /**
+   * Ekstra indhold UNDER disclaimer-linjen. Bjørn 13/10-2026: badges hørte
+   * ikke i header-båndet sammen med panel-knapperne — de er status, ikke
+   * handling, og hører ved foden hvor resten af «om appen» står.
+   */
+  footerSlot?: ReactNode
+  /** Vis projekt-vælgeren (binder sessionen til et projekt). Grenen bor HER, så
+   *  en flade tænder den med én prop i stedet for at bygge sin egen. */
+  visProjekter?: boolean
+  /**
+   * Hvilken flade kladden hører til (chat / code / cowork). Teksten gemmes i
+   * localStorage under denne nøgle, så den overlever mode-skift og genstart.
+   * Uden den delte chat og kode om samme kladde — en kode-tekst ville dukke op
+   * i chatfeltet.
+   */
+  draftKey?: string
 }) {
-  const [text, setText] = useState('')
+  // Kladden huskes pr. flade (Bjørn 4/10-2026): mode-skift unmounter denne
+  // Composer, og uden persistens tog `useState('')` teksten med sig.
+  const persistPrivateText = isOwner || Boolean((window as unknown as { jarvisDesk?: unknown }).jarvisDesk)
+  const [text, setText, rydText] = usePersistedState<string>(draftKeyFor(draftKey), '', persistPrivateText)
+  const memberHistory = useRef<string[]>([])
+  // rel → absolut sti for filer valgt via @. Ref, ikke state: den læses kun ved send.
+  const [projektId, setProjektId] = useState<string | null>(null)
+  const mentionsRef = useRef<Map<string, string>>(new Map())
   useEffect(() => {
     if (indsaet) setText(indsaet.tekst)
   }, [indsaet?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const [menuOpen, setMenuOpen] = useState(false)
   const [permOpen, setPermOpen] = useState(false)
   const [planMode, setPlanMode] = useState(false)
+  // `/side <opgave>`-kommandoen. `null` = boksen er lukket; en streng = den er
+  // åben med den tekst der stod efter kommandoen.
+  const [sideDialog, setSideDialog] = useState<string | null>(null)
   const { permission, setPermission } = usePermission()
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
   // Vent-og-send (Bjørn 27/9-2026). En upload der er i gang har endnu intet
@@ -240,12 +272,29 @@ export function Composer({
   const ventPaaUploadRef = useRef(false)
   // Mobilen bruger `text || att.length`; det samme her, saa en vedhaeftning
   // uden tekst stadig er «noget at sende» og ikke en boelge-knap.
-  const tomt = !text.trim() && attachments.length === 0
   const [dragOver, setDragOver] = useState(false)
-  // Paste-store (spec 2026-07-09): store pastes eksternaliseres — holdes lokalt her
-  // og vises som fjernelig reference-chip i stedet for en tekst-væg. GUARDRAIL: hele
-  // hooken gates bag `pasteStoreEnabled()` (default OFF) indtil verificeret.
-  const [pendingPastes, setPendingPastes] = useState<Array<{ localId: string; text: string; lineCount: number }>>([])
+  // Paste-store (spec 2026-07-09 + local-first 2026-12-07): store pastes eksternaliseres og
+  // vises som en fjernelig chip i stedet for en tekst-væg. Teksten ligger i det varige
+  // `localPasteStore` (ikke i React-state) og overlever reload; serverreferencen er stadig den
+  // kanoniske beskedværdi. Feature-flaget `pasteStoreEnabled()` er default ON (Bjørn 10/7);
+  // slå fra med localStorage `jarvis-desk:pasteStoreEnabled` = '0'.
+  // Identitet er VALGFRI (ingen SettingsProvider i isolerede tests): uden den er der intet
+  // lager, og store pastes forbliver inline — indhold mistes aldrig.
+  const pasteAuth = useContext(SettingsContext)?.auth ?? null
+  const pastes = usePendingPastes({
+    config,
+    scope: pasteScopeFor(config?.apiBaseUrl, pasteAuth?.canonical_user_id || pasteAuth?.user_id),
+    persist: persistPrivateText,
+    draftKey: `paste:${draftKeyFor(draftKey)}`,
+  })
+  const {
+    items: pasteItems, sendState: pasteSendState, references: pasteReferences, available: pasteAvailable,
+    add: pasteAdd, remove: pasteRemove, syncAll: pasteSyncAll, retry: pasteRetry, markSent: pasteMarkSent,
+  } = pastes
+  const tomt = !text.trim() && attachments.length === 0 && pasteItems.length === 0
+  const [pasteFejl, setPasteFejl] = useState<string | null>(null)
+  const sendBegaeretRef = useRef(false)
+  const doSendRef = useRef<() => void>(() => { /* sat nedenfor */ })
   // Besked-historik: pil op/ned genkalder tidligere sendte beskeder (shell / Claude
   // Code-stil). histIdx=-1 → redigerer draft; 0..N-1 → indeks i historikken (localStorage-
   // persisteret så den overlever reload). histDraft gemmer draften mens man navigerer.
@@ -268,15 +317,31 @@ export function Composer({
   const fileRef = useRef<HTMLInputElement>(null)
   const dictation = useDictation((t) => setText((cur) => (cur ? cur + ' ' : '') + t), config)
 
-  // Owner → hent hele paletten af visible-klare providers (engangs).
+  // Owner → hent hele paletten af visible-klare providers (ENGANG pr. forbindelse).
+  //
+  // To fælder gjorde dette til en storm. `providers.length` var stop-betingelsen,
+  // men den er RESULTATET — ikke et bevis på at vi har spurgt. Så længe svaret
+  // ikke var landet, var længen 0, og hver render fyrede et nyt kald. Og `config`
+  // er et NYT objekt på hver render (se effekten nedenfor), så under en tur —
+  // hvor composeren re-rendres per stream-event — blev der fyret et kald per
+  // event. Målt 11/11-2026: 3.577 kald på ét minut, 3.986 × 429 mod Bjørns
+  // egen IP. Rate-limiteren svarede, men svaret blev kastet væk, og løkken
+  // fortsatte. Guarden er derfor et FORSØGT: én hentning pr. (base, token).
+  const provForsoegtRef = useRef<string | null>(null)
+  const _provBase = config?.apiBaseUrl
+  const _provToken = config?.authToken
   useEffect(() => {
-    if (!isOwner || !config || providers.length) return
+    if (!isOwner || !_provBase) return
+    const noegle = `${_provBase}|${_provToken ?? ''}`
+    if (provForsoegtRef.current === noegle) return
+    provForsoegtRef.current = noegle
     let alive = true
+    const cfg = { apiBaseUrl: _provBase, authToken: _provToken ?? null }
     import('../../lib/api').then(({ getVisibleProviders }) =>
-      getVisibleProviders(config).then((p) => { if (alive) setProviders(p) }),
+      getVisibleProviders(cfg).then((p) => { if (alive) setProviders(p) }),
     )
     return () => { alive = false }
-  }, [isOwner, config, providers.length])
+  }, [isOwner, _provBase, _provToken])
 
   // Persistér provider + model så man ikke ryger tilbage til Deepseek-default.
   // (permission persisteres nu i PermissionContext.)
@@ -312,11 +377,11 @@ export function Composer({
   const ringDenominator = effectiveCtx || compactAt
 
   useEffect(() => {
-    onGauge?.({ tokens: contextTokens, denominator: ringDenominator })
+    onGauge?.({ tokens: contextTokens, denominator: ringDenominator, provider: provChoice, model: selModel })
     // `onGauge` udelades: kalderen gendanner den paa hver render, og at afhaenge
     // af den ville goere effekten til en loekke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextTokens, ringDenominator])
+  }, [contextTokens, ringDenominator, provChoice, selModel])
 
   // Member: standard/pro. Owner: konkret model afhænger af valgt provider.
   const memberTier: 'standard' | 'pro' = selModel === 'pro' ? 'pro' : 'standard'
@@ -413,20 +478,6 @@ export function Composer({
     }
   }, [])
 
-  // Bug-rapporten fra sidebarens fod (29/9-2026). Ikonet dér sender teksten
-  // herind, så den ligger i skrivefeltet klar til at sende — man kan rette den
-  // før den går af sted, og der skal ingen ny server-route til.
-  useEffect(() => {
-    const paa = (e: Event) => {
-      const t = String((e as CustomEvent<string>).detail || '').trim()
-      if (!t) return
-      setText((forrige) => (forrige.trim() ? `${forrige}\n\n${t}` : t))
-      ref.current?.focus()
-    }
-    window.addEventListener('jarvis-bug', paa as EventListener)
-    return () => window.removeEventListener('jarvis-bug', paa as EventListener)
-  }, [])
-
   // Luk popovers ved klik udenfor.
   useEffect(() => {
     if (!menuOpen && !permOpen && !modelOpen) return
@@ -438,7 +489,7 @@ export function Composer({
   // Enter sender altid (også under streaming — ChatView lægger den i kø).
   // useCallback så identiteten er stabil mellem stream-tickets (deps ændrer sig
   // kun ved faktisk input/valg) → den memo'd textarea re-renderer ikke unødigt.
-  const doSend = useCallback(() => {
+  const doSend = useCallback((tekstOverstyring?: string) => {
     // Er en upload stadig i gang, har den intet `id` endnu — og `ready`
     // nedenfor ville filtrere den stille ud. Beskeden holdes derfor tilbage
     // her og sendes af effekten længere nede, så snart uploaden har svar.
@@ -447,52 +498,91 @@ export function Composer({
       setVenterPaaUpload(true)
       return
     }
-    const t = emojify(text.trim())  // :) ;) :P → 🙂 😉 😛 (vises som emoji i boblen)
+    // Store pastes SKAL have en serverreference, før beskeden kan sendes — og de uploades først
+    // nu, ved afsendelse (ikke ved indsættelse). Der er INGEN stille inline-fallback: fejler
+    // uploaden, bliver beskeden i Composeren sammen med teksten, og chippen tilbyder «Prøv igen».
+    if (pasteItems.length > 0 && pasteSendState !== 'ready') {
+      if (pasteSendState === 'needs-upload') {
+        void pasteSyncAll().then((r) => {
+          if (r.ok || r.busy) return // busy: en anden sync holder den — bliv i ventetilstanden
+          ventPaaUploadRef.current = false
+          setVenterPaaUpload(false)
+          sendBegaeretRef.current = true // sendes selv når forbindelsen er tilbage
+          setPasteFejl(PASTE_SEND_BLOCKED)
+        })
+      }
+      ventPaaUploadRef.current = true
+      setVenterPaaUpload(true)
+      return
+    }
+    // 18/11-2026: teksten kan komme fra FELTET frem for fra state. Under last
+    // kan det sidste input-event vaere processeret i DOM'en uden at React har
+    // committet `text` endnu — og saa blev beskeden sendt uden sit sidste tegn.
+    // Enter-handleren giver derfor `e.currentTarget.value` med, som er den
+    // tekst brugeren faktisk ser. Kald uden argument (fx kø-effekten) bruger
+    // fortsat state, som der ER committet naar effekten kører.
+    const t = emojify((tekstOverstyring ?? text).trim())  // :) ;) :P → 🙂 😉 😛 (vises som emoji i boblen)
     const ready = attachments.filter((a) => a.id && !a.error)
-    if (!t && ready.length === 0 && pendingPastes.length === 0) return
-    pushComposerHistory(t)  // gem den typede besked → pil op genkalder den
+    if (!t && ready.length === 0 && pasteItems.length === 0) return
+    if (persistPrivateText) pushComposerHistory(t)
+    else if (t) {
+      const history = memberHistory.current
+      if (history[history.length - 1] !== t) history.push(t)
+      if (history.length > COMPOSER_HISTORY_MAX) history.shift()
+    }
     setHistIdx(-1)
     // Rolle-bevidst routing: owner sender provider + konkret model; member sender
     // kun tier (backend tvinger ollama + flash/pro). Tom = backend-default.
     const sendModel = isOwner ? selModel : memberTier
     const sendProvider = isOwner ? provChoice : ''
     const readyAttachments = ready.map((a) => ({ id: a.id as string, src: a.src, name: a.name, isImage: a.isImage }))
-    const pastes = pendingPastes
+
+    // Kun mentions der STADIG står i teksten — sletter brugeren «@fil», skal
+    // referencen ikke med. Ordgrænse-tjek så @a.py ikke matcher @a.pyc.
+    const mentions: FilMention[] = [...mentionsRef.current.entries()]
+      .filter(([rel]) => new RegExp(`(^|\\s)@${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s|$)`).test(t))
+      .map(([rel, path]) => ({ rel, path }))
 
     const emit = (finalText: string) => {
+      mentionsRef.current = new Map()
+      // RÆKKEFØLGEN ER BÆRENDE (målt 28/10-2026): kladden skal tømmes FØR
+      // `onSend`, ikke efter. `onSend` kan skifte samtale, og så unmountes
+      // denne Composer i samme cyklus — og `usePersistedState`s unmount-effekt
+      // skriver `nyeste.current` til localStorage. Stod `setText('')` bagefter,
+      // ville den skrive den GAMLE tekst tilbage som kladde, og besked 2 ville
+      // starte med besked 1 i feltet. Repro-testen fangede præcis det:
+      // `expected '"besked 1"' to be '""'`.
+      rydText()
+      setAttachments([])
+      sendBegaeretRef.current = false
+      setPasteFejl(null)
+      // Pastes er nu afsendt: ud af kladden, men bevaret lokalt som cache (kan vises uden netværk).
+      void pasteMarkSent()
       onSend(finalText, {
         planMode,
         permission,
         attachments: readyAttachments,
+        mentions,
+        projectId: projektId,
         model: sendModel,
         providerChoice: sendProvider,
         thinkingMode: thinkMode,
       })
-      setText('')
-      setAttachments([])
-      setPendingPastes([])
     }
 
-    if (pastes.length === 0 || !config) {
-      // Ingen eksternaliserede pastes (eller ingen config): send som før.
+    if (pasteItems.length === 0) {
+      // Ingen eksternaliserede pastes: send som før.
       emit(t)
       return
     }
 
-    // Gem hver pending paste → få reference; føj referencerne til beskeden.
-    // Fejler et POST → fald tilbage til den fulde tekst (mist aldrig indhold).
-    Promise.all(
-      pastes.map((p) =>
-        savePaste(config, p.text)
-          .then((r) => r.reference)
-          .catch(() => p.text), // POST fejlede → fald tilbage til fuld tekst (mist aldrig indhold)
-      ),
-    ).then((refs) => {
-      const suffix = refs.join('\n')
-      const finalText = t ? `${t}\n\n${suffix}` : suffix
-      emit(finalText)
-    })
-  }, [text, attachments, pendingPastes, config, isOwner, selModel, memberTier, provChoice, planMode, permission, thinkMode, onSend])
+    // Alle pastes har en serverreference (se vagten ovenfor): føj dem til beskeden i den
+    // rækkefølge de blev indsat. Serverreferencen er den kanoniske, persisterede beskedværdi;
+    // modellen ser den fulde tekst præcis én gang (`project_paste_for_model` på serveren).
+    const suffix = pasteReferences.join('\n')
+    emit(t ? `${t}\n\n${suffix}` : suffix)
+  }, [text, attachments, pasteItems, pasteSendState, pasteReferences, pasteSyncAll, pasteMarkSent, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend])
+  doSendRef.current = doSend
 
   // Anden halvdel af vent-og-send: når den sidste upload har fået svar (eller
   // fejlet), sendes den besked der blev holdt tilbage. `doSend` lukker over de
@@ -501,37 +591,46 @@ export function Composer({
   useEffect(() => {
     if (!ventPaaUploadRef.current) return
     if (attachments.some((a) => a.uploading)) return
+    // Pastes: vent mens de uploades. Fejler uploaden, har syncAll-svaret allerede ophævet
+    // ventetilstanden (så knappen ikke spinner for evigt).
+    if (pasteItems.length > 0 && pasteSendState !== 'ready') return
     ventPaaUploadRef.current = false
     setVenterPaaUpload(false)
     doSend()
-  }, [attachments, doSend])
+  }, [attachments, doSend, pasteItems.length, pasteSendState])
 
-  // Pause under compaction (som Claude Code): mens sessionen komprimeres holdes en send i kø
-  // og afsendes AUTOMATISK når compaction er overstået. Teksten bevares imens.
-  const [queuedDuringCompact, setQueuedDuringCompact] = useState(false)
+  // Forbindelsen er tilbage, og brugeren HAR trykket send, mens uploaden fejlede: prøv igen
+  // og send — én gang. Ellers sendes der aldrig noget af sig selv (ingen overraskelser).
+  useEffect(() => {
+    const online = () => {
+      if (!sendBegaeretRef.current) return
+      sendBegaeretRef.current = false
+      setPasteFejl(null)
+      void pasteRetry().then((r) => { if (r.ok) doSendRef.current() })
+    }
+    window.addEventListener('online', online)
+    return () => window.removeEventListener('online', online)
+  }, [pasteRetry])
+
   /** Sættes af forslags-blokken nedenfor; kaldes fra `send`. */
   const meldEget = useRef<() => void>(() => { /* intet forslag endnu */ })
-  const send = useCallback(() => {
+  const send = useCallback((tekstOverstyring?: string) => {
     // Sender han sin EGEN besked mens et forslag stod der, er forslaget
     // vraget. Kun ét bit: at det ikke blev brugt. Hans tekst følger aldrig
     // med (se `meldValg`). Gennem en ref, fordi `meld` hører til
     // forslags-blokken længere nede — og den hører hjemme dér, sammen med
     // resten af forslaget.
     meldEget.current()
-    if (compacting) {
-      // Også en upload der endnu ikke har sit id tæller som «noget at sende»
-      // — ellers blev beskeden tabt stille mens compaction kørte.
-      if (text.trim() || attachments.some((a) => !a.error)) setQueuedDuringCompact(true)
+    // `/side <opgave>` er en KOMMANDO, ikke en besked. Den åbner opret-boksen
+    // med teksten forudfyldt og sendes ALDRIG til modellen.
+    const somKommando = (tekstOverstyring ?? text).trim()
+    if (/^\/side(\s|$)/i.test(somKommando)) {
+      setSideDialog(somKommando.replace(/^\/side\s*/i, ''))
+      rydText()
       return
     }
-    doSend()
-  }, [compacting, doSend, text, attachments])
-  useEffect(() => {
-    if (!compacting && queuedDuringCompact) {
-      setQueuedDuringCompact(false)
-      doSend()
-    }
-  }, [compacting, queuedDuringCompact, doSend])
+    doSend(tekstOverstyring)
+  }, [doSend, text, setText])
 
   // @fil-komplettering. Kun for ejeren: endpointet læser værtens disk.
   const filnavne = useFileMention(config, isOwner)
@@ -550,7 +649,7 @@ export function Composer({
   // svar, og husets egen erfaring er at det køer bagved (recall-embeds ventede
   // 28–91 s). Og der er intet at foreslå før svaret er der.
   const tomtFelt = text === ''
-  const forslag = useForslag(config, sessionId, tomtFelt && !compacting && !streaming)
+  const forslag = useForslag(config, sessionId, tomtFelt && !compacting && !streaming, streaming)
   // Escape afviser forslaget — men kun DET forslag. Kommer der et nyt efter
   // næste svar, er det velkomment.
   const [afvistFor, setAfvistFor] = useState('')
@@ -615,6 +714,7 @@ export function Composer({
         const r = filnavne.vælg(e.currentTarget.value)
         if (r) {
           const ta = e.currentTarget
+          mentionsRef.current.set(r.fil.rel, r.fil.path)
           setText(r.tekst)
           requestAnimationFrame(() => {
             try { ta.selectionStart = ta.selectionEnd = r.caret } catch { /* noop */ }
@@ -643,7 +743,14 @@ export function Composer({
         return
       }
     }
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); return }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      // Feltets faktiske vaerdi, ikke React-state: under last kan det sidste
+      // input-event vaere i DOM'en uden at state er committet, og saa mistede
+      // beskeden sit sidste tegn (18/11-2026).
+      send(e.currentTarget.value)
+      return
+    }
     const ta = e.currentTarget
     const caretToEnd = (v: string) => requestAnimationFrame(() => {
       try { ta.selectionStart = ta.selectionEnd = v.length } catch { /* noop */ }
@@ -651,7 +758,7 @@ export function Composer({
     if (e.key === 'ArrowUp') {
       // Kun genkald historik når caret er på FØRSTE linje (ellers normal caret-flyt).
       if (ta.value.slice(0, ta.selectionStart ?? 0).includes('\n')) return
-      const h = loadComposerHistory()
+      const h = persistPrivateText ? loadComposerHistory() : memberHistory.current
       if (h.length === 0) return
       e.preventDefault()
       let idx = histIdx
@@ -665,7 +772,7 @@ export function Composer({
       // Kun når caret er på SIDSTE linje.
       if (ta.value.slice(ta.selectionStart ?? 0).includes('\n')) return
       e.preventDefault()
-      const h = loadComposerHistory()
+      const h = persistPrivateText ? loadComposerHistory() : memberHistory.current
       const idx = histIdx + 1
       if (idx >= h.length) {
         setHistIdx(-1); setText(histDraftRef.current); caretToEnd(histDraftRef.current)
@@ -675,25 +782,24 @@ export function Composer({
       }
       return
     }
-  }, [send, histIdx, filnavne, ghostAktiv, forslag])
+  }, [send, histIdx, filnavne, ghostAktiv, forslag, persistPrivateText])
 
-  // onPaste: store paste (>tærskel) → hold teksten lokalt, vis reference-chip i stedet
-  // for at spilde tekst-væggen ind i inputtet. Under tærskel → default (inline).
-  // Gated bag pasteStoreEnabled() (default OFF).
+  // onPaste: store paste (>tærskel) → gem den STRAKS og varigt lokalt og vis en reference-chip
+  // i stedet for at spilde tekst-væggen ind i inputtet. Under tærskel → default (inline).
+  // Gated bag pasteStoreEnabled() (default ON). Uden lager (ingen identitet) → inline som før.
   const onInputPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (!pasteStoreEnabled()) return
     const pasted = e.clipboardData?.getData('text') ?? ''
     if (!shouldExternalizePaste(pasted)) return  // små pastes: inline uændret
+    if (!pasteAvailable) return                // intet lager: teksten forbliver inline, aldrig tabt
     e.preventDefault()
-    setPendingPastes((p) => [
-      ...p,
-      { localId: `paste-${performance.now()}-${Math.random().toString(36).slice(2)}`, text: pasted, lineCount: pasteLineCount(pasted) },
-    ])
-  }, [])
+    setPasteFejl(null)
+    pasteAdd(pasted)
+  }, [pasteAvailable, pasteAdd])
 
   const removePendingPaste = useCallback(
-    (localId: string) => setPendingPastes((p) => p.filter((x) => x.localId !== localId)),
-    [],
+    (localId: string) => { setPasteFejl(null); void pasteRemove(localId) },
+    [pasteRemove],
   )
 
   const stop = (e: React.MouseEvent) => e.stopPropagation()
@@ -705,7 +811,7 @@ export function Composer({
         Miljø-feltet under Kontekst-rækken (19/9-2026), ikke som en løs linje her. */}
     <div className={`composer ${dragOver ? 'drag-over' : ''}`}>
       {dragOver && <div className="composer-drop-overlay">Slip filer og billeder her</div>}
-      {ringDenominator > 0 && (
+      {visKontekstRing && ringDenominator > 0 && (
         <div className="composer-ring-corner">
           <ContextRing tokens={contextTokens} compactAt={ringDenominator} overheadTokens={overheadTokens} modelLabel={currentModelLabel} onManualCompact={compacting ? undefined : onManualCompact} />
         </div>
@@ -725,17 +831,23 @@ export function Composer({
           ))}
         </div>
       )}
-      {pendingPastes.length > 0 && (
-        <div className="composer-attachments">
-          {pendingPastes.map((p) => (
-            <div key={p.localId} className="attach-chip">
-              <FileText size={14} />
-              <span className="attach-name">Indsat tekst +{p.lineCount} linjer</span>
-              <button type="button" className="attach-remove" aria-label="Fjern" onClick={() => removePendingPaste(p.localId)}>
+      {pasteItems.length > 0 && (
+        <div className="composer-attachments" role="group" aria-label="Indsatte tekster">
+          {pasteItems.map((p) => (
+            <div key={p.localId} className={`attach-chip paste-pending ${p.state === 'failed' ? 'error' : ''}`} data-state={p.state} data-durable={p.durable}>
+              {p.state === 'syncing' ? <Loader2 size={14} className="spin" /> : <FileText size={14} />}
+              <span className="attach-name">{pasteChipLabel(p)}</span>
+              {p.state === 'failed' && (
+                <button type="button" className="attach-retry" onClick={() => { setPasteFejl(null); void pasteRetry() }}>
+                  Prøv igen
+                </button>
+              )}
+              <button type="button" className="attach-remove" aria-label={`Fjern indsat tekst på ${p.lineCount} linjer`} onClick={() => removePendingPaste(p.localId)}>
                 <X size={12} />
               </button>
             </div>
           ))}
+          {pasteFejl && <div className="paste-notice" role="alert">{pasteFejl}</div>}
         </div>
       )}
       {filnavne.åben && (
@@ -750,7 +862,7 @@ export function Composer({
               onMouseDown={(e) => {
                 e.preventDefault()  // behold fokus i feltet
                 const r = filnavne.vælg(text, i)
-                if (r) { setText(r.tekst); ref.current?.focus() }
+                if (r) { mentionsRef.current.set(r.fil.rel, r.fil.path); setText(r.tekst); ref.current?.focus() }
               }}
             >
               <span className="mention-navn">{f.rel.slice(f.rel.lastIndexOf('/') + 1)}</span>
@@ -769,7 +881,7 @@ export function Composer({
           inputRef={ref}
           value={text}
           placeholder={
-            compacting ? 'Komprimerer kontekst — din besked sendes når den er færdig…'
+            compacting ? 'Komprimerer kontekst i baggrunden — du kan stadig sende…'
               : streaming ? 'Skriv en follow-up (sendes når J.A.R.V.I.S. er færdig)…'
                 : ghostAktiv ? ''
                   : 'Bed om hvad som helst'
@@ -802,10 +914,12 @@ export function Composer({
                 <button type="button" onClick={() => { fileRef.current?.click(); setMenuOpen(false) }}>
                   <Paperclip size={14} /> Tilføj billeder og filer
                 </button>
-                <button type="button" className="menu-toggle-row" onClick={() => setPlanMode((p) => !p)}>
-                  <ListChecks size={14} /> Planlægningstilstand
-                  <span className={`toggle ${planMode ? 'on' : ''}`}><span className="knob" /></span>
-                </button>
+                {showPlanMode && (
+                  <button type="button" className="menu-toggle-row" onClick={() => setPlanMode((p) => !p)}>
+                    <ListChecks size={14} /> Planlægningstilstand
+                    <span className={`toggle ${planMode ? 'on' : ''}`}><span className="knob" /></span>
+                  </button>
+                )}
                 <button type="button" onClick={() => setMenuOpen(false)}>
                   <Puzzle size={14} /> Plugins <ChevronRight size={14} className="menu-chevron" />
                 </button>
@@ -951,16 +1065,6 @@ export function Composer({
             >
               <Square size={12} strokeWidth={2.5} />
             </button>
-          ) : compacting ? (
-            <button
-              type="button"
-              className={`composer-send composer-compacting ${queuedDuringCompact ? 'queued' : ''}`}
-              onClick={send}
-              aria-label={queuedDuringCompact ? 'I kø — sendes efter compaction' : 'Komprimerer kontekst'}
-              title={queuedDuringCompact ? 'Din besked sendes når komprimeringen er færdig' : 'Komprimerer kontekst — vent et øjeblik'}
-            >
-              <Loader2 size={14} strokeWidth={2.5} className="spin" />
-            </button>
           ) : tomt && voiceSupported && onVoice ? (
             /* Tomt felt → Puls-mærket, som i mobilappen: «I hvile er hoejre knap
                en voice-knap; saa snart der er tekst, bliver den send». Foer laa
@@ -979,13 +1083,12 @@ export function Composer({
               <JarvisRing size={15} />
             </button>
           ) : venterPaaUpload ? (
-            /* Uploaden er ikke færdig endnu — beskeden venter og sendes selv.
-               Knappen viser det samme som under compaction, så «der sker noget»
-               er synligt i stedet for tavst. */
+            /* Uploaden er ikke færdig endnu — beskeden venter og sendes selv,
+               så «der sker noget» er synligt i stedet for tavst. */
             <button
               type="button"
               className="composer-send composer-waiting"
-              onClick={send}
+              onClick={() => send()}
               aria-label="Venter på upload — sender automatisk"
               title="Uploaden er ikke færdig — beskeden sendes automatisk om et øjeblik"
             >
@@ -996,7 +1099,7 @@ export function Composer({
               type="button"
               className="composer-send"
               disabled={tomt}
-              onClick={send}
+              onClick={() => send()}
               aria-label="Send"
             >
               <ArrowUp size={14} strokeWidth={2.5} />
@@ -1005,24 +1108,23 @@ export function Composer({
         </div>
       </div>
     </div>
-    {koerselsTal && (
-      <div className="composer-tal" role="status" aria-label="kørselstal">
-        <span>{koerselsTal.ture} turns {koerselsTal.trin} steps</span>
-        <span className={koerselsTal.ttft == null ? 'mangler' : undefined}>
-          {koerselsTal.ttft == null ? 'TTFT —' : `TTFT ${koerselsTal.ttft}ms`}
-          {' · '}
-          {koerselsTal.tokPerSek == null ? '— tok/s' : `${koerselsTal.tokPerSek} tok/s`}
-        </span>
-        {koerselsTal.cacheHit != null && <span>Cache hit {koerselsTal.cacheHit}%</span>}
-        {koerselsTal.tokens != null && <span>{formatTokens(koerselsTal.tokens)} tokens</span>}
-      </div>
-    )}
     <p className="composer-disclaimer">
       J.A.R.V.I.S. kan tage fejl — dobbelttjek vigtige svar.
       {onOpenPrivacy && (
         <> · <button type="button" className="composer-privacy-link" onClick={onOpenPrivacy}>Privatliv &amp; cookies</button></>
       )}
     </p>
+    {visProjekter && config && (
+      <ProjektVaelger config={config} sessionId={sessionId} getSessionId={getSessionId} onChange={setProjektId} />
+    )}
+    {footerSlot && <div className="composer-footer-slot">{footerSlot}</div>}
+    {sideDialog !== null && (
+      <SideOpgaveDialog
+        config={config}
+        startTekst={sideDialog}
+        onClose={() => setSideDialog(null)}
+      />
+    )}
     </div>
   )
 }

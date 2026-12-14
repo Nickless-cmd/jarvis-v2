@@ -1,0 +1,168 @@
+/** Den levende ressource-bro for flader — MOBILEN (8/12-2026, Bjoern).
+ *
+ *  Samme kontrakt som `apps/jarvis-desk/src/lib/widgetLive.ts`: én
+ *  deskriptor-form, én ramme-form, én revisions-regel. To filer fordi det er to
+ *  apps, men de maa ikke drive fra hinanden — en flade der virker i desk skal
+ *  ogsaa vaere levende paa telefonen.
+ *
+ *  Klienten ejer forbindelsen. Fladen har ingen netvaerksadgang; data kommer
+ *  ind som STRUKTUREREDE rammer gennem WebView'ens postMessage.
+ */
+
+export interface WidgetLiveDeskriptor {
+  kilde: string
+  /** Server-generated document identity for frame correlation, not an
+   *  authorization credential. */
+  instans: string
+  stale_efter_s: number
+}
+
+export interface WidgetLiveRamme {
+  kilde: string
+  instans?: string
+  revision: number
+  data?: unknown
+  /** Servergenerationen. Skifter ved genstart, saa revisionen kan starte forfra. */
+  epoch?: string
+  /** 'data' = ny revision. 'heartbeat' = forbindelsen lever, data uændrede. */
+  type?: 'data' | 'heartbeat'
+}
+
+/** Kuverten der sendes IND i sandkassen (9/12-2026, GPT-review).
+ *
+ *  Samme kontrakt som desk: `type: 'jarvis-live'` er transporten, rammens art
+ *  ligger i `ramme`, og `epoch` følger med. Mobilen sender kuverten som en
+ *  JSON-STRENG gennem WebView.postMessage; desk sender et objekt. Derfor
+ *  serialiseres den i komponenten, ikke her. */
+export function tilSandkasseRamme(r: WidgetLiveRamme): {
+  type: 'jarvis-live'
+  ramme: 'data' | 'heartbeat'
+  kilde: string
+  instans?: string
+  epoch?: string
+  revision: number
+  data?: unknown
+} {
+  return {
+    type: 'jarvis-live',
+    ramme: r.type === 'heartbeat' ? 'heartbeat' : 'data',
+    kilde: r.kilde,
+    instans: r.instans,
+    epoch: r.epoch,
+    revision: r.revision,
+    data: r.data,
+  }
+}
+
+/** Læs deskriptoren serveren lagde i dokumentet. Uden den er fladen ikke
+ *  levende, og det er en gyldig tilstand — ikke en fejl. */
+export function laesLiveDeskriptor(html: string): WidgetLiveDeskriptor | null {
+  const m = /<script type="application\/json" id="jarvis-live">([^<]*)<\/script>/.exec(html)
+  if (!m) return null
+  try {
+    const d = JSON.parse(m[1]!) as Partial<WidgetLiveDeskriptor>
+    const kilde = typeof d.kilde === 'string' ? d.kilde.trim() : ''
+    if (!kilde) return null
+    const instans = typeof d.instans === 'string' ? d.instans.trim() : ''
+    // Uden en server-afledt instans kan stroemmen ikke bindes til DENNE
+    // flade. Vi aabner ikke en forbindelse vi ikke kan holde adskilt.
+    if (!instans) return null
+    const stale = Number(d.stale_efter_s)
+    return {
+      kilde,
+      instans,
+      stale_efter_s: Number.isFinite(stale) && stale > 0 ? stale : 20,
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Aabn den autoriserede forbindelse og kald `onRamme` for hver NY revision.
+ *  Genopretter sig selv med backoff, og `abort` lukker baade forbindelsen og
+ *  ventende genforsoeg. Revisionen skal STIGE — en foraeldet ramme maa ikke
+ *  overskrive en nyere. */
+export function streamWidgetLive(
+  config: { apiBaseUrl: string; authToken?: string | null },
+  kilde: string,
+  instans: string,
+  onRamme: (r: WidgetLiveRamme) => void,
+  onStatus?: (s: 'forbundet' | 'afbrudt') => void,
+): { abort: () => void } {
+  const ctrl = new AbortController()
+  let stoppet = false
+  let backoff = 1000
+
+  const soeg = async (): Promise<void> => {
+    const url = new URL(`/widgets/live/${encodeURIComponent(kilde)}`, config.apiBaseUrl)
+    url.searchParams.set('interval_s', '5')
+    url.searchParams.set('instans', instans)
+    const headers: Record<string, string> = { Accept: 'text/event-stream' }
+    if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
+    let resp: Response
+    try {
+      resp = await fetch(url.toString(), { headers, signal: ctrl.signal })
+    } catch {
+      return
+    }
+    if (!resp.ok || !resp.body) return
+    onStatus?.('forbundet')
+    backoff = 1000
+    const reader = resp.body.getReader()
+    const dec = new TextDecoder()
+    let buf = ''
+    let sidsteRev = -1
+    let sidsteEpoch: string | undefined
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        let i: number
+        while ((i = buf.indexOf('\n\n')) !== -1) {
+          const blok = buf.slice(0, i)
+          buf = buf.slice(i + 2)
+          for (const linje of blok.split('\n')) {
+            if (!linje.startsWith('data:')) continue
+            try {
+              const r = JSON.parse(linje.slice(5).trim()) as WidgetLiveRamme
+              if (!r || typeof r !== 'object') continue
+              // Reject foreign frames before they can reset epoch/revision or freshness.
+              if (r.kilde !== kilde || r.instans !== instans) continue
+              // Ny servergeneration: revisionen starter forfra, saa den
+              // gamle taelling maa ikke afvise friske rammer.
+              if (r.epoch && r.epoch !== sidsteEpoch) {
+                sidsteEpoch = r.epoch
+                sidsteRev = -1
+              }
+              // Heartbeat er ikke data — den skal videre til sandkassen (saa
+              // uret nulstilles) men aldrig gennem revisionsfilteret.
+              if (r.type === 'heartbeat') { onRamme(r); continue }
+              if (typeof r.revision !== 'number' || r.revision <= sidsteRev) continue
+              sidsteRev = r.revision
+              onRamme(r)
+            } catch {
+              /* en uparsebar ramme lukker ikke broen */
+            }
+          }
+        }
+      }
+    } catch {
+      /* aborted eller netvaerksfejl — genforsoeg nedenfor */
+    } finally {
+      try { reader.releaseLock() } catch { /* noop */ }
+    }
+  }
+
+  const loekke = async () => {
+    while (!stoppet) {
+      await soeg()
+      if (stoppet) break
+      onStatus?.('afbrudt')
+      await new Promise((res) => setTimeout(res, backoff))
+      backoff = Math.min(backoff * 2, 30_000)
+    }
+  }
+  void loekke()
+  return { abort: () => { stoppet = true; ctrl.abort() } }
+}

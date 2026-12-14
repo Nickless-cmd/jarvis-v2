@@ -1,5 +1,5 @@
 # core/services/proactivity_bridge.py
-"""Proaktivitets-broen — samler Jarvis' indre spørgsmål/initiativer/undren og overflader dem til
+"""Proaktivitets-broen — samler initiativer og konkrete proaktive signaler til
 Bjørn gennem en presence-bevidst contact-gate + delte caps. Hybrid: urgent-item straks, ellers
 'mens du var væk'-digest, ellers observe-suppressed (synlig, ikke sendt). Live-governed via
 kill-switch; fail-closed for afsendelse. Self-safe — kaster aldrig i cadence-hot-path."""
@@ -16,7 +16,7 @@ _URGENT_KINDS = {"critical_impulse"}
 # Dedikeret session hvor proaktive spørgsmål persisteres som RIGTIGE chat-beskeder,
 # så Bjørn kan se og svare på dem i companion — ikke kun en forsvindende notifikation.
 _PROACTIVITY_SESSION_ID = "proactivity-bridge"
-_PROACTIVITY_SESSION_TITLE = "💭 Proaktive spørgsmål"
+_PROACTIVITY_SESSION_TITLE = "Proaktive signaler"
 
 
 def classify(candidate: dict[str, Any]) -> str:
@@ -68,8 +68,8 @@ def build_urgent(item: dict[str, Any]) -> str:
 
 
 def build_digest(normal: list[dict[str, Any]]) -> str:
-    """'Mens du var væk'-digest af normale items (kort, prioriteret)."""
-    lines = ["💭 Mens du var væk tænkte jeg på:"]
+    """Sand, kildemærket fraværs-digest af normale items."""
+    lines = ["Mens du var væk blev dette flagget:"]
     try:
         from core.services.thought_leak_guard import ligner_ikke_en_tanke
     except Exception:
@@ -81,7 +81,9 @@ def build_digest(normal: list[dict[str, Any]]) -> str:
         # det Bjoern faktisk laeser, og en post der er kommet ind ad en anden vej
         # (eller foer vaernet fandtes) maa ikke naa ud herfra.
         if text and not ligner_ikke_en_tanke(text):
-            lines.append(f"  • {text}")
+            source = str(c.get("source") or "ukendt").strip() or "ukendt"
+            kind = str(c.get("kind") or "signal").strip() or "signal"
+            lines.append(f"  • [{source}/{kind}] {text}")
     if len(lines) == 1:
         return ""      # kun overskriften tilbage → send ingenting
     return "\n".join(lines)
@@ -95,8 +97,8 @@ def _norm_digest(text: str) -> str:
 def _digest_is_repeat(text: str) -> bool:
     """True hvis digest-teksten ~= den sidst postede assistant-besked i proactivity-sessionen.
 
-    Broen dedup'er på source_id INDEN for ét tik, men upstream-undren er statisk i dagevis
-    → samme "💭 Mens du var væk…" genpostes (aug 2026: ~40× på 5 dage). Denne gate stopper
+    Broen dedup'er på source_id INDEN for ét tik, men upstream-poster kan være
+    statiske i dagevis. Denne gate stopper
     at sende/persistere en digest der er identisk med den forrige. Self-safe → False."""
     want = _norm_digest(text)
     if not want:
@@ -155,15 +157,20 @@ def _owner_presence(uid: str) -> tuple[bool, float]:
     last_seen = None
     try:
         from core.runtime.db import connect
-        with connect() as conn:
-            row = conn.execute(# LÆKKEN 26/9-2026 — se core/identity/samtale_scope.py.
-            "SELECT MAX(created_at) AS t FROM chat_messages "
-            "WHERE role='user' AND workspace_name = ?").fetchone()
-        ts = row["t"] if row else None
-        if ts:
-            last_seen = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
-            if last_seen.tzinfo is None:
-                last_seen = last_seen.replace(tzinfo=UTC)
+        ws = aktuel_samtale_workspace()
+        if ws:
+            with connect() as conn:
+                row = conn.execute(
+                    # LÆKKEN 26/9-2026 — se core/identity/samtale_scope.py.
+                    "SELECT MAX(created_at) AS t FROM chat_messages "
+                    "WHERE role='user' AND workspace_name = ?",
+                    (ws,),
+                ).fetchone()
+            ts = row["t"] if row else None
+            if ts:
+                last_seen = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                if last_seen.tzinfo is None:
+                    last_seen = last_seen.replace(tzinfo=UTC)
     except Exception:
         last_seen = None
     if last_seen is None:
@@ -188,18 +195,11 @@ def collect_candidates() -> list[dict[str, Any]]:
     # (run_closure_gate, mail, wakeups, outreach, indre stemmer …).
     try:
         from core.services.proactive_candidates import bridge_candidates
-        out.extend(bridge_candidates())
+        out.extend(bridge_candidates(_owner_uid()))
     except Exception:
         pass
-    try:
-        from core.services.existential_wonder_daemon import get_latest_wonder
-        w = (get_latest_wonder() or "").strip()
-        if w:
-            out.append({"kind": "wonder", "text": w, "priority": "medium",
-                        "source": "existential_wonder", "source_id": f"wonder:{hash(w) & 0xffff}",
-                        "ts": datetime.now(UTC).isoformat()})
-    except Exception:
-        pass
+    # Eksistentiel undren er privat hjerneindhold, ikke en fraværsnotifikation.
+    # Den behandles i sin egen vurderingskæde og må aldrig blandes i digesten.
     return [c for c in out if c.get("text")]
 
 
@@ -245,22 +245,60 @@ def _sidst_aktive_samtale() -> str:
     og æde hans prompt-kontekst. Deres RESULTAT når ham allerede gennem denne
     kanal; selve arbejdet bliver i sin egen session.
 
-    Self-safe → tom streng, og så falder vi tilbage til den dedikerede session.
+    Self-safe og fail-closed → tom streng.
     """
     try:
         from datetime import UTC, datetime, timedelta
 
+        from core.identity.owner_resolver import owner_user_id
         from core.runtime.db_core import connect
+        ejer = (owner_user_id() or "").strip()
+        if not ejer:
+            return ""
         graense = (datetime.now(UTC) - timedelta(hours=_SIDST_AKTIV_MAKS_TIMER)).isoformat()
         with connect() as conn:
             row = conn.execute(
                 """SELECT session_id FROM chat_sessions
-                   WHERE session_id LIKE 'chat-%' AND updated_at > ?
+                   WHERE session_id LIKE 'chat-%'
+                     AND owner_user_id = ?
+                     AND updated_at > ?
                    ORDER BY updated_at DESC LIMIT 1""",
-                (graense,)).fetchone()
+                (ejer, graense)).fetchone()
         return str(row["session_id"]) if row else ""
     except Exception as exc:
         logger.debug("proactivity_bridge: kunne ikke finde sidst aktive samtale: %s", exc)
+        return ""
+
+
+def _sikker_proactivity_silo(uid: str) -> str:
+    """Den dedikerede proactivity-silo — men KUN hvis den beviseligt er hans.
+
+    Siloen ligger uden for ``chat-%`` og kan derfor ikke rammes af
+    ``_sidst_aktive_samtale``. Den bruges som fallback naar han ikke har skrevet
+    i et doegn: hellere hans egen dedikerede samtale end at tabe beskeden.
+
+    12/11-2026: siloen stod med TOM ``owner_user_id`` og var derfor et frit
+    maal — den blev stempelt med ejeren i samme omgang. Nu kraeves stemplet
+    eksplicit foer brug, saa en fremmed eller ejerloes silo aldrig kan bruges.
+    Self-safe → tom streng.
+    """
+    try:
+        from core.identity.session_access import ejerstempel_tilhoerer_bruger
+        from core.runtime.db_core import connect
+
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT owner_user_id FROM chat_sessions WHERE session_id=?",
+                (_PROACTIVITY_SESSION_ID,),
+            ).fetchone()
+        if not row:
+            return ""
+        ejer = str(row[0] or "").strip()
+        if not ejer or not ejerstempel_tilhoerer_bruger(ejer, str(uid or "")):
+            return ""
+        return _PROACTIVITY_SESSION_ID
+    except Exception as exc:
+        logger.debug("proactivity_bridge: kunne ikke afgoere silo-ejer: %s", exc)
         return ""
 
 
@@ -268,20 +306,40 @@ def _persist_as_chat(uid: str, text: str) -> str:
     """Skriv beskeden som en RIGTIG chat-besked, så Bjørn kan se og SVARE på den
     — ikke kun en forsvindende notifikation.
 
-    Lander i hans SIDST AKTIVE samtale når der er en fra det sidste døgn; ellers
-    i den dedikerede proactivity-session som før. Self-safe; returnerer
-    session_id ('' ved fejl)."""
+    Lander i hans SIDST AKTIVE samtale når der er en ejerstemplet samtale fra
+    det sidste døgn; ellers i hans egen dedikerede proactivity-silo, men kun når
+    den beviseligt er stempelt med ham. Uden et sikkert match skrives intet.
+    Self-safe; returnerer session_id ('' ved fejl eller manglende match)."""
     try:
-        from core.services.chat_sessions import (get_or_create_named_session,
-                                                 append_chat_message)
+        from core.services.notification_bridge import (
+            delivery_succeeded,
+            send_session_notification,
+        )
         sid = _sidst_aktive_samtale()
         if not sid:
-            sid = get_or_create_named_session(_PROACTIVITY_SESSION_ID,
-                                              _PROACTIVITY_SESSION_TITLE)
-        append_chat_message(session_id=sid, role="assistant", content=text,
-                            user_id=uid, workspace_name="default")
+            sid = _sikker_proactivity_silo(uid)
+        if not sid:
+            return ""
+        # 2/10-2026: gennem daemon-vagten. Foer skrev vi direkte, saa et
+        # «Mens du var vaek taenkte jeg paa» kunne lande midt i en saetning —
+        # seks gange paa tre doegn i Bjoerns arbejdssession. Sessionen vaelges
+        # STADIG her (sidst aktive, ellers den dedikerede), saa flytningen
+        # aendrer kun HVORNAAR beskeden lander, ikke hvor.
+        # `push=False`: denne vej sendte ikke mobil-push foer.
+        svar = send_session_notification(
+            text,
+            source="proactivity-bridge",
+            session_id=sid,
+            user_id=uid,
+            workspace_name="default",
+            push=False,
+        )
+        if not delivery_succeeded(svar):
+            logger.warning("proactivity_bridge: levering afvist: %s", svar)
+            return ""
         return sid
     except Exception:
+        logger.warning("proactivity_bridge: kunne ikke levere initiativ", exc_info=True)
         return ""
 
 

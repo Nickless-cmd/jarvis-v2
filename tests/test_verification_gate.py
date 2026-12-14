@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from core.services.verification_gate import (
     _scan,
+    _shell_targets,
     evaluate_verification_gate,
     verification_gate_section,
 )
@@ -128,6 +129,43 @@ def test_readonly_shell_not_mutating(cmd):
     "mkdir newdir", "touch f", "curl -X POST url",
 ])
 def test_mutating_shell_is_mutating(cmd):
+    assert shell_command_is_mutating(cmd) is True
+
+
+# ── python / pytest / curl: læsning vs mutation (2026-10-26) ──────────────
+# Målt: fem beviseligt læsende kommandoer blev talt som mutation og brændte
+# R2.5-loftet — så `bash` blev blokeret netop fordi jeg verificerede.
+# Retningen er den samme som for `sed`, `sqlite3` og `ssh`: kun det der SELV
+# er beviseligt læsning slipper igennem; alt andet er fortsat en mutation.
+@pytest.mark.parametrize("cmd", [
+    "python3 -m pytest tests/ -q",
+    "/home/bs/miniconda3/envs/ai/bin/python3 -m pytest tests/test_x.py",
+    "python3 -m unittest discover",
+    "pytest tests/ -q",
+    "python3 -c 'print(1)'",
+    "python3 -c 'import sqlite3; print(sqlite3.connect(\"file:/x.db?mode=ro\", uri=True).execute(\"SELECT 1\").fetchall())'",
+    "python3 - <<'PY'\nimport sqlite3\nprint(sqlite3.connect('file:/x.db?mode=ro', uri=True).execute('SELECT 1').fetchall())\nPY",
+    "curl -s http://127.0.0.1:8080/health",
+    "curl -s -X GET http://127.0.0.1:8080/health",
+    "curl -sI https://example.com",
+])
+def test_readonly_python_pytest_curl_not_mutating(cmd):
+    assert shell_command_is_mutating(cmd) is False
+
+
+@pytest.mark.parametrize("cmd", [
+    "python3 -c 'open(\"a.txt\",\"w\").write(\"x\")'",
+    "python3 -c 'import os; os.remove(\"x\")'",
+    "python3 -c 'import subprocess; subprocess.run([\"ls\"])'",
+    "python3 -c 'import shutil; shutil.rmtree(\"x\")'",
+    "python3 - <<'PY'\nimport sqlite3\nsqlite3.connect('x.db').execute('INSERT INTO t VALUES (1)')\nPY",
+    "python3 script.py",
+    "curl -s -X POST http://127.0.0.1:8080/x",
+    "curl -s -d 'a=1' http://x",
+    "curl -s -o out.txt http://x",
+    "curl -s -T file http://x",
+])
+def test_mutating_python_curl_is_mutating(cmd):
     assert shell_command_is_mutating(cmd) is True
 
 
@@ -351,16 +389,545 @@ def test_sqlite3_er_kontekst_foelsom():
 
 def test_fil_mutation_med_indbygget_readback_taeller_som_verify():
     """edit_file/write_file bærer siden cf2f6b3f8 selv filstumpen fra disken.
-    Beviset ligger i samme kald — mutationen må ikke tælle som uverificeret."""
-    events = [_evt("write_file", extra_payload={"result": {"readback": True}})]
+    Beviset ligger i samme kald — mutationen må ikke tælle som uverificeret.
+
+    Feltet hedder `readback` og ligger direkte på payloaden. Testen brugte
+    tidligere `{"result": {"readback": True}}` — en form `byg_completed_payload`
+    aldrig har udgivet, så den var grøn uden at kunne fyre i drift.
+    """
+    events = [_evt("write_file", extra_payload={"readback": True})]
     s = _scan(events)
     assert len(s["mutations"]) == 0
     assert len(s["light_verifies"]) == 1
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["file_mutation_count"] == 1
+    assert result["file_heeded_count"] == 1
+    assert result["file_unverified_count"] == 0
 
 
 def test_fil_mutation_uden_readback_taeller_som_mutation():
     """Readback der AFVIGER (eller mangler) er ingen verifikation."""
-    for payload in ({"result": {"readback": False}}, {}):
+    for payload in ({"readback": False}, {}):
         s = _scan([_evt("write_file", extra_payload=payload)])
         assert len(s["mutations"]) == 1, payload
         assert len(s["light_verifies"]) == 0, payload
+
+
+def test_staged_proposal_is_not_a_file_mutation():
+    for tool in ("stage_edit_file", "stage_write_file"):
+        for status in ("staged", "ok"):
+            s = _scan([_evt(tool, status, extra_payload={"path": "/tmp/a"})])
+            assert s["mutations"] == []
+
+
+def test_shell_mutation_med_exit_nul_er_et_kig_tilbage():
+    """`bash` bærer sit eget bevis i exit_code — og gaten skal læse det.
+
+    Målt 17/11-2026: 10.174 af 12.895 shell-mutationer havde exit_code=0, men
+    gaten havde NUL referencer til feltet. `bash` er ugens største
+    mutationstype (24.504 kald) og den eneste uden et verify_*-værktøj, så
+    advarslen kunne sige «12× bash» uden at tilbyde nogen vej ud.
+
+    Det er en LIGHT-verifikation: exit 0 beviser at kommandoen ikke fejlede,
+    ikke at udfaldet er rigtigt. Den må derfor aldrig tælle som strict.
+    """
+    s = _scan([_evt("bash", extra_payload={"mutating": True, "exit_code": 0})])
+    assert len(s["mutations"]) == 0
+    assert len(s["light_verifies"]) == 1
+    assert len(s["strict_verifies"]) == 0
+
+
+def test_shell_exit_1_er_TVETYDIG_og_rejser_ikke_et_flag():
+    """`exit 1` betyder ikke «kommandoen fejlede».
+
+    Målt 17/11-2026 på 25.921 bash-events: 2.379 kald havde exit 1, og de er
+    blandede — `grep`/`rg` uden match og `diff` med forskel returnerer 1 som
+    et GYLDIGT svar, mens en python-heredoc der rejser giver samme kode. Et
+    flag på alle dem ville være 3.005 advarsler om ugen hvoraf de 70 betyder
+    noget. De tælles derfor i `nonzero_shell` og advares der ikke om.
+
+    Mutation skal den stadig være: exit 1 er intet bevis for at den virkede.
+    """
+    s = _scan([_evt("bash", extra_payload={"mutating": True, "exit_code": 1})])
+    assert len(s["mutations"]) == 1
+    assert len(s["light_verifies"]) == 0
+    assert len(s["failed_shell"]) == 0
+    assert len(s["nonzero_shell"]) == 1
+
+
+def test_shell_der_ikke_kunne_koere_rejser_et_flag():
+    """Koderne der betyder «kommandoen kørte ALDRIG færdig» skal ses.
+
+    `status` er 'ok' fordi værktøjet selv kørte fint, så frem til 17/11-2026
+    forsvandt de i mutations-tallet. 127 = kommandoen findes ikke, 124 =
+    timeout, 143 = dræbt. De giver tom output der ligner succes, og det er
+    præcis dem advarslen skal pege på.
+    """
+    for kode in (124, 126, 127, 143, 255):
+        s = _scan([_evt("bash", extra_payload={"mutating": True, "exit_code": kode})])
+        assert len(s["mutations"]) == 1, f"exit {kode} skal stadig være en mutation"
+        assert len(s["light_verifies"]) == 0
+        assert len(s["failed_shell"]) == 1, f"exit {kode} skal rejse flaget"
+        assert len(s["nonzero_shell"]) == 0
+        assert s["failed_shell"][0]["payload"]["exit_code"] == kode
+
+
+def test_shell_mutation_uden_exit_code_er_stadig_en_mutation():
+    """Mangler feltet, er der intet bevis — konservativt en mutation.
+
+    Producenten sætter kun `exit_code` når `result` er en dict og koden ikke
+    er None. Et manglende felt må ikke læses som succes.
+    """
+    s = _scan([_evt("bash", extra_payload={"mutating": True})])
+    assert len(s["mutations"]) == 1
+    assert len(s["light_verifies"]) == 0
+    assert len(s["failed_shell"]) == 0
+
+
+def test_read_only_shell_er_light_uanset_exit_code():
+    """Read-only-grenen kommer først: et `ls` er et kig tilbage, også når det
+    fejler. Det må ikke blive et `failed_shell`-flag."""
+    s = _scan([_evt("bash", extra_payload={"mutating": False, "exit_code": 2})])
+    assert len(s["mutations"]) == 0
+    assert len(s["light_verifies"]) == 1
+    assert len(s["failed_shell"]) == 0
+
+
+def test_producenten_udgiver_readback_saa_gaten_kan_se_det():
+    """Ende-til-ende: den ÆGTE result-form fra file_tools_exec skal give et
+    payload gaten tæller som verificeret.
+
+    Målt 17/11-2026: `_exec_write_file` satte `result["readback"]` i 2.186
+    kald, men `byg_completed_payload` løftede den ikke op, og gatens gren
+    læste en `result`-nøgle der ikke fandtes. Hver skrivning blev derfor talt
+    som uverificeret. Denne test binder de to ender sammen — uden den kan
+    begge sider være grønne hver for sig mens forbindelsen er død.
+    """
+    from core.tools.tool_call_telemetry import byg_completed_payload
+
+    payload = byg_completed_payload(
+        "write_file",
+        "ok",
+        {"path": "/tmp/x.py"},
+        {"status": "ok", "path": "/tmp/x.py", "readback": True},
+    )
+    assert payload["readback"] is True
+
+    s = _scan(
+        [
+            {
+                "kind": "tool.completed",
+                "created_at": datetime.now(UTC).isoformat(),
+                "payload": payload,
+            }
+        ]
+    )
+    assert len(s["mutations"]) == 0
+    assert len(s["light_verifies"]) == 1
+
+
+def test_force_vejen_baerer_samme_bevis_som_exec_vejen(tmp_path):
+    """Force-handlerne er den vej 95,3 % af alle skrivninger tager.
+
+    Målt 17/11-2026: 2.088 af 2.192 fil-skrivninger paa syv doegn gik gennem
+    `_force_write_file`/`_force_edit_file` (simple_tool_executor, force=True),
+    og de to handlere laeste ALDRIG filen tilbage — kun `_exec_write_file`
+    gjorde, og den bruges i 4,7 % af kaldene. Gaten spurgte derfor forgaeves
+    efter et bevis der kun fandtes paa den vej ingen gik.
+
+    Testen kalder den AEGTE handler og foerer resultatet gennem den AEGTE
+    payload-bygger ind i den AEGTE gate — tre led, som hver isaer kan vaere
+    groenne mens forbindelsen mellem dem er doed.
+    """
+    from core.tools.force_handlers import _force_edit_file, _force_write_file
+    from core.tools.tool_call_telemetry import byg_completed_payload
+
+    fil = tmp_path / "bevis.txt"
+
+    w = _force_write_file({"path": str(fil), "content": "oprindelig\n"})
+    assert w["readback"] is True
+    pw = byg_completed_payload("write_file", "ok", {"path": str(fil)}, w)
+    assert pw["readback"] is True
+    sw = _scan([{
+        "kind": "tool.completed",
+        "created_at": datetime.now(UTC).isoformat(),
+        "payload": pw,
+    }])
+    assert len(sw["mutations"]) == 0
+    assert len(sw["light_verifies"]) == 1
+
+    e = _force_edit_file(
+        {"path": str(fil), "old_text": "oprindelig", "new_text": "rettet"}
+    )
+    assert e["readback"] is True
+    pe = byg_completed_payload("edit_file", "ok", {"path": str(fil)}, e)
+    se = _scan([{
+        "kind": "tool.completed",
+        "created_at": datetime.now(UTC).isoformat(),
+        "payload": pe,
+    }])
+    assert len(se["mutations"]) == 0
+    assert len(se["light_verifies"]) == 1
+
+
+def test_force_edit_der_ikke_kan_laeses_tilbage_er_ikke_verificeret(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+):
+    """Kan filen ikke laeses tilbage, er editen ikke et bevis.
+
+    `_safe_readback` returnerer None naar filen ikke kan laeses — det er det
+    staerkeste faresignal vi har, og det maa ikke glide igennem som «ok».
+    """
+    from core.tools import force_handlers
+
+    fil = tmp_path / "ulaeselig.txt"
+    fil.write_text("noget\n", encoding="utf-8")
+
+    monkeypatch.setattr(
+        "core.tools.file_tools_exec._safe_readback", lambda _p: None
+    )
+    e = force_handlers._force_edit_file(
+        {"path": str(fil), "old_text": "noget", "new_text": "andet"}
+    )
+    assert e["readback"] is False
+#
+# `_SEG_SPLIT` delte den RÅ streng på `|`, ogsaa inde i anfoerselstegn.
+# `grep "a\\|b" fil` blev derfor laest som `grep "a\\` + `b" fil` — en ukendt
+# kommando — og hele det laesende kald blev talt som mutation. To af mine egne
+# grep-kald blev naegtet af den grund. Samme blindhed ramte redirect-tjekket:
+# `grep "a > b" fil` saa ud som en skrivning.
+
+def test_anfoerselstegn_skiller_ikke_segmenter():
+    from core.services.verification_gate import shell_command_is_mutating
+    assert shell_command_is_mutating('grep -rn "inbox_gate\\|inbox_done" core/') is False
+    assert shell_command_is_mutating('grep "a\\|b" fil') is False
+    assert shell_command_is_mutating('echo "foo | bar"') is False
+    assert shell_command_is_mutating('grep "a > b" fil') is False
+    assert shell_command_is_mutating("grep 'x;y' fil") is False
+    # Escaped separator UDEN for quotes er ogsaa en literal.
+    assert shell_command_is_mutating("grep a\\|b fil") is False
+
+
+def test_aegte_separatorer_og_redirects_fanges_stadig():
+    """Vagt mod at rettelsen sjaesker gaten: uden for quotes skiller de, og
+    en redirect skriver uanset hvad der staar i quotes."""
+    from core.services.verification_gate import shell_command_is_mutating
+    assert shell_command_is_mutating("cat fil | grep x") is False
+    assert shell_command_is_mutating("grep -c x fil | wc -l") is False
+    assert shell_command_is_mutating("cd /x && grep -rn y core/") is False
+    assert shell_command_is_mutating("echo hi > fil") is True
+    assert shell_command_is_mutating('echo "a" > fil') is True
+    assert shell_command_is_mutating('cat "a b" >> "c d"') is True
+    assert shell_command_is_mutating("rm -rf /tmp/x && echo klaret") is True
+
+
+# ── ssh: kontekst-følsom klassificering (24/10-2026) ────────────────────────
+#
+# `ssh` stod hverken i `_RO_CMDS` eller `_RO_SUBCMD`, så enhver
+# værtsinspektion blev talt som mutation og brændte R2.5-loftet midt i en
+# måling. Nu afgøres den som `sed` og `sqlite3`: kun en fjernkommando der selv
+# er ren læsning slipper igennem.
+
+def test_ssh_fjernlaesning_er_ikke_mutation():
+    from core.services.verification_gate import shell_command_is_mutating
+    assert shell_command_is_mutating(
+        "ssh root@10.0.0.36 'grep -n Privileged /etc/pve/lxc/105.conf'") is False
+    assert shell_command_is_mutating(
+        "ssh root@10.0.0.36 'cat /etc/pve/lxc/105.conf'") is False
+    assert shell_command_is_mutating("ssh root@host uptime") is False
+    assert shell_command_is_mutating("ssh -p 2222 root@host 'ls /var/log'") is False
+    assert shell_command_is_mutating("ssh -l root host 'df -h'") is False
+    assert shell_command_is_mutating("ssh -i ~/.ssh/id host 'free -m'") is False
+    assert shell_command_is_mutating("sudo ssh root@host 'uptime'") is False
+
+
+def test_ssh_forwarding_er_altid_mutation():
+    """Forwarding gør kaldet til noget andet end en fjernkommando. Det må ikke
+    kunne snige sig ind bag en læsning — heller ikke som `-o`-direktiv."""
+    from core.services.verification_gate import shell_command_is_mutating
+    for cmd in (
+        "ssh -L 8080:localhost:80 host",
+        "ssh -R 9000:localhost:22 host",
+        "ssh -D 1080 host",
+        "ssh -W host:22 host",
+        "ssh -O check host",
+        "ssh -S /tmp/sock host",
+        "ssh -M host",
+        "ssh -A host",
+        "ssh -f host",
+        "ssh -N host",
+        "ssh -o LocalForward=8080:localhost:80 host",
+        "ssh -o ProxyCommand='nc %h %p' host",
+        "ssh -o ControlMaster=auto host",
+    ):
+        assert shell_command_is_mutating(cmd) is True, cmd
+
+
+def test_ssh_interaktiv_og_sammensat_er_mutation():
+    from core.services.verification_gate import shell_command_is_mutating
+    assert shell_command_is_mutating("ssh root@host") is True
+    assert shell_command_is_mutating("ssh -- host") is True
+    assert shell_command_is_mutating("ssh root@host 'rm -rf /'") is True
+    assert shell_command_is_mutating("ssh root@host 'ls && rm -rf /'") is True
+    assert shell_command_is_mutating("ssh root@host 'echo hej > /tmp/x'") is True
+
+
+def test_ssh_skævt_input_kaster_aldrig():
+    """En exception midt i et bash-kald er værre end en falsk mutation: den
+    vælter kaldet i stedet for at blokere det. Målt 24/10-2026 kastede gaten
+    `NameError` fordi to konstanter manglede — derfor denne vagt."""
+    from core.services.verification_gate import shell_command_is_mutating
+    for cmd in ("ssh", "ssh -", "ssh -o", 'ssh ""', "ssh 'ubalanceret",
+                "ssh -p", "ssh --", "ssh -L", 'ssh -o ""', "ssh @", "ssh -p x"):
+        assert shell_command_is_mutating(cmd) is True, cmd
+
+
+# ── Konkrete stier i advarslen (10/12-2026) ──────────────────────────────────
+# Målt før rettelsen: strict_heed_rate = 0,0 over 72 timer. Advarslen sagde
+# «overvej verify_file_contains», men verify_file_contains kræver `path`, og
+# gaten udtrak aldrig stien fra mutationseventet — anbefalingen var altså ikke
+# eksekverbar ud fra det den oplyste. Disse tests værner udtrækket.
+
+
+def test_unverified_paths_extracted_newest_first():
+    events = [
+        _evt("write_file", minutes_ago=5.0, extra_payload={"path": "/tmp/aeldre.md"}),
+        _evt("edit_file", minutes_ago=1.0, extra_payload={"path": "/tmp/nyere.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_paths"] == ["/tmp/nyere.md", "/tmp/aeldre.md"]
+
+
+def test_unverified_paths_deduped():
+    events = [
+        _evt("write_file", minutes_ago=3.0, extra_payload={"path": "/tmp/samme.md"}),
+        _evt("edit_file", minutes_ago=1.0, extra_payload={"path": "/tmp/samme.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_paths"] == ["/tmp/samme.md"]
+
+
+def test_verified_mutation_path_not_surfaced():
+    """En mutation MED readback er ikke uverificeret og må ikke navngives."""
+    events = [
+        _evt("write_file", minutes_ago=2.0, extra_payload={"path": "/tmp/ok.md", "readback": True}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 0
+    assert result["unverified_paths"] == []
+
+
+def test_parring_kraever_at_readback_kommer_efter_mutationen():
+    """En readback der lå FØR mutationen er intet bevis for den.
+
+    Målt 13/12-2026: `unverified_effective` var `max(0, mutationer - strict -
+    light)` — en global pulje uden både rækkefølge og mål. Ordens-parring
+    alene ændrede intet (0 i både 1 og 7 døgn), så rækkefølgen skal prøves
+    eksplicit her, ellers kan den snige sig ind igen.
+    """
+    events = [
+        _evt("read_file", minutes_ago=5.0, extra_payload={"path": "/tmp/foer.md"}),
+        _evt("write_file", minutes_ago=1.0, extra_payload={"path": "/tmp/foer.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+
+
+def test_parring_kraever_at_readback_rammer_samme_maal():
+    """En readback af en ANDEN fil verificerer ikke denne skrivning.
+
+    Det var den gamle forms kernefejl: puljen var global, så en læsning af
+    hvad som helst ophævede en skrivning til hvad som helst. Med 12x flere
+    readbacks end mutationer blev tallet derfor altid 0.
+    """
+    events = [
+        _evt("write_file", minutes_ago=3.0, extra_payload={"path": "/tmp/skrevet.md"}),
+        _evt("read_file", minutes_ago=1.0, extra_payload={"path": "/tmp/anden.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+    assert "/tmp/skrevet.md" in result["unverified_paths"]
+
+
+def test_parring_med_samme_maal_efter_mutationen_er_verificeret():
+    """Den modsatte vej: samme fil, læst bagefter — så er der kigget tilbage."""
+    events = [
+        _evt("write_file", minutes_ago=3.0, extra_payload={"path": "/tmp/skrevet.md"}),
+        _evt("read_file", minutes_ago=1.0, extra_payload={"path": "/tmp/skrevet.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 0
+
+
+def test_advarsel_baerer_kun_maal_som_stadig_mangler_opfoelgning():
+    events = [
+        _evt("write_file", minutes_ago=3, extra_payload={"path": "/tmp/a"}),
+        _evt("write_file", minutes_ago=2, extra_payload={"path": "/tmp/b"}),
+        _evt("read_file", minutes_ago=1, extra_payload={"path": "/tmp/a"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+    assert result["unverified_paths"] == ["/tmp/b"]
+    assert result["warned_targets"] == ["/tmp/b"]
+
+
+def test_maalloes_mutation_kan_ikke_verificeres_af_vilkaarlig_laesning():
+    """Uden et fælles mål kan en vilkårlig læsning ikke bevise opfølgning."""
+    events = [
+        _evt("bash", minutes_ago=2.0, extra_payload={"mutating": True, "exit_code": 1}),
+        _evt("read_file", minutes_ago=1.0, extra_payload={"path": "/tmp/x.md"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 0
+    assert result["shell_action_count"] == 1
+    assert result["shell_unmeasurable_count"] == 1
+
+
+def test_fil_og_shell_taelles_hver_for_sig():
+    events = [
+        _evt("write_file", extra_payload={"path": "/tmp/a"}),
+        _evt("bash", extra_payload={"mutating": True, "command": "git commit 2>/dev/null"}),
+        _evt("bash", extra_payload={"mutating": False, "command": "git status"}),
+        _evt("memory_upsert_section", extra_payload={"path": "/tmp/memory"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["file_mutation_count"] == 2
+    assert result["file_unverified_count"] == 2
+    assert result["shell_action_count"] == 1
+
+
+def test_fejlet_verify_er_ikke_opfoelgning():
+    events = [
+        _evt("write_file", minutes_ago=3, extra_payload={"path": "/tmp/a"}),
+        _evt("verify_file_contains", status="failed", minutes_ago=1, extra_payload={"path": "/tmp/a"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+    assert result["file_unverified_count"] == 1
+
+
+def test_section_names_path_and_correct_param():
+    """Sektionen skal give den eksekverbare form — inkl. det RIGTIGE parameter-navn.
+
+    `expected` findes ikke i verify_file_contains; det hedder `expected_substring`.
+    Skrives det forkerte navn, falder værktøjet ærligt tilbage til «exists check
+    only» — et svagere bevis end advarslen bad om.
+    """
+    events = [_evt("write_file", minutes_ago=1.0, extra_payload={"path": "/tmp/konkret.md"})]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        section = verification_gate_section()
+    assert section is not None
+    assert "/tmp/konkret.md" in section
+    assert "expected_substring" in section
+
+def test_shell_mutation_faar_target_udledt_af_kommandoen():
+    """Uden et mål kan R2 ikke måles (12/12-2026).
+
+    `bash` bærer aldrig payload.path (målt: 0 af 14.148 kald over syv døgn), og
+    efter readback- og exit_code-grenene er shell-mutationer den ENESTE klasse
+    der når `mutations`. Stien skal derfor udledes af kommandoen — ellers er
+    warned_targets tom pr. konstruktion og raten udefineret.
+    """
+    events = [
+        _evt("bash", extra_payload={"command": "sed -i s/a/b/ /tmp/x.txt", "exit_code": 3}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        svar = evaluate_verification_gate()
+    assert svar["warned_targets"] == ["/tmp/x.txt"]
+
+
+def test_shell_mutation_uden_sti_giver_ingen_gaet():
+    """En kommando uden sti må ikke producere et falsk mål.
+
+    Værnet skal fejle mod det der standser: hellere en tom liste end en
+    advarsel der peger på noget kommandoen ikke rørte.
+    """
+    events = [
+        _evt("bash", extra_payload={"command": "echo hej; ls -la", "exit_code": 3}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        svar = evaluate_verification_gate()
+    assert svar["warned_targets"] == []
+
+
+def test_redirect_og_rm_giver_begge_stier():
+    """To former i samme kommando skal begge fanges — ikke kun den første."""
+    events = [
+        _evt(
+            "bash",
+            extra_payload={"command": "echo a > /tmp/one.txt && rm -rf /tmp/to", "exit_code": 3},
+        ),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        svar = evaluate_verification_gate()
+    assert svar["warned_targets"] == ["/tmp/one.txt", "/tmp/to"]
+
+
+class TestShellTargets:
+    """Mål udledt af bash-kommandoen — advarslen skal pege på en fil (12/12-2026)."""
+
+    def test_redirect_til_enhed_er_ikke_et_maal(self) -> None:
+        assert _shell_targets("rg -n foo bar.py 2>/dev/null") == []
+
+    def test_heredoc_krop_laeses_ikke_som_kommando(self) -> None:
+        cmd = "cat > /tmp/probe.mjs <<'EOF'\nif (a > b.type) { }\nEOF"
+        assert _shell_targets(cmd) == ["/tmp/probe.mjs"]
+
+    def test_rm_med_redirect_rest_giver_kun_filen(self) -> None:
+        assert _shell_targets("rm -f /tmp/a.txt 2>/dev/null") == ["/tmp/a.txt"]
+
+    def test_sed_i_giver_den_redigerede_fil(self) -> None:
+        assert _shell_targets("sed -i 's/a/b/' core/x.py") == ["core/x.py"]
+
+    def test_mv_giver_begge_stier(self) -> None:
+        assert _shell_targets("mv a.txt b.txt") == ["a.txt", "b.txt"]
+
+    def test_flag_og_shell_syntaks_er_ikke_maal(self) -> None:
+        assert _shell_targets("touch -c $(pwd)/x") == []
+
+
+def test_recent_events_henter_kun_tool_completed(monkeypatch):
+    """Vinduet skal filtrere på kind i SQL, ikke bagefter.
+
+    Målt 13/12-2026: 306 events i 10 minutter, hvoraf 17 var
+    ``tool.completed``. De 200 rå rækker dækkede 6,7 minutter, så gaten
+    vurderede et kortere vindue end det den bad om — uden at det var synligt.
+    """
+    kaldt: dict = {}
+
+    class _Bus:
+        def by_kind_since(self, kind, *, since):
+            kaldt["kind"] = kind
+            kaldt["since"] = since
+            return [
+                {
+                    "kind": "tool.completed",
+                    "created_at": datetime.now(UTC).isoformat(),
+                    "payload": {"tool": "write_file", "status": "ok"},
+                }
+            ]
+
+        def recent(self, limit=50):  # pragma: no cover - må ikke bruges
+            kaldt["recent_kaldt"] = True
+            return []
+
+    monkeypatch.setattr("core.eventbus.bus.event_bus", _Bus())
+    from core.services.verification_gate import _recent_events
+
+    events = _recent_events(minutes=10)
+
+    assert kaldt.get("kind") == "tool.completed"
+    assert datetime.fromisoformat(kaldt["since"]) <= datetime.now(UTC) - timedelta(minutes=9)
+    assert "recent_kaldt" not in kaldt
+    assert len(events) == 1

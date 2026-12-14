@@ -33,7 +33,12 @@ logger = logging.getLogger(__name__)
 _STATE_KEY = "surprise_detector"
 _ERROR_BURST_WINDOW_MIN = 5
 _ERROR_BURST_THRESHOLD = 4
-_APPROVAL_STARVATION_MIN = 60
+# 18/20 min, ikke 60: et kort lever DEFAULT_TTL_S = 3600 s. Med taerskel == TTL
+# kan signalet strukturelt ikke ramme et levende kort. Maalt 25/11->1/12-2026:
+# 10 starvation-fyr i events, ALLE paa udloebne kort (7 af 10 EFTER settled_at,
+# decided_at=None) — 100 % stoej. 20 min = klart «ventet for laenge», men med
+# 40 min til at naa at svare foer kortet doer.
+_APPROVAL_STARVATION_MIN = 20
 
 
 def _load_state() -> dict[str, Any]:
@@ -113,8 +118,47 @@ def _check_first_of_its_kind() -> int:
     return len(new_kinds)
 
 
+def _live_pending_ids(ids: list[str]) -> set[str] | None:
+    """Hvilke af kortene er LEVENDE i approval_claims (state='pending', ikke udloebet)?
+
+    Én SELECT. None = DB'en kunne ikke laeses -> kalderen fyrer ikke (hellere
+    tavs end falsk alarm; filen alene er ikke sandhed om at kortet venter).
+    """
+    if not ids:
+        return set()
+    try:
+        from core.runtime.db_approval_bridge import PENDING, _ensure
+        from core.runtime.db_core import connect
+        now = datetime.now(UTC)
+        marks = ",".join("?" for _ in ids)
+        with connect() as conn:
+            _ensure(conn)
+            rows = conn.execute(
+                "SELECT approval_id, state, expires_at FROM approval_claims "
+                f"WHERE approval_id IN ({marks})", tuple(ids)).fetchall()
+    except Exception as exc:
+        logger.debug("surprise_detector: claim-krydsjekk fejlede: %s", exc)
+        return None
+    live: set[str] = set()
+    for aid, st, exp in rows:
+        if str(st) != PENDING:
+            continue
+        try:
+            e = datetime.fromisoformat(str(exp))
+            if e.tzinfo is None:
+                e = e.replace(tzinfo=UTC)
+        except (TypeError, ValueError):
+            # En ugyldig expires_at kan ikke bekraeftes som et levende kort.
+            # Vi springer over frem for at fyre paa et kort vi ikke kan datere.
+            continue
+        if e > now:
+            live.add(str(aid))
+    return live
+
+
 def _check_approval_starvation() -> int:
-    """Check pending_approvals state for cards older than threshold."""
+    """Check pending_approvals for cards older than threshold that are still
+    genuinely pending (cross-checked against approval_claims)."""
     pending = load_json("pending_approvals", {})
     if not isinstance(pending, dict) or not pending:
         return 0
@@ -122,8 +166,12 @@ def _check_approval_starvation() -> int:
     state = _load_state()
     notified = set(state.get("starvation_notified", []))
     fresh: list[str] = []
+    live = _live_pending_ids([a for a, r in pending.items()
+                              if isinstance(r, dict) and a not in notified])
+    if live is None:
+        return 0
     for aid, rec in pending.items():
-        if not isinstance(rec, dict):
+        if not isinstance(rec, dict) or aid not in live:
             continue
         created = str(rec.get("created_at", ""))
         if not created:

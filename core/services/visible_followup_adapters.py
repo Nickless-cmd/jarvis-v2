@@ -100,6 +100,38 @@ def _billeder_efter_tool_svarene(messages: list[dict], billeder: list[dict]) -> 
     messages.extend(billeder)
 
 
+
+def _dt_ind(session_id: str, tekst: str) -> None:
+    """Notér én delta i delta-sporets punkt «ind» — fra UDBYDEREN.
+
+    ## Hvorfor den er her og ikke kun i `visible_model_adapters`
+
+    Første udgave af sporet sad kun på første pas. Målt 3/10-2026 gav to
+    rigtige ture NUL «ind»-linjer mod to «ud» — fordi det meste af teksten i
+    en synlig tur kommer fra de AGENTISKE RUNDER, og de yielder `FollowupDelta`
+    herfra, ikke `VisibleModelDelta` derovre. Instrumenteringen sad på den vej
+    der producerer mindst.
+
+    Nøglen er sessionen, ikke run-id'et: run-id'et lever i en ContextVar der
+    ikke følger med ind i arbejdstråden (målt samme dag, egen commit).
+
+    IKKE DÆKKET: ollama-adapterens `stream_followup` (samme fil, det andet
+    `FollowupDelta`-sted). Den har intet `session_id` i sin signatur, og et
+    kontekst-opslag ville være netop den fejl der gjorde den første måling
+    ubrugelig. Den betjener de autonome ture på ollama — ikke Bjørns synlige
+    bane, som kører `deepseek/deepseek-v4-flash`. Skal den dækkes, skal
+    session-id'et trådes eksplicit igennem.
+    """
+    try:
+        from core.services import delta_trace as _dt
+        if not _dt.taendt():
+            return
+        _dt.noter("ind", str(session_id or ""), len(tekst))
+    except Exception:  # et spor maa aldrig vaelte en runde; alternativet er
+        # at miste svaret, og det er altid vaerre end en manglende maaling.
+        pass
+
+
 class OllamaFollowupAdapter:
     """Follow-up via Ollama's ``/api/chat`` streaming NDJSON endpoint.
 
@@ -198,10 +230,15 @@ class OllamaFollowupAdapter:
                     # fordi disken sagde nej.
                     i_alt = len(content)
                     hoved = content[:_OLLAMA_MAX_TOOL_RESULT_CHARS]
-                    sti = _spild.gem(content, vaerktoej=str(tr.tool_name or ""))
+                    sti, _ref_id = _spild.gem_med_reference(
+                        content, vaerktoej=str(tr.tool_name or ""))
                     if sti:
                         content = hoved + _spild.henvisning(
                             sti, vist=_OLLAMA_MAX_TOOL_RESULT_CHARS, i_alt=i_alt)
+                        if _ref_id:
+                            # Referencen annonceres sammen med stien, saa den
+                            # gamle vej ikke er den eneste adgang til indholdet.
+                            content += f"\n[ref:{_ref_id}]"
                     else:
                         content = hoved + (
                             f"\n\n[tool result truncated for follow-up context; "
@@ -221,6 +258,11 @@ class OllamaFollowupAdapter:
                     tool_calls=list(exch.tool_calls),
                     results=results,
                     reasoning_content=exch.reasoning_content,
+                    # Skal baeres igennem: ombygningen skaber et NYT objekt, og
+                    # uden disse felter forsvandt bruger-styringen og failover-
+                    # provenance sporloest i Ollama-lanen.
+                    user_message=exch.user_message,
+                    reasoning_translated=exch.reasoning_translated,
                 )
             )
         return compacted
@@ -238,6 +280,15 @@ class OllamaFollowupAdapter:
         """
         messages: list[dict] = []
         for exch in self._compact_exchanges(exchanges):
+            # En bruger-styring der landede mellem runder: ÉN gang, i sin
+            # naturlige position — ikke i halen (se ToolExchange.user_message).
+            if exch.user_message:
+                messages.append({"role": "user", "content": exch.user_message})
+                # En ren styrings-baerer (ingen tekst, ingen kald, ingen svar)
+                # maa ikke efterlade et TOMT assistant-turn lige efter
+                # brugerens besked. Se ToolExchange.user_message.
+                if not exch.text and not exch.tool_calls and not exch.results:
+                    continue
             _asst: dict[str, object] = {
                 "role": "assistant",
                 "content": exch.text,
@@ -256,6 +307,12 @@ class OllamaFollowupAdapter:
             # `thinking` i assistant-beskeder for thinking-modeller.
             if exch.reasoning_content:
                 _asst["thinking"] = exch.reasoning_content
+            # MN-004: en exchange der blev genbrugt efter failover kommer fra en
+            # ANDEN provider. Markeringen baeres ind i beskeden, saa
+            # ensure_continuity klassificerer den som oversat — ikke bevaret.
+            if exch.reasoning_translated:
+                _asst["reasoning_provenance"] = "translated"
+                _asst["reasoning_translated"] = True
             messages.append(_asst)
             _billeder: list[dict] = []
             for tr in exch.results:
@@ -287,6 +344,7 @@ class OllamaFollowupAdapter:
         temperature: float | None = None,
         top_p: float | None = None,
         trailing_messages: list[dict] | None = None,
+        run_id: str = "",
     ) -> Iterator[FollowupEvent]:
         # 2026-06-13: ollama-followup skal bruge OLLAMA-providerens base_url, ikke
         # visible-lanen (deepseek-API). Ellers POST'er tool-runden ollama-format til
@@ -299,8 +357,20 @@ class OllamaFollowupAdapter:
             _pburl(provider="ollama", registry=_lprr()) or "http://127.0.0.1:11434"
         ).rstrip("/")
 
+        from core.services import provider_adapter as _pa
+        _profile = _pa.resolve_profile(self.provider_id, model)
         messages = (list(base_messages) + self._serialize_exchanges(exchanges)
                     + list(trailing_messages or []))
+        _adapted = _pa.adapt_messages_for_profile(
+            messages, target_profile=_profile,
+            has_tools=bool(tool_definitions), strict=False,
+        )
+        messages = _adapted.messages
+        if _adapted.unresolved_capabilities:
+            _log.warning(
+                "ollama followup round=%d model=%s uafklarede capabilities: %s",
+                round_index, model, ", ".join(_adapted.unresolved_capabilities),
+            )
 
         _options: dict[str, object] = {"num_ctx": 262_144}
         # Lav agentisk temperatur (anti-hallucination). Ollama læser sampling-
@@ -352,6 +422,9 @@ class OllamaFollowupAdapter:
         reasoning_parts: list[str] = []  # ollama `message.thinking` for thinking-models
         collected_tool_calls: list[dict] = []
         last_exc: BaseException | None = None
+        prompt_eval_count = 0
+        eval_count = 0
+        prompt_eval_cached_count = 0
 
         attempts = 3
         for attempt in range(attempts):
@@ -455,6 +528,11 @@ class OllamaFollowupAdapter:
                         if tc:
                             collected_tool_calls.extend(tc)
                         if event.get("done"):
+                            prompt_eval_count = int(event.get("prompt_eval_count") or 0)
+                            eval_count = int(event.get("eval_count") or 0)
+                            prompt_eval_cached_count = int(
+                                event.get("prompt_eval_cached_count") or 0
+                            )
                             saw_done = True
                             break
                 # Make sure watchdog exits cleanly even on early-break
@@ -580,6 +658,22 @@ class OllamaFollowupAdapter:
             )
             return
 
+        from core.services.ollama_usage import bogfoer_ollama_kald
+
+        # Inline (ikke import fra visible_model_ollama: cirkulær, fejler i frisk proces — se adf3296bf).
+        _tot = max(0, int(prompt_eval_count or 0))
+        cache_hit = max(0, min(int(prompt_eval_cached_count or 0), _tot))
+        cache_miss = _tot - cache_hit
+        bogfoer_ollama_kald(
+            provider="ollama",
+            model=model,
+            input_tokens=prompt_eval_count,
+            output_tokens=eval_count,
+            cache_hit_tokens=cache_hit,
+            cache_miss_tokens=cache_miss,
+            lane="agentic_round",
+            run_id=run_id,
+        )
         if collected_tool_calls:
             yield FollowupToolCalls(tool_calls=collected_tool_calls)
         yield FollowupDone(
@@ -639,163 +733,9 @@ class OpenAICompatFollowupAdapter:
             normalized.append(tc)
         return normalized
 
-    def _build_request(
-        self, *, model: str, messages: list[dict], tool_definitions: list[dict] | None,
-        temperature: float | None = None, top_p: float | None = None,
-        tool_choice: str | None = None, extra_body: dict | None = None,
-        spor: dict | None = None,
-    ) -> urllib_request.Request:
-        # `spor` er en MÅLING, ikke en indstilling: kalderen sender et tomt
-        # dict ind og læser bagefter hvad der faktisk blev sendt. Et dict pr.
-        # kald frem for tilstand på adapteren, som deles mellem samtidige runs.
-        if self.provider_id == "github-copilot":
-            # Lazy imports: these modules pull in auth state we don't want to
-            # touch at module load.
-            from core.auth.copilot_session import get_copilot_session_token
-            from core.runtime.settings import load_settings
-            from core.services.non_visible_lane_execution import (
-                _COPILOT_API_ROOT,
-                _github_copilot_request_headers,
-                _load_github_copilot_token,
-            )
-            from core.services.visible_model import _normalize_github_models_model_id
-
-            profile = (load_settings().visible_auth_profile or "default").strip() or "default"
-            _load_github_copilot_token(profile=profile)
-            session_token = get_copilot_session_token(profile=profile)
-            normalized_model = _normalize_github_models_model_id(model)
-            payload: dict[str, object] = {
-                "model": normalized_model,
-                "messages": messages,
-                "stream": True,
-            }
-            if tool_definitions:
-                # Copilot chat/completions currently enforces max 128 tools.
-                # Without this cap the followup stream fails with HTTP 400 and
-                # visible runs are interrupted mid tool-calling loop.
-                payload["tools"] = list(tool_definitions)[:128]
-            return urllib_request.Request(
-                f"{_COPILOT_API_ROOT}/chat/completions",
-                data=json.dumps(payload).encode("utf-8"),
-                headers=_github_copilot_request_headers(
-                    session_token, accept="text/event-stream"
-                ),
-                method="POST",
-            )
-
-        # Generic openai-compat provider (opencode, groq, openrouter, mistral,
-        # nvidia-nim, sambanova). Look up base_url + credentials via the cheap
-        # provider runtime so we don't duplicate config here.
-        from core.services.cheap_provider_runtime import (
-            _OPENAI_COMPATIBLE_PROVIDERS,
-            _require_credentials,
-            provider_runtime_defaults,
-        )
-
-        if self.provider_id not in _OPENAI_COMPATIBLE_PROVIDERS:
-            raise RuntimeError(
-                f"OpenAICompatFollowupAdapter: no request builder for provider '{self.provider_id}'"
-            )
-
-        defaults = provider_runtime_defaults(self.provider_id)
-        base_url = str(defaults.get("base_url") or "").rstrip("/")
-        # Auth profile lookup — provider name og auth profile er ikke altid
-        # det samme (deepseek bruger fx "default" profil, ikke "deepseek").
-        # Fald tilbage til provider name hvis registry-entry mangler.
-        try:
-            from core.runtime.provider_router import load_provider_router_registry
-            _registry = load_provider_router_registry()
-            _auth_profile = ""
-            for _p in _registry.get("providers") or []:
-                if str(_p.get("provider") or "") == self.provider_id:
-                    _auth_profile = str(_p.get("auth_profile") or "").strip()
-                    break
-            _auth_profile = _auth_profile or self.provider_id
-        except Exception:
-            _auth_profile = self.provider_id
-        credentials = _require_credentials(
-            profile=_auth_profile, provider=self.provider_id
-        )
-        api_key = str(credentials.get("api_key") or "").strip()
-        from core.services.followup_output_budget import followup_max_tokens
-
-        payload: dict[str, object] = {
-            "model": model,
-            "messages": messages,
-            "stream": True,
-            # Without explicit max_tokens, MiniMax/OpenCode caps at ~512 and
-            # cuts the assistant off mid-sentence; 4096 is plenty for them.
-            # DeepSeek thinking-mode counts REASONING against max_tokens, so
-            # 4096 there meant "think for ~32 s, then finish_reason=length with
-            # zero text" (Bjørn's cutoff ghost, measured 2026-09-04) — DeepSeek
-            # gets a budget that fits reasoning + answer. See
-            # followup_output_budget.
-            "max_tokens": followup_max_tokens(self.provider_id, model),
-        }
-        if extra_body:
-            payload.update(dict(extra_body))
-        self._last_payload = payload
-        # include_usage → DeepSeek sender en afsluttende chunk med usage (inkl.
-        # prompt_cache_hit/miss_tokens) så cache_telemetri kan måle hver RUNDE.
-        # Kun deepseek (native cache); andre providere rører vi ikke.
-        if self.provider_id == "deepseek":
-            payload["stream_options"] = {"include_usage": True}
-        # Lav agentisk temperatur (anti-hallucination). DeepSeek thinking-modeller
-        # ignorerer den server-side; non-thinking (deepseek-chat) + andre compat-
-        # providere honorerer den. None = udeladt (provider-default).
-        if temperature is not None:
-            payload["temperature"] = float(temperature)
-        if top_p is not None:
-            payload["top_p"] = float(top_p)
-        if tool_definitions:
-            from core.services.cheap_provider_runtime import _normalize_tools_for_openai_chat
-            payload["tools"] = _normalize_tools_for_openai_chat(list(tool_definitions))
-            if spor is not None:
-                spor["tools_advertised"] = len(payload["tools"])
-            # tool_choice="none" tvinger prosa-svar uden at fjerne tools-arrayet →
-            # cache-prefixet [system,tools] forbliver stabilt. Kun meningsfuldt når
-            # der ER tools at vælge fra.
-            if tool_choice is not None:
-                payload["tool_choice"] = tool_choice
-                # 2026-09-05: DeepSeek afviser kombinationen med HTTP 400
-                # «Thinking mode does not support this tool_choice». Fejlen kom
-                # foerst frem i dag, fordi thinking-mode indtil da aldrig naaede
-                # frem til DeepSeek — rettelsen af DET blottede denne. Symptomet
-                # var et tool-kald der blinkede og forsvandt, og saa et cut:
-                # foelgerunden doede paa 400 og runnet blev interrupted.
-                #
-                # Vi dropper ikke tool_choice, for den er selve mekanismen der
-                # tvinger et prosa-svar UDEN at fjerne tools-arrayet (og dermed
-                # braekke cache-praefikset). I stedet slaas thinking fra netop
-                # paa den runde. Det er afslutnings-runden — et resumé af
-                # arbejde der allerede er gjort — saa raesonnement er overfloedigt
-                # dér, og begge mekanismer overlever.
-                if isinstance(payload.get("thinking"), dict) and \
-                        str(payload["thinking"].get("type") or "") == "enabled":
-                    payload["thinking"] = {"type": "disabled"}
-                    payload.pop("reasoning_effort", None)
-                    # Måles fra 7/9: begrundelsen ovenfor handler om
-                    # AFSLUTNINGS-runden, hvor et resumé ikke kræver
-                    # ræsonnement. Men `tool_choice="required"` bruges nu også
-                    # på den TVUNGNE runde, hvor modellen netop skal ræsonnere
-                    # sig frem til hvilket værktøj. Om det er dét der koster de
-                    # 22 %, ved vi ikke — derfor noteres det.
-                    if spor is not None:
-                        spor["thinking_disabled"] = True
-        return urllib_request.Request(
-            f"{base_url}/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-                "Accept": "text/event-stream",
-                # OpenCode is fronted by Cloudflare and blocks the default
-                # Python urllib user-agent (HTTP 403 error code 1010). Set
-                # the same UA we use on first-pass calls via _http_json.
-                "User-Agent": "jarvis-v2/cheap-lane",
-            },
-            method="POST",
-        )
+    def _build_request(self, **kwargs):
+        from core.services.visible_followup_request import build_request
+        return build_request(self, **kwargs)
 
     def _serialize_exchanges(self, exchanges: list[ToolExchange]) -> list[dict]:
         """Turn accumulated exchanges into OpenAI-compat tool messages.
@@ -812,6 +752,15 @@ class OpenAICompatFollowupAdapter:
         """
         messages: list[dict] = []
         for exch in exchanges:
+            # En bruger-styring der landede mellem runder: ÉN gang, i sin
+            # naturlige position — ikke i halen (se ToolExchange.user_message).
+            if exch.user_message:
+                messages.append({"role": "user", "content": exch.user_message})
+                # En ren styrings-baerer (ingen tekst, ingen kald, ingen svar)
+                # maa ikke efterlade et TOMT assistant-turn lige efter
+                # brugerens besked. Se ToolExchange.user_message.
+                if not exch.text and not exch.tool_calls and not exch.results:
+                    continue
             assistant_msg: dict[str, object] = {
                 "role": "assistant",
                 "content": exch.text,
@@ -823,12 +772,14 @@ class OpenAICompatFollowupAdapter:
             _tcs = self._normalize_assistant_tool_calls(list(exch.tool_calls))
             if _tcs:
                 assistant_msg["tool_calls"] = _tcs
-            # Thinking-mode replay: Deepseek v4-pro/reasoner requires the
-            # reasoning_content from the prior assistant turn to be sent
-            # back verbatim, otherwise the API rejects with
-            # "reasoning_content must be passed back to the API".
             if exch.reasoning_content:
                 assistant_msg["reasoning_content"] = exch.reasoning_content
+            # MN-004: en exchange genbrugt efter provider-failover baerer sin
+            # provenance ind i beskedlisten, saa provider_adapter og
+            # ensure_continuity klassificerer den som oversat — aldrig bevaret.
+            if exch.reasoning_translated:
+                assistant_msg["reasoning_provenance"] = "translated"
+                assistant_msg["reasoning_translated"] = True
             messages.append(assistant_msg)
             _billeder: list[dict] = []
             for tr in exch.results:
@@ -887,79 +838,58 @@ class OpenAICompatFollowupAdapter:
                 deepseek_request_for_thinking_mode,
             )
             model, _mode_body = deepseek_request_for_thinking_mode(model, thinking_mode)
-
-        # Legacy assistant-turns uden reasoning_content: Deepseek thinking-mode
-        # afviser hele requesten hvis feltet mangler. Tidligere strippede vi
-        # turn'en — det fjernede kontekst og fik Jarvis til at "glemme" prior
-        # samtale. Tilføjer placeholder reasoning i stedet så indholdet
-        # bevares. Strip kun fra base_messages — current-run exchanges har
-        # reasoning_content via _serialize_exchanges.
-        _is_thinking_model = (
-            self.provider_id == "deepseek"
-            and model in ("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-reasoner")
-        )
-        if _is_thinking_model:
-            _LEGACY_REASONING_PLACEHOLDER = (
-                "[legacy turn — reasoning trace not preserved before "
-                "reasoning_content persistence shipped]"
+            # A/B 5/10-2026: en andel af runs koerer MELLEM-runderne uden
+            # raesonnering. 32,9 % af alt output er raesonnering, og latensen er
+            # naesten linjaer i output (2,69 s ved 0-400 ud, 14,10 s ved 1600+).
+            # Men det er HER han vaelger vaerktoej, saa kvalitetsprisen er umaalt
+            # — kommentaren ved tool_choice-grenen nedenfor noterer selv tvivlen.
+            # Armen er en ren funktion af run_id, saa analysen kan regne den ud
+            # bagefter uden en ny kolonne. Andelen staar i runtime.json
+            # (`raesonnering_daempet_procent`); 0 slaar forsoeget helt fra.
+            from core.services.raesonnering_eksperiment import daemp_krop
+            _mode_body, _raeson_daempet = daemp_krop(
+                _mode_body, run_id, thinking_mode=thinking_mode,
             )
-            base_messages = [
-                (
-                    m if not (
-                        m.get("role") == "assistant"
-                        and not str(m.get("reasoning_content") or "").strip()
-                    )
-                    else {**m, "reasoning_content": _LEGACY_REASONING_PLACEHOLDER}
+            if _raeson_daempet:
+                _log.info(
+                    "raesonnering-ab: run=%s runde=%d arm=daempet", run_id, round_index
                 )
-                for m in base_messages
-            ]
 
-        # Halen haeftes paa EFTER historikken. Laa den i base_messages, sad den
-        # foran alle exchanges — og en besked der kommer og gaar dér forskyder
-        # hele resten og braekker praefiks-cachen. Se noten i visible_runs.
+        # G3/MN-004: kontinuitet og reasoning-krav styres af HarnessProfile via
+        # provider_adapter (aldrig hardkodede er_thinking_model-/provider-tjek).
+        from core.services import provider_adapter as _pa
+        _profile = _pa.resolve_profile(self.provider_id, model)
+        _base_adapted = _pa.adapt_messages_for_profile(
+            base_messages, target_profile=_profile,
+            has_tools=bool(tool_definitions), strict=False,
+        )
+        base_messages = _base_adapted.messages
+        _continuity_base = _base_adapted.report
+
+        # Halen haeftes paa EFTER historikken saa praefiks-cachen forbliver hel.
         messages = (list(base_messages) + self._serialize_exchanges(exchanges)
                     + list(trailing_messages or []))
 
-        # Belt-and-suspenders: even after _is_thinking_model patch above
-        # covered base_messages, current-run exchanges can still arrive
-        # without reasoning_content (e.g., model returned empty reasoning,
-        # or a tool-call round captured no thinking trace). Deepseek
-        # thinking-mode rejects the entire request with HTTP 400 if ANY
-        # assistant message lacks reasoning_content. Patch the merged
-        # message list once, right before send.
-        if (
-            self.provider_id == "deepseek"
-            and model in ("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-reasoner")
-        ):
-            _PLACEHOLDER = (
-                "[reasoning trace not captured for this turn — preserving "
-                "field so deepseek thinking-mode accepts the request]"
+        # Belt-and-suspenders paa den samlede beskedliste inkl. exchanges:
+        # sikrer profil-kraevet reasoning-felt og fjerner fremmed reasoning for
+        # svagere providere. Uafklarede capabilities logges eksplicit.
+        _merged_adapted = _pa.adapt_messages_for_profile(
+            messages, target_profile=_profile,
+            has_tools=bool(tool_definitions), strict=False,
+        )
+        messages = _merged_adapted.messages
+        _continuity_merged = _merged_adapted.report
+        if _merged_adapted.unresolved_capabilities:
+            _log.warning(
+                "%s followup round=%d model=%s uafklarede capabilities: %s",
+                self.provider_id, round_index, model,
+                ", ".join(_merged_adapted.unresolved_capabilities),
             )
-            messages = [
-                (
-                    m if not (
-                        m.get("role") == "assistant"
-                        and not str(m.get("reasoning_content") or "").strip()
-                    )
-                    else {**m, "reasoning_content": _PLACEHOLDER}
-                )
-                for m in messages
-            ]
-
-        if self.provider_id == "deepseek":
-            _has_rc = sum(
-                1 for m in messages
-                if m.get("role") == "assistant" and str(m.get("reasoning_content") or "").strip()
+        if _profile.requires_reasoning_replay == "required" and _continuity_merged.lost:
+            _log.warning(
+                "%s followup round=%d model=%s lost reasoning continuity on %d assistant turn(s)",
+                self.provider_id, round_index, model, _continuity_merged.lost,
             )
-            _no_rc = sum(
-                1 for m in messages
-                if m.get("role") == "assistant" and not str(m.get("reasoning_content") or "").strip()
-            )
-            if _no_rc and model in ("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-reasoner"):
-                _log.warning(
-                    "deepseek followup round=%d model=%s missing reasoning_content on %d assistants — patching",
-                    round_index, model, _no_rc,
-                )
 
         # Sonde for tvungne runder — fyldes af _build_request, læses ved DONE.
         # SKAL stå før byggeren; første udgave satte den bagefter, hvilket
@@ -992,6 +922,12 @@ class OpenAICompatFollowupAdapter:
             )
             return
 
+        from core.services.prompt_dump import capture_request, capture_result
+        _capture = capture_request(
+            {}, provider=self.provider_id, phase="followup", encoding="urllib-json",
+            wire_body=req.data, run_id=run_id, round_index=round_index,
+        )
+
         parts: list[str] = []
         reasoning_parts: list[str] = []
         tool_call_accumulator: dict[int, dict] = {}
@@ -1016,7 +952,10 @@ class OpenAICompatFollowupAdapter:
 
         try:
             with urllib_request.urlopen(req, timeout=180) as response:
-                for event in _iter_sse_events(response):
+                # Maale-noeglen er sessionen — se `delta_trace.noter`. Uden den
+                # maaler laese-sporet ingenting.
+                for event in _iter_sse_events(
+                        response, maale_noegle=str(session_id or "")):
                     if _ttfb_ms is None:
                         _ttfb_ms = int((_time.monotonic() - _t0) * 1000)
                     # include_usage: DeepSeek sender en afsluttende chunk med usage.
@@ -1034,6 +973,7 @@ class OpenAICompatFollowupAdapter:
                         )
                         if safe:
                             parts.append(safe)
+                            _dt_ind(session_id, safe)
                             yield FollowupDelta(delta=safe)
                     reasoning_delta = _extract_chat_completion_reasoning(event)
                     if reasoning_delta:
@@ -1144,6 +1084,8 @@ class OpenAICompatFollowupAdapter:
                 text_chars,
                 tool_call_count,
             )
+        capture_result(_capture, usage=_usage or {}, first_event_ms=_ttfb_ms,
+                       outcome="terminal" if _terminal_seen else "nonterminal-stream-end")
         # ── Per-runde cache-telemetri (2026-06-30) ───────────────────────────
         # Skriv ÉN linje pr. agentisk runde med prefix-hash + faktiske cache-tal,
         # så vi kan verificere RUNDE FOR RUNDE at [system,tools]-prefixet er
@@ -1192,6 +1134,13 @@ class OpenAICompatFollowupAdapter:
         try:
             from core.costing.ledger import record_cost
             from core.services.llm_pricing import compute_cost_usd
+            from core.services.inference_identity import current_identity, new_attempt_id
+            # NØGLEN BÆRES EKSPLICIT (7/12-2026): runden kører i en executor-tråd
+            # hvis kontekst blev kopieret før identiteten blev bundet. Målt i
+            # drift: `agentic_round` stod på 0 % attempt_id mens cheap-lanerne
+            # havde 100 %. Hvert fysisk kald er sit eget forsøg, så en frisk
+            # nøgle er den ærlige standard her.
+            _ident_ag = current_identity()
             _u = _usage or {}
             _in = int(_u.get("prompt_tokens") or 0)
             _out = int(_u.get("completion_tokens") or 0)
@@ -1222,6 +1171,9 @@ class OpenAICompatFollowupAdapter:
                         output_tokens=_out, input_tokens=_in,
                     ),
                     run_id=str(run_id or ""),
+                    attempt_id=str(_ident_ag.get("attempt_id") or "") or new_attempt_id(),
+                    producer=str(_ident_ag.get("producer") or "") or "visible_run",
+                    purpose="agentic_round",
                 )
         except Exception as _cost_exc:
             _log.debug("followup round-omkostning ikke bogfoert: %s", _cost_exc)
@@ -1237,6 +1189,7 @@ class OpenAICompatFollowupAdapter:
         # — en tilbageholdt prefix der aldrig blev en rigtig opener er legitim brugertekst.
         if _dsml_buffer and not _dsml_in_block:
             parts.append(_dsml_buffer)
+            _dt_ind(session_id, _dsml_buffer)
             yield FollowupDelta(delta=_dsml_buffer)
             _dsml_buffer = ""
         elif _dsml_buffer and _dsml_in_block:
@@ -1404,8 +1357,19 @@ class CodexFollowupAdapter:
         profile = str(cfg.get("auth_profile") or "").strip() or "codex"
         base_url = str(cfg.get("base_url") or "").strip()
 
+        from core.services import provider_adapter as _pa
+        _profile = _pa.resolve_profile(self.provider_id, model)
+        _base_adapted = _pa.adapt_messages_for_profile(
+            base_messages, target_profile=_profile,
+            has_tools=bool(tool_definitions), strict=False,
+        )
+        if _base_adapted.unresolved_capabilities:
+            _log.warning(
+                "codex followup round=%d model=%s uafklarede capabilities: %s",
+                round_index, model, ", ".join(_base_adapted.unresolved_capabilities),
+            )
         input_items = self._build_input(
-            base_messages, exchanges, trailing_messages=trailing_messages)
+            _base_adapted.messages, exchanges, trailing_messages=trailing_messages)
         collected_tool_calls: list[dict] = []
         try:
             for ev in _iter_openai_codex_chat_events(

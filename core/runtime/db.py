@@ -27,6 +27,8 @@ from core.runtime.db_core import (
     _merge_text_fragments,
     set_runtime_state_value,
     get_runtime_state_value,
+    get_runtime_state_value_strict,
+    RuntimeStateUnreadable,
     _now_iso,
     _SIGNAL_TABLES_WITH_STATUS,
     _ENSURED_TABLES,
@@ -417,6 +419,16 @@ from core.runtime.db_runtime_tasks import (  # noqa: E402,F401
     get_runtime_task,
     list_runtime_tasks,
     update_runtime_task,
+    claim_runtime_task,
+    reap_expired_runtime_task_leases,
+)
+
+
+# --- Curriculum run attempts (intervention -> execution attempt, fase 1) ---
+from core.runtime.db_curriculum_attempts import (  # noqa: E402,F401
+    record_attempt as record_curriculum_attempt,
+    list_attempts as list_curriculum_attempts,
+    attempt_count as curriculum_attempt_count,
 )
 
 
@@ -459,6 +471,7 @@ from core.runtime.db_agent_runtime import (  # noqa: E402,F401
     list_agent_registry_entries,
     create_agent_run,
     get_agent_run,
+    persisted_usage,
     update_agent_run,
     list_agent_runs,
     create_agent_message,
@@ -550,10 +563,14 @@ from core.runtime.db_capability import (  # noqa: E402,F401
 # --- Runtime learning/outcome signal tables (split into db_runtime_signals.py per boy scout rule) ---
 from core.runtime.db_runtime_signals import (  # noqa: E402,F401
     ensure_runtime_signals_tables,
+    recent_heartbeat_outcome_counts,
     recent_runtime_action_outcomes,
     recent_runtime_learning_signals,
     record_runtime_action_outcome,
     record_runtime_learning_signal,
+    load_action_weights,
+    apply_action_weight_update,
+    outcome_target,
 )
 
 
@@ -728,6 +745,7 @@ from core.runtime.db_runtime_executive_signals import (  # noqa: E402,F401
     supersede_runtime_open_loop_closure_proposals_for_domain,
     upsert_runtime_contract_candidate,
     list_runtime_contract_candidates,
+    runtime_contract_candidate_status_for_key,
     get_runtime_contract_candidate,
     runtime_contract_candidate_counts,
     update_runtime_contract_candidate_status,

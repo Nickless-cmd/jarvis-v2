@@ -20,6 +20,10 @@ from core.services.keyring_store import get_user_key
 from core.runtime import db
 
 
+class AmbiguousRoutineIdentity(RuntimeError):
+    """An external account token matched more than one canonical user."""
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -104,6 +108,25 @@ def get_user(user_id: str) -> dict[str, Any] | None:
 def find_user_by_email(email: str) -> dict[str, Any] | None:
     row = db.get_user_row_by_email_hash(_email_hash(email))
     return _row_to_public(row) if row else None
+
+
+def find_user_by_discord_id(discord_id: str) -> dict[str, Any] | None:
+    """Resolve one encrypted Discord account to one active canonical user.
+
+    Discord IDs are deliberately not indexed in plaintext.  The bounded user
+    registry is decrypted row-by-row and ambiguity fails closed rather than
+    selecting an arbitrary account.
+    """
+    token = str(discord_id or "").strip()
+    if not token:
+        return None
+    matches = [
+        user for user in list_users()
+        if not user.get("deleted_at") and str(user.get("discord_id") or "") == token
+    ]
+    if len(matches) > 1:
+        raise AmbiguousRoutineIdentity("external identity matched multiple canonical users")
+    return matches[0] if matches else None
 
 
 def verify_login(email: str, password: str) -> dict[str, Any] | None:
@@ -247,11 +270,21 @@ def revoke_api_key(user_id: str) -> bool:
 
 
 def is_api_key_revoked(jti: str) -> bool:
+    """Er ``jti`` på bloklisten? Ukendt tilstand KASTER — den læses ikke som «nej».
+
+    Målt 3/12-2026: den tidligere form læste en korrupt blokliste som en tom liste,
+    så et tilbagekaldt token blev accepteret netop når staten var i stykker.
+    """
     if not jti:
         return False
-    from core.runtime.db import get_runtime_state_value
-    revoked = get_runtime_state_value(_REVOKED_KEY, [])
-    return isinstance(revoked, list) and jti in revoked
+    from core.runtime.db import get_runtime_state_value_strict
+    from core.runtime.db_core import RuntimeStateUnreadable
+    revoked = get_runtime_state_value_strict(_REVOKED_KEY, [])
+    if not isinstance(revoked, list):
+        raise RuntimeStateUnreadable(
+            f"revocation list {_REVOKED_KEY!r} has unexpected type {type(revoked).__name__}"
+        )
+    return jti in revoked
 
 
 def _provision_workspace(user: dict[str, Any]) -> None:
@@ -310,20 +343,92 @@ def add_user(*, email: str, name: str, password: str, role: str = "member",
 
 # ── GDPR-sletning + audit (spec §6) ──────────────────────────────────────────
 _AUDIT_KEY = "user_audit_log"
+_AUDIT_MAX = 1000
 
 
 def _audit(*, user_id: str, action: str, actor: str) -> None:
-    from core.runtime.db import get_runtime_state_value, set_runtime_state_value
-    log = get_runtime_state_value(_AUDIT_KEY, [])
-    if not isinstance(log, list):
-        log = []
-    log.append({"user_id": user_id, "action": action, "actor": actor, "at": _now()})
-    set_runtime_state_value(_AUDIT_KEY, log[-1000:])
+    """Append ÉN post til revisionsloggen — atomisk i SQL.
+
+    MÅLT 20/11-2026: den tidligere udgave læste hele listen, appende i Python og
+    skrev hele blobben tilbage over to forbindelser. To processer der skrev
+    samtidigt tabte en post, og ``db_core``'s read-cache gjorde vinduet større.
+    En revisionslog der kan tabe poster er ikke et revisionsspor.
+
+    Nu er append'en én sætning: ``json_insert(..., '$[#]', ...)`` lægger posten
+    på arrayet inde i SQLite, så samtidige skrivninger serialiseres af SQLite
+    selv. Cap'en skærer til de nyeste poster i kronologisk rækkefølge — også i
+    samme sætning — og korrupt indhold erstattes frem for at kaste.
+    """
+    import json as _json
+
+    from core.runtime.db import connect
+    from core.runtime.db_core import clear_runtime_state_cache
+
+    post = _json.dumps(
+        {"user_id": user_id, "action": action, "actor": actor, "at": _now()},
+        ensure_ascii=False,
+    )
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO runtime_state_kv (key, value_json, updated_at)
+            VALUES (:key, json_array(json(:post)), :ts)
+            ON CONFLICT(key) DO UPDATE SET
+                value_json = CASE
+                    WHEN json_valid(runtime_state_kv.value_json) = 0
+                        THEN json_array(json(:post))
+                    WHEN json_type(runtime_state_kv.value_json) != 'array'
+                        THEN json_array(json(:post))
+                    WHEN json_array_length(runtime_state_kv.value_json) >= :cap
+                        THEN json_insert(
+                            (SELECT json_group_array(json(value)) FROM (
+                                SELECT value FROM (
+                                    SELECT key, value
+                                    FROM json_each(runtime_state_kv.value_json)
+                                    ORDER BY key DESC LIMIT :keep
+                                ) ORDER BY key ASC
+                            )),
+                            '$[#]', json(:post))
+                    ELSE json_insert(runtime_state_kv.value_json, '$[#]', json(:post))
+                END,
+                updated_at = excluded.updated_at
+            """,
+            {
+                "key": _AUDIT_KEY,
+                "post": post,
+                "ts": _now(),
+                "cap": _AUDIT_MAX,
+                "keep": _AUDIT_MAX - 1,
+            },
+        )
+    # Read-cachen har TTL 2 s og invalideres ikke af en skrivning uden om den.
+    # Uden dette læser egen proces en forældet liste lige efter et skift — den
+    # målefælde der fik et virkende fix til at se dødt ud (målt 20/11-2026).
+    clear_runtime_state_cache()
 
 
 def read_audit_log() -> list[dict[str, Any]]:
-    from core.runtime.db import get_runtime_state_value
-    log = get_runtime_state_value(_AUDIT_KEY, [])
+    """Læs revisionsloggen direkte fra DB — uden om read-cachen.
+
+    Loggen skal kunne efterprøves lige efter et skift, også fra en anden
+    proces. Cachen giver op til 2 s efterslæb, og det gjorde et virkende
+    rolleskift usynligt for den der verificerede det (målt 20/11-2026). Loggen
+    læses ikke i en varm sti, så en frisk DB-læsning er den rigtige pris.
+    """
+    import json as _json
+
+    from core.runtime.db import connect
+
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT value_json FROM runtime_state_kv WHERE key = ?", (_AUDIT_KEY,)
+        ).fetchone()
+    if row is None:
+        return []
+    try:
+        log = _json.loads(str(row["value_json"]))
+    except Exception:  # korrupt JSON: hellere en tom log end et brudt kald
+        return []
     return log if isinstance(log, list) else []
 
 

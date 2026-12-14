@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Final
 
 from core.services import in_flight_runs
 
@@ -60,6 +60,28 @@ def _container_start(nu: datetime | None = None) -> datetime | None:
         return (nu or datetime.now(UTC)) - timedelta(seconds=sekunder)
     except Exception:
         return None
+
+
+#: Hvor gammel en `running`-raekke skal vaere, naar beviset ogsaa er at den
+#: ALDRIG har kostet noget.
+#:
+#: Maalt paa CT105 3/10-2026, og maalt i BEGGE baner — den synlige maaling alene
+#: ville ikke daekke de autonome raekker grenen ogsaa rammer:
+#:   * 64 af 64 gennemfoerte SYNLIGE runs (seks timer) havde en `costs`-raekke.
+#:   * 20 af 20 gennemfoerte AUTONOME runs (et doegn) havde en. Den eneste
+#:     autonome uden var `failed` — den kom aldrig til sit foerste kald.
+#:
+#: Tallet der saetter graensen er dog ikke de 100 %, men VENTETIDEN paa den
+#: foerste omkostning: median 45 s, og det laengste maalte 291 s. Tredive
+#: minutter er altsaa seks gange det vaerste observerede — margin nok til at en
+#: langsom opstart ikke forveksles med en raekke der aldrig kom i gang.
+_UDEN_OMKOSTNING_MINUTTER: Final[float] = 30.0
+
+
+def _uden_omkostning_graense(nu: datetime | None = None) -> datetime:
+    """Graensen for den tredje gren — se `_UDEN_OMKOSTNING_MINUTTER`."""
+    n = nu or datetime.now(UTC)
+    return n - timedelta(minutes=_UDEN_OMKOSTNING_MINUTTER)
 
 
 def _drift_graense(nu: datetime | None = None) -> datetime:
@@ -136,8 +158,15 @@ def reconcile_on_boot(stale_after_s: float = STALE_AFTER_SECONDS) -> dict[str, A
                 # synlig tur der døde med processen har stadig sin opgave,
                 # sine færdige værktøjskald og sit checkpoint. `mark_interrupted`
                 # lukkede den som «det skete», og så var der intet forfaldent
-                # for dispatcheren at tage. Autonome kørsler beholder deres egen
-                # vej: de genoptages af scheduleren, ikke herfra.
+                # for dispatcheren at tage.
+                #
+                # AUTONOME KØRSLER GENOPTAGES IKKE (målt 14/10-2026). Den gamle
+                # kommentar her lovede at «scheduleren» tog dem. Der findes
+                # ingen scheduler: `claim_due_recovery` er husets ENESTE
+                # genoptager, og den filtrerer på `kind == "visible"` — så en
+                # autonom post kunne hverken genoptages eller udløbe. Målt: 12
+                # `interrupted` autonome poster, op til 70 timer gamle, urørt af
+                # alt. De udløber nu efter `GENOPTAGELSES_VINDUE_TIMER`.
                 if str(rec.get("kind") or "visible") == "visible":
                     in_flight_runs.settle_recovering(
                         run_id, reason=_INTERRUPTION_REASON,
@@ -163,6 +192,8 @@ def reconcile_on_boot(stale_after_s: float = STALE_AFTER_SECONDS) -> dict[str, A
                 )
 
     drift = _ryd_visible_drift(enforced)
+    vaekninger = _afregn_doede_vaekninger(enforced)
+    execution_ledger = _reconcile_execution_ledger(dry_run=not enforced)
 
     summary: dict[str, Any] = {
         "count": count,
@@ -170,6 +201,8 @@ def reconcile_on_boot(stale_after_s: float = STALE_AFTER_SECONDS) -> dict[str, A
         "kinds": kinds,
         "error": False,
         "visible_drift": drift,
+        "vaekninger_pauset": vaekninger,
+        "execution_ledger": execution_ledger,
     }
 
     try:
@@ -196,6 +229,88 @@ def reconcile_on_boot(stale_after_s: float = STALE_AFTER_SECONDS) -> dict[str, A
     return summary
 
 
+def _reconcile_execution_ledger(*, limit: int = 50, dry_run: bool = False) -> dict[str, Any]:
+    """Evidens-baseret reconciliation af uafklarede execution-ledger-kald.
+
+    Kaldes både ved opstart (``reconcile_on_boot``) og periodisk i
+    ``cluster_infra`` (``ryd_visible_drift_periodisk``).  Er fail-closed på
+    evidens (rækker uden ``tool.completed``/verifier-bevis røres aldrig) og
+    fail-open på fejl (må aldrig vælte opstart eller familie-tikket).
+    """
+    try:
+        from core.services.execution_reconciliation import reconcile_uafklarede_kald
+
+        res = reconcile_uafklarede_kald(limit=limit, dry_run=dry_run)
+    except Exception as exc:  # noqa: BLE001 — må aldrig vælte opstart eller familie-tikket
+        logger.warning(
+            "session_boot_reconciler: execution-ledger reconciliation fejlede: %s",
+            exc,
+        )
+        return {
+            "kandidater": 0,
+            "afklaret_via_verifier": 0,
+            "afklaret_dispatched": 0,
+            "stadig_uafklaret": 0,
+            "afvist_evidens": 0,
+            "error": str(exc),
+        }
+    afklaret = int(res.get("afklaret_via_verifier") or 0) + int(
+        res.get("afklaret_dispatched") or 0
+    )
+    if afklaret:
+        logger.info(
+            "session_boot_reconciler: execution-ledger afklarede %d kald "
+            "(verifier=%d, dispatched=%d, stadig_uafklaret=%d)",
+            afklaret,
+            int(res.get("afklaret_via_verifier") or 0),
+            int(res.get("afklaret_dispatched") or 0),
+            int(res.get("stadig_uafklaret") or 0),
+        )
+    return res
+
+
+def _afregn_doede_vaekninger(enforced: bool) -> int:
+    """Luk indbakke-poster hvis væknings-run døde med processen (12/11-2026).
+
+    ## Hullet, og hvorfor det hører HER
+
+    `_ryd_visible_drift` ovenfor beskriver det selv: en række der findes i ét
+    lager men ikke i det andet er usynlig for reconcileren for altid. Indbakken
+    er det tredje lager. Da vi begyndte at afregne vækninger automatisk, skete
+    det gennem en closure i `inbox_idle_waker` — den lever kun i hukommelsen, så
+    et run der døde med processen efterlod sin post som `aaben` med et
+    vækkespor. `kandidater()` springer alt med et vækkespor over, så posten
+    kunne hverken vækkes igen eller lukkes.
+
+    Reconcileren finder netop de døde runs. Den skal derfor også fortælle
+    indbakken det — ellers rydder den det ene lager og lader det andet stå.
+
+    ## Kill-switch
+
+    Er `session_persistence` slået fra, skrives der intet (samme kontrakt som
+    resten af reconcileren): sweepen rapporteres som 0, og intet røres.
+
+    Fail-open: en fejl her må aldrig vælte opstarten.
+    """
+    if not enforced:
+        return 0
+    try:
+        from core.services.inbox_state import afregn_doede_vaekninger
+
+        r = afregn_doede_vaekninger()
+        n = int(r.get("afregnet") or 0)
+    except Exception as exc:  # noqa: BLE001 — opstarten må ikke vælte på en sweep
+        logger.warning("session_boot_reconciler: vaeknings-sweep fejlede: %s", exc)
+        return 0
+    if n:
+        logger.info(
+            "session_boot_reconciler: %d vaekning(er) pauset — deres run døde "
+            "med processen, og posten kunne ellers hverken vækkes eller lukkes",
+            n,
+        )
+    return n
+
+
 def _ryd_visible_drift(enforced: bool) -> int:
     """`visible_runs`-rækker der står `running` og som INTET kender.
 
@@ -212,7 +327,7 @@ def _ryd_visible_drift(enforced: bool) -> int:
 
     ## Hvorfor fraværet er signalet
 
-    Hver startvej skriver begge spor — `autonomous_stream_run` gør det endda
+    Hver startvej skriver begge spor — `visible_autonomous_run` gør det endda
     synkront i api-processen med en kommentar om præcis den fejl. Er posten væk
     fra `in_flight_runs`, er der ingen proces der streamer den.
 
@@ -228,7 +343,8 @@ def _ryd_visible_drift(enforced: bool) -> int:
     except Exception:
         return 0
     try:
-        graense = _drift_graense().isoformat()
+        nu = datetime.now(UTC)
+        graense = _drift_graense(nu).isoformat()
         with connect() as conn:
             # To tilstande, samme fravaers-bevis (25/9-2026):
             #  * `running` uden `finished_at` — processen doede midt i koerslen.
@@ -253,16 +369,66 @@ def _ryd_visible_drift(enforced: bool) -> int:
                 " OR ((status = 'running' OR status = 'recovering')"
                 "     AND (finished_at IS NULL OR finished_at = '')"
                 "     AND started_at < ?)"
+                # TREDJE GREN (3/10-2026): et run der ALDRIG har kostet noget.
+                #
+                # De seks timer ovenfor er sat fordi fravaer fra `in_flight_runs`
+                # er et svagt bevis. Men en raekke uden ÉN eneste `costs`-post
+                # baerer sit eget, uafhaengige bevis: den har aldrig lavet et
+                # model-kald. Maalt samme dag: 64 af 64 gennemfoerte runs havde
+                # omkostninger; zombien `visible-5c75993a` havde nul, og stod
+                # `running` i 61 minutter mens samtalen fortsatte.
+                #
+                # To uafhaengige fravaer er staerkere end ét, og derfor maa
+                # alderen vaere kortere. Det betyder noget i praksis: en saadan
+                # raekke blokerer genstarts-vagten fra foerste minut, saa seks
+                # timer er seks timer uden deploy.
+                " OR ((status = 'running' OR status = 'recovering')"
+                "     AND (finished_at IS NULL OR finished_at = '')"
+                "     AND started_at < ?"
+                "     AND NOT EXISTS ("
+                "         SELECT 1 FROM costs c WHERE c.run_id = visible_runs.run_id))"
+                # Future timestamps never age into either stale-run branch.
+                " OR ((status = 'running' OR status = 'recovering')"
+                "     AND (finished_at IS NULL OR finished_at = '')"
+                "     AND started_at > ?)"
                 ") LIMIT 200",
-                (graense,),
+                (graense, _uden_omkostning_graense(nu).isoformat(), nu.isoformat()),
             ).fetchall()
     except Exception as exc:
         logger.warning("session_boot_reconciler: visible-drift-opslag fejlede: %s", exc)
         return 0
 
     kendte: set[str] = set()
+    journal_poster: dict[str, dict[str, Any]] = {}
     try:
-        kendte = {str(r.get("run_id") or "") for r in in_flight_runs._load().values()}
+        # Kun LEVENDE poster er «kendte» (29/10-2026).
+        #
+        # Filteret spurgte før «findes run_id'et i lageret?» — og en post med
+        # terminal status (`completed`/`cancelled`/`failed_terminal`) findes
+        # stadig. Dermed blev en afsluttet post et evigt fritagelsesbrev for en
+        # række der stod `running`/`recovering` i det andet lager.
+        #
+        # Målt samme dag: `autonomous-43dcbb1f…` stod `recovering` med
+        # `finished_at` sat siden 27/10 kl. 06:52 — 47 timer — mens dens post i
+        # `in_flight_runs` sagde `failed_terminal` med `settled_at` dagen efter.
+        # SQL-grenen fandt rækken ved HVER opstart (den kræver ingen alder), og
+        # filteret smed den væk hver gang. Ingen log, ingen tælling, ingen
+        # advarsel: oprydningen rapporterede nul fordi den havde «set» posten.
+        journal_poster = in_flight_runs._load()
+        kendte = {
+            str(r.get("run_id") or "")
+            for r in journal_poster.values()
+            if str(r.get("status") or "") not in in_flight_runs._TERMINAL_STATUSES
+            # Recovery-dispatcheren tager kun den synlige lane. En autonom
+            # `recovering`-post er derfor ikke en levende ejer eller et løfte
+            # om en fortsættelse; den har ingen vej ud af tilstanden før
+            # døgn-fejeren. Målt 15/11-2026: en shutdown-dræbt autonom kørsel
+            # havde `finished_at`, men stod sådan i begge lag i 11+ timer.
+            and not (
+                str(r.get("status") or "") == "recovering"
+                and str(r.get("kind") or "visible") != "visible"
+            )
+        }
     except Exception as exc:
         # Kan vi ikke laese det andet lager, kan vi ikke vide at posten er
         # ukendt — og saa stempler vi ikke. Et gaet er ikke et fravaer.
@@ -300,6 +466,20 @@ def _ryd_visible_drift(enforced: bool) -> int:
                     stamp_visible_run_superseded,
                 )
                 if status == "recovering":
+                    # Hold journalen og SQL-projektionen enige. Ikke-synlige
+                    # ture har ingen recovery-dispatcher, så `recovering` kan
+                    # ikke være en sand fortsættelsesstatus for dem. Bevar den
+                    # oprindelige grund (`shutdown` i den målte række).
+                    post = journal_poster.get(rid) or {}
+                    if (
+                        str(post.get("status") or "") == "recovering"
+                        and str(post.get("kind") or "visible") != "visible"
+                    ):
+                        in_flight_runs.settle_terminal(
+                            rid,
+                            status="failed_terminal",
+                            reason=str(post.get("exit_reason") or "interrupted"),
+                        )
                     # Kørslen blev afbrudt og genoptaget under et NYT run_id
                     # (målt 25/9-2026: «genoptog visible-1eb18b… som run
                     # visible-ddcc9dea…»). Den gamle række er forældreløs og
@@ -350,4 +530,64 @@ def ryd_visible_drift_periodisk() -> dict[str, Any]:
         logger.warning("session_boot_reconciler: periodisk drift-rydning fejlede: %s", exc)
         return {"status": "error", "error": str(exc), "enforced": enforced}
 
-    return {"status": "ok", "ryddet": antal, "enforced": enforced}
+    # SIG AT DEN KØRTE (6/10-2026). Indtil nu loggede denne vej INTET ved
+    # succes, og familiens ledger-resumé klippede `members_ran` væk efter tre
+    # nøgler. Da `visible-bd1727a4` stod fejeberettiget i 18 minutter uden at
+    # blive taget, fandtes der derfor ingen måde at afgøre om fejeren var kørt
+    # og havde fundet nul, eller slet ikke var blevet kaldt. De to er ikke det
+    # samme fejl, og tavshed kan ikke skelne dem.
+    #
+    # Kun INFO, og kun når der blev ryddet. Nul-tilfældet hører i LEDGEREN, ikke
+    # i loggen — af to grunde:
+    #
+    #  * Målt samme dag: `jarvis-runtime` havde 0 DEBUG-linjer i journalen over
+    #    25 minutter, mens `jarvis-api` havde 36. Fejeren kører i RUNTIME, så en
+    #    `logger.debug` her ville skrive ud i ingenting og foregive et spor der
+    #    ikke findes. INFO fra samme modul-logger når derimod frem.
+    #  * Medlemmet kører hvert 2. minut efter at dets throttle er fjernet. En
+    #    INFO-linje per nul-resultat ville være 720 linjer om dagen i en journal
+    #    der allerede er på 3,9 GB.
+    #
+    # `record_daemon_tick` bærer nu `members_ran` ind i `last_result_summary`
+    # (se `daemon_manager._tick_resume`), så «kørte medlemmet?» kan slås op
+    # durabelt uden en log-linje per tick.
+    if antal:
+        logger.info(
+            "session_boot_reconciler: periodisk drift-rydning lukkede %d raekke(r) "
+            "(enforced=%s)", antal, enforced)
+
+    # ── H3 (7/12-2026): forældreløse post-run-stages ────────────────────────
+    # En stage hvis lease er udløbet ejes af ingen, og uden denne sweep leder
+    # ingen efter den. Før den fandtes, blev `post_run_claimed_at` nævnt i to
+    # filer og læst af ingen — et claim der aldrig udløb og aldrig blev samlet
+    # op. Det er samme fejlform som den døde `recovery_attempt = 0`.
+    #
+    # Kaster aldrig: dette er en familie-tick, og en fejlende sweep må ikke
+    # vælte husets øvrige vedligeholdelse.
+    _post_run_genoptaget = 0
+    try:
+        from core.services.visible_runs_outcomes import sweep_post_run_stages
+        _sweep = sweep_post_run_stages(limit=20)
+        _post_run_genoptaget = int(_sweep.get("resumed") or 0)
+        if int(_sweep.get("failed") or 0):
+            logger.warning(
+                "session_boot_reconciler: post-run-sweep fejlede for %s run(s) "
+                "af %s kandidat(er)",
+                _sweep.get("failed"), _sweep.get("candidates"))
+        elif _post_run_genoptaget:
+            logger.info(
+                "session_boot_reconciler: post-run-sweep genoptog %d run(s) "
+                "af %s kandidat(er)", _post_run_genoptaget, _sweep.get("candidates"))
+    except Exception as exc:  # noqa: BLE001 — må aldrig vælte familie-tikket
+        logger.warning(
+            "session_boot_reconciler: post-run-sweep kunne ikke koere: %s", exc)
+
+    execution_ledger = _reconcile_execution_ledger()
+
+    return {
+        "status": "ok",
+        "ryddet": antal,
+        "enforced": enforced,
+        "post_run_resumed": _post_run_genoptaget,
+        "execution_ledger": execution_ledger,
+    }

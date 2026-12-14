@@ -26,6 +26,8 @@ Brug:
 
 Afhængigheder: ingen ud over stdlib + core (valgfri til prompt-hentning).
 """
+# STARTLINJE: skriv ALTID en linje ved opstart, saa en tom log betyder praecis én ting —
+# aldrig startet. Uden den kan 0 bytes ikke skelnes fra «draebt undervejs» eller «venter stadig».
 from __future__ import annotations
 
 import json
@@ -60,7 +62,55 @@ PROMPT_FILE = HOME_DIR / "config" / "primary_system_prompt.txt"
 # Constants
 # ---------------------------------------------------------------------------
 DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
-DEFAULT_MODEL = "deepseek-v4-flash"
+def _konfigureret_model() -> str:
+    """Den model den SYNLIGE lane bruger lige nu.
+
+    En cache-warmer der varmer en anden model end den der faktisk svarer,
+    varmer ingenting. Indtil 1/10-2026 stod navnet haardkodet her OG i
+    `settings.visible_model_name`, og de holdt kun sammen ved tilfaelde: da
+    konfigurationen blev skiftet til DeepSeeks kanoniske navn `deepseek-flash`,
+    blev warmeren staaende paa legacy-navnet. Maalt elleve minutter efter
+    skiftet — den varmede stadig det gamle navn.
+
+    Hvert tilbagefald peger paa det KANONISKE navn, ikke legacy-navnet: en fejl
+    her maa ikke foere os tilbage dertil hvor vi kom fra.
+    """
+    try:
+        from core.services.deepseek_modelnavne import KANONISK_FLASH
+    except Exception:  # scriptet kan koere uden repoets core paa sys.path
+        return "deepseek-flash"
+    try:
+        from core.runtime.settings import load_settings
+    except Exception:  # samme grund — uden settings er det kanoniske navn det sikre valg
+        return KANONISK_FLASH
+    try:
+        navn = str(load_settings().visible_model_name or "").strip()
+    except Exception:  # ulaeselig runtime.json; hellere kanonisk end legacy
+        return KANONISK_FLASH
+    return navn or KANONISK_FLASH
+
+
+DEFAULT_MODEL = _konfigureret_model()
+
+#: De tool-scopes der faktisk forekommer i drift, og som derfor hver især har
+#: sit eget cachede præfiks. Prompten indledes med en mode-orientering der
+#: skifter med scopet, så varianterne deler IKKE præfiks — hver skal varmes
+#: for sig.
+#:
+#: ``""`` (klient uden mode-signal) er UDELADT — og det er nu målt, ikke
+#: antaget. Den blev tilføjet 14/11-2026 på en hypotese om at 15 % af turene
+#: kørte iskolde fordi varianten ikke blev varmet. Målingen viste det modsatte:
+#:
+#:   tom  : 145 ture, 7 kolde (4,8 %), median 99,1 % hit
+#:   chat : 723 ture, 37 kolde (5,1 %), median 99,5 % hit
+#:
+#: De tomme ture rammer altså deres EGEN cache lige så godt som chat-turene,
+#: fordi de kommer i klumper inden for samme session. Varmeren derimod fik
+#: 3,4 % hit til $0,0025 pr. kald — den bygger prefixet 10 minutter før nogen
+#: tur bruger det, og så er netop dét prefix udløbet. Målt pris: ~$3,24/dag
+#: for nul gavn. Varianten kan bygges byte-identisk (se vagten), men der er
+#: intet at hente ved at varme den.
+_WARM_SCOPES: tuple[str, ...] = ("chat", "code")
 DEFAULT_MAX_TOKENS = 10
 DEFAULT_TEMPERATURE = 0.0
 MIN_INTERVAL_SECONDS = 60  # mindst 1 minut mellem kald
@@ -107,7 +157,9 @@ def _discover_active_workspaces() -> list[str]:
         return ["bjorn"]
 
 
-def _fetch_system_prompt(workspace_name: str = "bjorn") -> str | None:
+def _fetch_system_prompt(
+    workspace_name: str = "bjorn", *, tool_scope: str = "chat"
+) -> str | None:
     """Hent primary lane system prompt.
 
     2026-06-10 (Claude): rewritten til at bruge build_visible_stable_prefix()
@@ -115,6 +167,12 @@ def _fetch_system_prompt(workspace_name: str = "bjorn") -> str | None:
     Tidligere snapshot-fil (48K chars) matchede kun 15% af live-prompt.
     Den nye stable-prefix (~4K chars) matcher 100% — DeepSeek cachen
     der varmes op er præcis den cachen Bjørns chat hitter.
+
+    ``tool_scope`` (22/10-2026): prompten indledes nu med en mode-orientering
+    der SKIFTER med scope. Uden at sætte scopet eksplicit ville warmeren bygge
+    ``""``-varianten («ældre klient uden mode-signal») — en variant ingen rigtig
+    desk-tur bruger, så den varmede cache ville aldrig blive ramt. Kalderen
+    varmer derfor de scopes der faktisk forekommer (se ``_WARM_SCOPES``).
 
     Rækkefølge:
       1. build_visible_stable_prefix() — kanonisk live-matching kilde
@@ -133,12 +191,33 @@ def _fetch_system_prompt(workspace_name: str = "bjorn") -> str | None:
         # bruger så hver brugers cache-prefix holdes varm. Tidligere
         # "default" workspace cachede en tom template som ikke matchede
         # nogen ægte bruger.
-        prefix = build_visible_stable_prefix(
-            provider="deepseek",
-            model=DEFAULT_MODEL,
-            name=workspace_name,
-            compact=False,
-        )
+        #
+        # 22/10-2026: scopet SÆTTES eksplicit. Prompten indledes med en
+        # mode-orientering der skifter med scope, så et implicit ""-scope
+        # byggede en variant ingen desk-tur bruger — og den varmede cache
+        # ville aldrig blive ramt. Sæt og nulstil i samme åndedrag.
+        _scope_token = None
+        try:
+            from core.tools.tool_scoping import set_tool_scope
+
+            _scope_token = set_tool_scope(tool_scope)
+        except Exception as exc:  # noqa: BLE001 — en warmer må ikke vælte af det
+            logger.debug("kunne ikke sætte tool-scope %r: %s", tool_scope, exc)
+        try:
+            prefix = build_visible_stable_prefix(
+                provider="deepseek",
+                model=DEFAULT_MODEL,
+                name=workspace_name,
+                compact=False,
+            )
+        finally:
+            if _scope_token is not None:
+                try:
+                    from core.tools.tool_scoping import reset_tool_scope
+
+                    reset_tool_scope(_scope_token)
+                except Exception:  # noqa: BLE001
+                    pass
         if prefix:
             logger.debug(
                 "Stable prefix bygget via build_visible_stable_prefix (%d bytes)",
@@ -215,29 +294,74 @@ def _touch_last_run() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _fetch_warmer_tools() -> list[dict] | None:
-    """Hent samme pruned tools-array som visible-chats sender.
+def _nyeste_session_id(*, workspace_name: str, user_id: str,
+                       tool_scope: str) -> str | None:
+    """Select an active session belonging to this user/workspace and mode.
 
-    2026-06-10 (Claude): DeepSeek's prompt-cache nøgle inkluderer
-    sandsynligvis tools-arrayet. Hvis warmer sender ingen tools mens
-    chats sender 128 tools, ender de to i forskellige cache-segmenter.
-    Ved at sende samme pruned subset (med empty user_message så
-    keyword-scoring ikke varierer) deler warmer og chats samme cache.
+    Never borrow another user's pin or fabricate session affordances.
+    Membership follows the chat-message ownership relation used by sessions.
+    """
+    if not user_id or not workspace_name:
+        return None
+    try:
+        from core.runtime.db import connect
+        with connect() as c:
+            row = c.execute(
+                "SELECT s.session_id FROM chat_sessions s "
+                "WHERE s.archived = 0 AND s.kind = ? AND EXISTS ("
+                "SELECT 1 FROM chat_messages m WHERE m.session_id = s.session_id "
+                "AND m.user_id = ? AND m.workspace_name = ?) "
+                "ORDER BY s.updated_at DESC, s.id DESC LIMIT 1",
+                (tool_scope, user_id, workspace_name),
+            ).fetchone()
+        return str(row[0]) if row and row[0] else None
+    except Exception as exc:
+        logger.debug("could not find owned warmer session: %s", exc)
+        return None
 
-    Returnerer None hvis tool-import fejler — warmer kører så uden
-    tools som fallback (samme adfærd som før denne ændring).
+
+def _fetch_warmer_tools(
+    session_id: str | None = None, *, tool_scope: str = "chat",
+) -> list[dict] | None:
+    """Hent det tools-array som visible-chats FAKTISK sender.
+
+    DeepSeek's prompt-cache-nøgle inkluderer tools-arrayet, og det ligger lige
+    efter systembeskeden. To forskellige arrays er derfor to forskellige
+    cache-segmenter — resten af præfikset kan være byte-identisk uden at det
+    hjælper.
+
+    ## Hvorfor pruneren ikke er svaret (målt 14/11-2026)
+
+    Indtil nu kaldte denne funktion `select_tools_for_visible` direkte. Målt
+    mod virkeligheden: pruneren giver **58** værktøjer, mens hver eneste ægte
+    session sender **85-103** — de kommer fra routeren + `session_tool_pin`,
+    som pruneren ikke kender. Varmeren har altså aldrig ramt en eneste tur.
+    Docstringen herover påstod det modsatte; antagelsen holdt før den forenede
+    værktøjssti (30/9-2026) og blev aldrig efterprøvet.
+
+    Nu læses den LÅSTE liste i stedet (`vaerktoejer_for_session` — ren læsning,
+    ingen bivirkning). Er intet låst, falder vi tilbage til pruneren, præcis
+    som før.
     """
     try:
         from core.tools.simple_tools import get_tool_definitions
-        from core.tools.copilot_tool_pruning import select_tools_for_visible
-        all_tools = get_tool_definitions()
-        # Empty user_message + None session_id giver deterministisk subset
-        # (samme tier-1 + tier-2-comfort-defaults uafhængigt af recent
-        # tool usage — den dimension er den eneste der reelt varierer
-        # mellem chats inden for samme bruger).
-        pruned = select_tools_for_visible(
-            all_tools, user_message="", session_id=None,
-        )
+        from core.services.cheap_provider_runtime import _normalize_tools_for_openai_chat
+        all_tools = get_tool_definitions(scope=str(tool_scope or ""))
+
+        valgt = None
+        if session_id:
+            from core.services.turens_vaerktoejer import vaerktoejer_for_session
+            valgt = vaerktoejer_for_session(all_tools, session_id=str(session_id))
+
+        if valgt is None:
+            from core.tools.copilot_tool_pruning import select_tools_for_visible
+            # Empty user_message + None session_id giver deterministisk subset
+            # (samme tier-1 + tier-2-comfort-defaults uafhængigt af recent
+            # tool usage — den dimension er den eneste der reelt varierer
+            # mellem chats inden for samme bruger).
+            valgt = select_tools_for_visible(
+                all_tools, user_message="", session_id=None,
+            )
         # KRITISK (2026-06-30): live-lanen sender tools gennem
         # _normalize_tools_for_openai_chat (cheap_provider_runtime:1351/1557) som
         # wrapper hvert tool i {"type":"function","function":{…}}. Warmeren sendte
@@ -247,13 +371,16 @@ def _fetch_warmer_tools() -> list[dict] | None:
         # → warmer + chats i forskellige cache-segmenter. Normalisér med PRÆCIS
         # samme funktion som live → fixer 400 + garanterer byte-match.
         from core.services.cheap_provider_runtime import _normalize_tools_for_openai_chat
-        return _normalize_tools_for_openai_chat(pruned)
+        return _normalize_tools_for_openai_chat(valgt)
     except Exception as exc:
         logger.debug("fetch_warmer_tools fejlede: %s", exc)
         return None
 
 
-def _build_payload(system_prompt: str) -> dict[str, Any]:
+def _build_payload(
+    system_prompt: str, *, session_id: str | None = None,
+    tool_scope: str = "chat",
+) -> dict[str, Any]:
     """Byg request body til DeepSeek chat completions.
 
     System prompt + minimal user message + tools-array (samme som visible
@@ -271,7 +398,10 @@ def _build_payload(system_prompt: str) -> dict[str, Any]:
         "temperature": DEFAULT_TEMPERATURE,
         "stream": False,
     }
-    tools = _fetch_warmer_tools()
+    from core.services.cheap_provider_runtime_adapters import deepseek_request_for_thinking_mode
+    payload["model"], extra = deepseek_request_for_thinking_mode(DEFAULT_MODEL, "fast")
+    payload.update(extra)
+    tools = _fetch_warmer_tools(session_id=session_id, tool_scope=tool_scope)
     if tools:
         payload["tools"] = tools
     return payload
@@ -552,26 +682,125 @@ def warm_primary_cache(
 # ---------------------------------------------------------------------------
 
 
+def _brugere_pr_workspace() -> dict[str, str] | None:
+    """Map workspace-navn → bruger-id. `None` betyder «ved det ikke».
+
+    Forskellen er hele pointen: en workspace der **bevist** ikke har en bruger
+    må ikke varmes, men hvis opslaget selv fejler (DB nede, tom brugerliste i
+    et testmiljø) må det ikke slukke varmeren — så falder vi tilbage til den
+    gamle adfærd og varmer alle. Kun det sikre svar bruges til at springe over.
+    """
+    try:
+        from core.identity.user_db import list_users
+
+        brugere: dict[str, str] = {}
+        for u in list_users() or []:
+            ws = str(u.get("workspace") or "")
+            if ws:
+                brugere[ws] = str(u.get("discord_id") or u.get("user_id") or "")
+        if not brugere:
+            logger.warning("brugeropslaget gav ingen workspaces — varmer alle (gammel adfærd)")
+            return None
+        return brugere
+    except Exception as exc:  # noqa: BLE001 — en warmer må ikke vælte af et opslag
+        logger.warning("kunne ikke læse brugere: %s — varmer alle workspaces", exc)
+        return None
+
+
+def _bruger_id_for_workspace(workspace_name: str) -> str:
+    """Slå brugerens id op ud fra workspace-navnet.
+
+    `current_user_id()` — som connector-værktøjerne læses igennem — bærer
+    **discord_id**, ikke `user_db`-rækkens interne `user_id`. Målt 25/11-2026:
+    Bjørns række har `user_id=cec46ec0…` men `discord_id=1246415163603816499`,
+    og det er sidstnævnte der står i `visible_runs.user_id`. At sende det
+    forkerte id giver samme tomme kontekst som slet ikke at sætte den.
+    """
+    try:
+        from core.identity.user_db import list_users
+
+        for u in list_users() or []:
+            if str(u.get("workspace") or "") == workspace_name:
+                return str(u.get("discord_id") or u.get("user_id") or "")
+    except Exception as exc:  # noqa: BLE001 — en warmer må ikke vælte af et opslag
+        logger.debug("kunne ikke slå bruger op for %r: %s", workspace_name, exc)
+    return ""
+
+
+def _sæt_warmer_kontekst(workspace_name: str, *, user_id: str | None = None,
+                         session_id: str | None = None):
+    """Sæt BRUGERKONTEKSTEN for én workspace — ikke kun tool-scopet.
+
+    Værktøjslisten indeholder de forbundne apps' værktøjer, og de læses via
+    `_forbundne_connector_vaerktoejer()` → `current_user_id()`. Uden kontekst
+    er den tom, og listen mister hvert eneste connector-værktøj. Målt
+    25/11-2026: 125 værktøjer i code / 106 i chat uden kontekst, mod 141 / 142
+    med — forskellen er præcis de 16 connector-værktøjer.
+
+    Konsekvensen var dobbelt: varmeren varmede en prefix-variant **ingen tur
+    bruger**, og den skrev samtidig et falsk værktøjsskift til `tools_churn`
+    ved hvert kald (15 linjer og 9 forskellige `tools_sha` på én dag), så
+    diagnose-signalet pegede på den ægte turs liste i stedet for sin egen.
+    """
+    try:
+        from core.identity.workspace_context import set_context
+
+        uid = user_id if user_id is not None else _bruger_id_for_workspace(workspace_name)
+        if not uid:
+            logger.debug(
+                "ingen discord_id for workspace %r — varmer uden connector-værktøjer",
+                workspace_name,
+            )
+            return None
+        from core.identity.users import find_user_by_discord_id
+        user = find_user_by_discord_id(uid)
+        if user is None or user.workspace != workspace_name:
+            return None
+        return set_context(workspace_name=workspace_name, user_id=uid,
+                           role=user.role, session_id=session_id or "")
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("kunne ikke sætte brugerkontekst for %r: %s", workspace_name, exc)
+        return None
+
+
+def _nulstil_warmer_kontekst(token) -> None:
+    if token is None:
+        return
+    try:
+        from core.identity.workspace_context import reset_context
+
+        reset_context(token)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _warm_one_workspace(
     workspace_name: str,
     *,
     api_key: str,
     base_url: str,
     dry_run: bool,
+    tool_scope: str = "chat",
+    session_id: str | None = None,
 ) -> None:
-    """Cache-warm én bestemt workspace. Logger separat per workspace."""
-    system_prompt = _fetch_system_prompt(workspace_name=workspace_name)
+    """Cache-warm én bestemt workspace i ÉN mode. Logger separat per (workspace, mode)."""
+    system_prompt = _fetch_system_prompt(
+        workspace_name=workspace_name, tool_scope=tool_scope
+    )
     if not system_prompt:
         logger.error("[%s] Kunne ikke hente system prompt — skip", workspace_name)
         return
 
-    payload = _build_payload(system_prompt)
+    payload = _build_payload(
+        system_prompt, session_id=session_id, tool_scope=tool_scope,
+    )
 
     log_entry: dict[str, Any] = {
         "ts": datetime.now(UTC).isoformat(),
         "model": DEFAULT_MODEL,
         "provider": "primary_cache_warmer",
         "workspace": workspace_name,
+        "tool_scope": tool_scope,
         "dry_run": dry_run,
         "system_prompt_length": len(system_prompt),
         "input_tokens": 0,
@@ -654,14 +883,36 @@ def main(argv: list[str] | None = None) -> int:
     logger.info("Warmer multi-user run: %d workspaces (%s)",
                 len(workspaces), ", ".join(workspaces))
 
+    # Resolve each user/mode session before building either prefix or schemas.
+    _brugere = _brugere_pr_workspace()
     for ws in workspaces:
-        try:
-            _warm_one_workspace(
-                ws, api_key=api_key, base_url=base_url, dry_run=dry_run,
-            )
-        except Exception as exc:
-            # En enkelt brugers fejl må ikke afbryde de andre.
-            logger.error("[%s] uventet fejl: %s — fortsætter", ws, exc)
+        # Uden en bruger bag workspacet er der ingen tur der kan ramme
+        # prefix-varianten, og hvert kald skriver et falsk værktøjsskift til
+        # `tools_churn` (se `_sæt_warmer_kontekst`). Målt 25/11-2026: 11 mapper
+        # blev varmet, hvoraf 7 var forældreløse — 14 af 22 kald per kørsel
+        # gik til en variant ingen samtale bruger.
+        _uid = None if _brugere is None else (_brugere.get(ws) or "")
+        if _uid == "":
+            logger.info("Springer %r over: ingen bruger knyttet til workspacet", ws)
+            continue
+        uid = _uid or _bruger_id_for_workspace(ws)
+        for _scope in _WARM_SCOPES:
+            sid = _nyeste_session_id(workspace_name=ws, user_id=uid or "",
+                                     tool_scope=_scope)
+            if not sid:
+                logger.info("[%s/%s] no owned active session; skip speculative warm", ws, _scope)
+                continue
+            token = _sæt_warmer_kontekst(ws, user_id=uid, session_id=sid)
+            if token is None:
+                logger.warning("[%s/%s] context unavailable; skip warm", ws, _scope)
+                continue
+            try:
+                _warm_one_workspace(ws, api_key=api_key, base_url=base_url,
+                                    dry_run=dry_run, tool_scope=_scope, session_id=sid)
+            except Exception as exc:
+                logger.error("[%s/%s] warm failed: %s", ws, _scope, exc)
+            finally:
+                _nulstil_warmer_kontekst(token)
 
     if not dry_run:
         _touch_last_run()

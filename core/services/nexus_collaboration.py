@@ -1199,7 +1199,81 @@ def edit_proposal(
         data[str(proposal_id)] = forslag
         _save(data)
     _publish("nexus.proposal_edited", forslag)
-    return {"status": "ok", "proposal": forslag}
+    synk = _synkroniser_intake(forslag)
+    return {"status": "ok", "proposal": _load().get(str(proposal_id), forslag),
+            "intake_sync": synk}
+
+
+def _synkroniser_intake(forslag: dict[str, Any]) -> dict[str, Any]:
+    """Før en redigeret proposal ind i sideopgaven som intake registrerede.
+
+    Kaldes EFTER forslaget er gemt og uden for `_laas()`: de to lagre har hver
+    sin lås, og en redigering må ikke kunne hænge hele API-processen. Fejler
+    synkroniseringen, står forslaget med den nye tekst og sideopgaven med den
+    gamle — derfor skrives udfaldet i forslagets historik, så skreddet er
+    synligt og `reconcile_intake_versions` kan reparere det.
+    """
+    pid = str(forslag.get("proposal_id") or "")
+    tid = str(forslag.get("intake_task_id") or "")
+    if not tid:
+        return {"status": "skipped", "reason": "ingen intake-opgave"}
+    from core.services import side_tasks
+
+    udfald = side_tasks.sync_intake_version(
+        tid, title=str(forslag.get("title") or ""),
+        prompt=str(forslag.get("prompt") or ""),
+        payload_hash=str(forslag.get("payload_hash") or ""), proposal_id=pid)
+    ok = udfald.get("status") == "ok"
+    with _laas():
+        data = _load()
+        rec = data.get(pid)
+        if rec is not None:
+            rec.setdefault("history", []).append(
+                {"at": _now(),
+                 "event": "intake_synced" if ok else "intake_sync_failed",
+                 "side_task_id": tid,
+                 "payload_hash": str(forslag.get("payload_hash") or ""),
+                 **({} if ok else {"reason": str(udfald.get("error") or "")})})
+            data[pid] = rec
+            _save(data)
+    return udfald
+
+
+def reconcile_intake_versions(*, apply: bool = False) -> dict[str, Any]:
+    """Find — og med `apply=True` ret — forslag hvis intake-sideopgave er skredet.
+
+    Skreddet kan opstå hvis processen dør mellem de to lagre, eller hvis
+    sideopgaven blev redigeret ad en anden vej. Sammenligner forslagets
+    titel+prompt med sideopgavens og synkroniserer dem der afviger.
+    """
+    from core.services import side_tasks
+
+    skred: list[dict[str, Any]] = []
+    for pid, forslag in _load().items():
+        tid = str(forslag.get("intake_task_id") or "")
+        if not tid:
+            continue
+        post = side_tasks.get(tid)
+        if post is None:
+            skred.append({"proposal_id": pid, "side_task_id": tid,
+                          "reason": "sideopgaven findes ikke"})
+            continue
+        if (str(post.get("title") or "") == str(forslag.get("title") or "")
+                and str(post.get("prompt") or "") == str(forslag.get("prompt") or "")):
+            continue
+        post_entry: dict[str, Any] = {
+            "proposal_id": pid, "side_task_id": tid,
+            "proposal_chars": len(str(forslag.get("prompt") or "")),
+            "task_chars": len(str(post.get("prompt") or "")),
+            "task_status": str(post.get("status") or ""),
+        }
+        if apply:
+            post_entry["sync"] = side_tasks.sync_intake_version(
+                tid, title=str(forslag.get("title") or ""),
+                prompt=str(forslag.get("prompt") or ""),
+                payload_hash=str(forslag.get("payload_hash") or ""), proposal_id=pid)
+        skred.append(post_entry)
+    return {"status": "ok", "skred": skred, "antal": len(skred), "anvendt": bool(apply)}
 
 
 def approve_proposal(proposal_id: str, *, approver: str, expected_hash: str = "") -> dict[str, Any]:

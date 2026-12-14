@@ -1415,6 +1415,98 @@ def opdater(side_task_id: str, **aendringer: Any) -> dict[str, Any]:
             "aendret": sorted(diff), "uændret": not diff}
 
 
+def sync_intake_version(
+    side_task_id: str, *, title: str, prompt: str, payload_hash: str = "",
+    proposal_id: str = "",
+) -> dict[str, Any]:
+    """Før en redigeret Nexus-proposal ind i den sideopgave intake registrerede.
+
+    ## Hvorfor (målt 14/12-2026, side-32fcdfd2be)
+
+    `nexus_collaboration.edit_proposal` skrev den nye titel og prompt i
+    forslaget, men rørte aldrig sideopgaven som `_auto_intake` havde oprettet.
+    Målt: forslaget stod med 19.130 tegn og titlen «48 projekter» efter fire
+    redigeringer, mens sideopgaven bar 2.164 tegn og den oprindelige titel.
+    Næste dispatch ville have sendt den forældede tekst.
+
+    ## Synkroniseringen autoriserer intet
+
+    Den nye tekst er den ØNSKEDE specifikation, ikke den godkendte version.
+    Derfor ryddes `authorization` (og lægges i `authorization_history` med
+    årsag), så `dispatch_gate` igen siger «afventer mandat» indtil ejeren
+    godkender netop denne tekst. `intake.payload_hash` følger den ønskede
+    version og kan derfor pege på noget andet end det godkendte —
+    `authorization.content_hash` er den eneste kilde til hvad der blev godkendt.
+
+    En opgave der er i gang (`activated`/`running`) eller lukket afvises: et
+    kørende run har læst den gamle tekst, og en lukket opgave må ikke genåbnes
+    af en redigering.
+    """
+    ny_titel = str(title or "").strip()
+    ny_prompt = str(prompt or "").strip()
+    if not ny_titel or not ny_prompt:
+        return {"status": "error", "error": "title og prompt er påkrævet"}
+    ny_hash = content_hash(ny_titel, ny_prompt)
+    with med_laas(_STATE_KEY):
+        items = _load_all()
+        found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
+        if found is None:
+            return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
+        status_nu = str(found.get("status") or "")
+        if status_nu in _TERMINALE:
+            return {"status": "error",
+                    "error": f"sideopgaven er allerede {status_nu} og kan ikke synkroniseres"}
+        if status_nu in ("activated", "running"):
+            return {"status": "error",
+                    "error": ("sideopgaven er i gang — et run læser den gamle tekst; "
+                              "en aktiv assignment er en uforanderlig snapshot")}
+        gammel_hash = str(found.get("content_hash") or "")
+        gammel_chars = len(str(found.get("prompt") or ""))
+        if (gammel_hash == ny_hash and str(found.get("title") or "") == ny_titel
+                and str(found.get("prompt") or "") == ny_prompt):
+            return {"status": "ok", "side_task_id": side_task_id, "uændret": True,
+                    "content_hash": ny_hash, "forrige_hash": gammel_hash,
+                    "authorization_cleared": False}
+        nu = datetime.now(UTC).isoformat()
+        found["title"] = ny_titel[:200]
+        found["prompt"] = ny_prompt
+        found["prompt_chars"] = len(ny_prompt)
+        found["content_hash"] = ny_hash
+        intake = dict(found.get("intake") or {})
+        if intake:
+            intake["payload_hash"] = str(payload_hash or "")
+            if proposal_id:
+                intake["proposal_id"] = str(proposal_id)
+            historik = list(intake.get("version_history") or [])
+            historik.append({"at": nu, "fra_content_hash": gammel_hash,
+                             "til_content_hash": ny_hash,
+                             "payload_hash": str(payload_hash or ""),
+                             "chars": len(ny_prompt)})
+            intake["version_history"] = historik[-_MAKS_REDIGERINGER:]
+            found["intake"] = intake
+        cleared = False
+        auth = found.get("authorization")
+        if isinstance(auth, dict) and auth:
+            autorisationer = list(found.get("authorization_history") or [])
+            autorisationer.append(
+                {**auth, "annulleret_at": nu,
+                 "annulleret_af": "payload ændret — ny version kræver ny godkendelse"})
+            found["authorization_history"] = autorisationer[-20:]
+            found.pop("authorization", None)
+            cleared = True
+        spor = list(found.get("redigeringer") or [])
+        spor.append({"at": nu, "kilde": "nexus-sync", "fra_hash": gammel_hash,
+                     "til_hash": ny_hash, "fra_chars": gammel_chars,
+                     "til_chars": len(ny_prompt)})
+        found["redigeringer"] = spor[-_MAKS_REDIGERINGER:]
+        found["redigeret_at"] = nu
+        found["updated_at"] = nu
+        _save_all(items)
+    return {"status": "ok", "side_task_id": side_task_id, "uændret": False,
+            "content_hash": ny_hash, "forrige_hash": gammel_hash,
+            "authorization_cleared": cleared}
+
+
 def update_continuation(side_task_id: str, fn) -> dict[str, Any]:
     """Locked read-modify-write of the task's persisted `continuation` object (in-session continuation state).
 

@@ -222,16 +222,32 @@ def test_owner_approved_handover_reuses_intake_task_and_authorizes_it(env):
     assert env.st.get(tid)["authorization"]["kind"] == "owner_accept"
 
 
-def test_handover_of_edited_payload_does_not_authorize_old_intake_task(env):
+def test_edited_payload_syncs_intake_task_and_binds_only_the_new_version(env):
+    """14/12-2026 (side-32fcdfd2be): redigeringen skal følge med ind i posten.
+
+    Før stod forslaget med den nye tekst og sideopgaven med den gamle, så
+    næste dispatch ville have sendt den forældede tekst. Nu synkroniseres
+    posten — og den gamle version kan ikke blive autoriseret.
+    """
     out = submit(env)
     pid, tid = out["proposal"]["proposal_id"], out["receipt"]["side_task_id"]
+    old_hash = env.st.get(tid)["content_hash"]
     m = env.nx.resolve_external(CLAUDE)
-    env.nx.edit_proposal(m, pid, prompt="helt anden opgave")
+    red = env.nx.edit_proposal(m, pid, prompt="helt anden opgave")
+    assert red["intake_sync"]["status"] == "ok"
+    task = env.st.get(tid)
+    assert task["prompt"] == "helt anden opgave"          # posten bar den nye tekst
+    assert task["content_hash"] != old_hash
     new_hash = env.nx.read_proposal(m, pid)["proposal"]["payload_hash"]
+    assert task["intake"]["payload_hash"] == new_hash     # ønsket version, ikke godkendt
+    assert task.get("authorization") is None              # intet er autoriseret endnu
     env.nx.approve_proposal(pid, approver="bjorn", expected_hash=new_hash)
     res = env.nx.hand_over(pid, actor="jarvis")
-    assert res["side_task_id"] != tid                                       # old task not reused
-    assert env.st.get(tid).get("authorization") is None
+    assert res["side_task_id"] == tid                     # samme post — ingen dublet
+    assert len(env.rows) == 1
+    auth = env.st.get(tid)["authorization"]
+    assert auth["content_hash"] == env.st.content_hash("Undersøg X", "helt anden opgave")
+    assert auth["content_hash"] != old_hash               # den gamle version er ikke autoriseret
 
 
 def test_task_status_reports_real_state_not_acceptance(env):
@@ -254,3 +270,139 @@ def test_plain_review_or_message_surface_creates_no_task(env):
 def test_gate_report_lists_changed_and_unchanged(env):
     rep = env.gp.gate_report()
     assert rep["changed"] and rep["unchanged"] and "emergency_stop" in rep
+
+
+# ---------------------------------------------------------------------------
+# side-32fcdfd2be — versionsfejlen: en redigering skal følge med ind i posten
+# Syv kriterier, hver med sin negative tvilling.
+# ---------------------------------------------------------------------------
+
+
+def test_pending_edit_without_mandate_is_not_executable(env):
+    """Kriterium 1: en redigering gør ikke opgaven eksekverbar."""
+    out = submit(env)
+    pid, tid = out["proposal"]["proposal_id"], out["receipt"]["side_task_id"]
+    m = env.nx.resolve_external(CLAUDE)
+    env.nx.edit_proposal(m, pid, prompt="ny tekst uden mandat")
+    task = env.st.get(tid)
+    assert task["status"] == "pending" and task["mandate_required"] is True
+    ok, why = env.st.dispatch_gate(task)
+    assert ok is False and why.startswith("awaiting_mandate")
+    env.rows[0]["autonomy_mode"] = "inspect"
+    assert env.st.claim_autonomous(worker_id="w") is None
+
+
+def test_edit_after_approval_invalidates_approval_and_authorization(env):
+    """Kriterium 2: en redigering efter godkendelse lader ikke den gamle godkendelse stå."""
+    out = submit(env)
+    pid, tid = out["proposal"]["proposal_id"], out["receipt"]["side_task_id"]
+    ph = out["proposal"]["payload_hash"]
+    assert env.nx.approve_proposal(pid, approver="bjorn", expected_hash=ph)["status"] == "ok"
+    env.st.authorize_by_owner(tid, accepted_by="bjorn", role="owner")
+    assert env.st.get(tid)["authorization"]["kind"] == "owner_accept"
+    m = env.nx.resolve_external(CLAUDE)
+    red = env.nx.edit_proposal(m, pid, prompt="ændret efter godkendelse")
+    assert red["proposal"]["status"] == "pending" and red["proposal"]["approved_hash"] == ""
+    assert red["intake_sync"]["authorization_cleared"] is True
+    assert env.st.get(tid).get("authorization") is None
+    assert env.st.get(tid)["authorization_history"][-1]["annulleret_af"].startswith(
+        "payload ændret")
+
+
+def test_active_assignment_keeps_its_snapshot_when_proposal_is_edited(env):
+    """Kriterium 3: en kørende opgave må ikke få teksten skiftet under fødderne."""
+    out = submit(env)
+    pid, tid = out["proposal"]["proposal_id"], out["receipt"]["side_task_id"]
+    env.rows[0]["status"] = "running"
+    foer = env.st.get(tid)["prompt"]
+    m = env.nx.resolve_external(CLAUDE)
+    red = env.nx.edit_proposal(m, pid, prompt="ny tekst under et kørende run")
+    assert red["intake_sync"]["status"] == "error"
+    assert "i gang" in red["intake_sync"]["error"]
+    assert env.st.get(tid)["prompt"] == foer
+    assert red["proposal"]["prompt"] == "ny tekst under et kørende run"
+    assert red["proposal"]["history"][-1]["event"] == "intake_sync_failed"
+
+
+def test_version_mismatch_refuses_dispatch(env):
+    """Kriterium 4: en autorisation bundet til den gamle tekst afviser dispatch."""
+    out = submit(env)
+    tid = out["receipt"]["side_task_id"]
+    env.st.authorize_by_owner(tid, accepted_by="bjorn", role="owner")
+    assert env.st.dispatch_gate(env.st.get(tid))[0] is True
+    env.rows[0]["prompt"] = "smuglet ind"
+    ok, why = env.st.dispatch_gate(env.rows[0])
+    assert ok is False and why.startswith("payload ændret")
+
+
+def test_reapproval_after_edit_authorizes_only_the_new_version(env):
+    """Kriterium 5: efter redigering kræves ny godkendelse — og den binder den nye tekst."""
+    out = submit(env)
+    pid, tid = out["proposal"]["proposal_id"], out["receipt"]["side_task_id"]
+    m = env.nx.resolve_external(CLAUDE)
+    env.nx.edit_proposal(m, pid, prompt="version to")
+    ph2 = env.nx.read_proposal(m, pid)["proposal"]["payload_hash"]
+    assert env.st.get(tid).get("authorization") is None
+    assert env.nx.approve_proposal(pid, approver="bjorn", expected_hash=ph2)["status"] == "ok"
+    assert env.nx.hand_over(pid, actor="jarvis")["status"] == "ok"
+    auth = env.st.get(tid)["authorization"]
+    assert auth["content_hash"] == env.st.content_hash("Undersøg X", "version to")
+    assert env.st.dispatch_gate(env.st.get(tid))[0] is True
+
+
+def test_concurrent_edit_and_claim_never_yields_a_stale_authorization(env):
+    """Kriterium 6: redigering og claim samtidig — ingen claim må se en blandet tilstand."""
+    import threading
+
+    out = submit(env)
+    pid, tid = out["proposal"]["proposal_id"], out["receipt"]["side_task_id"]
+    m = env.nx.resolve_external(CLAUDE)
+    fejl: list[str] = []
+    stop = threading.Event()
+
+    def skriver() -> None:
+        for i in range(20):
+            env.nx.edit_proposal(m, pid, prompt=f"version {i}")
+        stop.set()
+
+    t = threading.Thread(target=skriver, daemon=True)
+    t.start()
+    while not stop.is_set():
+        task = env.st.claim_autonomous(worker_id="w")
+        if task is None:
+            continue
+        auth = task.get("authorization") or {}
+        if auth.get("content_hash") != env.st.content_hash(task.get("title"), task.get("prompt")):
+            fejl.append("claim med forældet autorisation")
+        break
+    t.join(timeout=15)
+    assert fejl == []
+    post = env.st.get(tid)
+    assert post["content_hash"] == env.st.content_hash(post["title"], post["prompt"])
+
+
+def test_crash_between_the_two_stores_is_detected_and_repaired(env, monkeypatch):
+    """Kriterium 7: dør processen mellem lagrene, står skreddet synligt og kan repareres."""
+    out = submit(env)
+    pid, tid = out["proposal"]["proposal_id"], out["receipt"]["side_task_id"]
+    m = env.nx.resolve_external(CLAUDE)
+    original = env.st.sync_intake_version
+    svarer_ikke = {"til": True}
+
+    def fejler(*a, **k):
+        if svarer_ikke["til"]:
+            return {"status": "error", "error": "lageret svarede ikke"}
+        return original(*a, **k)
+
+    monkeypatch.setattr(env.st, "sync_intake_version", fejler)
+    red = env.nx.edit_proposal(m, pid, prompt="ny tekst som ikke nåede posten")
+    assert red["intake_sync"]["status"] == "error"
+    assert red["proposal"]["history"][-1]["event"] == "intake_sync_failed"
+    assert env.st.get(tid)["prompt"] != "ny tekst som ikke nåede posten"
+    fund = env.nx.reconcile_intake_versions()
+    assert fund["antal"] == 1 and fund["skred"][0]["side_task_id"] == tid
+    svarer_ikke["til"] = False
+    rep = env.nx.reconcile_intake_versions(apply=True)
+    assert rep["skred"][0]["sync"]["status"] == "ok"
+    assert env.st.get(tid)["prompt"] == "ny tekst som ikke nåede posten"
+    assert env.nx.reconcile_intake_versions()["antal"] == 0

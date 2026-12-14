@@ -81,9 +81,13 @@ def test_emergence_surface_reads_persisted_patterns(clean_runtime_state):
 
     surface = emergence.build_emergence_surface()
 
-    assert surface["active"] is True
-    assert surface["summary"]["candidate"] == 1
+    assert surface["active"] is False
+    assert surface["summary"]["candidate"] == 0
+    assert surface["summary"]["known_test_fixtures"] == 1
     assert surface["items"][0]["pattern_key"] == "pattern:test"
+    assert surface["items"][0]["band"] == "test_fixture"
+    assert surface["brewing"] == []
+    assert surface["summary"]["current_pattern"] == "No persisted emergence pattern"
     assert "do_not_treat_candidate_as_identity_truth" in surface["allowed_effects"]
 
 

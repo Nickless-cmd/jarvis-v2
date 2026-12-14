@@ -46,6 +46,9 @@ _IKKE_OPDAGELSER = frozenset(("test", "synthetic", "seed"))
 
 def _er_handlingsbar(pattern: dict[str, Any]) -> tuple[bool, str]:
     """Returnér (ja/nej, grund). Grunden bruges til at forklare en afvisning."""
+    from core.services.emergence import known_test_fixture
+    if known_test_fixture(pattern):
+        return False, "kendt testfixture, ikke en opdagelse"
     status = str(pattern.get("status") or "").strip().lower()
     if status in ("rejected", "downgraded"):
         return False, f"status={status} (en konklusion, ikke en opgave)"

@@ -82,6 +82,22 @@ def test_svag_confidence_afvises(_fanget):
     assert "confidence 0.44" in res["afvist"][0]["grund"]
 
 
+def test_kendt_testfixture_bliver_ikke_et_initiativ(_fanget):
+    fixture = _moenster(pattern_key="pattern:test", title="Test pattern",
+                        summary="Evidence-backed test pattern.")
+    res = bro.push_emergents_to_queue([{"pattern": fixture}])
+    assert _fanget == []
+    assert "testfixture" in res["afvist"][0]["grund"]
+
+
+def test_andet_indhold_med_samme_noegle_filtreres_ikke(_fanget):
+    different = _moenster(pattern_key="pattern:test", title="Et faktisk fund",
+                          summary="Reel evidens")
+    res = bro.push_emergents_to_queue([{"pattern": different}])
+    assert len(_fanget) == 1
+    assert len(res["pushet"]) == 1
+
+
 def test_afvist_moenster_er_en_konklusion_ikke_en_opgave(_fanget):
     """Et mønster apophenia-guarden har afvist, må ikke genopstå som opgave."""
     res = bro.push_emergents_to_queue([{"pattern": _moenster(status="rejected")}])

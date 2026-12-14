@@ -491,17 +491,26 @@ def summarize_patterns() -> dict[str, Any]:
     try:
         with connect() as c:
             rows = c.execute(
-                "SELECT status, COUNT(*) AS n FROM emergent_patterns GROUP BY status"
+                "SELECT status, COUNT(*) AS n FROM emergent_patterns "
+                "WHERE NOT (pattern_key = ? AND COALESCE(title, '') = ? "
+                "AND COALESCE(summary, '') = ?) GROUP BY status",
+                _KNOWN_TEST_FIXTURE,
             ).fetchall()
+            test_count = c.execute(
+                "SELECT COUNT(*) FROM emergent_patterns WHERE pattern_key = ? "
+                "AND title = ? AND summary = ?", _KNOWN_TEST_FIXTURE,
+            ).fetchone()[0]
         counts = {str(r["status"]): int(r["n"]) for r in rows}
     except Exception:
         counts = {}
+        test_count = 0
     return {
         "candidate": counts.get("candidate", 0),
         "upgraded": counts.get("upgraded", 0),
         "downgraded": counts.get("downgraded", 0),
         "rejected": counts.get("rejected", 0),
         "total": sum(counts.values()),
+        "known_test_fixtures": test_count,
     }
 
 
@@ -519,6 +528,16 @@ def _decode_json_list(value: object) -> list[str]:
 # (Neos arbejde i gang, synligt FØR bridgen) · >= EMERGENT_HI = emergent (bridge fyrer).
 _BREWING_LO = 0.5
 _EMERGENT_HI = 0.78
+
+# This exact row matches the fixture in tests/test_latent_service_surfaces.py;
+# the fixture formerly wrote through a non-isolated DB connection. Preserve it
+# for audit, but do not present it as an observed pattern or an initiative.
+_KNOWN_TEST_FIXTURE = ("pattern:test", "Test pattern", "Evidence-backed test pattern.")
+
+
+def known_test_fixture(pattern: dict[str, Any]) -> bool:
+    """Whether the full identity matches the one known leaked test fixture."""
+    return tuple(str(pattern.get(k) or "") for k in ("pattern_key", "title", "summary")) == _KNOWN_TEST_FIXTURE
 
 
 def _band(confidence: float) -> str:
@@ -538,7 +557,9 @@ def brewing_patterns(*, limit: int = 8) -> list[dict[str, Any]]:
     det synligt. Trajectory fra evaluation_count (re-set = styrkes). Read-only, self-safe.
     """
     out: list[dict[str, Any]] = []
-    for p in list_patterns(limit=max(1, int(limit or 8))):
+    for p in list_patterns(limit=max(1, int(limit or 8)) + 1):
+        if known_test_fixture(p):
+            continue
         conf = float(p.get("confidence") or 0.0)
         if _BREWING_LO <= conf < _EMERGENT_HI:
             evals = int(p.get("evaluation_count") or 1)
@@ -553,12 +574,13 @@ def brewing_patterns(*, limit: int = 8) -> list[dict[str, Any]]:
                 "last_updated_at": str(p.get("last_updated_at") or ""),
             })
     out.sort(key=lambda d: d["confidence"], reverse=True)
-    return out
+    return out[:max(1, int(limit or 8))]
 
 
 def build_emergence_surface(*, limit: int = 8) -> dict[str, Any]:
     """Surface persisted emergence candidates without running detection."""
-    patterns = list_patterns(limit=max(1, int(limit or 8)))
+    max_items = max(1, int(limit or 8))
+    patterns = list_patterns(limit=max_items + 1)
     items: list[dict[str, Any]] = []
     for pattern in patterns:
         conf = float(pattern.get("confidence") or 0.0)
@@ -568,7 +590,7 @@ def build_emergence_surface(*, limit: int = 8) -> dict[str, Any]:
             "summary": str(pattern.get("summary") or ""),
             "status": str(pattern.get("status") or ""),
             "confidence": conf,
-            "band": _band(conf),
+            "band": "test_fixture" if known_test_fixture(pattern) else _band(conf),
             "evidence_count": int(pattern.get("evidence_count") or 0),
             "evaluation_count": int(pattern.get("evaluation_count") or 1),
             "competing_explanations": _decode_json_list(
@@ -595,11 +617,12 @@ def build_emergence_surface(*, limit: int = 8) -> dict[str, Any]:
             "brewing_count": len(brewing),
             "felt": felt,
             "current_pattern": (
-                items[0]["title"] if items else "No persisted emergence pattern"
+                next((i["title"] for i in items if i["band"] != "test_fixture"),
+                     "No persisted emergence pattern")
             ),
         },
         "brewing": brewing,
-        "items": items,
+        "items": items[:max_items],
         "allowed_effects": [
             "prompt_attention",
             "request_more_evidence",

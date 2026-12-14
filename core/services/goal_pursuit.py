@@ -288,6 +288,7 @@ def register_pursuit_step(
         baseline_progress_pct=baseline_pct,
         baseline_update_count=baseline_updates,
         baseline_axis=baseline_axis,
+        baseline_measured=goal.get("progress_measured", 1) != 0,
     )
 
     init_priority = _map_priority(goal.get("priority"))
@@ -387,6 +388,18 @@ def evaluate_pursuit_step(
     current_pct = int(goal.get("progress_pct") or 0)
     progress_delta = current_pct - baseline_pct
 
+    # Et mellemrum uden måling gør også en senere måling usammenlignelig.
+    # Historiske opdateringer har NULL og påstås ikke at være umålte.
+    with runtime_db.connect() as conn:
+        gap = conn.execute(
+            "SELECT 1 FROM long_horizon_goal_updates WHERE goal_id=? AND created_at>=? "
+            "AND progress_measured=0 LIMIT 1", (goal_id, step["created_at"]),
+        ).fetchone()
+    measurement_gap = (step.get("baseline_measured", 1) == 0 or
+                       goal.get("progress_measured", 1) == 0 or gap is not None)
+    if measurement_gap:
+        progress_delta = 0
+
     from core.runtime.db_goals import _last_axis
 
     baseline_axis = str(step.get("baseline_axis") or "")
@@ -399,8 +412,8 @@ def evaluate_pursuit_step(
     current_updates = db_goal_pursuit.count_progress_updates(goal_id)
     new_progress_updates = max(0, current_updates - baseline_updates)
     goal_completed = goal_status == "completed"
-    moved_goal = ((progress_delta > 0) and not axis_skift) or (
-        goal_completed and current_pct >= baseline_pct
+    moved_goal = ((progress_delta > 0) and not axis_skift and not measurement_gap) or (
+        goal_completed and current_pct >= baseline_pct and not measurement_gap
     )
     age_h = _age_hours(step.get("created_at"), now=now)
 
@@ -422,7 +435,11 @@ def evaluate_pursuit_step(
             "age_hours": round(age_h, 2),
         }
 
-    if goal_completed:
+    if measurement_gap:
+        outcome = "measurement_gap"
+        evaluation_note = "Målet var ikke målt i en del af forløbet; fremgang kan ikke sammenlignes."
+        next_step_hint = "Etablér en ny målt baseline før fremgang vurderes."
+    elif goal_completed:
         outcome = "moved"
         evaluation_note = (
             f"Målet blev fuldført ({baseline_pct}% → {current_pct}%, delta {progress_delta:+d}%)."

@@ -25,6 +25,7 @@ VALID_PURSUIT_OUTCOMES = frozenset(
         "moved",
         "no_movement",
         "axis_redefined",
+        "measurement_gap",
         "declined",
         "expired",
         "blocked",
@@ -81,6 +82,7 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
     from core.runtime.db_goals import _ensure_column
 
     _ensure_column(conn, "goal_pursuit_steps", "baseline_axis", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(conn, "goal_pursuit_steps", "baseline_measured", "INTEGER NOT NULL DEFAULT 1")
 
 
 def _row_to_step(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
@@ -98,6 +100,7 @@ def create_pursuit_step(
     baseline_progress_pct: int = 0,
     baseline_update_count: int = 0,
     baseline_axis: str = "",
+    baseline_measured: bool = True,
 ) -> dict[str, Any]:
     """Opret ét nyt åbent arbejdsskridt for et langsigtet mål."""
     gid = str(goal_id or "").strip()
@@ -115,9 +118,9 @@ def create_pursuit_step(
             """
             INSERT INTO goal_pursuit_steps (
                 step_id, goal_id, step_title, rationale, status, initiative_id,
-                baseline_progress_pct, baseline_update_count, baseline_axis,
+                baseline_progress_pct, baseline_update_count, baseline_axis, baseline_measured,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 step_id,
@@ -128,6 +131,7 @@ def create_pursuit_step(
                 max(0, min(100, int(baseline_progress_pct))),
                 max(0, int(baseline_update_count)),
                 str(baseline_axis or "").strip()[:40],
+                int(baseline_measured),
                 now,
                 now,
             ),

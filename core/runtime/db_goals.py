@@ -76,6 +76,7 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
     # selv en uge senere: tre af springene kom fra en omdefineret nævner, ikke
     # fra ændret adfærd.
     _ensure_column(conn, "long_horizon_goal_updates", "axis", "TEXT")
+    _ensure_column(conn, "long_horizon_goal_updates", "progress_measured", "INTEGER")
     # `progress_measured` (14/12-2026): progress_pct er INTEGER NOT NULL, så
     # «dækningen kan ikke måles» kunne ikke skrives — den gamle 20 stod fast og
     # læste som en måling. 0 = ikke målt (progress_pct er da en neutral 0, ikke
@@ -190,8 +191,8 @@ def append_goal_update(
         conn.execute(
             """
             INSERT INTO long_horizon_goal_updates (
-                update_id, goal_id, created_at, note, progress_delta, source, axis
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                update_id, goal_id, created_at, note, progress_delta, source, axis, progress_measured
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 update_id,
@@ -201,6 +202,7 @@ def append_goal_update(
                 progress_delta,
                 source,
                 (str(axis).strip() or None) if axis is not None else None,
+                new_measured,
             ),
         )
         conn.execute(

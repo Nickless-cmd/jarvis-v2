@@ -14,6 +14,33 @@ from core.runtime import db_goal_pursuit, db_goals
 from core.services import goal_pursuit, initiative_queue, long_horizon_goals
 
 
+def test_umaalt_baseline_er_ikke_fremgang(isolated_runtime):
+    goal = db_goals.create_goal(title="Mål med manglende måling")
+    gid = goal["goal_id"]
+    db_goals.append_goal_update(goal_id=gid, note="ingen måling", measured=False)
+    step = goal_pursuit.register_pursuit_step(
+        db_goals.get_goal(gid), step_title="Undersøg målets dækningsgrundlag"
+    )
+    db_goals.append_goal_update(goal_id=gid, note="målt igen", absolute_progress=30)
+    result = goal_pursuit.evaluate_pursuit_step(step["step_id"], force=True)
+    assert result["outcome"] == "measurement_gap"
+    assert result["moved_goal"] is False and result["progress_delta"] == 0
+
+
+def test_umaalt_mellem_to_maalte_er_ikke_fremgang(isolated_runtime):
+    goal = db_goals.create_goal(title="Mål med afbrudt måling")
+    gid = goal["goal_id"]
+    db_goals.append_goal_update(goal_id=gid, note="baseline", absolute_progress=20)
+    step = goal_pursuit.register_pursuit_step(
+        db_goals.get_goal(gid), step_title="Undersøg målets dækningsgrundlag"
+    )
+    db_goals.append_goal_update(goal_id=gid, note="ingen måling", measured=False)
+    db_goals.append_goal_update(goal_id=gid, note="målt igen", absolute_progress=30)
+    result = goal_pursuit.evaluate_pursuit_step(step["step_id"], force=True)
+    assert result["outcome"] == "measurement_gap"
+    assert result["moved_goal"] is False and result["progress_delta"] == 0
+
+
 def test_ende_til_ende_maal_til_skridt_til_evaluering_til_naeste_skridt(isolated_runtime):
     """Fuld kæde mod rigtig DB: opret mål → udled + registrér skridt → mål effekt → næste skridt."""
     goal = long_horizon_goals.create_goal(

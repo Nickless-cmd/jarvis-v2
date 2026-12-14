@@ -310,18 +310,18 @@ _SQLite-lager for Active Pursuit — fra langsigtet mål til arbejdsskridt og ev
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_goal_pursuit.py#L36) |
-| function | `_new_step_id` | `()` | — | [src](../../../core/runtime/db_goal_pursuit.py#L40) |
-| function | `_ensure_tables` | `(conn)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L44) |
-| function | `_row_to_step` | `(row)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L86) |
-| function | `create_pursuit_step` | `(*, goal_id, step_title, rationale=…, initiative_id=…, baseline_progress_pct=…, baseline_update_count=…, baseline_axis=…)` | Opret ét nyt åbent arbejdsskridt for et langsigtet mål. | [src](../../../core/runtime/db_goal_pursuit.py#L92) |
-| function | `attach_initiative` | `(step_id, initiative_id)` | Bind det registrerede runtime_initiatives-id til et pursuit-skridt. | [src](../../../core/runtime/db_goal_pursuit.py#L142) |
-| function | `get_pursuit_step` | `(step_id)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L161) |
-| function | `get_open_pursuit_step` | `(goal_id=…)` | Returnér seneste åbne skridt — for ét mål eller på tværs af alle mål. | [src](../../../core/runtime/db_goal_pursuit.py#L173) |
-| function | `list_pursuit_steps` | `(*, goal_id=…, status=…, limit=…)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L199) |
-| function | `record_pursuit_evaluation` | `(*, step_id, evaluated_progress_pct, progress_delta, initiative_status, moved_goal, outcome, evaluation_note, next_step_hint, new_status=…)` | Gem målingen af om skridtet flyttede målet, samt næste-skridt-hint til næste tur. | [src](../../../core/runtime/db_goal_pursuit.py#L225) |
-| function | `count_pursuit_steps` | `(goal_id)` | Antal pursuit-skridt NOGENSINDE oprettet for målet. | [src](../../../core/runtime/db_goal_pursuit.py#L281) |
-| function | `count_progress_updates` | `(goal_id)` | Antal målte fremskridtsopdateringer (``progress_delta IS NOT NULL``) for et mål. | [src](../../../core/runtime/db_goal_pursuit.py#L299) |
+| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_goal_pursuit.py#L37) |
+| function | `_new_step_id` | `()` | — | [src](../../../core/runtime/db_goal_pursuit.py#L41) |
+| function | `_ensure_tables` | `(conn)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L45) |
+| function | `_row_to_step` | `(row)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L88) |
+| function | `create_pursuit_step` | `(*, goal_id, step_title, rationale=…, initiative_id=…, baseline_progress_pct=…, baseline_update_count=…, baseline_axis=…, baseline_measured=…)` | Opret ét nyt åbent arbejdsskridt for et langsigtet mål. | [src](../../../core/runtime/db_goal_pursuit.py#L94) |
+| function | `attach_initiative` | `(step_id, initiative_id)` | Bind det registrerede runtime_initiatives-id til et pursuit-skridt. | [src](../../../core/runtime/db_goal_pursuit.py#L146) |
+| function | `get_pursuit_step` | `(step_id)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L165) |
+| function | `get_open_pursuit_step` | `(goal_id=…)` | Returnér seneste åbne skridt — for ét mål eller på tværs af alle mål. | [src](../../../core/runtime/db_goal_pursuit.py#L177) |
+| function | `list_pursuit_steps` | `(*, goal_id=…, status=…, limit=…)` | — | [src](../../../core/runtime/db_goal_pursuit.py#L203) |
+| function | `record_pursuit_evaluation` | `(*, step_id, evaluated_progress_pct, progress_delta, initiative_status, moved_goal, outcome, evaluation_note, next_step_hint, new_status=…)` | Gem målingen af om skridtet flyttede målet, samt næste-skridt-hint til næste tur. | [src](../../../core/runtime/db_goal_pursuit.py#L229) |
+| function | `count_pursuit_steps` | `(goal_id)` | Antal pursuit-skridt NOGENSINDE oprettet for målet. | [src](../../../core/runtime/db_goal_pursuit.py#L285) |
+| function | `count_progress_updates` | `(goal_id)` | Antal målte fremskridtsopdateringer (``progress_delta IS NOT NULL``) for et mål. | [src](../../../core/runtime/db_goal_pursuit.py#L303) |
 
 ## `core/runtime/db_goals.py`
 _Long-horizon goals store — persistent objectives Jarvis carries across sessions._
@@ -330,19 +330,19 @@ _Long-horizon goals store — persistent objectives Jarvis carries across sessio
 |---|---|---|---|---|
 | function | `_ensure_column` | `(conn, table, column, decl)` | Tilføj en kolonne til en tabel der allerede findes. | [src](../../../core/runtime/db_goals.py#L24) |
 | function | `_ensure_tables` | `(conn)` | — | [src](../../../core/runtime/db_goals.py#L36) |
-| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_goals.py#L92) |
-| function | `_new_id` | `(prefix)` | — | [src](../../../core/runtime/db_goals.py#L96) |
-| function | `create_goal` | `(*, title, description=…, priority=…, target_date=…, tags=…, created_by=…)` | — | [src](../../../core/runtime/db_goals.py#L100) |
-| function | `append_goal_update` | `(*, goal_id, note, progress_delta=…, source=…, new_status=…, axis=…, absolute_progress=…, measured=…)` | Append a progress note and optionally bump progress/status. | [src](../../../core/runtime/db_goals.py#L137) |
-| function | `_last_axis` | `(goal_id)` | Nævneren for den seneste opdatering der NAVNGAV en akse. | [src](../../../core/runtime/db_goals.py#L231) |
-| function | `get_goal` | `(goal_id)` | — | [src](../../../core/runtime/db_goals.py#L251) |
-| function | `list_goals` | `(*, status=…, limit=…)` | — | [src](../../../core/runtime/db_goals.py#L263) |
-| function | `list_goal_updates` | `(goal_id, *, limit=…)` | — | [src](../../../core/runtime/db_goals.py#L284) |
-| function | `last_progress_map` | `(goal_ids)` | Sidste REELLE fremskridt pr. mål — ISO-tidsstempel, kun rækker med delta. | [src](../../../core/runtime/db_goals.py#L295) |
-| function | `update_goal_fields` | `(goal_id, *, title=…, description=…, priority=…, target_date=…, tags=…)` | — | [src](../../../core/runtime/db_goals.py#L325) |
-| function | `delete_goal` | `(goal_id)` | — | [src](../../../core/runtime/db_goals.py#L369) |
-| function | `count_goals` | `(*, status=…)` | — | [src](../../../core/runtime/db_goals.py#L382) |
-| function | `_row_to_goal` | `(row)` | — | [src](../../../core/runtime/db_goals.py#L397) |
+| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_goals.py#L93) |
+| function | `_new_id` | `(prefix)` | — | [src](../../../core/runtime/db_goals.py#L97) |
+| function | `create_goal` | `(*, title, description=…, priority=…, target_date=…, tags=…, created_by=…)` | — | [src](../../../core/runtime/db_goals.py#L101) |
+| function | `append_goal_update` | `(*, goal_id, note, progress_delta=…, source=…, new_status=…, axis=…, absolute_progress=…, measured=…)` | Append a progress note and optionally bump progress/status. | [src](../../../core/runtime/db_goals.py#L138) |
+| function | `_last_axis` | `(goal_id)` | Nævneren for den seneste opdatering der NAVNGAV en akse. | [src](../../../core/runtime/db_goals.py#L233) |
+| function | `get_goal` | `(goal_id)` | — | [src](../../../core/runtime/db_goals.py#L253) |
+| function | `list_goals` | `(*, status=…, limit=…)` | — | [src](../../../core/runtime/db_goals.py#L265) |
+| function | `list_goal_updates` | `(goal_id, *, limit=…)` | — | [src](../../../core/runtime/db_goals.py#L286) |
+| function | `last_progress_map` | `(goal_ids)` | Sidste REELLE fremskridt pr. mål — ISO-tidsstempel, kun rækker med delta. | [src](../../../core/runtime/db_goals.py#L297) |
+| function | `update_goal_fields` | `(goal_id, *, title=…, description=…, priority=…, target_date=…, tags=…)` | — | [src](../../../core/runtime/db_goals.py#L327) |
+| function | `delete_goal` | `(goal_id)` | — | [src](../../../core/runtime/db_goals.py#L371) |
+| function | `count_goals` | `(*, status=…)` | — | [src](../../../core/runtime/db_goals.py#L384) |
+| function | `_row_to_goal` | `(row)` | — | [src](../../../core/runtime/db_goals.py#L399) |
 
 ## `core/runtime/db_governance.py`
 _Persistence for governance-adjacent CRUD domains._

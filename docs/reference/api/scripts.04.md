@@ -250,6 +250,14 @@ _commit-msg-vagt: en ændret tool-kontrakt skal vurderes mod promptlaget._
 | function | `rammer` | `(navne, rod)` | navn -> prompt-filer der nævner det som helt ord. | [src](../../../scripts/verify_capability_reconciliation.py#L75) |
 | function | `main` | `(argv)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L92) |
 
+## `scripts/verify_commit_test_evidence.py`
+_Require named test files when a commit message reports test counts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `has_traceable_test_count` | `(message)` | The file names identify what to rerun; they do not prove the count. | [src](../../../scripts/verify_commit_test_evidence.py#L16) |
+| function | `main` | `(argv)` | — | [src](../../../scripts/verify_commit_test_evidence.py#L21) |
+
 ## `scripts/verify_fase_a.py`
 _Fase A acceptance (kør på containeren). Beviser aldrig-tør-bunden:_
 

@@ -236,6 +236,12 @@ repos:
         language: system
         stages: [commit-msg]
 
+      - id: verify-commit-test-evidence
+        name: Testtal i commit skal navngive testfiler
+        entry: /opt/conda/envs/ai/bin/python scripts/verify_commit_test_evidence.py
+        language: system
+        stages: [commit-msg]
+
       - id: commit-attribution-range
         name: Validate pushed commit attribution range
         entry: /opt/conda/envs/ai/bin/python scripts/validate_commit_attribution.py --pre-push

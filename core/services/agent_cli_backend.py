@@ -626,9 +626,43 @@ def _assignment(agent_id: str) -> dict[str, Any]:
     return dict(row)
 
 
+def reviewed_worktree(reviewer_assignment_id: str, owner_user_id: str) -> str:
+    """Absolut sti til den worktree en reviewer skal læse, eller ``""``.
+
+    Opslaget går via den frosne review-basis (reviewer -> builder -> bevaret worktree).
+    Intet bevaret worktree på disken giver ``""`` og kalderen falder tilbage til repo-roden.
+    """
+    try:
+        from core.runtime import db_agent_approvals as appr
+        from core.runtime import db_agent_contract as c
+        from core.services.agent_worktrees import get_for_assignment
+
+        basis = appr.get_review_basis(reviewer_assignment_id=reviewer_assignment_id)
+        if not basis:
+            return ""
+        b = c.get_assignment(assignment_id=str(basis["builder_assignment_id"]),
+                             owner_user_id=str(owner_user_id))
+        if b is None:
+            return ""
+        wt = get_for_assignment(owner_user_id=str(b["owner_user_id"]),
+                                assignment_id=str(b["assignment_id"])) or {}
+        path = os.path.realpath(str(wt.get("path") or "")) if wt.get("path") else ""
+        return path if path and os.path.isdir(path) else ""
+    except Exception:  # noqa: BLE001 — opslaget må aldrig vælte et run; fallback er repo-roden
+        logger.warning("reviewer-worktree kunne ikke opslås for %s", reviewer_assignment_id, exc_info=True)
+        return ""
+
+
 def _working_root(agent: dict[str, Any], assignment: dict[str, Any]) -> tuple[str, bool]:
     writes = str(agent.get("tool_policy") or "") == "worktree-write"
     if not writes:
+        # En reviewer læser BUILDERENS bevarede worktree (read-only), ikke hovedrepoet:
+        # det er dér diffen findes. Uden dette stod cwd i hovedrepoet og revieweren ledte
+        # med `find /` efter koden (målt 14/12-2026, side-4544bc4a20).
+        reviewed = reviewed_worktree(str(assignment.get("assignment_id") or ""),
+                                    str(assignment.get("owner_user_id") or ""))
+        if reviewed:
+            return reviewed, False
         return str(PROJECT_ROOT), False
     from core.services.agent_worktrees import get_for_assignment
 

@@ -37,6 +37,12 @@ logger = logging.getLogger(__name__)
 # Målbeskrivelsen i DB nævner stadig den pensionerede heed-rate; reporteren
 # bruger dækning. Den forskel skal afklares, ikke omskrives som identitet.
 DEFAULT_WINDOW_DAYS = 7
+# Tærsklerne scorer målets kriterier. HISTORISK ordlyd i DB-beskrivelsen
+# (oprettet 15/5-2026, aldrig revideret): "Tick-kvalitet skal op over 75.
+# R2 heed-rate over 80%. Ingen lovniger uden opfølgning."
+# Det er IKKE gældende krav: heed-rate-aksen (60-sekunders vindue) blev afløst
+# 10/12-2026 (c53c4cfc1) af dækning; 80 % gælder nu COVERAGE_TARGET, ikke den
+# gamle heed-rate. Beskrivelsen i DB'en skal revideres ved akseskift.
 TICK_TARGET = 75.0
 COVERAGE_TARGET = 80.0
 # Tredje akse (side-5793a8d040): andelen af løfte-vagtens tvungne runder der
@@ -44,6 +50,11 @@ COVERAGE_TARGET = 80.0
 # baseline er 25/265 tvungne runder (9,4 %, 4-11/12); 30/273 medtog også
 # ikke-tvungne. Målet er sat til 5 % som første ambition.
 HOLLOW_TARGET = 5.0
+ADHERENCE_TARGET = 80.0
+# Selv-prediktion: hit-raten tæller først ved n >= modulets egen flag-grænse
+# (self_model_predictive.PRED_FLAG_MIN_N); kravet er modulets egen lav-grænse (40 %).
+PREDICTION_TARGET = 40.0
+PREDICTION_MIN_N = 5
 
 # Målet findes på titel-fragment frem for et hardcodet id, så en genskabelse af
 # målet ikke gør rapportøren tavs uden at nogen opdager det.
@@ -116,12 +127,12 @@ def _find_goal(*, title_fragment: str) -> dict[str, Any] | None:
 def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
     """Læs tallene. Et manglende tal bliver None.
 
-    Adherence hører ikke til dette måls kriterier, men måles med her fordi det
-    mål der bar det (trust-målet) blev lukket 28/9. Tallet skal ikke forsvinde
-    sammen med målet.
+    Adherence og selv-prediktion er selvstændige akser i målets score.
     """
     tick_score: float | None = None
     adherence: float | None = None
+    prediction_accuracy: float | None = None
+    prediction_n = 0
     summary: dict[str, Any] = {}
     coverage_error: str | None = None
 
@@ -135,6 +146,15 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
         adherence = (decision_adherence_summary() or {}).get("score")
     except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
         logger.warning("goal_reporter: selv-evaluering kunne ikke læses: %s", exc)
+
+    try:
+        from core.services.self_model_predictive import score_predictions
+
+        _pred = score_predictions() or {}
+        prediction_accuracy = _pred.get("accuracy")
+        prediction_n = int(_pred.get("n") or 0)
+    except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
+        logger.warning("goal_reporter: selv-prediktion kunne ikke læses: %s", exc)
 
     # Dækningen dømmes på MÅL-aksen: heed_rate = heeded/measurable, hvor begge
     # tæller advarsler der bærer et `targets`. Er measurable_total == 0, findes
@@ -202,6 +222,8 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
         "reaction_error": outcome.get("error"),
         "reaction_60s_rate": summary.get("reaction_60s_rate"),
         "adherence": adherence,
+        "prediction_accuracy": prediction_accuracy,
+        "prediction_n": prediction_n,
         "readback_rate": readback["rate"],
         "readback_hits": readback["read_back"],
         "readback_mutations": readback["with_path"],
@@ -224,17 +246,24 @@ def compute_progress(
     tick_score: float | None,
     coverage_rate: float | None,
     hollow_rate: float | None = None,
+    adherence: float | None = None,
+    prediction_accuracy: float | None = None,
+    prediction_n: int = 0,
     window_days: int = DEFAULT_WINDOW_DAYS,
 ) -> dict[str, Any]:
-    """progress_pct + de enkelte kriterier. Svageste led bestemmer, fordi
-    målet først er opfyldt når alle målte krævede kriterier er opfyldt.
+    """progress_pct + de enkelte kriterier. Svageste MÅLTE led bestemmer.
 
-    `coverage_rate` kommer som 0..1 fra udfaldsaksen og ganges op til procent.
-    Er den None, er progress_pct None: tick-kvalitet alene må ikke bære målet.
+    `coverage_rate` er 0..1 og ganges op til procent; `adherence` er allerede
+    0..100; `prediction_accuracy` er 0..1 og tæller kun ved n >= PREDICTION_MIN_N.
 
     `hollow_rate` (0..1, valgfri) er tredje akse: andel tomme løfter. Lavere er
     bedre, så opfyldelsen er target/målt (kappet ved 1). None = ingen akse.
+
+    Et led uden måling trækker ikke hele scoren til None — de målte led afgør,
+    og None-leddene står i `unmeasured`. Tick-kvalitet alene bærer aldrig
+    målet, og manglende adherence kapper scoren ved 99.
     """
+    pred_counts = prediction_accuracy is not None and int(prediction_n or 0) >= PREDICTION_MIN_N
     parts: list[dict[str, Any]] = [
         {
             "name": "tick-kvalitet",
@@ -262,6 +291,25 @@ def compute_progress(
             "window_days": window_days,
         })
 
+    parts.extend([
+        {
+            "name": "adherence",
+            "measured": None if adherence is None else round(float(adherence), 1),
+            "target": ADHERENCE_TARGET,
+            "unit": "%",
+            "window_days": window_days,
+        },
+        {
+            "name": "selv-prediktion",
+            "measured": round(float(prediction_accuracy) * 100, 1) if pred_counts else None,
+            "target": PREDICTION_TARGET,
+            "unit": "%",
+            "n": int(prediction_n or 0),
+            "min_n": PREDICTION_MIN_N,
+            "window_days": window_days,
+        },
+    ])
+
     fulfilments: list[float] = []
     for p in parts:
         if p.get("lower_is_better"):
@@ -273,16 +321,26 @@ def compute_progress(
         if f is not None:
             fulfilments.append(f)
 
-    progress = (
-        None if coverage_rate is None else round(100 * min(fulfilments))
-    )
+    cov_or_adh = coverage_rate is not None or adherence is not None
+    progress: int | None = round(100 * min(fulfilments)) if fulfilments and cov_or_adh else None
+    if progress is not None and adherence is None:
+        progress = min(progress, 99)
+    # Selv-prediktionen er et valgfrit led: ikke-målt tæller ikke som mangel.
+    unmeasured = [
+        p["name"] for p in parts if p["fulfilment"] is None and p["name"] != "selv-prediktion"
+    ]
     measured_parts = [p for p in parts if p["fulfilment"] is not None]
     weakest = (
         min(measured_parts, key=lambda p: p["fulfilment"])["name"]
         if measured_parts
         else None
     )
-    return {"progress_pct": progress, "parts": parts, "weakest": weakest}
+    return {
+        "progress_pct": progress,
+        "parts": parts,
+        "weakest": weakest,
+        "unmeasured": unmeasured,
+    }
 
 
 def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
@@ -300,6 +358,8 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
                 basis = f" — {measurable or 0} målbare advarsler i vinduet"
                 if not measurable:
                     basis += " (targets mangler)"
+            if p["name"] == "selv-prediktion":
+                basis = f" — n={p.get('n', 0)} < {p.get('min_n', PREDICTION_MIN_N)}, tæller ikke"
             lines.append(
                 f"- {p['name']}: ingen måling{basis} (mål ≥{p['target']:g}{p['unit']})"
             )
@@ -378,15 +438,19 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
     latency = metrics.get("reaction_60s_rate")
     if latency is not None:
         lines.append(f"- latens ≤60 s: {latency * 100:.1f}% (tæller ikke)")
-    adh = metrics.get("adherence")
-    if adh is not None:
-        lines.append(f"- decision-adherence: {adh:g}% (følger ikke målets kriterier)")
     if progress["progress_pct"] is not None and progress.get("weakest"):
         lines.append(
             f"→ {progress['progress_pct']}% — sat af det svageste led: {progress['weakest']}"
         )
+    if progress.get("unmeasured") and progress["progress_pct"] is not None:
+        lines.append(
+            "→ regnet over målte led; ikke målt: " + ", ".join(progress["unmeasured"])
+        )
     if progress["progress_pct"] is None:
-        lines.append("→ ingen ny score: dækning ikke målt, procenten står uændret")
+        lines.append(
+            "→ ingen ny score: hverken dækning eller adherence målt, "
+            "procenten står uændret"
+        )
     return "\n".join(lines)
 
 
@@ -402,6 +466,9 @@ def report_goal_metrics(
         tick_score=metrics["tick_score"],
         coverage_rate=metrics["coverage_rate"],
         hollow_rate=metrics.get("hollow_rate"),
+        adherence=metrics.get("adherence"),
+        prediction_accuracy=metrics.get("prediction_accuracy"),
+        prediction_n=metrics.get("prediction_n") or 0,
         window_days=metrics.get("window_days", days),
     )
     note = _format_note(metrics, progress)

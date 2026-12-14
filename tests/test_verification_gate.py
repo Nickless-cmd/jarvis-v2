@@ -409,6 +409,13 @@ def test_fil_mutation_uden_readback_taeller_som_mutation():
         assert len(s["light_verifies"]) == 0, payload
 
 
+def test_staged_proposal_is_not_a_file_mutation():
+    for tool in ("stage_edit_file", "stage_write_file"):
+        for status in ("staged", "ok"):
+            s = _scan([_evt(tool, status, extra_payload={"path": "/tmp/a"})])
+            assert s["mutations"] == []
+
+
 def test_shell_mutation_med_exit_nul_er_et_kig_tilbage():
     """`bash` bærer sit eget bevis i exit_code — og gaten skal læse det.
 

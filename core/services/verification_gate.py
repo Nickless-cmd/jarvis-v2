@@ -477,7 +477,9 @@ def shell_command_is_mutating(command: str, *, _dybde: int = 0) -> bool:
 # Tools that *change state* (file/repo/system/config/memory/comms) and should
 # ideally be paired with a verify before the model claims success.
 _MUTATION_TOOLS_FILE: frozenset[str] = frozenset({
-    "write_file", "edit_file", "publish_file", "stage_edit_file",
+    # Staging is a proposal, not a write to the target file. Applying a batch
+    # is a separate operation; do not report the proposal as a file mutation.
+    "write_file", "edit_file", "publish_file",
 })
 _MUTATION_TOOLS_SHELL: frozenset[str] = frozenset({
     "bash", "bash_session_run",

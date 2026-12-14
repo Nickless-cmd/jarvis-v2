@@ -349,6 +349,14 @@ def test_fil_stien_staar_i_payloaden():
     assert p["path"] == "/abs/modul.py"
 
 
+@pytest.mark.parametrize("tool", ["stage_edit_file", "stage_write_file"])
+def test_staged_fil_sti_folger_med_i_completed_event(tool):
+    p = t.byg_completed_payload(tool, "staged", {"path": "relative.py"}, {"path": "/abs/modul.py"})
+    assert p["path"] == "/abs/modul.py"
+    p = t.byg_completed_payload(tool, "error", {"path": "/abs/x.py"}, {"error": "nej"})
+    assert p["path"] == "/abs/x.py"
+
+
 def test_fejlet_skrivning_falder_tilbage_til_argumentet():
     """Et fejlet skrivningsforsoeg er netop det interessante — det maa ikke
     forsvinde ud af maalingen fordi resultatet mangler en sti."""

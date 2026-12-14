@@ -343,13 +343,14 @@ _Udskudt genstart — vent til turen er SLUT, genstart saa._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_run_is_alive` | `(run_id)` | True hvis runnet lever. Kan kilden ikke laeses, svarer vi True (vent). | [src](../../../scripts/deferred_restart.py#L64) |
-| function | `_andre_lever` | `(egen_run_id)` | Run-id for et ANDET levende run — "" hvis ingen, "?" hvis vi ikke ved det. | [src](../../../scripts/deferred_restart.py#L82) |
-| function | `wait_for_idle` | `(run_id, *, margin_s=…)` | Vent til MIT run er doedt OG ingen andre koersler lever. | [src](../../../scripts/deferred_restart.py#L129) |
-| function | `_ryd_op_og_sig` | `(*, run_id, kilde_id, beskrivelse)` | Ryd op efter en genstart der IKKE blev gennemfoert, og sig det hoejt. | [src](../../../scripts/deferred_restart.py#L166) |
-| function | `_afbryd` | `(waited, grund, run_id)` | Genstarten blev UDSKUDT — der koerer stadig nogen. Ryd op og sig det. | [src](../../../scripts/deferred_restart.py#L207) |
-| function | `_fejlet` | `(waited, grund, run_id)` | Genstarten blev FORSOEGT og fejlede — `sudo` naegtet, systemd nede, timeout. | [src](../../../scripts/deferred_restart.py#L221) |
-| function | `main` | `(argv)` | — | [src](../../../scripts/deferred_restart.py#L241) |
+| function | `_deploy_checkout_problem` | `()` | Recheck the deployment checkout after idle wait; absent env means ordinary restart. | [src](../../../scripts/deferred_restart.py#L65) |
+| function | `_run_is_alive` | `(run_id)` | True hvis runnet lever. Kan kilden ikke laeses, svarer vi True (vent). | [src](../../../scripts/deferred_restart.py#L88) |
+| function | `_andre_lever` | `(egen_run_id)` | Run-id for et ANDET levende run — "" hvis ingen, "?" hvis vi ikke ved det. | [src](../../../scripts/deferred_restart.py#L106) |
+| function | `wait_for_idle` | `(run_id, *, margin_s=…)` | Vent til MIT run er doedt OG ingen andre koersler lever. | [src](../../../scripts/deferred_restart.py#L153) |
+| function | `_ryd_op_og_sig` | `(*, run_id, kilde_id, beskrivelse)` | Ryd op efter en genstart der IKKE blev gennemfoert, og sig det hoejt. | [src](../../../scripts/deferred_restart.py#L190) |
+| function | `_afbryd` | `(waited, grund, run_id)` | Genstarten blev UDSKUDT — der koerer stadig nogen. Ryd op og sig det. | [src](../../../scripts/deferred_restart.py#L231) |
+| function | `_fejlet` | `(waited, grund, run_id)` | Genstarten blev FORSOEGT og fejlede — `sudo` naegtet, systemd nede, timeout. | [src](../../../scripts/deferred_restart.py#L245) |
+| function | `main` | `(argv)` | — | [src](../../../scripts/deferred_restart.py#L265) |
 
 ## `scripts/dispatcher_adoption.py`
 _Bliver `call_loaded_tool` faktisk brugt? — tallet der afgør om fletten kan skæres._

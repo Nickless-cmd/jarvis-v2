@@ -325,7 +325,10 @@ def report_goal_metrics(
             "note": note,
         }
 
-    current = int(goal.get("progress_pct") or 0)
+    goal_measured = goal.get("progress_measured", 1) not in (0, False)
+    # Et mål i tilstanden «ikke målt» har intet tal at regne et delta fra.
+    current = int(goal.get("progress_pct") or 0) if goal_measured else 0
+    shown_from = current if goal_measured else None
     new = progress["progress_pct"]
     axis = metrics.get("coverage_axis")
 
@@ -351,7 +354,7 @@ def report_goal_metrics(
             "status": "ok",
             "dry_run": True,
             "goal_id": goal["goal_id"],
-            "from_progress": current,
+            "from_progress": shown_from,
             "to_progress": new,
             "note": note,
             "metrics": metrics,
@@ -367,18 +370,20 @@ def report_goal_metrics(
         note=note,
         progress_delta=delta,
         absolute_progress=absolute,
+        measured=new is not None,
         axis=axis,
         source="goal_reporter",
     )
     return {
         "status": "ok",
         "goal_id": goal["goal_id"],
-        "from_progress": current,
+        "from_progress": shown_from,
         "to_progress": new,
         "delta": delta,
         "note": note,
         "metrics": metrics,
         "progress_pct_after": (updated or {}).get("progress_pct"),
+        "progress_measured_after": (updated or {}).get("progress_measured"),
         "axis": axis,
         "prev_axis": prev_axis,
         "axis_skift": axis_skift,

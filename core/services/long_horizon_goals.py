@@ -88,6 +88,7 @@ def update_goal(
                 "title": goal.get("title"),
                 "status": goal.get("status"),
                 "progress_pct": goal.get("progress_pct"),
+                "progress_measured": goal.get("progress_measured"),
                 "latest_note": goal.get("latest_note"),
                 "source": source,
             },
@@ -182,6 +183,7 @@ def format_active_goals_for_heartbeat(*, max_goals: int = 5) -> str:
     parts: list[str] = []
     for g in goals:
         pct = int(g.get("progress_pct") or 0)
+        pct_txt = "ikke målt" if g.get("progress_measured") == 0 else f"{pct}%"
         title = str(g.get("title") or "").strip()
         note = str(g.get("latest_note") or "").strip()
         # ALDER (28/10-2026). Maalt samme dag: 4 af 5 aktive maal var uroert i
@@ -189,7 +191,7 @@ def format_active_goals_for_heartbeat(*, max_goals: int = 5) -> str:
         # saa et maal paa 70% der ikke havde roert sig siden 11. maj laeste som
         # «naesten i maal» i stedet for «forladt». Procenten er et LOEFTE om
         # fremskridt; alderen er beviset paa om der skete noget.
-        chunk = f"{title} ({pct}%)"
+        chunk = f"{title} ({pct_txt})"
         alder = _alder_dage(g.get("updated_at"))
         if alder is not None:
             chunk += f" · {alder}d"

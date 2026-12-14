@@ -235,12 +235,23 @@ def test_myndighedsoperation_kraever_stadig_mandat(isolated_runtime):
 # ── 4. budget: default og effektiv graense adskilt ───────────────────────
 
 def test_budget_klemning_er_synlig():
+    """Rollens default er et UDGANGSPUNKT, ikke et loft (795b4804d, 8/12-2026).
+
+    Et ønske over defaulten og under rollens loft gives uklemt — ellers kan en
+    omfattende opgave aldrig bestilles. Kun et ønske over loftet klemmer, og
+    det skal være synligt i ``lowered_by``.
+    """
     from core.services.agent_task_facade import _budget_decision
     d = _budget_decision("critic", 60_000)
     assert d["role_default"] == 16_000
     assert d["requested"] == 60_000
-    assert d["effective"] == 16_000
-    assert d["lowered_by"] == "role_default"
+    assert d["effective"] == 60_000, "defaulten må ikke klemme et ønske over sig"
+    assert d["lowered_by"] is None
+
+    loft = _budget_decision("critic", 200_000)
+    assert loft["role_ceiling"] == 120_000
+    assert loft["effective"] == 120_000, "loftet skal stadig klemme"
+    assert loft["lowered_by"] == "role_ceiling"
 
 
 def test_budget_kan_saenkes_af_kalderen():

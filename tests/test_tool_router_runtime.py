@@ -81,9 +81,8 @@ def test_tool_router_runtime_surface(db, bus):
     assert (s["signals"]["decisions_7d"], s["signals"]["load_more_7d"],
             s["signals"]["load_more_rate_7d"]) == (10, 2, 0.2)
     assert s["signals"]["recorded_runs"] == 0 and s["signals"]["last_run"] is None
-    assert s["signals"]["threshold_applied_by_daemon"] is False
-    r.event_bus.publish("tool_router.daemon_run", {"started_at": "t0", "embeddings_warmed": 7,
-                                                   "threshold_proposed": 0.5})
+    assert "threshold_applied_by_daemon" not in s["signals"]
+    r.event_bus.publish("tool_router.daemon_run", {"started_at": "t0", "embeddings_warmed": 7})
     s = r.build_tool_router_runtime_surface()
     assert s["signals"]["recorded_runs"] == 1
-    assert s["signals"]["last_run"] == {"started_at": "t0", "embeddings_warmed": 7, "threshold_proposed": 0.5}
+    assert s["signals"]["last_run"] == {"started_at": "t0", "embeddings_warmed": 7}

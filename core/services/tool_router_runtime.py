@@ -1,5 +1,4 @@
-"""Nightly daemon: refresh always-core ranking, recompute embeddings,
-adjust adaptive threshold, write daemon-run summary event."""
+"""Nightly daemon: recompute tool embeddings and publish a run summary."""
 from __future__ import annotations
 
 import logging
@@ -16,21 +15,6 @@ _STOP = threading.Event()
 _INTERVAL_S = 6 * 3600  # ~6h between runs; daemon idempotent so over-frequent is fine
 
 
-def _adjust_threshold(*, current: float, load_more_rate_7d: float) -> float:
-    if load_more_rate_7d > 0.15:
-        new_val = current + 0.05
-    elif load_more_rate_7d < 0.05:
-        new_val = current - 0.03
-    else:
-        new_val = current
-    return max(0.30, min(0.85, new_val))
-
-
-def _read_load_more_rate() -> float:
-    from core.services.tool_router import _load_more_rate_7d
-    return _load_more_rate_7d()
-
-
 def run_once() -> dict:
     """Single daemon iteration. Safe to call manually for testing."""
     summary: dict = {"started_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}
@@ -40,17 +24,6 @@ def run_once() -> dict:
         summary["embeddings_warmed"] = n
     except Exception as exc:
         summary["embeddings_error"] = str(exc)
-
-    try:
-        rate = _read_load_more_rate()
-        from core.runtime.settings import RuntimeSettings
-        s = RuntimeSettings()
-        new_t = _adjust_threshold(current=s.tool_router_threshold, load_more_rate_7d=rate)
-        summary["load_more_rate_7d"] = rate
-        summary["threshold_proposed"] = new_t
-        summary["threshold_current"] = s.tool_router_threshold
-    except Exception as exc:
-        summary["adjust_error"] = str(exc)
 
     try:
         event_bus.publish("tool_router.daemon_run", summary)
@@ -89,9 +62,8 @@ def stop_tool_router_runtime() -> None:
 def build_tool_router_runtime_surface() -> dict:
     """Mission Control-surface: koerer router-daemonen, og hvad sagde dens sidste kørsel?
 
-    READ-ONLY. To ting der ellers er usynlige: load-more-raten (som
-    `_load_more_rate_7d` returnerer som 0.0 ved enhver fejl) og at daemonen kun
-    FORESLAAR en ny taerskel — `run_once` anvender den aldrig.
+    READ-ONLY. Viser daemonens status, dens seneste kørsel og den observerede
+    load-more-rate uden at koble signalet til routerens faste taerskel.
     """
     base = {"mode": "tool-router-runtime"}
     daemon = {"thread_alive": bool(_THREAD is not None and _THREAD.is_alive()),
@@ -129,10 +101,8 @@ def build_tool_router_runtime_surface() -> dict:
                     "load_more_rate_7d": round(rate, 4) if rate is not None else None,
                     "recorded_runs": len(runs),
                     "last_run": {k: last.get(k) for k in (
-                        "started_at", "finished_at", "embeddings_warmed", "load_more_rate_7d",
-                        "threshold_current", "threshold_proposed", "embeddings_error", "adjust_error")
-                        if k in last} or None,
-                    "threshold_applied_by_daemon": False},
+                        "started_at", "finished_at", "embeddings_warmed", "embeddings_error")
+                        if k in last} or None},
         "summary": (f"tråd {'oppe' if daemon['thread_alive'] else 'nede'}; {decisions} beslutninger/7d, "
                     f"load-more {round(rate, 3) if rate is not None else 'ukendt'}; {len(runs)} kørsler i bussen"),
     }

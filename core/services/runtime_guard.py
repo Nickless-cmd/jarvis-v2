@@ -232,6 +232,37 @@ def _rejs(handling: str, service: str = SERVICE) -> tuple[bool, str]:
         return False, f"systemctl {verb} kastede: {exc}"
 
 
+def _rapportér_hængt_restart(*, detected_at: datetime, recovered_at: datetime,
+                            health_after: bool) -> None:
+    """Record an external guard restart after acting; never delay the restart itself."""
+    last_tick = None
+    try:
+        from core.runtime.db_core import connect
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT started_at FROM heartbeat_runtime_ticks WHERE started_at <= ? "
+                "ORDER BY started_at DESC LIMIT 1", (detected_at.isoformat(),),
+            ).fetchone()
+            if row:
+                last_tick = datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
+                if last_tick.tzinfo is None:
+                    last_tick = last_tick.replace(tzinfo=UTC)
+    except Exception as exc:
+        logger.warning("runtime_guard: heartbeat-tid ukendt: %s", exc)
+    interval = (f"{max(0.0, (recovered_at - last_tick).total_seconds()) / 60:.2f} min "
+                "fra sidste tick-start til guard-kontrol" if last_tick else "heartbeat-interval ukendt")
+    try:
+        from core.runtime.db_central_incidents import record_central_incident
+        incident = record_central_incident(
+            cluster="runtime", nerve="guard_restart", kind="hang_restart", severity="error",
+            message=f"Runtime svarede ikke; guard genstartede. Sund efter: {health_after}; {interval}.",
+        )
+        if incident is None:
+            logger.warning("runtime_guard: Central-incident blev ikke registreret")
+    except Exception as exc:
+        logger.warning("runtime_guard: Central-incident fejlede: %s", exc)
+
+
 def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
     """Én kørsel af vagten. Returnerer hvad den så og hvad den gjorde.
 
@@ -332,6 +363,8 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
             break
 
     resultat["sund_efter"] = svarer
+    if handling == "restart":
+        _rapportér_hængt_restart(detected_at=nu, recovered_at=_nu(), health_after=svarer)
     if svarer:
         _log(f"aktiv={aktiv} sund={sund} -> {handling} UDFØRT, port {PORT} svarer")
         resultat["varslet"] = _varsl(

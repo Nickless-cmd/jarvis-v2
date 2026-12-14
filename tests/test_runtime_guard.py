@@ -18,11 +18,31 @@ kan nå et varsel.
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from core.services import runtime_guard as rg
+
+_real_report = rg._rapportér_hængt_restart
+
+
+def test_guard_incident_records_measured_interval(tmp_path, monkeypatch):
+    from core.runtime import db_core, db_central_incidents
+
+    path = tmp_path / "heartbeat.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE heartbeat_runtime_ticks (started_at TEXT)")
+        conn.execute("INSERT INTO heartbeat_runtime_ticks VALUES (?)", ("2026-12-14T02:54:31+00:00",))
+    monkeypatch.setattr(db_core, "connect", lambda: sqlite3.connect(path))
+    incidents = []
+    monkeypatch.setattr(db_central_incidents, "record_central_incident",
+                        lambda **kwargs: incidents.append(kwargs) or 1)
+    _real_report(detected_at=datetime(2026, 12, 14, 3, 10, tzinfo=UTC),
+                 recovered_at=datetime(2026, 12, 14, 3, 13, 10, tzinfo=UTC), health_after=True)
+    assert incidents[0]["nerve"] == "guard_restart"
+    assert "18.65 min" in incidents[0]["message"]
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +50,7 @@ def _isolér(tmp_path, monkeypatch):
     """Ingen test må skrive i den ægte log eller state-fil."""
     monkeypatch.setattr(rg, "_LOG_STI", tmp_path / "guard.log")
     monkeypatch.setattr(rg, "_STATE_STI", tmp_path / "state.json")
+    monkeypatch.setattr(rg, "_rapportér_hængt_restart", lambda **kwargs: None)
     return tmp_path
 
 
@@ -198,6 +219,19 @@ def test_varsel_sendes_naar_cooldown_er_udloebet(monkeypatch, varsler):
 # --------------------------------------------------------------------------
 # Rejs-stien: «systemctl returnerede 0» er ikke bevis på at den lever
 # --------------------------------------------------------------------------
+
+
+def test_hang_restart_reports_to_central_after_action(monkeypatch, varsler):
+    monkeypatch.setattr(rg, "systemd_tilstand", lambda: "active")
+    readings = iter([False, True])
+    monkeypatch.setattr(rg, "probe_health", lambda: next(readings))
+    monkeypatch.setattr(rg, "_rejs", lambda *_: (True, "restart ok"))
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    incidents = []
+    monkeypatch.setattr(rg, "_rapportér_hængt_restart", lambda **kw: incidents.append(kw))
+    result = rg.tjek_og_rejs()
+    assert result["udfoert"] and result["sund_efter"]
+    assert len(incidents) == 1 and incidents[0]["health_after"] is True
 
 
 def test_rejst_men_port_svarer_ikke_varsler_sandheden(monkeypatch, varsler):

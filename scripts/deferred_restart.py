@@ -184,6 +184,15 @@ def wait_for_idle(run_id: str, *, margin_s: float = DEFAULT_MARGIN_S) -> tuple[f
         return time.monotonic() - start, f"run {andre[:12]} koerer stadig"
     # Intet i vejen alligevel (kilden blev laesbar i sidste oejeblik) — koer.
     time.sleep(max(0.0, float(margin_s)))
+    # Ogsaa timeout-grenen skal kontrollere tilstanden EFTER marginen.
+    # Det er stadig ikke en reservation: et nyt run kan starte bagefter.
+    if _run_is_alive(run_id):
+        return time.monotonic() - start, f"eget run {run_id[:12]} lever stadig"
+    andre = _andre_lever(run_id)
+    if andre == "?":
+        return time.monotonic() - start, "kunne ikke laese run-tilstanden"
+    if andre:
+        return time.monotonic() - start, f"run {andre[:12]} koerer stadig"
     return time.monotonic() - start, ""
 
 

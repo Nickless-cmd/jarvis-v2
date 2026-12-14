@@ -2747,7 +2747,7 @@ Generated from source. 11952/21458 functions/methods documented (55%). The list 
 - `scripts/db_path_fixture_audit.py` :: `main` (L20)
 - `scripts/db_split_baseline.py` :: `main` (L43)
 - `scripts/db_split_baseline.py` :: `measure` (L18)
-- `scripts/deferred_restart.py` :: `main` (L265)
+- `scripts/deferred_restart.py` :: `main` (L274)
 - `scripts/diagnostics/canary_measure.py` :: `main` (L56)
 - `scripts/diagnostics/recall_canary.py` :: `main` (L138)
 - `scripts/dispatcher_adoption.py` :: `main` (L83)

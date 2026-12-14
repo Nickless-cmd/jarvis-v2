@@ -94,6 +94,20 @@ class TestAndreKoersler:
 
 
 class TestVentTilIdle:
+    @pytest.mark.parametrize("efter_margin", ["visible-ny", "?"])
+    def test_timeout_tjekker_ogsaa_efter_margin(self, monkeypatch, efter_margin):
+        """Et nyt run eller ukendt tilstand i sidste margin maa ikke give idle."""
+        monkeypatch.setattr(dr, "MAX_WAIT_S", 0.0)
+        monkeypatch.setattr(dr, "_run_is_alive", lambda rid: False)
+        tilstand = {"andet": ""}
+        monkeypatch.setattr(dr, "_andre_lever", lambda rid: tilstand["andet"])
+        monkeypatch.setattr(dr.time, "sleep", lambda seconds: tilstand.update(andet=efter_margin))
+
+        _ventet, grund = dr.wait_for_idle("visible-min", margin_s=1.0)
+
+        assert grund
+        assert ("kunne ikke laese" if efter_margin == "?" else "koerer stadig") in grund
+
     def test_det_ER_regressionen_venter_paa_andre(self, monkeypatch):
         """KERNEN. Mit run er doedt — den gamle kode gik videre praecis HER.
 

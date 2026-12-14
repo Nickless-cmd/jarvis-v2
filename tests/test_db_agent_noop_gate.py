@@ -175,6 +175,15 @@ def test_tidligere_assignment_med_samme_agent_arves_ikke(porten):
     assert udfald["summary"] == ""
 
 
+def test_besked_uden_run_proveniens_baerer_ikke_det_sidste_run(porten):
+    porten.assignment("claude-cli")
+    porten.besked("msg-legacy", "", KONKLUSION)
+    porten.run("run-ny", payload=SOLVED, tekst="", naar=SENERE)
+    status, udfald = porten.settle()
+    assert status == "failed"
+    assert udfald["summary"] == ""
+
+
 def test_nyt_run_foer_terminalisering_overtager_ikke(porten, monkeypatch):
     """Et run oprettet efter snapshottet må ikke få dommen skrevet i sit navn."""
     from core.services import agent_worktrees
@@ -253,8 +262,8 @@ def test_de_fem_bestaar_naar_dommeren_siger_solved(porten, asg, backend, kald):
 
 
 @pytest.mark.parametrize("backend", [b for b in BACKENDS if b not in CLI])
-def test_native_run_hvor_dommeren_er_utilgaengelig_er_en_godkendelse(porten, backend):
+def test_native_run_hvor_dommeren_er_utilgaengelig_mangler_positiv_dom(porten, backend):
     porten.assignment(backend)
     porten.run("run-1", payload={"status": "completed"})
     porten.svar.update(verdict="unverifiable", action="investigate", reason="judge_unavailable")
-    assert porten.settle()[0] == "completed"
+    assert porten.settle()[0] == "failed"

@@ -219,10 +219,9 @@ def _mandate_verdict(*, mandate: dict[str, Any], assignment: dict[str, Any],
         try:
             db_agent_mandate.verify_chain(mandate_id=mandate_id)
         except MandateDelegationError as exc:
-            # Pure in-memory unit-test mandates may not be persisted; fail closed
-            # on every real chain, revocation, expiry, or backing-grant error.
-            if exc.code != "MANDATE_NOT_FOUND":
-                return "child_exceeded", str(exc)
+            # A claimed mandate must exist in the authoritative chain. Tests
+            # requiring an in-memory chain must supply an explicit test double.
+            return "child_exceeded", str(exc)
     if name in _DELEGATION_TOOLS:
         used_children = db_agent_mandate.count_children(mandate_id=mandate_id) if mandate_id else 0
         allowed, _code, reason = recursion_guard.delegation_hop_allowed(

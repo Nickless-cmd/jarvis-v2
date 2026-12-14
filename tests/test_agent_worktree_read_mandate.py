@@ -1,4 +1,5 @@
 """The /work alias must be authorised before a host-side file read."""
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -70,3 +71,21 @@ def test_alias_requires_active_correctly_bound_worktree(scope):
     assignment["assignment_id"] = "asg"
     mandate["tool_policy"] = "read-only-runtime"
     assert verdict(scope, "/work/src/file.py") == "child_exceeded"
+
+
+def test_missing_persisted_mandate_is_denied_before_worktree_read(scope, monkeypatch):
+    from core.runtime import db_agent_mandate
+
+    _, _, assignment, mandate, _ = scope
+    mandate["mandate_id"] = "missing-mandate"
+    monkeypatch.setattr(gate, "open_assignment_for_agent", lambda agent_id: assignment)
+    monkeypatch.setattr(db_agent_mandate, "get", lambda **kwargs: mandate)
+
+    def missing_chain(**kwargs):
+        raise db_agent_mandate.MandateDelegationError("MANDATE_NOT_FOUND", "mandat mangler")
+
+    monkeypatch.setattr(db_agent_mandate, "verify_chain", missing_chain)
+    result = gate.gate(agent={"agent_id": "agent", "owner_user_id": "owner"}, run_id="run",
+                       tc={"id": "call", "function": {"name": "read_file",
+                            "arguments": json.dumps({"path": "/work/src/file.py"})}})
+    assert json.loads(result)["code"] == "MANDATE_DENIED"

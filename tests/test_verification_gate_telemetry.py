@@ -678,6 +678,50 @@ class TestMeasureOutcomeAxis:
         assert r["rate"] is None
         assert r["cross_tab"] == {}
 
+    def test_hovedaksen_bruger_30_min_nar_240_min_er_maettet(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Regressionen: en firetimershorisont bliver en kaldstæller.
+
+        Ti verify-kald fordeles på ti af 31 advarsler. Uanset hvilken af de
+        ti advarsler der får de tre korte og syv lange latenser, matcher den
+        brede horisont alle ti (permutations-p=1,0). Kun tre kald ligger tæt
+        nok på advarslen til at tælle på den valgte 30-minuttersakse.
+        """
+        now = datetime.now(UTC)
+        surface_times = [now - timedelta(hours=6 * (31 - i)) for i in range(31)]
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({"at": at.isoformat()}) for at in surface_times],
+            "reactions": [],
+        }
+        latenser = [5, 15, 25, 60, 75, 90, 120, 150, 180, 210]
+        permutationer = 2_000
+        brede_match = []
+        observeret = None
+        for forskydning in range(permutationer):
+            split = forskydning % len(latenser)
+            roteret = latenser[split:] + latenser[:split]
+            rows = [
+                _verify_row("verify_file_contains", surface_times[i] + timedelta(minutes=latens))
+                for i, latens in enumerate(roteret)
+            ]
+            _patch_events(monkeypatch, rows)
+            r = vgt.measure_outcome_axis(hours=24 * 8)
+            brede_match.append(r["per_horizon"][240])
+            if forskydning == 0:
+                observeret = r
+
+        assert observeret is not None
+        p_bred_match = (
+            sum(n >= observeret["per_horizon"][240] for n in brede_match)
+            / permutationer
+        )
+        assert p_bred_match == 1.0
+        assert observeret["per_horizon"][240] == 10
+        assert observeret["per_horizon"][30] == 3
+        assert observeret["verified"] == 3
+        assert observeret["rate"] == pytest.approx(3 / 31, abs=0.001)
+
     def test_verify_after_old_window_still_counts(
         self, _fake_state_store, monkeypatch
     ):
@@ -718,9 +762,9 @@ class TestMeasureOutcomeAxis:
         _fake_state_store[vgt._TELEMETRY_KEY] = {
             "surfaces": [
                 _surface({
-                    "at": (now - timedelta(minutes=90)).isoformat(),
+                    "at": (now - timedelta(minutes=40)).isoformat(),
                     "resolved": True,
-                    "ignored_at": (now - timedelta(minutes=89)).isoformat(),
+                    "ignored_at": (now - timedelta(minutes=39)).isoformat(),
                 })
             ],
             "reactions": [],
@@ -842,7 +886,7 @@ class TestSectionViserAegteDaekning:
         _fake_state_store[vgt._TELEMETRY_KEY] = {
             "surfaces": [
                 _surface({
-                    "at": (now - timedelta(hours=2, minutes=i)).isoformat(),
+                    "at": (now - timedelta(minutes=35 + i)).isoformat(),
                     "resolved": True,
                     "ignored_at": now.isoformat(),
                 })
@@ -856,7 +900,7 @@ class TestSectionViserAegteDaekning:
         )
         section = telemetry_section()
         assert section is not None
-        assert "strict verify ≤240 min uanset mål" in section
+        assert "strict verify ≤30 min uanset mål" in section
         assert "1/5" in section
 
     def test_uden_db_viser_kun_den_gamle_akse(self, _fake_state_store):

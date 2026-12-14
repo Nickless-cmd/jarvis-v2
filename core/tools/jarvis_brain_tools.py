@@ -569,7 +569,7 @@ def adopt_brain_proposal(
     edits = edits or {}
     fm.update(edits)
     fm["trigger"] = "adopted_proposal"
-    fm["created_by"] = "visible_jarvis"
+    fm["created_by"] = jarvis_brain.derive_created_by()
     now = _now()
     fm["updated_at"] = now.isoformat()
 

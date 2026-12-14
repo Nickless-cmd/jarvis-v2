@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11906/21410 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11908/21412 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 11906/21410 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1001 | 1766 | 56% |
-| `core.services` | 8090 | 14638 | 55% |
+| `core.runtime` | 1002 | 1767 | 56% |
+| `core.services` | 8091 | 14639 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -1097,10 +1097,10 @@ Generated from source. 11906/21410 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_sessions.py` :: `append_chat_message` (L1048)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `delete_chat_session` (L1978)
-- `core/services/chat_sessions.py` :: `recent_chat_session_messages` (L1593)
-- `core/services/chat_sessions.py` :: `recent_chat_tool_messages` (L1915)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L1947)
+- `core/services/chat_sessions.py` :: `delete_chat_session` (L1990)
+- `core/services/chat_sessions.py` :: `recent_chat_session_messages` (L1605)
+- `core/services/chat_sessions.py` :: `recent_chat_tool_messages` (L1927)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L1959)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)
@@ -1490,8 +1490,8 @@ Generated from source. 11906/21410 functions/methods documented (55%). The list 
 - `core/services/irony_daemon.py` :: `build_irony_surface` (L56)
 - `core/services/irony_daemon.py` :: `get_latest_irony_observation` (L52)
 - `core/services/irony_daemon.py` :: `tick_irony_daemon` (L20)
-- `core/services/jarvis_brain.py` :: `connect_index` (L387)
-- `core/services/jarvis_brain.py` :: `index_db_path` (L317)
+- `core/services/jarvis_brain.py` :: `connect_index` (L422)
+- `core/services/jarvis_brain.py` :: `index_db_path` (L352)
 - `core/services/jarvis_brain_daemon.py` :: `is_theme_consolidation_paused` (L368)
 - `core/services/jarvisx_bridge.py` :: `BridgeConnection.deliver_output` (L291)
 - `core/services/jarvisx_bridge.py` :: `BridgeConnection.register_pending` (L278)
@@ -1832,7 +1832,7 @@ Generated from source. 11906/21410 functions/methods documented (55%). The list 
 - `core/services/project_context.py` :: `create_project` (L71)
 - `core/services/project_context.py` :: `get_project` (L173)
 - `core/services/project_context.py` :: `get_project_for_session` (L192)
-- `core/services/projection_chat_messages.py` :: `register` (L198)
+- `core/services/projection_chat_messages.py` :: `register` (L204)
 - `core/services/projection_runtime.py` :: `registered` (L80)
 - `core/services/projection_tool_router.py` :: `register` (L212)
 - `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L36)

@@ -1171,6 +1171,7 @@ def init_db() -> None:
         _ensure_chat_messages_reasoning_column(conn)
         _ensure_chat_messages_content_json_column(conn)
         _ensure_chat_messages_encrypted_column(conn)
+        _ensure_chat_messages_run_id_column(conn)
         _ensure_counterfactuals_table(conn)
         _ensure_absence_traces_table(conn)
         _ensure_reasoning_conclusions_table(conn)
@@ -1339,6 +1340,28 @@ def _ensure_chat_messages_encrypted_column(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE chat_messages ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0"
         )
+
+
+def _ensure_chat_messages_run_id_column(conn: sqlite3.Connection) -> None:
+    """Tilfoej `chat_messages.run_id`. Idempotent.
+
+    Uden den kan `hollow_promise_census` ikke parre en besked med de
+    guard-fyringer der baerer `run_id` — parringen faldt tilbage paa session
+    (grov) og model-attributionen paa en tidsmaessig nabo. DEFAULT '' og ingen
+    backfill: aeldre raekker har intet run at pege paa, og '' siger det ærligt
+    (ukendt) i stedet for at gaette.
+    """
+    cols = [
+        r[1] for r in conn.execute("PRAGMA table_info(chat_messages)").fetchall()
+    ]
+    if "run_id" not in cols:
+        conn.execute(
+            "ALTER TABLE chat_messages ADD COLUMN run_id TEXT NOT NULL DEFAULT ''"
+        )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_chat_messages_run_id "
+        "ON chat_messages(run_id) WHERE run_id != ''"
+    )
 
 
 def _ensure_causal_edges_table(conn: sqlite3.Connection) -> None:

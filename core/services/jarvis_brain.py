@@ -98,6 +98,10 @@ class BrainEntry:
     superseded_by: Optional[str] = None
     source_chronicle: Optional[str] = None
     source_url: Optional[str] = None
+    # Hvem der SKREV posten. Udledt af kalderens identitet ved skrivning
+    # (`derive_created_by`), aldrig hardkodet: en fremmed models post maa kunne
+    # skelnes fra Jarvis' egen (GPT-kontamineringen 30/10, brn_01M665681WJ3W2NC54HR7T3Z4A).
+    created_by: str = "visible_jarvis"
 
     def __post_init__(self) -> None:
         if self.kind not in _VALID_KINDS:
@@ -121,6 +125,36 @@ class BrainEntry:
                 "jarvis_brain: ukendt trigger %r paa %s — bevaret som fritekst",
                 self.trigger, self.id,
             )
+
+
+def derive_created_by() -> str:
+    """Kalderens identitet som ejer-markering paa en brain-post.
+
+    Udledes af runtime-konteksten, aldrig af et argument: en agent-koersel
+    (`child_authority.current_agent_identity`) giver ``agent:<agent_id>``, en
+    verificeret ekstern principal (`eventbus.context.get_actor`) giver
+    ``<kind>:<principal_id>``. Kun uden fremmed kontekst er kalderen Jarvis selv
+    (``visible_jarvis``). Opslaget kaster aldrig.
+    """
+    try:
+        from core.services.child_authority import current_agent_identity
+
+        ident = current_agent_identity()
+        if ident is not None and str(ident.agent_id or "").strip():
+            return f"agent:{str(ident.agent_id).strip()}"[:120]
+    except Exception:
+        logger.debug("jarvis_brain: agent-identitet ikke laeselig", exc_info=True)
+    try:
+        from core.eventbus.context import get_actor
+
+        actor = get_actor() or {}
+        pid = str(actor.get("principal_id") or "").strip()
+        if pid:
+            kind = str(actor.get("kind") or "external").strip() or "external"
+            return f"{kind}:{pid}"[:120]
+    except Exception:
+        logger.debug("jarvis_brain: aktoer ikke laeselig", exc_info=True)
+    return "visible_jarvis"
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -155,7 +189,7 @@ def render_entry_markdown(entry: BrainEntry) -> str:
         "created_at": _iso(entry.created_at),
         "updated_at": _iso(entry.updated_at),
         "last_used_at": _iso(entry.last_used_at),
-        "created_by": "visible_jarvis",
+        "created_by": entry.created_by or "visible_jarvis",
         "trigger": entry.trigger,
         "salience_base": entry.salience_base,
         "salience_bumps": entry.salience_bumps,
@@ -198,6 +232,7 @@ def entry_from_frontmatter(fm: dict, body: str) -> BrainEntry:
         superseded_by=fm.get("superseded_by"),
         source_chronicle=fm.get("source_chronicle"),
         source_url=fm.get("source_url"),
+        created_by=str(fm.get("created_by") or "visible_jarvis"),
     )
 
 
@@ -507,6 +542,7 @@ def write_entry(
     importance: float | None = None,
     now: datetime | None = None,
     skip_temporal: bool = False,
+    created_by: str | None = None,
 ) -> str:
     """Skriver en ny brain-entry til disk og indexerer den (uden embedding endnu).
 
@@ -533,6 +569,7 @@ def write_entry(
         importance=importance, related=related, tags=tags,
         trigger=trigger, status="active", superseded_by=None,
         source_chronicle=source_chronicle, source_url=source_url,
+        created_by=(str(created_by).strip() if created_by else "") or derive_created_by(),
     )
 
     md = render_entry_markdown(entry)

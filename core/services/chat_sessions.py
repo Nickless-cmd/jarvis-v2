@@ -1058,6 +1058,7 @@ def append_chat_message(
     workspace_name: str | None = None,
     reasoning_content: str = "",
     content_json: str | None = None,
+    run_id: str | None = None,
 ) -> dict[str, object]:
     normalized_session = (session_id or "").strip()
     if not normalized_session:
@@ -1251,6 +1252,15 @@ def append_chat_message(
                 f"{_ref.media_type}, {_ref.bytes} bytes]"
             )
     message_id = f"message-{uuid4().hex}"
+    # Run-identitet: kalderens eget run (ContextVar sat af koerslen) — en
+    # eksplicit vaerdi vinder. Tom streng = ukendt; aldrig et gaet.
+    _run_id = (run_id or "").strip()
+    if not _run_id:
+        try:
+            from core.services.run_autonomy_context import current_run_id as _crid
+            _run_id = str(_crid() or "").strip()
+        except Exception:
+            _run_id = ""
     # Genforsøg ved kortvarig skrivelås (20/9-2026). Blokken herunder er ÉN
     # transaktion: fejler en sætning, ruller den poolede forbindelse tilbage,
     # og intet er skrevet — derfor er et nyt forsøg sikkert.
@@ -1331,12 +1341,13 @@ def append_chat_message(
                     INSERT INTO chat_messages (message_id, session_id, role, content,
                                                 user_id, workspace_name,
                                                 reasoning_content, content_json, created_at,
-                                                encrypted)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                                encrypted, run_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (message_id, normalized_session, normalized_role, _kr["content"],
                      _user_id, _workspace_name, _kr["reasoning_content"],
-                     _kr["content_json"], timestamp, int(_kr.get("encrypted") or 0)),
+                     _kr["content_json"], timestamp, int(_kr.get("encrypted") or 0),
+                     _run_id),
                 )
 
             next_title = str(exists["title"])
@@ -1374,7 +1385,8 @@ def append_chat_message(
                       content=normalized_content, created_at=timestamp,
                       user_id=_user_id, workspace_name=_workspace_name,
                       reasoning_content=str(reasoning_content or ""),
-                      content_json=content_json, message_id=message_id)
+                      content_json=content_json, message_id=message_id,
+                      run_id=_run_id)
     else:
         # Skygge-skrivning. EFTER commit, aldrig fatal: `chat_messages` er
         # stadig sandheden, og en bruger må ikke miste sin besked fordi et
@@ -1385,7 +1397,7 @@ def append_chat_message(
                       created_at=timestamp, user_id=_user_id,
                       workspace_name=_workspace_name,
                       reasoning_content=str(reasoning_content or ""),
-                      content_json=content_json)
+                      content_json=content_json, run_id=_run_id)
 
     besked = {
         "id": message_id,

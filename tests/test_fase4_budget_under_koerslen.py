@@ -104,6 +104,40 @@ def test_hooket_faar_de_akkumulerede_tal():
         f"hooket fik ikke de akkumulerede tokens: {sidste}")
 
 
+def test_tekst_runde_stoppes_ved_budgetkontrollen_foer_delivery_retry():
+    """Et tekstsvar uden tool-calls maa ikke smutte uden om den loebende kontrol."""
+    class _TekstIO(_IO):
+        def model(self, *, messages, tools, requires_tools, provider, model):
+            self.kald += 1
+            return {
+                "text": "Jeg fortsaetter undersoegelsen i naeste runde.",
+                "tool_calls": [],
+                "input_tokens": 90,
+                "output_tokens": 10,
+                "cost_usd": 0.001,
+            }
+
+        def over_budget(self, rounds, total_input, total_output, total_cost):
+            self.hook_kald.append((rounds, total_input, total_output, total_cost))
+            if total_input + total_output >= 100:
+                return f"budgettet naaet efter {rounds} runder"
+            return ""
+
+    io = _TekstIO()
+    ud = run_tool_loop(
+        io, prompt="undersoeg fejlen", tools_payload=[], requires_tools=False,
+        provider="p", model="m", scout=True, max_rounds=8,
+        synthesis_directive="saml svaret", expected_result="en dokumenteret analyse")
+
+    assert io.kald == 1, (
+        f"modellen blev kaldt {io.kald} gange; en delivery-retry startede efter budgetstoppet")
+    assert ud["rounds"] == 1
+    assert ud.get("incomplete") is True
+    assert "budgettet naaet" in str(ud.get("stop_reason") or "")
+    assert ud["final_text"] == "Jeg fortsaetter undersoegelsen i naeste runde."
+    assert io.hook_kald[-1][1:3] == (90, 10)
+
+
 # ── 2. NEGATIV KONTROL: uden naaet loft sker der INTET ──────────────────────
 # `stop_reason` sættes OGSAA af det eksisterende rundebudget, saa kontrollen maaler
 # paa BUDGET-grunden specifikt — ikke paa at feltet er tomt.

@@ -45,6 +45,7 @@ TJENESTER="${TJENESTER:-jarvis-api,jarvis-runtime}"
 : > "$LOG"
 
 COMMIT_SHORT=$(git -C "$REPO" rev-parse --short HEAD)
+COMMIT_FULL=$(git -C "$REPO" rev-parse HEAD)
 COMMIT_EPOCH=$(git -C "$REPO" show -s --format=%ct HEAD)
 echo "$(date -Is) START — $COMMIT_SHORT, venter paa idle (defer)" >> "$LOG"
 
@@ -52,7 +53,8 @@ echo "$(date -Is) START — $COMMIT_SHORT, venter paa idle (defer)" >> "$LOG"
 # opfundet. Tomt run-id betyder «vent paa at INTET lever», hvilket er praecis
 # hvad en genstart kraever: den draeber alle koersler, ikke kun min.
 cd "$REPO" || exit 1
-"$PY" "$REPO/scripts/deferred_restart.py" "" "$TJENESTER" >> "$LOG" 2>&1
+JARVIS_DEPLOY_REPO="$REPO" JARVIS_DEPLOY_EXPECTED_OID="$COMMIT_FULL" \
+  "$PY" "$REPO/scripts/deferred_restart.py" "" "$TJENESTER" >> "$LOG" 2>&1
 # Exit-koden laeses PAA SIN EGEN LINJE, foer nogen kommando-substitution.
 # Det er hele grunden til at den gamle form loej: `$(date)` inde i samme
 # streng nulstillede `$?` inden det blev laest.

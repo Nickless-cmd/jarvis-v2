@@ -40,6 +40,7 @@ Self-safe: kan run-tilstanden ikke laeses, venter vi hele max-vinduet ud
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -59,6 +60,29 @@ POLL_INTERVAL_S = 3.0
 # intet: er det doedt, gaar vi videre med det samme.
 MAX_WAIT_S = 1800.0
 DEFAULT_MARGIN_S = 5.0
+
+
+def _deploy_checkout_problem() -> str:
+    """Recheck the deployment checkout after idle wait; absent env means ordinary restart."""
+    repo = os.environ.get("JARVIS_DEPLOY_REPO", "")
+    expected = os.environ.get("JARVIS_DEPLOY_EXPECTED_OID", "")
+    if not repo and not expected:
+        return ""
+    if not repo or len(expected) != 40 or any(c not in "0123456789abcdef" for c in expected):
+        return "deploy-check mangler gyldigt repo eller commit"
+    try:
+        head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"],
+                              capture_output=True, text=True, timeout=15, check=True).stdout.strip()
+        status = subprocess.run(["git", "-C", repo, "status", "--porcelain", "--untracked-files=normal"],
+                                capture_output=True, text=True, timeout=15, check=True).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("deploy-check kunne ikke læse checkout: %s", exc)
+        return f"deploy-check kunne ikke læse checkout: {exc}"
+    if head != expected:
+        return "deploy-check: HEAD er ændret under ventetiden"
+    if status:
+        return "deploy-check: checkout har ucommittede ændringer"
+    return ""
 
 
 def _run_is_alive(run_id: str) -> bool:
@@ -265,6 +289,11 @@ def main(argv: list[str]) -> int:
         # Der koerer stadig noget. Vi genstarter IKKE — en draebt tur er
         # dyrere end en udskudt genstart.
         _afbryd(waited, grund, run_id)
+        return 2
+
+    checkout_problem = _deploy_checkout_problem()
+    if checkout_problem:
+        _afbryd(waited, checkout_problem, run_id)
         return 2
 
     failures: list[str] = []

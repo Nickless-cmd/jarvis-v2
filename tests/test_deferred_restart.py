@@ -15,6 +15,36 @@ import pytest
 from scripts import deferred_restart as dr
 
 
+def test_deploy_aborts_if_checkout_changes_while_waiting(monkeypatch, tmp_path):
+    import subprocess
+
+    oid = "a" * 40
+    monkeypatch.setenv("JARVIS_DEPLOY_REPO", str(tmp_path))
+    monkeypatch.setenv("JARVIS_DEPLOY_EXPECTED_OID", oid)
+    monkeypatch.setattr(dr, "wait_for_idle", lambda *a, **k: (5.0, ""))
+    reasons = []
+    monkeypatch.setattr(dr, "_afbryd", lambda waited, reason, run_id: reasons.append(reason))
+
+    def run(argv, **kwargs):
+        if argv[0] != "git":
+            raise AssertionError("services must not restart after a dirty checkout")
+        return subprocess.CompletedProcess(argv, 0, stdout=(oid + "\n" if "rev-parse" in argv else " M work.py\n"))
+
+    monkeypatch.setattr(dr.subprocess, "run", run)
+    assert dr.main(["deferred_restart.py", "", "jarvis-api"]) == 2
+    assert "ucommittede" in reasons[0]
+
+
+def test_deploy_checkout_requires_same_commit(monkeypatch, tmp_path):
+    import subprocess
+
+    monkeypatch.setenv("JARVIS_DEPLOY_REPO", str(tmp_path))
+    monkeypatch.setenv("JARVIS_DEPLOY_EXPECTED_OID", "a" * 40)
+    monkeypatch.setattr(dr.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(
+        argv, 0, stdout=("b" * 40 if "rev-parse" in argv else "")))
+    assert "HEAD" in dr._deploy_checkout_problem()
+
+
 def _stram(monkeypatch, *, max_wait: float = 0.05) -> None:
     """Skru vinduet ned, saa testen maaler LOGIKKEN og ikke ventetiden."""
     monkeypatch.setattr(dr, "MAX_WAIT_S", max_wait)

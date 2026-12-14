@@ -92,3 +92,16 @@ def test_adapteren_klipper_som_foer_hvis_spild_fejler(monkeypatch):
                       results=[ToolResult(tool_call_id="1", tool_name="bash", content="A" * 9000)])
     ud = vfa.OllamaFollowupAdapter()._compact_exchanges([ex])[0].results[0].content
     assert "chars omitted" in ud
+
+
+def test_henvisningen_baerer_sin_udloebsdato(tmp_path, monkeypatch):
+    """Noten står i historikken efter sletning og må ikke lyve om halen."""
+    _peg_rod(tmp_path, monkeypatch)
+    sti = sp.gem("x" * 100, session_id="s1")
+    tekst = sp.henvisning(sti, vist=30, i_alt=100)
+    udloeb = time.strftime(
+        "%Y-%m-%d", time.localtime(time.time() + sp.OPBEVARING_DAGE * 86400)
+    )
+    assert udloeb in tekst
+    assert "ryddes" in tekst
+    assert f"opbevaring {sp.OPBEVARING_DAGE} dage" in tekst

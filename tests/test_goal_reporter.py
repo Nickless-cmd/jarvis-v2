@@ -516,3 +516,67 @@ def test_ukendt_forrige_akse_giver_delta(monkeypatch):
 
     assert res["axis_skift"] is False
     assert written["progress_delta"] == res["to_progress"] - 20
+
+
+# --- tredje akse: tomme løfter (side-5793a8d040) ---------------------------
+
+
+def test_hollow_axis_is_optional_and_leaves_existing_score_alone():
+    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85)
+    assert [x["name"] for x in p["parts"]] == ["tick-kvalitet", "dækning"]
+    assert p["progress_pct"] == 100
+
+
+def test_hollow_axis_lower_is_better_and_can_be_weakest():
+    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85, hollow_rate=0.11)
+    assert p["weakest"] == "tomme løfter"
+    assert p["progress_pct"] == round(100 * 5.0 / 11.0)
+    ok = gr.compute_progress(tick_score=93.2, coverage_rate=0.85, hollow_rate=0.04)
+    assert ok["progress_pct"] == 100
+
+
+def test_hollow_axis_counts_only_forced_events(monkeypatch):
+    import json
+    import sqlite3
+    from contextlib import contextmanager
+    from datetime import UTC, datetime
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE events (kind TEXT, payload_json TEXT, created_at TEXT)")
+    now = datetime.now(UTC).isoformat()
+
+    def add(forced, resolved, tc):
+        conn.execute(
+            "INSERT INTO events VALUES (?,?,?)",
+            ("runtime.hollow_promise_outcome",
+             json.dumps({"forced": forced, "resolved": resolved, "tool_calls": tc}), now),
+        )
+
+    for _ in range(8):
+        add(True, True, 1)
+    add(True, False, 0)
+    add(True, False, 0)
+    for _ in range(5):
+        add(False, False, 0)  # støj: må ikke tælle
+
+    @contextmanager
+    def fake_connect():
+        yield conn
+
+    from core.runtime import db as dbmod
+
+    monkeypatch.setattr(dbmod, "connect", fake_connect)
+    r = gr.measure_hollow_promise_axis(days=7)
+    assert (r["empty"], r["forced"]) == (2, 10)
+    assert r["rate"] == 0.2
+
+
+def test_hollow_axis_db_failure_gives_none(monkeypatch):
+    from core.runtime import db as dbmod
+
+    def boom():
+        raise RuntimeError("nede")
+
+    monkeypatch.setattr(dbmod, "connect", boom)
+    r = gr.measure_hollow_promise_axis()
+    assert r["rate"] is None and r["error"] == "nede"

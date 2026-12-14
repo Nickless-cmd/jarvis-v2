@@ -384,6 +384,16 @@ def detect_and_score_patterns(*, window_days: int = 21) -> list[dict[str, Any]]:
         )
         confidence = float(assessed.get("confidence") or 0.0)
         status = str(assessed.get("status") or "candidate")
+        # A volume count supports the count, not a directional or emergent
+        # pattern. The generic assessor boosts observations regardless of
+        # relevance, so cap this explicitly until direction is actually measured.
+        if (c_.pattern_key == "direction_drift_decisions"
+                and "no direction or drift is measured" in c_.summary.lower()):
+            confidence = min(confidence, 0.4)
+            if status == "upgraded":
+                status = "candidate"
+            assessed = {**assessed, "confidence": confidence, "status": status,
+                        "reason": "volume_only_no_direction_evidence", "rationale": ""}
         # apophenia_guard may return adjusted confounders/alternatives;
         # surface them if present, fall back to the input.
         confounders_out = list(assessed.get("confounders") or c_.confounders)

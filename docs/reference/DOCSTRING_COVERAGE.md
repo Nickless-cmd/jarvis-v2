@@ -1343,7 +1343,7 @@ Generated from source. 11934/21438 functions/methods documented (55%). The list 
 - `core/services/embodied_state.py` :: `build_embodied_state_prompt_section` (L91)
 - `core/services/embodied_state.py` :: `build_embodied_state_surface` (L13)
 - `core/services/embodied_state.py` :: `collect_host_facts` (L157)
-- `core/services/emergence.py` :: `summarize_patterns` (L479)
+- `core/services/emergence.py` :: `summarize_patterns` (L489)
 - `core/services/emergent_goals.py` :: `build_emergent_goals_surface` (L70)
 - `core/services/emergent_goals.py` :: `generate_emergent_goal_from_experience` (L18)
 - `core/services/emergent_signal_tracking.py` :: `build_runtime_emergent_signal_surface` (L185)

@@ -446,12 +446,12 @@ _Emergence — evidence-based pattern detection across recent activity._
 | function | `_detect_candidates` | `(*, window_days=…)` | — | [src](../../../core/services/emergence.py#L222) |
 | function | `_create_or_update_pattern` | `(*, pattern_key, title, summary, confidence, evidence_count, competing_explanations, confounders, status)` | Insert or update a pattern row. Returns the persisted row. | [src](../../../core/services/emergence.py#L311) |
 | function | `detect_and_score_patterns` | `(*, window_days=…)` | Main entry — detect candidates, score via apophenia, persist, emit events. | [src](../../../core/services/emergence.py#L371) |
-| function | `list_patterns` | `(*, status=…, limit=…)` | Return persisted patterns, optionally filtered by status. | [src](../../../core/services/emergence.py#L456) |
-| function | `summarize_patterns` | `()` | — | [src](../../../core/services/emergence.py#L479) |
-| function | `_decode_json_list` | `(value)` | — | [src](../../../core/services/emergence.py#L498) |
-| function | `_band` | `(confidence)` | — | [src](../../../core/services/emergence.py#L514) |
-| function | `brewing_patterns` | `(*, limit=…)` | Mønstre i brewing-båndet (0.5 ≤ conf < 0.78) — strengthening men endnu ikke emergent. | [src](../../../core/services/emergence.py#L523) |
-| function | `build_emergence_surface` | `(*, limit=…)` | Surface persisted emergence candidates without running detection. | [src](../../../core/services/emergence.py#L549) |
+| function | `list_patterns` | `(*, status=…, limit=…)` | Return persisted patterns, optionally filtered by status. | [src](../../../core/services/emergence.py#L466) |
+| function | `summarize_patterns` | `()` | — | [src](../../../core/services/emergence.py#L489) |
+| function | `_decode_json_list` | `(value)` | — | [src](../../../core/services/emergence.py#L508) |
+| function | `_band` | `(confidence)` | — | [src](../../../core/services/emergence.py#L524) |
+| function | `brewing_patterns` | `(*, limit=…)` | Mønstre i brewing-båndet (0.5 ≤ conf < 0.78) — strengthening men endnu ikke emergent. | [src](../../../core/services/emergence.py#L533) |
+| function | `build_emergence_surface` | `(*, limit=…)` | Surface persisted emergence candidates without running detection. | [src](../../../core/services/emergence.py#L559) |
 
 ## `core/services/emergence_initiative_bridge.py`
 _Emergence → initiative bridge: et opdaget mønster bliver en handling._

@@ -159,6 +159,33 @@ def test_kandidaterne_persisteres_stadig(miljoe, monkeypatch):
     )
 
 
+def test_volume_alene_kan_ikke_opgradere_direction_drift(miljoe, monkeypatch):
+    candidate = em.EmergenceCandidate(
+        pattern_key="direction_drift_decisions", title="Decision Volume",
+        summary="70 decisions; volume only; no direction or drift is measured.",
+        evidence_count=70, base_confidence=0.88,
+        competing_explanations=["short_term_task_spike"], confounders=[],
+    )
+    monkeypatch.setattr(em, "_detect_candidates", lambda **k: [candidate])
+    monkeypatch.setattr(em, "assess_pattern", lambda **k: {
+        "confidence": 0.98, "status": "upgraded", "rationale": "upgraded"})
+    out = em.detect_and_score_patterns()
+    assert out[0]["pattern"]["confidence"] == 0.4
+    assert out[0]["pattern"]["status"] == "candidate"
+    assert out[0]["assessment"]["reason"] == "volume_only_no_direction_evidence"
+    assert out[0]["assessment"]["rationale"] == ""
+    assert out[0]["event_type"] == "emergence.pattern_candidate_detected"
+
+
+def test_anden_kandidat_beholder_assessorens_vurdering(miljoe, monkeypatch):
+    candidate = _kandidat("issue_cluster_incident")
+    monkeypatch.setattr(em, "_detect_candidates", lambda **k: [candidate])
+    monkeypatch.setattr(em, "assess_pattern", lambda **k: {"confidence": 0.9, "status": "upgraded"})
+    out = em.detect_and_score_patterns()
+    assert out[0]["pattern"]["confidence"] == 0.9
+    assert out[0]["pattern"]["status"] == "upgraded"
+
+
 # ── Tælleren: hvad der må tælles som evne ────────────────────────────────────
 
 

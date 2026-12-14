@@ -68,6 +68,7 @@ import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
 import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, getActiveRunSessions, followRun, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
 import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamReducer'
+import { remoteRunHasVisibleActivity } from '../lib/remoteLiveness'
 import { useOnline } from '../hooks/useOnline'
 import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
@@ -205,6 +206,7 @@ export function CodeView({
   // Cross-device live-state (effekter wires længere nede): bruges allerede her i
   // miljø-felt-beregningen, så deklarationen skal stå før den.
   const [bgActive, setBgActive] = useState(false)
+  const [bgObserved, setBgObserved] = useState(false)
   // run-id'et på det baggrunds-run active-runs fandt (null hvis serveren ikke oplyser det)
   const [bgRunId, setBgRunId] = useState<string | null>(null)
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
@@ -633,7 +635,7 @@ export function CodeView({
     return () => clearInterval(t)
   }, [bgActive])
   useEffect(() => {
-    if (!settings || !sessionId) { setBgActive(false); return }
+    if (!settings || !sessionId) { setBgActive(false); setBgObserved(false); return }
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     let cancelled = false
     let cooldown = 0
@@ -653,6 +655,7 @@ export function CodeView({
           const serverHasRun = !!currentRun
           const active = serverHasRun && stream.status !== 'working'
             && (!currentRun?.run_id || currentRun.run_id !== stream.activeRunId)
+          setBgObserved(active)
           setBgRunId(active ? currentRun?.run_id || null : null)
           if (active) bgUntil = Date.now() + 6000
           setBgActive(active || Date.now() < bgUntil)
@@ -1538,6 +1541,8 @@ export function CodeView({
   }
 
   // ── Aktiv samtale ──
+  const bgVisible = bgObserved && remoteRunHasVisibleActivity(followState, bgRunId)
+
   return (
     <VisningContext.Provider value={visning}>
     <div className={`codeview${stackAaben ? ' har-skinne' : ''}`}>
@@ -1579,7 +1584,8 @@ export function CodeView({
               onAnswerPaced: markerSvarPacet, filterQuestions: true,
             }) : null}
             follow={stream.status !== 'working' && bgActive && followState.status === 'working'
-              ? liveCodeRow(followState, config, { elapsedMs: bgElapsedMs }) : null} />
+              && (bgVisible || followState.blocks.length > 0 || !!followState.provisionalText)
+              ? liveCodeRow({ ...followState, status: bgVisible ? 'working' : 'done' }, config, { elapsedMs: bgElapsedMs }) : null} />
         <ContextualFollowups key={sessionId} config={config} sessionId={sessionId}
           messageId={sessions.messages.at(-1)?.id} busy={runLever || bgActive || afslutterSvarPacing} enabled={!!chatFlow.state.followups_enabled} onSend={resendStabil} />
           {/* Keep the existing single scroll anchor. */}

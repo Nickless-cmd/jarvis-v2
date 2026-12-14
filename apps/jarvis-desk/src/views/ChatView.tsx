@@ -26,6 +26,7 @@ import { onPauseLuk, onPauseSvar, withoutPauseAsk } from '../lib/pauseAsk'
 import { levendeReaktionForUkendtBesked } from '../lib/liveReaktion'
 import { useRedning } from '../hooks/useRedning'
 import { streamReducer, initialStreamState, liveChatBlokke } from '../lib/streamReducer'
+import { remoteRunHasVisibleActivity } from '../lib/remoteLiveness'
 import { varighedFraTider } from '../lib/turTid'
 import { useGenopretEfterBrud } from '../lib/genopretEfterBrud'
 import { useSessions } from '../hooks/useSessions'
@@ -148,6 +149,7 @@ export function ChatView({
   // klienten ikke selv driver. Når det opdages, vis at Jarvis arbejder + hent
   // nye beskeder ind, så han "kalder op" i appen (Bjørn 2026-06-13).
   const [bgActive, setBgActive] = useState(false)
+  const [bgObserved, setBgObserved] = useState(false)
   // Takeover-banner: når den ÅBNE session får cross-device-aktivitet (du tager
   // over fra mobilen) vises en lille notits "følger med live", så du ved
   // transcript'en opdaterer sig her — uden at hoppe ud og ind. Nulstilles når
@@ -268,7 +270,7 @@ export function ChatView({
   // vis liveness + hent nye beskeder ind, så Jarvis' selv-startede svar dukker
   // op live i appen i stedet for at kræve et manuelt session-skift.
   useEffect(() => {
-    if (!settings || !sessionId) { setBgActive(false); return }
+    if (!settings || !sessionId) { setBgActive(false); setBgObserved(false); return }
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     let cancelled = false
     // Häng-detektor: antal polls i træk hvor VI tror vi streamer denne session,
@@ -301,6 +303,7 @@ export function ChatView({
           // Det er ikke et nyt baggrunds-run og skal ikke starte /follow igen.
           const active = serverHasRun && stream.status !== 'working'
             && (!currentRun?.run_id || currentRun.run_id !== stream.activeRunId)
+          setBgObserved(active)
           setBgRunId(active ? currentRun?.run_id || null : null)
           if (active) bgUntil = Date.now() + 6000
           setBgActive(active || Date.now() < bgUntil)
@@ -705,6 +708,7 @@ export function ChatView({
     koe.sendEllerKoe(text, opts)
   }
 
+  const bgVisible = bgObserved && remoteRunHasVisibleActivity(followState, bgRunId)
   // Canvas-panelet sender sin rettede tekst tilbage som en almindelig besked.
   // Lytteren går via en ref, så handleSend (genskabt hver render) altid er den friske.
   const handleSendRef = useRef(handleSend)
@@ -1477,9 +1481,9 @@ export function ChatView({
             refresh — så vi undgår dobbelt-render. ÉN kilde pr. run: undertryk
             follow-renderen hvis svaret allerede står i transcript'en (server/bro). */}
         {!streaming && bgActive && followState.status === 'working' && (followState.blocks.length > 0 || !!followState.provisionalText) && !followAlreadyInTranscript && (
-          <MessageRow presentation="chat" chatMode={followedChatMode} status={followState.status}
+          <MessageRow presentation="chat" chatMode={followedChatMode} status={bgVisible ? 'working' : 'done'}
             workingStep={followState.workingStep} runId={followedRunId} turStart={followState.turStart} turId={followState.turId} turSlut={followState.turSlut}
-            role="assistant" blocks={liveChatBlokke(followState)} density="compact" streaming
+            role="assistant" blocks={liveChatBlokke(followState)} density="compact" streaming={bgVisible}
             finalAnswerStarted={followState.finalAnswerStarted || followState.svarLaast} arbejdeEfterSvar={followState.arbejdeEfterSvar} rundeEtiketter={followState.rundeEtiketter}
             tankeResumeer={followState.tankeResumeer} config={raekkeConfig}
             tokens={followState.usage.output} />

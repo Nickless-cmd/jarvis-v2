@@ -514,6 +514,21 @@ describe('CodeView — cross-device: to runs på samme session', () => {
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: tekst } },
   ]
 
+  it('keeps an empty followed run out of the transcript until it streams content', async () => {
+    vi.mocked(api.getSession).mockResolvedValue({
+      session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' }, messages: [], etag: null,
+    })
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
+    const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    await waitFor(() => expect(kald.length).toBe(1))
+
+    act(() => { kaldet(0).onEvent(tur('run-A', 'Remote answer')[0]) })
+    expect(container.querySelector('.transcript .msg-block')).toBeNull()
+
+    act(() => { for (const e of tur('run-A', 'Remote answer').slice(1)) kaldet(0).onEvent(e) })
+    await waitFor(() => expect(container.querySelector('.transcript')?.textContent).toContain('Remote answer'))
+  })
+
   it('binder abonnementet til run-id og genstarter det når et NYT run tager over', async () => {
     vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
     wrap(<CodeView sessionId="s1" userName="B" role="owner" />)

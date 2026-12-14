@@ -178,7 +178,13 @@ def _repo_path() -> str:
     )
 
 
-def _recovery_is_authorized(commit: str, old: str, new: str, ref: str) -> bool:
+def _recovery_is_authorized(
+    commit: str,
+    old: str,
+    new: str,
+    ref: str,
+    claimed_recoveries: set[tuple[str, str]] | None = None,
+) -> bool:
     """Owner-authorized recovery for an integration that landed without a record.
 
     Deliberately narrow: a recovery row is bound to the exact OID, the exact
@@ -214,6 +220,8 @@ def _recovery_is_authorized(commit: str, old: str, new: str, ref: str) -> bool:
     )
     if record is None:
         return False
+    if claimed_recoveries is not None:
+        claimed_recoveries.add((ref, commit))
     print(
         f"integration recovery: {commit} authorized by recovery "
         f"{record['recovery_id']} (owner approval {record['approval_id']}, "
@@ -223,7 +231,13 @@ def _recovery_is_authorized(commit: str, old: str, new: str, ref: str) -> bool:
     return True
 
 
-def _integration_is_authorized(commit: str, old: str, new: str, ref: str) -> bool:
+def _integration_is_authorized(
+    commit: str,
+    old: str,
+    new: str,
+    ref: str,
+    claimed_recoveries: set[tuple[str, str]] | None = None,
+) -> bool:
     """Exact-OID approval record, bound to ref and to the approved base.
 
     Falls back to an owner-authorized recovery row when no approval record
@@ -237,7 +251,9 @@ def _integration_is_authorized(commit: str, old: str, new: str, ref: str) -> boo
         repo=_repo_path(), target_ref=ref, integrate_commit=commit
     )
     if record is None:
-        return _recovery_is_authorized(commit, old, new, ref)
+        return _recovery_is_authorized(
+            commit, old, new, ref, claimed_recoveries
+        )
     parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
     if not parents or parents[0] != record["target_commit"]:
         print(
@@ -322,6 +338,7 @@ def _authorize_protected_update(
         return True
     try:
         commits = _commits_entering(old, new)
+        claimed_recoveries: set[tuple[str, str]] = set()
         # An integration is recognised by its FORM as well as its message: a
         # merge whose second parent is agent-branch work, or (below) agent
         # work entering with no integration commit in front of it.
@@ -332,14 +349,16 @@ def _authorize_protected_update(
         has_integration = any(integration.values())
         for commit in commits:
             if integration[commit]:
-                if not _integration_is_authorized(commit, old, new, ref):
+                if not _integration_is_authorized(
+                    commit, old, new, ref, claimed_recoveries
+                ):
                     print(
                         f"integration authorization: no approval record for {commit} "
                         f"on {ref}",
                         file=sys.stderr,
                     )
                     return False
-                if used is not None:
+                if used is not None and (ref, commit) not in claimed_recoveries:
                     used.append((commit, ref, old, new))
             elif not has_integration and (
                 _agent_branches_containing(commit) or _any_registered_agent_commit([commit])

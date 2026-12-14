@@ -599,6 +599,9 @@ def build_emergence_surface(*, limit: int = 8) -> dict[str, Any]:
             "confounders": _decode_json_list(pattern.get("confounders_json")),
             "last_updated_at": str(pattern.get("last_updated_at") or ""),
         })
+    # A preserved fixture must not consume the last visible slot ahead of a
+    # real observation when callers request a small limit.
+    items.sort(key=lambda item: item["band"] == "test_fixture")
     summary = summarize_patterns()
     brewing = brewing_patterns(limit=max(1, int(limit or 8)))
     # 'active' nu også når noget brygger — motorens arbejde er synligt før emergens.

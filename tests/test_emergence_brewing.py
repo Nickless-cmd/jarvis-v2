@@ -45,3 +45,18 @@ def test_surface_exposes_brewing_and_felt(monkeypatch):
     assert "Direction Drift" in surf["summary"]["felt"]
     assert surf["items"][0]["band"] == "brewing"
     assert len(surf["brewing"]) == 1
+
+
+def test_testfixture_optager_ikke_pladsen_for_et_reelt_fund(monkeypatch):
+    rows = [
+        {"pattern_key": "pattern:test", "title": "Test pattern",
+         "summary": "Evidence-backed test pattern.", "status": "candidate", "confidence": 0.72},
+        {"pattern_key": "real", "title": "Reelt fund", "summary": "målt",
+         "status": "candidate", "confidence": 0.6},
+    ]
+    monkeypatch.setattr(em, "list_patterns", lambda **k: rows)
+    monkeypatch.setattr(em, "summarize_patterns", lambda: {"candidate": 1, "upgraded": 0})
+    s = em.build_emergence_surface(limit=1)
+    assert [item["pattern_key"] for item in s["items"]] == ["real"]
+    assert s["summary"]["current_pattern"] == "Reelt fund"
+    assert [item["pattern_key"] for item in s["brewing"]] == ["real"]

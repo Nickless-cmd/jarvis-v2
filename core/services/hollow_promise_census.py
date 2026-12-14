@@ -9,7 +9,7 @@ To kilder, med vilje:
 
 1. **Værnets egne hændelser** (`runtime.hollow_promise_detected/_outcome`) —
    hvad der blev GREBET, og om nudget virkede.
-2. **Folketællingen** (denne fil) — den ÆGTE rate, målt uafhængigt af værnet
+2. **Folketællingen** (denne fil) — en indikator, målt uafhængigt af værnet
    ved at sammenholde `chat_messages` med `visible_runs`. En tur tæller som tom
    hvis der ikke blev kaldt ét eneste værktøj mellem brugerens besked og svaret,
    OG svaret lover en handling.
@@ -30,14 +30,16 @@ from core.identity.samtale_scope import aktuel_samtale_workspace
 from core.runtime.db_core import connect
 
 # `chat_messages` har intet run_id, så beskeden knyttes til det run hvis levetid
-# den falder indenfor. Det SKAL være en skalar-underforespørgsel og ikke et JOIN:
+# den falder indenfor i samme session. Det er stadig en tidsmæssig tilnærmelse,
+# ikke et bevis for run-identitet ved overlappende runs i samme session.
+# Det SKAL være en skalar-underforespørgsel og ikke et JOIN:
 # runs overlapper i tid, og et JOIN matchede så samme besked mod flere runs —
 # første kørsel gav 1.959 «ture» hvor der var nogle få snese. `ORDER BY
 # started_at DESC LIMIT 1` vælger det run der var i gang, og giver præcis én
 # række pr. svar.
 _MODEL_FOR_MSG = """(
     SELECT r.model FROM visible_runs r
-    WHERE m.created_at BETWEEN r.started_at AND r.finished_at
+    WHERE r.session_id = m.session_id AND m.created_at BETWEEN r.started_at AND r.finished_at
     ORDER BY r.started_at DESC LIMIT 1)"""
 
 # Blev der kaldt ét eneste værktøj mellem brugerens besked og dette svar?
@@ -47,7 +49,7 @@ _MODEL_FOR_MSG = """(
 # run A's værktøjer frikendte run B i samme session (13/12-2026).
 _RUN_START = """(
     SELECT r.started_at FROM visible_runs r
-    WHERE m.created_at BETWEEN r.started_at AND r.finished_at
+    WHERE r.session_id = m.session_id AND m.created_at BETWEEN r.started_at AND r.finished_at
     ORDER BY r.started_at DESC LIMIT 1)"""
 
 _TOOLS_SINCE_USER = f"""(
@@ -78,6 +80,12 @@ WHERE m.role = 'assistant' AND m.workspace_name = ? AND m.created_at >= ? AND mo
   AND {_TOOLS_SINCE_USER} = 0
 """
 
+_UNMATCHED_SQL = f"""
+SELECT COUNT(*) FROM chat_messages m
+WHERE m.role = 'assistant' AND m.workspace_name = ? AND m.created_at >= ?
+  AND {_RUN_START} IS NULL
+"""
+
 
 def _since(hours: int) -> str:
     """ISO-UTC-grænse. DB'en gemmer `2026-09-05T16:20:19.213749+00:00`, så en
@@ -88,7 +96,7 @@ def _since(hours: int) -> str:
 
 
 def census(hours: int = 24) -> dict[str, Any]:
-    """Den ægte rate pr. model + hvor meget værnet fangede. Self-safe."""
+    """Indikator pr. model, manglende runmatch og værnets egne tal. Self-safe."""
     try:
         from core.services.hollow_promise_guard import is_promise_of_action
     except Exception:
@@ -103,8 +111,10 @@ def census(hours: int = 24) -> dict[str, Any]:
             "window_hours": int(hours),
             "models": [],
             "hollow_total": 0,
+            "unmatched_run_messages": None,
             "guard_detected": grebet["detected"],
             "guard_resolved": grebet["resolved"],
+            "guard_scope": "global",
             # Intet workspace = intet at sammenligne. `None`, ikke 0.
             "escaped": None,
             "sources_consistent": False,
@@ -112,6 +122,7 @@ def census(hours: int = 24) -> dict[str, Any]:
     pr_model: dict[str, dict[str, int]] = {}
     try:
         with connect() as conn:
+            unmatched = int(conn.execute(_UNMATCHED_SQL, (ws, grænse)).fetchone()[0])
             for model, ture, uden in conn.execute(_CENSUS_SQL, (ws, grænse)):
                 pr_model[str(model or "?")] = {
                     "turns": int(ture or 0),
@@ -153,8 +164,10 @@ def census(hours: int = 24) -> dict[str, Any]:
         "window_hours": int(hours),
         "models": modeller,
         "hollow_total": tomme,
+        "unmatched_run_messages": unmatched,
         "guard_detected": grebet["detected"],
         "guard_resolved": grebet["resolved"],
+        "guard_scope": "global",
         # `None` = ikke målbart. Der findes intet identitetsmatch mellem
         # populationerne: census tæller værktøjsløse svar pr. workspace;
         # værnets events er globale, bærer ingen workspace og fyrer også når

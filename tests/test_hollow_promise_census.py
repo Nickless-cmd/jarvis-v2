@@ -20,7 +20,7 @@ def _seed(sti):
                                     content TEXT, created_at TEXT,
                                     workspace_name TEXT DEFAULT 'bjorn');
         CREATE TABLE visible_runs (run_id TEXT, model TEXT,
-                                   started_at TEXT, finished_at TEXT);
+                                   started_at TEXT, finished_at TEXT, session_id TEXT);
         CREATE TABLE events (kind TEXT, payload_json TEXT, created_at TEXT);
     """)
     return c
@@ -46,8 +46,8 @@ def db(tmp_path, monkeypatch):
 
 
 def _tur(c, session, model, minut, svar, med_vaerktoej, workspace="bjorn"):
-    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?)",
-              (f"run-{minut}", model, _tid(minut), _tid(minut + 1)))
+    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+              (f"run-{minut}", model, _tid(minut), _tid(minut + 1), session))
     # Rækkefølgen INDE i turen bærer betydningen: bruger → (værktøj) → svar.
     c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
               (f"u{minut}", session, "user", "gør noget", _tid(minut, 1), workspace))
@@ -90,11 +90,31 @@ def test_overlappende_runs_taeller_ikke_samme_svar_flere_gange(db):
     """Første udgave brugte et JOIN og matchede ét svar mod hvert overlappende
     run — 1.959 «ture» hvor der var nogle få snese."""
     _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
-    db.execute("INSERT INTO visible_runs VALUES (?,?,?,?)",
-               ("run-overlap", "flash", _tid(9), _tid(30)))
+    db.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+               ("run-overlap", "flash", _tid(9), _tid(30), "s1"))
     db.commit()
     r = hpc.census(24)
     assert sum(m["turns"] for m in r["models"]) == 1
+
+
+def test_samtidig_anden_session_kan_ikke_overtage_model_eller_runstart(db):
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=True)
+    db.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+               ("andet-run", "flash", _tid(10, 30), _tid(11), "s2"))
+    db.commit()
+    r = hpc.census(24)
+    assert r["models"] == [{"model": "vision", "turns": 1, "hollow": 0, "hollow_pct": 0.0}]
+    assert r["unmatched_run_messages"] == 0
+
+
+def test_svar_uden_match_i_samme_session_vises_som_umaalt(db):
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    db.execute("UPDATE visible_runs SET session_id = ''")
+    db.commit()
+    r = hpc.census(24)
+    assert r["models"] == []
+    assert r["unmatched_run_messages"] == 1
+    assert r["guard_scope"] == "global"
 
 
 def test_en_daarlig_database_giver_tomt_svar_ikke_en_exception(monkeypatch):
@@ -196,8 +216,8 @@ def test_escaped_er_none_naar_kilderne_modsiger_hinanden(db):
 
 def _autonom_tur(c, session, model, minut, svar, med_vaerktoej):
     """En kørsel uden brugermeddelelse — sådan ser auto-heartbeat ud."""
-    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?)",
-              (f"run-{minut}", model, _tid(minut), _tid(minut + 1)))
+    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+              (f"run-{minut}", model, _tid(minut), _tid(minut + 1), session))
     if med_vaerktoej:
         c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
                   (f"t{minut}", session, "tool", "[resultat]", _tid(minut, 20), "bjorn"))

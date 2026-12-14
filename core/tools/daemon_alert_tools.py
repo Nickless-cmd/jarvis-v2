@@ -217,8 +217,15 @@ def _exec_daemon_alert_status(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _exec_restart_overdue_daemons(args: dict[str, Any]) -> dict[str, Any]:
-    """Restart daemons that have been overdue for more than threshold_minutes."""
+    """Restart daemons that are overdue relative to THEIR OWN registered cadence.
+
+    Tærsklen er ``max(threshold_minutes, multiplier × effective_cadence)``.
+    ``threshold_minutes`` er kun et gulv: før var det en fast tærskel for alle,
+    så en daemon registreret på 1440 min blev genstartet 30 min efter sidste
+    kørsel — samme kadence-gæt som vagten (`daemon_health_alert`) ikke laver.
+    """
     threshold_minutes = float(args.get("threshold_minutes") or 30)
+    multiplier = float(args.get("threshold_multiplier") or _DEFAULT_THRESHOLD)
     dry_run = bool(args.get("dry_run", False))
 
     try:
@@ -227,7 +234,6 @@ def _exec_restart_overdue_daemons(args: dict[str, Any]) -> dict[str, Any]:
     except Exception as e:
         return {"status": "error", "error": f"Could not get daemon states: {e}"}
 
-    threshold_hours = threshold_minutes / 60
     overdue = []
     for d in daemons:
         if not d.get("enabled"):
@@ -235,7 +241,9 @@ def _exec_restart_overdue_daemons(args: dict[str, Any]) -> dict[str, Any]:
         hours_since = d.get("hours_since_last_run")
         if hours_since is None:
             continue
-        if hours_since >= threshold_hours:
+        cadence_min = int(d.get("effective_cadence_minutes") or 0)
+        limit_hours = max(threshold_minutes, multiplier * cadence_min) / 60
+        if hours_since >= limit_hours:
             overdue.append({"name": d["name"], "hours_since_last_run": round(hours_since, 1)})
 
     if not overdue:
@@ -322,7 +330,11 @@ DAEMON_ALERT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "properties": {
                     "threshold_minutes": {
                         "type": "number",
-                        "description": "Restart daemons inactive for more than this many minutes (default 30).",
+                        "description": "Minimum inactivity floor in minutes (default 30); daemons with a longer registered cadence get a proportionally longer limit.",
+                    },
+                    "threshold_multiplier": {
+                        "type": "number",
+                        "description": "Per-daemon limit is max(threshold_minutes, multiplier × its registered cadence). Default 2.5.",
                     },
                     "dry_run": {
                         "type": "boolean",

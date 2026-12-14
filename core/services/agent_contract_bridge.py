@@ -61,7 +61,8 @@ def bind_new_agent(*, agent_id: str, parent_agent_id: str, goal: str, persistent
             created_by=parent_agent_id, operation=operation,
             idempotency_key=idempotency_key or agent_id, request_digest=request_digest,
         )
-        _write_assignment_artifact(agent_id, owner, acc, goal, parent_agent_id, context, target)
+        if not acc.get("replayed"):
+            _write_assignment_artifact(agent_id, owner, acc, goal, parent_agent_id, context, target)
         return {"bound": True, **acc}
     except Exception as exc:
         logger.warning("kunne ikke binde agent %s til kontrakten: %s", agent_id, exc, exc_info=True)

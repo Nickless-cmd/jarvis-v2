@@ -157,6 +157,32 @@ def test_idempotent_dispatch_replays_and_conflict_is_refused(sv):
     assert other["replayed"] is False and sv.rows("agent_assignments") == 2
 
 
+def test_a_dispatch_that_loses_the_idempotency_race_returns_the_winners_replay(sv, monkeypatch):
+    """F09 (14/12-2026): to kaldere kan passere opslaget foer spawn. Taberen
+    oprettede sin egen agent, men dens accept_assignment replayede vinderens
+    raekke — agenten blev ubundet og kaldet returnerede en fejl i stedet for
+    vinderens assignment. Nu ryddes agenten op og vinderens replay returneres."""
+    sv.on()
+    real = sv.k.find_assignment_by_key
+    calls = {"n": 0}
+
+    def miss_first_two(**kw):
+        calls["n"] += 1
+        return None if calls["n"] <= 2 else real(**kw)
+
+    monkeypatch.setattr(sv.k, "find_assignment_by_key", miss_first_two)
+    first = sv.d(idempotency_key="race")
+    loser = sv.d(idempotency_key="race")
+    assert first["status"] == "accepted" and first["replayed"] is False
+    assert loser["status"] == "accepted" and loser["replayed"] is True
+    assert loser["assignment_id"] == first["assignment_id"]
+    assert loser["agent_id"] == first["agent_id"]
+    assert (sv.rows("agent_registry"), sv.rows("agent_assignments"), sv.rows("agent_runs")) == (1, 1, 1)
+    assert len(sv.started) == 1
+    assert sv.k._conn().execute(
+        "SELECT COUNT(*) FROM agent_artifacts WHERE name='assignment.json'").fetchone()[0] == 1
+
+
 def test_parent_worker_cap_queues_the_seventh_child_and_queue_has_its_own_limit(sv):
     sv.on()
     for i in range(6):

@@ -616,6 +616,18 @@ def dispatch_agent(
     if a is None:
         from core.runtime.db_agent_capacity import discard_unbound_agent
         discard_unbound_agent(agent_id=agent_id)
+        # F09 (14/12-2026): to kaldere kan passere opslaget foer spawn. Taberen
+        # fik sin egen agent, men dens accept_assignment replayede vinderens
+        # raekke — saa agenten har intet assignment. Er noeglen nu besat, er
+        # svaret vinderens replay, ikke en fejl.
+        if idempotency_key:
+            hit = c.find_assignment_by_key(owner_user_id=owner_user_id,
+                                           origin_session_id=origin_session_id,
+                                           operation="dispatch", idempotency_key=idempotency_key)
+            if hit is not None:
+                if hit["request_digest"] != digest:
+                    return _err("IDEMPOTENCY_CONFLICT", idempotency_key)
+                return {**_replay_view(hit), "route": replay_route(hit["assignment_id"])}
         err = (_capacity_error(owner_user_id, parent_agent_id)
                or _err("INVALID_SCOPE", "agenten blev ikke bundet til kontrakten", "admission"))
         stage = "capacity" if err["code"] == "CAPACITY" else "admission"

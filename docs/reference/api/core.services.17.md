@@ -661,15 +661,15 @@ _Owner-authorized recovery of integrations that landed without a record._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `verify_owner_approval` | `(*, approval_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose, allow_consumed=…)` | Bind a recovery to an AUTHENTIC owner approval of THIS exact action. | [src](../../../core/services/integration_recovery.py#L100) |
-| function | `request_recovery_approval` | `(*, owner_user_id, origin_session_id, assignment_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose)` | Request a human decision for one exact protected-ref recovery mutation. | [src](../../../core/services/integration_recovery.py#L226) |
-| function | `ensure_recovery_table` | `(conn)` | — | [src](../../../core/services/integration_recovery.py#L265) |
-| function | `record_recovery` | `(*, recovery_id, approval_id, repo, target_ref, integrate_commit, target_commit, diff_sha256, measured_at, purpose, expected_oid, deviation=…)` | Persist one owner-authorized recovery for one exact commit. | [src](../../../core/services/integration_recovery.py#L295) |
-| function | `authorize_recovery_mutation` | `(*, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256)` | Verify the durable recovery mandate against the mutation Git is preparing. | [src](../../../core/services/integration_recovery.py#L379) |
-| function | `find_recovery` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED recovery, if one exists. | [src](../../../core/services/integration_recovery.py#L416) |
-| function | `has_any_recovery_record` | `(*, repo, target_ref, integrate_commit)` | True if a recovery exists for the OID in ANY state (classification only). | [src](../../../core/services/integration_recovery.py#L433) |
-| function | `consume_recoveries` | `(*, repo, target_ref_commits)` | Consume many recovery rows ATOMICALLY: all or none. | [src](../../../core/services/integration_recovery.py#L447) |
-| function | `list_recoveries` | `(*, repo, target_ref=…)` | All recovery rows for a repo/ref, newest first — for audit and CLI output. | [src](../../../core/services/integration_recovery.py#L481) |
+| function | `verify_owner_approval` | `(*, approval_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose, allow_consumed=…)` | Bind a recovery to an AUTHENTIC owner approval of THIS exact action. | [src](../../../core/services/integration_recovery.py#L109) |
+| function | `request_recovery_approval` | `(*, owner_user_id, origin_session_id, assignment_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose)` | Request a human decision for one exact protected-ref recovery mutation. | [src](../../../core/services/integration_recovery.py#L235) |
+| function | `ensure_recovery_table` | `(conn)` | — | [src](../../../core/services/integration_recovery.py#L274) |
+| function | `record_recovery` | `(*, recovery_id, approval_id, repo, target_ref, integrate_commit, target_commit, diff_sha256, measured_at, purpose, expected_oid, deviation=…)` | Persist one owner-authorized recovery for one exact commit. | [src](../../../core/services/integration_recovery.py#L305) |
+| function | `authorize_recovery_mutation` | `(*, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256)` | Verify and atomically claim the recovery mandate for this mutation. | [src](../../../core/services/integration_recovery.py#L389) |
+| function | `find_recovery` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED recovery, if one exists. | [src](../../../core/services/integration_recovery.py#L430) |
+| function | `has_any_recovery_record` | `(*, repo, target_ref, integrate_commit)` | True if a recovery exists for the OID in ANY state (classification only). | [src](../../../core/services/integration_recovery.py#L447) |
+| function | `consume_recoveries` | `(*, repo, target_ref_commits)` | Consume many recovery rows ATOMICALLY: all or none. | [src](../../../core/services/integration_recovery.py#L461) |
+| function | `list_recoveries` | `(*, repo, target_ref=…)` | All recovery rows for a repo/ref, newest first — for audit and CLI output. | [src](../../../core/services/integration_recovery.py#L495) |
 
 ## `core/services/interlanguage_practice.py`
 _Inter-sprog practice engine — internaliseret protokol på tværs af modeller._

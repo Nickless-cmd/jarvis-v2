@@ -536,9 +536,9 @@ def test_historical_recovery_commits_remain_exempt_from_approval_uniqueness(rec)
     conn = _conn()
     ensure_recovery_table(conn)
     commits = (
-        "2cae52bf303ca390d9c546d62f418ec4b365b5b3",
-        "6c99976a5c0652eebbd2c5982a3e65791bd092a0",
-        "095918a77a31ef132d48d185f168815a6aaeaae4",
+        "2cae52bf303ca390d9c546d62f418ec4b365b5b3",  # pragma: allowlist secret (git-OID)
+        "6c99976a5c0652eebbd2c5982a3e65791bd092a0",  # pragma: allowlist secret (git-OID)
+        "095918a77a31ef132d48d185f168815a6aaeaae4",  # pragma: allowlist secret (git-OID)
     )
     for index, commit in enumerate(commits):
         conn.execute(

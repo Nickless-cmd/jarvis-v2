@@ -36,6 +36,10 @@ logger = logging.getLogger(__name__)
 # R2-tærsklen gælder nu dækningen: andelen af advarsler der blev verificeret.
 TICK_TARGET = 75.0
 COVERAGE_TARGET = 80.0
+# Tredje akse (side-5793a8d040): andelen af løfte-vagtens tvungne runder der
+# endte med NUL værktøjskald. Omvendt retning — lavere er bedre. Baseline
+# 11,0 % (30/273, 4-11/12-2026); målet er sat til 5 % som første ambition.
+HOLLOW_TARGET = 5.0
 
 # Målet findes på titel-fragment frem for et hardcodet id, så en genskabelse af
 # målet ikke gør rapportøren tavs uden at nogen opdager det.
@@ -55,6 +59,44 @@ def _criterion_fulfilment(measured: float | None, target: float) -> float | None
         return min(1.0, max(0.0, float(measured) / float(target)))
     except (TypeError, ValueError):  # ikke et tal — behandles som «ingen måling»
         return None
+
+
+def measure_hollow_promise_axis(*, days: int = 7) -> dict[str, Any]:
+    """Andel tvungne løfte-runder (forced=1) der endte uløst med tool_calls=0.
+
+    Kun events med forced=1 tæller — i både tæller og nævner — så aksen ikke
+    kan opfyldes af støj fra ikke-tvungne runder. Rate er None uden data.
+    """
+    import json as _json
+    from datetime import UTC, datetime, timedelta
+
+    out: dict[str, Any] = {"rate": None, "empty": 0, "forced": 0, "error": None}
+    cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    try:
+        from core.runtime.db import connect
+
+        with connect() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM events WHERE kind = "
+                "'runtime.hollow_promise_outcome' AND created_at >= ?",
+                (cutoff,),
+            ).fetchall()
+    except Exception as exc:
+        out["error"] = str(exc) or exc.__class__.__name__
+        return out
+    for (payload_json,) in rows:
+        try:
+            payload = _json.loads(payload_json or "{}")
+        except (ValueError, TypeError):  # ikke-JSON payload kan ikke bære en dom — springes over
+            continue
+        if not isinstance(payload, dict) or not payload.get("forced"):
+            continue
+        out["forced"] += 1
+        if not payload.get("resolved") and int(payload.get("tool_calls") or 0) == 0:
+            out["empty"] += 1
+    if out["forced"]:
+        out["rate"] = out["empty"] / out["forced"]
+    return out
 
 
 def _find_goal(*, title_fragment: str) -> dict[str, Any] | None:
@@ -138,8 +180,13 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
         coverage_rate = None
         coverage_axis = None
 
+    hollow = measure_hollow_promise_axis(days=days)
+
     return {
         "tick_score": tick_score,
+        "hollow_rate": hollow["rate"],
+        "hollow_empty": hollow["empty"],
+        "hollow_forced": hollow["forced"],
         "coverage_rate": coverage_rate,
         "coverage_axis": coverage_axis,
         "coverage_measurable": summary.get("measurable_total"),
@@ -168,11 +215,19 @@ def collect_metrics(*, days: int = 7) -> dict[str, Any]:
     }
 
 
-def compute_progress(*, tick_score: float | None, coverage_rate: float | None) -> dict[str, Any]:
+def compute_progress(
+    *,
+    tick_score: float | None,
+    coverage_rate: float | None,
+    hollow_rate: float | None = None,
+) -> dict[str, Any]:
     """progress_pct + de enkelte kriterier. Svageste led bestemmer.
 
     `coverage_rate` kommer som 0..1 fra udfaldsaksen og ganges op til procent.
     Er den None, er progress_pct None: tick-kvalitet alene må ikke bære målet.
+
+    `hollow_rate` (0..1, valgfri) er tredje akse: andel tomme løfter. Lavere er
+    bedre, så opfyldelsen er target/målt (kappet ved 1). None = ingen akse.
     """
     parts: list[dict[str, Any]] = [
         {
@@ -189,9 +244,22 @@ def compute_progress(*, tick_score: float | None, coverage_rate: float | None) -
         },
     ]
 
+    if hollow_rate is not None:
+        parts.append({
+            "name": "tomme løfter",
+            "measured": round(float(hollow_rate) * 100, 1),
+            "target": HOLLOW_TARGET,
+            "unit": "%",
+            "lower_is_better": True,
+        })
+
     fulfilments: list[float] = []
     for p in parts:
-        f = _criterion_fulfilment(p["measured"], p["target"])
+        if p.get("lower_is_better"):
+            m = p["measured"]
+            f = 1.0 if m <= p["target"] else p["target"] / m
+        else:
+            f = _criterion_fulfilment(p["measured"], p["target"])
         p["fulfilment"] = f
         if f is not None:
             fulfilments.append(f)
@@ -222,6 +290,14 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
                     basis += " (targets mangler)"
             lines.append(
                 f"- {p['name']}: ingen måling{basis} (mål ≥{p['target']:g}{p['unit']})"
+            )
+            continue
+        if p.get("lower_is_better"):
+            ok = "✓" if p["measured"] <= p["target"] else "✗"
+            lines.append(
+                f"- {p['name']}: {p['measured']:g}{p['unit']} (mål ≤{p['target']:g}"
+                f"{p['unit']}) {ok} — {metrics.get('hollow_empty')}/"
+                f"{metrics.get('hollow_forced')} tvungne runder uden værktøjskald"
             )
             continue
         ok = "✓" if p["measured"] >= p["target"] else "✗"
@@ -311,7 +387,9 @@ def report_goal_metrics(
     """Mål, skriv til målet, returnér hvad der skete. Aldrig stille."""
     metrics = collect_metrics(days=days)
     progress = compute_progress(
-        tick_score=metrics["tick_score"], coverage_rate=metrics["coverage_rate"]
+        tick_score=metrics["tick_score"],
+        coverage_rate=metrics["coverage_rate"],
+        hollow_rate=metrics.get("hollow_rate"),
     )
     note = _format_note(metrics, progress)
 

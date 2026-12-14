@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import sqlite3
 
+import pytest
+
 from core.runtime import db_decisions
 
 
@@ -15,6 +17,21 @@ def _database(monkeypatch, tmp_path):
         return conn
 
     monkeypatch.setattr(db_decisions, "connect", connect)
+
+
+@pytest.mark.parametrize(("unknown", "irrelevant", "expected"), [
+    (17, 0, None), (2, 0, 1.0), (0, 5, 1.0),
+])
+def test_score_requires_measured_coverage(monkeypatch, tmp_path, unknown, irrelevant, expected):
+    _database(monkeypatch, tmp_path)
+    did = db_decisions.create_decision(directive="Observe the decision")["decision_id"]
+    for verdict in ["kept"] * 3 + ["unknown"] * unknown + ["irrelevant"] * irrelevant:
+        result = db_decisions.append_review(decision_id=did, verdict=verdict, note="Observation")
+    assert result["adherence_score"] == expected
+    with db_decisions.connect() as conn:
+        score, _, unmeasured = db_decisions._verified_adherence(conn, did)
+    assert score == expected
+    assert unmeasured == unknown
 
 
 def test_verified_review_ignores_legacy_auto_breaches(monkeypatch, tmp_path):

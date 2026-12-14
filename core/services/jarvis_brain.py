@@ -30,6 +30,7 @@ from core.services import brain_vector_cache
 from core.services.brain_file_io import MissingFrontmatterError
 from core.services.brain_file_io import atomic_write as _atomic_write
 from core.services.brain_file_io import parse_frontmatter
+from core.services.jarvis_brain_identity import derive_created_by
 
 logger = logging.getLogger(__name__)
 
@@ -125,36 +126,6 @@ class BrainEntry:
                 "jarvis_brain: ukendt trigger %r paa %s — bevaret som fritekst",
                 self.trigger, self.id,
             )
-
-
-def derive_created_by() -> str:
-    """Kalderens identitet som ejer-markering paa en brain-post.
-
-    Udledes af runtime-konteksten, aldrig af et argument: en agent-koersel
-    (`child_authority.current_agent_identity`) giver ``agent:<agent_id>``, en
-    verificeret ekstern principal (`eventbus.context.get_actor`) giver
-    ``<kind>:<principal_id>``. Kun uden fremmed kontekst er kalderen Jarvis selv
-    (``visible_jarvis``). Opslaget kaster aldrig.
-    """
-    try:
-        from core.services.child_authority import current_agent_identity
-
-        ident = current_agent_identity()
-        if ident is not None and str(ident.agent_id or "").strip():
-            return f"agent:{str(ident.agent_id).strip()}"[:120]
-    except Exception:
-        logger.debug("jarvis_brain: agent-identitet ikke laeselig", exc_info=True)
-    try:
-        from core.eventbus.context import get_actor
-
-        actor = get_actor() or {}
-        pid = str(actor.get("principal_id") or "").strip()
-        if pid:
-            kind = str(actor.get("kind") or "external").strip() or "external"
-            return f"{kind}:{pid}"[:120]
-    except Exception:
-        logger.debug("jarvis_brain: aktoer ikke laeselig", exc_info=True)
-    return "visible_jarvis"
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -542,7 +513,6 @@ def write_entry(
     importance: float | None = None,
     now: datetime | None = None,
     skip_temporal: bool = False,
-    created_by: str | None = None,
 ) -> str:
     """Skriver en ny brain-entry til disk og indexerer den (uden embedding endnu).
 
@@ -569,7 +539,7 @@ def write_entry(
         importance=importance, related=related, tags=tags,
         trigger=trigger, status="active", superseded_by=None,
         source_chronicle=source_chronicle, source_url=source_url,
-        created_by=(str(created_by).strip() if created_by else "") or derive_created_by(),
+        created_by=derive_created_by(),
     )
 
     md = render_entry_markdown(entry)

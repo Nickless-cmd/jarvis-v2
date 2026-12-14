@@ -463,20 +463,20 @@ _Verification gate — advisory check on destructive/mutation actions._
 | function | `_python_er_laesning` | `(args, hel_segment)` | Er dette python-kald beviseligt en læsning? | [src](../../../core/services/verification_gate.py#L351) |
 | function | `_curl_er_laesning` | `(args)` | Kun en ren GET uden data-, upload- eller output-flag er en læsning. | [src](../../../core/services/verification_gate.py#L368) |
 | function | `shell_command_is_mutating` | `(command, *, _dybde=…)` | True hvis et shell-kald reelt ændrer state; False for read-only. | [src](../../../core/services/verification_gate.py#L386) |
-| function | `_suggested_verify` | `(tool)` | — | [src](../../../core/services/verification_gate.py#L569) |
-| function | `_recent_events` | `(minutes=…)` | De seneste ``tool.completed``-events inden for vinduet. | [src](../../../core/services/verification_gate.py#L577) |
-| function | `_paastand` | `(item)` | Hvad en verify påstod: (værktøj, mål, forventning). ``None`` = ukendt. | [src](../../../core/services/verification_gate.py#L600) |
-| function | `_staaende_fejl` | `(failed, strict)` | Fejlede verifies der IKKE siden er bestået på samme påstand. | [src](../../../core/services/verification_gate.py#L614) |
-| function | `_scan` | `(events)` | Classify events into mutations / strict-verifies / light-verifies. | [src](../../../core/services/verification_gate.py#L637) |
-| function | `_strip_heredoc_bodies` | `(command)` | Fjern heredoc-kroppe; behold kommandolinjen der bærer redirectet. | [src](../../../core/services/verification_gate.py#L769) |
-| function | `_is_file_target` | `(token)` | Kan dette token være en fil et senere kald kan læse tilbage? | [src](../../../core/services/verification_gate.py#L786) |
-| function | `_shell_targets` | `(command)` | Stier en shell-kommando skriver til — udledt af kommandoen selv. | [src](../../../core/services/verification_gate.py#L803) |
-| function | `_item_targets` | `(item)` | Stier et event peger på — samme udledning for mutation og readback. | [src](../../../core/services/verification_gate.py#L842) |
-| function | `_pair_unverified` | `(mutations, strict_verifies, light_verifies)` | Mutationer uden en SENERE readback der rammer samme mål. | [src](../../../core/services/verification_gate.py#L860) |
-| function | `evaluate_verification_gate` | `(*, minutes=…)` | Return verification-gate signals for the recent window. | [src](../../../core/services/verification_gate.py#L928) |
-| function | `_observe_verification_decision` | `(*, passed, failed, unverified)` | Egress-frit Central-observe af verifikations-gatens beslutning (§7.2). | [src](../../../core/services/verification_gate.py#L1025) |
-| function | `verification_gate_section` | `(*, record=…)` | Format gate signals as a prompt-awareness section, or None. | [src](../../../core/services/verification_gate.py#L1051) |
-| function | `_exec_verification_status` | `(args)` | — | [src](../../../core/services/verification_gate.py#L1162) |
+| function | `_suggested_verify` | `(tool)` | — | [src](../../../core/services/verification_gate.py#L571) |
+| function | `_recent_events` | `(minutes=…)` | De seneste ``tool.completed``-events inden for vinduet. | [src](../../../core/services/verification_gate.py#L579) |
+| function | `_paastand` | `(item)` | Hvad en verify påstod: (værktøj, mål, forventning). ``None`` = ukendt. | [src](../../../core/services/verification_gate.py#L602) |
+| function | `_staaende_fejl` | `(failed, strict)` | Fejlede verifies der IKKE siden er bestået på samme påstand. | [src](../../../core/services/verification_gate.py#L616) |
+| function | `_scan` | `(events)` | Classify events into mutations / strict-verifies / light-verifies. | [src](../../../core/services/verification_gate.py#L639) |
+| function | `_strip_heredoc_bodies` | `(command)` | Fjern heredoc-kroppe; behold kommandolinjen der bærer redirectet. | [src](../../../core/services/verification_gate.py#L771) |
+| function | `_is_file_target` | `(token)` | Kan dette token være en fil et senere kald kan læse tilbage? | [src](../../../core/services/verification_gate.py#L788) |
+| function | `_shell_targets` | `(command)` | Stier en shell-kommando skriver til — udledt af kommandoen selv. | [src](../../../core/services/verification_gate.py#L805) |
+| function | `_item_targets` | `(item)` | Stier et event peger på — samme udledning for mutation og readback. | [src](../../../core/services/verification_gate.py#L844) |
+| function | `_pair_unverified` | `(mutations, strict_verifies, light_verifies)` | Mutationer uden en SENERE readback der rammer samme mål. | [src](../../../core/services/verification_gate.py#L862) |
+| function | `evaluate_verification_gate` | `(*, minutes=…)` | Return verification-gate signals for the recent window. | [src](../../../core/services/verification_gate.py#L930) |
+| function | `_observe_verification_decision` | `(*, passed, failed, unverified)` | Egress-frit Central-observe af verifikations-gatens beslutning (§7.2). | [src](../../../core/services/verification_gate.py#L1027) |
+| function | `verification_gate_section` | `(*, record=…)` | Format gate signals as a prompt-awareness section, or None. | [src](../../../core/services/verification_gate.py#L1053) |
+| function | `_exec_verification_status` | `(args)` | — | [src](../../../core/services/verification_gate.py#L1164) |
 
 ## `core/services/verification_gate_telemetry.py`
 _R2 verification gate telemetry — track whether warnings get heeded._

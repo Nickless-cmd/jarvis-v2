@@ -218,7 +218,7 @@ COMMAND_GRAENSE = 400
 #: havde laest?» ikke kunne besvares bagud — praecis den maaling der skulle
 #: afgoere om en read-before-write-vagt var vaerd at bygge. Et event der ikke
 #: baerer det man vil maale, goer maalingen umulig uden at nogen opdager det.
-FILE_TOOLS = frozenset({"read_file", "edit_file", "write_file"})
+FILE_TOOLS = frozenset({"read_file", "edit_file", "write_file", "stage_edit_file", "stage_write_file"})
 
 #: Stien er kort nok til at gemmes hel. Graensen er mod en enkelt patologisk
 #: sti, ikke mod normal brug.

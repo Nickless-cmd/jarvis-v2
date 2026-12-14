@@ -29,7 +29,7 @@ def test_progress_is_governed_by_the_weakest_criterion():
 
 
 def test_progress_is_100_only_when_both_criteria_are_met():
-    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85)
+    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85, adherence=90.0)
     assert p["progress_pct"] == 100
 
 
@@ -91,9 +91,11 @@ def test_report_writes_update_to_the_goal(monkeypatch):
     assert res["status"] == "ok"
     assert written["goal_id"] == "goal_x"
     assert written["source"] == "goal_reporter"
-    assert written["progress_delta"] == 62
-    assert res["to_progress"] == 62
-    assert "decision-adherence: 3.8%" in res["note"]
+    # adherence 3,8 % er nu det svageste led: 3,8/80 → 5
+    assert written["progress_delta"] == 5
+    assert res["to_progress"] == 5
+    assert "adherence: 3.8%" in res["note"]
+    assert "følger ikke målets kriterier" not in res["note"]
 
 
 def test_dry_run_does_not_write(monkeypatch):
@@ -226,7 +228,7 @@ def test_heed_paa_maal_aksen_giver_fuld_daekning(isolated_runtime, monkeypatch):
     monkeypatch.setattr(vgt, "load_json", lambda key, default: state.get(key, default))
     monkeypatch.setattr(vgt, "save_json", lambda key, value: state.__setitem__(key, value))
     monkeypatch.setattr(ase, "tick_quality_summary", lambda *, days=7: {"avg_score": 95.0})
-    monkeypatch.setattr(ase, "decision_adherence_summary", lambda: {"score": None})
+    monkeypatch.setattr(ase, "decision_adherence_summary", lambda: {"score": 90.0})
 
     warned_at = datetime.now(UTC) - timedelta(minutes=5)
     state[vgt._TELEMETRY_KEY] = {
@@ -330,7 +332,9 @@ def test_mal_akse_rate_bruges_som_daekning(monkeypatch):
     assert m["coverage_rate"] == 0.8
     assert m["coverage_measurable"] == 4
 
-    p = gr.compute_progress(tick_score=93.2, coverage_rate=m["coverage_rate"])
+    p = gr.compute_progress(
+        tick_score=93.2, coverage_rate=m["coverage_rate"], adherence=90.0
+    )
     assert p["progress_pct"] == 100  # 0,8/0,8 = 1,0 og tick er i mål
 
     # Tids-aksen står stadig i noten — som reaktion, ikke som dækning.
@@ -536,20 +540,86 @@ def test_ukendt_forrige_akse_giver_delta(monkeypatch):
     assert written["progress_delta"] == res["to_progress"] - 20
 
 
+# --- adherence + selv-prediktion som led i scoren ---------------------------
+
+
+def test_adherence_none_giver_aldrig_100():
+    p = gr.compute_progress(tick_score=95.0, coverage_rate=0.95, adherence=None)
+    assert p["progress_pct"] is not None and p["progress_pct"] < 100
+    assert "adherence" in p["unmeasured"]
+
+
+def test_manglende_daekning_med_adherence_regner_over_maalte_led():
+    p = gr.compute_progress(tick_score=80.0, coverage_rate=None, adherence=83.0)
+    assert p["progress_pct"] is not None
+    adh = next(x for x in p["parts"] if x["name"] == "adherence")
+    assert p["progress_pct"] == round(100 * adh["fulfilment"]) == 100
+    assert p["unmeasured"] == ["dækning"]
+    note = gr._format_note({"window_days": 7}, p)
+    assert "dækning: ingen måling" in note
+    assert "ikke målt: dækning" in note
+
+
+def test_adherence_foelger_efter_den_tredje_hollow_akse():
+    p = gr.compute_progress(
+        tick_score=95.0, coverage_rate=0.9, hollow_rate=0.04, adherence=40.0
+    )
+    assert [x["name"] for x in p["parts"]] == [
+        "tick-kvalitet",
+        "dækning",
+        "tomme løfter",
+        "adherence",
+        "selv-prediktion",
+    ]
+    assert p["progress_pct"] == 50
+    assert p["weakest"] == "adherence"
+
+
+def test_prediktion_taeller_ikke_ved_n_under_5():
+    lav = gr.compute_progress(
+        tick_score=95.0,
+        coverage_rate=0.9,
+        adherence=90.0,
+        prediction_accuracy=0.0,
+        prediction_n=4,
+    )
+    assert lav["progress_pct"] == 100
+    pred = next(x for x in lav["parts"] if x["name"] == "selv-prediktion")
+    assert pred["measured"] is None
+    assert "selv-prediktion" not in lav["unmeasured"]
+    hoj = gr.compute_progress(
+        tick_score=95.0,
+        coverage_rate=0.9,
+        adherence=90.0,
+        prediction_accuracy=0.2,
+        prediction_n=5,
+    )
+    assert hoj["progress_pct"] == 50 and hoj["weakest"] == "selv-prediktion"
+
+
 # --- tredje akse: tomme løfter (side-5793a8d040) ---------------------------
 
 
 def test_hollow_axis_is_optional_and_leaves_existing_score_alone():
-    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85)
-    assert [x["name"] for x in p["parts"]] == ["tick-kvalitet", "dækning"]
+    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85, adherence=90.0)
+    assert [x["name"] for x in p["parts"]] == [
+        "tick-kvalitet",
+        "dækning",
+        "adherence",
+        "selv-prediktion",
+    ]
     assert p["progress_pct"] == 100
 
 
 def test_hollow_axis_lower_is_better_and_can_be_weakest():
-    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85, hollow_rate=0.11)
+    p = gr.compute_progress(
+        tick_score=93.2, coverage_rate=0.85, hollow_rate=0.11, adherence=90.0
+    )
     assert p["weakest"] == "tomme løfter"
     assert p["progress_pct"] == round(100 * 5.0 / 11.0)
-    ok = gr.compute_progress(tick_score=93.2, coverage_rate=0.85, hollow_rate=0.04)
+    ok = gr.compute_progress(
+        tick_score=93.2, coverage_rate=0.85, hollow_rate=0.04, adherence=90.0
+    )
     assert ok["progress_pct"] == 100
 
 

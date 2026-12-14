@@ -117,6 +117,19 @@ def _event_target(payload: dict[str, Any]) -> str:
     return str(payload.get("path") or payload.get("verify_target") or "")
 
 
+def _target_at_or_under(target: str, warned_target: str) -> bool:
+    """Er target identisk med eller hierarkisk under advarslens target?"""
+    if not str(target or "").strip() or not str(warned_target or "").strip():
+        return False
+    target = _norm_target(target).rstrip("/") or "/"
+    warned_target = _norm_target(warned_target).rstrip("/") or "/"
+    if target == warned_target:
+        return True
+    if warned_target == "/":
+        return target.startswith("/")
+    return target.startswith(f"{warned_target}/")
+
+
 def record_surface(
     *,
     failed_verify_count: int,
@@ -348,8 +361,9 @@ def measure_outcome_axis(
 ) -> dict[str, Any]:
     """Mål om advarslen blev fulgt af et strict verify-kald inden for en horisont.
 
-    Matcher kun på tid (1:1), IKKE på mål: tallet siger ikke at kaldet gjaldt
-    det advarslen handlede om. Det gør `get_telemetry_summary`.
+    Matcher 1:1 på tid og mål: verify-target skal være identisk med eller ligge
+    under et af advarslens targets. Advarsler uden targets er umålbare og
+    indgår ikke i dækningsraten; deres andel rapporteres særskilt.
 
     Læser advarslerne fra telemetri-filen og slår op i `events` om der kom et
     strict verify-kald efter hver enkelt. Forskellen fra
@@ -371,6 +385,9 @@ def measure_outcome_axis(
         "window_hours": hours,
         "horizon_minutes": min(_OUTCOME_HORIZON_MINUTES, max(horizons_minutes)),
         "surfaces": 0,
+        "measurable": 0,
+        "unmeasurable": 0,
+        "unmeasurable_rate": None,
         "verified": 0,
         "rate": None,
         "per_horizon": {int(h): 0 for h in horizons_minutes},
@@ -395,21 +412,34 @@ def measure_outcome_axis(
                 "heeded_kind": str(s.get("heeded_kind") or ""),
                 "heeded": bool(s.get("heeded_by")),
                 "ignored": bool(s.get("ignored_at")),
+                "targets": sorted({
+                    _norm_target(t) for t in (s.get("targets") or []) if t
+                }),
             }
         )
     if not surfaces:
         return empty
+
+    measurable = sum(bool(s["targets"]) for s in surfaces)
+    unmeasurable = len(surfaces) - measurable
+    population = {
+        **empty,
+        "surfaces": len(surfaces),
+        "measurable": measurable,
+        "unmeasurable": unmeasurable,
+        "unmeasurable_rate": round(unmeasurable / len(surfaces), 3),
+    }
 
     try:
         from core.runtime.db import connect
         from core.services.verification_gate import _VERIFY_TOOLS as _strict
     except Exception as exc:
         logger.debug("r2_outcome: kan ikke importere db/gate: %s", exc)
-        return {**empty, "surfaces": len(surfaces), "error": "import"}
+        return {**population, "error": "import"}
 
     oldest = min(s["at"] for s in surfaces)
     newest = max(s["at"] for s in surfaces) + timedelta(minutes=max(horizons_minutes))
-    verifies: list[datetime] = []
+    verifies: list[tuple[datetime, str]] = []
     try:
         with connect() as conn:
             rows = conn.execute(
@@ -434,15 +464,19 @@ def measure_outcome_axis(
                 continue
             if str(payload.get("tool") or "") not in _strict:
                 continue
+            target = _norm_target(_event_target(payload))
+            if not target:
+                continue
             try:
-                verifies.append(datetime.fromisoformat(str(created_at)))
+                verifies.append((datetime.fromisoformat(str(created_at)), target))
             except ValueError:  # uparseligt created_at: rækken kan ikke tidsordnes
                 continue
     except Exception as exc:
         logger.debug("r2_outcome: events-opslag fejlede: %s", exc)
-        return {**empty, "surfaces": len(surfaces), "error": "db"}
+        return {**population, "error": "db"}
 
     verifies.sort()
+    verify_times = [at for at, _ in verifies]
     per_horizon = {int(h): 0 for h in horizons_minutes}
     deltas: list[float] = []
     cross = {
@@ -464,14 +498,22 @@ def measure_outcome_axis(
         for i, s in enumerate(sorted(range(len(surfaces)), key=lambda k: surfaces[k]["at"])):
             s_at = surfaces[s]["at"]
             slut = s_at + timedelta(minutes=horizon_minutes)
-            start = bisect.bisect_right(verifies, s_at)
+            if not surfaces[s]["targets"]:
+                continue
+            start = bisect.bisect_right(verify_times, s_at)
             for j in range(start, len(verifies)):
-                if verifies[j] > slut:
+                v_at, v_target = verifies[j]
+                if v_at > slut:
                     break
                 if j in brugt:
                     continue
+                if not any(
+                    _target_at_or_under(v_target, warned)
+                    for warned in surfaces[s]["targets"]
+                ):
+                    continue
                 brugt.add(j)
-                ud[i] = (verifies[j] - s_at).total_seconds()
+                ud[i] = (v_at - s_at).total_seconds()
                 break
         return ud
 
@@ -482,6 +524,8 @@ def measure_outcome_axis(
     deltas = sorted(matched_outcome.values())
 
     for i, s in enumerate(surfaces):
+        if not s["targets"]:
+            continue
         verified_outcome = i in matched_outcome
         if s["ignored"]:
             key = "ignored_but_verified" if verified_outcome else "ignored_and_unverified"
@@ -504,8 +548,11 @@ def measure_outcome_axis(
         "window_hours": hours,
         "horizon_minutes": outcome_horizon,
         "surfaces": total,
+        "measurable": measurable,
+        "unmeasurable": unmeasurable,
+        "unmeasurable_rate": round(unmeasurable / total, 3),
         "verified": verified,
-        "rate": round(verified / total, 3) if total else None,
+        "rate": round(verified / measurable, 3) if measurable else None,
         "per_horizon": per_horizon,
         "cross_tab": cross,
         "median_seconds_to_verify": median,
@@ -569,15 +616,22 @@ def telemetry_section() -> str | None:
         f"(heed = ramte advarslens mål ≤240 min) · "
         f"reaktion ≤60s uanset indhold (latens): {latency}%"
     )
-    # Tidsaksen ved siden af: dækker også advarsler uden mål, men matcher kun
-    # på tid — derfor må den ikke kaldes dækning.
+    # Udfaldsaksen matcher både tid og mål; umålbare advarsler vises separat.
     outcome = _cached_outcome_axis(hours=24)
+    if outcome.get("surfaces", 0) >= 5:
+        unmeasurable_rate = outcome.get("unmeasurable_rate")
+        if unmeasurable_rate is not None:
+            base += (
+                f" · udfald umålbar: {outcome['unmeasurable']}/{outcome['surfaces']} "
+                f"({int(unmeasurable_rate * 100)}%)"
+            )
     if outcome.get("rate") is not None and outcome.get("surfaces", 0) >= 5:
         median = outcome.get("median_seconds_to_verify")
         median_str = f", median {int(median / 60)} min" if median else ""
         base += (
-            f" · strict verify ≤{outcome['horizon_minutes']} min uanset mål: {outcome['verified']}/"
-            f"{outcome['surfaces']} ({int(outcome['rate'] * 100)}%){median_str}"
+            f" · mål-bundet strict verify ≤{outcome['horizon_minutes']} min: "
+            f"{outcome['verified']}/{outcome['measurable']} "
+            f"({int(outcome['rate'] * 100)}%){median_str}"
         )
     return base
 

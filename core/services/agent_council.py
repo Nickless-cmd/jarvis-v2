@@ -501,8 +501,13 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # ikke fra den nyeste artefakt-række efter created_at (kan være et tidligere forsøg).
     _run = str(_outcome.get("last_run_id") or "")
     claim = str(_outcome.get("summary") or "")
-    diff = _read(owner_user_id, b["assignment_id"], "diff.patch", EVIDENCE_DIFF_CHARS, run_id=_run)
-    changes = _read(owner_user_id, b["assignment_id"], "changes.json", 6000, run_id=_run)
+    # Krav 11 (14/12-2026): revieweren faar et UDDRAG af diffen, men evidens-hashen skal
+    # daekke HELE artefaktet - ellers er en aendring efter uddragsgraensen usynlig for
+    # noeglen og den gamle dom replay'es paa et aendret arbejde.
+    _diff_full = _read(owner_user_id, b["assignment_id"], "diff.patch", 4_000_000, run_id=_run)
+    _changes_full = _read(owner_user_id, b["assignment_id"], "changes.json", 4_000_000, run_id=_run)
+    diff = _diff_full[:EVIDENCE_DIFF_CHARS]
+    changes = _changes_full[:6000]
     evidence = [f"KRAV TIL ARBEJDET:\n{requirements}"]
     # Revieweren skal kunne LÆSE koden, ikke lede efter den. Uden denne sti fik den
     # kun diffen som tekst og brugte sit budget på `find / -iname "*jarvis*"` og
@@ -533,7 +538,7 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # F03 (14/12-2026): evidensgrundlaget bindes i noeglen. Samme krav mod en aendret
     # diff er en ANDEN anmodning - ikke et replay af den gamle dom.
     _evidence_sha = hashlib.sha256(
-        "\x00".join((diff, changes, claim)).encode("utf-8")).hexdigest()
+        "\x00".join((_diff_full, _changes_full, claim)).encode("utf-8")).hexdigest()
     # F01 (14/12-2026): et terminalt FEJLET review med identiske argumenter returnerede
     # den gamle assignment uden ny worker. Er det forrige forsoeg terminalt fejlet,
     # taelles et nyt forsoeg op - en ny noegle, ikke en genaabning af det gamle.
@@ -544,7 +549,9 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
             operation="dispatch",
             idempotency_key=_review_key(b["assignment_id"], requirements, budget_tokens,
                                         _evidence_sha, 0, parent_run_id))
-        while _prev is not None and _prev["status"] in ASSIGNMENT_TERMINAL and _prev["status"] != "completed":
+        # Krav 6 (14/12-2026): kun et AFBRUDT forsoeg (failed/timed_out) maa proeves igen.
+        # En bevidst annulleret eller afslaaet review maa ikke genstartes af sig selv.
+        while _prev is not None and _prev["status"] in ("failed", "timed_out"):
             _attempt += 1
             _prev = c.find_assignment_by_key(
                 owner_user_id=owner_user_id, origin_session_id=origin_session_id,
@@ -569,7 +576,10 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
             model="", run_in_background=False, budget_tokens=budget_tokens,
             # F01 (14/12-2026): forsoegs-nummeret skal ind i canonical, ellers udleder
             # derive() samme mandate_id for forsoeg 2 som for forsoeg 1 og rammer UNIQUE.
-            team_id=f"review:{b['assignment_id']}:{_attempt}", guard_text=_goal)
+            # Krav 11 (14/12-2026): evidens-hashen skal ogsaa ind i team_id - ellers
+            # udleder derive() samme mandate_id for et nyt grundlag og rammer UNIQUE.
+            team_id=f"review:{b['assignment_id']}:{_evidence_sha[:16]}:{_attempt}",
+            guard_text=_goal)
     except ValueError as exc:  # ugyldig scope fra derive() - afvisningen gaar til kalderen, ikke i loggen
         return _err("INVALID_SCOPE", str(exc))
     mandate = plan.pop("mandate")

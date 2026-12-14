@@ -713,3 +713,114 @@ def test_the_review_records_its_actual_parent_agent(rv):
         "SELECT parent_agent_id FROM agent_assignments WHERE assignment_id=?",
         (out["assignment_id"],)).fetchone()
     assert row["parent_agent_id"] == "agent-foraelder"
+
+
+# --- Krav 5/6/8/11/12/13/20 (14/12-2026): de resterende testkrav fra f083d22-reviewet ---
+
+def test_a_terminal_timed_out_review_can_get_a_new_attempt(rv):
+    """Krav 5: et terminalt timed_out review er et afbrudt forsoeg og maa forsoeges igen."""
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"])
+    rv.cn.c_.commit_terminal_outcome(assignment_id=a1["assignment_id"], status="timed_out",
+                                     summary="deadline", error_code="DEADLINE_EXCEEDED",
+                                     only_from=("queued", "active", "waiting"))
+    row = rv.cn.c_.get_assignment(assignment_id=a1["assignment_id"], owner_user_id=O)
+    assert row["status"] == "timed_out", row["status"]
+    a2 = rv.review(b["assignment_id"])
+    assert a2["status"] == "accepted" and a2["replayed"] is False
+    assert a2["assignment_id"] != a1["assignment_id"]
+
+
+@pytest.mark.parametrize("status", ["cancelled", "declined"])
+def test_a_cancelled_or_declined_review_is_not_retried_automatically(rv, status):
+    """Krav 6: en bevidst afbrudt eller afslaaet review maa ikke genstartes af sig selv."""
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"])
+    rv.cn.c_.commit_terminal_outcome(assignment_id=a1["assignment_id"], status=status,
+                                     summary="bevidst stoppet", error_code="OWNER_CANCELLED",
+                                     only_from=("queued", "active", "waiting"))
+    a2 = rv.review(b["assignment_id"])
+    assert a2["status"] == "accepted" and a2["replayed"] is True
+    assert a2["assignment_id"] == a1["assignment_id"]
+
+
+def test_an_explicit_review_key_with_changed_arguments_is_a_conflict(rv):
+    """Krav 8: samme eksplicitte noegle med aendrede argumenter er en konflikt, ikke et replay."""
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"], idempotency_key="rev-fast")
+    assert a1["status"] == "accepted"
+    a2 = rv.review(b["assignment_id"], idempotency_key="rev-fast", requirements="noget helt andet")
+    assert a2["status"] == "error" and a2["code"] == "IDEMPOTENCY_CONFLICT", a2
+
+
+def test_a_change_after_the_diff_excerpt_limit_is_still_a_new_evidence_basis(rv):
+    """Krav 11: revieweren faar et uddrag, men grundlaget maa daekke HELE diffen.
+
+    En aendring der ligger EFTER uddragsgraensen (20.000 tegn) skal stadig give et nyt
+    review-grundlag - ellers replay'es den gamle dom paa et aendret arbejde.
+    """
+    from core.runtime import db_agent_artifacts as art
+    from core.services.agent_council import EVIDENCE_DIFF_CHARS
+
+    stor = "diff --git a/x b/x\n+" + ("a" * (EVIDENCE_DIFF_CHARS + 100))
+    b = rv.builder(diff=stor)
+    a1 = rv.review(b["assignment_id"])
+    assert a1["status"] == "accepted"
+    run = rv.cn.c_._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
+    art.write_artifact(name="diff.patch", data=stor + "\n+halen er aendret",
+                       agent_id=b["agent_id"], run_id=run, assignment_id=b["assignment_id"], owner_user_id=O)
+    a2 = rv.review(b["assignment_id"])
+    assert a2["status"] == "accepted" and a2["replayed"] is False
+    assert a2["assignment_id"] != a1["assignment_id"]
+
+
+def test_a_changed_file_list_invalidates_the_review_basis(rv):
+    """Krav 12: en aendret filliste er et aendret grundlag - ikke et replay."""
+    from core.runtime import db_agent_artifacts as art
+
+    b = rv.builder(changes='{"files":["x"]}')
+    a1 = rv.review(b["assignment_id"])
+    assert a1["status"] == "accepted"
+    run = rv.cn.c_._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
+    art.write_artifact(name="changes.json", data='{"files":["x","y"]}',
+                       agent_id=b["agent_id"], run_id=run, assignment_id=b["assignment_id"], owner_user_id=O)
+    a2 = rv.review(b["assignment_id"])
+    assert a2["status"] == "accepted" and a2["replayed"] is False
+    assert a2["assignment_id"] != a1["assignment_id"]
+
+
+def test_the_review_reads_the_diff_from_the_builders_final_run(rv):
+    """Krav 13 (F04): diff og filliste kommer fra builderens AFSLUTTENDE run.
+
+    Et tidligere forsoegs artefakt maa ikke fortraenge det afsluttende runs, selv om
+    dets raekke er nyere efter created_at.
+    """
+    from core.runtime import db_agent_artifacts as art
+
+    b = rv.builder(diff="diff --git a/x b/x\n+AFSLUTTENDE")
+    art.write_artifact(name="diff.patch", data="diff --git a/x b/x\n+GAMMELT",
+                       agent_id=b["agent_id"], run_id="run-gammelt",
+                       assignment_id=b["assignment_id"], owner_user_id=O)
+    rv.cn.c_._conn().execute(
+        "UPDATE agent_artifacts SET created_at='2099-01-01T00:00:00Z' WHERE run_id='run-gammelt'")
+    rv.cn.c_._conn().commit()
+    rv.review(b["assignment_id"])
+    rv.cn.run_all()
+    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][0]
+    assert "+AFSLUTTENDE" in prompt and "+GAMMELT" not in prompt
+
+
+def test_two_retries_of_the_same_failed_review_create_only_one_successor(rv):
+    """Krav 20: to kald efter samme terminale fejl giver ÉN efterfoelger, ikke to."""
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"])
+    rv.cn.c_.commit_terminal_outcome(assignment_id=a1["assignment_id"], status="failed",
+                                     summary="doede", error_code="CLI_BACKEND_FAILED",
+                                     only_from=("queued", "active", "waiting"))
+    a2 = rv.review(b["assignment_id"])
+    a3 = rv.review(b["assignment_id"])
+    assert a2["status"] == "accepted" and a2["replayed"] is False
+    assert a3["status"] == "accepted" and a3["replayed"] is True
+    assert a3["assignment_id"] == a2["assignment_id"]

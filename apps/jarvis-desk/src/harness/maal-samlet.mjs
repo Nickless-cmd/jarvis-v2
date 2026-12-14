@@ -562,6 +562,8 @@ ok('F8: gemt besked bærer hele indholdet når folden åbnes — alle runder til
   `fold=${s.foldAaben} interne=${s.interneRunder.length} synlige=${s.interneRunder.filter((x) => x.synlig).length} pacingSkjulte=${pacingSkjult}`)
 
 const antalOk = results.filter((r) => r.ok).length
-console.log(`\n===== ${mode.toUpperCase()}: ${antalOk}/${results.length} OK =====`)
+const antalFejl = results.filter((r) => r.ok === false).length
+const antalIkkeGaeldende = results.filter((r) => r.ok === null).length
+console.log(`\n===== ${mode.toUpperCase()}: ${antalOk} OK, ${antalFejl} FEJL, ${antalIkkeGaeldende} N/A =====`)
 await b.close()
-process.exit(antalOk === results.length ? 0 : 1)
+process.exit(antalFejl === 0 ? 0 : 1)

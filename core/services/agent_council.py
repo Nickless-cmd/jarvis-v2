@@ -567,7 +567,8 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     _key = idempotency_key or _review_key(
         b["assignment_id"], requirements, budget_tokens, _evidence_sha, _attempt, parent_run_id)
     _goal = ("Gennemgaa builderens arbejde UAFHAENGIGT: opfylder de faktiske aendringer kravet? Afvis paastande "
-             "diffen ikke daekker, og list konkrete mangler.")
+             "diffen ikke daekker, og list konkrete mangler. Afslut med dommen paa sin egen linje: "
+             "DOM: <approved|changes_requested|rejected|blocked|insufficient_evidence>.")
     try:
         plan = facade.derive(
             owner_user_id=owner_user_id, origin_session_id=origin_session_id,
@@ -587,7 +588,8 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     plan["idempotency_key"] = _key
     plan["mandate"] = mandate
     plan["role"] = "reviewer"
-    plan["expected_result"] = "dom (godkendt/afvist) med konkrete fund pr. krav"
+    plan["expected_result"] = ("dom med konkrete fund pr. krav — skriv dommen paa sin egen linje: "
+                               "DOM: approved|changes_requested|rejected|blocked|insufficient_evidence")
     refusal = facade._reserve_plan(
         plan, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id)
     if refusal is not None:

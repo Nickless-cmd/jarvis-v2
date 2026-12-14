@@ -5,6 +5,7 @@ approval stays pending, the host repo is untouched and nothing was integrated.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -28,18 +29,24 @@ def pe(ig, tmp_path, monkeypatch):  # noqa: F811
         "int", scope="time", ttl_seconds=ttl, owner_role="owner", owner_principal="bjorn",
         covers=covers if covers is not None else [pol.capability(ig.repo_)])
 
-    def reviewer(name="rev1", done=True):
+    def reviewer(name="rev1", done=True, verdict="approved"):
         create_agent_registry_entry(agent_id=name, role="reviewer", goal="g")
         ig.c_.bind_agent_owner(agent_id=name, owner_user_id=O, owner_session_id=S)
         acc = ig.c_.accept_assignment(agent_id=name, owner_user_id=O, origin_session_id=S, goal="review",
                                       parent_agent_id="jarvis", parent_run_id="pr")
         if done:
+            # Krav 38 (14/12-2026): reviewerens afsluttende leverance baerer dommen
+            # paa sin egen linje — record_review laeser den og afviser mismatch.
+            from core.runtime.db_agent_runtime import update_agent_run
+            text = f"Gennemgang faerdig.\nDOM: {verdict}"
+            update_agent_run(acc["run_id"], status="completed", output_summary=text,
+                             output_payload_json=json.dumps({"text": text}))
             ig.c_.commit_terminal_outcome(assignment_id=acc["assignment_id"], status="completed")
         return acc
     ig.reviewer = reviewer
 
     def review(builder, verdict="approved", name="rev1"):
-        r = reviewer(name)
+        r = reviewer(name, verdict=verdict)
         wt = ig.I_._retained_worktree(O, builder["assignment_id"])
         ig.appr_.freeze_review_basis(
             reviewer_assignment_id=r["assignment_id"], builder_assignment_id=builder["assignment_id"],
@@ -78,6 +85,95 @@ def test_missing_review_is_refused(pe):
     acc, _ = pe.finished(); r = pe.ask(acc)
     out = decide(pe, r)
     assert out["code"] == "REVIEW_MISSING_OR_NEGATIVE" and status(pe, r) == "pending"
+
+
+# --- Krav 38 (14/12-2026): den registrerede dom skal matche reviewerens afsluttende leverance ---
+
+def _freeze_basis(pe, acc, r):
+    d1 = pe.I_._snapshot(pe.I_._retained_worktree(O, acc["assignment_id"]))["diff_sha256"]
+    pe.appr_.freeze_review_basis(reviewer_assignment_id=r["assignment_id"],
+                                 builder_assignment_id=acc["assignment_id"], diff_sha256=d1)
+    return d1
+
+
+def test_the_registered_verdict_must_match_the_reviewers_final_delivery(pe):
+    """Krav 38: dommen er reviewerens leverance, ikke kalderens påstand."""
+    acc, _ = pe.finished()
+    r = pe.reviewer("rev1", verdict="rejected")
+    _freeze_basis(pe, acc, r)
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "REVIEW_VERDICT_MISMATCH"
+    n = pe.appr_._conn().execute(
+        "SELECT COUNT(*) FROM agent_integration_reviews WHERE reviewer_assignment_id=?",
+        (r["assignment_id"],)).fetchone()[0]
+    assert n == 0, "en afvist dom maa ikke efterlade en raekke i agent_integration_reviews"
+    ok = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                           reviewer_assignment_id=r["assignment_id"], verdict="rejected")
+    assert ok["status"] == "ok" and ok["verdict"] == "rejected"
+
+
+def test_an_ambiguous_delivery_with_two_verdicts_is_refused(pe):
+    """Krav 38: to forskellige domme i samme leverance er tvetydige — ingen sidste-linje-vinder."""
+    acc, _ = pe.finished()
+    r = pe.reviewer("rev1", done=False)
+    from core.runtime.db_agent_runtime import update_agent_run
+    text = "Foerste vurdering.\nDOM: approved\nEfter ny gennemgang.\nDOM: rejected"
+    update_agent_run(r["run_id"], status="completed", output_summary=text,
+                     output_payload_json=json.dumps({"text": text}))
+    pe.c_.commit_terminal_outcome(assignment_id=r["assignment_id"], status="completed")
+    _freeze_basis(pe, acc, r)
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "REVIEW_VERDICT_MISMATCH"
+
+
+def test_a_non_completed_run_cannot_deliver_a_verdict(pe):
+    """Krav 38: dommen skal komme fra et afsluttet (completed) run, ikke et koeet eller fejlet."""
+    acc, _ = pe.finished()
+    r = pe.reviewer("rev1", done=False)
+    from core.runtime.db_agent_runtime import update_agent_run
+    text = "Gennemgang faerdig.\nDOM: approved"
+    update_agent_run(r["run_id"], status="failed", output_summary=text,
+                     output_payload_json=json.dumps({"text": text}))
+    pe.c_.commit_terminal_outcome(assignment_id=r["assignment_id"], status="completed")
+    _freeze_basis(pe, acc, r)
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "REVIEW_RUN_MISMATCH"
+
+
+def test_a_delivery_without_a_verdict_cannot_be_registered(pe):
+    """Krav 38: en completed reviewer uden faglig dom i leverancen kan ikke registrere en dom."""
+    acc, _ = pe.finished()
+    r = pe.reviewer("rev1", done=False)
+    from core.runtime.db_agent_runtime import update_agent_run
+    update_agent_run(r["run_id"], status="completed", output_summary="jeg kiggede på diffen",
+                     output_payload_json=json.dumps({"text": "jeg kiggede på diffen"}))
+    pe.c_.commit_terminal_outcome(assignment_id=r["assignment_id"], status="completed")
+    _freeze_basis(pe, acc, r)
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "REVIEW_VERDICT_MISMATCH"
+
+
+def test_only_the_final_runs_delivery_counts_not_an_earlier_attempt(pe):
+    """Krav 38: det er det AFSLUTTENDE runs leverance der baerer dommen."""
+    acc, _ = pe.finished()
+    r = pe.reviewer("rev1", verdict="approved")
+    conn = pe.c_._conn()
+    now = "2026-12-14T12:00:00+00:00"
+    conn.execute(
+        "INSERT INTO agent_runs (run_id, agent_id, status, assignment_id, owner_user_id, attempt_no, "
+        "created_at, updated_at, output_summary, output_payload_json) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("run-attempt-2", r["agent_id"], "completed", r["assignment_id"], O, 2, now, now,
+         "Gennemgang faerdig.\nDOM: rejected", json.dumps({"text": "Gennemgang faerdig.\nDOM: rejected"})))
+    conn.commit()
+    _freeze_basis(pe, acc, r)
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "REVIEW_VERDICT_MISMATCH"
 
 
 # --- Krav 36-39 (14/12-2026): dommen og integrationen ---

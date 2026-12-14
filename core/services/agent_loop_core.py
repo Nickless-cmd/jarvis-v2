@@ -479,6 +479,36 @@ _REF_EVIDENCE_RE = re.compile(
     r"[\w./-]+\.(?:py|ts|tsx|js|jsx|md|json|ya?ml|toml|sql)\b(?::\d+)?"
     r"|\b(?:linje|line)\s*\d+", re.IGNORECASE)
 
+#: Et formkrav er en INSTRUKSION til agenten. En diff er materiale den skal VURDERE — ord
+#: i den kan ikke bestille noget. MAALT 14/12-2026: reviewer `asg-4cf0b761e6054ffa` havde
+#: laest koden i builderens worktree og skrev «Dette matcher diffen fuldstændigt. Nu testfilen
+#: og kørsel af pytest.» — og blev stemplet `AGENT_INCOMPLETE` med grunden «kontrakten
+#: bestiller filnavne og linjenumre, og svaret indeholder ingen». Kontrakten bestilte ingen
+#: saadan form; det gjorde parameteren `filename` i en hunk-header i diffen, som
+#: `_REF_REQUEST_RE` laeste som et krav (8 traef i prompten, alle inde i bilaget).
+#: Bilaget skaeres derfor ud foer kravet maales.
+_DIFF_START_RE = re.compile(r"^diff --git ")
+#: Diffens kontekstlinjer starter med et MELLEMRUM — blokken kan derfor ikke skaeres pr.
+#: praefiks alene; den slutter foerst ved en linje der ikke er diff.
+_DIFF_LINJE_RE = re.compile(r"^(?: |\+|-|@@|diff --git |index |--- |\+\+\+ |\\ )")
+
+
+def _uden_diff(tekst: str) -> str:
+    """Instruktionsteksten uden diff-bilag — se `_DIFF_START_RE` for maalingen."""
+    ud: list[str] = []
+    i_diff = False
+    for ln in (tekst or "").splitlines():
+        if _DIFF_START_RE.match(ln):
+            i_diff = True
+            continue
+        if i_diff:
+            if _DIFF_LINJE_RE.match(ln) or not ln.strip():
+                continue
+            i_diff = False
+        ud.append(ln)
+    return "\n".join(ud)
+
+
 #: MAALT 11/11-2026: laengde er det FORKERTE maal for om en undersoegelse er afleveret.
 #: I raad `council-ae9a075e13514694` blev et svar paa 89 tegn faeldet af taersklen, mens
 #: arbejdsintentioner paa 214, 233 og 500 tegn gik lige igennem. Det der kendetegner dem
@@ -495,7 +525,14 @@ _FORWARD_TAIL_RE = re.compile(
     r"(?:^|[\s(\[])(?:let'?s|lad\s+os|lad\s+mig|let\s+me)\s+\w+"
     r"|\bnow\s+check\b|\bnow\s+let'?s\b"
     r"|\bnu\s+(?:tjekker|skal\s+jeg\s+\w+)\b"
-    r"|^\s*nu\s+(?:linj(?:en|erne)?|fil(?:en|erne)?)\s+(?:omkring|fra|i)\b",
+    r"|^\s*nu\s+(?:linj(?:en|erne)?|fil(?:en|erne)?)\s+(?:omkring|fra|i)\b"
+    # MAALT 14/12-2026, reviewer `asg-4cf0b761e6054ffa`: «Dette matcher diffen
+    # fuldstændigt. Nu testfilen og kørsel af pytest.» — en nominal opremsning af det
+    # agenten vil goere NU, uden et finit verbum. Den gamle gren kraevede et verbum
+    # («Nu skal jeg», «Nu tjekker») eller «linjerne omkring», og slap derfor en plan
+    # igennem der ellers var den rigtige fejlform. «og»/»,» efter det bestemte navneord
+    # er det der skiller opremsningen fra en konklusion («Nu er …», «Nu viser …»).
+    r"|(?:^|[.!?]\s+|\n)\s*nu\s+[\wæøå]+(?:en|et|erne|ene)\b[^.!?]*?(?:\s+og\s+|,\s*)",
     re.IGNORECASE)
 #: Hvor meget af slutningen der undersoeges. En intention staar til sidst; at soege i
 #: hele teksten ville ramme et svar der naevner en plan midt i og konkluderer bagefter.
@@ -744,7 +781,7 @@ def _delivery_gap(expected_result: str, final_text: str, total_tool_calls: int,
     # `expected_result` til description, mens "citer linjenumre, gæt ikke" staar i
     # prompten. Maalt 10/11-2026 paa 139 assignments: 1 bestilte en form, 89 var under
     # 60 tegn — saa form-kravet var dødt for alle praktiske formaal.
-    if (_REF_REQUEST_RE.search(f"{contract}\n{prompt or ''}")
+    if (_REF_REQUEST_RE.search(f"{contract}\n{_uden_diff(prompt or '')}")
             and not _REF_EVIDENCE_RE.search(text)):
         return "kontrakten bestiller filnavne og linjenumre, og svaret indeholder ingen"
     return ""

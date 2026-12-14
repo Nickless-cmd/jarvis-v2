@@ -19,25 +19,26 @@ _Agentens model-/vaerktoejsloekke som ren logik (agent-contract-v1 C6, spec 12.1
 | function | `_bullet_answers` | `(final_text)` | Antal punkter i svaret der baerer indhold. | [src](../../../core/services/agent_loop_core.py#L412) |
 | function | `_unanswered_questions` | `(prompt, final_text)` | Antal nummererede spoergsmaal i opgaven uden et NUMMERERET svar i resultatet. | [src](../../../core/services/agent_loop_core.py#L422) |
 | function | `_unanswered_detail` | `(prompt, final_text)` | (antal, ord) — tallet OG hvad der faktisk blev maalt. | [src](../../../core/services/agent_loop_core.py#L437) |
-| function | `_io_wrote_something` | `(io)` | Har agenten aendret sin worktree — uanset hvilket vaerktoej den brugte? | [src](../../../core/services/agent_loop_core.py#L505) |
-| function | `_blok_flag_paa` | `()` | Er blokeringssignalet slået til? Læses pr. kald, så en test kan skifte den. | [src](../../../core/services/agent_loop_core.py#L560) |
-| function | `_ud_felter` | `(ud)` | (status, exit, tekst) fra et værktøjssvar. | [src](../../../core/services/agent_loop_core.py#L566) |
-| function | `_ressourcer` | `(tekst)` | IPv4/CIDR og værtsnavne i en tekst — det anker der binder et kald til opgaven. | [src](../../../core/services/agent_loop_core.py#L592) |
-| function | `_daekker` | `(naal, ress)` | CIDR-indeslutning: ``10.0.0.2`` dækkes af ``10.0.0.0/24``. | [src](../../../core/services/agent_loop_core.py#L602) |
-| function | `_kaldet_fejlede` | `(felter)` | — | [src](../../../core/services/agent_loop_core.py#L616) |
-| function | `_blokerings_grund` | `(kald_log, *, prompt, expected_result, final_text)` | Grund til at en tom leverance var en ÆRLIG BLOKERING — eller ``""``. | [src](../../../core/services/agent_loop_core.py#L621) |
-| function | `_delivery_gap` | `(expected_result, final_text, total_tool_calls, prompt=…, write_calls=…, write_capable=…)` | Grunden til at leverancen ikke kan accepteres — eller ``""`` hvis den kan. | [src](../../../core/services/agent_loop_core.py#L679) |
-| function | `_delivery_nudge` | `(gap)` | Ordre til en agent hvis leverance ikke kan accepteres. Navngiver hullet, ikke dommen. | [src](../../../core/services/agent_loop_core.py#L753) |
-| class | `ApprovalPending` | `` | Et vaerktoejskald kraever en menneskelig godkendelse: loekken PARKERER (checkpoint) i stedet for at | [src](../../../core/services/agent_loop_core.py#L762) |
-| method | `ApprovalPending.__init__` | `(self, approval_id, tool_call_id=…)` | — | [src](../../../core/services/agent_loop_core.py#L766) |
-| function | `_drain_messages` | `(drain_inbox)` | Hent nye indgaaende beskeder. Fejler tavst-til-tom for RUNNET, men hoejt i loggen. | [src](../../../core/services/agent_loop_core.py#L771) |
-| class | `LoopIO` | `` | — | [src](../../../core/services/agent_loop_core.py#L782) |
-| method | `LoopIO.model` | `(self, *, messages, tools, requires_tools, provider, model)` | — | [src](../../../core/services/agent_loop_core.py#L783) |
-| method | `LoopIO.tool` | `(self, tc)` | — | [src](../../../core/services/agent_loop_core.py#L786) |
-| method | `LoopIO.after_tool` | `(self, tc, tool_out)` | — | [src](../../../core/services/agent_loop_core.py#L788) |
-| method | `LoopIO.after_round` | `(self, rounds, tool_calls)` | — | [src](../../../core/services/agent_loop_core.py#L790) |
-| function | `run_tool_loop` | `(io, *, prompt, tools_payload, requires_tools, provider, model, scout, max_rounds, synthesis_directive, resume=…, expected_result=…, deadline_at=…, drain_inbox=…)` | Koer loekken og returner raa tal + tekst. Kaster aldrig: en fejl bliver ``error_str``. | [src](../../../core/services/agent_loop_core.py#L793) |
-| function | `_outcome` | `(final_text, total_input, total_output, total_cost, total_tool_calls, rounds, error_str, t0, parked, incomplete=…, unanswered=…, unanswered_ord=…, stop_reason=…)` | — | [src](../../../core/services/agent_loop_core.py#L1143) |
+| function | `_uden_diff` | `(tekst)` | Instruktionsteksten uden diff-bilag — se `_DIFF_START_RE` for maalingen. | [src](../../../core/services/agent_loop_core.py#L496) |
+| function | `_io_wrote_something` | `(io)` | Har agenten aendret sin worktree — uanset hvilket vaerktoej den brugte? | [src](../../../core/services/agent_loop_core.py#L542) |
+| function | `_blok_flag_paa` | `()` | Er blokeringssignalet slået til? Læses pr. kald, så en test kan skifte den. | [src](../../../core/services/agent_loop_core.py#L597) |
+| function | `_ud_felter` | `(ud)` | (status, exit, tekst) fra et værktøjssvar. | [src](../../../core/services/agent_loop_core.py#L603) |
+| function | `_ressourcer` | `(tekst)` | IPv4/CIDR og værtsnavne i en tekst — det anker der binder et kald til opgaven. | [src](../../../core/services/agent_loop_core.py#L629) |
+| function | `_daekker` | `(naal, ress)` | CIDR-indeslutning: ``10.0.0.2`` dækkes af ``10.0.0.0/24``. | [src](../../../core/services/agent_loop_core.py#L639) |
+| function | `_kaldet_fejlede` | `(felter)` | — | [src](../../../core/services/agent_loop_core.py#L653) |
+| function | `_blokerings_grund` | `(kald_log, *, prompt, expected_result, final_text)` | Grund til at en tom leverance var en ÆRLIG BLOKERING — eller ``""``. | [src](../../../core/services/agent_loop_core.py#L658) |
+| function | `_delivery_gap` | `(expected_result, final_text, total_tool_calls, prompt=…, write_calls=…, write_capable=…)` | Grunden til at leverancen ikke kan accepteres — eller ``""`` hvis den kan. | [src](../../../core/services/agent_loop_core.py#L716) |
+| function | `_delivery_nudge` | `(gap)` | Ordre til en agent hvis leverance ikke kan accepteres. Navngiver hullet, ikke dommen. | [src](../../../core/services/agent_loop_core.py#L790) |
+| class | `ApprovalPending` | `` | Et vaerktoejskald kraever en menneskelig godkendelse: loekken PARKERER (checkpoint) i stedet for at | [src](../../../core/services/agent_loop_core.py#L799) |
+| method | `ApprovalPending.__init__` | `(self, approval_id, tool_call_id=…)` | — | [src](../../../core/services/agent_loop_core.py#L803) |
+| function | `_drain_messages` | `(drain_inbox)` | Hent nye indgaaende beskeder. Fejler tavst-til-tom for RUNNET, men hoejt i loggen. | [src](../../../core/services/agent_loop_core.py#L808) |
+| class | `LoopIO` | `` | — | [src](../../../core/services/agent_loop_core.py#L819) |
+| method | `LoopIO.model` | `(self, *, messages, tools, requires_tools, provider, model)` | — | [src](../../../core/services/agent_loop_core.py#L820) |
+| method | `LoopIO.tool` | `(self, tc)` | — | [src](../../../core/services/agent_loop_core.py#L823) |
+| method | `LoopIO.after_tool` | `(self, tc, tool_out)` | — | [src](../../../core/services/agent_loop_core.py#L825) |
+| method | `LoopIO.after_round` | `(self, rounds, tool_calls)` | — | [src](../../../core/services/agent_loop_core.py#L827) |
+| function | `run_tool_loop` | `(io, *, prompt, tools_payload, requires_tools, provider, model, scout, max_rounds, synthesis_directive, resume=…, expected_result=…, deadline_at=…, drain_inbox=…)` | Koer loekken og returner raa tal + tekst. Kaster aldrig: en fejl bliver ``error_str``. | [src](../../../core/services/agent_loop_core.py#L830) |
+| function | `_outcome` | `(final_text, total_input, total_output, total_cost, total_tool_calls, rounds, error_str, t0, parked, incomplete=…, unanswered=…, unanswered_ord=…, stop_reason=…)` | — | [src](../../../core/services/agent_loop_core.py#L1191) |
 
 ## `core/services/agent_message_receipt.py`
 _En besked til et barn maa ikke fryse foraelderens tur — Fase 6._

@@ -420,7 +420,7 @@ _Daemon health alert — detects inactive/crashed daemons and sends notification
 | function | `_in_boot_grace` | `(last_run_at, cadence_min, boot, now)` | True if the daemon's last run predates this process AND we are still | [src](../../../core/tools/daemon_alert_tools.py#L63) |
 | function | `_exec_daemon_health_alert` | `(args)` | — | [src](../../../core/tools/daemon_alert_tools.py#L77) |
 | function | `_exec_daemon_alert_status` | `(args)` | Show when each daemon was last alerted. | [src](../../../core/tools/daemon_alert_tools.py#L204) |
-| function | `_exec_restart_overdue_daemons` | `(args)` | Restart daemons that have been overdue for more than threshold_minutes. | [src](../../../core/tools/daemon_alert_tools.py#L219) |
+| function | `_exec_restart_overdue_daemons` | `(args)` | Restart daemons that are overdue relative to THEIR OWN registered cadence. | [src](../../../core/tools/daemon_alert_tools.py#L219) |
 
 ## `core/tools/db_query_tool.py`
 _`db_query` — laeseadgang til Jarvis' database, med skemaet i fejlen._

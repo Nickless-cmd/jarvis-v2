@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11915/21422 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11916/21421 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11915/21422 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1003 | 1769 | 56% |
-| `core.services` | 8095 | 14645 | 55% |
+| `core.services` | 8096 | 14644 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -825,10 +825,10 @@ Generated from source. 11915/21422 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `mark_read` (L516)
 - `core/services/agent_contract_service.py` :: `list_approvals` (L1207)
 - `core/services/agent_integration_policy.py` :: `capability` (L55)
-- `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
-- `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
-- `core/services/agent_loop_core.py` :: `LoopIO.model` (L783)
-- `core/services/agent_loop_core.py` :: `LoopIO.tool` (L786)
+- `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L827)
+- `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L825)
+- `core/services/agent_loop_core.py` :: `LoopIO.model` (L820)
+- `core/services/agent_loop_core.py` :: `LoopIO.tool` (L823)
 - `core/services/agent_observation_compressor.py` :: `get_agent_observation` (L179)
 - `core/services/agent_observation_compressor.py` :: `list_agent_observations` (L137)
 - `core/services/agent_prompt_layers.py` :: `ensure_prompt_tables` (L37)
@@ -1457,7 +1457,7 @@ Generated from source. 11915/21422 functions/methods documented (55%). The list 
 - `core/services/hf_connector.py` :: `search_models` (L67)
 - `core/services/hollow_promise_round.py` :: `note_detected` (L58)
 - `core/services/hollow_promise_round.py` :: `supports_forced_tool_choice` (L33)
-- `core/services/identity_drift_daemon.py` :: `build_identity_drift_surface` (L340)
+- `core/services/identity_drift_daemon.py` :: `build_identity_drift_surface` (L334)
 - `core/services/identity_guard.py` :: `reset_pushback` (L97)
 - `core/services/identity_mutation_log.py` :: `list_mutations` (L206)
 - `core/services/idle_consolidation.py` :: `build_idle_consolidation_surface` (L312)
@@ -2476,8 +2476,8 @@ Generated from source. 11915/21422 functions/methods documented (55%). The list 
 - `core/services/tool_result_store.py` :: `parse_tool_result_reference` (L227)
 - `core/services/tool_result_store.py` :: `render_tool_result_for_prompt` (L284)
 - `core/services/tool_result_store.py` :: `summarize_result` (L26)
-- `core/services/tool_router_runtime.py` :: `start_tool_router_runtime` (L73)
-- `core/services/tool_router_runtime.py` :: `stop_tool_router_runtime` (L85)
+- `core/services/tool_router_runtime.py` :: `start_tool_router_runtime` (L46)
+- `core/services/tool_router_runtime.py` :: `stop_tool_router_runtime` (L58)
 - `core/services/tool_shell_hooks.py` :: `ShellHook.after_tool` (L204)
 - `core/services/tool_shell_hooks.py` :: `ShellHook.before_tool` (L186)
 - `core/services/tool_shell_hooks.py` :: `ShellHook.rammer` (L113)

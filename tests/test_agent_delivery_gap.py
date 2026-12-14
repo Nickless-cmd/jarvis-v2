@@ -489,6 +489,102 @@ def test_the_agents_own_declaration_still_wins_over_the_bullet_count():
     assert core._unanswered_detail(opgave, svar) == (2, "spørgsmål uden dækning")
 
 
+# ── Bilaget bestiller intet: reviewer-rollen 14/12-2026 ────────────────────
+
+#: Reviewer-prompten for `asg-4cf0b761e6054ffa` indeholdt builderens diff som bilag.
+#: `filename` stod i en hunk-header — en PARAMETER i koden, ikke et krav til svaret.
+REVIEWER_DIFF = """FAKTISKE AENDRINGER (diff):
+diff --git a/core/services/identity_drift_daemon.py b/core/services/identity_drift_daemon.py
+index eda0d9a83..1486a7272 100644
+--- a/core/services/identity_drift_daemon.py
++++ b/core/services/identity_drift_daemon.py
+@@ -85,20 +85,14 @@ def _dir_for(filename: str, shared: Path) -> Path:
+     if filename != "STANDING_ORDERS.md":
+         return shared
+-    return shared
++    return ws if (ws / filename).exists() else shared
+"""
+
+#: Kontrakten revieweren FAKTISK fik. Den bestiller en dom — ingen form.
+REVIEW_KONTRAKT = "dom (godkendt/afvist) med konkrete fund pr. krav"
+
+#: Det svar der blev stemplet `AGENT_INCOMPLETE`, ordret fra `result.json`.
+MAALT_REVIEW_SVAR = "Dette matcher diffen fuldstændigt. Nu testfilen og kørsel af pytest."
+
+#: En rigtig dom paa samme kontrakt.
+RIGTIG_DOM = (
+    "DOM: godkendt. Diffen fjerner fallback-grenen i `_dir_for` "
+    "(core/services/identity_drift_daemon.py:85), så driften måles på den fil prompten "
+    "faktisk læser. Testen dækker begge retninger. Konfidens: høj."
+)
+
+
+def test_a_word_in_the_diff_is_not_a_request_to_the_agent():
+    """Bilaget er materiale — ord i det kan ikke bestille en form.
+
+    MAALT 14/12-2026: reviewer `asg-4cf0b761e6054ffa` havde læst koden i builderens
+    worktree og skrev «Dette matcher diffen fuldstændigt. Nu testfilen og kørsel af
+    pytest.» Den blev stemplet `AGENT_INCOMPLETE` med grunden «kontrakten bestiller
+    filnavne og linjenumre, og svaret indeholder ingen» — men kontrakten bestilte ingen
+    sådan form. Det gjorde parameteren `filename` i en hunk-header i diffen, som
+    `_REF_REQUEST_RE` læste som et krav (8 træf i prompten, alle inde i bilaget).
+    """
+    assert core._REF_REQUEST_RE.search(REVIEWER_DIFF), "bilaget skal indeholde ordet"
+    assert not core._REF_REQUEST_RE.search(core._uden_diff(REVIEWER_DIFF)), "og det skal skæres ud"
+
+    io = FakeIO([
+        {"text": "", "tool_calls": [_tc(1)]},
+        _text("Dette matcher diffen fuldstændigt."),
+    ])
+    out = _run(io, prompt=REVIEWER_DIFF, expected_result=REVIEW_KONTRAKT)
+
+    assert not out.get("incomplete"), out.get("stop_reason")
+    assert len(io.model_calls) == 2, "et svar uden formkrav skal ikke have en ekstra runde"
+
+
+def test_the_measured_reviewer_answer_is_a_work_intention_not_a_verdict():
+    """Det målte svar slutter med en plan — den skal have en nudge, ikke en dom.
+
+    Efter at bilaget ikke længere fælder på et falsk krav, er det den ANDEN halvdel der
+    bærer: «Nu testfilen og kørsel af pytest.» er en nominal opremsning af det agenten
+    vil gøre nu. Den gamle gren krævede et verbum («Nu skal jeg», «Nu tjekker») eller
+    «linjerne omkring» og slap derfor planen igennem som `completed`.
+    """
+    assert core._FORWARD_TAIL_RE.search(MAALT_REVIEW_SVAR)
+    io = FakeIO([
+        {"text": "", "tool_calls": [_tc(1)]},
+        _text(MAALT_REVIEW_SVAR),
+        _text(MAALT_REVIEW_SVAR),
+    ])
+    out = _run(io, prompt=REVIEWER_DIFF, expected_result=REVIEW_KONTRAKT)
+
+    assert out.get("incomplete") is True
+    assert "arbejdsintention" in out["stop_reason"], out["stop_reason"]
+    nudge = io.model_calls[2]["messages"][-1]["content"]
+    assert "kan ikke accepteres" in nudge
+
+
+def test_a_real_verdict_passes_without_a_nudge():
+    """Den negative halvdel: en rigtig dom må ikke rammes af nogen af de to regler."""
+    io = FakeIO([
+        {"text": "", "tool_calls": [_tc(1)]},
+        _text(RIGTIG_DOM),
+    ])
+    out = _run(io, prompt=REVIEWER_DIFF, expected_result=REVIEW_KONTRAKT)
+
+    assert len(io.model_calls) == 2, "en dom skal ikke have en ekstra runde"
+    assert not out.get("incomplete"), out.get("stop_reason")
+
+
+def test_a_conclusion_that_starts_with_nu_is_not_a_work_intention():
+    """«Nu er …»/«Nu viser …» er en konklusion, ikke en opremsning — den skal slippe igennem."""
+    for konklusion in (
+        "Nu er billedet klart: den ene rute kan køre tests selv, den anden kan ikke.",
+        "Nu viser det sig at fallback-grenen aldrig blev ramt, fordi shared/ ikke findes.",
+    ):
+        assert not core._FORWARD_TAIL_RE.search(konklusion), konklusion
+
+
 def test_the_bullet_measure_counts_only_points_that_carry_content():
     """Enheden selv: tomme punkter og markdown-fremhaevning er ikke svar."""
     assert core._bullet_answers(BULLET_SVAR) == 4

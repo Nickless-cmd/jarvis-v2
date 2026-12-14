@@ -56,8 +56,10 @@ def _decision_summary() -> dict[str, Any]:
 def _goals_summary() -> dict[str, Any]:
     try:
         with connect() as conn:
+            columns = {r[1] for r in conn.execute("PRAGMA table_info(long_horizon_goals)")}
+            measured = "progress_measured" if "progress_measured" in columns else "1 AS progress_measured"
             rows = conn.execute(
-                "SELECT title, progress_pct, updated_at "
+                f"SELECT title, progress_pct, updated_at, {measured} "
                 "FROM long_horizon_goals WHERE status IN ('active','open')"
             ).fetchall()
     except Exception as exc:
@@ -65,8 +67,8 @@ def _goals_summary() -> dict[str, Any]:
         return {}
     if not rows:
         return {"count": 0}
-    progress_values = [int(r["progress_pct"] or 0) for r in rows]
-    avg = sum(progress_values) / len(progress_values)
+    progress_values = [int(r["progress_pct"] or 0) for r in rows if r["progress_measured"] != 0]
+    avg = sum(progress_values) / len(progress_values) if progress_values else None
     cutoff = datetime.now(UTC) - timedelta(days=14)
     stale = 0
     for r in rows:
@@ -79,7 +81,8 @@ def _goals_summary() -> dict[str, Any]:
             stale += 1  # missing/unparseable counts as stale
     return {
         "count": len(rows),
-        "avg_progress_pct": round(avg, 1),
+        "avg_progress_pct": round(avg, 1) if avg is not None else None,
+        "measured_count": len(progress_values),
         "stale_count": stale,
     }
 
@@ -131,10 +134,12 @@ def build_self_state_block() -> str:
     goals = _goals_summary()
     if goals.get("count"):
         c = goals["count"]
-        avg = goals.get("avg_progress_pct", 0)
+        avg = goals.get("avg_progress_pct")
         stale = goals.get("stale_count", 0)
+        measured = goals.get("measured_count", c)
+        progress = f"avg progress {avg}% (measured {measured}/{c})" if avg is not None else "progress not measured"
         parts.append(
-            f"long_horizon_goals: {c} active, avg progress {avg}%, stale {stale}/{c}"
+            f"long_horizon_goals: {c} active, {progress}, stale {stale}/{c}"
         )
 
     tick = _recent_tick_quality()

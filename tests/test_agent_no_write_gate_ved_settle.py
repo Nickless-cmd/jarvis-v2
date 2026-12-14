@@ -382,3 +382,71 @@ def test_noop_afvist_naar_delivery_verdict_er_partial(isolated_runtime, monkeypa
     assert a["status"] == "failed"
     udfald = json.loads(a["outcome_json"] or "{}")
     assert udfald.get("error_code") == "AGENT_NO_WRITE", f"udfaldet bar {udfald!r}"
+
+
+def _kør_noop(isolated_runtime, monkeypatch, asg, *, reason, tekst=None, tool_calls=3):
+    import json
+    import core.runtime.db_agent_contract as c
+
+    conn = _contract_db()[1]
+    _indsæt(
+        conn, asg=asg, agent=f"agent-{asg}", tekst=tekst or NOOP_KONKLUSION,
+        run_status="completed", provider_status="completed",
+        output_payload={"status": "completed", "delivery_verdict": "unverifiable",
+                        "delivery_action": "investigate", "delivery_reason": reason},
+        tool_calls=tool_calls,
+    )
+    _stub_snapshot(monkeypatch, dict(TOMT_WORKTREE, worktree_id=f"wt-{asg}"))
+    c.settle_agent_status(agent_id=f"agent-{asg}", registry_status="completed")
+    a = conn.execute("SELECT status, outcome_json FROM agent_assignments "
+                     "WHERE assignment_id=?", (asg,)).fetchone()
+    return a["status"], json.loads(a["outcome_json"] or "{}")
+
+
+def test_unverifiable_judge_unavailable_er_completed(isolated_runtime, monkeypatch):
+    status, udfald = _kør_noop(isolated_runtime, monkeypatch, "asg-ju", reason="judge_unavailable")
+    assert status == "completed", udfald
+    assert udfald.get("error_code") != "AGENT_NO_WRITE"
+
+
+def test_unverifiable_mandate_truncated_er_stadig_agent_no_write(isolated_runtime, monkeypatch):
+    status, udfald = _kør_noop(isolated_runtime, monkeypatch, "asg-mt", reason="mandate_truncated")
+    assert status == "failed"
+    assert udfald.get("error_code") == "AGENT_NO_WRITE"
+
+
+def test_unverifiable_judge_unavailable_uden_vaerktoejskald_er_agent_no_write(
+    isolated_runtime, monkeypatch
+):
+    status, udfald = _kør_noop(isolated_runtime, monkeypatch, "asg-ju0",
+                               reason="judge_unavailable", tool_calls=0)
+    assert status == "failed"
+    assert udfald.get("error_code") == "AGENT_NO_WRITE"
+
+
+def test_unverifiable_judge_unavailable_med_ufuldstaendig_eller_intention_afvises(
+    isolated_runtime, monkeypatch
+):
+    for i, tekst in enumerate(["Delvist undersøgt.\n\nUFULDSTÆNDIG: mangler resten",
+                               "Jeg har læst filen. Lad os tjekke testene nu."]):
+        status, udfald = _kør_noop(isolated_runtime, monkeypatch, f"asg-ux{i}",
+                                   reason="judge_unavailable", tekst=tekst)
+        assert status == "failed", tekst
+        assert udfald.get("error_code") == "AGENT_NO_WRITE"
+
+
+def test_judge_delivery_giver_judge_unavailable_naar_modellen_kaster(monkeypatch):
+    from core.services import delivery_verdict as dv
+
+    monkeypatch.setattr(dv, "judge_provider_is_free", lambda: True)
+    monkeypatch.setattr(dv, "_prompt", lambda e: "p")
+
+    def _kast(*a, **k):
+        raise TimeoutError("nede")
+
+    monkeypatch.setattr(dv, "_call_judge_model", _kast)
+    dom = dv.judge_delivery({})
+    assert dom["verdict"] == dv.UNVERIFIABLE
+    assert dom["reason"] == "judge_unavailable"
+    assert dom["error"] == "TimeoutError"
+    assert dom["reason"] in dv.TRANSIENT_UNVERIFIABLE_REASONS

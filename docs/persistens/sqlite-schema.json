@@ -4285,7 +4285,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_z"
       ]
     },
     "agent_route_decisions": {

@@ -36,7 +36,8 @@ def noop_afvisning(
       1. afsluttende tekst uden ``UFULDSTÆNDIG`` og uden arbejdsintention i halen
       2. run, backend og payload meldte ``completed``; payload er læselig JSON
       3. mindst ét værktøjskald med BEKRÆFTET succes (payloadens tælling tæller ikke)
-      4. leverance-dommen er ``solved`` med den handling ``solved`` medfører
+      4. leverance-dommen er ``solved`` med den handling ``solved`` medfører, eller
+         ``unverifiable`` af en TRANSIENT årsag (dommeren kunne ikke svare)
 
     Et native run har ingen dom fra kørslen; den eksisterende dommer spørges da
     én gang. Et CLI-run er allerede dømt og spørges ikke igen.
@@ -69,13 +70,23 @@ def noop_afvisning(
     if not udfald[OK]:
         return f"intet bekræftet værktøjsudfald ({udfald})"
 
-    from core.services.delivery_verdict import ACTION_BY_VERDICT, SOLVED
+    from core.services.delivery_verdict import (
+        ACTION_BY_VERDICT, SOLVED, TRANSIENT_UNVERIFIABLE_REASONS, UNVERIFIABLE,
+    )
     if "delivery_verdict" not in payload and "delivery_action" not in payload:
         if _er_cli(run, payload):
             return "CLI-run uden leverance-dom"
         payload = _doem_native(conn, assignment_id, run, payload, kald, tekst)
     dom = str(payload.get("delivery_verdict") or "").strip().lower()
     handling = str(payload.get("delivery_action") or "").strip().lower()
+    if dom == UNVERIFIABLE and str(payload.get("delivery_reason") or "") \
+            in TRANSIENT_UNVERIFIABLE_REASONS:
+        # Dommeren kunne ikke svare (infrastruktur), men tekst, completed-status og
+        # bekræftet værktøjskald er allerede verificeret ovenfor.
+        logger.warning(
+            "no-op godkendt UDEN leverance-dom (%s) for assignment %s",
+            payload.get("delivery_reason"), assignment_id)
+        return ""
     if dom != SOLVED or handling != ACTION_BY_VERDICT[SOLVED]:
         return (f"leverance-dommen er {dom or 'ikke afgivet'}/{handling or '-'} "
                 f"({str(payload.get('delivery_reason') or '')[:80]})")

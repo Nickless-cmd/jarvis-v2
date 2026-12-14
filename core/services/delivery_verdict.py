@@ -91,6 +91,13 @@ UNVERIFIABLE = "unverifiable"
 INSUFFICIENT_EVIDENCE = "insufficient_evidence"
 VERDICTS = (SOLVED, PARTIAL, NOT_SOLVED, UNVERIFIABLE, INSUFFICIENT_EVIDENCE)
 
+#: Årsager til `unverifiable` hvor DOMMEREN ikke svarede (infrastruktur), i
+#: modsætning til substantielle (`mandate_truncated`, `verdict_out_of_scale`).
+TRANSIENT_UNVERIFIABLE_REASONS = frozenset({
+    "judge_unavailable", "judge_empty", "judge_unparsed",
+    "judge_budget_denied", "judge_redaction_failed",
+})
+
 #: Hvad hver dom betyder for leverancen. Koden her UDFØRER ikke handlingen —
 #: den bærer den ud, så Jarvis (og run-closure) kan se hvad dommen kræver.
 #: En dom der ikke siger hvad den medfører er ren information på et run der
@@ -790,9 +797,9 @@ def judge_delivery(evidence: dict[str, Any], *, timeout_s: float = _JUDGE_TIMEOU
                            exc_info=True)
             return _dom(UNVERIFIABLE, "judge_redaction_failed", {})
         raw = _call_judge_model(prompt, timeout_s=timeout_s)
-    except Exception:  # enhver provider-fejl betyder «dommeren kunne ikke svare»
+    except Exception as exc:  # enhver provider-fejl betyder «dommeren kunne ikke svare»
         logger.warning("leverance-dommeren kunne ikke kaldes", exc_info=True)
-        return _dom(UNVERIFIABLE, "judge_unavailable", {})
+        return _dom(UNVERIFIABLE, "judge_unavailable", {"error": type(exc).__name__})
 
     if not str(raw or "").strip():
         return _dom(UNVERIFIABLE, "judge_empty", {})

@@ -829,7 +829,7 @@ def _parse_batch_response(text: str | None, count: int) -> dict[int, str]:
         return {}
     try:
         parsed = json.loads(raw[start : end + 1])
-    except Exception:
+    except Exception:  # ugyldig JSON fra modellen — item falder tilbage til enkelt-kald
         return {}
     if not isinstance(parsed, list):
         return {}
@@ -870,7 +870,7 @@ def _sanitize_for_kind(kind: str, text: str | None) -> str:
         if kind == "inner_voice":
             return _sanitize_inner_voice_enrichment(text)
         return _sanitize_private_inner_note_enrichment(text)
-    except Exception:
+    except Exception:  # sanitizeren afviste svaret — tomt = ugyldigt i shadow-målingen
         return ""
 
 
@@ -890,7 +890,7 @@ def _observe_batch(*, mode: str, items: int, fallbacks: int, agreed: int) -> Non
                 "agreed": int(agreed),
             },
         )
-    except Exception:
+    except Exception:  # observabilitet må ikke vælte batchen
         pass
 
 
@@ -1056,7 +1056,7 @@ def _observe_enrichment(*, enriched: int, reused: int, failed: int) -> None:
             value=float(enriched),
             meta={"enriched": int(enriched), "reused": int(reused), "failed": int(failed)},
         )
-    except Exception:
+    except Exception:  # observabilitet må ikke vælte enrichment
         pass
 
 

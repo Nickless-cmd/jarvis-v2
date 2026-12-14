@@ -75,7 +75,7 @@ def record_central_incident(
             try:
                 parsed = datetime.fromisoformat(ts.replace("Z", "+00:00"))
                 event_ts = parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-            except ValueError:
+            except ValueError:  # ugyldigt tidsstempel — brug nu
                 pass
         if dedup and bump_open_incident(
                 cluster=cluster, nerve=nerve, run_id=run_id, session_id=session_id):

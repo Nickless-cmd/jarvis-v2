@@ -2962,7 +2962,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_z"
       ]
     },
     "agent_leases": {
@@ -22583,6 +22583,71 @@
         "unobserved"
       ]
     },
+    "fabricated_claim_audit": {
+      "digest": "55:9d:36:66:a7:04:d8:04:e6:18:20:db:b5:70:77:19:8b:48:5a:b6:4b:55:20:56:4e:cf:e9:bf:ef:a2:73:4d",
+      "schema": {
+        "columns": [
+          {
+            "name": "id",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "matched_text",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "pattern_name",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "tools_in_run",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "ts",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": []
+      },
+      "created_at_formats": []
+    },
     "gate_verdict_counts": {
       "digest": "1a:1d:5e:12:9e:0b:ce:f1:53:cf:0d:d6:85:d9:ad:00:f4:e1:f8:26:e8:15:dd:6d:2c:ac:b7:34:11:da:14:88",
       "schema": {
@@ -22863,7 +22928,7 @@
       ]
     },
     "goal_pursuit_steps": {
-      "digest": "35:ee:5c:09:df:2f:eb:c6:cb:84:c6:d9:9f:4c:bc:ed:2d:17:72:5e:25:38:0f:ec:1f:09:40:56:f0:e7:e4:67",
+      "digest": "c5:50:dc:ed:08:76:9d:b4:8b:34:c1:fe:63:1a:64:ae:88:0a:9a:6d:2f:3a:87:c4:8a:34:36:28:92:18:96:65",
       "schema": {
         "columns": [
           {
@@ -22871,6 +22936,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "baseline_measured",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "1",
             "pk": 0,
             "hidden": 0
           },
@@ -25431,7 +25504,7 @@
       "created_at_formats": []
     },
     "long_horizon_goal_updates": {
-      "digest": "be:65:48:61:36:e0:4b:18:24:e3:46:7c:f0:85:8b:00:d1:be:a5:1d:32:e6:e4:53:ca:08:5b:b6:5a:49:76:49",
+      "digest": "a5:4f:7a:86:8b:67:f6:ed:58:46:f5:43:73:a6:59:e0:50:48:75:5e:98:5f:3b:a8:e4:86:96:81:2c:27:28:aa",
       "schema": {
         "columns": [
           {
@@ -25468,6 +25541,14 @@
           },
           {
             "name": "progress_delta",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "progress_measured",
             "type": "INTEGER",
             "nullable": true,
             "default": null,
@@ -25542,7 +25623,7 @@
       ]
     },
     "long_horizon_goals": {
-      "digest": "fb:ad:63:ab:a9:98:e6:22:bb:26:c1:2b:94:8f:33:1b:37:d8:be:b7:42:30:b0:5b:fe:6a:f4:e0:91:6d:86:2c",
+      "digest": "86:08:2a:c1:0f:11:c2:14:fa:93:ec:67:07:d1:a0:0a:0a:fe:17:47:6b:f6:71:ac:a5:e2:9d:d2:fa:9f:6d:12",
       "schema": {
         "columns": [
           {
@@ -25598,6 +25679,14 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "50",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "progress_measured",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "1",
             "pk": 0,
             "hidden": 0
           },

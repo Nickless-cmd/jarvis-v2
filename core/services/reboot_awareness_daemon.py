@@ -114,7 +114,7 @@ def _parse_ts(value: Any) -> datetime | None:
         return None
     try:
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except Exception:
+    except Exception:  # ikke et læsbart tidsstempel
         return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
@@ -146,7 +146,7 @@ def _process_start_at() -> datetime | None:
             return None
         return datetime.fromtimestamp(
             btime + start_ticks / ticks_per_second, tz=UTC)
-    except Exception:
+    except Exception:  # ikke-Linux eller læsefejl — tidspunktet er ukendt
         return None
 
 
@@ -170,7 +170,7 @@ def _classify_restart(data: dict[str, Any], prev_pid: Any) -> tuple[str, bool]:
     try:
         if int(shutdown_pid) != int(prev_pid):
             return "unexpected", False
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # pid er ikke numerisk — kan ikke bekræftes
         return "unexpected", False
     if _parse_ts(data.get("last_shutdown_at")) is None:
         return "unexpected", False

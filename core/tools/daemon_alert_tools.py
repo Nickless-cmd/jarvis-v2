@@ -9,6 +9,7 @@ from typing import Any
 _ALERT_STATE_PATH = Path.home() / ".jarvis-v2" / "state" / "daemon_alerts.json"
 _DEFAULT_THRESHOLD = 2.5  # alert if hours_since_last_run > threshold * cadence_hours
 _ALERT_COOLDOWN_HOURS = 2.0  # don't re-alert for same daemon within this window
+_MIN_ALERT_HOURS = 1.0  # short cadences must tolerate ordinary heartbeat gaps
 
 
 def _load_alert_state() -> dict:
@@ -102,6 +103,7 @@ def _exec_daemon_health_alert(args: dict[str, Any]) -> dict[str, Any]:
 
     boot = _process_start_time()
     overdue = []
+    state_changed = False
     for d in daemons:
         if not d.get("enabled"):
             continue
@@ -115,10 +117,24 @@ def _exec_daemon_health_alert(args: dict[str, Any]) -> dict[str, Any]:
             continue  # never run — not an alert condition (daemon may not have fired yet)
 
         cadence_hours = cadence_min / 60
-        threshold_hours = threshold_multiplier * cadence_hours
+        threshold_hours = max(_MIN_ALERT_HOURS, threshold_multiplier * cadence_hours)
+
+        # A fresh execution after the alert is evidence of recovery; merely
+        # entering boot grace or changing a threshold is not.
+        name = str(d["name"])
+        last_alert = _parse_dt(alert_state["last_alerted"].get(name))
+        last_run = _parse_dt(d.get("last_run_at"))
+        if hours_since <= threshold_hours and last_alert and last_run and last_run > last_alert:
+            try:
+                from core.services.background_attention import report_background_recovered
+                recovered = report_background_recovered(source_kind="daemon-watch", source_id=name)
+                if recovered.get("status") == "ok":
+                    del alert_state["last_alerted"][name]
+                    state_changed = True
+            except Exception:  # retain the marker so the next check retries recovery
+                pass
 
         if hours_since > threshold_hours:
-            name = str(d["name"])
             last_alerted_iso = alert_state["last_alerted"].get(name, "")
             last_alerted_hours = _hours_since(last_alerted_iso)
 
@@ -187,6 +203,8 @@ def _exec_daemon_health_alert(args: dict[str, Any]) -> dict[str, Any]:
         # Record alert times
         for d in overdue:
             alert_state["last_alerted"][d["name"]] = now_iso
+        state_changed = True
+    if state_changed:
         _save_alert_state(alert_state)
 
     return {

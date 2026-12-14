@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11913/21420 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11915/21422 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11913/21420 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1003 | 1769 | 56% |
-| `core.services` | 8093 | 14643 | 55% |
+| `core.services` | 8095 | 14645 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1691,7 +1691,7 @@ Generated from source. 11913/21420 functions/methods documented (55%). The list 
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L36)
 - `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L438)
 - `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L469)
-- `core/services/non_visible_lane_execution.py` :: `fetch_github_copilot_models` (L1353)
+- `core/services/non_visible_lane_execution.py` :: `fetch_github_copilot_models` (L1378)
 - `core/services/non_visible_lane_execution.py` :: `local_lane_execution_truth` (L417)
 - `core/services/notes_connector.py` :: `add_note` (L84)
 - `core/services/notes_connector.py` :: `delete_note` (L114)

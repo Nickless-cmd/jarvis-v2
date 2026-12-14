@@ -1069,6 +1069,31 @@ def _execute_lane(*, message: str, truth: dict[str, object]) -> dict[str, object
         )
         output_tokens = _estimate_tokens(text)
     elif provider == "codex-cli":
+        # 2026-12-14: codex-cli deler de andre CLI-ruters 5-timers-kvote, men
+        # var den eneste dispatch-flade uden preflight (fundet i
+        # kvotedækningstjek 12/12-2026). Samme kontrakt som claude_dispatch:
+        # fail-open ved målefejl ligger i quota_preflight selv; her blokeres
+        # kun ved allow=False, og afvisningen bærer failure_kind=
+        # "quota_exhausted", så den kan skælnes fra en kodefejl.
+        from core.services.dispatch_quota import quota_preflight
+
+        preflight = quota_preflight("codex")
+        if not preflight["allow"]:
+            return {
+                "lane": lane,
+                "provider": provider,
+                "model": model,
+                "status": "error",
+                "execution_mode": f"provider-router-{lane}-lane",
+                "source": str(target.get("source") or ""),
+                "text": "",
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "cost_usd": 0.0,
+                "error": f"quota_exhausted: {preflight.get('reason') or 'quota exhausted'}",
+                "failure_kind": "quota_exhausted",
+                "resets_at": preflight.get("resets_at"),
+            }
         data = _execute_codex_cli(
             message=message,
             model=model,

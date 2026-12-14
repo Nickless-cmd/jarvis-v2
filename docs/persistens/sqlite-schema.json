@@ -10135,7 +10135,7 @@
       "created_at_formats": []
     },
     "chat_messages": {
-      "digest": "9e:19:6b:7f:d6:92:10:f5:61:bb:02:b7:1a:98:24:cc:2f:f9:1d:d6:3d:f2:cb:41:12:88:95:24:7b:92:d6:dc",
+      "digest": "dc:7d:12:f0:f9:a4:91:75:99:a0:8f:d9:09:40:ea:6a:3b:93:42:5b:bf:68:7b:39:5b:0e:61:0e:c2:ab:82:f7",
       "schema": {
         "columns": [
           {
@@ -10211,6 +10211,14 @@
             "hidden": 0
           },
           {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "session_id",
             "type": "TEXT",
             "nullable": false,
@@ -10259,6 +10267,25 @@
               }
             ],
             "sql": "CREATE INDEX idx_chat_messages_rolle_tid ON chat_messages(role, created_at)"
+          },
+          {
+            "name": "idx_chat_messages_run_id",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "run_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_chat_messages_run_id ON chat_messages(run_id) WHERE run_id != ''"
           },
           {
             "name": "idx_chat_messages_session_id",

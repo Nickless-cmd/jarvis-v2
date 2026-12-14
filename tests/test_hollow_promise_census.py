@@ -212,7 +212,8 @@ def test_escaped_er_none_naar_kilderne_modsiger_hinanden(db):
 # brugermeddelelser er NULL, og `t.created_at > NULL` er NULL — så COUNT blev
 # 0 uanset hvor mange værktøjer kørslen faktisk kaldte. Autonome kørsler blev
 # dermed pr. konstruktion dømt som «ingen værktøjskald».
-# Korrigeret grænse (COALESCE til ''): 8 af 69 i stedet for 137 af 409.
+# Den første rettelse (`COALESCE` til '') gav 8 af 69 i stedet for 137 af 409,
+# men lækkede værktøjer mellem autonome runs. Run-start er den endelige grænse.
 
 def _autonom_tur(c, session, model, minut, svar, med_vaerktoej):
     """En kørsel uden brugermeddelelse — sådan ser auto-heartbeat ud."""
@@ -245,6 +246,9 @@ def test_to_autonome_runs_i_samme_session_run_A_frikender_ikke_run_B(db):
     _autonom_tur(db, "auto-samme", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=True)
     _autonom_tur(db, "auto-samme", "vision", 20, "Lad mig hente loggen.", med_vaerktoej=False)
     r = hpc.census(24)
+    assert r["models"] == [
+        {"model": "vision", "turns": 2, "hollow": 1, "hollow_pct": 50.0},
+    ]
     assert r["hollow_total"] == 1
 
 

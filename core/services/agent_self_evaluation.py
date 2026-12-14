@@ -63,10 +63,15 @@ _PER_DAEMON_FAILURE = 8      # træk pr. fejlet daemon, gulv 0 for leddet
 # dér måles om posten blev registreret — her måles om handlingen blev
 # effektueret, og det er et andet spørgsmål.
 _EFFECTUERENDE_STATUS = frozenset({"executed", "sent"})
-_REACTION_MAX = 45           # så noget → dannede prioritet → handlede
+_REACTION_MAX = 35           # så noget → dannede prioritet → handlede
 _REACTION_NO_ACTION = 15     # prioriterede, men udrettede intet
 _IDLE_WITH_ACTION = 20       # intet at reagere på; ledig drift udrettede noget
-_NOVELTY_MAX = 35
+_NOVELTY_MAX = 10
+_OUTCOME_MAX = 35            # bestået verify uden lokale værktøjsfejl
+_UNVERIFIED_OUTCOME = 5      # dispatch havde udfald, men blev ikke efterprøvet
+_PER_FAILED_TOOL = 10
+_TOOL_FAILURE_STATUS = frozenset({"blocked", "denied", "error", "failed", "timeout"})
+_TOOL_SUCCESS_STATUS = frozenset({"completed", "executed", "ok", "passed", "sent", "success"})
 _GOAL_STALE_DAYS = 14
 # 28/10-2026: var 3. Et LANGTIDSMÅL er pr. definition noget der strækker sig
 # over uger — med 3 dage var alle fem aktive mål altid «stale», og så
@@ -93,7 +98,7 @@ _GOAL_STALE_DAYS = 14
 # `forgetting_curve.py`, ikke af slaget. Et slag kunne altså score 100 ved at
 # sove mens en baggrundsdaemon arbejdede.
 #
-# Alle fire led læses nu af `tick_result`, som `tick_with_phases` returnerer.
+# Alle fem led læses nu af `tick_result`, som `tick_with_phases` returnerer.
 # Intet led rører en global tabel.
 
 
@@ -264,6 +269,77 @@ def _score_novelty(nu: list[str], foer: list[str] | None) -> tuple[int, str]:
     return 0, "samme handlinger som forrige slag"
 
 
+def _score_outcome(
+    act: dict[str, Any], actions: list[str],
+) -> tuple[int, str, int, int, bool]:
+    """0-35: blev slagets eget arbejde efterprøvet, og fejlede lokale kald?
+
+    Kun ``act.result`` læses. Et globalt event- eller værktøjsopslag kan ikke
+    henføre baggrundsarbejde til dette slag og må derfor aldrig give point her.
+    Den aktuelle dispatch-form bærer ``action_type``/``action_status``; nyere
+    dispatchere kan desuden bære deres egne ``tool_calls`` i samme resultat.
+    """
+    result = act.get("result") or {}
+    if not isinstance(result, dict):
+        return 0, "intet læsbart dispatch-udfald", 0, 0, False
+
+    tool_calls = result.get("tool_calls") or []
+    if not isinstance(tool_calls, list):
+        tool_calls = []
+    passed_verifies = 0
+    failed_tools = 0
+    for call in tool_calls:
+        if not isinstance(call, dict):
+            continue
+        function = call.get("function") or {}
+        name = str(
+            call.get("name") or call.get("tool")
+            or (function.get("name") if isinstance(function, dict) else "")
+            or ""
+        ).strip().lower()
+        call_result = call.get("result") or {}
+        nested_status = (
+            call_result.get("status") if isinstance(call_result, dict) else ""
+        )
+        status = str(call.get("status") or nested_status or "").strip().lower()
+        if status in _TOOL_FAILURE_STATUS:
+            failed_tools += 1
+        elif name.startswith("verify") and status in _TOOL_SUCCESS_STATUS:
+            passed_verifies += 1
+
+    dispatch_had_outcome, _ = _dispatch_udrettede(act)
+    action_type = str(result.get("action_type") or "").strip().lower()
+    action_status = str(result.get("action_status") or "").strip().lower()
+    # Den nuværende dispatch-form har ét action-kald og ingen ``tool_calls``-
+    # liste. Dets fejlede status er derfor selv det lokale værktøjsfejlsignal.
+    if not tool_calls and action_type and action_status in _TOOL_FAILURE_STATUS:
+        failed_tools = 1
+    if (
+        action_type.startswith("verify")
+        and action_status in _TOOL_SUCCESS_STATUS
+        and dispatch_had_outcome
+    ):
+        passed_verifies += 1
+
+    if not actions:
+        base = 0
+        note = "ingen handling at efterprøve"
+    elif passed_verifies:
+        base = _OUTCOME_MAX
+        note = f"{passed_verifies} verify bestod"
+    elif dispatch_had_outcome:
+        base = _UNVERIFIED_OUTCOME
+        note = "dispatch havde udfald, men ingen verify bestod"
+    else:
+        base = 0
+        note = "arbejdet havde intet efterprøvet udfald"
+
+    point = max(0, base - _PER_FAILED_TOOL * failed_tools)
+    if failed_tools:
+        note += f", {failed_tools} fejlet værktøjskald"
+    return point, note, passed_verifies, failed_tools, dispatch_had_outcome
+
+
 def _slim_history(evals: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Behold fuld detalje i de nyeste poster, skær den af de ældre.
 
@@ -288,11 +364,12 @@ def _slim_history(evals: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
     """Score et slag på hvad SLAGET SELV rapporterede — intet globalt opslag.
 
-    Fire led, max 100:
+    Fem led, max 100:
       +10  sund tid (0 < elapsed < 180s) — ren fornuftskontrol, ikke en dom
       0-10 daemon-sweepet kørte, minus 8 pr. fejlet daemon
-      0-45 reaktion: så slaget noget der krævede handling, og handlede det?
-      0-35 nyhed: er slagets egne handlinger anderledes end sidste slags?
+      0-35 reaktion: så slaget noget der krævede handling, og handlede det?
+      0-10 nyhed: er slagets egne handlinger anderledes end sidste slags?
+      0-35 udfald: bestod lokal verify, fejlede kald, havde dispatch udfald?
 
     3/11-2026 (aften): det tidligere spor-led læste `events` globalt, men
     tabellen har ingen kolonne der binder et event til det slag der målte det.
@@ -357,6 +434,13 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
     score += nyhed_point
     notes.append(f"nyhed: {nyhed_note} → {nyhed_point}p")
 
+    # 5. Udfald — kun data båret af dette slags eget act-resultat.
+    udfald_point, udfald_note, passed_verifies, failed_tools, had_outcome = (
+        _score_outcome(act, actions)
+    )
+    score += udfald_point
+    notes.append(f"udfald: {udfald_note} → {udfald_point}p")
+
     score = max(0, min(100, score))
     nu = datetime.now(UTC)
     eval_record = {
@@ -373,6 +457,9 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
         "priorities": [str(p)[:60] for p in priorities][:10],
         "daemon_koert": int(indre.get("koert") or 0),
         "daemon_fejlet": int(indre.get("fejlet") or 0),
+        "passed_verifies": passed_verifies,
+        "failed_tool_calls": failed_tools,
+        "dispatch_had_outcome": had_outcome,
     }
 
     # Persist (rolling window)

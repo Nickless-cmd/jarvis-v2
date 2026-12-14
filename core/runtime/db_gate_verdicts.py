@@ -134,3 +134,41 @@ def summary() -> dict[str, dict[str, Any]]:
         non_green = entry["total"] - entry["green"]
         entry["non_green_pct"] = round(100.0 * non_green / total, 2)
     return out
+
+
+# ── Revisionsspor: én post pr. dom (side-81783a270c) ─────────────────────
+def _ensure_claim_audit_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS fabricated_claim_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT NOT NULL,
+            run_id TEXT NOT NULL DEFAULT '',
+            session_id TEXT NOT NULL DEFAULT '',
+            pattern_name TEXT NOT NULL,
+            matched_text TEXT NOT NULL,
+            tools_in_run TEXT NOT NULL DEFAULT '[]'
+        )
+        """
+    )
+
+
+def record_claim_audit(*, run_id: str, session_id: str, pattern_name: str,
+                       matched_text: str, tools_in_run: list[str]) -> None:
+    """Gem ÉN dom med sit match. Kaster ValueError hvis match/mønster mangler —
+    en dom uden sit match kan ikke efterprøves. DB-fejl propageres til kalderen
+    (adapteren logger dem; de sluges ikke her)."""
+    import json
+    if not str(matched_text or "").strip() or not str(pattern_name or "").strip():
+        raise ValueError("claim audit kræver pattern_name og matched_text")
+    with connect() as conn:
+        _ensure_claim_audit_table(conn)
+        conn.execute(
+            "INSERT INTO fabricated_claim_audit "
+            "(ts, run_id, session_id, pattern_name, matched_text, tools_in_run) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (datetime.now(UTC).isoformat(), str(run_id or ""), str(session_id or ""),
+             str(pattern_name), str(matched_text)[:150],
+             json.dumps(sorted(str(t) for t in (tools_in_run or [])))),
+        )
+        conn.commit()

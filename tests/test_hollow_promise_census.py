@@ -86,20 +86,6 @@ def test_raten_regnes_pr_model(db):
     assert pr_model["flash"]["hollow_pct"] == 0.0
 
 
-def test_escaped_er_dem_vaernet_IKKE_greb(db):
-    """Tallet der betyder noget. Et værn der fanger 12 af 31 ser perfekt ud
-    hvis man kun tæller sine egne fangster."""
-    for i, minut in enumerate((10, 20, 30)):
-        _tur(db, "s1", "vision", minut, "Lad mig tjekke config'en.", med_vaerktoej=False)
-    db.execute("INSERT INTO events VALUES (?,?,?)",
-               ("runtime.hollow_promise_detected", "{}", _tid(11)))
-    db.commit()
-    r = hpc.census(24)
-    assert r["hollow_total"] == 3
-    assert r["guard_detected"] == 1
-    assert r["escaped"] == 2
-
-
 def test_overlappende_runs_taeller_ikke_samme_svar_flere_gange(db):
     """Første udgave brugte et JOIN og matchede ét svar mod hvert overlappende
     run — 1.959 «ture» hvor der var nogle få snese."""
@@ -198,18 +184,6 @@ def test_escaped_er_none_naar_kilderne_modsiger_hinanden(db):
     assert r["sources_consistent"] is False
 
 
-def test_escaped_er_et_loft_naar_kilderne_er_enige(db):
-    """Den ikke-negative gren: differencen er et LOFT, ikke en ægte rate."""
-    for i, minut in enumerate((10, 20, 30, 40)):
-        _tur(db, "s1", "vision", minut, "Lad mig tjekke config'en.", med_vaerktoej=False)
-    db.execute("INSERT INTO events VALUES (?,?,?)",
-               ("runtime.hollow_promise_detected", "{}", _tid(11)))
-    db.commit()
-    r = hpc.census(24)
-    assert r["escaped"] == 3
-    assert r["sources_consistent"] is True
-
-
 # ── Den autonome tur har ingen bruger at måle «før» imod (13/12-2026) ────────
 # MÅLT i drift (7 døgn, 1.181 assistantsvar): 137 flag med den gamle grænse.
 # 114 af dem lå i sessioner UDEN nogen bruger-række, og 103 af dem tilhørte
@@ -242,3 +216,41 @@ def test_autonom_tur_helt_uden_vaerktoejer_er_stadig_tom(db):
     """Retningen må ikke blive «alt autonome er fint» — intet kald er intet kald."""
     _autonom_tur(db, "auto-2", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
     assert hpc.census(24)["hollow_total"] == 1
+
+
+# ── side-af453b29a5 / side-82da7dd782 ────────────────────────────────────────
+
+def test_to_autonome_runs_i_samme_session_run_A_frikender_ikke_run_B(db):
+    """Kryds-run-lækage: grænsen var '' uden bruger-række, så A's værktøj talte for B."""
+    _autonom_tur(db, "auto-samme", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=True)
+    _autonom_tur(db, "auto-samme", "vision", 20, "Lad mig hente loggen.", med_vaerktoej=False)
+    r = hpc.census(24)
+    assert r["hollow_total"] == 1
+
+
+def _med_guard(db, antal):
+    for i in range(antal):
+        db.execute("INSERT INTO events VALUES (?,?,?)",
+                   ("runtime.hollow_promise_detected", "{}", _tid(11, i)))
+    db.commit()
+
+
+def test_escaped_er_aldrig_et_tal_og_kan_ikke_skifte_fortegn_mellem_vinduer(db):
+    """Samme data, to «vinduer» (guard-antal under/over census) → samme konklusion."""
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    _med_guard(db, 0)
+    under = hpc.census(24)
+    _med_guard(db, 3)
+    over = hpc.census(168)
+    for r in (under, over):
+        assert r["escaped"] is None
+        assert r["sources_consistent"] is False
+    assert under["hollow_total"] == over["hollow_total"] == 1
+
+
+def test_loefte_i_census_og_grebet_taelles_ikke_to_gange(db):
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
+    _med_guard(db, 1)
+    r = hpc.census(24)
+    assert r["hollow_total"] == 1 and r["guard_detected"] == 1
+    assert r["escaped"] is None  # ingen subtraktion af uidentitetsmatchede mængder

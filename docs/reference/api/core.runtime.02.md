@@ -302,6 +302,8 @@ _Gate-verdict-ledger — PERSISTENT optælling af hvert governet gate-udfald._
 | function | `apply_deltas` | `(deltas)` | UPSERT en batch af akkumulerede tæller-deltas. Returnerer antal rækker rørt. | [src](../../../core/runtime/db_gate_verdicts.py#L48) |
 | function | `read_counts` | `(nerve=…)` | Læs aggregerede tællere. Filtrér på nerve hvis givet. Selv-sikker → [] ved fejl. | [src](../../../core/runtime/db_gate_verdicts.py#L91) |
 | function | `summary` | `()` | Aggregér pr. nerve: {nerve: {cluster, total, green, yellow, red, skip, | [src](../../../core/runtime/db_gate_verdicts.py#L112) |
+| function | `_ensure_claim_audit_table` | `(conn)` | — | [src](../../../core/runtime/db_gate_verdicts.py#L140) |
+| function | `record_claim_audit` | `(*, run_id, session_id, pattern_name, matched_text, tools_in_run)` | Gem ÉN dom med sit match. Kaster ValueError hvis match/mønster mangler — | [src](../../../core/runtime/db_gate_verdicts.py#L156) |
 
 ## `core/runtime/db_goal_pursuit.py`
 _SQLite-lager for Active Pursuit — fra langsigtet mål til arbejdsskridt og evaluering._
@@ -465,13 +467,13 @@ _`lessons` — the one store for what Jarvis learns from mistakes._
 | function | `_jaccard` | `(a, b)` | — | [src](../../../core/runtime/db_lessons.py#L105) |
 | function | `_find_match` | `(conn, key)` | — | [src](../../../core/runtime/db_lessons.py#L112) |
 | function | `upsert_lesson` | `(*, signature, lesson, source, user_words=…, jarvis_words=…, activate=…, now=…)` | Insert or reinforce a lesson. Returns the stored row plus ``outcome``: | [src](../../../core/runtime/db_lessons.py#L128) |
-| function | `get_lesson` | `(lesson_id)` | — | [src](../../../core/runtime/db_lessons.py#L185) |
-| function | `list_lessons` | `(*, status=…, limit=…, source=…)` | — | [src](../../../core/runtime/db_lessons.py#L192) |
-| function | `count_lessons` | `(*, status=…)` | — | [src](../../../core/runtime/db_lessons.py#L212) |
-| function | `find_similar_lessons` | `(text, *, limit=…, status=…)` | Active lessons most similar to ``text`` (BM25 over signature + lesson). | [src](../../../core/runtime/db_lessons.py#L222) |
-| function | `record_repeat` | `(lesson_id, *, now=…)` | — | [src](../../../core/runtime/db_lessons.py#L249) |
-| function | `retire_stale` | `(*, days=…, min_evidence=…, now=…)` | Retire proposed/active lessons with evidence < min_evidence, no repeat, | [src](../../../core/runtime/db_lessons.py#L262) |
-| function | `set_lesson_status` | `(lesson_id, status)` | Saet en lektions status. Returnerer raekken bagefter, eller None. | [src](../../../core/runtime/db_lessons.py#L278) |
+| function | `get_lesson` | `(lesson_id)` | — | [src](../../../core/runtime/db_lessons.py#L186) |
+| function | `list_lessons` | `(*, status=…, limit=…, source=…)` | — | [src](../../../core/runtime/db_lessons.py#L193) |
+| function | `count_lessons` | `(*, status=…)` | — | [src](../../../core/runtime/db_lessons.py#L213) |
+| function | `find_similar_lessons` | `(text, *, limit=…, status=…)` | Active lessons most similar to ``text`` (BM25 over signature + lesson). | [src](../../../core/runtime/db_lessons.py#L223) |
+| function | `record_repeat` | `(lesson_id, *, now=…)` | — | [src](../../../core/runtime/db_lessons.py#L250) |
+| function | `retire_stale` | `(*, days=…, min_evidence=…, now=…)` | Retire proposed/active lessons with evidence < min_evidence, no repeat, | [src](../../../core/runtime/db_lessons.py#L263) |
+| function | `set_lesson_status` | `(lesson_id, status)` | Saet en lektions status. Returnerer raekken bagefter, eller None. | [src](../../../core/runtime/db_lessons.py#L279) |
 
 ## `core/runtime/db_memory_suppressions.py`
 _Undertrykkelse af erindringer — «don't mention this again»._

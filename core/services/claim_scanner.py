@@ -595,6 +595,44 @@ class FabricatedClaim:
     actual_tools: tuple[str, ...]
 
 
+# ── Negation og attribution (side-81783a270c) ───────────────────────────
+# En match er kun MIN påstand hvis den hverken er negeret, citeret eller
+# tillagt en anden. Vinduet er ca. 40 tegn FØR matchet, afskåret ved
+# sætningsgrænsen så en «ikke» i forrige sætning ikke frikender denne.
+_NEGATION_WINDOW = 40
+_NEGATION_RE = re.compile(
+    r"\b(?:ikke|aldrig|ingen|ikke\s+endnu|hverken|nej)\b", re.IGNORECASE
+)
+_ATTRIBUTION_RE = re.compile(
+    r"\b(?:du|dig|agent\w*|reporter\w*|executor\w*|peer\w*|bjørn|han|hun)\b"
+    r"[^.!?\n]{0,25}$",
+    re.IGNORECASE,
+)
+
+
+def _sentence_before(text: str, start: int) -> str:
+    window = text[max(0, start - _NEGATION_WINDOW):start]
+    cut = max(window.rfind(c) for c in ".!?\n")
+    return window[cut + 1:] if cut >= 0 else window
+
+
+def _inside_quote(text: str, start: int) -> bool:
+    before = text[:start]
+    return (before.count("«") > before.count("»")) or before.count('"') % 2 == 1
+
+
+def classify_claim_match(text: str, match: "re.Match[str]") -> str:
+    """'own' | 'negated' | 'attributed' | 'quoted' for et match i text."""
+    if _inside_quote(text, match.start()):
+        return "quoted"
+    before = _sentence_before(text, match.start())
+    if _NEGATION_RE.search(before):
+        return "negated"
+    if _ATTRIBUTION_RE.search(before):
+        return "attributed"
+    return "own"
+
+
 # pattern_name, regex, required-any-of tool-categories
 #
 # MÅLT 12/12-2026: fem af ti navne heri fandtes ikke i produktet —
@@ -688,7 +726,11 @@ def detect_fabricated_work_claims(
     actual_lower = {str(n).lower() for n in (tool_call_names or [])}
     findings: list[FabricatedClaim] = []
     for name, pattern, required in _WORK_CLAIM_PATTERNS:
-        match = pattern.search(text)
+        match = next(
+            (m for m in pattern.finditer(text)
+             if classify_claim_match(text, m) == "own"),
+            None,
+        )
         if not match:
             continue
         required_lower = {r.lower() for r in required}

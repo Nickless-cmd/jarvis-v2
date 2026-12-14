@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11908/21412 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11912/21419 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,11 +27,11 @@ Generated from source. 11908/21412 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1002 | 1767 | 56% |
-| `core.services` | 8091 | 14639 | 55% |
+| `core.runtime` | 1003 | 1769 | 56% |
+| `core.services` | 8093 | 14643 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 163 | 252 | 64% |
+| `core.services.prompt_sections` | 164 | 253 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
@@ -601,11 +601,11 @@ Generated from source. 11908/21412 functions/methods documented (55%). The list 
 - `core/runtime/db_heartbeat.py` :: `record_heartbeat_runtime_tick` (L639)
 - `core/runtime/db_heartbeat.py` :: `upsert_heartbeat_runtime_state` (L462)
 - `core/runtime/db_instrument.py` :: `set_file_hash` (L68)
-- `core/runtime/db_lessons.py` :: `count_lessons` (L212)
+- `core/runtime/db_lessons.py` :: `count_lessons` (L213)
 - `core/runtime/db_lessons.py` :: `ensure_lessons_table` (L72)
-- `core/runtime/db_lessons.py` :: `get_lesson` (L185)
-- `core/runtime/db_lessons.py` :: `list_lessons` (L192)
-- `core/runtime/db_lessons.py` :: `record_repeat` (L249)
+- `core/runtime/db_lessons.py` :: `get_lesson` (L186)
+- `core/runtime/db_lessons.py` :: `list_lessons` (L193)
+- `core/runtime/db_lessons.py` :: `record_repeat` (L250)
 - `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L318)
 - `core/runtime/db_private_brain.py` :: `insert_private_brain_record` (L147)
 - `core/runtime/db_private_brain.py` :: `list_private_brain_records` (L187)
@@ -1457,7 +1457,7 @@ Generated from source. 11908/21412 functions/methods documented (55%). The list 
 - `core/services/hf_connector.py` :: `search_models` (L67)
 - `core/services/hollow_promise_round.py` :: `note_detected` (L58)
 - `core/services/hollow_promise_round.py` :: `supports_forced_tool_choice` (L33)
-- `core/services/identity_drift_daemon.py` :: `build_identity_drift_surface` (L318)
+- `core/services/identity_drift_daemon.py` :: `build_identity_drift_surface` (L340)
 - `core/services/identity_guard.py` :: `reset_pushback` (L97)
 - `core/services/identity_mutation_log.py` :: `list_mutations` (L206)
 - `core/services/idle_consolidation.py` :: `build_idle_consolidation_surface` (L312)

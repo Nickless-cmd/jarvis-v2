@@ -9,9 +9,12 @@ Disse tre hører til TruthGate-clusteret (post_output, kognitiv → fail-OPEN).
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from core.services.gate_kernel import Decision, GateClass, Verdict
+
+logger = logging.getLogger(__name__)
 
 
 def claim_scanner_adapter(ctx: dict[str, Any]) -> Verdict:
@@ -51,6 +54,19 @@ def fabricated_claim_adapter(ctx: dict[str, Any]) -> Verdict:
     if not claims:
         return Verdict("fabricated_claim", Decision.GREEN, "alle work-claims har tool-evidens")
     lead = claims[0]
+    # Revisionsspor: én post pr. fund, så en enkelt dom kan efterprøves.
+    from core.runtime.db_gate_verdicts import record_claim_audit
+    for _c in claims:
+        try:
+            record_claim_audit(
+                run_id=str(ctx.get("run_id") or ""),
+                session_id=str(ctx.get("session_id") or ""),
+                pattern_name=_c.pattern_name,
+                matched_text=_c.matched_text,
+                tools_in_run=list(tools),
+            )
+        except Exception:
+            logger.warning("fabricated_claim audit-skrivning fejlede", exc_info=True)
     return Verdict(
         "fabricated_claim",
         Decision.YELLOW,

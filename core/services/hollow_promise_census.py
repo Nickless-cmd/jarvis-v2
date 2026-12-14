@@ -14,9 +14,8 @@ To kilder, med vilje:
    hvis der ikke blev kaldt ét eneste værktøj mellem brugerens besked og svaret,
    OG svaret lover en handling.
 
-Forskellen mellem de to ER tallet der betyder noget: **hvor mange slap forbi
-værnet.** Et værn der fanger 8 af 29 ser perfekt ud hvis man kun tæller sine
-egne fangster.
+Forskellen mellem de to er IKKE en ægte mængdedifference (populationerne
+overlapper kun delvist og er ikke run-matchet), så `escaped` er `None`.
 
 Ingen ny sandhed opfindes — begge tabeller findes i forvejen (Eventbus-reglen:
 Centralen læser projektioner, den opfinder ikke en anden sandhed).
@@ -42,13 +41,24 @@ _MODEL_FOR_MSG = """(
     ORDER BY r.started_at DESC LIMIT 1)"""
 
 # Blev der kaldt ét eneste værktøj mellem brugerens besked og dette svar?
-_TOOLS_SINCE_USER = """(
+# Nedre grænse = seneste bruger-besked FØR svaret, men aldrig tidligere end
+# starten af det run svaret hører til. Autonome runs har ingen bruger-række;
+# den gamle `COALESCE(..., '')` gjorde grænsen til «begyndelsen af tiden», så
+# run A's værktøjer frikendte run B i samme session (13/12-2026).
+_RUN_START = """(
+    SELECT r.started_at FROM visible_runs r
+    WHERE m.created_at BETWEEN r.started_at AND r.finished_at
+    ORDER BY r.started_at DESC LIMIT 1)"""
+
+_TOOLS_SINCE_USER = f"""(
     SELECT COUNT(*) FROM chat_messages t
     WHERE t.session_id = m.session_id AND t.role = 'tool'
-      AND t.created_at > COALESCE((
-            SELECT MAX(u.created_at) FROM chat_messages u
-            WHERE u.session_id = m.session_id AND u.role = 'user'
-              AND u.created_at < m.created_at), '')
+      AND t.created_at > MAX(
+            COALESCE((
+              SELECT MAX(u.created_at) FROM chat_messages u
+              WHERE u.session_id = m.session_id AND u.role = 'user'
+                AND u.created_at < m.created_at), ''),
+            COALESCE({_RUN_START}, ''))
       AND t.created_at < m.created_at)"""
 
 _CENSUS_SQL = f"""
@@ -136,9 +146,8 @@ def census(hours: int = 24) -> dict[str, Any]:
     # gav ca. 135 løfter mod 238 fyringer — differencen bliver NEGATIV.
     # Den gamle `max(..., 0)` gjorde den uenighed til «nul slap forbi»: samme
     # adfærd, modsatrettet konklusion, alt efter hvilket vindue man kiggede i.
-    # Derfor er differencen kun et LOFT når den er ikke-negativ; ellers `None`,
-    # så «ikke målbart» ikke kan læses som «nul».
-    forskel = tomme - grebet["detected"]
+    # Derfor er `escaped` ALTID `None` indtil et run_id-match findes
+    # (side-82da7dd782 / side-af453b29a5).
     return {
         "available": True,
         "window_hours": int(hours),
@@ -146,10 +155,13 @@ def census(hours: int = 24) -> dict[str, Any]:
         "hollow_total": tomme,
         "guard_detected": grebet["detected"],
         "guard_resolved": grebet["resolved"],
-        # Loft over hvor mange der slap forbi — kun når kilderne ikke modsiger
-        # hinanden. `None` betyder at de gør, ikke at nul slap forbi.
-        "escaped": forskel if forskel >= 0 else None,
-        "sources_consistent": forskel >= 0,
+        # `None` = ikke målbart. Der findes intet identitetsmatch mellem
+        # populationerne: census tæller værktøjsløse svar pr. workspace;
+        # værnets events er globale, bærer ingen workspace og fyrer også når
+        # der er kaldt værktøjer tidligere i turen. Differencen er hverken loft
+        # eller gulv — og et fortegnsskift mellem vinduer er artefakt.
+        "escaped": None,
+        "sources_consistent": False,
     }
 
 

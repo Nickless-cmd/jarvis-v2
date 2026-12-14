@@ -168,11 +168,12 @@ def upsert_lesson(
             status = "active"
         conn.execute(
             "UPDATE lessons SET evidence_count = ?, repeated_count = ?, status = ?, last_at = ?, "
+            "lesson = ?, "
             "last_repeated_at = CASE WHEN ? THEN ? ELSE last_repeated_at END, "
             "user_words = CASE WHEN ? != '' THEN ? ELSE user_words END, "
             "jarvis_words = CASE WHEN ? != '' THEN ? ELSE jarvis_words END "
             "WHERE id = ?",
-            (evidence, repeated, status, ts, 1 if was_active else 0, ts,
+            (evidence, repeated, status, ts, lesson_text, 1 if was_active else 0, ts,
              str(user_words or ""), str(user_words or "")[:600],
              str(jarvis_words or ""), str(jarvis_words or "")[:600], existing["id"]),
         )

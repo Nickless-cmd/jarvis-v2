@@ -79,6 +79,28 @@ def _workspace_dir() -> Path:
         return Path(os.environ.get("JARVIS_HOME") or Path.home() / ".jarvis-v2") / "shared"
 
 
+def _dir_for(filename: str, shared: Path) -> Path:
+    """Hvor filen FAKTISK læses fra af prompten.
+
+    STANDING_ORDERS.md læses kun fra ejerens workspace (prompt_contract +
+    anthropic_identity; den er ikke i shared-fallbacken). Målt 14/12-2026:
+    shared/-kopien var 42 linjer og forældet mod workspacets 68, så driften
+    blev målt på en fil ingen læser. Derfor peger den her på workspacet; en
+    shared/-kopi er død og må fjernes uden at drift-vagten mister noget.
+    """
+    if filename != "STANDING_ORDERS.md":
+        return shared
+    try:
+        from core.runtime.workspace_paths import workspace_dir_or_owner
+        ws = workspace_dir_or_owner()
+    except Exception as exc:
+        # Drift-tick'et må ikke vælte på et workspace-opslag; shared er den
+        # fil der blev målt før ændringen, så faldet er ikke et gæt.
+        logger.debug("identity_drift: workspace-opslag fejlede, bruger shared: %s", exc)
+        return shared
+    return ws if (ws / filename).exists() else shared
+
+
 def _was_change_logged(filename: str, change_at: datetime) -> bool:
     """Check identity_mutation_log for any entry on this file within
     the lookback window. Returns True = legitimate logged edit.
@@ -291,7 +313,7 @@ def tick_identity_drift_daemon() -> dict[str, object]:
     drift_count = 0
     for filename in _WATCHED_FILES:
         try:
-            r = _check_one_file(workspace_dir, filename, now)
+            r = _check_one_file(_dir_for(filename, workspace_dir), filename, now)
         except Exception as exc:
             logger.warning(
                 "identity_drift: %s check failed: %s", filename, exc, exc_info=True,

@@ -250,3 +250,29 @@ def test_without_core_section_head_is_used(tmp_path, monkeypatch):
     monkeypatch.setattr("core.services.workspace_crypto.read_text_for_path", lambda path: path.read_text(encoding="utf-8"))
     section = wf._workspace_file_section(p, label="USER.md", max_lines=10, max_chars=200)
     assert "første" in section and "anden" in section
+
+
+def test_core_section_counts_rules_not_fragments(tmp_path, monkeypatch):
+    """side-4a59f04cb5: kodehegn og indrykkede haler åd linjeloftet, så de sidste
+    bærende Kerne-regler blev klippet."""
+    from core.services.prompt_sections import workspace_files as wf
+    monkeypatch.setattr(wf, "_resolve_with_shared_fallback", lambda p: p)
+    body = ["- regel 1", "  ⚠️ hale til 1", "  ```", "  Actor: x", "  ```"]
+    body += [f"- regel {i}" for i in range(2, 6)]
+    p = tmp_path / "USER.md"
+    p.write_text("# U\n\n## Kerne\n\n" + "\n".join(body) + "\n\n## Andet\n- ude\n", encoding="utf-8")
+    section = wf._workspace_file_section(p, label="USER.md", max_lines=5, max_chars=200)
+    assert section is not None
+    for i in range(1, 6):
+        assert f"regel {i}" in section
+    assert "hale til 1 ``` Actor: x ```" in section
+    assert "ude" not in section
+
+
+def test_core_tail_too_long_to_merge_stays_separate(tmp_path, monkeypatch):
+    from core.services.prompt_sections import workspace_files as wf
+    monkeypatch.setattr(wf, "_resolve_with_shared_fallback", lambda p: p)
+    p = tmp_path / "USER.md"
+    p.write_text("## Kerne\n- kort\n  " + "y" * 60 + "\n", encoding="utf-8")
+    section = wf._workspace_file_section(p, label="U", max_lines=5, max_chars=40)
+    assert section.count("\n- ") == 1 + 1  # 'kort' + haleliniens egen (klippede) linje

@@ -119,17 +119,25 @@ class WorkContentProjection:
         for phase, text in parts:
             if not text:
                 continue
+            if phase == 'final_answer' and self._graense_sat():
+                # Grænsen er uforanderlig. En senere markør åbner ikke en ny
+                # besvarelse; teksten bliver syntese. Den læses alligevel uden
+                # for hovedfoldet, fordi klienten finder den FØRSTE grænse
+                # (`answerBoundaryIndex` er et `findIndex`) — semantisk rolle
+                # og visuel placering er to forskellige egenskaber.
+                #
+                # Nedgraderingen SKAL stå før fase-sammenligningen nedenfor.
+                # Stod den i else-grenen, blev hvert efterfølgende delta
+                # sammenlignet som `final_answer` mod den `commentary`-blok det
+                # selv havde åbnet, faldt i else-grenen og åbnede ENDNU en blok:
+                # én blok per delta, klippet midt i ord. Målt 14/12-2026 på
+                # persisterede beskeder: 775 tekstblokke i én besked, median
+                # 3 tegn, ord delt som «ber» + «ø» + «ring».
+                phase = 'commentary'
             block = self.blocks[self.text_index] if self.text_index is not None else None
             if block is not None and block.get('phase') == phase:
                 block['text'] += text
             else:
-                if phase == 'final_answer' and self._graense_sat():
-                    # Grænsen er uforanderlig. En senere markør åbner ikke en ny
-                    # besvarelse; teksten bliver syntese. Den læses alligevel uden
-                    # for hovedfoldet, fordi klienten finder den FØRSTE grænse
-                    # (`answerBoundaryIndex` er et `findIndex`) — semantisk rolle
-                    # og visuel placering er to forskellige egenskaber.
-                    phase = 'commentary'
                 self.text_index = len(self.blocks)
                 self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase}))
 

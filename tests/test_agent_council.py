@@ -824,3 +824,77 @@ def test_two_retries_of_the_same_failed_review_create_only_one_successor(rv):
     assert a2["status"] == "accepted" and a2["replayed"] is False
     assert a3["status"] == "accepted" and a3["replayed"] is True
     assert a3["assignment_id"] == a2["assignment_id"]
+
+
+# --- Krav 22-33 (14/12-2026): samtidighed, recovery, budget og mandat ---
+
+def test_a_replayed_review_starts_no_second_worker(rv, monkeypatch):
+    """Krav 2/23: et replay af et accepteret review starter ingen ny worker."""
+    b = rv.builder()
+    calls = []
+    monkeypatch.setattr(rv.cn.svc_, "_run_in_background", lambda fn: calls.append(fn))
+    a1 = rv.review(b["assignment_id"])
+    a2 = rv.review(b["assignment_id"])
+    assert a2["replayed"] is True and a2["assignment_id"] == a1["assignment_id"]
+    assert len(calls) == 1, "replay startede en ekstra worker"
+
+
+def test_a_late_terminal_message_cannot_overwrite_a_newer_outcome(rv):
+    """Krav 24: en sen terminalbesked fra det foerste forsoeg overskriver ikke udfaldet."""
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"])
+    rv.cn.c_.commit_terminal_outcome(assignment_id=a1["assignment_id"], status="failed",
+                                     summary="doede", error_code="CLI_BACKEND_FAILED",
+                                     only_from=("queued", "active", "waiting"))
+    a2 = rv.review(b["assignment_id"])
+    assert a2["assignment_id"] != a1["assignment_id"]
+    late = rv.cn.c_.commit_terminal_outcome(assignment_id=a1["assignment_id"], status="completed",
+                                            summary="for sent")
+    assert late["committed"] is False
+    row = rv.cn.c_.get_assignment(assignment_id=a1["assignment_id"], owner_user_id=O)
+    assert row["status"] == "failed"
+
+
+def test_a_review_reserves_budget_from_the_parents_pool(rv):
+    """Krav 25: reviewet reserverer gennem facadens autoritative parent-pulje."""
+    b = rv.builder()
+    out = rv.review(b["assignment_id"])
+    assert out["status"] == "accepted"
+    row = rv.cn.c_._conn().execute(
+        "SELECT status, granted_tokens FROM execution_budget_agent_reservations "
+        "WHERE assignment_id=?", (out["assignment_id"],)).fetchone()
+    assert row is not None, "reviewet har ingen budgetreservation"
+    assert row["status"] == "active" and row["granted_tokens"] > 0
+
+
+def test_two_review_requests_sum_their_reservations_on_the_parent(rv):
+    """Krav 26: budgettet summerer forbrug paa tvaers af reviewforsoeg."""
+    from core.services.agent_budget import budget_snapshot
+
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"], requirements="krav A")
+    a2 = rv.review(b["assignment_id"], requirements="krav B")
+    assert a1["status"] == "accepted" and a2["status"] == "accepted"
+    assert a1["assignment_id"] != a2["assignment_id"]
+    snap = budget_snapshot("jarvis", R)
+    assert snap.reserved_tokens == 2 * 16_000, snap.reserved_tokens
+
+
+def test_a_review_with_zero_requested_budget_gets_the_effective_role_budget(rv):
+    """Krav 29: budget 0 er ikke et null-loft — den faar rollens effektive budget."""
+    b = rv.builder()
+    out = rv.review(b["assignment_id"], budget_tokens=0)
+    assert out["status"] == "accepted"
+    row = rv.cn.c_._conn().execute(
+        "SELECT budget_json FROM agent_assignments WHERE assignment_id=?",
+        (out["assignment_id"],)).fetchone()
+    assert json.loads(row["budget_json"])["tokens"] == 16_000
+
+
+def test_a_review_key_from_another_session_cannot_cross_the_builders_session(rv):
+    """Krav 33: en review-noegle i en anden session er ikke et replay af denne."""
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"], idempotency_key="rev-cross")
+    assert a1["status"] == "accepted"
+    out = rv.review(b["assignment_id"], idempotency_key="rev-cross", origin_session_id="s2")
+    assert out["status"] == "error" and out["code"] == "INVALID_SCOPE"

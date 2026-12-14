@@ -80,6 +80,31 @@ def test_missing_review_is_refused(pe):
     assert out["code"] == "REVIEW_MISSING_OR_NEGATIVE" and status(pe, r) == "pending"
 
 
+# --- Krav 36-39 (14/12-2026): dommen og integrationen ---
+
+def test_a_failed_reviewer_cannot_record_a_positive_verdict(pe):
+    """Krav 36: en reviewer der fejlede kan ikke afgive en positiv integrationsdom."""
+    acc, _ = pe.finished()
+    r = pe.reviewer("revfail", done=False)
+    pe.c_.commit_terminal_outcome(assignment_id=r["assignment_id"], status="failed")
+    out = pol.record_review(owner_user_id=O, builder_assignment_id=acc["assignment_id"],
+                            reviewer_assignment_id=r["assignment_id"], verdict="approved")
+    assert out["code"] == "REVIEW_NOT_DONE"
+
+
+def test_a_negative_verdict_does_not_trigger_an_automatic_retry(pe):
+    """Krav 39: en negativ dom er en faglig leverance — ingen auto-retry/ny approval."""
+    acc, _ = pe.finished(); r = pe.ask(acc)
+    pe.review(acc, "rejected")
+    conn = pe.c_._conn()
+    n_assign = conn.execute("SELECT COUNT(*) FROM agent_assignments").fetchone()[0]
+    n_appr = conn.execute("SELECT COUNT(*) FROM agent_approvals").fetchone()[0]
+    out = decide(pe, r)
+    assert out["code"] == "REVIEW_MISSING_OR_NEGATIVE" and status(pe, r) == "pending"
+    assert conn.execute("SELECT COUNT(*) FROM agent_assignments").fetchone()[0] == n_assign
+    assert conn.execute("SELECT COUNT(*) FROM agent_approvals").fetchone()[0] == n_appr
+
+
 @pytest.mark.parametrize("verdict", ["blocked", "insufficient_evidence", "changes_requested", "rejected"])
 def test_non_positive_review_is_refused(pe, verdict):
     acc, _ = pe.finished(); r = pe.ask(acc)

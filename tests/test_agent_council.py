@@ -674,3 +674,42 @@ def test_a_terminal_failed_review_can_get_a_new_attempt(rv):
     assert a2["status"] == "accepted" and a2["replayed"] is False
     assert a2["assignment_id"] != a1["assignment_id"]
 
+
+
+# --- F06/F07/F08 (14/12-2026): reviewet gaar gennem facaden og binder sin ophav ---
+
+def test_a_review_from_a_new_parent_run_is_a_new_request(rv):
+    """F08: samme krav fra en SENERE samtaletur (ny parent-run) er en anden anmodning."""
+    from core.services.agent_budget import authorize_run_budget
+    authorize_run_budget("run-senere", unlimited=True, authorized_by=f"owner:{O}")
+    b = rv.builder()
+    a1 = rv.review(b["assignment_id"])
+    a2 = rv.review(b["assignment_id"], parent_run_id="run-senere")
+    assert a1["status"] == "accepted" and a2["status"] == "accepted", a2
+    assert a2["replayed"] is False
+    assert a2["assignment_id"] != a1["assignment_id"]
+
+
+def test_a_review_gets_a_persisted_mandate_from_the_facade(rv):
+    """F06: reviewet gik uden om facaden og fik derfor hverken mandat eller reservation."""
+    b = rv.builder()
+    out = rv.review(b["assignment_id"])
+    assert out["status"] == "accepted"
+    row = rv.cn.c_._conn().execute(
+        "SELECT mandate_id, tool_policy FROM agent_assignment_mandates WHERE assignment_id=?",
+        (out["assignment_id"],)).fetchone()
+    assert row is not None and row["mandate_id"], "reviewet har intet persisteret mandat"
+    assert row["tool_policy"] == "read-only-runtime"
+
+
+def test_the_review_records_its_actual_parent_agent(rv):
+    """F07: en mandatbundet child der naar vaerktoejet skal ikke faa 'jarvis' som ophav."""
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+    create_agent_registry_entry(agent_id="agent-foraelder", budget_tokens=100_000)
+    b = rv.builder()
+    out = rv.review(b["assignment_id"], parent_agent_id="agent-foraelder")
+    assert out["status"] == "accepted", out
+    row = rv.cn.c_._conn().execute(
+        "SELECT parent_agent_id FROM agent_assignments WHERE assignment_id=?",
+        (out["assignment_id"],)).fetchone()
+    assert row["parent_agent_id"] == "agent-foraelder"

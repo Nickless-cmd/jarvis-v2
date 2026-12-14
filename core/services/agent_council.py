@@ -39,7 +39,8 @@ _err = svc._err
 
 
 def _review_key(assignment_id: str, requirements: str, budget_tokens: int,
-                evidence_sha256: str = "", attempt: int = 0) -> str:
+                evidence_sha256: str = "", attempt: int = 0,
+                parent_run_id: str = "") -> str:
     """Idempotens-noeglen skal beskrive ANMODNINGEN, ikke maalet.
 
     Maalt 14/12-2026: noeglen var ``review:<builder>`` alene. Et review der doede
@@ -57,8 +58,13 @@ def _review_key(assignment_id: str, requirements: str, budget_tokens: int,
     den gamle assignment uden ny worker. ``attempt`` er 0 for den foerste anmodning og
     taelles op af kalderen naar det forrige forsoeg er terminalt fejlet - et nyt forsoeg
     er en NY noegle, ikke en genaabning af det gamle assignment.
+
+    F08 (14/12-2026): ``parent_run_id`` laa i digesten men ikke i noeglen. En identisk
+    anmodning fra en SENERE samtaletur kolliderede dermed med den tidligere - et nyt
+    autoriseret forsoeg under en ny parent-run skal vaere en anden anmodning.
     """
-    raw = f"{assignment_id}\x00{requirements}\x00{budget_tokens}\x00{evidence_sha256}\x00{attempt}"
+    raw = (f"{assignment_id}\x00{requirements}\x00{budget_tokens}\x00{evidence_sha256}"
+           f"\x00{attempt}\x00{parent_run_id}")
     return f"review:{assignment_id}:{hashlib.sha256(raw.encode()).hexdigest()[:12]}"
 
 
@@ -472,7 +478,8 @@ def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "
 
 
 def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assignment_id: str, requirements: str,
-                    parent_run_id: str = "", budget_tokens: int = 0, idempotency_key: str = "") -> dict[str, Any]:
+                    parent_run_id: str = "", budget_tokens: int = 0, idempotency_key: str = "",
+                    parent_agent_id: str = "jarvis") -> dict[str, Any]:
     """Start en uafhaengig reviewer af en builders FAERDIGE arbejde."""
     if (bad := svc._guard(owner_user_id, origin_session_id)):
         return bad
@@ -535,23 +542,55 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         _prev = c.find_assignment_by_key(
             owner_user_id=owner_user_id, origin_session_id=origin_session_id,
             operation="dispatch",
-            idempotency_key=_review_key(b["assignment_id"], requirements, budget_tokens, _evidence_sha, 0))
+            idempotency_key=_review_key(b["assignment_id"], requirements, budget_tokens,
+                                        _evidence_sha, 0, parent_run_id))
         while _prev is not None and _prev["status"] in ASSIGNMENT_TERMINAL and _prev["status"] != "completed":
             _attempt += 1
             _prev = c.find_assignment_by_key(
                 owner_user_id=owner_user_id, origin_session_id=origin_session_id,
                 operation="dispatch",
                 idempotency_key=_review_key(b["assignment_id"], requirements, budget_tokens,
-                                            _evidence_sha, _attempt))
-    out = svc.dispatch_agent(
-        owner_user_id=owner_user_id, origin_session_id=origin_session_id, parent_run_id=parent_run_id,
-        role="reviewer", tool_policy="read-only-runtime",
-        goal="Gennemgaa builderens arbejde UAFHAENGIGT: opfylder de faktiske aendringer kravet? Afvis paastande "
-             "diffen ikke daekker, og list konkrete mangler.",
-        description="\n\n".join(evidence), expected_result="dom (godkendt/afvist) med konkrete fund pr. krav",
-        budget_tokens=budget_tokens,
-        idempotency_key=idempotency_key or _review_key(
-            b["assignment_id"], requirements, budget_tokens, _evidence_sha, _attempt))
+                                            _evidence_sha, _attempt, parent_run_id))
+    # F06 (14/12-2026): reviewet kaldte dispatch_agent direkte og gik dermed uden om
+    # facadens derive/_reserve_plan - intet afledt mandat og ingen autoritativ atomisk
+    # parent-budgetreservation. Runtime-regnskab er ikke admission. Samme moenster som
+    # _dispatch_synthesis, men rollen forbliver "reviewer": facaden mapper reviewer ->
+    # critic, og integrationen kraever reviewer.
+    from core.services import agent_task_facade as facade
+    _key = idempotency_key or _review_key(
+        b["assignment_id"], requirements, budget_tokens, _evidence_sha, _attempt, parent_run_id)
+    _goal = ("Gennemgaa builderens arbejde UAFHAENGIGT: opfylder de faktiske aendringer kravet? Afvis paastande "
+             "diffen ikke daekker, og list konkrete mangler.")
+    try:
+        plan = facade.derive(
+            owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+            parent_run_id=parent_run_id, parent_agent_id=parent_agent_id,
+            description="\n\n".join(evidence), prompt=_goal, subagent_type="reviewer",
+            model="", run_in_background=False, budget_tokens=budget_tokens,
+            # F01 (14/12-2026): forsoegs-nummeret skal ind i canonical, ellers udleder
+            # derive() samme mandate_id for forsoeg 2 som for forsoeg 1 og rammer UNIQUE.
+            team_id=f"review:{b['assignment_id']}:{_attempt}", guard_text=_goal)
+    except ValueError as exc:  # ugyldig scope fra derive() - afvisningen gaar til kalderen, ikke i loggen
+        return _err("INVALID_SCOPE", str(exc))
+    mandate = plan.pop("mandate")
+    plan.pop("run_in_background", None)
+    plan["idempotency_key"] = _key
+    plan["mandate"] = mandate
+    plan["role"] = "reviewer"
+    plan["expected_result"] = "dom (godkendt/afvist) med konkrete fund pr. krav"
+    refusal = facade._reserve_plan(
+        plan, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id)
+    if refusal is not None:
+        return refusal
+    mandate = plan.pop("mandate")
+    try:
+        out = svc.dispatch_agent(
+            owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+            parent_run_id=parent_run_id, parent_agent_id=parent_agent_id,
+            mandate=mandate, wake_parent=False, **plan)
+    except BaseException:
+        facade._release_plans([plan])
+        raise
     if out.get("status") == "accepted":
         out["reviews_assignment_id"] = b["assignment_id"]
         out["evidence"] = {"diff_chars": len(diff), "has_changes": bool(changes), "builder_claim_included": bool(claim)}

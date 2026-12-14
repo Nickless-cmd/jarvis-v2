@@ -505,8 +505,12 @@ def _exec_review_agent_work(args: dict[str, Any]) -> dict[str, Any]:
             reviewer_assignment_id=str(args.get("reviewer_assignment_id") or ""),
             verdict=str(args.get("verdict") or ""), notes=str(args.get("requirements") or ""))
     from core.services import agent_council
+    scoped = _scoped_parent(args)
     return agent_council.dispatch_review(
         owner_user_id=owner, origin_session_id=session, parent_run_id=run,
+        # F07 (14/12-2026): parent-run blev sendt videre men ikke den faktiske parent-agent,
+        # saa en mandatbundet child der naaede vaerktoejet fik "jarvis" som ophav.
+        parent_agent_id=scoped[0] if scoped else "jarvis",
         builder_assignment_id=str(args.get("builder_assignment_id") or ""),
         requirements=str(args.get("requirements") or ""),
         budget_tokens=max(0, int(args.get("budget_tokens") or 0)),

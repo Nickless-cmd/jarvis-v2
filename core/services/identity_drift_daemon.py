@@ -85,20 +85,14 @@ def _dir_for(filename: str, shared: Path) -> Path:
     STANDING_ORDERS.md læses kun fra ejerens workspace (prompt_contract +
     anthropic_identity; den er ikke i shared-fallbacken). Målt 14/12-2026:
     shared/-kopien var 42 linjer og forældet mod workspacets 68, så driften
-    blev målt på en fil ingen læser. Derfor peger den her på workspacet; en
-    shared/-kopi er død og må fjernes uden at drift-vagten mister noget.
+    blev målt på en fil prompten ikke læser. Derfor peger den her altid på
+    workspacet; en shared/-kopi er død og må fjernes uden at drift-vagten
+    mister noget.
     """
     if filename != "STANDING_ORDERS.md":
         return shared
-    try:
-        from core.runtime.workspace_paths import workspace_dir_or_owner
-        ws = workspace_dir_or_owner()
-    except Exception as exc:
-        # Drift-tick'et må ikke vælte på et workspace-opslag; shared er den
-        # fil der blev målt før ændringen, så faldet er ikke et gæt.
-        logger.debug("identity_drift: workspace-opslag fejlede, bruger shared: %s", exc)
-        return shared
-    return ws if (ws / filename).exists() else shared
+    from core.runtime.workspace_paths import workspace_dir_or_owner
+    return workspace_dir_or_owner()
 
 
 def _was_change_logged(filename: str, change_at: datetime) -> bool:

@@ -116,10 +116,21 @@ class WorkContentProjection:
         return block
 
     def _append(self, parts: list[tuple[str, str]]) -> None:
+        # Grænsen må kun nedgradere tekst der kommer EFTER den er sat — ikke
+        # resten af det svar der satte den. Uden dette snapshot blev del 2 af
+        # samme kald (markøren) til grænsen, og del 3 (resten af svaret)
+        # nedgraderet til commentary: svaret blev klippet midt i ordet
+        # («Arbe» + «jdsfladen»). Målt 14/12-2026 på persisterede beskeder.
+        # `block`-tjekket bevarer samtidig fortsættelsen af en allerede åbnet
+        # besvarelse på tværs af kald, hvor snapshotet alene ville klippe den.
+        graense_foer = self._graense_sat()
         for phase, text in parts:
             if not text:
                 continue
-            if phase == 'final_answer' and self._graense_sat():
+            block = self.blocks[self.text_index] if self.text_index is not None else None
+            if phase == 'final_answer' and graense_foer and (
+                block is None or block.get('phase') != 'final_answer'
+            ):
                 # Grænsen er uforanderlig. En senere markør åbner ikke en ny
                 # besvarelse; teksten bliver syntese. Den læses alligevel uden
                 # for hovedfoldet, fordi klienten finder den FØRSTE grænse

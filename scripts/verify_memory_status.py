@@ -151,6 +151,11 @@ _QF_SEKTIONER = (
     "cache-hit",
     "værktøjskanaler",
     "værktøjer",
+    # 14/12-2026: hvilket værktøj der dækker hvilken horisont (minutter, dage,
+    # samme døgn, desktop) er et OPSLAG. Guarden afviste sektionen fordi nøglen
+    # manglede, og det blokerede enhver commit i træet — også dem der ikke
+    # rørte QUICK_FACTS.
+    "opfølgning",
     "bruger",
     "se også",
 )

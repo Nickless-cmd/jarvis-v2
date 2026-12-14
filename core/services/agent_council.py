@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from typing import Any
 
 from core.runtime import db_agent_artifacts as art
@@ -474,6 +475,27 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         logger.warning("ulaeseligt outcome for builder %s", b["assignment_id"])
         claim = ""
     evidence = [f"KRAV TIL ARBEJDET:\n{requirements}"]
+    # Revieweren skal kunne LÆSE koden, ikke lede efter den. Uden denne sti fik den
+    # kun diffen som tekst og brugte sit budget på `find / -iname "*jarvis*"` og
+    # `cd /repo` — målt 14/12-2026: fem reviewere, ca. 426.000 tokens, nul reviews
+    # i `agent_integration_reviews`. Stien er builderens bevarede worktree, som
+    # stadig ligger på disken efter `snapshot_for_assignment` satte den til retained.
+    from core.services import agent_worktrees as _wtm
+    _wt = _wtm.get_for_assignment(owner_user_id=owner_user_id,
+                                  assignment_id=b["assignment_id"]) or {}
+    _wt_path = str(_wt.get("path") or "")
+    if _wt_path and os.path.isdir(_wt_path):
+        evidence.append(
+            "KODEN LIGGER HER (builderens worktree, læs filer direkte på denne sti):\n"
+            f"{_wt_path}\n"
+            "Led IKKE efter repository'et — det er allerede fundet, og et søg på / eller /repo "
+            "finder det ikke. Grundlag: "
+            f"{str(_wt.get('base_commit') or '')[:12]}.")
+    else:
+        evidence.append(
+            "KODEN: builderens worktree findes ikke længere på disken "
+            f"(status: {str(_wt.get('status') or 'intet worktree')}). Efterprøv derfor mod "
+            "diffen nedenfor alene, og skriv eksplicit hvis en påstand ikke kan afgøres uden filerne.")
     evidence.append("FAKTISKE AENDRINGER (diff):\n" + (diff or "(ingen diff-artefakt - arbejdet kan ikke efterproeves)"))
     if changes:
         evidence.append(f"AENDREDE FILER OG COMMITS:\n{changes}")

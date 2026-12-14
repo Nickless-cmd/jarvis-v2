@@ -591,3 +591,40 @@ def test_et_raad_uden_parent_kan_godt_blive_done(cn):
     done = cn.A_.advance()
     assert [d["action"] for d in done] == ["done"], done
     assert cn.store_.get(out["council_id"], O)["status"] == "done"
+
+
+# --- review-ruten: stien til koden, ikke en jagt paa den -------------------------------------------
+
+def test_revieweren_faar_stien_til_builderens_worktree(rv, tmp_path):
+    """Maalt 14/12-2026: fem reviewere brændte ca. 426.000 tokens paa `find /` og `cd /repo`
+    og skrev nul reviews. Diffen var i prompten, men stien til koden var der ikke."""
+    b = rv.builder()
+    wt_dir = tmp_path / "wt"
+    wt_dir.mkdir()
+    conn = rv.cn.c_._conn()
+    conn.execute(
+        "INSERT INTO agent_worktrees (worktree_id, assignment_id, agent_id, owner_user_id, target, "
+        "repo_path, base_commit, branch, path, status, created_at, updated_at) "
+        "VALUES ('wt-test', ?, ?, ?, 'runtime-container', '/repo', 'grundlag-1', 'agent/x', ?, "
+        "'retained', '2026-12-14T00:00:00Z', '2026-12-14T00:00:00Z')",
+        (b["assignment_id"], b["agent_id"], O, str(wt_dir)))
+    conn.commit()
+    out = rv.review(b["assignment_id"])
+    assert out["status"] == "accepted"
+    rv.cn.run_all()
+    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][0]
+    assert "KODEN LIGGER HER" in prompt
+    assert str(wt_dir) in prompt
+    assert "Led IKKE efter repository'et" in prompt
+
+
+def test_revieweren_faar_besked_naar_worktreen_ikke_findes(rv):
+    """Uden worktree maa den ikke lede efter noget der ikke er der — den skal sige det."""
+    b = rv.builder()
+    out = rv.review(b["assignment_id"])
+    assert out["status"] == "accepted"
+    rv.cn.run_all()
+    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][0]
+    assert "KODEN:" in prompt
+    assert "findes ikke" in prompt
+    assert "KODEN LIGGER HER" not in prompt

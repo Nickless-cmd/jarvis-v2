@@ -276,6 +276,9 @@ def test_the_reviewer_gets_the_actual_diff_and_the_builders_claim_is_labelled_a_
     prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][0]
     assert "+ny linje" in prompt and "x skal vaere implementeret" in prompt and '{"files":["x"]}' in prompt
     assert "PAASTAND du skal efterproeve" in prompt and "min vurdering" in prompt     # builderens svar, mærket
+    # Krav 38 (14/12-2026): dommen skal staa paa sin egen linje, saa den kan laeses
+    # af reviewerens afsluttende leverance og ikke af kalderens paastand.
+    assert "DOM: <approved|changes_requested|rejected|blocked|insufficient_evidence>" in prompt
 
 
 def test_a_builder_without_a_diff_artifact_is_reported_as_unverifiable(rv):

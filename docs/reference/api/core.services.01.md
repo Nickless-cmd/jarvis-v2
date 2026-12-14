@@ -753,10 +753,12 @@ _Standing policy: Jarvis approves NORMAL integration of his own agents' work (si
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `capability` | `(repo)` | — | [src](../../../core/services/agent_integration_policy.py#L55) |
-| function | `_refuse` | `(code, why, **extra)` | — | [src](../../../core/services/agent_integration_policy.py#L59) |
-| function | `record_review` | `(*, owner_user_id, builder_assignment_id, reviewer_assignment_id, verdict, notes=…)` | Record a reviewer's verdict bound to the revision the reviewer was HANDED (F05). | [src](../../../core/services/agent_integration_policy.py#L63) |
-| function | `_review_ok` | `(builder_assignment_id, diff_hash)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L112) |
-| function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L129) |
-| function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L140) |
+| function | `_verdict_from_delivery` | `(text)` | Udled den faglige dom af reviewerens leverance. | [src](../../../core/services/agent_integration_policy.py#L58) |
+| function | `_reviewer_final_delivery` | `(conn, reviewer_assignment_id)` | Læs reviewerens afsluttende run og den dom dets leverance bærer. | [src](../../../core/services/agent_integration_policy.py#L69) |
+| function | `capability` | `(repo)` | — | [src](../../../core/services/agent_integration_policy.py#L105) |
+| function | `_refuse` | `(code, why, **extra)` | — | [src](../../../core/services/agent_integration_policy.py#L109) |
+| function | `record_review` | `(*, owner_user_id, builder_assignment_id, reviewer_assignment_id, verdict, notes=…)` | Record a reviewer's verdict bound to the revision the reviewer was HANDED (F05). | [src](../../../core/services/agent_integration_policy.py#L113) |
+| function | `_review_ok` | `(builder_assignment_id, diff_hash)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L175) |
+| function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L196) |
+| function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L207) |
 

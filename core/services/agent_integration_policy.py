@@ -25,6 +25,7 @@ the owner, with the evidence in the audit trail. Deployment is not touched.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import subprocess
@@ -41,6 +42,55 @@ logger = logging.getLogger(__name__)
 POSITIVE = "approved"
 VERDICTS = frozenset({"approved", "changes_requested", "rejected", "blocked", "insufficient_evidence"})
 TEST_TIMEOUT_S = 900
+
+#: Krav 38 (14/12-2026): dommen er reviewerens leverance, ikke kalderens påstand.
+#: Reviewerens afsluttende svar bærer den på sin egen linje: ``DOM: <verdict>``.
+_DOM_RE = re.compile(r"(?im)^[\s>*#\-]*DOM\s*:\s*\**\s*([a-zæøå_]+)")
+_DOM_ALIASES = {
+    "approved": "approved", "godkendt": "approved",
+    "changes_requested": "changes_requested", "ændringer_krævet": "changes_requested",
+    "rejected": "rejected", "afvist": "rejected",
+    "blocked": "blocked", "blokeret": "blocked",
+    "insufficient_evidence": "insufficient_evidence", "utilstrækkeligt_grundlag": "insufficient_evidence",
+}
+
+
+def _verdict_from_delivery(text: str) -> str:
+    """Udled den faglige dom af reviewerens leverance.
+
+    Entydig: én kendt dom i én DOM-linje. Flere forskellige domme i samme
+    leverance er tvetydige og giver ingen dom — aldrig «sidste linje vinder».
+    """
+    domme = {_DOM_ALIASES.get(m.group(1).lower(), "") for m in _DOM_RE.finditer(str(text or ""))}
+    domme.discard("")
+    return domme.pop() if len(domme) == 1 else ""
+
+
+def _reviewer_final_delivery(conn: Any, reviewer_assignment_id: str) -> dict[str, Any]:
+    """Læs reviewerens afsluttende run og den dom dets leverance bærer.
+
+    Returnerer ``{"run_id", "agent_id", "run_status", "text", "verdict", "found"}``.
+    ``found`` er False når assignmentet slet intet run har; ``verdict`` er tom når
+    leverancen ikke bærer en entydig dom.
+    """
+    row = conn.execute(
+        "SELECT run_id, agent_id, status, output_summary, output_payload_json FROM agent_runs "
+        "WHERE assignment_id=? ORDER BY attempt_no DESC, created_at DESC LIMIT 1",
+        (reviewer_assignment_id,)).fetchone()
+    if row is None:
+        return {"run_id": "", "agent_id": "", "run_status": "", "text": "",
+                "verdict": "", "found": False}
+    text = ""
+    try:
+        payload = json.loads(row["output_payload_json"] or "{}")
+        if isinstance(payload, dict):
+            text = str(payload.get("text") or "")
+    except ValueError:
+        text = ""
+    if not text:
+        text = str(row["output_summary"] or "")
+    return {"run_id": row["run_id"], "agent_id": row["agent_id"], "run_status": row["status"],
+            "text": text, "verdict": _verdict_from_delivery(text), "found": True}
 
 #: Paths whose change is never "normal integration": they carry deployment,
 #: release, CI, secrets, mandate/policy or branch-policy authority.
@@ -101,6 +151,19 @@ def record_review(*, owner_user_id: str, builder_assignment_id: str, reviewer_as
     if current_hash != basis["diff_sha256"]:
         return {"status": "error", "code": "STALE_REVIEW",
                 "error": "worktree'en er ændret siden revieweren fik den udleveret — start et nyt review"}
+    delivery = _reviewer_final_delivery(conn, reviewer_assignment_id)
+    if not delivery["found"]:
+        return {"status": "error", "code": "REVIEW_RUN_MISMATCH",
+                "error": "reviewer-assignmentet har intet afsluttende run"}
+    if delivery["run_status"] != "completed":
+        return {"status": "error", "code": "REVIEW_RUN_MISMATCH",
+                "error": f"reviewerens afsluttende run er {delivery['run_status']}, ikke completed"}
+    if not delivery["verdict"]:
+        return {"status": "error", "code": "REVIEW_VERDICT_MISMATCH",
+                "error": "reviewerens afsluttende leverance bærer ingen entydig dom (DOM: <verdict>)"}
+    if delivery["verdict"] != verdict:
+        return {"status": "error", "code": "REVIEW_VERDICT_MISMATCH",
+                "error": f"den registrerede dom «{verdict}» matcher ikke leverancens «{delivery['verdict']}»"}
     rid = f"rev-{uuid.uuid4().hex[:14]}"
     conn.execute("INSERT INTO agent_integration_reviews VALUES (?,?,?,?,?,?,?)",
                  (rid, builder_assignment_id, reviewer_assignment_id, basis["diff_sha256"], verdict,
@@ -123,6 +186,10 @@ def _review_ok(builder_assignment_id: str, diff_hash: str) -> tuple[bool, str, s
     basis = appr.get_review_basis(reviewer_assignment_id=row["reviewer_assignment_id"])
     if basis is None or basis["diff_sha256"] != diff_hash:
         return False, row["review_id"], "reviewet er ikke bundet til en dokumenteret revision"
+    delivery = _reviewer_final_delivery(conn, row["reviewer_assignment_id"])
+    if (not delivery["found"] or delivery["run_status"] != "completed"
+            or delivery["verdict"] != row["verdict"]):
+        return False, row["review_id"], "dommen matcher ikke reviewerens afsluttende leverance"
     return True, row["review_id"], ""
 
 

@@ -12,9 +12,30 @@ import threading
 import time
 from types import SimpleNamespace
 from typing import Any
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pathlib import Path
+
+
+def test_verification_window_keeps_more_than_200_events(event_bus):
+    from core.runtime.db import connect
+    from core.services.verification_gate import _recent_events
+
+    now = datetime.now(UTC)
+    rows = [
+        ("tool.completed", '{"tool":"write_file","status":"ok"}',
+         (now - timedelta(seconds=i * 60 / 105)).isoformat())
+        for i in range(1040)
+    ]
+    rows += [("tool.completed", "{}", (now - timedelta(minutes=11)).isoformat()),
+             ("runtime.started", "{}", now.isoformat())]
+    with connect() as conn:
+        conn.executemany("INSERT INTO events(kind,payload_json,created_at) VALUES (?,?,?)", rows)
+        conn.commit()
+    events = _recent_events(minutes=10)
+    assert len(events) == 1040
+    assert min(e["created_at"] for e in events) < (now - timedelta(minutes=9)).isoformat()
 
 
 # ---------------------------------------------------------------------------

@@ -346,6 +346,21 @@ class EventBus:
             for row in rows
         ]
 
+    def by_kind_since(self, kind: str, *, since: str) -> list[dict[str, Any]]:
+        """Alle events af én kind fra en tidsgrænse, uden et skjult antalsloft."""
+        kind_clean = str(kind or "").strip()
+        if not kind_clean:
+            return []
+        with connect() as conn:
+            rows = conn.execute(
+                "SELECT id, kind, payload_json, created_at FROM events "
+                "WHERE kind = ? AND created_at >= ? ORDER BY created_at DESC, id DESC",
+                (kind_clean, since),
+            ).fetchall()
+        return [self._deserialize_row(event_id=int(r["id"]), kind=r["kind"],
+                                      payload_json=r["payload_json"], created_at=r["created_at"])
+                for r in rows]
+
     def recent_by_family(self, family: str, *, limit: int = 50) -> list[dict[str, Any]]:
         family_clean = str(family or "").strip()
         if not family_clean:

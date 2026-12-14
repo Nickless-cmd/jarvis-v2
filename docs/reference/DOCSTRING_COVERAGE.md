@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11937/21441 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11938/21442 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -23,7 +23,7 @@ Generated from source. 11937/21441 functions/methods documented (55%). The list 
 | `core.context` | 78 | 106 | 73% |
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
-| `core.eventbus` | 26 | 44 | 59% |
+| `core.eventbus` | 27 | 45 | 60% |
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
@@ -355,10 +355,10 @@ Generated from source. 11937/21441 functions/methods documented (55%). The list 
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
 - `core/eventbus/bus.py` :: `EventBus.recent` (L293)
-- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L349)
-- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L374)
-- `core/eventbus/bus.py` :: `EventBus.subscribe` (L396)
-- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L404)
+- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L364)
+- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L389)
+- `core/eventbus/bus.py` :: `EventBus.subscribe` (L411)
+- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L419)
 - `core/eventbus/events.py` :: `Event.create` (L393)
 - `core/eventbus/events.py` :: `Event.family` (L389)
 - `core/eventbus/events.py` :: `Event.from_record` (L399)

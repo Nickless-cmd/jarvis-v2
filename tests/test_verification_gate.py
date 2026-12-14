@@ -869,9 +869,9 @@ def test_recent_events_henter_kun_tool_completed(monkeypatch):
     kaldt: dict = {}
 
     class _Bus:
-        def recent_by_kind(self, kind, *, limit=50):
+        def by_kind_since(self, kind, *, since):
             kaldt["kind"] = kind
-            kaldt["limit"] = limit
+            kaldt["since"] = since
             return [
                 {
                     "kind": "tool.completed",
@@ -885,11 +885,11 @@ def test_recent_events_henter_kun_tool_completed(monkeypatch):
             return []
 
     monkeypatch.setattr("core.eventbus.bus.event_bus", _Bus())
-    from core.services.verification_gate import _LOOKBACK_EVENTS, _recent_events
+    from core.services.verification_gate import _recent_events
 
     events = _recent_events(minutes=10)
 
     assert kaldt.get("kind") == "tool.completed"
-    assert kaldt.get("limit") == _LOOKBACK_EVENTS
+    assert datetime.fromisoformat(kaldt["since"]) <= datetime.now(UTC) - timedelta(minutes=9)
     assert "recent_kaldt" not in kaldt
     assert len(events) == 1

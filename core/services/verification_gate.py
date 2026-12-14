@@ -564,7 +564,6 @@ _LIGHT_VERIFY_TOOLS: frozenset[str] = frozenset({
 ALL_VERIFY_TOOLS: frozenset[str] = _VERIFY_TOOLS | _LIGHT_VERIFY_TOOLS
 
 _LOOKBACK_MINUTES = 10
-_LOOKBACK_EVENTS = 200
 _MAX_WARNINGS_SURFACED = 4
 
 
@@ -579,24 +578,15 @@ def _suggested_verify(tool: str) -> str | None:
 def _recent_events(minutes: int = _LOOKBACK_MINUTES) -> list[dict[str, Any]]:
     """De seneste ``tool.completed``-events inden for vinduet.
 
-    Filtreret i SQL, ikke bagefter: ``_scan`` bruger kun ``tool.completed``,
-    så et loft over ALLE events gjorde vinduet kortere end det lovede.
-    Målt 13/12-2026: 306 events i 10 minutter, hvoraf 17 var
-    ``tool.completed`` — de 200 rå rækker dækkede 6,7 minutter, og de
-    resterende 3,3 minutter var usynlige for gaten. Med kind-filtret tæller
-    loftet de rækker læseren faktisk bruger.
+    Tidsgrænsen og kind anvendes i SQL. Et fast antal ville forkorte vinduet
+    under høj belastning, selv når kind filtreres først.
     """
     try:
         from core.eventbus.bus import event_bus
-        events = event_bus.recent_by_kind("tool.completed", limit=_LOOKBACK_EVENTS)
+        cutoff = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
+        return event_bus.by_kind_since("tool.completed", since=cutoff)
     except Exception:
         return []
-    cutoff = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
-    out: list[dict[str, Any]] = []
-    for e in events:
-        if str(e.get("created_at", "")) >= cutoff:
-            out.append(e)
-    return out
 
 
 def _paastand(item: dict[str, Any]) -> tuple[str, str, str] | None:

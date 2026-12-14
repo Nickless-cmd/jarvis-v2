@@ -213,7 +213,7 @@ def append_review(
         )
         # Legacy per-turn LLM suspicions were written as broken reviews.
         # Only independently assessed reviews belong in the adherence score.
-        adherence, _ = _verified_adherence(conn, decision_id)
+        adherence, _, _ = _verified_adherence(conn, decision_id)
         conn.execute(
             """
             UPDATE behavioral_decisions
@@ -231,11 +231,13 @@ def append_review(
 #: Hvor mange TAELLENDE domme der kraeves, foer en adherence-score maa dannes.
 #: Under graensen er svaret «ikke maalt» (None) — ikke «brudt».
 _MIN_VERDICTS: int = 3
+_MIN_COVERAGE: float = 0.5
 
 
 def _verified_adherence(
     conn: sqlite3.Connection, decision_id: str,
-) -> tuple[float | None, str | None]:
+) -> tuple[float | None, str | None, int]:
+    # Legacy tolerance for old automatic suspicions, not a current producer.
     rows = conn.execute(
         """
         SELECT verdict, created_at FROM behavioral_decision_reviews
@@ -248,6 +250,7 @@ def _verified_adherence(
     values = {"kept": 1.0, "partial": 0.5, "broken": 0.0}
     scored = [values[str(row["verdict"]).lower().strip()]
               for row in rows if str(row["verdict"]).lower().strip() in values]
+    unmeasured = sum(str(row["verdict"]).lower().strip() == "unknown" for row in rows)
     # Et maal kraever mere end et par domme (5/10-2026).
     #
     # Maalt samme dag: 72 af 80 aktive beslutninger havde <=2 taellende domme,
@@ -263,9 +266,10 @@ def _verified_adherence(
     # som «aldrig reviewet» og springer beslutningen over, og indbakken
     # registrerer den ikke. Dommene slettes ikke — de ligger append-only, saa
     # grundlaget vokser videre og en score danner sig selv naar der er nok.
+    coverage = len(scored) / (len(scored) + unmeasured) if scored or unmeasured else 0.0
     score = (sum(scored) / len(scored)
-             if len(scored) >= _MIN_VERDICTS else None)
-    return score, str(rows[0]["created_at"]) if rows else None
+             if len(scored) >= _MIN_VERDICTS and coverage >= _MIN_COVERAGE else None)
+    return score, str(rows[0]["created_at"]) if rows else None, unmeasured
 
 
 def repair_legacy_auto_adherence() -> int:
@@ -279,7 +283,7 @@ def repair_legacy_auto_adherence() -> int:
             "SELECT decision_id FROM behavioral_decisions"
         ).fetchall()]
         for decision_id in ids:
-            score, reviewed_at = _verified_adherence(conn, decision_id)
+            score, reviewed_at, _ = _verified_adherence(conn, decision_id)
             conn.execute(
                 "UPDATE behavioral_decisions SET adherence_score = ?, "
                 "last_reviewed_at = ? WHERE decision_id = ?",

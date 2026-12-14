@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11939/21443 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11940/21444 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11939/21443 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1771 | 56% |
-| `core.services` | 8113 | 14659 | 55% |
+| `core.services` | 8114 | 14660 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -2355,10 +2355,10 @@ Generated from source. 11939/21443 functions/methods documented (55%). The list 
 - `core/services/spatial_entity_ledger.py` :: `list_observed_entities` (L229)
 - `core/services/spatial_entity_ledger.py` :: `recently_observed` (L279)
 - `core/services/spatial_entity_ledger.py` :: `stop_spatial_entity_ledger` (L404)
-- `core/services/staged_edits.py` :: `StagedBatch.from_dict` (L98)
-- `core/services/staged_edits.py` :: `StagedBatch.to_dict` (L89)
-- `core/services/staged_edits.py` :: `StagedEdit.from_dict` (L67)
-- `core/services/staged_edits.py` :: `StagedEdit.to_dict` (L63)
+- `core/services/staged_edits.py` :: `StagedBatch.from_dict` (L101)
+- `core/services/staged_edits.py` :: `StagedBatch.to_dict` (L92)
+- `core/services/staged_edits.py` :: `StagedEdit.from_dict` (L70)
+- `core/services/staged_edits.py` :: `StagedEdit.to_dict` (L66)
 - `core/services/standing_orders_registry.py` :: `add_standing_order` (L25)
 - `core/services/standing_orders_registry.py` :: `list_active_standing_orders` (L47)
 - `core/services/standing_orders_registry.py` :: `set_standing_order_active` (L36)

@@ -109,6 +109,117 @@ def _install_signal_handlers() -> None:
         pass
 
 
+def _parse_ts(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except Exception:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def _process_start_at() -> datetime | None:
+    """Denne proces' faktiske starttid fra /proc — ikke detektionstiden.
+
+    Detektionen kører først ved første heartbeat-tik efter boot, og
+    heartbeat-intervallet er ~15 min (målt i journalen 11/12-2026).
+    Bruges detektionstiden som genstartstid, forskydes alle genstarter
+    11-12 minutter, som det skete 10-11/12-2026. /proc/self/stat felt 22
+    (starttime i clock ticks siden boot) + btime fra /proc/stat giver
+    procestens reelle start. Ukendt på ikke-Linux eller ved læsefejl —
+    så returneres None, og kalderen markerer tiden som detektionstid.
+    """
+    try:
+        stat = Path("/proc/self/stat").read_text(encoding="utf-8")
+        # comm (felt 2) kan indeholde mellemrum/paranteser; felterne efter
+        # sidste ')' starter ved felt 3, så starttime (felt 22) er index 19.
+        fields = stat[stat.rindex(")") + 2:].split()
+        start_ticks = int(fields[19])
+        ticks_per_second = os.sysconf("SC_CLK_TCK")
+        btime = None
+        for line in Path("/proc/stat").read_text(encoding="utf-8").splitlines():
+            if line.startswith("btime "):
+                btime = int(line.split()[1])
+                break
+        if btime is None or ticks_per_second <= 0:
+            return None
+        return datetime.fromtimestamp(
+            btime + start_ticks / ticks_per_second, tz=UTC)
+    except Exception:
+        return None
+
+
+def _classify_restart(data: dict[str, Any], prev_pid: Any) -> tuple[str, bool]:
+    """Klassificér genstarten: planlagt (graceful) eller uventet.
+
+    En graceful-markør tæller kun, når den tilhører den proces, der
+    tikkede sidst (last_shutdown_pid == last_seen_pid), og har et
+    læseligt tidsstempel. Markørfilen er delt mellem jarvis-api og
+    jarvis-runtime, og den gamle kode kontrollerede hverken pid eller
+    tid — en forældet eller fremmed markør kunne klassificere en
+    OOM-genstart som ren, og en tabt markør gjorde planlagte
+    systemctl-restarts "uventede" (10/12-2026). Uden gyldig markør er
+    årsagen ukendt, ikke bevist et nedbrud; det siges i incidenten.
+    """
+    if str(data.get("last_shutdown_type") or "") != "graceful":
+        return "unexpected", False
+    shutdown_pid = data.get("last_shutdown_pid")
+    if shutdown_pid is None or prev_pid is None:
+        return "unexpected", False
+    try:
+        if int(shutdown_pid) != int(prev_pid):
+            return "unexpected", False
+    except (TypeError, ValueError):
+        return "unexpected", False
+    if _parse_ts(data.get("last_shutdown_at")) is None:
+        return "unexpected", False
+    return "planned", True
+
+
+def _record_restart_incident(result: dict[str, Any]) -> None:
+    """Skriv genstarten som Central-incident, så diagnostics ser den.
+
+    Før denne rettelse publicerede detect_reboot() kun et event-bus-event
+    og startede et repository-tjek — ingen incident blev nogensinde
+    skrevet, så diagnostics var blind for alle genstarter (målt
+    10-14/12-2026: tre genstarter og fire hangs, nul incidents).
+    runtime_guard dækker kun guard-initierede hang-restarts fra
+    14/12-2026 (9090793bc), ikke OOM, systemd-restarts eller planlagte
+    genstarter. Selv-sikker: en incident-fejl må aldrig vælte boot.
+    """
+    try:
+        from core.runtime.db_central_incidents import record_central_incident
+
+        classification = str(result.get("classification") or "unknown")
+        planned = classification == "planned"
+        kind = "restart_planned" if planned else "restart_unexpected"
+        severity = "info" if planned else "error"
+        event_at = result.get("process_started_at") or result.get("at")
+        cause = (
+            "planlagt/rent shutdown (graceful-markør fra forrige proces)"
+            if planned else
+            "ingen gyldig graceful-markør — årsag ukendt "
+            "(nedbrud, OOM/kill eller tabt markør kan ikke skelnes her)"
+        )
+        message = (
+            f"Genstart registreret: {cause}. "
+            f"Processtart: {result.get('process_started_at') or 'ukendt'}; "
+            f"opdaget: {result.get('detected_at')}; "
+            f"sidste tik før: {result.get('prev_seen_at') or 'ukendt'}; "
+            f"shutdown-markør: {result.get('shutdown_at') or 'ingen'}; "
+            f"gab siden sidste tik: {result.get('downtime_seconds')}s "
+            f"(tik-kvantiseret, ikke målt nedetid); "
+            f"pid {result.get('prev_pid')} -> {result.get('current_pid')}."
+        )
+        record_central_incident(
+            cluster="runtime", nerve="reboot", kind=kind,
+            severity=severity, message=message, ts=event_at,
+        )
+    except Exception as exc:
+        logger.warning("reboot_awareness: incident fejlede: %s", exc)
+
+
 def detect_reboot() -> dict[str, Any] | None:
     """Compare previous last_seen to now; emit an event if this is a fresh boot.
 
@@ -122,16 +233,20 @@ def detect_reboot() -> dict[str, Any] | None:
     data = _load()
     now = datetime.now(UTC)
     prev_seen_str = data.get("last_seen_at")
-    prev_shutdown_type = str(data.get("last_shutdown_type") or "")
     prev_pid = data.get("last_seen_pid")
     current_pid = os.getpid()
+    process_started = _process_start_at()
 
     if not prev_seen_str:
         # First ever boot — no prior marker
         result = {
             "kind": "reboot.first_boot",
+            "classification": "first_boot",
             "current_pid": current_pid,
-            "at": now.isoformat(),
+            "at": (process_started or now).isoformat(),
+            "detected_at": now.isoformat(),
+            "process_started_at": (
+                process_started.isoformat() if process_started else None),
         }
     else:
         try:
@@ -146,25 +261,28 @@ def detect_reboot() -> dict[str, Any] | None:
             _EVENT_RESULT = None
             return None
 
-        direction: str
-        if prev_shutdown_type == "graceful":
-            direction = "completed"
-            graceful = True
-        elif gap_seconds > _UNCLEAN_GAP_MINUTES * 60:
-            direction = "unexpected"
-            graceful = False
-        else:
-            # Recent but no graceful marker → probably quick restart without SIGTERM
-            direction = "unexpected"
-            graceful = False
-
+        classification, graceful = _classify_restart(data, prev_pid)
+        direction = "completed" if graceful else "unexpected"
+        # Gabbet måles til procestens faktiske start, når den kendes —
+        # ikke til detektionstikket, som kan ligge ~15 min senere.
+        # prev_seen er stadig sidste tik før døden, så gabbet er en øvre
+        # grænse for nedetiden, ikke nedetiden selv.
+        if prev_seen is not None and process_started is not None:
+            gap_seconds = max(
+                0, int((process_started - prev_seen).total_seconds()))
         result = {
             "kind": f"reboot.{direction}",
+            "classification": classification,
             "downtime_seconds": gap_seconds,
             "graceful": graceful,
             "prev_pid": prev_pid,
             "current_pid": current_pid,
-            "at": now.isoformat(),
+            "at": (process_started or now).isoformat(),
+            "detected_at": now.isoformat(),
+            "process_started_at": (
+                process_started.isoformat() if process_started else None),
+            "prev_seen_at": prev_seen_str,
+            "shutdown_at": data.get("last_shutdown_at"),
         }
 
     _EVENT_RESULT = dict(result)
@@ -173,9 +291,15 @@ def detect_reboot() -> dict[str, Any] | None:
     data["last_shutdown_type"] = None
     data["last_seen_at"] = now.isoformat()
     data["last_seen_pid"] = current_pid
-    data["last_boot_at"] = now.isoformat()
+    # last_boot_at er genstartens tid, ikke detektionens. Uptime og
+    # morgen-diagnosen læser dette felt; med detektionstiden lå alle
+    # genstarter 11-12 min for sent (10-11/12-2026).
+    data["last_boot_at"] = (process_started or now).isoformat()
     data["last_boot_event"] = result
     _save(data)
+
+    if result["kind"] != "reboot.first_boot":
+        _record_restart_incident(result)
 
     # Publish event
     try:

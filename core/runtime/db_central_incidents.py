@@ -51,6 +51,7 @@ def record_central_incident(
     run_id: str = "",
     session_id: str = "",
     dedup: bool = False,
+    ts: datetime | str | None = None,
 ) -> int | None:
     """Persistér én incident. Returnerer row-id (eller None ved fejl/dedup). Selv-sikker.
 
@@ -58,9 +59,24 @@ def record_central_incident(
     (gentaget ×N via bump_open_incident) i stedet for at indsætte en dublet. Til
     flappende/gentagne tilstande (netværks-latens, cheap-lane-failover, run-loops) der
     ellers oversvømmer panelet med snesevis af identiske rækker. Returnerer None ved bump.
-    Default False bevarer distinkte rækker (fx config_drift-batch)."""
+    Default False bevarer distinkte rækker (fx config_drift-batch).
+
+    ts: hændelsens faktiske tid, når den kendes og afviger fra
+    registreringstiden (fx en genstart, der først opdages ved næste
+    heartbeat-tik). Uden ts bruges registreringstiden som hidtil. Et
+    ulæseligt ts falder tilbage til registreringstiden frem for at
+    opfinde en tid."""
     try:
         sev = severity if severity in _SEVERITIES else "error"
+        event_ts = datetime.now(UTC)
+        if isinstance(ts, datetime):
+            event_ts = ts if ts.tzinfo else ts.replace(tzinfo=UTC)
+        elif isinstance(ts, str) and ts:
+            try:
+                parsed = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                event_ts = parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+            except ValueError:
+                pass
         if dedup and bump_open_incident(
                 cluster=cluster, nerve=nerve, run_id=run_id, session_id=session_id):
             return None
@@ -70,7 +86,7 @@ def record_central_incident(
                 "INSERT INTO central_incidents "
                 "(ts, cluster, nerve, kind, severity, message, run_id, session_id) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (datetime.now(UTC).isoformat(), str(cluster or ""), str(nerve or ""),
+                (event_ts.isoformat(), str(cluster or ""), str(nerve or ""),
                  str(kind or "error"), sev, str(message or "")[:1000],
                  str(run_id or ""), str(session_id or "")),
             )

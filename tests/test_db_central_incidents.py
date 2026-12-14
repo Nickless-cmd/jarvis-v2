@@ -315,3 +315,35 @@ def test_count_open_incidents_er_self_safe(monkeypatch, isolated_runtime):
     monkeypatch.setattr(dci, "connect",
                         lambda: (_ for _ in ()).throw(RuntimeError("db nede")))
     assert dci.count_open_incidents() == {}
+
+
+def test_record_central_incident_uses_event_ts(isolated_runtime):
+    """En genstart opdages først ved næste heartbeat-tik (~15 min), men
+    incidenten skal bære hændelsens faktiske tid, ikke registreringens."""
+    from datetime import UTC, datetime, timedelta
+
+    from core.runtime.db_central_incidents import (
+        list_central_incidents, record_central_incident,
+    )
+    event = datetime.now(UTC) - timedelta(minutes=12)
+    rid = record_central_incident(
+        cluster="runtime", nerve="reboot", kind="restart_unexpected",
+        severity="error", message="genstart", ts=event)
+    row = next(r for r in list_central_incidents(limit=10) if r["id"] == rid)
+    assert row["ts"] == event.isoformat()
+
+
+def test_record_central_incident_bad_ts_falls_back(isolated_runtime):
+    """Et ulæseligt ts opfinder ikke en tid — registreringstiden bruges."""
+    from datetime import UTC, datetime
+
+    from core.runtime.db_central_incidents import (
+        list_central_incidents, record_central_incident,
+    )
+    rid = record_central_incident(
+        cluster="runtime", nerve="reboot", kind="restart_planned",
+        severity="info", message="genstart", ts="ikke en tid")
+    row = next(r for r in list_central_incidents(limit=10) if r["id"] == rid)
+    delta = abs((datetime.now(UTC)
+                 - datetime.fromisoformat(row["ts"])).total_seconds())
+    assert delta < 60

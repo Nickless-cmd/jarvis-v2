@@ -187,6 +187,14 @@
 .chat-flow-runde {
   display: grid;
   align-self: start;
+  /* MÅLT 14/12-2026: `align-self: start` i flex-kolonnen gjorde containeren
+     INDHOLDSBRED — 93 px mod forælderens 342 px. Så længe runden kun bar
+     korte værktøjssummeringer så det rigtigt ud, men en TEKSTBLOK i runden
+     blev lagt i en 93 px kolonne og brudt op ét ord per linje (Bjørns
+     skærmbillede 14/12: «Der find / es ikke en root / -ad / gang / sk / ode»).
+     `width: 100%` giver runden forælderens bredde uden at røre
+     `align-self`, som den negative margin-baserede kollaps er afhængig af. */
+  width: 100%;
   grid-template-rows: 1fr;
   min-width: 0;
   /* INDGANGEN GLIDER, DEN POPPER IKKE (Bjørn 27/11-2026: «den extra runde

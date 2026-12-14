@@ -50,6 +50,11 @@ const SVAR_B: ContentBlock = {
   phase: 'final_answer',
 }
 
+/** Lang syntese-tekst: den ægte fejl viste sig først da teksten var lang nok
+ *  til at skulle ombrydes. Korte labels kan ikke afsløre en smal container. */
+const LANG_SYNTESE =
+  'Der findes ikke en root-adgangskode til den drone der ligger, og det er ikke noget jeg kan gætte mig til.'
+
 /** Hvor meget arbejde runden bærer — styrer containerens højde. */
 type Hoejde = 'lav' | 'hoej'
 
@@ -85,7 +90,7 @@ function rundeBlokke(hoejde: Hoejde, runde = 0): ContentBlock[] {
  * slår kun sammen når `sidste.slags === rolle`, så besvarelsen i midten bryder
  * sammenlægningen. To `tool_use`-blokke i træk ville smelte til ét segment.
  */
-type Fase = 'uden' | 'med' | 'to-runder' | 'ekstra-runde' | 'kun-svar'
+type Fase = 'uden' | 'med' | 'to-runder' | 'ekstra-runde' | 'kun-svar' | 'lang-syntese' | 'efter-syntese'
 
 interface Tilstand {
   streaming: boolean
@@ -100,6 +105,7 @@ function Harness() {
   const [t, setT] = useState<Tilstand>(LIVE)
   const [fase, setFase] = useState<Fase>('uden')
   const [hoejde, setHoejde] = useState<Hoejde>('lav')
+  const [workingStep, setWorkingStep] = useState<string | null>(null)
 
   // Playwright styrer tilstanden herfra — samme mount, ingen remount.
   ;(window as unknown as Record<string, unknown>).__sætTilstand = (navn: 'live' | 'terminal') =>
@@ -115,6 +121,7 @@ function Harness() {
     setFase(oversat)
   }
   ;(window as unknown as Record<string, unknown>).__sætHoejde = (navn: Hoejde) => setHoejde(navn)
+  ;(window as unknown as Record<string, unknown>).__sætWorkingStep = (tekst: string) => setWorkingStep(tekst)
 
   // A → runde → B: runden ligger MELLEM de to besvarelser, så afstanden
   // mellem dem er det brugeren ser når containeren kollapser.
@@ -124,7 +131,11 @@ function Harness() {
   // ingen afstand at måle, og referencen bliver `null`. Før gav den kun
   // `[SVAR_A]`, så sammenligningen var tom.
   const blocks: ContentBlock[] =
-    fase === 'med'
+    fase === 'lang-syntese'
+      ? [{ type: 'text', text: LANG_SYNTESE, phase: 'commentary' }, SVAR_A, ...rundeBlokke(hoejde)]
+      : fase === 'efter-syntese'
+      ? [SVAR_A, { type: 'text', text: LANG_SYNTESE, phase: 'commentary' }, ...rundeBlokke(hoejde)]
+      : fase === 'med'
       ? [SVAR_A, ...rundeBlokke(hoejde), SVAR_B]
       : fase === 'to-runder'
         ? [...rundeBlokke(hoejde, 0), SVAR_A, ...rundeBlokke(hoejde, 1)]
@@ -156,6 +167,7 @@ function Harness() {
         status={t.status}
         finalAnswerStarted
         arbejdeEfterSvar={t.arbejdeEfterSvar}
+        workingStep={workingStep}
         runId="harness-run"
         turId="harness-tur"
         turStart={Date.now() - 4000}

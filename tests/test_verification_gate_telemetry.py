@@ -661,11 +661,18 @@ def _patch_events(monkeypatch: pytest.MonkeyPatch, rows: list[tuple]) -> _FakeCo
     return conn
 
 
-def _verify_row(tool: str, when: datetime, status: str = "ok") -> tuple:
+def _verify_row(
+    tool: str, when: datetime, status: str = "ok", target: str = _T
+) -> tuple:
     import json as _json
 
     return (
-        _json.dumps({"tool": tool, "status": status, "run_id": "r1"}),
+        _json.dumps({
+            "tool": tool,
+            "status": status,
+            "run_id": "r1",
+            "path": target,
+        }),
         when.isoformat(),
     )
 
@@ -752,6 +759,89 @@ class TestMeasureOutcomeAxis:
         assert r["per_horizon"][10] == 0
         assert r["per_horizon"][30] == 1
         assert r["per_horizon"][240] == 1
+
+    @pytest.mark.parametrize(("warned_target", "target"), [
+        (_T, _T),
+        (_T, "/repo/a.py/generated/result.json"),
+        ("orders", "orders/worker"),
+        ("https://example.test/api", "https://example.test/api/v1/health"),
+    ])
+    def test_verify_target_must_be_identical_to_or_below_warned_target(
+        self, _fake_state_store, monkeypatch, warned_target, target
+    ):
+        """Sti, service og URL matcher kun exact eller hierarkisk under."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({
+                "at": (now - timedelta(minutes=10)).isoformat(),
+                "targets": [warned_target],
+            })],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [_verify_row("verify_file_contains", now - timedelta(minutes=5), target=target)],
+        )
+
+        r = vgt.measure_outcome_axis(hours=24)
+
+        assert r["verified"] == 1
+        assert r["rate"] == 1.0
+
+    def test_unrelated_or_similarly_prefixed_target_does_not_match(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Tid alene og et tekst-prefix uden segmentgrænse må ikke give dækning."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({"at": (now - timedelta(minutes=10)).isoformat()})],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [
+                _verify_row(
+                    "verify_file_contains",
+                    now - timedelta(minutes=5),
+                    target="/repo/a.py-unrelated",
+                )
+            ],
+        )
+
+        r = vgt.measure_outcome_axis(hours=24)
+
+        assert r["verified"] == 0
+        assert r["rate"] == 0.0
+        assert r["per_horizon"][240] == 0
+
+    def test_targetless_surface_is_unmeasurable_not_covered(
+        self, _fake_state_store, monkeypatch
+    ):
+        """Manglende warned_targets har egen andel og forlader dækningsnævneren."""
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [
+                _surface({
+                    "at": (now - timedelta(minutes=20)).isoformat(),
+                    "targets": [],
+                }),
+                _surface({"at": (now - timedelta(minutes=10)).isoformat()}),
+            ],
+            "reactions": [],
+        }
+        _patch_events(
+            monkeypatch,
+            [_verify_row("verify_file_contains", now - timedelta(minutes=5))],
+        )
+
+        r = vgt.measure_outcome_axis(hours=24)
+
+        assert r["surfaces"] == 2
+        assert r["measurable"] == 1
+        assert r["unmeasurable"] == 1
+        assert r["unmeasurable_rate"] == 0.5
+        assert r["verified"] == 1
+        assert r["rate"] == 1.0
 
     def test_ignored_but_verified_lands_in_cross_tab(
         self, _fake_state_store, monkeypatch
@@ -900,7 +990,8 @@ class TestSectionViserAegteDaekning:
         )
         section = telemetry_section()
         assert section is not None
-        assert "strict verify ≤30 min uanset mål" in section
+        assert "udfald umålbar: 0/5 (0%)" in section
+        assert "mål-bundet strict verify ≤30 min" in section
         assert "1/5" in section
 
     def test_uden_db_viser_kun_den_gamle_akse(self, _fake_state_store):
@@ -917,7 +1008,7 @@ class TestSectionViserAegteDaekning:
         section = telemetry_section()
         assert section is not None
         assert "R2-gate" in section
-        assert "uanset mål: " not in section
+        assert "mål-bundet strict verify" not in section
 
 
 class TestMeasureDerivableVerify:

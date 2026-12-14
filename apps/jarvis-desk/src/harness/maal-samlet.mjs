@@ -400,7 +400,9 @@ ok('F3: ingen aktiv linje blev synlig da R2 ankom midt i B (ankomst ≠ færdig-
 // ud/fade-ind-forløb, ikke at R1's node skal genopstå som aktiv.
 await p.evaluate(() => window.__delta(3, 100000))
 const fadeInd = []
-for (let i = 0; i < 60; i += 1) {
+// B contains 20 repeated paragraphs. The code pacer can take more than the
+// old 3.6 s to reach R2; starting F4 before then measures the wrong frontier.
+for (let i = 0; i < 200; i += 1) {
   await p.waitForTimeout(60)
   const e = await p.evaluate((sel) => {
     const aktive = [...document.querySelectorAll(sel)].map((el) => window.__synlig(el))
@@ -478,7 +480,7 @@ await p.evaluate(() => window.__serverSlut())
 // ventede KUN på `data-levetid`, som er null i code mode — så løkken brød ud
 // efter 0 ms og målte midt i fold-animationen (o=0.66). Målt 29/11-2026.
 let ventet = 0
-for (let i = 0; i < 40; i += 1) {
+for (let i = 0; i < 100; i += 1) {
   await p.waitForTimeout(100)
   ventet = i * 100
   const klar = await p.evaluate((s) => [...document.querySelectorAll(s)]
@@ -486,6 +488,7 @@ for (let i = 0; i < 40; i += 1) {
       const lev = el.getAttribute('data-levetid')
       const sam = el.getAttribute('data-samles')
       return (lev === null || lev !== 'live') && (sam === null || sam !== 'false')
+        && !window.__synlig(el).synlig
     }), SEL.eksternRunde)
   if (klar) break
 }

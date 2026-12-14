@@ -1303,16 +1303,13 @@ def latest_agent_reply(conn: Any, agent_id: str, *, run_id: str | None = None) -
     #
     # Raekkefoelgen er nu: den FULDE tekst foerst. `failure` bruges kun naar den baerer
     # markeringen OG `result` ikke findes — ellers ville den trunkerede kopi vinde igen.
-    # 10/12-2026: `run_id`-filteret maa ikke UDELUKKE raekker der aldrig fik et run_id.
-    # Maalt i produktion: alle 1023 `result`- og 204 `failure`-beskeder baerer run_id,
-    # men spawn-stien skriver ogsaa `result` uden (agent_runtime_spawn.py:1225), og
-    # kontraktens egen test skriver en besked uden. Et strengt `run_id=?` gjorde
-    # teksten tom for dem — praecis den fejl funktionen blev skrevet for at undgaa.
-    # En raekke UDEN run_id hoerer til agenten, ikke til et andet forsoeg: den maa laeses.
+    # 14/12-2026: settlement maa kun laese beskeder med det valgte runs proveniens.
+    # En tom run_id kan ikke knyttes til dette forsoeg og maa derfor ikke blandes ind;
+    # den historiske, agent-brede fallback bevares kun for eksplicitte kald uden run_id.
     rows = conn.execute(
         "SELECT kind, content FROM agent_messages WHERE agent_id=? AND direction='agent->jarvis' "
         "AND kind IN ('result','failure','') "
-        "AND (? IS NULL OR run_id=? OR run_id IS NULL OR run_id='') "
+        "AND (? IS NULL OR run_id=?) "
         "ORDER BY created_at DESC",
         (agent_id, run_id, run_id)).fetchall()
     if not rows:

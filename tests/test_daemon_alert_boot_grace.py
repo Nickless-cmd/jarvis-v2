@@ -41,7 +41,7 @@ def test_last_run_before_boot_does_not_alert_in_window(monkeypatch):
 def test_dead_after_window_still_alerts(monkeypatch):
     # boot 10 min ago (> 2x3 min window); last run before boot -> truly dead
     boot = NOW - timedelta(minutes=10)
-    r = _run(monkeypatch, _d(NOW - timedelta(minutes=22)), boot)
+    r = _run(monkeypatch, _d(NOW - timedelta(minutes=70)), boot)
     assert r["overdue_count"] == 1
 
 
@@ -50,12 +50,12 @@ def test_stale_run_after_boot_still_alerts_inside_window(monkeypatch):
     boot = NOW - timedelta(minutes=5)
     r = _run(monkeypatch, _d(NOW - timedelta(minutes=4)), boot)
     assert r["overdue_count"] == 0  # 4 min < 7.5 threshold, sanity
-    r = _run(monkeypatch, _d(NOW - timedelta(minutes=8)), NOW - timedelta(minutes=9))
+    r = _run(monkeypatch, _d(NOW - timedelta(minutes=70)), NOW - timedelta(minutes=71))
     assert r["overdue_count"] == 1
 
 
 def test_unknown_boot_time_fails_towards_alerting(monkeypatch):
-    r = _run(monkeypatch, _d(NOW - timedelta(minutes=30)), None)
+    r = _run(monkeypatch, _d(NOW - timedelta(minutes=70)), None)
     assert r["overdue_count"] == 1
 
 

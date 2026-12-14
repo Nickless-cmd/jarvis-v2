@@ -606,7 +606,7 @@ Generated from source. 11924/21427 functions/methods documented (55%). The list 
 - `core/runtime/db_lessons.py` :: `get_lesson` (L186)
 - `core/runtime/db_lessons.py` :: `list_lessons` (L193)
 - `core/runtime/db_lessons.py` :: `record_repeat` (L250)
-- `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L318)
+- `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L323)
 - `core/runtime/db_private_brain.py` :: `insert_private_brain_record` (L147)
 - `core/runtime/db_private_brain.py` :: `list_private_brain_records` (L187)
 - `core/runtime/db_private_notes.py` :: `ensure_private_notes_tables` (L15)

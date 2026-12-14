@@ -190,6 +190,7 @@ def list_private_brain_records(
     session_id: str | None = None,
     status: str | None = None,
     record_type: str | None = None,
+    exclude_record_types: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     from core.services.user_scope import scope_uid
     with connect() as conn:
@@ -209,6 +210,10 @@ def list_private_brain_records(
         if record_type:
             clauses.append("record_type = ?")
             params.append(record_type)
+        if exclude_record_types:
+            placeholders = ", ".join("?" for _ in exclude_record_types)
+            clauses.append(f"(record_type IS NULL OR record_type NOT IN ({placeholders}))")
+            params.extend(exclude_record_types)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = conn.execute(
             f"SELECT * FROM private_brain_records {where} ORDER BY id DESC LIMIT ?",

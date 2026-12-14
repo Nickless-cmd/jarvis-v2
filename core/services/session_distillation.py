@@ -462,7 +462,9 @@ _BRAIN_CONTEXT_MAX_CHARS_PER_RECORD = 200
 #: initiativ. 253 initiativer med «afbrudt» siden 29/5, 341 af 712 aktive
 #: inner-voice-poster om samme tema, 20 aktive `initiative-acted` med samme
 #: tema (ældste 20/8). Tekst-dedup ser dem ikke: median ord-overlap 0,11.
-_BRAIN_CONTEXT_EXCLUDED_TYPES = frozenset({"initiative-acted"})
+_BRAIN_CONTEXT_EXCLUDED_TYPES = frozenset({
+    "initiative-acted", "threshold_gate_snapshot", "pressure_snapshot",
+})
 
 
 def _scrub_continuity_text(text: str) -> str:
@@ -506,10 +508,11 @@ def build_private_brain_context(*, limit: int = _BRAIN_CONTEXT_LIMIT) -> dict[st
     count and character limits to avoid prompt bloat.
     """
     # 30/10-2026: kvitteringer må ikke kunne blive et emne (se
-    # `_BRAIN_CONTEXT_EXCLUDED_TYPES`). Vi henter bredere og filtrerer, så en
-    # bunke `initiative-acted` ikke kan spise hele vinduet og efterlade færre
-    # end `limit` ægte tanker.
-    _raw = list_private_brain_records(limit=max(limit * 4, limit), status="active")
+    # `_BRAIN_CONTEXT_EXCLUDED_TYPES`). Filtrér før SQL-limit, så selv en lang
+    # strøm snapshots ikke skjuler ældre tanker. Continuity-carry bevares:
+    # det er selve den kondenserede tråd, ikke en kvittering.
+    _raw = list_private_brain_records(limit=limit, status="active",
+                                      exclude_record_types=tuple(sorted(_BRAIN_CONTEXT_EXCLUDED_TYPES)))
     records = [
         r for r in _raw
         if str(r.get("record_type") or "") not in _BRAIN_CONTEXT_EXCLUDED_TYPES

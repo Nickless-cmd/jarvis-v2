@@ -362,6 +362,27 @@ def test_distillation_suppresses_near_duplicates() -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_context_excludes_snapshots_before_limiting(isolated_runtime) -> None:
+    from core.services.session_distillation import build_private_brain_context
+
+    now = datetime.now(UTC).isoformat()
+    for i in range(6):
+        insert_private_brain_record(record_id=f"thought-{i}",
+                                    record_type="continuity-carry" if i == 0 else "inner-note-carry",
+                                    layer="private_brain", session_id="snapshot-test", run_id="run",
+                                    focus=f"thought {i}", summary=f"A meaningful thought {i}",
+                                    detail="", source_signals="", confidence="medium", created_at=now)
+    for i in range(30):
+        insert_private_brain_record(record_id=f"snapshot-{i}",
+                                    record_type=("pressure_snapshot" if i % 2 else "threshold_gate_snapshot"),
+                                    layer="private_brain", session_id="snapshot-test", run_id="run",
+                                    focus="telemetry", summary="zero pressures", detail="",
+                                    source_signals="", confidence="medium", created_at=now)
+    context = build_private_brain_context(limit=6)
+    assert context["record_count"] == 6
+    assert {item["type"] for item in context["excerpts"]} == {"inner-note-carry", "continuity-carry"}
+
+
 def test_build_private_brain_context_returns_bounded_excerpts(_ensure_tables) -> None:
     """build_private_brain_context should return bounded excerpts."""
     from core.services.session_distillation import build_private_brain_context

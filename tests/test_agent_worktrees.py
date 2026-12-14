@@ -675,3 +675,37 @@ def test_two_session_workspaces_pin_distinct_shas_even_when_source_advances(wt, 
     assert sh("git", "rev-parse", "HEAD", cwd=other).strip() != sha_two
     assert sh("git", "rev-parse", "HEAD", cwd=pinned[1]["path"]).strip() == sha_two
     assert wt.W_.get(worktree_id=pinned[1]["worktree_id"])["base_commit"] == sha_two
+
+
+def test_reserve_heals_ghost_rows_before_refusing_with_capacity(wt, monkeypatch):
+    """Maalt 14/12-2026: «24 bevarede worktrees» var spoegelsesraekker (mapper revet ned uden om DB).
+
+    reserve() koerer den idempotente sweep FOER afvisningen naar antal-loftet er naaet — ellers er
+    afvisningen en falsk kapacitetsfejl i vinduet mellem manuel oprydning og naeste planlagte runde.
+    """
+    import shutil
+
+    monkeypatch.setattr(wt.W_, "MAX_RETAINED", 1)
+    w1, a1 = wt.prov(wt.task("a1"))
+    wt.c_.commit_terminal_outcome(assignment_id=a1["assignment_id"], status="completed")
+    wt.W_.snapshot_for_assignment(assignment_id=a1["assignment_id"])        # retained, ingen aendringer
+    shutil.rmtree(w1["path"])                                               # spoegelsespost
+    assert wt.W_.quota_status()["retained"] == 1
+
+    w2, _ = wt.prov(wt.task("a2"))                                          # maa IKKE give CAPACITY
+    assert w2["status"] in ("active", "reserved", "creating")
+    by_id = {r["worktree_id"]: r["status"] for r in wt.rows()}
+    assert by_id[w1["worktree_id"]] == "removed"
+
+
+def test_reserve_still_refuses_when_the_retained_worktree_really_exists(wt, monkeypatch):
+    """Modstykket: en rigtig bevaret worktree (mappen findes) maa sweep'en IKKE frigive."""
+    monkeypatch.setattr(wt.W_, "MAX_RETAINED", 1)
+    w1, a1 = wt.prov(wt.task("a1"))
+    wt.c_.commit_terminal_outcome(assignment_id=a1["assignment_id"], status="completed")
+    wt.W_.snapshot_for_assignment(assignment_id=a1["assignment_id"])
+    acc = wt.task("a2")
+    with pytest.raises(wt.c_.ContractError) as e:
+        wt.W_.reserve(owner_user_id="bjorn", assignment_id=acc["assignment_id"], repo_path=wt.repo_)
+    assert e.value.code == "CAPACITY" and "bevarede" in e.value.detail
+    assert os.path.isdir(w1["path"])

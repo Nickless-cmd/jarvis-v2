@@ -141,6 +141,22 @@ def quota_status(*, target: str = "runtime-container") -> dict[str, Any]:
     return _quota(_conn(), target)
 
 
+def _heal_before_capacity_refusal(target: str) -> None:
+    """Kør den idempotente ``sweep`` FØR en afvisning, hvis antal-loftet ser fuldt ud.
+
+    Målt 14/12-2026: «24 bevarede worktrees» var spøgelsesrækker (mapper væk) — en falsk
+    kapacitetsfejl. Den planlagte time-runde lukker ikke vinduet mellem manuel oprydning og
+    næste runde. Kører UDEN FOR reservationens transaktion (``_set`` åbner egen forbindelse, og
+    ``connect()`` ruller en åben transaktion tilbage) og kun når loftet er nået, så normal
+    reservation ikke betaler for den. Fejl her må aldrig blokere reservationen.
+    """
+    try:
+        if _quota(_conn(), target)["retained"] >= MAX_RETAINED:
+            sweep()
+    except Exception:
+        logger.warning("worktree-sweep foer kapacitetsafvisning fejlede", exc_info=True)
+
+
 # --- reservation + oprettelse ---------------------------------------------------------------------------
 
 def reserve(*, owner_user_id: str, assignment_id: str, repo_path: str, base_ref: str = "HEAD",
@@ -155,6 +171,7 @@ def reserve(*, owner_user_id: str, assignment_id: str, repo_path: str, base_ref:
         raise ContractError("INVALID_SCOPE", f"workspace afvist: {exc.detail}") from exc
     root = worktree_root()
     root.mkdir(parents=True, exist_ok=True)
+    _heal_before_capacity_refusal(target)
     conn = _conn()
     conn.execute("BEGIN IMMEDIATE")
     try:

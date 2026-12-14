@@ -24,6 +24,8 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
+import time
 
 import pytest
 
@@ -75,6 +77,26 @@ def mutate(sql: str, params: tuple = ()) -> int:
     cur = conn.execute(sql, params)
     conn.commit()
     return cur.rowcount
+
+
+def run_two_db_processes(code: str, db_path: str, *args: str) -> list[str]:
+    """Start two real interpreters against the isolated test database at once."""
+    start_at = str(time.time() + 0.5)
+    processes = [
+        subprocess.Popen(
+            [sys.executable, "-c", code, db_path, start_at, *args, str(index)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for index in range(2)
+    ]
+    outputs: list[str] = []
+    for process in processes:
+        stdout, stderr = process.communicate(timeout=15)
+        assert process.returncode == 0, stderr
+        outputs.append(stdout.strip())
+    return outputs
 
 
 @pytest.fixture
@@ -399,6 +421,150 @@ def test_consumed_recovery_is_no_longer_authorizing(rec) -> None:
         integrate_commit=rec["integrate_commit"],
     ) is None
     assert consume_recoveries(repo=rec["repo"], target_ref_commits=pairs) is False
+
+
+def test_two_processes_consuming_the_same_recovery_have_exactly_one_winner(rec) -> None:
+    from core.runtime import db_core
+
+    record_recovery(**rec)
+    code = """
+import sys, time
+from pathlib import Path
+from core.runtime import db_core
+db_core.DB_PATH = Path(sys.argv[1])
+from core.services.integration_recovery import consume_recoveries
+delay = float(sys.argv[2]) - time.time()
+if delay > 0:
+    time.sleep(delay)
+won = consume_recoveries(repo=sys.argv[3], target_ref_commits=[(sys.argv[4], sys.argv[5])])
+print('won' if won else 'lost')
+"""
+
+    outcomes = run_two_db_processes(
+        code,
+        str(db_core.DB_PATH),
+        rec["repo"],
+        rec["target_ref"],
+        rec["integrate_commit"],
+    )
+
+    assert sorted(outcomes) == ["lost", "won"]
+
+
+def test_two_processes_authorizing_the_same_recovery_have_exactly_one_winner(rec) -> None:
+    from core.runtime import db_core
+
+    record_recovery(**rec)
+    code = """
+import sys, time
+from pathlib import Path
+from core.runtime import db_core
+db_core.DB_PATH = Path(sys.argv[1])
+from core.services.integration_recovery import authorize_recovery_mutation
+delay = float(sys.argv[2]) - time.time()
+if delay > 0:
+    time.sleep(delay)
+record = authorize_recovery_mutation(
+    repo=sys.argv[3], target_ref=sys.argv[4], expected_oid=sys.argv[5],
+    base_commit=sys.argv[6], target_commit=sys.argv[7], diff_sha256=sys.argv[8],
+)
+print('won' if record is not None else 'lost')
+"""
+
+    outcomes = run_two_db_processes(
+        code,
+        str(db_core.DB_PATH),
+        rec["repo"],
+        rec["target_ref"],
+        rec["expected_oid"],
+        rec["target_commit"],
+        rec["integrate_commit"],
+        rec["diff_sha256"],
+    )
+
+    assert sorted(outcomes) == ["lost", "won"]
+
+
+def test_two_processes_cannot_create_recoveries_for_one_approval_and_two_commits(
+    rec,
+) -> None:
+    from core.runtime import db_core
+
+    record_recovery(**rec)
+    mutate("DELETE FROM agent_integration_recoveries")
+    code = """
+import sqlite3, sys, time
+conn = sqlite3.connect(sys.argv[1], timeout=5)
+delay = float(sys.argv[2]) - time.time()
+if delay > 0:
+    time.sleep(delay)
+commit = sys.argv[4] if sys.argv[6] == '0' else sys.argv[5]
+try:
+    conn.execute(
+        "INSERT INTO agent_integration_recoveries "
+        "(recovery_id, approval_id, repo_path, target_ref, integrate_commit, "
+        "target_commit, diff_sha256, purpose, expected_oid, deviation, measured_at, created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        ('recovery-' + commit, sys.argv[3], '/repo', 'refs/heads/main', commit,
+         'b' * 40, 'd' * 64, 'integration-recovery', 'e' * 40,
+         'test deviation', '2026-12-09T12:00:00Z', '2026-12-09T12:00:00Z'),
+    )
+    conn.commit()
+except sqlite3.IntegrityError:
+    print('lost')
+else:
+    print('won')
+"""
+
+    outcomes = run_two_db_processes(
+        code,
+        str(db_core.DB_PATH),
+        rec["approval_id"],
+        "2" * 40,
+        "3" * 40,
+    )
+
+    assert sorted(outcomes) == ["lost", "won"]
+
+
+def test_historical_recovery_commits_remain_exempt_from_approval_uniqueness(rec) -> None:
+    from core.runtime.db_agent_contract import _conn
+    from core.services.integration_recovery import ensure_recovery_table
+
+    record_recovery(**rec)
+    mutate("DELETE FROM agent_integration_recoveries")
+    conn = _conn()
+    ensure_recovery_table(conn)
+    commits = (
+        "2cae52bf303ca390d9c546d62f418ec4b365b5b3",
+        "6c99976a5c0652eebbd2c5982a3e65791bd092a0",
+        "095918a77a31ef132d48d185f168815a6aaeaae4",
+    )
+    for index, commit in enumerate(commits):
+        conn.execute(
+            "INSERT INTO agent_integration_recoveries "
+            "(recovery_id, approval_id, repo_path, target_ref, integrate_commit, "
+            "target_commit, diff_sha256, deviation, measured_at, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                f"historical-{index}",
+                "shared-historical-approval",
+                "/repo",
+                "refs/heads/main",
+                commit,
+                "b" * 40,
+                "d" * 64,
+                "historical evidence",
+                "2026-12-09T12:00:00Z",
+                "2026-12-09T12:00:00Z",
+            ),
+        )
+    conn.commit()
+
+    assert conn.execute(
+        "SELECT COUNT(*) FROM agent_integration_recoveries "
+        "WHERE approval_id='shared-historical-approval'"
+    ).fetchone()[0] == 3
 
 
 def test_one_valid_recovery_authorizes_the_exact_mutation(rec) -> None:

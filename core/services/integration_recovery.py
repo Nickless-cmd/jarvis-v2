@@ -88,6 +88,15 @@ _CREATE = f"""
     )
 """
 
+_HISTORICAL_INTEGRATE_COMMITS = (
+    "2cae52bf303ca390d9c546d62f418ec4b365b5b3",
+    "6c99976a5c0652eebbd2c5982a3e65791bd092a0",
+    "095918a77a31ef132d48d185f168815a6aaeaae4",
+)
+_HISTORICAL_INTEGRATE_COMMITS_SQL = ", ".join(
+    f"'{commit}'" for commit in _HISTORICAL_INTEGRATE_COMMITS
+)
+
 # The deviation this table exists to record.  Stored verbatim on every row so
 # the evidence travels with the recovery instead of living in a commit message
 # someone can rewrite.
@@ -281,12 +290,13 @@ def ensure_recovery_table(conn: sqlite3.Connection) -> None:
         conn.execute(
             f"ALTER TABLE {_TABLE} ADD COLUMN expected_oid TEXT NOT NULL DEFAULT ''"
         )
-    # NOTE: deliberately NO unique index on ``approval_id``. The three historical
-    # rows (2cae52bf3, 6c99976a5, 095918a77) share one approval id — they were
-    # written before the one-approval-one-recovery rule existed, and they are
-    # preserved as evidence. The rule is enforced for new rows in
-    # ``record_recovery`` instead, which refuses a second recovery for an
-    # approval that already backs a different commit.
+    # The three historical rows share one approval id. Keep those exact rows as
+    # evidence, while making one-approval-one-new-recovery a database invariant.
+    conn.execute(
+        f"CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_integration_recovery_approval "
+        f"ON {_TABLE}(approval_id) "
+        f"WHERE integrate_commit NOT IN ({_HISTORICAL_INTEGRATE_COMMITS_SQL})"
+    )
     # Committed here so a read path can call this without leaving a write lock
     # open behind it; no caller of this function runs inside an open transaction.
     conn.commit()
@@ -385,7 +395,7 @@ def authorize_recovery_mutation(
     target_commit: str,
     diff_sha256: str,
 ) -> dict[str, Any] | None:
-    """Verify the durable recovery mandate against the mutation Git is preparing."""
+    """Verify and atomically claim the recovery mandate for this mutation."""
     record = find_recovery(
         repo=repo, target_ref=target_ref, integrate_commit=target_commit
     )
@@ -410,6 +420,10 @@ def authorize_recovery_mutation(
         purpose=RECOVERY_PURPOSE,
         allow_consumed=True,
     )
+    if not consume_recoveries(
+        repo=repo, target_ref_commits=[(target_ref, target_commit)]
+    ):
+        return None
     return record
 
 

@@ -369,6 +369,27 @@ def test_task_adapter_overskriver_ikke_endeligt_rootbudget(tl, monkeypatch):
     assert budget.allocated_tokens == 5
 
 
+def test_review_adapter_ownerautoriserer_ukendt_rootbudget(tl, monkeypatch):
+    """Målt 14/12-2026: review_agent_work blev afvist med BUDGET_UNKNOWN fordi
+    review-vejen reserverer gennem samme gate som Task, men manglede autorisationen."""
+    from core.services.agent_budget import BudgetState, budget_snapshot
+    from core.services import agent_council
+
+    monkeypatch.setattr(
+        agent_council, "dispatch_review",
+        lambda **kw: {"status": "captured", "parent_run_id": kw["parent_run_id"]},
+    )
+
+    out = tl.t_._exec_review_agent_work(
+        tl.args(builder_assignment_id="asg-x", requirements="krav")
+    )
+
+    assert out["status"] == "captured"
+    budget = budget_snapshot("jarvis", "visible-p")
+    assert budget.state is BudgetState.UNLIMITED
+    assert budget.unlimited_authorized is True
+
+
 def test_child_principal_requires_matching_fenced_assignment(tl):
     from core.identity import workspace_context as w
     from core.runtime.db_agent_lease import agent_lease_scope

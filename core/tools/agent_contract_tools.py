@@ -353,21 +353,32 @@ def _exec_dispatch_agent(args: dict[str, Any]) -> dict[str, Any]:
         reasoning_effort=str(args.get("reasoning_effort") or ""))
 
 
+def _autoriser_owner_rootbudget(owner: str, run: str) -> None:
+    """Den autentificerede owner-principal er runtime-autoriteten for sit eget run.
+
+    Skriv kun ubegrænset ved UKENDT; en endelig/opbrugt tildeling overskrives aldrig.
+    Baade Task og review reserverer gennem facadens budgetgate og skal derfor
+    autorisere den samme root-run.
+    """
+    run = str(run or "").strip()
+    if not run:
+        return
+    from core.services.agent_budget import BudgetState, authorize_run_budget, budget_snapshot
+    if budget_snapshot("jarvis", run).state is BudgetState.UNKNOWN:
+        try:
+            authorize_run_budget(run, unlimited=True, authorized_by=f"owner:{owner}")
+        except PermissionError:
+            # En samtidig runtime-autorisation vandt racet. Dens endelige
+            # værdi er autoriteten; adapteren må ikke overskrive den.
+            pass
+
+
 def _exec_task(args: dict[str, Any]) -> dict[str, Any]:
     """Five model fields in; all authority-bearing fields come from runtime state."""
     owner, session, run = _principal(args)
     scoped = _scoped_parent(args)
     if scoped is None:
-        # Den autentificerede owner-principal er runtime-autoriteten. Skriv kun
-        # ubegrænset ved UKENDT; en endelig/opbrugt tildeling overskrives aldrig.
-        from core.services.agent_budget import BudgetState, authorize_run_budget, budget_snapshot
-        if budget_snapshot("jarvis", run).state is BudgetState.UNKNOWN:
-            try:
-                authorize_run_budget(run, unlimited=True, authorized_by=f"owner:{owner}")
-            except PermissionError:
-                # En samtidig runtime-autorisation vandt racet. Dens endelige
-                # værdi er autoriteten; adapteren må ikke overskrive den.
-                pass
+        _autoriser_owner_rootbudget(owner, run)
     from core.services.agent_task_facade import execute, execute_team
 
     fields = dict(
@@ -506,6 +517,10 @@ def _exec_review_agent_work(args: dict[str, Any]) -> dict[str, Any]:
             verdict=str(args.get("verdict") or ""), notes=str(args.get("requirements") or ""))
     from core.services import agent_council
     scoped = _scoped_parent(args)
+    if scoped is None:
+        # Maalt 14/12-2026: review-vejen reserverer gennem samme budgetgate som
+        # Task, men manglede autorisationen og blev afvist med BUDGET_UNKNOWN.
+        _autoriser_owner_rootbudget(owner, run)
     return agent_council.dispatch_review(
         owner_user_id=owner, origin_session_id=session, parent_run_id=run,
         # F07 (14/12-2026): parent-run blev sendt videre men ikke den faktiske parent-agent,

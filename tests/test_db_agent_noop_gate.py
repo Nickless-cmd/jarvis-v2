@@ -34,7 +34,7 @@ def porten(isolated_runtime, monkeypatch):
     monkeypatch.setattr(agent_worktrees, "snapshot_for_assignment",
                         lambda *, assignment_id: dict(TOMT))
     dommer: list[dict] = []
-    svar = {"verdict": "unverifiable", "action": "investigate", "reason": "judge_unavailable"}
+    svar = {"verdict": "unverifiable", "action": "investigate", "reason": "mandate_truncated"}
 
     def _judge(evidence, **_kw):
         dommer.append(evidence)
@@ -250,3 +250,11 @@ def test_de_fem_bestaar_naar_dommeren_siger_solved(porten, asg, backend, kald):
     porten.assignment(backend, asg=asg)
     porten.run("run-1", payload=SOLVED, kald=kald, asg=asg)
     assert porten.settle(asg=asg)[0] == "completed"
+
+
+@pytest.mark.parametrize("backend", [b for b in BACKENDS if b not in CLI])
+def test_native_run_hvor_dommeren_er_utilgaengelig_er_en_godkendelse(porten, backend):
+    porten.assignment(backend)
+    porten.run("run-1", payload={"status": "completed"})
+    porten.svar.update(verdict="unverifiable", action="investigate", reason="judge_unavailable")
+    assert porten.settle()[0] == "completed"

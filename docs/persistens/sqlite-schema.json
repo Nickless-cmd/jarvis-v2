@@ -2662,7 +2662,7 @@
       ]
     },
     "agent_integration_recoveries": {
-      "digest": "e3:bc:44:8d:be:86:83:9a:d8:34:62:a5:9f:b9:02:7e:dd:cb:5c:9b:7c:46:98:81:0d:d8:be:ce:e9:8c:c6:15",
+      "digest": "a3:ac:6a:c5:ca:e2:8b:30:14:d9:23:6a:62:1c:3e:e2:b5:a5:b9:d7:32:c7:cc:40:93:c9:88:13:a1:c2:3a:46",
       "schema": {
         "columns": [
           {
@@ -2771,6 +2771,25 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_agent_integration_recovery_approval",
+            "unique": true,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "approval_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE UNIQUE INDEX idx_agent_integration_recovery_approval ON agent_integration_recoveries(approval_id) WHERE integrate_commit NOT IN ('2cae52bf303ca390d9c546d62f418ec4b365b5b3', '6c99976a5c0652eebbd2c5982a3e65791bd092a0', '095918a77a31ef132d48d185f168815a6aaeaae4')"
+          },
           {
             "name": "idx_agent_integration_recovery_ref",
             "unique": false,
@@ -4266,7 +4285,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_z"
       ]
     },
     "agent_route_decisions": {

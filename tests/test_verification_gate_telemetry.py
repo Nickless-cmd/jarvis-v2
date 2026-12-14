@@ -59,6 +59,21 @@ def _fake_state_store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 _T = "/repo/a.py"
 
 
+@pytest.mark.parametrize(("command", "measurable"), [
+    ("echo value > =", 0),
+    ("echo value > /tmp/result.txt", 1),
+])
+def test_shell_targets_only_make_real_paths_measurable(command, measurable):
+    from core.services.verification_gate import _shell_targets
+
+    record_surface(failed_verify_count=0, unverified_count=1, mutation_count=1,
+                   verify_count=0, targets=_shell_targets(command))
+    summary = get_telemetry_summary()
+    assert summary["surfaced_total"] == 1
+    assert summary["measurable_total"] == measurable
+    assert summary["unmeasurable_total"] == 1 - measurable
+
+
 def _surface(overrides: dict | None = None) -> dict:
     """Helper: build a surface record with sensible defaults."""
     base = {

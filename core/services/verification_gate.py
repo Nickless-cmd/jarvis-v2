@@ -796,7 +796,7 @@ def _is_file_target(token: str) -> bool:
         return False
     if token.startswith(_NON_FILE_PREFIXES):
         return False
-    return not any(ch in _SHELL_SYNTAX for ch in token)
+    return ("/" in token or "." in token) and not any(ch in _SHELL_SYNTAX for ch in token)
 
 
 

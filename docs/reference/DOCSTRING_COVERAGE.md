@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11936/21440 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11937/21441 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11936/21440 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1771 | 56% |
-| `core.services` | 8111 | 14657 | 55% |
+| `core.services` | 8112 | 14658 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -575,13 +575,13 @@ Generated from source. 11936/21440 functions/methods documented (55%). The list 
 - `core/runtime/db_fts.py` :: `fts5_available` (L74)
 - `core/runtime/db_goal_pursuit.py` :: `get_pursuit_step` (L161)
 - `core/runtime/db_goal_pursuit.py` :: `list_pursuit_steps` (L199)
-- `core/runtime/db_goals.py` :: `count_goals` (L359)
-- `core/runtime/db_goals.py` :: `create_goal` (L93)
-- `core/runtime/db_goals.py` :: `delete_goal` (L346)
-- `core/runtime/db_goals.py` :: `get_goal` (L228)
-- `core/runtime/db_goals.py` :: `list_goal_updates` (L261)
-- `core/runtime/db_goals.py` :: `list_goals` (L240)
-- `core/runtime/db_goals.py` :: `update_goal_fields` (L302)
+- `core/runtime/db_goals.py` :: `count_goals` (L382)
+- `core/runtime/db_goals.py` :: `create_goal` (L100)
+- `core/runtime/db_goals.py` :: `delete_goal` (L369)
+- `core/runtime/db_goals.py` :: `get_goal` (L251)
+- `core/runtime/db_goals.py` :: `list_goal_updates` (L284)
+- `core/runtime/db_goals.py` :: `list_goals` (L263)
+- `core/runtime/db_goals.py` :: `update_goal_fields` (L325)
 - `core/runtime/db_governance.py` :: `create_tool_intent_approval_request` (L80)
 - `core/runtime/db_governance.py` :: `expire_tool_intent_approval_request` (L223)
 - `core/runtime/db_governance.py` :: `get_runtime_contract_file_write` (L337)
@@ -1526,13 +1526,13 @@ Generated from source. 11936/21440 functions/methods documented (55%). The list 
 - `core/services/living_executive.py` :: `stop_listener` (L1050)
 - `core/services/long_arc_synthesizer.py` :: `list_arcs` (L208)
 - `core/services/long_horizon_goals.py` :: `create_goal` (L34)
-- `core/services/long_horizon_goals.py` :: `delete_goal` (L128)
-- `core/services/long_horizon_goals.py` :: `edit_goal` (L109)
-- `core/services/long_horizon_goals.py` :: `get_goal` (L138)
-- `core/services/long_horizon_goals.py` :: `get_goal_with_history` (L142)
-- `core/services/long_horizon_goals.py` :: `get_stats` (L216)
-- `core/services/long_horizon_goals.py` :: `list_active_goals` (L156)
-- `core/services/long_horizon_goals.py` :: `list_all_goals` (L170)
+- `core/services/long_horizon_goals.py` :: `delete_goal` (L129)
+- `core/services/long_horizon_goals.py` :: `edit_goal` (L110)
+- `core/services/long_horizon_goals.py` :: `get_goal` (L139)
+- `core/services/long_horizon_goals.py` :: `get_goal_with_history` (L143)
+- `core/services/long_horizon_goals.py` :: `get_stats` (L218)
+- `core/services/long_horizon_goals.py` :: `list_active_goals` (L157)
+- `core/services/long_horizon_goals.py` :: `list_all_goals` (L171)
 - `core/services/long_horizon_goals.py` :: `update_goal` (L66)
 - `core/services/loop_runtime.py` :: `build_loop_runtime_from_sources` (L45)
 - `core/services/loop_runtime.py` :: `build_loop_runtime_prompt_section` (L110)

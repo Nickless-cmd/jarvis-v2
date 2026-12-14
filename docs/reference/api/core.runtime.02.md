@@ -330,19 +330,19 @@ _Long-horizon goals store — persistent objectives Jarvis carries across sessio
 |---|---|---|---|---|
 | function | `_ensure_column` | `(conn, table, column, decl)` | Tilføj en kolonne til en tabel der allerede findes. | [src](../../../core/runtime/db_goals.py#L24) |
 | function | `_ensure_tables` | `(conn)` | — | [src](../../../core/runtime/db_goals.py#L36) |
-| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_goals.py#L85) |
-| function | `_new_id` | `(prefix)` | — | [src](../../../core/runtime/db_goals.py#L89) |
-| function | `create_goal` | `(*, title, description=…, priority=…, target_date=…, tags=…, created_by=…)` | — | [src](../../../core/runtime/db_goals.py#L93) |
-| function | `append_goal_update` | `(*, goal_id, note, progress_delta=…, source=…, new_status=…, axis=…, absolute_progress=…)` | Append a progress note and optionally bump progress/status. | [src](../../../core/runtime/db_goals.py#L130) |
-| function | `_last_axis` | `(goal_id)` | Nævneren for den seneste opdatering der NAVNGAV en akse. | [src](../../../core/runtime/db_goals.py#L208) |
-| function | `get_goal` | `(goal_id)` | — | [src](../../../core/runtime/db_goals.py#L228) |
-| function | `list_goals` | `(*, status=…, limit=…)` | — | [src](../../../core/runtime/db_goals.py#L240) |
-| function | `list_goal_updates` | `(goal_id, *, limit=…)` | — | [src](../../../core/runtime/db_goals.py#L261) |
-| function | `last_progress_map` | `(goal_ids)` | Sidste REELLE fremskridt pr. mål — ISO-tidsstempel, kun rækker med delta. | [src](../../../core/runtime/db_goals.py#L272) |
-| function | `update_goal_fields` | `(goal_id, *, title=…, description=…, priority=…, target_date=…, tags=…)` | — | [src](../../../core/runtime/db_goals.py#L302) |
-| function | `delete_goal` | `(goal_id)` | — | [src](../../../core/runtime/db_goals.py#L346) |
-| function | `count_goals` | `(*, status=…)` | — | [src](../../../core/runtime/db_goals.py#L359) |
-| function | `_row_to_goal` | `(row)` | — | [src](../../../core/runtime/db_goals.py#L374) |
+| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_goals.py#L92) |
+| function | `_new_id` | `(prefix)` | — | [src](../../../core/runtime/db_goals.py#L96) |
+| function | `create_goal` | `(*, title, description=…, priority=…, target_date=…, tags=…, created_by=…)` | — | [src](../../../core/runtime/db_goals.py#L100) |
+| function | `append_goal_update` | `(*, goal_id, note, progress_delta=…, source=…, new_status=…, axis=…, absolute_progress=…, measured=…)` | Append a progress note and optionally bump progress/status. | [src](../../../core/runtime/db_goals.py#L137) |
+| function | `_last_axis` | `(goal_id)` | Nævneren for den seneste opdatering der NAVNGAV en akse. | [src](../../../core/runtime/db_goals.py#L231) |
+| function | `get_goal` | `(goal_id)` | — | [src](../../../core/runtime/db_goals.py#L251) |
+| function | `list_goals` | `(*, status=…, limit=…)` | — | [src](../../../core/runtime/db_goals.py#L263) |
+| function | `list_goal_updates` | `(goal_id, *, limit=…)` | — | [src](../../../core/runtime/db_goals.py#L284) |
+| function | `last_progress_map` | `(goal_ids)` | Sidste REELLE fremskridt pr. mål — ISO-tidsstempel, kun rækker med delta. | [src](../../../core/runtime/db_goals.py#L295) |
+| function | `update_goal_fields` | `(goal_id, *, title=…, description=…, priority=…, target_date=…, tags=…)` | — | [src](../../../core/runtime/db_goals.py#L325) |
+| function | `delete_goal` | `(goal_id)` | — | [src](../../../core/runtime/db_goals.py#L369) |
+| function | `count_goals` | `(*, status=…)` | — | [src](../../../core/runtime/db_goals.py#L382) |
+| function | `_row_to_goal` | `(row)` | — | [src](../../../core/runtime/db_goals.py#L397) |
 
 ## `core/runtime/db_governance.py`
 _Persistence for governance-adjacent CRUD domains._

@@ -1028,12 +1028,11 @@ def measure_derivable_verify(
     rigtigt `tool.completed`; denne maaling viser hvor stort det loeft er.
 
     - `mutations`: gennemfoerte write_file/edit_file med sti.
-    - `verified_now`: mutationer med et strict verify paa samme sti inden for
-      horisonten (1:1, som udfaldsaksen).
-    - `derivable_gain`: mutationer uden — dem et afledt kald ville daekke.
-    - `surfaces_with_mutated_target`: advarsler i vinduet hvis `targets`
-      indeholder en mutationssti. Er tallet lavt, kan afledning af fil-verify
-      ikke hjaelpe udfaldsaksens daekning, uanset hvor mange kald der afledes.
+    - `verified_now`: match i samme kendte run, med samme normaliserede sti,
+      inden for horisonten; hvert verify bruges højst én gang.
+    - `derivable_gain`: kendte mutationer uden sådant match, IKKE en målt gevinst.
+    - `surfaces_with_mutated_target`: kun stioverlap i vinduet; uden run- og
+      tidsbinding er det ikke evidens for advarselsdækning.
     """
     import json as _json
 
@@ -1041,6 +1040,8 @@ def measure_derivable_verify(
         "window_hours": hours,
         "horizon_minutes": horizon_minutes,
         "mutations": 0,
+        "mutations_with_run": 0,
+        "mutations_without_run": 0,
         "verified_now": 0,
         "derivable_gain": 0,
         "rate_now": None,
@@ -1051,8 +1052,6 @@ def measure_derivable_verify(
     cutoff = datetime.now(UTC) - timedelta(hours=hours)
     try:
         from core.runtime.db import connect
-        from core.services.verification_gate import _VERIFY_TOOLS as _strict
-
         with connect() as conn:
             rows = conn.execute(
                 """
@@ -1067,8 +1066,8 @@ def measure_derivable_verify(
         logger.debug("r2_derivable: events-opslag fejlede: %s", exc)
         return {**result, "error": "db"}
 
-    muts: list[tuple[datetime, str]] = []
-    verifies: list[tuple[datetime, str]] = []
+    muts: list[tuple[datetime, str, str]] = []
+    verifies: list[tuple[datetime, str, str]] = []
     for payload_json, created_at in rows:
         at = _parse_ts(created_at)
         if at is None:
@@ -1081,28 +1080,31 @@ def measure_derivable_verify(
             continue
         tool = str(p.get("tool") or "")
         target = _norm_target(_event_target(p))
+        run_id = str(p.get("run_id") or "").strip()
         if not target:
             continue
         if tool in _FILE_MUTATION_TOOLS:
-            muts.append((at, target))
-        elif tool in _strict:
-            verifies.append((at, target))
+            muts.append((at, target, run_id))
+        elif tool == "verify_file_contains" and run_id:
+            verifies.append((at, target, run_id))
 
     used: set[int] = set()
     horizon = timedelta(minutes=horizon_minutes)
     verified = 0
-    for m_at, m_path in muts:
-        for j, (v_at, v_path) in enumerate(verifies):
+    for m_at, m_path, m_run in muts:
+        if not m_run:
+            continue
+        for j, (v_at, v_path, v_run) in enumerate(verifies):
             if j in used or v_at <= m_at:
                 continue
             if v_at > m_at + horizon:
                 break
-            if _same_path(m_path, v_path):
+            if m_run == v_run and m_path == v_path:
                 used.add(j)
                 verified += 1
                 break
 
-    mutated = {p for _, p in muts}
+    mutated = {p for _, p, _ in muts}
     surfaces = [
         s for s in _load().get("surfaces", [])
         if (a := _parse_ts(s.get("at", ""))) is not None and a >= cutoff
@@ -1112,12 +1114,15 @@ def measure_derivable_verify(
         if any(_same_path(t, m) for t in (s.get("targets") or []) for m in mutated)
     )
     n = len(muts)
+    known = sum(bool(run_id) for _, _, run_id in muts)
     result.update(
         mutations=n,
+        mutations_with_run=known,
+        mutations_without_run=n - known,
         verified_now=verified,
-        derivable_gain=n - verified,
-        rate_now=round(verified / n, 3) if n else None,
-        rate_if_derived=1.0 if n else None,
+        derivable_gain=known - verified,
+        rate_now=round(verified / known, 3) if known else None,
+        rate_if_derived=None,
         surfaces=len(surfaces),
         surfaces_with_mutated_target=with_target,
     )

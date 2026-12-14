@@ -878,10 +878,10 @@ class TestSectionViserAegteDaekning:
 
 class TestMeasureDerivableVerify:
     @staticmethod
-    def _row(tool, when, path, status="ok"):
+    def _row(tool, when, path, status="ok", run_id="run-1"):
         import json as _json
 
-        return (_json.dumps({"tool": tool, "status": status, "path": path}), when.isoformat())
+        return (_json.dumps({"tool": tool, "status": status, "path": path, "run_id": run_id}), when.isoformat())
 
     def test_counts_verified_and_gain_one_to_one(self, _fake_state_store, monkeypatch):
         now = datetime.now(UTC)
@@ -918,3 +918,17 @@ class TestMeasureDerivableVerify:
         _patch_events(monkeypatch, [])
         r = vgt.measure_derivable_verify(hours=24)
         assert r["mutations"] == 0 and r["rate_now"] is None
+
+    def test_match_requires_same_run_and_exact_path(self, _fake_state_store, monkeypatch):
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {"surfaces": [], "reactions": []}
+        _patch_events(monkeypatch, [
+            self._row("write_file", now - timedelta(minutes=10), "/x/a.py"),
+            self._row("write_file", now - timedelta(minutes=9), "/unknown", run_id=""),
+            self._row("verify_file_contains", now - timedelta(minutes=8), "/x/a.py", run_id="other"),
+            self._row("verify_file_contains", now - timedelta(minutes=7), "a.py"),
+        ])
+        r = vgt.measure_derivable_verify(hours=24)
+        assert (r["mutations"], r["mutations_with_run"], r["mutations_without_run"]) == (2, 1, 1)
+        assert r["verified_now"] == 0 and r["derivable_gain"] == 1
+        assert r["rate_if_derived"] is None

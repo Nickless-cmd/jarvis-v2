@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11927/21430 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11928/21432 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,12 +41,12 @@ Generated from source. 11927/21430 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 418 | 834 | 50% |
+| `scripts` | 419 | 836 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2914)
+## Undocumented public functions (2915)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -2944,6 +2944,7 @@ Generated from source. 11927/21430 functions/methods documented (55%). The list 
 - `scripts/verify_capability_reconciliation.py` :: `er_kontrakt` (L51)
 - `scripts/verify_capability_reconciliation.py` :: `main` (L92)
 - `scripts/verify_capability_reconciliation.py` :: `prompt_filer` (L67)
+- `scripts/verify_commit_test_evidence.py` :: `main` (L21)
 - `scripts/verify_fase_a.py` :: `check_balancer_floor_no_raise` (L21)
 - `scripts/verify_fase_a.py` :: `check_central_visibility` (L33)
 - `scripts/verify_fase_a.py` :: `check_selection_floor_no_raise` (L9)

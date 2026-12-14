@@ -335,6 +335,10 @@ def get_telemetry_summary(*, hours: int = 24) -> dict[str, Any]:
 #: «svarede ikke inden 60 s» — ikke «verificerede ikke». Den akse er derfor
 #: ikke forkert, men den måler noget andet end dækning.
 _OUTCOME_HORIZONS_MINUTES: tuple[int, ...] = (1, 5, 10, 30, 60, _HEED_HORIZON_MINUTES)
+#: Hovedaksen skal være kortere end afstanden mellem advarslerne. Målt
+#: 11/12-2026 gav 240 min permutations-p=1,0 og målte derfor antal kald, ikke
+#: sammenhæng. De bredere horisonter beholdes kun i `per_horizon` som diagnose.
+_OUTCOME_HORIZON_MINUTES = 30
 
 
 def measure_outcome_axis(
@@ -365,6 +369,7 @@ def measure_outcome_axis(
 
     empty = {
         "window_hours": hours,
+        "horizon_minutes": min(_OUTCOME_HORIZON_MINUTES, max(horizons_minutes)),
         "surfaces": 0,
         "verified": 0,
         "rate": None,
@@ -470,23 +475,24 @@ def measure_outcome_axis(
                 break
         return ud
 
-    matched_widest = _match(widest)
+    outcome_horizon = min(_OUTCOME_HORIZON_MINUTES, widest)
+    matched_outcome = _match(outcome_horizon)
     for h in sorted(horizons_minutes):
         per_horizon[int(h)] = len(_match(h))
-    deltas = sorted(matched_widest.values())
+    deltas = sorted(matched_outcome.values())
 
     for i, s in enumerate(surfaces):
-        verified_widest = i in matched_widest
+        verified_outcome = i in matched_outcome
         if s["ignored"]:
-            key = "ignored_but_verified" if verified_widest else "ignored_and_unverified"
+            key = "ignored_but_verified" if verified_outcome else "ignored_and_unverified"
             cross[key] += 1
-        elif s["heeded_kind"] == "light" and not verified_widest:
+        elif s["heeded_kind"] == "light" and not verified_outcome:
             cross["heeded_light_but_unverified"] += 1
         elif s["heeded_kind"] == "strict":
             cross["heeded_strict"] += 1
 
     total = len(surfaces)
-    verified = per_horizon[int(widest)]
+    verified = len(matched_outcome)
     median = None
     if deltas:
         mid = len(deltas) // 2
@@ -496,6 +502,7 @@ def measure_outcome_axis(
 
     return {
         "window_hours": hours,
+        "horizon_minutes": outcome_horizon,
         "surfaces": total,
         "verified": verified,
         "rate": round(verified / total, 3) if total else None,
@@ -569,7 +576,7 @@ def telemetry_section() -> str | None:
         median = outcome.get("median_seconds_to_verify")
         median_str = f", median {int(median / 60)} min" if median else ""
         base += (
-            f" · strict verify ≤240 min uanset mål: {outcome['verified']}/"
+            f" · strict verify ≤{outcome['horizon_minutes']} min uanset mål: {outcome['verified']}/"
             f"{outcome['surfaces']} ({int(outcome['rate'] * 100)}%){median_str}"
         )
     return base

@@ -276,6 +276,19 @@ def gate(*, agent: dict[str, Any], run_id: str, tc: dict[str, Any], resume_appro
     name, args = _parse(tc)
     agent_id = str(agent.get("agent_id") or "")
     a = open_assignment_for_agent(agent_id)
+    # A worker holding a fenced lease must never authorise against another
+    # assignment selected for the same agent. Legacy callers have no scope.
+    try:
+        from core.runtime.db_agent_lease import current_lease
+        lease = current_lease()
+    except Exception:
+        logger.warning("kunne ikke verificere agentens lease", exc_info=True)
+        return _denied("agentens lease kunne ikke verificeres")
+    if lease is not None and (
+        not lease.get("current") or not a
+        or str(lease.get("assignment_id") or "") != str(a.get("assignment_id") or "")
+    ):
+        return _denied("agentens lease matcher ikke det aktive assignment")
     if a is None:
         needed, _ = requires_approval(name, args)
         if not needed:

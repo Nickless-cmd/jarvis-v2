@@ -89,3 +89,33 @@ def test_missing_persisted_mandate_is_denied_before_worktree_read(scope, monkeyp
                        tc={"id": "call", "function": {"name": "read_file",
                             "arguments": json.dumps({"path": "/work/src/file.py"})}})
     assert json.loads(result)["code"] == "MANDATE_DENIED"
+
+
+@pytest.mark.parametrize("lease", [
+    {"assignment_id": "other", "current": True},
+    {"assignment_id": "asg", "current": False},
+])
+def test_fenced_worker_cannot_authorise_with_a_different_or_lost_lease(scope, monkeypatch, lease):
+    from core.runtime import db_agent_lease, db_agent_mandate
+
+    _, _, assignment, mandate, _ = scope
+    monkeypatch.setattr(gate, "open_assignment_for_agent", lambda agent_id: assignment)
+    monkeypatch.setattr(db_agent_mandate, "get", lambda **kwargs: mandate)
+    monkeypatch.setattr(db_agent_lease, "current_lease", lambda: lease)
+    result = gate.gate(agent={"agent_id": "agent", "owner_user_id": "owner"}, run_id="run",
+                       tc={"id": "call", "function": {"name": "read_file",
+                            "arguments": json.dumps({"path": "/work/src/file.py"})}})
+    assert json.loads(result)["code"] == "APPROVAL_DENIED"
+
+
+def test_current_matching_lease_preserves_authorised_read(scope, monkeypatch):
+    from core.runtime import db_agent_lease, db_agent_mandate
+
+    _, _, assignment, mandate, _ = scope
+    monkeypatch.setattr(gate, "open_assignment_for_agent", lambda agent_id: assignment)
+    monkeypatch.setattr(db_agent_mandate, "get", lambda **kwargs: mandate)
+    monkeypatch.setattr(db_agent_lease, "current_lease", lambda: {"assignment_id": "asg", "current": True})
+    result = gate.gate(agent={"agent_id": "agent", "owner_user_id": "owner"}, run_id="run",
+                       tc={"id": "call", "function": {"name": "read_file",
+                            "arguments": json.dumps({"path": "/work/src/file.py"})}})
+    assert result is None

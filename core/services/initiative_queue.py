@@ -274,6 +274,49 @@ def _aktiv_synlig_tur() -> str:
     return ""
 
 
+# ── Sluttilstands-porten (15/12-2026) ──
+#
+# Fokus er fri prosa. Målt: init-a1ed76a459 havde som eneste «sluttilstand» at
+# blive materialiseret i en task — og en task der kun gentager sit mål ender
+# `blocked` (se task_worker._FOLLOWUP_BLOCKED). Et kriterium skal kunne være
+# sandt/falsk om VERDEN, ikke om initiativets egen bogføring.
+_MIN_KRITERIUM_TEGN = 12
+_BOGFOERINGS_MOENSTRE = (
+    "materialiser", "oprettet som task", "oprettet som opgave", "blive en task",
+    "blive til en task", "bliver til en task", "task oprettet", "opgave oprettet",
+    "bliver behandlet", "blive behandlet", "bliver fulgt op", "blive fulgt op",
+)
+
+
+def _ikke_observerbar_sluttilstand(kriterium: str) -> str:
+    """Grund hvis kriteriet ikke er en observerbar sluttilstand. Tom = gyldig."""
+    tekst = str(kriterium or "").strip()
+    if len(tekst) < _MIN_KRITERIUM_TEGN:
+        return "sluttilstand-mangler"
+    lav = tekst.lower()
+    if any(m in lav for m in _BOGFOERINGS_MOENSTRE):
+        return "sluttilstand-er-bogfoering"
+    return ""
+
+
+def _afled_sluttilstand(fokus: str, kriterium: str, *, source: str) -> tuple[str, str]:
+    """Returnér (kriterium, afvisningsgrund). Grund tom = initiativet må igennem.
+
+    * Eksplicit kriterium valideres altid (uanset kilde).
+    * Uden kriterium afvises et fokus hvis EGEN tekst kun er bogføring
+      (``init-a1ed76a459``: opgaven var at blive materialiseret). Et fokus uden
+      kriterium der ellers er konkret slipper igennem med tomt felt — kaldere
+      (inner-voice-daemonen) har endnu ingen struktureret kriterium at give, så
+      en hård pligt ville afvise hele flowet. Tomt felt = ikke efterprøvet.
+    """
+    if str(kriterium or "").strip():
+        grund = _ikke_observerbar_sluttilstand(kriterium)
+        return ("", grund) if grund else (str(kriterium).strip()[:300], "")
+    if any(m in str(fokus or "").lower() for m in _BOGFOERINGS_MOENSTRE):
+        return "", "sluttilstand-er-bogfoering"
+    return "", ""
+
+
 def push_initiative(
     *,
     focus: str,
@@ -282,6 +325,7 @@ def push_initiative(
     priority: str = "medium",
     session_id: str = "",
     user_id: str | None = None,
+    success_criterion: str = "",
 ) -> str:
     """Push a new initiative to the queue. Returns the initiative_id.
 
@@ -315,6 +359,20 @@ def push_initiative(
                 "focus": normalized_focus[:120], "reason": _afvist, "source": source,
             })
         except Exception:
+            pass
+        return ""
+
+    # Sluttilstands-porten: et initiativ uden noget observerbart at måle på
+    # kan kun ende som ekko. Afvisningen er synlig i eventbussen.
+    _kriterium, _mangler = _afled_sluttilstand(
+        normalized_focus, success_criterion, source=source,
+    )
+    if _mangler:
+        try:
+            event_bus.publish("heartbeat.initiative_rejected", {
+                "focus": normalized_focus[:120], "reason": _mangler, "source": source,
+            })
+        except Exception:  # observabilitet, ikke kontrol — afvisningen gælder uanset
             pass
         return ""
 
@@ -440,6 +498,7 @@ def push_initiative(
             next_attempt_at=now.isoformat(),
             updated_at=now.isoformat(),
             session_id=bind_session(session_id),
+            success_criterion=_kriterium,
             scheduled_for_user_id=_bruger or None,
             initiated_by=f"user:{_bruger}" if _bruger else "jarvis-self",
         )

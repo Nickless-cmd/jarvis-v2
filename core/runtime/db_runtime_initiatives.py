@@ -77,6 +77,11 @@ def _ensure_runtime_initiatives_table(conn: sqlite3.Connection) -> None:
         # heartbeat → `auto-heartbeat`, selv når scheduled-tasken vidste hvor
         # den hørte til. '' = systemets eget initiativ, ingen samtale.
         "ALTER TABLE runtime_initiatives ADD COLUMN session_id TEXT NOT NULL DEFAULT ''",
+        # EFTERPRØVELIG SLUTTILSTAND (15/12-2026). Fokus er fri prosa; uden
+        # dette felt kan et initiativ fødes uden noget der kan kontrolleres
+        # som sandt/falsk. '' = ældre række eller ikke-triviel-undtagelse —
+        # DEFAULT '' holder eksisterende rækker gyldige.
+        "ALTER TABLE runtime_initiatives ADD COLUMN success_criterion TEXT NOT NULL DEFAULT ''",
     ):
         try:
             conn.execute(col_sql)
@@ -113,6 +118,7 @@ def _runtime_initiative_from_row(row: sqlite3.Row) -> dict[str, object]:
         "user_approved_at": d.get("user_approved_at", ""),
         "updated_at": d.get("updated_at", ""),
         "session_id": d.get("session_id", ""),
+        "success_criterion": d.get("success_criterion", ""),
     }
 
 
@@ -133,6 +139,7 @@ def create_runtime_initiative(
     scheduled_for_user_id: str | None = None,
     initiated_by: str | None = None,
     session_id: str = "",
+    success_criterion: str = "",
 ) -> dict[str, object]:
     # Auto-stamp from workspace_context if caller did not provide values.
     if scheduled_for_user_id is None and initiated_by is None:
@@ -162,9 +169,10 @@ def create_runtime_initiative(
                 updated_at,
                 scheduled_for_user_id,
                 initiated_by,
-                session_id
+                session_id,
+                success_criterion
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 initiative_id,
@@ -182,6 +190,7 @@ def create_runtime_initiative(
                 scheduled_for_user_id,
                 initiated_by,
                 str(session_id or ""),
+                str(success_criterion or "").strip(),
             ),
         )
         conn.commit()
@@ -221,7 +230,8 @@ def get_runtime_initiative(initiative_id: str) -> dict[str, object] | None:
                 outcome_note,
                 user_approved_at,
                 updated_at,
-                session_id
+                session_id,
+                success_criterion
             FROM runtime_initiatives
             WHERE initiative_id = ?
             LIMIT 1
@@ -275,7 +285,8 @@ def find_pending_runtime_initiative_by_focus(
                 outcome_note,
                 user_approved_at,
                 updated_at,
-                session_id
+                session_id,
+                success_criterion
             FROM runtime_initiatives
             WHERE {' AND '.join(clauses)}
             ORDER BY id DESC
@@ -339,7 +350,8 @@ def list_runtime_initiatives(
                 outcome_note,
                 user_approved_at,
                 updated_at,
-                session_id
+                session_id,
+                success_criterion
             FROM runtime_initiatives
             {where_sql}
             ORDER BY id DESC

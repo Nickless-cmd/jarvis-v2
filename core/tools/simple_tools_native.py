@@ -127,6 +127,7 @@ def _exec_push_initiative(args: dict[str, Any]) -> dict[str, Any]:
             focus=focus,
             source="jarvis-tool",
             priority=priority,
+            success_criterion=str(args.get("success_criterion") or ""),
             # Samtalen værktøjet blev kaldt i. Uden den lander initiativet i
             # `auto-heartbeat-{dato}`-siloen når det bliver aktet, og arbejdet
             # vender aldrig tilbage til den samtale der bestilte det (17/11-2026).

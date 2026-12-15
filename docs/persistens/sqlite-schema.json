@@ -11353,7 +11353,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "cheap_lane_admission_state": {
@@ -38345,7 +38345,7 @@
       ]
     },
     "runtime_initiatives": {
-      "digest": "4a:3b:63:e4:e3:a6:cf:4d:a7:e0:22:ef:45:eb:c6:0a:f4:3a:dd:91:70:8b:cc:59:16:bd:a7:cb:31:1f:d5:50",
+      "digest": "65:ef:9a:aa:20:cf:c8:21:a8:39:ac:38:7a:e5:a4:b4:64:9d:5e:d8:3d:2b:fc:73:78:3c:23:7a:ff:54:2a:65",
       "schema": {
         "columns": [
           {
@@ -38553,6 +38553,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": "'pending'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "success_criterion",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

@@ -122,6 +122,23 @@ def test_an_unbound_legacy_agent_and_a_harmless_tool_pass_straight_through(gt):
     assert gt.appr_.list_for_owner(owner_user_id=O) == []
 
 
+def test_fenced_agent_requires_its_own_persisted_run(gt, monkeypatch):
+    """Use actual isolated assignment/run rows, not a forged run projection."""
+    from core.runtime import db_agent_lease
+
+    agent = gt.agent("lease-agent")
+    own = gt.acc
+    gt.agent("other-agent")
+    other = gt.acc
+    monkeypatch.setattr(db_agent_lease, "current_lease", lambda: {
+        "assignment_id": own["assignment_id"], "current": True,
+    })
+    read = tc(name="read_file", path="a")
+    assert G.gate(agent=agent, run_id=own["run_id"], tc=read) is None
+    result = G.gate(agent=agent, run_id=other["run_id"], tc=read)
+    assert json.loads(result)["code"] == "APPROVAL_DENIED"
+
+
 def test_a_fresh_gated_call_creates_one_pending_approval_and_raises(gt):
     ag = gt.agent()
     with pytest.raises(ApprovalPending) as e:

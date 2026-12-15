@@ -346,17 +346,22 @@ class InnerEnrichmentBatcher:
                     self._fallback_single(item)
                 else:
                     self._terminate(item, None)
-            self._observe(mode=mode, items=len(items), fallbacks=len(live),
-                          agreed=0)
+            self._observe(mode=mode, items=len(live), fallbacks=len(live),
+                          agreed=0, rejected=0)
             return
-        # F12: expired items never dispatch.
+        # F12: expired items never dispatch. They are rejected outcomes,
+        # not successes, and stay in the observation denominator.
         fresh = []
+        rejected = 0
         for item in live:
             if time.monotonic() >= item["deadline"]:
                 self._terminate(item, None)
+                rejected += 1
             else:
                 fresh.append(item)
         if not fresh:
+            self._observe(mode=mode, items=len(live), fallbacks=0,
+                          agreed=0, rejected=rejected)
             return
         if len(fresh) == 1:
             item = fresh[0]
@@ -364,6 +369,8 @@ class InnerEnrichmentBatcher:
                 self._fallback_single(item)
             else:
                 self._terminate(item, None)
+            self._observe(mode=mode, items=len(live), fallbacks=1,
+                          agreed=0, rejected=rejected)
             return
 
         batch_system, batch_user = build_batch_prompt(
@@ -380,12 +387,16 @@ class InnerEnrichmentBatcher:
             allow_heartbeat_fallback=False,
         )
         parsed = parse_batch_response(batch_text, len(fresh))
-        # F14: OFF during the call revokes late batch acceptance.
-        still_authorized = self._mode_fn() == mode
         fallbacks = 0
         agreed = 0
         for index, item in enumerate(fresh, start=1):
-            batch_item_text = parsed.get(index) if still_authorized else None
+            # F14: re-check policy immediately before each item's batch
+            # acceptance. Authorization captured before the loop would
+            # survive a slow fallback for an earlier item, so switching
+            # OFF during that fallback must revoke later items too.
+            batch_item_text = (
+                parsed.get(index) if self._mode_fn() == mode else None
+            )
             if mode == "shadow":
                 if self._shadow_agrees(kind, item, batch_item_text):
                     agreed += 1
@@ -398,17 +409,22 @@ class InnerEnrichmentBatcher:
             if batch_item_text and self._sanitize(kind, batch_item_text):
                 if self._claim_terminal(item, batch_item_text):
                     continue
-                # Deadline claim won the race; late result is discarded.
+                # Deadline claim won the race; the late result is
+                # discarded and counted as rejected, never as success.
+                rejected += 1
                 continue
             fallbacks += 1
             self._fallback_single(item)
         logger.info(
             "inner-llm-enrichment: batch %s partition=%s kind=%s items=%d "
-            "fallbacks=%d agreed=%d",
-            mode, partition, kind, len(fresh), fallbacks, agreed,
+            "fallbacks=%d agreed=%d rejected=%d",
+            mode, partition, kind, len(fresh), fallbacks, agreed, rejected,
         )
-        self._observe(mode=mode, items=len(fresh), fallbacks=fallbacks,
-                      agreed=agreed)
+        # Denominator is every live item considered, including expired
+        # ones rejected before dispatch; value excludes fallbacks and
+        # rejected outcomes alike.
+        self._observe(mode=mode, items=len(live), fallbacks=fallbacks,
+                      agreed=agreed, rejected=rejected)
 
     def _shadow_agrees(self, kind, item, batch_item_text) -> bool:
         # Jaccard overlap is a diagnostic only (GPT review): it can agree

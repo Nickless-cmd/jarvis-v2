@@ -787,20 +787,29 @@ def _sanitize_for_kind(kind: str, text: str | None) -> str:
         return ""
 
 
-def _observe_batch(*, mode: str, items: int, fallbacks: int, agreed: int) -> None:
-    """Egress-fri puls til Centralen — KUN skalarer, aldrig noteindhold."""
+def _observe_batch(
+    *, mode: str, items: int, fallbacks: int, agreed: int, rejected: int = 0
+) -> None:
+    """Egress-fri puls til Centralen — KUN skalarer, aldrig noteindhold.
+
+    Værdien tæller kun autoritativt accepterede batch-resultater:
+    fallbacks og afviste/kasserede sene resultater trækkes fra, så en
+    batch, hvor alt blev kasseret ved deadline, rapporterer 0 — aldrig
+    alle items som succes.
+    """
     try:
         from core.services.central_private_observe import record_private
 
         record_private(
             "cognition",
             "inner_enrichment_batch",
-            value=float(items - fallbacks),
+            value=float(items - fallbacks - rejected),
             meta={
                 "mode": mode,
                 "items": int(items),
                 "fallbacks": int(fallbacks),
                 "agreed": int(agreed),
+                "rejected": int(rejected),
             },
         )
     except Exception:  # observabilitet må ikke vælte batchen

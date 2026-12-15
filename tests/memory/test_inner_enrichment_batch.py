@@ -221,9 +221,10 @@ class TestBatchFlush:
                 )
             return "a quiet steady reflection today"
 
-        def fake_observe(*, mode, items, fallbacks, agreed):
+        def fake_observe(*, mode, items, fallbacks, agreed, rejected=0):
             observed.update(
-                mode=mode, items=items, fallbacks=fallbacks, agreed=agreed
+                mode=mode, items=items, fallbacks=fallbacks, agreed=agreed,
+                rejected=rejected,
             )
 
         with mock.patch.object(ile, "_batch_mode", return_value="shadow"), \
@@ -243,6 +244,7 @@ class TestBatchFlush:
         assert r1 == r2 == "a quiet steady reflection today"
         assert observed == {
             "mode": "shadow", "items": 2, "fallbacks": 0, "agreed": 2,
+            "rejected": 0,
         }
 
 
@@ -525,3 +527,93 @@ class TestHardening20261215:
                 time.monotonic() + 60,
             )
             assert batcher._enqueue(item) is False
+
+    # Codex P2 (PR #35): OFF during a slow fallback for an earlier item
+    # must revoke batch acceptance for later items (F14 recheck per item).
+    def test_off_during_slow_fallback_revokes_later_acceptance(self):
+        from core.memory.inner_enrichment_batch import InnerEnrichmentBatcher
+
+        mode = {"value": "on"}
+        observed = {}
+
+        def fake_call(system, user, **_kw):
+            if "FORMAT OVERRIDE" in system:
+                # Only ID 2 present: item 1 needs a single-call fallback.
+                return json.dumps([{"id": 2, "text": "batched-b"}])
+            # Slow fallback for item 1; batching is switched OFF meanwhile.
+            mode["value"] = "off"
+            return f"single-{user}"
+
+        batcher = InnerEnrichmentBatcher(
+            call_llm=fake_call,
+            sanitize_for_kind=lambda kind, text: text or "",
+            mode_fn=lambda: mode["value"],
+            observe=lambda **kw: observed.update(kw),
+            window_seconds=lambda: 60,
+        )
+        items = []
+        for user in ("a", "b"):
+            item = batcher._new_item(
+                "p", "inner_note", "SYS", user, "on",
+                time.monotonic() + 60,
+            )
+            item["state"] = "sealed"
+            items.append(item)
+
+        batcher._run_batch_bounded(
+            "p", "inner_note", "SYS", "on", items
+        )
+
+        # Item 2's batch result must NOT become authoritative after OFF;
+        # it drains as a single call instead.
+        assert items[0]["result"] == "single-a"
+        assert items[1]["result"] == "single-b"
+        assert observed["fallbacks"] == 2
+        assert observed["rejected"] == 0
+
+    # Codex P2 (PR #35): results discarded at the deadline are rejected
+    # outcomes, never reported as batch successes (F15 telemetry).
+    def test_discarded_late_results_counted_as_rejected(self):
+        from core.memory.inner_enrichment_batch import InnerEnrichmentBatcher
+
+        observed = {}
+        items = []
+
+        def fake_call(system, user, **_kw):
+            # Callers hit their deadlines while the batch is in flight.
+            for item in items:
+                item["deadline"] = time.monotonic() - 1
+            return json.dumps([
+                {"id": 1, "text": "late-a"},
+                {"id": 2, "text": "late-b"},
+            ])
+
+        batcher = InnerEnrichmentBatcher(
+            call_llm=fake_call,
+            sanitize_for_kind=lambda kind, text: text or "",
+            mode_fn=lambda: "on",
+            observe=lambda **kw: observed.update(kw),
+            window_seconds=lambda: 60,
+        )
+        for user in ("a", "b"):
+            item = batcher._new_item(
+                "p", "inner_note", "SYS", user, "on",
+                time.monotonic() + 60,
+            )
+            item["state"] = "sealed"
+            items.append(item)
+
+        batcher._run_batch_bounded(
+            "p", "inner_note", "SYS", "on", items
+        )
+
+        assert [item["result"] for item in items] == [None, None]
+        assert observed == {
+            "mode": "on", "items": 2, "fallbacks": 0, "agreed": 0,
+            "rejected": 2,
+        }
+        # The observation value excludes rejected outcomes: 0 successes.
+        assert (
+            observed["items"] - observed["fallbacks"] - observed["rejected"]
+            == 0
+        )

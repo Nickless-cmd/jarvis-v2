@@ -39,6 +39,14 @@ ALWAYS_APPROVE = frozenset({
     "gmail_send", "calendar_create_event", "docs_append", "sheets_write", "stripe_create_issuing_card",
 })
 
+#: De ti reelt farlige vaerktoejer uden approval-metadata (maalt 15/12-2026, bolge 11/12): eksterne
+#: sends og irreversible handlinger. Gates VED NAVN som risikoklasse ``destructive`` - bevidst IKKE
+#: fail-closed som ny default (det ville give ~400 kort/doegn og stoppe autonome loekker).
+_DESTRUCTIVE_BY_NAME = frozenset({
+    "send_mail", "send_discord_dm", "webhook_send", "github_create_pr", "home_assistant",
+    "delete_event", "gmail_modify", "phone_write_file", "override_gate", "skill_import_from_url",
+})
+
 #: Kommando-baerende vaerktoejer: de vurderes paa ``command``-argumentet gennem
 #: ``classify_command`` (samme klassificering exec-gaten bruger), ikke paa navnet.
 #:
@@ -82,6 +90,8 @@ def requires_approval(tool_name: str, arguments: dict[str, Any] | None = None) -
     name = str(tool_name or "")
     if name in ALWAYS_APPROVE:
         return True, "write"
+    if name in _DESTRUCTIVE_BY_NAME:
+        return True, "destructive"
     if name in _SHELL_TOOLS:
         return _shell_needs_approval(arguments)
     try:

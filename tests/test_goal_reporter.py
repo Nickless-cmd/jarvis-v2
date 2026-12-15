@@ -560,7 +560,7 @@ def test_manglende_daekning_med_adherence_regner_over_maalte_led():
     adh = next(x for x in p["parts"] if x["name"] == "adherence")
     assert round(100 * adh["fulfilment"]) == 100
     assert p["progress_pct"] == 99  # missing coverage cannot complete the goal
-    assert p["unmeasured"] == ["dækning"]
+    assert p["unmeasured"] == ["dækning", "tomme løfter"]
     note = gr._format_note({"window_days": 7}, p)
     assert "dækning: ingen måling" in note
     assert "ikke målt: dækning" in note
@@ -637,6 +637,7 @@ def test_hollow_axis_is_optional_and_leaves_existing_score_alone():
     assert [x["name"] for x in p["parts"]] == [
         "tick-kvalitet",
         "dækning",
+        "tomme løfter",
         "adherence",
         "selv-prediktion",
     ]
@@ -731,3 +732,26 @@ def test_comment_does_not_cite_retired_metric_as_verbatim_requirement():
     import inspect
     src = inspect.getsource(gr)
     assert "ordret fra beskrivelsen" not in src
+
+
+def test_hollow_none_staar_som_umaalt_uden_at_aendre_score():
+    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85, adherence=90.0, hollow_rate=None)
+    assert "tomme løfter" in p["unmeasured"]
+    h = next(x for x in p["parts"] if x["name"] == "tomme løfter")
+    assert h["measured"] is None and h["fulfilment"] is None
+    assert p["progress_pct"] == 100
+
+
+def test_hollow_maalt_rate_giver_uaendret_progress_og_parts():
+    p = gr.compute_progress(tick_score=93.2, coverage_rate=0.85, adherence=90.0, hollow_rate=0.095)
+    assert p["progress_pct"] == round(100 * (gr.HOLLOW_TARGET / 9.5))
+    assert "tomme løfter" not in p["unmeasured"]
+    assert p["weakest"] == "tomme løfter"
+    h = next(x for x in p["parts"] if x["name"] == "tomme løfter")
+    assert h == {
+        "name": "tomme løfter", "measured": 9.5, "target": gr.HOLLOW_TARGET,
+        "unit": "%", "lower_is_better": True, "window_days": gr.DEFAULT_WINDOW_DAYS,
+        "fulfilment": gr.HOLLOW_TARGET / 9.5,
+    }
+    assert [x["name"] for x in p["parts"]] == [
+        "tick-kvalitet", "dækning", "tomme løfter", "adherence", "selv-prediktion"]

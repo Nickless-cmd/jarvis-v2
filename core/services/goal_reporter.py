@@ -295,7 +295,8 @@ def compute_progress(
     0..100; `prediction_accuracy` er 0..1 og tæller kun ved n >= PREDICTION_MIN_N.
 
     `hollow_rate` (0..1, valgfri) er tredje akse: andel tomme løfter. Lavere er
-    bedre, så opfyldelsen er target/målt (kappet ved 1). None = ingen akse.
+    bedre, så opfyldelsen er target/målt (kappet ved 1). None = umålt: leddet står
+    i `parts` med measured=None og i `unmeasured` (tavst instrument ≠ opfyldt akse).
 
     Et led uden måling trækker ikke hele scoren til None — de målte led afgør,
     og None-leddene står i `unmeasured`. Tick-kvalitet alene bærer aldrig
@@ -320,15 +321,14 @@ def compute_progress(
         },
     ]
 
-    if hollow_rate is not None:
-        parts.append({
-            "name": "tomme løfter",
-            "measured": round(float(hollow_rate) * 100, 1),
-            "target": HOLLOW_TARGET,
-            "unit": "%",
-            "lower_is_better": True,
-            "window_days": window_days,
-        })
+    parts.append({
+        "name": "tomme løfter",
+        "measured": None if hollow_rate is None else round(float(hollow_rate) * 100, 1),
+        "target": HOLLOW_TARGET,
+        "unit": "%",
+        "lower_is_better": True,
+        "window_days": window_days,
+    })
 
     parts.extend([
         {
@@ -353,7 +353,10 @@ def compute_progress(
     for p in parts:
         if p.get("lower_is_better"):
             m = p["measured"]
-            f = 1.0 if m <= p["target"] else p["target"] / m
+            if m is None:
+                f = None
+            else:
+                f = 1.0 if m <= p["target"] else p["target"] / m
         else:
             f = _criterion_fulfilment(p["measured"], p["target"])
         p["fulfilment"] = f

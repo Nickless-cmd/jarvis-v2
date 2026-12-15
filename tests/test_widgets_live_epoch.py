@@ -191,3 +191,21 @@ def test_live_kilder_match_mellem_route_og_dokument(live, dok):
     """Et brud ville tillade et symbol i dokumentet som routen ikke autoriserer."""
     assert dok.LIVE_KILDER == frozenset(live._KILDER)
     assert {"system", "visible_runs", "heartbeat"} <= dok.LIVE_KILDER
+
+
+@pytest.mark.asyncio
+async def test_gammelt_epoch_sender_serverens_aktuelle_revision(live, monkeypatch):
+    """Reconnect får det aktuelle snapshot med dets faktiske revisionsnummer."""
+    monkeypatch.setattr(live, "_require_owner", lambda: None)
+    live._revision_for("system", {"tid": "t1", "load1": 1.0})
+    aktuel = {"tid": "t2", "load1": 2.0}
+    assert live._revision_for("system", aktuel) == 2
+    monkeypatch.setitem(live._KILDER, "system", lambda: aktuel)
+
+    response = await live.widgets_live(
+        "system", instans="flade-a", epoch="gammelt-epoch", siden_revision=17,
+    )
+    ramme = await _foerste_ramme(response)
+    assert ramme["type"] == "data"
+    assert ramme["revision"] == 2
+    assert ramme["data"] == aktuel

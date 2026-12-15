@@ -214,8 +214,9 @@ async def widgets_live(
             rev = _revision_for(navn, snap)
             gammel_epoch = bool(epoch) and epoch != _EPOCH
             if gammel_epoch:
-                # Ny servergeneration starter klientens revisionsrum forfra.
-                yield _ramme(rammetype="data", revision=1, data=snap)
+                # Ny generation nulstiller klientens revisionsrum, men serveren
+                # kan allerede have observeret flere ændringer i generationen.
+                yield _ramme(rammetype="data", revision=rev, data=snap)
             elif siden_revision is not None and siden_revision == rev:
                 yield _ramme(rammetype="heartbeat", revision=rev)
             else:

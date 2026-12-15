@@ -117,6 +117,17 @@ def _event_target(payload: dict[str, Any]) -> str:
     return str(payload.get("path") or payload.get("verify_target") or "")
 
 
+def _is_recordable_target(target: str) -> bool:
+    """Afvis tokens der ikke kan være en fil (``=``, ``tests``, tom streng).
+
+    Målt 15/12-2026: 37 af 60 advarsler havde ingen brugbare targets; poster
+    med ``=`` og bare ord stammer fra før shell-token-filteret i gaten. Her
+    gælder samme regel som i gaten, så ingen kalder kan skrive dem igen.
+    """
+    t = str(target or "").strip()
+    return bool(t) and ("/" in t or "." in t) and not t.startswith("-")
+
+
 def _target_at_or_under(target: str, warned_target: str) -> bool:
     """Er target identisk med eller hierarkisk under advarslens target?"""
     if not str(target or "").strip() or not str(warned_target or "").strip():
@@ -153,7 +164,10 @@ def record_surface(
         "unverified_count": unverified_count,
         "mutation_count": mutation_count,
         "verify_count": verify_count,
-        "targets": sorted({_norm_target(t) for t in targets or [] if t}),
+        "targets": sorted({
+            _norm_target(t) for t in targets or []
+            if str(t or "").strip() and _is_recordable_target(str(t))
+        }),
         "resolved": False,  # set True once heeded, or when the horizon passes
     }
     with _lock:

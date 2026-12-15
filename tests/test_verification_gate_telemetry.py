@@ -106,6 +106,16 @@ class TestRecordSurface:
         data = _fake_state_store.get("r2_verification_gate_telemetry", {})
         assert len(data.get("surfaces", [])) == 0
 
+    def test_drops_non_path_targets(self, _fake_state_store):
+        """«=», bare ord og tomme strenge er ikke stier og gemmes ikke."""
+        record_surface(
+            failed_verify_count=0, unverified_count=1, mutation_count=1,
+            verify_count=0,
+            targets=["", "=", "tests", "/a/b.py", "core/x.py"],
+        )
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["targets"] == ["/a/b.py", "core/x.py"]
+
     def test_persists_failed_verify(self, _fake_state_store):
         """failed_verify > 0 → record with kind='failed_verify'."""
         record_surface(

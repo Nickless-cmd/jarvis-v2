@@ -412,10 +412,13 @@ def run_proactivity_bridge_tick(*, trigger: str = "cadence", last_visible_at: st
                 item = sel["urgent"][0]
                 text = build_urgent(item)
                 res = _route(uid, text, "high")
-                _persist_as_chat(uid, text)
+                sid = _persist_as_chat(uid, text)
+                if not (bool(res.get("delivered")) or sid):
+                    _observe("bridge_delivery_failed", {"kind": "urgent", "source_id": item.get("source_id")})
+                    return {"status": "ok", "action": "delivery_failed"}
                 _mark_sent_items_acted([item])
                 _observe("bridge_surfaced", {"kind": "urgent", "delivered": bool(res.get("delivered")),
-                                             "source_id": item.get("source_id")})
+                                             "persisted": bool(sid), "source_id": item.get("source_id")})
                 return {"status": "ok", "action": "surfaced_urgent"}
             _observe("bridge_suppressed", {"reason": reason, "branch": "urgent"})
         if sel["normal"] and away >= _AWAY_MIN_S:
@@ -427,10 +430,15 @@ def run_proactivity_bridge_tick(*, trigger: str = "cadence", last_visible_at: st
                     _observe("bridge_suppressed", {"reason": "duplicate_digest", "branch": "digest"})
                     return {"status": "ok", "action": "suppressed", "reason": "duplicate_digest"}
                 res = _route(uid, text, "normal")
-                _persist_as_chat(uid, text)
+                sid = _persist_as_chat(uid, text)
+                if not (bool(res.get("delivered")) or sid):
+                    # Begge veje fejlede: kandidaterne forbliver åbne til næste tick.
+                    _observe("bridge_delivery_failed", {"kind": "digest", "n": len(sel["normal"])})
+                    return {"status": "ok", "action": "delivery_failed"}
                 _mark_sent_items_acted(sel["normal"])
                 _observe("bridge_surfaced", {"kind": "digest", "n": len(sel["normal"]),
-                                             "delivered": bool(res.get("delivered"))})
+                                             "delivered": bool(res.get("delivered")),
+                                             "persisted": bool(sid)})
                 return {"status": "ok", "action": "surfaced_digest"}
             _observe("bridge_suppressed", {"reason": reason, "branch": "digest"})
             return {"status": "ok", "action": "suppressed", "reason": reason}

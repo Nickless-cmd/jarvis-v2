@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11977/21494 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11978/21495 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11977/21494 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1772 | 56% |
-| `core.services` | 8134 | 14682 | 55% |
+| `core.services` | 8135 | 14683 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1476,7 +1476,7 @@ Generated from source. 11977/21494 functions/methods documented (55%). The list 
 - `core/services/inner_visible_support_signal_tracking.py` :: `build_runtime_inner_visible_support_signal_surface` (L74)
 - `core/services/inner_visible_support_signal_tracking.py` :: `refresh_runtime_inner_visible_support_signal_statuses` (L70)
 - `core/services/inner_visible_support_signal_tracking.py` :: `track_runtime_inner_visible_support_signals_for_visible_turn` (L36)
-- `core/services/inner_voice_notifier.py` :: `get_inner_voice_notifier_state` (L277)
+- `core/services/inner_voice_notifier.py` :: `get_inner_voice_notifier_state` (L289)
 - `core/services/inner_voice_notifier.py` :: `start_inner_voice_notifier` (L41)
 - `core/services/inner_voice_notifier.py` :: `stop_inner_voice_notifier` (L59)
 - `core/services/inner_voice_shadow.py` :: `AppraisalRecord.to_dict` (L127)

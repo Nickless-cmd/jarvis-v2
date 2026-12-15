@@ -104,6 +104,17 @@ def delivery_succeeded(result: object) -> bool:
     return str(result.get("status") or "") in _DELIVERY_OK_STATUSES
 
 
+def delivery_confirmed(result: object) -> bool:
+    """True KUN når beskeden er skrevet ind i sessionen nu (status "ok").
+
+    "queued" er ANTAGET, ikke leveret: den ligger i session_inbox og kan
+    stadig tabes. Brug denne — ikke `delivery_succeeded` — når noget skal
+    bogføres som «leveret» (acted/delivered-events). `delivery_succeeded`
+    er til retry-/fallback-beslutninger.
+    """
+    return isinstance(result, dict) and str(result.get("status") or "") == "ok"
+
+
 def _koe_afsender(user_id: str | None, workspace_name: str | None) -> dict[str, str]:
     """Kun de afsender-felter der faktisk er sat — se begrundelsen ved
     `_afsender` i `send_session_notification`. Holder kaldet til `enqueue`

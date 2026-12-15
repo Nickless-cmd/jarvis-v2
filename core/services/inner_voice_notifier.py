@@ -137,11 +137,19 @@ def _handle_event(payload: dict[str, Any]) -> None:
                 message=message,
                 importance="normal",
             )
-            result = {
-                "status": "ok",
-                "via": "nudge",
-                "nudge_id": push_result.get("nudge_id"),
-            }
+            # Viderefør den FAKTISKE status. En kandidat i kø (route=bridge,
+            # status ok) er "queued" — ikke leveret til brugeren. Fejl og
+            # "disabled" må aldrig blive til "ok".
+            push_status = str(push_result.get("status") or "")
+            if push_status == "disabled":
+                from core.services.notification_bridge import send_session_notification
+                result = send_session_notification(message, source="inner-voice-notifier")
+            else:
+                result = {
+                    "status": "queued" if push_status == "ok" else (push_status or "error"),
+                    "via": "nudge",
+                    "nudge_id": push_result.get("nudge_id"),
+                }
         else:
             from core.services.notification_bridge import send_session_notification
             result = send_session_notification(message, source="inner-voice-notifier")
@@ -149,12 +157,16 @@ def _handle_event(payload: dict[str, Any]) -> None:
         logger.warning("inner_voice_notifier: delivery raised: %s", exc)
         return
 
-    from core.services.notification_bridge import delivery_succeeded
+    from core.services.notification_bridge import delivery_confirmed, delivery_succeeded
     if delivery_succeeded(result):
+        # Anti-spam gælder både for antaget og leveret.
         _record_sent(now, record_id=record_id)
+        # Kun en observeret levering hedder "delivered"; køet er "queued".
+        event_name = ("inner_voice_notifier.delivered" if delivery_confirmed(result)
+                      else "inner_voice_notifier.queued")
         try:
             event_bus.publish(
-                "inner_voice_notifier.delivered",
+                event_name,
                 {
                     "record_id": record_id,
                     "mode": mode,

@@ -181,6 +181,7 @@ def read_artifact(*, owner_user_id: str, ref: str, offset: int = 0,
     text = raw.decode("utf-8", errors="replace")
     off, lim = max(0, int(offset)), max(1, int(limit))
     return {"status": "ok", "ref": ref, "partial": rec["status"] == "partial", "size": rec["size"],
+            "sha256": rec["sha256"],
             "offset": off, "content": text[off:off + lim], "truncated": off + lim < len(text)}
 
 

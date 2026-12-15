@@ -119,9 +119,9 @@ _Artefaktlager for agentkoersler (agent-contract-v1, leverance C1, spec 9 og 12.
 | function | `get_artifact_record` | `(*, run_id, name)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L151) |
 | function | `artifact_ref` | `(run_id, name)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L156) |
 | function | `read_artifact` | `(*, owner_user_id, ref, offset=…, limit=…)` | Adgangskontrolleret laesning via en reference ``<run_id>/<navn>``. | [src](../../../core/runtime/db_agent_artifacts.py#L160) |
-| function | `manifest` | `(*, owner_user_id, assignment_id)` | Alle forsoegs' artefakter for ét assignment (et fejlet foerste forsoeg forsvinder ikke). | [src](../../../core/runtime/db_agent_artifacts.py#L187) |
-| function | `reconcile` | `()` | Afstem DB mod disk. Markerer poster med manglende/korrupt fil, finder foraeldreloese | [src](../../../core/runtime/db_agent_artifacts.py#L196) |
-| function | `write_terminal_artifacts` | `(*, agent_id, assignment_id, owner_user_id, status, reply, summary, error_code=…, error_phase=…, worktree=…, run_id=…)` | Skriv ``result.json`` (+ ``final.txt`` og ``events.jsonl``) for ``run_id`` (ellers | [src](../../../core/runtime/db_agent_artifacts.py#L229) |
+| function | `manifest` | `(*, owner_user_id, assignment_id)` | Alle forsoegs' artefakter for ét assignment (et fejlet foerste forsoeg forsvinder ikke). | [src](../../../core/runtime/db_agent_artifacts.py#L188) |
+| function | `reconcile` | `()` | Afstem DB mod disk. Markerer poster med manglende/korrupt fil, finder foraeldreloese | [src](../../../core/runtime/db_agent_artifacts.py#L197) |
+| function | `write_terminal_artifacts` | `(*, agent_id, assignment_id, owner_user_id, status, reply, summary, error_code=…, error_phase=…, worktree=…, run_id=…)` | Skriv ``result.json`` (+ ``final.txt`` og ``events.jsonl``) for ``run_id`` (ellers | [src](../../../core/runtime/db_agent_artifacts.py#L230) |
 
 ## `core/runtime/db_agent_attempts.py`
 _Failover som nyt synligt runforsoeg (agent-contract-v1 G, spec 7.1 og 6)._

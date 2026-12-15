@@ -461,7 +461,7 @@ def _wake_parent_on(c: dict[str, Any], synthesis_assignment_id: str) -> bool:
 # --------------------------------------------------------------- review-kaeden
 
 
-def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "") -> str:
+def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "") -> tuple[str, str]:
     """Læs et artefakt. Med ``run_id`` er builderens AFSLUTTENDE run autoritativ (F04, 14/12-2026);
     uden den falder vi tilbage til nyeste række efter ``created_at``."""
     if run_id:
@@ -472,9 +472,11 @@ def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "
         row = _conn().execute("SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? AND owner_user_id=? "
                               "ORDER BY created_at DESC LIMIT 1", (assignment_id, name, owner)).fetchone()
     if row is None:
-        return ""
+        return "", ""
     got = art.read_artifact(owner_user_id=owner, ref=art.artifact_ref(row["run_id"], name), limit=limit)
-    return got.get("content", "") if got.get("status") == "ok" else f"[{name}: {got.get('status')}]"
+    if got.get("status") == "ok":
+        return got.get("content", ""), str(got.get("sha256") or "")
+    return f"[{name}: {got.get('status')}]", ""
 
 
 def _fresh_worktree_diff_bytes(worktree: dict[str, Any]) -> bytes | None:
@@ -543,8 +545,8 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # Krav 11 (14/12-2026): revieweren faar et UDDRAG af diffen, men evidens-hashen skal
     # daekke HELE artefaktet - ellers er en aendring efter uddragsgraensen usynlig for
     # noeglen og den gamle dom replay'es paa et aendret arbejde.
-    _diff_full = _read(owner_user_id, b["assignment_id"], "diff.patch", 4_000_000, run_id=_run)
-    _changes_full = _read(owner_user_id, b["assignment_id"], "changes.json", 4_000_000, run_id=_run)
+    _diff_full, _diff_sha = _read(owner_user_id, b["assignment_id"], "diff.patch", 4_000_000, run_id=_run)
+    _changes_full, _changes_sha = _read(owner_user_id, b["assignment_id"], "changes.json", 4_000_000, run_id=_run)
     diff = _diff_full[:EVIDENCE_DIFF_CHARS]
     changes = _changes_full[:6000]
     evidence = [f"KRAV TIL ARBEJDET:\n{requirements}"]
@@ -592,6 +594,10 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     _evidence_parts = [_diff_full, _changes_full, claim]
     if _fresh_bytes:
         _evidence_parts.append(hashlib.sha256(_fresh_bytes).hexdigest())
+    elif _diff_sha:
+        _evidence_parts.append(_diff_sha)
+    if _changes_sha:
+        _evidence_parts.append(_changes_sha)
     if linked_commits:
         _evidence_parts.append(linked_commits)
     _evidence_sha = hashlib.sha256("\x00".join(_evidence_parts).encode("utf-8")).hexdigest()

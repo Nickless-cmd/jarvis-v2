@@ -1089,6 +1089,10 @@ VAERKTOEJSSTATUS_TIL_UDFALD: dict[str, str] = {
         "skipped", "no_repo", "mangler_input", "no_key",
     ), "rejected_before_execution"),
     "failed": "error",
+    # `integrate_agent_work`/`request_integration` returnerer kun en
+    # godkendelsesanmodning (ingen kodeaendring). Uden mapping faldt den til
+    # `unknown_outcome` og laaste operation_key permanent (78 raekker maalt 15/12-2026).
+    "approval_requested": "approval_needed",
     # Sideeffekt mulig: må ikke se afregnet ud.
     **dict.fromkeys((
         "timeout", "unconfirmed", "pending", "queued", "runnable",

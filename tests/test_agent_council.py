@@ -993,3 +993,32 @@ def test_dispatch_review_does_not_change_the_builders_index(rv, tmp_path, monkey
     raw = agent_worktree_git.review_diff_against(row["gitdir"], row["path"], base)
     basis = get_review_basis(reviewer_assignment_id=review["assignment_id"])
     assert basis["diff_sha256"] == hashlib.sha256(raw).hexdigest()
+
+
+def test_review_prompt_has_staged_work_when_final_artifact_is_empty(rv, tmp_path, monkeypatch):
+    """Regression (side-9f1d681dac): 0-byte diff.patch + staged work in the retained worktree
+    must give the reviewer a non-empty diff, not '(ingen diff-artefakt ...)'."""
+    import subprocess
+    from core.services import agent_worktrees
+
+    b = rv.builder(diff="")
+    repo = tmp_path / "retained"
+    repo.mkdir()
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args],
+                              cwd=repo, check=True, capture_output=True).stdout
+    git("init", "-q")
+    (repo / "file.txt").write_text("original\n")
+    git("add", "file.txt")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").decode().strip()
+    (repo / "file.txt").write_text("original\nSTAGED_WORK_MARKER\n")
+    git("add", "file.txt")
+    row = {"status": "retained", "path": str(repo), "gitdir": str(repo / ".git"),
+           "base_commit": base, "worktree_id": "wt-test", "repo_path": str(repo), "branch": "test"}
+    monkeypatch.setattr(agent_worktrees, "get_for_assignment", lambda **kw: row)
+    assert rv.review(b["assignment_id"])["status"] == "accepted"
+    rv.cn.run_all()
+    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][-1]
+    assert "STAGED_WORK_MARKER" in prompt
+    assert "(ingen diff-artefakt" not in prompt

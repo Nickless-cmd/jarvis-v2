@@ -24,6 +24,7 @@ _FORVENTET = {
     "error": "error",
     "blocked": "blocked",
     "approval_needed": "approval_needed",
+    "approval_requested": "approval_needed",
     "partial": "partial",
 }
 
@@ -84,3 +85,12 @@ def test_nochange_afregnes_og_samme_kald_kan_gentages():
     assert eb.afregn("run", "r1", call_id="c1", udfald=udfald) is True
     assert _raekke() == (1, "ok")
     assert _dispatched("c2", "r2"), "en vellykket afregning må ikke spærre gentagelse"
+
+
+def test_approval_requested_afregnes_og_blokerer_ikke_operationen():
+    """En ren godkendelsesanmodning er ikke et ukendt udfald (asg-c3cf41ef513a4a3f)."""
+    assert _dispatched()
+    udfald = eb.afregnings_udfald_for_status("approval_requested")
+    assert eb.afregn("run", "r1", call_id="c1", udfald=udfald)
+    assert _raekke()[0] == 1
+    assert eb.operation_tilstand("run", operation_key="op")["uafklaret_ukendt"] is False

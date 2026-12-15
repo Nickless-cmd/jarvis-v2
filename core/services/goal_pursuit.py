@@ -153,7 +153,11 @@ def derive_next_step(
     title = _clip(str(goal.get("title") or goal.get("goal_id") or "mål"), 70)
     description = _clip(str(goal.get("description") or ""), 90)
     latest_note = str(goal.get("latest_note") or "")
-    pct = int(goal.get("progress_pct") or 0)
+    # Et ikke-målt mål står som «ikke målt», aldrig som «0%».
+    if goal.get("progress_measured", 1) == 0:
+        pct = "ikke målt"
+    else:
+        pct = f'{int(goal.get("progress_pct") or 0)}%'
 
     # `goal_reporter` er den ENESTE kilde der skriver den målte dom
     # («→ N% — sat af det svageste led: X»). Målt 13/12-2026: 23 af 25
@@ -191,18 +195,18 @@ def derive_next_step(
         if prev_outcome == "moved":
             if weakest:
                 step_title = (
-                    f"Fortsæt forbedring af {weakest} for '{title}' ({pct}%), "
+                    f"Fortsæt forbedring af {weakest} for '{title}' ({pct}), "
                     "og log næste målte fremskridt med goal_update"
                 )
                 rationale = (
-                    f"Forrige skridt flyttede målet til {pct}%; svageste led er stadig {weakest}."
+                    f"Forrige skridt flyttede målet til {pct}; svageste led er stadig {weakest}."
                 )
             elif hint:
-                step_title = f"Fortsæt '{title}' ({pct}%): {hint}"
+                step_title = f"Fortsæt '{title}' ({pct}): {hint}"
                 rationale = f"Bygger direkte på evalueret fremgang fra forrige skridt ({latest_eval.get('step_id')})."
             else:
                 step_title = (
-                    f"Gennemfør delskridt #{attempt_num} mod '{title}' ({pct}%), "
+                    f"Gennemfør delskridt #{attempt_num} mod '{title}' ({pct}), "
                     "og log målt effekt med goal_update"
                 )
                 rationale = f"Forrige skridt gav fremgang; fortsætter næste afgrænsede delskridt."
@@ -211,20 +215,20 @@ def derive_next_step(
             # — gentag ikke samme formulering, men skift vinkel / indsnævr omfanget.
             if weakest:
                 step_title = (
-                    f"Afgræns årsagen til lav {weakest} for '{title}' ({pct}%, runde {attempt_num}), "
+                    f"Afgræns årsagen til lav {weakest} for '{title}' ({pct}, runde {attempt_num}), "
                     "og log ét målbart fund med goal_update"
                 )
                 rationale = (
                     f"Forrige skridt gav outcome='{prev_outcome}'; skifter til fokuseret diagnose på {weakest}."
                 )
             elif hint:
-                step_title = f"Afprøv ny vinkel på '{title}' ({pct}%, runde {attempt_num}): {hint}"
+                step_title = f"Afprøv ny vinkel på '{title}' ({pct}, runde {attempt_num}): {hint}"
                 rationale = (
                     f"Forrige skridt ({latest_eval.get('step_id')}) gav outcome='{prev_outcome}'; følger evalueringens hint."
                 )
             else:
                 step_title = (
-                    f"Bryd '{title}' ({pct}%) ned i ét mindre verifikationsskridt (runde {attempt_num}), "
+                    f"Bryd '{title}' ({pct}) ned i ét mindre verifikationsskridt (runde {attempt_num}), "
                     "og log resultat med goal_update"
                 )
                 rationale = (
@@ -234,7 +238,7 @@ def derive_next_step(
         step_title = _clip(step_title, 200)
         if step_title.lower() == prev_title.lower():
             step_title = _clip(
-                f"Skift angrebsvinkel på '{title}' ({pct}%, runde {attempt_num}) "
+                f"Skift angrebsvinkel på '{title}' ({pct}, runde {attempt_num}) "
                 "og log én konkret blokering eller fremgang med goal_update",
                 200,
             )
@@ -242,19 +246,19 @@ def derive_next_step(
 
     if weakest:
         step_title = (
-            f"Undersøg og forbedr {weakest} for målet '{title}' ({pct}%), "
+            f"Undersøg og forbedr {weakest} for målet '{title}' ({pct}), "
             "og registrér målt effekt med goal_update"
         )
         rationale = f"Målets nyeste måling peger på '{weakest}' som det svageste led."
     elif description:
         step_title = (
-            f"Gennemfør et afgrænset arbejdsskridt for '{title}' ({pct}%): "
+            f"Gennemfør et afgrænset arbejdsskridt for '{title}' ({pct}): "
             f"{description} — log effekt med goal_update"
         )
         rationale = "Første arbejdsskridt udledt fra målets beskrivelse og status."
     else:
         step_title = (
-            f"Gennemfør første afgrænsede arbejdsskridt for målet '{title}' ({pct}%), "
+            f"Gennemfør første afgrænsede arbejdsskridt for målet '{title}' ({pct}), "
             "og registrér målt fremgang med goal_update"
         )
         rationale = "Første arbejdsskridt for et aktivt langsigtet mål uden tidligere pursuit-skridt."

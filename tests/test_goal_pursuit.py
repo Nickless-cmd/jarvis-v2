@@ -503,3 +503,16 @@ def test_count_pursuit_steps_taeller_hele_historikken(isolated_runtime):
     assert db_goal_pursuit.count_pursuit_steps(gid) == 7
     # Vinduet på 5 må ikke sætte tallet.
     assert len(db_goal_pursuit.list_pursuit_steps(goal_id=gid, limit=5)) == 5
+
+
+def test_skridttekst_viser_ikke_maalt_aldrig_nul_procent(isolated_runtime):
+    g = db_goals.create_goal(title="Tekstmål")
+    gid = g["goal_id"]
+    db_goals.append_goal_update(goal_id=gid, note="start", absolute_progress=40)
+    goal = db_goals.get_goal(gid)
+    assert "(40%" in goal_pursuit.derive_next_step(goal)["step_title"]
+    db_goals.append_goal_update(goal_id=gid, note="ingen måling", measured=False)
+    step = goal_pursuit.derive_next_step(db_goals.get_goal(gid))
+    assert "ikke målt" in step["step_title"] and "0%" not in step["step_title"]
+    db_goals.append_goal_update(goal_id=gid, note="igen", absolute_progress=55)
+    assert "(55%" in goal_pursuit.derive_next_step(db_goals.get_goal(gid))["step_title"]

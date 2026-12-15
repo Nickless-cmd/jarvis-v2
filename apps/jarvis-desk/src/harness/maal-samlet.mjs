@@ -300,21 +300,39 @@ await p.waitForTimeout(80)
 // aktiv rundelinje synlig mens en syntese paces. Den kan fejle: dukker der en
 // `.rv-arbejdsrunde[data-aktiv-runde]` op med opacity > 0, er garantien brudt.
 
-// Fade UD: opaciteten skal på et tidspunkt falde fra synlig til nær nul.
-// Kun code mode: den følger ÉN mærket node gennem hide → round, og chat mode
-// har ingen sådan node under turen (se N/A-grenen ovenfor).
+// OVERDRAGELSE (rettet 15/12-2026 — F2 var en stale forventning):
+// Code mode FADER IKKE længere den aktive linje ud. Siden 30/11-2026
+// (163478516, «Code Mode work-round lifecycle») ejes synligheden af
+// `data-round-state` (active → settling → settled), ikke af pacerens
+// skjul-signal; linjen bliver SYNLIG på sin plads og forlader kun rollen som
+// aktiv. Det er låst i enhedstesten «lader rundens livscyklus være uafhængig af
+// pacerens skjul-signal» (RaekkeTranskript.test.tsx) og i ønsket «den aktive
+// skal forlade samtidig med syntesen starter» — et fade ville give netop det
+// tomrum livscyklussen er bygget til at undgå. Målt 15/12-2026: den mærkede
+// node går fra aktiv (o≈0,96) til afsluttet (o=1) på <70 ms uden at falde.
+// Chat mode bruger stadig fadet (`data-pacing-skjult`) og måles ikke her.
+//
+// Kontrakten måles derfor som ROLLESKIFTE: noden forlader `data-aktiv-runde`
+// og `data-round-state` ender som `settled` mens B paces — og noden er
+// synlig i hele samplen (intet tomrum). Kan fejle: bliver linjen aktiv ved
+// eller falder opaciteten under 0,5, er garantien brudt.
 if (mode !== 'chat') {
-const fadeUd = []
+const overdr = []
 for (let i = 0; i < 30; i += 1) {
   await p.waitForTimeout(40)
-  fadeUd.push(await p.evaluate((s) => window.__synlig(document.querySelector(s)), MAAL))
+  overdr.push(await p.evaluate((s) => {
+    const el = document.querySelector(s)
+    return { ...window.__synlig(el), aktiv: el ? el.hasAttribute('data-aktiv-runde') : null,
+      tilstand: el ? el.getAttribute('data-round-state') : null }
+  }, MAAL))
 }
-const startetSynlig = fadeUd.some((x) => x.findes && x.synlig && x.o > 0.5)
-// Nåede nul — ikke «endte på nul»: efter fadet lander runden synligt igen.
-const naaedeNul = fadeUd.some((x) => x.findes && x.o < 0.1)
-ok('F2: aktiv linje FADEDE UD (opacity faldt fra >0,5 til <0,1 — målt kurve, ikke attribut)',
-  startetSynlig && naaedeNul,
-  fadeUd.map((x) => (x.findes ? x.o : 'væk')).join(' → '))
+const forlodAktiv = overdr.some((x) => x.findes && x.aktiv === false)
+const aldrigTilbage = !overdr.slice(overdr.findIndex((x) => x.aktiv === false)).some((x) => x.aktiv)
+const endteSettled = overdr[overdr.length - 1].tilstand === 'settled'
+const aldrigUsynlig = overdr.every((x) => x.findes && x.synlig && x.o > 0.5)
+ok('F2: aktiv linje FORLOD rollen som aktiv (data-aktiv-runde væk, round-state settled) og forblev synlig — intet fade, intet tomrum',
+  forlodAktiv && aldrigTilbage && endteSettled && aldrigUsynlig,
+  overdr.map((x) => (x.findes ? `${x.tilstand}@${x.o}` : 'væk')).join(' → '))
 }
 
 // ── F2b: hide → round på SAMME node ────────────────────────────────────

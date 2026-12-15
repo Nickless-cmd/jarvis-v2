@@ -111,3 +111,31 @@ def test_tre_taellende_med_daekning_over_halv_faar_en_score(monkeypatch, tmp_pat
         db_decisions.append_review(decision_id=did, verdict="kept", note="Observation")
     result = db_decisions.append_review(decision_id=did, verdict="unknown", note="Observation")
     assert result["adherence_score"] == 1.0
+
+
+def test_irrelevante_og_ugyldige_fortraenger_ikke_vinduet(monkeypatch, tmp_path):
+    """3 kept efterfulgt af >20 irrelevante/ugyldige rækker må ikke skubbe dem ud af LIMIT 20."""
+    _database(monkeypatch, tmp_path)
+    did = db_decisions.create_decision(directive="Observe the decision")["decision_id"]
+    for _ in range(3):
+        db_decisions.append_review(decision_id=did, verdict="kept", note="Observation")
+    for _ in range(25):
+        result = db_decisions.append_review(decision_id=did, verdict="irrelevant", note="Observation")
+    for _ in range(5):
+        result = db_decisions.append_review(decision_id=did, verdict="bogus", note="Observation")
+    assert result["adherence_score"] == 1.0
+    with db_decisions.connect() as conn:
+        score, _, unmeasured = db_decisions._verified_adherence(conn, did)
+    assert score == 1.0
+    assert unmeasured == 0
+
+
+def test_irrelevante_fortraenger_ikke_unknown(monkeypatch, tmp_path):
+    _database(monkeypatch, tmp_path)
+    did = db_decisions.create_decision(directive="Observe the decision")["decision_id"]
+    for verdict in ["kept"] * 3 + ["unknown"] * 17 + ["irrelevant"] * 30:
+        db_decisions.append_review(decision_id=did, verdict=verdict, note="Observation")
+    with db_decisions.connect() as conn:
+        score, _, unmeasured = db_decisions._verified_adherence(conn, did)
+    assert score is None
+    assert unmeasured == 17

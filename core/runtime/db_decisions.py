@@ -238,12 +238,15 @@ def _verified_adherence(
     conn: sqlite3.Connection, decision_id: str,
 ) -> tuple[float | None, str | None, int]:
     # Legacy tolerance for old automatic suspicions, not a current producer.
+    # Irrelevante og ugyldige verdicts filtreres i SQL FOER LIMIT, saa de ikke
+    # fortraenger taellende/unknown domme ud af 20-vinduet.
     rows = conn.execute(
         """
         SELECT verdict, created_at FROM behavioral_decision_reviews
          WHERE decision_id = ?
            AND (note IS NULL OR note NOT LIKE 'Auto-detected breach:%')
-         ORDER BY created_at DESC LIMIT 20
+           AND LOWER(TRIM(verdict)) IN ('kept', 'partial', 'broken', 'unknown')
+         ORDER BY created_at DESC, rowid DESC LIMIT 20
         """,
         (decision_id,),
     ).fetchall()

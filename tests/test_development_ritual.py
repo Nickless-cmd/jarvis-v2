@@ -93,3 +93,34 @@ def test_development_lines_survive_the_prompt_line_cap():
            "\n\n## Udvikling\n- jeg graver dybere foer jeg konkluderer (2026-09-04)\n"
     assert "jeg graver dybere" in _development_section_text(text)
     assert "fyld linje" not in _development_section_text(text)
+
+
+def test_private_third_party_fact_never_reaches_soul(monkeypatch):
+    """Målt 15/12-2026: ritualet skrev «Bjørn følger en fratrædelses-sag for en
+    kollega» ind i SOUL.md — som injiceres i hver prompt. Kilden var en
+    memory_promotion-summary fra en samtale, ikke en læring om mig."""
+    assert DR._is_about_self(
+        "Bjørn følger en fratrædelses-sag for en kollega med 3 års ansættelse"
+    ) is False
+    assert DR._is_about_self(
+        "Kommunens afregningsmekanisme for beboerindskudslån er afgørende"
+    ) is False
+
+
+def test_a_self_learning_still_passes_the_source_filter():
+    assert DR._is_about_self(
+        "Jeg holder for tidligt op med at grave når jeg ikke kan måle"
+    ) is True
+
+
+def test_gather_material_drops_private_rows(monkeypatch):
+    rows = [
+        {"source_mode": "end_of_run_memory_consolidation",
+         "summary": "Bjørn følger en fratrædelses-sag for en kollega med 3 års ansættelse"},
+        {"source_mode": "end_of_run_memory_consolidation",
+         "summary": "Jeg holder for tidligt op med at grave når jeg ikke kan måle"},
+    ]
+    monkeypatch.setattr("core.runtime.db.list_runtime_contract_candidates",
+                        lambda **_k: rows)
+    mat = DR.gather_material()
+    assert mat == ["Jeg holder for tidligt op med at grave når jeg ikke kan måle"]

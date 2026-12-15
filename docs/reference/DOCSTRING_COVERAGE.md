@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11952/21458 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11953/21459 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11952/21458 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1771 | 56% |
-| `core.services` | 8119 | 14666 | 55% |
+| `core.services` | 8120 | 14667 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1286,7 +1286,7 @@ Generated from source. 11952/21458 functions/methods documented (55%). The list 
 - `core/services/development_focus_tracking.py` :: `track_runtime_development_focuses_for_visible_turn` (L32)
 - `core/services/development_narrative_daemon.py` :: `build_development_narrative_surface` (L104)
 - `core/services/development_narrative_daemon.py` :: `get_latest_development_narrative` (L100)
-- `core/services/development_ritual.py` :: `build_development_ritual_surface` (L214)
+- `core/services/development_ritual.py` :: `build_development_ritual_surface` (L251)
 - `core/services/developmental_valence.py` :: `build_developmental_valence_surface` (L257)
 - `core/services/device_presence.py` :: `is_known_fallback_location` (L89)
 - `core/services/device_presence.py` :: `prune` (L340)

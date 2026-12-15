@@ -70,11 +70,45 @@ def _due(last_run: object, now: datetime) -> bool:
     return last is None or (now - last) >= timedelta(days=_MIN_INTERVAL_DAYS)
 
 
-def gather_material(*, limit: int = 6) -> list[str]:
-    """Hvad har han lært om sig selv og om arbejdet den seneste uge?
+#: Ord der afslører at en linje handler om en TREDJEPARTS sag — ikke om mig.
+#: Målt 15/12-2026: ritualet skrev «Bjørn følger en fratrædelses-sag for en
+#: kollega» ind i SOUL.md, som injiceres i hver prompt. Kilden var en
+#: memory_promotion-summary fra en samtale, ikke en læring om mig.
+_PRIVATE_MARKERS = (
+    "fratrædelse", "fratraedelse", "resignation", "opsigelse", "sygemeld",
+    "sagsbehandl", "kommune", "jobcenter", "beboerindskud", "restgæld",
+    "børn", "barn", "datter", "søn", "plejefamilie", "samvær",
+    "advokat", "domstol", "politi", "anmeldelse", "sag om",
+)
 
-    Kilder: lærings-sløjfens MEMORY.md-linjer (spørgsmål 4) og self-review-
-    udfald. Rent læsende og self-safe — tom liste er et gyldigt svar.
+#: Ord der viser at linjen handler om MIG — min adfærd, mit arbejde, min læring.
+_SELF_MARKERS = (
+    "jeg ", "jegs", "min ", "mit ", "mine ", "mig ", "jarvis", "soul.md",
+    "ritual", "adherence", "gate", "hook", "prompt", "hukommelse",
+    "beslutning", "læring", "laering", "fejl", "målt", "maalt",
+)
+
+
+def _is_about_self(summary: str) -> bool:
+    """Er linjen en læring om MIG — ikke en note om en tredjeparts sag?
+
+    To krav, begge nødvendige: den skal handle om mit eget arbejde eller min
+    egen adfærd, og den må ikke bære en privat sag. Et filter der kun kigger
+    efter «jeg» slipper «jeg skal ringe til kommunen» igennem.
+    """
+    low = summary.lower()
+    if any(m in low for m in _PRIVATE_MARKERS):
+        return False
+    return any(m in low for m in _SELF_MARKERS)
+
+
+def gather_material(*, limit: int = 6) -> list[str]:
+    """Hvad har han lært om sig selv den seneste uge?
+
+    Kilden er lærings-sløjfens MEMORY.md-linjer (spørgsmål 4). Kun linjer der
+    handler om mig selv slipper igennem — en memory_promotion-summary kan
+    lige så godt være en note om Bjørns sager, og SOUL.md injiceres i hver
+    prompt. Rent læsende og self-safe — tom liste er et gyldigt svar.
     """
     out: list[str] = []
     try:
@@ -85,8 +119,11 @@ def gather_material(*, limit: int = 6) -> list[str]:
             if str(row.get("source_mode") or "") != "end_of_run_memory_consolidation":
                 continue
             summary = " ".join(str(row.get("summary") or "").split()).strip()
-            if len(summary) >= 12 and summary not in out:
-                out.append(summary)
+            if len(summary) < 12 or summary in out:
+                continue
+            if not _is_about_self(summary):
+                continue
+            out.append(summary)
             if len(out) >= limit:
                 break
     except Exception as exc:

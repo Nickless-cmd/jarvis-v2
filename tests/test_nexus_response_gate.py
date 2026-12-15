@@ -483,3 +483,24 @@ def test_legacy_task_deduplication_does_not_skip_new_intake_gate(g):
     assert result["code"] == "task_failed" and "migration" in result["error"]
     assert side_tasks.get(legacy["side_task_id"]) == before
     assert not rec(mid)["obligation_open"]
+
+
+# 8 ── awaiting_assessment is a visible open commitment, never silent ─────────────────────────────────────
+
+def test_awaiting_assessment_is_a_visible_open_commitment_in_surface_and_nexus_post_nye(g, monkeypatch):
+    from core.tools import nexus_post_tool
+
+    old = post(key="old", now=NOW - 3 * 86400)["message_id"]
+    post(key="new", now=NOW - 100)
+    decided = post(key="dec")["message_id"]
+    gate.decide(decided, "accept", reason="r", acting_session=OWNER_S, now=NOW, activity=act((OWNER_S, 60)),
+                task_creator=g["creator"], notifier=g["notifier"])
+    oa = gate.open_assessments(now=NOW)
+    assert oa["count"] == 2 and oa["items"][0]["message_id"] == old and oa["oldest_age_s"] >= 3 * 86400
+    surface = gate.mission_control_surface()
+    assert surface["open_assessments"]["count"] == 2 and surface["counts"]["awaiting_assessment"] == 2
+    tekst = nexus_post_tool._exec_nexus_post({"handling": "nye"})["tekst"]
+    assert "ÅBEN FORPLIGTELSE: 2" in tekst and old in tekst
+    # a gate failure must not hide the unread messages
+    monkeypatch.setattr(gate, "open_assessments", lambda **_: (_ for _ in ()).throw(RuntimeError("x")))
+    assert nexus_post_tool._exec_nexus_post({"handling": "nye"})["status"] == "ok"

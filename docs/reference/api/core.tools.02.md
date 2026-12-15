@@ -518,11 +518,12 @@ _`nexus_post` — Jarvis' egen Nexus-post i ét værktøj._
 | function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L93) |
 | function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L105) |
 | function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L114) |
-| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L129) |
-| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L154) |
-| function | `_tjek_ekstra` | `(original, ekstra)` | Fejltekst hvis `besvarer_ogsaa` rummer noget svaret ikke kan dække; ellers ''. | [src](../../../core/tools/nexus_post_tool.py#L170) |
-| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L192) |
-| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L239) |
+| function | `_ubesluttede` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L139) |
+| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L148) |
+| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L173) |
+| function | `_tjek_ekstra` | `(original, ekstra)` | Fejltekst hvis `besvarer_ogsaa` rummer noget svaret ikke kan dække; ellers ''. | [src](../../../core/tools/nexus_post_tool.py#L189) |
+| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L211) |
+| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L258) |
 
 ## `core/tools/no_reply_tools.py`
 _no_reply — det terminale udfald: turen slutter med stilhed og et spor._

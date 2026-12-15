@@ -684,6 +684,20 @@ def _phases(rec: dict[str, Any]) -> list[str]:
     return ph
 
 
+def open_assessments(*, now: float | None = None) -> dict[str, Any]:
+    """Gate items still in awaiting_assessment: an open, visible commitment (nothing decides them automatically).
+
+    Oldest first, so the item that has waited longest is the one that is named.
+    """
+    ts = _ts(now)
+    waiting = sorted((r for r in _load().values() if r.get("gate_state") == "awaiting_assessment"),
+                     key=lambda r: float(r.get("created_at") or 0.0))
+    items = [{"message_id": r["message_id"], "classification": r.get("classification", ""),
+              "principal": r.get("principal", ""), "summary": r.get("summary", ""),
+              "age_s": max(0, int(ts - float(r.get("created_at") or ts)))} for r in waiting]
+    return {"count": len(items), "oldest_age_s": items[0]["age_s"] if items else 0, "items": items}
+
+
 def mission_control_surface() -> dict[str, Any]:
     items = []
     counts = {s: 0 for s in DISPLAY_STATES}
@@ -712,4 +726,5 @@ def mission_control_surface() -> dict[str, Any]:
             "last_reply_error": rec["last_reply_error"], "reply_attempts": rec["reply_attempts"],
         })
     return {"status": "ok", "counts": counts, "items": items,
+            "open_assessments": {k: v for k, v in open_assessments().items() if k != "items"},
             "note": "communicatively_closed = terminal reply stored; delivery_confirmed = recipient read it (separate axes)"}

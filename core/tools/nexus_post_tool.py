@@ -116,14 +116,33 @@ def _nye() -> dict[str, Any]:
     from core.services.nexus_attention import ulaeste_til_jarvis
 
     poster = ulaeste_til_jarvis(nexus_inbox._load(), siden=time.time() - NYE_VINDUE_SEKUNDER)
-    if not poster:
+    ubesluttet = _ubesluttede()
+    if not poster and not ubesluttet["count"]:
         return {"status": "ok", "antal": 0, "tekst": "Ingen ulæste Nexus-beskeder til dig."}
     linjer = [_linje(r) for r in poster[:MAKS_LINJER]]
     if len(poster) > MAKS_LINJER:
         linjer.append(f"… og {len(poster) - MAKS_LINJER} ældre ulæste.")
+    if not poster:
+        linjer.append("Ingen ulæste Nexus-beskeder til dig.")
+    if ubesluttet["count"]:
+        linjer.append(f"ÅBEN FORPLIGTELSE: {ubesluttet['count']} Nexus-poster afventer din vurdering "
+                      f"(ældste {_alder(time.time() - ubesluttet['oldest_age_s'])}) — ingen afgør dem automatisk:")
+        for p in ubesluttet["items"][:MAKS_LINJER]:
+            linjer.append(f"{p['message_id']} · {p['classification']} · "
+                          f"{str(p['principal']).removeprefix('external:')} · "
+                          f"{_alder(time.time() - p['age_s'])} — {' '.join(str(p['summary']).split())[:120]}")
     linjer.append("Læs: nexus_post(handling='laes', message_id=…). "
                   "Svar: nexus_post(handling='svar', message_id=…, summary=…, body=…).")
-    return {"status": "ok", "antal": len(poster), "tekst": "\n".join(linjer)}
+    return {"status": "ok", "antal": len(poster), "ubesluttede": ubesluttet["count"], "tekst": "\n".join(linjer)}
+
+
+def _ubesluttede() -> dict[str, Any]:
+    from core.services import nexus_response_gate
+
+    try:
+        return nexus_response_gate.open_assessments()
+    except Exception:  # noqa: BLE001 — en defekt gate-fil må ikke skjule de ulæste beskeder
+        return {"count": 0, "oldest_age_s": 0, "items": []}
 
 
 def _rum(mandat: dict[str, Any]) -> dict[str, Any]:

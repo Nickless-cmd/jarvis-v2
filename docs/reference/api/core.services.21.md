@@ -487,7 +487,8 @@ _Nexus External Response Completion Gate._
 | function | `dispatch_proposal_notifications` | `(*, proposal_id=…, side_task_id=…, now=…, sender=…)` | Deliver pending accept and terminal-outcome system notices for handed-over Nexus proposals. | [src](../../../core/services/nexus_response_gate.py#L529) |
 | function | `reconcile` | `(*, now=…, sender=…, notifier=…, activity=…)` | Retry unsent replies and owner notices, confirm reads, promote queued items. Never re-runs work. | [src](../../../core/services/nexus_response_gate.py#L615) |
 | function | `_phases` | `(rec)` | — | [src](../../../core/services/nexus_response_gate.py#L660) |
-| function | `mission_control_surface` | `()` | — | [src](../../../core/services/nexus_response_gate.py#L687) |
+| function | `open_assessments` | `(*, now=…)` | Gate items still in awaiting_assessment: an open, visible commitment (nothing decides them automatically). | [src](../../../core/services/nexus_response_gate.py#L687) |
+| function | `mission_control_surface` | `()` | — | [src](../../../core/services/nexus_response_gate.py#L701) |
 
 ## `core/services/nexus_review_store.py`
 _Authoritative review store for Nexus (table `nexus_reviews` in jarvis.db)._

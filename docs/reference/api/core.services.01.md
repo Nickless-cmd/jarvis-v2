@@ -690,10 +690,10 @@ _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 1
 | function | `_wake_parent_on_stalled` | `(c)` | Vaek parenten naar et raad er markeret ``stalled`` — praecis én gang. | [src](../../../core/services/agent_council.py#L415) |
 | function | `_wake_parent_on` | `(c, synthesis_assignment_id)` | Parenten vaekkes naar SYNTESEN er terminal (ikke ved hvert medlem). | [src](../../../core/services/agent_council.py#L437) |
 | function | `_read` | `(owner, assignment_id, name, limit, run_id=…)` | Læs et artefakt. Med ``run_id`` er builderens AFSLUTTENDE run autoritativ (F04, 14/12-2026); | [src](../../../core/services/agent_council.py#L464) |
-| function | `_fresh_worktree_diff_bytes` | `(worktree)` | Read the retained worktree once, without touching its index. | [src](../../../core/services/agent_council.py#L480) |
-| function | `_fresh_worktree_diff` | `(worktree)` | Readable diff of the retained worktree, or empty when unavailable. | [src](../../../core/services/agent_council.py#L495) |
-| function | `_linked_commits_for_review` | `(worktree)` | Current linked-branch commits, separate from the immutable snapshot. | [src](../../../core/services/agent_council.py#L501) |
-| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L519) |
+| function | `_fresh_worktree_diff_bytes` | `(worktree)` | Read the retained worktree once, without touching its index. | [src](../../../core/services/agent_council.py#L482) |
+| function | `_fresh_worktree_diff` | `(worktree)` | Readable diff of the retained worktree, or empty when unavailable. | [src](../../../core/services/agent_council.py#L497) |
+| function | `_linked_commits_for_review` | `(worktree)` | Current linked-branch commits, separate from the immutable snapshot. | [src](../../../core/services/agent_council.py#L503) |
+| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L521) |
 
 ## `core/services/agent_delivery_continuation.py`
 _Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._

@@ -1022,3 +1022,23 @@ def test_review_prompt_has_staged_work_when_final_artifact_is_empty(rv, tmp_path
     prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][-1]
     assert "STAGED_WORK_MARKER" in prompt
     assert "(ingen diff-artefakt" not in prompt
+
+
+@pytest.mark.parametrize("name", ["diff.patch", "changes.json"])
+def test_artifact_tail_after_four_million_characters_changes_review_basis(rv, name):
+    """The bounded reviewer excerpt must not bound the verified evidence identity."""
+    from core.runtime import db_agent_artifacts as art
+
+    prefix = "evidence\n" + "x" * 4_000_000
+    b = rv.builder(diff=prefix + "one" if name == "diff.patch" else "diff",
+                   changes=prefix + "one" if name == "changes.json" else "changes")
+    first = rv.review(b["assignment_id"])
+    assert first["status"] == "accepted"
+    run = rv.cn.c_._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
+    art.write_artifact(name=name, data=prefix + "two", agent_id=b["agent_id"], run_id=run,
+                       assignment_id=b["assignment_id"], owner_user_id=O)
+    second = rv.review(b["assignment_id"])
+    assert second["status"] == "accepted"
+    assert second["replayed"] is False
+    assert second["assignment_id"] != first["assignment_id"]

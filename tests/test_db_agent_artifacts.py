@@ -87,12 +87,14 @@ def test_a_crash_before_the_rename_leaves_no_file_no_tmp_and_no_row(art, monkeyp
 
 
 def test_read_is_owner_checked_paged_and_flags_partial(art):
+    import hashlib
     acc = art.agent()
     art.w(acc, "final.txt", "abcdefghij", status="partial")
     ref = f"{acc['run_id']}/final.txt"
     out = art.a_.read_artifact(owner_user_id="bjorn", ref=ref, offset=2, limit=3)
     assert (out["status"], out["content"], out["truncated"], out["partial"], out["size"]) == (
         "ok", "cde", True, True, 10)
+    assert out["sha256"] == hashlib.sha256(b"abcdefghij").hexdigest()
     assert art.a_.read_artifact(owner_user_id="bjorn", ref=ref, offset=8)["truncated"] is False
     for who in ("anden", "", None):
         assert art.a_.read_artifact(owner_user_id=who, ref=ref)["status"] == "NOT_FOUND"
@@ -104,7 +106,8 @@ def test_read_reports_missing_corrupt_and_expired_instead_of_empty_text(art):
     rec = art.w(acc, "final.txt", "intakt")
     ref = f"{acc['run_id']}/final.txt"
     open(rec["path"], "w").write("pillet")
-    assert art.a_.read_artifact(owner_user_id="bjorn", ref=ref)["status"] == "CORRUPT"
+    corrupt = art.a_.read_artifact(owner_user_id="bjorn", ref=ref)
+    assert corrupt["status"] == "CORRUPT" and "sha256" not in corrupt
     os.unlink(rec["path"])
     assert art.a_.read_artifact(owner_user_id="bjorn", ref=ref)["status"] == "MISSING"
     c = art.a_._conn()

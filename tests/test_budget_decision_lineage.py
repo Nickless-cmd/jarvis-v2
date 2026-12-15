@@ -232,3 +232,10 @@ def test_parent_remaining_klemmer_under_rollens_loft():
     assert b3["effective"] == 0
     assert b3["lowered_by"] == "parent_exhausted"
     assert b3["parent_budget"]["state"] != "unlimited"
+
+
+def test_reviewer_has_its_own_120k_default_distinct_from_critic():
+    from core.services.agent_task_facade import _budget_decision
+    r = _budget_decision("reviewer", 0)
+    assert r["role_default"] == 120_000 and r["granted"] == 120_000
+    assert _budget_decision("critic", 0)["role_default"] == 16_000   # critic uændret

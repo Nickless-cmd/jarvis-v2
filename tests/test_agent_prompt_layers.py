@@ -174,3 +174,15 @@ def test_cli_quota_failure_reaches_the_agent_run_with_its_real_code(pl, monkeypa
     assert tuple(run)[:4] == (
         "failed", "CLI_QUOTA_EXHAUSTED", "provider", "quota_exhausted")
     assert "kvote" in run["failure_reason"]
+
+
+def test_goal_is_not_sent_twice_in_the_effective_prompt(pl):
+    goal = "UNIK-MAALTEKST-" + "x" * 300
+    out = pl.spawn(goal=goal)
+    prompt = pl.L_.build_layered_prompt(
+        agent=_agent(pl, out["agent_id"]),
+        messages_text=f"[jarvis->agent | task-brief] {goal}\n\n[jarvis->agent | parent-message] andet",
+        execution_mode="solo-task")
+    assert prompt is not None
+    assert prompt["text"].count(goal) == 1          # kun som «Mål:»
+    assert "andet" in prompt["text"]                # øvrige beskeder bevares

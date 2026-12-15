@@ -43,6 +43,11 @@ _ROLE = {"scout": "researcher", "reviewer": "critic", "builder": "executor", "co
 _BUDGET_DEFAULT: dict[str, int] = {
     "researcher": 60_000,   # p90 maalt 57.403
     "critic": 16_000,       # p90 maalt 14.273
+    # reviewer deler profil med critic (_ROLE), men ikke budget. Maalt 15/12-2026 paa
+    # agent_registry.role='reviewer': 25 fuldfoerte assignments, p90 61.352 tokens
+    # (alle forsoeg summeret); median over alle 76 med forbrug 67.859. En dom dede paa
+    # 45.000 efter 59.008 tokens. 120.000 = det loft en kalder ellers maatte gaette.
+    "reviewer": 120_000,
     "planner": 16_000,      # p90 maalt 12.792
     "watcher": 16_000,      # ingen maalinger — samme niveau som critic/planner
     "executor": 32_000,     # p90 maalt 27.745
@@ -55,6 +60,7 @@ _BUDGET_FALLBACK = 16_000
 _BUDGET_CEILING: dict[str, int] = {
     "researcher": 200_000,
     "critic": 120_000,
+    "reviewer": 120_000,
     "planner": 120_000,
     "watcher": 120_000,
     "executor": 200_000,
@@ -412,7 +418,9 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
     except (TypeError, ValueError):
         requested_budget_tokens = 0
     parent_budget = agent_budget.budget_snapshot(parent_agent_id, parent_run_id)
-    budget_beslutning = _budget_decision(role, budget_tokens, parent_budget=parent_budget)
+    # reviewer mappes til critic-profilen, men har sit eget budget (maalt behov ~4 runder).
+    budget_rolle = kind if kind in _BUDGET_DEFAULT else role
+    budget_beslutning = _budget_decision(budget_rolle, budget_tokens, parent_budget=parent_budget)
     budget_tokens = int(budget_beslutning["effective"])
     if parent_mandate is not None and budget_tokens > int(parent_mandate["budget_tokens"]):
         budget_tokens = int(parent_mandate["budget_tokens"])

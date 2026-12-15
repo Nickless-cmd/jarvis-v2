@@ -660,3 +660,16 @@ def test_stort_budget_er_synligt_og_klemmes_kun_af_rolleloftet(monkeypatch):
     assert plan["budget_tokens"] == plan["mandate"]["budget_tokens"] == 60000
     # Loftet er det der klemmer — ikke defaulten.
     assert plan["budget_decision"]["role_ceiling"] == 120_000
+
+
+def test_derive_reviewer_without_budget_gets_120k_and_keeps_critic_profile(monkeypatch):
+    from core.services import agent_task_facade as task
+
+    monkeypatch.setattr(task, "_session_scope", lambda *a: ("repo", "/repo"))
+    monkeypatch.setattr(task.os.path, "exists", lambda path: path == "/repo/.git")
+    plan = task.derive(owner_user_id="bjorn", origin_session_id="s", parent_run_id="r",
+                       parent_agent_id="jarvis", description="Review", prompt="Review sources",
+                       subagent_type="reviewer", model="", run_in_background=False)
+    assert plan["role"] == "critic"                      # profilen er uændret
+    assert plan["budget_decision"]["role_default"] == 120_000
+    assert plan["mandate"]["budget_tokens"] == 120_000 or plan["budget_decision"]["lowered_by"]

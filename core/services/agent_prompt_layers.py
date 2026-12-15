@@ -104,6 +104,12 @@ def build_layered_prompt(*, agent: dict[str, Any], messages_text: str, execution
         peer_text = peer_section(peer_agent_ids(str(agent.get("agent_id") or ""), a["owner_user_id"]))
     except Exception:
         logger.warning("peer-liste kunne ikke bygges for %s", agent.get("agent_id"), exc_info=True)
+    # Maalt 15/12-2026: opgaven stod to gange — som «Mål:» og igen som task-brief i
+    # «Samtalen hidtil». Review-goalet er ~2-14k tegn, saa det betales hver runde.
+    _brief = f"[jarvis->agent | task-brief] {str(a['goal'] or '').strip()}"
+    if str(a["goal"] or "").strip() and _brief in messages_text:
+        messages_text = messages_text.replace(
+            _brief, "[jarvis->agent | task-brief] (identisk med Mål ovenfor)", 1)
     layer1 = DELEGATION_TEXT.format(assignment_id=a["assignment_id"])
     layer2 = str(agent.get("system_prompt") or "")
     layer3 = "\n".join([

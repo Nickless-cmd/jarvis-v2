@@ -220,53 +220,53 @@ _Side-task flag — keep the main thread focused._
 | function | `_annuller_vaekning_id` | `(vaekning_id)` | Annullér én booket vækning. Kaster aldrig. | [src](../../../core/services/side_tasks.py#L234) |
 | function | `_annuller_vaekning` | `(record)` | — | [src](../../../core/services/side_tasks.py#L251) |
 | function | `_book_vaekning` | `(record, *, nu=…)` | Book ÉN vækning til opgavens `not_before`. Id, eller ``""``. | [src](../../../core/services/side_tasks.py#L255) |
-| function | `_ventende_vaekning_ids` | `()` | Id'er på vækninger der stadig venter. ``None`` = kunne IKKE læses. | [src](../../../core/services/side_tasks.py#L324) |
-| function | `content_hash` | `(title, prompt)` | — | [src](../../../core/services/side_tasks.py#L340) |
-| function | `reparer_foraeldede_hashes` | `()` | Genberegn ``content_hash`` på poster der blev redigeret før reglen fandtes. | [src](../../../core/services/side_tasks.py#L346) |
-| function | `dispatch_gate` | `(record, *, now=…)` | May this task start a run / agent / tool call / wake? Re-verified on EVERY call. | [src](../../../core/services/side_tasks.py#L382) |
-| function | `_authorize` | `(side_task_id, auth)` | — | [src](../../../core/services/side_tasks.py#L414) |
-| function | `authorize_by_mandate` | `(side_task_id, *, mandate_id, session_id=…, actor=…)` | Jarvis plans within an existing covering mandate. Verified before it is written. | [src](../../../core/services/side_tasks.py#L435) |
-| function | `authorize_by_owner` | `(side_task_id, *, accepted_by, role)` | Explicit owner accept of the concrete execution. Needs the verified owner role. | [src](../../../core/services/side_tasks.py#L447) |
-| function | `accept_handover` | `(side_task_id, *, accepted_by, approved_hash, title, prompt, handover_key=…)` | The owner approved an exact proposal version and handed it over: that is an explicit | [src](../../../core/services/side_tasks.py#L457) |
-| function | `governance_state` | `(record)` | received/registered/authorized/activated/executed — kept distinct (reviewed/integrated | [src](../../../core/services/side_tasks.py#L486) |
-| function | `flag` | `(*, title, prompt, tldr=…, session_id=…, finding_key=…, source_run_id=…, evidence=…, not_before=…, autonomy_mode=…, max_minutes=…, max_tool_calls=…, owner_user_id=…, origin_session_id=…, parent_run_id=…, parent_id=…, intake=…)` | Rejs et flag. `not_before` (16/10-2026) gør det til en TIDSINDSTILLET | [src](../../../core/services/side_tasks.py#L502) |
-| function | `snooze` | `(side_task_id, *, until, reason=…)` | Udskyd en sideopgave: den må ikke tages op før `until`. | [src](../../../core/services/side_tasks.py#L643) |
-| function | `vaagn` | `(side_task_id, *, reason=…)` | Væk en sovende opgave FØR tid: ryd `not_before`, annullér vækningen. | [src](../../../core/services/side_tasks.py#L718) |
-| function | `list_pending` | `()` | — | [src](../../../core/services/side_tasks.py#L747) |
-| function | `list_open` | `()` | Alle åbne — ventende, køede og igangværende. | [src](../../../core/services/side_tasks.py#L751) |
-| function | `list_open_synlige` | `()` | De åbne der IKKE er skjult i chatten — præcis dem kortet viser. | [src](../../../core/services/side_tasks.py#L756) |
-| function | `_iso` | `(value)` | — | [src](../../../core/services/side_tasks.py#L772) |
-| function | `claim_autonomous` | `(*, worker_id, lease_minutes=…, now=…)` | Atomically lease one explicitly eligible side task. | [src](../../../core/services/side_tasks.py#L780) |
-| function | `attach_autonomous_session` | `(side_task_id, *, worker_id, session_id, run_id=…)` | Bind a born autonomous run and promote ``activated`` to ``running``. | [src](../../../core/services/side_tasks.py#L829) |
-| function | `record_run_progress` | `(run_id, *, current_step=…)` | Copy a run heartbeat onto its side task without changing task state. | [src](../../../core/services/side_tasks.py#L847) |
-| function | `reconcile_run` | `(side_task_id, *, outcome, run_id=…, error=…)` | Reconcile run exit without ever inferring task completion. | [src](../../../core/services/side_tasks.py#L864) |
-| function | `kobl_agent` | `(side_task_id, *, agent_id, assignment_id, run_id=…)` | Bind an open side task to the agent assignment that works on it. | [src](../../../core/services/side_tasks.py#L897) |
-| function | `frigiv_for_assignment` | `(assignment_id, *, outcome, error=…)` | Release the side task bound to a terminal assignment — without closing it. | [src](../../../core/services/side_tasks.py#L960) |
-| function | `release_autonomous_claim` | `(side_task_id, *, worker_id, reason=…, retry_minutes=…)` | Release a lease when no run was born; the task stays durable and open. | [src](../../../core/services/side_tasks.py#L992) |
-| function | `unreported_exhausted_autonomy` | `(*, now=…)` | Tasks whose bounded retries ended without a terminal decision. | [src](../../../core/services/side_tasks.py#L1015) |
-| function | `mark_autonomy_exhausted_reported` | `(side_task_id)` | — | [src](../../../core/services/side_tasks.py#L1035) |
-| function | `get` | `(side_task_id)` | — | [src](../../../core/services/side_tasks.py#L1047) |
-| function | `fuldt_mandat` | `(side_task_id, *, sendt=…)` | Det fulde mandat til en agent — og en ærlig melding om hvad der blev gjort. | [src](../../../core/services/side_tasks.py#L1051) |
-| function | `saet_parent` | `(side_task_id, parent_id=…)` | Sæt (eller fjern, med tom streng) en sideopgaves forælder. | [src](../../../core/services/side_tasks.py#L1131) |
-| function | `relations` | `(side_task_id)` | Forælder og børn for én sideopgave. Børn udledes af andres ``parent_id``. | [src](../../../core/services/side_tasks.py#L1160) |
-| function | `lager_sti` | `()` | Den FYSISKE fil hvor side-opgaverne bor — aldrig en gættet tabel. | [src](../../../core/services/side_tasks.py#L1183) |
-| function | `projektion` | `(record, *, maks=…)` | Budgetstyret visning af et mandat — aldrig en destruktion. | [src](../../../core/services/side_tasks.py#L1211) |
-| function | `verify_side_task` | `(side_task_id)` | Slå en side-opgave op i det lager den faktisk bor i, og sig HVOR. | [src](../../../core/services/side_tasks.py#L1242) |
-| function | `list_alle` | `(*, maks=…)` | ALLE opgaver, nyeste først — også de lukkede. | [src](../../../core/services/side_tasks.py#L1273) |
-| function | `opdater` | `(side_task_id, **aendringer)` | Redigér en sideopgave der endnu ikke er taget op. | [src](../../../core/services/side_tasks.py#L1301) |
-| function | `sync_intake_version` | `(side_task_id, *, title, prompt, payload_hash=…, proposal_id=…)` | Før en redigeret Nexus-proposal ind i den sideopgave intake registrerede. | [src](../../../core/services/side_tasks.py#L1418) |
-| function | `update_continuation` | `(side_task_id, fn)` | Locked read-modify-write of the task's persisted `continuation` object (in-session continuation state). | [src](../../../core/services/side_tasks.py#L1510) |
-| function | `set_next_step` | `(side_task_id, text)` | Record the next concrete step of an OPEN task. Allowed while the task runs (unlike `opdater`): it is progress state, not content — | [src](../../../core/services/side_tasks.py#L1525) |
-| function | `resolve` | `(side_task_id, *, decision, arbejds_session=…, arbejds_run_id=…, lukket_af=…, reason=…, bevis=…)` | Apply one audited lifecycle transition. | [src](../../../core/services/side_tasks.py#L1540) |
-| function | `_luk_indbakke_poster` | `(side_task_id, decision, *, bevis, reason)` | Luk indbakke-poster der handler om DENNE terminale sideopgave. | [src](../../../core/services/side_tasks.py#L1617) |
-| function | `saet_skjult` | `(side_task_id, *, skjult=…)` | Vis eller skjul en ÅBEN opgave i chatkortet. Rører ikke dens status. | [src](../../../core/services/side_tasks.py#L1687) |
-| function | `arbejds_session_for` | `(session_id)` | Den ÅBNE side-opgave denne samtale blev startet for — eller ``None``. | [src](../../../core/services/side_tasks.py#L1715) |
-| function | `side_tasks_prompt_section` | `(session_id=…)` | Listen over åbne side-opgaver — og en eksplicit lukke-instruks når | [src](../../../core/services/side_tasks.py#L1747) |
-| function | `_minutter_siden` | `(tidsstempel)` | Minutter siden et ISO-tidsstempel — ``None`` hvis det ikke kan læses. | [src](../../../core/services/side_tasks.py#L1844) |
-| function | `_sidst_aktiv` | `(session_id)` | Hvornår samtalen sidst sagde noget (`chat_sessions.updated_at`). | [src](../../../core/services/side_tasks.py#L1866) |
-| function | `_arbejds_run_aktiv` | `(session_id)` | Et langt run må ikke omklassificeres på grund af stille chat-historik. | [src](../../../core/services/side_tasks.py#L1890) |
-| function | `_assignment_status` | `(assignment_id, owner_user_id)` | Slå assignmentets status op. `None` = ved ikke (læsningen fejlede). | [src](../../../core/services/side_tasks.py#L1908) |
-| function | `fej_faerdige` | `(*, stilstand_minutter=…)` | Flyt forladte `activated` opgaver tilbage til `pending`. | [src](../../../core/services/side_tasks.py#L1928) |
+| function | `_ventende_vaekning_ids` | `()` | Id'er på vækninger der stadig venter. ``None`` = kunne IKKE læses. | [src](../../../core/services/side_tasks.py#L340) |
+| function | `content_hash` | `(title, prompt)` | — | [src](../../../core/services/side_tasks.py#L356) |
+| function | `reparer_foraeldede_hashes` | `()` | Genberegn ``content_hash`` på poster der blev redigeret før reglen fandtes. | [src](../../../core/services/side_tasks.py#L362) |
+| function | `dispatch_gate` | `(record, *, now=…)` | May this task start a run / agent / tool call / wake? Re-verified on EVERY call. | [src](../../../core/services/side_tasks.py#L398) |
+| function | `_authorize` | `(side_task_id, auth)` | — | [src](../../../core/services/side_tasks.py#L430) |
+| function | `authorize_by_mandate` | `(side_task_id, *, mandate_id, session_id=…, actor=…)` | Jarvis plans within an existing covering mandate. Verified before it is written. | [src](../../../core/services/side_tasks.py#L451) |
+| function | `authorize_by_owner` | `(side_task_id, *, accepted_by, role)` | Explicit owner accept of the concrete execution. Needs the verified owner role. | [src](../../../core/services/side_tasks.py#L463) |
+| function | `accept_handover` | `(side_task_id, *, accepted_by, approved_hash, title, prompt, handover_key=…)` | The owner approved an exact proposal version and handed it over: that is an explicit | [src](../../../core/services/side_tasks.py#L473) |
+| function | `governance_state` | `(record)` | received/registered/authorized/activated/executed — kept distinct (reviewed/integrated | [src](../../../core/services/side_tasks.py#L502) |
+| function | `flag` | `(*, title, prompt, tldr=…, session_id=…, finding_key=…, source_run_id=…, evidence=…, not_before=…, autonomy_mode=…, max_minutes=…, max_tool_calls=…, owner_user_id=…, origin_session_id=…, parent_run_id=…, parent_id=…, intake=…)` | Rejs et flag. `not_before` (16/10-2026) gør det til en TIDSINDSTILLET | [src](../../../core/services/side_tasks.py#L518) |
+| function | `snooze` | `(side_task_id, *, until, reason=…)` | Udskyd en sideopgave: den må ikke tages op før `until`. | [src](../../../core/services/side_tasks.py#L659) |
+| function | `vaagn` | `(side_task_id, *, reason=…)` | Væk en sovende opgave FØR tid: ryd `not_before`, annullér vækningen. | [src](../../../core/services/side_tasks.py#L734) |
+| function | `list_pending` | `()` | — | [src](../../../core/services/side_tasks.py#L763) |
+| function | `list_open` | `()` | Alle åbne — ventende, køede og igangværende. | [src](../../../core/services/side_tasks.py#L767) |
+| function | `list_open_synlige` | `()` | De åbne der IKKE er skjult i chatten — præcis dem kortet viser. | [src](../../../core/services/side_tasks.py#L772) |
+| function | `_iso` | `(value)` | — | [src](../../../core/services/side_tasks.py#L788) |
+| function | `claim_autonomous` | `(*, worker_id, lease_minutes=…, now=…)` | Atomically lease one explicitly eligible side task. | [src](../../../core/services/side_tasks.py#L796) |
+| function | `attach_autonomous_session` | `(side_task_id, *, worker_id, session_id, run_id=…)` | Bind a born autonomous run and promote ``activated`` to ``running``. | [src](../../../core/services/side_tasks.py#L845) |
+| function | `record_run_progress` | `(run_id, *, current_step=…)` | Copy a run heartbeat onto its side task without changing task state. | [src](../../../core/services/side_tasks.py#L863) |
+| function | `reconcile_run` | `(side_task_id, *, outcome, run_id=…, error=…)` | Reconcile run exit without ever inferring task completion. | [src](../../../core/services/side_tasks.py#L880) |
+| function | `kobl_agent` | `(side_task_id, *, agent_id, assignment_id, run_id=…)` | Bind an open side task to the agent assignment that works on it. | [src](../../../core/services/side_tasks.py#L913) |
+| function | `frigiv_for_assignment` | `(assignment_id, *, outcome, error=…)` | Release the side task bound to a terminal assignment — without closing it. | [src](../../../core/services/side_tasks.py#L976) |
+| function | `release_autonomous_claim` | `(side_task_id, *, worker_id, reason=…, retry_minutes=…)` | Release a lease when no run was born; the task stays durable and open. | [src](../../../core/services/side_tasks.py#L1008) |
+| function | `unreported_exhausted_autonomy` | `(*, now=…)` | Tasks whose bounded retries ended without a terminal decision. | [src](../../../core/services/side_tasks.py#L1031) |
+| function | `mark_autonomy_exhausted_reported` | `(side_task_id)` | — | [src](../../../core/services/side_tasks.py#L1051) |
+| function | `get` | `(side_task_id)` | — | [src](../../../core/services/side_tasks.py#L1063) |
+| function | `fuldt_mandat` | `(side_task_id, *, sendt=…)` | Det fulde mandat til en agent — og en ærlig melding om hvad der blev gjort. | [src](../../../core/services/side_tasks.py#L1067) |
+| function | `saet_parent` | `(side_task_id, parent_id=…)` | Sæt (eller fjern, med tom streng) en sideopgaves forælder. | [src](../../../core/services/side_tasks.py#L1147) |
+| function | `relations` | `(side_task_id)` | Forælder og børn for én sideopgave. Børn udledes af andres ``parent_id``. | [src](../../../core/services/side_tasks.py#L1176) |
+| function | `lager_sti` | `()` | Den FYSISKE fil hvor side-opgaverne bor — aldrig en gættet tabel. | [src](../../../core/services/side_tasks.py#L1199) |
+| function | `projektion` | `(record, *, maks=…)` | Budgetstyret visning af et mandat — aldrig en destruktion. | [src](../../../core/services/side_tasks.py#L1227) |
+| function | `verify_side_task` | `(side_task_id)` | Slå en side-opgave op i det lager den faktisk bor i, og sig HVOR. | [src](../../../core/services/side_tasks.py#L1258) |
+| function | `list_alle` | `(*, maks=…)` | ALLE opgaver, nyeste først — også de lukkede. | [src](../../../core/services/side_tasks.py#L1289) |
+| function | `opdater` | `(side_task_id, **aendringer)` | Redigér en sideopgave der endnu ikke er taget op. | [src](../../../core/services/side_tasks.py#L1317) |
+| function | `sync_intake_version` | `(side_task_id, *, title, prompt, payload_hash=…, proposal_id=…)` | Før en redigeret Nexus-proposal ind i den sideopgave intake registrerede. | [src](../../../core/services/side_tasks.py#L1434) |
+| function | `update_continuation` | `(side_task_id, fn)` | Locked read-modify-write of the task's persisted `continuation` object (in-session continuation state). | [src](../../../core/services/side_tasks.py#L1526) |
+| function | `set_next_step` | `(side_task_id, text)` | Record the next concrete step of an OPEN task. Allowed while the task runs (unlike `opdater`): it is progress state, not content — | [src](../../../core/services/side_tasks.py#L1541) |
+| function | `resolve` | `(side_task_id, *, decision, arbejds_session=…, arbejds_run_id=…, lukket_af=…, reason=…, bevis=…)` | Apply one audited lifecycle transition. | [src](../../../core/services/side_tasks.py#L1556) |
+| function | `_luk_indbakke_poster` | `(side_task_id, decision, *, bevis, reason)` | Luk indbakke-poster der handler om DENNE terminale sideopgave. | [src](../../../core/services/side_tasks.py#L1633) |
+| function | `saet_skjult` | `(side_task_id, *, skjult=…)` | Vis eller skjul en ÅBEN opgave i chatkortet. Rører ikke dens status. | [src](../../../core/services/side_tasks.py#L1703) |
+| function | `arbejds_session_for` | `(session_id)` | Den ÅBNE side-opgave denne samtale blev startet for — eller ``None``. | [src](../../../core/services/side_tasks.py#L1731) |
+| function | `side_tasks_prompt_section` | `(session_id=…)` | Listen over åbne side-opgaver — og en eksplicit lukke-instruks når | [src](../../../core/services/side_tasks.py#L1763) |
+| function | `_minutter_siden` | `(tidsstempel)` | Minutter siden et ISO-tidsstempel — ``None`` hvis det ikke kan læses. | [src](../../../core/services/side_tasks.py#L1860) |
+| function | `_sidst_aktiv` | `(session_id)` | Hvornår samtalen sidst sagde noget (`chat_sessions.updated_at`). | [src](../../../core/services/side_tasks.py#L1882) |
+| function | `_arbejds_run_aktiv` | `(session_id)` | Et langt run må ikke omklassificeres på grund af stille chat-historik. | [src](../../../core/services/side_tasks.py#L1906) |
+| function | `_assignment_status` | `(assignment_id, owner_user_id)` | Slå assignmentets status op. `None` = ved ikke (læsningen fejlede). | [src](../../../core/services/side_tasks.py#L1924) |
+| function | `fej_faerdige` | `(*, stilstand_minutter=…)` | Flyt forladte `activated` opgaver tilbage til `pending`. | [src](../../../core/services/side_tasks.py#L1944) |
 
 ## `core/services/signal_baseline.py`
 _Persisted signal-baseline with cold-start guard (Task C1)._

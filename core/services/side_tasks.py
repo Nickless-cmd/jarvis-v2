@@ -275,6 +275,22 @@ def _book_vaekning(record: dict[str, Any], *, nu: datetime | None = None) -> str
     # sendt med, pegede vækningen på en session der ikke findes.
     # Tom ⇒ `pick_wakeup_run_target` resolver ejerens app-samtale.
     maal_session = sid if sid and sid != "_default" else ""
+    # EN AUTO-SILO ER EN LOGBOG, IKKE EN ADRESSE (13/12-2026). En side-opgave
+    # flagget fra en autonom kørsel arver kørslens `auto-heartbeat-*`; guarden i
+    # `pick_wakeup_run_target` afviser den med vilje, så vækningen fyrede hvert
+    # minut uden at kunne levere (målt på side-f2ca2186a9). Opgaven hører til
+    # hos ejeren: adressér den til ejerens app-samtale (desk) — den samme
+    # resolver som resten af huset bruger. Findes ingen, bliver adressen tom og
+    # posten venter som før. En rigtig samtale (`chat-*`) er uændret.
+    if maal_session.startswith("auto-"):
+        try:
+            from core.identity.owner_resolver import resolve_owner_app_session
+
+            maal_session = str(resolve_owner_app_session() or "").strip()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("side-opgaver: ejer-samtale kunne ikke findes for %s: %s",
+                           tid, exc)
+            maal_session = ""
     # GENNEM GATEWAYEN (12/11-2026, Bjørn: «lad os tage de 6 kilder med inden
     # deploy»). Kilden siger «opgaven sover ikke længere»; indbakken vurderer
     # om der kan vækkes nu. `task_id` følger med, så posten bærer den

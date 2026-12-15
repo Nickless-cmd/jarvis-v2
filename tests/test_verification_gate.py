@@ -961,3 +961,53 @@ def test_empty_staged_commit_is_not_a_file_mutation():
     with patch("core.services.verification_gate._recent_events", return_value=[_evt("commit_staged_edits", extra_payload=payload)]):
         gate = evaluate_verification_gate()
     assert gate["file_mutation_count"] == 0
+
+
+# ── Probe 10/12-2026: urelateret læsning må ikke neutralisere en mutation ────
+
+def test_urelateret_search_neutraliserer_ikke_maalloes_mutation():
+    """memory_upsert_section bærer intet mål. En `search` i vinduet — før eller
+    efter, om noget helt andet — er intet bevis for den. Gammel form
+    (mutationer - strict - light) gav 0 her."""
+    events = [
+        _evt("search", minutes_ago=4.0, extra_payload={"query": "noget andet"}),
+        _evt("memory_upsert_section", minutes_ago=2.0),
+        _evt("search", minutes_ago=1.0, extra_payload={"query": "stadig urelateret"}),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["mutation_count"] == 1
+    assert result["unverified_effective"] == 1
+
+
+def test_urelateret_light_verify_paa_anden_sti_neutraliserer_ikke_mutation():
+    events = [
+        _evt("edit_file", minutes_ago=3.0, extra_payload={"path": "/tmp/a.md"}),
+        _evt("read_file", minutes_ago=2.0, extra_payload={"path": "/tmp/b.md"}),
+        _evt("find_files", minutes_ago=1.0),
+    ]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["unverified_effective"] == 1
+    assert result["unverified_paths"] == ["/tmp/a.md"]
+
+
+def test_staged_edit_taelles_bevidst_ikke_men_baerer_sin_sti_end_to_end():
+    """Beslutning: et staged forslag er ikke en skrivning til målfilen (se
+    `_MUTATION_TOOLS_FILE`), så det tæller ikke som uverificeret mutation —
+    uanset status. Stien skal dog stå i completed-payloaden (args + result),
+    så et senere apply kan navngives, og gaten må ikke ændre tal af den grund."""
+    from core.tools.tool_call_telemetry import byg_completed_payload
+
+    payload = byg_completed_payload(
+        "stage_edit_file", "staged", {"path": "/tmp/jarvis/x.py"},
+        {"status": "staged", "path": "/tmp/jarvis/x.py"},
+    )
+    assert payload["path"] == "/tmp/jarvis/x.py"
+    events = [{"kind": "tool.completed", "created_at": datetime.now(UTC).isoformat(),
+               "payload": payload}]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        result = evaluate_verification_gate()
+    assert result["mutation_count"] == 0
+    assert result["unverified_effective"] == 0
+    assert result["unverified_paths"] == []

@@ -335,6 +335,7 @@ def _execute_provider_chat_dispatch(
     message: str | None = None,
     messages: list[dict] | None = None,
     tools: list[dict] | None = None,
+    timeout: float | None = None,
 ) -> dict[str, object]:
     """Dispatch a single chat turn to the right provider adapter.
 
@@ -361,6 +362,7 @@ def _execute_provider_chat_dispatch(
             message=message,
             messages=messages,
             tools=tools,
+            **({"timeout": timeout} if timeout else {}),
         ))
     # Text-only adapters below don't accept messages/tools. Coerce a running
     # transcript down to a single string so a tool-carrying caller still
@@ -615,6 +617,7 @@ def _execute_openai_compatible_chat(
             headers=headers,
             provider=provider,
             **_proxy_kw,
+            **({"timeout": timeout} if timeout else {}),
         )
     _first_choice = (data.get("choices") or [{}])[0] or {}
     first_msg = _first_choice.get("message") or {}
@@ -1458,6 +1461,7 @@ def _http_json(
     payload: dict[str, object] | None = None,
     headers: dict[str, str] | None = None,
     proxy: str | None = None,
+    timeout: float | None = None,
 ) -> tuple[dict[str, object], dict[str, str]]:
     request_headers = {
         "Accept": "application/json",
@@ -1482,7 +1486,7 @@ def _http_json(
         else urllib_request.urlopen
     )
     try:
-        with _opener(req, timeout=_DEFAULT_TIMEOUT_SECONDS) as response:
+        with _opener(req, timeout=float(timeout or _DEFAULT_TIMEOUT_SECONDS)) as response:
             raw_headers = {key.lower(): value for key, value in response.headers.items()}
             data = json.loads(response.read().decode("utf-8"))
         return data, raw_headers

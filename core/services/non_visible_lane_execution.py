@@ -30,6 +30,9 @@ from core.services.cheap_provider_runtime import (
 )
 
 
+#: Læsetimeout for et agent-modelkald (default for billig-lanen er 30 s).
+AGENT_MODEL_TIMEOUT_SECONDS = 120.0
+
 logger = logging.getLogger(__name__)
 
 
@@ -258,6 +261,8 @@ def execute_with_role_or_fallback(
             message=(None if messages is not None else message),
             messages=messages,
             tools=tools,
+            # En agent-tur bærer et helt transkript; 30 s er for kort (MODEL_FAILOVER 14/12-2026)
+            **({"timeout": AGENT_MODEL_TIMEOUT_SECONDS} if strict_owner is not None else {}),
         )
     except Exception as exc:
         # Best-effort telemetry; never block on logging.

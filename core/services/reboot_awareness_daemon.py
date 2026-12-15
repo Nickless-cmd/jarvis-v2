@@ -335,7 +335,11 @@ def _signal_handler(signum: int, _frame: Any) -> None:
 def _install_signal_handlers() -> dict[str, Any]:
     """Installér tidligt, mål faktisk status, bevar eksisterende handlers."""
     global _HANDLER_STATUS
-    previous: dict[int, Any] = {}
+    # Retry må ikke slette tidligere gemte handlers (Codex P2, PR #36):
+    # er vores handler allerede installeret, er den gemte previous stadig
+    # den, der skal kaldes ved shutdown.
+    previous: dict[int, Any] = dict(
+        _HANDLER_STATUS.get("previous_handlers") or {})
     status: dict[str, Any] = {"installed": False, "previous": {}, "errors": {}}
     for signum in (signal.SIGTERM, signal.SIGINT):
         try:
@@ -695,7 +699,10 @@ def _update_last_seen(pid: int) -> bool:
             return False  # stale generation: nyere proces ejer state nu
         data["last_seen_at"] = datetime.now(UTC).isoformat()
         data["last_seen_pid"] = int(pid)
-        if not isinstance(stored_identity, dict):
+        if not isinstance(stored_identity, dict) and _DETECTION_RUN:
+            # Kun efter holdbart persistéret detektion må heartbeat
+            # fremrykke identiteten; ellers kan en forbigående
+            # transition-fejl tabe genstarten permanent (Codex P1, PR #36).
             data["identity"] = identity
         return True
 
@@ -711,6 +718,11 @@ def tick(_seconds: float = 0.0) -> dict[str, Any]:
     """Heartbeat hook: første kald detekterer, derefter last_seen + retry."""
     if not _DETECTION_RUN:
         detect_reboot()
+    if not _DETECTION_RUN:
+        # Transitionen er ikke holdbart persistéret endnu: rør ikke
+        # markøren, så næste tik genopdager overgangen i stedet for at
+        # tage same_identity-grenen og tabe incidenten (Codex P1, PR #36).
+        return {"ok": False}
     ok = _update_last_seen(os.getpid())
     _deliver_pending_quietly()
     return {"ok": ok}

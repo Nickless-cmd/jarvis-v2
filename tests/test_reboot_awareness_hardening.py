@@ -6,6 +6,7 @@ SQLite/lifecycle hos Jarvis er markeret i PR-beskrivelsen, ikke her.
 from __future__ import annotations
 
 import json
+import signal
 import sys
 import threading
 import types
@@ -14,6 +15,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 import core.services.reboot_awareness_daemon as R
+
+_REAL_INSTALL_HANDLERS = R._install_signal_handlers
 
 
 @pytest.fixture()
@@ -333,3 +336,64 @@ def test_gab_er_oevre_graense_ikke_maalt_nedetid(env):
     assert "s nede" not in surface["summary"]
     assert surface["pending_incidents"] == 0
     assert surface["generation"] == 2
+
+
+# ── Codex-fund på PR #36 ─────────────────────────────────────────────────
+
+def test_forbigaaende_transitionfejl_taber_ikke_incidenten(env, monkeypatch):
+    """Codex P1: fejler første transition-skrivning, må tick() ikke
+    fremrykke markørens identitet; næste tik skal registrere genstarten."""
+    boot = datetime.now(UTC) - timedelta(minutes=2)
+    # Legacy-markør uden identity: det er her, heartbeat førhen skrev
+    # den nye identitet og næste tik tog same_identity-grenen.
+    _write(env, last_seen_at=(boot - timedelta(minutes=5)).isoformat(),
+           last_seen_pid=4242, generation=1)
+    monkeypatch.setattr(R, "_process_start_at", lambda: boot)
+    real_write = R._atomic_write_json
+    calls = {"n": 0}
+
+    def flaky_write(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("forbigående diskfejl")
+        return real_write(*args, **kwargs)
+
+    monkeypatch.setattr(R, "_atomic_write_json", flaky_write)
+    assert R.tick() == {"ok": False}  # fejlet tik, markøren urørt
+    marker = _read(env)
+    assert "identity" not in marker
+    assert "last_boot_event" not in marker
+    assert env.incidents == []
+
+    assert R.tick() == {"ok": True}  # genopdaget og registreret
+    marker = _read(env)
+    assert marker["last_boot_event"]["kind"] == "reboot.unexpected"
+    assert len(env.incidents) == 1
+
+
+def test_handler_retry_bevarer_previous_handlers(env, monkeypatch):
+    """Codex P2: retry af handler-installation må ikke slette de gemte
+    previous handlers, så custom shutdown-cleanup stadig kaldes."""
+    def custom_term(signum, frame):  # pragma: no cover - kaldes ikke her
+        pass
+
+    def custom_int(signum, frame):  # pragma: no cover - kaldes ikke her
+        pass
+
+    monkeypatch.setattr(R, "_HANDLER_STATUS", {
+        "installed": True, "previous": {}, "errors": {},
+        "previous_handlers": {signal.SIGTERM: custom_term,
+                              signal.SIGINT: custom_int},
+    })
+    # Begge signaler har allerede vores handler installeret (retry).
+    monkeypatch.setattr(signal, "getsignal", lambda signum: R._signal_handler)
+    monkeypatch.setattr(signal, "signal", lambda *a, **k: None)
+
+    status = _REAL_INSTALL_HANDLERS()
+    assert status["previous_handlers"][signal.SIGTERM] is custom_term
+    assert status["previous_handlers"][signal.SIGINT] is custom_int
+
+    # Og en retry mere ændrer stadig ingenting.
+    status = _REAL_INSTALL_HANDLERS()
+    assert status["previous_handlers"][signal.SIGTERM] is custom_term
+    assert status["previous_handlers"][signal.SIGINT] is custom_int

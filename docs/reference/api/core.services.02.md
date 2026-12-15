@@ -672,14 +672,14 @@ _Durable checkpoints for visible agentic loops._
 | function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L121) |
 | function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L132) |
 | function | `bind_cli_session` | `(run_id, *, provider, session_id, root=…, lease=…, lease_started_at=…, fencing_token=…, assignment_id=…)` | Gem CLI'ens native session-identitet for et run der kører lige nu. | [src](../../../core/services/agentic_checkpoints.py#L155) |
-| function | `cli_session_for_run` | `(run_id)` | Bindingen for et run, eller ``None`` hvis identiteten aldrig blev læst. | [src](../../../core/services/agentic_checkpoints.py#L228) |
-| function | `cli_session_for_assignment` | `(assignment_id, *, provider=…)` | Den nyeste binding for et ASSIGNMENT — det et genoptag slår op i. | [src](../../../core/services/agentic_checkpoints.py#L240) |
-| function | `cli_resume_decision` | `(assignment_id, *, provider, root=…, fencing_token=…)` | Afgør om dette run må genoptage assignmentets native session — og hvilken. | [src](../../../core/services/agentic_checkpoints.py#L272) |
-| function | `cli_checkpoint_recovery` | `(assignment_id, *, provider=…)` | Det durable spor et ``insufficient`` genoptag kan fortsætte fra. | [src](../../../core/services/agentic_checkpoints.py#L337) |
-| function | `save_cli_work_checkpoint` | `(*, run_id, session_id, assignment_id, provider, model, mandate, abort_reason, changed_files=…, test_results=…, unresolved_actions=…, files_measured=…, stream_parsed=…, root=…)` | Skriv det durable spor for et CLI-run der blev afbrudt. | [src](../../../core/services/agentic_checkpoints.py#L392) |
-| function | `clear_cli_session` | `(run_id, *, lease=…)` | Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages. | [src](../../../core/services/agentic_checkpoints.py#L473) |
-| function | `clear_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L495) |
-| function | `checkpoint_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L508) |
+| function | `cli_session_for_run` | `(run_id)` | Bindingen for et run, eller ``None`` hvis identiteten aldrig blev læst. | [src](../../../core/services/agentic_checkpoints.py#L240) |
+| function | `cli_session_for_assignment` | `(assignment_id, *, provider=…)` | Den nyeste binding for et ASSIGNMENT — det et genoptag slår op i. | [src](../../../core/services/agentic_checkpoints.py#L252) |
+| function | `cli_resume_decision` | `(assignment_id, *, provider, root=…, fencing_token=…)` | Afgør om dette run må genoptage assignmentets native session — og hvilken. | [src](../../../core/services/agentic_checkpoints.py#L284) |
+| function | `cli_checkpoint_recovery` | `(assignment_id, *, provider=…)` | Det durable spor et ``insufficient`` genoptag kan fortsætte fra. | [src](../../../core/services/agentic_checkpoints.py#L349) |
+| function | `save_cli_work_checkpoint` | `(*, run_id, session_id, assignment_id, provider, model, mandate, abort_reason, changed_files=…, test_results=…, unresolved_actions=…, files_measured=…, stream_parsed=…, root=…)` | Skriv det durable spor for et CLI-run der blev afbrudt. | [src](../../../core/services/agentic_checkpoints.py#L404) |
+| function | `clear_cli_session` | `(run_id, *, lease=…)` | Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages. | [src](../../../core/services/agentic_checkpoints.py#L485) |
+| function | `clear_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L507) |
+| function | `checkpoint_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L520) |
 
 ## `core/services/agentic_tool_cache.py`
 _Small durable cache for read-only agentic tool results._

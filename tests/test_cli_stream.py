@@ -470,7 +470,7 @@ def test_ruten_binder_med_den_autoritative_lease(tmp_path, monkeypatch):
 
     monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
     monkeypatch.setattr(b, "admission_reason", lambda p: "")
-    monkeypatch.setattr(b, "_assignment", lambda aid: {})
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": "asg-9"})
     monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
     monkeypatch.setattr(b, "_command", lambda *a, **k: ["/bin/true"])
     monkeypatch.setattr(b, "_codex_tool_items", lambda s: ([], []))
@@ -506,7 +506,7 @@ def test_et_tabt_lease_maa_ikke_binde_en_session(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
     monkeypatch.setattr(b, "admission_reason", lambda p: "")
-    monkeypatch.setattr(b, "_assignment", lambda aid: {})
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": "asg-9"})
     monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
     monkeypatch.setattr(b, "_command", lambda *a, **k: ["/bin/true"])
     monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
@@ -514,12 +514,13 @@ def test_et_tabt_lease_maa_ikke_binde_en_session(tmp_path, monkeypatch):
     ægte_fd = os.open(str(tmp_path / "o.txt"), os.O_WRONLY)
     monkeypatch.setattr(b.tempfile, "mkstemp", lambda **k: (ægte_fd, str(tmp_path / "o.txt")))
 
-    with pytest.raises(b.CliBackendError, match="ikke længere gældende"):
+    with pytest.raises(b.CliBackendError) as failure:
         b.run_task_cli(
             agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
                    "tool_policy": "default"},
             prompt="p", run_id="r-tabt",
         )
+    assert failure.value.error_code == "LEASE_LOST"
 
 
 def test_lukket_roer_uden_afsluttet_proces_baeres_ud_som_still_running():
@@ -1153,3 +1154,34 @@ def test_afbrudt_subprocess_efterlader_et_maal_arbejdscheckpoint(tmp_path, monke
     )
     assert ud.get("recovered_from_checkpoint"), "genoptaget blev ikke båret ud i resultatet"
 
+
+
+def test_newer_fence_can_take_over_same_session_and_old_owner_cannot_clear(monkeypatch):
+    """The same native session may be continued under a newer assignment lease."""
+    state = {}
+    monkeypatch.setattr(cp, "load_json", lambda key, default: state.get(key, default))
+    monkeypatch.setattr(cp, "save_json", lambda key, value: state.__setitem__(key, value))
+    assert cp.bind_cli_session("run-same", provider="codex-cli", session_id="thread-1",
+                               assignment_id="asg-1", lease="asg-1#3", fencing_token=3)
+    assert cp.bind_cli_session("run-same", provider="codex-cli", session_id="thread-1",
+                               assignment_id="asg-1", lease="asg-1#4", fencing_token=4)
+    binding = cp.cli_session_for_run("run-same")
+    assert binding["fencing_token"] == 4 and binding["lease"] == "asg-1#4"
+    cp.clear_cli_session("run-same", lease="asg-1#3")
+    assert cp.cli_session_for_run("run-same")["fencing_token"] == 4
+
+
+@pytest.mark.parametrize("override", [
+    {"assignment_id": "asg-other"}, {"provider": "claude-cli"}, {"root": "/other"},
+    {"fencing_token": 2}, {"lease": ""},
+])
+def test_same_session_rejects_wrong_scope_or_stale_fence(monkeypatch, override):
+    state = {}
+    monkeypatch.setattr(cp, "load_json", lambda key, default: state.get(key, default))
+    monkeypatch.setattr(cp, "save_json", lambda key, value: state.__setitem__(key, value))
+    first = {"provider": "codex-cli", "session_id": "thread-1", "root": "/work",
+             "assignment_id": "asg-1", "lease": "asg-1#3", "fencing_token": 3}
+    assert cp.bind_cli_session("run-scope", **first)
+    second = {**first, "lease": "asg-1#4", "fencing_token": 4, **override}
+    assert cp.bind_cli_session("run-scope", **second) is False
+    assert cp.cli_session_for_run("run-scope")["lease"] == "asg-1#3"

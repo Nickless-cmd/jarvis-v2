@@ -163,8 +163,8 @@ def bind_cli_session(
     tom ``session_id`` skrives ikke: «ingen identitet» er ikke en binding, og en
     tom række ville se ud som om et run kan genoptages når det ikke kan.
 
-    Samme binding to gange er et no-op — strømmen kan bære identiteten i flere
-    linjer (Claude gør: både ``system/init`` og ``result``).
+    Samme binding to gange er et no-op, medmindre en nyere fence for samme
+    assignment og arbejdsrod overtager den (Claude sender identiteten flere gange).
 
     ``lease`` er kørslens eget krav på bindingen. To processer kan dele et
     ``run_id`` — en kørsel der blev genstartet, eller en gammel proces der ikke
@@ -200,7 +200,19 @@ def bind_cli_session(
         if ejet_start and min_start <= ejet_start:
             return False
     if str(eksisterende.get("session_id") or "") == sid:
-        return False
+        # A resumed native session keeps its ID when a newer assignment lease
+        # takes over. Preserve the ordinary idempotent no-op, but transfer the
+        # owner when a higher fence belongs to the same assignment and scope.
+        same_scope = (
+            bool(assignment_id)
+            and str(eksisterende.get("assignment_id") or "") == str(assignment_id)
+            and str(eksisterende.get("provider") or "") == str(provider or "")
+            and str(eksisterende.get("root") or "") == str(root or "")
+        )
+        newer = (fencing_token is not None and isinstance(ejet_token, int)
+                 and int(fencing_token) > ejet_token and bool(lease))
+        if not (same_scope and newer):
+            return False
     now = _now()
     bindings[rid] = {
         "run_id": rid,

@@ -158,7 +158,6 @@ def test_goal_is_judged_on_coverage_not_reaction_time(
     from core.runtime.db import connect
     from core.services import agent_self_evaluation as ase
     from core.services import verification_gate_telemetry as vgt
-    from core.services.verification_gate import _VERIFY_TOOLS
 
     state: dict = {}
     monkeypatch.setattr(vgt, "load_json", lambda key, default: state.get(key, default))
@@ -171,7 +170,7 @@ def test_goal_is_judged_on_coverage_not_reaction_time(
     # dem er advarslen ikke målbar, og heed-raten bliver None frem for 0/1.
     state[vgt._TELEMETRY_KEY] = {
         "surfaces": [
-            {"at": warned_at.isoformat(), "kind": "unverified", "targets": ["read_file"]}
+            {"at": warned_at.isoformat(), "kind": "unverified", "targets": ["/tmp/goal-test.py"]}
         ],
         "reactions": [],
     }
@@ -189,7 +188,7 @@ def test_goal_is_judged_on_coverage_not_reaction_time(
                 "INSERT INTO events (kind, payload_json, created_at) VALUES (?, ?, ?)",
                 (
                     "tool.completed",
-                    json.dumps({"tool": sorted(_VERIFY_TOOLS)[0], "status": "ok"}),
+                    json.dumps({"tool": "verify_file_contains", "status": "ok", "path": "/tmp/goal-test.py"}),
                     (warned_at + timedelta(minutes=verified_after_minutes)).isoformat(),
                 ),
             )

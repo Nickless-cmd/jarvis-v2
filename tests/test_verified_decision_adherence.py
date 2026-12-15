@@ -91,3 +91,23 @@ def test_repair_marks_auto_only_decision_unreviewed(monkeypatch, tmp_path):
     result = db_decisions.get_decision(did)
     assert result["adherence_score"] is None
     assert result["last_reviewed_at"] is None
+
+
+def test_to_taellende_og_en_unknown_giver_ikke_et_maal(monkeypatch, tmp_path):
+    """2 tællende + 1 unknown → None (under _MIN_VERDICTS = 3)."""
+    _database(monkeypatch, tmp_path)
+    did = db_decisions.create_decision(directive="Observe the decision")["decision_id"]
+    db_decisions.append_review(decision_id=did, verdict="kept", note="Observation")
+    db_decisions.append_review(decision_id=did, verdict="kept", note="Observation")
+    result = db_decisions.append_review(decision_id=did, verdict="unknown", note="Observation")
+    assert result["adherence_score"] is None
+
+
+def test_tre_taellende_med_daekning_over_halv_faar_en_score(monkeypatch, tmp_path):
+    """3 tællende + 1 unknown → dækning 0,75 >= 0,5 og >= 3 domme → score."""
+    _database(monkeypatch, tmp_path)
+    did = db_decisions.create_decision(directive="Observe the decision")["decision_id"]
+    for _ in range(3):
+        db_decisions.append_review(decision_id=did, verdict="kept", note="Observation")
+    result = db_decisions.append_review(decision_id=did, verdict="unknown", note="Observation")
+    assert result["adherence_score"] == 1.0

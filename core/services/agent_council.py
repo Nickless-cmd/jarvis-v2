@@ -477,19 +477,25 @@ def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "
     return got.get("content", "") if got.get("status") == "ok" else f"[{name}: {got.get('status')}]"
 
 
-def _fresh_worktree_diff(worktree: dict[str, Any]) -> str:
-    """Diff af builderens bevarede worktree mod base_commit, lige nu. Tom streng hvis den ikke kan laeses."""
+def _fresh_worktree_diff_bytes(worktree: dict[str, Any]) -> bytes | None:
+    """Read the retained worktree once, without touching its index."""
     path = str(worktree.get("path") or "")
     gitdir = str(worktree.get("gitdir") or "")
     base = str(worktree.get("base_commit") or "")
     if worktree.get("status") != "retained" or not (path and gitdir and base) or not os.path.isdir(path):
-        return ""
+        return None
     try:
         from core.services import agent_worktree_git as git
-        return git.review_diff_against(gitdir, path, base).decode("utf-8", "replace")[:4_000_000]
+        return git.review_diff_against(gitdir, path, base)
     except Exception:
         logger.warning("kunne ikke generere frisk diff til review", exc_info=True)
-        return ""
+        return None
+
+
+def _fresh_worktree_diff(worktree: dict[str, Any]) -> str:
+    """Readable diff of the retained worktree, or empty when unavailable."""
+    raw = _fresh_worktree_diff_bytes(worktree)
+    return raw.decode("utf-8", "replace") if raw is not None else ""
 
 
 def _linked_commits_for_review(worktree: dict[str, Any]) -> str:
@@ -553,7 +559,8 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     _wt_path = str(_wt.get("path") or "")
     # Frisk diff fra worktreet mod base foretraekkes frem for artefakten, som kan vaere tom eller
     # foraeldet (0-byte diff.patch, 11/12-2026). Kan den ikke laeses, bruges artefakten.
-    _fresh = _fresh_worktree_diff(_wt)
+    _fresh_bytes = _fresh_worktree_diff_bytes(_wt)
+    _fresh = _fresh_bytes.decode("utf-8", "replace") if _fresh_bytes is not None else ""
     if _fresh:
         _diff_full = _fresh
         diff = _diff_full[:EVIDENCE_DIFF_CHARS]
@@ -583,6 +590,8 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # F03 (14/12-2026): evidensgrundlaget bindes i noeglen. Samme krav mod en aendret
     # diff er en ANDEN anmodning - ikke et replay af den gamle dom.
     _evidence_parts = [_diff_full, _changes_full, claim]
+    if _fresh_bytes:
+        _evidence_parts.append(hashlib.sha256(_fresh_bytes).hexdigest())
     if linked_commits:
         _evidence_parts.append(linked_commits)
     _evidence_sha = hashlib.sha256("\x00".join(_evidence_parts).encode("utf-8")).hexdigest()
@@ -657,10 +666,10 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         # handed NOW. record_review used to hash the CURRENT worktree at verdict time,
         # so a reviewer that read D1 could have its verdict recorded against D2.
         from core.runtime import db_agent_approvals as _appr
-        from core.services import agent_integration as _ai
         try:
-            _wt_now = _ai._retained_worktree(owner_user_id, b["assignment_id"])
-            _hash = _ai._snapshot(_wt_now)["diff_sha256"]
+            if not _fresh_bytes:
+                raise ValueError("ingen frisk diff at binde reviewet til")
+            _hash = hashlib.sha256(_fresh_bytes).hexdigest()
             _appr.freeze_review_basis(
                 reviewer_assignment_id=str(out.get("assignment_id") or ""),
                 builder_assignment_id=b["assignment_id"], builder_run_id=_run,

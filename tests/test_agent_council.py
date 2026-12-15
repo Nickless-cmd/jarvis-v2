@@ -936,3 +936,60 @@ def test_a_review_key_from_another_session_cannot_cross_the_builders_session(rv)
     assert a1["status"] == "accepted"
     out = rv.review(b["assignment_id"], idempotency_key="rev-cross", origin_session_id="s2")
     assert out["status"] == "error" and out["code"] == "INVALID_SCOPE"
+
+
+def test_review_uses_fresh_worktree_diff_and_binds_its_full_tail(rv, tmp_path, monkeypatch):
+    """An empty final artifact uses the fresh diff; its tail changes review identity."""
+    from core.services import agent_worktrees, agent_worktree_git
+
+    b = rv.builder(diff="")
+    wt_dir = tmp_path / "retained"
+    wt_dir.mkdir()
+    row = {"status": "retained", "path": str(wt_dir), "gitdir": str(wt_dir), "base_commit": "base"}
+    monkeypatch.setattr(agent_worktrees, "get_for_assignment", lambda **kw: row)
+    monkeypatch.setattr(agent_worktree_git, "commits_since", lambda *a: [])
+    diffs = [b"diff --git a/x b/x\n+fresh\n" + b"a" * 4_000_000 + b"one"]
+    monkeypatch.setattr(agent_worktree_git, "review_diff_against", lambda *a: diffs[0])
+    first = rv.review(b["assignment_id"])
+    assert first["status"] == "accepted"
+    rv.cn.run_all()
+    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][-1]
+    assert "+fresh" in prompt
+    diffs[0] = diffs[0][:-3] + b"two"
+    second = rv.review(b["assignment_id"])
+    assert second["status"] == "accepted"
+    assert second["replayed"] is False
+    assert second["assignment_id"] != first["assignment_id"]
+
+
+def test_dispatch_review_does_not_change_the_builders_index(rv, tmp_path, monkeypatch):
+    import hashlib
+    import subprocess
+    from core.runtime.db_agent_approvals import get_review_basis
+    from core.services import agent_worktrees, agent_worktree_git
+
+    b = rv.builder(diff="")
+    repo = tmp_path / "retained"
+    repo.mkdir()
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args],
+                              cwd=repo, check=True, capture_output=True).stdout
+    git("init", "-q")
+    file = repo / "file.txt"
+    file.write_text("original\n")
+    git("add", "file.txt")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").decode().strip()
+    file.write_text("original\nstaged\n")
+    git("add", "file.txt")
+    file.write_text("original\nstaged\nunstaged\n")
+    before = git("diff", "--cached", "--binary", base)
+    row = {"status": "retained", "path": str(repo), "gitdir": str(repo / ".git"),
+           "base_commit": base, "worktree_id": "wt-test", "repo_path": str(repo), "branch": "test"}
+    monkeypatch.setattr(agent_worktrees, "get_for_assignment", lambda **kw: row)
+    review = rv.review(b["assignment_id"])
+    assert review["status"] == "accepted"
+    assert git("diff", "--cached", "--binary", base) == before
+    raw = agent_worktree_git.review_diff_against(row["gitdir"], row["path"], base)
+    basis = get_review_basis(reviewer_assignment_id=review["assignment_id"])
+    assert basis["diff_sha256"] == hashlib.sha256(raw).hexdigest()

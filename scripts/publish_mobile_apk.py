@@ -30,12 +30,14 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 APK_MOENSTER = re.compile(r"^jarvis-mobile-(\d+)\.apk$")
@@ -213,63 +215,96 @@ def hovedet(argv: list[str] | None = None) -> int:
     host = a.host or None
     maal = a.dir
     navn = apk_navn(a.version_code)
+    digest = hashlib.sha256()
+    with apk.open("rb") as kilde:
+        for chunk in iter(lambda: kilde.read(1024 * 1024), b""):
+            digest.update(chunk)
+    sha256 = digest.hexdigest()
 
-    # Manifestet FØR vi rører noget — det er det der udpeger «den forrige».
-    raa = _kald(host, f"cat {maal}/latest.json 2>/dev/null || true", dry=False)
-    try:
-        forrige = str(json.loads(raa).get("filename") or "") or None
-    except Exception:
-        forrige = None
-    print(f"forrige udgave: {forrige or '(ingen)'}")
-
-    # Læg APK'en op FØR manifestet peger på den. Omvendt rækkefølge ville give
-    # et vindue hvor manifestet lover en fil der ikke er ankommet endnu.
-    print(f"lægger op: {navn} ({apk.stat().st_size / 1048576:.0f} MB)")
+    # Serialise publisher transactions on the destination. A crash leaves the
+    # lock directory in place; an operator must inspect it before removing it.
+    lock_root = '"$HOME"/' + shlex.quote(maal[2:].rstrip('/')) if maal.startswith('~/') else shlex.quote(maal.rstrip('/'))
+    lock_path = f"{lock_root}/.publish.lock"
     if not a.dry_run:
-        dest = f"{host}:{maal}/{navn}" if host else f"{maal}/{navn}"
-        argv_scp = ["scp", "-q", str(apk), dest] if host else ["cp", str(apk), Path(maal).expanduser() / navn]
-        res = subprocess.run([str(x) for x in argv_scp], capture_output=True, text=True)
-        if res.returncode != 0:
-            raise SystemExit(f"upload fejlede: {res.stderr.strip()}")
-    else:
-        print(f"  [dry-run] scp {apk} → {maal}/{navn}")
+        _kald(host, f"mkdir -- {lock_path}", dry=False)
+    try:
+        # Manifestet FØR vi rører noget — det er det der udpeger «den forrige».
+        raa = _kald(host, f"cat {maal}/latest.json 2>/dev/null || true", dry=False)
+        try:
+            forrige = str(json.loads(raa).get("filename") or "") or None
+        except Exception:
+            forrige = None
+        print(f"forrige udgave: {forrige or '(ingen)'}")
 
-    # Gem det gamle manifest ved siden af. At beholde den forrige APK er kun
-    # den halve rullebane — uden manifestet skal det skrives i hånden igen.
-    # Navnet fandtes allerede i mappen fra tidligere håndarbejde; det genbruges.
-    _kald(host, f"test -f {maal}/latest.json && cp {maal}/latest.json {maal}/latest.json.forrige || true",
-          dry=a.dry_run)
+        # Stage bytes under a fresh name, verify, then install without overwriting an
+        # existing version. Hard links make the create-if-absent step atomic on the
+        # destination filesystem; the temporary file is in that same directory.
+        print(f"lægger op: {navn} ({apk.stat().st_size / 1048576:.0f} MB)")
+        if not a.dry_run:
+            staging = f".jarvis-upload-{uuid.uuid4().hex}.tmp"
+            dest = f"{host}:{maal}/{staging}" if host else f"{maal}/{staging}"
+            argv_scp = ["scp", "-q", str(apk), dest] if host else ["cp", str(apk), Path(maal).expanduser() / staging]
+            try:
+                res = subprocess.run([str(x) for x in argv_scp], capture_output=True, text=True)
+                if res.returncode != 0:
+                    raise SystemExit(f"upload fejlede: {res.stderr.strip()}")
+                staged_hash = _kald(host, f"sha256sum {maal}/{staging}", dry=False).split()[0]
+                if staged_hash != sha256:
+                    raise SystemExit("AFVIGELSE: uploadet APK matcher ikke SHA-256")
+                _kald(host, f"ln {maal}/{staging} {maal}/{navn} 2>/dev/null || test -f {maal}/{navn}", dry=False)
+                target_hash = _kald(host, f"sha256sum {maal}/{navn}", dry=False).split()[0]
+                if target_hash != sha256:
+                    raise SystemExit("AFVIGELSE: versionsnummer findes allerede med andre APK-bytes")
+            finally:
+                _kald(host, f"rm -f -- {maal}/{staging}", dry=False)
+        else:
+            print(f"  [dry-run] scp {apk} → {maal}/{navn}")
 
-    manifest = json.dumps({
-        "version": a.version, "version_code": a.version_code,
-        "notes": a.notes, "filename": navn,
-    }, ensure_ascii=False)
-    _kald(host, f"cat > {maal}/latest.json <<'JSON'\n{manifest}\nJSON", dry=a.dry_run)
+        # Gem det gamle manifest ved siden af. At beholde den forrige APK er kun
+        # den halve rullebane — uden manifestet skal det skrives i hånden igen.
+        # Navnet fandtes allerede i mappen fra tidligere håndarbejde; det genbruges.
+        _kald(host, f"test -f {maal}/latest.json && cp {maal}/latest.json {maal}/latest.json.forrige || true",
+              dry=a.dry_run)
 
-    filer = [f for f in _kald(host, f"ls -1 {maal} 2>/dev/null", dry=False).split() if f]
-    if a.dry_run and navn not in filer:
-        filer.append(navn)          # så oprydningen kan vises realistisk
-    behold, slet = vaelg_hvad_der_slettes(filer, navn, forrige)
-    print("beholder: " + ", ".join(behold))
-    if slet:
-        print("sletter:  " + ", ".join(slet))
-        _kald(host, "rm -f -- " + " ".join(f"{maal}/{f}" for f in slet), dry=a.dry_run)
-    else:
-        print("sletter:  (intet)")
+        manifest = json.dumps({
+            "version": a.version, "version_code": a.version_code,
+            "notes": a.notes, "filename": navn, "sha256": sha256,
+        }, ensure_ascii=False)
+        manifest_tmp = f".jarvis-manifest-{uuid.uuid4().hex}.tmp"
+        try:
+            _kald(host, f"cat > {maal}/{manifest_tmp} <<'JSON'\n{manifest}\nJSON", dry=a.dry_run)
+            _kald(host, f"mv -f -- {maal}/{manifest_tmp} {maal}/latest.json", dry=a.dry_run)
+        finally:
+            if not a.dry_run:
+                _kald(host, f"rm -f -- {maal}/{manifest_tmp}", dry=False)
 
-    if a.dry_run:
+        filer = [f for f in _kald(host, f"ls -1 {maal} 2>/dev/null", dry=False).split() if f]
+        if a.dry_run and navn not in filer:
+            filer.append(navn)          # så oprydningen kan vises realistisk
+        behold, slet = vaelg_hvad_der_slettes(filer, navn, forrige)
+        print("beholder: " + ", ".join(behold))
+        if slet:
+            print("sletter:  " + ", ".join(slet))
+            _kald(host, "rm -f -- " + " ".join(f"{maal}/{f}" for f in slet), dry=a.dry_run)
+        else:
+            print("sletter:  (intet)")
+
+        if a.dry_run:
+            return 0
+
+        # Efterprøv at det der ligger der, ER det manifestet lover.
+        tjek = _kald(host, f"cat {maal}/latest.json; echo; stat -c%s {maal}/{navn}", dry=False).strip().splitlines()
+        stoerrelse = int(tjek[-1])
+        if stoerrelse != apk.stat().st_size:
+            raise SystemExit(f"AFVIGELSE: {navn} er {stoerrelse} bytes, kilden er {apk.stat().st_size}")
+        print(f"efterprøvet: {navn} {stoerrelse} bytes; SHA-256 blev kontrolleret før manifestet")
+        print("ingen service genstartet: manifestet læses ved hvert kald")
+        if len(behold) > 1:
+            print(f"rul tilbage med:  cp {maal}/latest.json.forrige {maal}/latest.json")
         return 0
-
-    # Efterprøv at det der ligger der, ER det manifestet lover.
-    tjek = _kald(host, f"cat {maal}/latest.json; echo; stat -c%s {maal}/{navn}", dry=False).strip().splitlines()
-    stoerrelse = int(tjek[-1])
-    if stoerrelse != apk.stat().st_size:
-        raise SystemExit(f"AFVIGELSE: {navn} er {stoerrelse} bytes, kilden er {apk.stat().st_size}")
-    print(f"efterprøvet: {navn} {stoerrelse} bytes — filen kom uskadt frem")
-    print("ingen service genstartet: manifestet læses ved hvert kald")
-    if len(behold) > 1:
-        print(f"rul tilbage med:  cp {maal}/latest.json.forrige {maal}/latest.json")
-    return 0
+    finally:
+        if not a.dry_run:
+            _kald(host, f"rmdir -- {lock_path}", dry=False)
 
 
 if __name__ == "__main__":

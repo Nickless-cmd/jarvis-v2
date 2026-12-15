@@ -2,6 +2,31 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/native_tool_gate.py`
+_Native-tool lås/lås-op — en runtime allowlist Bjørn styrer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `disabled_tools` | `()` | Sættet af låste native tool-navne. Fail-open → tom mængde. | [src](../../../core/tools/native_tool_gate.py#L16) |
+| function | `is_disabled` | `(name)` | — | [src](../../../core/tools/native_tool_gate.py#L26) |
+| function | `set_tool_disabled` | `(name, disabled)` | Lås (disabled=True) eller lås-op (False) et native tool. Returnerer det nye sæt. | [src](../../../core/tools/native_tool_gate.py#L30) |
+
+## `core/tools/nexus_post_tool.py`
+_`nexus_post` — Jarvis' egen Nexus-post i ét værktøj._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_mandat` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L87) |
+| function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L93) |
+| function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L105) |
+| function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L114) |
+| function | `_ubesluttede` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L139) |
+| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L148) |
+| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L173) |
+| function | `_tjek_ekstra` | `(original, ekstra)` | Fejltekst hvis `besvarer_ogsaa` rummer noget svaret ikke kan dække; ellers ''. | [src](../../../core/tools/nexus_post_tool.py#L189) |
+| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L211) |
+| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L258) |
+
 ## `core/tools/no_reply_tools.py`
 _no_reply — det terminale udfald: turen slutter med stilhed og et spor._
 
@@ -415,6 +440,21 @@ _restart_self tool — fire-and-forget service restart that survives process dea
 | function | `_lever_til_samtalen` | `(besked, *, session_id, user_id, services)` | Verifikationen til den SAMTALE genstarten blev sendt fra. | [src](../../../core/tools/restart_self_tools.py#L441) |
 | function | `send_pending_restart_confirmation` | `()` | On startup, check for a pending restart confirmation file and send it. | [src](../../../core/tools/restart_self_tools.py#L498) |
 
+## `core/tools/routine_pause_producer.py`
+_Narrow tool producer for an owner-approved routine pause surface._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `prepare_pause` | `(arguments)` | — | [src](../../../core/tools/routine_pause_producer.py#L13) |
+
+## `core/tools/routine_readonly_tool.py`
+_Owner- and workspace-scoped routine list for the opt-in chat pilot._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | — | [src](../../../core/tools/routine_readonly_tool.py#L11) |
+| function | `list_routines` | `(arguments)` | Use server-owned identity and the routine service, never requester arguments. | [src](../../../core/tools/routine_readonly_tool.py#L22) |
+
 ## `core/tools/runtime_argumenter.py`
 _`_runtime_`-navnerummet i værktøjsargumenter tilhører runtime, ikke afsenderen._
 
@@ -475,55 +515,4 @@ _Sensory archive tools — record and recall sensory experiences._
 |---|---|---|---|---|
 | function | `_exec_record_sensory_memory` | `(args)` | — | [src](../../../core/tools/sensory_tools.py#L19) |
 | function | `_exec_recall_sensory_memories` | `(args)` | — | [src](../../../core/tools/sensory_tools.py#L98) |
-
-## `core/tools/session_search.py`
-_search_sessions tool — cross-channel session search with keyword and semantic modes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_channel_title_filter` | `(channel)` | — | [src](../../../core/tools/session_search.py#L60) |
-| function | `_row_to_result` | `(row, *, match_type)` | — | [src](../../../core/tools/session_search.py#L69) |
-| function | `_user_scope_clause` | `(user_id)` | Privatlivs-guard (multi-user northstar): begræns søgningen til sessions der | [src](../../../core/tools/session_search.py#L86) |
-| function | `_krypterede_traef` | `(conn, *, query, channel, since, until, limit, user_id)` | Søg i den kaldendes EGNE krypterede beskeder ved at dekryptere i hukommelsen. | [src](../../../core/tools/session_search.py#L103) |
-| function | `_dekrypter_raekker` | `(rows, user_id)` | Klartekst for den kaldende — se `_krypterede_traef` for hvorfor det er nødvendigt. | [src](../../../core/tools/session_search.py#L181) |
-| function | `_keyword_search` | `(query, *, channel, since, until, limit, user_id=…)` | — | [src](../../../core/tools/session_search.py#L210) |
-| function | `_embed_query` | `(text)` | Embed text via Ollama. Returns None if unavailable. | [src](../../../core/tools/session_search.py#L262) |
-| function | `_cosine_similarity` | `(a, b)` | — | [src](../../../core/tools/session_search.py#L289) |
-| function | `_semantic_search` | `(query, *, channel, since, until, limit, user_id=…)` | — | [src](../../../core/tools/session_search.py#L299) |
-| function | `_merge_results` | `(keyword_results, semantic_results, limit)` | — | [src](../../../core/tools/session_search.py#L359) |
-| function | `exec_search_sessions` | `(args)` | — | [src](../../../core/tools/session_search.py#L383) |
-
-## `core/tools/simple_tools.py`
-_Simple, general-purpose tools for Jarvis visible lane._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `canonical_identity_file_path` | `(name)` | Den ENE fil `name` bor i — samme opslag som prompten bruger til at LÆSE. | [src](../../../core/tools/simple_tools.py#L733) |
-| function | `_canonicalize_workspace_target` | `(target)` | If target's basename is a canonical workspace file, force it to the | [src](../../../core/tools/simple_tools.py#L775) |
-| function | `_emit_security_check` | `(hit, *, target)` | Self-safe audit-emit: et deny/destructive bæres nu med sit nummererede | [src](../../../core/tools/simple_tools.py#L926) |
-| function | `_uden_for_quotes` | `(command)` | Fjern quotede strenge, så en ``>`` inde i en streng ikke tælles som redirect. | [src](../../../core/tools/simple_tools.py#L958) |
-| function | `_har_skrivende_redirect` | `(command)` | ``>`` eller ``>>`` uden for quotes gør kommandoen muterende. | [src](../../../core/tools/simple_tools.py#L967) |
-| function | `_segment_er_laesende` | `(segment)` | Er ÉT pipe-segment en ren læsning? Fail-closed ved tvivl. | [src](../../../core/tools/simple_tools.py#L983) |
-| function | `classify_command` | `(command)` | Classify a shell command: 'auto', 'approval', 'destructive', or 'blocked'. | [src](../../../core/tools/simple_tools.py#L1002) |
-| function | `classify_file_write` | `(path)` | Classify a file write: 'auto', 'approval', or 'blocked'. | [src](../../../core/tools/simple_tools.py#L1159) |
-| function | `execute_tool` | `(name, arguments)` | Execute a tool call — Tools-cluster (Den Intelligente Central, Phase 1). | [src](../../../core/tools/simple_tools.py#L1181) |
-| function | `_execute_tool_impl` | `(name, arguments)` | Execute a tool call and return the result. | [src](../../../core/tools/simple_tools.py#L1202) |
-| function | `execute_tool_force` | `(name, arguments, *, owner_approved=…)` | Execute tool bypassing approval checks. Only call for user-approved requests. | [src](../../../core/tools/simple_tools.py#L1530) |
-| function | `_execute_tool_force_impl` | `(name, arguments)` | — | [src](../../../core/tools/simple_tools.py#L1572) |
-| function | `get_tool_definitions` | `(role=…, scope=…)` | Return Ollama-compatible tool definitions, filtered by role + scope. | [src](../../../core/tools/simple_tools.py#L2518) |
-
-## `core/tools/simple_tools_agent_spawn.py`
-_spawn_agent_task som modelvendt vaerktoej._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_herkomst` | `(args)` | Hvem og hvilken tur der foedte barnet. Runtime injicerer felterne i hvert | [src](../../../core/tools/simple_tools_agent_spawn.py#L16) |
-| function | `_exec_spawn_agent_task` | `(args)` | — | [src](../../../core/tools/simple_tools_agent_spawn.py#L27) |
-
-## `core/tools/simple_tools_definitions.py`
-_Tool definitions catalog for Jarvis' visible-lane tools._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_tilfoej_runde_etiket` | `(defs, navne)` | Giv de navngivne vaerktoejer `runde_etiket`, hvis de ikke har det. | [src](../../../core/tools/simple_tools_definitions.py#L3909) |
 

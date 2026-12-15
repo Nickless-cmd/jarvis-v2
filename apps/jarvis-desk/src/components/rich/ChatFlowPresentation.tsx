@@ -11,6 +11,7 @@ import '../../styles/chat-flow.css'
 import { Arbejdsforloeb } from './RaekkeTranskript'
 import { hasRuntimeAnswerContract, codeVisibleBlocks, codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
 import { BlocksRenderer } from './BlocksRenderer'
+import { RegisteredPresentations } from './RegisteredPresentations'
 import { JarvisRing } from '../shell/JarvisRing'
 import { SynteseLinje } from './LabelSkift'
 import { TitelCrossfade, TurHoved } from './TurHoved'
@@ -210,12 +211,17 @@ export function ChatFlowPresentation({
   // kan være kompakt.
   const inlineQuestions = retainedWork.filter((block) =>
     block.type === 'tool_use' && block.name === 'pause_and_ask')
+  const pauseApprovals = blocks.filter((block) => block.type === 'routine_pause_approval')
+  // These blocks are created only by the verified stream/history contract.
+  const registeredCards = retainedWork.filter((block) =>
+    block.type === 'tool_use' && block.registeredPresentation === true)
   // Late rounds keep their original slots between answer segments.
   const HALEBLOKKE_UDEN_RUNDE = new Set<ContentBlock['type']>(['progress', 'approval'])
   const efterSegmenter = model.segmenter.filter((segment) =>
     segment.slags === 'runde'
     && segment.plassering === 'efter'
-    && segment.blokke.some((block) => !HALEBLOKKE_UDEN_RUNDE.has(block.type)))
+    && segment.blokke.some((block) => !HALEBLOKKE_UDEN_RUNDE.has(block.type)
+      && !(block.type === 'tool_use' && block.registeredPresentation)))
   // Blokkene ejes nu af hale-containeren. Folden må ikke også vise dem —
   // dobbelt ejerskab er præcis det KONTRAKT 1b værner mod. Referencerne er
   // identiske (`segmenter` og `workBlocks` bygges fra samme liste), så et
@@ -242,7 +248,8 @@ export function ChatFlowPresentation({
   // aldrig ogsaa ligge i folden. Er der ingen placerings-data (ældre
   // persisterede ture) er saettet tomt, og alt arbejde bliver i folden som før.
   const foldWork = retainedWork.filter((block) =>
-    (block.type !== 'tool_use' || block.name !== 'pause_and_ask')
+    block.type !== 'routine_pause_approval'
+    && (block.type !== 'tool_use' || (block.name !== 'pause_and_ask' && !block.registeredPresentation))
     && !efterBlokke.has(block))
   // Generated attachments retain their original segment and delivery phase.
   const turDoed = status === 'interrupted' || status === 'error'
@@ -269,13 +276,16 @@ export function ChatFlowPresentation({
   const tegnBlokke = (raw: ContentBlock[], hale = false) => {
     const blokke: ContentBlock[] = []
     for (const rawBlock of raw) {
-      const b = rawBlock.type === 'text' ? { ...rawBlock, text: udenPladsMarkoer(rawBlock.text) } : rawBlock
+      const cleanText = rawBlock.type === 'text' ? udenPladsMarkoer(rawBlock.text) : null
+      const b = rawBlock.type === 'text'
+        ? { ...rawBlock, text: cleanText!, ...(cleanText !== rawBlock.text ? { ackTurn: undefined, streamIndex: undefined } : {}) }
+        : rawBlock
       const previous = blokke.at(-1)
       // Transport fragments of one document stay one Markdown paragraph.
       // Explicit block identities and delivery boundaries remain separate.
       if (b.type === 'text' && previous?.type === 'text' && !b.blokId
         && !previous.blokId && b.delivery === previous.delivery) {
-        blokke[blokke.length - 1] = { ...previous, text: previous.text + b.text }
+        blokke[blokke.length - 1] = { ...previous, text: previous.text + b.text, ackTurn: undefined, streamIndex: undefined }
       } else blokke.push(b)
     }
     const grupper: Array<{ slags: 'tekst' | 'leverance'; blokke: ContentBlock[] }> = []
@@ -374,7 +384,12 @@ export function ChatFlowPresentation({
     for (let i = model.workBlocks.length - 1; i >= 0; i--) {
       const blok = model.workBlocks[i]
       if (blok && blok.type === 'text' && blok.text.trim()) {
-        return { tekst: blok.text.trim(), noegle: i }
+        const tekst = blok.text.trim()
+        // Removing trailing whitespace leaves every retained UTF-16 offset
+        // unchanged; removing a prefix would invalidate the server offsets.
+        const sammePraefiks = tekst === blok.text.trimEnd()
+        return { tekst, noegle: i, ackTurn: sammePraefiks ? blok.ackTurn : undefined,
+          streamIndex: sammePraefiks ? blok.streamIndex : undefined }
       }
     }
     // Femte gate, målt 22/10-2026: `model.workBlocks` er PACET. Når slutsvaret
@@ -671,10 +686,16 @@ export function ChatFlowPresentation({
                     man foldede ud — der var ingen vej tilbage. Syntesen og
                     rundelinjen skal stadig vige for den udfoldede kronologi,
                     men FOLD-KNAPPEN må ikke forsvinde med dem. */}
-                {!arbejdeAabent && levendeSyntese ? (
+                {/* Den levende syntese hører til en tur der kører. Efter turen blev den
+                    monteret i samme frame som folden lukkede og bragte hele syntesens
+                    højde (målt 15/12-2026: 727→1423 px i én frame) ind i rammen der
+                    netop skulle glide til 0fr. */}
+                {!arbejdeAabent && levendeSyntese && turenKoerer ? (
                   <div className="chat-flow-live-synthesis" data-testid="chat-flow-live-synthesis"
                     aria-hidden="true">
-                    <SynteseLinje tekst={levendeSyntese.tekst} noegle={levendeSyntese.noegle} />
+                    <SynteseLinje tekst={levendeSyntese.tekst} noegle={levendeSyntese.noegle}
+                      ackTurn={'ackTurn' in levendeSyntese ? levendeSyntese.ackTurn : undefined}
+                      streamIndex={'streamIndex' in levendeSyntese ? levendeSyntese.streamIndex : undefined} />
                   </div>
                 ) : null}
                 {!arbejdeAabent && (rundeTekst || turenKoerer || model.arbejdsTilstand === 'placeholder') ? (
@@ -749,6 +770,9 @@ export function ChatFlowPresentation({
         </div>
       ) : null}
 
+      <RegisteredPresentations blocks={registeredCards} />
+      {pauseApprovals.length > 0 ? <BlocksRenderer blocks={pauseApprovals} density={density} streaming={false} config={config} /> : null}
+
       {/* The same ordered segment tree is used live and in history. */}
       {model.segmenter.some(s => s.slags === 'besvarelse' || s.plassering === 'efter') ? (
         <div className="chat-flow-answer chat-flow-answer--ordered">
@@ -766,7 +790,7 @@ export function ChatFlowPresentation({
                 {...(turenKoerer || aaben ? {} : { inert: true })}>
                 <div className="chat-flow-runde-indhold rv-code-look raekkevisning">
                   {/* The current late round owns its live line in place. */}
-                  <Arbejdsforloeb blocks={segment.blokke} streaming={streaming} hale={turenKoerer}
+                  <Arbejdsforloeb blocks={segment.blokke.filter((block) => !(block.type === 'tool_use' && block.registeredPresentation))} streaming={streaming} hale={turenKoerer}
                     rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
                     beskedId={beskedId} config={config}
                     aktivLinje={turenKoerer && lastPresentedSegment === segment}

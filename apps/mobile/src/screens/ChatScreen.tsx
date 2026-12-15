@@ -1,6 +1,8 @@
+import { makestyles } from './chatScreenStyles'
+import { useGenoptagelsesVarsel } from './useGenoptagelsesVarsel'
+import { useChatLifecycle } from './useChatLifecycle'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Animated, AppState, BackHandler, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
-import notifee, { EventType } from '@notifee/react-native'
+import { Alert, Animated, AppState, BackHandler, Linking, Modal, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { laesPins, skiftPin } from '../lib/pinnedMessages'
 import { byggeKontekster, type KontekstSlags } from '../lib/recentContexts'
@@ -41,10 +43,9 @@ import { KoeChip } from '../components/KoeChip'
 import { useFollowupQueue, type FollowupItem } from '../lib/useFollowupQueue'
 import { TilbagespolBanner } from '../components/TilbagespolBanner'
 import { GenoptagelsesBanner } from '../components/GenoptagelsesBanner'
-import { hentGenoptagelsesVarsel } from '../lib/apiClient'
-import { skalSpoergeOmVarsel } from '../lib/genoptagelsesVarsel'
 import { KodeLaastBanner } from '../components/KodeLaastBanner'
 import { useNyeBeskeder } from '../lib/useNyeBeskeder'
+import { useRoutineUpdates } from '../lib/useRoutineUpdates'
 import { useVisning, type Visning } from '../lib/visning'
 import { useOpmaerksomhedsPoll } from '../lib/opmaerksomhed'
 import { ModelPicker, type ModelChoice } from '../components/ModelPicker'
@@ -57,7 +58,6 @@ import { pickDocuments, pickImagesFromGallery } from '../lib/imagePicker'
 import { describeUploadError } from '../lib/uploadError'
 import { cardSpacerStyle } from '../lib/floatingClearance'
 import { fetchPresence, type Presence } from '../lib/companionClient'
-import { livesInHousehold } from '../lib/household'
 import { SensesScreen } from './SensesScreen'
 import { ArtifactsScreen } from './ArtifactsScreen'
 import { BillederScreen } from './BillederScreen'
@@ -65,40 +65,23 @@ import { WorkspacePicker } from '../components/WorkspacePicker'
 import { JobsPanel } from '../components/JobsPanel'
 import { saetSessionWorkspace } from '../lib/workspaceApi'
 import { ActivityCenterScreen } from './ActivityCenterScreen'
-import { cancelActiveRun, cancelRunById, compactNow, deleteSession, denyTool, getActiveRunSnapshot, getContextUsage, getGitStatus, getActiveRuns, getModelOptions, renameSession, setSessionFlags, steerRun, uploadAttachment, whoami, type ContextUsage, type GitStatus, spolTilbage, fortrydTilbagespoling, hentKodeAdgang, hentNotifikationer, afgoerNotifikation, setNotifikation, type Notifikation } from '../lib/apiClient'
+import { cancelActiveRun, cancelRunById, compactNow, deleteSession, getActiveRunSnapshot, getContextUsage, getGitStatus, getActiveRuns, renameSession, setSessionFlags, steerRun, uploadAttachment, type ContextUsage, type GitStatus, spolTilbage, fortrydTilbagespoling, hentKodeAdgang, hentNotifikationer, afgoerNotifikation, setNotifikation, type Notifikation } from '../lib/apiClient'
 import { computeUnread } from '../lib/sessionStatus'
 import { loadLastSeen, markSeen } from '../lib/lastSeen'
-import { loadLastSession, saveLastSession } from '../lib/sessionStore'
 import { bubble } from '../lib/bubbleModule'
-import {
-  clearRunInProgressNotification,
-  handleNotificationAction,
-  submitNotificationReply
-} from '../lib/push'
+import { submitNotificationReply } from '../lib/push'
 import { computeRuntimePolicy } from '../lib/mobileRuntimePolicy'
 import { loadBatterySaver } from '../lib/batteryPrefs'
-import { enqueueOutboxItem, loadOutbox, removeOutboxItem, markOutboxFailed } from '../lib/offlineOutbox'
-import { intentFromPushData, intentFromUrl, type MobileIntent } from '../lib/deepLink'
+import { enqueueOutboxItem, loadOutbox } from '../lib/offlineOutbox'
+import { intentFromUrl, type MobileIntent } from '../lib/deepLink'
 import { popRoute, pushRoute, topRoute, type MobileRoute, type MobileRouteName } from '../lib/mobileRoutes'
 import { useAuth } from '../state/AuthContext'
 import { useSessions } from '../state/SessionContext'
 import { useStream } from '../state/StreamContext'
 import { tokens } from '../theme/tokens'
-import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
+import { useStyles, useTheme } from '../theme/ThemeContext'
 import { LiveSamtale } from '../components/LiveSamtale'
 import { useFladeLogSender } from '../lib/fladeLog'
-
-// Rolle-bevidst model-valg (spejler desktop-composeren):
-// member er LÅST til Standard/Pro (= ollama deepseek flash/pro, mappes
-// server-side); owner får hele paletten fra /chat/visible-providers.
-const MEMBER_CHOICES: ModelChoice[] = [
-  { model: 'standard', providerChoice: '', label: 'Standard' },
-  { model: 'pro', providerChoice: '', label: 'Pro' }
-]
-// Tom model = «serverens egen standard». Den er `visible_model_name`, maalt
-// 28/9-2026 til 'deepseek-v4-flash' — og kort-navnet for den er «V4 Flash».
-// Stod der «Deepseek» (provideren), fyldte det mere end modellen selv.
-const OWNER_DEFAULT: ModelChoice = { model: '', providerChoice: 'deepseek', label: 'V4 Flash' }
 
 interface ChatScreenProps {
   /** Stiger når TopBars menu-knap trykkes — åbner sidepanelet. */
@@ -139,53 +122,7 @@ export function ChatScreen({
   const stream = useStream()
   useFladeLogSender(config, stream.state.activeRunId)
 
-  // ── Varslet om arbejde der aldrig blev faerdigt ────────────────────────
-  // Her, i ChatScreen, fordi App holder BEGGE skaerme monteret (skjult, ikke
-  // unmountet) — saa effekten koerer uanset om han staar paa Snak eller
-  // Arbejde. I desk laa den tilsvarende inde i en komponent der KUN var
-  // monteret paa én flade, og fire rettelser gik til noget der ikke var paa
-  // skaermen. Her er antagelsen pinnet i en test.
-  //
-  // HVORNAAR der spoerges bor i `lib/genoptagelsesVarsel` — den regel har
-  // taget fejl fire gange og hoerer ikke hjemme flettet ind i en effekt.
-  //
-  // Bjørn 28/9-2026, anden runde: banneret blev FOERST fjernet, fordi traaden
-  // selv skriver markoeren («Dit forrige run-segment sluttede foer opgaven var
-  // faerdig»). Men det stod i TOPPEN af skaermen, hvor det skubbede traaden ned
-  // under den svaevende header og gav en haard kant. Nu staar det OVER
-  // KOMPONISTEN — samme sted som desks banner har staaet siden 25/9 — og
-  // hverken skubber traaden eller ligger i headerens spor.
-  const [genoptagelse, setGenoptagelse] =
-    useState<{ reason: string; message: string; continuing: boolean } | null>(null)
-  const varselSpurgtRef = useRef<string | null>(null)
-  const varselForrigeStatusRef = useRef<string>('')
-
-  useEffect(() => {
-    const forrige = varselForrigeStatusRef.current
-    varselForrigeStatusRef.current = stream.state.status
-    const sid = sessions.activeId ?? null
-    const beslutning = skalSpoergeOmVarsel({
-      forrige, status: stream.state.status, sessionId: sid,
-      alleredeSpurgt: varselSpurgtRef.current,
-    })
-    if (beslutning.nulstil) varselSpurgtRef.current = null
-    if (!beslutning.spoerg || !config || !sid) return
-    varselSpurgtRef.current = sid
-    let afbrudt = false
-    hentGenoptagelsesVarsel(config, sid)
-      .then((v) => { if (!afbrudt && v?.notice?.message) setGenoptagelse(v.notice) })
-      .catch(() => {
-        // Kan vi ikke spoerge, maa samtalen ikke gaa i staa — men lad os kunne
-        // spoerge igen naeste gang sessionen aabnes.
-        varselSpurgtRef.current = null
-      })
-    return () => { afbrudt = true }
-  }, [config, sessions.activeId, stream.state.status])
-
-  // Et nyt spoergsmaal rydder varslet: det handlede om den FORRIGE tur.
-  useEffect(() => {
-    if (stream.state.status === 'working') setGenoptagelse(null)
-  }, [stream.state.status])
+  const [genoptagelse, setGenoptagelse] = useGenoptagelsesVarsel(config, sessions.activeId, stream.state.status)
 
   const [panelOpen, setPanelOpen] = useState(false)
 
@@ -583,6 +520,9 @@ export function ChatScreen({
   const [serverBusy, setServerBusy] = useState(false)
   const [activeRunId, setActiveRunId] = useState('')
   const [appState, setAppState] = useState(AppState.currentState)
+  useRoutineUpdates(config, sessions.activeId, appState === 'active',
+    (messages) => { if (sessions.activeId) sessions.mergeRoutineUpdates(sessions.activeId, messages) },
+    () => sessions.newChat())
   const [batterySaver, setBatterySaver] = useState(false)
   const [liveSamtale, setLiveSamtale] = useState(false)
   const serverBusyRef = useRef(false)
@@ -600,7 +540,6 @@ export function ChatScreen({
   // vedhæftnings-chips, og et fast tal ville være forkert i mindst én af dem.
   const [composerHeight, setComposerHeight] = useState(96)
 
-  const didRestore = useRef(false)
   const policy = computeRuntimePolicy({
     appState,
     connectivity,
@@ -620,306 +559,12 @@ export function ChatScreen({
     Animated.timing(sessionFade, { toValue: 1, duration: tokens.motion.durBase, useNativeDriver: true }).start()
   }, [sessions.activeId, sessionFade])
 
-  // Notifikations-tap → åbn den relevante samtale (dyb-link). Dækker både tap
-  // mens appen er åben (onForegroundEvent) og koldstart fra en notifikation
-  // (getInitialNotification). session_id kommer fra den data-only FCM-besked.
-  useEffect(() => {
-    if (!config) return
-    let cancelled = false
-    const open = (sid: unknown) => {
-      const id = typeof sid === 'string' ? sid : ''
-      if (id) sessions.select(config, id).catch(() => undefined)
-    }
-    const unsub = notifee.onForegroundEvent(({ type, detail }) => {
-      if (type === EventType.PRESS) {
-        routeIntent(intentFromPushData(detail.notification?.data as Record<string, unknown> | undefined))
-        open(detail.notification?.data?.session_id)
-      }
-      // Direct Reply mens appen er i forgrunden (bruger trækker shade ned).
-      if (type === EventType.ACTION_PRESS && config) {
-        void handleNotificationAction(config, detail).then((result) => {
-          if (result === 'open') routeIntent(intentFromPushData(detail.notification?.data as Record<string, unknown> | undefined))
-        })
-      }
-    })
-    void notifee.getInitialNotification().then((n) => {
-      if (!cancelled) {
-        routeIntent(intentFromPushData(n?.notification?.data as Record<string, unknown> | undefined))
-        open(n?.notification?.data?.session_id)
-      }
-    })
-    return () => {
-      cancelled = true
-      unsub()
-    }
-  }, [config, routeIntent])
-
-  useEffect(() => {
-    let cancelled = false
-    const refresh = () => { void loadOutbox().then((items) => { if (!cancelled) setOutboxCount(items.length) }) }
-    refresh()
-    const id = setInterval(refresh, 5000)
-    return () => { cancelled = true; clearInterval(id) }
-  }, [])
-
-  useEffect(() => {
-    if (!config || connectivity !== 'connected') return
-    let cancelled = false
-    const flush = async () => {
-      const items = await loadOutbox()
-      for (const item of items) {
-        if (cancelled) return
-        try {
-          if (item.kind === 'chat_message') {
-            stream.send(config, item.sessionId, item.text, {
-              ...item.controls,
-              attachmentIds: item.attachmentIds,
-              attachmentBlocks: item.attachmentBlocks,
-            })
-          } else if (item.kind === 'approval_action') {
-            if (item.action === 'approve') {
-              // Approval-id'er deles mellem chat/work; endpointet er serverens sandhed.
-              const { approveTool } = await import('../lib/apiClient')
-              await approveTool(config, item.approvalId)
-            } else {
-              await denyTool(config, item.approvalId)
-            }
-          } else if (item.kind === 'run_action' && item.action === 'stop') {
-            await cancelRunById(config, item.runId)
-          }
-          await removeOutboxItem(item.id)
-        } catch (e) {
-          await markOutboxFailed(item.id, e instanceof Error ? e.message : 'Kunne ikke sende')
-        }
-      }
-      setOutboxCount((await loadOutbox()).length)
-    }
-    void flush()
-    return () => { cancelled = true }
-  }, [config, connectivity])
-
-  useEffect(() => {
-    if (!config) return
-    sessions.refresh(config, art).catch(() => undefined)
-    whoami(config)
-      .then((me) => {
-        setDisplayName(me.display_name || 'Jarvis')
-        setIsOwner(me.role === 'owner')
-        // Arkiv-indgangen følger HUSSTANDEN, ikke owner-rollen: Michelle bor
-        // her og deler det rum Jarvis sanser. Serveren er stadig den ægte
-        // grænse — dette skjuler bare en indgang der allerede er lukket.
-        setInHousehold(livesInHousehold(me))
-        if (me.role === 'owner') {
-          // Owner: hele paletten (deepseek-default forrest).
-          getModelOptions(config)
-            .then((opts) => {
-              const choices = [OWNER_DEFAULT, ...opts.map((o) => ({ model: o.model, providerChoice: o.provider, label: o.label }))]
-              setModelChoices(choices)
-            })
-            .catch(() => {
-              setModelChoices([OWNER_DEFAULT])
-            })
-        } else {
-          // Member/guest: låst til Standard/Pro.
-          setModelChoices(MEMBER_CHOICES)
-        }
-      })
-      .catch(() => undefined)
-    // Gendan den session brugeren sidst var i — OG den flade den hørte til.
-    //
-    // Fladen gendannes FØRST. Bjørn 12/9-2026: «appen glemmer code mode så
-    // starter den stadig op i chat mode med en code session loaded». Sætter
-    // man sessionen først, står man et øjeblik i chat-fladen med en
-    // code-samtale og en chat-liste — præcis den modstrid han beskrev.
-    if (!didRestore.current) {
-      didRestore.current = true
-      loadLastSession(kodeTilstand).then((plads) => {
-        if (!plads) return
-        if (plads.kode !== null && plads.kode !== kodeTilstand) onSkiftFlade?.(plads.kode)
-        sessions.select(config, plads.id)
-          .then((s) => {
-            // Sessionen baerer det workspace desk sidst brugte. Uden det ville
-            // headeren vise «repo» for en samtale der i virkeligheden koerer
-            // paa Bjoerns egen computer.
-            if (s.workspace_kind && s.workspace_root) {
-              setWs({ kind: s.workspace_kind, root: s.workspace_root })
-            }
-            // KUN når fladen er UVIST spørger vi samtalen. Er den gemt, er den
-            // brugerens eget valg, og det må ikke overskrives: skifter man
-            // bevidst til chat med en code-samtale åben og lukker appen, skal
-            // den åbne i chat igen — ikke hoppe tilbage til code.
-            //
-            // Uvist sker kun én gang pr. installation: nøglen fra før fladen
-            // blev husket indeholder kun et id. Netop dér ville en code-samtale
-            // lande i chat-fladen, som er det Bjørn beskrev.
-            if (plads.kode === null) onSkiftFlade?.(s.kind === 'code')
-          })
-          .catch(() => undefined)
-      })
-    }
-  }, [config])
-
-  // Skift af flade henter listen om OG tager den rigtige samtale med.
-  //
-  // Bjørn 18/10-2026: «hvis jeg skifter fra code mode til chat mode skifter
-  // chatview ikk til enten den sidste aktive session i chat mode eller ny chat
-  // skærmen». Effekten hentede kun listen — `activeId` stod urørt, så man blev
-  // i den samtale man kom fra, nu vist i den forkerte flade.
-  //
-  // Samme løsning som desk: den man FORLADER gemmes under sin egen flade, og
-  // den nye flade åbner sin egen huskede samtale — eller en ny chat. Samtalen
-  // slås op i listen, så en slettet samtale ikke genopstår som en tom flade.
-  //
-  // Foerste gang springes over - effekten ovenfor har lige hentet.
-  const forrigeArt = useRef(art)
-  useEffect(() => {
-    if (forrigeArt.current === art) return
-    const forrige = forrigeArt.current
-    forrigeArt.current = art
-    if (!config) return
-
-    // Den forladte flades plads skal skrives FØR opslaget, ellers pegede den
-    // stadig på den samtale vi er ved at forlade.
-    const forladt = sessions.activeId
-    if (forladt) void saveLastSession(forladt, forrige === 'code')
-
-    void (async () => {
-      // Listen kommer fra refresh' RETURVÆRDI, ikke fra `sessions.sessions`:
-      // den closure-værdi er den FORRIGE flades liste, så opslaget nedenfor
-      // ville aldrig finde den huskede samtale og altid lande på ny chat.
-      const liste = await sessions.refresh(config, art).catch(() => null)
-      const plads = await loadLastSession(art === 'code')
-      // Kun en samtale der findes i DENNE flades liste må åbnes: ellers ville
-      // et skift vise en code-samtale i chat-fladen, som er fejlen selv.
-      if (plads && (liste ?? []).some((s) => s.id === plads.id)) {
-        await sessions.select(config, plads.id).catch(() => undefined)
-        return
-      }
-      sessions.newChat()
-    })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [art, config])
-
-  // Husk aktiv session OG flade på tværs af app-luk. Begge, altid, i samme
-  // skrivning — to nøgler kan blive uenige, én kan ikke. `kodeTilstand` står
-  // derfor også i afhængighederne: skifter man flade uden at skifte samtale,
-  // skal det også huskes.
-  useEffect(() => {
-    if (sessions.activeId) void saveLastSession(sessions.activeId, kodeTilstand)
-  }, [sessions.activeId, kodeTilstand])
-
-  // Stream dør når appen baggrunder (Android dræber SSE), men kørslen fortsætter
-  // server-side. Når appen kommer tilbage i forgrunden, gen-synkroniserer vi den
-  // aktive session så svaret der blev færdigt mens man var væk, dukker op.
-  // En «Jarvis arbejder» fra en TIDLIGERE udgave sidder fast: den var
-  // `ongoing: true, autoCancel: false`, saa den kan hverken swipes vaek eller
-  // udloebe. Vi viser den ikke laengere, men den forsvinder foerst naar nogen
-  // annullerer den — og det gjorde vi kun ved retur til forgrunden. Ryddes
-  // derfor ogsaa ved opstart, saa en koldstart efter opdateringen goer det af
-  // med den. Er der ingen, er kaldet en no-op.
-  useEffect(() => { void clearRunInProgressNotification() }, [])
-
-  const appStateRef = useRef(AppState.currentState)
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (next) => {
-      const prev = appStateRef.current
-      appStateRef.current = next
-      setAppState(next)
-      if (next.match(/inactive|background/) && (stream.state.status === 'working' || serverBusy)) {
-        // INGEN notifikation her. Den sagde «Du kan lukke skærmen. Runnet
-        // fortsætter på serveren» hver gang man forlod appen midt i et svar —
-        // og fordi den var `ongoing`, kunne den ikke swipes væk. Bjørn
-        // 28/9-2026: «den skal væk». Han havde to stablet på låseskærmen.
-        //
-        // Selve frakoblingen bliver: streamen dør alligevel når Android
-        // baggrunder appen, og `genoptagKoerende` kobler på igen ved retur.
-        stream.detachForBackground()
-      }
-      if (prev.match(/inactive|background/) && next === 'active' && config && sessions.activeId) {
-        void clearRunInProgressNotification()
-        void loadBatterySaver().then(setBatterySaver)
-        // KOBL PAA IGEN hvis runnet stadig kører. Det her manglede: linjen
-        // nedenfor henter BESKEDER, og det dækker et run der blev færdigt mens
-        // man var væk. Var det stadig i gang, var der ingen live-vej tilbage —
-        // turen så død ud indtil man lukkede appen helt og startede forfra.
-        stream.genoptagKoerende(config)
-        // Poll-kanten skal kunne fyre igen ved retur (16/9-2026). `follow`
-        // startes kun paa kanten ledig → travl, og maerket overlevede
-        // baggrunden: kom man tilbage til et run der stadig koerte, saa pollen
-        // travl → travl og koblede aldrig paa. Koldstart virkede, fordi en ny
-        // app starter paa «ledig». Nu starter en retur det samme sted.
-        //
-        // Nulstilles HER og ikke ved baggrund: pollens ekstra tick naar
-        // politikken skifter ville ellers starte `follow` i baggrunden. Og
-        // EFTER genoptagelsen: lykkedes den, er `follow` en no-op (den roerer
-        // aldrig en aktiv forbindelse); var der intet gemt, kobler den paa.
-        serverBusyRef.current = false
-        // Gen-synkronisér: A3 lader runnet køre færdigt server-side mens appen er
-        // i baggrunden → ved retur henter vi sessionen så det færdige svar vises.
-        // Begge dele: den ene dækker "blev færdig", den anden "kører endnu".
-        sessions.select(config, sessions.activeId).catch(() => undefined)
-      }
-    })
-    return () => sub.remove()
-  }, [config, sessions.activeId, stream, serverBusy, activeRunId])
-
-  // Samtaleskift: stroemmen tilhoerer den samtale den blev startet i (17/9-2026).
-  // Uden dette viste en ny samtale den forriges live-svar og stod paa
-  // «arbejder». Server-runnet koerer videre; gaar man tilbage, kobler pollen
-  // paa igen ad samme vej som koldstart.
-  useEffect(() => {
-    stream.forladSession(sessions.activeId ?? null)
-  }, [sessions.activeId])  // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Poll server-side run-status for den aktive session (delt sandhed). Mens et
-  // run kører: vis "arbejder" (composeren blokerer send → ingen nudge-swallow).
-  // Når det skifter fra kørende→færdig: hent sessionen så svaret dukker op (også
-  // svar startet på en anden enhed / efter baggrund). Rører ALDRIG send-streamens
-  // state (modsat den fjernede follow-subscription).
-  useEffect(() => {
-    if (!config || !sessions.activeId) {
-      setServerBusy(false)
-      serverBusyRef.current = false
-      return
-    }
-    const sid = sessions.activeId
-    // Ny samtale: kanten skal kunne fyre for DEN. Maerket var den forrige
-    // samtales «travl», og saa koblede pollen aldrig paa et run i den nye.
-    if (pollSidRef.current !== sid) {
-      pollSidRef.current = sid
-      serverBusyRef.current = false
-    }
-    let cancelled = false
-    const tick = async () => {
-      try {
-        const runs = await getActiveRunSnapshot(config)
-        if (cancelled) return
-        const match = runs.find((r) => r.sessionId === sid)
-        const busy = Boolean(match)
-        const was = serverBusyRef.current
-        serverBusyRef.current = busy
-        setServerBusy(busy)
-        setActiveRunId(match?.runId ?? '')
-        // Hvert run-id er en ny strøm, også når sessionen aldrig nåede at se
-        // ledig ud mellem et afbrudt run og Løkkens fortsættelse. follow()
-        // dedup'er samme run og prøver igen hvis en passiv SSE er faldet af.
-        if (busy) stream.follow(config, sid, match?.runId)
-        // kørende → færdig: svaret er nu persisteret → hent det ind (+ stop attach).
-        if (was && !busy) {
-          stream.stopFollow()
-          sessions.select(config, sid).catch(() => undefined)
-        }
-      } catch {
-        /* behold sidste — ingen flicker ved netværks-blip */
-      }
-    }
-    void tick()
-    const id = policy.activeRunPollMs > 0 ? setInterval(() => void tick(), policy.activeRunPollMs) : null
-    return () => {
-      cancelled = true
-      if (id) clearInterval(id)
-    }
-  }, [config, sessions.activeId, policy.activeRunPollMs])
+  useChatLifecycle({
+    config, sessions, stream, routeIntent, connectivity, art, kodeTilstand, onSkiftFlade,
+    setOutboxCount, setDisplayName, setIsOwner, setInHousehold, setModelChoices, setWs,
+    setAppState, setBatterySaver, setServerBusy, setActiveRunId, serverBusy, activeRunId,
+    serverBusyRef, pollSidRef, policy,
+  })
 
   // Greeting vises når chatten er tom (opstart / ny samtale) — som på desktop.
   const showGreeting = sessions.messages.length === 0 && !sessions.loading
@@ -1283,6 +928,7 @@ export function ChatScreen({
   return (
     <View style={styles.root}>
       <OfflineNotice connectivity={connectivity} reconnecting={stream.reconnecting} outboxCount={outboxCount} />
+      {sessions.sessionLoadError ? <Text accessibilityRole="alert">{sessions.sessionLoadError}</Text> : null}
       <View style={styles.flex}>
         {/* Svæver ligesom TopBar og komponisten. Som almindeligt søskende-
             element ville feltet lande i y=0 — altså BAG den svævende
@@ -1818,38 +1464,3 @@ export function ChatScreen({
     </View>
   )
 }
-
-const makestyles = (tokens: Theme) => StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: tokens.color.bg0
-  },
-  flex: {
-    flex: 1
-  },
-  floatSearch: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    zIndex: 5
-  },
-  floatBottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    // INGEN polstring her — se `komponistIndhold` nedenfor. Faden fylder
-    // denne boks, og polstring ville efterlade den nederste stribe umalet.
-    zIndex: 5,
-    // INGEN baggrundsfarve her. Den halvgennemsigtige flade ligger i
-    // <KantFade> som en GRADIENT — transparent foroven, fuld scrim forneden.
-    // Bunden er dermed stadig dækket (tråden må ikke lække ud i gestus-zonen
-    // nedenfor), men overkanten toner ud i stedet for at begynde ved en streg.
-    // Som en flad farve gav den en skarp kant, fordi baggrunden selv er sort:
-    // 72 % sort oven på sort er stadig sort. Bjørn 28/9-2026.
-  },
-  // Under komponisten ligger enhedens gestus-zone. Uden en bund her lyste en
-  // smal stribe tråd igennem dernede — teksten rullede korrekt bagved, men
-  // fortsatte forbi den flade der skulle dække den. Bunden bor derfor her,
-  // ét niveau inde, saa <KantFade> kan gaa helt ned til skaermens kant.
-  komponistIndhold: { paddingBottom: 16 }
-})

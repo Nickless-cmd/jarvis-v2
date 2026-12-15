@@ -859,6 +859,7 @@ export function Billede({ src, navn, meta, spoergsmaal, tekst, config, beskedId,
   beskedId?: string; toolUseId?: string
 }) {
   const [vis, setVis] = useState<string | null>(null)
+  const [utilgaengelig, setUtilgaengelig] = useState(false)
 
   // Billedet kan ligge to steder, og stien alene afgør det ikke:
   //
@@ -875,6 +876,7 @@ export function Billede({ src, navn, meta, spoergsmaal, tekst, config, beskedId,
   // kroppen monteres der — så billedet koster intet før man ser det.
   useEffect(() => {
     setVis(null)
+    setUtilgaengelig(false)
     if (!src?.startsWith('/')) { setVis(safeImageSrc(src ?? '')); return }
     let afbrudt = false
     let objekt: string | null = null
@@ -893,6 +895,7 @@ export function Billede({ src, navn, meta, spoergsmaal, tekst, config, beskedId,
         objekt = URL.createObjectURL(blob)
         return objekt
       } catch {
+        if (!afbrudt) setUtilgaengelig(true)
         return null // kan den ikke hentes, står navnet — samme fald som før
       }
     }
@@ -922,6 +925,7 @@ export function Billede({ src, navn, meta, spoergsmaal, tekst, config, beskedId,
         {vis && <KlikbartBillede className="rv-billBillede" src={vis} alt={navn} />}
         <div>
           <div className="rv-n">{navn}</div>
+          {utilgaengelig && <div className="rv-m2">Forhåndsvisning er ikke tilgængelig.</div>}
           {meta && <div className="rv-m2">{meta}</div>}
         </div>
       </div>

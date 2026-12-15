@@ -525,3 +525,21 @@ def test_maal_stor_nyttelast_gennem_producenten(prod, capsys):
         f"inferens under hydrering: egress={t.egress} sockets={t.sockets} procs={t.procs}"
     )
     assert "{ref:" not in ud, ud
+
+
+def test_projection_pilot_blocks_owned_durable_nested_reference(prod, monkeypatch):
+    from core.services import tool_client_projection
+    from core.services.jarvis_ui_guard import normalisér
+    _live(prod)
+    sid = _session()
+    row = _tool_message(sid, content=json.dumps({'nested': {'internal': 'DURABLE_SENTINEL'}}))
+    content = str(row.get('content') or '')
+    assert '[ref:rr:tool_result:' in content
+    ref_id = content.split('[ref:', 1)[1].split('@', 1)[0].strip()
+    text = _dil_med_reference(ref_id, 1, 'nested.internal')
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: False)
+    assert 'DURABLE_SENTINEL' in normalisér(text, run_id='run-ref-pilot')
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    out = normalisér(text, run_id='run-ref-pilot')
+    assert 'DURABLE_SENTINEL' not in out
+    assert 'kunne ikke vises' in out

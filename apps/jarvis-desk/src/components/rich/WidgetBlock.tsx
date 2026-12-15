@@ -14,7 +14,8 @@ import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fl
  * fordi der er TO uafhængige lag, og ingen af dem er en saniteringsliste:
  *
  *  1. SERVEREN (`core/services/widget_dokument.py`) har pakket fragmentet i et
- *     dokument med `default-src 'none'` — ingen netværk ind eller ud. Samme
+ *     dokument med `default-src 'none'`, der begrænser ressourcekald. En
+ *     iframe kan stadig navigere sig selv; fuld netværksisolation mangler. Samme
  *     dokument går til mobilen, så de to flader ikke kan drive fra hinanden.
  *  2. HER: `sandbox="allow-scripts"` UDEN `allow-same-origin`. Det giver
  *     iframen en uigennemsigtig origin, så den ikke kan nå desks DOM, hans
@@ -110,7 +111,10 @@ export const WidgetPrompt = createContext<
   ((markeretTekst: string) => FladeUdfald | void) | null
 >(null)
 
-export function WidgetBlock({ block, config }: {
+// No current browser boundary proves the iframe document after navigation.
+function widgetBridgeVerified(): boolean { return false }
+
+function WidgetBlockUnverified({ block, config }: {
   block: WidgetBlok
   config: ApiConfig
 }) {
@@ -118,6 +122,9 @@ export function WidgetBlock({ block, config }: {
   // den er og maa ikke lave sit eget maerke.
   const onPrompt = useContext(WidgetPrompt)
   const [html, setHtml] = useState<string | null>(null)
+  const [htmlToken, setHtmlToken] = useState(config.authToken ?? '')
+  const [htmlScope, setHtmlScope] = useState('')
+  const [liveRevoked, setLiveRevoked] = useState(false)
   const [fejl, setFejl] = useState<string | null>(null)
   // Udfaldet af den seneste handling widget'en selv satte i gang (14/11-2026).
   // Adskilt fra `fejl`: `fejl` betyder «widget'en kunne ikke vises», dette
@@ -134,9 +141,12 @@ export function WidgetBlock({ block, config }: {
   const sendte = useRef({ antal: 0, sidst: 0 })
 
   const id = String(block.attachment_id || '').trim()
+  const scope = JSON.stringify([config.apiBaseUrl, config.authToken ?? '', id])
 
   useEffect(() => {
     if (!id) { setFejl('widget uden reference'); return }
+    if (!config.authToken && htmlToken) { setLiveRevoked(true); return }
+    setFejl(null)
     let levende = true
     // Noncen hentes SAMMEN med dokumentet, saa `srcdoc` saettes praecis én
     // gang. Kom den bagefter, ville iframen blive genindlaest — og widget'ens
@@ -148,7 +158,7 @@ export function WidgetBlock({ block, config }: {
       .then(async ([blob, n]) => {
         if (blob.size > MAX_BYTES) throw new Error(`for stor (${blob.size} B)`)
         const t = await blob.text()
-        if (levende) { setNonce(n); setHtml(t) }
+        if (levende) { setNonce(n); setHtml(t); setHtmlToken(config.authToken ?? ''); setHtmlScope(scope); setLiveRevoked(false) }
       })
       .catch((e) => { if (levende) setFejl(String(e?.message || e)) })
     return () => { levende = false }
@@ -161,10 +171,14 @@ export function WidgetBlock({ block, config }: {
   // netvaerksadgang, saa det er HER den aabnes og data postes ind som
   // strukturerede rammer. Deskriptoren ligger i dokumentet serveren pakkede —
   // uden den er fladen ikke levende, og det er en gyldig tilstand.
-  const live = html ? laesLiveDeskriptor(html) : null
+  const live = html && htmlScope === scope ? laesLiveDeskriptor(html) : null
   const senesteLive = useRef<WidgetLiveRamme | null>(null)
   const [liveStale, setLiveStale] = useState(false)
   useEffect(() => {
+    // A WindowProxy survives navigation. Until navigation is enforced below
+    // the browser boundary, neither live data nor prompts can be scoped to
+    // the document that originally occupied the iframe.
+    if (!widgetBridgeVerified()) { setLiveStale(!!live); return }
     if (!live) { setLiveStale(false); return }
     const freshness = observeWidgetFreshness(live.stale_efter_s, setLiveStale)
     const el = iframe.current
@@ -189,13 +203,17 @@ export function WidgetBlock({ block, config }: {
       freshness.touch()
       senesteLive.current = r
       sendRamme()
-    }, freshness.status)
+    }, (status) => {
+      if (status === 'revoked') { senesteLive.current = null; setLiveRevoked(true) }
+      else freshness.status(status)
+    }, id)
     return () => {
       el?.removeEventListener('load', sendRamme)
       freshness.stop()
+      senesteLive.current = null
       stop.abort()
     }
-  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, config])
+  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, config, id])
 
   // Højden kommer FRA widget'en: en iframe har ingen indholds-højde udefra, og
   // en fast højde ville give en rude med rullepanel midt i tråden. Vi tjekker
@@ -221,6 +239,8 @@ export function WidgetBlock({ block, config }: {
       }
 
       if (d.type === 'jarvis-widget-prompt') {
+        // The sender may be a document reached by self-navigation.
+        if (!widgetBridgeVerified()) return
         // Widget'en kører MODEL-SKREVET javascript. Uden takt- og antals-
         // grænser kunne en løkke fylde samtalen, og hver besked koster et run.
         const nu = Date.now()
@@ -253,6 +273,9 @@ export function WidgetBlock({ block, config }: {
     return () => window.removeEventListener('message', paaBesked)
   }, [onPrompt])
 
+  if (liveRevoked || htmlToken !== (config.authToken ?? '') || (html !== null && htmlScope !== scope)) {
+    return <div className="rv-kort rv-widget-fejl" role="status">Live-fladen er ikke længere tilgængelig.</div>
+  }
   if (fejl) {
     return <div className="rv-kort rv-widget-fejl">Widget kunne ikke vises: {fejl}</div>
   }
@@ -282,6 +305,11 @@ export function WidgetBlock({ block, config }: {
       {handlingFejl && <p className="rv-widget-handling-fejl" role="note">{handlingFejl}</p>}
     </>
   )
+}
+
+export function WidgetBlock(_props: Parameters<typeof WidgetBlockUnverified>[0]) {
+  // No iframe is mounted while navigation and network isolation are unproven.
+  return <div className="rv-kort rv-widget-fejl" role="status">Widget er midlertidigt utilgængelig.</div>
 }
 
 /** Måler sit eget indhold og siger højden til forælderen. Ligger HER og ikke i

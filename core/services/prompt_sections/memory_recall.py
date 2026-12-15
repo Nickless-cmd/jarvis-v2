@@ -309,6 +309,10 @@ def _visible_memory_recall_bundle_section(
     user_message: str,
     compact: bool,
 ) -> str | None:
+    # Legacy recall entries do not carry a complete revocable source set.
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    if _unclassified_checkpoint_restricted():
+        return None
     try:
         from core.services.recall import recall
 
@@ -389,6 +393,9 @@ def _private_brain_recall_lines(*, limit: int) -> list[str]:
 
 
 def _recent_tool_recall_lines(session_id: str | None, *, limit: int) -> list[str]:
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    if _unclassified_checkpoint_restricted():
+        return []
     if not session_id:
         return []
     try:

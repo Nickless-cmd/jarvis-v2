@@ -668,18 +668,20 @@ _Durable checkpoints for visible agentic loops._
 | function | `_compact_tool_call` | `(tool_call)` | — | [src](../../../core/services/agentic_checkpoints.py#L51) |
 | function | `_compact_result` | `(result)` | — | [src](../../../core/services/agentic_checkpoints.py#L61) |
 | function | `compact_exchange` | `(exchange)` | — | [src](../../../core/services/agentic_checkpoints.py#L69) |
-| function | `save_checkpoint` | `(*, run_id, session_id, user_message, provider, model, round_index, phase, exchanges, partial_text=…, exit_reason=…, evidence=…)` | — | [src](../../../core/services/agentic_checkpoints.py#L79) |
-| function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L121) |
-| function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L132) |
-| function | `bind_cli_session` | `(run_id, *, provider, session_id, root=…, lease=…, lease_started_at=…, fencing_token=…, assignment_id=…)` | Gem CLI'ens native session-identitet for et run der kører lige nu. | [src](../../../core/services/agentic_checkpoints.py#L155) |
-| function | `cli_session_for_run` | `(run_id)` | Bindingen for et run, eller ``None`` hvis identiteten aldrig blev læst. | [src](../../../core/services/agentic_checkpoints.py#L240) |
-| function | `cli_session_for_assignment` | `(assignment_id, *, provider=…)` | Den nyeste binding for et ASSIGNMENT — det et genoptag slår op i. | [src](../../../core/services/agentic_checkpoints.py#L252) |
-| function | `cli_resume_decision` | `(assignment_id, *, provider, root=…, fencing_token=…)` | Afgør om dette run må genoptage assignmentets native session — og hvilken. | [src](../../../core/services/agentic_checkpoints.py#L284) |
-| function | `cli_checkpoint_recovery` | `(assignment_id, *, provider=…)` | Det durable spor et ``insufficient`` genoptag kan fortsætte fra. | [src](../../../core/services/agentic_checkpoints.py#L349) |
-| function | `save_cli_work_checkpoint` | `(*, run_id, session_id, assignment_id, provider, model, mandate, abort_reason, changed_files=…, test_results=…, unresolved_actions=…, files_measured=…, stream_parsed=…, root=…)` | Skriv det durable spor for et CLI-run der blev afbrudt. | [src](../../../core/services/agentic_checkpoints.py#L404) |
-| function | `clear_cli_session` | `(run_id, *, lease=…)` | Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages. | [src](../../../core/services/agentic_checkpoints.py#L485) |
-| function | `clear_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L507) |
-| function | `checkpoint_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L520) |
+| function | `_classified_source_pilot_or_unknown` | `()` | Deny checkpoint content on a live pilot or an unreadable flag. | [src](../../../core/services/agentic_checkpoints.py#L79) |
+| function | `_unclassified_checkpoint_restricted` | `()` | — | [src](../../../core/services/agentic_checkpoints.py#L94) |
+| function | `save_checkpoint` | `(*, run_id, session_id, user_message, provider, model, round_index, phase, exchanges, partial_text=…, exit_reason=…, evidence=…)` | — | [src](../../../core/services/agentic_checkpoints.py#L99) |
+| function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L151) |
+| function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L166) |
+| function | `bind_cli_session` | `(run_id, *, provider, session_id, root=…, lease=…, lease_started_at=…, fencing_token=…, assignment_id=…)` | Gem CLI'ens native session-identitet for et run der kører lige nu. | [src](../../../core/services/agentic_checkpoints.py#L189) |
+| function | `cli_session_for_run` | `(run_id)` | Bindingen for et run, eller ``None`` hvis identiteten aldrig blev læst. | [src](../../../core/services/agentic_checkpoints.py#L274) |
+| function | `cli_session_for_assignment` | `(assignment_id, *, provider=…)` | Den nyeste binding for et ASSIGNMENT — det et genoptag slår op i. | [src](../../../core/services/agentic_checkpoints.py#L286) |
+| function | `cli_resume_decision` | `(assignment_id, *, provider, root=…, fencing_token=…)` | Afgør om dette run må genoptage assignmentets native session — og hvilken. | [src](../../../core/services/agentic_checkpoints.py#L318) |
+| function | `cli_checkpoint_recovery` | `(assignment_id, *, provider=…)` | Det durable spor et ``insufficient`` genoptag kan fortsætte fra. | [src](../../../core/services/agentic_checkpoints.py#L383) |
+| function | `save_cli_work_checkpoint` | `(*, run_id, session_id, assignment_id, provider, model, mandate, abort_reason, changed_files=…, test_results=…, unresolved_actions=…, files_measured=…, stream_parsed=…, root=…)` | Skriv det durable spor for et CLI-run der blev afbrudt. | [src](../../../core/services/agentic_checkpoints.py#L438) |
+| function | `clear_cli_session` | `(run_id, *, lease=…)` | Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages. | [src](../../../core/services/agentic_checkpoints.py#L519) |
+| function | `clear_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L541) |
+| function | `checkpoint_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L554) |
 
 ## `core/services/agentic_tool_cache.py`
 _Small durable cache for read-only agentic tool results._
@@ -703,11 +705,12 @@ _Durable working conclusions for interrupted agentic runs._
 |---|---|---|---|---|
 | function | `_load` | `()` | — | [src](../../../core/services/agentic_working_conclusions.py#L13) |
 | function | `_save` | `(records)` | — | [src](../../../core/services/agentic_working_conclusions.py#L20) |
-| function | `update_working_conclusion` | `(*, run_id, session_id, user_message, round_index, observation=…, next_step=…)` | — | [src](../../../core/services/agentic_working_conclusions.py#L27) |
-| function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L55) |
-| function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L66) |
-| function | `working_conclusion_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L73) |
-| function | `build_round_observation` | `(*, text, tool_names, result_texts)` | — | [src](../../../core/services/agentic_working_conclusions.py#L90) |
+| function | `_restricted` | `()` | — | [src](../../../core/services/agentic_working_conclusions.py#L27) |
+| function | `update_working_conclusion` | `(*, run_id, session_id, user_message, round_index, observation=…, next_step=…)` | — | [src](../../../core/services/agentic_working_conclusions.py#L34) |
+| function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L62) |
+| function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L73) |
+| function | `working_conclusion_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L80) |
+| function | `build_round_observation` | `(*, text, tool_names, result_texts)` | — | [src](../../../core/services/agentic_working_conclusions.py#L97) |
 
 ## `core/services/agents.py`
 _Agents-cluster — gør multi-agent-systemerne synlige i Den Intelligente Central: agent-pool_

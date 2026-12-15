@@ -88,6 +88,14 @@ _Et nyt godkendelses-vaerktoej maa ikke rulles ud foer broen baerer — K4._
 | function | `blocked` | `()` | Hvilke vaerktoejer holdes tilbage lige nu? Tom liste er det normale. | [src](../../../core/tools/approval_rollout_gate.py#L89) |
 | function | `debt` | `()` | Gaelden: godkendelses-vaerktoejer der lever paa den gamle inline-sti. | [src](../../../core/tools/approval_rollout_gate.py#L96) |
 
+## `core/tools/attachment_tools.py`
+_Attachment tool executors._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_read_attachment` | `(args)` | — | [src](../../../core/tools/attachment_tools.py#L10) |
+| function | `_exec_list_attachments` | `(args)` | — | [src](../../../core/tools/attachment_tools.py#L65) |
+
 ## `core/tools/auto_ensure_tests.py`
 _Auto-ensure tests — Layer 2 of the Agentic Test Enforcement._
 
@@ -279,6 +287,17 @@ _ComfyUI integration tools for Jarvis._
 | function | `_exec_comfyui_workflow` | `(args)` | Submit a ComfyUI workflow for execution. | [src](../../../core/tools/comfyui_tools.py#L86) |
 | function | `_exec_comfyui_history` | `(args)` | Get ComfyUI execution history. | [src](../../../core/tools/comfyui_tools.py#L118) |
 | function | `_exec_comfyui_objects` | `(args)` | List available ComfyUI node types / models. | [src](../../../core/tools/comfyui_tools.py#L148) |
+
+## `core/tools/command_permission_classification.py`
+_Shell command classification, re-exported by simple_tools._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_emit_security_check` | `(hit, *, target)` | Self-safe audit-emit: et deny/destructive bæres nu med sit nummererede | [src](../../../core/tools/command_permission_classification.py#L122) |
+| function | `_uden_for_quotes` | `(command)` | Fjern quotede strenge, så en ``>`` inde i en streng ikke tælles som redirect. | [src](../../../core/tools/command_permission_classification.py#L154) |
+| function | `_har_skrivende_redirect` | `(command)` | ``>`` eller ``>>`` uden for quotes gør kommandoen muterende. | [src](../../../core/tools/command_permission_classification.py#L163) |
+| function | `_segment_er_laesende` | `(segment)` | Er ÉT pipe-segment en ren læsning? Fail-closed ved tvivl. | [src](../../../core/tools/command_permission_classification.py#L179) |
+| function | `classify_command` | `(command)` | Classify a shell command: 'auto', 'approval', 'destructive', or 'blocked'. | [src](../../../core/tools/command_permission_classification.py#L198) |
 
 ## `core/tools/commit_attributed_tool.py`
 _Commit-værktøj uden shell — beskeden kan ikke fortolkes._
@@ -484,30 +503,4 @@ _Jarvis' EGEN browser inde i desk — otte værktøjer over broen._
 | function | `_exec_jarvis_browser_tabs` | `(args)` | — | [src](../../../core/tools/desk_browser_tools.py#L192) |
 | function | `_exec_jarvis_browser_close` | `(args)` | — | [src](../../../core/tools/desk_browser_tools.py#L196) |
 | function | `_nr` | `(desc)` | — | [src](../../../core/tools/desk_browser_tools.py#L207) |
-
-## `core/tools/desk_view_tools.py`
-_Jarvis styrer desk-vinduet indefra — Claude Desktops `ccd_view`-værktøjer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_session` | `()` | — | [src](../../../core/tools/desk_view_tools.py#L31) |
-| function | `_spoerg` | `(op, args)` | — | [src](../../../core/tools/desk_view_tools.py#L39) |
-| function | `_runtime` | `(args)` | De `_`-nøgler runtime sprøjter ind (samtalens id) — skal med videre. | [src](../../../core/tools/desk_view_tools.py#L58) |
-| function | `_exec_get_layout` | `(args)` | — | [src](../../../core/tools/desk_view_tools.py#L63) |
-| function | `_exec_show_pane` | `(args)` | — | [src](../../../core/tools/desk_view_tools.py#L67) |
-| function | `_exec_close_pane` | `(args)` | — | [src](../../../core/tools/desk_view_tools.py#L81) |
-| function | `_exec_set_chat_flow_preference` | `(args)` | Persist presentation state for the verified current run principal. | [src](../../../core/tools/desk_view_tools.py#L88) |
-
-## `core/tools/desktop_tools.py`
-_Jarvis' desktop som ét kaldbart værktøj — ni medlemmer i én handling._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ejer_workspace` | `()` | Ejerens workspace-navn. Kontekstens default når intet er bundet. | [src](../../../core/tools/desktop_tools.py#L42) |
-| function | `_session` | `()` | Kalderens X-session, startet hvis den ikke kører. | [src](../../../core/tools/desktop_tools.py#L53) |
-| function | `_gem` | `(jpeg, navn)` | Skriv JPEG'en til en fil og svar med stien. | [src](../../../core/tools/desktop_tools.py#L90) |
-| function | `_svar` | `(resultat)` | — | [src](../../../core/tools/desktop_tools.py#L100) |
-| function | `_koer` | `(action, args)` | Udfør én handling. Aldrig exception — en fejl er et svar, ikke et crash. | [src](../../../core/tools/desktop_tools.py#L106) |
-| function | `_exec_jarvis_desktop` | `(args)` | — | [src](../../../core/tools/desktop_tools.py#L178) |
-| function | `_nr` | `(desc)` | — | [src](../../../core/tools/desktop_tools.py#L189) |
 

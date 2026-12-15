@@ -572,9 +572,14 @@ def _giv_modellen_oejne(messages: list[dict], *, session_id: str | None,
                 break
         if sidste is None or not isinstance(sidste.get("content"), str):
             return
-        from core.services.attachment_blocks import image_content_blocks
+        from core.services.attachment_blocks import AttachmentImageUnavailable, image_content_blocks
         from core.services.chat_sessions import latest_user_content_json
-        blokke = image_content_blocks(latest_user_content_json(session_id))
+        try:
+            blokke = image_content_blocks(latest_user_content_json(session_id), session_id=session_id)
+        except AttachmentImageUnavailable:
+            logger.warning("visible: attachment image unavailable for current session")
+            sidste["content"] += "\n\n[Et vedhæftet billede kunne ikke åbnes. Bed brugeren vedhæfte det igen.]"
+            return
         if not blokke:
             return
         sidste["content"] = [{"type": "text", "text": sidste["content"]}, *blokke]

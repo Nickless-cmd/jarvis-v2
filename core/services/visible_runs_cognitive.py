@@ -99,6 +99,11 @@ def _track_step_failed() -> None:
 def _track_runtime_candidates(run: "_vr.VisibleRun", assistant_text: str) -> None:
     if not run.session_id:
         return
+    # Existing memory/tracker stores have no source dependency or revocation
+    # metadata. Suppress this derived write while either pilot is active.
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    if _unclassified_checkpoint_restricted():
+        return
     # LivingNeuron HUB 4: den 106-kald per-tur tracking-pipeline (største enkelt-blindzone) synlig for
     # Centralen egress-frit — ét observe gør hele per-tur-produktions-planet legibelt uden at røre de 106.
     try:

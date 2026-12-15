@@ -598,16 +598,16 @@ _Central-incidents — persistent log af det Den Intelligente Central GRIBER._
 | function | `record_central_incident` | `(*, cluster, nerve, kind, severity=…, message=…, run_id=…, session_id=…, dedup=…, ts=…)` | Persistér én incident. Returnerer row-id (eller None ved fejl/dedup). Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L44) |
 | function | `bump_open_incident` | `(*, cluster, nerve, run_id=…, session_id=…, note=…)` | Refresh den STÅENDE åbne incident for (cluster, nerve) i stedet for at dedup'e | [src](../../../core/runtime/db_central_incidents.py#L98) |
 | function | `list_central_incidents` | `(*, limit=…, unresolved_only=…, min_severity=…)` | Læs incidents (nyeste først). Claude poller denne. Selv-sikker → [] ved fejl. | [src](../../../core/runtime/db_central_incidents.py#L144) |
-| function | `resolve_central_incident` | `(incident_id)` | Markér en incident som håndteret. Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L172) |
-| function | `resolve_central_incidents` | `(*, cluster, nerve)` | Auto-resolve ALLE uløste incidents for én (cluster, nerve). Returnerer antal lukkede. | [src](../../../core/runtime/db_central_incidents.py#L185) |
-| function | `expire_gate_enforce_incidents` | `(*, older_than_hours=…)` | Auto-luk ULØSTE governance-hændelser (kind='gate_enforce', severity != 'severe') ældre | [src](../../../core/runtime/db_central_incidents.py#L204) |
-| function | `expire_stale_incidents` | `(*, older_than_hours=…)` | Auto-luk ULØSTE incidents (severity <> 'severe') der ikke er SET i vinduet. | [src](../../../core/runtime/db_central_incidents.py#L235) |
-| function | `expire_run_bound_incidents` | `()` | Luk ULØSTE incidents hvis RUN er terminalt — en HÆNDELSE, ikke en timer. | [src](../../../core/runtime/db_central_incidents.py#L267) |
-| function | `expire_orphan_incidents` | `(*, older_than_hours=…)` | Luk ULØSTE incidents UDEN run-tilknytning der er ældre end vinduet. Selv-sikker → 0. | [src](../../../core/runtime/db_central_incidents.py#L298) |
-| function | `has_unresolved_message` | `(*, cluster, nerve, message, within_seconds=…)` | True hvis en uløst incident med SAMME besked allerede findes inden for tidsvinduet. | [src](../../../core/runtime/db_central_incidents.py#L326) |
-| function | `count_unresolved` | `(*, min_severity=…, exclude_nerve=…)` | Antal uhåndterede incidents (til hurtig live-status). Selv-sikker → 0. | [src](../../../core/runtime/db_central_incidents.py#L352) |
-| function | `count_open_incidents` | `()` | Antal ULØSTE incidents, opdelt — talt i DB, ikke i en klippet liste. | [src](../../../core/runtime/db_central_incidents.py#L379) |
-| function | `has_open_incident` | `(*, cluster, nerve)` | True hvis der allerede findes en uløst incident for (cluster, nerve). Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L413) |
+| function | `resolve_central_incident` | `(incident_id)` | Markér en incident som håndteret. Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L180) |
+| function | `resolve_central_incidents` | `(*, cluster, nerve)` | Auto-resolve ALLE uløste incidents for én (cluster, nerve). Returnerer antal lukkede. | [src](../../../core/runtime/db_central_incidents.py#L193) |
+| function | `expire_gate_enforce_incidents` | `(*, older_than_hours=…)` | Auto-luk ULØSTE governance-hændelser (kind='gate_enforce', severity != 'severe') ældre | [src](../../../core/runtime/db_central_incidents.py#L212) |
+| function | `expire_stale_incidents` | `(*, older_than_hours=…)` | Auto-luk ULØSTE incidents (severity <> 'severe') der ikke er SET i vinduet. | [src](../../../core/runtime/db_central_incidents.py#L243) |
+| function | `expire_run_bound_incidents` | `()` | Luk ULØSTE incidents hvis RUN er terminalt — en HÆNDELSE, ikke en timer. | [src](../../../core/runtime/db_central_incidents.py#L275) |
+| function | `expire_orphan_incidents` | `(*, older_than_hours=…)` | Luk ULØSTE incidents UDEN run-tilknytning der er ældre end vinduet. Selv-sikker → 0. | [src](../../../core/runtime/db_central_incidents.py#L306) |
+| function | `has_unresolved_message` | `(*, cluster, nerve, message, within_seconds=…)` | True hvis en uløst incident med SAMME besked allerede findes inden for tidsvinduet. | [src](../../../core/runtime/db_central_incidents.py#L334) |
+| function | `count_unresolved` | `(*, min_severity=…, exclude_nerve=…)` | Antal uhåndterede incidents (til hurtig live-status). Selv-sikker → 0. | [src](../../../core/runtime/db_central_incidents.py#L360) |
+| function | `count_open_incidents` | `()` | Antal ULØSTE incidents, opdelt — talt i DB, ikke i en klippet liste. | [src](../../../core/runtime/db_central_incidents.py#L387) |
+| function | `has_open_incident` | `(*, cluster, nerve)` | True hvis der allerede findes en uløst incident for (cluster, nerve). Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L421) |
 
 ## `core/runtime/db_chat_rewind.py`
 _Spol en samtale tilbage — og fortryd det, indtil næste besked._

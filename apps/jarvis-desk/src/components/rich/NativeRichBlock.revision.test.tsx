@@ -53,6 +53,31 @@ afterEach(() => {
 })
 
 describe('flade-revisioner i rendereren', () => {
+  it('viser tydeligt når revisionshistorikken er utilgængelig', async () => {
+    apiFetch.mockRejectedValueOnce({ statusCode: 503 })
+    vis(kontrol([slider]))
+    expect(await screen.findByText(/Revisionshistorik er midlertidigt utilgængelig/)).toBeInTheDocument()
+    expect(screen.getByRole('slider')).toHaveValue('10')
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '55' } })
+    await new Promise((resolve) => setTimeout(resolve, 750))
+    expect(apiFetch).toHaveBeenCalledTimes(1)
+  })
+  it('skjuler gammel gemt-status når et nyt gem fejler', async () => {
+    apiFetch.mockResolvedValueOnce({ flade_id: 'flade:x', revision: 3, state: { antal: 42 }, created_at: 'synthetic' })
+    apiFetch.mockRejectedValueOnce({ statusCode: 503 })
+    vis(kontrol([slider]))
+    expect(await screen.findByText('Gemt som revision 3')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '55' } })
+    expect(await screen.findByText(/Revisionshistorik er midlertidigt utilgængelig/)).toBeInTheDocument()
+    expect(screen.queryByText('Gemt som revision 3')).not.toBeInTheDocument()
+  })
+  it('marker tidlige ændringer som ikke gemt mens historikken hentes', async () => {
+    apiFetch.mockReturnValueOnce(new Promise(() => {}))
+    vis(kontrol([slider]))
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '55' } })
+    expect(await screen.findByText(/Ændringer gemmes ikke/)).toBeInTheDocument()
+    expect(apiFetch).toHaveBeenCalledTimes(1)
+  })
   it('henter den gemte revision og bruger dens værdi', async () => {
     apiFetch.mockResolvedValueOnce({
       flade_id: 'flade:x', revision: 3, state: { antal: 42 }, created_at: '2026-12-08T00:00:00Z',
@@ -142,5 +167,6 @@ describe('flade-revisioner i rendereren', () => {
     fireEvent.change(screen.getByRole('slider'), { target: { value: '77' } })
     expect(screen.getByRole('slider')).toHaveValue('77')
     expect(apiFetch).not.toHaveBeenCalled()
+    expect(await screen.findByText(/Ændringer gemmes ikke/)).toBeInTheDocument()
   })
 })

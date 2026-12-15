@@ -571,6 +571,13 @@ describe('billedet kan ses — ogsaa naar filen ligger paa serveren', () => {
     vi.restoreAllMocks()
   })
 
+  it('viser en eksplicit fallback når et path-billede afvises', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })))
+    const { container } = vis('operator_screenshot_window', {},
+      JSON.stringify({ captured: true, path: '/tmp/jarvisx-window-private.png' }), false, CONFIG)
+    await waitFor(() => expect(container.textContent).toContain('Forhåndsvisning er ikke tilgængelig.'))
+  })
+
   it('viser Screenshot Window som klikbart billede', async () => {
     const hentet = vi.fn(async (_url: string) => new Response(new Blob([new Uint8Array([1])]), { status: 200 }))
     vi.stubGlobal('fetch', hentet)

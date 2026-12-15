@@ -27,6 +27,10 @@ from typing import Any
 _IMAGE_PREFIX = "image/"
 
 
+class AttachmentImageUnavailable(Exception):
+    """An image reference could not be safely resolved for this run."""
+
+
 def build_attachment_blocks(metas: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Lav content_json-blokke for en brugerbeskeds vedhæftninger.
 
@@ -101,19 +105,34 @@ def image_ids_on_message(content_json: str | None) -> list[str]:
             if isinstance(b, dict) and b.get("type") == "image" and b.get("attachment_id")]
 
 
-def image_content_blocks(content_json: str | None, *, limit: int = 4) -> list[dict[str, Any]]:
+def image_content_blocks(content_json: str | None, *, session_id: str = "", limit: int = 4) -> list[dict[str, Any]]:
     """`image_url`-blokke klar til prompten. Tom liste hvis intet kan læses.
 
     `limit` er et bevidst loft: fire billeder er rigeligt til en tur, og et
     dusin ville fylde konteksten uden at nogen havde bedt om det.
     """
     ud: list[dict[str, Any]] = []
-    for aid in image_ids_on_message(content_json)[: max(1, int(limit))]:
+    from core.services.attachment_authorization import pilot_enabled
+    enforce = pilot_enabled()
+    ids = image_ids_on_message(content_json)[: max(1, int(limit))]
+    if enforce and ids and not session_id:
+        raise AttachmentImageUnavailable()
+    for aid in ids:
         try:
-            from core.services.attachment_service import image_data_url
+            from core.services.attachment_authorization import current_verified_principal, require_session_attachments
+            from core.services.attachment_service import get_attachment, image_data_url
+            if enforce:
+                require_session_attachments(session_id, current_verified_principal(), [aid])
+                row = get_attachment(aid)
+                if not row or str(row.get("session_id") or "") != session_id:
+                    raise AttachmentImageUnavailable()
             url = image_data_url(aid)
-        except Exception:
+        except Exception as exc:
+            if enforce:
+                raise AttachmentImageUnavailable() from exc
             url = None
         if url:
             ud.append({"type": "image_url", "image_url": {"url": url}})
+        elif enforce:
+            raise AttachmentImageUnavailable()
     return ud

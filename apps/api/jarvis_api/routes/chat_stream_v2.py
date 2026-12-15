@@ -13,10 +13,12 @@ understøtte den nye jarvis-desk app der bygges sideløbende.
 from __future__ import annotations
 
 import logging
+import json
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field, StrictInt
 
 from apps.api.jarvis_api.routes.chat import ChatStreamRequest
 from core.runtime.settings import load_settings
@@ -27,6 +29,105 @@ from core.services.visible_runs_sse_v2 import translate_to_v2
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 logger = logging.getLogger(__name__)
+
+from core.services.flade_ack_connections import connections as _render_ack_connections
+
+
+class RenderAckBody(BaseModel):
+    session_id: str = Field(min_length=1, max_length=200)
+    run_id: str = Field(min_length=1, max_length=200)
+    connection_id: str = Field(min_length=1, max_length=200)
+    surface_id: str = Field(min_length=1, max_length=200)
+    revision: StrictInt
+    nonce: str = Field(min_length=1, max_length=200)
+    outcome: Literal['rendered', 'interactive_ready', 'render_failed']
+
+
+def _verified_render_scope(request: Request, session_id: str, run_id: str):
+    from core.identity.workspace_context import current_user_id, current_workspace_name
+    from core.services.flade_render_ack_state import RunScope
+    user = str(getattr(request.state, 'jarvis_user_id', '') or '')
+    metadata = getattr(request.state, 'jarvis_token_metadata', None)
+    if (not user or not isinstance(metadata, dict) or metadata.get('status') != 'verified'
+            or metadata.get('principal') != user or current_user_id() != user):
+        raise HTTPException(status_code=401, detail='Verified authentication required')
+    from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
+    kraev_adgang(session_id)
+    try:
+        return RunScope(user, current_workspace_name() or '', session_id, run_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail='Render offer unavailable') from None
+
+
+@router.post('/render-ack', status_code=204)
+async def chat_render_ack(request: Request) -> Response:
+    from core.services.flade_render_ack_state import Ticket, enabled
+    if not enabled():
+        raise HTTPException(status_code=404, detail='Render offer unavailable')
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(chunk) > 4096 - len(raw):
+            raise HTTPException(status_code=413, detail='Invalid render report')
+        raw.extend(chunk)
+    try:
+        body = RenderAckBody.model_validate(json.loads(raw))
+    except Exception:
+        # Never echo validation inputs: the nonce is a short-lived secret.
+        raise HTTPException(status_code=400, detail='Invalid render report') from None
+    ticket = Ticket(body.surface_id, body.revision, body.nonce)
+    import asyncio
+    from core.services.flade_ack_authority import record_scoped
+    def authorize_and_record():
+        scope = _verified_render_scope(request, body.session_id, body.run_id)
+        result = record_scoped(request.headers.get('authorization', ''), scope, body.connection_id,
+                               ticket, body.outcome, _render_ack_connections)
+        return scope, result
+    scope, result = await asyncio.to_thread(authorize_and_record)
+    if result == 'pending_terminal':
+        return Response(status_code=425, headers={'Cache-Control': 'no-store'})
+    if result not in ('accepted', 'duplicate'):
+        if body.outcome == 'render_failed':
+            from core.services.flade_late_followup import deliver
+            late = await asyncio.to_thread(deliver, request.headers.get('authorization', ''),
+                                           scope, body.connection_id, ticket)
+            if late in ('accepted', 'duplicate'):
+                return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+            if late == 'unavailable':
+                return Response(status_code=503, headers={'Cache-Control': 'no-store'})
+        from core.services.run_stream_locator import locate_run
+        from core.services.flade_ack_proxy import forward_to_owner
+        location = await asyncio.to_thread(locate_run, scope.run)
+        forwarded = await forward_to_owner(location, scope, request.headers.get('authorization', ''), body.model_dump())
+        if forwarded == 'pending_terminal':
+            return Response(status_code=425, headers={'Cache-Control': 'no-store'})
+        if not forwarded:
+            raise HTTPException(status_code=404, detail='Render offer unavailable')
+    return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+
+
+def _render_offer_stream(source, request: Request | None, session_id: str, run_id: str, *, terminal_subscriber=None, terminal_origin=None):
+    """Opt in only a verified, authorized client; capability is not identity."""
+    from core.services.flade_render_ack_state import enabled
+    if request is None or request.headers.get('X-Jarvis-Render-Ack') != 'v1' or not enabled():
+        return source
+    try:
+        scope = _verified_render_scope(request, session_id, run_id)
+    except HTTPException:
+        return source
+    from apps.api.jarvis_api.routes.flade_ack_stream import with_private_offers
+    return with_private_offers(source, scope, _render_ack_connections, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin)
+
+
+def _deferred_render_offer_stream(source, request: Request | None, session_id: str, *, stream_capability: object = None):
+    from core.services.flade_render_ack_state import enabled
+    if request is None or request.headers.get('X-Jarvis-Render-Ack') != 'v1' or not enabled():
+        return source
+    try:
+        scope = _verified_render_scope(request, session_id, 'pending')
+    except HTTPException:
+        return source
+    from apps.api.jarvis_api.routes.flade_ack_stream import with_deferred_private_offers
+    return with_deferred_private_offers(source, scope, _render_ack_connections, stream_capability=stream_capability)
 
 
 def udled_tool_scope(mode: str, kind: str | None) -> str:
@@ -298,7 +399,7 @@ def _skipped_v2_response(
 
 
 @router.post("/stream/v2")
-async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
+async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = None) -> StreamingResponse:
     """Anthropic-style streaming alternative til /chat/stream.
 
     Konsumerer samme request-format, men producerer Anthropic-protokol:
@@ -317,10 +418,18 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     if not maa_tilgaa_session(session_id):
         raise HTTPException(status_code=403, detail="Ikke din samtale")
 
+    attachment_principal = ""
+    if request.attachment_ids:
+        from core.services.attachment_authorization import pilot_enabled, require_session_attachments, verified_principal
+        if pilot_enabled():
+            attachment_principal = verified_principal(http_request)
+            require_session_attachments(session_id, attachment_principal, request.attachment_ids)
+
     # Prepend attachment-direktiv-blok (delt helper med v1) så Jarvis ser billeder
     # via analyze_image. Empty-check sker på effective_message → billede-kun virker.
     from apps.api.jarvis_api.routes.attachments import apply_attachment_context
-    effective_message = apply_attachment_context(request.message, request.attachment_ids)
+    effective_message = apply_attachment_context(request.message, request.attachment_ids,
+                                                 session_id=session_id, principal=attachment_principal)
 
     if not (effective_message or "").strip():
         raise HTTPException(
@@ -357,8 +466,11 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
         from apps.api.jarvis_api.routes.attachments import get_attachment_meta_dicts
         from core.services.attachment_blocks import user_message_content_json
         _att_json = user_message_content_json(
-            get_attachment_meta_dicts(list(request.attachment_ids or []))
+            get_attachment_meta_dicts(list(request.attachment_ids or []),
+                                      session_id=session_id, principal=attachment_principal)
         )
+    except HTTPException:
+        raise
     except Exception:
         _att_json = None  # aldrig blokere en besked på en visnings-detalje
 
@@ -674,6 +786,11 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     except Exception:
         pass
 
+    # Capture the authenticated session instance before a new run is started.
+    # Missing proof keeps the pause producer unavailable without affecting chat.
+    from core.services import routine_pause_run_scope as _pause_run_scope
+    _pause_scope = _pause_run_scope.capture_if_enabled(session_id)
+
     if settings.server_authoritative_runs:
         # SERVER-AUTORITATIV: kør detached + abonnér på run-loggen fra offset 0.
         # Runnet lever uafhængigt af denne forbindelse → overlever app-baggrund.
@@ -685,7 +802,9 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
         # Single-flight pr. session: hvis et run allerede er LIVE i sessionen,
         # spawn ikke et samtidigt run (det klobber via active-run-singletonen →
         # begge fejler). Helper'en attacher + nudger i stedet. Se helper-docstring.
-        run_id, _attached = start_or_attach_user_run(
+        _pause_token = _pause_run_scope.current.set(_pause_scope)
+        try:
+            run_id, _attached = start_or_attach_user_run(
             message=model_message,
             original_message=request.message,
             session_id=session_id,
@@ -704,7 +823,9 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
             plan_mode=_plan_mode,
             surface=getattr(request, "surface", "") or "",
             **({"consent_text": _consent_text} if _consent_text is not None else {}),
-        )
+            )
+        finally:
+            _pause_run_scope.current.reset(_pause_token)
         if not _attached:
             # TTFT-uret starter HER: i det oejeblik runnet begynder, foer noget
             # er sendt mod udbyderen. Ved `_attached` er runnet allerede i gang
@@ -851,8 +972,16 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
                 except Exception:  # sporet maa ikke kunne forhindre oprydningen
                     pass
 
+        from core.services.projected_sse_output import project_sse_stream
+        from core.services.flade_terminal_provenance import detached_origin
+        terminal_origin = detached_origin(run_id, session_id)
+        terminal_subscriber = object() if terminal_origin is not None else None
         return StreamingResponse(
-            _subscribe(),
+            _render_offer_stream(project_sse_stream(_subscribe(), trusted_run_id=run_id,
+                                                   trusted_session_id=session_id,
+                                                   terminal_origin=terminal_origin,
+                                                   terminal_subscriber=terminal_subscriber),
+                                 http_request, session_id, run_id, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
@@ -884,17 +1013,43 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     else:
         legacy_iter = start_visible_run(**_legacy_args)
 
+    # Bind the direct stream to the actual, server-created native run before
+    # wrapping or translating it. Events in the stream cannot choose this id.
+    # Research/nudge/foreign wrappers stay unknown rather than being guessed.
+    trusted_direct_run = ''
+    try:
+        from core.services.attachment_authorization import current_verified_principal, require_session_owner
+        from core.services.visible_stream_gate_wrapper import verified_stream_run
+        principal = current_verified_principal()
+        if principal and principal == _uid:
+            require_session_owner(session_id, principal)
+            trusted_direct_run = verified_stream_run(legacy_iter, session_id=session_id, principal=principal)
+    except Exception:
+        logger.debug('direct stream run identity unavailable', exc_info=True)
+
+    if trusted_direct_run and _pause_scope is not None:
+        legacy_iter = _pause_run_scope.wrap(legacy_iter, _pause_scope)
+
     from core.services.plan_mode import wrap_stream as _plan_wrap_stream
     legacy_iter = _plan_wrap_stream(legacy_iter, enabled=_plan_mode)
 
+    terminal_origin = terminal_subscriber = None
+    if trusted_direct_run and http_request is not None and http_request.headers.get('X-Jarvis-Render-Ack') == 'v1':
+        from core.services.flade_render_ack_state import enabled as _render_enabled
+        if _render_enabled():
+            from core.services.flade_terminal_provenance import origin as _terminal_origin
+            terminal_origin = _terminal_origin(trusted_direct_run, session_id, object())
+            terminal_subscriber = object()
+    from core.services.tool_client_projection import _enabled as _projection_enabled
     v2_stream = translate_to_v2(
         legacy_iter,
-        run_id="",  # plukkes fra første legacy event
+        run_id=trusted_direct_run if _projection_enabled() else "",
         model=_eff_model,
         provider=_eff_provider,
         lane=settings.primary_model_lane,
         session_id=session_id,
         ping_interval_s=5.0,
+        terminal_origin=terminal_origin,
     )
 
     # Live session-broadcast (A): tee bruger-runnets v2-frames ind i run_follow-
@@ -946,8 +1101,17 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
             except Exception:
                 pass
 
+    from core.services.projected_sse_output import project_sse_stream
+    stream_capability = object()
+    projected = project_sse_stream(_broadcast_tee(), trusted_run_id=trusted_direct_run,
+                                   stream_capability=stream_capability, trusted_session_id=session_id,
+                                   terminal_origin=terminal_origin, terminal_subscriber=terminal_subscriber)
+    offered = (_render_offer_stream(projected, http_request, session_id, trusted_direct_run,
+                                    terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin)
+               if trusted_direct_run else _deferred_render_offer_stream(
+                   projected, http_request, session_id, stream_capability=stream_capability))
     return StreamingResponse(
-        _broadcast_tee(),
+        offered,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

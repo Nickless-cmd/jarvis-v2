@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { render } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { render, waitFor } from '@testing-library/react'
 import { ImageAnalysisProgress, erEgenUpload } from './ImageGeneration'
 
 /**
@@ -40,6 +40,13 @@ describe('erEgenUpload', () => {
 })
 
 describe('ImageAnalysisProgress', () => {
+  it('siger når forhåndsvisning blev afvist', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })))
+    const { container } = render(<ImageAnalysisProgress kilde="x.png" sti={JARVIS_EGET}
+      config={{ apiBaseUrl: 'http://server', authToken: 'token' }} />)
+    await waitFor(() => expect(container.textContent).toContain('Forhåndsvisning er ikke tilgængelig.'))
+    vi.unstubAllGlobals()
+  })
   it('viser INGEN ramme naar billedet allerede staar i traaden', () => {
     const { container } = render(<ImageAnalysisProgress kilde="foto.jpg" sti={EGET_UPLOAD} />)
     // Rundelinjen skal stadig vaere der — den baerer beskrivelsen.

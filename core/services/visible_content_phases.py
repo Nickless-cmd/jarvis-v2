@@ -209,9 +209,10 @@ class WorkContentProjection:
                 arguments = json.loads(arguments)
             except (ValueError, TypeError):
                 arguments = {}
+        from core.services.tool_client_projection import project_tool_arguments
         self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
             'name':str(function.get('name') or call.get('name') or 'tool'),
-            'input':arguments if isinstance(arguments, dict) else {}}))
+            'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {})}))
 
     def add_thinking(self, text: str) -> None:
         if self.thinking_index is None:

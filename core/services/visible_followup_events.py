@@ -14,7 +14,7 @@ backward compatibility — import from either module.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterator, Protocol, runtime_checkable
 
 
@@ -148,6 +148,9 @@ class ToolResult:
     # ALT: 4.885 af 4.885 gemte resultater paa CT105 18/9-2026. Live stod en
     # fejl alene i traaden; efter genindlaesning var den en succes.
     status: str = ""
+    client_card: dict | None = None
+    # Internal source evidence; not model, client, log or replay data.
+    source_ref: object | None = field(default=None, repr=False, compare=False)
 
 
 # Hvilke udfald er en FEJL. Ét sted paa serveren, fordi to steder afgoer det:

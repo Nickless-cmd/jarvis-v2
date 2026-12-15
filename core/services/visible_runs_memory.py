@@ -250,6 +250,11 @@ def _somatic_fra_sansearkivet() -> dict[str, object] | None:
 def _run_memory_postprocess(run: "_vr.VisibleRun", assistant_text: str) -> None:
     if not run.session_id:
         return
+    # Existing memory/tracker stores have no source dependency or revocation
+    # metadata. Suppress this derived write while either pilot is active.
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    if _unclassified_checkpoint_restricted():
+        return
     # Backstop for an explicit admission that a changed behavior has no test.
     # The preferred path is the structured flag_side_task call while the run
     # is live. This conservative scan only acts on one named source file and

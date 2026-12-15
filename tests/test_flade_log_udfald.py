@@ -19,7 +19,7 @@ def test_ukendt_udfald_afvises() -> None:
         FladeSnapshot(udfald="noget-andet")
 
 
-def test_run_id_persisteres_i_den_skrevne_loglinje(tmp_path, monkeypatch) -> None:
+def test_ukontrolleret_run_id_gemmes_ikke_i_loglinjen(tmp_path, monkeypatch) -> None:
     log_path = tmp_path / "flade_log.jsonl"
     monkeypatch.setattr(flade_log_route, "_LOG_PATH", log_path)
 
@@ -29,4 +29,4 @@ def test_run_id_persisteres_i_den_skrevne_loglinje(tmp_path, monkeypatch) -> Non
 
     assert svar.status_code == 202
     linje = json.loads(log_path.read_text(encoding="utf-8"))
-    assert linje["run_id"] == "visible-test-123"
+    assert "run_id" not in linje

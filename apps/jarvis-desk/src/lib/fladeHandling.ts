@@ -34,6 +34,7 @@ export type FladeFejlKode =
   | 'tool_failed'
   /** Serveren svarede, men svaret kan ikke bruges som fladeindhold. */
   | 'invalid_tool_result'
+  | 'outcome_unknown'
 
 export type FladeUdfald =
   | { status: 'delivered'; retryable: false }
@@ -72,6 +73,8 @@ export function beskrivUdfald(u: FladeUdfald): string {
       return 'kunne ikke sende'
     case 'invalid_tool_result':
       return 'svaret kunne ikke bruges'
+    case 'outcome_unknown':
+      return 'handlingens udfald er ukendt'
   }
 }
 
@@ -108,16 +111,73 @@ type DeferredOptions = {
 
 const vent = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** Start en adresseret tool-turn og vent på et eventuelt eksisterende approval-kort. */
-export async function udførDeferredTool(
+const igangvaerende = new Map<string, Promise<DeferredToolUdfald>>()
+
+/** Legacy calls remain independent; only verified pilot intentions coalesce. */
+export function udførDeferredTool(
   config: DeferredFetchConfig,
   request: DeferredToolRequest,
   options: DeferredOptions = {},
 ): Promise<DeferredToolUdfald> {
+  return udførEnDeferredTool(config, request, options)
+}
+
+async function udførEnDeferredTool(
+  config: DeferredFetchConfig,
+  request: DeferredToolRequest,
+  options: DeferredOptions,
+): Promise<DeferredToolUdfald> {
   const fetcher = options.fetcher ?? fetch
   const wait = options.wait ?? vent
+  let manifest: { id: string } | null = null
+  try {
+    const response = await fetcher(new URL('/chat/flade/action-manifest', config.apiBaseUrl), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.authToken ?? ''}` },
+      body: JSON.stringify(request.address),
+    })
+    const raw = await response.json() as { id?: unknown; mode?: unknown }
+    if (!response.ok) throw new Error('Fladens handling er ikke tilgængelig.')
+    if (raw.mode !== 'legacy') {
+      if (typeof raw.id !== 'string' || !/^[a-f0-9]{64}$/.test(raw.id)) throw new Error('Ugyldigt manifest')
+      manifest = { id: raw.id }
+    }
+  } catch {
+    return { status: 'failed', kode: 'component_unavailable', retryable: false,
+      besked: 'Fladens handling er ikke tilgængelig.', address: request.address }
+  }
+  if (!manifest) return sendDeferred(config, request, fetcher, wait, null)
+  const key = JSON.stringify([config.apiBaseUrl, config.authToken, request.address, manifest.id, request.tool, request.arguments])
+  const existing = igangvaerende.get(key)
+  if (existing) return existing
+  const work = sendDeferred(config, request, fetcher, wait, manifest).finally(() => igangvaerende.delete(key))
+  igangvaerende.set(key, work)
+  return work
+}
+
+async function sendDeferred(
+  config: DeferredFetchConfig,
+  request: DeferredToolRequest,
+  fetcher: typeof fetch,
+  wait: (ms: number) => Promise<void>,
+  manifest: { id: string } | null,
+): Promise<DeferredToolUdfald> {
+  const intentKey = manifest ? `jarvis-flade-intent-${manifest.id}` : ''
+  let actionId = ''
+  if (manifest) {
+    try {
+      actionId = sessionStorage.getItem(intentKey) || crypto.randomUUID()
+      sessionStorage.setItem(intentKey, actionId)
+    } catch {
+      return { status: 'failed', kode: 'component_unavailable', retryable: false,
+        besked: 'Handlingen kan ikke sikres i denne browser.', address: request.address }
+    }
+  }
+  const releaseIntent = () => {
+    try { if (manifest && sessionStorage.getItem(intentKey) === actionId) sessionStorage.removeItem(intentKey) } catch { /* Fail closed. */ }
+  }
   let sti = '/chat/flade/deferred-turn'
-  let body: unknown = request
+  let body: unknown = manifest ? { ...request, actionId,
+    address: { ...request.address, widgetInstanceId: manifest.id } } : request
   for (let forsøg = 0; forsøg < 400; forsøg += 1) {
     let response: Response
     try {
@@ -131,7 +191,7 @@ export async function udførDeferredTool(
       })
     } catch (fejl) {
       return {
-        status: 'failed', kode: 'tool_failed', retryable: true,
+        status: 'failed', kode: manifest ? 'outcome_unknown' : 'tool_failed', retryable: !manifest,
         besked: String((fejl as Error)?.message || fejl), address: request.address,
       }
     }
@@ -140,13 +200,13 @@ export async function udførDeferredTool(
       raw = await response.json() as Record<string, unknown>
     } catch {
       return {
-        status: 'failed', kode: 'invalid_tool_result', retryable: false,
-        besked: 'Serveren returnerede ikke JSON.', address: request.address,
+        status: 'failed', kode: manifest ? 'outcome_unknown' : 'invalid_tool_result', retryable: false,
+        besked: 'Serverens svar kunne ikke aflæses.', address: request.address,
       }
     }
     if (!response.ok) {
       return {
-        status: 'failed', kode: 'tool_failed', retryable: response.status >= 500,
+        status: 'failed', kode: response.status >= 500 && manifest ? 'outcome_unknown' : 'tool_failed', retryable: !manifest && response.status >= 500,
         besked: String(raw.detail || `HTTP ${response.status}`), address: request.address,
       }
     }
@@ -159,7 +219,14 @@ export async function udførDeferredTool(
     const address = (raw.address && typeof raw.address === 'object'
       ? raw.address : request.address) as DeferredTurnAddress
     if (raw.status === 'delivered' && 'result' in raw) {
+      releaseIntent()
       return { status: 'delivered', retryable: false, result: raw.result, address }
+    }
+    if (raw.status === 'recorded' && (raw.outcome === 'delivered' || raw.outcome === 'failed')) releaseIntent()
+    if (raw.status === 'failed') releaseIntent()
+    if (raw.status === 'unknown' || raw.status === 'recorded') {
+      return { status: 'failed', kode: 'outcome_unknown', retryable: false,
+        besked: String(raw.message || 'Handlingens udfald er ukendt.'), address }
     }
     const normal = normalisérUdfald(raw)
     if (normal.status === 'failed') return { ...normal, address }
@@ -169,7 +236,7 @@ export async function udførDeferredTool(
     }
   }
   return {
-    status: 'failed', kode: 'tool_failed', retryable: true,
+    status: 'failed', kode: 'outcome_unknown', retryable: false,
     besked: 'Godkendelsen udløb uden svar.', address: request.address,
   }
 }

@@ -39,7 +39,15 @@ def work_content_stream(function):
                         # Re-scanning here could hold whitespace and lose its delivery role.
                         yield _sse('delta', {**payload, 'phase': 'final_answer'})
                         continue
-                    parts = scanner.feed(str(payload.get('delta') or ''))
+                    source_text = str(payload.get('delta') or '')
+                    pending_before = bool(scanner.pending)
+                    parts = scanner.feed(source_text)
+                    if 'flade_release' in payload and (
+                        pending_before or scanner.pending or len(parts) != 1 or parts[0][1] != source_text
+                    ):
+                        # A buffered or changed source loses exact provenance;
+                        # never copy its offsets to another or partial delta.
+                        payload = {key: value for key, value in payload.items() if key != 'flade_release'}
                     if payload.get('phase') in ('commentary', 'final_answer'):
                         parts = [(payload['phase'], text) for _, text in parts]
                     yield_parts = encode(parts, payload)

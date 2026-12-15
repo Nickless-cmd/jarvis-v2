@@ -1,0 +1,168 @@
+import { describe, expect, it, vi } from 'vitest'
+import { RenderAckCoordinator } from './renderAck'
+
+describe('render ack coordinator', () => {
+  it('only reports an offered exact span and consumes its nonce once', async () => {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send)
+    c.offer({ type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+      surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 })
+    c.mounted(2, 5, 9)
+    expect(send).not.toHaveBeenCalled()
+    c.mounted(2, 5, 10)
+    c.mounted(2, 5, 10)
+    expect(send).toHaveBeenCalledTimes(1)
+    const [url, init] = send.mock.calls[0]!
+    expect(url).toBe('http://t/chat/render-ack')
+    expect(JSON.parse(init.body)).toMatchObject({ run_id:'run', session_id:'session', surface_id:'surface', outcome:'rendered' })
+  })
+
+  it('rejects foreign, malformed, mixed-connection and expired offers', () => {
+    let now = 0
+    const send = vi.fn()
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => now)
+    const offer = { type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+      surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 }
+    c.offer({ ...offer, session_id:'other' })
+    c.offer({ ...offer, revision:true })
+    c.mounted(2, 5, 10)
+    expect(send).not.toHaveBeenCalled()
+    c.offer(offer)
+    c.offer({ ...offer, connection_id:'other', surface_id:'other' })
+    now = 2000
+    c.mounted(2, 5, 10)
+    expect(send).not.toHaveBeenCalled()
+    c.close()
+    c.offer(offer)
+    c.mounted(2, 5, 10)
+    expect(send).not.toHaveBeenCalled()
+  })
+})
+
+it('allows only a timely failed report after terminal, then clears the offer', () => {
+  vi.useFakeTimers()
+  try {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
+    const offer = { type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+      surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 }
+    c.offer(offer)
+    vi.advanceTimersByTime(1000)
+    c.finish()
+    c.offer({ ...offer, surface_id:'new', block_index:3 })
+    c.mounted(2, 5, 10, 'turn')
+    c.failed(2, 5, 10, 'wrong-turn')
+    expect(send).not.toHaveBeenCalled()
+    c.failed(2, 5, 10, 'turn')
+    c.failed(2, 5, 10, 'turn')
+    c.failed(3, 5, 10, 'turn')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('render_failed')
+
+    const expired = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
+    expired.offer(offer)
+    vi.advanceTimersByTime(1500)
+    expired.finish()
+    vi.advanceTimersByTime(500)
+    expired.failed(2, 5, 10, 'turn')
+    expect(send).toHaveBeenCalledTimes(1)
+  } finally { vi.useRealTimers() }
+})
+
+it('retries an authenticated pending failure after terminal', async () => {
+  const send = vi.fn().mockResolvedValueOnce(new Response(null, {status:425}))
+    .mockResolvedValueOnce(new Response(null, {status:204}))
+  const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
+  c.offer({ type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+    surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 })
+  c.failed(2, 5, 10, 'turn')
+  await Promise.resolve(); await Promise.resolve()
+  c.finish()
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  expect(JSON.parse(send.mock.calls[1]![1].body).outcome).toBe('render_failed')
+  c.close()
+})
+
+it('bounds retries when pending arrives after terminal and stops on close', async () => {
+  vi.useFakeTimers()
+  try {
+    let resolveFirst!: (response: Response) => void
+    const send = vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { resolveFirst = resolve }))
+      .mockResolvedValue(new Response(null, {status:425}))
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
+    c.offer({ type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+      surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 })
+    c.failed(2, 5, 10, 'turn')
+    c.finish()
+    resolveFirst(new Response(null, {status:425}))
+    await Promise.resolve(); await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(send.mock.calls.length).toBeGreaterThan(1)
+    c.close()
+    const count = send.mock.calls.length
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(send).toHaveBeenCalledTimes(count)
+  } finally { vi.useRealTimers() }
+})
+
+it('does not abort an already sent rendered claim on normal completion', () => {
+  const send = vi.fn().mockImplementation(() => new Promise<Response>(() => {}))
+  const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send)
+  c.offer({ type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+    surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 })
+  c.mounted(2, 5, 10)
+  c.finish()
+  expect(send.mock.calls[0]![1].signal.aborted).toBe(false)
+  c.close()
+  expect(send.mock.calls[0]![1].signal.aborted).toBe(true)
+})
+
+it('retries a lost late response without inventing success', async () => {
+  const onAccepted = vi.fn()
+  const send = vi.fn().mockRejectedValueOnce(new Error('synthetic disconnect'))
+    .mockResolvedValueOnce(new Response(null, {status:204}))
+  const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn', onAccepted)
+  c.offer({ type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+    surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 })
+  c.failed(2, 5, 10, 'turn')
+  await Promise.resolve(); await Promise.resolve()
+  expect(onAccepted).not.toHaveBeenCalled()
+  c.finish()
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(onAccepted).toHaveBeenCalledWith('session'))
+  c.close()
+})
+
+it('allows an in-flight terminal failure response beyond the retry deadline', async () => {
+  vi.useFakeTimers()
+  try {
+    let resolve!: (response: Response) => void
+    const send = vi.fn().mockImplementation(() => new Promise<Response>(done => { resolve = done }))
+    const onAccepted = vi.fn()
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn', onAccepted)
+    c.offer({ type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+      surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 })
+    c.failed(2, 5, 10, 'turn')
+    c.finish()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(send.mock.calls[0]![1].signal.aborted).toBe(false)
+    resolve(new Response(null, {status:204}))
+    await Promise.resolve(); await Promise.resolve()
+    expect(onAccepted).toHaveBeenCalledWith('session')
+    c.close()
+  } finally { vi.useRealTimers() }
+})
+
+it('bounds a terminal failure response wait', async () => {
+  vi.useFakeTimers()
+  try {
+    const send = vi.fn().mockImplementation(() => new Promise<Response>(() => {}))
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
+    c.offer({ type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+      surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 })
+    c.failed(2, 5, 10, 'turn')
+    c.finish()
+    await vi.advanceTimersByTimeAsync(12001)
+    expect(send.mock.calls[0]![1].signal.aborted).toBe(true)
+  } finally { vi.useRealTimers() }
+})

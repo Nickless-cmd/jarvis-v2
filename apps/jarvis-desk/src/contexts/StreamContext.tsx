@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { lavVaerdiLager, type VaerdiLager } from '../lib/vaerdiLager'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { startStream, type StreamControl, type StreamError } from '../lib/streamClient'
@@ -13,6 +13,9 @@ import type { CanonicalError } from '../lib/canonicalError'
 import { setStreamActive } from '../lib/sharedRead'
 import { maaPolle } from '../lib/ro'
 import { reportUnauthorized } from '../lib/authEvents'
+import { RenderAckCoordinator } from '../lib/renderAck'
+import { RenderAckContext } from '../lib/renderAckContext'
+import { SessionContext } from './SessionContext'
 
 /** Struktureret bruger-vendt fejl (unified fejl-system, central_error_envelope).
  *  Kommer fra backendens `error`-system_event ELLER klient-side StreamError. */
@@ -275,6 +278,22 @@ export function StreamProvider({
   const [streamError, setStreamError] = useState<StreamErrorInfo | null>(null)
   const canonical = useCanonicalError()  // Fase 2: canonical fejl-lag (parallelt m. streamError)
   const controlRef = useRef<StreamControl | null>(null)
+  const ackRef = useRef<RenderAckCoordinator | null>(null)
+  const ackConfigRef = useRef({ baseUrl: config.apiBaseUrl, token: config.authToken })
+  useLayoutEffect(() => {
+    const previous = ackConfigRef.current
+    if (previous.baseUrl !== config.apiBaseUrl || previous.token !== config.authToken) {
+      ackRef.current?.close()
+      ackRef.current = null
+      setAckCoordinator(null)
+      ackConfigRef.current = { baseUrl: config.apiBaseUrl, token: config.authToken }
+    }
+  }, [config.apiBaseUrl, config.authToken])
+  const sessionContext = useContext(SessionContext)
+  const sessionContextRef = useRef(sessionContext)
+  sessionContextRef.current = sessionContext
+  const [ackCoordinator, setAckCoordinator] = useState<RenderAckCoordinator | null>(null)
+  useEffect(() => () => { ackRef.current?.close(); ackRef.current = null }, [])
   const runIdRef = useRef<string | null>(null)
   const startedAtRef = useRef<number>(0)
   const [elapsedMs, setElapsedMs] = useState(0)
@@ -429,12 +448,24 @@ export function StreamProvider({
     // Nulstil den synlige tur ved SEND — ikke først når serveren senere har
     // tildelt et run-id. Første message_start har ofte tomt id og kan derfor
     // ikke alene skelne et nyt run fra et replay af det gamle.
-    dispatch({ type: 'system_event', kind: 'client_turn_start', payload: {} })
+    ackRef.current?.close()
+    const ackTurn = config.authToken && globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : ''
+    const ack = ackTurn && config.authToken
+      ? new RenderAckCoordinator(config.apiBaseUrl, config.authToken, opts.sessionId, fetch, () => performance.now(), ackTurn,
+          sessionId => {
+            const current = sessionContextRef.current
+            if (current?.activeId === sessionId) void current.refreshMessages()
+          })
+      : null
+    ackRef.current = ack
+    setAckCoordinator(ack)
+    dispatch({ type: 'system_event', kind: 'client_turn_start', payload: { ackTurn } })
     deskRunBridge()?.setRunAuth?.(config.apiBaseUrl, config.authToken)
     controlRef.current?.abort()
     const minKoersel = ++controlGenRef.current
     const koerslenErAktuel = () => controlGenRef.current === minKoersel
     let segmentRecovering = false
+    let pauseHistoryRequested = false
     controlRef.current = startStream(
       {
         apiBaseUrl: config.apiBaseUrl,
@@ -455,8 +486,19 @@ export function StreamProvider({
         autoReconnect: false,
       },
       {
+        ...(ack ? { onRenderOffer: (offer: unknown) => { if (koerslenErAktuel()) ack.offer(offer) } } : {}),
         onEvent: (e: StreamEvent) => {
           if (!koerslenErAktuel()) return
+          if (e.type === 'system_event' && e.kind === 'routine_pause_available' && !pauseHistoryRequested) {
+            const payload = (e.payload || {}) as Record<string, unknown>
+            const current = sessionContextRef.current
+            const credentials = ackConfigRef.current
+            if (runIdRef.current && payload.run_id === runIdRef.current && current?.activeId === opts.sessionId &&
+                credentials.baseUrl === config.apiBaseUrl && credentials.token === config.authToken && config.authToken) {
+              pauseHistoryRequested = true
+              void current.refreshMessages()
+            }
+          }
           if (e.type === 'message_delta') segmentRecovering = e.delta.stop_reason === 'recovering'
           connectionHealthyRef.current = true
           // En frame er landet: er vi ved at genforbinde, er vi det ikke
@@ -506,6 +548,7 @@ export function StreamProvider({
         // vandmaerke. Uden denne linje ville genforbindelsen vaere USYNLIG —
         // skaermen stod stille indtil 90s-vagten fyrede «haengt».
         onReconnecting: () => {
+          ack?.reconnect()
           connectionHealthyRef.current = false
           setOverride('reconnecting')
         },
@@ -514,6 +557,7 @@ export function StreamProvider({
           setOverride('hung')
         },
         onInterrupted: () => {
+          ack?.close()
           connectionHealthyRef.current = false
           // streamClient har udtoemt sin cursor-genoptagelse. Proev nu den
           // sikre session-reattach, foer vi viser det manuelle sidste-udvej-kort.
@@ -521,6 +565,7 @@ export function StreamProvider({
           else setOverride('interrupted')
         },
         onError: (err) => {
+          ack?.close()
           if (err.statusCode === 401) reportUnauthorized()
           // Netværksfejl → genforbind AUTOMATISK til det levende run (re-attach,
           // ikke re-POST). Andre fejl → vis struktureret fejl-banner.
@@ -538,9 +583,11 @@ export function StreamProvider({
         onComplete: () => {
           if (!koerslenErAktuel()) return
           if (segmentRecovering && opts.sessionId) {
+            ack?.close()
             reattach(opts.sessionId)
             return
           }
+          ack?.finish()
           connectionHealthyRef.current = true
           deskRunBridge()?.setActiveRun?.(null)
           // Terminal-garanti klient-side: ved bruger-abort kappes forbindelsen
@@ -554,6 +601,7 @@ export function StreamProvider({
   }, [config, reattach, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
 
   const abort = useCallback(async () => {
+    ackRef.current?.close()
     const runId = controlRef.current?.getRunId() ?? runIdRef.current
     // R3: server-cancel FØR lokal abort. Men hvis runnet allerede er dødt
     // server-side (proces-/loop-død) fejler cancelRun — det MÅ ikke blokere
@@ -820,5 +868,5 @@ export function StreamProvider({
   const lager = useRef<VaerdiLager<StreamContextValue> | null>(null)
   if (lager.current === null) lager.current = lavVaerdiLager(value)
   useLayoutEffect(() => { lager.current!.saet(value) }, [value])
-  return <StreamContext.Provider value={lager.current}>{children}</StreamContext.Provider>
+  return <RenderAckContext.Provider value={ackCoordinator}><StreamContext.Provider value={lager.current}>{children}</StreamContext.Provider></RenderAckContext.Provider>
 }

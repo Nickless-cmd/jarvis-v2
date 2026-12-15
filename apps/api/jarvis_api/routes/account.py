@@ -575,8 +575,7 @@ async def account_mcp_revoke(server_name: str) -> dict[str, Any]:
 
 
 @router.post("/mcp/{server_name}/apps/call")
-async def account_mcp_app_call(server_name: str,
-                               payload: dict = Body(default={})) -> dict[str, Any]:
+async def account_mcp_app_call(server_name: str) -> dict[str, Any]:
     """MCP App -> dens egen godkendte server.
 
     View'et har ingen token og kan ikke kalde API'et direkte; den sandboxede
@@ -586,32 +585,16 @@ async def account_mcp_app_call(server_name: str,
     snap = current_context_snapshot()
     if _current_role(snap.get("user_id") or "") != "owner":
         raise HTTPException(status_code=403, detail="Kun owner kan bruge MCP Apps")
-    tool = str((payload or {}).get("tool") or "").strip()
-    arguments = (payload or {}).get("arguments") or {}
-    if not tool or not isinstance(arguments, dict):
-        raise HTTPException(status_code=400, detail="tool og arguments er påkrævet")
-    from core.services.mcp_manager import call_raw
-    result = await asyncio.to_thread(call_raw, server_name, tool, arguments)
-    if result.get("status") == "error":
-        return {
-            "content": [{"type": "text", "text": str(result.get("error") or "MCP-kaldet fejlede")}],
-            "isError": True,
-        }
-    return result
+    raise HTTPException(status_code=503, detail="MCP App er midlertidigt utilgængelig")
 
 
 @router.post("/mcp/{server_name}/apps/resource")
-async def account_mcp_app_resource(server_name: str,
-                                   payload: dict = Body(default={})) -> dict[str, Any]:
-    """MCP App -> `resources/read` på dens egen godkendte server."""
+async def account_mcp_app_resource(server_name: str) -> dict[str, Any]:
+    """Hold broen lukket, indtil dokumentets identitet kan verificeres."""
     snap = current_context_snapshot()
     if _current_role(snap.get("user_id") or "") != "owner":
         raise HTTPException(status_code=403, detail="Kun owner kan bruge MCP Apps")
-    uri = str((payload or {}).get("uri") or "").strip()
-    if not uri:
-        raise HTTPException(status_code=400, detail="uri er påkrævet")
-    from core.services.mcp_manager import read_resource
-    return await asyncio.to_thread(read_resource, server_name, uri)
+    raise HTTPException(status_code=503, detail="MCP App er midlertidigt utilgængelig")
 
 
 @router.get("/quota")

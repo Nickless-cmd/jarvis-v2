@@ -79,9 +79,19 @@ class ClosingConnection(sqlite3.Connection):
 class PooledConnection(sqlite3.Connection):
     """Som ClosingConnection men LUKKER IKKE ved __exit__/close() — poolen ejer
     livscyklussen (thread-local genbrug). __exit__ committer/rollbacker som normalt."""
+    def set_authorizer(self, callback):
+        if getattr(self, '_jarvis_generation_scope', None) is not None:
+            raise RuntimeError('session capability owns authorizer')
+        super().set_authorizer(callback)
+        self._jarvis_existing_authorizer = callback
+
     def __exit__(self, exc_type, exc_value, traceback):
         # commit på succes / rollback på fejl (super), MEN behold forbindelsen åben.
-        return super().__exit__(exc_type, exc_value, traceback)
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            from core.runtime.session_generation_live_fence import reset
+            reset(self)
 
     def close(self):  # no-op — brug _hard_close_pooled() for rigtig lukning
         pass
@@ -339,6 +349,8 @@ def connect() -> sqlite3.Connection:
         conn = None
     if conn is not None:
         try:
+            from core.runtime.session_generation_live_fence import reset
+            reset(conn)
             if conn.in_transaction:
                 conn.rollback()          # defensivt: ryd evt. efterladt transaktion
             conn.execute("SELECT 1")     # liveness — billigt ift. fuld connect

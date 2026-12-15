@@ -77,316 +77,11 @@ def _med_udgivne_filer(blocks: list[dict], run: "_vr.VisibleRun") -> list[dict]:
         return blocks
 
 
-# Bloktyper der er noget man SER PÅ midt i en forklaring. Resten — `file`
-# (pdf, docx, xlsx, pptx, zip) — er en leverance man HENTER, og den hører til
-# svaret som helhed, ikke til det sted i tankestrømmen hvor den blev dannet.
-_SET_FOR_OEJET = frozenset({"image", "video"})
-
-
-def _indsaet_ved_deres_vaerktoej(
-    blocks: list[dict], filer: list[dict],
-) -> list[dict]:
-    """Sæt hver udgiven fil på sin plads — to slags filer, to pladser.
-
-    ## Hvad der var galt (13/9-2026)
-
-    Målt på en ægte besked: 50 blokke, hvor begge billeder lå på plads 49 og
-    50 — efter fyrre `progress`-blokke. Bjørn: «hans billeder kommer først
-    efter streamen er slut i stedet for inde i streamen hvor de faktisk bliver
-    lavet». Begge dele kom af ét udtryk: `list(blocks) + as_blocks(poster)`.
-
-    ## Og hvad der stadig var galt (27/10-2026)
-
-    Bjørn, to gange: «den ligger stadig i toppen af din besked istedet for
-    bunden af din besked». En PDF dannet tidligt i turen stod på **blok 13 af
-    124** — øverst, før al den prosa der handlede om den. Ankringen gjorde
-    præcis hvad den skulle for et billede, og det forkerte for et dokument.
-
-    ## Delingen
-
-    Et billede eller en video **illustrerer** det der tales om netop dér, så
-    den bliver ved sit værktøj. En dokumentfil er svarets **leverance** — man
-    henter den når man har læst — så den lægges under prosaen, efter den
-    sidste blok der ikke er værktøjsstøj.
-
-    En mediefil uden anker — eller hvis værktøj ikke står i blokkene — lægges
-    bagerst som før. Et gæt på en placering ville være værre: et billede ved
-    den forkerte tekst læses som hørende til den.
-    """
-    if not filer:
-        return blocks
-    # Markøren går FØRST: en flade forfatteren selv har placeret skal ikke
-    # flyttes af en anker-regel bagefter.
-    blocks, filer = _monter_paa_plads(blocks, filer)
-    return _indsat_ved_anker(blocks, filer)
-
-
-def _indsat_ved_anker(blocks: list[dict], filer: list[dict]) -> list[dict]:
-    """Indsæt hver mediefil lige efter sit eget værktøj (`tool_use_id`)."""
-    if not filer:
-        return blocks
-    efter_id: dict[str, list[dict]] = {}
-    bagerst: list[dict] = []
-    for f in filer:
-        tid = str(f.get("tool_use_id") or "")
-        if tid:
-            efter_id.setdefault(tid, []).append(f)
-        else:
-            bagerst.append(f)
-
-    ud: list[dict] = []
-    for b in blocks:
-        ud.append(b)
-        tid = str(b.get("tool_use_id") or "")
-        if tid and tid in efter_id:
-            ud.extend(efter_id.pop(tid))
-    # Filer hvis vaerktoej ikke stod i blokkene skal stadig med — ellers ville
-    # en manglende `progress`-blok faa billedet til at forsvinde helt.
-    for rest in efter_id.values():
-        bagerst.extend(rest)
-    return ud + bagerst
-
-
-_PLADS_RE = re.compile(r"⟦flade:([A-Za-z0-9_.:\-]{1,128})⟧")
-
-
-def _monter_paa_plads(
-    blocks: list[dict], filer: list[dict],
-) -> tuple[list[dict], list[dict]]:
-    """Montér hver flade dér hvor forfatteren satte dens markør.
-
-    ## Hvorfor placeringen flyttede ud af koden (9/12-2026, Bjørn)
-
-    Indtil nu havde placeringen ÉN ejer: en regel. En widget blev lagt i
-    bunden, fordi `vis_widget` typisk kaldes i en runde FØR teksten skrives,
-    så dens naturlige indeks var øverst. Reglen løste et ægte problem — men
-    den gjorde samtidig kompositionen umulig: tre flader genereret under
-    arbejdet endte altid i samme bunke, uanset hvad svaret handlede om.
-
-    Bjørn ophævede reglen: «Der er forskel på, hvornår en præsentation bliver
-    genereret, og hvor du vælger at placere den i slutsvaret.» Placeringen er
-    forfatterens valg, ikke værktøjskaldets indeks.
-
-    ## Hvorfor en markør i TEKSTEN
-
-    `vis_widget` returnerer `⟦flade:<attachment_id>⟧`. Skrives den i
-    slutsvaret, splittes tekstblokken og fladen monteres præcis der. Fordi
-    markøren ligger i tekstblokken og ikke i en sideordnet tabel, følger
-    placeringen med gennem persistens, replay og alle tre klienter uden at én
-    af dem behøver egen logik.
-
-    Ukendt id → markøren bliver stående i teksten. Et forsvundet id skal kunne
-    ses; en flade der stille forsvinder er værre end en synlig fejl.
-    """
-    if not filer:
-        return blocks, filer
-    efter_id: dict[str, dict] = {}
-    for f in filer:
-        aid = str(f.get("attachment_id") or "")
-        if aid:
-            efter_id.setdefault(aid, f)
-    if not efter_id:
-        return blocks, filer
-
-    ud: list[dict] = []
-    brugte: set[str] = set()
-    for b in blocks:
-        if not (isinstance(b, dict) and b.get("type") == "text"
-                and isinstance(b.get("text"), str)):
-            ud.append(b)
-            continue
-        tekst = b["text"]
-        if "⟦flade:" not in tekst:
-            ud.append(b)
-            continue
-
-        dele: list[dict] = []
-        sidste = 0
-        brugt_her = False
-        for m in _PLADS_RE.finditer(tekst):
-            aid = m.group(1)
-            fil = efter_id.get(aid)
-            if fil is None:
-                logger.warning(
-                    "visible_runs_outcomes: ukendt flade-markoer «%s» — "
-                    "markoeren bliver staaende", aid,
-                )
-                continue
-            foer = tekst[sidste:m.start()]
-            if foer.strip():
-                dele.append({**b, "text": foer})
-            dele.append(fil)
-            brugte.add(aid)
-            brugt_her = True
-            sidste = m.end()
-
-        if not brugt_her:
-            ud.append(b)
-            continue
-        rest = tekst[sidste:]
-        if rest.strip():
-            dele.append({**b, "text": rest})
-        ud.extend(dele or [b])
-
-    return ud, [f for f in filer if str(f.get("attachment_id") or "") not in brugte]
-
-
-def _with_thinking_block(
-    blocks: list[dict], run: "_vr.VisibleRun", reasoning: str,
-) -> list[dict]:
-    """Sæt turens tænkning FORREST i blok-arrayet, hvis der blev tænkt.
-
-    Ræsonneringens tekst har altid været persisteret i sin egen kolonne
-    (`chat_messages.reasoning_content`), men lå UDEN FOR blok-arrayet — og
-    klienten renderer efter blokke. Derfor forsvandt tænkningen fra tråden i
-    samme øjeblik streamen sluttede: den var gemt, men ikke et sted nogen så på.
-
-    Varigheden kommer fra visible_thinking_trace, som måler i SSE-laget hvor
-    tænkningen faktisk åbner og lukker. Er der ingen måling (fx en model der
-    ikke tænker), lægges ingen blok — en «Tænkte i 0 s»-linje ville være støj.
-
-    Blokken lægges FØRST, fordi tænkningen kom først. ChatGPT viser den samme
-    sted: sammenfoldet over svaret, ikke under det.
-    """
-    seconds = None
-    try:
-        from core.services import visible_thinking_trace
-        seconds = visible_thinking_trace.take_seconds(str(run.run_id or ""))
-    except Exception:
-        seconds = None
-
-    # Byggeren laegger nu turens tanker paa deres EGNE pladser (se
-    # visible_turn_blocks: «think»-markoerer i interleave). Er de der, maa vi
-    # ikke ogsaa haenge en samlet kopi i toppen — saa stod den foerste tanke to
-    # gange. Varigheden hoerer stadig til, og den gives til den foerste tanke.
-    for b in (blocks or []):
-        if isinstance(b, dict) and b.get("type") == "thinking":
-            if seconds is not None and "seconds" not in b:
-                b["seconds"] = seconds
-            return blocks
-
-    text = str(reasoning or "").strip()
-    if seconds is None and not text:
-        return blocks
-
-    block: dict = {"type": "thinking"}
-    if seconds is not None:
-        block["seconds"] = seconds
-    if text:
-        # Halen er nok: klienten viser den foldet ud, og en hel ræsonnering kan
-        # være titusinder af tegn. Den fulde tekst bliver i reasoning_content.
-        block["text"] = text[-4000:]
-    return [block, *blocks]
-
-
-
-def _med_tabt_optakt(tekst: str, blokke: object) -> str:
-    """Giv `content` den optakt som blokkene har, men teksten mangler.
-
-    ## Maalt 7/10-2026
-
-    250 assistent-svar fra to doegn, flerblok-ture sammenlignet blok for blok:
-
-        content == alle tekstblokke          6
-        content == tekstblokke UDEN den 1.   179
-        hverken eller                        47
-
-    Altsaa: **77 % af svarene mangler deres aabning i `content`.** Og det er
-    ikke kosmetik — `recent_chat_session_messages` og
-    `chat_session_messages_since_last_compact` laeser begge `content`, saa den
-    historik Jarvis ser af sine EGNE svar mangler deres foerste afsnit. Det
-    tabte er substans, ikke stoej: «Tak — jeg er her. Og jeg kommer tilbage til
-    noget der ikke er afsluttet: genstarten fra …».
-
-    ## Hvorfor det sker
-
-    `content` er `visible_output_text`, som den agentiske loekke samler. Det
-    FOERSTE tekst-segment streames foer loekken begynder at samle, saa det
-    lander kun i akkumulatorens `text_segments` — og dermed kun i blokkene.
-
-    ## Hvorfor rettelsen sidder HER og kun PREPENDER
-
-    Den kunne bygges af blokkene i stedet, men saa ville den gaa uden om alt
-    det `normalized` allerede har vaeret igennem: leak-saneringen og
-    `normalize_markdown_structure`. Derfor roeres selve svaret ikke — der
-    saettes kun det foran som blokkene har og teksten mangler, og kun naar
-    blokkenes tekst ENDER paa svaret. Gaelder det ikke, er forskellen noget
-    andet end en tabt optakt, og saa lader vi den vaere.
-
-    Self-safe: en fejl her maa aldrig koste et gemt svar.
-    """
-    try:
-        if not isinstance(blokke, list) or not tekst.strip():
-            return tekst
-        dele = [str(b.get("text") or "") for b in blokke
-                if isinstance(b, dict) and b.get("type") == "text"]
-        dele = [d for d in dele if d.strip()]
-        if len(dele) < 2:
-            return tekst
-        hel = "\n\n".join(dele)
-        n_hel, n_tekst = _ws(hel), _ws(tekst)
-        if n_hel == n_tekst or not n_hel.endswith(n_tekst):
-            return tekst
-        # Find optakten i den UNORMALISEREDE streng, saa den bevares som skrevet.
-        for i in range(1, len(dele)):
-            if _ws("\n\n".join(dele[i:])) == n_tekst:
-                return "\n\n".join(dele[:i]) + "\n\n" + tekst
-        return tekst
-    except Exception as exc:
-        logger.warning("kunne ikke genskabe tabt optakt: %s", exc)
-        return tekst
-
-
-def _ws(s: str) -> str:
-    """Samme normalisering som klienternes `assistantNorm`."""
-    import re as _re
-    return _re.sub(r"\s+", " ", s or "").strip()
-
-
-def _er_kun_reaktion(run: "_vr.VisibleRun", tekst: str) -> bool:
-    """Er turens tekst blot det emoji turen selv satte som reaktion?
-
-    Bjørn 10/12-2026: «den reaktion som du sætter lander osse som dit svar».
-    Målt i `chat_messages`: tre assistent-rækker havde `content` = præcis det
-    satte emoji, og hver af dem bar en `text`-blok med samme tegn. Emojiet var
-    altså ikke en runtime-syntese — det var turens tekst, skrevet oveni den
-    reaktion der allerede stod på brugerens besked. Brugeren fik det samme
-    tegn to steder: som reaktion og som svar-boble.
-
-    Reaktionen ER svaret når turen ikke har andet at sige. Derfor skal den
-    ikke også persisteres som en besked. Værnet kræver at emojiet faktisk blev
-    sat i DENNE kørsel — et svar der tilfældigvis er et emoji uden en reaktion
-    bag sig rammes ikke.
-
-    Self-safe: en fejl her må aldrig koste et gemt svar.
-    """
-    ren = str(tekst or "").strip()
-    if not ren:
-        return False
-    try:
-        from core.services.message_feedback import SUPPORTED_REACTIONS
-    except Exception:
-        return False
-    if ren not in SUPPORTED_REACTIONS:
-        return False
-    sid = str(getattr(run, "session_id", "") or "")
-    start = str(getattr(run, "started_at", "") or "")
-    if not sid:
-        return False
-    try:
-        from core.runtime.db import connect
-        with connect() as conn:
-            row = conn.execute(
-                """SELECT 1 FROM message_reaction_events
-                   WHERE session_id = ? AND actor_kind = 'assistant'
-                     AND actor_id = 'jarvis' AND reaction = ?
-                     AND (? = '' OR julianday(created_at) >= julianday(?))
-                   LIMIT 1""",
-                (sid, ren, start, start),
-            ).fetchone()
-        return row is not None
-    except Exception:
-        return False
+from core.services.visible_outcome_blocks import (
+    _SET_FOR_OEJET, _indsaet_ved_deres_vaerktoej, _indsat_ved_anker,
+    _monter_paa_plads, _with_thinking_block, _med_tabt_optakt, _ws,
+    _PLADS_RE, _er_kun_reaktion, sanitize_text_blocks,
+)
 
 
 def _persist_session_assistant_message(
@@ -410,17 +105,15 @@ def _persist_session_assistant_message(
     # Her er choke-punktet: ALT der bliver til en assistent-besked passerer
     # denne funktion. Normaliseringen degraderer en uparsebar blok til en
     # ærlig tekst frem for at lade rå JSON stå som om den var en flade.
-    # Fail-open: fejler den, gemmes teksten uændret. Idempotent — er blokken
-    # allerede degraderet på en tidligere gren, findes markøren ikke længere.
-    # Tjekker ``"jarvis-ui"`` (ikke kun ``"```jarvis-ui"``) så bare blokke
-    # uden fence også rammes af samme validering.
-    if "jarvis-ui" in normalized:
-        try:
-            from core.services.jarvis_ui_guard import normalisér as _normalisér_flader
-            normalized = _normalisér_flader(
-                normalized, run_id=str(getattr(run, "run_id", "") or ""))
-        except Exception:
-            logger.debug("flade-værn: normalisering fejlede ved persist", exc_info=True)
+    # Den samme fail-closed gate bruges her også for kaldere, der ikke har
+    # streamet gennem den. Ukendt eller ufuldstændig flade bliver aldrig rå.
+    try:
+        from core.services.flade_stream_gate import FladeReleaseGate
+        gate = FladeReleaseGate(run_id=str(getattr(run, "run_id", "") or ""), fail_closed=True)
+        normalized = gate.feed(normalized) + gate.flush()
+    except Exception:
+        logger.debug("flade-værn: validering fejlede ved persist")
+        normalized = "En flade kunne ikke vises."
     # B-skiven (4/12-2026): adoption/ekspressivitet — hvert svar tælles, med og
     # uden flade, så nævneren er alle svar. Fail-open.
     if normalized:
@@ -671,19 +364,30 @@ def _persist_session_assistant_message(
                 import json as _json
                 _blokke = _with_thinking_block(blocks, run, str(reasoning_content or ""))
                 _blokke = _med_udgivne_filer(_blokke, run)
+                _blokke = sanitize_text_blocks(_blokke, run_id=str(getattr(run, 'run_id', '') or ''))
                 _blokke = _normaliser_tekstblokke(_blokke)
+                _blokke = sanitize_text_blocks(_blokke, run_id=str(getattr(run, 'run_id', '') or ''))
                 content_json = _json.dumps(_blokke, ensure_ascii=False)
         except Exception:
             content_json = None
+            _blokke = None
 
     normalized = _med_tabt_optakt(normalized, _blokke)
 
+    _render_run = ''
+    try:
+        from core.services.flade_render_ack_state import enabled as _render_enabled
+        if _render_enabled():
+            _render_run = str(run.run_id or '')
+    except Exception:
+        pass
     message = _append_chat_message_with_retry(
         session_id=run.session_id,
         role="assistant",
         content=normalized,
         reasoning_content=str(reasoning_content or ""),
         content_json=content_json,
+        **({'run_id': _render_run} if _render_run else {}),
     )
     # HVILKET RUN SKREV DEN (6/10-2026). Uden denne linje har klienten ingen
     # præcis nøgle og må afdublere sin bro-kopi på en byte-sammenligning af
@@ -716,6 +420,7 @@ def _persist_session_assistant_message(
         from core.eventbus.bus import event_bus
         event_bus.publish("channel.chat_message_appended", {
             "session_id": run.session_id,
+            "run_id": run.run_id,
             "message": message,
             "source": "visible-run",
         })
@@ -784,6 +489,7 @@ def _append_chat_message_with_retry(
     tool_name: str | None = None,
     tool_arguments: dict[str, object] | None = None,
     full_content: str | None = None,
+    run_id: str = '',
     _backoffs: tuple[float, ...] = (0.2, 0.5),
 ) -> dict[str, object]:
     """H5 persist-retry (spec §11.2 P5): persistering må ALDRIG tabes tavst pga.
@@ -812,6 +518,7 @@ def _append_chat_message_with_retry(
                 tool_name=tool_name,
                 tool_arguments=tool_arguments,
                 full_content=full_content,
+                **({'run_id': run_id} if run_id else {}),
             )
         except sqlite3.OperationalError as exc:
             text = str(exc).lower()
@@ -1205,6 +912,7 @@ def set_last_visible_run_outcome(
 ) -> None:
     from core.services.visible_preview_crypto import preview_til_skrivning
     text_preview = preview_til_skrivning(text_preview, lambda t: t)
+    error = preview_til_skrivning(error, lambda t: t)
     finished_at = datetime.now(UTC).isoformat()
     outcome = {
         "run_id": run.run_id,
@@ -1277,62 +985,6 @@ def set_last_visible_run_outcome(
                     no_model_call=_no_model_call),
         name=f"outcome-persist-{str(run.run_id)[:10]}", daemon=True,
     ).start()
-
-
-def persist_visible_run_start(run: "_vr.VisibleRun") -> None:
-    """Skriv en ``running``-række i ``visible_runs`` i det øjeblik runnet starter.
-
-    Baggrund (målt 12/9-2026): rækken blev KUN skrevet ved afslutning
-    (``_persist_visible_run_outcome`` kræver ``finished_at``). Et run hvis
-    daemon-tråd blev dræbt af en genstart efterlod derfor INTET spor — hverken
-    i ``visible_runs`` eller i in-flight-trackeren. Wakeup-dispatcheren satte
-    ``dispatched: True`` (fordi tråden startede), men der kom aldrig et svar, og
-    ingen kunne se at et run havde været i gang. Spørgsmålet «fyret den?» kunne
-    kun besvares ved at grave i event-loggen i hånden.
-
-    ``finished_at=''`` er den eksisterende idiom i denne fil for «ikke
-    afsluttet» — ``run_er_terminal`` læser netop ``bool(finished_at)``, så en
-    igangværende række tæller korrekt som ikke-terminal. Ved normal afslutning
-    overskriver ``_persist_visible_run_outcome`` rækken (ON CONFLICT); ved død
-    stempler ``stamp_visible_run_interrupted`` den. Self-safe: kaster aldrig.
-    """
-    rid = str(getattr(run, "run_id", "") or "")
-    if not rid:
-        return
-    from core.services.visible_preview_crypto import member_for_run, protect_preview
-    member = member_for_run(run)
-    profil_navn, profil_hash, profil_version = _profil_for_raekken(run)
-    try:
-        with connect() as conn:
-            _sikr_profil_kolonner(conn)
-            conn.execute(
-                """
-                INSERT INTO visible_runs (
-                    run_id, lane, provider, model, status,
-                    started_at, finished_at, text_preview, error, capability_id,
-                    profile_name, profile_hash, profile_schema_version, user_id,
-                    tool_scope, session_id, user_message_preview
-                )
-                VALUES (?, ?, ?, ?, 'running', ?, '', ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(run_id) DO NOTHING
-                """,
-                (
-                    rid,
-                    str(getattr(run, "lane", "") or ""),
-                    str(getattr(run, "provider", "") or ""),
-                    str(getattr(run, "model", "") or ""),
-                    datetime.now(UTC).isoformat(),
-                    protect_preview(_preview_text(getattr(run, "user_message", "") or ""), member),
-                    profil_navn, profil_hash, profil_version,
-                    str(getattr(run, "user_id", "") or ""),
-                    str(getattr(run, "tool_scope", "") or ""),
-                    str(getattr(run, "session_id", "") or ""),
-                    protect_preview(_preview_text(getattr(run, "user_message", "") or ""), member),
-                ),
-            )
-    except Exception:
-        logger.debug("kunne ikke skrive start-raekken for %s", rid, exc_info=True)
-
 
 
 def _sikr_profil_kolonner(conn) -> None:
@@ -1515,247 +1167,9 @@ def stamp_visible_run_superseded(run_id: str, *, reason: str = "") -> bool:
     return stemplet
 
 
-def _persist_visible_run_outcome(
-    run: "_vr.VisibleRun",
-    *,
-    status: str,
-    finished_at: str,
-    text_preview: str | None = None,
-    error: str | None = None,
-    no_model_call: bool = False,
-) -> None:
-    controller = _vr.get_visible_run_controller(run.run_id)
-    shared = _vr._get_visible_run_control(run.run_id)
-    started_at = controller.started_at if controller else shared.get("started_at")
-    capability_id = controller.last_capability_id if controller else shared.get("capability_id")
-    user_message_preview = controller.user_message_preview if controller else shared.get("current_user_message_preview")
-    bounded_error = _vr._bounded_error(error) if error else None
-    from core.services.visible_preview_crypto import (
-        member_for_run, preview_til_skrivning, protect_preview,
-    )
-    text_preview = preview_til_skrivning(text_preview, lambda t: t)
-    work_preview = text_preview or bounded_error
-    member = member_for_run(run)
-    stored_user_preview = protect_preview(user_message_preview, member) or ""
-    stored_work_preview = protect_preview(work_preview, member)
-    stored_text_preview = protect_preview(text_preview, member)
-    stored_error = protect_preview(bounded_error, member)
-    work_id = f"visible-work:{run.run_id}"
-    note_id = f"visible-work-note:{run.run_id}"
-    with connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO visible_runs (
-                run_id, lane, provider, model, status,
-                started_at, finished_at, text_preview, error, capability_id, user_id,
-                tool_scope, session_id, user_message_preview
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(run_id) DO UPDATE SET
-                lane=excluded.lane,
-                provider=excluded.provider,
-                model=excluded.model,
-                status=excluded.status,
-                started_at=excluded.started_at,
-                finished_at=excluded.finished_at,
-                text_preview=excluded.text_preview,
-                error=excluded.error,
-                capability_id=excluded.capability_id,
-                user_id=excluded.user_id,
-                tool_scope=excluded.tool_scope,
-                session_id=excluded.session_id,
-                user_message_preview=excluded.user_message_preview
-            """,
-            (
-                run.run_id,
-                run.lane,
-                run.provider,
-                run.model,
-                status,
-                started_at,
-                finished_at,
-                stored_text_preview,
-                stored_error,
-                capability_id,
-                str(getattr(run, "user_id", "") or ""),
-                str(getattr(run, "tool_scope", "") or ""),
-                str(getattr(run, "session_id", "") or ""),
-                stored_user_preview,
-            ),
-        )
-        conn.execute(
-            """
-            INSERT INTO visible_work_units (
-                work_id, run_id, status, lane, provider, model,
-                started_at, finished_at, user_message_preview, capability_id, work_preview
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(run_id) DO UPDATE SET
-                work_id=excluded.work_id,
-                status=excluded.status,
-                lane=excluded.lane,
-                provider=excluded.provider,
-                model=excluded.model,
-                started_at=excluded.started_at,
-                finished_at=excluded.finished_at,
-                user_message_preview=excluded.user_message_preview,
-                capability_id=excluded.capability_id,
-                work_preview=excluded.work_preview
-            """,
-            (
-                work_id,
-                run.run_id,
-                status,
-                run.lane,
-                run.provider,
-                run.model,
-                started_at,
-                finished_at,
-                stored_user_preview,
-                capability_id,
-                stored_work_preview,
-            ),
-        )
-        conn.execute(
-            """
-            INSERT INTO visible_work_notes (
-                note_id, work_id, run_id, status, lane, provider, model,
-                user_message_preview, capability_id, work_preview,
-                projection_source, created_at, finished_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(run_id) DO UPDATE SET
-                note_id=excluded.note_id,
-                work_id=excluded.work_id,
-                status=excluded.status,
-                lane=excluded.lane,
-                provider=excluded.provider,
-                model=excluded.model,
-                user_message_preview=excluded.user_message_preview,
-                capability_id=excluded.capability_id,
-                work_preview=excluded.work_preview,
-                projection_source=excluded.projection_source,
-                created_at=excluded.created_at,
-                finished_at=excluded.finished_at
-            """,
-            (
-                note_id,
-                work_id,
-                run.run_id,
-                status,
-                run.lane,
-                run.provider,
-                run.model,
-                stored_user_preview,
-                capability_id,
-                stored_work_preview,
-                "visible-selected-work-item",
-                started_at or finished_at,
-                finished_at,
-            ),
-        )
-        conn.commit()
-    # De FAKTUELLE rækker (visible_runs, visible_work_units/notes ovenfor) er
-    # skrevet. Resten er narrativ — indre noter, vækst-noter, self-review — og
-    # har intet input når kørslen aldrig nåede modellen (14/11-2026).
-    if no_model_call:
-        return
-    # ── PER-STAGE LEASE MED FENCING (H1–H5, 7/12-2026) ─────────────────────
-    # Det binære claim er erstattet. Det kunne ikke skelne «startet» fra
-    # «færdig», og det udløb aldrig — efter et crash stod det sat af en proces
-    # der var død, og en ny proces kunne ikke overtage. Nu tages HVER stage for
-    # sig med en lease der udløber, og hver skrivning kræver det fencing-token
-    # der blev udstedt ved taget. En gammel ejer der vågner igen kan derfor
-    # ikke overskrive den nye ejers arbejde — det kan tid alene ikke afgøre.
-    #
-    # D1 (rev.3): den gamle kode returnerede på et tabt claim FØR
-    # stage-tilstanden blev læst, så genoptagelsen kunne præcis ikke nås i det
-    # scenarie den blev bygget til. Et tabt claim betyder nu «spring denne
-    # stage over», ikke «spring hele kæden over».
-    from core.runtime.db_visible import (
-        claim_post_run_stage,
-        fenced_stages_done,
-        mark_post_run_stage_fenced,
-        release_post_run_stage,
-    )
-    _owner = _post_run_owner()
-    faerdige = fenced_stages_done(run.run_id)
-
-    if "private_layers" not in faerdige:
-        _tok = claim_post_run_stage(run.run_id, "private_layers", _owner)
-        if _tok:
-            try:
-                write_private_terminal_layers(
-                    run_id=run.run_id,
-                    work_id=work_id,
-                    status=status,
-                    started_at=started_at,
-                    finished_at=finished_at,
-                    user_message_preview=user_message_preview,
-                    work_preview=work_preview,
-                    capability_id=capability_id,
-                )
-                mark_post_run_stage_fenced(run.run_id, "private_layers", _tok)
-            except Exception:
-                # Frigiv med det samme: næste forsøg skal ikke vente ti
-                # minutter på at leasen udløber af sig selv.
-                release_post_run_stage(run.run_id, "private_layers", _tok)
-                raise
-
-    # --- Cognitive Architecture: fire-and-forget post-run updates ---
-    # Stagen stemples FÆRDIG af workeren selv gennem `completion` (H2).
-    # Dispatch er ikke completion: `_update_cognitive_systems_async` starter en
-    # tråd og returnerer, så at stemple her ville melde færdigt om arbejde der
-    # måske aldrig blev gjort. Kaldes callbacket ikke, udløber leasen og en
-    # sweep genoptager — det er den sikre retning.
-    if "cognitive" in faerdige:
-        logger.debug(
-            "_persist_visible_run_outcome: %s har allerede kørt cognitive — "
-            "springer den over", run.run_id,
-        )
-        return
-    _tok_cognitive = claim_post_run_stage(run.run_id, "cognitive", _owner)
-    if not _tok_cognitive:
-        logger.debug(
-            "_persist_visible_run_outcome: %s — cognitive-stagen er ejet af en "
-            "anden proces; springer den over", run.run_id,
-        )
-        return
-
-    def _cognitive_done(udfald: str = "unknown", _tok: int = _tok_cognitive) -> None:
-        """Kvittér cognitive-stagen med det udfald workeren faktisk havde.
-
-        Tre tilstande, ikke to (rettet 7/12-2026 efter GPT-review: «timeout må
-        ikke blive dobbeltarbejde»). ``done`` stempler færdig. ``failed``
-        FRIGIVER leasen, så næste forsøg kan tage den med det samme — arbejdet
-        skete beviseligt ikke. ``unknown`` gør INTET: ventetiden løb ud mens
-        producentens tråd stadig kørte, så effekten kan lande om lidt, og en
-        frigivelse ville starte en konkurrerende tvilling. Leasen får lov at
-        løbe ud; dør processen, udløber den af sig selv.
-        """
-        if udfald == "done":
-            mark_post_run_stage_fenced(run.run_id, "cognitive", _tok)
-        elif udfald == "failed":
-            release_post_run_stage(run.run_id, "cognitive", _tok)
-
-    _vr._update_cognitive_systems_async(
-        run_id=run.run_id,
-        session_id=run.session_id,
-        model=run.model,
-        user_message=(user_message_preview or "") if not getattr(run, "autonomous", False) else "",
-        assistant_response=work_preview or "",
-        outcome_status=status,
-        user_id=str(getattr(run, "user_id", "") or ""),
-        # The preview above is display text; consent classification needs the
-        # whole message. Autonomous runs have no user message at all.
-        full_user_message=(
-            "" if getattr(run, "autonomous", False) else str(
-                getattr(run, "consent_text", None)
-                if getattr(run, "consent_text", None) is not None
-                else getattr(run, "user_message", "") or ""
-            )
-        ),
-    )
+from core.services.visible_outcome_persist import (
+    persist_visible_run_start, _persist_visible_run_outcome,
+)
 
 
 # Bind the facade after exports exist: importing this module first must not

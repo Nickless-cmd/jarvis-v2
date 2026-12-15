@@ -59,7 +59,8 @@ export function opretFladeLogSender(
   send: (snapshot: FladeSnapshot) => void,
 ): Sender {
   return (snapshot) => send({
-    ...snapshot,
+    udfald: snapshot.udfald,
+    foer: '', efter: '', blok: '', className: '', lang: '', kode: '',
     run_id: hentRunId() ?? '',
     besked_id: '',
   })

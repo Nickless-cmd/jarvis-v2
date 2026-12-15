@@ -1,7 +1,9 @@
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createSession, getSession, listSessions } from '../lib/apiClient'
+import { createSession, getRoutineUpdates, getSession, listSessions } from '../lib/apiClient'
 import { parseBlocks } from '../lib/persistedBlocks'
 import type { ApiConfig, ChatMessage, ChatSession } from '../lib/types'
+import { mergeRoutineMessages } from '../lib/routineMessageMerge'
+import { markRoutineCapability, routineCapabilityObserved } from '../lib/routineCapability'
 
 // G1 (spec §10) — porteret fra desk's bevist-virkende mergeServer-bro
 // (apps/jarvis-desk/src/contexts/SessionContext.tsx:158). Mobilen wholesale-
@@ -27,6 +29,7 @@ interface SessionContextValue {
   activeId: string | null
   messages: LocalMessage[]
   loading: boolean
+  sessionLoadError: string
   /**
    * Hent listen for én flade og RETURNÉR den.
    *
@@ -40,6 +43,7 @@ interface SessionContextValue {
   select: (config: ApiConfig, sessionId: string) => Promise<ChatSession>
   create: (config: ApiConfig, titel?: string, art?: 'chat' | 'code') => Promise<ChatSession>
   appendLocalMessage: (message: ChatMessage) => void
+  mergeRoutineUpdates: (sessionId: string, messages: ChatMessage[]) => void
   replaceMessages: (messages: ChatMessage[]) => void
   /** Ryd aktiv samtale → tom chat-skærm (session oprettes først ved første send). */
   newChat: () => void
@@ -52,8 +56,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<LocalMessage[]>([])
   const [loading, setLoading] = useState(false)
+  const [sessionLoadError, setSessionLoadError] = useState('')
   // Den server-liste der sidst blev flettet ind — se select().
   const sidstFlettet = useRef<ChatMessage[] | null>(null)
+  const activeIdRef = useRef(activeId)
+  activeIdRef.current = activeId
+  const selectionGeneration = useRef(0)
+  const routineIds = useRef<{ sessionId: string; ids: Set<string> }>({ sessionId: '', ids: new Set() })
 
   const value = useMemo<SessionContextValue>(
     () => ({
@@ -61,6 +70,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       activeId,
       messages,
       loading,
+      sessionLoadError,
       refresh: async (config, art) => {
         setLoading(true)
 
@@ -73,10 +83,50 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
       },
       select: async (config, sessionId) => {
+        const generation = ++selectionGeneration.current
+        setSessionLoadError('')
         setLoading(true)
 
         try {
+          if (sessionId.startsWith('routine-')) {
+            try {
+              const result = await getRoutineUpdates(config, sessionId)
+              if (generation !== selectionGeneration.current) throw new Error('Session selection superseded')
+              if (result.mode === 'legacy') {
+                if (await routineCapabilityObserved(config.apiBaseUrl)) throw new Error('Rutinesikkerhed er ændret')
+                if (generation !== selectionGeneration.current) throw new Error('Session selection superseded')
+              } else if (result.mode === 'scoped') {
+                await markRoutineCapability(config.apiBaseUrl)
+                if (generation !== selectionGeneration.current) throw new Error('Session selection superseded')
+              } else throw new Error('Ugyldigt rutinesvar')
+              if (!Array.isArray(result.messages)) throw new Error('Ugyldigt rutinesvar')
+              const session = sessions.find((item) => item.id === sessionId)
+                ?? { id: sessionId, title: 'Rutine', updated_at: '' }
+              const sameSession = activeIdRef.current === sessionId
+              const previous = routineIds.current.sessionId === sessionId ? routineIds.current.ids : new Set<string>()
+              activeIdRef.current = sessionId
+              setActiveId(sessionId)
+              sidstFlettet.current = null
+              routineIds.current = { sessionId, ids: new Set(result.messages.map((item) => item.id)) }
+              setMessages((local) => sameSession ? mergeRoutineMessages(local, result.messages, previous) : result.messages)
+              return session
+            } catch (error) {
+              if (generation === selectionGeneration.current) {
+                setSessionLoadError('Rutinesamtalen kan ikke indlæses sikkert. Opdater serveren, eller prøv igen senere.')
+              }
+              if (generation === selectionGeneration.current && activeIdRef.current === sessionId) {
+                activeIdRef.current = null
+                sidstFlettet.current = null
+                routineIds.current = { sessionId: '', ids: new Set() }
+                setActiveId(null)
+                setMessages([])
+              }
+              throw error
+            }
+          }
           const result = await getSession(config, sessionId)
+          if (generation !== selectionGeneration.current) throw new Error('Session selection superseded')
+          activeIdRef.current = result.session.id
           setActiveId(result.session.id)
           // 304: intet nyt fra serveren — lad listen være, så 2.672 beskeder
           // ikke flettes og tegnes forfra ved hver poll. KUN hvis det netop er
@@ -93,7 +143,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // kilder — det er én der lyver halvdelen af tiden.
           return result.session
         } finally {
-          setLoading(false)
+          if (generation === selectionGeneration.current) setLoading(false)
         }
       },
       create: async (config, titel, art) => {
@@ -135,6 +185,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         sidstFlettet.current = null
         setMessages(nextMessages)
       },
+      mergeRoutineUpdates: (sessionId, updates) => {
+        if (activeIdRef.current !== sessionId) return
+        const previous = routineIds.current.sessionId === sessionId ? routineIds.current.ids : new Set<string>()
+        routineIds.current = { sessionId, ids: new Set(updates.map((item) => item.id)) }
+        sidstFlettet.current = null
+        setMessages((local) => mergeRoutineMessages(local, updates, previous))
+      },
       /**
        * Ryd aktiv samtale → den tomme chat-skærm. Samtalen oprettes først ved
        * første send, så et fladeskift ikke efterlader en tom session i listen.
@@ -143,12 +200,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
        * ikke har en husket samtale (Bjørn 18/10-2026).
        */
       newChat: () => {
+        selectionGeneration.current++
         sidstFlettet.current = null
+        activeIdRef.current = null
+        routineIds.current = { sessionId: '', ids: new Set() }
         setActiveId(null)
         setMessages([])
+        setSessionLoadError('')
       }
     }),
-    [activeId, loading, messages, sessions]
+    [activeId, loading, messages, sessions, sessionLoadError]
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

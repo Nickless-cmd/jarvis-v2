@@ -57,11 +57,33 @@ def _exec_list_side_tasks(_args: dict[str, Any]) -> dict[str, Any]:
 
     from core.services import task_continuation
 
+    from core.tools.tool_scoping import current_tool_scope
+    principal = None
+    try:
+        from core.services.flade_action_manifest import enabled
+        from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+        if _unclassified_checkpoint_restricted() or (current_tool_scope() == 'chat' and enabled()):
+            from core.services.attachment_authorization import current_verified_principal
+            from core.identity.workspace_context import current_user_id
+            principal = current_verified_principal()
+            if not principal or principal != current_user_id():
+                return {'status': 'error', 'error': 'Sideopgaverne er ikke tilgængelige.'}
+    except Exception:
+        return {'status': 'error', 'error': 'Sideopgaverne er ikke tilgængelige.'}
     items = []
     for item in side_tasks.list_open():
+        if principal is not None and item.get('owner_user_id') != principal:
+            continue
         line = task_continuation.status_line(item)
         items.append({**item, "fortsaettelse": line} if line else item)
-    return {"status": "ok", "side_tasks": items, "count": len(items)}
+    result = {"status": "ok", "side_tasks": items, "count": len(items)}
+    try:
+        from core.services.registered_tool_cards import remember_native
+        remember_native('list_side_tasks', result)
+    except Exception:
+        # A presentation proof is optional and must not alter model data.
+        pass
+    return result
 
 
 def _exec_dismiss_side_task(args: dict[str, Any]) -> dict[str, Any]:

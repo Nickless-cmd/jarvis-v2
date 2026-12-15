@@ -127,14 +127,53 @@ def _raekke(session_id: str, e: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _skriv(raekke: dict[str, Any]) -> None:
+def _skriv(raekke: dict[str, Any], *, event: dict[str, Any] | None = None) -> None:
+    proof = None
+    member_role = None
+    if event is not None and event.get('session_generation') is not None:
+        from core.services.session_projection_scope import prepare_current_event
+        proof, verified_event = prepare_current_event(event)
+        if raekke != _raekke(str(verified_event['session_id']), verified_event):
+            raise RuntimeError('session event changed')
     # §16.2 / task 3.3: en medlems-række fødes KRYPTERET. Det sker her og ikke
     # hos kalderen, fordi projektoren er det eneste sted en kanonisk session
     # bliver til en `chat_messages`-række — og en grænse der håndhæves ét sted
     # er en grænse. `krypter_raekke` er en no-op for owner-rækker, og den
     # returnerer en NY dict, så kalderens egen klartekst er urørt.
-    from core.services.chat_crypto import krypter_raekke
-    raekke = krypter_raekke(raekke)
+    from core.services.chat_crypto import krypter_raekke, er_krypteret
+    if proof is not None and event.get('session_workspace') is not None:
+        from core.runtime.db import connect as _connect
+        with _connect() as check:
+            account = check.execute('SELECT role FROM users WHERE user_id=?', (event['session_owner'],)).fetchone()
+        if not account:
+            raise RuntimeError('session authority changed')
+        member_role = str(account[0] or '').lower()
+    if member_role in {'member', 'partner', 'guest'}:
+        if (raekke['user_id'] != event['session_owner'] or
+                raekke['workspace_name'] != event['session_workspace']):
+            raise RuntimeError('session encryption identity')
+        raw = json.loads(proof[1])
+        protected = dict(raekke)
+        for field in ('content', 'reasoning_content', 'content_json'):
+            value = raekke.get(field)
+            if value:
+                original = raw.get(field)
+                if not er_krypteret(original):
+                    raise RuntimeError('session encryption identity')
+                protected[field] = original
+        protected['encrypted'] = 1
+        raekke = protected
+    elif proof is not None and member_role == 'owner':
+        if (raekke['user_id'] not in ('', event['session_owner']) or
+                raekke['workspace_name'] not in ('', event['session_workspace']) or
+                any(er_krypteret(json.loads(proof[1]).get(field))
+                    for field in ('content', 'reasoning_content', 'content_json'))):
+            raise RuntimeError('session encryption identity')
+        raekke = {**raekke, 'encrypted': 0}
+    elif proof is not None and member_role is not None:
+        raise RuntimeError('session authority changed')
+    else:
+        raekke = krypter_raekke(raekke)
 
     from core.runtime.db import connect
     # `git_sha` er en DOVEN kolonne: den står ikke i CREATE TABLE, kun i en
@@ -142,6 +181,14 @@ def _skriv(raekke: dict[str, Any]) -> None:
     # har den derfor ikke, og projektoren ville falde over sit første INSERT.
     sat = ", ".join(f"{k} = excluded.{k}" for k in _KOLONNER)
     with connect() as conn:
+        if event is not None and event.get('session_generation') is not None:
+            conn.execute('BEGIN IMMEDIATE')
+            from core.services.session_projection_scope import require_current_event
+            require_current_event(conn, event, proof)
+            if member_role is not None:
+                account = conn.execute('SELECT role FROM users WHERE user_id=?', (event['session_owner'],)).fetchone()
+                if not account or str(account[0] or '').lower() != member_role:
+                    raise RuntimeError('session authority changed')
         try:
             conn.execute("ALTER TABLE chat_messages ADD COLUMN git_sha TEXT NOT NULL DEFAULT ''")
         except Exception:
@@ -159,17 +206,34 @@ def _skriv(raekke: dict[str, Any]) -> None:
                 "ALTER TABLE chat_messages ADD COLUMN run_id TEXT NOT NULL DEFAULT ''")
         except Exception:
             pass  # kolonnen findes allerede
+        try:
+            conn.execute('ALTER TABLE chat_messages ADD COLUMN session_generation INTEGER')
+        except Exception:
+            pass  # kolonnen findes allerede
+        try:
+            conn.execute('ALTER TABLE chat_messages ADD COLUMN session_owner TEXT')
+        except Exception:
+            pass  # kolonnen findes allerede
+        generation = event.get('session_generation') if event is not None else None
+        owner = event.get('session_owner') if generation is not None else None
+        existing = conn.execute('SELECT session_id,session_generation,session_owner FROM chat_messages WHERE message_id=?', (raekke['message_id'],)).fetchone()
+        if existing and (str(existing[0]) != raekke['session_id'] or
+                         (generation is not None and (existing[1] != generation or existing[2] != owner))):
+            raise RuntimeError('projection identity collision')
         conn.execute(
             "INSERT INTO chat_messages "
             "(message_id, session_id, role, content, user_id, workspace_name, "
-            " reasoning_content, git_sha, created_at, content_json, encrypted, run_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            f"ON CONFLICT(message_id) DO UPDATE SET {sat}",
+            " reasoning_content, git_sha, created_at, content_json, encrypted, run_id, session_generation, session_owner) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            f"ON CONFLICT(message_id) DO UPDATE SET {sat} "
+            "WHERE chat_messages.session_id=excluded.session_id AND "
+            "chat_messages.session_generation IS excluded.session_generation AND "
+            "chat_messages.session_owner IS excluded.session_owner",
             (raekke["message_id"], raekke["session_id"], raekke["role"],
              raekke["content"], raekke["user_id"], raekke["workspace_name"],
              raekke["reasoning_content"], raekke["git_sha"],
              raekke["created_at"], raekke["content_json"],
-             int(raekke.get("encrypted") or 0), str(raekke.get("run_id") or "")),
+             int(raekke.get("encrypted") or 0), str(raekke.get("run_id") or ""), generation, owner),
         )
 
 
@@ -188,6 +252,14 @@ def fold(state: dict[str, Any], e: dict[str, Any]) -> dict[str, Any]:
         state["sprunget_over"] += 1
         return state
 
+    # Late render followups require a generation-bound, atomic projection.
+    # Never advance the checkpoint past an unverified event: it must remain
+    # available for recovery when that contract is installed.
+    payload = e.get("payload")
+    if (str(e.get("event_id") or "").startswith("message-render-")
+            or isinstance(payload, dict) and str(payload.get("message_id") or "").startswith("message-render-")):
+        raise RuntimeError("late render projection unavailable")
+
     grund = valider(e.get("payload") or {})
     if grund is not None:
         # Ikke tavst, og ikke fatalt: én misformet hændelse må hverken spærre
@@ -196,7 +268,7 @@ def fold(state: dict[str, Any], e: dict[str, Any]) -> dict[str, Any]:
         logger.warning("projection_chat_messages: afviste %s: %s", e.get("event_id"), grund)
         return state
 
-    _skriv(_raekke(str(e["session_id"]), e))
+    _skriv(_raekke(str(e["session_id"]), e), event=e)
     state["skrevet"] += 1
     return state
 

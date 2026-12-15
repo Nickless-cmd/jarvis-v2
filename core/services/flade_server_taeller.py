@@ -27,23 +27,22 @@ JSONL i `state/flade_server_log.jsonl` — samme form som klientloggen
 når filens sidste linje er fra en tidligere dag, så dagens tælling aldrig deles
 over to filer.
 
-Den står IKKE i `docs/persistens/register.json`. Målt 2/12-2026: den vagt
-scanner AST for `save_json`/`load_json`-kald, og en append-only JSONL skrives
-med `open()`. En post der blev lagt ind, blev afvist som «VÆK: står i registret,
-men ingen rører den» — vagten kan ikke se formatet. Klientloggen er af samme
-grund ikke registreret. Det er en ægte begrænsning i registret, ikke en
-undladelse her.
+Formatet er registreret i `docs/persistens/register.json`. Nye poster
+indeholder faste kategorier, ikke fejldetaljer, blokindhold eller run-id.
+Ældre filer kan fortsat indeholde disse data.
+
 """
 from __future__ import annotations
 
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from core.identity.samtale_scope import aktuel_samtale_workspace
 from core.runtime.config import STATE_DIR
+from core.services.flade_log_reader import log_lines
 
 logger = logging.getLogger(__name__)
 
@@ -115,11 +114,14 @@ def _rotér_hvis_stor() -> None:
         _LOG_PATH.replace(_LOG_PATH.with_suffix(".jsonl.1"))
         _dag_cache = None
     except Exception:
-        logger.debug("flade-tæller: kunne ikke rotere", exc_info=True)
+        logger.debug("flade-tæller: kunne ikke rotere")
 
 
 def noter(udfald: str, *, fejl: str = "", run_id: str = "", blok: str = "") -> None:
-    """Skriv én hændelse. Fail-open: en tæller der fejler må ikke røre svaret."""
+    """Gem kun kategorier; indhold, fejltekst og id kan indeholde private data.
+
+    Fail-open: en tæller der fejler må ikke røre svaret.
+    """
     global _dag_cache
     try:
         if _tael_i_dag() >= _MAKS_PR_DAG:
@@ -127,10 +129,8 @@ def noter(udfald: str, *, fejl: str = "", run_id: str = "", blok: str = "") -> N
         _rotér_hvis_stor()
         post: dict[str, Any] = {
             "tid": datetime.now(UTC).isoformat(),
-            "udfald": str(udfald or "")[:40],
-            "fejl": str(fejl or "")[:300],
-            "run_id": str(run_id or "")[:200],
-            "blok": str(blok or "")[:400],
+            "udfald": udfald if udfald in {"degraderet", "repareret"} else "ukendt",
+            "fejl": (udfald if udfald in {"degraderet", "repareret"} else "ukendt") if fejl else "",
         }
         _LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with _LOG_PATH.open("a", encoding="utf-8") as fh:
@@ -139,7 +139,7 @@ def noter(udfald: str, *, fejl: str = "", run_id: str = "", blok: str = "") -> N
         if _dag_cache is not None and _dag_cache[0] == d:
             _dag_cache = (d, _dag_cache[1] + 1)
     except Exception:
-        logger.debug("flade-tæller: kunne ikke skrive", exc_info=True)
+        logger.debug("flade-tæller: kunne ikke skrive")
 
 
 def noter_fra_guard(
@@ -166,11 +166,12 @@ def noter_fra_guard(
             and not a.startswith("delvist tab")
             and not a.startswith("json repareret")
         ]
-        noter(
-            "degraderet",
-            fejl="; ".join(relevante)[:300] or f"{degraderet} blok(ke) fjernet",
-            run_id=run_id,
-        )
+        for _ in range(degraderet):
+            noter(
+                "degraderet",
+                fejl="; ".join(relevante)[:300] or "blok fjernet",
+                run_id=run_id,
+            )
     for a in aendringer:
         if a.startswith("json repareret"):
             noter("repareret", fejl=a[:300], run_id=run_id)
@@ -178,35 +179,51 @@ def noter_fra_guard(
 
 def taelling(dage: int = 7) -> dict[str, Any]:
     """Aggregér de seneste ``dage`` dage: pr. dag og pr. udfald, plus top-fejl."""
+    dage = max(1, int(dage or 7))
+    slutdag = datetime.now(UTC).date()
+    startdag = slutdag - timedelta(days=dage - 1)
     pr_dag: dict[str, dict[str, int]] = {}
     fejl: dict[str, int] = {}
     i_alt = 0
-    if not _LOG_PATH.exists():
-        return {"dage": dage, "i_alt": 0, "pr_dag": {}, "fejl": {}}
-    try:
-        with _LOG_PATH.open("r", encoding="utf-8", errors="replace") as fh:
-            for linje in fh:
-                linje = linje.strip()
-                if not linje:
-                    continue
-                try:
-                    post = json.loads(linje)
-                except Exception:  # én korrupt linje må ikke dræbe hele optællingen
-                    continue
-                i_alt += 1
-                dag = str(post.get("tid", ""))[:10] or "ukendt"
-                udfald = str(post.get("udfald", "ukendt"))
-                pr_dag.setdefault(dag, {})
-                pr_dag[dag][udfald] = pr_dag[dag].get(udfald, 0) + 1
-                f = str(post.get("fejl", ""))[:80]
-                if f:
-                    fejl[f] = fejl.get(f, 0) + 1
-    except Exception:
-        logger.debug("flade-tæller: kunne ikke læse", exc_info=True)
+    read_errors: list[bool] = []
+    absent: list[bool] = []
+    for linje in log_lines(_LOG_PATH, on_error=lambda: read_errors.append(True),
+                           on_absent=lambda: absent.append(True)):
+        try:
+            post = json.loads(linje)
+        except (ValueError, TypeError):
+            read_errors.append(True)
+            continue
+        if not isinstance(post, dict):
+            read_errors.append(True)
+            continue
+        dag = str(post.get("tid", ""))[:10]
+        try:
+            dato = date.fromisoformat(dag)
+        except ValueError:
+            read_errors.append(True)
+            continue
+        if not startdag <= dato <= slutdag:
+            continue
+        i_alt += 1
+        raadt_udfald = post.get("udfald")
+        udfald = raadt_udfald if raadt_udfald in ("degraderet", "repareret") else "ukendt"
+        pr_dag.setdefault(dag, {})
+        pr_dag[dag][udfald] = pr_dag[dag].get(udfald, 0) + 1
+        if post.get("fejl"):
+            fejl[udfald] = fejl.get(udfald, 0) + 1
 
-    valgte = sorted(pr_dag)[-max(1, int(dage or 7)):]
+    valgte = sorted(pr_dag)
+    # Reaching the writer's daily limit means later observations may have
+    # been discarded; an apparently complete count would be misleading.
+    if any(sum(counts.values()) >= _MAKS_PR_DAG for counts in pr_dag.values()):
+        read_errors.append(True)
     return {
         "dage": dage,
+        # Writes are intentionally fail-open and leave no durable loss marker;
+        # a readable log therefore cannot prove that every event was recorded.
+        "status": "unavailable" if absent and not read_errors else "partial",
+        "coverage": "best_effort",
         "i_alt": i_alt,
         "pr_dag": {d: pr_dag[d] for d in valgte},
         "fejl": dict(sorted(fejl.items(), key=lambda kv: -kv[1])[:20]),
@@ -247,12 +264,13 @@ def daekning(dage: int = 7) -> dict[str, Any]:
     if not ws:
         return {
             "dage": dage, "svar": 0, "med_flade": 0, "andel": 0.0,
-            "pr_dag": {},
+            "pr_dag": {}, "status": "unavailable",
         }
     try:
         from core.runtime.db_core import connect
 
         with connect() as conn:
+            conn.execute("BEGIN")  # Keep numerator and excluded rows in one snapshot.
             rows = conn.execute(
                 "SELECT substr(created_at,1,10) AS dag, "
                 "       coalesce(content_json,'') AS cj, "
@@ -260,14 +278,20 @@ def daekning(dage: int = 7) -> dict[str, Any]:
                 "FROM chat_messages "
                 "WHERE role='assistant' AND coalesce(encrypted,0)=0 "
                 "  AND workspace_name = ? "
-                "  AND created_at >= date('now', ?)",
-                (ws, f"-{dage} days"),
+                "  AND substr(created_at,1,10) BETWEEN date('now', ?) AND date('now')",
+                (ws, f"-{dage - 1} days"),
             ).fetchall()
-    except Exception as exc:  # noqa: BLE001 — en måling må ikke kunne vælte en kalder
-        logger.debug("flade-tæller: kunne ikke måle dækning", exc_info=True)
+            skipped = conn.execute(
+                "SELECT count(*) FROM chat_messages WHERE role='assistant' "
+                "AND coalesce(encrypted,0)!=0 AND workspace_name=? "
+                "AND substr(created_at,1,10) BETWEEN date('now', ?) AND date('now')",
+                (ws, f"-{dage - 1} days"),
+            ).fetchone()[0]
+    except Exception:  # noqa: BLE001 — en måling må ikke kunne vælte en kalder
+        logger.debug("flade-tæller: kunne ikke måle dækning")
         return {
             "dage": dage, "svar": 0, "med_flade": 0, "andel": 0.0,
-            "pr_dag": {}, "fejl": str(exc)[:200],
+            "pr_dag": {}, "fejl": "Målingen er ikke tilgængelig", "status": "unavailable",
         }
 
     pr_dag: dict[str, dict[str, Any]] = {}
@@ -290,4 +314,5 @@ def daekning(dage: int = 7) -> dict[str, Any]:
         "med_flade": med,
         "andel": round(100.0 * med / svar, 1) if svar else 0.0,
         "pr_dag": {d: pr_dag[d] for d in sorted(pr_dag)},
+        "status": "partial" if skipped else "ok",
     }

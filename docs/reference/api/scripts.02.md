@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/forced_tool_choice_report.py`
+_Aflæs sonden: honorerer providerne ``tool_choice="required"``?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_rows` | `()` | — | [src](../../../scripts/forced_tool_choice_report.py#L42) |
+| function | `main` | `()` | — | [src](../../../scripts/forced_tool_choice_report.py#L65) |
+
+## `scripts/generate_puls_icons.py`
+_Render Jarvis Puls assets. Requires rsvg-convert and Pillow; run from any cwd._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `svg` | `(*, background=…, scale=…, phase=…, attention=…, rounded=…, radius=…)` | — | [src](../../../scripts/generate_puls_icons.py#L29) |
+| function | `notifikations_vektor` | `()` | Puls som Android-notifikationsikon — en monokrom silhuet. | [src](../../../scripts/generate_puls_icons.py#L46) |
+| function | `render` | `(dest, size, source)` | — | [src](../../../scripts/generate_puls_icons.py#L79) |
+| function | `main` | `()` | — | [src](../../../scripts/generate_puls_icons.py#L90) |
+
 ## `scripts/generer_stream_fixture.py`
 _Genererer en deterministisk SSE-fixture fra den AEGTE server-emitter._
 
@@ -416,26 +434,4 @@ _Bagudrettet maaling: ville en praemis-gate have fanget aftenens tre fejl?_
 | function | `_git` | `(*args)` | — | [src](../../../scripts/measure_premise_gate_backwards.py#L80) |
 | function | `maal_commit` | `(sha, label)` | Koer praemis-reglen mod én commit og svar om den ville have fyret. | [src](../../../scripts/measure_premise_gate_backwards.py#L86) |
 | function | `main` | `()` | — | [src](../../../scripts/measure_premise_gate_backwards.py#L108) |
-
-## `scripts/measure_prompt_payload.py`
-_Measure where Jarvis's visible-chat prompt tokens come from._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `count_tokens` | `(text)` | Count tokens with tiktoken if available; else chars/4 estimate. | [src](../../../scripts/measure_prompt_payload.py#L35) |
-| function | `split_system_by_sections` | `(text)` | Split a system prompt into (header, char_count, token_count) tuples. | [src](../../../scripts/measure_prompt_payload.py#L57) |
-| function | `main` | `()` | — | [src](../../../scripts/measure_prompt_payload.py#L80) |
-
-## `scripts/measure_turn_latency.py`
-_Mål Jarvis' svartid — fra send til svar._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_token` | `()` | — | [src](../../../scripts/measure_turn_latency.py#L37) |
-| function | `_parse` | `(ts)` | — | [src](../../../scripts/measure_turn_latency.py#L42) |
-| function | `_turns` | `(session_id, limit=…)` | Par bruger-besked med det følgende assistent-svar. | [src](../../../scripts/measure_turn_latency.py#L52) |
-| function | `_provider_for` | `(asked_at, answered_at)` | Hvilken provider betjente turen. | [src](../../../scripts/measure_turn_latency.py#L76) |
-| function | `watch` | `(session_id)` | — | [src](../../../scripts/measure_turn_latency.py#L101) |
-| function | `_api` | `(path, payload=…, stream=…)` | — | [src](../../../scripts/measure_turn_latency.py#L123) |
-| function | `probe` | `(rounds, message)` | — | [src](../../../scripts/measure_turn_latency.py#L134) |
 

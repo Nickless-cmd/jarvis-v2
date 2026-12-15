@@ -40,7 +40,8 @@ def exec_mcp(args: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(tool_args, dict):
             return {"status": "error", "error": "arguments skal være et objekt"}
         result, app = mcp_manager.call_with_app(server, vaerktoej, tool_args)
-        if app:
+        from core.services.tool_client_projection import _enabled
+        if app and not _enabled():
             try:
                 from core.services.mcp_apps import publish
                 publish(

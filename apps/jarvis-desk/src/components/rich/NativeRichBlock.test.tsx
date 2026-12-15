@@ -37,7 +37,7 @@ describe('NativeRichBlock', () => {
     expect(send).toHaveBeenCalledWith('[fra valgkort] gør det')
   })
 
-  it('tool-fladen får resultatet ind i sig selv og reviderer adressen', async () => {
+  it('tool-fladen får legacy-resultatet ind i sig selv og reviderer adressen', async () => {
     const run = vi.fn(async (request) => ({
       status: 'delivered' as const, retryable: false as const,
       result: { temperature: 12 },
@@ -54,6 +54,21 @@ describe('NativeRichBlock', () => {
     expect(run.mock.calls[0]?.[0].address).toMatchObject({
       conversationId: 'chat-1', sourceMessageId: 'msg-1', contentRevision: 0,
     })
+  })
+
+  it('viser det registrerede rutineresultat som læsbar tekst i kortet', async () => {
+    const run = vi.fn(async (request) => ({
+      status: 'delivered' as const, retryable: false as const,
+      result: 'Daglig plan — active', address: request.address,
+    }))
+    render(<FladeKontrolContext.Provider value><FladeDeferredTurnContext.Provider value={{
+      accountId: 'owner-1', conversationId: 'chat-1', sourceMessageId: 'msg-1', run,
+    }}><NativeRichBlock code={JSON.stringify({
+      type: 'tool', title: 'Rutiner', tool: 'list_my_routines', arguments: {}, label: 'Vis rutiner',
+    })} /></FladeDeferredTurnContext.Provider></FladeKontrolContext.Provider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Vis rutiner' }))
+    expect(await screen.findByText('Daglig plan — active')).toBeInTheDocument()
+    expect(run.mock.calls[0]?.[0].tool).toBe('list_my_routines')
   })
 
   it('retryable tool-fejl viser en aktiv Prøv igen-knap', async () => {

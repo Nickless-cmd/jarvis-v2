@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import pytest
 
 
 def test_working_conclusion_prompt_surfaces_next_step(isolated_runtime) -> None:
@@ -35,3 +36,22 @@ def test_build_round_observation_falls_back_to_tool_results(isolated_runtime) ->
     )
 
     assert observation == "important result"
+
+
+@pytest.mark.parametrize("flag", ["tool_client_projection_pilot", "routine_classified_source_pilot"])
+def test_projection_pilot_blocks_raw_conclusions_and_old_replay(isolated_runtime, flag):
+    from core.runtime import db_core
+    from core.services import agentic_working_conclusions as conclusions
+    sentinel = 'RAW_TOOL_RESULT_SENTINEL'
+    db_core.set_runtime_state_value('tool_client_projection_pilot', False)
+    db_core.set_runtime_state_value('routine_classified_source_pilot', False)
+    conclusions.update_working_conclusion(run_id='old', session_id='session', user_message='user',
+        round_index=1, observation=sentinel)
+    assert sentinel in str(conclusions.working_conclusion_prompt_section('session'))
+    db_core.set_runtime_state_value(flag, True)
+    assert sentinel not in str(conclusions.working_conclusion_prompt_section('session'))
+    conclusions.update_working_conclusion(run_id='new', session_id='session', user_message='user',
+        round_index=2, observation=sentinel, next_step=sentinel)
+    assert sentinel not in repr(conclusions._load().get('new'))
+    db_core.set_runtime_state_value(flag, False)
+    assert sentinel in str(conclusions.working_conclusion_prompt_section('session'))

@@ -11,15 +11,15 @@ from typing import Any
 import asyncio
 from types import SimpleNamespace
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from core.tools.simple_tools import execute_tool, get_tool_definitions
 from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
 from core.services.flade_deferred_turn import (
     DeferredTurnAddress,
-    aflæs_approval_resultat,
     kør_deferred_tool,
+    aflæs_approval_resultat,
 )
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -34,6 +34,7 @@ class DeferredTurnAddressBody(BaseModel):
 
 
 class DeferredToolTurnBody(BaseModel):
+    actionId: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_-]*$")
     address: DeferredTurnAddressBody
     tool: str
     arguments: dict[str, Any] = Field(default_factory=dict)
@@ -47,6 +48,11 @@ class DeferredApprovalStatusBody(BaseModel):
 def _current_user_id() -> str:
     from core.identity.workspace_context import current_user_id
     return str(current_user_id() or "").strip()
+
+
+def _current_workspace() -> str:
+    from core.identity.workspace_context import current_workspace_name
+    return str(current_workspace_name() or "").strip()
 
 
 def _kraev_adgang(session_id: str) -> None:
@@ -149,37 +155,153 @@ def _execute_chat_tool(
         reset_tool_scope(token)
 
 
+def _revalidate_token(request: Request, principal: str) -> None:
+    from core.runtime.jarvisx_auth import verify_token
+    try:
+        bearer = str(request.headers.get("authorization") or "")
+        if not bearer.lower().startswith("bearer "):
+            raise ValueError("missing credential")
+        claims = verify_token(bearer)
+        jti = str(claims.get("jti") or "").strip()
+        if str(claims.get("sub") or "") != principal or not jti:
+            raise ValueError("unverifiable subject or revocation identity")
+        # The shared helper caches revocation for two seconds across workers.
+        # This security boundary needs the current durable list instead.
+        import json
+        from core.identity.user_db import _REVOKED_KEY
+        from core.runtime.db_core import connect
+        with connect() as conn:
+            row = conn.execute("SELECT value_json FROM runtime_state_kv WHERE key=?", (_REVOKED_KEY,)).fetchone()
+        revoked = json.loads(str(row[0])) if row else []
+        if not isinstance(revoked, list) or jti in revoked:
+            raise ValueError("revoked or invalid revocation state")
+    except Exception:
+        raise HTTPException(status_code=403, detail="Godkendelsen er ikke længere gyldig.")
+
+
+def _authorise_manifest(request: Request, adresse: DeferredTurnAddress,
+                        workspace: str, body: DeferredToolTurnBody) -> None:
+    from core.services.flade_action_manifest import resolve
+    manifest = resolve(request, workspace, adresse.conversation_id, adresse.source_message_id)
+    if (adresse.widget_instance_id != manifest["id"]
+            or body.tool != manifest["tool"] or body.arguments != manifest["arguments"]):
+        raise HTTPException(status_code=409, detail="Handlingen eller revisionen er ændret.")
+
+
+@router.post("/flade/action-manifest")
+async def flade_action_manifest(body: DeferredTurnAddressBody, request: Request) -> dict[str, Any]:
+    from core.services.attachment_authorization import verified_principal
+    from core.services.flade_action_manifest import resolve
+    from core.services.flade_action_manifest import enabled
+    if not enabled():
+        return {"mode": "legacy"}
+    verified_principal(request)
+    adresse = _validér_adresse(body)
+    if not _current_user_id() or not _current_workspace():
+        raise HTTPException(status_code=403, detail="Konto eller workspace kan ikke verificeres.")
+    manifest = resolve(request, _current_workspace(), adresse.conversation_id, adresse.source_message_id)
+    return {"id": manifest["id"], "mode": "pilot"}
+
+
 @router.post("/flade/deferred-turn")
-async def flade_deferred_tool_turn(body: DeferredToolTurnBody) -> dict[str, Any]:
+async def flade_deferred_tool_turn(body: DeferredToolTurnBody, request: Request) -> dict[str, Any]:
+    from core.services.flade_action_manifest import enabled
+    if not enabled():
+        if body.actionId:
+            raise HTTPException(status_code=409, detail="Pilot-handlingen er ikke længere tilgængelig.")
+        adresse = _validér_adresse(body.address)
+        from core.tools.runtime_argumenter import uden_runtime_noegler
+        argumenter = uden_runtime_noegler(body.arguments)
+        raw, allowed = await asyncio.to_thread(_execute_chat_tool, body.tool.strip(), dict(argumenter))
+        return kør_deferred_tool(adresse, tool_name=body.tool, arguments=argumenter,
+                                allowed_tools=allowed, execute=lambda _n, _a: raw,
+                                register_approval=lambda n, a, r: _register_approval(adresse, n, a, r))
+    from core.services.attachment_authorization import verified_principal
+    principal = verified_principal(request)
     adresse = _validér_adresse(body.address)
-    # Argumenterne kommer fra en widget i browseren, som kan være skrevet af
-    # modellen; `_runtime_*` må kun runtime sætte. Se runtime_argumenter.
+    if not body.actionId:
+        raise HTTPException(status_code=409, detail="Opdatér klienten for at udføre handlingen sikkert.")
+    context_user = _current_user_id()
+    workspace = _current_workspace()
+    if not context_user or not workspace:
+        raise HTTPException(status_code=401, detail="Autentificeret bruger eller workspace mangler")
+    _authorise_manifest(request, adresse, workspace, body)
     from core.tools.runtime_argumenter import uden_runtime_noegler
+    from core.services import flade_action_receipt as receipts
     argumenter = uden_runtime_noegler(body.arguments)
-    raw, allowed = await asyncio.to_thread(
-        _execute_chat_tool, body.tool.strip(), dict(argumenter),
-    )
-    return kør_deferred_tool(
-        adresse,
-        tool_name=body.tool,
-        arguments=argumenter,
-        allowed_tools=allowed,
-        # Resultatet er allerede udført gennem gaten ovenfor. Denne callable
-        # må ikke kalde igen; den afleverer kun udfaldet til normaliseringen.
-        execute=lambda _navn, _args: raw,
-        register_approval=lambda navn, args, resultat: _register_approval(
-            adresse, navn, args, resultat,
-        ),
-    )
+    payload = {"address": adresse.public(), "tool": body.tool.strip(), "arguments": argumenter}
+    try:
+        state, previous = receipts.claim(principal, workspace, adresse.conversation_id, body.actionId, payload)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Ugyldig action-payload")
+    except Exception:
+        raise HTTPException(status_code=503, detail="Handlingen kunne ikke reserveres")
+    if state == "conflict":
+        raise HTTPException(status_code=409, detail="Action-id er allerede brugt til en anden handling")
+    if state == "complete":
+        return {**previous, "address": adresse.public()}
+    unknown = {"status": "unknown", "retryable": False, "address": adresse.public(),
+               "message": "Handlingens udfald er endnu ikke kendt."}
+    if state == "unknown":
+        return unknown
+    try:
+        _authorise_manifest(request, adresse, workspace, body)
+        _revalidate_token(request, principal)
+    except HTTPException:
+        try:
+            receipts.finish(principal, workspace, adresse.conversation_id, body.actionId, "failed")
+        except Exception:
+            pass
+        return {"status": "failed", "code": "component_unavailable", "retryable": False,
+                "message": "Handlingen er ikke længere tilgængelig.", "address": adresse.public()}
+    try:
+        raw, allowed = await asyncio.to_thread(
+            _execute_chat_tool, body.tool.strip(), dict(argumenter),
+        )
+        raw_status = str(raw.get("status") or "").strip().lower() if isinstance(raw, dict) else ""
+        if body.tool.strip() in allowed and raw_status not in {"ok", "error", "failed", "failure"}:
+            if raw_status in {"blocked", "denied", "rejected", "approval_needed"}:
+                result = {"status": "failed", "code": "tool_failed", "retryable": False,
+                          "message": "Handlingen blev afvist.", "address": adresse.public()}
+            else:
+                result = unknown
+        else:
+            result = kør_deferred_tool(
+                adresse, tool_name=body.tool, arguments=argumenter, allowed_tools=allowed,
+                execute=lambda _navn, _args: raw,
+            )
+        # Piloten accepterer kun det registrerede tool og dets ejerprojektion.
+        if result.get("status") == "delivered":
+            from core.services.flade_action_manifest import project
+            if body.tool == "list_my_routines":
+                from core.services.tool_presentation_registry import project_routines
+                result["result"] = project_routines(raw)
+            else:
+                result["result"] = project(raw, principal=principal)
+            result["address"]["contentRevision"] = adresse.content_revision
+        elif result.get("status") == "failed":
+            result["message"] = "Handlingen kunne ikke gennemføres."
+        # En fejl efter dispatch beviser ikke, at der ingen sideeffekt var.
+        if result.get("status") == "failed":
+            result["retryable"] = False
+        receipts.finish(principal, workspace, adresse.conversation_id, body.actionId, str(result.get("status") or "unknown"))
+        return result
+    except Exception:
+        # Reservationen er holdbar; ukendt udfald må aldrig blive et nyt kald.
+        return unknown
 
 
 @router.post("/flade/deferred-turn/status")
-async def flade_deferred_tool_status(body: DeferredApprovalStatusBody) -> dict[str, Any]:
-    adresse = _validér_adresse(body.address)
-    import core.services.visible_runs as visible_runs
-    state = visible_runs._get_visible_approval_state(body.approvalId.strip())
-    if state and str(state.get("session_id") or "") != adresse.conversation_id:
-        raise HTTPException(status_code=404, detail="Godkendelsen hører ikke til samtalen")
-    return aflæs_approval_resultat(
-        adresse, state, approval_id=body.approvalId.strip(),
-    )
+async def flade_deferred_tool_status(body: DeferredApprovalStatusBody, request: Request) -> dict[str, Any]:
+    from core.services.flade_action_manifest import enabled
+    if not enabled():
+        adresse = _validér_adresse(body.address)
+        import core.services.visible_runs as visible_runs
+        state = visible_runs._get_visible_approval_state(body.approvalId.strip())
+        if state and str(state.get("session_id") or "") != adresse.conversation_id:
+            raise HTTPException(status_code=404, detail="Godkendelsen hører ikke til samtalen")
+        return aflæs_approval_resultat(adresse, state, approval_id=body.approvalId.strip())
+    from core.services.attachment_authorization import verified_principal
+    verified_principal(request)
+    _validér_adresse(body.address)
+    raise HTTPException(status_code=403, detail="Godkendelsens fladebinding kan ikke verificeres.")

@@ -185,7 +185,8 @@ export type ContentBlock =
    * forskubber sig når huller udfyldes eller en skill-flade præpendes.
    * Persisterede blokke har den ikke — deres liste er til gengæld frossen.
    */
-  | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_start?: boolean; code_answer_protocol?: number; blokId?: string; delivery?: 'terminal'; roundKey?: string }
+  | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_start?: boolean; code_answer_protocol?: number; blokId?: string; delivery?: 'terminal'; roundKey?: string; ackTurn?: string; streamIndex?: number }
+  | { type: 'routine_pause_approval'; approvalId: string; revision: 1; name: string }
   /**
    * `seconds`: målt varighed. Gemte beskeder har serverens tal; live sætter
    * reduceren den, når næste blok starter. `startet`: klientens ur da blokken
@@ -225,6 +226,7 @@ export type ContentBlock =
     }
   | {
       type: 'tool_use'
+      registeredPresentation?: true
       id: string
       name: string
       input: Record<string, unknown>
@@ -270,6 +272,7 @@ export type ContentBlock =
       // ud af `foldToolResults` og forsvandt fra tråden efter reload, selv om
       // det lå i beskeden hele tiden.
       type: 'image'
+      scopedReference?: true
       src?: string
       alt?: string
       attachment_id?: string

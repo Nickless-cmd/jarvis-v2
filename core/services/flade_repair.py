@@ -99,5 +99,5 @@ def reparer_flade(text: str, *, scope: str | None = None) -> str:
             return text
         return text.rstrip("\n") + "\n\n" + blok + "\n"
     except Exception:  # fail-open: en repair må aldrig koste et svar
-        logger.debug("flade_repair: fail-open", exc_info=True)
+        logger.debug("flade_repair: fail-open")
         return text

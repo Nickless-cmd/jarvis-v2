@@ -18,6 +18,7 @@ import { TankeResumeLinje } from './TankeResumeLinje'
 import { BilledArbejdeAnimation, GeneratedImageGallery, levendeBilledArbejde } from './ImageGeneration'
 import { BilledPart } from './BilledPart'
 import { HistoriskGodkendelse } from './HistoriskGodkendelse'
+import { RoutinePauseApproval } from './RoutinePauseApproval'
 
 type ProgressBlock = Extract<ContentBlock, { type: 'progress' }>
 
@@ -263,8 +264,10 @@ function BlockView({
     // mindre den matcher den godkendelse der venter lige nu (se dens `live`).
     case 'approval':
       return <HistoriskGodkendelse data={block} />
+    case 'routine_pause_approval':
+      return <RoutinePauseApproval config={config} approvalId={block.approvalId} revision={block.revision} name={block.name} />
     case 'text':
-      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} />
+      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} ackTurn={block.ackTurn} streamIndex={block.streamIndex} />
     case 'tool_group':
       {
         // Etiketten daekker HELE runden, saa det foerste kald der har en, er
@@ -322,7 +325,7 @@ function BlockView({
       // Uden config kan dokumentet ikke hentes (token). Så falder den tilbage
       // til kortet — ringere, men ærligt; en widget der ikke kan hente sit
       // indhold ville stå som en tom rude.
-      if (config && erWidget(block) && block.mcp_app) {
+      if (block.mcp_app || /(?:^|;)\s*profile\s*=\s*["']?mcp-app(?:["']?\s*(?:;|$))/i.test(String(block.mime_type || ''))) {
         return <McpAppBlock block={block} config={config} />
       }
       if (config && erWidget(block)) return <WidgetBlock block={block} config={config} />

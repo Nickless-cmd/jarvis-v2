@@ -22,6 +22,10 @@ def append_background_recall(user_message, session_id, _dyn_memory_recall, deriv
     turn may use a prepared association only when the current query still
     matches it; unrelated previous-query results are never injected.
     """
+    # Prepared legacy associations lack source dependencies and revocation.
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    if _unclassified_checkpoint_restricted():
+        return None
     try:
         from core.services.associative_recall import build_recall_prompt_section
 

@@ -1,0 +1,123 @@
+import ctypes, errno, json, os, sys
+from urllib.request import Request, urlopen
+sys.path.insert(0, '/repo')
+import socket
+_orig_lookup=socket.getaddrinfo
+_orig_connect=socket.socket.connect
+def _local_lookup(host,*args,**kwargs):
+    if host not in ('127.0.0.1','localhost',None): raise socket.gaierror('fixture denies non-local name')
+    return _orig_lookup(host,*args,**kwargs)
+def _local_connect(sock,address):
+    if isinstance(address,tuple) and address[0] == '127.0.0.1' and address[1] in (18099,18100): return _orig_connect(sock,address)
+    if isinstance(address,str) and address.startswith('/sandbox/'): return _orig_connect(sock,address)
+    raise PermissionError('fixture denies non-local socket')
+socket.getaddrinfo=_local_lookup
+socket.socket.connect=_local_connect
+lib=ctypes.CDLL('libseccomp.so.2',use_errno=True)
+lib.seccomp_init.argtypes=[ctypes.c_uint32]; lib.seccomp_init.restype=ctypes.c_void_p
+lib.seccomp_syscall_resolve_name.argtypes=[ctypes.c_char_p]; lib.seccomp_syscall_resolve_name.restype=ctypes.c_int
+lib.seccomp_rule_add.argtypes=[ctypes.c_void_p,ctypes.c_uint32,ctypes.c_int,ctypes.c_uint]; lib.seccomp_rule_add.restype=ctypes.c_int
+lib.seccomp_load.argtypes=[ctypes.c_void_p]; lib.seccomp_load.restype=ctypes.c_int
+ctx=lib.seccomp_init(0x7fff0000); assert ctx
+for name in (b'execve',b'execveat'):
+    n=lib.seccomp_syscall_resolve_name(name); assert n >= 0
+    assert lib.seccomp_rule_add(ctx,0x00050000 | errno.EPERM,n,0)==0
+assert lib.seccomp_load(ctx)==0
+from core.runtime import db_core
+db_core.DB_PATH = '/sandbox/home/.jarvis-v2/state/jarvis.db'
+from pathlib import Path
+db_core.DB_PATH=Path(db_core.DB_PATH)
+from core.runtime.db import init_db
+init_db()
+from core.services import visible_runs as vr, visible_followup as vf
+from core.services.visible_model_types import VisibleModelDelta, VisibleModelResult, VisibleModelStreamDone, VisibleModelToolCalls
+from core.services.visible_followup_events import FollowupDelta, FollowupDone
+
+def fake_stream(**kwargs):
+    if os.environ.get('FIXTURE_PAUSE_APPROVAL') == '1':
+        args = json.dumps({'routine_id': Path('/sandbox/routine-id').read_text()})
+        yield VisibleModelToolCalls([{'id': 'fixture-native-call', 'type': 'function',
+                                     'function': {'name': 'prepare_routine_pause', 'arguments': args}}])
+        yield VisibleModelStreamDone(VisibleModelResult('', 3, 2, 0))
+        return
+    card = os.environ.get('FIXTURE_REGISTERED_CARD')
+    if card:
+        name = 'list_side_tasks' if card == 'side_tasks' else 'list_my_routines'
+        yield VisibleModelToolCalls([{'id': 'fixture-native-call', 'type': 'function',
+                                     'function': {'name': name, 'arguments': '{}'}}])
+        yield VisibleModelStreamDone(VisibleModelResult('', 3, 2, 0))
+        return
+    req=Request('http://127.0.0.1:18100/api/chat', data=b'{}', headers={'Content-Type':'application/json'})
+    parts=[]
+    with urlopen(req, timeout=5) as response:
+        for raw in response:
+            item=json.loads(raw); delta=item.get('message',{}).get('content','')
+            if delta: parts.append(delta); yield VisibleModelDelta(delta=delta)
+    yield VisibleModelStreamDone(result=VisibleModelResult(text=''.join(parts),input_tokens=3,output_tokens=2,cost_usd=0))
+
+def fake_followup(**kwargs):
+    result='Fixture answer ready.'
+    yield FollowupDelta(delta=result)
+    yield FollowupDone(text=result)
+if os.environ.get('FIXTURE_REGISTERED_CARD') == 'side_tasks':
+    from core.services import side_tasks
+    side_tasks.list_open = lambda: [
+        {'owner_user_id': 'probe-owner', 'title': 'Fixture sideopgave', 'status': 'queued',
+         'prompt': 'FIXTURE_TASK_SECRET'},
+        {'owner_user_id': 'foreign-owner', 'title': 'FIXTURE_FOREIGN_SECRET', 'status': 'queued'},
+    ]
+vr.stream_visible_model=fake_stream
+vf.stream_visible_followup=fake_followup
+from core.services import experience_substrate, assembly_prewarm
+experience_substrate.warm_embedder=lambda: False
+assembly_prewarm.start_prewarm_loop=lambda: False
+from apps.api.jarvis_api.app import app as jarvis_app
+import uvicorn
+
+if os.environ.get('FIXTURE_RENDER_ACK') == '1':
+    import time
+    from apps.api.jarvis_api.routes import chat_stream_v2 as ack_route
+    def trace(kind):
+        with open('/sandbox/ack-asgi.jsonl', 'a') as log:
+            log.write(json.dumps({'at': time.monotonic(), 'kind': kind}) + '\n')
+    original_scope = ack_route._verified_render_scope
+    def traced_scope(*args, **kwargs):
+        trace('scope_start')
+        try: return original_scope(*args, **kwargs)
+        finally: trace('scope_end')
+    ack_route._verified_render_scope = traced_scope
+    broker = ack_route._render_ack_connections
+    original_record, original_close = broker.record, broker.close
+    def traced_record(*args, **kwargs):
+        trace('record_start')
+        try: return original_record(*args, **kwargs)
+        finally: trace('record_end')
+    def traced_close(*args, **kwargs):
+        trace('close')
+        return original_close(*args, **kwargs)
+    broker.record, broker.close = traced_record, traced_close
+
+async def app(scope, receive, send):
+    # Optional synthetic diagnostics: no headers, body, nonce or identifiers.
+    if os.environ.get('FIXTURE_RENDER_ACK') != '1' or scope.get('path') != '/chat/render-ack':
+        return await jarvis_app(scope, receive, send)
+    import time
+    def note(kind, **fields):
+        with open('/sandbox/ack-asgi.jsonl', 'a') as log:
+            log.write(json.dumps({'at': time.monotonic(), 'kind': kind, **fields}) + '\n')
+    note('start')
+    async def observed_receive():
+        note('receive_wait')
+        message = await receive()
+        note('receive', type=message['type'], size=len(message.get('body', b'')), more=message.get('more_body', False))
+        return message
+    async def observed_send(message):
+        if message['type'] == 'http.response.start':
+            if os.environ.get('FIXTURE_SLOW_ACK') == '1' and message['status'] == 204:
+                import asyncio
+                await asyncio.sleep(3)
+            note('response', status=message['status'])
+        await send(message)
+    await jarvis_app(scope, observed_receive, observed_send)
+
+uvicorn.run(app,host='127.0.0.1',port=18099,log_level='warning')

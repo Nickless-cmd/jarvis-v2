@@ -598,9 +598,23 @@ async def jarvisx_user_routing_middleware(
         except Exception as exc:
             logger.warning("jarvisx middleware: set_project_root failed: %s", exc)
 
+    from core.services.attachment_authorization import bind_verified_principal, pilot_enabled, reset_verified_principal
+    from core.tools.routine_readonly_tool import enabled as routine_pilot_enabled
+    from core.services.flade_action_manifest import enabled as action_pilot_enabled
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted as projection_pilot_enabled
+    from core.services.flade_revision_authority import enabled as revision_scope_enabled
+    try:
+        verified_context_needed = (pilot_enabled() or routine_pilot_enabled()
+                                   or action_pilot_enabled() or projection_pilot_enabled()
+                                   or revision_scope_enabled())
+    except Exception:
+        verified_context_needed = True
+    attachment_principal_token = bind_verified_principal(
+        raw_auth if token_claims and verified_context_needed else "")
     try:
         return await call_next(request)
     finally:
+        reset_verified_principal(attachment_principal_token)
         if ws_token is not None:
             try:
                 reset_context(ws_token)

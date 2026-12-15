@@ -24,7 +24,7 @@ export interface WidgetLiveRamme {
   /** Servergenerationen. Skifter ved genstart, saa revisionen kan starte forfra. */
   epoch?: string
   /** 'data' = ny revision. 'heartbeat' = forbindelsen lever, data uændrede. */
-  type?: 'data' | 'heartbeat'
+  type?: 'data' | 'heartbeat' | 'revoked'
 }
 
 /** Kuverten der sendes IND i sandkassen (9/12-2026, GPT-review).
@@ -98,7 +98,8 @@ export function streamWidgetLive(
   kilde: string,
   instans: string,
   onRamme: (r: WidgetLiveRamme) => void,
-  onStatus?: (s: 'forbundet' | 'afbrudt') => void,
+  onStatus?: (s: 'forbundet' | 'afbrudt' | 'revoked') => void,
+  attachmentId?: string,
 ): { abort: () => void } {
   const ctrl = new AbortController()
   let stoppet = false
@@ -108,12 +109,19 @@ export function streamWidgetLive(
     const url = new URL(`/widgets/live/${encodeURIComponent(kilde)}`, config.apiBaseUrl)
     url.searchParams.set('interval_s', '5')
     url.searchParams.set('instans', instans)
+    if (attachmentId) url.searchParams.set('attachment', attachmentId)
     const headers: Record<string, string> = { Accept: 'text/event-stream' }
     if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
     let resp: Response
     try {
       resp = await fetch(url.toString(), { headers, signal: ctrl.signal })
     } catch {
+      return
+    }
+    if (resp.status === 401 || resp.status === 403) { stoppet = true; onStatus?.('revoked'); return }
+    if (resp.status === 429) {
+      const retry = Number(resp.headers.get('Retry-After'))
+      backoff = Math.max(backoff, Number.isFinite(retry) && retry > 0 ? Math.min(retry * 1000, 30_000) : 5000)
       return
     }
     if (!resp.ok || !resp.body) return
@@ -140,6 +148,7 @@ export function streamWidgetLive(
               if (!r || typeof r !== 'object') continue
               // Reject foreign frames before they can reset epoch/revision or freshness.
               if (r.kilde !== kilde || r.instans !== instans) continue
+              if (r.type === 'revoked') { stoppet = true; onStatus?.('revoked'); ctrl.abort(); return }
               // Ny servergeneration: revisionen starter forfra, saa den
               // gamle taelling maa ikke afvise friske rammer.
               if (r.epoch && r.epoch !== sidsteEpoch) {

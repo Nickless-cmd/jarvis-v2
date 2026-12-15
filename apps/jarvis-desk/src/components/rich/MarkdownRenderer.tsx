@@ -11,6 +11,7 @@ import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { stabilizeStreamingMarkdown } from '../../lib/streamingMarkdown'
 import { enforceStructure } from '../../lib/enforceStructure'
+import { scanFences } from '../../lib/fenceScanner'
 import { stripToolEchoes } from '../../lib/stripToolEchoes'
 import { blokEjerNoter, delIBlokke } from '../../lib/markdownBlokke'
 import { safeLinkHref } from '../../lib/sanitize'
@@ -22,8 +23,35 @@ import { MermaidBlock, MermaidStreamingContext } from './MermaidBlock'
 import { NativeRichBlock, parseNativeRichSpec } from './NativeRichBlock'
 import { logFlade } from '../../lib/fladeLog'
 import { STREAMING_TAIL_WORD_LIMIT, rehypeStreamingTextTail } from '../../lib/streamingTextTail'
+import { mapMarkdownParts } from '../../lib/renderAckMapping'
 
 const githubMark = new URL('../../assets/github.svg', import.meta.url).href
+
+/** Markers inside parsed code nodes are examples, not failed surfaces. */
+function harMarkoerUdenForKode(text: string): boolean {
+  type Node = { type: string; value?: string; children?: Node[]; position?: { start?: { offset?: number }; end?: { offset?: number } } }
+  const tree = unified().use(remarkParse).parse(text) as Node
+  const ignored: Array<[number, number]> = []
+  const pending = [tree]
+  while (pending.length) {
+    const node = pending.pop()!
+    if ((node.type === 'inlineCode' || node.type === 'code') && node.value?.includes('```jarvis-ui')) {
+      const start = node.position?.start?.offset
+      const end = node.position?.end?.offset
+      if (typeof start === 'number' && typeof end === 'number') ignored.push([start, end])
+    }
+    if (node.children) pending.push(...node.children)
+  }
+  ignored.sort((a, b) => a[0] - b[0])
+  let pos = -1
+  let index = 0
+  while ((pos = text.indexOf('```jarvis-ui', pos + 1)) !== -1) {
+    while (index < ignored.length && ignored[index]![1] <= pos) index++
+    const span = ignored[index]
+    if (!span || pos < span[0] || pos >= span[1]) return true
+  }
+  return false
+}
 
 /** Bærer `streaming` ned til `pre`-grenen.
  *
@@ -44,6 +72,8 @@ const FladeStreamingContext = createContext(false)
  *  rammer ikke memo-sammenligningen, så fladen kan få sin identitet uden at
  *  hele beskeden mister sin genbrug. */
 const FladeBlokContext = createContext<string | undefined>(undefined)
+type RenderSource = { turn: string; blockIndex: number; base: number; text: string }
+const RenderSourceContext = createContext<RenderSource | null>(null)
 
 /** Render markdown sikkert. INGEN rehype-raw → rå HTML renderes aldrig
  *  (XSS-guard mod fjendtligt tool-output). Links saniteres + åbnes eksternt.
@@ -87,7 +117,7 @@ function Pre({ children, node }: {
   //: STABILE, host-genererede forskel mellem to flader i samme markdown-blok:
   //: `blokId` er fælles for dem alle, så uden linjen ville to identiske flader
   //: i én blok dele identitet (GPT's review 8/12-2026).
-  node?: { position?: { start?: { line?: number } } }
+  node?: { position?: { start?: { line?: number; offset?: number }; end?: { offset?: number } } }
 }) {
   // Hooken ligger FØR enhver betinget return. Lå den efter, ville antallet
   // af hooks skifte mellem renders og React ville rive hele beskeden ned —
@@ -96,6 +126,7 @@ function Pre({ children, node }: {
   // Fladens plads blandt beskedens flader — uden den kan to identiske flader
   // i samme besked ikke skelnes, og de ville dele historik.
   const blokId = useContext(FladeBlokContext)
+  const source = useContext(RenderSourceContext)
   if (!isValidElement(children)) return <pre>{children}</pre>
   const props = children.props as { className?: string; children?: unknown }
   const code = typeof props.children === 'string' ? props.children : String(props.children ?? '')
@@ -160,12 +191,19 @@ function Pre({ children, node }: {
     })()
     // DIL lag 4: NativeRichBlock ejer «sidst virkende» — også når det nyeste forsøg ikke kan
     // parses. Placeholderen/noten ovenfor bruges kun hvis der aldrig var en flade.
+    const start = node?.position?.start?.offset
+    const end = node?.position?.end?.offset
+    const renderSource = source && typeof start === 'number' && typeof end === 'number'
+      && start >= 0 && end > start && source.base + end <= source.text.length
+      ? { turn: source.turn, blockIndex: source.blockIndex, start: source.base + start, end: source.base + end }
+      : undefined
     return (
       <NativeRichBlock
         code={code}
         hostMessageIsStreaming={streaming}
         fallbackNode={fallbackNode}
-        fladeInstans={`${blokId ?? ''}#L${node?.position?.start?.line ?? 0}`}
+        fladeInstans={blokId && node?.position?.start?.line ? `${blokId}#L${node.position.start.line}` : ''}
+        renderSource={renderSource}
       />
     )
   }
@@ -406,7 +444,7 @@ function delIGrupper(children: AstNode[]): AstNode[][] {
   return ud
 }
 
-const JSX_OPTS = { Fragment, jsx, jsxs, components: KOMPONENTER } as never
+const JSX_OPTS = { Fragment, jsx, jsxs, components: KOMPONENTER, passNode: true } as never
 
 /** Code Mode: én global AST, skåret i præsentationsblokke.
  *
@@ -497,16 +535,26 @@ export const MarkdownBlok = memo(function MarkdownBlok({
   //                 bliver aldrig et <pre>, så `pre`-grenen ser den ikke.
   useEffect(() => {
     if (!struktureret.includes('jarvis-ui')) return
-    const fence = struktureret
-      .split('\n')
-      .find((l) => l.trimStart().startsWith('```') && l.includes('jarvis-ui'))
+    const spans = scanFences(struktureret)
+    const fence = spans.map((span) => struktureret.slice(span.start, span.end).split('\n', 1)[0] ?? '')
+      .find((line) => line.trimStart().startsWith('```jarvis-ui'))
     // Et åbent hegn er en streaming-tilstand, ikke et render-udfald: log først
     // den afsluttende tilstand (5/11-2026: 42 wrong-lang = én besked).
     if (harAabentHegn(struktureret)) return
     if (!fence) {
+      // An unfinished inline-code span may still enclose the marker. Diagnose
+      // only once the containing Markdown block has settled.
+      if (streaming) return
       // no-pre-node kræver et ægte ```jarvis-ui-hegn der bare ikke står på
       // linjestart; ren prosa-omtale af ordet er støj (39 linjer = én besked).
-      if (!struktureret.includes('```jarvis-ui')) return
+      let previous = 0
+      let udenForHegn = ''
+      for (const span of spans) {
+        udenForHegn += struktureret.slice(previous, span.start)
+        previous = span.end
+      }
+      udenForHegn += struktureret.slice(previous)
+      if (!harMarkoerUdenForKode(udenForHegn)) return
       logFlade({ udfald: 'no-pre-node', foer: '', efter: struktureret,
         blok: struktureret, className: '', lang: '', kode: '' })
       return
@@ -515,7 +563,7 @@ export const MarkdownBlok = memo(function MarkdownBlok({
       logFlade({ udfald: 'wrong-lang', foer: '', efter: struktureret,
         blok: struktureret, className: '', lang: '', kode: '' })
     }
-  }, [struktureret])
+  }, [struktureret, streaming])
   return (
     <FladeStreamingContext.Provider value={streaming}>
       <MermaidStreamingContext.Provider value={streaming}>
@@ -531,7 +579,7 @@ export const MarkdownBlok = memo(function MarkdownBlok({
  *  ikke de sidste ords animation ved at skifte til færdig-render. */
 export const HALE_AFVIKLING_MS = 500
 
-export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false, blokId }: {
+export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false, blokId, ackTurn, streamIndex }: {
   text: string
   streaming: boolean
   /** Ruller teksten stadig? Sand mens paceren indhenter efter `message_stop`.
@@ -549,6 +597,8 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   bevarBlokke?: boolean
   /** Code Mode: beskedens blok-identitet — se `GlobalAst`. */
   blokId?: string
+  ackTurn?: string
+  streamIndex?: number
 }) {
   // Afvikling: hale true→false i samme instans. Afledt tilstand under
   // render (ikke i en effekt), så der ikke nås en færdig-render imellem, som
@@ -592,6 +642,9 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
     // Åbent hegn = stabiliseringen lukkede det midt i streamingen; ikke et udfald.
     if (harAabentHegn(text)) return
     if (!text.includes('jarvis-ui') && !stabilized.includes('jarvis-ui')) return
+    const harFladeHegn = scanFences(text).some((span) =>
+      /^ {0,3}(?:`{3,}|~{3,})jarvis-ui(?:[ \t]|$)/.test(text.slice(span.start).split('\n', 1)[0] ?? ''))
+    if (!harFladeHegn) return
     logFlade({
       udfald: 'wrong-lang',
       foer: text.slice(-2000), efter: stabilized.slice(-2000),
@@ -605,18 +658,27 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
     () => ((levende && !bevarBlokke) ? delIBlokke(md) : null),
     [md, levende, bevarBlokke],
   )
+  // Stabilisation may append closing Markdown delimiters. Original offsets
+  // remain exact for a node entirely inside the unchanged prefix; the node
+  // boundary check below excludes every added character and altered surface.
+  const source = ackTurn && Number.isSafeInteger(streamIndex) && streamIndex! >= 0 && md.startsWith(text)
+    ? { turn: ackTurn, blockIndex: streamIndex!, base: 0, text } : null
   // Code Mode: dokument-global AST — se `GlobalAst`. Alle hooks er kørt.
   if (bevarBlokke) {
     return (
       <FladeBlokContext.Provider value={blokId}>
-        <GlobalAst md={md} streaming={streaming} hale={hale} blokId={blokId} />
+        <RenderSourceContext.Provider value={source && enforceStructure(md) === md ? source : null}>
+          <GlobalAst md={md} streaming={streaming} hale={hale} blokId={blokId} />
+        </RenderSourceContext.Provider>
       </FladeBlokContext.Provider>
     )
   }
   if (!blokke) {
     return (
       <FladeBlokContext.Provider value={blokId}>
-        <MarkdownBlok md={md} />
+        <RenderSourceContext.Provider value={source && enforceStructure(md) === md ? source : null}>
+          <MarkdownBlok md={md} />
+        </RenderSourceContext.Provider>
       </FladeBlokContext.Provider>
     )
   }
@@ -626,12 +688,16 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   const sidste = blokke.length - 1
   // Noterne vises i den blok der citerer dem — kun den må beholde sektionen.
   const noterEjer = blokke.findIndex((b) => blokEjerNoter(b))
+  const positions = source ? mapMarkdownParts(md, blokke) : null
   return (
     <FladeBlokContext.Provider value={blokId}>
-      {blokke.map((b, i) => (
-        <MarkdownBlok key={i} md={b} streaming={streaming && i === sidste}
-          hale={levende && i === sidste} dropFootnotes={i !== noterEjer} />
-      ))}
+      {blokke.map((b, i) => {
+        const mapped = source && positions && enforceStructure(b) === b ? { ...source, base: positions[i]! } : null
+        return <RenderSourceContext.Provider key={i} value={mapped}>
+          <MarkdownBlok md={b} streaming={streaming && i === sidste}
+            hale={levende && i === sidste} dropFootnotes={i !== noterEjer} />
+        </RenderSourceContext.Provider>
+      })}
     </FladeBlokContext.Provider>
   )
 }

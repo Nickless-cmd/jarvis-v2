@@ -6,8 +6,9 @@ classification are layered onto this boundary in the next tasks.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
+from core.services.projected_sse_output import project_sse_stream
 
 from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
 from core.services.run_stream_locator import (
@@ -120,13 +121,19 @@ def chat_active_runs() -> dict:
 async def subscribe_authorized(
     location: RunStreamLocation,
     from_idx: int,
+    request: Request = None,
 ):
     """Authorize and resolve one stream without inventing completion."""
     if location.session_id:
         kraev_adgang(location.session_id)
+    def offers(source):
+        if request is None or not location.session_id:
+            return source
+        from apps.api.jarvis_api.routes.chat_stream_v2 import _render_offer_stream
+        return _render_offer_stream(source, request, location.session_id, location.run_id)
     if location.local_available:
         return StreamingResponse(
-            local_frame_generator(location.run_id, from_idx),
+            offers(project_sse_stream(local_frame_generator(location.run_id, from_idx), trusted_run_id=location.run_id, trusted_session_id=location.session_id)),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Run-Id": location.run_id},
         )
@@ -134,7 +141,20 @@ async def subscribe_authorized(
         "api",
         "runtime",
     }:
-        return await proxy_owner_stream(location, from_idx)
+        scope = None
+        if request is not None and request.headers.get('X-Jarvis-Render-Ack') == 'v1':
+            from core.services.flade_render_ack_state import enabled
+            if enabled():
+                from apps.api.jarvis_api.routes.chat_stream_v2 import _verified_render_scope
+                try:
+                    scope = _verified_render_scope(request, location.session_id, location.run_id)
+                except HTTPException:
+                    pass
+        if scope is not None:
+            return await proxy_owner_stream(location, from_idx, render_scope=scope)
+        response = await proxy_owner_stream(location, from_idx)
+        response.body_iterator = offers(project_sse_stream(response.body_iterator, trusted_run_id=location.run_id, trusted_session_id=location.session_id))
+        return response
     if location.lifecycle == "running":
         raise stream_error(
             503,
@@ -148,13 +168,13 @@ async def subscribe_authorized(
 
 
 @router.get("/runs/{run_id}/subscribe")
-async def chat_run_subscribe(run_id: str, from_idx: int = 0):
+async def chat_run_subscribe(run_id: str, from_idx: int = 0, request: Request = None):
     """Gen-abonner paa et server-autoritativt run fra et offset."""
-    return await subscribe_authorized(locate_run(run_id), from_idx)
+    return await subscribe_authorized(locate_run(run_id), from_idx, request)
 
 
 @router.get("/sessions/{session_id}/live")
-async def chat_session_live(session_id: str):
+async def chat_session_live(session_id: str, request: Request = None):
     """Attach til sessionens aktive run fra offset nul."""
     from fastapi import Response
 
@@ -162,7 +182,7 @@ async def chat_session_live(session_id: str):
     location = live_run_for_session(session_id)
     if location is None:
         return Response(status_code=204)
-    return await subscribe_authorized(location, 0)
+    return await subscribe_authorized(location, 0, request)
 
 
 @router.get("/sessions/{session_id}/follow")
@@ -206,4 +226,43 @@ async def chat_session_follow(session_id: str):
                     break
             await asyncio.sleep(0.08)
 
-    return StreamingResponse(_gen(), media_type="text/event-stream")
+    return StreamingResponse(project_sse_stream(_gen(), trusted_session_id=session_id), media_type="text/event-stream")
+
+
+@router.get('/sessions/{session_id}/routine-updates')
+def routine_updates(session_id: str, request: Request):
+    """Owner-scoped, freshly authenticated routine assistant results."""
+    from fastapi import HTTPException
+    from fastapi.responses import JSONResponse
+    from core.services.attachment_authorization import (bind_verified_principal, current_verified_principal,
+                                                        pilot_enabled, reset_verified_principal, verified_principal)
+    from core.services.routine_update_poll import capture_scope_generation, confirm_scope, read_updates
+    from core.runtime.jarvisx_auth import verify_token
+    from core.services.tool_client_projection import _enabled as projection_enabled
+
+    principal = verified_principal(request)
+    binding = bind_verified_principal(request.headers.get('authorization', ''))
+    try:
+        pilot = pilot_enabled()
+        if current_verified_principal() != principal:
+            raise HTTPException(status_code=403, detail='Access denied')
+        try:
+            claims = verify_token(request.headers.get('authorization', ''))
+            account_generation = claims.get('canonical_generation')
+            if claims.get('sub') != principal or type(account_generation) is not int or account_generation <= 0:
+                raise ValueError('account generation unavailable')
+        except Exception:
+            raise HTTPException(status_code=403, detail='Access denied') from None
+        session_generation = capture_scope_generation(session_id, principal, account_generation)
+        messages, role, workspace, stamp, legacy_alias = read_updates(session_id, principal)
+        if pilot_enabled() != pilot or current_verified_principal() != principal:
+            raise HTTPException(status_code=403, detail='Access denied')
+        confirm_scope(session_id, principal, role, workspace, stamp, legacy_alias,
+                      account_generation=account_generation, session_generation=session_generation)
+        if projection_enabled():
+            messages = [{**message, 'content': 'Rutinesvaret kan ikke vises sikkert i denne visning.'}
+                        for message in messages]
+        return JSONResponse({'mode': 'scoped' if pilot else 'legacy', 'messages': messages},
+                            headers={'Cache-Control': 'no-store'})
+    finally:
+        reset_verified_principal(binding)

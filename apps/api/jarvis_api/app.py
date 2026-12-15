@@ -1092,6 +1092,8 @@ def create_app() -> FastAPI:
     app.include_router(mobile_memory_router)
     app.include_router(chat_stream_v2_router)
     app.include_router(flade_deferred_turn_router)
+    from apps.api.jarvis_api.routes.routine_pause_approval import router as routine_pause_approval_router
+    app.include_router(routine_pause_approval_router)
     from apps.api.jarvis_api.routes.push import router as push_router
     app.include_router(push_router)
     from apps.api.jarvis_api.routes.presence import router as presence_router

@@ -40,7 +40,7 @@ from __future__ import annotations
 import json as _json
 import logging
 import sqlite3
-from core.runtime.session_ledger_crypto import protect_event, reveal_event
+from core.runtime.session_ledger_crypto import prepare_event_keys, protect_event, reveal_event
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -76,11 +76,32 @@ def _ensure_session_ledger_table(conn: sqlite3.Connection) -> None:
             kind TEXT NOT NULL,
             payload_json TEXT NOT NULL,
             created_at TEXT NOT NULL,
+            session_generation INTEGER,
+            session_owner TEXT,
+            session_workspace TEXT,
             UNIQUE(session_id, seq),
             UNIQUE(session_id, event_id)
         )
         """
     )
+    if 'session_generation' not in {str(row[1]) for row in conn.execute('PRAGMA table_info(session_events)')}:
+        try:
+            conn.execute('ALTER TABLE session_events ADD COLUMN session_generation INTEGER')
+        except sqlite3.OperationalError as exc:
+            if 'duplicate column name' not in str(exc).lower():
+                raise
+    if 'session_owner' not in {str(row[1]) for row in conn.execute('PRAGMA table_info(session_events)')}:
+        try:
+            conn.execute('ALTER TABLE session_events ADD COLUMN session_owner TEXT')
+        except sqlite3.OperationalError as exc:
+            if 'duplicate column name' not in str(exc).lower():
+                raise
+    if 'session_workspace' not in {str(row[1]) for row in conn.execute('PRAGMA table_info(session_events)')}:
+        try:
+            conn.execute('ALTER TABLE session_events ADD COLUMN session_workspace TEXT')
+        except sqlite3.OperationalError as exc:
+            if 'duplicate column name' not in str(exc).lower():
+                raise
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_session_events_sid_seq "
         "ON session_events(session_id, seq)"
@@ -180,9 +201,117 @@ class LeaseLost(RuntimeError):
     """Skrivningen blev afvist: leasen er væk eller møntet er forældet."""
 
 
+def append_prepared_events(conn, session_id: str, *, owner: str, token: int,
+                           events: list[dict[str, Any]], keys: dict[str, bytes],
+                           members: list[str], now: datetime | None = None,
+                           expected_session_generation: int | None = None,
+                           expected_session_owner: str | None = None,
+                           expected_session_workspace: str | None = None) -> dict[str, Any]:
+    """Append a fenced batch inside the caller's existing transaction."""
+    if not conn.in_transaction:
+        raise ValueError("caller transaction required")
+    if len(events) != len(members):
+        raise ValueError("prepared member count mismatch")
+    sid = str(session_id or "").strip()
+    if not sid:
+        raise ValueError("session_id påkrævet")
+    if expected_session_generation is not None:
+        generation_row = conn.execute("SELECT id,COALESCE(owner_user_id,'') FROM chat_sessions WHERE session_id=?", (sid,)).fetchone()
+        actual_generation = int(generation_row[0]) if generation_row is not None else 0
+        if (actual_generation != expected_session_generation or
+                (expected_session_owner is not None and (str(generation_row[1]) if generation_row else '') != expected_session_owner)):
+            raise LeaseLost('session generation changed')
+        if expected_session_workspace is not None:
+            account = conn.execute('SELECT workspace,deleted_at,role FROM users WHERE user_id=?', (expected_session_owner,)).fetchone()
+            if not account or account[0] != expected_session_workspace or account[1] is not None:
+                raise LeaseLost('session authority changed')
+    prepared_keys, prepared_members = keys, members
+    # A key may have been deleted or rotated after preparation.  Recheck on
+    # this same write transaction so no event is committed with a stale DEK.
+    if (expected_session_workspace is not None and str(account[2] or '').lower() in {'member', 'partner', 'guest'}
+            and any(e.get('kind') == 'message' for e in events)):
+        import hmac
+        from core.runtime.config import SETTINGS_FILE
+        from core.services.keyring_store import read_existing_headless_user_key
+        try:
+            current_key = read_existing_headless_user_key(expected_session_owner, conn=conn, settings_file=SETTINGS_FILE)
+            members_used = {prepared_members[i] for i, event in enumerate(events) if event.get('kind') == 'message'}
+            if (current_key is None or any(member not in prepared_keys or
+                    not hmac.compare_digest(current_key, prepared_keys[member]) for member in members_used)):
+                raise ValueError('key changed')
+        except Exception:
+            raise RuntimeError('session key unavailable') from None
+    nu = now or _now()
+    row = conn.execute(
+        "SELECT owner, fencing_token, expires_at FROM session_write_leases "
+        "WHERE session_id = ?", (sid,),
+    ).fetchone()
+    if row is None:
+        raise LeaseLost(f"ingen lease på {sid}")
+    if str(row[0]) != str(owner) or int(row[1]) != int(token):
+        raise LeaseLost(
+            f"forældet mønt: {token} mod nuværende {row[1]} (ejer {row[0]})"
+        )
+    if _parse(str(row[2])) <= nu:
+        raise LeaseLost(f"leasen på {sid} er udløbet")
+
+    seq = int(conn.execute(
+        "SELECT COALESCE(MAX(seq), 0) FROM session_events WHERE session_id = ?",
+        (sid,),
+    ).fetchone()[0])
+    skrevet = dubletter = 0
+    for event_index, e in enumerate(events):
+        eid = str(e.get("event_id") or "").strip()
+        if not eid:
+            raise ValueError("hver hændelse skal have et event_id")
+        findes = conn.execute(
+            "SELECT 1 FROM session_events WHERE session_id = ? AND event_id = ?",
+            (sid, eid),
+        ).fetchone()
+        if findes is not None:
+            dubletter += 1
+            continue
+        if expected_session_workspace is not None and e.get('kind') == 'message':
+            identity_payload = e.get('payload') or {}
+            if (not isinstance(identity_payload, dict) or
+                    identity_payload.get('user_id') not in (None, '', expected_session_owner) or
+                    identity_payload.get('workspace_name') not in (None, '', expected_session_workspace)):
+                raise LeaseLost('session encryption identity')
+            if str(account[2] or '').lower() == 'owner' and prepared_members[event_index]:
+                raise LeaseLost('session encryption identity')
+        if (expected_session_workspace is not None and str(account[2] or '').lower() in {'member', 'partner', 'guest'}
+                and e.get('kind') == 'message'):
+            payload = e.get('payload') or {}
+            if (not isinstance(payload, dict) or payload.get('user_id') != expected_session_owner
+                    or payload.get('workspace_name') != expected_session_workspace
+                    or prepared_members[event_index] not in {expected_session_owner, 'canonical:' + expected_session_owner}):
+                raise LeaseLost('session encryption identity')
+        seq += 1
+        protected = protect_event(sid, e, conn=conn, prepared_keys=prepared_keys, expected_member=prepared_members[event_index]).get('payload') or {}
+        if (expected_session_workspace is not None and str(account[2] or '').lower() in {'member', 'partner', 'guest'}
+                and e.get('kind') == 'message'):
+            from core.services.chat_crypto import er_krypteret
+            for field in ('content', 'reasoning_content', 'content_json'):
+                if payload.get(field) and not er_krypteret(protected.get(field)):
+                    raise LeaseLost('session encryption identity')
+        conn.execute(
+            "INSERT INTO session_events "
+            "(session_id, seq, event_id, kind, payload_json, created_at, session_generation, session_owner, session_workspace) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (sid, seq, eid, str(e.get("kind") or "event"),
+             _json.dumps(protected, ensure_ascii=False), _iso(nu),
+             expected_session_generation or None, expected_session_owner if expected_session_generation else None,
+             expected_session_workspace if expected_session_generation else None),
+        )
+        skrevet += 1
+    return {"written": skrevet, "duplicates": dubletter, "seq": seq}
+
+
 def append_session_events(
     session_id: str, *, owner: str, token: int, events: list[dict[str, Any]],
-    now: datetime | None = None,
+    now: datetime | None = None, expected_session_generation: int | None = None,
+    expected_session_owner: str | None = None,
+    expected_session_workspace: str | None = None,
 ) -> dict[str, Any]:
     """Tilføj hændelser ATOMISK og IDEMPOTENT.
 
@@ -202,53 +331,78 @@ def append_session_events(
         raise ValueError("session_id påkrævet")
     if not events:
         return {"written": 0, "duplicates": 0, "seq": current_seq(sid)}
-    nu = now or _now()
+    # Reject known-stale writers before key lookup, which may create a DEK.
+    # The check under BEGIN IMMEDIATE below remains authoritative.
     with connect() as conn:
         _ensure_session_ledger_table(conn)
-        conn.execute("BEGIN IMMEDIATE")
+        initial = conn.execute(
+            "SELECT owner, fencing_token, expires_at FROM session_write_leases WHERE session_id = ?",
+            (sid,),
+        ).fetchone()
+        generation_row = (conn.execute("SELECT id,COALESCE(owner_user_id,'') FROM chat_sessions WHERE session_id=?", (sid,)).fetchone()
+                          if expected_session_generation is not None else None)
+        account = (conn.execute('SELECT workspace,deleted_at,role FROM users WHERE user_id=?', (expected_session_owner,)).fetchone()
+                   if expected_session_workspace is not None else None)
+    if expected_session_generation is not None and ((int(generation_row[0]) if generation_row else 0) != expected_session_generation
+            or (expected_session_owner is not None and (str(generation_row[1]) if generation_row else '') != expected_session_owner)):
+        raise LeaseLost('session generation changed')
+    if expected_session_workspace is not None and (not account or account[0] != expected_session_workspace or account[1] is not None):
+        raise LeaseLost('session authority changed')
+    if (initial is None or str(initial[0]) != str(owner) or int(initial[1]) != int(token)
+            or _parse(str(initial[2])) <= (now or _now())):
+        raise LeaseLost(f"stale lease on {sid}")
+    scoped_member = (expected_session_workspace is not None and str(account[2] or '').lower() in {'member', 'partner', 'guest'})
+    if expected_session_workspace is not None:
+        for event in events:
+            if event.get('kind') == 'message':
+                payload = event.get('payload') or {}
+                if (not isinstance(payload, dict) or payload.get('user_id') not in (None, '', expected_session_owner)
+                        or payload.get('workspace_name') not in (None, '', expected_session_workspace)):
+                    raise LeaseLost('session encryption identity')
+    if scoped_member:
+        for event in events:
+            if event.get('kind') == 'message':
+                payload = event.get('payload') or {}
+                if (not isinstance(payload, dict) or payload.get('user_id') != expected_session_owner
+                        or payload.get('workspace_name') != expected_session_workspace):
+                    raise LeaseLost('session encryption identity')
         try:
-            row = conn.execute(
-                "SELECT owner, fencing_token, expires_at FROM session_write_leases "
-                "WHERE session_id = ?", (sid,),
-            ).fetchone()
-            if row is None:
-                raise LeaseLost(f"ingen lease på {sid}")
-            if str(row[0]) != str(owner) or int(row[1]) != int(token):
-                raise LeaseLost(
-                    f"forældet mønt: {token} mod nuværende {row[1]} (ejer {row[0]})"
-                )
-            if _parse(str(row[2])) <= nu:
-                raise LeaseLost(f"leasen på {sid} er udløbet")
-
-            seq = int(conn.execute(
-                "SELECT COALESCE(MAX(seq), 0) FROM session_events WHERE session_id = ?",
-                (sid,),
-            ).fetchone()[0])
-            skrevet = dubletter = 0
-            for e in events:
-                eid = str(e.get("event_id") or "").strip()
-                if not eid:
-                    raise ValueError("hver hændelse skal have et event_id")
-                findes = conn.execute(
-                    "SELECT 1 FROM session_events WHERE session_id = ? AND event_id = ?",
-                    (sid, eid),
-                ).fetchone()
-                if findes is not None:
-                    dubletter += 1
-                    continue
-                seq += 1
-                conn.execute(
-                    "INSERT INTO session_events "
-                    "(session_id, seq, event_id, kind, payload_json, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (sid, seq, eid, str(e.get("kind") or "event"),
-                     _json.dumps(protect_event(sid, e, conn=conn).get("payload") or {}, ensure_ascii=False), _iso(nu)),
-                )
-                skrevet += 1
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
+            prepared_keys, prepared_members = prepare_event_keys(sid, events, expected_member_owner=expected_session_owner, existing_headless_only=True)
+        except RuntimeError as exc:
+            if str(exc) == 'session encryption identity':
+                raise LeaseLost('session encryption identity') from None
             raise
+    elif expected_session_workspace is not None and str(account[2] or '').lower() == 'owner':
+        prepared_keys, prepared_members = {}, [''] * len(events)
+    else:
+        prepared_keys, prepared_members = prepare_event_keys(sid, events)
+    with connect() as conn:
+        _ensure_session_ledger_table(conn)
+        from core.runtime import session_generation_live_fence as live_fence
+        def append_locked():
+            return append_prepared_events(
+                conn, sid, owner=owner, token=token, events=events,
+                keys=prepared_keys, members=prepared_members, now=now,
+                expected_session_generation=expected_session_generation,
+                expected_session_owner=expected_session_owner,
+                expected_session_workspace=expected_session_workspace,
+            )
+        if live_fence.pilot_enabled():
+            with live_fence.event_insert_transaction(
+                conn, session_id=sid, generation=expected_session_generation,
+                owner=expected_session_owner, workspace=expected_session_workspace,
+                lease_owner=owner, lease_token=token,
+            ):
+                appended = append_locked()
+        else:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                appended = append_locked()
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+        skrevet, dubletter, seq = appended["written"], appended["duplicates"], appended["seq"]
     _annoncer(sid, skrevet, seq)
     return {"written": skrevet, "duplicates": dubletter, "seq": seq}
 
@@ -310,22 +464,29 @@ def append_unowned(session_id: str, *, events: list[dict[str, Any]],
     if not events:
         return {"written": 0, "duplicates": 0, "seq": current_seq(sid)}
 
+    # Do not resolve private keys for a caller already excluded by cutover.
+    if storage_mode(sid) == "ledger":
+        raise PermissionError(
+            f"session {sid!r} er kanonisk i ledgeren: skriv gennem et "
+            "SessionHandle med lease, ikke uden ejerskab"
+        )
+    prepared_keys, prepared_members = prepare_event_keys(sid, events)
     nu = now or datetime.now(UTC)
     with connect() as conn:
         _ensure_session_ledger_table(conn)
-        if _storage_mode_on(conn, sid) == "ledger":
-            raise PermissionError(
-                f"session {sid!r} er kanonisk i ledgeren: skriv gennem et "
-                "SessionHandle med lease, ikke uden ejerskab"
-            )
         conn.execute("BEGIN IMMEDIATE")
         try:
+            if _storage_mode_on(conn, sid) == "ledger":
+                raise PermissionError(
+                    f"session {sid!r} er kanonisk i ledgeren: skriv gennem et "
+                    "SessionHandle med lease, ikke uden ejerskab"
+                )
             seq = int(conn.execute(
                 "SELECT COALESCE(MAX(seq), 0) FROM session_events WHERE session_id = ?",
                 (sid,),
             ).fetchone()[0])
             skrevet = dubletter = 0
-            for e in events:
+            for event_index, e in enumerate(events):
                 eid = str(e.get("event_id") or "").strip()
                 if not eid:
                     raise ValueError("hver hændelse skal have et event_id")
@@ -342,7 +503,7 @@ def append_unowned(session_id: str, *, events: list[dict[str, Any]],
                     "(session_id, seq, event_id, kind, payload_json, created_at) "
                     "VALUES (?, ?, ?, ?, ?, ?)",
                     (sid, seq, eid, str(e.get("kind") or "event"),
-                     _json.dumps(protect_event(sid, e, conn=conn).get("payload") or {}, ensure_ascii=False), _iso(nu)),
+                     _json.dumps(protect_event(sid, e, conn=conn, prepared_keys=prepared_keys, expected_member=prepared_members[event_index]).get("payload") or {}, ensure_ascii=False), _iso(nu)),
                 )
                 skrevet += 1
             conn.execute("COMMIT")
@@ -367,7 +528,8 @@ def append_unowned(session_id: str, *, events: list[dict[str, Any]],
 # ── læsning (ingen lease) ────────────────────────────────────────────────
 
 def read_session_events(
-    session_id: str, *, from_seq: int = 0, to_seq: int | None = None,
+    session_id: str, *, from_seq: int = 0, to_seq: int | None = None, safe_stamped: bool = False,
+    require_known_scope: bool = False,
 ) -> list[dict[str, Any]]:
     """Læs hændelser i rækkefølge. Halvåbent interval: (from_seq, to_seq].
 
@@ -375,7 +537,7 @@ def read_session_events(
     aldrig efterlade spor, heller ikke en oprettet tabel-række.
     """
     sid = str(session_id or "").strip()
-    sql = ("SELECT seq, event_id, kind, payload_json, created_at FROM session_events "
+    sql = ("SELECT seq, event_id, kind, payload_json, created_at, session_generation, session_owner, session_workspace FROM session_events "
            "WHERE session_id = ? AND seq > ?")
     args: list[Any] = [sid, int(from_seq)]
     if to_seq is not None:
@@ -385,18 +547,31 @@ def read_session_events(
     with connect() as conn:
         _ensure_session_ledger_table(conn)
         rows = conn.execute(sql, tuple(args)).fetchall()
+    if require_known_scope and any(type(r[5]) is not int or r[5] <= 0 or not r[6] or not r[7] for r in rows):
+        raise RuntimeError('session provenance unknown')
     ud: list[dict[str, Any]] = []
     for r in rows:
         try:
             payload = _json.loads(str(r[3]))
         except Exception:
+            if require_known_scope or (safe_stamped and r[5] is not None):
+                raise RuntimeError('session payload invalid') from None
             payload = {}
+        if (require_known_scope or (safe_stamped and r[5] is not None)) and not isinstance(payload, dict):
+            raise RuntimeError('session payload invalid')
         # session_id følger med hændelsen fordi den er en del af dens
         # identitet: en fold der skal udlede et stabilt id, kan ikke gætte
         # hvilken session hændelsen kom fra, og en ren fold må ikke slå det op.
         event = {"seq": int(r[0]), "session_id": sid, "event_id": str(r[1]),
-                 "kind": str(r[2]), "payload": payload, "created_at": str(r[4])}
-        ud.append(reveal_event(sid, event))
+                 "kind": str(r[2]), "payload": payload, "created_at": str(r[4]),
+                 "session_generation": int(r[5]) if r[5] is not None else None,
+                 "session_owner": str(r[6]) if r[6] is not None else None,
+                 "session_workspace": str(r[7]) if r[7] is not None else None}
+        if safe_stamped and event['session_generation'] is not None:
+            from core.runtime.session_ledger_safe_reveal import reveal_stamped_event
+            ud.append(reveal_stamped_event(sid, event))
+        else:
+            ud.append(reveal_event(sid, event))
     return ud
 
 

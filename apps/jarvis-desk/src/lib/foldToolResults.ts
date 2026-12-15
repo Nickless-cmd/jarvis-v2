@@ -8,11 +8,21 @@ import type { ContentBlock } from './sseProtocol'
  *  stille, og så var der ingen måde at se at noget i beskeden ikke hang
  *  sammen. Nu bliver det sin egen blok, markeret `anomali: 'uden-kald'`, og
  *  står alene i tråden. */
-export function foldToolResults(blocks: Array<Record<string, unknown>>): ContentBlock[] {
+export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedCards = false): ContentBlock[] {
   const out: ContentBlock[] = []
   const idxById = new Map<string, number>()
   for (const b of blocks || []) {
-    if (b.type === 'tool_use') {
+    if (b.type === 'routine_pause_approval' && trustedCards
+      && typeof b.approval_id === 'string' && /^rpa-[0-9a-f]{32}$/.test(b.approval_id)
+      && b.revision === 1 && typeof b.name === 'string' && b.name.length > 0 && b.name.length <= 160) {
+      out.push({ type: 'routine_pause_approval', approvalId: b.approval_id, revision: 1, name: b.name })
+    } else if (b.type === 'registered_presentation' && trustedCards
+      && typeof b.id === 'string' && /^card-[0-9a-f]{32}$/.test(b.id)
+      && (b.name === 'list_side_tasks' || b.name === 'list_my_routines')
+      && typeof b.result === 'string' && b.result.length <= 4000) {
+      out.push({ type: 'tool_use', id: b.id, name: b.name, input: {}, status: 'done',
+        result: b.result, registeredPresentation: true })
+    } else if (b.type === 'tool_use') {
       idxById.set(String(b.id), out.length)
       out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running', ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'tool_result') {
@@ -84,6 +94,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
       // fra tråden efter reload.
       out.push({
         type: 'image',
+        ...(trustedCards && typeof b.attachment_id === 'string' ? { scopedReference: true as const } : {}),
         src: b.src != null ? String(b.src) : undefined,
         alt: b.alt != null ? String(b.alt) : undefined,
         attachment_id: b.attachment_id != null ? String(b.attachment_id) : undefined,

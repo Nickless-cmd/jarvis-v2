@@ -29,16 +29,18 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Literal
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from core.services import flade_revision as fr
+from core.services.flade_revision_authority import require_source
+from apps.api.jarvis_api.routes.flade_validation import PrivateRevisionRoute
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(route_class=PrivateRevisionRoute)
 
 #: Samme navnerum som `workspaces/<navn>/` — et workspace-navn er en mappe,
 #: ikke en sti. Uden grænsen kunne `../` nå ud af workspaces-roden.
@@ -144,6 +146,15 @@ def _kraev_workspace(navn: str) -> str:
     return rent
 
 
+def _flade_identitet(typ: str, binds: Any, *, session_id: str, besked_id: str, instans: str) -> str:
+    try:
+        return fr.flade_identitet(
+            typ, binds, session_id=session_id, besked_id=besked_id, instans=instans,
+        )
+    except fr.RevisionFejl as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/flade/revision")
 async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
     """Gem en ny revision af fladens state.
@@ -153,7 +164,8 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
     """
     owner = _kraev_owner()
     workspace = _kraev_workspace(krop.workspace)
-    forventet = fr.flade_identitet(
+    require_source(krop.session_id, krop.besked_id, workspace, owner)
+    forventet = _flade_identitet(
         krop.typ,
         krop.state,
         session_id=krop.session_id,
@@ -187,6 +199,8 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
             status_code=409,
             detail={"kode": "revision_konflikt", "aarsag": str(exc)},
         ) from exc
+    except fr.RevisionUtilgaengelig as exc:
+        raise HTTPException(status_code=503, detail="Revisionshistorik er ikke tilgængelig") from exc
     except fr.RevisionFejl as exc:
         # En ugyldig revision er klientens fejl, ikke en serverfejl — og
         # årsagen skal med, ellers kan den ikke rettes.
@@ -202,12 +216,12 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
 
 @router.get("/flade/revision")
 async def hent_flade_revision(
-    typ: str,
-    binds: str,
-    session_id: str,
-    besked_id: str,
-    workspace: str = "bjorn",
-    instans: str = "0",
+    typ: Annotated[str, Query(min_length=1, max_length=40)],
+    binds: Annotated[str, Query(max_length=16384)],
+    session_id: Annotated[str, Query(min_length=1, max_length=200)],
+    besked_id: Annotated[str, Query(min_length=1, max_length=200)],
+    workspace: Annotated[str, Query(max_length=64)] = "bjorn",
+    instans: Annotated[str, Query(max_length=40)] = "0",
     revision: int | None = None,
 ) -> RevisionSvar | None:
     """Hent seneste (eller en bestemt) revision for en flade.
@@ -217,18 +231,22 @@ async def hent_flade_revision(
     """
     owner = _kraev_owner()
     ws = _kraev_workspace(workspace)
+    require_source(session_id, besked_id, ws, owner)
     navne = [b.strip() for b in str(binds or "").split(",") if b.strip()]
     # Tomme binds er gyldige: en flade uden lokal state (fx `keyvalue`) har
     # ingen bind, men kan stadig have en visuelt redigeret form. Identiteten
     # bærer fortsat typ + session + besked + instans, så to flader deler ikke
     # historik af den grund.
-    flade_id = fr.flade_identitet(
+    flade_id = _flade_identitet(
         typ, navne, session_id=session_id, besked_id=besked_id, instans=instans
     )
-    if revision is not None:
-        fundet = fr.hent_revision(flade_id, int(revision), owner=owner, workspace=ws)
-    else:
-        fundet = fr.hent_seneste(flade_id, owner=owner, workspace=ws)
+    try:
+        if revision is not None:
+            fundet = fr.hent_revision(flade_id, int(revision), owner=owner, workspace=ws)
+        else:
+            fundet = fr.hent_seneste(flade_id, owner=owner, workspace=ws)
+    except fr.RevisionFejl as exc:
+        raise HTTPException(status_code=503, detail="Revisionshistorik er ikke tilgængelig") from exc
     if fundet is None:
         # Ingen revision er ikke en fejl: en flade der aldrig er redigeret
         # skal vise sine medfødte værdier, ikke en fejlbesked.
@@ -244,24 +262,26 @@ async def hent_flade_revision(
 
 @router.get("/flade/revisioner")
 async def liste_flade_revisioner(
-    typ: str,
-    binds: str,
-    session_id: str,
-    besked_id: str,
-    workspace: str = "bjorn",
-    instans: str = "0",
+    typ: Annotated[str, Query(min_length=1, max_length=40)],
+    binds: Annotated[str, Query(max_length=16384)],
+    session_id: Annotated[str, Query(min_length=1, max_length=200)],
+    besked_id: Annotated[str, Query(min_length=1, max_length=200)],
+    workspace: Annotated[str, Query(max_length=64)] = "bjorn",
+    instans: Annotated[str, Query(max_length=40)] = "0",
     limit: int = 20,
 ) -> dict[str, Any]:
     """Historikken for én flade, nyeste først — til revisionsvælgeren."""
     owner = _kraev_owner()
     ws = _kraev_workspace(workspace)
+    require_source(session_id, besked_id, ws, owner)
     navne = [b.strip() for b in str(binds or "").split(",") if b.strip()]
-    if not navne:
-        raise HTTPException(status_code=400, detail="binds er tom")
-    flade_id = fr.flade_identitet(
+    flade_id = _flade_identitet(
         typ, navne, session_id=session_id, besked_id=besked_id, instans=instans
     )
-    alle = fr.liste_revisioner(flade_id, owner=owner, workspace=ws, limit=limit)
+    try:
+        alle = fr.liste_revisioner(flade_id, owner=owner, workspace=ws, limit=limit)
+    except fr.RevisionFejl as exc:
+        raise HTTPException(status_code=503, detail="Revisionshistorik er ikke tilgængelig") from exc
     return {
         "flade_id": flade_id,
         "revisioner": [

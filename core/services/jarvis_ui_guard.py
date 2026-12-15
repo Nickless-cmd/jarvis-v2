@@ -35,6 +35,8 @@ import math
 import re
 from collections.abc import Mapping
 
+from core.services.flade_guard_incidents import _registrér  # compatibility re-export
+
 logger = logging.getLogger(__name__)
 
 _FENCE_OPEN = re.compile(r"```jarvis-ui[ \t]*")
@@ -56,7 +58,6 @@ _JSON_FORTSAET_LIT = re.compile(
 _REF = re.compile(
     r"^\{ref:(?P<tool>[A-Za-z0-9_-]+)\.(?P<sti>[^{}]+)\}$"
 )
-_NAVN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 #: Mønstre der aldrig kan være gyldig JSON. Hver reparation er smal og entydig.
 _REPARATIONER: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -83,136 +84,22 @@ _DEGRADERET = "*(en flade kunne ikke vises — dataene passede ikke sammen)*"
 #: så markøren siger nu hvad den er.
 _MANGLER = "— (mangler)"
 
-# --- `scene`: fri geometri (2/12-2026) -----------------------------------------
-#
-# Rammerne er de samme tal som rendererne bruger, så guarden måler det samme som
-# klienten tegner. Koordinaterne er normaliserede: hele fladen er 0–100 på begge
-# akser, og SVG'ens `viewBox` skalerer den til den plads der er.
-_SCENE_MAX_FELTER = 8
-_SCENE_MAX_ELEMENTER = 40
-_SCENE_KINDS = frozenset({"rect", "circle", "line", "text", "polygon"})
-_SCENE_GEOMETRI: dict[str, tuple[str, ...]] = {
-    "rect": ("x", "y", "w", "h"),
-    "circle": ("x", "y", "r"),
-    "line": ("x", "y", "w", "h"),
-    "text": ("x", "y"),
-    # polygon bærer sine koordinater i `points` (par af tal/udtryk), ikke i
-    # navngivne felter — de måles i `_scene_punkter`, med samme `_scene_maal`.
-    "polygon": (),
-}
-# (4/12-2026) Anden skive: streg/fyld og transform. Hver nøgle har sit eget
-# interval, og guarden måler dem i HELE slidernes rum ligesom hue/opacity.
-# `stroke` har gulv 0.1: fill=none + stroke=0 ville være et usynligt element,
-# og det er en flade der ser rigtig ud og ikke tegner noget.
-_SCENE_NYE_TAL: tuple[tuple[str, float, float], ...] = (
-    ("stroke", 0.1, 10.0),
-    ("rotation", -360.0, 360.0),
-    ("scale", 0.1, 4.0),
+from core.services.jarvis_ui_scene import (  # compatibility re-exports
+    _endeligt_tal,
+    _SCENE_MAX_FELTER,
+    _SCENE_MAX_ELEMENTER,
+    _SCENE_KINDS,
+    _SCENE_GEOMETRI,
+    _SCENE_NYE_TAL,
+    _SCENE_FYLD,
+    _SCENE_MIN_PUNKTER,
+    _SCENE_MAX_PUNKTER,
+    _scene_tal,
+    _scene_tilstande,
+    _scene_tilstand_tekst,
+    _scene_maal,
+    _scene_punkter,
 )
-_SCENE_FYLD = frozenset({"solid", "none"})
-_SCENE_MIN_PUNKTER = 3
-_SCENE_MAX_PUNKTER = 12
-
-
-def _scene_tal(
-    raa: object, scope: Mapping[str, object], *, lo: float, hi: float
-) -> tuple[float | None, str]:
-    """Læs én scene-værdi: et tal eller en ``{udtryk}``-streng.
-
-    Strengen evalueres med slidernes startværdi gennem ``_eval_udtryk`` — samme
-    evaluator som ``{#if}`` bruger. Returnerer ``(værdi, grund)``; ``grund`` er
-    tom når værdien er brugbar.
-
-    Kaster aldrig: en evaluatorfejl bliver til en grund, så én dårlig streng
-    degraderer fladen i stedet for at vælte hele valideringen.
-    """
-    if isinstance(raa, str):
-        m = re.fullmatch(r"\s*\{([^{}]+)\}\s*", raa)
-        if not m:
-            return None, "streng uden {udtryk}"
-        try:
-            raa = _eval_udtryk(m.group(1), scope)
-        except _KontrolFejl as exc:  # evaluatorens egen fejl bliver en grund, ikke en kast
-            return None, f"udtrykket kan ikke regnes ({exc})"
-        except (ZeroDivisionError, TypeError, ValueError) as exc:  # fx /0 eller tekst minus tal
-            return None, f"udtrykket fejlede ({exc})"
-    if not _endeligt_tal(raa):
-        return None, "er ikke et tal"
-    tal_v = float(raa)  # type: ignore[arg-type]
-    if tal_v < lo or tal_v > hi:
-        return None, f"er {tal_v:g}, uden for {lo:g}–{hi:g}"
-    return tal_v, ""
-
-
-def _scene_tilstande(
-    slidere: list[tuple[str, float, float, float]], *, trin: int = 5, loft: int = 64
-) -> list[dict[str, object]]:
-    """De tilstande sliderne kan NÅ — ikke kun den første.
-
-    (2/12-2026) En gyldig starttilstand er ikke bevis for en gyldig reaktiv
-    tilstand: ``{effekt * 2}`` med max=100 giver 80 ved start og 200 i det
-    øjeblik brugeren trækker slideren i bund. Guarden sampler derfor min, max,
-    start og mellemtrin for hver slider og måler hvert element i alle
-    kombinationer.
-
-    Produktet klippes ved ``loft``, men altid som første OG sidste halvdel, så
-    yderpunkterne — hvor rammen typisk sprænges — altid er med.
-    """
-    if not slidere:
-        return [{}]
-    akser: list[list[float]] = []
-    for _bind, lav, hoej, start in slidere:
-        punkter = {lav, hoej, min(hoej, max(lav, start))}
-        for i in range(trin):
-            punkter.add(lav + (hoej - lav) * i / (trin - 1))
-        akser.append(sorted(punkter))
-    ud: list[dict[str, object]] = [{}]
-    for (bind, _lav, _hoej, _start), punkter in zip(slidere, akser):
-        ud = [{**s, bind: p} for s in ud for p in punkter]
-        if len(ud) > loft:
-            halv = loft // 2
-            ud = ud[:halv] + ud[-halv:]
-    return ud
-
-
-def _scene_tilstand_tekst(tilstand: Mapping[str, object]) -> str:
-    return ", ".join(f"{k}={v:g}" for k, v in tilstand.items())
-
-
-def _scene_maal(
-    el: Mapping[str, object], felt: str, tilstande: list[dict[str, object]], *, lo: float, hi: float
-) -> str:
-    """Mål ét felt i HELE det rum sliderne kan nå. Tom streng = brugbar overalt."""
-    for tilstand in tilstande:
-        _v, grund = _scene_tal(el.get(felt), tilstand, lo=lo, hi=hi)
-        if not grund:
-            continue
-        if tilstand is tilstande[0]:
-            return grund
-        return f"{grund} ved {_scene_tilstand_tekst(tilstand)}"
-    return ""
-
-def _scene_punkter(
-    el: Mapping[str, object], tilstande: list[dict[str, object]]
-) -> list[str]:
-    """Mål en polygons ``points``: 3–12 par ``[x, y]``, hvert tal 0–100 i hele rummet."""
-    punkter = el.get("points")
-    if not isinstance(punkter, list):
-        return ["points mangler (en liste af [x, y]-par)"]
-    if len(punkter) < _SCENE_MIN_PUNKTER:
-        return [f"points har {len(punkter)} punkter, mindst {_SCENE_MIN_PUNKTER} kræves"]
-    if len(punkter) > _SCENE_MAX_PUNKTER:
-        return [f"points har {len(punkter)} punkter, kun {_SCENE_MAX_PUNKTER} vises"]
-    fejl: list[str] = []
-    for j, par in enumerate(punkter):
-        if not isinstance(par, (list, tuple)) or len(par) != 2:
-            fejl.append(f"points[{j}] er ikke et [x, y]-par")
-            continue
-        for akse, raa in zip(("x", "y"), par):
-            grund = _scene_maal({"v": raa}, "v", tilstande, lo=0.0, hi=100.0)
-            if grund:
-                fejl.append(f"points[{j}].{akse}: {grund}")
-    return fejl
 
 
 #: Lofterne for de typer der bærer børn. De SKAL stå her og ikke kun i
@@ -235,62 +122,9 @@ _FORM_MAX_FELTER = 10
 _TREE_MAX_DYBDE = 8
 
 
-def _normaliser_form(raw: str) -> str:
-    """Flyt JSON'en ned på sin egen linje og lukke-fencen på sin egen linje.
-
-    Dette er den reparation der løser den målbare fejl fra 220247: når JSON'en
-    står på markørens linje, bliver den en del af info-stringen og blokken
-    renderes som rå kode.
-    """
-    indhold = raw.strip()
-    if not indhold:
-        return ""
-    return f"```jarvis-ui\n{indhold}\n```"
-
-
-def _reparer_json(tekst: str) -> str:
-    """Ret de entydige JSON-fejl. Rører intet der allerede er gyldigt."""
-    ud = tekst
-    for moenster, erstatning in _REPARATIONER:
-        ud = moenster.sub(erstatning, ud)
-    return ud
-
-
-def _ret_laengder(tekst: str) -> str:
-    """Juster ``comparison``-values op til kolonneantallet. Returnerer ny JSON.
-
-    Målt 24/10-2026 (Bjørn: "]!!!!" og derefter "Du gjorde det igen!"): jeg skrev
-    tre kolonner og to values — fire gange på én aften. Den manglende celle
-    udfyldes med en markør der SIGER at den mangler, ikke en stille bindestreg:
-    en tabel der ser komplet ud men har en tom kolonne er en tavs fejl, og tavse
-    fejl kan hverken ses eller rettes. Overskydende værdier trunkeres, fordi en
-    tabel med for mange kolonner ikke kan rendres konsistent.
-    """
-    try:
-        data = json.loads(tekst)
-    except Exception:  # ugyldig JSON: der er ingen længder at justere, og teksten gives uændret videre til _validér
-        return tekst
-    if not isinstance(data, dict) or data.get("type") != "comparison":
-        return tekst
-    kolonner = data.get("columns") or []
-    if not isinstance(kolonner, list):
-        return tekst
-    aendret = False
-    for raekke in data.get("rows") or []:
-        if not isinstance(raekke, dict):
-            continue
-        vaerdier = raekke.get("values")
-        if not isinstance(vaerdier, list):
-            continue
-        if len(vaerdier) < len(kolonner):
-            raekke["values"] = vaerdier + [_MANGLER] * (len(kolonner) - len(vaerdier))
-            aendret = True
-        elif len(vaerdier) > len(kolonner):
-            raekke["values"] = vaerdier[: len(kolonner)]
-            aendret = True
-    if not aendret:
-        return tekst
-    return json.dumps(data, ensure_ascii=False)
+from core.services.jarvis_ui_format import (  # compatibility re-exports
+    _normaliser_form, _reparer_json, _ret_laengder,
+)
 
 
 def _tekst(vaerdi: object) -> str:
@@ -298,582 +132,36 @@ def _tekst(vaerdi: object) -> str:
     return vaerdi.strip() if isinstance(vaerdi, str) else ""
 
 
-def _sti_dele(sti: str) -> list[str | int] | None:
-    """Python-spejl af ``gyldigBindSti`` i desk-klienten."""
-    dele: list[str | int] = []
-    i = 0
-    forvent_navn = True
-    while i < len(sti):
-        if forvent_navn:
-            match = _NAVN.match(sti, i)
-            if not match:
-                return None
-            dele.append(match.group(0))
-            i = match.end()
-            forvent_navn = False
-            continue
-        if sti[i] == ".":
-            i += 1
-            forvent_navn = True
-            continue
-        if sti[i] == "[":
-            slut = sti.find("]", i + 1)
-            indeks = sti[i + 1:slut] if slut >= 0 else ""
-            # ``isdigit()`` accepterer unicode-cifre (``²``, ``٣``, ``１２``) hvor
-            # TS-sidens ``/^\d+$/`` kun tager ASCII — og ``int("²")`` kaster. Kravet
-            # er derfor ASCII, ikke blot "et ciffer".
-            if slut < 0 or not indeks.isdigit() or not indeks.isascii():
-                return None
-            dele.append(int(indeks))
-            i = slut + 1
-            continue
-        return None
-    if forvent_navn or not dele or dele[0] == "state":
-        return None
-    return dele
-
-
-def _er_skalar(vaerdi: object) -> bool:
-    if isinstance(vaerdi, bool) or isinstance(vaerdi, str):
-        return True
-    if isinstance(vaerdi, (int, float)) and not isinstance(vaerdi, bool):
-        return math.isfinite(vaerdi)
-    return False
-
-
-#: Den vedvarende referenceform: ``{ref:rr:tool_result:<32 hex>@<rev>.<sti>}``.
-#: Den ejes af ``reference_contract.bind_dil`` og læses fra kontrakten, som
-#: autoriserer forfra ved hvert kald og overlever genstart. Den ældre form
-#: ``{ref:<tool>.<sti>}`` nedenfor læser ``tool_result_binding_store`` — en
-#: PROCESLOKAL store — og er derfor kun gyldig i samme tur.
-_NY_REF_FORM = "{ref:rr:"
-
-
-def _oversaet_bind_fejl(fejl: str) -> str:
-    """Kontraktens fejlform → ``_bind_refs``' (nodePath=foraelder, property=navn).
-
-    Kontrakten kender ikke ``property``, men testen der vogter fejlformen gør,
-    og en degraderet blok skal melde samme sted som før.
-    """
-    mø = re.search(r"nodePath=(?P<sti>[^;]+);", fejl)
-    if not mø:
-        return fejl
-    sti = mø.group("sti")
-    foraelder, _, navn = sti.rpartition(".")
-    if not foraelder:
-        return fejl
-    return fejl.replace(f"nodePath={sti};", f"nodePath={foraelder}; property={navn};")
-
-
-def _bind_vedvarende(data: object) -> tuple[object, list[str]]:
-    """Løs ``{ref:<id>@<rev>.<sti>}`` gennem den vedvarende kontrakt.
-
-    Kaldes kun naar teksten faktisk baerer den nye form: kontrakten aabner en
-    SQLite-forbindelse, og de fleste DIL-blokke har ingen referencer.
-    Uden en verificeret runtime-kontekst afvises bindingen — en reference uden
-    ejer kan ikke autoriseres, og saa maa blokken degraderes frem for at vise
-    data ingen har adgang til.
-    """
-    try:
-        from core.runtime.config import JARVIS_HOME
-        from core.services.reference_contract import (
-            create_reference_contract,
-            entrypoint_audience,
-            principal_from_runtime,
-        )
-    except ImportError:  # kontrakten utilgaengelig: referencen staar uloest => haard fejl
-        return data, ["binding: nodePath=$; grund=referencelaget er utilgaengeligt"]
-    # Denne funktion ER den autoritative renderingsgraense: dens uddata gaar til
-    # klienten, ikke til modellen. Audience erklaeres derfor her og ikke af den
-    # der kalder — og ikke som «model», for model-audience faar et summary i
-    # stedet for payloaden (maalt 8/12-2026: `grund=missing`, fordi stien ikke
-    # findes i et summary). Ejerskabet haandhaeves fortsat af ``_owned``.
-    with entrypoint_audience("client"):
-        caller = principal_from_runtime()
-    if not str(getattr(caller, "user_id", "") or "").strip():
-        return data, ["binding: nodePath=$; grund=ingen verificeret runtime-identitet"]
-    contract = create_reference_contract(JARVIS_HOME)
-    bundet, fejl = contract.bind_dil(data, caller=caller)
-    if fejl:
-        return data, [_oversaet_bind_fejl(f) for f in fejl]
-    return bundet, []
-
-
-def _bind_refs(
-    tekst: str,
-    *,
-    tool_results: Mapping[str, object] | None,
-    run_id: str,
-) -> tuple[str, list[str]]:
-    try:
-        data = json.loads(tekst)
-    except ValueError:  # ikke JSON: intet at binde, validering melder det selv
-        return tekst, []
-    oprindelig = data
-    if _NY_REF_FORM in tekst:
-        data, vedvarende_fejl = _bind_vedvarende(data)
-        if vedvarende_fejl:
-            return tekst, vedvarende_fejl
-
-    def _hent_resultat(tool_id: str) -> object | None:
-        if tool_results is not None:
-            return tool_results.get(tool_id)
-        try:
-            from core.services.tool_result_binding_store import hent
-        except ImportError:  # store utilgængelig: referencen står uløst => hård fejl
-            return None
-        return hent(run_id, tool_id)
-
-    fejl: list[str] = []
-    aendret = False
-
-    def _gaa(vaerdi: object, node_path: str, property_name: str) -> object:
-        nonlocal aendret
-        if isinstance(vaerdi, dict):
-            return {
-                key: _gaa(item, f"{node_path}.{key}", str(key))
-                for key, item in vaerdi.items()
-            }
-        if isinstance(vaerdi, list):
-            return [
-                _gaa(item, f"{node_path}[{i}]", f"[{i}]")
-                for i, item in enumerate(vaerdi)
-            ]
-        if not isinstance(vaerdi, str) or "{ref:" not in vaerdi:
-            return vaerdi
-
-        match = _REF.fullmatch(vaerdi)
-        grund = ""
-        fundet: object | None = None
-        if not match:
-            grund = "referenceformat eller bind-sti er ugyldig"
-        else:
-            dele = _sti_dele(match.group("sti"))
-            if dele is None:
-                grund = "bind-stien er ugyldig"
-            else:
-                fundet = _hent_resultat(match.group("tool"))
-                if fundet is None:
-                    grund = "tool-resultatet findes ikke i samme tur"
-                else:
-                    for del_ in dele:
-                        if isinstance(del_, int):
-                            if not isinstance(fundet, list) or del_ >= len(fundet):
-                                grund = "stien findes ikke i tool-resultatet"
-                                break
-                            fundet = fundet[del_]
-                        else:
-                            if not isinstance(fundet, Mapping) or del_ not in fundet:
-                                grund = "stien findes ikke i tool-resultatet"
-                                break
-                            fundet = fundet[del_]
-                    if not grund and not _er_skalar(fundet):
-                        grund = "den fundne værdi er ikke en skalar"
-        if grund:
-            parent = node_path.rsplit(".", 1)[0] if "." in node_path else "$"
-            fejl.append(
-                f"binding: nodePath={parent}; property={property_name}; "
-                f"reference={vaerdi}; grund={grund}"
-            )
-            return vaerdi
-        aendret = True
-        return fundet
-
-    bundet = _gaa(data, "$", "$")
-    if fejl:
-        return tekst, fejl
-    if not aendret:
-        # Den vedvarende vej kan have bundet ALT (saa ``_gaa`` ikke finder en
-        # eneste ``{ref:}`` tilbage). Uden denne gren blev dens arbejde kastet
-        # vaek og den oprindelige tekst returneret — maalt 8/12-2026.
-        if bundet == oprindelig:
-            return tekst, []
-    return json.dumps(bundet, ensure_ascii=False), []
-
-
-# --- DIL lag 2: kontrolstrukturer -------------------------------------------------------
-#
-# ``{#each liste som navn}…{/each}`` og ``{#if udtryk}…{:else}…{/if}`` over SKALARE lister.
-# Python-spejl af ``udfoldKontrol`` i ``apps/*/src/lib/udtryk.ts`` — paritet vogtes af
-# ``tests/test_dil_bind_sti_paritet.py``. Serveren evaluerer en lille delmængde af klientens
-# udtrykssprog (navne, tal, tekst, ``! && || == != < <= > >= + - * / %``), uden JS og uden
-# ``eval``. Funktionskald understøttes ikke her: en betingelse der bruger dem er en hård fejl.
-# Lister kommer fra et ``data``-objekt øverst i fladen (``{"data": {"xs": [1, 2]}}``), som
-# fjernes igen efter udfoldning. Fejl følger lag 1: nodePath/property/grund.
-
-KONTROL_MAX_DYBDE = 3
-KONTROL_MAX_LISTE = 50
-KONTROL_MAX_TEGN = 20000
-
-_KONTROL_TAG = re.compile(r"\{(#each [^{}]*|#if [^{}]*|:else|/each|/if)\}")
-_EACH = re.compile(
-    r"^#each\s+(?P<liste>[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*|\[\d+\])*)"
-    r"\s+som\s+(?P<navn>[a-zA-Z_][a-zA-Z0-9_]*)$"
-)
-_UDTRYK_TOKEN = re.compile(
-    r"\s*(?:(?P<tal>\d+(?:[.,]\d+)?|\.\d+)|(?P<tekst>\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')"
-    r"|(?P<navn>[a-zA-Z_][a-zA-Z0-9_]*)|(?P<op><=|>=|==|!=|&&|\|\||[+\-*/%<>!()\[\].]))"
+from core.services.jarvis_ui_control import (  # compatibility re-exports
+    _NAVN,
+    _sti_dele,
+    _er_skalar,
+    KONTROL_MAX_DYBDE,
+    KONTROL_MAX_LISTE,
+    KONTROL_MAX_TEGN,
+    _KONTROL_TAG,
+    _EACH,
+    _UDTRYK_TOKEN,
+    _KontrolFejl,
+    _er_tal,
+    _sandhed,
+    _er_each_element,
+    _indsaet_element,
+    _skalar_tekst,
+    _tokens,
+    _eval_udtryk,
+    _slaa_op,
+    _pars_kontrol,
+    _udfold_noder,
+    udfold_kontrol,
+    _udfold_indhold,
 )
 
 
-class _KontrolFejl(Exception):
-    pass
-
-
-def _er_tal(v: object) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
-
-
-def _sandhed(v: object) -> bool:
-    return not (v is None or v is False or v == 0 and _er_tal(v) or v == "")
-
-
-def _er_each_element(v: object) -> bool:
-    return _er_skalar(v) or isinstance(v, dict)
-
-
-def _indsaet_element(indre: str, navn: str, element: object) -> str:
-    """``{navn}`` for skalarer, ``{navn.felt}``/``{navn.a[0]}`` for objekter. Mangler => uroert."""
-    if _er_skalar(element):
-        return indre.replace("{" + navn + "}", _skalar_tekst(element))
-    mønster = re.compile(
-        r"\{(" + re.escape(navn) + r"(?:\.[a-zA-Z_][a-zA-Z0-9_]*|\[\d+\])+)\}"
-    )
-
-    def _skift(m: "re.Match[str]") -> str:
-        dele = _sti_dele(m.group(1))
-        try:
-            v = _slaa_op(dele, {navn: element}, m.group(1)) if dele else None
-        except _KontrolFejl:  # felt mangler: degrader ved at lade pladsholderen staa uroert
-            return m.group(0)
-        return _skalar_tekst(v) if _er_skalar(v) else m.group(0)
-
-    return mønster.sub(_skift, indre)
-
-
-def _skalar_tekst(v: object) -> str:
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if isinstance(v, int):
-        return str(v)
-    if isinstance(v, float):
-        return str(int(v)) if v.is_integer() else repr(v).replace(".", ",")
-    return str(v)
-
-
-def _tokens(kilde: str) -> list[tuple[str, str]]:
-    ud: list[tuple[str, str]] = []
-    i = 0
-    kilde = kilde.rstrip()
-    while i < len(kilde):
-        m = _UDTRYK_TOKEN.match(kilde, i)
-        if not m:
-            raise _KontrolFejl(f"ukendt tegn i udtryk: {kilde[i:i + 10]!r}")
-        for art in ("tal", "tekst", "navn", "op"):
-            if m.group(art) is not None:
-                ud.append((art, m.group(art)))
-        i = m.end()
-    return ud
-
-
-def _eval_udtryk(kilde: str, scope: Mapping[str, object]) -> object:
-    toks = _tokens(kilde.strip())
-    if not toks:
-        raise _KontrolFejl("tomt udtryk")
-    pos = 0
-
-    def kig() -> tuple[str, str] | None:
-        return toks[pos] if pos < len(toks) else None
-
-    def er_op(*ops: str) -> str | None:
-        t = kig()
-        return t[1] if t and t[0] == "op" and t[1] in ops else None
-
-    def eller() -> object:
-        nonlocal pos
-        v = og()
-        while er_op("||"):
-            pos += 1
-            h = og()
-            v = _sandhed(v) or _sandhed(h)
-        return v
-
-    def og() -> object:
-        nonlocal pos
-        v = lighed()
-        while er_op("&&"):
-            pos += 1
-            h = lighed()
-            v = _sandhed(v) and _sandhed(h)
-        return v
-
-    def ens(a: object, b: object) -> bool:
-        if isinstance(a, bool) != isinstance(b, bool):
-            return False
-        if _er_tal(a) != _er_tal(b):
-            return False
-        return a == b
-
-    def lighed() -> object:
-        nonlocal pos
-        v = sammenlign()
-        while (op := er_op("==", "!=")):
-            pos += 1
-            h = sammenlign()
-            v = ens(v, h) if op == "==" else not ens(v, h)
-        return v
-
-    def sammenlign() -> object:
-        nonlocal pos
-        v = additiv()
-        while (op := er_op("<", "<=", ">", ">=")):
-            pos += 1
-            h = additiv()
-            if not (_er_tal(v) and _er_tal(h)):
-                raise _KontrolFejl(f"{op} kræver to tal på serveren")
-            v = {"<": v < h, "<=": v <= h, ">": v > h, ">=": v >= h}[op]
-        return v
-
-    def tal(v: object, op: str) -> float | int:
-        if not _er_tal(v):
-            raise _KontrolFejl(f"{op} kræver tal")
-        return v  # type: ignore[return-value]
-
-    def additiv() -> object:
-        nonlocal pos
-        v = mult()
-        while (op := er_op("+", "-")):
-            pos += 1
-            h = mult()
-            if op == "+" and _er_tal(v) and _er_tal(h):
-                v = v + h  # type: ignore[operator]
-            elif op == "+" and (isinstance(v, str) or isinstance(h, str)):
-                v = _skalar_tekst(v) + _skalar_tekst(h)
-            else:
-                v = tal(v, op) + tal(h, op) if op == "+" else tal(v, op) - tal(h, op)
-        return v
-
-    def mult() -> object:
-        nonlocal pos
-        v = unaer()
-        while (op := er_op("*", "/", "%")):
-            pos += 1
-            h = unaer()
-            a, b = tal(v, op), tal(h, op)
-            if op == "*":
-                v = a * b
-            elif b == 0:
-                raise _KontrolFejl(f"{op} med nul")
-            elif op == "/":
-                v = a / b
-            else:
-                v = math.fmod(a, b)
-        return v
-
-    def unaer() -> object:
-        nonlocal pos
-        if er_op("!"):
-            pos += 1
-            return not _sandhed(unaer())
-        if er_op("-"):
-            pos += 1
-            return -tal(unaer(), "-")
-        return primaer()
-
-    def primaer() -> object:
-        nonlocal pos
-        t = kig()
-        if t is None:
-            raise _KontrolFejl("udtrykket slutter for tidligt")
-        pos += 1
-        art, v = t
-        if art == "tal":
-            f = float(v.replace(",", "."))
-            return int(f) if f.is_integer() and "." not in v and "," not in v else f
-        if art == "tekst":
-            ud, j, q = "", 1, v[0]
-            while j < len(v) - 1:
-                if v[j] == "\\" and j + 1 < len(v) - 1:
-                    ud += v[j + 1]
-                    j += 2
-                    continue
-                ud += v[j]
-                j += 1
-            return ud
-        if art == "op" and v == "(":
-            r = eller()
-            if not er_op(")"):
-                raise _KontrolFejl('forventede ")"')
-            pos += 1
-            return r
-        if art == "navn":
-            if er_op("("):
-                raise _KontrolFejl(f"funktionskald ({v}) understøttes ikke på serveren")
-            sti = v
-            while True:
-                if er_op("."):
-                    pos += 1
-                    n = kig()
-                    if not n or n[0] != "navn":
-                        raise _KontrolFejl("sti mangler et navn efter punktum")
-                    sti += "." + n[1]
-                    pos += 1
-                elif er_op("["):
-                    pos += 1
-                    n = kig()
-                    if not n or n[0] != "tal" or not n[1].isdigit():
-                        raise _KontrolFejl("sti-indeks skal være et heltal")
-                    sti += f"[{int(n[1])}]"
-                    pos += 1
-                    if not er_op("]"):
-                        raise _KontrolFejl('forventede "]"')
-                    pos += 1
-                else:
-                    break
-            dele = _sti_dele(sti)
-            if dele is None:
-                raise _KontrolFejl(f"ugyldig bind-sti: {sti}")
-            return _slaa_op(dele, scope, sti)
-        raise _KontrolFejl(f"uventet token: {v!r}")
-
-    resultat = eller()
-    if pos < len(toks):
-        raise _KontrolFejl(f"uventet token: {toks[pos][1]!r}")
-    return resultat
-
-
-def _slaa_op(dele: list, scope: Mapping[str, object], sti: str) -> object:
-    v: object = scope
-    for d in dele:
-        if isinstance(d, int):
-            if not isinstance(v, list) or d >= len(v):
-                raise _KontrolFejl(f"{sti} findes ikke")
-            v = v[d]
-        else:
-            if not isinstance(v, Mapping) or d not in v:
-                raise _KontrolFejl(f"{sti} findes ikke")
-            v = v[d]
-    return v
-
-
-def _pars_kontrol(tekst: str) -> list:
-    """Træ af ``("tekst", s)`` / ``("each", liste, navn, krop)`` / ``("if", udtryk, da, ellers)``."""
-    rod: list = []
-    stak: list[dict] = [{"liste": rod, "node": None, "else": False}]
-    sidste = 0
-    for m in _KONTROL_TAG.finditer(tekst):
-        if m.start() > sidste:
-            stak[-1]["liste"].append(("tekst", tekst[sidste:m.start()]))
-        sidste = m.end()
-        tag = m.group(1)
-        if tag.startswith("#each "):
-            em = _EACH.match(tag)
-            if not em or _sti_dele(em.group("liste")) is None:
-                raise _KontrolFejl(f"ugyldig #each: {m.group(0)}")
-            if len(stak) > KONTROL_MAX_DYBDE:
-                raise _KontrolFejl(f"kontrolstrukturer er for dybt nested (max {KONTROL_MAX_DYBDE})")
-            krop: list = []
-            stak[-1]["liste"].append(("each", em.group("liste"), em.group("navn"), krop))
-            stak.append({"liste": krop, "node": "each", "else": False})
-        elif tag.startswith("#if "):
-            if len(stak) > KONTROL_MAX_DYBDE:
-                raise _KontrolFejl(f"kontrolstrukturer er for dybt nested (max {KONTROL_MAX_DYBDE})")
-            udtryk = tag[4:].strip()
-            if not udtryk:
-                raise _KontrolFejl("#if uden udtryk")
-            da: list = []
-            ellers: list = []
-            stak[-1]["liste"].append(("if", udtryk, da, ellers))
-            stak.append({"liste": da, "node": "if", "else": False, "ellers": ellers})
-        elif tag == ":else":
-            top = stak[-1]
-            if top["node"] != "if" or top["else"]:
-                raise _KontrolFejl("{:else} uden tilhørende #if")
-            top["else"] = True
-            top["liste"] = top["ellers"]
-        else:
-            vent = "each" if tag == "/each" else "if"
-            if stak[-1]["node"] != vent:
-                raise _KontrolFejl(f"{{{tag}}} uden tilhørende #{vent}")
-            stak.pop()
-    if sidste < len(tekst):
-        stak[-1]["liste"].append(("tekst", tekst[sidste:]))
-    if len(stak) > 1:
-        raise _KontrolFejl("kontrolstruktur er ikke lukket")
-    return rod
-
-
-def _udfold_noder(noder: list, scope: Mapping[str, object]) -> str:
-    ud = ""
-    for n in noder:
-        if n[0] == "tekst":
-            ud += n[1]
-        elif n[0] == "each":
-            _, liste_sti, navn, krop = n
-            dele = _sti_dele(liste_sti)
-            liste = _slaa_op(dele, scope, liste_sti) if dele else None
-            if not isinstance(liste, list) or not all(_er_each_element(x) for x in liste):
-                raise _KontrolFejl(f"#each {liste_sti}: er ikke en liste af skalarer eller objekter")
-            if len(liste) > KONTROL_MAX_LISTE:
-                raise _KontrolFejl(
-                    f"#each {liste_sti}: listen har {len(liste)} elementer (max {KONTROL_MAX_LISTE})"
-                )
-            for element in liste:
-                indre = _udfold_noder(krop, {**scope, navn: element})
-                ud += _indsaet_element(indre, navn, element)
-        else:
-            _, udtryk, da, ellers = n
-            ud += _udfold_noder(da if _sandhed(_eval_udtryk(udtryk, scope)) else ellers, scope)
-    return ud
-
-
-def udfold_kontrol(tekst: str, scope: Mapping[str, object]) -> str:
-    """Udfold kontrolstrukturer i én tekst. Kaster ``_KontrolFejl`` ved fejl."""
-    if "{#" not in tekst:
-        return tekst
-    ud = _udfold_noder(_pars_kontrol(tekst), scope)
-    if len(ud) > KONTROL_MAX_TEGN:
-        raise _KontrolFejl(f"udfoldet tekst er for lang ({len(ud)} tegn, max {KONTROL_MAX_TEGN})")
-    return ud
-
-
-def _udfold_indhold(tekst: str) -> tuple[str, list[str]]:
-    """Udfold kontrolstrukturer i alle strenge i en flades JSON. Hård fejl pr. streng."""
-    try:
-        data = json.loads(tekst)
-    except ValueError:  # ikke JSON: intet at udfolde, validering melder det selv
-        return tekst, []
-    if not isinstance(data, dict):
-        return tekst, []
-    scope = data.get("data", {})
-    if not isinstance(scope, dict):
-        scope = {}
-    fejl: list[str] = []
-    aendret = "data" in data
-
-    def _gaa(vaerdi: object, node_path: str, property_name: str) -> object:
-        nonlocal aendret
-        if isinstance(vaerdi, dict):
-            return {k: _gaa(v, f"{node_path}.{k}", str(k)) for k, v in vaerdi.items() if node_path != "$" or k != "data"}
-        if isinstance(vaerdi, list):
-            return [_gaa(v, f"{node_path}[{i}]", f"[{i}]") for i, v in enumerate(vaerdi)]
-        if not isinstance(vaerdi, str) or "{#" not in vaerdi:
-            return vaerdi
-        try:
-            ud = udfold_kontrol(vaerdi, scope)
-        except _KontrolFejl as e:
-            parent = node_path.rsplit(".", 1)[0] if "." in node_path else "$"
-            fejl.append(f"kontrolstruktur: nodePath={parent}; property={property_name}; grund={e}")
-            return vaerdi
-        aendret = True
-        return ud
-
-    ud = _gaa(data, "$", "$")
-    if fejl:
-        return tekst, fejl
-    if not aendret:
-        return tekst, []
-    return json.dumps(ud, ensure_ascii=False), []
+# Reference binding is extracted to keep this guard below the Boy Scout limit.
+from core.services.jarvis_ui_binding import (
+    _NY_REF_FORM, _oversaet_bind_fejl, _bind_vedvarende, _bind_refs,
+)
 
 
 def _bind_indhold(
@@ -897,15 +185,6 @@ def _liste(vaerdi: object, maks: int) -> list[dict]:
     if not isinstance(vaerdi, list):
         return []
     return [x for x in vaerdi if isinstance(x, dict) and not isinstance(x, list)][:maks]
-
-
-def _endeligt_tal(vaerdi: object) -> bool:
-    """Et tal vi kan regne med. ``NaN`` og ``Infinity`` ER tal for Python, men
-    ikke for en slider: ``value={NaN}`` giver et håndtag der står tomt uden at
-    nogen fejl bliver rejst nogen steder."""
-    if not isinstance(vaerdi, (int, float)) or isinstance(vaerdi, bool):
-        return False
-    return vaerdi == vaerdi and abs(vaerdi) != float("inf")
 
 
 def _er_pakket_dokument(html: str) -> bool:
@@ -1600,14 +879,17 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         return "ok", fejl
 
     if typ == "html":
+        # Schema diagnostics remain available, but _validér currently rejects
+        # this type (including nested nodes) before any chat release.
         # (2/12-2026, Bjørn) «Giv DIL en html-type som widget kan». Indtil nu
         # kunne DIL kun tegne i et koordinatsystem med fire primitiver — den
         # kunne ikke bære typografi, layout eller CSS, og derfor så en DIL-flade
         # fattig ud ved siden af en widget. Typen her lukker det hul.
         #
-        # Sikkerheden er IKKE ny: `widget_dokument.pak` lægger CSP'en
-        # (`default-src 'none'`) og pakker fragmentet, præcis som widget-vejen
-        # gør. Forskellen er HVOR dokumentet bliver til: her, på serveren, så
+        # `widget_dokument.pak` lægger CSP'en (`default-src 'none'`) og pakker
+        # fragmentet, præcis som widget-vejen gør. CSP'en stopper ikke iframe-
+        # selvnavigation; den vej mangler fortsat en netværksbarriere. Dokumentet
+        # bliver til her på serveren, så
         # desk og mobil får samme bytes og ikke kan drive fra hinanden.
         #
         # Vi pakker IKKE her — vi VALIDERER at pakningen kan lykkes. Selve
@@ -1627,12 +909,13 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         try:
             from core.services.widget_dokument import WidgetFejl, pak
             pak(raa, titel=_tekst(data.get("title")), luft=False)
-        except WidgetFejl as fejl:
-            # En pakke-fejl er en død blok: der er intet at vise. Beskeden
-            # sendes videre, så jeg kan rette den i stedet for at gætte.
-            return "død", [f"html kan ikke pakkes: {fejl}"]
-        except Exception as fejl:  # import eller ukendt — behandl som død, men sig hvorfor
-            return "død", [f"html kunne ikke valideres: {fejl}"]
+        except WidgetFejl:
+            from core.services.widget_dokument import MAX_HTML_BYTES
+            if len(raa.encode("utf-8")) > MAX_HTML_BYTES:
+                return "død", ["html overstiger grænsen for bytes"]
+            return "død", ["html kan ikke pakkes"]
+        except Exception:  # exception text may contain private input
+            return "død", ["html kunne ikke valideres"]
         return "ok", fejl
 
     return "død", [f"ukendt flade-type: {typ or '(mangler)'}"]
@@ -1647,6 +930,9 @@ def _validér(tekst: str) -> tuple[bool, str]:
         return False, "blokken er ikke et JSON-objekt"
     if not data.get("type"):
         return False, "blokken mangler 'type'"
+    from core.services.flade_html_authority import contains_html_or_dynamic_type
+    if contains_html_or_dynamic_type(data):
+        return False, "interaktiv HTML er midlertidigt utilgængelig"
     # 25/10-2026 (målt): her stod KUN en comparison-længdekontrol. Rendereren
     # kræver felter for alle seks typer, og en blok der ikke opfylder dem
     # returnerer `null` — den forsvinder sporløst i UI. Guarden sagde «OK» på
@@ -1725,7 +1011,7 @@ def normalisér(
     try:
         return _normalisér_indre(text, run_id=run_id, tool_results=tool_results)
     except Exception:
-        logger.debug("jarvis_ui_guard: normalisering fejlede", exc_info=True)
+        logger.debug("jarvis_ui_guard: normalisering fejlede")
         return text
 
 
@@ -1815,7 +1101,9 @@ def _normalisér_indre(
                     indhold = json.dumps(_d, ensure_ascii=False)
                     aendringer.append("html pakket med CSP")
         except Exception:
-            logger.debug("jarvis_ui_guard: kunne ikke pakke html-blok", exc_info=True)
+            logger.debug("jarvis_ui_guard: kunne ikke pakke html-blok")
+            aendringer.append("flade kunne ikke pakkes")
+            return _DEGRADERET
         if fra_bar:
             aendringer.append("form normaliseret (bar blok uden hegn)")
         elif raa_indhold and not raa_indhold.startswith("\n"):
@@ -1902,140 +1190,9 @@ def _normalisér_indre(
         from core.services.flade_server_taeller import noter_fra_guard
         noter_fra_guard(foer=text, efter=ny, aendringer=aendringer, run_id=run_id)
     except Exception:
-        logger.debug("jarvis_ui_guard: kunne ikke tælle flade-hændelse", exc_info=True)
+        logger.debug("jarvis_ui_guard: kunne ikke tælle flade-hændelse")
     return ny
 
 
-def _registrér(aendringer: list[str], *, run_id: str) -> None:
-    try:
-        from core.runtime.db_central_incidents import record_central_incident
 
-        record_central_incident(
-            cluster="runtime",
-            nerve="chat_surface_normalised",
-            kind="jarvis_ui_repaired",
-            severity="info",
-            message=(
-                f"jarvis-ui normaliseret ({len(aendringer)}): "
-                f"{'; '.join(sorted(set(aendringer)))[:300]} "
-                f"(run={run_id or 'ukendt'})"
-            ),
-            dedup=True,
-        )
-    except Exception:
-        logger.debug("jarvis_ui_guard: kunne ikke registrere hændelse", exc_info=True)
-
-
-def fejl_i_flader(
-    text: str,
-    *,
-    run_id: str = "",
-    tool_results: Mapping[str, object] | None = None,
-) -> list[str]:
-    """Returnér de fejl der gør en ``jarvis-ui``-blok død eller ufuldstændig.
-
-    Baggrund (målt 25/10-2026, Bjørn): «disse fejler stadig … kan vi ikke
-    sørge for hvis formatet ikke er korrekt, afvises den inden den vises og du
-    kan korrigere?» — og han har ret i at det er den rigtige rækkefølge.
-
-    ``normalisér`` reparerer og degraderer, men den kaster diagnosen væk: den
-    ved PRÆCIS hvad der er galt (``_diagnosticér`` returnerer feltniveau), og
-    alligevel ender brugeren med en degraderet linje eller en tom flade. Denne
-    funktion er den samme viden, givet videre — så kalderen kan spørge modellen
-    ÉN gang i stedet for at lade runden slutte med en fejl.
-
-    To former tjekkes, og den anden er den der reelt rammer brugeren:
-
-    1. En korrekt fence med defekt indhold.
-    2. En bar ``jarvis-ui {…}`` UDEN fence. Den renderes som rå tekst, og
-       ``normalisér`` ser den slet ikke — den leder efter ```` ```jarvis-ui ````.
-       Målt 25/10-2026: Bjørn pastede præcis denne form tilbage til mig.
-
-    Returnerer en liste af læsbare fejl. Tom liste = intet at rette.
-    """
-    if not text or "jarvis-ui" not in text:
-        return []
-    if not run_id:
-        try:
-            from core.services.run_autonomy_context import current_run_id
-        except ImportError:  # uden run-kontekst bindes kun via eksplicit tool_results
-            current_run_id = None
-        if current_run_id is not None:
-            run_id = current_run_id()  # kaster aldrig (se run_autonomy_context)
-    fejl: list[str] = []
-    try:
-        for match in _FENCE_BLOK.finditer(text):
-            indhold = (match.group(1) or "").strip()
-            if not indhold:
-                fejl.append("en jarvis-ui-blok er tom")
-                continue
-            bundet, bind_fejl = _bind_indhold(
-                indhold, tool_results=tool_results, run_id=run_id,
-            )
-            if bind_fejl:
-                fejl.extend(bind_fejl)
-                continue
-            indhold = bundet
-            gyldig, grund = _validér(indhold)
-            if not gyldig:
-                # Kan den repareres, er der intet at spørge om — normalisér klarer den.
-                repareret = _reparer_json(indhold)
-                json_repareret = repareret != indhold
-                laengder_repareret = False
-                repareret, bind_fejl = _bind_indhold(
-                    repareret, tool_results=tool_results, run_id=run_id,
-                )
-                if bind_fejl:
-                    fejl.extend(bind_fejl)
-                    continue
-                if not _validér(repareret)[0]:
-                    justeret = _ret_laengder(repareret)
-                    if justeret != repareret and _validér(justeret)[0]:
-                        repareret = justeret
-                        laengder_repareret = True
-                if _validér(repareret)[0]:
-                    slags = (
-                        "json repareret"
-                        if json_repareret
-                        else "længder repareret"
-                        if laengder_repareret
-                        else "automatisk repareret"
-                    )
-                    fejl.append(
-                        f"auto-reparation: nodePath=$; property=(blok); "
-                        f"reference=(ingen); grund={slags}: {grund}"
-                    )
-                    continue
-                fejl.append(f"blokken kan ikke parses: {grund}")
-                continue
-            try:
-                data = json.loads(indhold)
-            except Exception:  # allerede valideret ovenfor; dette er kun for at hente typen
-                continue
-            niveau, skema_fejl = _diagnosticér(data)
-            if niveau != "ok" and skema_fejl:
-                typ = _tekst(data.get("type")) or "ukendt"
-                prefiks = "delvist tab i " if niveau == "delvis" else ""
-                fejl.append(f"{prefiks}{typ}: {'; '.join(skema_fejl)[:300]}")
-
-        # Form 2: bar ``jarvis-ui {…}`` uden fence. ``normalisér`` ser den ikke,
-        # så den når chatten som rå tekst. Det er den fejl brugeren faktisk ser.
-        for raa in _BAR_BLOK.finditer(text):
-            indhold = (raa.group(1) or "").strip()
-            if not indhold:
-                continue
-            gyldig, grund = _validér(indhold)
-            if not gyldig:
-                fejl.append(
-                    "en jarvis-ui-blok står uden ```-hegn og kan ikke parses: "
-                    + grund
-                )
-                continue
-            fejl.append(
-                "en jarvis-ui-blok står uden ```-hegn — den vises som rå tekst "
-                "i stedet for en flade"
-            )
-    except Exception:  # fail-open: en fejl her må aldrig koste et svar
-        logger.debug("jarvis_ui_guard: fejl_i_flader fejlede", exc_info=True)
-        return []
-    return fejl
+from core.services.jarvis_ui_errors import fejl_i_flader  # compatibility re-export

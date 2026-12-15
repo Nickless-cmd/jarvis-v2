@@ -2,6 +2,28 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/measure_prompt_payload.py`
+_Measure where Jarvis's visible-chat prompt tokens come from._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `count_tokens` | `(text)` | Count tokens with tiktoken if available; else chars/4 estimate. | [src](../../../scripts/measure_prompt_payload.py#L35) |
+| function | `split_system_by_sections` | `(text)` | Split a system prompt into (header, char_count, token_count) tuples. | [src](../../../scripts/measure_prompt_payload.py#L57) |
+| function | `main` | `()` | — | [src](../../../scripts/measure_prompt_payload.py#L80) |
+
+## `scripts/measure_turn_latency.py`
+_Mål Jarvis' svartid — fra send til svar._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_token` | `()` | — | [src](../../../scripts/measure_turn_latency.py#L37) |
+| function | `_parse` | `(ts)` | — | [src](../../../scripts/measure_turn_latency.py#L42) |
+| function | `_turns` | `(session_id, limit=…)` | Par bruger-besked med det følgende assistent-svar. | [src](../../../scripts/measure_turn_latency.py#L52) |
+| function | `_provider_for` | `(asked_at, answered_at)` | Hvilken provider betjente turen. | [src](../../../scripts/measure_turn_latency.py#L76) |
+| function | `watch` | `(session_id)` | — | [src](../../../scripts/measure_turn_latency.py#L101) |
+| function | `_api` | `(path, payload=…, stream=…)` | — | [src](../../../scripts/measure_turn_latency.py#L123) |
+| function | `probe` | `(rounds, message)` | — | [src](../../../scripts/measure_turn_latency.py#L134) |
+
 ## `scripts/memory_md_dedupe_headings.py`
 _Merge duplicate `## ` headings in a MEMORY.md (memory repair 2026-09-04, R7)._
 
@@ -331,6 +353,13 @@ _phone_home_auto — hold phone_adb_address i runtime.json opdateret._
 | function | `_scan_lan` | `()` | Fyld ARP-tabellen via parallel ping-scan af 10.0.0.0/24, returnér IP. | [src](../../../scripts/phone_home_auto.py#L246) |
 | function | `main` | `()` | — | [src](../../../scripts/phone_home_auto.py#L280) |
 
+## `scripts/plan_chat_crypto_rekey.py`
+_Read-only feasibility check for the limited SQLite chat rekey prototype._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/plan_chat_crypto_rekey.py#L15) |
+
 ## `scripts/primary_cache_warmer.py`
 _Primary lane cache warmer._
 
@@ -389,13 +418,13 @@ _Læg en ny mobil-APK op — og behold præcis én version tilbage._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `apk_navn` | `(version_code)` | — | [src](../../../scripts/publish_mobile_apk.py#L47) |
-| function | `find_apksigner` | `()` | — | [src](../../../scripts/publish_mobile_apk.py#L51) |
-| function | `kontroller_apk_signatur` | `(apk)` | — | [src](../../../scripts/publish_mobile_apk.py#L56) |
-| function | `vaelg_hvad_der_slettes` | `(filer, ny, forrige)` | Hvilke APK'er beholdes, og hvilke ryger? | [src](../../../scripts/publish_mobile_apk.py#L78) |
-| function | `_kald` | `(host, kommando, *, dry)` | Kør en kommando lokalt eller på host. Returnerer stdout. | [src](../../../scripts/publish_mobile_apk.py#L106) |
-| function | `apk_version` | `(apk)` | (versionCode, versionName) læst ud af APK'ens EGEN manifest. | [src](../../../scripts/publish_mobile_apk.py#L118) |
-| function | `hovedet` | `(argv=…)` | — | [src](../../../scripts/publish_mobile_apk.py#L145) |
+| function | `apk_navn` | `(version_code)` | — | [src](../../../scripts/publish_mobile_apk.py#L49) |
+| function | `find_apksigner` | `()` | — | [src](../../../scripts/publish_mobile_apk.py#L53) |
+| function | `kontroller_apk_signatur` | `(apk)` | — | [src](../../../scripts/publish_mobile_apk.py#L58) |
+| function | `vaelg_hvad_der_slettes` | `(filer, ny, forrige)` | Hvilke APK'er beholdes, og hvilke ryger? | [src](../../../scripts/publish_mobile_apk.py#L80) |
+| function | `_kald` | `(host, kommando, *, dry)` | Kør en kommando lokalt eller på host. Returnerer stdout. | [src](../../../scripts/publish_mobile_apk.py#L108) |
+| function | `apk_version` | `(apk)` | (versionCode, versionName) læst ud af APK'ens EGEN manifest. | [src](../../../scripts/publish_mobile_apk.py#L120) |
+| function | `hovedet` | `(argv=…)` | — | [src](../../../scripts/publish_mobile_apk.py#L147) |
 
 ## `scripts/record_integration_recovery.py`
 _Register an owner-authorized recovery for an integration that landed without a record._
@@ -420,29 +449,4 @@ _Regenerate TIER_1_PRIORITY in copilot_tool_pruning.py from 30-day usage data._
 | function | `render_literal` | `(names)` | Render the tool names as the source text of a TIER_1_PRIORITY frozenset | [src](../../../scripts/regenerate_tier1.py#L96) |
 | function | `replace_literal_in_file` | `(new_literal)` | Rewrite the TIER_1_PRIORITY literal in copilot_tool_pruning.py in place. | [src](../../../scripts/regenerate_tier1.py#L108) |
 | function | `main` | `()` | CLI entry point: compute the new Tier-1 set and print the diff vs current. | [src](../../../scripts/regenerate_tier1.py#L129) |
-
-## `scripts/repro_streaming_fault.py`
-_Manuel repro af de tre streaming-fejl-former (Fase 0-harness)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_install_hermetic_mocks` | `(persisted, nerves)` | — | [src](../../../scripts/repro_streaming_fault.py#L50) |
-| function | `main` | `()` | — | [src](../../../scripts/repro_streaming_fault.py#L77) |
-
-## `scripts/requirements_gen.py`
-_Scan core/+apps/+scripts for THIRD-PARTY top-level imports (filter stdlib + first-party)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `top_level_imports` | `(tree)` | Root module names of ABSOLUTE imports in one parsed file (relative imports ignored). | [src](../../../scripts/requirements_gen.py#L15) |
-| function | `scan` | `(repo=…)` | — | [src](../../../scripts/requirements_gen.py#L29) |
-| function | `third_party` | `(mods)` | — | [src](../../../scripts/requirements_gen.py#L40) |
-| function | `main` | `()` | — | [src](../../../scripts/requirements_gen.py#L46) |
-
-## `scripts/reset_heartbeat_state.py`
-_Reset heartbeat scheduler state when it gets stuck._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/reset_heartbeat_state.py#L36) |
 

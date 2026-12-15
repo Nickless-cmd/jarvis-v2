@@ -164,7 +164,15 @@ def list_central_incidents(
                 f"SELECT * FROM central_incidents {where} ORDER BY id DESC LIMIT ?",
                 (*params, limit),
             ).fetchall()
-        return [dict(r) for r in rows]
+        result = [dict(r) for r in rows]
+        for incident in result:
+            if incident["cluster"] == "runtime" and incident["nerve"] == "chat_surface_normalised":
+                # Historical guard diagnostics and identifiers may contain private content.
+                # Redact the projection only; leave the stored incident and recurrence intact.
+                incident["message"] = "jarvis-ui normaliseret"
+                incident["run_id"] = ""
+                incident["session_id"] = ""
+        return result
     except Exception:
         return []
 

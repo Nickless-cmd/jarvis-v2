@@ -90,9 +90,10 @@ def test_semikolon_er_stadig_udelukket_fra_pipe_grenen() -> None:
     kommentar eller en streng-literal maa ikke kunne tilfredsstille den.
     """
     import ast
-    from pathlib import Path
+    import inspect
+    from core.tools.simple_tools import classify_command
 
-    kilde = Path("core/tools/simple_tools.py").read_text(encoding="utf-8")
+    kilde = inspect.getsource(classify_command)
     tree = ast.parse(kilde)
 
     # Find classify_command og led efter en sammenligning med ';'

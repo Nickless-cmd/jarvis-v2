@@ -36,6 +36,31 @@ _Self-scoped API for Desk Chat Flow presentation preferences._
 | function | `observations_post` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L112) |
 | function | `suggestion_outcome` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/chat_flow_preferences.py#L122) |
 
+## `apps/api/jarvis_api/routes/chat_git_routes.py`
+_Tree and Git endpoints; chat.py retains the router and monkeypatch facade._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `chat_tree` | `(kind=…, root=…, path=…)` | Mappe-listing til Code-mode fil-træ. Blokerende fs/bro-kald offloades til tråd | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L11) |
+| function | `_tree_sync` | `(kind, root, path, role=…, uid=…)` | Container: navngivne rolle-scopede roots, path-jailed. Workstation: via broen. | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L23) |
+| function | `_parse_git_status` | `(branch_out, porcelain_out, numstat_out)` | Parse git-output → {branch, dirty, added, removed}. | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L60) |
+| function | `_bro_findes` | `(uid)` | Er der overhovedet en bro registreret for brugeren? Self-safe. | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L78) |
+| function | `_repo_og_vaert` | `(root=…)` | Hvilket repo, og hvilken maskine — til code-headerens kontekstlinje. | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L87) |
+| function | `_git_status_sync` | `(kind, root, uid=…)` | BLOKERENDE git-opsamling — KØRES I TRÅD (asyncio.to_thread) så uvicorn- | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L114) |
+| function | `chat_git_status` | `(kind=…, root=…)` | Git-state for det aktive workspace (header-chip i code-mode). Det blokerende | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L173) |
+| function | `chat_git_branches` | `(kind=…, root=…)` | Alle branches i workspacet. Blokerende git offloades til en traad. | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L194) |
+| class | `GitCheckoutRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L203) |
+| function | `chat_git_checkout` | `(request)` | Skift branch, eller opret og skift til en ny. | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L211) |
+| class | `GitWorktreeRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L225) |
+| function | `chat_git_worktree` | `(request)` | Opret en ny lokal worktree med sin egen branch. | [src](../../../apps/api/jarvis_api/routes/chat_git_routes.py#L233) |
+
+## `apps/api/jarvis_api/routes/chat_history_response.py`
+_Owner-checked, cached HTTP session history presentation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `render_session_history` | `(session_id, request, response, *, access_check, remote_check, get_version, get_session)` | Hent én chat-session ud fra id. 404 hvis den ikke findes; ellers {session: ...}. | [src](../../../apps/api/jarvis_api/routes/chat_history_response.py#L7) |
+
 ## `apps/api/jarvis_api/routes/chat_inbox.py`
 _Bjørns egen vej ind i indbakken — den fjerde skriver._
 
@@ -63,6 +88,18 @@ _Projekt-kontekst og CI-status til Desk._
 | function | `_repo_fra_root` | `(root)` | ``git@github.com:eier/rep.git`` eller https-URL → ``eier/rep``. | [src](../../../apps/api/jarvis_api/routes/chat_projects.py#L149) |
 | function | `git_ci_status` | `(root=…, branch=…, kind=…)` | CI-status for en branch i et lokalt repo. | [src](../../../apps/api/jarvis_api/routes/chat_projects.py#L164) |
 
+## `apps/api/jarvis_api/routes/chat_provider_routes.py`
+_Chat provider selection and model discovery routes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_resolve_visible_target` | `(uid, provider_choice, model)` | Rolle-bevidst (provider, model)-override for en visible-run. | [src](../../../apps/api/jarvis_api/routes/chat_provider_routes.py#L10) |
+| function | `_visible_capable_providers` | `()` | Providers som stream_visible_model faktisk kan eksekvere til chat. | [src](../../../apps/api/jarvis_api/routes/chat_provider_routes.py#L76) |
+| function | `_list_visible_providers_sync` | `()` | {id, models[]} for hver visible-klar provider med enabled modeller i | [src](../../../apps/api/jarvis_api/routes/chat_provider_routes.py#L86) |
+| function | `_list_ollama_models_sync` | `()` | — | [src](../../../apps/api/jarvis_api/routes/chat_provider_routes.py#L156) |
+| function | `chat_ollama_models` | `()` | Tilgængelige ollama-modeller på containeren (OWNER-only). | [src](../../../apps/api/jarvis_api/routes/chat_provider_routes.py#L165) |
+| function | `chat_visible_providers` | `()` | Alle visible-klare providers + deres modeller (OWNER-only). | [src](../../../apps/api/jarvis_api/routes/chat_provider_routes.py#L188) |
+
 ## `apps/api/jarvis_api/routes/chat_rewind.py`
 _`POST /chat/sessions/{id}/rewind` og `…/rewind/{rewind_id}/undo`._
 
@@ -77,12 +114,34 @@ _Active-run discovery and replayable SSE follow routes._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_journal_sessions` | `()` | Sessioner med et levende run i den delte journal. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L35) |
-| function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L56) |
-| function | `subscribe_authorized` | `(location, from_idx)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L120) |
-| function | `chat_run_subscribe` | `(run_id, from_idx=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L151) |
-| function | `chat_session_live` | `(session_id)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L157) |
-| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L169) |
+| function | `_journal_sessions` | `()` | Sessioner med et levende run i den delte journal. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L36) |
+| function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L57) |
+| function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L121) |
+| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L171) |
+| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L177) |
+| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L189) |
+| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L233) |
+
+## `apps/api/jarvis_api/routes/chat_session_routes.py`
+_Session endpoints; chat.py retains the router and monkeypatch facade._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ChatSessionCreateRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L11) |
+| class | `ChatSessionRenameRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L24) |
+| function | `chat_sessions` | `(request, kind=…, inkluder_arkiverede=…)` | List chat sessions. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L29) |
+| function | `chat_search_sessions` | `(request, q=…, limit=…)` | Søg sessioner på titel + besked-indhold. Scopes pr. bruger som | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L56) |
+| function | `chat_session_recovery` | `(session_id, response)` | Hvad er der at genoptage for denne samtale? 204 når der ikke er noget. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L80) |
+| function | `chat_cancel_active` | `(session_id)` | Afbryd det run der kører for sessionen (mobil/desk stop-knap naar klienten | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L102) |
+| function | `chat_create_session` | `(request)` | Opret en ny chat-session (valgfrit bundet til et code-mode workspace). | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L146) |
+| class | `RemoteVisibleRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L175) |
+| function | `chat_get_remote_visible` | `(session_id, request)` | Er denne session synlig i andre klienter end Desk? | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L180) |
+| function | `chat_set_remote_visible` | `(session_id, request)` | Taend/sluk for synlighed uden for Desk. Standard er slukket. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L193) |
+| function | `chat_session` | `(session_id, request, response)` | Return the authorized session history (route and import kept stable). | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L209) |
+| function | `chat_rename_session` | `(session_id, request)` | Omdøb en chat-session til request.title. 404 hvis sessionen ikke findes; | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L218) |
+| class | `ChatSessionFlagsRequest` | `` | Kun de felter man vil aendre. `None` betyder «roer ikke» — ikke «saet | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L228) |
+| function | `chat_set_session_flags` | `(session_id, request)` | Fastgoer eller arkivér en samtale. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L237) |
+| function | `chat_delete_session` | `(session_id)` | Slet en chat-session. 404 hvis den ikke findes; ellers {ok: True, session_id}. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L256) |
 
 ## `apps/api/jarvis_api/routes/chat_session_view.py`
 _`GET/PUT /chat/sessions/{id}/view` — samtalens visningstilstand._
@@ -99,18 +158,32 @@ _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `udled_tool_scope` | `(mode, kind)` | Mode + samtalens art → tool-scope. Ren funktion, så reglen kan testes. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L32) |
-| function | `_ollama_model_tags` | `()` | Set of model names ollama currently serves. Cached 120s; fail-open (empty set). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L73) |
-| function | `_resolve_ollama_model_name` | `(model)` | Resolve a (possibly bare) ollama model name to an actually-served tag. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L100) |
-| class | `_ToolResultItem` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L120) |
-| class | `_ToolResultsBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L132) |
-| function | `chat_tool_results` | `(body)` | Client submits locally-executed tool results; resolve the paused visible run. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L138) |
-| class | `_WarmBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L161) |
-| function | `chat_warm` | `(body)` | Varm den aktive sessions prefix i DeepSeeks cache (prewarm-on-return). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L169) |
-| function | `maybe_handle_override` | `(text, session_id)` | Owner-override (§6.3) i webchat/desk-kanalen: `!override <TOTP>` / | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L201) |
-| function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L221) |
-| function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L253) |
-| function | `chat_stream_v2` | `(request)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L301) |
+| class | `RenderAckBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L36) |
+| function | `_verified_render_scope` | `(request, session_id, run_id)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L46) |
+| function | `chat_render_ack` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L63) |
+| function | `_render_offer_stream` | `(source, request, session_id, run_id, *, terminal_subscriber=…, terminal_origin=…)` | Opt in only a verified, authorized client; capability is not identity. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L108) |
+| function | `_deferred_render_offer_stream` | `(source, request, session_id, *, stream_capability=…)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L121) |
+| function | `udled_tool_scope` | `(mode, kind)` | Mode + samtalens art → tool-scope. Ren funktion, så reglen kan testes. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L133) |
+| function | `_ollama_model_tags` | `()` | Set of model names ollama currently serves. Cached 120s; fail-open (empty set). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L174) |
+| function | `_resolve_ollama_model_name` | `(model)` | Resolve a (possibly bare) ollama model name to an actually-served tag. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L201) |
+| class | `_ToolResultItem` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L221) |
+| class | `_ToolResultsBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L233) |
+| function | `chat_tool_results` | `(body)` | Client submits locally-executed tool results; resolve the paused visible run. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L239) |
+| class | `_WarmBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L262) |
+| function | `chat_warm` | `(body)` | Varm den aktive sessions prefix i DeepSeeks cache (prewarm-on-return). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L270) |
+| function | `maybe_handle_override` | `(text, session_id)` | Owner-override (§6.3) i webchat/desk-kanalen: `!override <TOTP>` / | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L302) |
+| function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L322) |
+| function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L354) |
+| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L402) |
+
+## `apps/api/jarvis_api/routes/chat_terminal_routes.py`
+_Chat terminal route._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_TerminalRunBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_terminal_routes.py#L10) |
+| function | `_terminal_run_sync` | `(command, cwd)` | BLOKERENDE server-side kommando-kørsel — KØRES I TRÅD. cwd contained til | [src](../../../apps/api/jarvis_api/routes/chat_terminal_routes.py#L15) |
+| function | `chat_terminal_run` | `(body)` | Code-mode terminal-rude (§17), container-side: kør én kommando server-side | [src](../../../apps/api/jarvis_api/routes/chat_terminal_routes.py#L39) |
 
 ## `apps/api/jarvis_api/routes/chat_workspace_trust.py`
 _Workspace-tillid som sin egen rute-flade — udskilt fra `chat.py` 3/10-2026._
@@ -257,6 +330,14 @@ _Udgivne filer — per bruger._
 | function | `download_file` | `(filename, ws=…)` | Hent én fil — min egen, eller en andens via et gyldigt signeret link. | [src](../../../apps/api/jarvis_api/routes/files.py#L124) |
 | function | `list_files` | `()` | MINE filer. Aldrig nogen andens, og aldrig de gamle faelles. | [src](../../../apps/api/jarvis_api/routes/files.py#L173) |
 
+## `apps/api/jarvis_api/routes/flade_ack_stream.py`
+_Per-subscriber private render offers, never appended to the run replay log._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `with_deferred_private_offers` | `(source, scope, broker, *, stream_capability=…)` | Forward unbound streams without claiming an authenticated offer. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L12) |
+| function | `with_private_offers` | `(source, scope, broker, *, terminal_subscriber=…, terminal_origin=…)` | — | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L25) |
+
 ## `apps/api/jarvis_api/routes/flade_deferred_turn.py`
 _Chat-fladers direkte, adresserede tool-turns._
 
@@ -264,42 +345,56 @@ _Chat-fladers direkte, adresserede tool-turns._
 |---|---|---|---|---|
 | class | `DeferredTurnAddressBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L28) |
 | class | `DeferredToolTurnBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L36) |
-| class | `DeferredApprovalStatusBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L42) |
-| function | `_current_user_id` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L47) |
-| function | `_kraev_adgang` | `(session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L52) |
-| function | `_source_message_belongs` | `(message_id, session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L57) |
-| function | `_adresse` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L68) |
-| function | `_validér_adresse` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L78) |
-| function | `_register_approval` | `(adresse, tool_name, arguments, raw)` | Byg kortet gennem samme approval-runtime som synlige model-runs. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L99) |
-| function | `_execute_chat_tool` | `(tool_name, arguments)` | Bind chat-scope omkring BÅDE katalogopslag og udførelse. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L133) |
-| function | `flade_deferred_tool_turn` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L153) |
-| function | `flade_deferred_tool_status` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L177) |
+| class | `DeferredApprovalStatusBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L43) |
+| function | `_current_user_id` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L48) |
+| function | `_current_workspace` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L53) |
+| function | `_kraev_adgang` | `(session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L58) |
+| function | `_source_message_belongs` | `(message_id, session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L63) |
+| function | `_adresse` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L74) |
+| function | `_validér_adresse` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L84) |
+| function | `_register_approval` | `(adresse, tool_name, arguments, raw)` | Byg kortet gennem samme approval-runtime som synlige model-runs. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L105) |
+| function | `_execute_chat_tool` | `(tool_name, arguments)` | Bind chat-scope omkring BÅDE katalogopslag og udførelse. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L139) |
+| function | `_revalidate_token` | `(request, principal)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L158) |
+| function | `_authorise_manifest` | `(request, adresse, workspace, body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L182) |
+| function | `flade_action_manifest` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L192) |
+| function | `flade_deferred_tool_turn` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L207) |
+| function | `flade_deferred_tool_status` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L295) |
 
 ## `apps/api/jarvis_api/routes/flade_log.py`
 _Klientlog ved renderbeslutningen — fire målepunkter, ingen guard._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `FladeSnapshot` | `` | Ét øjebliksbillede af en renderbeslutning. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L66) |
-| function | `_tael_i_dag_fra_halen` | `(dato, loft)` | Tæl dagens linjer bagfra — filen er kronologisk, så de ligger i halen. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L95) |
-| function | `_antal_i_dag` | `()` | Antal linjer skrevet i dag — talt én gang pr. dag, ikke pr. request. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L132) |
-| function | `_noter_skrivning` | `()` | Hold dagens tælling ajour uden at læse filen igen. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L143) |
-| function | `_rotér_hvis_stor` | `()` | Rotér en fyldt fil væk — men kun hvis dens sidste linje er fra i går. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L151) |
-| function | `flade_log` | `(snapshot)` | Modtag ét snapshot og skriv det. Svarer altid 202. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L174) |
+| class | `FladeSnapshot` | `` | Ét øjebliksbillede af en renderbeslutning. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L65) |
+| function | `_tael_i_dag_fra_halen` | `(dato, loft)` | Tæl dagens linjer bagfra — filen er kronologisk, så de ligger i halen. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L94) |
+| function | `_antal_i_dag` | `()` | Antal linjer skrevet i dag — talt én gang pr. dag, ikke pr. request. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L131) |
+| function | `_noter_skrivning` | `()` | Hold dagens tælling ajour uden at læse filen igen. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L142) |
+| function | `_rotér_hvis_stor` | `()` | Rotér en fyldt fil væk — men kun hvis dens sidste linje er fra i går. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L150) |
+| function | `flade_log` | `(snapshot)` | Modtag ét snapshot og skriv kun den tilladte kategori. Svarer altid 202. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L173) |
 
 ## `apps/api/jarvis_api/routes/flade_revision_rute.py`
 _G5 lag 2: HTTP-fladen for durable flade-revisioner._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_owner_id` | `()` | Den autentificerede ejer. Samme kilde som `agent_pool_control._owner_id`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L48) |
-| class | `RevisionGem` | `` | En redigeret flades state, sendt fra klienten. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L78) |
-| class | `RevisionSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L106) |
-| function | `_kraev_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L114) |
-| function | `_kraev_workspace` | `(navn)` | Det AUTORISEREDE workspace for denne request — ikke et felt fra kroppen. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L121) |
-| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L148) |
-| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L204) |
-| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L246) |
+| function | `_owner_id` | `()` | Den autentificerede ejer. Samme kilde som `agent_pool_control._owner_id`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L50) |
+| class | `RevisionGem` | `` | En redigeret flades state, sendt fra klienten. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L80) |
+| class | `RevisionSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L108) |
+| function | `_kraev_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L116) |
+| function | `_kraev_workspace` | `(navn)` | Det AUTORISEREDE workspace for denne request — ikke et felt fra kroppen. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L123) |
+| function | `_flade_identitet` | `(typ, binds, *, session_id, besked_id, instans)` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L149) |
+| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L159) |
+| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L218) |
+| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L264) |
+
+## `apps/api/jarvis_api/routes/flade_validation.py`
+_Bound input and private validation failures for surface requests._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PrivateRevisionRoute` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_validation.py#L13) |
+| method | `PrivateRevisionRoute.get_route_handler` | `(self)` | — | [src](../../../apps/api/jarvis_api/routes/flade_validation.py#L18) |
+| class | `PrivateFladeLogRoute` | `` | Bound diagnostics input and never echo client-provided values. | [src](../../../apps/api/jarvis_api/routes/flade_validation.py#L41) |
 
 ## `apps/api/jarvis_api/routes/geo.py`
 _HTTP-indgang til Nominatim-opslagene (PWA har ingen Electron-bro)._
@@ -409,7 +504,8 @@ _Loopback-only endpoint serving the current process' run frame log._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `internal_run_stream` | `(request, run_id, from_idx=…)` | — | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L24) |
+| function | `internal_render_ack` | `(request)` | Record only an authenticated owner's live, per-subscriber ticket. | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L24) |
+| function | `internal_run_stream` | `(request, run_id, from_idx=…)` | — | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L62) |
 
 ## `apps/api/jarvis_api/routes/internal_runtime_surface.py`
 _Internal runtime-surface endpoint — proxy-mål for Centralens self/mind-flader._
@@ -449,8 +545,8 @@ _JarvisX bearer-token issuance + verification route group._
 | class | `_RefreshTokenPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L33) |
 | function | `refresh_auth_token` | `(payload)` | Veksl en refresh-token til et nyt access+refresh-par (§22.6). PUBLIC — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L39) |
 | function | `renew_auth_token` | `(authorization=…)` | Veksl DET MEDSENDTE bearer-token til et friskt et. PUBLIC. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L51) |
-| function | `issue_auth_token` | `(payload)` | Mint a signed bearer token for a user. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L80) |
-| function | `whoami_token` | `(authorization=…)` | Inspect the bearer token attached to this request. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L101) |
+| function | `issue_auth_token` | `(payload, request=…)` | Mint a signed bearer token for a user. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L80) |
+| function | `whoami_token` | `(authorization=…)` | Inspect the bearer token attached to this request. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L110) |
 
 ## `apps/api/jarvis_api/routes/jarvisx_bridge.py`
 _WebSocket endpoint for JarvisX tool-bridge._
@@ -459,122 +555,4 @@ _WebSocket endpoint for JarvisX tool-bridge._
 |---|---|---|---|---|
 | function | `internal_dispatch` | `(request)` | Intern cross-process dispatch (runtime-proces → api-proces). | [src](../../../apps/api/jarvis_api/routes/jarvisx_bridge.py#L35) |
 | function | `jarvisx_bridge_ws` | `(ws)` | Accept WS from JarvisX-app, route messages between bridge and runtime. | [src](../../../apps/api/jarvis_api/routes/jarvisx_bridge.py#L163) |
-
-## `apps/api/jarvis_api/routes/jarvisx_channels.py`
-_JarvisX channels + scheduling state route group._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `channels_state` | `()` | Aggregate gateway status for the Channels view. | [src](../../../apps/api/jarvis_api/routes/jarvisx_channels.py#L20) |
-| function | `_scheduling_visible_to` | `(item, user_id)` | True if `item` should be shown to a user with this id. | [src](../../../apps/api/jarvis_api/routes/jarvisx_channels.py#L103) |
-| function | `_filter_scheduling_payload` | `(payload, user_id)` | Recursively filter dicts/lists in a scheduling-state payload. | [src](../../../apps/api/jarvis_api/routes/jarvisx_channels.py#L126) |
-| function | `scheduling_state` | `()` | Aggregate scheduled tasks + recurring + self-wakeups. | [src](../../../apps/api/jarvis_api/routes/jarvisx_channels.py#L136) |
-
-## `apps/api/jarvis_api/routes/jarvisx_common.py`
-_Shared constants + guards for the JarvisX route modules._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_resolve_workspace` | `(name)` | Resolve a workspace name to its directory, with traversal guard. | [src](../../../apps/api/jarvis_api/routes/jarvisx_common.py#L46) |
-| function | `_safe_subpath` | `(workspace_dir, relative)` | Resolve a relative path under workspace_dir with traversal guard. | [src](../../../apps/api/jarvis_api/routes/jarvisx_common.py#L65) |
-| function | `_require_owner` | `()` | Raise 403 if the current request isn't from the owner. | [src](../../../apps/api/jarvis_api/routes/jarvisx_common.py#L78) |
-
-## `apps/api/jarvis_api/routes/jarvisx_dispatches.py`
-_JarvisX Claude-Code dispatch dashboard route group._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_felt` | `(row, navn)` | Et kolonne-opslag der taaler at kolonnen ikke findes endnu. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L28) |
-| function | `list_dispatches` | `(limit=…)` | Recent dispatches, running first then by started_at desc. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L46) |
-| function | `dispatch_budget` | `()` | Current hour's dispatch budget — count + tokens vs caps. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L137) |
-| function | `get_dispatch` | `(task_id)` | Full audit row + parsed spec for a single dispatch. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L163) |
-| function | `get_dispatch_diff` | `(task_id)` | Live diff of a dispatch's worktree against main. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L180) |
-
-## `apps/api/jarvis_api/routes/jarvisx_processes.py`
-_JarvisX process-supervisor + trading + operator-wakeup route group._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `list_managed_processes` | `(include_stopped=…)` | List processes Jarvis has spawned via the process_supervisor. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L36) |
-| function | `tail_managed_process_log` | `(name, lines=…)` | Return the tail of a managed process's combined stdout/stderr log. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L43) |
-| function | `list_background_jobs` | `(include_done=…, session_id=…)` | Alle kørende baggrundsopgaver — supervisor OG operatørens egne shells. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L59) |
-| function | `_jobs_snapshot` | `(*, uid, session_id, include_done)` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L89) |
-| function | `_job_source_pump` | `(uid)` | One source sampler per operator identity, shared by all Desk streams. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L100) |
-| function | `_sse_frame` | `(event, data, cursor=…)` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L118) |
-| function | `stream_background_jobs` | `(session_id=…, after=…, last_event_id=…)` | Replayable live stream for the session-scoped Desk jobs projection. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L128) |
-| function | `_operator_exec_for_jobs` | `(navn, args)` | Bro-kald til operatørens maskine. Adskilt, så testen kan erstatte den. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L199) |
-| function | `pause_background_job` | `(kilde, job_id)` | Sæt en opgave på pause. Ejer-kun. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L206) |
-| function | `resume_background_job` | `(kilde, job_id)` | Kør videre hvor den slap. Ejer-kun. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L213) |
-| function | `stop_background_job` | `(kilde, job_id)` | Stop en opgave for altid. Ejer-kun. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L220) |
-| function | `remove_background_job` | `(kilde, job_id)` | Fjern et FAERDIGT job fra panelet. Ejer-kun. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L227) |
-| function | `_remove_job` | `(kilde, job_id)` | Slet det der KAN slettes — og sig nej til resten. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L233) |
-| function | `_signal_job` | `(kilde, job_id, handling)` | Én vej for alle kilder — de signaleres bare ikke samme sted. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L289) |
-| function | `stop_managed_process` | `(name, grace=…)` | SIGTERM (then SIGKILL after grace) a managed process. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L383) |
-| function | `remove_managed_process` | `(name)` | Remove a stopped process from the registry. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L394) |
-| class | `_SpawnPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L412) |
-| function | `spawn_managed_process` | `(payload)` | Spawn a managed background process. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L420) |
-| function | `trading_state` | `()` | Read the current trading-bot state. Read-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L479) |
-| function | `_trading_inactive_default` | `(reason)` | Synthetic 'inactive' state so UI always has something to render. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L512) |
-| function | `operator_wakeup_fired` | `(payload)` | Hit af jarvis-desk når en operator_wakeup-timer fyrer. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L545) |
-
-## `apps/api/jarvis_api/routes/jarvisx_project.py`
-_JarvisX project-anchor + file-watch route group._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kun_ejer` | `()` | Disse ruter læser og opremser værtens filsystem. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L19) |
-| function | `_skip_dir` | `(navn)` | Sandt for mapper der ikke hoerer til i en projektvisning. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L50) |
-| function | `_resolve_project_root` | `(root)` | Resolve a project root with strict guards. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L62) |
-| function | `_safe_project_subpath` | `(root, rel)` | Resolve a relative path under the project root, refusing escapes. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L85) |
-| function | `project_tree` | `(root=…, max_depth=…)` | Return a nested tree of the project root, depth-limited. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L98) |
-| function | `project_list` | `(root=…, limit=…)` | Flat list of files under root (for @file autocomplete). | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L160) |
-| function | `project_read` | `(root=…, path=…)` | Read a file from inside the project root with a 1 MB cap. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L202) |
-| function | `project_notes_get` | `(root=…)` | Read .jarvisx/notes.md inside the anchored project, if it exists. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L243) |
-| class | `ProjectNotesUpdate` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L267) |
-| function | `project_notes_set` | `(payload)` | Write .jarvisx/notes.md inside the anchored project. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L273) |
-| function | `_watch_lock` | `()` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L302) |
-| class | `WatchAddRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L309) |
-| class | `WatchPollRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L314) |
-| function | `project_watch_add` | `(payload)` | Start watching a list of files/dirs for the session. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L319) |
-| function | `project_watch_poll` | `(payload)` | Return the list of watched paths whose mtime changed since last poll. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L349) |
-| function | `project_watch_clear` | `(payload)` | Stop all watches for a session. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L382) |
-
-## `apps/api/jarvis_api/routes/jarvisx_sessions.py`
-_JarvisX chat-session support route group._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `preferences_get` | `()` | User-level UI preferences (output style, tool permissions, etc). | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L23) |
-| class | `PreferencesUpdate` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L50) |
-| function | `preferences_set` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L57) |
-| function | `tools_inventory` | `()` | Return the full tool catalog with name + description + required params. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L100) |
-| function | `todos_list` | `(session_id=…)` | List todos for a session — used by JarvisX's TodoPanel UI. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L127) |
-| class | `TodoStatusUpdate` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L134) |
-| function | `todos_status` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L141) |
-| function | `chat_search` | `(q=…, limit=…, scope=…)` | Full-text search across chat_messages. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L147) |
-| function | `staged_edits` | `(session_id=…)` | List staged edits for a session, including full diffs. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L233) |
-| function | `staged_edits_commit` | `(session_id=…, stage_ids=…)` | Apply staged edits. Same as the commit_staged_edits tool, but | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L244) |
-| function | `staged_edits_discard` | `(session_id=…, stage_ids=…)` | Drop staged edits without applying. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L255) |
-| function | `get_tool_result` | `(result_id)` | Fetch the full body of a stored tool_result. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L265) |
-| function | `list_plans` | `(session_id=…, include_resolved=…)` | Pending plan proposals for a session (optionally including resolved). | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L305) |
-| function | `approve_plan` | `(plan_id)` | Mark a plan as approved. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L318) |
-| function | `dismiss_plan` | `(plan_id)` | Mark a plan as dismissed. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L329) |
-| class | `_ForkPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L345) |
-| function | `fork_session` | `(payload)` | Clone a session up to a specific message_id. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L352) |
-
-## `apps/api/jarvis_api/routes/jarvisx_workspace.py`
-_JarvisX workspace + identity/mind route group._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `whoami` | `()` | Return the resolved identity for the current request. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L37) |
-| function | `list_workspaces` | `()` | List every directory under workspaces/ with the user (if any) | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L75) |
-| function | `workspace_tree` | `(workspace=…)` | List canonical files + dreams + daily notes for the workspace. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L97) |
-| function | `workspace_read` | `(path=…, workspace=…)` | Read a markdown / text file from the workspace. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L147) |
-| function | `mind_snapshot` | `()` | One-shot summary of Jarvis's inner state for the Mind view. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L181) |
-| class | `_PinPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L316) |
-| function | `add_identity_pin` | `(payload)` | Pin a piece of text as permanent awareness. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L323) |
-| function | `remove_identity_pin` | `(pin_id)` | Unpin by pin_id. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L344) |
-| class | `_ChroniclePayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L354) |
-| function | `write_chronicle_entry` | `(payload)` | Append a new chronicle entry to the workspace's chronicle/ dir. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L361) |
 

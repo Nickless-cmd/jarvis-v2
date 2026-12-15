@@ -1,4 +1,4 @@
-"""Pak model-skrevet HTML i et dokument der ikke kan naa noget.
+"""Pak model-skrevet HTML med en restriktiv CSP til en klient-sandkasse.
 
 Trin 3 af «visuelle svar» (Bjoern 6/10-2026). Det er den foerste gang
 model-skrevet markup renderes i en af hans klienter, og husets hidtidige regel
@@ -9,9 +9,9 @@ vaerktoejsresultat ikke kan smugle markup ind».
 
 Reglen bliver ikke droppet — den faar en graense i stedet. **To uafhaengige lag:**
 
-1. **Her:** HTML'en pakkes i et dokument med en CSP der naegter ALT netvaerk
-   (`default-src 'none'`). Selv en perfekt sandkasse-omgaaelse kan derfor ikke
-   sende noget ud, og widget'en kan ikke hente noget ind.
+1. **Her:** HTML'en pakkes med `default-src 'none'`, som blokerer almindelige
+   ressource- og forbindelseskald. Det blokerer ikke iframe-selvnavigation i
+   Chromium; komplet netvaerksisolation er derfor ikke dokumenteret.
 2. **I klienten:** dokumentet renderes i en sandkasse med en ugennemsigtig
    origin — iframe `sandbox="allow-scripts"` i desk, WebView i mobilen. Den
    har dermed ingen adgang til desks DOM, hans token eller nogen storage.
@@ -21,9 +21,8 @@ saa de ikke kan drive fra hinanden. En CSP glemt i én klient ville ellers vaere
 et hul kun paa den flade — praecis moenstret fra
 [[reference_tool_text_two_copies]].
 
-**Der sanitiseres IKKE.** En saniteringsliste er en kapløb mod opfindsomhed og
-taber. En ugennemsigtig origin uden netvaerk er en graense, ikke et gaet. Det
-er ogsaa derfor `allow-same-origin` ALDRIG maa staa sammen med
+**Der sanitiseres IKKE.** En ugennemsigtig origin er ikke en netvaerksbarriere.
+`allow-same-origin` maa ALDRIG staa sammen med
 `allow-scripts`: tilsammen ophaever de sandkassen.
 """
 
@@ -36,10 +35,9 @@ import json as _json
 #: loebsk generering ikke fylder hans vedhaeftninger.
 MAX_HTML_BYTES = 256 * 1024
 
-#: Ingen netvaerk. `data:` er tilladt for billeder og fonte, saa en widget kan
-#: baere sit eget indhold uden at hente noget. `unsafe-inline` for style og
-#: script er netop hvad en selvstaendig widget ER — og den kan ikke misbruges
-#: til exfiltration naar `default-src 'none'` staar foran.
+#: Ressourcekald begraenses. `data:` tillader indlejrede billeder og fonte.
+#: `unsafe-inline` muliggør widgets med stil og script, men scriptet kan ogsaa
+#: navigere sin egen iframe; denne CSP afskaerer ikke den netvaerksvej.
 CSP = (
     "default-src 'none'; "
     "style-src 'unsafe-inline'; "
@@ -52,9 +50,8 @@ CSP = (
     # bliver blokeret. En tegning kunne altsaa vise et stillbillede men ikke en
     # optagelse, selv om begge vaerktoejer fandtes.
     #
-    # Det er ikke en udvidelse af hvad fladen kan hente: `data:` er indholdet
-    # selv, indlejret i dokumentet. Der er stadig nul netvaerk — intet kan
-    # hentes ind, og intet kan sendes ud.
+    # `data:` er indholdet selv, indlejret i dokumentet. Selvnavigation er en
+    # separat netvaerksvej og kraever en haandhaevet barriere i klienten.
     "media-src data:; "
     "font-src data:; "
     "form-action 'none'; "

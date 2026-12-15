@@ -106,6 +106,9 @@ export function MessageAttachments({ items, side = 'right', kantlos = false }: {
         // Noeglen maa derfor falde tilbage paa navnet, ellers ville alle
         // udgivne filer i samme tur dele noeglen '' og React tegne én.
         const id = String(b.attachment_id ?? '') || String(b.filename ?? '')
+        if (('mcp_app' in b && b.mcp_app) || /(?:^|;)\s*profile\s*=\s*["']?mcp-app(?:["']?\s*(?:;|$))/i.test(String(b.mime_type || ''))) {
+          return <Text key={id}>MCP App er midlertidigt utilgængelig.</Text>
+        }
         if (b.type === 'image') {
           const groupId = String(b.tool_use_id || '')
           const valg = side === 'left' && b.kilde === 'generated' && groupId

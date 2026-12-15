@@ -199,6 +199,18 @@ def _vent_paa(url: str, timeout: float = 90.0, headers: dict[str, str] | None = 
 # ── det isolerede miljø ──────────────────────────────────────────────────
 
 
+def _bind_isolated_db(home: Path, database: Path, base: Path) -> None:
+    """Lad direkte state-opslag og db_core åbne den samme isolerede fil."""
+    root = base.resolve()
+    db = database.resolve()
+    state = (home / ".jarvis-v2" / "state").resolve()
+    if not db.is_relative_to(root) or not state.is_relative_to(root):
+        raise ValueError("database og state skal ligge i kørslens temp-mappe")
+    db.parent.mkdir(parents=True, exist_ok=True)
+    state.mkdir(parents=True, exist_ok=True)
+    (state / "jarvis.db").symlink_to(db)
+
+
 def _skriv_home(home: Path) -> str:
     """Skriv den isolerede runtime.json og users.json. Returnerer hemmeligheden.
 
@@ -650,6 +662,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         home = base / "home"
         db = base / "db" / "jarvis.db"
         secret = _skriv_home(home)
+        _bind_isolated_db(home, db, base)
 
         api_port = _ledig_port()
         vite_port = _ledig_port(undgaa=api_port)

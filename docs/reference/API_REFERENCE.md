@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-10 from app.routes (live) — 766 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-15 from app.routes (live) — 773 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -94,6 +94,7 @@
 | POST | `/api/internal/discord/dispatch` | dict | internal_discord |
 | POST | `/api/internal/errors/report` |  | internal_errors |
 | POST | `/api/internal/jarvisx-bridge/dispatch` |  | jarvisx_bridge |
+| POST | `/api/internal/run-render-ack` |  | internal_run_stream |
 | GET | `/api/internal/run-stream/{run_id}` |  | internal_run_stream |
 | GET | `/api/internal/runtime-surface/{name}` | dict | internal_runtime_surface |
 | GET | `/api/jobs` | dict | jarvisx_processes |
@@ -178,6 +179,7 @@
 | GET | `/attachments/image/{attachment_id}` |  | attachments |
 | GET | `/attachments/images` | dict | attachments |
 | GET | `/attachments/media/{attachment_id}` |  | attachments |
+| GET | `/attachments/protected/{attachment_id}` |  | protected_attachment_stream |
 | POST | `/attachments/upload` | dict | attachments |
 | GET | `/attachments/{attachment_id}` |  | attachments |
 | GET | `/auth/openai/callback/{profile}` |  | openai_auth |
@@ -309,6 +311,7 @@
 | POST | `/chat/file` | dict | chat |
 | POST | `/chat/file/commit` | dict | chat |
 | POST | `/chat/file/commit-message` | dict | chat |
+| POST | `/chat/flade/action-manifest` | dict | flade_deferred_turn |
 | POST | `/chat/flade/deferred-turn` | dict | flade_deferred_turn |
 | POST | `/chat/flade/deferred-turn/status` | dict | flade_deferred_turn |
 | POST | `/chat/git-panel/commit` | dict | git_panel |
@@ -319,38 +322,41 @@
 | GET | `/chat/git-panel/status` | dict | git_panel |
 | POST | `/chat/git-panel/unstage` | dict | git_panel |
 | GET | `/chat/git-panel/worktrees` | dict | git_panel |
-| GET | `/chat/git-status` | dict | chat |
-| GET | `/chat/git/branches` | dict | chat |
-| POST | `/chat/git/checkout` | dict | chat |
+| GET | `/chat/git-status` | dict | chat_git_routes |
+| GET | `/chat/git/branches` | dict | chat_git_routes |
+| POST | `/chat/git/checkout` | dict | chat_git_routes |
 | GET | `/chat/git/ci-status` | dict | chat_projects |
 | POST | `/chat/git/commit-all` | dict | chat |
 | POST | `/chat/git/create-pr` | dict | chat |
-| POST | `/chat/git/worktree` | dict | chat |
+| POST | `/chat/git/worktree` | dict | chat_git_routes |
 | POST | `/chat/inbox/flag` | dict | chat_inbox |
 | POST | `/chat/messages/{message_id}/feedback` | dict | chat_feedback |
 | POST | `/chat/messages/{message_id}/reaction` | dict | chat_feedback |
 | GET | `/chat/messages/{message_id}/reasoning` | dict | chat |
 | GET | `/chat/messages/{message_id}/tool-result/{tool_use_id}` | dict | chat |
 | GET | `/chat/model-context` | dict | chat |
-| GET | `/chat/ollama-models` | dict | chat |
+| GET | `/chat/ollama-models` | dict | chat_provider_routes |
 | POST | `/chat/open-external` | dict | chat |
+| POST | `/chat/render-ack` |  | chat_stream_v2 |
 | GET | `/chat/roots` | dict | chat |
+| GET | `/chat/routine-pause-approvals/{approval_id}` |  | routine_pause_approval |
+| POST | `/chat/routine-pause-approvals/{approval_id}/decision` |  | routine_pause_approval |
 | POST | `/chat/runs/{run_id}/cancel` | dict | chat |
 | POST | `/chat/runs/{run_id}/steer` | dict | chat |
 | GET | `/chat/runs/{run_id}/subscribe` |  | chat_run_streams |
 | POST | `/chat/runs/{run_id}/tool-result` | dict | chat |
 | GET | `/chat/session-milestones` | dict | chat |
-| GET | `/chat/sessions` | dict | chat |
-| POST | `/chat/sessions` | dict | chat |
-| GET | `/chat/sessions/search` | dict | chat |
-| DELETE | `/chat/sessions/{session_id}` | dict | chat |
-| GET | `/chat/sessions/{session_id}` |  | chat |
+| GET | `/chat/sessions` | dict | chat_session_routes |
+| POST | `/chat/sessions` | dict | chat_session_routes |
+| GET | `/chat/sessions/search` | dict | chat_session_routes |
+| DELETE | `/chat/sessions/{session_id}` | dict | chat_session_routes |
+| GET | `/chat/sessions/{session_id}` |  | chat_session_routes |
 | GET | `/chat/sessions/{session_id}/assistant-reactions` | dict | chat_feedback |
-| POST | `/chat/sessions/{session_id}/cancel-active` | dict | chat |
+| POST | `/chat/sessions/{session_id}/cancel-active` | dict | chat_session_routes |
 | GET | `/chat/sessions/{session_id}/documents` | dict | chat_documents |
 | POST | `/chat/sessions/{session_id}/documents` | dict | chat_documents |
 | GET | `/chat/sessions/{session_id}/feedback` | dict | chat_feedback |
-| PATCH | `/chat/sessions/{session_id}/flags` | dict | chat |
+| PATCH | `/chat/sessions/{session_id}/flags` | dict | chat_session_routes |
 | GET | `/chat/sessions/{session_id}/follow` |  | chat_run_streams |
 | GET | `/chat/sessions/{session_id}/live` |  | chat_run_streams |
 | GET | `/chat/sessions/{session_id}/pending-approval` | dict | chat |
@@ -361,22 +367,23 @@
 | GET | `/chat/sessions/{session_id}/reaction-reviews` | dict | chat_feedback |
 | GET | `/chat/sessions/{session_id}/reaction-state` | dict | chat_feedback |
 | GET | `/chat/sessions/{session_id}/reactions` | dict | chat_feedback |
-| GET | `/chat/sessions/{session_id}/recovery` | dict | chat |
-| GET | `/chat/sessions/{session_id}/remote-visible` | dict | chat |
-| PUT | `/chat/sessions/{session_id}/remote-visible` | dict | chat |
-| PUT | `/chat/sessions/{session_id}/rename` | dict | chat |
+| GET | `/chat/sessions/{session_id}/recovery` | dict | chat_session_routes |
+| GET | `/chat/sessions/{session_id}/remote-visible` | dict | chat_session_routes |
+| PUT | `/chat/sessions/{session_id}/remote-visible` | dict | chat_session_routes |
+| PUT | `/chat/sessions/{session_id}/rename` | dict | chat_session_routes |
 | POST | `/chat/sessions/{session_id}/rewind` | dict | chat_rewind |
 | POST | `/chat/sessions/{session_id}/rewind/{rewind_id}/undo` | dict | chat_rewind |
+| GET | `/chat/sessions/{session_id}/routine-updates` |  | chat_run_streams |
 | GET | `/chat/sessions/{session_id}/view` | dict | chat_session_view |
 | PUT | `/chat/sessions/{session_id}/view` | dict | chat_session_view |
 | DELETE | `/chat/sessions/{session_id}/workspace` | dict | chat |
 | POST | `/chat/sessions/{session_id}/workspace` | dict | chat |
 | POST | `/chat/stream` |  | chat |
 | POST | `/chat/stream/v2` |  | chat_stream_v2 |
-| POST | `/chat/terminal/run` | dict | chat |
+| POST | `/chat/terminal/run` | dict | chat_terminal_routes |
 | POST | `/chat/tool_results` | dict | chat_stream_v2 |
-| GET | `/chat/tree` | dict | chat |
-| GET | `/chat/visible-providers` | dict | chat |
+| GET | `/chat/tree` | dict | chat_git_routes |
+| GET | `/chat/visible-providers` | dict | chat_provider_routes |
 | POST | `/chat/warm` | dict | chat_stream_v2 |
 | GET | `/chat/workspace-trust` | dict | chat_workspace_trust |
 | POST | `/chat/workspace-trust` | dict | chat_workspace_trust |

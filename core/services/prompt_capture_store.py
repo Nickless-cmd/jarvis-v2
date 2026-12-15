@@ -83,6 +83,17 @@ def _write(directory: int, name: str, data: bytes) -> None:
 
 
 def write_record(run_id: str, kind: str, record: dict) -> str | None:
+    # Flag changes and the actual file write share the SQLite writer lock.
+    # Failure to verify the flag denies capture without touching old files.
+    try:
+        from core.services.prompt_capture_guard import allowed
+        with allowed() as permit:
+            return _write_record_allowed(run_id, kind, record) if permit else None
+    except Exception:
+        return None
+
+
+def _write_record_allowed(run_id: str, kind: str, record: dict) -> str | None:
     """Append raw+redacted records under one quota lock; never logs raw data.
 
     The review copy is secret-redacted, NOT anonymized or suitable for automatic

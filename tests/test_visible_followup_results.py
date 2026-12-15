@@ -85,3 +85,54 @@ def test_billede_kun_fra_et_dict() -> None:
     # Et resultat der er en streng kastede foer.
     r = to_followup_results(_kald("se"), [{"tool_name": "se", "status": "ok", "result_text": "x", "result": "tekst"}], {})
     assert r[0].image_data_url == ""
+
+
+def test_model_projection_hides_unclassified_followup_and_images_when_pilot_on(monkeypatch):
+    from core.services import tool_client_projection
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    source = to_followup_results(
+        _kald('unknown', 'failed'),
+        [{'tool_name': 'unknown', 'status': 'ok', 'result_text': 'PRIVATE_SENTINEL',
+          'result': {'image_data_url': 'data:image/png;base64,PRIVATE_SENTINEL'}},
+         {'tool_name': 'failed', 'status': 'error', 'result_text': 'PRIVATE_SENTINEL'}], {})
+    prompt = med_react_nudge(source)
+    assert all('PRIVATE_SENTINEL' not in item.content for item in prompt)
+    assert all(not item.image_data_url for item in prompt)
+    assert source[0].content == 'PRIVATE_SENTINEL'
+
+
+def test_model_projection_does_not_trust_a_self_declared_card(monkeypatch):
+    from core.services import tool_client_projection, registered_tool_cards
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    monkeypatch.setattr(registered_tool_cards, 'verify_card', lambda card, **kw: False)
+    source = to_followup_results(_kald('list_my_routines'), [{
+        'tool_name': 'list_my_routines', 'status': 'ok', 'result_text': 'SECRET',
+        '_registered_card': {'tool': 'list_my_routines', 'text': 'SECRET', 'session_id': 's'},
+    }], {})
+    assert 'SECRET' not in med_react_nudge(source)[0].content
+
+
+def test_model_projection_off_preserves_existing_model_content(monkeypatch):
+    from core.services import tool_client_projection
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: False)
+    source = to_followup_results(_kald('unknown'), [{
+        'tool_name': 'unknown', 'status': 'ok', 'result_text': 'legacy value',
+        'result': {'image_data_url': 'data:image/png;base64,AA'},
+    }], {})
+    prompt = med_react_nudge(source)
+    assert prompt[0].content.startswith('legacy value')
+    assert prompt[0].image_data_url == 'data:image/png;base64,AA'
+
+
+def test_model_projection_keeps_private_source_evidence_outside_prompt(monkeypatch):
+    from core.services import tool_client_projection
+    from core.services.visible_followup_events import ToolResult
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    source = {'proof': 'SOURCE_PROOF_SENTINEL'}
+    original = ToolResult(tool_call_id='call', tool_name='list_my_routines',
+                          content='PRIVATE_RESULT_SENTINEL', source_ref=source)
+    result = med_react_nudge([original])[0]
+    assert result.source_ref is source
+    assert 'PRIVATE_RESULT_SENTINEL' not in result.content
+    assert 'SOURCE_PROOF_SENTINEL' not in result.content
+    assert 'SOURCE_PROOF_SENTINEL' not in repr(result)

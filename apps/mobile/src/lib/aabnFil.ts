@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy'
 import * as IntentLauncher from 'expo-intent-launcher'
 import type { ApiConfig } from './types'
+import { hentBeskyttetMedie, protectedMediaGeneration } from './protectedMediaCache'
 
 const GRANT_READ_URI_PERMISSION = 1
 
@@ -18,8 +19,8 @@ const GRANT_READ_URI_PERMISSION = 1
  * lager og beder systemet vise DEN kopi. Så virker det for alle filtyper uden
  * at token'et skal ud i en browser eller ind i en URL.
  *
- * Mønstret er `installApk.ts`' — samme download-med-header og samme
- * content-URI-intent. Den klassiske file-system-API lever i `/legacy` i SDK 56.
+ * Hentningen bruger native no-redirect-transport; systemviseren får en
+ * content-URI til den private kopi.
  */
 export async function aabnUdgivetFil(
   config: ApiConfig,
@@ -27,16 +28,13 @@ export async function aabnUdgivetFil(
   filnavn: string,
   mime = '',
 ): Promise<void> {
-  const rent = String(filnavn || 'fil').replace(/[^A-Za-z0-9._-]/g, '_')
-  const dest = `${FileSystem.documentDirectory}${rent}`
-  const task = FileSystem.createDownloadResumable(
-    url,
-    dest,
-    { headers: config.authToken ? { Authorization: `Bearer ${config.authToken}` } : {} },
-  )
-  const result = await task.downloadAsync()
-  if (!result?.uri) throw new Error('hentningen gav ingen fil')
-  const contentUri = await FileSystem.getContentUriAsync(result.uri)
+  const generation = protectedMediaGeneration()
+  const downloaded = await hentBeskyttetMedie(config, url, filnavn)
+  const contentUri = await FileSystem.getContentUriAsync(downloaded)
+  if (generation !== protectedMediaGeneration()) {
+    await FileSystem.deleteAsync(downloaded, { idempotent: true }).catch(() => undefined)
+    throw new Error('Hentning af beskyttet medie blev afvist')
+  }
   await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
     data: contentUri,
     flags: GRANT_READ_URI_PERMISSION,

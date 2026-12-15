@@ -39,7 +39,7 @@ import logging
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
 router = APIRouter(prefix="/visning", tags=["visning"])
@@ -101,8 +101,26 @@ def _gammelt_analysebillede(sti: str, besked_id: str, tool_use_id: str) -> Path 
 
 
 @router.get("/billede")
-def vis_billede(sti: str, besked_id: str = "", tool_use_id: str = "") -> FileResponse:
-    fuld = tilladt_sti(sti) or _gammelt_analysebillede(sti, besked_id, tool_use_id)
+def vis_billede(request: Request, sti: str = "", besked_id: str = "", tool_use_id: str = "",
+                attachment_id: str = "", session_id: str = "") -> FileResponse:
+    # A local path or historical tool block is not an attachment grant. Until
+    # previews carry a verified, current owner binding, suppress the endpoint
+    # in either security pilot (including legacy temp screenshots).
+    from core.services.attachment_authorization import pilot_enabled
+    from core.services.tool_client_projection import _enabled as projection_enabled
+    if pilot_enabled() or projection_enabled():
+        from core.services.attachment_authorization import verified_principal, require_session_attachments
+        from core.services.attachment_service import get_attachment
+        principal = verified_principal(request)
+        require_session_attachments(session_id, principal, [attachment_id])
+        row = get_attachment(attachment_id)
+        if not row or str(row.get('session_id') or '') != session_id:
+            raise HTTPException(status_code=403, detail="Billedvisningen er ikke tilgængelig sikkert.")
+        fuld = Path(str(row.get('local_path') or ''))
+        if fuld.suffix.lower() not in _MIME or not str(row.get('mime_type') or '').startswith('image/'):
+            raise HTTPException(status_code=403, detail="Billedvisningen er ikke tilgængelig sikkert.")
+    else:
+        fuld = tilladt_sti(sti) or _gammelt_analysebillede(sti, besked_id, tool_use_id)
     if fuld is None:
         raise HTTPException(status_code=403, detail="Stien maa ikke vises")
     if not fuld.is_file():

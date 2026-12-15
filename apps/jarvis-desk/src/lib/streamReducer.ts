@@ -10,6 +10,8 @@ export type StreamStatus =
 export interface RundeTid { index: number; startet: number; mekaniskFaerdig?: number }
 
 export interface StreamState {
+  /** Private local generation, never supplied by a server event. */
+  ackTurn?: string
   /** Runder kendt fra `round_start` (autoritativ identitet), nøglet på `roundKey`. Replay overskriver aldrig. */
   runder?: Record<string, RundeTid>
   /** Den seneste runde runtime har født. */
@@ -452,6 +454,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         provider: event.message.provider || state.provider,
         lane: event.message.lane || state.lane,
         blocks: _bevar ? state.blocks : [],
+        ackTurn: _bevar ? state.ackTurn : undefined,
         provisionalText: _bevar ? state.provisionalText : '',
         provisionalBlockIndex: _bevar ? state.provisionalBlockIndex : null,
         provisionalMissingBlockIndex: _bevar ? state.provisionalMissingBlockIndex : null,
@@ -530,6 +533,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       const blokTaeller = arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
       if (cb.type === 'text') blocks[event.index] = {
         type: 'text', text: cb.text ?? '', blokId, ...(cb.phase ? { phase: cb.phase } : {}),
+        ...(state.ackTurn ? { ackTurn: state.ackTurn, streamIndex: event.index } : {}),
         ...(cb.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
         ...(cb.code_answer_start ? { code_answer_start: true } : {}),
         ...(cb.delivery ? { delivery: cb.delivery } : {}),
@@ -696,6 +700,17 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       return state
 
     case 'system_event': {
+      if (event.kind === 'registered_tool_card') {
+        const p = event.payload as { run_id?: unknown; index?: unknown; id?: unknown; name?: unknown; result?: unknown }
+        if (!p || p.run_id !== state.activeRunId || !state.activeRunId
+          || typeof p.index !== 'number' || !Number.isInteger(p.index) || p.index < 0 || p.index >= 10000
+          || typeof p.id !== 'string' || !/^card-[0-9a-f]{32}$/.test(p.id)
+          || (p.name !== 'list_side_tasks' && p.name !== 'list_my_routines')
+          || typeof p.result !== 'string' || p.result.length > 4000 || state.blocks[p.index]) return state
+        const blocks = state.blocks.slice()
+        blocks[p.index] = { type: 'tool_use', id: p.id, name: p.name, input: {}, status: 'done', result: p.result, registeredPresentation: true }
+        return { ...state, blocks }
+      }
       // ── FØLG-ABONNEMENT ER BUNDET TIL ÉT RUN (Bjørn 16/11-2026) ───────────
       // «Cross-device streaming blander ny tur med tidligere besked.» En passiv
       // klients `followState` overlever mellem runs. Var forrige svar låst og
@@ -726,6 +741,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // stod i den nye tur indtil første nye tool-event landede.
         return {
           ...initialStreamState(),
+          ackTurn: typeof event.payload.ackTurn === 'string' ? event.payload.ackTurn : undefined,
           status: 'working',
           model: state.model,
           provider: state.provider,

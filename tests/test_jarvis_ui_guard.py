@@ -457,21 +457,17 @@ def test_stille_reparationer_rapporteres_til_korrektionsrunden() -> None:
 
 # --- html-typen (2/12-2026, Bjørn: «Giv DIL en html-type som widget kan») ---
 
-def test_html_pakkes_med_csp_paa_serveren():
-    """Dokumentet skal være pakket FØR klienten ser det.
-
-    En CSP glemt i én klient ville være et hul kun på den flade, så pakningen
-    ligger på serveren og begge klienter får samme bytes.
-    """
+def test_html_er_utilgaengelig_ogsaa_for_aeldre_klienter():
+    """CSP forhindrer ikke iframe-navigation; send derfor ikke HTML til klienter."""
     from core.services.jarvis_ui_guard import normalisér
 
     blok = {"type": "html", "title": "Test", "html": "<div>hej</div>"}
     tekst = "```jarvis-ui\n" + json.dumps(blok) + "\n```"
     ud = normalisér(tekst, run_id="test-html-pak")
 
-    assert "default-src 'none'" in ud, "CSP mangler i det pakkede dokument"
-    assert "<!doctype html>" in ud.lower(), "dokumentet er ikke pakket"
-    assert "hej" in ud, "fragmentet forsvandt under pakningen"
+    assert 'hej' not in ud
+    assert '<div>' not in ud
+    assert 'jarvis-ui' not in ud
 
 
 def test_html_uden_indhold_er_doed():

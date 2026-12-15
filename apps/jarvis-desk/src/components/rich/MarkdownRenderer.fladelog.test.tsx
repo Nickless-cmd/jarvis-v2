@@ -27,6 +27,72 @@ beforeEach(() => {
 const udfald = () => fanget.map((s) => s.udfald)
 
 describe('klientlog ved renderbeslutningen', () => {
+  it('gengiver en flade efter en umatchet inline-backtick og et afsnitsskift', () => {
+    const text = `Umatchet \` kode.\n\n\`\`\`jarvis-ui\n${SPEC}\n\`\`\``
+    const { container } = render(<MarkdownRenderer text={text} streaming={false} />)
+    expect(container.textContent).toContain('Umatchet ` kode.')
+    expect(container.querySelector('.native-rich')).not.toBeNull()
+  })
+  it('lader et hegn på en ny linje afbryde et umatchet inline-span', () => {
+    const text = `Eksempel: \`\`\`\`\n\`\`\`jarvis-ui\n${SPEC}\n\`\`\` \`\`\`\` her.`
+    const { container } = render(<MarkdownRenderer text={text} streaming={false} />)
+    expect(container.querySelector('.native-rich')).not.toBeNull()
+  })
+  it('gengiver et indrykket eksempel som kode', () => {
+    const text = `Umatchet \` kode.\n\n    \`\`\`jarvis-ui\n    ${SPEC}\n    \`\`\``
+    const { container } = render(<MarkdownRenderer text={text} streaming={false} />)
+    expect(container.querySelector('.native-rich')).toBeNull()
+    expect(fanget).toEqual([])
+  })
+  it('logger ikke indrykket kode under streaming eller ved finalize', () => {
+    const text = `    \`\`\`jarvis-ui\n    ${SPEC}\n    \`\`\``
+    const { rerender } = render(<MarkdownRenderer text="" streaming />)
+    for (let i = 1; i <= text.length; i++) rerender(<MarkdownRenderer text={text.slice(0, i)} streaming />)
+    rerender(<MarkdownRenderer text={text} streaming={false} />)
+    expect(fanget).toEqual([])
+  })
+  it.each(['~~~', '````'])('bevarer %s-kodeeksempel uden flade eller falsk diagnostik', (marker) => {
+    const example = `${marker}markdown\n\`\`\`jarvis-ui {"type":"stats"}\n\`\`\`\n${marker}`
+    const { container } = render(<MarkdownRenderer text={example} streaming={false} />)
+    expect(container.querySelector('.native-rich')).toBeNull()
+    expect(container.querySelector('pre')?.textContent).toBe('```jarvis-ui {"type":"stats"}\n```\n')
+    expect(fanget).toEqual([])
+  })
+
+  it('logger ikke wrong-lang for et andet kodesprog der nævner jarvis-ui', () => {
+    const example = '```text-jarvis-ui\nconst x = 1\n```'
+    const { container } = render(<MarkdownRenderer text={example} streaming={false} />)
+    expect(container.querySelector('pre')?.textContent).toBe('const x = 1\n')
+    expect(udfald()).not.toContain('wrong-lang')
+  })
+
+  it('gengiver et indlejret jarvis-ui-hegn i et inline-kodespan som kode', () => {
+    const example = 'Eksempel: ```` ```jarvis-ui\n{"type":"stats"}\n``` ```` her.'
+    const { container } = render(<MarkdownRenderer text={example} streaming={false} />)
+    expect(container.querySelector('.native-rich')).toBeNull()
+    expect(container.querySelector('code')?.textContent).toContain('```jarvis-ui')
+    expect(fanget).toEqual([])
+  })
+
+  it('logger ikke et inline-kodeeksempel under gradvis streaming', () => {
+    const example = 'Eksempel: ```` ```jarvis-ui\n{"type":"stats"}\n``` ```` her.'
+    const { container, rerender } = render(<MarkdownRenderer text="" streaming />)
+    for (let i = 1; i <= example.length; i++) rerender(<MarkdownRenderer text={example.slice(0, i)} streaming />)
+    rerender(<MarkdownRenderer text={example} streaming={false} />)
+    expect(container.querySelector('.native-rich')).toBeNull()
+    expect(container.querySelector('code')?.textContent).toContain('```jarvis-ui')
+    expect(fanget).toEqual([])
+  })
+
+  it.each(['~~~', '````'])('bevarer %s-kodeeksempel under gradvis streaming', (marker) => {
+    const example = `${marker}markdown\n\`\`\`jarvis-ui {"type":"stats"}\n\`\`\`\n${marker}`
+    const { container, rerender } = render(<MarkdownRenderer text="" streaming />)
+    for (let i = 1; i <= example.length; i++) rerender(<MarkdownRenderer text={example.slice(0, i)} streaming />)
+    rerender(<MarkdownRenderer text={example} streaming={false} />)
+    expect(container.querySelector('.native-rich')).toBeNull()
+    expect(container.querySelector('pre')?.textContent).toBe('```jarvis-ui {"type":"stats"}\n```\n')
+    expect(fanget).toEqual([])
+  })
   it('logger native når blokken FAKTISK bliver en flade', () => {
     render(<MarkdownRenderer text={KORREKT} streaming={false} />)
     expect(udfald()).toContain('native')

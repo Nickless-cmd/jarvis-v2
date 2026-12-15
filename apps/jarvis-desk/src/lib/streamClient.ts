@@ -207,6 +207,8 @@ export interface StreamRequest {
 export interface StreamHandlers {
   /** Hvert v2-event leveres her, typet. */
   onEvent: (event: StreamEvent) => void
+  /** Private, connection-local offer; consumers must validate before use. */
+  onRenderOffer?: (offer: unknown) => void
   /** R3: aktivt run_id fra message_start — bruges til server-cancel. */
   onRunId?: (runId: string) => void
   /** R2: watchdog 90s uden event — UI viser HangPrompt (genoptag/afbryd). */
@@ -258,7 +260,7 @@ export function naesteVandmaerke(
   set: number,
   ramme: { type?: string; kind?: string; resume_idx?: unknown },
 ): number {
-  if (ramme.type === 'ping') return set
+  if (ramme.type === 'ping' || ramme.type === 'flade_ack_offer') return set
   if (ramme.type === 'system_event' && ramme.kind === 'relay_gap') {
     const idx = ramme.resume_idx
     return typeof idx === 'number' && Number.isFinite(idx) ? idx : set
@@ -313,7 +315,7 @@ export function startStream(
     // en droppet eller defekt ramme også havner i filen. Det er præcis de
     // rammer der ikke naar frem, der kan forklare hvad Bjoern ser.
     // Kaster aldrig; slaaet fra er den ét boolsk tjek.
-    optag(eventName, dataStr)
+    if (eventName !== 'flade_ack_offer') optag(eventName, dataStr)
     // SIKKERHED: cap event-size så en ondsindet eller buggy server ikke
     // kan crashe os via en gigantisk payload.
     if (dataStr.length > MAX_BODY_BYTES) {
@@ -332,8 +334,9 @@ export function startStream(
         `Malformed JSON in event ${eventName}`,
         {
           retryable: false,
-          context: { event: eventName, snippet: dataStr.slice(0, 200) },
-          cause: e instanceof Error ? e : undefined,
+          context: eventName === 'flade_ack_offer' ? { event: eventName }
+            : { event: eventName, snippet: dataStr.slice(0, 200) },
+          cause: eventName === 'flade_ack_offer' ? undefined : e instanceof Error ? e : undefined,
         },
       )
     }
@@ -349,8 +352,19 @@ export function startStream(
     if (typeof payload.type !== 'string') {
       throw new StreamError('protocol', `Event ${eventName} payload missing 'type' field`, {
         retryable: false,
-        context: { event: eventName, payload },
+        context: eventName === 'flade_ack_offer' ? { event: eventName } : { event: eventName, payload },
       })
+    }
+
+    // A connection offer is never replayed or sent through the ordinary event
+    // pipeline, which may retain/log its payload. The capability is evidence
+    // only after the receiving consumer validates its scope and revision.
+    if (eventName === 'flade_ack_offer') {
+      if (payload.type === 'flade_ack_offer') {
+        try { handlers.onRenderOffer?.(parsed) } catch { /* private offer is unknown on consumer failure */ }
+      }
+      resetPingWatchdog()
+      return
     }
 
     // Validér at event-name og payload.type matcher (forhindrer
@@ -480,6 +494,7 @@ export function startStream(
     }
     if (request.authToken) {
       headers.Authorization = `Bearer ${request.authToken}`
+      if (handlers.onRenderOffer) headers['X-Jarvis-Render-Ack'] = 'v1'
     }
     if (lastEventId) {
       headers['Last-Event-ID'] = lastEventId

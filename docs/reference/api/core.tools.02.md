@@ -2,6 +2,32 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/desk_view_tools.py`
+_Jarvis styrer desk-vinduet indefra — Claude Desktops `ccd_view`-værktøjer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_session` | `()` | — | [src](../../../core/tools/desk_view_tools.py#L31) |
+| function | `_spoerg` | `(op, args)` | — | [src](../../../core/tools/desk_view_tools.py#L39) |
+| function | `_runtime` | `(args)` | De `_`-nøgler runtime sprøjter ind (samtalens id) — skal med videre. | [src](../../../core/tools/desk_view_tools.py#L58) |
+| function | `_exec_get_layout` | `(args)` | — | [src](../../../core/tools/desk_view_tools.py#L63) |
+| function | `_exec_show_pane` | `(args)` | — | [src](../../../core/tools/desk_view_tools.py#L67) |
+| function | `_exec_close_pane` | `(args)` | — | [src](../../../core/tools/desk_view_tools.py#L81) |
+| function | `_exec_set_chat_flow_preference` | `(args)` | Persist presentation state for the verified current run principal. | [src](../../../core/tools/desk_view_tools.py#L88) |
+
+## `core/tools/desktop_tools.py`
+_Jarvis' desktop som ét kaldbart værktøj — ni medlemmer i én handling._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ejer_workspace` | `()` | Ejerens workspace-navn. Kontekstens default når intet er bundet. | [src](../../../core/tools/desktop_tools.py#L42) |
+| function | `_session` | `()` | Kalderens X-session, startet hvis den ikke kører. | [src](../../../core/tools/desktop_tools.py#L53) |
+| function | `_gem` | `(jpeg, navn)` | Skriv JPEG'en til en fil og svar med stien. | [src](../../../core/tools/desktop_tools.py#L90) |
+| function | `_svar` | `(resultat)` | — | [src](../../../core/tools/desktop_tools.py#L100) |
+| function | `_koer` | `(action, args)` | Udfør én handling. Aldrig exception — en fejl er et svar, ikke et crash. | [src](../../../core/tools/desktop_tools.py#L106) |
+| function | `_exec_jarvis_desktop` | `(args)` | — | [src](../../../core/tools/desktop_tools.py#L178) |
+| function | `_nr` | `(desc)` | — | [src](../../../core/tools/desktop_tools.py#L189) |
+
 ## `core/tools/document_create_tools.py`
 _Opret-dokumenter: Word, Excel, PowerPoint og PDF._
 
@@ -513,29 +539,4 @@ _Nano Banana billedgenerering og -redigering via eksisterende AGY CLI (inkludere
 | function | `edit_nano_banana_image` | `(*, reference, prompt, aspect_ratio=…, resolution=…, model=…, n=…, save_dir=…, timeout=…, extra_allowed_ref_roots=…, session_id=…)` | Redigér et eksisterende autoriseret billede via Nano Banana (AGY CLI). | [src](../../../core/tools/nano_banana_tools.py#L541) |
 | function | `_exec_nano_banana_image` | `(args)` | — | [src](../../../core/tools/nano_banana_tools.py#L576) |
 | function | `_exec_nano_banana_image_edit` | `(args)` | — | [src](../../../core/tools/nano_banana_tools.py#L613) |
-
-## `core/tools/native_tool_gate.py`
-_Native-tool lås/lås-op — en runtime allowlist Bjørn styrer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `disabled_tools` | `()` | Sættet af låste native tool-navne. Fail-open → tom mængde. | [src](../../../core/tools/native_tool_gate.py#L16) |
-| function | `is_disabled` | `(name)` | — | [src](../../../core/tools/native_tool_gate.py#L26) |
-| function | `set_tool_disabled` | `(name, disabled)` | Lås (disabled=True) eller lås-op (False) et native tool. Returnerer det nye sæt. | [src](../../../core/tools/native_tool_gate.py#L30) |
-
-## `core/tools/nexus_post_tool.py`
-_`nexus_post` — Jarvis' egen Nexus-post i ét værktøj._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_mandat` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L87) |
-| function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L93) |
-| function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L105) |
-| function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L114) |
-| function | `_ubesluttede` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L139) |
-| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L148) |
-| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L173) |
-| function | `_tjek_ekstra` | `(original, ekstra)` | Fejltekst hvis `besvarer_ogsaa` rummer noget svaret ikke kan dække; ellers ''. | [src](../../../core/tools/nexus_post_tool.py#L189) |
-| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L211) |
-| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L258) |
 

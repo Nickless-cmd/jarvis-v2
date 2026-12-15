@@ -31,3 +31,16 @@ it('shows disconnected and silent live data as stale without remounting the docu
   cleanup()
   expect(callbacks.abort).toHaveBeenCalledOnce()
 })
+it('removes the live document on revocation and on logout', async () => {
+  const config = { apiBaseUrl: 'https://api.test', authToken: 'token' } as never
+  const view = render(<WidgetBlock block={{ attachment_id: 'a1' }} config={config} />)
+  await waitFor(() => expect(document.querySelector('iframe')).toBeTruthy())
+  act(() => callbacks.status?.('revoked'))
+  expect(document.querySelector('iframe')).toBeNull()
+  cleanup()
+  const second = render(<WidgetBlock block={{ attachment_id: 'a1' }} config={config} />)
+  await waitFor(() => expect(document.querySelector('iframe')).toBeTruthy())
+  second.rerender(<WidgetBlock block={{ attachment_id: 'a1' }} config={{ apiBaseUrl: 'https://api.test', authToken: null } as never} />)
+  expect(document.querySelector('iframe')).toBeNull()
+  view.unmount()
+})

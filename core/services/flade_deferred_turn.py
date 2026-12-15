@@ -64,7 +64,7 @@ def afslut_tool_resultat(
         return _fejl(
             adresse,
             "tool_failed",
-            str(raw.get("error") or raw.get("message") or "Værktøjet fejlede."),
+            "Værktøjet kunne ikke gennemføre handlingen.",
             retryable=True,
         )
     naeste = replace(adresse, content_revision=adresse.content_revision + 1)
@@ -96,9 +96,9 @@ def kør_deferred_tool(
         )
     try:
         raw = execute(navn, dict(arguments or {}))
-    except Exception as fejl:  # værktøjet må fejle uden at vælte turen — men fejlen skal ses
-        logger.warning("flade-deferred-turn: værktøjet %s kastede: %s", navn, fejl)
-        return _fejl(adresse, "tool_failed", str(fejl), retryable=True)
+    except Exception:  # exceptions may contain tool arguments or private results
+        logger.warning("flade-deferred-turn: værktøjskald fejlede")
+        return _fejl(adresse, "tool_failed", "Værktøjets udfald er ukendt.", retryable=False)
     if isinstance(raw, dict) and str(raw.get("status") or "") == "approval_needed":
         if register_approval is None:
             return _fejl(
@@ -144,7 +144,7 @@ def aflæs_approval_resultat(
     if status != "approved":
         return _fejl(
             adresse, "tool_failed",
-            str(state.get("error") or "Godkendelsen kunne ikke gennemføres."),
+            "Godkendelsen kunne ikke gennemføres.",
             retryable=True,
         )
     tool_status = str(state.get("tool_status") or "ok").strip().lower()

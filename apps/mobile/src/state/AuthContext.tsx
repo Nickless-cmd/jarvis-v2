@@ -1,8 +1,10 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { clearAuthConfig, loadAuthConfig, normalizeApiBaseUrl, saveAuthConfig } from '../lib/authStore'
 import { purgeNativePastes } from '../lib/nativePasteDisk'
+import { rydBeskyttedeMedier } from '../lib/protectedMediaCache'
 import { fornyOmNoedvendigt } from '../lib/tokenRenewal'
+import { activateProtectedScope, beginProtectedScope } from '../lib/protectedScope'
 import { DEFAULT_API_BASE_URL, type ApiConfig } from '../lib/types'
 
 interface AuthContextValue {
@@ -40,20 +42,48 @@ async function validateAuthToken(config: ApiConfig): Promise<string> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<ApiConfig | null>(null)
   const [loading, setLoading] = useState(true)
+  const authGeneration = useRef(0)
+  const storageChain = useRef<Promise<void>>(Promise.resolve())
+  const cleanupChain = useRef<Promise<void>>(Promise.resolve())
+  function trackCleanup(action: Promise<void>): Promise<void> {
+    cleanupChain.current = Promise.all([cleanupChain.current, action]).then(() => undefined)
+    return cleanupChain.current
+  }
+  function withStorage<T>(action: () => Promise<T>): Promise<T> {
+    const result = storageChain.current.then(action)
+    storageChain.current = result.then(() => undefined, () => undefined)
+    return result
+  }
 
   useEffect(() => {
     // Forny tokenet ved opstart. Mikkels telefon hamrede 927 gange på seks
     // timer med et udløbet token og havde ingen vej tilbage; nu har den én.
     // fornyOmNoedvendigt rører kun serveren når det faktisk trænger, og
     // returnerer den gamle config uændret hvis noget går galt.
+    const generation = authGeneration.current
     loadAuthConfig()
-      .then((c) => (c ? fornyOmNoedvendigt(c, saveAuthConfig) : null))
+      .then((c) => (c && generation === authGeneration.current ? fornyOmNoedvendigt(c, (next) => withStorage(async () => {
+        if (generation !== authGeneration.current) throw new Error('Sessionen er ændret')
+        await saveAuthConfig(next)
+      })) : null))
       .then(async (c) => {
-        if (c && !c.localUserId) {
-          try { c = { ...c, localUserId: await validateAuthToken(c) }; await saveAuthConfig(c) }
+        if (c && !c.localUserId && generation === authGeneration.current) {
+          try {
+            c = { ...c, localUserId: await validateAuthToken(c) }
+            await withStorage(async () => {
+              if (generation !== authGeneration.current) throw new Error('Sessionen er ændret')
+              await saveAuthConfig(c!)
+            })
+          }
           catch { /* Offline legacy login remains usable; encrypted pastes stay unavailable. */ }
         }
-        setConfig(c)
+        if (c && generation === authGeneration.current) {
+          try {
+            const ticket = await beginProtectedScope()
+            if (generation === authGeneration.current) await activateProtectedScope(ticket, c)
+          } catch { console.warn('Beskyttede filer er ikke tilgængelige') }
+        }
+        if (generation === authGeneration.current) setConfig(c)
       })
       .finally(() => setLoading(false))
   }, [])
@@ -65,8 +95,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active' || !config) return
-      void fornyOmNoedvendigt(config, saveAuthConfig).then((next) => {
-        if (active && next.authToken !== config.authToken) setConfig(next)
+      const generation = authGeneration.current
+      void fornyOmNoedvendigt(config, async (next) => {
+        await trackCleanup(rydBeskyttedeMedier())
+        if (!active || generation !== authGeneration.current) throw new Error('Sessionen er ændret')
+        const ticket = await beginProtectedScope()
+        await withStorage(async () => {
+          if (!active || generation !== authGeneration.current) throw new Error('Sessionen er ændret')
+          await saveAuthConfig(next)
+        })
+        if (!active || generation !== authGeneration.current) throw new Error('Sessionen er ændret')
+        try { await activateProtectedScope(ticket, next) }
+        catch { console.warn('Beskyttede filer er ikke tilgængelige') }
+      }).then((next) => {
+        if (active && generation === authGeneration.current && next.authToken !== config.authToken) setConfig(next)
       })
     })
     return () => { active = false; sub.remove() }
@@ -77,20 +119,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       config,
       loading,
       signInWithToken: async (apiBaseUrl, authToken) => {
+        const generation = ++authGeneration.current
+        const ensureCurrent = () => { if (generation !== authGeneration.current) throw new Error('Sessionen er ændret') }
         const next: ApiConfig = {
           apiBaseUrl: normalizeApiBaseUrl(apiBaseUrl || DEFAULT_API_BASE_URL),
           authToken: authToken.trim()
         }
 
         next.localUserId = await validateAuthToken(next)
-        if (config && (config.apiBaseUrl !== next.apiBaseUrl || config.localUserId !== next.localUserId)) await purgeNativePastes(config)
-        await saveAuthConfig(next)
-        setConfig(await loadAuthConfig())
+        ensureCurrent()
+        await cleanupChain.current
+        ensureCurrent()
+        if (config && (config.apiBaseUrl !== next.apiBaseUrl || config.localUserId !== next.localUserId || config.authToken !== next.authToken)) {
+          await trackCleanup((async () => {
+            await rydBeskyttedeMedier()
+            if (config.apiBaseUrl !== next.apiBaseUrl || config.localUserId !== next.localUserId) await purgeNativePastes(config)
+          })())
+        }
+        ensureCurrent()
+        const ticket = await beginProtectedScope()
+        ensureCurrent()
+        await withStorage(async () => { ensureCurrent(); await saveAuthConfig(next) })
+        ensureCurrent()
+        const saved = await loadAuthConfig()
+        ensureCurrent()
+        try { await activateProtectedScope(ticket, next) }
+        catch { console.warn('Beskyttede filer er ikke tilgængelige') }
+        ensureCurrent()
+        setConfig(saved)
       },
       signOut: async () => {
+        const generation = ++authGeneration.current
         setConfig(null)
-        try { if (config) await purgeNativePastes(config) }
-        finally { await clearAuthConfig(); setConfig(null) }
+        // Reserve storage order immediately, even when native cleanup is slow.
+        const clearing = withStorage(clearAuthConfig).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }))
+        const mediaCleanup = trackCleanup((async () => { await rydBeskyttedeMedier(); if (config) await purgeNativePastes(config) })())
+        try { await mediaCleanup }
+        finally {
+          const result = await clearing
+          if (generation === authGeneration.current) setConfig(null)
+          if (!result.ok) throw result.error
+        }
       }
     }),
     [config, loading]

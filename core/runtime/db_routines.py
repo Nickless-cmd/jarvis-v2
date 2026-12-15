@@ -44,197 +44,7 @@ def _open_json(owner_user_id: str, blob: bytes) -> Any:
     return json.loads(open_sealed(owner_user_id, bytes(blob)).decode("utf-8"))
 
 
-def _ensure_tables(conn: sqlite3.Connection) -> None:
-    conn.executescript(
-        f"""
-        CREATE TABLE IF NOT EXISTS routines (
-            routine_id TEXT PRIMARY KEY,
-            owner_user_id TEXT NOT NULL,
-            access_scope TEXT NOT NULL CHECK(access_scope IN ({_sql_values(('user_private', 'system_owner'))})),
-            created_by TEXT NOT NULL CHECK(created_by IN ('user','jarvis','system','migration')),
-            name_enc BLOB NOT NULL,
-            instruction_enc BLOB NOT NULL,
-            capability_scope TEXT NOT NULL CHECK(capability_scope IN ('chat','code','system')),
-            workspace_enc BLOB NOT NULL,
-            trigger_kind TEXT NOT NULL CHECK(trigger_kind IN ('manual','schedule','interval','event','system')),
-            trigger_config_enc BLOB NOT NULL,
-            permission_policy_enc BLOB NOT NULL,
-            delivery_policy_enc BLOB NOT NULL,
-            inbox_policy_enc BLOB NOT NULL,
-            retention_policy_enc BLOB NOT NULL,
-            failure_policy_enc BLOB NOT NULL,
-            jarvis_restart_allowed INTEGER NOT NULL DEFAULT 0 CHECK(jarvis_restart_allowed IN (0,1)),
-            status TEXT NOT NULL CHECK(status IN ({_sql_values(_ROUTINE_STATUSES)})),
-            version INTEGER NOT NULL CHECK(version >= 1),
-            consecutive_failures INTEGER NOT NULL DEFAULT 0 CHECK(consecutive_failures >= 0),
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            stopped_at TEXT,
-            archived_at TEXT,
-            deleted_at TEXT
-        );
-        CREATE INDEX IF NOT EXISTS idx_routines_owner_status
-            ON routines(owner_user_id, status, updated_at);
-
-        CREATE TABLE IF NOT EXISTS routine_versions (
-            routine_id TEXT NOT NULL REFERENCES routines(routine_id),
-            version INTEGER NOT NULL CHECK(version >= 1),
-            definition_snapshot_enc BLOB NOT NULL,
-            created_at TEXT NOT NULL,
-            PRIMARY KEY(routine_id, version)
-        );
-
-        CREATE TABLE IF NOT EXISTS routine_runs (
-            run_id TEXT PRIMARY KEY,
-            routine_id TEXT NOT NULL REFERENCES routines(routine_id),
-            owner_user_id TEXT NOT NULL,
-            access_scope TEXT NOT NULL CHECK(access_scope IN ('user_private','system_owner')),
-            idempotency_key TEXT NOT NULL,
-            routine_version INTEGER NOT NULL CHECK(routine_version >= 1),
-            definition_snapshot_enc BLOB NOT NULL,
-            execution_context_enc BLOB NOT NULL,
-            status TEXT NOT NULL CHECK(status IN ({_sql_values(_RUN_STATUSES)})),
-            trigger_source TEXT NOT NULL,
-            lease_holder TEXT,
-            lease_generation INTEGER NOT NULL DEFAULT 0 CHECK(lease_generation >= 0),
-            lease_expires_at TEXT,
-            visible_run_id TEXT NOT NULL DEFAULT '',
-            session_id TEXT NOT NULL DEFAULT '',
-            provider TEXT NOT NULL DEFAULT '',
-            model TEXT NOT NULL DEFAULT '',
-            usage_enc BLOB,
-            result_enc BLOB,
-            diagnostic_code TEXT NOT NULL DEFAULT '',
-            diagnostic_projection_enc BLOB,
-            created_at TEXT NOT NULL,
-            started_at TEXT,
-            finished_at TEXT,
-            updated_at TEXT NOT NULL,
-            UNIQUE(routine_id, idempotency_key),
-            FOREIGN KEY(routine_id, routine_version)
-                REFERENCES routine_versions(routine_id, version)
-        );
-        CREATE INDEX IF NOT EXISTS idx_routine_runs_claim
-            ON routine_runs(status, created_at);
-
-        CREATE TABLE IF NOT EXISTS routine_run_activations (
-            run_id TEXT PRIMARY KEY REFERENCES routine_runs(run_id),
-            state TEXT NOT NULL,
-            reason_code TEXT NOT NULL DEFAULT '',
-            execution_context TEXT NOT NULL DEFAULT '',
-            session_policy TEXT NOT NULL DEFAULT '',
-            since TEXT NOT NULL,
-            last_checked_at TEXT NOT NULL,
-            next_check_at TEXT NOT NULL DEFAULT ''
-        );
-
-        CREATE TABLE IF NOT EXISTS routine_tool_effects (
-            effect_id TEXT PRIMARY KEY,
-            run_id TEXT NOT NULL REFERENCES routine_runs(run_id),
-            call_id TEXT NOT NULL,
-            tool_name_enc BLOB NOT NULL,
-            lease_generation INTEGER NOT NULL CHECK(lease_generation >= 1),
-            status TEXT NOT NULL CHECK(status IN ('dispatching','succeeded','failed','outcome_unknown')),
-            started_at TEXT NOT NULL,
-            finished_at TEXT,
-            UNIQUE(run_id, call_id)
-        );
-
-        CREATE TABLE IF NOT EXISTS routine_run_events (
-            event_id TEXT PRIMARY KEY,
-            run_id TEXT NOT NULL REFERENCES routine_runs(run_id),
-            seq INTEGER NOT NULL CHECK(seq >= 1),
-            kind TEXT NOT NULL,
-            payload_enc BLOB NOT NULL,
-            terminal INTEGER NOT NULL DEFAULT 0 CHECK(terminal IN (0,1)),
-            created_at TEXT NOT NULL,
-            UNIQUE(run_id, seq)
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_routine_run_one_terminal
-            ON routine_run_events(run_id) WHERE terminal = 1;
-
-        CREATE TABLE IF NOT EXISTS routine_deliveries (
-            delivery_id TEXT PRIMARY KEY,
-            run_id TEXT NOT NULL REFERENCES routine_runs(run_id),
-            owner_user_id TEXT NOT NULL,
-            channel TEXT NOT NULL,
-            status TEXT NOT NULL CHECK(status IN ({_sql_values(_DELIVERY_STATUSES)})),
-            payload_enc BLOB,
-            receipt_enc BLOB,
-            retry_count INTEGER NOT NULL DEFAULT 0 CHECK(retry_count >= 0),
-            next_attempt_at TEXT,
-            lease_holder TEXT,
-            lease_generation INTEGER NOT NULL DEFAULT 0 CHECK(lease_generation >= 0),
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            UNIQUE(run_id, channel)
-        );
-
-        CREATE TABLE IF NOT EXISTS routine_legacy_links (
-            legacy_link_id TEXT PRIMARY KEY,
-            routine_id TEXT REFERENCES routines(routine_id),
-            run_id TEXT REFERENCES routine_runs(run_id),
-            source_kind TEXT NOT NULL,
-            source_id TEXT NOT NULL,
-            source_ref_enc BLOB NOT NULL,
-            created_at TEXT NOT NULL,
-            UNIQUE(source_kind, source_id)
-        );
-
-        CREATE TABLE IF NOT EXISTS routine_migration_quarantine (
-            quarantine_id TEXT PRIMARY KEY,
-            source_kind TEXT NOT NULL,
-            source_id_hash TEXT NOT NULL,
-            sealed_for TEXT NOT NULL,
-            source_ref_enc BLOB NOT NULL,
-            evidence_enc BLOB NOT NULL,
-            reason_code TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'quarantined'
-                CHECK(status IN ('quarantined','reclassified','discarded')),
-            created_at TEXT NOT NULL,
-            resolved_at TEXT,
-            UNIQUE(source_kind, source_id_hash)
-        );
-
-        CREATE TABLE IF NOT EXISTS routine_inbox_preferences (
-            owner_user_id TEXT NOT NULL,
-            routine_id TEXT NOT NULL DEFAULT '',
-            policy_enc BLOB NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY(owner_user_id, routine_id)
-        );
-
-        CREATE TABLE IF NOT EXISTS routine_tombstones (
-            routine_id TEXT PRIMARY KEY,
-            owner_user_id_hash TEXT NOT NULL,
-            deleted_at TEXT NOT NULL,
-            reason_code TEXT NOT NULL DEFAULT 'user_deleted'
-        );
-        """
-    )
-    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(routine_runs)")}
-    if "lease_expires_at" not in columns:
-        conn.execute("ALTER TABLE routine_runs ADD COLUMN lease_expires_at TEXT")
-    # BINDINGEN TIL DET RUN DER FAKTISK UDFOERER (11/11-2026). En rutine der
-    # dispatches til en SAMTALE udfoeres ikke af routine_runner, men af et
-    # visible run i en anden traad — og afregningen skete hidtil i en
-    # proces-lokal closure. Den kan ikke baeres gennem indbakken (den kan ikke
-    # serialiseres), og uden den requeuede reconcileren et UDLOEBET claim, saa
-    # rutinen koerte IGEN. Kolonnen goer afregningen til en TILSTAND: hvem
-    # udfoerte den, og hvordan endte det.
-    if "visible_run_id" not in columns:
-        conn.execute(
-            "ALTER TABLE routine_runs ADD COLUMN visible_run_id TEXT NOT NULL DEFAULT ''"
-        )
-    # SAMTALEN SKAL MED (11/11-2026). `session_id` blev kun kendt i
-    # dispatch-oejeblikket og stod derfor aldrig paa raekken. Uden den kan
-    # reconcileren ikke skrive det samme evidence som closuren skrev, og et
-    # afregnet run ville vaere fattigere end et closure-afregnet.
-    if "session_id" not in columns:
-        conn.execute(
-            "ALTER TABLE routine_runs ADD COLUMN session_id TEXT NOT NULL DEFAULT ''"
-        )
+from core.runtime.db_routine_schema import _ensure_tables
 
 
 def _definition_snapshot(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -1203,217 +1013,14 @@ _VISIBLE_TERMINAL = ("completed", "failed", "cancelled", "interrupted")
 _SESSION_LEASE_SECONDS = 900
 
 
-def _visible_run_status(visible_run_id: str) -> str:
-    """Status paa det visible run et rutine-run blev bundet til — eller "".
-
-    Tom betyder «kan ikke afgoeres» (ingen binding, eller runnet er ikke
-    skrevet endnu), og den skal falde tilbage til den gamle adfaerd: requeue.
-    """
-    if not str(visible_run_id or "").strip():
-        return ""
-    try:
-        with connect() as conn:
-            row = conn.execute(
-                "SELECT status FROM visible_runs WHERE run_id=?", (str(visible_run_id),),
-            ).fetchone()
-    except Exception:  # noqa: BLE001 — en laesefejl maa ikke vaelte reconcileren
-        return ""
-    return str(row["status"] or "") if row is not None else ""
+from core.runtime.db_routine_reconciliation import (
+    _visible_run_status, _settle_from_visible, bind_session, bind_visible_run, reconcile_expired_runs,
+)
 
 
-def _settle_from_visible(row: Any, *, visible: str, now: datetime) -> None:
-    """Afregn et rutine-run ud fra det visible runs terminale status.
-
-    Resultatet er det SAMME evidence-objekt som `routine_dispatch`'s closure
-    skrev, saa et run afregnet her og et afregnet gennem closuren er
-    indistinguishable i `result_enc`.
-    """
-    run_id = str(row["run_id"])
-    generation = int(row["lease_generation"])
-    evidence = _json_bytes({
-        "execution_path": "session",
-        "visible_run_id": str(row["visible_run_id"] or ""),
-        "session_id": str(row["session_id"] or ""),
-        "outcome": visible,
-    })
-    try:
-        if visible == "completed":
-            complete_run_success(
-                run_id, expected_generation=generation,
-                result=evidence, delivery_channel=None,
-            )
-        else:
-            transition_run(
-                run_id, to_status="failed", expected_generation=generation,
-                result=evidence, diagnostic_code=f"session_{visible}",
-            )
-    except ValueError:
-        # Leasen blev fornyet eller afregnet imens — saa er der intet at goere.
-        return
-
-
-def bind_session(run_id: str, *, session_id: str) -> bool:
-    """Gem hvilken SAMTALE rutine-runnet blev sendt til.
-
-    Sessionen kendes kun i dispatch-øjeblikket, hvor det visible run endnu
-    ikke findes. Uden den på rækken kan reconcileren ikke skrive det samme
-    evidence-JSON som den gamle closure skrev (``execution_path``,
-    ``visible_run_id``, ``session_id``, ``outcome``) — og et afregnet run
-    ville være fattigere end et closure-afregnet.
-    """
-    if not str(run_id or "").strip() or not str(session_id or "").strip():
-        return False
-    with connect() as conn:
-        _ensure_tables(conn)
-        changed = conn.execute(
-            "UPDATE routine_runs SET session_id=?,updated_at=? "
-            "WHERE run_id=? AND status='running'",
-            (str(session_id), _now(), str(run_id)),
-        )
-        return changed.rowcount == 1
-
-
-def bind_visible_run(
-    run_id: str, *, visible_run_id: str, session_id: str = "",
-) -> bool:
-    """Bind et rutine-run til det visible run der FAKTISK udfoerer det.
-
-    En rutine der dispatches til en samtale udfoeres ikke af ``routine_runner``
-    men af et visible run i en anden traad. Uden bindingen kan reconcileren
-    kun se «leasen er udloebet» — og requeuer derfor et run der maaske netop
-    lykkedes, saa rutinen koerer en gang til.
-
-    Returnerer ``True`` hvis en KOERENDE raekke blev bundet. Er runnet ikke
-    laengere koerende (fx allerede afregnet), er svaret ``False`` og intet
-    skrives — bindingen maa ikke genaabne en afsluttet sag.
-    """
-    if not str(run_id or "").strip() or not str(visible_run_id or "").strip():
-        return False
-    with connect() as conn:
-        _ensure_tables(conn)
-        changed = conn.execute(
-            "UPDATE routine_runs SET visible_run_id=?,session_id=?,updated_at=? "
-            "WHERE run_id=? AND status='running'",
-            (str(visible_run_id), str(session_id or ""), _now(), str(run_id)),
-        )
-        return changed.rowcount == 1
-
-
-def reconcile_expired_runs(*, now: datetime) -> list[dict[str, Any]]:
-    outcomes: list[dict[str, Any]] = []
-    with connect() as conn:
-        _ensure_tables(conn)
-        conn.commit()
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            rows = conn.execute(
-                "SELECT * FROM routine_runs WHERE status='running' AND lease_expires_at<=?",
-                (now.isoformat(),),
-            ).fetchall()
-            for row in rows:
-                # BINDINGEN AFGOER DOMMEN (11/11-2026). Et rutine-run der blev
-                # dispatchet til en samtale udfoeres af et visible run i en
-                # ANDEN traad — og dets closure kan ikke foelge med gennem
-                # indbakken. Uden dette opslag kunne reconcileren kun se
-                # «leasen er udloebet» og requeuede derfor et run der maaske
-                # netop lykkedes: rutinen koerte en gang til. Bindingen goer
-                # afregningen til en TILSTAND nogen kan laese.
-                visible = _visible_run_status(row["visible_run_id"])
-                if visible == "running":
-                    # Runnet lever stadig — forny leasen i stedet for at
-                    # requeue. Et langt run maa ikke dobbelt-koeres.
-                    conn.execute(
-                        "UPDATE routine_runs SET lease_expires_at=?,updated_at=? WHERE run_id=?",
-                        ((now + timedelta(seconds=_SESSION_LEASE_SECONDS)).isoformat(),
-                         now.isoformat(), row["run_id"]),
-                    )
-                    outcomes.append({"run_id": row["run_id"], "status": "running",
-                                     "diagnostic_code": "lease_renewed"})
-                    continue
-                if visible in _VISIBLE_TERMINAL:
-                    # Afregningen skal gaa gennem de SAMME funktioner som
-                    # closuren brugte: `complete_run_success` skriver
-                    # resultat, terminal haendelse og delivery i én
-                    # transaktion, og `transition_run` skriver den terminale
-                    # haendelse for fejl. En raa UPDATE ville efterlade et run
-                    # der SER afsluttet ud men mangler sin terminale raekke.
-                    conn.commit()
-                    _settle_from_visible(row, visible=visible, now=now)
-                    outcomes.append({
-                        "run_id": row["run_id"],
-                        "status": "succeeded" if visible == "completed" else "failed",
-                        "diagnostic_code": "" if visible == "completed" else f"session_{visible}",
-                    })
-                    continue
-                open_effect = conn.execute(
-                    "SELECT 1 FROM routine_tool_effects WHERE run_id=? AND status='dispatching' LIMIT 1",
-                    (row["run_id"],),
-                ).fetchone()
-                if open_effect:
-                    conn.execute(
-                        "UPDATE routine_tool_effects SET status='outcome_unknown',finished_at=? "
-                        "WHERE run_id=? AND status='dispatching'",
-                        (now.isoformat(), row["run_id"]),
-                    )
-                    conn.execute(
-                        "UPDATE routine_runs SET status='failed',diagnostic_code='tool_outcome_unknown',"
-                        "lease_holder=NULL,lease_expires_at=NULL,finished_at=?,updated_at=? WHERE run_id=?",
-                        (now.isoformat(), now.isoformat(), row["run_id"]),
-                    )
-                    outcomes.append({"run_id": row["run_id"], "status": "failed",
-                                     "diagnostic_code": "tool_outcome_unknown"})
-                else:
-                    conn.execute(
-                        "UPDATE routine_runs SET status='queued',diagnostic_code='lease_expired',"
-                        "lease_holder=NULL,lease_expires_at=NULL,lease_generation=lease_generation+1,"
-                        "updated_at=? WHERE run_id=?",
-                        (now.isoformat(), row["run_id"]),
-                    )
-                    outcomes.append({"run_id": row["run_id"], "status": "queued",
-                                     "diagnostic_code": "lease_expired"})
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-    for outcome in outcomes:
-        if outcome["status"] == "failed":
-            append_run_event(
-                run_id=str(outcome["run_id"]), kind="failed",
-                payload={"diagnostic_code": "tool_outcome_unknown"}, terminal=True,
-            )
-    return outcomes
-
-
-def update_execution_failure_count(routine_id: str, *, success: bool) -> int:
-    with connect() as conn:
-        _ensure_tables(conn)
-        if success:
-            conn.execute(
-                "UPDATE routines SET consecutive_failures=0,updated_at=? WHERE routine_id=?",
-                (_now(), routine_id),
-            )
-        else:
-            conn.execute(
-                "UPDATE routines SET consecutive_failures=consecutive_failures+1,updated_at=? "
-                "WHERE routine_id=?", (_now(), routine_id),
-            )
-        row = conn.execute(
-            "SELECT consecutive_failures FROM routines WHERE routine_id=?", (routine_id,),
-        ).fetchone()
-    if row is None:
-        raise KeyError(routine_id)
-    return int(row[0])
-
-
-def get_execution_failure_count(routine_id: str) -> int:
-    with connect() as conn:
-        _ensure_tables(conn)
-        row = conn.execute(
-            "SELECT consecutive_failures FROM routines WHERE routine_id=?", (routine_id,),
-        ).fetchone()
-    if row is None:
-        raise KeyError(routine_id)
-    return int(row[0])
+from core.runtime.db_routine_health import (
+    update_execution_failure_count, get_execution_failure_count,
+)
 
 
 def append_run_event(
@@ -1480,9 +1087,25 @@ def transition_run(
 
 def complete_run_success(
     run_id: str, *, expected_generation: int, result: bytes,
-    delivery_channel: str | None,
+    delivery_channel: str | None, transcript=None,
 ) -> dict[str, Any]:
     """Atomically persist success, its terminal event, and private outbox row."""
+    # Keyring's headless backend may itself use the pooled DB connection. Seal
+    # before opening the transaction; validate the owner again under the lock.
+    with connect() as conn:
+        _ensure_tables(conn)
+        initial = conn.execute(
+            "SELECT owner_user_id, status, lease_generation, lease_expires_at FROM routine_runs WHERE run_id=?", (run_id,)
+        ).fetchone()
+    if (initial is None or initial["status"] != "running"
+            or int(initial["lease_generation"]) != int(expected_generation)
+            or not initial["lease_expires_at"] or str(initial["lease_expires_at"]) <= _now()):
+        raise ValueError("stale routine lease")
+    sealed_owner = str(initial["owner_user_id"])
+    sealed_result = seal(sealed_owner, result)
+    channel = str(delivery_channel or "").strip().lower()
+    sealed_delivery = seal(sealed_owner, result) if channel and channel != "none" else None
+    sealed_event = seal(sealed_owner, _json_bytes({"diagnostic_code": ""}))
     with connect() as conn:
         _ensure_tables(conn)
         conn.commit()
@@ -1495,23 +1118,35 @@ def complete_run_success(
                 row is None
                 or row["status"] != "running"
                 or int(row["lease_generation"]) != int(expected_generation)
+                or str(row["owner_user_id"]) != sealed_owner
+                or not row["lease_expires_at"] or str(row["lease_expires_at"]) <= _now()
             ):
                 raise ValueError("stale routine lease")
-            owner = str(row["owner_user_id"])
+            owner = sealed_owner
             now = _now()
+            if transcript is not None:
+                conn.execute("SAVEPOINT routine_transcript")
+                try:
+                    transcript.write(conn)
+                    conn.execute("RELEASE routine_transcript")
+                except Exception as exc:
+                    conn.execute("ROLLBACK TO routine_transcript")
+                    conn.execute("RELEASE routine_transcript")
+                    transcript.written = False
+                    import logging
+                    logging.getLogger(__name__).warning("routine transcript rejected: %s", type(exc).__name__)
             conn.execute(
                 "UPDATE routine_runs SET status='succeeded',result_enc=?,diagnostic_code='',"
                 "updated_at=?,finished_at=? WHERE run_id=?",
-                (seal(owner, result), now, now, run_id),
+                (sealed_result, now, now, run_id),
             )
-            channel = str(delivery_channel or "").strip().lower()
             if channel and channel != "none":
                 conn.execute(
                     "INSERT INTO routine_deliveries "
                     "(delivery_id,run_id,owner_user_id,channel,status,payload_enc,created_at,updated_at) "
                     "VALUES (?,?,?,?,?,?,?,?)",
                     (_id("delivery"), run_id, owner, channel, "pending",
-                     seal(owner, result), now, now),
+                     sealed_delivery, now, now),
                 )
             seq = int(conn.execute(
                 "SELECT COALESCE(MAX(seq),0)+1 FROM routine_run_events WHERE run_id=?",
@@ -1522,7 +1157,7 @@ def complete_run_success(
                 "(event_id,run_id,seq,kind,payload_enc,terminal,created_at) "
                 "VALUES (?,?,?,?,?,1,?)",
                 (_id("event"), run_id, seq, "succeeded",
-                 seal(owner, _json_bytes({"diagnostic_code": ""})), now),
+                 sealed_event, now),
             )
             updated = conn.execute(
                 "SELECT * FROM routine_runs WHERE run_id=?", (run_id,),
@@ -1534,137 +1169,9 @@ def complete_run_success(
             raise
 
 
-def create_delivery(
-    *, run_id: str, channel: str, payload: bytes | None = None,
-) -> dict[str, Any]:
-    with connect() as conn:
-        _ensure_tables(conn)
-        existing = conn.execute(
-            "SELECT * FROM routine_deliveries WHERE run_id=? AND channel=?", (run_id, channel),
-        ).fetchone()
-        if existing is not None:
-            return dict(existing)
-        run = conn.execute("SELECT owner_user_id FROM routine_runs WHERE run_id=?", (run_id,)).fetchone()
-        if run is None:
-            raise KeyError(run_id)
-        owner = str(run["owner_user_id"])
-        delivery_id = _id("delivery")
-        now = _now()
-        conn.execute(
-            "INSERT INTO routine_deliveries (delivery_id,run_id,owner_user_id,channel,status,"
-            "payload_enc,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
-            (delivery_id, run_id, owner, channel, "pending",
-             seal(owner, payload) if payload is not None else None, now, now),
-        )
-        return dict(conn.execute(
-            "SELECT * FROM routine_deliveries WHERE delivery_id=?", (delivery_id,),
-        ).fetchone())
-
-
-def claim_delivery_for_run(run_id: str, *, holder: str) -> dict[str, Any] | None:
-    holder = str(holder or "").strip()
-    if not holder:
-        raise ValueError("holder is required")
-    with connect() as conn:
-        _ensure_tables(conn)
-        conn.commit()
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            row = conn.execute(
-                "SELECT * FROM routine_deliveries WHERE run_id=? ORDER BY created_at LIMIT 1",
-                (run_id,),
-            ).fetchone()
-            if row is None:
-                conn.rollback()
-                return None
-            if row["status"] == "claimed" and row["lease_holder"] == holder:
-                conn.commit()
-                return dict(row)
-            due = not row["next_attempt_at"] or str(row["next_attempt_at"]) <= _now()
-            if row["status"] not in {"pending", "retry"} or not due:
-                conn.rollback()
-                return None
-            now = _now()
-            changed = conn.execute(
-                "UPDATE routine_deliveries SET status='claimed',lease_holder=?,"
-                "lease_generation=lease_generation+1,updated_at=? WHERE delivery_id=? "
-                "AND status IN ('pending','retry')",
-                (holder, now, row["delivery_id"]),
-            )
-            if changed.rowcount != 1:
-                conn.rollback()
-                return None
-            claimed = conn.execute(
-                "SELECT * FROM routine_deliveries WHERE delivery_id=?", (row["delivery_id"],),
-            ).fetchone()
-            conn.commit()
-            return dict(claimed)
-        except Exception:
-            conn.rollback()
-            raise
-
-
-def claim_next_delivery(*, holder: str) -> dict[str, Any] | None:
-    """Claim the oldest due outbox item across all Routine runs.
-
-    The run worker and delivery worker are intentionally separate: retrying a
-    delivery must never execute the Routine again.  This selector only sees
-    durable outbox state and uses the same lease transition as the per-run
-    claim path.
-    """
-    holder = str(holder or "").strip()
-    if not holder:
-        raise ValueError("holder is required")
-    with connect() as conn:
-        _ensure_tables(conn)
-        row = conn.execute(
-            "SELECT run_id FROM routine_deliveries "
-            "WHERE status IN ('pending','retry') "
-            "AND (next_attempt_at IS NULL OR next_attempt_at='' OR next_attempt_at<=?) "
-            "ORDER BY created_at,delivery_id LIMIT 1",
-            (_now(),),
-        ).fetchone()
-    if row is None:
-        return None
-    return claim_delivery_for_run(str(row["run_id"]), holder=holder)
-
-
-def settle_delivery(
-    delivery_id: str, *, holder: str, outcome: str,
-    next_attempt_at: str | None = None, receipt: bytes | None = None,
-) -> dict[str, Any]:
-    if outcome not in {"delivered", "retry", "failed"}:
-        raise ValueError("invalid delivery outcome")
-    with connect() as conn:
-        _ensure_tables(conn)
-        conn.commit()
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            row = conn.execute(
-                "SELECT * FROM routine_deliveries WHERE delivery_id=?", (delivery_id,),
-            ).fetchone()
-            if row is None:
-                raise KeyError(delivery_id)
-            if row["status"] != "claimed" or str(row["lease_holder"] or "") != holder:
-                raise ValueError("stale delivery lease")
-            receipt_enc = row["receipt_enc"]
-            if receipt is not None:
-                receipt_enc = seal(str(row["owner_user_id"]), receipt)
-            retry_count = int(row["retry_count"]) + (1 if outcome == "retry" else 0)
-            conn.execute(
-                "UPDATE routine_deliveries SET status=?,receipt_enc=?,retry_count=?,"
-                "next_attempt_at=?,lease_holder=NULL,updated_at=? WHERE delivery_id=?",
-                (outcome, receipt_enc, retry_count,
-                 next_attempt_at if outcome == "retry" else None, _now(), delivery_id),
-            )
-            updated = conn.execute(
-                "SELECT * FROM routine_deliveries WHERE delivery_id=?", (delivery_id,),
-            ).fetchone()
-            conn.commit()
-            return dict(updated)
-        except Exception:
-            conn.rollback()
-            raise
+from core.runtime.db_routine_delivery import (
+    create_delivery, claim_delivery_for_run, claim_next_delivery, settle_delivery,
+)
 
 
 def count_runs(routine_id: str) -> int:
@@ -1675,107 +1182,12 @@ def count_runs(routine_id: str) -> int:
         ).fetchone()[0])
 
 
-def set_inbox_preference(
-    owner_user_id: str, *, routine_id: str = "", policy: Mapping[str, object],
-) -> dict[str, object]:
-    owner = str(owner_user_id or "").strip()
-    if not owner:
-        raise ValueError("owner_user_id is required")
-    now = _now()
-    with connect() as conn:
-        _ensure_tables(conn)
-        conn.execute(
-            "INSERT INTO routine_inbox_preferences "
-            "(owner_user_id,routine_id,policy_enc,created_at,updated_at) VALUES (?,?,?,?,?) "
-            "ON CONFLICT(owner_user_id,routine_id) DO UPDATE SET "
-            "policy_enc=excluded.policy_enc,updated_at=excluded.updated_at",
-            (owner, routine_id, seal(owner, _json_bytes(policy)), now, now),
-        )
-    return dict(policy)
-
-
-def get_inbox_preference(owner_user_id: str, *, routine_id: str = "") -> dict[str, object]:
-    owner = str(owner_user_id or "").strip()
-    if not owner:
-        return {}
-    with connect() as conn:
-        _ensure_tables(conn)
-        row = conn.execute(
-            "SELECT policy_enc FROM routine_inbox_preferences "
-            "WHERE owner_user_id=? AND routine_id=?", (owner, routine_id),
-        ).fetchone()
-    return {} if row is None else dict(_open_json(owner, row[0]))
-
-
-def put_quarantine(
-    *, source_kind: str, source_id_hash: str, source_reference: Mapping[str, object],
-    classifier_evidence: Mapping[str, object], reason_code: str,
-    sealed_for: str = "__migration_quarantine__",
-) -> dict[str, Any]:
-    with connect() as conn:
-        _ensure_tables(conn)
-        existing = conn.execute(
-            "SELECT * FROM routine_migration_quarantine WHERE source_kind=? AND source_id_hash=?",
-            (source_kind, source_id_hash),
-        ).fetchone()
-        if existing is not None:
-            return dict(existing)
-        quarantine_id = _id("quarantine")
-        conn.execute(
-            "INSERT INTO routine_migration_quarantine (quarantine_id,source_kind,source_id_hash,"
-            "sealed_for,source_ref_enc,evidence_enc,reason_code,created_at) VALUES (?,?,?,?,?,?,?,?)",
-            (quarantine_id, source_kind, source_id_hash, sealed_for,
-             seal(sealed_for, _json_bytes(source_reference)),
-             seal(sealed_for, _json_bytes(classifier_evidence)), reason_code, _now()),
-        )
-        return dict(conn.execute(
-            "SELECT * FROM routine_migration_quarantine WHERE quarantine_id=?", (quarantine_id,),
-        ).fetchone())
-
-
-def get_legacy_routine_id(*, source_kind: str, source_id: str) -> str | None:
-    with connect() as conn:
-        _ensure_tables(conn)
-        row = conn.execute(
-            "SELECT routine_id FROM routine_legacy_links WHERE source_kind=? AND source_id=?",
-            (source_kind, source_id),
-        ).fetchone()
-    return None if row is None or not row[0] else str(row[0])
-
-
-def hidden_migrated_source_ids(
-    *, source_kind: str, source_ids: list[str] | tuple[str, ...],
-) -> set[str]:
-    """Return only legacy rows covered by applied migration artifacts.
-
-    Assigned rows have an exact legacy link. Quarantined rows remain sealed;
-    their one-way source hash is enough to remove the corresponding legacy
-    session from ordinary navigation without opening its private reference.
-    """
-    candidates = tuple(dict.fromkeys(str(value) for value in source_ids if value))
-    if not candidates:
-        return set()
-    placeholders = ",".join("?" for _ in candidates)
-    with connect() as conn:
-        _ensure_tables(conn)
-        linked = conn.execute(
-            f"SELECT source_id FROM routine_legacy_links "
-            f"WHERE source_kind=? AND source_id IN ({placeholders})",
-            (source_kind, *candidates),
-        ).fetchall()
-        hashes = {
-            hashlib.sha256(f"{source_kind}:{source_id}".encode("utf-8")).hexdigest(): source_id
-            for source_id in candidates
-        }
-        quarantined = conn.execute(
-            f"SELECT source_id_hash FROM routine_migration_quarantine "
-            f"WHERE source_kind=? AND status='quarantined' "
-            f"AND source_id_hash IN ({placeholders})",
-            (source_kind, *hashes),
-        ).fetchall()
-    hidden = {str(row[0]) for row in linked}
-    hidden.update(hashes[str(row[0])] for row in quarantined if str(row[0]) in hashes)
-    return hidden
+from core.runtime.db_routine_preferences import (
+    set_inbox_preference, get_inbox_preference,
+)
+from core.runtime.db_routine_migration import (
+    put_quarantine, get_legacy_routine_id, hidden_migrated_source_ids,
+)
 
 
 def run_exists_for_trigger(*, routine_id: str, idempotency_key: str) -> bool:

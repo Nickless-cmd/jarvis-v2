@@ -69,3 +69,457 @@ def test_hard_sweeps_only_target_and_spares_audit(tmp_path, monkeypatch):
     # audit-tabel URØRT (lovkrav om sporbarhed)
     assert conn.execute("SELECT COUNT(*) FROM user_audit_log").fetchone()[0] == 1
     assert deleted["call"] == ("alice", "hard")
+
+
+def test_unknown_key_backend_never_removes_canonical_account(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    user = user_db.create_user(email='unknown-backend@example.test', name='A', password='password123')
+    uid = user['user_id']
+    assert user_db.delete_user(uid, mode='hard') is False
+    assert user_db.get_user(uid) is not None
+    with connect() as conn:
+        row = conn.execute('SELECT status, reason FROM user_erasure_jobs WHERE user_id=?', (uid,)).fetchone()
+    assert tuple(row) == ('blocked', 'key_backend_provenance_unknown')
+
+
+def test_erase_reports_unresolved_backend_without_starting_irreversible_cleanup(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import account_data_controls, connectors, keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    user = user_db.create_user(email='pending@example.test', name='A', password='password123')
+    monkeypatch.setattr(account_data_controls, 'delete_all', lambda uid: (_ for _ in ()).throw(AssertionError('must not erase before backend proof')))
+    result = de.erase_user(user['user_id'], mode='hard')
+    assert result['status'] == 'error' and result['error'] == 'key_backend_provenance_unknown'
+    assert user_db.get_user(user['user_id']) is not None
+    with connect() as conn:
+        assert conn.execute('SELECT status FROM user_erasure_jobs WHERE user_id=?', (user['user_id'],)).fetchone()[0] == 'blocked'
+
+
+def test_erasure_start_atomically_deactivates_account_and_rejects_real_bearer(isolated_runtime, monkeypatch):
+    import pytest
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth
+    from core.runtime.db_core import connect
+    from core.services import keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    user = user_db.create_user(email='deactivate@example.test', name='A', password='password123')
+    uid = user['user_id']
+    token = jarvisx_auth.issue_token(user_id=uid, role='member')['token']
+    assert jarvisx_auth.verify_token(token)['sub'] == uid
+    assert user_db.delete_user(uid, mode='hard') is False
+    with connect() as conn:
+        row = conn.execute('SELECT u.deleted_at, j.status FROM users u JOIN user_erasure_jobs j ON j.user_id=u.user_id WHERE u.user_id=?', (uid,)).fetchone()
+    assert row and row[0] and row[1] == 'blocked'
+    with pytest.raises(jarvisx_auth.AuthError):
+        jarvisx_auth.verify_token(token)
+    assert user_db.verify_login('deactivate@example.test', 'password123') is None
+
+
+def test_fresh_erasure_auth_lookup_does_not_commit_outer_pooled_transaction(isolated_runtime):
+    from core.runtime.db_core import connect
+    from core.services import user_erasure_jobs
+    with connect() as conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS erasure_tx_test(v INTEGER)')
+        conn.commit()
+        conn.execute('BEGIN IMMEDIATE')
+        conn.execute('INSERT INTO erasure_tx_test VALUES (1)')
+        assert user_erasure_jobs.account_blocked('no-such-user') is False
+        assert conn.in_transaction
+        conn.rollback()
+        assert conn.execute('SELECT COUNT(*) FROM erasure_tx_test').fetchone()[0] == 0
+
+
+def test_internal_erasure_retry_finds_tombstoned_canonical_account(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import connectors, keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    user = user_db.create_user(email='retry@example.test', name='A', password='password123')
+    uid = user['user_id']
+    first = de.erase_user(uid, mode='hard')
+    second = de.erase_user(uid, mode='hard')
+    assert first['error'] == second['error'] == 'key_backend_provenance_unknown'
+    row = user_db.db.get_user_row(uid)
+    assert row and row['deleted_at']
+    with connect() as conn:
+        assert conn.execute('SELECT COUNT(*) FROM user_erasure_jobs WHERE user_id=?', (uid,)).fetchone()[0] == 1
+
+
+def test_failed_job_write_rolls_back_canonical_tombstone(isolated_runtime, monkeypatch):
+    import pytest
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    user = user_db.create_user(email='atomic@example.test', name='A', password='password123')
+    with connect() as conn:
+        conn.execute('CREATE TABLE user_erasure_jobs(user_id TEXT PRIMARY KEY, status TEXT, reason TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)')
+        conn.execute("CREATE TRIGGER reject_job BEFORE INSERT ON user_erasure_jobs BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+    with pytest.raises(sqlite3.IntegrityError):
+        user_db.delete_user(user['user_id'], mode='hard')
+    assert user_db.db.get_user_row(user['user_id'])['deleted_at'] is None
+
+
+def test_generic_sweep_preserves_erasure_journal_for_retry(tmp_path):
+    db = tmp_path / 'fixture.db'
+    with sqlite3.connect(db) as conn:
+        conn.executescript('''
+        CREATE TABLE user_erasure_jobs (user_id TEXT PRIMARY KEY, status TEXT, reason TEXT);
+        CREATE TABLE notes (user_id TEXT, value TEXT);
+        INSERT INTO user_erasure_jobs VALUES ('alice', 'blocked', 'fixture');
+        INSERT INTO notes VALUES ('alice', 'private');
+        ''')
+    assert de._sweep_user_tables('alice', connect=lambda: sqlite3.connect(db)) == {'notes': 1}
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT status FROM user_erasure_jobs WHERE user_id='alice'").fetchone() == ('blocked',)
+
+
+def test_erasure_start_never_rolls_back_unrelated_outer_pooled_transaction(isolated_runtime, monkeypatch):
+    import pytest
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import keyring_store, user_erasure_jobs
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    user = user_db.create_user(email='outer@example.test', name='A', password='password123')
+    with connect() as conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS erasure_tx_test(v INTEGER)')
+        conn.commit()
+        conn.execute('BEGIN IMMEDIATE')
+        conn.execute('INSERT INTO erasure_tx_test VALUES (1)')
+        with pytest.raises(sqlite3.OperationalError):
+            user_erasure_jobs.block_for_unknown_keys(user['user_id'])
+        assert conn.in_transaction
+        assert conn.execute('SELECT COUNT(*) FROM erasure_tx_test').fetchone()[0] == 1
+        conn.rollback()
+
+
+def test_hard_delete_caller_preserves_active_outer_transaction(isolated_runtime, monkeypatch):
+    import pytest
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    user = user_db.create_user(email='outercaller@example.test', name='A', password='password123')
+    with connect() as conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS erasure_tx_test(v INTEGER)')
+        conn.commit()
+        conn.execute('BEGIN IMMEDIATE')
+        conn.execute('INSERT INTO erasure_tx_test VALUES (1)')
+        with pytest.raises(sqlite3.OperationalError):
+            user_db.delete_user(user['user_id'], mode='hard')
+        assert conn.in_transaction
+        assert conn.execute('SELECT COUNT(*) FROM erasure_tx_test').fetchone()[0] == 1
+        conn.rollback()
+
+
+def test_blocked_erasure_cleans_only_explicit_owner_rows_and_remains_unresolved(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import connectors, keyring_store
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    uid = user_db.create_user(email='partial-cleanup@example.test', name='A', password='pw')['user_id']
+    from core.runtime.db_sensory import _ensure_sensory_memories_table
+    from core.runtime.db_private_brain import _ensure_private_brain_records_table
+    with connect() as conn:
+        _ensure_sensory_memories_table(conn)
+        _ensure_private_brain_records_table(conn)
+        conn.execute("INSERT INTO sensory_memories(id,timestamp,modality,user_id,content) VALUES (?,?,?,?,?)", ('a', 'now', 'vision', uid, 'private'))
+        conn.execute("INSERT INTO sensory_memories(id,timestamp,modality,user_id,content) VALUES (?,?,?,?,?)", ('b', 'now', 'vision', 'other', 'keep'))
+        conn.execute("INSERT INTO private_brain_records(record_id,created_at,updated_at,user_id,summary) VALUES (?,?,?,?,?)", ('a', 'now', 'now', uid, 'private'))
+        conn.execute("INSERT INTO private_brain_records(record_id,created_at,updated_at,user_id,summary) VALUES (?,?,?,?,?)", ('b', 'now', 'now', 'other', 'keep'))
+    result = de.erase_user(uid, mode='hard')
+    assert result['status'] == 'error' and result['error'] == 'key_backend_provenance_unknown'
+    assert result['scoped_cleanup'] == {'sensory_memories': 1, 'private_brain_records': 1}
+    with connect() as conn:
+        assert conn.execute('SELECT user_id FROM sensory_memories').fetchall()[0][0] == 'other'
+        assert conn.execute('SELECT user_id FROM private_brain_records').fetchall()[0][0] == 'other'
+        assert conn.execute('SELECT status FROM user_erasure_jobs WHERE user_id=?', (uid,)).fetchone()[0] == 'blocked'
+        assert conn.execute('SELECT deleted_at FROM users WHERE user_id=?', (uid,)).fetchone()[0]
+    retry = de.erase_user(uid, mode='hard')
+    assert retry['error'] == 'key_backend_provenance_unknown'
+    assert retry['scoped_cleanup'] == {'sensory_memories': 0, 'private_brain_records': 0}
+
+
+def test_blocked_erasure_cleanup_failure_rolls_back_both_stores_and_retries(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import connectors
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    uid = user_db.create_user(email='partial-retry@example.test', name='A', password='pw')['user_id']
+    from core.runtime.db_sensory import _ensure_sensory_memories_table
+    from core.runtime.db_private_brain import _ensure_private_brain_records_table
+    with connect() as conn:
+        _ensure_sensory_memories_table(conn)
+        _ensure_private_brain_records_table(conn)
+        conn.execute("INSERT INTO sensory_memories(id,timestamp,modality,user_id,content) VALUES (?,?,?,?,?)", ('a', 'now', 'vision', uid, 'private'))
+        conn.execute("INSERT INTO private_brain_records(record_id,created_at,updated_at,user_id,summary) VALUES (?,?,?,?,?)", ('a', 'now', 'now', uid, 'private'))
+        conn.execute("CREATE TRIGGER reject_brain_cleanup BEFORE DELETE ON private_brain_records BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+    result = de.erase_user(uid, mode='hard')
+    assert result['status'] == 'error' and result['error'] == 'cleanup_incomplete'
+    with connect() as conn:
+        assert conn.execute('SELECT count(*) FROM sensory_memories WHERE user_id=?', (uid,)).fetchone()[0] == 1
+        assert conn.execute('SELECT count(*) FROM private_brain_records WHERE user_id=?', (uid,)).fetchone()[0] == 1
+        assert tuple(conn.execute('SELECT status,reason FROM user_erasure_jobs WHERE user_id=?', (uid,)).fetchone()) == ('blocked', 'cleanup_incomplete')
+        conn.execute('DROP TRIGGER reject_brain_cleanup')
+    result = de.erase_user(uid, mode='hard')
+    assert result['error'] == 'key_backend_provenance_unknown'
+    assert result['scoped_cleanup'] == {'sensory_memories': 1, 'private_brain_records': 1}
+
+
+def test_scoped_cleanup_retry_catches_table_created_after_previous_pass(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.runtime.db_sensory import _ensure_sensory_memories_table
+    from core.services import connectors
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    uid = user_db.create_user(email='legacy-recreate@example.test', name='A', password='pw')['user_id']
+    assert de.erase_user(uid, mode='hard')['error'] == 'key_backend_provenance_unknown'
+    # A store absent during the first pass had no table on which to install a fence.
+    with connect() as conn:
+        _ensure_sensory_memories_table(conn)
+        conn.execute("INSERT INTO sensory_memories(id,timestamp,modality,user_id,content) VALUES (?,?,?,?,?)", ('late', 'now', 'vision', uid, 'late'))
+    retry = de.erase_user(uid, mode='hard')
+    assert retry['error'] == 'key_backend_provenance_unknown'
+    assert retry['scoped_cleanup']['sensory_memories'] == 1
+    with connect() as conn:
+        assert conn.execute('SELECT count(*) FROM sensory_memories WHERE user_id=?', (uid,)).fetchone()[0] == 0
+
+
+def test_scoped_cleanup_fences_old_sqlite_writer_for_blocked_owner(isolated_runtime, monkeypatch):
+    import sqlite3
+    import pytest
+    from core.identity import user_db
+    from core.runtime import db_core
+    from core.runtime.db_core import connect
+    from core.runtime.db_sensory import _ensure_sensory_memories_table
+    from core.runtime.db_private_brain import _ensure_private_brain_records_table
+    from core.services import connectors
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    uid = user_db.create_user(email='fenced-writer@example.test', name='A', password='pw')['user_id']
+    with connect() as conn:
+        _ensure_sensory_memories_table(conn)
+        _ensure_private_brain_records_table(conn)
+        conn.execute("INSERT INTO sensory_memories(id,timestamp,modality,user_id,content) VALUES (?,?,?,?,?)", ('other', 'now', 'vision', 'other', 'keep'))
+    assert de.erase_user(uid, mode='hard')['error'] == 'key_backend_provenance_unknown'
+    old = sqlite3.connect(str(db_core.DB_PATH))
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            old.execute("INSERT INTO sensory_memories(id,timestamp,modality,user_id,content) VALUES (?,?,?,?,?)", ('late', 'now', 'vision', uid, 'late'))
+        with pytest.raises(sqlite3.IntegrityError):
+            old.execute("UPDATE sensory_memories SET user_id=? WHERE id='other'", (uid,))
+        old.rollback()
+        old.execute("INSERT INTO private_brain_records(record_id,created_at,updated_at,user_id,summary) VALUES (?,?,?,?,?)", ('other', 'now', 'now', 'other', 'keep'))
+        with pytest.raises(sqlite3.IntegrityError):
+            old.execute("INSERT INTO private_brain_records(record_id,created_at,updated_at,user_id,summary) VALUES (?,?,?,?,?)", ('late', 'now', 'now', uid, 'late'))
+    finally:
+        old.close()
+
+
+def test_scoped_cleanup_waits_for_preexisting_writer_and_removes_its_row(isolated_runtime, monkeypatch):
+    import sqlite3
+    import threading
+    from core.identity import user_db
+    from core.runtime import db_core
+    from core.runtime.db_core import connect
+    from core.runtime.db_sensory import _ensure_sensory_memories_table
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='racing-writer@example.test', name='A', password='pw')['user_id']
+    with connect() as conn:
+        _ensure_sensory_memories_table(conn)
+    user_erasure_jobs.block_for_unknown_keys(uid)
+    old = sqlite3.connect(str(db_core.DB_PATH))
+    old.execute('BEGIN IMMEDIATE')
+    old.execute("INSERT INTO sensory_memories(id,timestamp,modality,user_id,content) VALUES (?,?,?,?,?)", ('race', 'now', 'vision', uid, 'late'))
+    outcome = []
+    worker = threading.Thread(target=lambda: outcome.append(user_erasure_jobs.cleanup_explicit_owner_rows(uid)))
+    worker.start()
+    old.commit()
+    old.close()
+    worker.join(timeout=5)
+    assert not worker.is_alive()
+    assert outcome[0]['sensory_memories'] == 1
+    with connect() as conn:
+        assert conn.execute('SELECT count(*) FROM sensory_memories WHERE user_id=?', (uid,)).fetchone()[0] == 0
+
+
+def test_old_process_writer_is_rejected_after_scoped_erasure_commit(isolated_runtime, monkeypatch):
+    import subprocess
+    import sys
+    from core.identity import user_db
+    from core.runtime import db_core
+    from core.runtime.db_core import connect
+    from core.runtime.db_sensory import _ensure_sensory_memories_table
+    from core.services import connectors
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    uid = user_db.create_user(email='old-process@example.test', name='A', password='pw')['user_id']
+    with connect() as conn:
+        _ensure_sensory_memories_table(conn)
+    assert de.erase_user(uid, mode='hard')['error'] == 'key_backend_provenance_unknown'
+    script = '''
+import sqlite3, sys
+conn = sqlite3.connect(sys.argv[1])
+try:
+    conn.execute("INSERT INTO sensory_memories(id,timestamp,modality,user_id,content) VALUES (?,?,?,?,?)", ('old', 'now', 'vision', sys.argv[2], 'late'))
+    conn.commit()
+except sqlite3.IntegrityError:
+    sys.exit(0)
+sys.exit(1)
+'''
+    process = subprocess.run([sys.executable, '-c', script, str(db_core.DB_PATH), uid], capture_output=True, timeout=5)
+    assert process.returncode == 0
+
+
+def test_erasure_job_rejects_real_token_after_canonical_row_removed(isolated_runtime, monkeypatch):
+    import pytest
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from apps.api.jarvis_api.middleware.jarvisx_user_routing import jarvisx_user_routing_middleware
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth
+    from core.runtime.db_core import connect
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='erased-token@example.test', name='A', password='pw')['user_id']
+    token = jarvisx_auth.issue_token(user_id=uid, role='member')['token']
+    monkeypatch.setattr(jarvisx_auth, 'auth_required', lambda: True)
+    app = FastAPI()
+    app.middleware('http')(jarvisx_user_routing_middleware)
+    @app.get('/private-check')
+    def private_check():
+        return {'ok': True}
+    client = TestClient(app)
+    headers = {'Authorization': 'Bearer ' + token}
+    assert client.get('/private-check', headers=headers).status_code == 200
+    assert jarvisx_auth.verify_token(token)['sub'] == uid
+    user_erasure_jobs.block_for_unknown_keys(uid)
+    with connect() as conn:
+        conn.execute('DELETE FROM users WHERE user_id=?', (uid,))
+    with pytest.raises(jarvisx_auth.AuthError):
+        jarvisx_auth.verify_token(token)
+    assert client.get('/private-check', headers=headers).status_code == 401
+
+
+def test_unstamped_deleted_user_token_is_indistinguishable_from_legacy_subject(isolated_runtime, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from apps.api.jarvis_api.middleware.jarvisx_user_routing import jarvisx_user_routing_middleware
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth
+    from core.runtime.db_core import connect
+    uid = user_db.create_user(email='unstamped-token@example.test', name='A', password='pw')['user_id']
+    token = jarvisx_auth.issue_token(user_id=uid, role='member')['token']
+    assert jarvisx_auth.verify_token(token)['sub'] == uid
+    with connect() as conn:
+        conn.execute('DELETE FROM users WHERE user_id=?', (uid,))
+    assert jarvisx_auth.verify_token(token)['sub'] == uid
+    monkeypatch.setattr(jarvisx_auth, 'auth_required', lambda: True)
+    app = FastAPI()
+    app.middleware('http')(jarvisx_user_routing_middleware)
+    @app.get('/private-check')
+    def private_check():
+        return {'ok': True}
+    assert TestClient(app).get('/private-check', headers={'Authorization': 'Bearer ' + token}).status_code == 200
+
+
+def test_renewal_refuses_erasure_job_even_after_canonical_row_removed(isolated_runtime):
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth, token_renewal
+    from core.runtime.db_core import connect
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='erased-renewal@example.test', name='A', password='pw')['user_id']
+    token = jarvisx_auth.issue_token(user_id=uid, role='member')['token']
+    assert token_renewal.renew(token)['ok'] is True
+    user_erasure_jobs.block_for_unknown_keys(uid)
+    with connect() as conn:
+        conn.execute('DELETE FROM users WHERE user_id=?', (uid,))
+    assert token_renewal.renew(token)['ok'] is False
+
+
+def test_refresh_token_refuses_erasure_job_after_canonical_row_removed(isolated_runtime):
+    import pytest
+    from core.identity import user_db
+    from core.runtime import refresh_tokens
+    from core.runtime.db_core import connect
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='erased-refresh@example.test', name='A', password='pw')['user_id']
+    token = refresh_tokens.issue_refresh_token(uid)
+    assert refresh_tokens.verify_refresh_token(token) == uid
+    user_erasure_jobs.block_for_unknown_keys(uid)
+    with connect() as conn:
+        conn.execute('DELETE FROM users WHERE user_id=?', (uid,))
+    assert refresh_tokens.verify_refresh_token(token) is None
+    assert refresh_tokens.rotate_refresh_token(token)['ok'] is False
+    with pytest.raises(ValueError):
+        refresh_tokens.issue_refresh_token(uid)
+
+
+def test_refresh_rotation_fails_cleanly_if_erasure_begins_between_checks(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime import refresh_tokens
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='refresh-race@example.test', name='A', password='pw')['user_id']
+    token = refresh_tokens.issue_refresh_token(uid)
+    checks = iter((False, True))
+    monkeypatch.setattr(user_erasure_jobs, 'account_blocked', lambda user_id: next(checks))
+    assert refresh_tokens.rotate_refresh_token(token)['ok'] is False
+
+
+def test_issuing_bearer_for_erasure_job_is_refused(isolated_runtime):
+    import pytest
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='erased-issue@example.test', name='A', password='pw')['user_id']
+    user_erasure_jobs.block_for_unknown_keys(uid)
+    with pytest.raises(ValueError):
+        jarvisx_auth.issue_token(user_id=uid, role='member')
+
+
+def test_renewal_fails_cleanly_if_erasure_begins_before_issuing(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth, token_renewal
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='renewal-race@example.test', name='A', password='pw')['user_id']
+    token = jarvisx_auth.issue_token(user_id=uid, role='member')['token']
+    checks = iter((False, True))
+    monkeypatch.setattr(user_erasure_jobs, 'account_blocked', lambda user_id: next(checks))
+    assert token_renewal.renew(token)['ok'] is False
+
+
+def test_refresh_rotation_fails_if_erasure_begins_before_access_issuance(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime import refresh_tokens
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='refresh-access-race@example.test', name='A', password='pw')['user_id']
+    token = refresh_tokens.issue_refresh_token(uid)
+    checks = iter((False, False, True))
+    monkeypatch.setattr(user_erasure_jobs, 'account_blocked', lambda user_id: next(checks))
+    assert refresh_tokens.rotate_refresh_token(token)['ok'] is False
+
+
+def test_auth_and_refresh_fail_closed_when_erasure_state_is_unreadable(isolated_runtime, monkeypatch):
+    import pytest
+    import sqlite3
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth, refresh_tokens, token_renewal
+    from core.services import user_erasure_jobs
+    uid = user_db.create_user(email='erasure-unavailable@example.test', name='A', password='pw')['user_id']
+    bearer = jarvisx_auth.issue_token(user_id=uid, role='member')['token']
+    refresh = refresh_tokens.issue_refresh_token(uid)
+    def unavailable(user_id):
+        raise sqlite3.OperationalError('unavailable')
+    monkeypatch.setattr(user_erasure_jobs, 'account_blocked', unavailable)
+    with pytest.raises(jarvisx_auth.AuthError):
+        jarvisx_auth.verify_token(bearer)
+    with pytest.raises(ValueError):
+        jarvisx_auth.issue_token(user_id=uid, role='member')
+    with pytest.raises(ValueError):
+        refresh_tokens.issue_refresh_token(uid)
+    assert refresh_tokens.verify_refresh_token(refresh) is None
+    assert token_renewal.renew(bearer)['ok'] is False

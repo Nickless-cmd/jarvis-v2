@@ -156,6 +156,7 @@ def issue_token(
     ttl_seconds: int = 0,
     app_id: str = "",
     extra_claims: dict[str, Any] | None = None,
+    canonical_generation: int | None = None,
 ) -> dict[str, Any]:
     """Mint a signed bearer token for a user.
 
@@ -169,6 +170,21 @@ def issue_token(
     user_id = (user_id or "").strip()
     if not user_id:
         raise ValueError("user_id required")
+    try:
+        from core.services.user_erasure_jobs import account_blocked
+        if account_blocked(user_id):
+            raise ValueError('user removed')
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError('account state unavailable') from None
+    try:
+        from core.services.canonical_token_authority import writer_enabled
+        pilot = writer_enabled()
+        if pilot and canonical_generation is None:
+            raise ValueError('account generation unavailable')
+    except Exception:
+        raise ValueError('account generation unavailable') from None
     role = (role or "member").strip().lower()
     from core.identity.household import is_valid_role
     if not is_valid_role(role):
@@ -188,12 +204,19 @@ def issue_token(
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),
     }
+    if canonical_generation is not None:
+        try:
+            from core.services.canonical_token_authority import require_generation
+            require_generation(user_id, canonical_generation)
+        except Exception:
+            raise ValueError('account generation unavailable') from None
+        payload['canonical_generation'] = canonical_generation
     if app_id:
         payload["app_id"] = str(app_id)
     if extra_claims:
         # Merge but don't let extras overwrite reserved claims
         for k, v in extra_claims.items():
-            if k not in payload:
+            if k not in payload and k != 'canonical_generation':
                 payload[k] = v
 
     # Hvert token får en jti — også dem der ikke er API-nøgler.
@@ -220,6 +243,11 @@ def issue_token(
             user_id, exc_info=True,
         )
 
+    try:
+        if writer_enabled() != pilot:
+            raise ValueError('token pilot state changed')
+    except Exception:
+        raise ValueError('account generation unavailable') from None
     token = jwt.encode(payload, _read_secret(), algorithm=_ALGO)
     return {
         "token": token,
@@ -262,6 +290,21 @@ def verify_token(token: str) -> dict[str, Any]:
     # Defensive — make sure required fields are usable
     if not claims.get("sub"):
         raise AuthError("token missing subject")
+    try:
+        from core.services.canonical_token_authority import validate_claim, writer_enabled
+        if 'canonical_generation' not in claims and writer_enabled():
+            raise ValueError('account generation unavailable')
+        validate_claim(str(claims['sub']), claims)
+    except Exception as exc:
+        raise AuthError('account generation unavailable') from exc
+    try:
+        from core.services.user_erasure_jobs import account_blocked
+        if account_blocked(str(claims["sub"])):
+            raise AuthError("account disabled")
+    except AuthError:
+        raise
+    except Exception as exc:
+        raise AuthError("account state unavailable") from exc
     # Per-token revocation (spec 2026-06-15): en API-nøgle med en jti der står på
     # bloklisten afvises live. JWT'en er ellers selvbærende; dette gør del_user/
     # revoke_api_key effektiv uden at rotere hele auth-secret'en.

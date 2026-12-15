@@ -278,3 +278,16 @@ describe('WidgetBlock sendPrompt-kanalen', () => {
     expect(await screen.findByRole('note')).toHaveTextContent('kan ikke sende herfra')
   })
 })
+
+it('hides the old document immediately when server or attachment changes', async () => {
+  const firstConfig = { apiBaseUrl: 'https://one.example/', authToken: 'same-token' } as never
+  const secondConfig = { apiBaseUrl: 'https://two.example/', authToken: 'same-token' } as never
+  hent = mockHent('<p>private first server</p>')
+  const view = render(<WidgetBlock block={{ attachment_id: 'a1', filename: 'w.html' }} config={firstConfig} />)
+  await waitFor(() => expect(screen.getByTitle('w.html').getAttribute('srcdoc')).toContain('private first server'))
+  hent = vi.fn().mockImplementation(() => new Promise(() => {}))
+  view.rerender(<WidgetBlock block={{ attachment_id: 'a1', filename: 'w.html' }} config={secondConfig} />)
+  expect(screen.queryByTitle('w.html')).toBeNull()
+  view.rerender(<WidgetBlock block={{ attachment_id: 'a2', filename: 'w.html' }} config={firstConfig} />)
+  expect(screen.queryByTitle('w.html')).toBeNull()
+})

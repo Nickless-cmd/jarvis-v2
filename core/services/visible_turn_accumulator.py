@@ -99,6 +99,9 @@ class TurnAccumulator:
     #: 'runtime' = terminal levering genereret af runtime; 'declared' = modellens egen deklarerede
     #: besvarelse bekræftet uden nyt modelkald (teksten ligger allerede som arbejdsblok).
     delivery_source: str = 'runtime'
+    # Producer-owned identities only; never reconstructed from client input.
+    render_surface_ids: set[str] = field(default_factory=set, repr=False)
+    render_surface_fallbacks: dict[str, str] = field(default_factory=dict, repr=False)
     _work_projection: object = field(default=None, repr=False)
 
     def begin_round(self, key: str) -> bool:
@@ -232,6 +235,7 @@ class TurnAccumulator:
             for tc in (tool_calls or []):
                 fn = (tc.get("function") or {}) if isinstance(tc, dict) else {}
                 _tid = str((tc.get("id") if isinstance(tc, dict) else "") or "")
+                from core.services.tool_client_projection import project_tool_arguments
                 call_entry = {
                     **({"round_key": self.round_key} if self.round_key else {}),
                     "id": _tid,
@@ -240,11 +244,11 @@ class TurnAccumulator:
                         or (tc.get("name") if isinstance(tc, dict) else None)
                         or "tool"
                     ),
-                    "input": coerce_tool_input(
+                    "input": project_tool_arguments(coerce_tool_input(
                         fn.get("arguments")
                         if fn.get("arguments") is not None
                         else (tc.get("input") if isinstance(tc, dict) else None)
-                    ),
+                    )),
                 }
                 self.tool_calls.append(call_entry)
                 new_calls.append(call_entry)
@@ -258,13 +262,27 @@ class TurnAccumulator:
             _navne = {c["id"]: c["name"] for c in self.tool_calls if c.get("id")}
             for r in (results or []):
                 fejl = er_fejlstatus(getattr(r, "status", ""))
+                from core.services.tool_client_projection import project_tool_result
                 res_entry = {
                     **({"round_key": self.round_key} if self.round_key else {}),
                     "tool_use_id": str(getattr(r, "tool_call_id", "") or ""),
                     "status": "error" if fejl else "done",
-                    "content": str(getattr(r, "content", "") or ""),
+                    "content": project_tool_result(
+                        str(getattr(r, "content", "") or ""),
+                        str(getattr(r, "status", "") or ""),
+                    ),
                     "is_error": fejl,
                 }
+                from core.services.tool_client_projection import _enabled as projection_enabled
+                if not fejl and projection_enabled():
+                    try:
+                        from core.services.registered_tool_cards import verify_card
+                        card = getattr(r, 'client_card', None)
+                        if (isinstance(card, dict) and card.get('tool') == getattr(r, 'tool_name', '')
+                                and verify_card(card, session_id=card.get('session_id', ''))):
+                            res_entry['registered_card'] = card
+                    except Exception:
+                        pass  # unprovable cards never change the model/tool result
                 self.tool_results.append(res_entry)
                 new_results.append(res_entry)
                 # Kilden registreres hvor resultatet passerer, saa begge
@@ -524,6 +542,11 @@ class TurnAccumulator:
         # Målt 26/10-2026: formen «svar skrevet, så tvunget kald» gav
         # ``phase=commentary`` på det der var turens eneste svar.
         krop = _mark_text_phases(krop)
+        cards = {r['tool_use_id']: r['registered_card'] for r in self.tool_results
+                 if r.get('registered_card') and r.get('tool_use_id')}
+        for block in krop:
+            if block.get('type') == 'tool_result' and block.get('tool_use_id') in cards:
+                block['registered_card'] = cards[block['tool_use_id']]
         if self.skill_surface:
             return [dict(self.skill_surface), *krop]
         return krop

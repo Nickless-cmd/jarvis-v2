@@ -5,6 +5,7 @@ export interface UpdateManifest {
   version_code: number
   notes: string
   filename: string
+  sha256?: string
 }
 
 /** true hvis manifestets version_code er strengt højere end den installerede. */

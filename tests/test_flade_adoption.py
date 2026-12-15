@@ -11,6 +11,11 @@ BLOK = ('```jarvis-ui\n{"type":"box","title":"t","children":'
         '[{"type":"stats","items":[{"label":"a","value":"1"}]}]}\n```')
 
 
+def test_uden_log_er_maaling_ikke_dokumenteret(tmp_path, monkeypatch):
+    monkeypatch.setattr(fa, "_LOG_PATH", tmp_path / "missing.jsonl")
+    assert fa.maal()["status"] == "unavailable"
+
+
 @pytest.fixture()
 def log(tmp_path, monkeypatch):
     sti = tmp_path / "flade_adoption_log.jsonl"
@@ -53,6 +58,7 @@ def test_dagligt_loft(log, monkeypatch):
     for _ in range(10):
         fa.noter_svar("x")
     assert len(log.read_text().splitlines()) == 3
+    assert fa.maal()["status"] == "partial"
 
 
 def test_rotation_naar_sidste_linje_er_fra_i_gaar(log, monkeypatch):
@@ -69,12 +75,12 @@ def test_korrupt_linje_doeder_ikke(log):
     assert fa.maal()["med_flade"] == 1
 
 
-def test_noter_svar_skriver_run_id(log, monkeypatch):
+def test_noter_svar_gemmer_ikke_ukontrolleret_run_id(log, monkeypatch):
     """Run-id når fil. NB: selve persist-sømmen er ikke kørt i testen."""
     from types import SimpleNamespace
     from core.services import visible_runs_outcomes as o
     run = SimpleNamespace(session_id="", run_id="r1")
     # uden session returnerer persist tidligt — kald derfor tælleren som sømmen gør
     fa.noter_svar(BLOK, run_id=run.run_id)
-    assert json.loads(log.read_text().splitlines()[0])["run_id"] == "r1"
+    assert "run_id" not in json.loads(log.read_text().splitlines()[0])
     assert hasattr(o, "_persist_session_assistant_message")

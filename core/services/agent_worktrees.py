@@ -556,16 +556,31 @@ def drift_report() -> dict[str, Any]:
 
 def sweep(*, now: datetime | None = None) -> dict[str, list[str]]:
     """Retentionrunde. Afgjort + 7 dage -> fjernes. Ubehandlet: opmaerksomhed efter 14 dage, arkiveres
-    (diff + commits) og fjernes efter 30. ``unknown``/stale ``creating`` blokerer ALT og roeres ikke."""
+    (diff + commits) og fjernes efter 30. ``unknown``/stale ``creating`` blokerer ALT og roeres ikke.
+
+    ``active`` gennemloebes udelukkende for at lukke en post hvis mappe er vaek — et levende
+    assignment roeres aldrig. Maalt 15/12-2026: ``wt-b29113d99ecd4d41`` stod ``active`` i fem doegn
+    med en mappe der ikke fandtes, talte i COUNTED mod MAX_RETAINED, og blev aldrig ryddet: baade
+    sweep (denne funktion) og ``reconcile`` sprang den over — og ``reconcile`` kaldes desuden intet
+    sted i drift. Tre Task-kald blev afvist med CAPACITY «24 bevarede worktrees» mens loftet reelt
+    var 22 retained + 2 active.
+    """
     t = now or datetime.now(UTC)
     out: dict[str, list[str]] = {"removed": [], "archived": [], "attention": [], "blocked": [], "stale": []}
     conn = _conn()
     for row in conn.execute("SELECT * FROM agent_worktrees WHERE status IN ('retained','decided','unknown',"
-                            "'creating')").fetchall():
+                            "'creating','active')").fetchall():
         wt = dict(row)
         wid = wt["worktree_id"]
         if wt["status"] == "unknown":
             out["blocked"].append(wid)
+        elif wt["status"] == "active":
+            # Et aktivt assignment hvis mappe er vaek kan ikke laengere skrive, men posten holder
+            # stadig en plads i COUNTED. Samme forsigtighed som en spoegelsespost: kun luk naar
+            # intet unikt arbejde gaar tabt (_release_ghost -> _ghost_work_safe). Er tip'en ugrenet,
+            # blokeres posten og gitdir'en bevares som bevis. En post med mappen intakt roeres ikke.
+            if not os.path.isdir(wt["path"]):
+                (out["removed"] if _release_ghost(wt, t) else out["blocked"]).append(wid)
         elif wt["status"] == "creating":
             if t - _parse(wt["updated_at"]) > STALE_CREATING:
                 out["stale"].append(wid)

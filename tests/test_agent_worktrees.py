@@ -613,6 +613,33 @@ def test_sweep_leaves_a_live_retained_worktree_alone(wt):
     assert wt.W_.drift_report()["ghost_count"] == 0
 
 
+def test_sweep_releases_an_active_ghost_that_held_a_quota_slot(wt):
+    """Maalt 15/12-2026: en ``active``-raekke hvis mappe var vaek talte i COUNTED mod MAX_RETAINED,
+    men sweep gennemloeb kun 'retained','decided','unknown','creating' — spoegelsesposten blokerede
+    delegering permanent (tre Task-kald afvist med CAPACITY)."""
+    w, _ = wt.prov()
+    assert wt.rows()[0]["status"] == "active"
+    _vanish(wt, w)
+    assert wt.W_.drift_report()["ghost_count"] == 1
+    assert wt.W_.quota_status()["retained"] == 1              # pladsen var reel, arbejdet var ikke
+
+    out = wt.W_.sweep(now=NOW)
+
+    assert out["removed"] == [w["worktree_id"]] and out["blocked"] == []
+    assert wt.rows()[0]["status"] == "removed"
+    assert wt.W_.quota_status()["retained"] == 0
+    assert wt.W_.drift_report()["ghost_count"] == 0
+    assert wt.W_.sweep(now=NOW)["removed"] == []              # idempotent
+
+
+def test_sweep_does_not_touch_a_live_active_worktree(wt):
+    """Sikkerheden: grenen maa ikke ramme et assignment der stadig arbejder."""
+    w, _ = wt.prov()
+    out = wt.W_.sweep(now=NOW)
+    assert out["removed"] == [] and out["blocked"] == []
+    assert os.path.isdir(w["path"]) and wt.rows()[0]["status"] == "active"
+
+
 # --- kapacitets-faelde: decided-raekker maa ikke laase antal-loftet ------------------------------------------
 
 def _ved_loftet(wt, monkeypatch, *, decide_one):

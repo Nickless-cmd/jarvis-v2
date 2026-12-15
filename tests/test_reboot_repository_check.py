@@ -7,15 +7,30 @@ from core.services import reboot_repository_check as checks
 from core.services import reboot_awareness_daemon as reboot
 
 
-@pytest.mark.parametrize("kind,scheduled", [("", True), ("graceful", False)])
-def test_detector_schedules_once_without_running_git_in_boot(monkeypatch, kind, scheduled):
-    data = {"last_seen_at": (datetime.now(UTC) - timedelta(minutes=5)).isoformat(),
-            "last_seen_pid": -1, "last_shutdown_type": kind}
+@pytest.mark.parametrize("kind,scheduled", [("", True), ("graceful", False),
+                                            ("legacy_graceful", True)])
+def test_detector_schedules_once_without_running_git_in_boot(
+        monkeypatch, tmp_path, kind, scheduled):
+    """R12: graceful-fixturen bærer nu gyldig evidens (samme pid, gyldig
+    kronologi). Legacy-fixturen uden pid/tid er negativ test: den må
+    IKKE klassificere som ren, så repository-check planlægges."""
+    import json
+    boot = datetime.now(UTC) - timedelta(minutes=1)
+    data = {"last_seen_at": (boot - timedelta(minutes=5)).isoformat(),
+            "last_seen_pid": -1,
+            "last_shutdown_type": "graceful" if kind else ""}
+    if kind == "graceful":
+        data.update(last_shutdown_pid=-1,
+                    last_shutdown_at=(boot - timedelta(seconds=30)).isoformat())
+    marker = tmp_path / "reboot_markers_jarvis-runtime.json"
+    marker.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr(reboot, "_DETECTION_RUN", False)
     monkeypatch.setattr(reboot, "_EVENT_RESULT", None)
-    monkeypatch.setattr(reboot, "_load", lambda: dict(data))
-    monkeypatch.setattr(reboot, "_save", lambda value: None)
-    monkeypatch.setattr(reboot, "_install_signal_handlers", lambda: None)
+    monkeypatch.setattr(reboot, "_storage_dir", lambda: tmp_path)
+    monkeypatch.setattr(reboot, "_process_start_at", lambda: boot)
+    monkeypatch.setattr(reboot, "_install_signal_handlers",
+                        lambda: {"installed": True})
+    monkeypatch.setattr(reboot, "_deliver_pending_quietly", lambda: None)
     monkeypatch.setattr("core.eventbus.bus.event_bus.publish", lambda *a, **k: None)
     threads = []
     monkeypatch.setattr(checks.threading, "Thread", lambda **kw: SimpleNamespace(start=lambda: threads.append(kw)))

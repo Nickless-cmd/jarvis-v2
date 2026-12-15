@@ -388,19 +388,20 @@ _Gate i agentens vaerktoejsdispatch: en handling der kraever godkendelse STOPPER
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_shell_needs_approval` | `(arguments)` | (kraever, risikoklasse) for et shell-kald, afgjort af KOMMANDOEN. | [src](../../../core/services/agent_approval_gate.py#L64) |
-| function | `requires_approval` | `(tool_name, arguments=…)` | (kraever, risikoklasse). Fail-CLOSED for de faste navne; ukendt metadata -> ingen krav for resten. | [src](../../../core/services/agent_approval_gate.py#L88) |
-| function | `_denied` | `(reason, approval_id=…)` | — | [src](../../../core/services/agent_approval_gate.py#L108) |
-| function | `_mandate_denied` | `(reason, *, name, assignment_id)` | — | [src](../../../core/services/agent_approval_gate.py#L115) |
-| function | `_delegation_effect_class` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L138) |
-| function | `_requested_children` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L152) |
-| function | `_effect_class` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L160) |
-| function | `_path_inside_roots` | `(value, roots)` | — | [src](../../../core/services/agent_approval_gate.py#L176) |
-| function | `_worktree_read_inside_mandate` | `(value, assignment, mandate, roots)` | Validate the sandbox alias against both the assignment and its repo scope. | [src](../../../core/services/agent_approval_gate.py#L186) |
-| function | `_mandate_verdict` | `(*, mandate, assignment, name, arguments)` | Return (inside|child_exceeded|original_exceeded, mechanical reason). | [src](../../../core/services/agent_approval_gate.py#L219) |
-| function | `_parse` | `(tc)` | — | [src](../../../core/services/agent_approval_gate.py#L275) |
-| function | `gate` | `(*, agent, run_id, tc, resume_approval_id=…)` | Se modulbeskrivelsen. ``resume_approval_id`` er den approval det parkerede kald venter paa. | [src](../../../core/services/agent_approval_gate.py#L287) |
-| function | `build_agent_approval_gate_surface` | `()` | Mission Control-surface: hvad har gaten stoppet, og hvorfor blev noget afvist? | [src](../../../core/services/agent_approval_gate.py#L378) |
+| function | `_home_assistant_needs_approval` | `(arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L69) |
+| function | `_shell_needs_approval` | `(arguments)` | (kraever, risikoklasse) for et shell-kald, afgjort af KOMMANDOEN. | [src](../../../core/services/agent_approval_gate.py#L76) |
+| function | `requires_approval` | `(tool_name, arguments=…)` | (kraever, risikoklasse). Fail-CLOSED for de faste navne; ukendt metadata -> ingen krav for resten. | [src](../../../core/services/agent_approval_gate.py#L100) |
+| function | `_denied` | `(reason, approval_id=…)` | — | [src](../../../core/services/agent_approval_gate.py#L122) |
+| function | `_mandate_denied` | `(reason, *, name, assignment_id)` | — | [src](../../../core/services/agent_approval_gate.py#L129) |
+| function | `_delegation_effect_class` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L152) |
+| function | `_requested_children` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L166) |
+| function | `_effect_class` | `(name, arguments)` | — | [src](../../../core/services/agent_approval_gate.py#L174) |
+| function | `_path_inside_roots` | `(value, roots)` | — | [src](../../../core/services/agent_approval_gate.py#L190) |
+| function | `_worktree_read_inside_mandate` | `(value, assignment, mandate, roots)` | Validate the sandbox alias against both the assignment and its repo scope. | [src](../../../core/services/agent_approval_gate.py#L200) |
+| function | `_mandate_verdict` | `(*, mandate, assignment, name, arguments)` | Return (inside|child_exceeded|original_exceeded, mechanical reason). | [src](../../../core/services/agent_approval_gate.py#L233) |
+| function | `_parse` | `(tc)` | — | [src](../../../core/services/agent_approval_gate.py#L289) |
+| function | `gate` | `(*, agent, run_id, tc, resume_approval_id=…)` | Se modulbeskrivelsen. ``resume_approval_id`` er den approval det parkerede kald venter paa. | [src](../../../core/services/agent_approval_gate.py#L301) |
+| function | `build_agent_approval_gate_surface` | `()` | Mission Control-surface: hvad har gaten stoppet, og hvorfor blev noget afvist? | [src](../../../core/services/agent_approval_gate.py#L392) |
 
 ## `core/services/agent_approval_notify.py`
 _Hvem faar at vide at en approval venter, og hvornaar Jarvis vaekkes (agent-contract-v1 F4c, spec 8.2)._

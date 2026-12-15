@@ -43,7 +43,7 @@ ALWAYS_APPROVE = frozenset({
 #: sends og irreversible handlinger. Gates VED NAVN som risikoklasse ``destructive`` - bevidst IKKE
 #: fail-closed som ny default (det ville give ~400 kort/doegn og stoppe autonome loekker).
 _DESTRUCTIVE_BY_NAME = frozenset({
-    "send_mail", "send_discord_dm", "webhook_send", "github_create_pr", "home_assistant",
+    "send_mail", "send_discord_dm", "webhook_send", "github_create_pr",
     "delete_event", "gmail_modify", "phone_write_file", "override_gate", "skill_import_from_url",
 })
 
@@ -59,6 +59,18 @@ _DESTRUCTIVE_BY_NAME = frozenset({
 _SHELL_TOOLS = frozenset({
     "bash", "operator_bash", "bash_session_run", "operator_bash_session_run",
 })
+
+
+#: home_assistant er kun skrivende for ``action == "call_service"``. Kun de eksplicit kendte
+#: laese-actions slipper fri; manglende/ukendt/ny action -> kort (fail-closed, kun for dette vaerktoej).
+_HOME_ASSISTANT_READ_ACTIONS = frozenset({"list_entities", "get_state"})
+
+
+def _home_assistant_needs_approval(arguments: dict[str, Any] | None) -> tuple[bool, str]:
+    action = (arguments or {}).get("action")
+    if isinstance(action, str) and action in _HOME_ASSISTANT_READ_ACTIONS:
+        return False, ""
+    return True, "destructive"
 
 
 def _shell_needs_approval(arguments: dict[str, Any] | None) -> tuple[bool, str]:
@@ -94,6 +106,8 @@ def requires_approval(tool_name: str, arguments: dict[str, Any] | None = None) -
         return True, "destructive"
     if name in _SHELL_TOOLS:
         return _shell_needs_approval(arguments)
+    if name == "home_assistant":
+        return _home_assistant_needs_approval(arguments)
     try:
         from core.tools.tool_definition_v2 import APPROVAL_ASK, NON_IDEMPOTENT_WRITE, describe
         d = describe(name)

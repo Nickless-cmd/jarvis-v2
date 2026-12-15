@@ -931,3 +931,33 @@ def test_recent_events_henter_kun_tool_completed(monkeypatch):
     assert datetime.fromisoformat(kaldt["since"]) <= datetime.now(UTC) - timedelta(minutes=9)
     assert "recent_kaldt" not in kaldt
     assert len(events) == 1
+
+
+def test_committed_staged_batch_tracks_each_file_until_read(tmp_path, monkeypatch):
+    from core.services import staged_edits
+    from core.tools.tool_call_telemetry import byg_completed_payload
+
+    monkeypatch.setattr(staged_edits, "_STAGED_DIR", tmp_path / "state")
+    monkeypatch.setattr("core.services.self_mutation_lineage.record_self_mutation", lambda **kw: None)
+    files = [tmp_path / "a.py", tmp_path / "b.py"]
+    for path in files:
+        assert staged_edits.stage_write(session_id="test", path=str(path), content="x = 1\n")["status"] == "staged"
+    result = staged_edits.commit_staged("test")
+    assert result["status"] == "ok"
+    payload = byg_completed_payload("commit_staged_edits", "ok", {}, result)
+    events = [_evt("commit_staged_edits", minutes_ago=3, extra_payload=payload),
+              _evt("read_file", minutes_ago=1, extra_payload={"path": str(files[0])})]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        gate = evaluate_verification_gate()
+    assert gate["file_mutation_count"] == 2
+    assert gate["file_unverified_count"] == 1
+    assert gate["warned_targets"] == [str(files[1])]
+
+
+def test_empty_staged_commit_is_not_a_file_mutation():
+    from core.tools.tool_call_telemetry import byg_completed_payload
+
+    payload = byg_completed_payload("commit_staged_edits", "ok", {}, {"results": []})
+    with patch("core.services.verification_gate._recent_events", return_value=[_evt("commit_staged_edits", extra_payload=payload)]):
+        gate = evaluate_verification_gate()
+    assert gate["file_mutation_count"] == 0

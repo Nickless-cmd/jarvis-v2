@@ -111,18 +111,47 @@ def log(msg: str) -> None:
         fh.write(f"{datetime.now(UTC).isoformat()} {msg}\n")
 
 
+SEEN_CAP = 500
+
+
+class _Seen(set):
+    """Set der husker INDSAETTELSESRAEKKEFOELGEN, saa beskaering kan bevare de nyeste.
+
+    Foer 15/12-2026 gemte `save_seen` `sorted(seen)[-500:]`: alfabetisk beskaering.
+    Noeglerne er `chat-<hex>:<msg>` og `vr:<run>`, saa raekkefoelgen siger intet om
+    alder — gamle, allerede rapporterede noegler blev tilfaeldigt droppet, og
+    detektoren fyrede igen paa samme session (683 gange i loggen).
+    """
+
+    def __init__(self, items=()):
+        super().__init__()
+        self._order: list[str] = []
+        for i in items:
+            self.add(i)
+
+    def add(self, item):  # noqa: D401
+        if item not in self:
+            self._order.append(item)
+        super().add(item)
+
+    def newest(self, n: int) -> list[str]:
+        return self._order[-n:]
+
+
 def load_seen() -> set[str]:
     try:
-        return set(json.load(open(STATE)))
+        return _Seen(json.load(open(STATE)))
     except Exception:  # state-filen kan mangle eller vaere halvskrevet — tom liste
-        return set()
+        return _Seen()
 
 
 def save_seen(seen: set[str]) -> None:
     try:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         tmp = STATE + ".tmp"
-        json.dump(sorted(seen)[-500:], open(tmp, "w"))
+        keep = seen.newest(SEEN_CAP) if isinstance(seen, _Seen) else sorted(seen)[-SEEN_CAP:]
+        with open(tmp, "w") as fh:
+            json.dump(keep, fh)
         os.replace(tmp, STATE)
     except Exception:  # best-effort: uskrivbar state maa ikke vaelte detektoren
         pass

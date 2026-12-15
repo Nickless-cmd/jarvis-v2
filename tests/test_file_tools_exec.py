@@ -599,3 +599,25 @@ def test_ende_til_ende_gennem_execute_tool(tmp_path) -> None:
         f"edit_file blev afvist efter egen write_file: {rediger}"
     )
     assert "LEVER = 2" in p.read_text(encoding="utf-8")
+
+
+def test_to_filer_laeses_foer_begge_redigeres(isolated_runtime, tmp_path) -> None:
+    """Hver læsning i en session skal give adgang til netop den læste fil."""
+    from uuid import uuid4
+
+    from core.tools.simple_tools import execute_tool
+
+    sid = f"to-filer-{uuid4().hex}"
+    filer = [tmp_path / "inventory.py", tmp_path / "pricing.py"]
+    for fil in filer:
+        fil.write_text("value = 1\n", encoding="utf-8")
+    for fil in filer:
+        resultat = execute_tool("read_file", {"path": str(fil), "_runtime_session_id": sid})
+        assert resultat.get("status") == "ok", resultat
+    for fil in filer:
+        resultat = execute_tool("edit_file", {
+            "path": str(fil), "old_text": "value = 1", "new_text": "value = 2",
+            "_runtime_session_id": sid,
+        })
+        assert resultat.get("status") == "ok", resultat
+        assert fil.read_text(encoding="utf-8") == "value = 2\n"

@@ -133,6 +133,23 @@ def diff_against(gitdir: str, path: str, base_commit: str) -> bytes:
                    env=_wt_env(gitdir, path)).stdout
 
 
+def review_diff_against(gitdir: str, path: str, base_commit: str) -> bytes:
+    """Capture the worktree without changing the builder's Git index."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="jarvis-review-index-") as temp_dir:
+        index = os.path.join(temp_dir, "index")
+        existing_index = os.path.join(gitdir, "index")
+        env = {**_wt_env(gitdir, path), "GIT_INDEX_FILE": index}
+        if os.path.isfile(existing_index):
+            shutil.copyfile(existing_index, index)
+        else:
+            run_git(["read-tree", "HEAD"], cwd=path, env=env)
+        run_git(["add", "-A", "--", "."], cwd=path, env=env)
+        return run_git(["diff", "--cached", "--binary", "--no-ext-diff", base_commit],
+                       cwd=path, env=env).stdout
+
+
 def changed_files(gitdir: str, path: str, base_commit: str) -> list[dict[str, str]]:
     stage_all(gitdir, path)
     out = run_git(["diff", "--cached", "--name-status", "--no-renames", "-z", base_commit], cwd=path,

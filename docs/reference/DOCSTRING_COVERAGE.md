@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11960/21468 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11961/21469 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11960/21468 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1772 | 56% |
-| `core.services` | 8127 | 14674 | 55% |
+| `core.services` | 8128 | 14675 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -875,17 +875,17 @@ Generated from source. 11960/21468 functions/methods documented (55%). The list 
 - `core/services/agent_worker_protocol.py` :: `FrameReader.read` (L42)
 - `core/services/agent_worker_protocol.py` :: `send` (L27)
 - `core/services/agent_worktree_git.py` :: `add_worktree` (L116)
-- `core/services/agent_worktree_git.py` :: `changed_files` (L136)
-- `core/services/agent_worktree_git.py` :: `commit_tree` (L325)
-- `core/services/agent_worktree_git.py` :: `commits_since` (L144)
-- `core/services/agent_worktree_git.py` :: `current_head` (L201)
-- `core/services/agent_worktree_git.py` :: `ensure_dir` (L189)
-- `core/services/agent_worktree_git.py` :: `path_is_inside` (L184)
-- `core/services/agent_worktree_git.py` :: `ref_exists` (L205)
+- `core/services/agent_worktree_git.py` :: `changed_files` (L153)
+- `core/services/agent_worktree_git.py` :: `commit_tree` (L342)
+- `core/services/agent_worktree_git.py` :: `commits_since` (L161)
+- `core/services/agent_worktree_git.py` :: `current_head` (L218)
+- `core/services/agent_worktree_git.py` :: `ensure_dir` (L206)
+- `core/services/agent_worktree_git.py` :: `path_is_inside` (L201)
+- `core/services/agent_worktree_git.py` :: `ref_exists` (L222)
 - `core/services/agent_worktree_git.py` :: `run_git` (L41)
 - `core/services/agent_worktree_git.py` :: `safe_name` (L61)
 - `core/services/agent_worktree_git.py` :: `safe_ref` (L54)
-- `core/services/agent_worktree_git.py` :: `set_ref` (L337)
+- `core/services/agent_worktree_git.py` :: `set_ref` (L354)
 - `core/services/agent_worktree_git.py` :: `stage_all` (L125)
 - `core/services/agent_worktree_gitdir.py` :: `sandbox_env` (L120)
 - `core/services/agent_worktree_gitdir.py` :: `work_ref` (L62)

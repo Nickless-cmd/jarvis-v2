@@ -486,7 +486,7 @@ def _fresh_worktree_diff(worktree: dict[str, Any]) -> str:
         return ""
     try:
         from core.services import agent_worktree_git as git
-        return git.diff_against(gitdir, path, base).decode("utf-8", "replace")[:4_000_000]
+        return git.review_diff_against(gitdir, path, base).decode("utf-8", "replace")[:4_000_000]
     except Exception:
         logger.warning("kunne ikke generere frisk diff til review", exc_info=True)
         return ""

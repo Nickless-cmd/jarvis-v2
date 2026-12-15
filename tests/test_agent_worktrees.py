@@ -760,3 +760,25 @@ def test_a_second_edit_in_a_retained_worktree_refreshes_diff_patch_and_review_pr
     row = wt.W_.get(worktree_id=w["worktree_id"])
     assert "anden rettelse" in council._fresh_worktree_diff(row)
     assert council._fresh_worktree_diff({**row, "status": "removed"}) == ""
+
+
+def test_fresh_review_diff_does_not_change_builders_index(wt):
+    from core.services import agent_council as council
+
+    w, acc = wt.prov()
+    path = os.path.join(w["path"], "a.txt")
+    with open(path, "a") as f:
+        f.write("staged first\n")
+    g.stage_all(w["gitdir"], w["path"])
+    with open(path, "a") as f:
+        f.write("unstaged second\n")
+    wt.c_.commit_terminal_outcome(assignment_id=acc["assignment_id"], status="completed")
+    # This status change does not take a snapshot or touch the Git index.
+    wt.W_._set(w["worktree_id"], status="retained")
+    row = wt.W_.get(worktree_id=w["worktree_id"])
+    env = g._wt_env(w["gitdir"], w["path"])
+    before = g.run_git(["diff", "--cached", "--binary", w["base_commit"]], cwd=w["path"], env=env).stdout
+    diff = council._fresh_worktree_diff(row)
+    after = g.run_git(["diff", "--cached", "--binary", w["base_commit"]], cwd=w["path"], env=env).stdout
+    assert "staged first" in diff and "unstaged second" in diff
+    assert after == before

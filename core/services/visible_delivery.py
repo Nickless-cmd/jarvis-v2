@@ -243,13 +243,15 @@ async def complete_delivery(
     # Modellen har selv deklareret besvarelsen i halen af arbejdet, og alle gates ovenfor har
     # ladet arbejdet lukke. Så er der ét logisk svar: commit bekræfter det, uden nyt modelkald.
     # Delvise svar (efterfulgt af arbejde), tom lever og recovery går den eksisterende vej.
-    declared = turn.declared_closing_answer()
+    from core.services.post_tool_answer_guard import is_hollow_post_tool_answer
+    def _hollow(text: str) -> bool:
+        return is_hollow_post_tool_answer(text, list(exchanges or []))
+    # Kandidaten valideres FØR den bliver terminal: et hult/afvist løfte får en rigtig levering.
+    declared = turn.declared_closing_answer(_hollow)
     source = 'declared'
     if not declared:
         # Ingen markør, men modellen lukkede selv arbejdet med en værktøjsfri tekstrunde.
-        from core.services.post_tool_answer_guard import is_hollow_post_tool_answer
-        declared = turn.toolless_closing_answer(
-            lambda text: is_hollow_post_tool_answer(text, list(exchanges or [])))
+        declared = turn.toolless_closing_answer(_hollow)
         source = 'closing-round'
     if declared:
         turn.stamp_closing_boundary()

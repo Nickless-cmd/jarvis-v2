@@ -171,11 +171,11 @@ class TurnAccumulator:
         if self._work_projection is not None:
             self._work_projection.discard_since(proj if proj is not None else (0, None))
 
-    def declared_closing_answer(self) -> str:
+    def declared_closing_answer(self, reject=None) -> str:
         """Se ``WorkContentProjection.declared_closing_answer``; tom uden content-protokol."""
         if not self.content_protocol or self._work_projection is None:
             return ''
-        return self._work_projection.declared_closing_answer()
+        return self._work_projection.declared_closing_answer(reject)
 
     def toolless_closing_answer(self, reject=None) -> str:
         """Se ``WorkContentProjection.toolless_closing_answer``; tom uden content-protokol."""

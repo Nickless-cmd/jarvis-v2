@@ -28,11 +28,19 @@ class ContentPhaseStream:
         self.quoting = LineQuoting()
 
     def feed(self, text: str) -> list[tuple[str, str]]:
-        out: list[tuple[str, str]] = []
+        return [(phase, body) for kind, phase, body in self.feed_events(text) if kind == 'text']
+
+    def feed_events(self, text: str) -> list[tuple[str, str, str]]:
+        """Som ``feed``, men bevarer deklarationen som hændelse: ``('marker', fase, '')``.
+
+        Markørens identitet må ikke forsvinde i transporten — ellers afhænger
+        rolletildelingen af hvordan teksten blev delt i deltaer.
+        """
+        out: list[tuple[str, str, str]] = []
         literal: list[str] = []
         def emit():
             if literal:
-                out.append((self.phase, ''.join(literal)))
+                out.append(('text', self.phase, ''.join(literal)))
                 literal.clear()
         for char in text:
             if self.pending or (not self.fence and char == '['
@@ -42,6 +50,7 @@ class ContentPhaseStream:
                     if self.pending in _MARKERS:
                         emit()
                         self.phase = _MARKERS[self.pending]
+                        out.append(('marker', self.phase, ''))
                         self.pending = ''
                         self.line_start = False
                     continue
@@ -69,6 +78,9 @@ class ContentPhaseStream:
                 self.quoting.reset()
         emit()
         return out
+
+    def flush_events(self) -> list[tuple[str, str, str]]:
+        return [('text', phase, text) for phase, text in self.flush()]
 
     def flush(self) -> list[tuple[str, str]]:
         pending, self.pending = self.pending, ''
@@ -109,41 +121,37 @@ class WorkContentProjection:
         #: Blokindeks hvor et værn tvang endnu en runde. Tekst FØR mærket var det løfte
         #: værnet afviste, og den må ikke blive turens svargrænse (10/12-2026).
         self.hollow_floor: int | None = None
+        #: 'none' | 'open' | 'closed' — det oprindelige svarspans identitet gennem parseren.
+        self.answer_span_state = 'none'
 
     def _stamp(self, block: dict) -> dict:
         if self.round_key:
             block['round_key'] = self.round_key
         return block
 
-    def _append(self, parts: list[tuple[str, str]]) -> None:
-        # Grænsen må kun nedgradere tekst der kommer EFTER den er sat — ikke
-        # resten af det svar der satte den. Uden dette snapshot blev del 2 af
-        # samme kald (markøren) til grænsen, og del 3 (resten af svaret)
-        # nedgraderet til commentary: svaret blev klippet midt i ordet
-        # («Arbe» + «jdsfladen»). Målt 14/12-2026 på persisterede beskeder.
-        # `block`-tjekket bevarer samtidig fortsættelsen af en allerede åbnet
-        # besvarelse på tværs af kald, hvor snapshotet alene ville klippe den.
-        graense_foer = self._graense_sat()
-        for phase, text in parts:
+    def _append(self, events: list[tuple[str, str, str]]) -> None:
+        """Anvend parserhændelser i rækkefølge; ``answer_span_state`` opdateres pr. HÆNDELSE.
+
+        Tilstanden er 'none' (ingen deklaration), 'open' (det oprindelige svarspan
+        modtager tekst) eller 'closed' (spændet er afsluttet; senere svarmarkører er
+        syntese og bliver commentary). Før blev grænsen aflæst én gang pr. kald, så
+        ét delta ``[[answer]]A[[commentary]]B[[answer]]C`` gav to svarblokke mens
+        tegnvis levering gav A + commentary(BC). Nu giver begge samme resultat.
+        Syntese ligger stadig uden for hovedfoldet: klienten finder FØRSTE grænse.
+        """
+        for kind, phase, text in events:
+            if kind == 'marker':
+                if phase == 'final_answer':
+                    if self.answer_span_state == 'none' and self._graense_sat():
+                        self.answer_span_state = 'closed'
+                    elif self.answer_span_state == 'none':
+                        self.answer_span_state = 'open'
+                elif self.answer_span_state == 'open':
+                    self.answer_span_state = 'closed'
+                continue
             if not text:
                 continue
-            block = self.blocks[self.text_index] if self.text_index is not None else None
-            if phase == 'final_answer' and graense_foer and (
-                block is None or block.get('phase') != 'final_answer'
-            ):
-                # Grænsen er uforanderlig. En senere markør åbner ikke en ny
-                # besvarelse; teksten bliver syntese. Den læses alligevel uden
-                # for hovedfoldet, fordi klienten finder den FØRSTE grænse
-                # (`answerBoundaryIndex` er et `findIndex`) — semantisk rolle
-                # og visuel placering er to forskellige egenskaber.
-                #
-                # Nedgraderingen SKAL stå før fase-sammenligningen nedenfor.
-                # Stod den i else-grenen, blev hvert efterfølgende delta
-                # sammenlignet som `final_answer` mod den `commentary`-blok det
-                # selv havde åbnet, faldt i else-grenen og åbnede ENDNU en blok:
-                # én blok per delta, klippet midt i ord. Målt 14/12-2026 på
-                # persisterede beskeder: 775 tekstblokke i én besked, median
-                # 3 tegn, ord delt som «ber» + «ø» + «ring».
+            if phase == 'final_answer' and self.answer_span_state != 'open':
                 phase = 'commentary'
             block = self.blocks[self.text_index] if self.text_index is not None else None
             if block is not None and block.get('phase') == phase:
@@ -172,16 +180,18 @@ class WorkContentProjection:
 
     def add_text(self, text: str) -> None:
         self.thinking_index = None
-        self._append(self.parser.feed(self.echo.feed(text)))
+        self._append(self.parser.feed_events(self.echo.feed(text)))
 
     def start_round(self) -> None:
         from core.services.visible_tool_echo import ToolEchoFilter
-        self._append(self.parser.feed(self.echo.flush()))
+        self._append(self.parser.feed_events(self.echo.flush()))
         self.echo = ToolEchoFilter()
-        self._append(self.parser.flush())
+        self._append(self.parser.flush_events())
         self.parser = ContentPhaseStream()
         self.text_index = None
         self.thinking_index = None
+        if self.answer_span_state == 'open':
+            self.answer_span_state = 'closed'  # en ny runde afslutter spændet
 
     def announce_tool(self, call: dict | None) -> None:
         # En hændelse UDEN et kald er ikke en runde. `start_round()` nulstiller
@@ -236,11 +246,17 @@ class WorkContentProjection:
             else:
                 block.update(result)
 
-    def mark(self) -> tuple[int, int | None]:
-        """Hvor projektionen står FØR et forsøg på en runde (til C11-kassering ved retry)."""
-        return len(self.blocks), self.text_index
+    def mark(self) -> tuple[int, int | None, int, str]:
+        """Hvor projektionen står FØR et forsøg på en runde (til C11-kassering ved retry).
 
-    def discard_since(self, mark: tuple[int, int | None]) -> None:
+        Bærer tekstlængden af den åbne blok: et retry kan have APPENDET til en eksisterende
+        blok, og det rulles ikke tilbage ved blot at slette nye blokke.
+        """
+        open_len = (len(str(self.blocks[self.text_index].get('text', '')))
+                    if self.text_index is not None else 0)
+        return len(self.blocks), self.text_index, open_len, self.answer_span_state
+
+    def discard_since(self, mark: tuple) -> None:
         """Kassér alt et fejlet forsøg har streamet siden ``mark`` — tekst, tænkning og parserstate.
 
         Samme kontrakt som ``del _all_followup_parts[snapshot:]``: et retry gensampler KUN modellen,
@@ -248,8 +264,13 @@ class WorkContentProjection:
         i blokkene (og, efter bekræftet levering, i den kanoniske tekst) sammen med recover-svaret.
         """
         from core.services.visible_tool_echo import ToolEchoFilter
-        count, text_index = mark
+        count, text_index = mark[0], mark[1]
+        open_len = mark[2] if len(mark) > 2 else None
+        self.answer_span_state = mark[3] if len(mark) > 3 else self.answer_span_state
         del self.blocks[count:]
+        if (open_len is not None and text_index is not None and text_index < len(self.blocks)
+                and self.blocks[text_index].get('type') == 'text'):
+            self.blocks[text_index]['text'] = str(self.blocks[text_index].get('text', ''))[:open_len]
         self.text_index = text_index if text_index is not None and text_index < len(self.blocks) else None
         self.thinking_index = None
         self.parser = ContentPhaseStream()
@@ -267,10 +288,10 @@ class WorkContentProjection:
 
     def flush_pending(self) -> None:
         """Læg det parseren og ekko-filteret endnu holder ind i blokkene. Idempotent."""
-        self._append(self.parser.feed(self.echo.flush()))
-        self._append(self.parser.flush())
+        self._append(self.parser.feed_events(self.echo.flush()))
+        self._append(self.parser.flush_events())
 
-    def declared_closing_answer(self) -> str:
+    def declared_closing_answer(self, reject=None) -> str:
         """Modellens egen deklarerede besvarelse, ellers ''.
 
         Den FØRSTE gyldige ``[[jarvis:answer]]`` er turens svargrænse, og den er
@@ -286,11 +307,17 @@ class WorkContentProjection:
         self.flush_pending()
         svar = [i for i, b in enumerate(self.blocks)
                 if b.get('type') == 'text' and b.get('phase') == 'final_answer']
+        self.closing_first = None
         if not svar:
-            self.closing_first = None
+            return ''
+        if self.hollow_floor is not None and svar[0] < self.hollow_floor:
+            return ''  # det afviste løfte er aldrig turens svar
+        # Alle segmenter af det oprindelige svarspan samles før dommen.
+        text = ''.join(str(self.blocks[i].get('text', '')) for i in svar).strip()
+        if not text or (reject is not None and reject(text)):
             return ''
         self.closing_first = svar[0]
-        return str(self.blocks[svar[0]].get('text', '')).strip()
+        return text
 
     def toolless_closing_answer(self, reject=None) -> str:
         """Svaret når modellen lukkede arbejdet med en tekstrunde uden værktøjskald og UDEN markør.

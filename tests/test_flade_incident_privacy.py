@@ -6,7 +6,7 @@ def test_guard_incident_reads_redact_history_and_dedup_without_changing_db(isola
     from core.runtime.db_core import connect
     from core.services.flade_guard_incidents import _registrér
 
-    secret = 'private-guard-incident'
+    secret = 'private-guard-incident'  # noqa: literal-credential  # pragma: allowlist secret
     guard_id = record_central_incident(cluster='runtime', nerve='chat_surface_normalised',
                                        kind='jarvis_ui_repaired', message=secret,
                                        run_id=secret, session_id=secret)

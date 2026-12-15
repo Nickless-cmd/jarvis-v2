@@ -139,6 +139,64 @@ def test_fenced_agent_requires_its_own_persisted_run(gt, monkeypatch):
     assert json.loads(result)["code"] == "APPROVAL_DENIED"
 
 
+def test_scoped_dispatch_maps_work_only_from_its_leased_assignment(gt, monkeypatch, tmp_path):
+    from core.runtime import db_agent_lease
+    from core.services import agent_runtime_base, agent_worktrees
+    import core.tools.simple_tools as simple_tools
+
+    gt.agent("lease-agent")
+    assignment = gt.acc["assignment_id"]
+    path = str(tmp_path / "leased-tree")
+    monkeypatch.setattr(db_agent_lease, "current_assignment_id", lambda: assignment)
+    monkeypatch.setattr(db_agent_lease, "scope_is_current", lambda: True)
+    monkeypatch.setattr(agent_runtime_base, "_worktree_path_for_agent", lambda _: "/wrong-tree")
+    monkeypatch.setattr(agent_worktrees, "get_for_assignment", lambda **kw: {
+        "assignment_id": assignment, "owner_user_id": O, "agent_id": "lease-agent",
+        "status": "active", "path": path,
+    } if kw == {"owner_user_id": O, "assignment_id": assignment} else None)
+    calls = []
+    monkeypatch.setattr(simple_tools, "execute_tool", lambda name, args: calls.append(args) or {"status": "ok"})
+    call = tc(name="read_file", path="/work/src/file.py")
+    agent_runtime_base._execute_agent_tool_call(call, agent_id="lease-agent")
+    assert calls[0]["path"] == path + "/src/file.py"
+
+
+@pytest.mark.parametrize("worktree", [None, {"status": "retained", "agent_id": "lease-agent", "path": "/tmp/tree"}])
+def test_scoped_dispatch_does_not_read_when_worktree_is_unavailable(gt, monkeypatch, worktree):
+    from core.runtime import db_agent_lease
+    from core.services import agent_runtime_base, agent_worktrees
+    import core.tools.simple_tools as simple_tools
+
+    gt.agent("lease-agent")
+    assignment = gt.acc["assignment_id"]
+    monkeypatch.setattr(db_agent_lease, "current_assignment_id", lambda: assignment)
+    monkeypatch.setattr(db_agent_lease, "scope_is_current", lambda: True)
+    monkeypatch.setattr(agent_worktrees, "get_for_assignment", lambda **kw: worktree)
+    calls = []
+    monkeypatch.setattr(simple_tools, "execute_tool", lambda *args: calls.append(args))
+    result = agent_runtime_base._execute_agent_tool_call(
+        tc(name="read_file", path="/work/src/file.py"), agent_id="lease-agent")
+    assert json.loads(result)["code"] == "INVALID_SCOPE"
+    assert calls == []
+
+
+def test_scoped_dispatch_rejects_lease_lost_after_initial_check(gt, monkeypatch):
+    from core.runtime import db_agent_lease
+    from core.services import agent_runtime_base
+    import core.tools.simple_tools as simple_tools
+
+    gt.agent("lease-agent")
+    monkeypatch.setattr(db_agent_lease, "scope_is_current", lambda: True)
+    monkeypatch.setattr(db_agent_lease, "current_lease", lambda: {"current": False, "assignment_id": gt.acc["assignment_id"]})
+    monkeypatch.setattr(db_agent_lease, "current_assignment_id", lambda: "")
+    calls = []
+    monkeypatch.setattr(simple_tools, "execute_tool", lambda *args: calls.append(args))
+    result = agent_runtime_base._execute_agent_tool_call(
+        tc(name="read_file", path="/work/src/file.py"), agent_id="lease-agent")
+    assert json.loads(result)["code"] == "LEASE_LOST"
+    assert calls == []
+
+
 def test_a_fresh_gated_call_creates_one_pending_approval_and_raises(gt):
     ag = gt.agent()
     with pytest.raises(ApprovalPending) as e:

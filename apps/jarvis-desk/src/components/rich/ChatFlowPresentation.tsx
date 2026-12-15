@@ -671,7 +671,11 @@ export function ChatFlowPresentation({
                     man foldede ud — der var ingen vej tilbage. Syntesen og
                     rundelinjen skal stadig vige for den udfoldede kronologi,
                     men FOLD-KNAPPEN må ikke forsvinde med dem. */}
-                {!arbejdeAabent && levendeSyntese ? (
+                {/* Den levende syntese hører til en tur der kører. Efter turen blev den
+                    monteret i samme frame som folden lukkede og bragte hele syntesens
+                    højde (målt 15/12-2026: 727→1423 px i én frame) ind i rammen der
+                    netop skulle glide til 0fr. */}
+                {!arbejdeAabent && levendeSyntese && turenKoerer ? (
                   <div className="chat-flow-live-synthesis" data-testid="chat-flow-live-synthesis"
                     aria-hidden="true">
                     <SynteseLinje tekst={levendeSyntese.tekst} noegle={levendeSyntese.noegle} />

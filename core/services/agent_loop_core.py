@@ -915,6 +915,32 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
         stop_reason = grund
         return True
 
+    last_call_tokens = 0          # tokens i det senest afsluttede modelkald (proxy for naeste)
+
+    def would_exceed_before_call() -> bool:
+        """Forhaandskontrol: ville NAESTE modelkald sandsynligvis sprænge loftet?
+
+        ``budget_reached`` kigger først EFTER et kald, så ét kald kunne bruge hele loftet og
+        mere til (maalt: 29.006 tokens mod loft 18.000 i ét forsoeg). Kontekstens størrelse
+        vokser monotont, så det senest afsluttede kalds tokens er et LAVT estimat for næste —
+        er resten mindre end det, er et overskridelse næsten sikker. Hooket er valgfrit.
+        """
+        nonlocal incomplete, stop_reason
+        hook = getattr(io, "budget_remaining", None)
+        if not callable(hook) or last_call_tokens <= 0:
+            return False
+        try:
+            rest = hook(total_input, total_output)
+        except Exception:  # noqa: BLE001 — kan der ikke maales, fortsaetter arbejdet
+            logger.debug("budget_remaining fejlede — koerslen fortsaetter", exc_info=True)
+            return False
+        if rest is None or int(rest) >= last_call_tokens:
+            return False
+        incomplete = True
+        stop_reason = (f"budgettet naaet foer modelkald: {int(rest)} tokens tilbage, "
+                       f"forrige kald brugte {last_call_tokens}")
+        return True
+
     def run_calls(calls: list[dict], round_calls: list[dict]) -> bool:
         """Udfoer kald i raekkefoelge. ``True`` hvis loekken skal stoppe nu.
 
@@ -995,8 +1021,12 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
                         and str(messages[-1].get("role") or "") == "tool"):
                     deadline_noter.update(t for t in _DEADLINE_NOTE_MIN if t >= note_t)
                     messages.append({"role": "user", "content": _deadline_note(note_t)})
+            if would_exceed_before_call():
+                break
             result = io.model(messages=messages, tools=tools_payload, requires_tools=requires_tools,
                               provider=provider, model=model)
+            last_call_tokens = (int(result.get("input_tokens") or 0)
+                                + int(result.get("output_tokens") or 0))
             total_input += int(result.get("input_tokens") or 0)
             total_output += int(result.get("output_tokens") or 0)
             total_cost += float(result.get("cost_usd") or 0.0)
@@ -1099,7 +1129,7 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
                     # derefter "Lad mig se de resterende properties" — stoffet var der, ordren
                     # manglede. En agent der HAR svaret skal ikke doemmes for et spoergsmaal den
                     # aldrig fik lov at besvare.
-                    if not forced_answers and not error_str:
+                    if not forced_answers and not error_str and not would_exceed_before_call():
                         forced_answers = True
                         try:
                             messages.append({"role": "assistant", "content": final_text})
@@ -1133,7 +1163,8 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
 
     # Rundebudgettet opbrugt midt i vaerktoejsbrug: ÉT afsluttende kald UDEN vaerktoejer, saa
     # agenten giver et brugbart svar. Afgraenset; en fejl her degraderer til teksten foer.
-    if not error_str and rounds >= max_rounds and tool_calls:
+    if (not error_str and rounds >= max_rounds and tool_calls
+            and not would_exceed_before_call()):
         try:
             messages.append({"role": "user", "content": synthesis_directive})
             synth = io.model(messages=messages, tools=[], requires_tools=False,

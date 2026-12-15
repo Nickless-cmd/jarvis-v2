@@ -213,3 +213,51 @@ def test_assignment_budget_er_over_naar_forbruget_naar_loftet(at):
     b = at.assignment_budget("asg-b2")
     assert b["over"] is True, "forbruget over loftet blev ikke set"
     assert "1000" in str(b["reason"]) or "1100" in str(b["reason"])
+
+
+# ── 4. FORHAANDSKONTROL: loft N kan ikke sprænges af ét kald (side-e8893ee44a) ─
+#: Maalt i drift: 29.006 tokens mod loft 18.000 (+61 %) i ét forsoeg.
+_MAKS_OVERSKRIDELSE = 0.10
+
+
+class _StortKaldIO(_IO):
+    """Hvert modelkald koster `pris` tokens; loftet er `loft`. Efterligner den driftsmaalte fejl."""
+
+    def __init__(self, *, loft: int, pris: int, forhaand: bool) -> None:
+        super().__init__()
+        self.loft, self.pris = loft, pris
+        if forhaand:
+            self.budget_remaining = lambda i, o: self.loft - (i + o)  # type: ignore[attr-defined]
+
+    def model(self, *, messages, tools, requires_tools, provider, model):
+        self.kald += 1
+        return {"text": "", "tool_calls": [{"id": f"c{self.kald}", "function": {"name": "read_file",
+                "arguments": "{}"}}], "input_tokens": self.pris - 100, "output_tokens": 100}
+
+    def over_budget(self, rounds, total_input, total_output, total_cost):
+        return "budgettet naaet" if total_input + total_output >= self.loft else ""
+
+
+def test_loft_overskrides_ikke_med_mere_end_x_procent_i_et_forsoeg():
+    loft = 18_000
+    io = _StortKaldIO(loft=loft, pris=7_000, forhaand=True)
+    ud = _koer(io, max_rounds=20)
+    brugt = ud["total_input"] + ud["total_output"]
+    assert brugt <= loft * (1 + _MAKS_OVERSKRIDELSE), f"{brugt} tokens mod loft {loft}"
+    assert ud.get("incomplete") is True
+    assert "budgettet naaet" in str(ud.get("stop_reason") or "")
+
+
+def test_uden_forhaandskontrol_sprænges_loftet_ved_stort_kald():
+    """Kontrol af at testen kan fejle: kun efter-tjekket lader et kald sprænge loftet."""
+    io = _StortKaldIO(loft=18_000, pris=7_000, forhaand=False)
+    ud = _koer(io, max_rounds=20)
+    brugt = ud["total_input"] + ud["total_output"]
+    assert brugt == 21_000 and brugt > 18_000 * (1 + _MAKS_OVERSKRIDELSE)  # +16,7 %
+
+
+def test_forhaandskontrol_stopper_ikke_naar_der_er_plads():
+    io = _StortKaldIO(loft=1_000_000, pris=7_000, forhaand=True)
+    ud = _koer(io, max_rounds=3)
+    assert ud["rounds"] == 3
+    assert "foer modelkald" not in str(ud.get("stop_reason") or "")

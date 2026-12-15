@@ -643,6 +643,29 @@ class _InProcessLoopIO:
         except Exception:
             pass
 
+    def budget_remaining(self, total_input, total_output):
+        """Tokens tilbage under assignmentets loft, eller ``None`` hvis intet loft kan laeses.
+
+        Forhaandskontrollen i loekken bruger den FOER hvert modelkald, saa et loft paa N ikke
+        kan sprænges af ét stort kald. Samme loftslaesning som ``assignment_budget``.
+        """
+        try:
+            from core.runtime.db_agent_attempts import assignment_budget
+            from core.runtime.db_agent_contract import _conn
+            row = _conn().execute("SELECT assignment_id FROM agent_runs WHERE run_id=?",
+                                  (self._run_id,)).fetchone()
+            if not row or not str(row["assignment_id"] or ""):
+                return None
+            b = assignment_budget(str(row["assignment_id"]))
+            limit = b.get("limit")
+            if not isinstance(limit, (int, float)) or isinstance(limit, bool) or int(limit) <= 0:
+                return None
+            # max(): DB'en kan allerede baere denne runs forbrug; loekkens egne tal er gulvet.
+            used = max(int(b["usage"]["tokens"]), int(total_input) + int(total_output))
+            return int(limit) - used
+        except Exception:  # noqa: BLE001
+            return None
+
     def over_budget(self, rounds, total_input, total_output, total_cost):
         """Persistér forbruget UNDERVejs og stop naar assignmentets loft er naaet — H4, 7/12-2026.
 

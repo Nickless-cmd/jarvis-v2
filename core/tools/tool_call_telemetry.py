@@ -299,6 +299,12 @@ def byg_completed_payload(
         "mandate": _fra_args(args, "_runtime_mandate"),
         "round_key": _fra_args(args, "_runtime_round_key"),
     }
+    if str(name) == "commit_staged_edits" and status == "ok" and isinstance(result, dict):
+        rows = result.get("results")
+        if isinstance(rows, list):
+            payload["paths"] = [row["path"] for row in rows
+                                if isinstance(row, dict) and row.get("status") == "applied"
+                                and isinstance(row.get("path"), str) and row["path"]]
     # Exit-koden (10/10-2026). `tool.completed` bar den ikke, saa Smiths
     # tavse-kaede-detektor kunne kun maales i NUET: exit-koden findes kun i
     # `result` og blev smidt vaek ved udgivelsen. Uden den kan «hvor ofte

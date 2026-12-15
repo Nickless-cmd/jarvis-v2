@@ -479,7 +479,7 @@ def shell_command_is_mutating(command: str, *, _dybde: int = 0) -> bool:
 _MUTATION_TOOLS_FILE: frozenset[str] = frozenset({
     # Staging is a proposal, not a write to the target file. Applying a batch
     # is a separate operation; do not report the proposal as a file mutation.
-    "write_file", "edit_file", "publish_file",
+    "write_file", "edit_file", "publish_file", "commit_staged_edits",
 })
 _MUTATION_TOOLS_SHELL: frozenset[str] = frozenset({
     "bash", "bash_session_run",
@@ -642,7 +642,9 @@ def _scan(events: list[dict[str, Any]]) -> dict[str, Any]:
     #: svar, ikke en fejl). Tælles for at kunne ses — advares der ikke om.
     nonzero_shell: list[dict[str, Any]] = []
 
-    for e in events:
+    from core.services.verification_gate_denominators import expand_staged_commits
+
+    for e in expand_staged_commits(events):
         if str(e.get("kind", "")) != "tool.completed":
             continue
         payload = e.get("payload") or {}

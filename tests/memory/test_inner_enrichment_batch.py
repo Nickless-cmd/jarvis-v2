@@ -10,6 +10,8 @@ Covers:
   - off mode (default): plain single call, no queueing
   - single item in window: plain single call, no batch overhead
   - output-token budget scales with batch size
+  - partition isolation: declared partitions never share a batch;
+    no declared partition -> fail-closed single call, never queued
 """
 from __future__ import annotations
 
@@ -73,11 +75,13 @@ class TestBatchFlush:
         _reset_batch_state()
 
     def _run_concurrent(self, calls):
-        """Run _enrich_call for each (kind, system, user) in its own thread."""
+        """Run _enrich_call per (kind, system, user[, partition]) thread."""
         results: dict[int, str | None] = {}
 
-        def worker(index, kind, system, user):
-            results[index] = ile._enrich_call(kind, system, user)
+        def worker(index, kind, system, user, partition="test-partition"):
+            results[index] = ile._enrich_call(
+                kind, system, user, partition=partition
+            )
 
         threads = [
             threading.Thread(target=worker, args=(i, *call))
@@ -178,7 +182,9 @@ class TestBatchFlush:
         with mock.patch.object(ile, "_batch_mode", return_value="on"), \
              mock.patch.object(ile, "_call_cheap_llm", side_effect=fake_call), \
              mock.patch.object(ile, "_BATCH_WINDOW_SECONDS", 0.2):
-            result = ile._enrich_call("inner_note", "SYS", "a")
+            result = ile._enrich_call(
+                "inner_note", "SYS", "a", partition="test-partition"
+            )
 
         assert result == "only"
         assert calls == ["SYS"]                     # no FORMAT OVERRIDE
@@ -188,7 +194,9 @@ class TestBatchFlush:
              mock.patch.object(
                  ile, "_call_cheap_llm", return_value="single"
              ) as fake:
-            assert ile._enrich_call("inner_note", "SYS", "a") == "single"
+            assert ile._enrich_call(
+                "inner_note", "SYS", "a", partition="test-partition"
+            ) == "single"
         fake.assert_called_once_with("SYS", "a")
         assert ile._BATCH_QUEUES == {}
 
@@ -214,8 +222,12 @@ class TestBatchFlush:
              mock.patch.object(ile, "_call_cheap_llm", side_effect=fake_call), \
              mock.patch.object(ile, "_observe_batch", side_effect=fake_observe), \
              mock.patch.object(ile, "_BATCH_WINDOW_SECONDS", 0.2):
-            r1 = ile._enrich_call("inner_note", "SYS", "a")
-            r2 = ile._enrich_call("inner_note", "SYS", "b")
+            r1 = ile._enrich_call(
+                "inner_note", "SYS", "a", partition="test-partition"
+            )
+            r2 = ile._enrich_call(
+                "inner_note", "SYS", "b", partition="test-partition"
+            )
             deadline = time.time() + 5
             while not observed and time.time() < deadline:
                 time.sleep(0.05)
@@ -224,3 +236,115 @@ class TestBatchFlush:
         assert observed == {
             "mode": "shadow", "items": 2, "fallbacks": 0, "agreed": 2,
         }
+
+
+class TestBatchPartition:
+    """GPT-reviewkrav (PR #33): partitioner blandes aldrig, og uden
+    erklæret partition batches der slet ikke (fail-closed)."""
+
+    def setup_method(self):
+        _reset_batch_state()
+
+    def teardown_method(self):
+        _reset_batch_state()
+
+    def _run_concurrent(self, calls):
+        results: dict[int, str | None] = {}
+
+        def worker(index, kind, system, user, partition):
+            results[index] = ile._enrich_call(
+                kind, system, user, partition=partition
+            )
+
+        threads = [
+            threading.Thread(target=worker, args=(i, *call))
+            for i, call in enumerate(calls)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        assert all(not thread.is_alive() for thread in threads)
+        return results
+
+    def test_partitions_never_share_a_batch(self):
+        batch_users = []
+
+        def fake_call(system, user, *, max_output_tokens=None):
+            if "FORMAT OVERRIDE" in system:
+                batch_users.append(user)
+                return json.dumps(
+                    [{"id": 1, "text": "x"}, {"id": 2, "text": "y"}]
+                )
+            return "single"
+
+        with mock.patch.object(ile, "_batch_mode", return_value="on"), \
+             mock.patch.object(ile, "_call_cheap_llm", side_effect=fake_call), \
+             mock.patch.object(ile, "_observe_batch"), \
+             mock.patch.object(ile, "_BATCH_WINDOW_SECONDS", 0.2):
+            # Samme kind og system-prompt, to erklærede partitioner.
+            self._run_concurrent(
+                [
+                    ("inner_note", "SYS", "alpha-1", "partition-a"),
+                    ("inner_note", "SYS", "alpha-2", "partition-a"),
+                    ("inner_note", "SYS", "beta-1", "partition-b"),
+                    ("inner_note", "SYS", "beta-2", "partition-b"),
+                ]
+            )
+
+        # To batch-kald, og intet kald indeholder begge partitioners items.
+        assert len(batch_users) == 2
+        for user in batch_users:
+            assert ("alpha" in user) != ("beta" in user)
+
+    def test_no_partition_is_fail_closed_single_call(self):
+        with mock.patch.object(ile, "_batch_mode", return_value="on"), \
+             mock.patch.object(
+                 ile, "_call_cheap_llm", return_value="single"
+             ) as fake:
+            assert ile._enrich_call("inner_note", "SYS", "a") == "single"
+            assert ile._enrich_call(
+                "inner_note", "SYS", "b", partition=None
+            ) == "single"
+        assert fake.call_count == 2
+        for call in fake.call_args_list:
+            assert "FORMAT OVERRIDE" not in call.args[0]
+        assert ile._BATCH_QUEUES == {}
+
+    def test_blank_partition_is_not_declared(self):
+        with mock.patch.object(ile, "_batch_mode", return_value="shadow"), \
+             mock.patch.object(
+                 ile, "_call_cheap_llm", return_value="single"
+             ) as fake:
+            assert ile._enrich_call(
+                "inner_note", "SYS", "a", partition="   "
+            ) == "single"
+        fake.assert_called_once_with("SYS", "a")
+        assert ile._BATCH_QUEUES == {}
+
+    def test_undeclared_item_never_joins_declared_queue(self):
+        batch_users = []
+
+        def fake_call(system, user, *, max_output_tokens=None):
+            if "FORMAT OVERRIDE" in system:
+                batch_users.append(user)
+                return json.dumps(
+                    [{"id": 1, "text": "x"}, {"id": 2, "text": "y"}]
+                )
+            return "single"
+
+        with mock.patch.object(ile, "_batch_mode", return_value="on"), \
+             mock.patch.object(ile, "_call_cheap_llm", side_effect=fake_call), \
+             mock.patch.object(ile, "_observe_batch"), \
+             mock.patch.object(ile, "_BATCH_WINDOW_SECONDS", 0.2):
+            results = self._run_concurrent(
+                [
+                    ("inner_note", "SYS", "declared-1", "partition-a"),
+                    ("inner_note", "SYS", "declared-2", "partition-a"),
+                    ("inner_note", "SYS", "undeclared", None),
+                ]
+            )
+
+        assert len(batch_users) == 1
+        assert "undeclared" not in batch_users[0]
+        assert "single" in results.values()

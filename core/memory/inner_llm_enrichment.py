@@ -732,6 +732,19 @@ def _call_ollama_chat(
 # privacy-tiers: batchen bruger samme lane og samme provider-mål, som
 # enkeltkaldet ville have brugt, fordi den går gennem _call_cheap_llm.
 #
+# PARTITION (hærdning 2026-12-15, GPT-review af PR #33): samme type og
+# system-prompt beviser IKKE samme principal/workspace/privacy/mandat/
+# budgetklasse. Derfor skal producenten erklære en eksplicit partition,
+# som indgår i kø-nøglen (partition, kind, system_prompt). I dag findes
+# der kun én produktionsproducent (private_layer_pipeline, Jarvis' egne
+# private lag) og ingen principal-/workspace-felter i den kæde at bygge
+# en nøgle af — partitionen er producentens erklærede scope, ikke et
+# opfundet felt. Fail-closed: et item uden erklæret partition batches
+# aldrig; det bliver et almindeligt enkeltkald (samme fallback-mønster
+# som resten af modulet). En fremtidig producent kan altså ikke lydløst
+# joine en eksisterende kø — den skal erklære sin egen partition, og
+# partitioner blandes aldrig i samme batch-kald.
+#
 # UDRULNING (begge flags default OFF — nul adfærdsændring ved merge):
 #   1. `inner_enrichment_batch_shadow` ON: enkeltkaldet er autoritativt;
 #      batchen kører ved siden af, og enighed måles (kun skalarer, aldrig
@@ -760,9 +773,18 @@ _BATCH_KINDS = ("inner_note", "growth_note", "inner_voice")
 _BATCH_SHADOW_FLAG = "inner_enrichment_batch_shadow"
 _BATCH_ENABLED_FLAG = "inner_enrichment_batch_enabled"
 
-# Kø pr. (kind, system_prompt): samme type OG samme template, ellers ingen batch.
-_BATCH_QUEUES: dict[tuple[str, str], list[dict]] = {}
-_BATCH_TIMERS: dict[tuple[str, str], threading.Timer] = {}
+# Kø pr. (partition, kind, system_prompt): samme erklærede scope, samme
+# type OG samme template, ellers ingen batch.
+_BATCH_QUEUES: dict[tuple[str, str, str], list[dict]] = {}
+_BATCH_TIMERS: dict[tuple[str, str, str], threading.Timer] = {}
+
+
+def _normalize_partition(partition: str | None) -> str | None:
+    """Erklæret partition eller None. Tom/blank = ikke erklæret."""
+    if partition is None:
+        return None
+    normalized = str(partition).strip()
+    return normalized or None
 _BATCH_LOCK = threading.Lock()
 
 
@@ -894,9 +916,9 @@ def _observe_batch(*, mode: str, items: int, fallbacks: int, agreed: int) -> Non
         pass
 
 
-def _flush_batch(key: tuple[str, str]) -> None:
+def _flush_batch(key: tuple[str, str, str]) -> None:
     """Send én kø som ét batch-kald (eller ærlig fallback pr. item)."""
-    kind, system_prompt = key
+    partition, kind, system_prompt = key
     with _BATCH_LOCK:
         items = _BATCH_QUEUES.pop(key, [])
         timer = _BATCH_TIMERS.pop(key, None)
@@ -963,8 +985,10 @@ def _flush_batch(key: tuple[str, str]) -> None:
             item["result"] = _call_cheap_llm(system_prompt, item["user"])
         item["event"].set()
     logger.info(
-        "inner-llm-enrichment: batch %s kind=%s items=%d fallbacks=%d agreed=%d",
+        "inner-llm-enrichment: batch %s partition=%s kind=%s items=%d "
+        "fallbacks=%d agreed=%d",
         mode,
+        partition,
         kind,
         len(items),
         fallbacks,
@@ -974,7 +998,7 @@ def _flush_batch(key: tuple[str, str]) -> None:
 
 
 def _enqueue_batch_item(item: dict) -> None:
-    key = (item["kind"], item["system"])
+    key = (item["partition"], item["kind"], item["system"])
     flush_now = False
     with _BATCH_LOCK:
         queue = _BATCH_QUEUES.setdefault(key, [])
@@ -993,19 +1017,32 @@ def _enqueue_batch_item(item: dict) -> None:
         ).start()
 
 
-def _enrich_call(kind: str, system_prompt: str, user_message: str) -> str | None:
+def _enrich_call(
+    kind: str,
+    system_prompt: str,
+    user_message: str,
+    *,
+    partition: str | None = None,
+) -> str | None:
     """Enkeltkald, shadow-batch eller batch efter flag. Default: enkeltkald.
+
+    `partition` er producentens erklærede scope (principal/workspace/
+    privacy/mandat/budgetklasse som én erklæret nøgle). Uden erklæret
+    partition batches der aldrig — fail-closed til enkeltkald, også i
+    shadow, så ingen måling eller batch bygges på uerklæret scope.
 
     Kaldes fra _enrich_worker (daemon-tråd), så ventetid i 'on'-mode forsinker
     kun den asynkrone berigelse, aldrig en bruger-vendt tur.
     """
+    declared_partition = _normalize_partition(partition)
     mode = _batch_mode() if kind in _BATCH_KINDS else "off"
-    if mode == "off":
+    if mode == "off" or declared_partition is None:
         return _call_cheap_llm(system_prompt, user_message)
     if mode == "shadow":
         single = _call_cheap_llm(system_prompt, user_message)
         _enqueue_batch_item(
             {
+                "partition": declared_partition,
                 "kind": kind,
                 "system": system_prompt,
                 "user": user_message,
@@ -1018,6 +1055,7 @@ def _enrich_call(kind: str, system_prompt: str, user_message: str) -> str | None
         )
         return single
     item = {
+        "partition": declared_partition,
         "kind": kind,
         "system": system_prompt,
         "user": user_message,
@@ -1067,6 +1105,7 @@ def _enrich_worker(
     growth_note_payload: dict,
     inner_voice_payload: dict,
     recent_chat_context: str,
+    partition: str | None = None,
 ) -> None:
     """Sequentially enrich 3 layers via cheap LLM, updating DB in-place."""
     _enriched = 0
@@ -1076,7 +1115,7 @@ def _enrich_worker(
     # 1. Inner note
     try:
         system, user = _build_inner_note_prompt(inner_note_payload, recent_chat_context)
-        result = _enrich_call("inner_note", system, user)
+        result = _enrich_call("inner_note", system, user, partition=partition)
         if result:
             cleaned_result = _sanitize_private_inner_note_enrichment(result)
             if not cleaned_result:
@@ -1098,7 +1137,7 @@ def _enrich_worker(
         system, user = _build_growth_note_prompt(
             growth_note_payload, recent_chat_context
         )
-        result = _enrich_call("growth_note", system, user)
+        result = _enrich_call("growth_note", system, user, partition=partition)
         if result:
             parsed = _sanitize_private_growth_note_enrichment(result)
             if parsed is None:
@@ -1151,7 +1190,7 @@ def _enrich_worker(
             logger.info("inner-llm-enrichment: inner_voice GENBRUGT fra Centralen (run %s) — kald sprunget over", run_id)
         else:
             system, user = _build_inner_voice_prompt(inner_voice_payload, recent_chat_context)
-            result = _enrich_call("inner_voice", system, user)
+            result = _enrich_call("inner_voice", system, user, partition=partition)
             if result:
                 cleaned_result = _sanitize_inner_voice_enrichment(result)
                 if not cleaned_result:
@@ -1186,11 +1225,16 @@ def enrich_private_layers_async(
     growth_note_payload: dict,
     inner_voice_payload: dict,
     recent_chat_context: str,
+    partition: str | None = None,
 ) -> None:
     """Fire-and-forget: spawn daemon thread to enrich private layer payloads via LLM.
 
     Template values are already persisted. This enrichment updates them
     in-place when the LLM responds. On failure, templates are preserved.
+
+    `partition` er producentens erklærede scope til batching-køen. Uden
+    erklæret partition bliver hvert kald et enkeltkald (fail-closed);
+    berigelsen virker uændret, den batches bare aldrig.
     """
     thread = threading.Thread(
         target=_enrich_worker,
@@ -1200,6 +1244,7 @@ def enrich_private_layers_async(
             "growth_note_payload": growth_note_payload,
             "inner_voice_payload": inner_voice_payload,
             "recent_chat_context": recent_chat_context,
+            "partition": partition,
         },
         name=f"inner-llm-enrichment-{run_id}",
         daemon=True,

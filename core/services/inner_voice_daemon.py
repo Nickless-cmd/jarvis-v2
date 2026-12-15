@@ -475,7 +475,7 @@ def _gather_grounding() -> dict[str, object]:
         if trend in {"improving", "stable"} and int(tq.get("count") or 0) >= 3:
             sources.append("tick-quality-trend")
             fragments["tick_quality_trend"] = trend
-            fragments["tick_quality_avg"] = str(tq.get("avg_score") or "")
+            fragments["tick_quality_avg"] = str(tq.get("avg_score_pct") if tq.get("avg_score_pct") is not None else tq.get("avg_score") or "")
     except Exception:
         pass
 

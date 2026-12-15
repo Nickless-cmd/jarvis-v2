@@ -24,6 +24,7 @@ surfaces the data; user decides if/how to act.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -165,6 +166,22 @@ def _dispatch_udrettede(act: dict[str, Any]) -> tuple[bool, str]:
     return True, f"dispatch udførte {action_type}"
 
 
+def _reaction_reasons(signals: dict[str, Any]) -> list[str]:
+    """De signaler der KRÆVER handling — fælles for reaktionsleddet og `had_priorities`."""
+    grunde: list[str] = []
+    if _som_int(signals.get("failed_verifies")) >= 1:
+        grunde.append("failed_verifies")
+    if _som_int(signals.get("unverified_mutations")) >= 3:
+        grunde.append("unverified_mutations")
+    if _som_int(signals.get("errors_last_hour")) >= 5:
+        grunde.append("errors")
+    if str(signals.get("context_pressure_level") or "") in ("high", "critical"):
+        grunde.append("context_pressure")
+    if signals.get("active_goals"):
+        grunde.append("active_goals")
+    return grunde
+
+
 def _score_reaktion(
     signals: dict[str, Any], priorities: list[Any], actions: list[str],
     *, act: dict[str, Any] | None = None,
@@ -196,17 +213,7 @@ def _score_reaktion(
             # Årsagen skal med i noten — ellers kan et resultatløst dispatch
             # ikke skelnes fra et der slet ikke forsøgte.
             dispatch_note = hvorfor
-    grunde: list[str] = []
-    if _som_int(signals.get("failed_verifies")) >= 1:
-        grunde.append("failed_verifies")
-    if _som_int(signals.get("unverified_mutations")) >= 3:
-        grunde.append("unverified_mutations")
-    if _som_int(signals.get("errors_last_hour")) >= 5:
-        grunde.append("errors")
-    if str(signals.get("context_pressure_level") or "") in ("high", "critical"):
-        grunde.append("context_pressure")
-    if signals.get("active_goals"):
-        grunde.append("active_goals")
+    grunde = _reaction_reasons(signals)
 
     if grunde:
         hvad = ", ".join(grunde)
@@ -451,6 +458,7 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
     notes.append(f"udfald: {udfald_note} → {udfald_point}p")
 
     score = max(0, min(100, score))
+    had_signal = bool(_reaction_reasons(sense))
     nu = datetime.now(UTC)
     eval_record = {
         "eval_id": f"teval-{uuid4().hex[:10]}",
@@ -466,7 +474,15 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
         "novelty_point": nyhed_point,
         "notes": notes,
         "tick_kind": act_kind,
-        "had_priorities": bool(priorities),
+        # 15/12-2026: var `bool(priorities)` — målt True i alle 2.999 poster, fordi
+        # prioritetslisten aldrig er tom (`advance_goals` genereres uanset om noget
+        # krævede handling). Nu: der var et signal der KRÆVER handling OG slaget
+        # dannede en prioritet. `had_signal` og `priority_count` bevarer de to
+        # halvdele, så «intet krævede handling» (had_signal=False) kan skelnes fra
+        # «handlede alligevel» (had_signal=False + actions).
+        "had_priorities": bool(priorities) and had_signal,
+        "had_signal": had_signal,
+        "priority_count": len(priorities),
         "elapsed_ms": elapsed_ms,
         # Gemmes så nyheds-målingen har noget at sammenligne med NÆSTE gang —
         # og så en senere analyse kan se HVAD slaget udrettede, ikke kun et tal.
@@ -490,6 +506,52 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
         logger.debug("tick eval persist failed: %s", exc)
 
     return eval_record
+
+
+# Rubrik 1 uden nyhed: 10 tid + 10 daemon + 45 reaktion (intet udfaldsled). Udledt af
+# data: højeste sum uden nyhed i alle 3.000 gemte v1-poster er 65.
+_V1_MAX_EXCL_NOVELTY = 65
+
+
+def comparable_score(e: dict[str, Any]) -> float | None:
+    """Slagets score som % af rubrikkens max UDEN nyhed — sammenlignelig på tværs af rubrikker.
+
+    v2: score/score_max. v1 (ingen `rubric_version`): nyhedsleddet er en del af
+    scoren og trækkes fra ved at summere noternes «→ Np» uden «nyhed»-linjen
+    (målt: summen genskaber `score` i 3.000 af 3.000 poster).
+    """
+    if not isinstance(e, dict):
+        return None
+    try:
+        if int(e.get("rubric_version") or 1) >= 2:
+            mx = float(e.get("score_max") or _SCORE_MAX)
+            return round(100.0 * float(e.get("score") or 0) / mx, 1)
+        pts = 0
+        for n in e.get("notes") or []:
+            n = str(n)
+            if n.startswith("nyhed"):
+                continue
+            m = re.search(r"→ (\d+)p", n)
+            if m:
+                pts += int(m.group(1))
+            elif n.startswith("sund tid") and "HANG" not in n:
+                pts += 10  # pre-10/12-formatet skrev ikke «→ 10p» på tidsleddet
+        if not e.get("notes"):
+            return None
+        return round(100.0 * min(pts, _V1_MAX_EXCL_NOVELTY) / _V1_MAX_EXCL_NOVELTY, 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def summary_level(summary: dict[str, Any], which: str = "avg") -> Any:
+    """Det sammenlignelige tal (% uden nyhed) fra et summary; faldback til råt tal.
+
+    Alle læsere der sammenligner mod en tærskel eller mod hinanden (mål 75, <50,
+    last_5 mod snit) skal bruge denne — ikke `avg_score` direkte.
+    """
+    key, raw = ("avg_score_pct", "avg_score") if which == "avg" else ("last_5_avg_pct", "last_5_avg")
+    v = summary.get(key)
+    return v if v is not None else summary.get(raw)
 
 
 def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
@@ -529,11 +591,25 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
     if len(stamps) >= 2:
         historik_dage = round((max(stamps) - min(stamps)).total_seconds() / 86400, 1)
     daekket = historik_dage is not None and historik_dage >= days - 0.5
+    # Sammenlignelig serie: % af rubrikkens max uden nyhed. TÆRSKLER og trends
+    # skal læse denne, ikke `avg_score` — som blander rubrik 1 og 2 i overgangen.
+    pcts = [p for p in (comparable_score(e) for e in recent) if p is not None]
+    avg_pct = round(sum(pcts) / len(pcts), 1) if pcts else None
+    last5_pct = round(sum(pcts[-5:]) / len(pcts[-5:]), 1) if pcts else None
+    if pcts and not laast:
+        if last5_pct > avg_pct + 5:
+            trend = "improving"
+        elif last5_pct < avg_pct - 5:
+            trend = "degrading"
+        else:
+            trend = "stable"
     ud = {
         "status": "ok",
         "count": len(recent),
         "avg_score": round(avg, 1),
         "last_5_avg": round(last_5_avg, 1),
+        "avg_score_pct": avg_pct,
+        "last_5_avg_pct": last5_pct,
         "trend": "locked" if laast else trend,
         "window_days": days,
         "distinct_scores": len(distinct),
@@ -851,7 +927,7 @@ def self_evaluation_section() -> str | None:
     # Tick quality
     summary = tick_quality_summary()
     if summary.get("avg_score") is not None and summary.get("count", 0) >= 5:
-        avg = summary["avg_score"]
+        avg = summary_level(summary, "avg")
         trend = summary.get("trend", "")
         emoji = {"improving": "📈", "degrading": "📉", "stable": "➡"}.get(trend, "")
         line = f"{emoji} Tick-kvalitet (sidste 7d): {avg}/100 ({trend})"

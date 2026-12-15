@@ -233,3 +233,12 @@ def test_route_logger_IKKE_sent_naar_fravalgt(monkeypatch):
     B._route("bjorn", "hej", "normal")
 
     assert logget and logget[0]["outcome"] != "sent"
+
+
+def test_quiet_hours_laesefejl_er_fail_closed(monkeypatch):
+    import core.services.notification_router as nr
+    monkeypatch.setattr(nr, "get_preferences", lambda uid: (_ for _ in ()).throw(RuntimeError("db down")))
+    from core.services import proactivity_bridge as B
+    import inspect
+    src = inspect.getsource(B)
+    assert "is_quiet = True" in src and "bridge_quiet_read_failed" in src

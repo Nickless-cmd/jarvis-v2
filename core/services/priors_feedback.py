@@ -88,8 +88,9 @@ def _quality_outlier_priors(days: int = 14) -> list[str]:
         s = tick_quality_summary(days=days) or {}
     except Exception:
         return []
-    avg = s.get("avg_score")
-    last5 = s.get("last_5_avg")
+    from core.services.agent_self_evaluation import summary_level
+    avg = summary_level(s, "avg")
+    last5 = summary_level(s, "last5")
     trend = s.get("trend")
     if avg is None or last5 is None:
         return []

@@ -403,8 +403,12 @@ def run_proactivity_bridge_tick(*, trigger: str = "cadence", last_visible_at: st
         try:
             from core.services.notification_router import is_quiet_hours, get_preferences
             is_quiet = is_quiet_hours(get_preferences(uid))
-        except Exception:
-            is_quiet = False
+        except Exception as exc:
+            # Fail-closed: kan quiet-hours ikke læses, behandles det som quiet, så
+            # normal-digesten udskydes frem for at bryde natten. Urgent bryder
+            # stadig igennem (should_reach_owner) — samme undtagelse som ellers.
+            is_quiet = True
+            _observe("bridge_quiet_read_failed", {"error": str(exc)[:120]})
         if sel["urgent"]:
             ok, reason = should_reach_owner(owner_present=present, is_quiet=is_quiet, sent_today=sent_today,
                                             cap=cap, within_cooldown=cooldown, urgent=True)

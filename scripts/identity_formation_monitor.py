@@ -128,7 +128,7 @@ def main() -> int:
         from core.services.agent_self_evaluation import tick_quality_summary
         s = tick_quality_summary(days=args.days)
         if s.get("count", 0) > 0:
-            output.append(f"- Avg: {s.get('avg_score')}/100")
+            output.append(f"- Avg: {s.get('avg_score_pct') if s.get('avg_score_pct') is not None else s.get('avg_score')}/100")
             output.append(f"- Last 5: {s.get('last_5_avg')}/100")
             output.append(f"- Trend: **{s.get('trend')}**")
             output.append(f"- Samples: {s.get('count')}")

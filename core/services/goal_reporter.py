@@ -176,7 +176,10 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
             tick_quality_summary,
         )
 
-        tick_score = (tick_quality_summary(days=days) or {}).get("avg_score")
+        from core.services.agent_self_evaluation import summary_level
+
+        # % af rubrikkens max uden nyhed — sammenligner ikke rubrik 1- og 2-tal
+        tick_score = summary_level(tick_quality_summary(days=days) or {}, "avg")
         adherence = (decision_adherence_summary() or {}).get("score")
     except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
         logger.warning("goal_reporter: selv-evaluering kunne ikke læses: %s", exc)

@@ -78,8 +78,9 @@ def _detect_unexpected_success(events: list[dict[str, Any]]) -> dict[str, Any] |
         summary = tick_quality_summary(days=1)
     except Exception:
         return None
-    avg = summary.get("avg_score")
-    last5 = summary.get("last_5_avg")
+    from core.services.agent_self_evaluation import summary_level
+    avg = summary_level(summary, "avg")
+    last5 = summary_level(summary, "last5")
     if avg is None or last5 is None or summary.get("count", 0) < 5:
         return None
     if last5 - avg >= 20:

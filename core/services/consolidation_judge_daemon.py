@@ -169,7 +169,7 @@ def _build_stillingtagen(evidence: dict[str, Any]) -> list[dict[str, Any]]:
 
     # ── 3. Tick quality review ───────────────────────────────────
     tq = evidence.get("tick_quality", {})
-    avg = tq.get("avg_score")
+    avg = tq.get("avg_score_pct") if tq.get("avg_score_pct") is not None else tq.get("avg_score")
     if avg is not None and avg < 50:
         items.append({
             "type": "tick_quality_low",
@@ -388,7 +388,7 @@ def _record_judgment_session(judgments: list[dict[str, Any]], evidence: dict[str
     lines = ["## Natlig Revision — Consolidation Judge\n"]
     lines.append(f"Dato: {now_date_str()}")
     lines.append(f"Adherence: {adherence.get('score', '?')}%")
-    lines.append(f"Tick-kvalitet: {tick_q.get('avg_score', '?')}/100\n")
+    lines.append(f"Tick-kvalitet: {(tick_q.get('avg_score_pct') if tick_q.get('avg_score_pct') is not None else tick_q.get('avg_score', '?'))}/100\n")
 
     for j in judgments:
         lines.append(f"### {j['item_title']}")
@@ -419,7 +419,7 @@ def _record_judgment_session(judgments: list[dict[str, Any]], evidence: dict[str
             summary=(
                 f"Dom over {len(judgments)} stillingtagen — handling: {handling}. "
                 f"Adherence {adherence.get('score', '?')}%, "
-                f"tick-kvalitet {tick_q.get('avg_score', '?')}/100."
+                f"tick-kvalitet {(tick_q.get('avg_score_pct') if tick_q.get('avg_score_pct') is not None else tick_q.get('avg_score', '?'))}/100."
             ),
             detail=record_text,
             source_signals="consolidation-judge-daemon:nightly",

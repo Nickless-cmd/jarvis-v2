@@ -77,7 +77,7 @@ def _check_tick_quality_degraded() -> dict[str, Any] | None:
         return None
     if summary.get("count", 0) < 5:
         return None
-    avg = summary.get("avg_score") or 0
+    avg = (summary.get("avg_score_pct") if summary.get("avg_score_pct") is not None else summary.get("avg_score")) or 0
     return {
         # Titel UDEN scoren (fix 13/9-2026): tallet ændrer sig fra kørsel til
         # kørsel, og dedup'en i plan_proposals matcher på EKSAKT titel. Med

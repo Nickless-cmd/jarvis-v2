@@ -282,7 +282,7 @@ def normalize_priority(importance: str) -> str:
 
 def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str = "",
                   user_id: str | None = None, session_id: str = "") -> dict[str, Any]:
-    """Queue a message for a user. Deduped on normalized text within 24 h.
+    """Queue a message for a user. Deduped on normalized text within 24 h — pr. user_id (to brugere med samme tekst blokerer ikke hinanden).
 
     `user_id=None` (default) → ejeren afgøres af `_bruger_for`, som også ser på
     `session_id`. Giv `user_id` eksplicit når kalderen allerede VED hvem
@@ -319,8 +319,8 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
         ensure_table(conn)
         dup = conn.execute(
             "SELECT candidate_id FROM proactive_candidates WHERE norm_text = ? AND created_at > ? "
-            "AND status IN ('pending', 'surfaced', 'mentioned') LIMIT 1",
-            (norm, cutoff),
+            "AND user_id = ? AND status IN ('pending', 'surfaced', 'mentioned') LIMIT 1",
+            (norm, cutoff, uid),
         ).fetchone()
         if dup is not None:
             return {"status": "duplicate", "candidate_id": dup[0]}
@@ -332,9 +332,9 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
         # det er afsluttet eller udløbet.
         aabne = conn.execute(
             "SELECT candidate_id, text FROM proactive_candidates "
-            "WHERE kind = ? AND status IN ('pending', 'surfaced', 'mentioned') "
+            "WHERE kind = ? AND user_id = ? AND status IN ('pending', 'surfaced', 'mentioned') "
             "ORDER BY created_at DESC LIMIT 200",
-            (str(kind or "")[:50],),
+            (str(kind or "")[:50], uid),
         ).fetchall()
         kerne = _kerne(body)
         for row in aabne:

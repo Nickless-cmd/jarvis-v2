@@ -36,8 +36,8 @@ def _tick_quality_stats(days: int = 14) -> dict[str, Any]:
         if s.get("count", 0) < 3:
             return {}
         return {
-            "avg": s.get("avg_score"),
-            "last_5_avg": s.get("last_5_avg"),
+            "avg": s.get("avg_score_pct") if s.get("avg_score_pct") is not None else s.get("avg_score"),
+            "last_5_avg": s.get("last_5_avg_pct") if s.get("last_5_avg_pct") is not None else s.get("last_5_avg"),
             "trend": s.get("trend"),
             "samples": s.get("count"),
         }
@@ -394,7 +394,9 @@ def _tick_scores_in_window(start: datetime, end: datetime) -> list[int]:
         if ts is None or ts < start or ts > end:
             continue
         try:
-            out.append(int(e.get("score") or 0))
+            from core.services.agent_self_evaluation import comparable_score
+            pct = comparable_score(e)
+            out.append(int(round(pct)) if pct is not None else int(e.get("score") or 0))
         except (TypeError, ValueError):  # en score der ikke kan læses tælles ikke med
             continue
     return out

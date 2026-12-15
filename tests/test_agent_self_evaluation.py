@@ -691,3 +691,54 @@ def test_opsummering_advarer_ved_blandet_rubrik():
     with patch("core.services.agent_self_evaluation.load_json", return_value=evals):
         s = tick_quality_summary(days=7)
     assert s["rubric_versions"] == [1, 2] and "rubric_warning" in s
+
+
+# ── 15/12-2026 efterarbejde: sammenlignelig score + had_priorities ──────────
+
+def test_comparable_score_v1_traekker_nyhed_fra_via_noterne():
+    from core.services.agent_self_evaluation import comparable_score
+    v1 = {"score": 100, "notes": [
+        "sund tid (100ms) → 10p", "59 daemoner kørt → 10p",
+        "reaktion: x → 45p", "nyhed: 1 af 1 handlinger var nye → 35p"]}
+    assert comparable_score(v1) == 100.0  # 65/65
+    v1_gentaget = {"score": 65, "notes": [
+        "sund tid (100ms) → 10p", "59 daemoner kørt → 10p",
+        "reaktion: x → 45p", "nyhed: samme → 0p"]}
+    assert comparable_score(v1_gentaget) == 100.0, "gentaget korrekt handling er fuld score"
+
+
+def test_comparable_score_v2_er_procent_af_score_max():
+    from core.services.agent_self_evaluation import comparable_score
+    assert comparable_score({"rubric_version": 2, "score_max": 90, "score": 90}) == 100.0
+    assert comparable_score({"rubric_version": 2, "score_max": 90, "score": 45}) == 50.0
+
+
+def test_blandet_vindue_sammenligner_ikke_raa_tal():
+    nu = datetime.now(UTC)
+    v1 = {"score": 65, "notes": ["sund tid (1ms) → 10p", "d → 10p", "reaktion: x → 45p",
+                                 "nyhed: samme → 0p"]}
+    evals = [dict(v1, evaluated_at=(nu - timedelta(minutes=10 + i)).isoformat()) for i in range(6)]
+    evals += [{"evaluated_at": (nu - timedelta(minutes=i)).isoformat(),
+               "rubric_version": 2, "score_max": 90, "score": 90} for i in range(6)]
+    with patch("core.services.agent_self_evaluation.load_json", return_value=evals):
+        s = tick_quality_summary()
+    assert s["avg_score_pct"] == 100.0
+    assert s["trend"] in ("stable", "locked")  # raat ville give 65 → 90 = «improving»
+    assert "rubric_warning" in s
+
+
+def test_had_priorities_skelner_intet_krav_fra_handlede_alligevel():
+    with patch("core.services.agent_self_evaluation.load_json", return_value=[]), \
+         patch("core.services.agent_self_evaluation.save_json"):
+        stille = evaluate_tick_quality(tick_result={
+            "elapsed_ms": 100,
+            "phases": {"sense": {}, "reflect": {"priorities": ["advance_goals"]},
+                       "act": {"kind": "productive_idle", "actions": ["x"]}}})
+        krav = evaluate_tick_quality(tick_result={
+            "elapsed_ms": 100,
+            "phases": {"sense": {"active_goals": [1]},
+                       "reflect": {"priorities": ["advance_goals"]},
+                       "act": {"kind": "productive_idle", "actions": ["x"]}}})
+    assert stille["had_priorities"] is False and stille["had_signal"] is False
+    assert stille["priority_count"] == 1 and stille["actions"], "handlede alligevel"
+    assert krav["had_priorities"] is True and krav["had_signal"] is True

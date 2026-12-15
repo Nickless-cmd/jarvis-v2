@@ -400,3 +400,20 @@ def test_add_candidate_tager_sessionen_naar_konteksten_er_tom(db, monkeypatch):
                           text="Skal tandlægetiden ligge fast om torsdagen?")
     assert r2["status"] == "added"
     assert [c["user_id"] for c in PC.list_pending() if c["candidate_id"] == r2["candidate_id"]] == [""]
+
+
+def test_dedup_er_pr_bruger_ikke_paa_tvaers(db):
+    tekst = "Husk at svare på mailen om iOS-testen i morgen"
+    a = PC.add_candidate(source="x", text=tekst, kind="note", user_id=BJOERN)
+    b = PC.add_candidate(source="x", text=tekst, kind="note", user_id=MICHELLE)
+    c = PC.add_candidate(source="x", text=tekst, kind="note", user_id=MICHELLE)
+    assert a["status"] == "added" and b["status"] == "added"
+    assert b["candidate_id"] != a["candidate_id"]
+    assert c["status"] == "duplicate" and c["candidate_id"] == b["candidate_id"]
+
+
+def test_kind_cap_og_kerne_dedup_laekker_ikke_mellem_brugere(db):
+    for i in range(PC._MAX_AABNE_PER_KIND):
+        PC.add_candidate(source="x", text=f"unikt emne nummer {i} alfa{i} beta{i}", kind="q", user_id=BJOERN)
+    r = PC.add_candidate(source="x", text="helt andet gamma delta epsilon", kind="q", user_id=MICHELLE)
+    assert r["status"] == "added"

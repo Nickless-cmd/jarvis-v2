@@ -117,6 +117,9 @@ _KNOWN_READ_TOOLS = frozenset({
     "read_file", "find_files", "search", "semantic_search_code", "find_symbol", "find_usages",
     "read_tool_result", "web_search", "web_fetch", "agent_note",
 })
+#: Vaerktoejer hvor ``/work/...`` er et worktree-alias (jf. agent_runtime_base._CONFINED_TOOL_NAMES).
+_WORKTREE_ALIAS_TOOLS = frozenset({"read_file", "find_files", "search", "write_file", "edit_file"})
+_FILE_WRITE_TOOLS = frozenset({"write_file", "edit_file"})
 _EXTERNAL_WRITE_TOOLS = frozenset({"gmail_send", "calendar_create_event", "docs_append", "sheets_write"})
 _DELEGATION_TOOLS = frozenset({"Task", "dispatch_agent", "spawn_agent_task"})
 _WRITE_SUBAGENT_TYPES = frozenset({"executor", "builder", "coder", "code"})
@@ -249,7 +252,7 @@ def _mandate_verdict(*, mandate: dict[str, Any], assignment: dict[str, Any],
     roots = [str(r) for r in mandate.get("workspace_roots") or []]
     for key, value in arguments.items():
         if effect != "worktree-write" and key in _PATH_KEYS and isinstance(value, str):
-            is_alias = (name == "read_file" and key == "path" and
+            is_alias = (name in _WORKTREE_ALIAS_TOOLS and key == "path" and
                         mandate.get("tool_policy") == "worktree-write" and
                         (value == "/work" or value.startswith("/work/")))
             inside = (_worktree_read_inside_mandate(value, assignment, mandate, roots)
@@ -311,6 +314,10 @@ def gate(*, agent: dict[str, Any], run_id: str, tc: dict[str, Any], resume_appro
     from core.runtime import db_agent_mandate
 
     mandate = db_agent_mandate.get(assignment_id=a["assignment_id"])
+    if mandate is None and lease is not None and name in _FILE_WRITE_TOOLS:
+        # Fraværende mandat må ikke blive til «ingen grænse» for en fenced worker's filskrivning.
+        return _mandate_denied("mandat mangler for assignmentet", name=name,
+                               assignment_id=a["assignment_id"])
     if mandate is not None:
         verdict, reason = _mandate_verdict(mandate=mandate, assignment=a, name=name, arguments=args)
         if verdict == "inside":

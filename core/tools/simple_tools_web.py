@@ -109,8 +109,105 @@ def _observe_research_result(tool_name: str, result: object) -> None:
         logger.debug("research evidence observer failed", exc_info=True)
 
 
+def _confined_start(args: dict[str, Any], root: str) -> str:
+    return str(args.get("path") or "").strip() or root
+
+
+_CONFINED_SEARCH_PRUNE = frozenset({".git", "node_modules", "__pycache__", ".claude", "dist", "build"})
+_CONFINED_SEARCH_MAX_BYTES = 2_000_000
+
+
+def _exec_search_confined(args: dict[str, Any], root: str) -> dict[str, Any]:
+    """Bundet søgning: descriptor-gennemgang + descriptor-aabning pr. fil (ingen rg/grep-subprocess)."""
+    import fnmatch
+    from core.tools.confined_open import (
+        ConfinementError, open_regular_file_under, walk_files_under)
+    pattern = str(args.get("pattern") or "").strip()
+    file_glob = str(args.get("glob") or "").strip()
+    flags = (re.IGNORECASE if args.get("ignore_case") else 0)
+    multiline = bool(args.get("multiline", False))
+    if multiline:
+        flags |= re.DOTALL | re.MULTILINE
+    try:
+        rx = re.compile(pattern, flags)
+    except re.error as exc:  # ugyldigt regex returneres som eksplicit fejl til kalderen
+        return {"error": f"invalid pattern: {exc}", "status": "error"}
+    start = _confined_start(args, root)
+    out: list[str] = []
+    try:
+        for full, _size, _mt in walk_files_under(
+                root, start, prune=_CONFINED_SEARCH_PRUNE):
+            name = os.path.basename(full)
+            if name.endswith((".db", "-wal", "-shm")) or ".sqlite" in name:
+                continue
+            rel = os.path.relpath(full, start if os.path.isdir(start) else os.path.dirname(start))
+            if file_glob and not (fnmatch.fnmatch(name, file_glob) or fnmatch.fnmatch(rel, file_glob)):
+                continue
+            try:
+                fd = open_regular_file_under(root, full)
+            except ConfinementError as exc:
+                if exc.code == "LEASE_LOST":
+                    raise
+                continue
+            with os.fdopen(fd, "rb") as f:
+                raw = f.read(_CONFINED_SEARCH_MAX_BYTES)
+            if b"\x00" in raw[:8192]:
+                continue
+            text = raw.decode("utf-8", errors="replace")
+            if multiline:
+                for m in rx.finditer(text):
+                    out.append(f"{rel}:{text.count(chr(10), 0, m.start()) + 1}:{m.group(0).splitlines()[0] if m.group(0) else ''}")
+                    if len(out) >= MAX_SEARCH_RESULTS:
+                        break
+            else:
+                for nr, line in enumerate(text.split("\n"), 1):
+                    if rx.search(line):
+                        out.append(f"{rel}:{nr}:{line}")
+                        if len(out) >= MAX_SEARCH_RESULTS:
+                            break
+            if len(out) >= MAX_SEARCH_RESULTS:
+                break
+    except ConfinementError as exc:  # fejlen returneres til kalderen som en eksplicit fejlstatus
+        return {"error": f"soegning afvist ({exc.code})", "status": "error", "code": exc.code}
+    bounded = [ln if len(ln) <= MAX_SEARCH_LINE_CHARS else _clip_text(ln, limit=MAX_SEARCH_LINE_CHARS)
+               for ln in out]
+    if bounded:
+        return {"text": "\n".join(bounded), "match_count": len(bounded), "status": "ok", "confined": True}
+    return {"text": f"[no matches] — søgt i bundet rod efter {pattern!r}", "match_count": 0,
+            "engine": "confined", "status": "ok", "confined": True}
+
+
+def _exec_find_files_confined(args: dict[str, Any], root: str) -> dict[str, Any]:
+    import fnmatch
+    from core.tools.confined_open import ConfinementError, walk_files_under
+    pattern = str(args.get("pattern") or "").strip()
+    start = _confined_start(args, root)
+    deep = "**" in pattern or "/" in pattern
+    rx = _glob_to_regex(pattern) if deep else None
+    found: list[tuple[str, int, float]] = []
+    try:
+        for full, size, mt in walk_files_under(root, start, prune=_FIND_PRUNE_DIRS):
+            if deep:
+                rel = os.path.relpath(full, start).replace(os.sep, "/")
+                hit = bool(rx.match(rel))
+            else:
+                hit = fnmatch.fnmatch(os.path.basename(full), pattern)
+            if hit:
+                found.append((full, size, mt))
+            if len(found) >= MAX_FIND_RESULTS * 10:
+                break
+    except ConfinementError as exc:  # fejlen returneres til kalderen som en eksplicit fejlstatus
+        return {"error": f"soegning afvist ({exc.code})", "status": "error", "code": exc.code}
+    found.sort(key=lambda t: t[2], reverse=True)
+    entries = [f"{p} ({sz}B)" for p, sz, _ in found[:MAX_FIND_RESULTS]]
+    return {"text": "\n".join(entries) if entries else "[no matches]", "match_count": len(entries),
+            "timed_out": False, "status": "ok", "confined": True}
+
+
 def _exec_search(args: dict[str, Any]) -> dict[str, Any]:
     pattern = str(args.get("pattern") or "").strip()
+    if pattern and args.get("_runtime_confine_root"):
+        return _exec_search_confined(args, str(args["_runtime_confine_root"]))
     search_path = str(args.get("path") or "").strip() or str(PROJECT_ROOT)
     file_glob = str(args.get("glob") or "").strip()
     multiline = bool(args.get("multiline", False))
@@ -246,6 +343,8 @@ def _exec_search(args: dict[str, Any]) -> dict[str, Any]:
 
 def _exec_find_files(args: dict[str, Any]) -> dict[str, Any]:
     pattern = str(args.get("pattern") or "").strip()
+    if pattern and args.get("_runtime_confine_root"):
+        return _exec_find_files_confined(args, str(args["_runtime_confine_root"]))
     search_path = str(args.get("path") or "").strip() or str(PROJECT_ROOT)
     if not pattern:
         return {"error": "pattern is required", "status": "error"}

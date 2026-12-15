@@ -527,6 +527,96 @@ def _trust_giver_adgang(args: dict[str, Any]) -> bool:
         return False
 
 
+def _confined_gate(args: dict[str, Any], path: str, kind: str) -> tuple[Path, dict[str, Any] | None]:
+    """Klassifikation for bundet skrivning. Ingen resolve()/canonicalize: stien er ``normpath``."""
+    target = Path(os.path.normpath(path))
+    _session_id = args.get("_runtime_session_id") or args.get("_session_id") or "default"
+    from core.services.gate_execution import check_file
+    _ec = check_file(str(target), session_id=str(_session_id), kind=kind)
+    if _ec.classification == "blocked":
+        return target, {"error": f"{kind.title()} blocked for safety: {path}", "status": "blocked"}
+    if _ec.classification == "guard_blocked":
+        return target, {"status": "guard_blocked", "error": _ec.reason}
+    if _ec.classification == "approval" and not _trust_giver_adgang(args):
+        return target, {"status": "approval_needed", "path": str(target),
+                        "message": f"{kind.title()} of {path} requires your approval. Please confirm in chat."}
+    return target, None
+
+
+def _exec_write_file_confined(args: dict[str, Any], path: str, content: str) -> dict[str, Any]:
+    """Skrivning i bundet scope: descriptor-relativ aabning, ingen .enc, ingen omdirigering."""
+    from core.tools.confined_open import ConfinementError, open_writable_under, write_all_fd
+    root = str(args.get("_runtime_confine_root") or "")
+    if path.endswith(".enc"):
+        return {"error": "krypterede filer kan ikke skrives i bundet scope",
+                "status": "error", "code": "ENCRYPTED_DENIED"}
+    target, refused = _confined_gate(args, path, "write")
+    if refused:
+        return refused
+    data = content.encode("utf-8")
+    try:
+        fd = open_writable_under(root, path, create=True, create_parents=True)
+        try:
+            write_all_fd(fd, data)
+        finally:
+            os.close(fd)
+    except ConfinementError as exc:  # fejlen returneres til kalderen som en eksplicit fejlstatus
+        return {"error": f"filen kan ikke skrives sikkert ({exc.code})", "status": "error", "code": exc.code}
+    except OSError as exc:  # I/O-fejlen returneres som eksplicit fejlstatus til kalderen
+        return {"error": f"skrivning fejlede ({type(exc).__name__})", "status": "error"}
+    return {"status": "ok", "path": str(target), "bytes_written": len(data),
+            "linjer_tilfoejet": linjetal("", content, 1)[0], "linjer_fjernet": 0, "confined": True}
+
+
+def _exec_edit_file_confined(args: dict[str, Any], path: str, old_text: str, new_text: str) -> dict[str, Any]:
+    """Redigering i bundet scope: ÉN read-write descriptor til laes og skriv (ingen TOCTOU)."""
+    from core.tools.confined_open import ConfinementError, open_writable_under, write_all_fd
+    root = str(args.get("_runtime_confine_root") or "")
+    if path.endswith(".enc"):
+        return {"error": "krypterede filer kan ikke redigeres i bundet scope",
+                "status": "error", "code": "ENCRYPTED_DENIED"}
+    target, refused = _confined_gate(args, path, "edit")
+    if refused:
+        return refused
+    replace_all = bool(args.get("replace_all", False))
+    expected = args.get("expected_replacements")
+    try:
+        fd = open_writable_under(root, path)
+    except ConfinementError as exc:  # fejlen returneres til kalderen som en eksplicit fejlstatus
+        return {"error": f"filen kan ikke aabnes sikkert ({exc.code})", "status": "error", "code": exc.code}
+    try:
+        try:
+            with os.fdopen(os.dup(fd), "rb") as rf:
+                content = rf.read().decode("utf-8", errors="replace")
+            if old_text not in content:
+                return {"error": "old_text not found in file", "status": "error"}
+            count = content.count(old_text)
+            if count > 1 and not replace_all:
+                return {"error": f"old_text matches {count} locations — be more specific, "
+                                 f"or pass replace_all=true to rename every occurrence",
+                        "status": "error", "match_count": count}
+            if expected is not None:
+                try:
+                    exp = int(expected)
+                except Exception:  # ugyldig int returneres som eksplicit fejl til kalderen
+                    return {"error": "expected_replacements must be an integer", "status": "error"}
+                if count != exp:
+                    return {"error": f"expected {exp} matches but found {count}",
+                            "status": "error", "match_count": count}
+            replacements = count if replace_all else 1
+            new_content = content.replace(old_text, new_text, -1 if replace_all else 1)
+            write_all_fd(fd, new_content.encode("utf-8"))
+        finally:
+            os.close(fd)
+    except ConfinementError as exc:  # fejlen returneres til kalderen som en eksplicit fejlstatus
+        return {"error": f"filen kan ikke skrives sikkert ({exc.code})", "status": "error", "code": exc.code}
+    except OSError as exc:  # I/O-fejlen returneres som eksplicit fejlstatus til kalderen
+        return {"error": f"redigering fejlede ({type(exc).__name__})", "status": "error"}
+    _plus, _minus = linjetal(old_text, new_text, replacements)
+    return {"status": "ok", "path": str(target), "replacements": replacements,
+            "linjer_tilfoejet": _plus, "linjer_fjernet": _minus, "confined": True}
+
+
 def _exec_write_file(args: dict[str, Any]) -> dict[str, Any]:
     from core.tools.simple_tools import _canonicalize_workspace_target
 
@@ -534,6 +624,8 @@ def _exec_write_file(args: dict[str, Any]) -> dict[str, Any]:
     content = str(args.get("content") or "")
     if not path:
         return {"error": "path is required", "status": "error"}
+    if args.get("_runtime_confine_root"):
+        return _exec_write_file_confined(args, path, content)
 
     target = Path(path).expanduser().resolve()
     target, redirected_from = _canonicalize_workspace_target(target)
@@ -660,6 +752,8 @@ def _exec_edit_file(args: dict[str, Any]) -> dict[str, Any]:
     expected_replacements = args.get("expected_replacements")
     if not path or not old_text:
         return {"error": "path and old_text are required", "status": "error"}
+    if args.get("_runtime_confine_root"):
+        return _exec_edit_file_confined(args, path, old_text, new_text)
 
     target = Path(path).expanduser().resolve()
     target, redirected_from = _canonicalize_workspace_target(target)

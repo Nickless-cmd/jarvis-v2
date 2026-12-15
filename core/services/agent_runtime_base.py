@@ -236,6 +236,10 @@ _PATH_ARG_KEYS = ("path", "cwd", "file_path", "directory", "pattern", "glob")
 #: Vaerktoejerne der SELV lever inde i bwrap-sandkassen, hvor ``/work`` er sand.
 _SANDBOX_TOOL_NAMES = frozenset({"wt_bash", "wt_write_file"})
 
+#: Native vaerktoejer der laeser/skriver filer under ``/work`` og derfor aabner via
+#: ``core.tools.confined_open`` (descriptor-relativt) naar worktree'et er verificeret.
+_CONFINED_TOOL_NAMES = frozenset({"read_file", "find_files", "search", "write_file", "edit_file"})
+
 
 def _worktree_path_for_agent(agent_id: str) -> str:
     """Agentens faktiske worktree-sti, eller ``""`` hvis den ikke har et."""
@@ -312,6 +316,7 @@ def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
         # Workerens lease er udloebet eller overtaget: intet nyt vaerktoejskald (§9).
         return json.dumps({"status": "error", "code": "LEASE_LOST",
                            "error": "workerens lease er ikke laengere gaeldende"})
+    agent: dict[str, Any] = {}
     try:
         agent = get_agent_registry_entry(agent_id) or {}
         context = json.loads(str(agent.get("context_json") or "{}"))
@@ -387,11 +392,22 @@ def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
                     return json.dumps({"status": "error", "code": "INVALID_SCOPE",
                                        "error": "workerens worktree kunne ikke verificeres"})
                 _map_work_root(arguments, path)
-                if name == "read_file" and str(arguments.get("path") or "").startswith(
-                        path.rstrip("/") + "/"):
+                _p = str(arguments.get("path") or "")
+                if name in _CONFINED_TOOL_NAMES and (
+                        _p == path.rstrip("/") or _p.startswith(path.rstrip("/") + "/")):
                     # Samme verificerede worktree styrer den FAKTISKE aabning (descriptor).
                     arguments["_runtime_confine_root"] = path
         else:
+            _bound = str(agent.get("owner_user_id") or "") not in ("", "legacy_unscoped")
+            _alias = any(isinstance(arguments.get(key), str) and
+                         (arguments[key] == "/work" or arguments[key].startswith("/work/"))
+                         for key in _PATH_ARG_KEYS)
+            if _bound and _alias:
+                # En BUNDET agent uden lease-scope maa ikke have /work oversat via et
+                # nyt "aabent assignment for agenten"-opslag (andet opslag, anden ressource).
+                return json.dumps({"status": "error", "code": "INVALID_SCOPE",
+                                   "error": "bundet agent uden verificeret assignment-scope"})
+            # Legacy (ubundet) agent: uaendret adfaerd.
             _map_work_root(arguments, _worktree_path_for_agent(agent_id))
     try:
         from core.tools.simple_tools import execute_tool

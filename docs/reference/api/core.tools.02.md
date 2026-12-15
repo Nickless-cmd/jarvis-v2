@@ -35,9 +35,12 @@ _Fil-tool executors (read_file / write_file / edit_file / read_tool_result /_
 | function | `_exec_read_tool_result` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L379) |
 | function | `_exec_read_self_docs` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L473) |
 | function | `_trust_giver_adgang` | `(args)` | Har dette kald adgang til at springe «uden for workspace»-kortet over? | [src](../../../core/tools/file_tools_exec.py#L489) |
-| function | `_exec_write_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L530) |
-| function | `linjetal` | `(gammel, ny, erstatninger)` | (tilføjet, fjernet) for én erstatning ganget op — git-diff-semantik. | [src](../../../core/tools/file_tools_exec.py#L621) |
-| function | `_exec_edit_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L653) |
+| function | `_confined_gate` | `(args, path, kind)` | Klassifikation for bundet skrivning. Ingen resolve()/canonicalize: stien er ``normpath``. | [src](../../../core/tools/file_tools_exec.py#L530) |
+| function | `_exec_write_file_confined` | `(args, path, content)` | Skrivning i bundet scope: descriptor-relativ aabning, ingen .enc, ingen omdirigering. | [src](../../../core/tools/file_tools_exec.py#L546) |
+| function | `_exec_edit_file_confined` | `(args, path, old_text, new_text)` | Redigering i bundet scope: ÉN read-write descriptor til laes og skriv (ingen TOCTOU). | [src](../../../core/tools/file_tools_exec.py#L571) |
+| function | `_exec_write_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L620) |
+| function | `linjetal` | `(gammel, ny, erstatninger)` | (tilføjet, fjernet) for én erstatning ganget op — git-diff-semantik. | [src](../../../core/tools/file_tools_exec.py#L713) |
+| function | `_exec_edit_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L745) |
 
 ## `core/tools/force_handlers.py`
 _Force-handlere — værktøjer der kører EFTER et menneske har godkendt._

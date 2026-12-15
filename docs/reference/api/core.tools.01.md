@@ -328,10 +328,16 @@ _Descriptorbaseret, race-fri aabning af en fil under en worktree-rod._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ConfinementError` | `` | Stien kan ikke aabnes sikkert under roden. ``code`` er stabil til evidens. | [src](../../../core/tools/confined_open.py#L18) |
-| method | `ConfinementError.__init__` | `(self, code, message=…)` | — | [src](../../../core/tools/confined_open.py#L21) |
-| function | `_supported` | `()` | — | [src](../../../core/tools/confined_open.py#L26) |
-| function | `open_regular_file_under` | `(root, path)` | Aabn ``path`` (absolut, under ``root``) skrivebeskyttet; returnér fd. | [src](../../../core/tools/confined_open.py#L31) |
+| class | `ConfinementError` | `` | Stien kan ikke aabnes sikkert under roden. ``code`` er stabil til evidens. | [src](../../../core/tools/confined_open.py#L29) |
+| method | `ConfinementError.__init__` | `(self, code, message=…)` | — | [src](../../../core/tools/confined_open.py#L32) |
+| function | `_supported` | `()` | — | [src](../../../core/tools/confined_open.py#L37) |
+| function | `_require_authority` | `()` | Fail closed: kun en stadig gaeldende lease (eller ingen scope = legacy) maa aabne. | [src](../../../core/tools/confined_open.py#L42) |
+| function | `_split` | `(root, path, *, allow_root=…)` | — | [src](../../../core/tools/confined_open.py#L57) |
+| function | `_descend` | `(root_p, comps, *, create=…)` | Aabn mappen ``root/comps`` komponent for komponent (O_NOFOLLOW). Kalderen ejer fd'en. | [src](../../../core/tools/confined_open.py#L69) |
+| function | `open_regular_file_under` | `(root, path)` | Aabn ``path`` (absolut, under ``root``) skrivebeskyttet; returnér fd. | [src](../../../core/tools/confined_open.py#L95) |
+| function | `open_writable_under` | `(root, path, *, create=…, create_parents=…)` | Aabn ``path`` til laes+skriv UDEN at afkorte; returnér fd (kalderen ejer den). | [src](../../../core/tools/confined_open.py#L124) |
+| function | `write_all_fd` | `(fd, data)` | Erstat filens indhold med ``data`` via fd'en; tjekker autoriteten FOER afkortning. | [src](../../../core/tools/confined_open.py#L155) |
+| function | `walk_files_under` | `(root, start, *, prune=…, max_files=…)` | Gennemgaa almindelige filer under ``start`` (inden for ``root``) uden at foelge symlinks. | [src](../../../core/tools/confined_open.py#L166) |
 
 ## `core/tools/copilot_tool_pruning.py`
 _Contextual tool pruning for GitHub Copilot / OpenAI-compatible providers._

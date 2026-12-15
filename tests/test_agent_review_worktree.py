@@ -61,3 +61,25 @@ def test_reviewed_worktree_fejl_vaelter_ikke_runnet(monkeypatch):
 
     monkeypatch.setattr(appr, "get_review_basis", boom)
     assert cli.reviewed_worktree("asg-r", OWNER) == ""
+
+
+def test_pool_reviewer_work_stien_mappes_til_builderens_worktree(monkeypatch, tmp_path):
+    from core.runtime import db_agent_contract as c
+    from core.services import agent_runtime_base as base
+
+    wt_dir = tmp_path / "wt"
+    wt_dir.mkdir()
+    monkeypatch.setattr(c, "open_assignment_for_agent",
+                        lambda agent_id: {"assignment_id": "asg-r", "owner_user_id": OWNER})
+    _patch(monkeypatch, basis={"builder_assignment_id": "asg-b"},
+           builder={"assignment_id": "asg-b", "owner_user_id": OWNER},
+           wt=None)
+    from core.services import agent_worktrees as wtm
+    monkeypatch.setattr(wtm, "get_for_assignment",
+                        lambda **kw: {"path": str(wt_dir), "status": "retained"}
+                        if kw["assignment_id"] == "asg-b" else None)
+    root = base._worktree_path_for_agent("agent-r")
+    assert root == os.path.realpath(str(wt_dir))
+    args = {"path": "/work/core/x.py"}
+    base._map_work_root(args, root)
+    assert args["path"] == root + "/core/x.py"

@@ -247,7 +247,13 @@ def _worktree_path_for_agent(agent_id: str) -> str:
             return ""
         wt = wtm.get_for_assignment(owner_user_id=a["owner_user_id"],
                                     assignment_id=a["assignment_id"])
-        return str((wt or {}).get("path") or "")
+        own = str((wt or {}).get("path") or "")
+        if own:
+            return own
+        # En reviewer har intet eget worktree; dens `/work` er builderens bevarede
+        # worktree (side-4544bc4a20), så fil-værktøjerne finder koden uden `find /`.
+        from core.services.agent_cli_backend import reviewed_worktree
+        return reviewed_worktree(str(a["assignment_id"]), str(a["owner_user_id"]))
     except Exception:                     # et opslag der fejler maa ikke vaelte kaldet
         return ""
 

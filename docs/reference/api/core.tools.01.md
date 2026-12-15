@@ -323,6 +323,16 @@ _Consent wrapper shared by registered computer tools._
 |---|---|---|---|---|
 | function | `_med_samtykke` | `(navn, fn)` | — | [src](../../../core/tools/computer_consent_wrapper.py#L7) |
 
+## `core/tools/confined_open.py`
+_Descriptorbaseret, race-fri aabning af en fil under en worktree-rod._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ConfinementError` | `` | Stien kan ikke aabnes sikkert under roden. ``code`` er stabil til evidens. | [src](../../../core/tools/confined_open.py#L18) |
+| method | `ConfinementError.__init__` | `(self, code, message=…)` | — | [src](../../../core/tools/confined_open.py#L21) |
+| function | `_supported` | `()` | — | [src](../../../core/tools/confined_open.py#L26) |
+| function | `open_regular_file_under` | `(root, path)` | Aabn ``path`` (absolut, under ``root``) skrivebeskyttet; returnér fd. | [src](../../../core/tools/confined_open.py#L31) |
+
 ## `core/tools/copilot_tool_pruning.py`
 _Contextual tool pruning for GitHub Copilot / OpenAI-compatible providers._
 
@@ -500,18 +510,4 @@ _Jarvis' desktop som ét kaldbart værktøj — ni medlemmer i én handling._
 | function | `_koer` | `(action, args)` | Udfør én handling. Aldrig exception — en fejl er et svar, ikke et crash. | [src](../../../core/tools/desktop_tools.py#L106) |
 | function | `_exec_jarvis_desktop` | `(args)` | — | [src](../../../core/tools/desktop_tools.py#L178) |
 | function | `_nr` | `(desc)` | — | [src](../../../core/tools/desktop_tools.py#L189) |
-
-## `core/tools/document_create_tools.py`
-_Opret-dokumenter: Word, Excel, PowerPoint og PDF._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_udgiv` | `(sti, filnavn, args=…)` | Send en genereret fil gennem den ene udlevering der findes. | [src](../../../core/tools/document_create_tools.py#L52) |
-| function | `_filnavn` | `(raa, standard_navn, endelse)` | Sikrér en brugbar fil-endelse; ellers tilføj den. | [src](../../../core/tools/document_create_tools.py#L79) |
-| function | `_linjer` | `(indhold)` | Normalisér `indhold` til linjer — accepterer streng eller liste. | [src](../../../core/tools/document_create_tools.py#L88) |
-| function | `_blokke` | `(linjer)` | Parse linjer til (slags, tekst, niveau). | [src](../../../core/tools/document_create_tools.py#L95) |
-| function | `_exec_pdf_create` | `(args)` | Opret en PDF af overskrifter, afsnit og punktopstilling. | [src](../../../core/tools/document_create_tools.py#L240) |
-| function | `_exec_docx_create` | `(args)` | Opret et Word-dokument af overskrifter, afsnit og punktopstilling. | [src](../../../core/tools/document_create_tools.py#L310) |
-| function | `_exec_xlsx_create` | `(args)` | Opret et regneark. `ark` = [{navn, kolonner, rækker}] eller `rækker`. | [src](../../../core/tools/document_create_tools.py#L349) |
-| function | `_exec_pptx_create` | `(args)` | Opret en præsentation. `slides` = [{titel, punkter, note}]. | [src](../../../core/tools/document_create_tools.py#L455) |
 

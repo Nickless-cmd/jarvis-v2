@@ -387,6 +387,10 @@ def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
                     return json.dumps({"status": "error", "code": "INVALID_SCOPE",
                                        "error": "workerens worktree kunne ikke verificeres"})
                 _map_work_root(arguments, path)
+                if name == "read_file" and str(arguments.get("path") or "").startswith(
+                        path.rstrip("/") + "/"):
+                    # Samme verificerede worktree styrer den FAKTISKE aabning (descriptor).
+                    arguments["_runtime_confine_root"] = path
         else:
             _map_work_root(arguments, _worktree_path_for_agent(agent_id))
     try:
@@ -394,6 +398,15 @@ def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
         result = execute_tool(name, arguments)
     except Exception as exc:
         return json.dumps({"status": "error", "error": str(exc)[:400]})
+    if scoped_assignment:
+        # Revoke/lease-tab-linearisering: tabt autoritet foer publicering => intet resultat leveres.
+        try:
+            still = scope_is_current()
+        except Exception:
+            still = False
+        if not still:
+            return json.dumps({"status": "error", "code": "LEASE_LOST",
+                               "error": "workerens lease blev tabt foer resultatet blev leveret"})
     try:
         # default=str: bytes/BLOB-felter (fx db_query) vælter ikke serialiseringen.
         return json.dumps(result, ensure_ascii=False, default=str)[:4000]

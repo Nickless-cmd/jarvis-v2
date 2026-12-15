@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/no_reply_tools.py`
+_no_reply — det terminale udfald: turen slutter med stilhed og et spor._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_nyeste_brugerbesked` | `(session_id)` | Den persisterede brugerbesked turen svarer på — eller "" hvis ingen. | [src](../../../core/tools/no_reply_tools.py#L44) |
+| function | `_uafsluttet` | `(session_id)` | Er der noget uafsluttet i denne session? ``""`` = nej. | [src](../../../core/tools/no_reply_tools.py#L72) |
+| function | `_exec_no_reply` | `(args)` | — | [src](../../../core/tools/no_reply_tools.py#L112) |
+
 ## `core/tools/notification_tools.py`
 _Native tools til notifikations-præferencer (notif-routing spec §4)._
 
@@ -517,23 +526,4 @@ _Tool definitions catalog for Jarvis' visible-lane tools._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_tilfoej_runde_etiket` | `(defs, navne)` | Giv de navngivne vaerktoejer `runde_etiket`, hvis de ikke har det. | [src](../../../core/tools/simple_tools_definitions.py#L3909) |
-
-## `core/tools/simple_tools_enforcement.py`
-_Commit-enforcement (repo-state attachment) for Jarvis' tool results._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_normalize_touched_path` | `(raw)` | Normalize a mutated path to repo-relative POSIX form when inside PROJECT_ROOT. | [src](../../../core/tools/simple_tools_enforcement.py#L25) |
-| function | `_extract_mutated_paths` | `(tool_name, args)` | Extract file paths mutated by a file-writing tool call. | [src](../../../core/tools/simple_tools_enforcement.py#L42) |
-| function | `_repo_state_record_touched_paths` | `(session_id, paths)` | Record repo paths mutated by this session for commit-ownership checks. | [src](../../../core/tools/simple_tools_enforcement.py#L68) |
-| function | `get_session_touched_paths` | `(session_id)` | Return normalized file paths mutated in this session since last commit. | [src](../../../core/tools/simple_tools_enforcement.py#L92) |
-| function | `record_session_commit` | `(session_id, committed_paths=…)` | Remove committed paths from the session's touched-path list and update counter. | [src](../../../core/tools/simple_tools_enforcement.py#L106) |
-| function | `_repo_state_session_key` | `(session_id)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L130) |
-| function | `_repo_state_get_counter` | `(session_id)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L134) |
-| function | `_repo_state_bump_counter` | `(session_id, delta=…)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L145) |
-| function | `_repo_state_reset_counter` | `(session_id)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L159) |
-| function | `_detect_git_commit_in_bash` | `(command, stdout)` | True when raw Git or the attributed wrapper completed a commit. | [src](../../../core/tools/simple_tools_enforcement.py#L171) |
-| function | `_attach_repo_state` | `(result, *, session_id, bumped=…, bash_command=…)` | Augmenter tool-result med _repo_state-blok. Idempotent ved fejl. | [src](../../../core/tools/simple_tools_enforcement.py#L185) |
-| function | `_enforce_wrapper` | `(tool_name, fn)` | Returner en wrapper der attacher _repo_state efter fn er kørt. | [src](../../../core/tools/simple_tools_enforcement.py#L256) |
-| function | `_commit_enforcement_session_id` | `(args)` | — | [src](../../../core/tools/simple_tools_enforcement.py#L282) |
 

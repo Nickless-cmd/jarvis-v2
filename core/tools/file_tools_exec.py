@@ -13,6 +13,7 @@ opstår import-cyklus ved modul-load. Re-eksporteres fra simple_tools for bagudk
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -168,16 +169,21 @@ def _noter_laesning(target: Path, args: dict[str, Any]) -> None:
     _record_active_file(str(target), "read", args)
 
 
-def _laes_stor_fil(target: Path, args: dict[str, Any]) -> dict[str, Any]:
+def _laes_stor_fil(target: Path, args: dict[str, Any], *, opened: Any = None) -> dict[str, Any]:
     """Læs en STOR fil uden at indlæse den: afvis binære, stream et linjeinterval, ellers
     returnér begyndelsen. Hukommelsen er afgrænset af `MAX_READ_CHARS` og `MAX_LINJE_BYTES`,
     uanset filens størrelse. `total_lines` kendes ikke (det kræver en fuld gennemlæsning)."""
     from core.tools.simple_tools import MAX_READ_CHARS
 
-    size = target.stat().st_size
+    size = os.fstat(opened.fileno()).st_size if opened is not None else target.stat().st_size
     try:
-        with target.open("rb") as f:
-            proeve = f.read(_BINAER_PROEVE_BYTES)
+        if opened is not None:
+            opened.seek(0)
+            proeve = opened.read(_BINAER_PROEVE_BYTES)
+            opened.seek(0)
+        else:
+            with target.open("rb") as f:
+                proeve = f.read(_BINAER_PROEVE_BYTES)
     except PermissionError:  # svares som en fejl til modellen, ikke som et nedbrud
         return {"error": f"Permission denied: {target}", "status": "error"}
     if b"\x00" in proeve:
@@ -210,7 +216,8 @@ def _laes_stor_fil(target: Path, args: dict[str, Any]) -> dict[str, Any]:
     tegn = 0
     truncated = False
     nr = 0
-    with target.open("rb") as f:
+    import contextlib
+    with (contextlib.nullcontext(opened) if opened is not None else target.open("rb")) as f:
         while True:
             raa = f.readline(MAX_LINJE_BYTES)
             if not raa:
@@ -258,22 +265,51 @@ def _exec_read_file(args: dict[str, Any]) -> dict[str, Any]:
     if not path:
         return {"error": "path is required", "status": "error"}
 
-    target = Path(path).expanduser().resolve()
-    if not _ws_path_exists(target):
-        return {"error": f"File not found: {path}", "status": "error"}
-    if target.exists() and not target.is_file():
-        return {"error": f"Not a file: {path}", "status": "error"}
+    confine_root = str(args.get("_runtime_confine_root") or "")
+    opened = None
+    if confine_root:
+        # Bundet agent: den FAKTISK aabnede descriptor er sandheden — ingen
+        # resolve()-then-open(), ingen .enc-alternativ, kun almindelige filer.
+        from core.tools.confined_open import ConfinementError, open_regular_file_under
+        if path.endswith(".enc"):
+            return {"error": "krypterede filer kan ikke laeses i bundet scope",
+                    "status": "error", "code": "ENCRYPTED_DENIED"}
+        try:
+            fd = open_regular_file_under(confine_root, path)
+        except ConfinementError as exc:  # afvisningen ER svaret: koden returneres som evidens, intet aabnes
+            return {"error": f"filen kan ikke aabnes sikkert ({exc.code})",
+                    "status": "error", "code": exc.code}
+        opened = os.fdopen(fd, "rb")
+        target = Path(os.path.normpath(path))
+        try:
+            if os.fstat(opened.fileno()).st_size > MAX_FULD_LAESNING_BYTES:
+                try:
+                    return _laes_stor_fil(target, args, opened=opened)
+                finally:
+                    opened.close()
+            try:
+                text = opened.read().decode("utf-8", errors="replace")
+            finally:
+                opened.close()
+        except OSError as exc:
+            return {"error": f"laesning fejlede ({type(exc).__name__})", "status": "error"}
+    else:
+        target = Path(path).expanduser().resolve()
+        if not _ws_path_exists(target):
+            return {"error": f"File not found: {path}", "status": "error"}
+        if target.exists() and not target.is_file():
+            return {"error": f"Not a file: {path}", "status": "error"}
 
-    # STORE FILER læses aldrig ind som én streng — se `MAX_FULD_LAESNING_BYTES`.
-    if _er_stor_almindelig_fil(target):
-        return _laes_stor_fil(target, args)
+        # STORE FILER læses aldrig ind som én streng — se `MAX_FULD_LAESNING_BYTES`.
+        if _er_stor_almindelig_fil(target):
+            return _laes_stor_fil(target, args)
 
-    try:
-        text = _ws_read_text(target)
-    except PermissionError:
-        return {"error": f"Permission denied: {path}", "status": "error"}
-    if text is None:
-        return {"error": f"File not found: {path}", "status": "error"}
+        try:
+            text = _ws_read_text(target)
+        except PermissionError:
+            return {"error": f"Permission denied: {path}", "status": "error"}
+        if text is None:
+            return {"error": f"File not found: {path}", "status": "error"}
 
     # ── Linjeinterval (10/11-2026) ────────────────────────────────────────
     #

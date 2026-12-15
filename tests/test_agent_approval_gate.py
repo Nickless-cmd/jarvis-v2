@@ -294,3 +294,31 @@ def test_a_denied_action_requested_again_is_denied_without_a_new_approval(gt):
     out = json.loads(G.gate(agent=ag, run_id="r", tc=tc(2)))
     assert out["code"] == "APPROVAL_DENIED" and "allerede afvist" in out["error"]
     assert len(gt.appr_.list_for_owner(owner_user_id=O)) == 1
+
+
+def test_scoped_read_is_confined_and_lease_loss_before_publish_withholds_result(gt, monkeypatch, tmp_path):
+    from core.runtime import db_agent_lease
+    from core.services import agent_runtime_base, agent_worktrees
+    import core.tools.simple_tools as simple_tools
+
+    gt.agent("lease-agent")
+    assignment = gt.acc["assignment_id"]
+    path = str(tmp_path / "leased-tree")
+    state = {"current": True}
+    monkeypatch.setattr(db_agent_lease, "current_assignment_id", lambda: assignment)
+    monkeypatch.setattr(db_agent_lease, "scope_is_current", lambda: state["current"])
+    monkeypatch.setattr(agent_worktrees, "get_for_assignment", lambda **kw: {
+        "assignment_id": assignment, "owner_user_id": O, "agent_id": "lease-agent",
+        "status": "active", "path": path})
+    seen = []
+
+    def run(name, args):
+        seen.append(args)
+        state["current"] = False          # revoke efter aabning, foer publicering
+        return {"status": "ok", "text": "HEMMELIGT"}
+    monkeypatch.setattr(simple_tools, "execute_tool", run)
+    # modellens egen _runtime_confine_root skal skaeres vaek
+    call = tc(name="read_file", path="/work/a.txt", _runtime_confine_root="/")
+    result = agent_runtime_base._execute_agent_tool_call(call, agent_id="lease-agent")
+    assert seen[0]["_runtime_confine_root"] == path
+    assert json.loads(result)["code"] == "LEASE_LOST" and "HEMMELIGT" not in result

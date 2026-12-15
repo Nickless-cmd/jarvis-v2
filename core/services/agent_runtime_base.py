@@ -320,8 +320,18 @@ def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
             arguments["_operator_workspace_root"] = str(context["workspace_root"])
     # A child may dispatch its own child. Stamp its identity and provenance from
     # the fenced assignment, never from model-supplied tool arguments.
-    from core.runtime.db_agent_lease import current_assignment_id
-    scoped_assignment = current_assignment_id()
+    from core.runtime.db_agent_lease import current_assignment_id, current_lease
+    try:
+        lease = current_lease()
+        scoped_assignment = current_assignment_id()
+    except Exception:
+        logger.warning("kunne ikke verificere workerens lease", exc_info=True)
+        return json.dumps({"status": "error", "code": "LEASE_LOST",
+                           "error": "workerens lease kunne ikke verificeres"})
+    if lease is not None and (not lease.get("current") or not scoped_assignment
+                              or scoped_assignment != str(lease.get("assignment_id") or "")):
+        return json.dumps({"status": "error", "code": "LEASE_LOST",
+                           "error": "workerens lease er ikke laengere gaeldende"})
     if scoped_assignment:
         from core.runtime.db_agent_contract import _conn
         row = _conn().execute(
@@ -351,7 +361,28 @@ def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
     # Fil-vaerktoejerne koerer paa vaerten, hvor `/work` ikke findes; kun
     # sandkasse-vaerktoejerne har den sti. Se `_map_work_root`.
     if name not in _SANDBOX_TOOL_NAMES:
-        _map_work_root(arguments, _worktree_path_for_agent(agent_id))
+        if scoped_assignment:
+            aliases = any(isinstance(arguments.get(key), str) and
+                          (arguments[key] == "/work" or arguments[key].startswith("/work/"))
+                          for key in _PATH_ARG_KEYS)
+            if aliases:
+                try:
+                    from core.services import agent_worktrees
+                    wt = agent_worktrees.get_for_assignment(
+                        owner_user_id=str(row["owner_user_id"]), assignment_id=scoped_assignment)
+                    path = str((wt or {}).get("path") or "")
+                    if (not wt or wt.get("status") != "active" or wt.get("agent_id") != agent_id
+                            or wt.get("assignment_id") != scoped_assignment
+                            or wt.get("owner_user_id") != str(row["owner_user_id"])
+                            or not path.startswith("/")):
+                        raise ValueError("worktree mangler eller matcher ikke assignment")
+                except Exception:
+                    logger.warning("kunne ikke verificere workerens worktree", exc_info=True)
+                    return json.dumps({"status": "error", "code": "INVALID_SCOPE",
+                                       "error": "workerens worktree kunne ikke verificeres"})
+                _map_work_root(arguments, path)
+        else:
+            _map_work_root(arguments, _worktree_path_for_agent(agent_id))
     try:
         from core.tools.simple_tools import execute_tool
         result = execute_tool(name, arguments)

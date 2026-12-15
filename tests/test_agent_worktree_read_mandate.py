@@ -109,13 +109,51 @@ def test_fenced_worker_cannot_authorise_with_a_different_or_lost_lease(scope, mo
 
 
 def test_current_matching_lease_preserves_authorised_read(scope, monkeypatch):
-    from core.runtime import db_agent_lease, db_agent_mandate
+    from core.runtime import db_agent_lease, db_agent_mandate, db_agent_runtime
 
     _, _, assignment, mandate, _ = scope
     monkeypatch.setattr(gate, "open_assignment_for_agent", lambda agent_id: assignment)
     monkeypatch.setattr(db_agent_mandate, "get", lambda **kwargs: mandate)
     monkeypatch.setattr(db_agent_lease, "current_lease", lambda: {"assignment_id": "asg", "current": True})
+    monkeypatch.setattr(db_agent_runtime, "get_agent_run", lambda run_id: {
+        "run_id": run_id, "agent_id": "agent", "assignment_id": "asg"})
     result = gate.gate(agent={"agent_id": "agent", "owner_user_id": "owner"}, run_id="run",
                        tc={"id": "call", "function": {"name": "read_file",
                             "arguments": json.dumps({"path": "/work/src/file.py"})}})
     assert result is None
+
+
+@pytest.mark.parametrize("run", [
+    None,
+    {"run_id": "run", "agent_id": "other", "assignment_id": "asg"},
+    {"run_id": "run", "agent_id": "agent", "assignment_id": "other"},
+])
+def test_fenced_worker_cannot_use_an_unbound_run(scope, monkeypatch, run):
+    from core.runtime import db_agent_lease, db_agent_mandate, db_agent_runtime
+
+    _, _, assignment, mandate, _ = scope
+    monkeypatch.setattr(gate, "open_assignment_for_agent", lambda agent_id: assignment)
+    monkeypatch.setattr(db_agent_mandate, "get", lambda **kwargs: mandate)
+    monkeypatch.setattr(db_agent_lease, "current_lease", lambda: {"assignment_id": "asg", "current": True})
+    monkeypatch.setattr(db_agent_runtime, "get_agent_run", lambda run_id: run)
+    result = gate.gate(agent={"agent_id": "agent", "owner_user_id": "owner"}, run_id="run",
+                       tc={"id": "call", "function": {"name": "read_file",
+                            "arguments": json.dumps({"path": "/work/src/file.py"})}})
+    assert json.loads(result)["code"] == "APPROVAL_DENIED"
+
+
+def test_fenced_worker_denies_when_run_lookup_fails(scope, monkeypatch):
+    from core.runtime import db_agent_lease, db_agent_runtime
+
+    _, _, assignment, _, _ = scope
+    monkeypatch.setattr(gate, "open_assignment_for_agent", lambda agent_id: assignment)
+    monkeypatch.setattr(db_agent_lease, "current_lease", lambda: {"assignment_id": "asg", "current": True})
+
+    def unavailable(run_id):
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(db_agent_runtime, "get_agent_run", unavailable)
+    result = gate.gate(agent={"agent_id": "agent", "owner_user_id": "owner"}, run_id="run",
+                       tc={"id": "call", "function": {"name": "read_file",
+                            "arguments": json.dumps({"path": "/work/src/file.py"})}})
+    assert json.loads(result)["code"] == "APPROVAL_DENIED"

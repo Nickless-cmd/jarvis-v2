@@ -289,6 +289,16 @@ def gate(*, agent: dict[str, Any], run_id: str, tc: dict[str, Any], resume_appro
         or str(lease.get("assignment_id") or "") != str(a.get("assignment_id") or "")
     ):
         return _denied("agentens lease matcher ikke det aktive assignment")
+    if lease is not None:
+        try:
+            from core.runtime.db_agent_runtime import get_agent_run
+            run = get_agent_run(run_id)
+        except Exception:
+            logger.warning("kunne ikke verificere agentens run", exc_info=True)
+            return _denied("agentens run kunne ikke verificeres")
+        if (not run or str(run.get("agent_id") or "") != agent_id
+                or str(run.get("assignment_id") or "") != str(lease.get("assignment_id") or "")):
+            return _denied("agentens run matcher ikke lease og assignment")
     if a is None:
         needed, _ = requires_approval(name, args)
         if not needed:

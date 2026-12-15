@@ -6,3 +6,4 @@ class HealthResponse(BaseModel):
     app: str
     environment: str
     commit: str = ""
+    commit_full: str = ""

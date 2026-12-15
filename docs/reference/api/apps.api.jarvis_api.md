@@ -105,6 +105,13 @@ _The narrow Nexus surface: the ONLY thing the private tunnel is pointed at._
 | function | `build_nexus_mcp` | `()` | A FastMCP instance holding only the Nexus tools an external principal may call. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L115) |
 | function | `create_nexus_app` | `(*, discover=…)` | The ASGI app to mount: guard -> events layer -> the Nexus-only FastMCP app. ``.lifespan`` is the inner app's. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L126) |
 
+## `apps/api/jarvis_api/process_identity.py`
+_Procesidentitet: hvilken commit blev koden i DENNE proces startet paa._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `read_head_sha` | `(repo=…)` | — | [src](../../../apps/api/jarvis_api/process_identity.py#L17) |
+
 ## `apps/api/jarvis_api/sse_v2_events.py`
 _SSE v2 event-dataclasses — Anthropic-style streaming protocol._
 

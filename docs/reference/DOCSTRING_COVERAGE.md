@@ -1,14 +1,14 @@
 # Docstring coverage
 
-Generated from source. 11981/21498 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11980/21498 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 66 | 79 | 83% |
+| `apps.api.jarvis_api` | 66 | 80 | 82% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 811 | 1161 | 69% |
+| `apps.api.jarvis_api.routes` | 810 | 1160 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -46,7 +46,7 @@ Generated from source. 11981/21498 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2917)
+## Undocumented public functions (2918)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -58,6 +58,7 @@ Generated from source. 11981/21498 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `HttpsRedirectMiddleware.dispatch` (L72)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SecurityHeadersMiddleware.dispatch` (L85)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SimpleRateLimitMiddleware.dispatch` (L202)
+- `apps/api/jarvis_api/process_identity.py` :: `read_head_sha` (L17)
 - `apps/api/jarvis_api/routes/agent_approvals.py` :: `decide` (L82)
 - `apps/api/jarvis_api/routes/agent_contract_view.py` :: `acknowledge` (L166)
 - `apps/api/jarvis_api/routes/agent_contract_view.py` :: `agent` (L103)
@@ -125,7 +126,7 @@ Generated from source. 11981/21498 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/github.py` :: `github_ci` (L46)
 - `apps/api/jarvis_api/routes/github.py` :: `github_create_pr` (L54)
 - `apps/api/jarvis_api/routes/github.py` :: `github_prs` (L39)
-- `apps/api/jarvis_api/routes/health.py` :: `health` (L22)
+- `apps/api/jarvis_api/routes/health.py` :: `health` (L11)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `confusion` (L240)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `finish_session` (L232)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `progress` (L222)

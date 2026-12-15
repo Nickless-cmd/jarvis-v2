@@ -34,15 +34,19 @@ logger = logging.getLogger(__name__)
 # Reporterens kanoniske sammenligningsvindue er de seneste syv døgn for både
 # tick og dækning, svarende til den ugentlige reporterkadence. Andre vinduer
 # kan undersøges eksplicit, men må ikke præsenteres som den ugentlige måling.
-# Målbeskrivelsen i DB nævner stadig den pensionerede heed-rate; reporteren
-# bruger dækning. Den forskel skal afklares, ikke omskrives som identitet.
 DEFAULT_WINDOW_DAYS = 7
-# Tærsklerne scorer målets kriterier. HISTORISK ordlyd i DB-beskrivelsen
-# (oprettet 15/5-2026, aldrig revideret): "Tick-kvalitet skal op over 75.
-# R2 heed-rate over 80%. Ingen lovniger uden opfølgning."
-# Det er IKKE gældende krav: heed-rate-aksen (60-sekunders vindue) blev afløst
-# 10/12-2026 (c53c4cfc1) af dækning; 80 % gælder nu COVERAGE_TARGET, ikke den
-# gamle heed-rate. Beskrivelsen i DB'en skal revideres ved akseskift.
+# Tærsklerne scorer målets kriterier. Det GÆLDENDE krav er det scorerne her
+# måler (se SCORING_AXES): tick-kvalitet ≥ TICK_TARGET og dækning ≥
+# COVERAGE_TARGET. Målets DB-beskrivelse (oprettet 15/5-2026) lyder historisk
+# "Tick-kvalitet skal op over 75. R2 heed-rate over 80%. Ingen lovniger uden
+# opfølgning." — "heed-rate" i den tekst er en pensioneret akse (60-sekunders
+# vinduet, afløst 10/12-2026 af c53c4cfc1) og er IKKE et gældende krav.
+# «Ingen løfter uden opfølgning» er derimod stadig et reelt krav; det har kun
+# ingen akse endnu (nærmeste instrument: HOLLOW_TARGET) og må ikke slettes for
+# at få teksten til at passe til det målbare.
+# Skifter en akse eller tærskel, skifter scoring_axes_fingerprint(), og
+# testen der pinner REVIEWED_AXES_FINGERPRINT fejler, til målteksten er
+# gennemgået og konstanten opdateret bevidst.
 TICK_TARGET = 75.0
 COVERAGE_TARGET = 80.0
 # Tredje akse (side-5793a8d040): andelen af løfte-vagtens tvungne runder der
@@ -59,6 +63,36 @@ PREDICTION_MIN_N = 5
 # Målet findes på titel-fragment frem for et hardcodet id, så en genskabelse af
 # målet ikke gør rapportøren tavs uden at nogen opdager det.
 GOAL_TITLE_FRAGMENT = "Bevis pålidelighed"
+
+# Instrumentets egen kriterieliste: (kriterium, akse, tærskel). Kilden til hvad
+# målteksten må love om de scorede led.
+SCORING_AXES: tuple[tuple[str, str, float], ...] = (
+    ("tick-kvalitet", "tick_score", TICK_TARGET),
+    ("dækning", "coverage(heed→readback)", COVERAGE_TARGET),
+    ("tomme løfter", "hollow_promise", HOLLOW_TARGET),
+    ("adherence", "decision_adherence", ADHERENCE_TARGET),
+    ("selv-prediktion", "self_prediction", PREDICTION_TARGET),
+)
+# Aksen/tærsklerne målteksten sidst blev gennemgået mod. Opdatér KUN efter at
+# have læst goal.description igennem (db_goals.update_goal_fields).
+REVIEWED_AXES_FINGERPRINT = (
+    "tick-kvalitet:tick_score:75|dækning:coverage(heed→readback):80|"
+    "tomme løfter:hollow_promise:5|adherence:decision_adherence:80|"
+    "selv-prediktion:self_prediction:40"
+)
+# Begreber målteksten ikke må kræve som gældende, fordi aksen er pensioneret.
+RETIRED_AXIS_TERMS: tuple[str, ...] = ("heed-rate", "heed_rate", "heedrate")
+
+
+def scoring_axes_fingerprint() -> str:
+    """Stabil streng over (kriterium, akse, tærskel) — ændres ved akseskift."""
+    return "|".join(f"{n}:{a}:{t:g}" for n, a, t in SCORING_AXES)
+
+
+def description_drift(description: str | None) -> list[str]:
+    """Pensionerede akse-begreber som beskrivelsen stadig kræver. Tom = ingen drift."""
+    text = (description or "").lower()
+    return [t for t in RETIRED_AXIS_TERMS if t in text]
 
 
 def _criterion_fulfilment(measured: float | None, target: float) -> float | None:

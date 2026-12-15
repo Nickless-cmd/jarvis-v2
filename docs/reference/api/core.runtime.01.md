@@ -216,14 +216,14 @@ _Leverance A af agent-contract-v1: assignment, run-binding og terminal outbox._
 | function | `decline_error` | `(*, text)` | (error_code, error_phase) naar agenten SELV melder at opgaven ikke kunne loeses. | [src](../../../core/runtime/db_agent_contract.py#L1230) |
 | function | `latest_agent_reply` | `(conn, agent_id, *, run_id=…)` | Agentens seneste leverance til Jarvis — markeringen foretraekkes (26/10-2026). | [src](../../../core/runtime/db_agent_contract.py#L1281) |
 | function | `settle_agent_status` | `(*, agent_id, registry_status)` | Kaldes når agentens registry-status bliver terminal. Fastlægger det åbne | [src](../../../core/runtime/db_agent_contract.py#L1344) |
-| function | `claimed_result_run_ids` | `(*, owner_user_id, origin_session_id)` | Eksplicitte ejere af claims i ét ejer/session-scope. | [src](../../../core/runtime/db_agent_contract.py#L1515) |
-| function | `requeue_claimed_results` | `(*, owner_user_id, origin_session_id, claimed_by_run_id)` | Frigiv claims ejet af ET run. Kvitterer ALDRIG deres payload. | [src](../../../core/runtime/db_agent_contract.py#L1526) |
-| function | `claim_pending_results` | `(*, owner_user_id, origin_session_id, claiming_run_id=…)` | Atomisk claim: alle ubehandlede (accepted/delivered) terminalbeskeder for | [src](../../../core/runtime/db_agent_contract.py#L1549) |
-| function | `find_assignment_by_key` | `(*, owner_user_id, origin_session_id, operation, idempotency_key)` | Findes der allerede et assignment for netop denne ejer/session/operation/noegle? | [src](../../../core/runtime/db_agent_contract.py#L1584) |
-| function | `open_assignment_for_agent` | `(agent_id)` | — | [src](../../../core/runtime/db_agent_contract.py#L1595) |
-| function | `count_open_assignments` | `(*, owner_user_id=…, parent_agent_id=…)` | Aabne assignments, globalt eller afgraenset til en ejer / en direkte parent. | [src](../../../core/runtime/db_agent_contract.py#L1601) |
-| function | `set_lifecycle` | `(*, agent_id, owner_user_id, lifecycle_status)` | Agentens livstidsstatus (available/active/suspended/closing/closed). Kun ejeren, | [src](../../../core/runtime/db_agent_contract.py#L1614) |
-| function | `discard_unstarted_assignment` | `(*, agent_id, owner_user_id)` | Fjern et assignment (og dets agent) der ALDRIG er startet: ingen terminalbesked, | [src](../../../core/runtime/db_agent_contract.py#L1628) |
+| function | `claimed_result_run_ids` | `(*, owner_user_id, origin_session_id)` | Eksplicitte ejere af claims i ét ejer/session-scope. | [src](../../../core/runtime/db_agent_contract.py#L1523) |
+| function | `requeue_claimed_results` | `(*, owner_user_id, origin_session_id, claimed_by_run_id)` | Frigiv claims ejet af ET run. Kvitterer ALDRIG deres payload. | [src](../../../core/runtime/db_agent_contract.py#L1534) |
+| function | `claim_pending_results` | `(*, owner_user_id, origin_session_id, claiming_run_id=…)` | Atomisk claim: alle ubehandlede (accepted/delivered) terminalbeskeder for | [src](../../../core/runtime/db_agent_contract.py#L1557) |
+| function | `find_assignment_by_key` | `(*, owner_user_id, origin_session_id, operation, idempotency_key)` | Findes der allerede et assignment for netop denne ejer/session/operation/noegle? | [src](../../../core/runtime/db_agent_contract.py#L1592) |
+| function | `open_assignment_for_agent` | `(agent_id)` | — | [src](../../../core/runtime/db_agent_contract.py#L1603) |
+| function | `count_open_assignments` | `(*, owner_user_id=…, parent_agent_id=…)` | Aabne assignments, globalt eller afgraenset til en ejer / en direkte parent. | [src](../../../core/runtime/db_agent_contract.py#L1609) |
+| function | `set_lifecycle` | `(*, agent_id, owner_user_id, lifecycle_status)` | Agentens livstidsstatus (available/active/suspended/closing/closed). Kun ejeren, | [src](../../../core/runtime/db_agent_contract.py#L1622) |
+| function | `discard_unstarted_assignment` | `(*, agent_id, owner_user_id)` | Fjern et assignment (og dets agent) der ALDRIG er startet: ingen terminalbesked, | [src](../../../core/runtime/db_agent_contract.py#L1636) |
 
 ## `core/runtime/db_agent_council.py`
 _Raad paa agentmotoren (agent-contract-v1 F5, spec 5.1 + 7.1 om raad)._
@@ -363,11 +363,12 @@ _Porten for en 0-diff leverance: ét run, bekræftet udfald, positiv dom._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `afsluttende_run` | `(conn, assignment_id)` | Assignmentets sidste forsøg. Vælges ÉN gang pr. settlement. | [src](../../../core/runtime/db_agent_noop_gate.py#L16) |
-| function | `noop_afvisning` | `(conn, *, assignment_id, run, full)` | Hvorfor dette 0-diff run IKKE er en leverance. Tom streng betyder godkendt. | [src](../../../core/runtime/db_agent_noop_gate.py#L27) |
-| function | `_er_cli` | `(run, payload)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L82) |
-| function | `_registry_provider` | `(run_id)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L89) |
-| function | `_doem_native` | `(conn, assignment_id, run, payload, kald, tekst)` | Spørg den eksisterende dommer og gem dommen på runnet, så udfaldet bærer den. | [src](../../../core/runtime/db_agent_noop_gate.py#L98) |
+| function | `afvisning_er_dommer_udfald` | `(afvist)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L22) |
+| function | `afsluttende_run` | `(conn, assignment_id)` | Assignmentets sidste forsøg. Vælges ÉN gang pr. settlement. | [src](../../../core/runtime/db_agent_noop_gate.py#L26) |
+| function | `noop_afvisning` | `(conn, *, assignment_id, run, full)` | Hvorfor dette 0-diff run IKKE er en leverance. Tom streng betyder godkendt. | [src](../../../core/runtime/db_agent_noop_gate.py#L37) |
+| function | `_er_cli` | `(run, payload)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L97) |
+| function | `_registry_provider` | `(run_id)` | — | [src](../../../core/runtime/db_agent_noop_gate.py#L104) |
+| function | `_doem_native` | `(conn, assignment_id, run, payload, kald, tekst)` | Spørg den eksisterende dommer og gem dommen på runnet, så udfaldet bærer den. | [src](../../../core/runtime/db_agent_noop_gate.py#L113) |
 
 ## `core/runtime/db_agent_outcome_unknown.py`
 _Tilstandsbesked ved ``outcome_unknown`` og dens afgoerelse (agent-contract-v1 G, spec 6, 9 og 12.2)._

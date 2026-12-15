@@ -726,3 +726,37 @@ def test_reserve_still_refuses_when_the_retained_worktree_really_exists(wt, monk
         wt.W_.reserve(owner_user_id="bjorn", assignment_id=acc["assignment_id"], repo_path=wt.repo_)
     assert e.value.code == "CAPACITY" and "bevarede" in e.value.detail
     assert os.path.isdir(w1["path"])
+
+
+# --- diff.patch ved flere rettelser i samme worktree (side-e0331f6789) ---------------------------------------
+
+def test_a_second_edit_in_a_retained_worktree_refreshes_diff_patch_and_review_prefers_fresh_diff(wt):
+    from core.runtime import db_agent_artifacts as art
+    from core.services import agent_council as council
+
+    w, acc = wt.prov()
+    aid = acc["assignment_id"]
+    path = os.path.join(w["path"], "a.txt")
+    open(path, "a").write("foerste rettelse\n")
+    wt.c_.commit_terminal_outcome(assignment_id=aid, status="completed")
+    wt.W_.snapshot_for_assignment(assignment_id=aid)
+    assert wt.W_.get(worktree_id=w["worktree_id"])["status"] == "retained"
+    run_id = wt.c_._conn().execute("SELECT run_id FROM agent_runs WHERE assignment_id=? ORDER BY attempt_no DESC "
+                                   "LIMIT 1", (aid,)).fetchone()
+    run_id = run_id["run_id"] if run_id else ""
+
+    def stored():
+        row = wt.c_._conn().execute("SELECT path FROM agent_artifacts WHERE assignment_id=? AND name='diff.patch' "
+                                    "AND run_id=?", (aid, run_id)).fetchone()
+        return open(row["path"], "rb").read().decode()
+
+    assert "foerste rettelse" in stored()
+    open(path, "a").write("anden rettelse\n")
+    summary = wt.W_.snapshot_for_assignment(assignment_id=aid)
+    assert summary is not None and summary["diff_bytes"] > 0
+    assert "anden rettelse" in stored()
+
+    # review: selv med en tom artefakt vinder den friske diff fra worktreet
+    row = wt.W_.get(worktree_id=w["worktree_id"])
+    assert "anden rettelse" in council._fresh_worktree_diff(row)
+    assert council._fresh_worktree_diff({**row, "status": "removed"}) == ""

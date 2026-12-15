@@ -701,3 +701,34 @@ def test_hollow_axis_db_failure_gives_none(monkeypatch):
     monkeypatch.setattr(dbmod, "connect", boom)
     r = gr.measure_hollow_promise_axis()
     assert r["rate"] is None and r["error"] == "nede"
+
+
+# ── måltekst ↔ scorer må ikke kunne divergere stille ─────────────────────────
+
+def test_axis_change_forces_goal_text_review():
+    """Skifter en akse/tærskel, fejler denne til målteksten er gennemgået.
+
+    Gennemgå goal.description (db_goals.update_goal_fields), og opdatér derefter
+    gr.REVIEWED_AXES_FINGERPRINT bevidst. Kravet «ingen løfter uden opfølgning»
+    skal bevares i teksten, også selvom det ikke har en akse.
+    """
+    assert gr.scoring_axes_fingerprint() == gr.REVIEWED_AXES_FINGERPRINT
+
+
+def test_scoring_axes_use_the_live_targets():
+    targets = {n: t for n, _a, t in gr.SCORING_AXES}
+    assert targets["tick-kvalitet"] == gr.TICK_TARGET
+    assert targets["dækning"] == gr.COVERAGE_TARGET
+
+
+def test_description_drift_flags_retired_heed_rate():
+    old = "Tick-kvalitet skal op over 75. R2 heed-rate over 80%. Ingen lovniger uden opfølgning."
+    assert gr.description_drift(old) == ["heed-rate"]
+    assert gr.description_drift("Dækning over 80%. Ingen løfter uden opfølgning.") == []
+    assert gr.description_drift(None) == []
+
+
+def test_comment_does_not_cite_retired_metric_as_verbatim_requirement():
+    import inspect
+    src = inspect.getsource(gr)
+    assert "ordret fra beskrivelsen" not in src

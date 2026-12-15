@@ -1379,7 +1379,8 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
     if a is None:
         return None
     # Det afsluttende run vaelges ÉN gang; tekst, dom, artefakter og udfald bindes til det.
-    from core.runtime.db_agent_noop_gate import afsluttende_run, noop_afvisning
+    from core.runtime.db_agent_noop_gate import (
+        afsluttende_run, afvisning_er_dommer_udfald, noop_afvisning)
     run = afsluttende_run(conn, a["assignment_id"])
     run_id = run["run_id"] if run else ""
     full = latest_agent_reply(conn, agent_id, run_id=run_id)
@@ -1492,7 +1493,14 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
                 "(worktree %s, 0 filer, 0 commits, 0 diff-bytes) — stemplet AGENT_NO_WRITE: %s",
                 a["assignment_id"], wt_summary.get("worktree_id", "?"), afvist)
             target = "failed"
-            _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
+            # Dommer-udfald (judge_unavailable m.fl.) er IKKE bevis for at agenten
+            # intet skrev: tekst + bekræftet værktøjskald fandtes. Lukningen forbliver
+            # fail-closed (intet positivt bevis), men koden må ikke påstå no-write
+            # (maalt: to read-only research-agenter med 13062/8285 tegn leverance).
+            if afvisning_er_dommer_udfald(afvist):
+                _error_code, _error_phase = "AGENT_DELIVERY_UNVERIFIED", "delivery"
+            else:
+                _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
     # Dommen gaelder `run`. Er et nyt forsoeg kommet til imens, afgoer det selv udfaldet.
     nu = afsluttende_run(conn, a["assignment_id"])
     if (nu["run_id"] if nu else "") != run_id:

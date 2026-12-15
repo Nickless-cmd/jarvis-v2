@@ -403,10 +403,11 @@ def _kør_noop(isolated_runtime, monkeypatch, asg, *, reason, tekst=None, tool_c
     return a["status"], json.loads(a["outcome_json"] or "{}")
 
 
-def test_unverifiable_judge_unavailable_er_agent_no_write(isolated_runtime, monkeypatch):
+def test_unverifiable_judge_unavailable_er_ikke_agent_no_write(isolated_runtime, monkeypatch):
+    """Dommeren svarede ikke: stadig fail-closed, men koden påstår ikke no-write."""
     status, udfald = _kør_noop(isolated_runtime, monkeypatch, "asg-ju", reason="judge_unavailable")
     assert status == "failed", udfald
-    assert udfald.get("error_code") == "AGENT_NO_WRITE"
+    assert udfald.get("error_code") == "AGENT_DELIVERY_UNVERIFIED"
 
 
 def test_unverifiable_mandate_truncated_er_stadig_agent_no_write(isolated_runtime, monkeypatch):
@@ -421,7 +422,7 @@ def test_unverifiable_judge_unavailable_uden_vaerktoejskald_er_agent_no_write(
     status, udfald = _kør_noop(isolated_runtime, monkeypatch, "asg-ju0",
                                reason="judge_unavailable", tool_calls=0)
     assert status == "failed"
-    assert udfald.get("error_code") == "AGENT_NO_WRITE"
+    assert udfald.get("error_code") == "AGENT_NO_WRITE"  # intet bekræftet kald: ægte afvisning
 
 
 def test_unverifiable_judge_unavailable_med_ufuldstaendig_eller_intention_afvises(

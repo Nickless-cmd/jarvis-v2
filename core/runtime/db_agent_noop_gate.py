@@ -13,6 +13,16 @@ import json
 from typing import Any
 
 
+#: Afvisningens præfiks når DOMMEREN ikke kunne svare (judge_unavailable m.fl.).
+#: Alle øvrige krav er da opfyldt; der mangler kun det positive bevis. Det er
+#: ikke «agenten skrev intet», så kalderen må ikke stemple AGENT_NO_WRITE.
+DOMMER_UTILGAENGELIG = "dommeren kunne ikke svare"
+
+
+def afvisning_er_dommer_udfald(afvist: str) -> bool:
+    return str(afvist or "").startswith(DOMMER_UTILGAENGELIG)
+
+
 def afsluttende_run(conn: Any, assignment_id: str) -> dict[str, Any] | None:
     """Assignmentets sidste forsøg. Vælges ÉN gang pr. settlement."""
     row = conn.execute(
@@ -66,7 +76,8 @@ def noop_afvisning(
     if not udfald[OK]:
         return f"intet bekræftet værktøjsudfald ({udfald})"
 
-    from core.services.delivery_verdict import ACTION_BY_VERDICT, SOLVED
+    from core.services.delivery_verdict import (
+        ACTION_BY_VERDICT, SOLVED, TRANSIENT_UNVERIFIABLE_REASONS)
     if "delivery_verdict" not in payload and "delivery_action" not in payload:
         if _er_cli(run, payload):
             return "CLI-run uden leverance-dom"
@@ -74,6 +85,10 @@ def noop_afvisning(
     dom = str(payload.get("delivery_verdict") or "").strip().lower()
     handling = str(payload.get("delivery_action") or "").strip().lower()
     if dom != SOLVED or handling != ACTION_BY_VERDICT[SOLVED]:
+        aarsag = str(payload.get("delivery_reason") or "").strip()
+        if dom == "unverifiable" and aarsag in TRANSIENT_UNVERIFIABLE_REASONS:
+            # Dommeren svarede ikke (infrastruktur) — det siger intet om agenten.
+            return f"{DOMMER_UTILGAENGELIG}: {aarsag}"
         return (f"leverance-dommen er {dom or 'ikke afgivet'}/{handling or '-'} "
                 f"({str(payload.get('delivery_reason') or '')[:80]})")
     return ""

@@ -477,6 +477,21 @@ def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "
     return got.get("content", "") if got.get("status") == "ok" else f"[{name}: {got.get('status')}]"
 
 
+def _fresh_worktree_diff(worktree: dict[str, Any]) -> str:
+    """Diff af builderens bevarede worktree mod base_commit, lige nu. Tom streng hvis den ikke kan laeses."""
+    path = str(worktree.get("path") or "")
+    gitdir = str(worktree.get("gitdir") or "")
+    base = str(worktree.get("base_commit") or "")
+    if worktree.get("status") != "retained" or not (path and gitdir and base) or not os.path.isdir(path):
+        return ""
+    try:
+        from core.services import agent_worktree_git as git
+        return git.diff_against(gitdir, path, base).decode("utf-8", "replace")[:4_000_000]
+    except Exception:
+        logger.warning("kunne ikke generere frisk diff til review", exc_info=True)
+        return ""
+
+
 def _linked_commits_for_review(worktree: dict[str, Any]) -> str:
     """Current linked-branch commits, separate from the immutable snapshot."""
     if worktree.get("status") != "retained":
@@ -536,6 +551,12 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     _wt = _wtm.get_for_assignment(owner_user_id=owner_user_id,
                                   assignment_id=b["assignment_id"]) or {}
     _wt_path = str(_wt.get("path") or "")
+    # Frisk diff fra worktreet mod base foretraekkes frem for artefakten, som kan vaere tom eller
+    # foraeldet (0-byte diff.patch, 11/12-2026). Kan den ikke laeses, bruges artefakten.
+    _fresh = _fresh_worktree_diff(_wt)
+    if _fresh:
+        _diff_full = _fresh
+        diff = _diff_full[:EVIDENCE_DIFF_CHARS]
     if _wt_path and os.path.isdir(_wt_path):
         evidence.append(
             "KODEN LIGGER HER (builderens worktree, læs filer direkte på denne sti):\n"

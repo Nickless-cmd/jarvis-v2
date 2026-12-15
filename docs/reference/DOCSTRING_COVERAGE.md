@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11957/21464 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11960/21468 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 11957/21464 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1005 | 1771 | 56% |
-| `core.services` | 8124 | 14671 | 55% |
+| `core.runtime` | 1005 | 1772 | 56% |
+| `core.services` | 8127 | 14674 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11957/21464 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2915)
+## Undocumented public functions (2916)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -446,7 +446,7 @@ Generated from source. 11957/21464 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
 - `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L36)
 - `core/runtime/db_agent_capacity.py` :: `is_external_owner` (L32)
-- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1595)
+- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1603)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
 - `core/runtime/db_agent_council.py` :: `find_by_key` (L120)
@@ -469,6 +469,7 @@ Generated from source. 11957/21464 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_mandate.py` :: `side_effect_exceeds` (L600)
 - `core/runtime/db_agent_mandate.py` :: `verify_chain` (L534)
 - `core/runtime/db_agent_memory.py` :: `ensure_memory_tables` (L39)
+- `core/runtime/db_agent_noop_gate.py` :: `afvisning_er_dommer_udfald` (L22)
 - `core/runtime/db_agent_outcome_unknown.py` :: `ensure_outcome_unknown_columns` (L34)
 - `core/runtime/db_agent_route.py` :: `attempts_for_assignment` (L83)
 - `core/runtime/db_agent_route.py` :: `ensure_route_tables` (L28)

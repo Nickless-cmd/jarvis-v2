@@ -384,7 +384,14 @@ def snapshot_for_assignment(*, assignment_id: str) -> dict[str, Any] | None:
 
     conn = _conn()
     row = conn.execute("SELECT * FROM agent_worktrees WHERE assignment_id=?", (assignment_id,)).fetchone()
-    if row is None or row["status"] != "active":
+    if row is None:
+        return None
+    # Et senere run i SAMME worktree (genoptagelse/rettelse efter foerste terminale udfald) staar
+    # i ``retained``. Foer sprang vi det over, og det nye runs diff.patch blev tom/forældet.
+    # Et retained worktree genfotograferes derfor, saa laenge mappen stadig findes.
+    if row["status"] not in ("active", "retained"):
+        return None
+    if row["status"] == "retained" and not os.path.isdir(row["path"] or ""):
         return None
     wt = dict(row)
     last = conn.execute("SELECT run_id FROM agent_runs WHERE assignment_id=? ORDER BY attempt_no DESC LIMIT 1",
@@ -419,7 +426,9 @@ def snapshot_for_assignment(*, assignment_id: str) -> dict[str, Any] | None:
             logger.warning("%s kunne ikke gemmes for %s", name, assignment_id, exc_info=True)
             summary["errors"].append(f"{name}: {type(exc).__name__}")
     size = g.tree_size(wt["path"]) + g.tree_size(agd.gitdir_path(wt["path"]))
-    _set(wt["worktree_id"], status="retained", size_bytes=size, retained_at=_now_iso(),
+    _set(wt["worktree_id"], status="retained", size_bytes=size,
+         retained_at=(wt.get("retained_at") if wt["status"] == "retained" and wt.get("retained_at")
+                      else _now_iso()),
          last_error="; ".join(summary["errors"])[:300])
     return summary
 

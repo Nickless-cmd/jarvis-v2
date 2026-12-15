@@ -169,3 +169,63 @@ def test_is_protected():
     assert rbw.is_protected("/path/IDENTITY.md") is True
     assert rbw.is_protected("/path/random.md") is False
     assert rbw.is_protected("/path/SOUL.md.bak") is False
+
+
+# ── batch: flere read_file i samme runde, derefter edit af alle (side-e96261db71) ──
+
+
+def test_batch_reads_then_edit_all_files_allowed(tmp_path):
+    """To (og flere) filer laest PARALLELT i samme runde skal alle kunne redigeres.
+
+    Moenster fra side-e96261db71: pricing.py + inventory.py laest i én batch;
+    kun inventory.py kunne redigeres bagefter.
+    """
+    import threading
+
+    from core.tools import file_tools_exec as fx
+
+    files = []
+    for name in ("pricing.py", "inventory.py", "a.py", "b.py", "c.py", "d.py"):
+        p = tmp_path / name
+        p.write_text("x = 1\n", encoding="utf-8")
+        files.append(p)
+    sess = {"_runtime_session_id": "batch-sess"}
+    threads = [
+        threading.Thread(target=fx._exec_read_file, args=({"path": str(p), **sess},))
+        for p in files
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    for p in files:
+        res = fx._exec_edit_file(
+            {"path": str(p), "old_text": "x = 1", "new_text": "x = 2", **sess}
+        )
+        assert res.get("status") == "ok", f"{p.name}: {res}"
+        assert p.read_text(encoding="utf-8").startswith("x = 2")
+
+
+def test_batch_reads_then_write_all_files_allowed(tmp_path):
+    from core.tools import file_tools_exec as fx
+
+    files = [tmp_path / "pricing.py", tmp_path / "inventory.py"]
+    sess = {"_runtime_session_id": "batch-sess-w"}
+    for p in files:
+        p.write_text("x = 1\n", encoding="utf-8")
+        fx._exec_read_file({"path": str(p), **sess})
+    for p in files:
+        res = fx._exec_write_file({"path": str(p), "content": "x = 3\n", **sess})
+        assert res.get("status") == "ok", f"{p.name}: {res}"
+
+
+def test_read_under_session_edit_without_session_is_blocked(tmp_path):
+    """Dokumenterer den ENE reelle noegle-asymmetri: laest under session S,
+    men edit uden session-stempel (-> "default") giver guard_blocked."""
+    from core.tools import file_tools_exec as fx
+
+    p = tmp_path / "pricing.py"
+    p.write_text("x = 1\n", encoding="utf-8")
+    fx._exec_read_file({"path": str(p), "_runtime_session_id": "S"})
+    res = fx._exec_edit_file({"path": str(p), "old_text": "x = 1", "new_text": "x = 2"})
+    assert res.get("status") == "guard_blocked"

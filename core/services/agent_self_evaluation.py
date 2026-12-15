@@ -66,7 +66,9 @@ _EFFECTUERENDE_STATUS = frozenset({"executed", "sent"})
 _REACTION_MAX = 35           # så noget → dannede prioritet → handlede
 _REACTION_NO_ACTION = 15     # prioriterede, men udrettede intet
 _IDLE_WITH_ACTION = 20       # intet at reagere på; ledig drift udrettede noget
-_NOVELTY_MAX = 10
+_NOVELTY_MAX = 10            # egen metric siden rubrik 2 — indgår IKKE i scoren
+_RUBRIC_VERSION = 2          # 1 = nyhed i scoren (max 100); 2 = uden (max 90)
+_SCORE_MAX = 90
 _OUTCOME_MAX = 35            # bestået verify uden lokale værktøjsfejl
 _UNVERIFIED_OUTCOME = 5      # dispatch havde udfald, men blev ikke efterprøvet
 _PER_FAILED_TOOL = 10
@@ -364,12 +366,14 @@ def _slim_history(evals: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
     """Score et slag på hvad SLAGET SELV rapporterede — intet globalt opslag.
 
-    Fem led, max 100:
+    Fire led i scoren, max 90 (rubrik 2; før 15/12-2026 var nyhed et femte led
+    og max 100 — se `rubric_version`):
       +10  sund tid (0 < elapsed < 180s) — ren fornuftskontrol, ikke en dom
       0-10 daemon-sweepet kørte, minus 8 pr. fejlet daemon
       0-35 reaktion: så slaget noget der krævede handling, og handlede det?
-      0-10 nyhed: er slagets egne handlinger anderledes end sidste slags?
       0-35 udfald: bestod lokal verify, fejlede kald, havde dispatch udfald?
+    Udenfor scoren, som `novelty_point` (0-10): er slagets egne handlinger
+    anderledes end sidste slags?
 
     3/11-2026 (aften): det tidligere spor-led læste `events` globalt, men
     tabellen har ingen kolonne der binder et event til det slag der målte det.
@@ -430,9 +434,14 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
     forrige_handlinger = (
         None if forrige is None else [str(a) for a in (forrige.get("actions") or [])]
     )
+    # 15/12-2026: nyhed INDGÅR IKKE LÆNGERE i scoren — den måles og gemmes som
+    # egen metric (`novelty_point`). Målt 13/12 over 2.999 poster: 57 % fik 0
+    # nyhed, og et korrekt gentaget slag loftede på 65 < målet 75; nyhed mod ét
+    # enkelt forrige slag er ~49 % møntkast og målte variation, ikke pålidelighed.
+    # Noten bruger bevidst IKKE «→ Np»-formatet, så revisioner der summerer
+    # «→ Np» stadig får sum == score.
     nyhed_point, nyhed_note = _score_novelty(actions, forrige_handlinger)
-    score += nyhed_point
-    notes.append(f"nyhed: {nyhed_note} → {nyhed_point}p")
+    notes.append(f"nyhed (egen metric, ikke i score): {nyhed_note} = {nyhed_point}/{_NOVELTY_MAX}")
 
     # 5. Udfald — kun data båret af dette slags eget act-resultat.
     udfald_point, udfald_note, passed_verifies, failed_tools, had_outcome = (
@@ -447,6 +456,14 @@ def evaluate_tick_quality(*, tick_result: dict[str, Any]) -> dict[str, Any]:
         "eval_id": f"teval-{uuid4().hex[:10]}",
         "evaluated_at": nu.isoformat(),
         "score": score,
+        # RUBRIK-BRUD (15/12-2026): poster uden `rubric_version` (eller med 1) har
+        # nyhed (0-10) i scoren, max 100. Version 2 har den ikke, max 90
+        # (10 tid + 10 daemon + 35 reaktion + 35 udfald). Scorer på tværs af
+        # versionerne er IKKE sammenlignelige uden at trække `novelty_point` fra
+        # v1-posterne (v1 kan også genskabes ud fra noterne «nyhed: … → Np»).
+        "rubric_version": _RUBRIC_VERSION,
+        "score_max": _SCORE_MAX,
+        "novelty_point": nyhed_point,
         "notes": notes,
         "tick_kind": act_kind,
         "had_priorities": bool(priorities),
@@ -524,6 +541,13 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
         "history_days": historik_dage,
         "window_covered": daekket,
     }
+    versioner = sorted({int(e.get("rubric_version") or 1) for e in recent})
+    ud["rubric_versions"] = versioner
+    if len(versioner) > 1:
+        ud["rubric_warning"] = (
+            "vinduet blander rubrik 1 (nyhed i score, max 100) og rubrik 2 "
+            "(uden nyhed, max 90) — avg_score/trend er ikke sammenlignelige på tværs"
+        )
     if not daekket:
         ud["coverage_warning"] = (
             f"historikken rækker {historik_dage} døgn — vinduet på {days} dage "

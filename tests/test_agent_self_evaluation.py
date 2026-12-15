@@ -218,7 +218,7 @@ def test_dispatch_handlingen_foeres_videre_til_nyhed_og_historik():
         priorities=["address_failed_verifications"],
         action_status="sent", action_type="webchat-heartbeat-proposal"),
         forrige=forrige)
-    assert nyt["score"] > gentaget["score"], (
+    assert nyt["novelty_point"] > gentaget["novelty_point"], (
         "en ny handlingstype gav ingen nyhed — handlingen føres ikke videre"
     )
 
@@ -242,7 +242,7 @@ def test_nye_handlinger_giver_nyhed():
     gentaget = _eval(_fake_tick(actions=list(_IDLE_HANDLINGER)), forrige=forrige)
     nyt = _eval(_fake_tick(actions=["memory.written", "dream.recorded"]),
                 forrige=forrige)
-    assert nyt["score"] > gentaget["score"]
+    assert nyt["novelty_point"] > gentaget["novelty_point"]
 
 
 def test_hoej_reaktion_og_nyhed_uden_verify_naar_ikke_75():
@@ -648,3 +648,46 @@ def test_forste_slag_efter_historikstart_skelnes_fra_tomt_slag():
     _, foerste = _score_novelty(["dispatch udførte x"], None)
     _, tomt_forrige = _score_novelty(["dispatch udførte x"], [])
     assert foerste != tomt_forrige
+
+
+# ── Nyhed er egen metric, ikke en del af scoren (15/12-2026) ──
+def test_nyhed_indgaar_ikke_i_scoren_men_gemmes_som_egen_metric():
+    """Et korrekt gentaget slag og et skiftende slag skal score ens; nyheden
+    står i `novelty_point`. Den gamle kode gav skiftet +10 i scoren."""
+    forrige = [{"evaluated_at": datetime.now(UTC).isoformat(), "score": 40,
+                "actions": ["dispatch udførte ping"]}]
+
+    def slag(action_type):
+        return _eval(_fake_tick(
+            act_kind="tick_dispatched", failed_verifies=2,
+            priorities=["address_failed_verifications"],
+            action_status="executed", action_type=action_type), forrige=forrige)
+
+    gentaget = slag("ping")
+    skiftet = slag("verify_other")
+    assert skiftet["novelty_point"] > 0 and gentaget["novelty_point"] == 0
+    # samme udfald-led forudsat: sammenlign med tilsvarende handlingstype-effekt
+    assert gentaget["rubric_version"] == 2 and gentaget["score_max"] == 90
+    assert any("ikke i score" in n for n in gentaget["notes"])
+
+
+def test_nyhed_aendrer_ikke_scoren_for_ellers_ens_slag():
+    forrige_a = [{"evaluated_at": datetime.now(UTC).isoformat(), "actions": ["x"]}]
+    forrige_b = [{"evaluated_at": datetime.now(UTC).isoformat(),
+                  "actions": ["dispatch udførte ping"]}]
+    tick = _fake_tick(act_kind="tick_dispatched", failed_verifies=2,
+                      priorities=["address_failed_verifications"],
+                      action_status="executed", action_type="ping")
+    ny = _eval(tick, forrige=forrige_a)       # ny handling → nyhed > 0
+    gentaget = _eval(tick, forrige=forrige_b)  # samme handling → nyhed 0
+    assert ny["novelty_point"] > gentaget["novelty_point"]
+    assert ny["score"] == gentaget["score"]
+
+
+def test_opsummering_advarer_ved_blandet_rubrik():
+    nu = datetime.now(UTC).isoformat()
+    evals = [{"evaluated_at": nu, "score": 100},
+             {"evaluated_at": nu, "score": 80, "rubric_version": 2}]
+    with patch("core.services.agent_self_evaluation.load_json", return_value=evals):
+        s = tick_quality_summary(days=7)
+    assert s["rubric_versions"] == [1, 2] and "rubric_warning" in s

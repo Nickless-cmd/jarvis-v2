@@ -349,29 +349,29 @@ _Agent self-evaluation — track quality, adherence, goal progress (READ-ONLY)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_som_int` | `(vaerdi)` | Læs et tælletal fra et signal — 0 hvis det ikke kan læses. | [src](../../../core/services/agent_self_evaluation.py#L105) |
-| function | `_score_daemons` | `(indre)` | 0-10: kørte daemon-sweepet, og hvad kostede fejlene? | [src](../../../core/services/agent_self_evaluation.py#L120) |
-| function | `_dispatch_udrettede` | `(act)` | Udleder om et dispatch faktisk udrettede noget — af dets EGNE felter. | [src](../../../core/services/agent_self_evaluation.py#L136) |
-| function | `_score_reaktion` | `(signals, priorities, actions, *, act=…)` | 0-45: så slaget noget der krævede handling — og handlede det? | [src](../../../core/services/agent_self_evaluation.py#L166) |
-| function | `_previous_eval` | `()` | — | [src](../../../core/services/agent_self_evaluation.py#L228) |
-| function | `_score_novelty` | `(nu, foer)` | Gav dette slag noget ANDET end det forrige? | [src](../../../core/services/agent_self_evaluation.py#L239) |
-| function | `_score_outcome` | `(act, actions)` | 0-35: blev slagets eget arbejde efterprøvet, og fejlede lokale kald? | [src](../../../core/services/agent_self_evaluation.py#L272) |
-| function | `_slim_history` | `(evals)` | Behold fuld detalje i de nyeste poster, skær den af de ældre. | [src](../../../core/services/agent_self_evaluation.py#L343) |
-| function | `evaluate_tick_quality` | `(*, tick_result)` | Score et slag på hvad SLAGET SELV rapporterede — intet globalt opslag. | [src](../../../core/services/agent_self_evaluation.py#L364) |
-| function | `tick_quality_summary` | `(*, days=…)` | Aggregate stats over recent evaluations. | [src](../../../core/services/agent_self_evaluation.py#L478) |
-| function | `_parse_ts` | `(raw)` | Parse et ISO-tidsstempel fra basen — ``Z`` og ``+00:00`` er samme tid. | [src](../../../core/services/agent_self_evaluation.py#L543) |
-| function | `_load_active_and_progress` | `()` | (aktive mål, sidste reelle fremskridt pr. mål-id) — rå læsning. | [src](../../../core/services/agent_self_evaluation.py#L568) |
-| function | `_active_with_last_progress` | `()` | Self-safe indpakning: en ulæselig mål-kilde må ikke vælte heartbeat'et. | [src](../../../core/services/agent_self_evaluation.py#L577) |
-| function | `detect_stale_goals` | `(*, stale_days=…)` | Find aktive mål hvis sidste REELLE fremskridt er ældre end ``stale_days``. | [src](../../../core/services/agent_self_evaluation.py#L588) |
-| function | `stale_goals_section` | `()` | — | [src](../../../core/services/agent_self_evaluation.py#L644) |
-| function | `decision_adherence_summary` | `()` | Compute adherence over ACTIVE behavioral decisions (the curated kind). | [src](../../../core/services/agent_self_evaluation.py#L660) |
-| function | `_normalize_decision_directive` | `(value)` | — | [src](../../../core/services/agent_self_evaluation.py#L761) |
-| function | `_duplicate_decision_groups` | `(decisions)` | — | [src](../../../core/services/agent_self_evaluation.py#L765) |
-| function | `_adherence_recovery_plan` | `(*, score, low_decisions, duplicate_groups, unreviewed)` | — | [src](../../../core/services/agent_self_evaluation.py#L795) |
-| function | `self_evaluation_section` | `()` | Compact awareness section combining all trackers. | [src](../../../core/services/agent_self_evaluation.py#L823) |
-| function | `_exec_tick_quality_summary` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L900) |
-| function | `_exec_detect_stale_goals` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L904) |
-| function | `_exec_decision_adherence` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L909) |
+| function | `_som_int` | `(vaerdi)` | Læs et tælletal fra et signal — 0 hvis det ikke kan læses. | [src](../../../core/services/agent_self_evaluation.py#L107) |
+| function | `_score_daemons` | `(indre)` | 0-10: kørte daemon-sweepet, og hvad kostede fejlene? | [src](../../../core/services/agent_self_evaluation.py#L122) |
+| function | `_dispatch_udrettede` | `(act)` | Udleder om et dispatch faktisk udrettede noget — af dets EGNE felter. | [src](../../../core/services/agent_self_evaluation.py#L138) |
+| function | `_score_reaktion` | `(signals, priorities, actions, *, act=…)` | 0-45: så slaget noget der krævede handling — og handlede det? | [src](../../../core/services/agent_self_evaluation.py#L168) |
+| function | `_previous_eval` | `()` | — | [src](../../../core/services/agent_self_evaluation.py#L230) |
+| function | `_score_novelty` | `(nu, foer)` | Gav dette slag noget ANDET end det forrige? | [src](../../../core/services/agent_self_evaluation.py#L241) |
+| function | `_score_outcome` | `(act, actions)` | 0-35: blev slagets eget arbejde efterprøvet, og fejlede lokale kald? | [src](../../../core/services/agent_self_evaluation.py#L274) |
+| function | `_slim_history` | `(evals)` | Behold fuld detalje i de nyeste poster, skær den af de ældre. | [src](../../../core/services/agent_self_evaluation.py#L345) |
+| function | `evaluate_tick_quality` | `(*, tick_result)` | Score et slag på hvad SLAGET SELV rapporterede — intet globalt opslag. | [src](../../../core/services/agent_self_evaluation.py#L366) |
+| function | `tick_quality_summary` | `(*, days=…)` | Aggregate stats over recent evaluations. | [src](../../../core/services/agent_self_evaluation.py#L495) |
+| function | `_parse_ts` | `(raw)` | Parse et ISO-tidsstempel fra basen — ``Z`` og ``+00:00`` er samme tid. | [src](../../../core/services/agent_self_evaluation.py#L567) |
+| function | `_load_active_and_progress` | `()` | (aktive mål, sidste reelle fremskridt pr. mål-id) — rå læsning. | [src](../../../core/services/agent_self_evaluation.py#L592) |
+| function | `_active_with_last_progress` | `()` | Self-safe indpakning: en ulæselig mål-kilde må ikke vælte heartbeat'et. | [src](../../../core/services/agent_self_evaluation.py#L601) |
+| function | `detect_stale_goals` | `(*, stale_days=…)` | Find aktive mål hvis sidste REELLE fremskridt er ældre end ``stale_days``. | [src](../../../core/services/agent_self_evaluation.py#L612) |
+| function | `stale_goals_section` | `()` | — | [src](../../../core/services/agent_self_evaluation.py#L668) |
+| function | `decision_adherence_summary` | `()` | Compute adherence over ACTIVE behavioral decisions (the curated kind). | [src](../../../core/services/agent_self_evaluation.py#L684) |
+| function | `_normalize_decision_directive` | `(value)` | — | [src](../../../core/services/agent_self_evaluation.py#L785) |
+| function | `_duplicate_decision_groups` | `(decisions)` | — | [src](../../../core/services/agent_self_evaluation.py#L789) |
+| function | `_adherence_recovery_plan` | `(*, score, low_decisions, duplicate_groups, unreviewed)` | — | [src](../../../core/services/agent_self_evaluation.py#L819) |
+| function | `self_evaluation_section` | `()` | Compact awareness section combining all trackers. | [src](../../../core/services/agent_self_evaluation.py#L847) |
+| function | `_exec_tick_quality_summary` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L924) |
+| function | `_exec_detect_stale_goals` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L928) |
+| function | `_exec_decision_adherence` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L933) |
 
 ## `core/services/agent_skill_distiller.py`
 _Agent skill distillation — turns observed outcomes into principles._

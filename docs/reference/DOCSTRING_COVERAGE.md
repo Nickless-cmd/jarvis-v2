@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11990/21509 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11993/21512 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11990/21509 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1772 | 56% |
-| `core.services` | 8148 | 14697 | 55% |
+| `core.services` | 8151 | 14700 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -427,12 +427,12 @@ Generated from source. 11990/21509 functions/methods documented (55%). The list 
 - `core/plugins/base_plugin.py` :: `get_status` (L110)
 - `core/runtime/bootstrap.py` :: `ensure_runtime_dirs` (L32)
 - `core/runtime/bootstrap.py` :: `ensure_settings_file` (L38)
-- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L605)
+- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L606)
 - `core/runtime/db_agent_approvals.py` :: `ensure_approval_tables` (L46)
 - `core/runtime/db_agent_approvals.py` :: `get` (L205)
 - `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L209)
-- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L637)
-- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L576)
+- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L638)
+- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L577)
 - `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L157)
 - `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L65)
 - `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L152)

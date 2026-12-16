@@ -668,8 +668,8 @@ _agent-contract-v1: den ene motor bag dispatch og styring af agenter (leverance 
 | function | `approval_view` | `(r)` | Det en klient/en model maa se: sikker visning + digest, ALDRIG de raa argumenter. | [src](../../../core/services/agent_contract_service.py#L1251) |
 | function | `list_approvals` | `(*, owner_user_id, status=…, origin_session_id=…)` | — | [src](../../../core/services/agent_contract_service.py#L1259) |
 | function | `decide_approval` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, actor_session_id=…)` | Afgoer en approval (kun et menneske, jf. db_agent_approvals.decide) og genoptager straks det parkerede | [src](../../../core/services/agent_contract_service.py#L1269) |
-| function | `decide_approval_as_parent` | `(*, approval_id, decision, digest, note=…)` | Jarvis afgoer en af SINE EGNE agenters vaerktoejskald - uden et menneske imellem (14/10-2026). | [src](../../../core/services/agent_contract_service.py#L1306) |
-| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id)` | Jarvis beder om integration af et kodeassignments arbejde. Opretter KUN en approval - han kan ikke | [src](../../../core/services/agent_contract_service.py#L1334) |
+| function | `decide_approval_as_parent` | `(*, approval_id, decision, digest, note=…)` | Jarvis afgoer en af SINE EGNE agenters vaerktoejskald - uden et menneske imellem (14/10-2026). | [src](../../../core/services/agent_contract_service.py#L1313) |
+| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id, target_ref=…)` | Jarvis beder om integration af et kodeassignments arbejde. Opretter KUN en approval - han kan ikke | [src](../../../core/services/agent_contract_service.py#L1341) |
 
 ## `core/services/agent_council.py`
 _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 11)._
@@ -697,11 +697,14 @@ _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 1
 | function | `_git_bytes` | `(gitdir, args)` | Git mod en eksplicit gitdir; None naar kaldet fejler (aldrig en tavs tom streng). | [src](../../../core/services/agent_council.py#L531) |
 | function | `_private_gitdir` | `(worktree)` | Agent-CLI'ens private gitdir ligger ved siden af worktree-stien. | [src](../../../core/services/agent_council.py#L542) |
 | function | `_authorized_baseline` | `(worktree)` | Den eksplicit autoriserede leverance-baseline, hvis nogen findes. | [src](../../../core/services/agent_council.py#L551) |
-| function | `authorize_delivery_baseline` | `(*, owner_user_id, assignment_id, base_sha, reason=…)` | Eksplicit, autoriseret korrektion af hvilken commit en leverance maales fra. | [src](../../../core/services/agent_council.py#L573) |
-| function | `review_transfer` | `(*, worktree, requirements)` | Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum. | [src](../../../core/services/agent_council.py#L646) |
-| function | `_store_review_transfer` | `(*, owner_user_id, assignment_id, agent_id, run_id, transfer)` | Gem den komplette diff og dens manifest som artefakter. Fejl her er en afvisning. | [src](../../../core/services/agent_council.py#L714) |
-| function | `_reviewer_access_preflight` | `(*, worktree, transfer_refs, diff_afkortet, model, owner_user_id=…, origin_session_id=…)` | Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer? | [src](../../../core/services/agent_council.py#L753) |
-| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…, model=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L830) |
+| function | `_delivery_baseline_manifest` | `(*, owner_user_id, assignment_id, base_sha, reason=…)` | Beregn og validér manifestet for en korrigeret leverance-baseline (ingen skrivning). | [src](../../../core/services/agent_council.py#L577) |
+| function | `request_delivery_baseline` | `(*, owner_user_id, origin_session_id, assignment_id, base_sha, reason=…)` | Anmod om BJØRNS autorisation af en korrigeret leverance-baseline (approval-kort i Desk). | [src](../../../core/services/agent_council.py#L638) |
+| function | `execute_baseline_authorization` | `(approval)` | Skriv baseline-artefaktet for en approval et MENNESKE har godkendt. | [src](../../../core/services/agent_council.py#L662) |
+| function | `review_transfer` | `(*, worktree, requirements)` | Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum. | [src](../../../core/services/agent_council.py#L697) |
+| function | `_store_review_transfer` | `(*, owner_user_id, assignment_id, agent_id, run_id, transfer)` | Gem den komplette diff og dens manifest som artefakter. Fejl her er en afvisning. | [src](../../../core/services/agent_council.py#L765) |
+| function | `_sandbox_read_probe` | `(provider, *, root, path, want_sha256)` | Efterprøv at LÆSE ``path`` inde i ruttens FAKTISKE sandkasse og sammenlign sha256. | [src](../../../core/services/agent_council.py#L804) |
+| function | `_reviewer_access_preflight` | `(*, worktree, transfer_refs, diff_afkortet, model, owner_user_id=…, origin_session_id=…)` | Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer? | [src](../../../core/services/agent_council.py#L845) |
+| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…, model=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L929) |
 
 ## `core/services/agent_delivery_continuation.py`
 _Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._
@@ -751,18 +754,18 @@ _Integration af en kodeagents arbejde - foerste forbruger af approval-flowet (ag
 | function | `_is_generated_doc` | `(path)` | Er stien en deterministisk genereret artefakt der ikke hoerer i en agent-diff? | [src](../../../core/services/agent_integration.py#L59) |
 | function | `_retained_worktree` | `(owner_user_id, assignment_id)` | — | [src](../../../core/services/agent_integration.py#L66) |
 | function | `_snapshot` | `(wt)` | Hvad der staar i worktree'et NU: diff-hash + filer. Samme beregning ved anmodning og ved udfoerelse. | [src](../../../core/services/agent_integration.py#L75) |
-| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id)` | Opret (eller genfind) approvalen. Kaster ``ContractError`` ved ukendt/ugyldigt worktree. | [src](../../../core/services/agent_integration.py#L103) |
-| function | `_result_message` | `(approval, payload)` | Fortael parenten hvordan det gik, via den samme udbakke som agentresultater (ét svar pr. approval). | [src](../../../core/services/agent_integration.py#L121) |
-| function | `execute_approved` | `(approval)` | Udfoer en GODKENDT integration. Bruger approvalen foerst (hoejst én gang). | [src](../../../core/services/agent_integration.py#L139) |
-| function | `_record_outcome` | `(approval, outcome)` | Skriv ``integrated`` (med commit-sha) eller ``failed`` (med fejlkode + aarsag) og log ét journal-spor. | [src](../../../core/services/agent_integration.py#L181) |
-| function | `reconcile_unterminated` | `(*, min_age_s=…)` | Forbrugte integrationer uden terminal post (f.eks. processen doede midt i udfoerelsen) faar ``failed``. | [src](../../../core/services/agent_integration.py#L197) |
-| function | `reconcile_integrated` | `()` | Stempl ``decided/integrated`` paa retained worktrees hvis arbejde FAKTISK er i target-ref. | [src](../../../core/services/agent_integration.py#L216) |
-| function | `_attributed_message` | `(message, approval)` | Saet de seks attribution-trailere paa en commit-besked fra integrations-flowet. | [src](../../../core/services/agent_integration.py#L239) |
-| function | `_rev_blob` | `(repo, rev, path)` | Blob-id for ``rev:path``, eller tom streng naar stien ikke findes i revisionen. | [src](../../../core/services/agent_integration.py#L264) |
-| function | `_verify_integration_tree` | `(repo, tree, transfer, head)` | Efterproev det FAKTISKE integrationstrae mod den reviewede leverance. | [src](../../../core/services/agent_integration.py#L270) |
-| function | `_merge_verified` | `(wt, approval, args, head)` | Integration bundet til det VERIFICEREDE source-trae (commit-range), ikke worktreets index. | [src](../../../core/services/agent_integration.py#L288) |
-| function | `_merge` | `(wt, approval, args, head)` | Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base). | [src](../../../core/services/agent_integration.py#L342) |
-| function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L414) |
+| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id, target_ref=…)` | Opret (eller genfind) approvalen. Kaster ``ContractError`` ved ukendt/ugyldigt worktree. | [src](../../../core/services/agent_integration.py#L103) |
+| function | `_result_message` | `(approval, payload)` | Fortael parenten hvordan det gik, via den samme udbakke som agentresultater (ét svar pr. approval). | [src](../../../core/services/agent_integration.py#L133) |
+| function | `execute_approved` | `(approval)` | Udfoer en GODKENDT integration. Bruger approvalen foerst (hoejst én gang). | [src](../../../core/services/agent_integration.py#L151) |
+| function | `_record_outcome` | `(approval, outcome)` | Skriv ``integrated`` (med commit-sha) eller ``failed`` (med fejlkode + aarsag) og log ét journal-spor. | [src](../../../core/services/agent_integration.py#L193) |
+| function | `reconcile_unterminated` | `(*, min_age_s=…)` | Forbrugte integrationer uden terminal post (f.eks. processen doede midt i udfoerelsen) faar ``failed``. | [src](../../../core/services/agent_integration.py#L209) |
+| function | `reconcile_integrated` | `()` | Stempl ``decided/integrated`` paa retained worktrees hvis arbejde FAKTISK er i target-ref. | [src](../../../core/services/agent_integration.py#L228) |
+| function | `_attributed_message` | `(message, approval)` | Saet de seks attribution-trailere paa en commit-besked fra integrations-flowet. | [src](../../../core/services/agent_integration.py#L251) |
+| function | `_rev_blob` | `(repo, rev, path)` | Blob-id for ``rev:path``, eller tom streng naar stien ikke findes i revisionen. | [src](../../../core/services/agent_integration.py#L276) |
+| function | `_verify_integration_tree` | `(repo, tree, transfer, head)` | Efterproev det FAKTISKE integrationstrae mod den reviewede leverance. | [src](../../../core/services/agent_integration.py#L282) |
+| function | `_merge_verified` | `(wt, approval, args, head)` | Integration bundet til det VERIFICEREDE source-trae (commit-range), ikke worktreets index. | [src](../../../core/services/agent_integration.py#L300) |
+| function | `_merge` | `(wt, approval, args, head)` | Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base). | [src](../../../core/services/agent_integration.py#L358) |
+| function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L430) |
 
 ## `core/services/agent_integration_policy.py`
 _Standing policy: Jarvis approves NORMAL integration of his own agents' work (side-4818f75209)._

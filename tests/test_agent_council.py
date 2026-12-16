@@ -1077,8 +1077,6 @@ def test_hele_kaeden_med_privat_gitdir_autoriseret_baseline_og_stor_diff(rv, tmp
     from core.services import agent_council as A
     from core.services import agent_integration as ai
     from core.services import agent_integration_policy as pol
-    import core.services.agent_model_policy as mp
-
     def git(*args, cwd):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
                               cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
@@ -1133,13 +1131,20 @@ def test_hele_kaeden_med_privat_gitdir_autoriseret_baseline_og_stor_diff(rv, tmp
     rv.cn.run_all()
     assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
 
-    # 2) eksplicit, autoriseret korrektion af baselinen (platformens ejer)
-    with monkeypatch.context() as m:
-        m.setattr(mp, "is_platform_owner", lambda uid: True)
-        auth = A.authorize_delivery_baseline(owner_user_id=O, assignment_id=b["assignment_id"],
-                                             base_sha=base,
-                                             reason="worktree var oprettet paa en forkert commit")
-    assert auth["status"] == "ok", auth
+    # 2) korrektionen kraever et MENNESKES godkendelse: anmodning -> godkendelse i Desk -> artefakt
+    req = A.request_delivery_baseline(owner_user_id=O, origin_session_id=S,
+                                      assignment_id=b["assignment_id"], base_sha=base,
+                                      reason="worktree var oprettet paa en forkert commit")
+    assert req["status"] == "approval_requested", req
+    # en ANMODNING er ikke en autorisation: foer mennesket godkender, er der ingen baseline
+    stadig = rv.review(b["assignment_id"])
+    assert stadig["status"] == "error" and stadig["code"] == "EVIDENCE_UNAVAILABLE"
+    ap = req["approval"]
+    dec = rv.cn.svc_.decide_approval(approval_id=ap["approval_id"], decision="approve",
+                                     actor_user_id=O, actor_kind="human", digest=ap["args_digest"])
+    assert dec["status"] == "ok", dec
+    auth = dec.get("baseline_authorization") or {}
+    assert auth.get("status") == "ok", dec
     assert auth["base_sha"] == base and auth["source_sha"] == source
 
     # 3) overdragelsen binder nu den rigtige range

@@ -570,19 +570,18 @@ def _authorized_baseline(worktree: dict[str, Any]) -> dict[str, Any]:
     return rec if isinstance(rec, dict) else {}
 
 
-def authorize_delivery_baseline(*, owner_user_id: str, assignment_id: str, base_sha: str,
-                                reason: str = "") -> dict[str, Any]:
-    """Eksplicit, autoriseret korrektion af hvilken commit en leverance maales fra.
+BASELINE_TOOL_NAME = "authorize_delivery_baseline"
+BASELINE_APPROVAL_KIND = "baseline_authorization"
 
-    Worktree'ets registrerede base_commit er sat ved provisionering og kan vaere
-    forkert. Korrektionen er ikke et gaet: den kraever platformens ejer, en
-    begrundelse, og at den angivne base findes i hovedrepoets objektlager og er
-    forfader til leverancens HEAD. Resultatet gemmes som artefakt bundet til
-    source-SHA, trae og diff-checksum.
+
+def _delivery_baseline_manifest(*, owner_user_id: str, assignment_id: str, base_sha: str,
+                                reason: str = "") -> dict[str, Any]:
+    """Beregn og validér manifestet for en korrigeret leverance-baseline (ingen skrivning).
+
+    Worktree'ets registrerede base_commit er sat ved provisionering og kan vaere forkert.
+    Den angivne base skal findes i hovedrepoets objektlager og vaere forfader til
+    leverancens HEAD; resultatet bindes til source-SHA, trae og diff-checksum.
     """
-    from core.services.agent_model_policy import is_platform_owner
-    if not is_platform_owner(owner_user_id):
-        return _err("POLICY_DENIED", "kun platformens ejer kan autorisere en korrigeret leverance-baseline")
     base = str(base_sha or "").strip()
     if not base:
         return _err("INVALID_SCOPE", "base_sha mangler")
@@ -629,19 +628,71 @@ def authorize_delivery_baseline(*, owner_user_id: str, assignment_id: str, base_
     agent_id = str(b.get("agent_id") or "")
     if not (run_id and agent_id):
         return _err("EVIDENCE_UNAVAILABLE", "builderens afsluttende run er ukendt")
-    manifest = {"assignment_id": b["assignment_id"], "base_sha": base, "source_sha": source,
-                "tree_sha": tree, "diff_sha256": hashlib.sha256(raw).hexdigest(),
-                "files": [f["path"] for f in file_status], "file_status": file_status,
-                "reason": str(reason)[:500], "authorized_by": owner_user_id}
-    try:
-        art.write_artifact(agent_id=agent_id, run_id=run_id, name=DELIVERY_BASELINE_ARTIFACT,
-                           data=json.dumps(manifest, ensure_ascii=False, indent=2),
-                           assignment_id=b["assignment_id"], owner_user_id=owner_user_id)
-    except Exception:  # noqa: BLE001 - en ikke-gemt baseline er en afvisning
-        logger.warning("den autoriserede baseline kunne ikke gemmes for %s", assignment_id, exc_info=True)
-        return _err("EVIDENCE_UNAVAILABLE", "den autoriserede baseline kunne ikke gemmes")
-    return {"status": "ok", **manifest}
+    return {"status": "ok", "manifest": {
+        "assignment_id": b["assignment_id"], "base_sha": base, "source_sha": source,
+        "tree_sha": tree, "diff_sha256": hashlib.sha256(raw).hexdigest(),
+        "files": [f["path"] for f in file_status], "file_status": file_status,
+        "reason": str(reason)[:500]}, "run_id": run_id, "agent_id": agent_id}
 
+
+def request_delivery_baseline(*, owner_user_id: str, origin_session_id: str, assignment_id: str,
+                              base_sha: str, reason: str = "") -> dict[str, Any]:
+    """Anmod om BJØRNS autorisation af en korrigeret leverance-baseline (approval-kort i Desk).
+
+    Et owner-id er ikke en autorisation (16/12/2026): korrektionen gaar gennem det samme
+    approval-flow som integrationen. Artefaktet skrives foerst naar et MENNESKE har
+    godkendt kortet (``execute_baseline_authorization``).
+    """
+    m = _delivery_baseline_manifest(owner_user_id=owner_user_id, assignment_id=assignment_id,
+                                    base_sha=base_sha, reason=reason)
+    if m.get("status") != "ok":
+        return m
+    from core.runtime import db_agent_approvals as appr
+    try:
+        r = appr.request(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+                         assignment_id=str(assignment_id or "").strip(),
+                         tool_name=BASELINE_TOOL_NAME, arguments=m["manifest"],
+                         kind=BASELINE_APPROVAL_KIND, requested_by="jarvis", risk_class="integration")
+    except ContractError as exc:  # en afvist anmodning er et svar til kalderen, ikke en fejl
+        return _err(exc.code, exc.detail)
+    return {"status": "approval_requested", "approval": svc.approval_view(r),
+            "note": "Venter paa brugerens godkendelse i Desk. Du kan ikke godkende den selv."}
+
+
+def execute_baseline_authorization(approval: dict[str, Any]) -> dict[str, Any]:
+    """Skriv baseline-artefaktet for en approval et MENNESKE har godkendt.
+
+    Leverancen efterproeves igen mod den godkendte baseline: er trae eller diff-checksum
+    en anden nu, skrives intet og approvalen er brugt forgaeves.
+    """
+    if approval.get("kind") != BASELINE_APPROVAL_KIND or approval.get("tool_name") != BASELINE_TOOL_NAME:
+        return {"status": "ignored"}
+    from core.runtime import db_agent_approvals as appr
+    try:
+        args = json.loads(approval.get("arguments_json") or "{}")
+    except (TypeError, ValueError):  # ulaeselige argumenter er en afvisning, ikke en undtagelse
+        return {"status": "failed", "reason": "argumenterne kunne ikke laeses"}
+    m = _delivery_baseline_manifest(owner_user_id=approval["owner_user_id"],
+                                    assignment_id=approval["assignment_id"],
+                                    base_sha=str(args.get("base_sha") or ""),
+                                    reason=str(args.get("reason") or ""))
+    if m.get("status") != "ok":
+        return {"status": "failed", "reason": str(m.get("error") or m.get("code") or "manifestet kunne ikke beregnes")}
+    now = m["manifest"]
+    for key in ("source_sha", "tree_sha", "diff_sha256", "files"):
+        if now.get(key) != args.get(key):
+            return {"status": "failed", "reason": "leverancen matcher ikke den godkendte baseline"}
+    if not appr.consume(approval_id=approval["approval_id"], digest=approval["args_digest"]):
+        return {"status": "not_consumed"}
+    manifest = {**now, "authorized_by": str(approval.get("decided_by") or approval["owner_user_id"])}
+    try:
+        art.write_artifact(agent_id=m["agent_id"], run_id=m["run_id"], name=DELIVERY_BASELINE_ARTIFACT,
+                           data=json.dumps(manifest, ensure_ascii=False, indent=2),
+                           assignment_id=approval["assignment_id"], owner_user_id=approval["owner_user_id"])
+    except Exception:  # noqa: BLE001 - en ikke-gemt baseline er en afvisning
+        logger.warning("den autoriserede baseline kunne ikke gemmes for %s", approval["assignment_id"], exc_info=True)
+        return {"status": "failed", "reason": "den autoriserede baseline kunne ikke gemmes"}
+    return {"status": "ok", **manifest}
 
 def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str, Any]:
     """Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum.
@@ -750,6 +801,47 @@ def _store_review_transfer(*, owner_user_id: str, assignment_id: str, agent_id: 
     return {}
 
 
+def _sandbox_read_probe(provider: str, *, root: str, path: str, want_sha256: str) -> dict[str, Any]:
+    """Efterprøv at LÆSE ``path`` inde i ruttens FAKTISKE sandkasse og sammenlign sha256.
+
+    (16/12/2026) Executable, værktøjsliste og værten os.access er ikke bevis: sandkassen
+    kan nægte læsningen alligevel. Vi koerer den samme indpakning ruten bruger —
+    codex' ``sandbox`` eller agys ``bwrap`` — med ``sha256sum`` og sammenligner med
+    overdragelsens checksum. Ruter uden en ekstern sandkasse at efterprøve i afvises.
+    """
+    import subprocess
+
+    from core.services.agent_cli_backend import resolve_executable
+
+    exe = resolve_executable(provider)
+    if not exe:
+        return {"ok": False, "reason": f"CLI-executable for {provider} findes ikke"}
+    sha_bin = "/usr/bin/sha256sum"
+    if provider == "codex-cli":
+        cmd = [exe, "sandbox", "--", sha_bin, path]
+    elif provider == "agy-cli":
+        from core.services.agent_cli_agy import _writable_state_dirs, bwrap_executable
+        bw = bwrap_executable()
+        if not bw:
+            return {"ok": False, "reason": "bwrap findes ikke - agy-sandkassen kan ikke efterproeves"}
+        wrapped = [bw, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
+        for d in _writable_state_dirs():
+            wrapped += ["--bind", d, d]
+        cmd = [*wrapped, "--chdir", root or "/", sha_bin, path]
+    else:
+        return {"ok": False,
+                "reason": f"ruten {provider} har ingen ekstern sandkasse at efterproeve laesningen i"}
+    try:
+        proc = subprocess.run(cmd, cwd=root or None, capture_output=True, text=True, timeout=120)
+    except Exception as exc:  # noqa: BLE001 - en probe der ikke kan koeres er en afvisning
+        return {"ok": False, "reason": f"sandkasse-proben kunne ikke koeres: {type(exc).__name__}"}
+    out = (proc.stdout or "").strip().split()
+    got = out[0] if out else ""
+    if proc.returncode != 0 or got != want_sha256:
+        return {"ok": False, "reason": f"sandkassen kunne ikke laese den gemte diff (exit {proc.returncode})"}
+    return {"ok": True}
+
+
 def _reviewer_access_preflight(*, worktree: dict[str, Any], transfer_refs: dict[str, str],
                                diff_afkortet: bool, model: str,
                                owner_user_id: str = "", origin_session_id: str = "") -> dict[str, Any]:
@@ -822,7 +914,14 @@ def _reviewer_access_preflight(*, worktree: dict[str, Any], transfer_refs: dict[
             return {"status": "unavailable", "reason": "den gemte diff kunne ikke laeses"}
         if hashlib.sha256(on_disk).hexdigest() != str(transfer_refs.get("diff_sha256") or ""):
             return {"status": "unavailable", "reason": "den gemte diff matcher ikke overdragelsens checksum"}
-        if not kan_laese(diff_path):
+        if route:
+            _probe = _sandbox_read_probe(route[0], root=path or "/", path=diff_path,
+                                         want_sha256=str(transfer_refs.get("diff_sha256") or ""))
+            if not _probe.get("ok"):
+                return {"status": "unavailable",
+                        "reason": f"den gemte diff kan ikke laeses gennem {route[0]}-sandkassen: "
+                                  + str(_probe.get("reason") or "ukendt")}
+        elif not kan_laese(diff_path):
             return {"status": "unavailable",
                     "reason": f"den gemte diff ligger uden for det reviewerens rute ({rute_navn}) kan laese"}
     return {"status": "ok"}

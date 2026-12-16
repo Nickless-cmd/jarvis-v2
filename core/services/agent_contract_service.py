@@ -1296,10 +1296,17 @@ def decide_approval(*, approval_id: str, decision: str, actor_user_id: str, acto
     if r.get("kind") == "integration" and r["status"] == "approved":
         from core.services.agent_integration import execute_approved
         integration = execute_approved(r)
+    baseline = None
+    if r.get("kind") == "baseline_authorization" and r["status"] == "approved":
+        from core.services.agent_council import execute_baseline_authorization
+        baseline = execute_baseline_authorization(r)
     out = {"status": "ok", "approval": approval_view(r), "contract_version": CONTRACT_VERSION}
     if integration is not None:
         out["integration"] = {k: integration.get(k) for k in ("status", "integrate_branch", "commit", "summary",
                                                               "error_code", "conflicts")}
+    if baseline is not None:
+        out["baseline_authorization"] = {k: baseline.get(k) for k in ("status", "base_sha", "source_sha",
+                                                                       "reason")}
     return out
 
 
@@ -1331,7 +1338,8 @@ def decide_approval_as_parent(*, approval_id: str, decision: str, digest: str, n
     return {"status": "ok", "approval": approval_view(r), "contract_version": CONTRACT_VERSION}
 
 
-def request_integration(*, owner_user_id: str, origin_session_id: str, assignment_id: str) -> dict[str, Any]:
+def request_integration(*, owner_user_id: str, origin_session_id: str, assignment_id: str,
+                        target_ref: str = "") -> dict[str, Any]:
     """Jarvis beder om integration af et kodeassignments arbejde. Opretter KUN en approval - han kan ikke
     godkende den. Virker ikke naar motoren er slukket (en ny handling); afgoerelsen virker altid."""
     if (bad := _guard(owner_user_id, origin_session_id)):
@@ -1339,7 +1347,8 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
     from core.services.agent_integration import request_integration as _request
     try:
         r = _request(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
-                     assignment_id=(assignment_id or "").strip())
+                     assignment_id=(assignment_id or "").strip(),
+                     target_ref=str(target_ref or "").strip())
     except ContractError as exc:
         logger.info("integration kunne ikke anmodes for %s: %s", assignment_id, exc)
         return _err(exc.code, exc.detail)

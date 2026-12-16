@@ -231,6 +231,7 @@ def request(*, owner_user_id: str, origin_session_id: str, assignment_id: str, t
         if a["status"] in ("completed", "failed", "cancelled", "timed_out") and kind not in (
             "integration",
             "integration_recovery",
+            "baseline_authorization",
         ):
             raise ContractError("INVALID_TRANSITION", "assignmentet er afsluttet")
         digest = invocation_digest(tool_name=tool_name, arguments=arguments, target=a["target"],

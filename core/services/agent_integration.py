@@ -100,15 +100,27 @@ def _snapshot(wt: dict[str, Any]) -> dict[str, Any]:
             "evidence": "worktree-diff"}
 
 
-def request_integration(*, owner_user_id: str, origin_session_id: str, assignment_id: str) -> dict[str, Any]:
-    """Opret (eller genfind) approvalen. Kaster ``ContractError`` ved ukendt/ugyldigt worktree."""
+def request_integration(*, owner_user_id: str, origin_session_id: str, assignment_id: str,
+                        target_ref: str = "") -> dict[str, Any]:
+    """Opret (eller genfind) approvalen. Kaster ``ContractError`` ved ukendt/ugyldigt worktree.
+
+    16/12/2026: maalbranchen er et VALG, ikke en konstant. En leverance hvis autoriserede
+    baseline ikke ligger i maalbranchens historik maa ikke integreres der: fletningens
+    foraeldre ville traekke hele historikken mellem baseline og maalbranchen med ind
+    (pilot: node-binding ligger oven paa UI-grenen 4133c67ae, ikke paa main).
+    """
     wt = _retained_worktree(owner_user_id, assignment_id)
+    ref = str(target_ref or "").strip() or TARGET_REF
     try:
         snap = _snapshot(wt)
-        snap.update(
-            target_ref=TARGET_REF,
-            target_commit=g.resolve_commit(wt["repo_path"], TARGET_REF),
-        )
+        head = g.resolve_commit(wt["repo_path"], ref)
+        base = str(snap.get("base_commit") or "")
+        if snap.get("evidence") == "commit-range" and base and not g.is_ancestor(wt["repo_path"], base, head):
+            raise ContractError(
+                "TARGET_MISMATCH",
+                f"leverancens baseline {base[:12]} ligger ikke i maalbranchen {ref} - "
+                "en integration ville traekke ureviewet historik med gennem merge-foraeldrene")
+        snap.update(target_ref=ref, target_commit=head)
     except g.GitError as exc:
         raise ContractError("INVALID_SCOPE", f"aendringerne kunne ikke laeses: {exc.detail}") from exc
     if snap["files"] == 0:
@@ -300,6 +312,10 @@ def _merge_verified(wt: dict[str, Any], approval: dict[str, Any], args: dict[str
             or transfer.get("diff_sha256") != args.get("diff_sha256")):
         return {"status": "failed", "error_code": "DIFF_CHANGED",
                 "summary": "leverancen matcher ikke den godkendte overdragelse - anmod igen"}
+    if not g.is_ancestor(repo, transfer["base_sha"], head):
+        return {"status": "failed", "error_code": "TARGET_MISMATCH",
+                "summary": "maalbranchen indeholder ikke leverancens baseline - fletningen ville "
+                           "traekke ureviewet historik med"}
     gitdir = _private_gitdir(wt)
     if not gitdir:
         return {"status": "failed", "error_code": "EVIDENCE_UNAVAILABLE", "summary": "privat gitdir mangler"}

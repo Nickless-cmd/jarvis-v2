@@ -8,9 +8,11 @@ afvejer: er noget nyt siden sidst, og kræver det Bjørn?
 Design, bevidst smalt:
 * Tre vinduer i lokal tid (morgen 06:30–09:00, eftermiddag 12:00–15:00,
   aften 18:00–21:30). Uden for vinduerne er tick() en no-op.
-* Ét overblik pr. vindue pr. dag, og kun når indholdet har ændret sig siden
-  sidste overblik (hash over de viste punkter). Samme tilstand to gange i
-  træk er ikke en besked.
+* Ét overblik pr. vindue pr. dag — kontrakten er "ét pr. vindue", ikke
+  "nyt ved ændring": ændret indhold venter til næste vindue, så et travlt
+  vindue ikke bliver en strøm. Markøren er holdbar i runtime_state_kv, så
+  genstart ikke giver dublet. Vinduerne regnes i Europe/Copenhagen
+  (zoneinfo, DST-bevidst), ikke maskinens lokale tid.
 * Levering gennem den eksisterende `proactive_candidates`-kø, så
   presence-gate, caps og digest i `proactivity_bridge` gælder uændret.
   Intet åbent, ingen kandidat. Tavshed er standardudfaldet.
@@ -71,10 +73,30 @@ def _items_hash(items: Iterable[OverviewItem]) -> str:
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()
 
 
-# (dato, vindue) -> hash af sidst sendte overblik. Proces-lokal med vilje:
-# efter genstart må et overblik gerne ske én gang igen, og kandidat-køens
-# 24-timers dedup fanger den identiske tekst.
-_sent: dict[tuple[str, str], str] = {}
+_MARKER_PREFIX = "scheduled_overview."
+TIMEZONE_NAME = "Europe/Copenhagen"
+
+
+def _read_marker(key: str) -> str:
+    try:
+        from core.runtime.db import get_runtime_state_value
+
+        value = get_runtime_state_value(key, default=None)
+        return str(value.get("hash") or "") if isinstance(value, dict) else ""
+    except Exception:
+        logger.debug("scheduled_overview: markør kunne ikke læses", exc_info=True)
+        return ""
+
+
+def _write_marker(key: str, digest: str) -> bool:
+    try:
+        from core.runtime.db import set_runtime_state_value
+
+        set_runtime_state_value(key, {"hash": digest})
+        return True
+    except Exception:
+        logger.debug("scheduled_overview: markør kunne ikke skrives", exc_info=True)
+        return False
 
 
 def _flag_enabled() -> bool:
@@ -131,6 +153,8 @@ def tick(
     loader: Callable[[], list[OverviewItem]] | None = None,
     enqueue: Callable[[str], dict[str, Any]] | None = None,
     enabled: bool | None = None,
+    read_marker: Callable[[str], str] | None = None,
+    write_marker: Callable[[str, str], bool] | None = None,
 ) -> dict[str, Any]:
     """Ét overblik-pas. Selv-sikker: kaster aldrig ind i heartbeat."""
     try:
@@ -138,20 +162,24 @@ def tick(
             enabled = _flag_enabled()
         if not enabled:
             return {"status": "disabled"}
-        now_local = now_local or datetime.now().astimezone()
+        if now_local is None:
+            from zoneinfo import ZoneInfo
+
+            now_local = datetime.now(ZoneInfo(TIMEZONE_NAME))
         window = current_window(now_local)
         if window is None:
             return {"status": "outside_window"}
         items = (loader or _load_items)()
         if not items:
             return {"status": "nothing_open"}
-        key = (now_local.date().isoformat(), window)
+        key = f"{_MARKER_PREFIX}{now_local.date().isoformat()}|{window}"
+        if (read_marker or _read_marker)(key):
+            return {"status": "already_sent_in_window"}
         digest = _items_hash(items)
-        if _sent.get(key) == digest:
-            return {"status": "unchanged"}
         text = build_overview_text(window, items)
         result = (enqueue or _enqueue)(text)
-        _sent[key] = digest
+        if str(result.get("status") or "") in ("added", "duplicate"):
+            (write_marker or _write_marker)(key, digest)
         return {"status": "candidate", "window": window, "items": len(items), "result": result}
     except Exception:
         logger.debug("scheduled_overview tick fejlede", exc_info=True)

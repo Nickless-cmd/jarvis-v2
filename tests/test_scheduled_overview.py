@@ -14,8 +14,6 @@ def at(hour, minute=0):
     return datetime(2026, 12, 16, hour, minute, tzinfo=timezone.utc)
 
 
-def setup_function():
-    so._sent.clear()
 
 
 def test_windows():
@@ -54,22 +52,34 @@ def test_tick_nothing_open():
     assert tick(now_local=at(7), loader=lambda: [], enabled=True) == {"status": "nothing_open"}
 
 
-def test_tick_sends_once_per_window_until_changed():
+def test_tick_one_per_window_even_when_changed():
+    # Kontrakten er "ét pr. vindue": ændret indhold venter til næste vindue.
     sent = []
+    store = {}
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
     items = [OverviewItem(kind="side_task", title="PR #34 merge")]
 
     def enqueue(text):
         sent.append(text)
         return {"status": "added"}
 
-    first = tick(now_local=at(7), loader=lambda: items, enqueue=enqueue, enabled=True)
-    second = tick(now_local=at(8), loader=lambda: items, enqueue=enqueue, enabled=True)
+    first = tick(now_local=at(7), loader=lambda: items, enqueue=enqueue, enabled=True, **kw)
     changed = [OverviewItem(kind="side_task", title="PR #35 verifikation")]
-    third = tick(now_local=at(8, 30), loader=lambda: changed, enqueue=enqueue, enabled=True)
+    second = tick(now_local=at(8), loader=lambda: changed, enqueue=enqueue, enabled=True, **kw)
+    third = tick(now_local=at(13), loader=lambda: changed, enqueue=enqueue, enabled=True, **kw)
     assert first["status"] == "candidate"
-    assert second["status"] == "unchanged"
+    assert second["status"] == "already_sent_in_window"
     assert third["status"] == "candidate"
     assert len(sent) == 2
+
+
+def test_rejected_enqueue_does_not_mark_sent():
+    store = {}
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
+    items = [OverviewItem(kind="side_task", title="PR #34 merge")]
+    tick(now_local=at(7), loader=lambda: items, enabled=True,
+         enqueue=lambda text: {"status": "skipped", "reason": "leak"}, **kw)
+    assert store == {}
 
 
 def test_overview_source_is_owner_bound():

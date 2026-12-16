@@ -282,11 +282,17 @@ def test_the_reviewer_gets_the_actual_diff_and_the_builders_claim_is_labelled_a_
 
 
 def test_a_builder_without_a_diff_artifact_is_reported_as_unverifiable(rv):
+    """16/12-2026: en manglende diff er en AFVISNING foer modelkaldet, ikke en advarsel.
+
+    Den gamle form sendte revieweren afsted med «ingen diff-artefakt» i prompten; den
+    brugte saa sit budget paa at lede efter koden. Maalt 14/12-2026: fem reviewere,
+    ca. 426.000 tokens, nul reviews.
+    """
     b = rv.builder(diff="", changes="")
     out = rv.review(b["assignment_id"])
-    assert out["evidence"]["diff_chars"] == 0 and out["evidence"]["has_changes"] is False
+    assert out["status"] == "error" and out["code"] == "EVIDENCE_UNAVAILABLE"
     rv.cn.run_all()
-    assert any("ingen diff-artefakt - arbejdet kan ikke efterproeves" in p for p in rv.cn.prompts_)
+    assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
 
 
 @pytest.mark.parametrize("mut,code", [

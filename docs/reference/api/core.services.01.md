@@ -694,7 +694,11 @@ _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 1
 | function | `_fresh_worktree_diff_bytes` | `(worktree)` | Read the retained worktree once, without touching its index. | [src](../../../core/services/agent_council.py#L482) |
 | function | `_fresh_worktree_diff` | `(worktree)` | Readable diff of the retained worktree, or empty when unavailable. | [src](../../../core/services/agent_council.py#L497) |
 | function | `_linked_commits_for_review` | `(worktree)` | Current linked-branch commits, separate from the immutable snapshot. | [src](../../../core/services/agent_council.py#L503) |
-| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L521) |
+| function | `_git_bytes` | `(gitdir, args)` | Git mod en eksplicit gitdir; None naar kaldet fejler (aldrig en tavs tom streng). | [src](../../../core/services/agent_council.py#L530) |
+| function | `_private_gitdir` | `(worktree)` | Agent-CLI'ens private gitdir ligger ved siden af worktree-stien. | [src](../../../core/services/agent_council.py#L541) |
+| function | `review_transfer` | `(*, worktree, requirements)` | Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum. | [src](../../../core/services/agent_council.py#L550) |
+| function | `_store_review_transfer` | `(*, owner_user_id, assignment_id, agent_id, run_id, transfer)` | Gem den komplette diff og dens manifest som artefakter. Fejl her er en afvisning. | [src](../../../core/services/agent_council.py#L593) |
+| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…, model=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L617) |
 
 ## `core/services/agent_delivery_continuation.py`
 _Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._

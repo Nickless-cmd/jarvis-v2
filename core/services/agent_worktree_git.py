@@ -172,6 +172,20 @@ def make_bundle(repo: str, branch: str, base_commit: str, dest: str) -> bool:
     return True
 
 
+def bundle_refs(repo: str, refs: list[str], base_commit: str, dest: str) -> list[str]:
+    """Bundle alt i ``refs`` der ikke er i basen. Returnerer commit-listen (tom = ingen bundle)."""
+    live = [r for r in refs if run_git(["rev-parse", "--verify", "--quiet", f"{r}^{{commit}}"], cwd=repo,
+                                       check=False).returncode == 0]
+    if not live:
+        return []
+    commits = run_git(["rev-list", *live, f"^{base_commit}"], cwd=repo).stdout.decode().split()
+    if commits:
+        ahead = [r for r in live if run_git(["rev-list", "--count", f"{base_commit}..{r}"],
+                                            cwd=repo).stdout.decode().strip() != "0"]
+        run_git(["-c", "pack.threads=1", "bundle", "create", dest, *ahead, f"^{base_commit}"], cwd=repo)
+    return commits
+
+
 def remove_worktree(repo: str, path: str, branch: str) -> None:
     """Fjern worktree + branch. Idempotent: et allerede fjernet worktree er ikke en fejl."""
     run_git(["worktree", "remove", "--force", path], cwd=repo, check=False)

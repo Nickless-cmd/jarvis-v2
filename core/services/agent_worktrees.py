@@ -14,6 +14,9 @@ blokerer al oprydning).
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import hashlib
 import json
 import logging
 import os
@@ -24,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from core.runtime.db_agent_contract import ContractError, _conn, _now_iso, _require, _row
+from core.services import agent_baseline as bl
 from core.services import agent_worktree_git as g
 from core.services import agent_worktree_gitdir as agd
 
@@ -163,9 +167,14 @@ def reserve(*, owner_user_id: str, assignment_id: str, repo_path: str, base_ref:
             target: str = "runtime-container") -> dict[str, Any]:
     """Reserver plads og en plads i kvoten ATOMISK. Intet er oprettet paa disk endnu."""
     owner = _require(owner_user_id, "owner_user_id")
+    agreed_row = _conn().execute("SELECT base_commit FROM agent_assignments WHERE assignment_id=?",
+                                 (assignment_id,)).fetchone()
+    agreed = str(agreed_row["base_commit"] or "") if agreed_row else ""
     try:
         repo = g.validate_repo(repo_path, allowed_workspace_roots())
-        base = g.resolve_commit(repo, base_ref)
+        base = g.resolve_commit(repo, agreed if agreed and base_ref in ("", "HEAD") else base_ref)
+        if agreed and base != agreed:
+            raise ContractError("INVALID_SCOPE", f"baseline {base[:12]} != aftalt {agreed[:12]}")
         reserved = _estimate_bytes(repo, base) + WORKING_ALLOWANCE_BYTES
     except g.GitError as exc:
         raise ContractError("INVALID_SCOPE", f"workspace afvist: {exc.detail}") from exc
@@ -203,6 +212,8 @@ def reserve(*, owner_user_id: str, assignment_id: str, repo_path: str, base_ref:
             "VALUES (?,?,?,?,?,?,?,?,?, 'reserved', ?, ?, ?)",
             (wid, assignment_id, agent_id, owner, target, repo, base, f"agent/{assignment_id}", path,
              reserved, now, now))
+        conn.execute("UPDATE agent_assignments SET base_commit=?, base_repo=?, base_branch=? "
+                     "WHERE assignment_id=?", (base, repo, f"agent/{assignment_id}", assignment_id))
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -235,6 +246,14 @@ def repo_path_for_agent(*, owner_user_id: str, agent_id: str) -> str:
         return str(row["repo_path"] or "") if row is not None else ""
     except Exception:  # noqa: BLE001 — et manglende opslag maa ikke vaelte followup
         return ""
+
+
+def base_for_agent(*, owner_user_id: str, agent_id: str) -> str:
+    """Den aftalte base paa agentens seneste worktree — det et nyt forsoeg skal genbruge."""
+    row = _conn().execute(
+        "SELECT base_commit FROM agent_worktrees WHERE agent_id=? AND owner_user_id=? "
+        "ORDER BY created_at DESC, rowid DESC LIMIT 1", (agent_id, owner_user_id)).fetchone()
+    return str(row["base_commit"] or "") if row is not None else ""
 
 
 def get_for_run(*, run_id: str) -> dict[str, Any] | None:
@@ -312,6 +331,11 @@ def materialize(*, worktree_id: str) -> dict[str, Any]:
             "INVALID_SCOPE",
             f"worktree'ets grundlag er {faktisk[:12]}, ikke det aftalte "
             f"{str(wt['base_commit'])[:12]} — opgaven afvises foer agenten aktiveres")
+    problem = bl.state_problem(bl.measure_state({**wt, "gitdir": gitdir}, pristine=True))
+    if problem:
+        _discard_partial(wt)
+        _set(worktree_id, status="failed", last_error=problem[:300], closed_at=_now_iso())
+        raise ContractError("INVALID_SCOPE", f"worktree'ets grundlag kunne ikke verificeres: {problem}"[:300])
     _set(worktree_id, status="active", gitdir=gitdir)
     return get(worktree_id=worktree_id) or {}
 
@@ -380,8 +404,6 @@ def check_growth(*, worktree_id: str) -> dict[str, Any]:
 def snapshot_for_assignment(*, assignment_id: str) -> dict[str, Any] | None:
     """Ved terminalt udfald: gem diff, aendrede filer og commits som artefakter, og bevar worktree'et
     (``retained``). Aendrer aldrig noget i hovedgrenen. ``None`` hvis assignmentet ikke har et."""
-    from core.runtime import db_agent_artifacts as art
-
     conn = _conn()
     row = conn.execute("SELECT * FROM agent_worktrees WHERE assignment_id=?", (assignment_id,)).fetchone()
     if row is None:
@@ -394,43 +416,174 @@ def snapshot_for_assignment(*, assignment_id: str) -> dict[str, Any] | None:
     if row["status"] == "retained" and not os.path.isdir(row["path"] or ""):
         return None
     wt = dict(row)
-    last = conn.execute("SELECT run_id FROM agent_runs WHERE assignment_id=? ORDER BY attempt_no DESC LIMIT 1",
-                        (assignment_id,)).fetchone()
+    summary = _write_handoff(wt)
+    fields: dict[str, Any] = {"status": "retained", "last_error": "; ".join(summary["errors"])[:300],
+                              "retained_at": (wt.get("retained_at") if wt["status"] == "retained"
+                                              and wt.get("retained_at") else _now_iso())}
+    if os.path.isdir(wt["path"]):
+        fields["size_bytes"] = g.tree_size(wt["path"]) + g.tree_size(agd.gitdir_path(wt["path"]))
+    _set(wt["worktree_id"], **fields)
+    return summary
+
+
+# --- holdbar overdragelse -----------------------------------------------------------------------------------
+
+NO_MANIFEST = "intet manifest"
+HANDOFF_FILES = ("diff.patch", "changes.json", "worktree.bundle", "index.patch")
+
+
+def handoff_ref(assignment_id: str) -> str:
+    """Holdbar ref til den linkede worktrees HEAD. Slettes ikke af oprydningen."""
+    return "refs/agent-handoff/" + g.safe_name(assignment_id, "assignment_id")
+
+
+def _write_handoff(wt: dict[str, Any]) -> dict[str, Any]:
+    """Maal, og persister diff, commits (bundle), staged indhold og et manifest med checksums.
+    Manifestet skrives KUN naar alt andet lykkedes; det indeholder ingen tidsstempler, saa en
+    gentaget overdragelse af samme tilstand er identisk."""
+    from core.runtime import db_agent_artifacts as art
+
+    conn, aid = _conn(), wt["assignment_id"]
+    last = conn.execute("SELECT run_id, provider, model FROM agent_runs WHERE assignment_id=? "
+                        "ORDER BY attempt_no DESC LIMIT 1", (aid,)).fetchone()
     run_id = last["run_id"] if last else ""
     summary: dict[str, Any] = {"worktree_id": wt["worktree_id"], "branch": wt["branch"],
                                "base_commit": wt["base_commit"], "artifacts": {}, "errors": []}
-    try:
-        diff = g.diff_against(wt["gitdir"], wt["path"], wt["base_commit"])
-        files = g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
-        agd.import_agent_work(wt["repo_path"], wt["path"], wt["branch"], assignment_id)
-        commits = agd.commits_since(wt["repo_path"], wt["base_commit"], assignment_id)
-        # CLI builders can commit in the linked worktree instead of the
-        # sandbox's private gitdir. Both histories belong in the evidence.
-        linked_commits = g.commits_since(wt["gitdir"], wt["path"], wt["base_commit"])
-        commits = list(dict.fromkeys([*commits, *linked_commits]))
-    except g.GitError as exc:
-        logger.warning("kunne ikke laese aendringerne i %s", wt["worktree_id"], exc_info=True)
-        _set(wt["worktree_id"], status="retained", retained_at=_now_iso(), last_error=str(exc)[:300])
-        summary["errors"].append(f"git: {exc.detail}"[:200])
-        return summary
-    common = dict(agent_id=wt["agent_id"], run_id=run_id, assignment_id=assignment_id,
+    common = dict(agent_id=wt["agent_id"], run_id=run_id, assignment_id=aid,
                   owner_user_id=wt["owner_user_id"])
-    summary.update(files=len(files), commits=len(commits), diff_bytes=len(diff))
-    for name, data in (("diff.patch", diff), ("changes.json", json.dumps(
-            {"base_commit": wt["base_commit"], "branch": wt["branch"], "files": files,
-             "commits": commits}, ensure_ascii=False, indent=2))):
+
+    def store(name: str, data: bytes | str) -> None:
         try:
             art.write_artifact(name=name, data=data, **common)
             summary["artifacts"][name] = art.artifact_ref(run_id, name)
         except Exception as exc:                          # f.eks. ArtifactTooLarge: worktree'et bevares
-            logger.warning("%s kunne ikke gemmes for %s", name, assignment_id, exc_info=True)
+            logger.warning("%s kunne ikke gemmes for %s", name, aid, exc_info=True)
             summary["errors"].append(f"{name}: {type(exc).__name__}")
-    size = g.tree_size(wt["path"]) + g.tree_size(agd.gitdir_path(wt["path"]))
-    _set(wt["worktree_id"], status="retained", size_bytes=size,
-         retained_at=(wt.get("retained_at") if wt["status"] == "retained" and wt.get("retained_at")
-                      else _now_iso()),
-         last_error="; ".join(summary["errors"])[:300])
+
+    # Maales FOER diff_against, som stager alt og dermed ville overskrive agentens index.
+    state = bl.measure_state(wt)
+    summary["baseline"] = state
+    summary["baseline_violations"] = state["violations"]
+    summary["errors"] += state["errors"]
+    try:
+        summary["reflog"] = bl.classify_reflog(wt, state)
+        staged = b""
+        for name, gitdir, index in bl._gitdirs(wt):
+            if (state["gitdirs"].get(name) or {}).get("staged_not_on_disk"):
+                staged += g.run_git(["diff", "--cached", "--binary", "--no-ext-diff", wt["base_commit"]],
+                                    cwd=wt["path"], env={"GIT_DIR": gitdir, "GIT_WORK_TREE": wt["path"],
+                                                         "GIT_INDEX_FILE": index}).stdout
+        diff = g.diff_against(wt["gitdir"], wt["path"], wt["base_commit"])
+        files = g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
+        agd.import_agent_work(wt["repo_path"], wt["path"], wt["branch"], aid)
+        tips = {name: m["head"] for name, m in state["gitdirs"].items()}
+        if tips.get("linked") not in (None, "", wt["base_commit"]):
+            g.run_git(["update-ref", handoff_ref(aid), tips["linked"]], cwd=wt["repo_path"])
+        bundle = Path(wt["path"]).parent / f"{aid}.bundle.tmp"
+        commits = g.bundle_refs(wt["repo_path"], [agd.work_ref(aid), handoff_ref(aid),
+                                                  f"refs/heads/{wt['branch']}"],
+                                wt["base_commit"], str(bundle))
+    except (g.GitError, OSError) as exc:
+        logger.warning("kunne ikke laese aendringerne i %s", wt["worktree_id"], exc_info=True)
+        summary["errors"].append(f"git: {getattr(exc, 'detail', None) or exc}"[:200])
+        return summary
+    summary.update(files=len(files), commits=len(commits), diff_bytes=len(diff))
+    store("diff.patch", diff)
+    store("changes.json", json.dumps({"base_commit": wt["base_commit"], "branch": wt["branch"],
+                                      "files": files, "commits": commits}, ensure_ascii=False, indent=2))
+    if commits:
+        store("worktree.bundle", bundle.read_bytes())
+        bundle.unlink(missing_ok=True)
+    if staged:
+        store("index.patch", staged)
+    if summary["errors"]:
+        return summary
+    checksums = {n: rec["sha256"] for n in HANDOFF_FILES
+                 if (rec := art.get_artifact_record(run_id=run_id, name=n))}
+    a = conn.execute("SELECT base_ref FROM agent_assignments WHERE assignment_id=?", (aid,)).fetchone()
+    store("handoff.json", json.dumps({
+        "assignment_id": aid, "worktree_id": wt["worktree_id"], "run_id": run_id,
+        "repository": wt["repo_path"], "branch": wt["branch"], "base_commit": wt["base_commit"],
+        "base_ref": str(a["base_ref"] or "") if a else "", "tips": tips, "commits": commits,
+        "files": files, "checksums": checksums,
+        "baseline_violations": state["violations"],
+        "attribution": {"agent_id": wt["agent_id"], "owner_user_id": wt["owner_user_id"],
+                        "provider": str(last["provider"] or "") if last else "",
+                        "model": str(last["model"] or "") if last else ""},
+    }, ensure_ascii=False, sort_keys=True, indent=2))
     return summary
+
+
+def _read_handoff(wt: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """Seneste manifest + alle dets artefakter, checksum-verificeret mod disken."""
+    rows = _conn().execute("SELECT run_id, path, sha256 FROM agent_artifacts WHERE assignment_id=? AND "
+                           "name='handoff.json' ORDER BY updated_at DESC, rowid DESC LIMIT 1",
+                           (wt["assignment_id"],)).fetchall()
+    if not rows:
+        return None, NO_MANIFEST
+    try:
+        return _checked_manifest(wt, rows[0])
+    except (OSError, ValueError, KeyError) as exc:
+        logger.warning("overdragelsen for %s kunne ikke laeses", wt["assignment_id"], exc_info=True)
+        return None, f"artefakt kunne ikke laeses: {type(exc).__name__}"
+
+
+def _checked_manifest(wt: dict[str, Any], row: Any) -> tuple[dict[str, Any] | None, str]:
+    from core.runtime import db_agent_artifacts as art
+
+    raw = Path(row["path"]).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != row["sha256"]:
+        return None, "manifestet er korrupt"
+    manifest = json.loads(raw)
+    for name, digest in manifest["checksums"].items():
+        rec = art.get_artifact_record(run_id=row["run_id"], name=name)
+        if not rec or hashlib.sha256(Path(rec["path"]).read_bytes()).hexdigest() != digest:
+            return None, f"{name} mangler eller har forkert checksum"
+    if "diff.patch" not in manifest["checksums"] or manifest["base_commit"] != wt["base_commit"]:
+        return None, "manifestet passer ikke til worktree'et"
+    return manifest, ""
+
+
+def handoff_has_work(wt: dict[str, Any]) -> bool:
+    manifest, _ = _read_handoff(wt)
+    return bool(manifest and (manifest["files"] or manifest["commits"]))
+
+
+def verify_handoff(wt: dict[str, Any], *, current: bool = True) -> str:
+    """Tom streng naar overdragelsen er intakt og (``current``) svarer til det der staar i worktree'et nu."""
+    manifest, problem = _read_handoff(wt)
+    if manifest is None:
+        return problem
+    if not current or not os.path.isdir(wt["path"]):
+        return ""
+    state = bl.measure_state(wt)
+    if state["errors"]:
+        return "worktree'et kan ikke maales"
+    if {n: m["head"] for n, m in state["gitdirs"].items()} != manifest["tips"]:
+        return "HEAD er flyttet siden overdragelsen"
+    try:
+        diff = g.review_diff_against(wt["gitdir"], wt["path"], wt["base_commit"])
+    except (g.GitError, OSError) as exc:
+        logger.warning("overdragelsen for %s kunne ikke sammenlignes: %s", wt["worktree_id"], exc)
+        return f"worktree'et kan ikke maales: {type(exc).__name__}"
+    if hashlib.sha256(diff).hexdigest() != manifest["checksums"]["diff.patch"]:
+        return "worktree'et er aendret siden overdragelsen"
+    return ""
+
+
+@contextlib.contextmanager
+def worktree_lock(worktree_id: str, *, blocking: bool = True):
+    """Udelukker oprydning og integration fra hinanden paa tvaers af processer. Yielder ``False`` naar
+    laasen er optaget og ``blocking`` er fravalgt."""
+    directory = worktree_root().parent / "agent-worktree-locks"
+    directory.mkdir(parents=True, exist_ok=True)
+    with open(directory / g.safe_name(worktree_id, "worktree_id"), "w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        except BlockingIOError:  # ventet udfald: en anden holder laasen, kalderen faar False
+            yield False
+            return
+        yield True
 
 
 # --- beslutning + retention ---------------------------------------------------------------------------------
@@ -471,6 +624,10 @@ def _verified_remove(wt: dict[str, Any]) -> bool:
     if not owner_ok:
         logger.error("oprydning afvist: ejer/agent passer ikke til assignment for %s", wt["worktree_id"])
         return False
+    # Et ikke-integreret og ikke-kasseret resultat maa ikke rives ned uden en verificeret kopi.
+    if wt.get("decision") not in ("integrated", "discarded") and verify_handoff(wt) and not _archive(wt):
+        logger.error("oprydning afvist: %s har ingen verificeret overdragelse", wt["worktree_id"])
+        return False
     try:
         g.remove_worktree(wt["repo_path"], wt["path"], wt["branch"])
     except g.GitError:
@@ -482,26 +639,16 @@ def _verified_remove(wt: dict[str, Any]) -> bool:
 
 
 def _archive(wt: dict[str, Any]) -> bool:
-    """Pak diff + commits (bundle) i checksumverificerede artefakter foer fysisk oprydning."""
-    from core.runtime import db_agent_artifacts as art
-
-    last = _conn().execute("SELECT run_id FROM agent_runs WHERE assignment_id=? ORDER BY attempt_no DESC "
-                           "LIMIT 1", (wt["assignment_id"],)).fetchone()
-    run_id = last["run_id"] if last else ""
-    common = dict(agent_id=wt["agent_id"], run_id=run_id, assignment_id=wt["assignment_id"],
-                  owner_user_id=wt["owner_user_id"])
+    """Skriv og verificer overdragelsen (diff, bundle, manifest) foer fysisk oprydning."""
     try:
-        art.write_artifact(name="diff.patch", data=g.diff_against(wt["gitdir"], wt["path"], wt["base_commit"]),
-                           **common)
-        tmp = Path(wt["path"]).parent / f"{wt['assignment_id']}.bundle.tmp"
-        tip = agd.import_agent_work(wt["repo_path"], wt["path"], wt["branch"], wt["assignment_id"])
-        if tip and g.make_bundle(wt["repo_path"], agd.work_ref(wt["assignment_id"]), wt["base_commit"], str(tmp)):
-            art.write_artifact(name="worktree.bundle", data=tmp.read_bytes(), **common)
-            tmp.unlink(missing_ok=True)
-        return True
+        summary = _write_handoff(wt)
+        problem = "; ".join(summary["errors"]) or verify_handoff(wt)
     except Exception:
         logger.warning("arkivering af %s fejlede - worktree'et bevares", wt["worktree_id"], exc_info=True)
         return False
+    if problem:
+        logger.warning("arkivering af %s ufuldstaendig - bevares: %s", wt["worktree_id"], problem)
+    return not problem
 
 
 def _ghost_work_safe(wt: dict[str, Any]) -> bool:
@@ -517,12 +664,12 @@ def _ghost_work_safe(wt: dict[str, Any]) -> bool:
         if tip is None and g.ref_exists(repo, agd.work_ref(aid)):
             tip = g.run_git(["rev-parse", "--verify", f"{agd.work_ref(aid)}^{{commit}}"],
                             cwd=repo).stdout.decode().strip()
-        if tip is None:
-            return True
-        for ref in ("main", "HEAD"):
-            if g.run_git(["merge-base", "--is-ancestor", tip, ref], cwd=repo, check=False).returncode == 0:
-                return True
-        return False
+        tips = [tip] if tip else []
+        for extra in (f"refs/heads/{wt['branch']}", handoff_ref(aid)):     # commits fra det linkede worktree
+            if g.ref_exists(repo, extra):
+                tips.append(g.resolve_commit(repo, extra))
+        return all(t == wt["base_commit"] or any(g.is_ancestor(repo, t, ref) for ref in ("main", "HEAD"))
+                   for t in tips)
     except Exception:  # noqa: BLE001 — usikkerhed betyder bevar
         logger.warning("ghost-tjek af %s fejlede - bevares", wt["worktree_id"], exc_info=True)
         return False
@@ -568,53 +715,62 @@ def sweep(*, now: datetime | None = None) -> dict[str, list[str]]:
     t = now or datetime.now(UTC)
     out: dict[str, list[str]] = {"removed": [], "archived": [], "attention": [], "blocked": [], "stale": []}
     conn = _conn()
-    for row in conn.execute("SELECT * FROM agent_worktrees WHERE status IN ('retained','decided','unknown',"
-                            "'creating','active')").fetchall():
-        wt = dict(row)
-        wid = wt["worktree_id"]
-        if wt["status"] == "unknown":
-            out["blocked"].append(wid)
-        elif wt["status"] == "active":
-            # Et aktivt assignment hvis mappe er vaek kan ikke laengere skrive, men posten holder
-            # stadig en plads i COUNTED. Samme forsigtighed som en spoegelsespost: kun luk naar
-            # intet unikt arbejde gaar tabt (_release_ghost -> _ghost_work_safe). Er tip'en ugrenet,
-            # blokeres posten og gitdir'en bevares som bevis. En post med mappen intakt roeres ikke.
-            if not os.path.isdir(wt["path"]):
-                (out["removed"] if _release_ghost(wt, t) else out["blocked"]).append(wid)
-        elif wt["status"] == "creating":
-            if t - _parse(wt["updated_at"]) > STALE_CREATING:
-                out["stale"].append(wid)
-                _set(wid, status="unknown", last_error="oprettelse uafklaret efter genstart")
-        elif wt["status"] == "decided":
-            frist = REMOVE_AFTER_KEPT if wt["decision"] == "kept" else REMOVE_AFTER_DECISION
-            # En AFGJORT raekke hvis worktree allerede er væk fra disken bevarer intet: arbejdet
-            # ligger i artefakterne, og der er ingen fortrydelsesret at værne om — selve fristen
-            # findes for at nogen kan fortryde FOER worktree'et rives ned. Stod den alligevel og
-            # ventede, holdt den kvoten som en spogelsespost. Maalt 14/11-2026: 20 ``decided`` +
-            # 4 ``retained`` = 24/24 med 0 mapper paa disk, og al skrivende uddelegering var
-            # blokeret af en bogholderifejl frem for af kapacitet.
-            if not os.path.isdir(wt["path"]):
-                _set(wid, status="removed", closed_at=_iso(t),
-                     last_error="worktree var allerede væk fra disken ved retention")
-                out["removed"].append(wid)
-            elif t - _parse(wt["decided_at"]) >= frist and _verified_remove(wt):
-                _set(wid, status="removed", closed_at=_iso(t))
-                out["removed"].append(wid)
-        elif not os.path.isdir(wt["path"]):
-            # Spogelsespost: mappen er revet ned uden om databasen (manuel oprydning). Frigoer kun
-            # naar intet unikt arbejde gaar tabt; ellers staar den som blokeret, ikke som fjernet.
-            (out["removed"] if _release_ghost(wt, t) else out["blocked"]).append(wid)
-        else:   # retained, ubehandlet
-            age = t - _parse(wt["retained_at"] or wt["updated_at"])
-            if age >= ARCHIVE_AFTER:
-                if _archive(wt) and _verified_remove(wt):
-                    _set(wid, status="archived", closed_at=_iso(t))
-                    out["archived"].append(wid)
-                else:
-                    out["blocked"].append(wid)
-            elif age >= ATTENTION_AFTER:
-                out["attention"].append(wid)
+    for row in conn.execute("SELECT worktree_id FROM agent_worktrees WHERE status IN ('retained','decided',"
+                            "'unknown','creating','active')").fetchall():
+        with worktree_lock(row["worktree_id"], blocking=False) as free:
+            if not free:                          # en integration holder det
+                out["blocked"].append(row["worktree_id"])
+                continue
+            wt = get(worktree_id=row["worktree_id"])          # tilstanden kan vaere skiftet
+            if wt is not None:
+                _sweep_one(wt, t, out)
     return out
+
+
+def _sweep_one(wt: dict[str, Any], t: datetime, out: dict[str, list[str]]) -> None:
+    wid = wt["worktree_id"]
+    if wt["status"] == "unknown":
+        out["blocked"].append(wid)
+    elif wt["status"] == "active":
+        # Et aktivt assignment hvis mappe er vaek kan ikke laengere skrive, men posten holder
+        # stadig en plads i COUNTED. Samme forsigtighed som en spoegelsespost: kun luk naar
+        # intet unikt arbejde gaar tabt (_release_ghost -> _ghost_work_safe). Er tip'en ugrenet,
+        # blokeres posten og gitdir'en bevares som bevis. En post med mappen intakt roeres ikke.
+        if not os.path.isdir(wt["path"]):
+            (out["removed"] if _release_ghost(wt, t) else out["blocked"]).append(wid)
+    elif wt["status"] == "creating":
+        if t - _parse(wt["updated_at"]) > STALE_CREATING:
+            out["stale"].append(wid)
+            _set(wid, status="unknown", last_error="oprettelse uafklaret efter genstart")
+    elif wt["status"] == "decided":
+        frist = REMOVE_AFTER_KEPT if wt["decision"] == "kept" else REMOVE_AFTER_DECISION
+        # En AFGJORT raekke hvis worktree allerede er væk fra disken bevarer intet: arbejdet
+        # ligger i artefakterne, og der er ingen fortrydelsesret at værne om — selve fristen
+        # findes for at nogen kan fortryde FOER worktree'et rives ned. Stod den alligevel og
+        # ventede, holdt den kvoten som en spogelsespost. Maalt 14/11-2026: 20 ``decided`` +
+        # 4 ``retained`` = 24/24 med 0 mapper paa disk, og al skrivende uddelegering var
+        # blokeret af en bogholderifejl frem for af kapacitet.
+        if not os.path.isdir(wt["path"]):
+            _set(wid, status="removed", closed_at=_iso(t),
+                 last_error="worktree var allerede væk fra disken ved retention")
+            out["removed"].append(wid)
+        elif t - _parse(wt["decided_at"]) >= frist and _verified_remove(wt):
+            _set(wid, status="removed", closed_at=_iso(t))
+            out["removed"].append(wid)
+    elif not os.path.isdir(wt["path"]):
+        # Spogelsespost: mappen er revet ned uden om databasen (manuel oprydning). Frigoer kun
+        # naar intet unikt arbejde gaar tabt; ellers staar den som blokeret, ikke som fjernet.
+        (out["removed"] if _release_ghost(wt, t) else out["blocked"]).append(wid)
+    else:   # retained, ubehandlet
+        age = t - _parse(wt["retained_at"] or wt["updated_at"])
+        if age >= ARCHIVE_AFTER:
+            if _archive(wt) and _verified_remove(wt):
+                _set(wid, status="archived", closed_at=_iso(t))
+                out["archived"].append(wid)
+            else:
+                out["blocked"].append(wid)
+        elif age >= ATTENTION_AFTER:
+            out["attention"].append(wid)
 
 
 def _mergede_grene(repo: str, cache: dict[str, set[str]]) -> set[str]:

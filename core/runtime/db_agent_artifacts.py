@@ -28,7 +28,8 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_NAMES = frozenset({"assignment.json", "events.jsonl", "stdout.log", "stderr.log",
                            "result.json", "final.txt", "diff.patch", "changes.json",
-                           "worktree.bundle", "delivery_evidence.json"})
+                           "worktree.bundle", "delivery_evidence.json",
+                           "handoff.json", "index.patch"})
 #: Fuldt agentoutput maa bruge 2 GiB pr. run som standard (§12.3).
 MAX_RUN_BYTES = 2 * 1024 ** 3
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}$")

@@ -88,7 +88,7 @@ def test_definitions_are_wellformed_and_required_fields_exist():
     # naar agenten er faerdig. Den kan ikke aabne eller lukke noget.
     assert set(by["Task"]["properties"]) == {
         "description", "prompt", "subagent_type", "model", "run_in_background",
-        "budget_tokens", "team", "side_task_id"}
+        "budget_tokens", "team", "side_task_id", "base_ref"}
     # Alle autoritetsbaerende valg udledes af runtimen.
     # `budget_tokens` er ikke laengere paa listen: den er nu en legitim, VALGFRI
     # parameter der kun kan SAENKE den maalte default (10/11-2026). De oevrige

@@ -112,7 +112,7 @@ def _registry_provider(run_id: str) -> str:
 
 def _doem_native(
     conn: Any, assignment_id: str, run: dict[str, Any], payload: dict[str, Any],
-    kald: list[dict[str, Any]], tekst: str,
+    kald: list[dict[str, Any]], tekst: str, changed_files: list[str] | None = None,
 ) -> dict[str, Any]:
     """Spørg den eksisterende dommer og gem dommen på runnet, så udfaldet bærer den."""
     from core.services import delivery_verdict as dv
@@ -129,7 +129,7 @@ def _doem_native(
     # testudfald må ikke læses som «ingen tests blev kørt».
     evidens = dv.gather_delivery_evidence(
         mandate=mandat, provider=str(run["provider"] or ""), model=str(run["model"] or ""),
-        delivery_text=tekst, changed_files=[], files_measured=True,
+        delivery_text=tekst, changed_files=list(changed_files or []), files_measured=True,
         read_evidence=laest[-6:], stream_parsed=False)
     dom = dv.judge_delivery(evidens)
     payload = dict(payload,

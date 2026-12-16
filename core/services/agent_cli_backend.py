@@ -678,6 +678,33 @@ def _working_root(agent: dict[str, Any], assignment: dict[str, Any]) -> tuple[st
     return path, True
 
 
+def _head_problem(wt: dict[str, Any]) -> str:
+    from core.services import agent_baseline as bl
+    from core.services.agent_worktree_git import GitError
+
+    try:
+        return bl.head_problem(wt)
+    except (GitError, OSError) as exc:          # en fejlet maaling er ikke en godkendelse
+        return f"HEAD kunne ikke maales: {exc}"[:200]
+
+
+def _guarded_worktree(assignment: dict[str, Any]) -> dict[str, Any] | None:
+    """Worktree'et, verificeret mod den aftalte base FOER processen spawnes."""
+    from core.services import agent_baseline as bl
+    from core.services.agent_worktrees import get_for_assignment
+
+    wt = get_for_assignment(owner_user_id=str(assignment.get("owner_user_id") or ""),
+                            assignment_id=str(assignment.get("assignment_id") or ""))
+    if not wt or not wt.get("base_commit"):
+        return None
+    problem = bl.state_problem(bl.measure_state(wt))
+    if problem:
+        raise CliBackendError(f"worktree'ets baseline er brudt: {problem}"[:400],
+                              error_code="AGENT_BASELINE_VIOLATION", error_phase="preflight",
+                              provider_status="rejected")
+    return wt
+
+
 def _prompt(prompt: str, *, writes: bool) -> str:
     # Taskens normale worker ser worktree'et som /work. CLI-backenden koerer
     # med samme worktree som cwd og maa ikke sendes paa jagt efter en sti der
@@ -1356,6 +1383,8 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
     assignment_id = str(assignment.get("assignment_id") or assignment.get("id") or "")
     _lease_nu = _validate_cli_lease(assignment_id)
     root, writes = _working_root(agent, assignment)
+    # P0: baseline maales foer CLI'en faar lov at mutere, og igen naar den er initialiseret.
+    baseline_wt = _guarded_worktree(assignment) if writes else None
     # Policyen sendes videre, ikke kun `writes`: `_cli_tools_for_policy` skal
     # kunne skelne de laesende policies fra hinanden. Foer 10/11-2026 var
     # `default_tool_policy` død kode her, og tabellen loej begge veje.
@@ -1480,11 +1509,15 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             lease = f"{run_id}#{os.getpid()}#{time.monotonic_ns()}"
         lease_started_at = datetime.now(UTC).isoformat()
 
+        broken: list[str] = []
+
         def _gem_session(fundet: str) -> bool:
             # Persistér i det øjeblik identiteten er læst. Bindes den først når
             # opgaven er slut, findes den ikke når processen dør undervejs.
             # ``assignment_id`` følger med, så et GENOPTAG — som har et nyt
             # run_id — kan finde identiteten igen.
+            if baseline_wt is not None and (problem := _head_problem(baseline_wt)):
+                broken.append(problem)
             return bind_cli_session(
                 run_id, provider=provider, session_id=fundet, root=root,
                 lease=lease, lease_started_at=lease_started_at,
@@ -1500,7 +1533,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             if code:
                 denied.append(code)
                 return True
-            return _cancelled(str(agent.get("agent_id") or ""))
+            return bool(broken) or _cancelled(str(agent.get("agent_id") or ""))
 
         strøm = stream_process(
             proc,
@@ -1540,6 +1573,13 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             proc.wait(timeout=10)
             _abort(denied[0].lower())
             raise _expired_error(denied[0])
+        if broken:
+            _abort("baseline_violated")
+            _stop(proc)
+            proc.wait(timeout=10)
+            raise CliBackendError(f"{provider}: baseline brudt — {broken[0]}",
+                                  error_code="AGENT_BASELINE_VIOLATION", error_phase="delivery",
+                                  provider_status="rejected")
         if strøm["cancelled"]:
             _abort("cancelled")
             _stop(proc)

@@ -94,9 +94,19 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
         raise ContractError("INVALID_SCOPE", f"aendringerne kunne ikke laeses: {exc.detail}") from exc
     if snap["files"] == 0:
         raise ContractError("INVALID_TRANSITION", "agenten har ikke aendret noget at integrere")
+    _require_accepted(wt)
     return appr.request(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
                         assignment_id=assignment_id, tool_name=TOOL_NAME, arguments=snap, kind="integration",
                         requested_by="jarvis", risk_class="integration")
+
+
+def _require_accepted(wt: dict[str, Any], *, judge: bool = True) -> None:
+    """``completed`` er ikke nok: ``unverifiable`` eller manglende dom blokerer."""
+    from core.services.agent_delivery_gate import acceptance
+
+    reasons = acceptance(wt, judge=judge)
+    if reasons:
+        raise ContractError("POLICY_DENIED", f"leverancen er ikke accepteret: {'; '.join(reasons)}"[:600])
 
 
 def _result_message(approval: dict[str, Any], payload: dict[str, Any]) -> None:
@@ -118,6 +128,16 @@ def _result_message(approval: dict[str, Any], payload: dict[str, Any]) -> None:
 
 
 def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
+    """Udfoer under worktree-laasen, saa ``sweep`` ikke kan rive traeet ned imens."""
+    row = _conn().execute("SELECT worktree_id FROM agent_worktrees WHERE assignment_id=?",
+                          (approval.get("assignment_id"),)).fetchone()
+    if row is None:
+        return _execute_locked(approval)
+    with wtm.worktree_lock(row["worktree_id"]):
+        return _execute_locked(approval)
+
+
+def _execute_locked(approval: dict[str, Any]) -> dict[str, Any]:
     """Udfoer en GODKENDT integration. Bruger approvalen foerst (hoejst én gang)."""
     aid = approval["approval_id"]
     if approval["kind"] != "integration" or approval["tool_name"] != TOOL_NAME:
@@ -141,6 +161,7 @@ def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
                 summary="target-ref er omskrevet siden godkendelsen - anmod igen",
             )
         else:
+            _require_accepted(wt, judge=False)      # dommen proeves igen ved udfoerelsen
             outcome = _merge(wt, approval, args, head)
     except Exception as exc:
         logger.warning("integration %s fejlede", aid, exc_info=True)

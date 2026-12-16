@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21879 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21895 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -63,16 +63,16 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21879 functions/
 - [`core.services.26`](core.services.26.md) — `prompt_section_impact` … `reasoning_continuity`
 - [`core.services.27`](core.services.27.md) — `reasoning_detectors` … `research_ledger`
 - [`core.services.28`](core.services.28.md) — `research_orchestrator` … `routine_scheduler`
-- [`core.services.29`](core.services.29.md) — `routine_service` … `runtime_surface_cache`
-- [`core.services.30`](core.services.30.md) — `runtime_tasks` … `self_surprise_detection`
-- [`core.services.31`](core.services.31.md) — `self_surprise_expectation` … `shared_language`
-- [`core.services.32`](core.services.32.md) — `shared_language_extended` … `state_file_retention`
-- [`core.services.33`](core.services.33.md) — `state_flag_store` … `thought_action_proposal_daemon`
-- [`core.services.34`](core.services.34.md) — `thought_leak_guard` … `turn_tail_timing`
-- [`core.services.35`](core.services.35.md) — `turn_trace` … `visible_first_pass_text`
-- [`core.services.36`](core.services.36.md) — `visible_followup` … `visible_run_terminal_recovery`
-- [`core.services.37`](core.services.37.md) — `visible_run_trace` … `wakeup_ticker`
-- [`core.services.38`](core.services.38.md) — `wall_guard` … `world_model_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `routine_service` … `runtime_self_model_surfaces`
+- [`core.services.30`](core.services.30.md) — `runtime_surface_cache` … `self_review_unified`
+- [`core.services.31`](core.services.31.md) — `self_surprise_detection` … `shared_cache`
+- [`core.services.32`](core.services.32.md) — `shared_language` … `standing_orders_registry`
+- [`core.services.33`](core.services.33.md) — `state_file_retention` … `think_language`
+- [`core.services.34`](core.services.34.md) — `thought_action_proposal_daemon` … `turn_changelog`
+- [`core.services.35`](core.services.35.md) — `turn_tail_timing` … `visible_first_pass_results`
+- [`core.services.36`](core.services.36.md) — `visible_first_pass_text` … `visible_run_steers`
+- [`core.services.37`](core.services.37.md) — `visible_run_terminal_recovery` … `wakeup_staleness`
+- [`core.services.38`](core.services.38.md) — `wakeup_ticker` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

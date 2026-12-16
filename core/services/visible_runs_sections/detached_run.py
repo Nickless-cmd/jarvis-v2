@@ -504,6 +504,9 @@ def start_user_run_detached(
                     await gen.aclose()  # -> _stream_visible_run finally -> unregister
                 except Exception:
                     pass
+                # Fail closed: intet herunder (afregning, mark_done, push) må
+                # ske, før en tilbageholdt terminal faktisk er gemt.
+                rel.wait_for_terminal_commit(run_id)
                 # ── OPGAVEN LUKKES NÅR FORTSÆTTELSEN ER FÆRDIG ────────────
                 # Målt 17/9-2026 i produktionen: den samme opgave blev
                 # genoptaget TRE gange — 21:48:12, 21:50:13, 21:52:14 — og hver

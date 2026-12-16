@@ -1,7 +1,10 @@
 """Bounded terminal surface frames stored in the existing run journal."""
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 def record_frame(
@@ -38,6 +41,12 @@ def record_frame(
         if str(rec.get("session_id") or "") != sid:
             return False
         replay = rec.get("stream_replay")
+        if (
+            terminal and isinstance(replay, dict) and replay.get("terminal") is True
+            and replay.get("run_id") == rid and replay.get("session_id") == sid
+            and (replay.get("frames") or [[None, None]])[-1][1] == frame
+        ):
+            return True  # samme terminal er allerede committet
         if replay is None:
             if terminal:
                 return False
@@ -62,13 +71,50 @@ def record_frame(
             try:
                 if frame_index <= int(frames[-1][0]):
                     return False
-            except (TypeError, ValueError, IndexError):
+            except (TypeError, ValueError, IndexError):  # korrupt replay afvises, intet skrives
                 return False
         frames.append([frame_index, frame])
         replay["terminal"] = terminal
+        if terminal:
+            # Samme mutation: en udskudt «completed» frigives kun sammen med
+            # den gemte terminal.
+            journal._promote_pending_completion(records, key)
         return True
 
     return bool(journal._mutate(change))
+
+
+def commit_orphaned_terminals() -> int:
+    """Genstarts-retry: færdige runs hvis producent døde før terminalen blev gemt.
+
+    Rører kun poster med ``completion_pending`` (producenten HAR afregnet
+    succes) og en beviseligt død ejer; levende producenter retryer selv.
+    """
+    from core.services import in_flight_runs as journal
+    from core.services.run_event_log import SYNTHETIC_MESSAGE_STOP
+
+    committed = 0
+    for key, rec in journal._load().items():
+        replay = rec.get("stream_replay")
+        if not rec.get("completion_pending") or not journal._replay_uncommitted(rec):
+            continue
+        if journal.owner_still_alive(str(rec.get("owner_proc") or "")) is not False:
+            continue
+        frames = replay.get("frames")
+        if not frames:
+            continue
+        try:
+            committed += bool(record_frame(
+                key,
+                replay_run_id=str(replay.get("run_id") or ""),
+                session_id=str(replay.get("session_id") or ""),
+                frame_index=int(frames[-1][0]) + 1,
+                frame=SYNTHETIC_MESSAGE_STOP,
+                terminal=True,
+            ))
+        except Exception:
+            logger.warning("replay: terminal retry failed for %s", key, exc_info=True)
+    return committed
 
 
 def load(replay_run_id: str) -> dict[str, Any] | None:

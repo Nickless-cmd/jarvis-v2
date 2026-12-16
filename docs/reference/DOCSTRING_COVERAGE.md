@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12117/21879 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12131/21895 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12117/21879 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8254 | 15008 | 54% |
+| `core.services` | 8268 | 15024 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12117/21879 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3048)
+## Undocumented public functions (3047)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -980,9 +980,9 @@ Generated from source. 12117/21879 functions/methods documented (55%). The list 
 - `core/services/automation_dsl.py` :: `build_automation_dsl_surface` (L228)
 - `core/services/automation_dsl.py` :: `deactivate_automation` (L180)
 - `core/services/automation_dsl.py` :: `list_automations` (L190)
-- `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.finish` (L44)
-- `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.publish` (L33)
-- `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.register` (L21)
+- `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.finish` (L49)
+- `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.publish` (L34)
+- `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.register` (L22)
 - `core/services/autonomous_goals.py` :: `update_goal_status` (L108)
 - `core/services/autonomous_outreach_daemon.py` :: `build_autonomous_outreach_surface` (L360)
 - `core/services/autonomous_outreach_daemon.py` :: `recent_log` (L356)
@@ -1527,7 +1527,7 @@ Generated from source. 12117/21879 functions/methods documented (55%). The list 
 - `core/services/identity_mutation_log.py` :: `list_mutations` (L206)
 - `core/services/idle_consolidation.py` :: `build_idle_consolidation_surface` (L312)
 - `core/services/idle_thinking.py` :: `build_idle_thinking_surface` (L83)
-- `core/services/in_flight_runs.py` :: `renew_recovery_lease` (L1087)
+- `core/services/in_flight_runs.py` :: `renew_recovery_lease` (L1139)
 - `core/services/inbox_importance.py` :: `is_round_worthy` (L16)
 - `core/services/inbox_importance.py` :: `normalize_importance` (L11)
 - `core/services/infra_weather_daemon.py` :: `build_infra_weather_surface` (L380)
@@ -2215,15 +2215,14 @@ Generated from source. 12117/21879 functions/methods documented (55%). The list 
 - `core/services/run_autonomy_context.py` :: `set_round_key` (L210)
 - `core/services/run_autonomy_context.py` :: `set_run_identity` (L176)
 - `core/services/run_closure_gate.py` :: `stop_run_closure_gate` (L1066)
-- `core/services/run_event_log.py` :: `active_run_for_session` (L370)
-- `core/services/run_event_log.py` :: `append` (L239)
-- `core/services/run_event_log.py` :: `create` (L102)
-- `core/services/run_event_log.py` :: `is_live` (L381)
-- `core/services/run_event_log.py` :: `live_run_ids` (L423)
-- `core/services/run_event_log.py` :: `mark_done` (L301)
-- `core/services/run_event_log.py` :: `session_for_run` (L482)
-- `core/services/run_event_log.py` :: `subscriber_closed` (L516)
-- `core/services/run_event_log.py` :: `subscriber_opened` (L509)
+- `core/services/run_event_log.py` :: `active_run_for_session` (L560)
+- `core/services/run_event_log.py` :: `append` (L342)
+- `core/services/run_event_log.py` :: `create` (L204)
+- `core/services/run_event_log.py` :: `is_live` (L571)
+- `core/services/run_event_log.py` :: `live_run_ids` (L613)
+- `core/services/run_event_log.py` :: `session_for_run` (L672)
+- `core/services/run_event_log.py` :: `subscriber_closed` (L710)
+- `core/services/run_event_log.py` :: `subscriber_opened` (L703)
 - `core/services/run_stream_proxy.py` :: `stream_error` (L19)
 - `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L272)
 - `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L268)

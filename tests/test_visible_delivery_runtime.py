@@ -960,6 +960,78 @@ def test_terminal_surface_release_replays_through_http_after_process_restart(
     assert 'message_stop' in response.text
 
 
+def test_real_producer_holds_terminal_until_replay_is_durable(
+    runtime, isolated_runtime, monkeypatch,
+):
+    import time
+    from core.services import flade_render_ack_state as ack
+    from core.services import in_flight_runs as ifr
+    from core.services import push_dispatcher
+    from core.services import run_event_log as relay
+    from core.services import run_stream_replay_store as store
+    from core.services.visible_runs_sections.detached_run import start_user_run_detached
+
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setattr('core.services.agentic_checkpoints._unclassified_checkpoint_restricted',
+                        lambda: True)
+    monkeypatch.setattr('core.services.visible_outcome_persist._persist_visible_run_outcome',
+                        lambda *args, **kwargs: None)
+    monkeypatch.setattr('core.services.visible_runs_outcomes._persist_visible_run_outcome',
+                        lambda *args, **kwargs: None)
+    monkeypatch.setattr(relay, '_RETRY_START_S', 0.01)
+    monkeypatch.setattr(relay, '_RETRY_MAX_S', 0.02)
+    pushed, broken, attempts, inner = [], [True], [], []
+    monkeypatch.setattr(push_dispatcher, 'on_run_done', pushed.append)
+    real_record = store.record_frame
+
+    def record(*args, **kwargs):
+        if kwargs.get('terminal') and broken[0]:
+            attempts.append(1)
+            raise OSError('disk unavailable')
+        return real_record(*args, **kwargs)
+
+    monkeypatch.setattr(store, 'record_frame', record)
+    surface = '```jarvis-ui\n{"type":"stats","title":"T","items":[{"label":"a","value":"b"}]}\n```'
+
+    def first_pass(**kw):
+        yield VisibleModelDelta(surface)
+        yield VisibleModelStreamDone(VisibleModelResult(surface, 10, 5, 0))
+
+    monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
+    session_id = 'terminal-fail-real-producer'
+
+    def start(**kw):
+        run = vr.VisibleRun(run_id='visible-' + '9' * 32, session_id=session_id, lane='primary',
+                            provider='deepseek', model='visible-model', user_message='surface')
+        inner.append(run.run_id)
+        ifr.mark_started(run_id=run.run_id, session_id=session_id, user_message='surface')
+        return vr._stream_visible_run(run)
+
+    monkeypatch.setattr(vr, 'start_visible_run', start)
+    run_id = start_user_run_detached(message='surface', session_id=session_id)
+
+    def until(predicate):
+        deadline = time.monotonic() + 30
+        while not predicate():
+            assert time.monotonic() < deadline, relay.read_from(run_id, 0)
+            time.sleep(0.01)
+
+    until(lambda: len(attempts) >= 3)
+    frames, done, _ = relay.read_from(run_id, 0)
+    text = ''.join(frames)
+    assert 'flade_surface_release' in text
+    assert 'event: message_stop' not in text
+    assert done is False and not pushed
+    record_now = ifr.get_record(inner[0])
+    assert record_now['status'] == 'running' and record_now['completion_pending'] is True
+
+    broken[0] = False
+    until(lambda: pushed)
+    frames, done, _ = relay.read_from(run_id, 0)
+    assert done is True and ''.join(frames).count('event: message_stop') == 1
+    assert ifr.get_record(inner[0])['status'] == 'completed'
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize('projection_on', [False, True])
 @pytest.mark.parametrize('path', ['first_pass', 'followup', 'terminal'])

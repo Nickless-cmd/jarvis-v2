@@ -111,7 +111,7 @@ def _journal_identity(run_id: str) -> str:
 
         inner = indre_for(run_id)
         return inner if inner and get_record(inner) is not None else ""
-    except Exception:
+    except Exception:  # ukendt identitet -> ingen durabel skrivning (fail closed)
         return ""
 
 
@@ -139,7 +139,7 @@ def _surface_release_payload(frame: str, run_id: str) -> dict | None:
         from core.services.flade_surface_provenance import provenance
 
         return payload if provenance.verify(run_id, surfaces) else None
-    except (StopIteration, AttributeError, TypeError, ValueError, json.JSONDecodeError):
+    except (StopIteration, AttributeError, TypeError, ValueError, json.JSONDecodeError):  # misdannet frame er ikke et bevist release
         return None
 
 
@@ -344,7 +344,6 @@ def append(run_id: str, frame: str) -> bool:
     if not rid or not frame:
         return False
     cap_just_hit = False
-    persistence_ok = True
     with _lock:
         st = _hent(rid)
         if st is None:
@@ -354,6 +353,9 @@ def append(run_id: str, frame: str) -> bool:
         # replay-bufferen — så de ikke æder cap-budgettet (F11).
         if _is_ephemeral_frame(frame):
             return True
+        terminal = _is_terminal_frame(frame)
+        if terminal and st.get("terminal_committed"):
+            return True  # retry efter commit: hverken ny skrivning eller dublet
         frame_index = int(st.get("base", 0)) + len(st["frames"])
         release = _surface_release_payload(frame, rid)
         if release is not None and not _persist_replay_frame(
@@ -366,14 +368,18 @@ def append(run_id: str, frame: str) -> bool:
             return False
         if release is not None:
             _DURABLE_PENDING.add(rid)
-        if _is_terminal_frame(frame) and rid in _DURABLE_PENDING:
-            # Failure leaves the snapshot incomplete and therefore unreadable.
+        if terminal and rid in _DURABLE_PENDING:
             if not _persist_replay_frame(
                 rid, str(st.get("session_id") or ""), frame_index, frame, terminal=True
             ):
+                # Fail closed: terminalen udsendes ikke, og pending-evidensen
+                # beholdes til retry_terminal(). mark_done() afviser imens.
+                st["pending_terminal"] = frame
                 logger.warning("run-stream: terminal replay was not committed run=%s", rid)
-                persistence_ok = False
+                return False
             _DURABLE_PENDING.discard(rid)
+            st["pending_terminal"] = None
+            st["terminal_committed"] = True
         # RING: appender ALTID (live læsere må aldrig sultes — det frøs chatview
         # midt i runde 5). Over vinduet rulles de ÆLDSTE frames ud i klumper og
         # base rykker tilsvarende; globale indekser forbliver monotone.
@@ -390,7 +396,42 @@ def append(run_id: str, frame: str) -> bool:
         # dét skjulte denne bug i månedsvis). Én linje pr. run.
         print(f"[run_event_log] ring-roll: run={rid[:24]} vindue={_MAX_FRAMES} "
               f"(ældste frames beskæres; live stream upåvirket)", flush=True)
-    return persistence_ok
+    return True
+
+
+_RETRY_START_S = 0.5
+_RETRY_MAX_S = 30.0
+
+
+def terminal_pending(run_id: str) -> bool:
+    """True mens en terminalframe holdes tilbage, fordi den ikke er gemt."""
+    with _lock:
+        st = _hent(run_id)
+        return bool(st and st.get("pending_terminal"))
+
+
+def retry_terminal(run_id: str) -> bool:
+    """Prøv at gemme og udsende den tilbageholdte terminal. Idempotent."""
+    with _lock:
+        st = _hent(run_id)
+        frame = st.get("pending_terminal") if st else None
+    return append(run_id, frame) if frame else True
+
+
+def wait_for_terminal_commit(run_id: str) -> None:
+    """Bloker producenten, til den tilbageholdte terminal er gemt.
+
+    Intet loft med vilje: at give op ville enten udsende en uverificeret
+    terminal eller frigive runnet. Dør processen, tager recovery-dispatcheren
+    over fra journalen. Kaldes kun fra producentens egen tråd.
+    """
+    delay = _RETRY_START_S
+    while terminal_pending(run_id):
+        touch_liveness(run_id)
+        if retry_terminal(run_id):
+            return
+        time.sleep(delay)
+        delay = min(delay * 2, _RETRY_MAX_S)
 
 
 def _emit_cap_nerve(run_id: str) -> None:
@@ -423,12 +464,17 @@ def touch_liveness(run_id: str) -> None:
             st["last_append_at"] = time.monotonic()
 
 
-def mark_done(run_id: str) -> None:
+def mark_done(run_id: str) -> bool:
+    """Luk loggen. False (og intet ændres) mens terminalen ikke er gemt."""
     with _lock:
         st = _hent(run_id)
         if st is not None:
+            if st.get("pending_terminal"):
+                logger.warning("run-stream: mark_done afvist, terminal ikke gemt run=%s", run_id)
+                return False
             st["done"] = True
         _DURABLE_PENDING.discard((run_id or "").strip())
+        return True
 
 
 # Gap-markør til en efternøler-læser hvis position er rullet ud af ring-vinduet.

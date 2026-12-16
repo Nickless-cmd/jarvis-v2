@@ -1,0 +1,102 @@
+"""Tilbageblik efter stilhed: udtræk, trigger og tavshed som standard."""
+from datetime import datetime, timedelta, timezone
+
+from core.services.conversation_lookback import (
+    Message,
+    build_candidate_text,
+    extract_open_loops,
+    should_look_back,
+    tick,
+)
+
+NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+
+
+def msg(role, text, minutes_ago=60, mid="m1", session="s1"):
+    return Message(
+        role=role, text=text, created_at=NOW - timedelta(minutes=minutes_ago),
+        message_id=mid, session_id=session, user_id="bjorn",
+    )
+
+
+def test_unanswered_question_is_open_loop():
+    loops = extract_open_loops([msg("user", "Hvad blev der af PR #34?")])
+    assert [loop.kind for loop in loops] == ["unanswered_question"]
+
+
+def test_answered_question_is_not_open_loop():
+    loops = extract_open_loops([
+        msg("user", "Hvad blev der af PR #34?", mid="m1"),
+        msg("assistant", "Den venter på merge.", mid="m2"),
+    ])
+    assert loops == []
+
+
+def test_promise_and_deadline_and_deferred():
+    loops = extract_open_loops([
+        msg("assistant", "Jeg vender tilbage med svaret.", mid="m1"),
+        msg("user", "Husk fristen er senest fredag.", mid="m2"),
+        msg("assistant", "Beslutningen står stadig åben.", mid="m3"),
+    ])
+    kinds = {loop.kind for loop in loops}
+    assert kinds == {"promise", "deadline", "deferred_decision"}
+
+
+def test_no_loops_means_silence():
+    assert build_candidate_text([]) == ""
+
+
+def test_candidate_text_capped_at_three():
+    loops = extract_open_loops([
+        msg("assistant", f"Jeg vender tilbage med punkt {i}.", mid=f"m{i}")
+        for i in range(5)
+    ])
+    text = build_candidate_text(loops)
+    assert text.count("lovet opfølgning") == 3
+
+
+def test_should_look_back_requires_quiet():
+    fresh = [msg("user", "hej", minutes_ago=5)]
+    quiet = [msg("user", "hej", minutes_ago=60)]
+    assert not should_look_back(fresh, now=NOW)
+    assert should_look_back(quiet, now=NOW)
+
+
+def test_should_look_back_idempotent_on_last_message():
+    quiet = [msg("user", "hej?", minutes_ago=60, mid="m9")]
+    assert not should_look_back(quiet, now=NOW, last_seen_message_id="m9")
+
+
+def test_tick_disabled_is_noop_without_loading():
+    def loader():
+        raise AssertionError("loader må ikke kaldes når flaget er slået fra")
+
+    assert tick(now=NOW, loader=loader, enabled=False) == {"status": "disabled"}
+
+
+def test_tick_enqueues_once_then_stays_silent():
+    sent = []
+    messages = [msg("user", "Hvad blev der af PR #34?", minutes_ago=90, mid="mx")]
+
+    def enqueue(text, *, session_id, user_id):
+        sent.append((text, session_id, user_id))
+        return {"status": "added"}
+
+    first = tick(now=NOW, loader=lambda: messages, enqueue=enqueue, enabled=True)
+    second = tick(now=NOW, loader=lambda: messages, enqueue=enqueue, enabled=True)
+    assert first["status"] == "candidate"
+    assert second["status"] == "not_quiet_or_seen"
+    assert len(sent) == 1
+    assert sent[0][1] == "s1" and sent[0][2] == "bjorn"
+
+
+def test_tick_no_open_loops_no_candidate():
+    messages = [
+        msg("user", "tak", minutes_ago=90, mid="a"),
+        msg("assistant", "selv tak", minutes_ago=89, mid="b"),
+    ]
+    result = tick(
+        now=NOW, loader=lambda: messages, enabled=True,
+        enqueue=lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke kaldes")),
+    )
+    assert result == {"status": "no_open_loops"}

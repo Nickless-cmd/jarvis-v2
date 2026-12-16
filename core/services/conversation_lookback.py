@@ -1,0 +1,236 @@
+"""Tilbageblik efter stilhed — saml løse ender op fra en afsluttet samtale.
+
+Jarvis har faste kig (heartbeat/outreach) og ting med konkret tid på
+(scheduled_tasks/routines), men intet pas, der efter en samtale går stille
+genlæser den og spørger: hvad står stadig åbent? Hukommelses-konsolideringen
+efter hver run producerer noter, ikke åbne løkker. Idle-konsolideringen er
+intern og usynlig. Denne producent lukker det hul — og kun det.
+
+Design, bevidst smalt:
+* Trigger: seneste besked i sessionen er ældre end `quiet_minutes`, og
+  sessionens sidste besked er ikke allerede kigget på (idempotency på
+  sidste besked-id, så et tik i minuttet ikke producerer i det uendelige).
+* Udtræk: deterministisk og læsbart — ubesvaret spørgsmål fra brugeren,
+  løfte fra Jarvis om at vende tilbage, nævnt frist/dato, eksplicit
+  udskudt beslutning. Ingen model i dette pas; en model kan forfine
+  teksten senere, men porten skal være målbar først.
+* Levering: højst én kandidat pr. tilbageblik, gennem den eksisterende
+  `proactive_candidates`-kø, så presence-gate, caps og digest i
+  `proactivity_bridge` gælder uændret. Tavshed er standardudfaldet:
+  ingen løse ender, ingen kandidat.
+* Flag: `conversation_lookback_enabled`, default False. Slået fra er
+  tick() en no-op, der ikke engang læser databasen.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Callable, Iterable
+
+logger = logging.getLogger(__name__)
+
+QUIET_MINUTES_DEFAULT = 45
+MAX_LOOPS_IN_CANDIDATE = 3
+_MAX_TEXT_CHARS = 240
+
+_PROMISE_PATTERNS = (
+    re.compile(r"\bjeg vender tilbage\b", re.IGNORECASE),
+    re.compile(r"\bjeg (?:tjekker|undersøger|kigger på) (?:det|den|dette)\b", re.IGNORECASE),
+    re.compile(r"\bkommer tilbage med\b", re.IGNORECASE),
+)
+_DEFERRED_PATTERNS = (
+    re.compile(r"\bvi (?:tager|beslutter|afgør) (?:det|den) (?:senere|i morgen)\b", re.IGNORECASE),
+    re.compile(r"\b(?:beslutning\w*|valg\w*) (?:står|er) (?:stadig )?åben\b", re.IGNORECASE),
+    re.compile(r"\bventer på (?:dit|jeres) (?:svar|ja|valg)\b", re.IGNORECASE),
+)
+_DEADLINE_PATTERNS = (
+    re.compile(r"\b(?:senest|frist(?:en)?(?: er)?|deadline)\b[^.!?]{0,60}", re.IGNORECASE),
+    re.compile(r"\b(?:i morgen|på (?:mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag))\b[^.!?]{0,60}", re.IGNORECASE),
+    re.compile(r"\b\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?\b[^.!?]{0,40}"),
+)
+
+
+@dataclass(frozen=True)
+class Message:
+    role: str
+    text: str
+    created_at: datetime
+    message_id: str = ""
+    session_id: str = ""
+    user_id: str = ""
+
+
+@dataclass(frozen=True)
+class OpenLoop:
+    kind: str  # unanswered_question | promise | deferred_decision | deadline
+    text: str
+
+
+def _clean(text: str) -> str:
+    return " ".join(str(text or "").split())[:_MAX_TEXT_CHARS].strip()
+
+
+def extract_open_loops(messages: Iterable[Message]) -> list[OpenLoop]:
+    """Løse ender i én samtale, i samtaleorden, dedupliceret på tekst."""
+    msgs = [m for m in messages if _clean(m.text)]
+    loops: list[OpenLoop] = []
+    seen: set[str] = set()
+
+    def add(kind: str, text: str) -> None:
+        cleaned = _clean(text)
+        key = cleaned.lower()
+        if cleaned and key not in seen:
+            seen.add(key)
+            loops.append(OpenLoop(kind=kind, text=cleaned))
+
+    for i, msg in enumerate(msgs):
+        if msg.role == "assistant":
+            for pattern in _PROMISE_PATTERNS:
+                if pattern.search(msg.text):
+                    add("promise", msg.text)
+                    break
+        for pattern in _DEFERRED_PATTERNS:
+            if pattern.search(msg.text):
+                add("deferred_decision", msg.text)
+                break
+        for pattern in _DEADLINE_PATTERNS:
+            match = pattern.search(msg.text)
+            if match:
+                add("deadline", match.group(0))
+                break
+        # Ubesvaret spørgsmål: brugerens spørgsmål uden et senere svar.
+        if msg.role == "user" and "?" in msg.text:
+            answered = any(m.role == "assistant" for m in msgs[i + 1:])
+            if not answered:
+                add("unanswered_question", msg.text)
+    return loops
+
+
+def build_candidate_text(loops: list[OpenLoop]) -> str:
+    """Én kort kandidat-tekst, eller tom streng når der intet er at samle op."""
+    if not loops:
+        return ""
+    labels = {
+        "unanswered_question": "ubesvaret spørgsmål",
+        "promise": "lovet opfølgning",
+        "deferred_decision": "åben beslutning",
+        "deadline": "nævnt frist",
+    }
+    parts = [f"{labels.get(loop.kind, loop.kind)}: {loop.text}" for loop in loops[:MAX_LOOPS_IN_CANDIDATE]]
+    return "Fra vores sidste samtale står det her stadig åbent — " + "; ".join(parts)
+
+
+def should_look_back(
+    messages: list[Message],
+    *,
+    now: datetime,
+    quiet_minutes: int = QUIET_MINUTES_DEFAULT,
+    last_seen_message_id: str = "",
+) -> bool:
+    if not messages:
+        return False
+    last = messages[-1]
+    if last.message_id and last.message_id == last_seen_message_id:
+        return False
+    age_minutes = (now - last.created_at).total_seconds() / 60.0
+    return age_minutes >= quiet_minutes
+
+
+# Sidste besked-id pr. session, som allerede er kigget på. Proces-lokal med
+# vilje: efter en genstart må et tilbageblik gerne ske én gang igen, og
+# kandidat-køens 24-timers dedup fanger gentagelsen, hvis teksten er den samme.
+_seen: dict[str, str] = {}
+
+
+def _flag_enabled() -> bool:
+    try:
+        from core.runtime.settings import load_settings
+
+        return bool(getattr(load_settings(), "conversation_lookback_enabled", False))
+    except Exception:
+        return False
+
+
+def _load_latest_session_messages(limit: int = 60) -> list[Message]:
+    """Seneste sessions beskeder fra chat_messages. Tom liste ved enhver fejl."""
+    try:
+        from core.runtime.db import connect
+
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT session_id FROM chat_messages ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if not row:
+                return []
+            session_id = row[0]
+            rows = conn.execute(
+                "SELECT message_id, session_id, role, content, user_id, created_at "
+                "FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+    except Exception:
+        logger.debug("conversation_lookback: kunne ikke læse chat_messages", exc_info=True)
+        return []
+    messages: list[Message] = []
+    for message_id, sid, role, content, user_id, created_at in reversed(rows):
+        try:
+            ts = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        messages.append(Message(
+            role=str(role), text=str(content), created_at=ts,
+            message_id=str(message_id), session_id=str(sid), user_id=str(user_id or ""),
+        ))
+    return messages
+
+
+def _enqueue(text: str, *, session_id: str, user_id: str) -> dict[str, Any]:
+    from core.services.proactive_candidates import add_candidate
+
+    return add_candidate(
+        source="conversation_lookback", text=text, priority="medium",
+        kind="open_loop", session_id=session_id, user_id=user_id or None,
+    )
+
+
+def tick(
+    _seconds: float = 0.0,
+    *,
+    now: datetime | None = None,
+    loader: Callable[[], list[Message]] | None = None,
+    enqueue: Callable[..., dict[str, Any]] | None = None,
+    enabled: bool | None = None,
+    quiet_minutes: int = QUIET_MINUTES_DEFAULT,
+) -> dict[str, Any]:
+    """Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat."""
+    try:
+        if enabled is None:
+            enabled = _flag_enabled()
+        if not enabled:
+            return {"status": "disabled"}
+        now = now or datetime.now(timezone.utc)
+        messages = (loader or _load_latest_session_messages)()
+        if not messages:
+            return {"status": "no_messages"}
+        session_id = messages[-1].session_id
+        if not should_look_back(
+            messages, now=now, quiet_minutes=quiet_minutes,
+            last_seen_message_id=_seen.get(session_id, ""),
+        ):
+            return {"status": "not_quiet_or_seen"}
+        _seen[session_id] = messages[-1].message_id
+        loops = extract_open_loops(messages)
+        text = build_candidate_text(loops)
+        if not text:
+            return {"status": "no_open_loops"}
+        result = (enqueue or _enqueue)(
+            text, session_id=session_id, user_id=messages[-1].user_id,
+        )
+        return {"status": "candidate", "loops": len(loops), "result": result}
+    except Exception:
+        logger.debug("conversation_lookback tick fejlede", exc_info=True)
+        return {"status": "error"}

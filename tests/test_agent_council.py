@@ -1071,6 +1071,8 @@ def test_hele_kaeden_med_privat_gitdir_autoriseret_baseline_og_stor_diff(rv, tmp
     import os
     import subprocess
 
+    monkeypatch.setenv("HOME", str(tmp_path))  # kildeprojektionen skal ikke i ægte state
+
     from core.runtime import db_agent_artifacts as art
     from core.runtime.db_agent_approvals import get_review_basis
     from core.runtime.db_agent_runtime import update_agent_run
@@ -1169,6 +1171,9 @@ def test_hele_kaeden_med_privat_gitdir_autoriseret_baseline_og_stor_diff(rv, tmp
     prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][-1]
     assert "DIFFEN ER AFKORTET" in prompt and t["diff_sha256"] in prompt
     assert f"LEVERANCEN: commit {source} oven paa {base}" in prompt
+    # 17/12-2026: revieweren laeser en uforanderlig kildeprojektion, ikke worktree-stien
+    assert "uforanderlig kildeprojektion" in prompt
+    assert A._review_projection_root() in prompt
 
     run_id = rv.cn.c_._conn().execute(
         "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
@@ -1195,3 +1200,64 @@ def test_hele_kaeden_med_privat_gitdir_autoriseret_baseline_og_stor_diff(rv, tmp
     assert snap["source_sha"] == source and snap["tree_sha"] == tree and snap["base_commit"] == base
     ok, rid, why = pol._review_ok(b["assignment_id"], t["diff_sha256"])
     assert ok and rid and why == ""
+
+
+
+def test_kildeprojektion_verificeres_mod_source_traeet_og_afviser_mismatch(tmp_path, monkeypatch):
+    """17/12-2026: revieweren skal laese en uforanderlig kildeprojektion af source-committen.
+
+    Et korrekt staged trae beviser kun at INDEX matcher leverancens trae - ikke at de
+    filer revieweren laeser goer. Projektionen udtraekkes fra den private gitdir, og
+    dens trae maales igen mod leverancens; mismatch er en afvisning.
+    """
+    import os
+    import subprocess
+
+    from core.services import agent_council as A
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def git(*args, cwd):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                              cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git("init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("base\n")
+    git("add", "-A", cwd=repo)
+    git("commit", "-qm", "base", cwd=repo)
+    base = git("rev-parse", "HEAD", cwd=repo)
+
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    (wt / "a.txt").write_text("base\naendret\n")
+    pg = tmp_path / "wt.gitdir"
+    subprocess.run(["git", "init", "-q", "--bare", str(pg)], check=True, capture_output=True)
+    (pg / "objects" / "info" / "alternates").write_text(str(repo / ".git" / "objects") + "\n")
+    env = {**os.environ, "GIT_DIR": str(pg), "GIT_WORK_TREE": str(wt),
+           "GIT_INDEX_FILE": str(tmp_path / "pg.idx"),
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    subprocess.run(["git", "add", "-A"], cwd=wt, env=env, check=True, capture_output=True)
+    tree = subprocess.run(["git", "write-tree"], env=env, capture_output=True, text=True,
+                          check=True).stdout.strip()
+    source = subprocess.run(["git", "commit-tree", tree, "-p", base, "-m", "leverance"],
+                            env=env, capture_output=True, text=True, check=True).stdout.strip()
+    wt_row = {"path": str(wt), "gitdir": str(repo / ".git"), "status": "retained",
+              "base_commit": base}
+
+    # 1) projektionen bygges fra den private gitdir og dens trae maales igen
+    p = A._build_source_projection(worktree=wt_row, source_sha=source, tree_sha=tree,
+                                   assignment_id="asg-proj")
+    assert p["status"] == "ok", p
+    assert p["tree_sha"] == tree
+    assert os.path.isfile(os.path.join(p["path"], "a.txt"))
+    assert "aendret" in open(os.path.join(p["path"], "a.txt"), encoding="utf-8").read()
+    assert os.path.isfile(p["manifest_path"])
+
+    # 2) et trae der ikke matcher leverancens er en AFVISNING - ikke en advarsel
+    bad = A._build_source_projection(worktree=wt_row, source_sha=source,
+                                     tree_sha="0" * 40, assignment_id="asg-proj-bad")
+    assert bad["status"] == "unavailable"
+    assert "matcher ikke" in bad["reason"]

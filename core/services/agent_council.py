@@ -518,6 +518,85 @@ def _worktree_staged_tree(path: str) -> str:
     return proc.stdout.decode("utf-8", "replace").strip() if proc.returncode == 0 else ""
 
 
+def _review_projection_root() -> str:
+    """Rod for uforanderlige kildeprojektioner til review."""
+    return os.path.join(os.path.expanduser("~"), ".jarvis-v2", "state", "review-projections")
+
+
+def _build_source_projection(*, worktree: dict[str, Any], source_sha: str, tree_sha: str,
+                             assignment_id: str = "") -> dict[str, Any]:
+    """Uforanderlig kildeprojektion af source-committen, maalt mod dens trae.
+
+    17/12-2026: et korrekt staged trae beviser kun at INDEX matcher leverancens trae -
+    ikke at de filer revieweren laeser goer. Projektionen udtraekker source-committens
+    trae fra agentens private gitdir og maaler det udtrukne trae igen.
+    """
+    import io
+    import shutil
+    import tarfile
+    import tempfile
+
+    gitdir = _private_gitdir(worktree)
+    if not gitdir:
+        return {"status": "unavailable", "reason": "agentens private gitdir findes ikke"}
+    if not source_sha or not tree_sha:
+        return {"status": "unavailable", "reason": "source/tree mangler i overdragelsen"}
+    raw = _git_bytes(gitdir, ["archive", "--format=tar", source_sha])
+    if raw is None:
+        return {"status": "unavailable",
+                "reason": "source-committen kunne ikke arkiveres fra den private gitdir"}
+    base = os.path.join(_review_projection_root(), str(assignment_id or "ukendt"), source_sha[:12])
+    tmp = base + ".tmp"
+    idx_dir = tempfile.mkdtemp(prefix="projidx-")
+    try:
+        if os.path.isdir(tmp):
+            shutil.rmtree(tmp)
+        os.makedirs(tmp, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(raw)) as tf:
+            for m in tf.getmembers():
+                name = m.name.lstrip("./")
+                if name.startswith("/") or ".." in name.split("/"):
+                    return {"status": "unavailable", "reason": "arkivet indeholder en usikker sti"}
+            try:
+                tf.extractall(tmp, filter="data")
+            except TypeError:  # Python uden tarfile-filter
+                tf.extractall(tmp)
+        from core.services import agent_worktree_git as git
+        env = {"GIT_DIR": gitdir, "GIT_WORK_TREE": tmp,
+               "GIT_INDEX_FILE": os.path.join(idx_dir, "index")}
+        add = git.run_git(["add", "-A", "-f", "--", "."], cwd=tmp, env=env, check=False)
+        if add.returncode != 0:
+            return {"status": "unavailable",
+                    "reason": "det udtrukne trae kunne ikke indekseres: "
+                              + (add.stderr or b"").decode("utf-8", "replace")[:200]}
+        wt = git.run_git(["write-tree"], cwd=tmp, env=env, check=False)
+        tree = wt.stdout.decode("utf-8", "replace").strip() if wt.returncode == 0 else ""
+        if tree != tree_sha:
+            return {"status": "unavailable",
+                    "reason": "kildeprojektionens trae (" + (tree[:12] or "utmaaleligt")
+                              + ") matcher ikke leverancens (" + tree_sha[:12] + ")"}
+        if os.path.isdir(base):
+            shutil.rmtree(base)
+        os.makedirs(os.path.dirname(base), exist_ok=True)
+        os.rename(tmp, base)
+        manifest_path = base + ".json"
+        manifest = json.dumps({"source_sha": source_sha, "tree_sha": tree_sha,
+                               "assignment_id": str(assignment_id or ""),
+                               "path": base}, ensure_ascii=False, indent=2)
+        with open(manifest_path, "w", encoding="utf-8") as fh:
+            fh.write(manifest)
+        return {"status": "ok", "path": base, "tree_sha": tree,
+                "manifest_path": manifest_path,
+                "manifest_sha256": hashlib.sha256(manifest.encode("utf-8")).hexdigest()}
+    except Exception:  # noqa: BLE001 - en projektion der ikke kan bygges er en afvisning
+        logger.warning("kildeprojektionen kunne ikke bygges for %s", assignment_id, exc_info=True)
+        return {"status": "unavailable", "reason": "kildeprojektionen kunne ikke bygges"}
+    finally:
+        shutil.rmtree(idx_dir, ignore_errors=True)
+        if os.path.isdir(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _linked_commits_for_review(worktree: dict[str, Any]) -> str:
     """Current linked-branch commits, separate from the immutable snapshot."""
     if worktree.get("status") != "retained":
@@ -862,7 +941,8 @@ def _sandbox_read_probe(provider: str, *, root: str, path: str, want_sha256: str
 
 def _reviewer_access_preflight(*, worktree: dict[str, Any], transfer_refs: dict[str, str],
                                diff_afkortet: bool, model: str,
-                               owner_user_id: str = "", origin_session_id: str = "") -> dict[str, Any]:
+                               owner_user_id: str = "", origin_session_id: str = "",
+                               projection: dict[str, Any] | None = None) -> dict[str, Any]:
     """Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer?
 
     Ruten afgoeres af ``model`` med samme ``cli_route`` som facaden bruger:
@@ -942,6 +1022,21 @@ def _reviewer_access_preflight(*, worktree: dict[str, Any], transfer_refs: dict[
         elif not kan_laese(diff_path):
             return {"status": "unavailable",
                     "reason": f"den gemte diff ligger uden for det reviewerens rute ({rute_navn}) kan laese"}
+    if projection:
+        pj_path = str(projection.get("path") or "")
+        if not pj_path or not os.path.isdir(pj_path):
+            return {"status": "unavailable", "reason": "kildeprojektionen findes ikke paa disken"}
+        if not kan_laese(pj_path):
+            return {"status": "unavailable",
+                    "reason": f"kildeprojektionen ligger uden for det reviewerens rute ({rute_navn}) kan laese"}
+        if route:
+            mpath = str(projection.get("manifest_path") or "")
+            _probe = _sandbox_read_probe(route[0], root=pj_path, path=mpath,
+                                         want_sha256=str(projection.get("manifest_sha256") or ""))
+            if not _probe.get("ok"):
+                return {"status": "unavailable",
+                        "reason": f"kildeprojektionen kan ikke laeses gennem {route[0]}-sandkassen: "
+                                  + str(_probe.get("reason") or "ukendt")}
     return {"status": "ok"}
 
 def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assignment_id: str, requirements: str,
@@ -1039,10 +1134,23 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # den. Preflight spoerger den konkrete rutes autoriserede vaerktoejer: kan den naa
     # worktree-stien og den gemte diff? Ellers afvises foer modelkaldet - en afkortet
     # prompt maa ikke kunne ende i en godkendelse af materiale revieweren ikke saa.
+    # 17/12-2026: revieweren skal laese en uforanderlig kildeprojektion af den FAKTISKE
+    # source-commit - et korrekt staged trae beviser kun at index matcher traeet.
+    _proj: dict[str, Any] = {}
+    if _transfer.get("status") == "ok" and _private_gitdir(_wt):
+        _proj = _build_source_projection(
+            worktree=_wt, source_sha=str(_transfer.get("source_sha") or ""),
+            tree_sha=str(_transfer.get("tree_sha") or ""),
+            assignment_id=str(b["assignment_id"] or ""))
+        if _proj.get("status") != "ok":
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "kildeprojektionen af source-committen kunne ikke etableres: "
+                        + str(_proj.get("reason") or "ukendt") + " - intet review sendes")
     _adgang = _reviewer_access_preflight(worktree=_wt, transfer_refs=_transfer_refs,
                                          diff_afkortet=_diff_afkortet, model=model,
                                          owner_user_id=owner_user_id,
-                                         origin_session_id=origin_session_id)
+                                         origin_session_id=origin_session_id,
+                                         projection=_proj or None)
     if _adgang.get("status") != "ok":
         return _err("EVIDENCE_UNAVAILABLE",
                     "revieweren kan ikke tilgaa materialet gennem sin rutes vaerktoejer: "
@@ -1050,7 +1158,7 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # 16/12-2026: reviewerens checkout skal afspejle den reviewede source-commit.
     # Worktree-filerne er det revieweren laeser; matcher deres trae ikke leverancens,
     # ser revieweren en anden kode end den overdragelsen binder dommen til.
-    if _transfer.get("status") == "ok" and _wt_path and os.path.isdir(_wt_path):
+    if not _proj and _transfer.get("status") == "ok" and _wt_path and os.path.isdir(_wt_path):
         _wt_tree = _worktree_staged_tree(_wt_path)
         _want_tree = str(_transfer.get("tree_sha") or "")
         if not _wt_tree or _wt_tree != _want_tree:
@@ -1061,7 +1169,15 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     _grundlag_sha = str(_wt.get("base_commit") or "")
     if _transfer.get("status") == "ok":
         _grundlag_sha = str(_transfer.get("source_sha") or _grundlag_sha)
-    if _wt_path and os.path.isdir(_wt_path):
+    if _proj.get("status") == "ok":
+        evidence.append(
+            "KODEN LIGGER HER (uforanderlig kildeprojektion af source-commit "
+            f"{_grundlag_sha[:12]}, træ {str(_proj.get('tree_sha') or '')[:12]} — læs filer "
+            "direkte på denne sti):\n"
+            f"{_proj['path']}\n"
+            "Projektionen er udtrukket fra agentens private gitdir, og dens træ er målt igen "
+            "mod leverancens. Led IKKE efter repository'et — det er allerede fundet.")
+    elif _wt_path and os.path.isdir(_wt_path):
         evidence.append(
             "KODEN LIGGER HER (builderens worktree, læs filer direkte på denne sti):\n"
             f"{_wt_path}\n"

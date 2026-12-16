@@ -6,6 +6,8 @@ registrere det nogen steder. Der var intet sted at registrere det.
 """
 import json
 
+import pytest
+
 import scripts.verify_persistens as v
 
 
@@ -45,18 +47,55 @@ def test_et_format_ingen_roerer_laengere_meldes(tmp_path, monkeypatch, capsys):
     assert "VÆK" in ud and "ryddes" in ud
 
 
-def test_en_raa_sql_tabel_i_ejer_filen_meldes_ikke_som_vaek(tmp_path, monkeypatch):
-    """Tabeller i rå SQL-strenge er usynlige for AST-scanningen.
+_TABEL = "flade_late_tickets"
 
-    Målt 16/12-2026: fire registrerede tabeller stod som «VÆK» mens koden
-    både oprettede og skrev til dem. Ejer-filen er beviset for at nogen
-    stadig forholder sig til nøglen.
-    """
-    _opsaet(tmp_path, monkeypatch,
-            'SQL = "CREATE TABLE IF NOT EXISTS flade_late_tickets (id TEXT)"\n',
-            {"flade_late_tickets": {"ejer": "core/m.py", "beskrivelse": "x",
-                                    "registreret": "2026-12-16"}})
-    assert v.main([]) == 0
+
+def _sql_register():
+    return {_TABEL: {"ejer": "core/m.py", "beskrivelse": "x",
+                     "registreret": "2026-12-16"}}
+
+
+@pytest.mark.parametrize("kode", [
+    'c.execute("CREATE TABLE IF NOT EXISTS flade_late_tickets (id TEXT)")\n',
+    'c.execute("SELECT 1 FROM flade_late_tickets")\n',
+    'c.execute("select 1 from users u join flade_late_tickets t on 1")\n',
+    'c.executemany("INSERT OR IGNORE INTO flade_late_tickets VALUES (?)", [])\n',
+    'c.execute("UPDATE flade_late_tickets SET a=1")\n',
+    'c.execute("ALTER TABLE flade_late_tickets ADD COLUMN a")\n',
+    'c.executescript("-- note\\nDELETE FROM main.flade_late_tickets;")\n',
+    'c.execute(\'SELECT 1 FROM "flade_late_tickets"\')\n',
+    'SQL = "DELETE FROM flade_late_tickets"\ndef f(c):\n    c.execute(SQL)\n',
+    'def f(c, w):\n    c.execute("DELETE FROM flade_late_tickets WHERE " + w)\n',
+    'def f(c, w):\n    c.execute(f"DELETE FROM flade_late_tickets WHERE {w}")\n',
+])
+def test_en_tabel_i_en_koert_sql_operation_er_i_brug(tmp_path, monkeypatch, kode):
+    """Tabeller i rå SQL er usynlige for nøgle-scanningen (målt 16/12-2026)."""
+    _opsaet(tmp_path, monkeypatch, kode, _sql_register())
+    assert v.afvigelser() == ([], [])
+
+
+@pytest.mark.parametrize("kode", [
+    '# SELECT 1 FROM flade_late_tickets\nx = 1\n',
+    '"""DELETE FROM flade_late_tickets"""\n',
+    'def f():\n    """SELECT 1 FROM flade_late_tickets"""\n',
+    'SQL = "SELECT 1 FROM flade_late_tickets"\n',
+    'log("SELECT 1 FROM flade_late_tickets")\n',
+    'c.execute("SELECT 1 FROM flade_late_tickets_old")\n',
+    'c.execute("SELECT 1 FROM old_flade_late_tickets")\n',
+    'c.execute("SELECT 1 FROM flade_late_tickets.andet")\n',
+    'c.execute(f"SELECT 1 FROM flade_late_tickets{suffix}")\n',
+    'c.execute("SELECT flade_late_tickets FROM andet")\n',
+    'c.execute("SELECT 1 -- FROM flade_late_tickets")\n',
+    'c.execute("SELECT 1 /* FROM flade_late_tickets */")\n',
+    'c.execute("SELECT \'FROM flade_late_tickets\'")\n',
+    'c.execute("SELECT 1 FROM sqlite_master WHERE name=\'flade_late_tickets\'")\n',
+    'c.execute("SELECT 1", ("FROM flade_late_tickets",))\n',
+    'SQL = "SELECT 1 FROM flade_late_tickets"\ndef f(c, SQL):\n    c.execute(SQL)\n',
+    'def a():\n    q = "SELECT 1 FROM flade_late_tickets"\ndef b(c, q):\n    c.execute(q)\n',
+])
+def test_omtale_uden_en_sql_operation_skjuler_ikke_en_vaek_tabel(tmp_path, monkeypatch, kode):
+    _opsaet(tmp_path, monkeypatch, kode, _sql_register())
+    assert v.afvigelser() == ([], [_TABEL])
 
 
 def test_noeglen_findes_ogsaa_gennem_en_modul_konstant(tmp_path, monkeypatch):

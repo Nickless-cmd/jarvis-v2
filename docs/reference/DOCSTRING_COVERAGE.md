@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12097/21855 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12102/21860 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 12097/21855 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 423 | 847 | 49% |
+| `scripts` | 428 | 852 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3088,7 +3088,7 @@ Generated from source. 12097/21855 functions/methods documented (55%). The list 
 - `scripts/verify_memory_status.py` :: `main` (L306)
 - `scripts/verify_notes.py` :: `fejl_i` (L50)
 - `scripts/verify_notes.py` :: `main` (L67)
-- `scripts/verify_persistens.py` :: `main` (L200)
+- `scripts/verify_persistens.py` :: `main` (L292)
 - `scripts/verify_silent_except.py` :: `main` (L125)
 - `scripts/verify_sqlite_schema.py` :: `compare` (L108)
 - `scripts/verify_sqlite_schema.py` :: `inventory` (L60)

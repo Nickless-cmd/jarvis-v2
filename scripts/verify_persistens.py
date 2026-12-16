@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -169,22 +170,113 @@ def _register() -> dict[str, dict]:
         return {}   # intet register endnu = alt er nyt
 
 
+#: Metoder hvis første argument ER SQL der køres.
+SQL_KALD = ("execute", "executemany", "executescript")
+
+#: Kommentarer og værdi-literaler i SQL. Én samlet alternation, så `--` inde i
+#: en literal ikke læses som en kommentar (og omvendt).
+_SQL_STOEJ = re.compile(r"--[^\n]*|/\*.*?(?:\*/|\Z)|'(?:[^']|'')*'", re.DOTALL)
+
+#: Pladsholder for en værdi der først kendes ved kørsel (`f"... {x}"`).
+_UKENDT = "\x00"
+
+
+def _egne_noder(scope: ast.AST):
+    """Noderne i et scope uden at gå ind i indlejrede funktioner og klasser."""
+    koe = list(ast.iter_child_nodes(scope))
+    while koe:
+        n = koe.pop()
+        yield n
+        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef,
+                              ast.ClassDef, ast.Lambda)):
+            koe.extend(ast.iter_child_nodes(n))
+
+
+def _sql_tekst(udtryk: ast.AST, navne: dict[str, ast.AST | None],
+               set_foer: frozenset[str] = frozenset()) -> str:
+    """Den statisk kendte tekst i et SQL-argument."""
+    if isinstance(udtryk, ast.Constant) and isinstance(udtryk.value, str):
+        return udtryk.value
+    if isinstance(udtryk, ast.JoinedStr):
+        return "".join(_sql_tekst(d, navne, set_foer) for d in udtryk.values)
+    if isinstance(udtryk, ast.BinOp) and isinstance(udtryk.op, ast.Add):
+        return (_sql_tekst(udtryk.left, navne, set_foer)
+                + _sql_tekst(udtryk.right, navne, set_foer))
+    if isinstance(udtryk, ast.Name) and udtryk.id not in set_foer:
+        vaerdi = navne.get(udtryk.id)
+        if vaerdi is not None:
+            return _sql_tekst(vaerdi, navne, set_foer | {udtryk.id})
+    return _UKENDT
+
+
+def _bindinger(scope: ast.AST) -> dict[str, ast.AST | None]:
+    """navn -> udtryk; ``None`` når navnet ikke har én entydig værdi."""
+    ud: dict[str, ast.AST | None] = {}
+    if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        ud = {a.arg: None for a in ast.walk(scope.args) if isinstance(a, ast.arg)}
+    vaerdier = {}
+    for n in _egne_noder(scope):
+        if isinstance(n, ast.Assign) and len(n.targets) == 1:
+            vaerdier[id(n.targets[0])] = n.value
+        elif isinstance(n, ast.AnnAssign) and n.value is not None:
+            vaerdier[id(n.target)] = n.value
+    for n in _egne_noder(scope):
+        # AugAssign udelades bevidst: `sql += …` bevarer den oprindelige SQL.
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+            if id(n) in vaerdier:
+                ud[n.id] = None if n.id in ud else vaerdier[id(n)]
+    return ud
+
+
+def _koerte_sql(traeet: ast.Module) -> list[str]:
+    """SQL der gives til et execute-kald, renset for kommentarer og literaler."""
+    modul = _bindinger(traeet)
+    ud: list[str] = []
+    scopes = [traeet] + [n for n in ast.walk(traeet) if isinstance(
+        n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    for scope in scopes:
+        navne = {**modul, **_bindinger(scope)}
+        for n in _egne_noder(scope):
+            if (isinstance(n, ast.Call) and n.args
+                    and isinstance(n.func, ast.Attribute)
+                    and n.func.attr in SQL_KALD):
+                ud.append(_SQL_STOEJ.sub(" ", _sql_tekst(n.args[0], navne)))
+    return ud
+
+
+def _bruger_tabellen(sql: str, tabel: str) -> bool:
+    """Er ``tabel`` — hele navnet — målet for en SQL-operation?"""
+    operation = (r"\b(?:FROM|JOIN|INTO|UPDATE(?:\s+OR\s+\w+)?|"
+                 r"(?:CREATE(?:\s+TEMP(?:ORARY)?)?|ALTER|DROP)\s+TABLE"
+                 r"(?:\s+IF(?:\s+NOT)?\s+EXISTS)?)")
+    navn = re.escape(tabel)
+    maal = rf'(?:"{navn}"|`{navn}`|\[{navn}\]|{navn}(?![\w$.\x00]))'
+    return re.search(rf"{operation}\s+(?:(?:main|temp)\.)?{maal}",
+                     sql, re.IGNORECASE) is not None
+
+
 def _i_ejer_filen(noegle: str, post: dict) -> bool:
-    """Står nøglen stadig i filen registret peger på som ejer?
+    """Bruger ejer-filen stadig nøglen som tabel i en SQL-operation?
 
     ``noegler_i_traeet`` ser kun kald til ``save_json``/``load_json`` og
-    ``.jsonl``-åbninger. Fire registrerede tabeller bruges i rå SQL-strenge
+    ``.jsonl``-åbninger. Fire registrerede tabeller bruges i rå SQL
     og var derfor usynlige — de stod som «VÆK» mens koden skrev til dem
     (målt 16/12-2026: flade_late_tickets, discord_dm_attachment_journal,
     user_erasure_jobs, user_key_backend_provenance).
+
+    Kun SQL der gives til ``execute*`` tæller. En kommentar, en docstring eller
+    en ubrugt streng må ikke skjule et forældreløst format. Grænsen: kaldet ses
+    statisk, så en funktion ingen kalder tæller stadig, og et tabelnavn der
+    først sættes ind ved kørsel tæller ikke.
     """
     ejer = str(post.get("ejer") or "")
     if not ejer:
         return False
     try:
-        return noegle in (ROD / ejer).read_text(encoding="utf-8")
-    except OSError:  # ejer-filen findes ikke: så er nøglen ikke dokumenteret i brug
-        return False
+        traeet = ast.parse((ROD / ejer).read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError, OSError):
+        return False  # ejeren kan ikke læses: så er brugen ikke dokumenteret
+    return any(_bruger_tabellen(sql, noegle) for sql in _koerte_sql(traeet))
 
 
 def afvigelser() -> tuple[list[str], list[str]]:

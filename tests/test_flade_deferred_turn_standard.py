@@ -122,9 +122,10 @@ def test_58_stale_and_forged_future_revisions_are_rejected(runtime):
     assert len(calls) == 2
 
 
-def test_known_failure_advances_revision_so_only_a_new_press_runs(runtime):
+def test_rejection_before_dispatch_advances_revision_so_a_new_press_runs(runtime):
     client, calls, behaviour = runtime
-    behaviour['run'] = lambda: {'status': 'error', 'error': 'x'}
+    # Stubben starter ingen handler, præcis som en gate der afviser før dispatch.
+    behaviour['run'] = lambda: {'status': 'error', 'error': 'tool_not_permitted'}
     failed = press(client).json()
     assert (failed['status'], failed['retryable']) == ('failed', False)
     assert failed['address']['contentRevision'] == 1
@@ -134,12 +135,146 @@ def test_known_failure_advances_revision_so_only_a_new_press_runs(runtime):
     assert len(calls) == 2
 
 
-def test_pending_approval_is_not_registered_twice(runtime, monkeypatch):
+@pytest.fixture
+def real_tool(runtime, monkeypatch):
+    """Den RIGTIGE execute_tool-vej med kun selve handleren udskiftet."""
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
+    from core.tools import simple_tools
+
+    client, _, _ = runtime
+    effects: list = []
+    behaviour: dict = {}
+    monkeypatch.setattr(route, 'execute_tool', simple_tools.execute_tool)
+
+    def handler(arguments):
+        effects.append(arguments)
+        return behaviour['after']()
+
+    monkeypatch.setitem(simple_tools._TOOL_HANDLERS, 'weather', handler)
+    # 'weather' er et syntetisk navn uden for Chat-kataloget.
+    monkeypatch.setattr('core.tools.chat_scope_gate.chat_scope_afvisning', lambda n, a: None)
+    return client, effects, behaviour
+
+
+def _raise_timeout():
+    raise TimeoutError('effect happened, reply lost')
+
+
+@pytest.mark.parametrize('after', [
+    _raise_timeout,
+    lambda: {'status': 'error', 'error': 'x'},
+    lambda: {'error': 'x'},
+    lambda: {'status': 'timeout'},
+])
+def test_57_handler_failing_after_its_effect_is_never_reexecuted(real_tool, after):
+    client, effects, behaviour = real_tool
+    behaviour['after'] = after
+    first = press(client).json()
+    assert (first['status'], first['retryable']) == ('unknown', False)
+    assert first['address']['contentRevision'] == 0
+    behaviour['after'] = lambda: {'status': 'ok'}
+    assert press(client).json()['status'] == 'unknown'
+    assert press(client, revision=1).json()['code'] == 'stale_revision'
+    assert press(client, instance='other').json()['status'] == 'unknown'
+    assert len(effects) == 1
+
+
+def test_real_gate_rejection_before_the_handler_allows_a_new_press(real_tool, monkeypatch):
+    client, effects, behaviour = real_tool
+    refuse = {'on': True}
+    monkeypatch.setattr('core.tools.chat_scope_gate.chat_scope_afvisning',
+                        lambda n, a: {'status': 'error', 'error': 'no'} if refuse['on'] else None)
+    first = press(client).json()
+    assert (first['status'], first['address']['contentRevision']) == ('failed', 1)
+    assert effects == []
+    refuse['on'] = False
+    behaviour['after'] = lambda: {'status': 'ok'}
+    assert press(client, revision=1).json()['status'] == 'delivered'
+    assert len(effects) == 1
+
+
+@pytest.fixture
+def approval(runtime, monkeypatch):
+    """Ægte kortregistrering erstattet af en lille delt tilstand."""
+    from apps.api.jarvis_api.routes import flade_deferred_turn as route
+    import core.services.visible_runs as visible_runs
+
     client, calls, behaviour = runtime
-    cards: list = []
-    monkeypatch.setattr(route, '_register_approval', lambda *a: cards.append(a) or 'appr-1')
+    cards: dict = {}
+
+    def register(adresse, name, arguments, raw, approval_id=''):
+        assert approval_id not in cards
+        cards[approval_id] = {'status': 'pending', 'session_id': 'c1'}
+        return approval_id
+
+    monkeypatch.setattr(route, '_register_approval', register)
+    monkeypatch.setattr(visible_runs, '_get_visible_approval_state', lambda i: cards.get(i, {}))
     behaviour['run'] = lambda: {'status': 'approval_needed'}
-    assert press(client).json()['status'] == 'approval_required'
-    assert press(client).json()['code'] == 'stale_revision'
+    return client, calls, cards
+
+
+def poll(client, approval_id):
+    return client.post('/chat/flade/deferred-turn/status', json={
+        'address': {'conversationId': 'c1', 'sourceMessageId': 'm1', 'widgetInstanceId': 'w1'},
+        'approvalId': approval_id}).json()
+
+
+def test_pending_approval_blocks_new_claims_for_the_same_action(approval):
+    client, calls, cards = approval
+    first = press(client).json()
+    for revision, expected in ((0, 'approval_required'), (1, 'approval_required')):
+        again = press(client, revision=revision, instance='other-device').json()
+        assert (again['status'], again['approvalId']) == (expected, first['approvalId'])
     assert len(cards) == 1 and len(calls) == 1
+
+
+@pytest.mark.parametrize('card', [{'status': 'denied'}, {'status': 'approved', 'tool_status': 'ok'}])
+def test_settled_approval_releases_the_next_revision(approval, card):
+    client, calls, cards = approval
+    first = press(client).json()
+    cards[first['approvalId']].update(card)
+    assert poll(client, first['approvalId'])['address']['contentRevision'] == 1
+    assert press(client).json()['code'] == 'stale_revision'
+    assert len(calls) == 1
+    assert press(client, revision=1).json()['status'] == 'approval_required'
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize('card', [{'status': 'resolving'}, {'status': 'approved', 'tool_status': 'error'}])
+def test_approved_call_with_unknown_outcome_is_never_reexecuted(approval, card):
+    client, calls, cards = approval
+    first = press(client).json()
+    cards[first['approvalId']].update(card)
+    polled = poll(client, first['approvalId'])
+    assert polled['status'] in {'unknown', 'approval_required'}
+    assert press(client).json()['status'] == 'unknown'
+    assert press(client, revision=1).json()['code'] == 'stale_revision'
+    assert len(cards) == 1 and len(calls) == 1
+
+
+@pytest.mark.parametrize('content', [
+    '~~~jarvis-ui\n{node}\n~~~',
+    '```jarvis-ui\n{node}',
+    '```jarvis-ui {node} ```',
+    '```jarvis-ui {node}\n```',
+    '````jarvis-ui\n{node}\n````',
+])
+def test_fence_forms_the_client_renders_are_recognised(content):
+    from core.services.flade_deferred_turn import erklaeret_handling
+
+    node = json.dumps({'type': 'tool', 'tool': 't', 'arguments': {'q': 'a ``` b', 'n': 1.0}})
+    assert erklaeret_handling(content.replace('{node}', node), 't', {'q': 'a ``` b', 'n': 1})
+
+
+def test_example_inside_another_fence_declares_nothing():
+    from core.services.flade_deferred_turn import erklaeret_handling
+
+    content = '````md\n```jarvis-ui\n' + json.dumps(TOOL) + '\n```\n````'
+    assert not erklaeret_handling(content, 'weather', {'location': 'A'})
+
+
+def test_integral_float_and_int_share_one_action_key():
+    from core.services.flade_deferred_turn import handlings_noegle
+
+    assert handlings_noegle('m', 't', {'a': [1.0]}) == handlings_noegle('m', 't', {'a': [1]})
+    assert handlings_noegle('m', 't', {'a': True}) != handlings_noegle('m', 't', {'a': 1})

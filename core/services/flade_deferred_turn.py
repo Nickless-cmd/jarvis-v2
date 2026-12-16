@@ -159,7 +159,38 @@ def aflæs_approval_resultat(
     return afslut_tool_resultat(adresse, raw)
 
 
-_UI_FENCE = re.compile(r"```jarvis-ui[ \t]*(.*?)```", re.S)
+_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*(.*)$")
+
+
+def _ui_blokke(content: str) -> list[str]:
+    """Indholdet af beskedens ``jarvis-ui``-hegn, læst linjevis som klienten gør.
+
+    Hegnet lukkes kun af en linje med samme tegn i mindst samme længde (ellers
+    løber det til beskedens slutning). JSON på markør-linjen følger med, ligesom
+    klientens ``unfoldJarvisUiFence``.
+    """
+    blokke: list[str] = []
+    linjer = iter(content.split("\n"))
+    for linje in linjer:
+        aabning = _FENCE.match(linje.rstrip("\r"))
+        if not aabning:
+            continue
+        hegn, info = aabning.group(1), aabning.group(2).strip()
+        er_ui = re.match(r"jarvis-ui(?![\w-])", info) is not None
+        krop = [info[len("jarvis-ui"):].strip()] if er_ui else []
+        if er_ui and krop[0].startswith("{"):
+            hale = re.search(r"[ \t]*(`{3,}|~{3,})$", krop[0])
+            if hale:  # lukket på samme linje
+                blokke.append(krop[0][:hale.start()])
+                continue
+        for indre in linjer:
+            tekst = indre.strip()
+            if tekst.startswith(hegn) and not tekst.strip(hegn[0]):
+                break
+            krop.append(indre)
+        if er_ui:
+            blokke.append("\n".join(krop))
+    return blokke
 
 
 def erklaeret_handling(content: str, tool: str, arguments: dict[str, Any]) -> bool:
@@ -169,7 +200,7 @@ def erklaeret_handling(content: str, tool: str, arguments: dict[str, Any]) -> bo
     give en knap lov til at handle, og kun med de argumenter den blev vist med.
     """
     ventende: list[Any] = []
-    for blok in _UI_FENCE.findall(content or ""):
+    for blok in _ui_blokke(content or ""):
         try:
             ventende.append(json.loads(blok.strip()))
         except (ValueError, RecursionError):  # en ødelagt flade erklærer ingen handling
@@ -190,8 +221,19 @@ def erklaeret_handling(content: str, tool: str, arguments: dict[str, Any]) -> bo
     return False
 
 
+def _ens_tal(value: Any) -> Any:
+    """``1.0`` og ``1`` er samme tal: JavaScript sender det første som ``1``."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {k: _ens_tal(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_ens_tal(v) for v in value]
+    return value
+
+
 def _kanonisk(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(_ens_tal(value), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def handlings_noegle(source_message_id: str, tool: str, arguments: dict[str, Any]) -> str:

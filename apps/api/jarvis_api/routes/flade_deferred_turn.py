@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import asyncio
+import hashlib
 import logging
 from types import SimpleNamespace
 
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from core.tools.simple_tools import execute_tool, get_tool_definitions
 from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
+from core.tools.tool_execution_gateway import track_dispatch
 from core.services.flade_deferred_turn import (
     DeferredTurnAddress,
     kør_deferred_tool,
@@ -26,6 +28,8 @@ from core.services.flade_deferred_turn import (
 )
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+#: Tool-statusser der hverken beviser udført eller ikke udført.
+_UAFKLARET = frozenset({"timeout", "partial", "unknown"})
 logger = logging.getLogger(__name__)
 
 
@@ -126,12 +130,13 @@ def _register_approval(
     tool_name: str,
     arguments: dict[str, Any],
     raw: dict[str, Any],
+    approval_id: str = "",
 ) -> str:
     """Byg kortet gennem samme approval-runtime som synlige model-runs."""
     import core.services.approval_runtime as approval_runtime
     import core.services.visible_runs as visible_runs
 
-    approval_id = approval_runtime.new_id()
+    approval_id = approval_id or approval_runtime.new_id()
     run = SimpleNamespace(
         run_id=f"deferred-{adresse.widget_instance_id}",
         session_id=adresse.conversation_id,
@@ -222,6 +227,37 @@ async def flade_action_manifest(body: DeferredTurnAddressBody, request: Request)
     return {"id": manifest["id"], "mode": "pilot"}
 
 
+def _kort_id(principal: str, workspace: str, conversation: str, action_id: str) -> str:
+    """Kortets id udledes af reservationen, så et nyt tryk kan finde det igen."""
+    raa = "\0".join((principal, workspace, conversation, action_id)).encode("utf-8")
+    return "flade-" + hashlib.sha256(raa).hexdigest()[:32]
+
+
+def _kort_udfald(kort_id: str) -> str:
+    """Hvad godkendelseskortet beviser om reservationen.
+
+    ``pending``: venter stadig. ``delivered``: udført. ``failed``: beviseligt
+    aldrig udført (afvist eller udløbet ubesvaret). ``""``: intet bevis.
+    """
+    import core.services.visible_runs as visible_runs
+    from core.services.visible_runs_approvals import _er_udloebet
+
+    try:
+        kort = visible_runs._get_visible_approval_state(kort_id)
+    except Exception:
+        # Sikkerheden hviler ikke på opslaget: reservationen står stadig uafgjort.
+        logger.warning("flade-handling: godkendelseskortet kunne ikke læses", exc_info=True)
+        return ""
+    status = str(kort.get("status") or "").lower() if kort else ""
+    if status == "pending":
+        return "failed" if _er_udloebet(kort) else "pending"
+    if status == "denied":
+        return "failed"
+    if status == "approved" and str(kort.get("tool_status") or "ok").lower() not in _UAFKLARET | {"error", "failed", "failure"}:
+        return "delivered"
+    return ""
+
+
 async def _standard_deferred_turn(
     adresse: DeferredTurnAddress, body: DeferredToolTurnBody,
 ) -> dict[str, Any]:
@@ -248,11 +284,26 @@ async def _standard_deferred_turn(
     def svar_adresse(revision: int) -> dict[str, Any]:
         return {**adresse.public(), "contentRevision": revision}
 
+    def kort_for(revision: int) -> str:
+        return _kort_id(principal, workspace, samtale, f"{noegle}{revision}")
+
     try:
         aktuel = receipts.revision(principal, workspace, samtale, noegle)
+        udfald = _kort_udfald(kort_for(aktuel))
+        if udfald in {"delivered", "failed"}:
+            try:
+                receipts.finish(principal, workspace, samtale, f"{noegle}{aktuel}", udfald)
+            except RuntimeError:  # et samtidigt tryk nåede at afgøre den
+                pass
+            aktuel = receipts.revision(principal, workspace, samtale, noegle)
+        elif udfald == "pending":
+            # Kortet venter: intet nyt claim, klienten følger det samme kort.
+            return {"status": "approval_required", "retryable": False,
+                    "approvalId": kort_for(aktuel), "address": svar_adresse(aktuel)}
         if adresse.content_revision != aktuel:
             return {"status": "failed", "code": "stale_revision", "retryable": False,
-                    "message": "Handlingen hører til en ældre visning og blev ikke udført.",
+                    "message": "Visningen var forældet, så dette tryk udførte intet. Handlingen kan "
+                               "allerede være udført ved et tidligere tryk.",
                     "address": svar_adresse(aktuel)}
         action_id = f"{noegle}{aktuel}"
         state, previous = receipts.claim(principal, workspace, samtale, action_id, {
@@ -270,21 +321,31 @@ async def _standard_deferred_turn(
     if state == "unknown":
         return unknown
     try:
-        raw, allowed = await asyncio.to_thread(_execute_chat_tool, tool, dict(argumenter))
+        with track_dispatch() as startede:
+            raw, allowed = await asyncio.to_thread(_execute_chat_tool, tool, dict(argumenter))
         result = kør_deferred_tool(
             adresse, tool_name=tool, arguments=argumenter, allowed_tools=allowed,
             execute=lambda _n, _a: raw,
-            register_approval=lambda n, a, r: _register_approval(adresse, n, a, r),
+            register_approval=lambda n, a, r: _register_approval(adresse, n, a, r, kort_for(aktuel)),
         )
         status = str(result.get("status") or "unknown")
-        receipts.finish(principal, workspace, samtale, action_id, status)
+        raw_status = str(raw.get("status") or "").lower() if isinstance(raw, dict) else ""
+        if startede and status != "approval_required" and (status == "failed" or raw_status in _UAFKLARET):
+            # Handleren startede: en fejl beviser ikke at effekten udeblev.
+            # Reservationen forbliver uafgjort og gen-udføres aldrig.
+            logger.warning("flade-handling %r fejlede efter dispatch: udfald ukendt", tool)
+            return unknown
+        if status != "approval_required":
+            # Et ventende kort holder reservationen uafgjort, så ingen kan tage
+            # næste revision; næste tryk afgør den ud fra kortets udfald.
+            receipts.finish(principal, workspace, samtale, action_id, status)
     except Exception:
         # Reservationen er holdbar; ukendt udfald må aldrig blive et nyt kald.
         logger.warning("flade-handling med ukendt udfald", exc_info=True)
         return unknown
     if status == "failed":
-        # En fejl efter dispatch beviser ikke, at der ingen sideeffekt var.
-        # Et nyt forsøg skal være et nyt tryk, på den nye revision.
+        # Afvist før nogen handler startede: intet skete, så et nyt tryk på den
+        # nye revision må gerne udføre.
         result["retryable"] = False
         result["address"] = svar_adresse(aktuel + 1)
     return result
@@ -383,7 +444,11 @@ async def flade_deferred_tool_status(body: DeferredApprovalStatusBody, request: 
             raise HTTPException(status_code=404, detail="Godkendelsen hører ikke til samtalen")
         udfald = aflæs_approval_resultat(adresse, state, approval_id=body.approvalId.strip())
         if udfald.get("status") == "failed":
-            # Kvitteringen talte allerede godkendelseskortet som en revision.
+            if (state and str(state.get("status") or "").lower() == "approved"):
+                return {"status": "unknown", "retryable": False, "address": adresse.public(),
+                        "message": "Handlingens udfald er endnu ikke kendt."}
+            # Næste tryk afgør reservationen ud fra kortet og rykker revisionen.
+            udfald["retryable"] = False
             udfald["address"] = {**udfald["address"], "contentRevision": adresse.content_revision + 1}
         return udfald
     from core.services.attachment_authorization import verified_principal

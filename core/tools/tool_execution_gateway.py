@@ -2,9 +2,35 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Callable, Iterator
 
 logger = logging.getLogger(__name__)
+
+_DISPATCH_PROBE: ContextVar[list[str] | None] = ContextVar("tool_dispatch_probe", default=None)
+
+
+@contextmanager
+def track_dispatch() -> Iterator[list[str]]:
+    """Saml navnene på de handlere der blev startet inden for blokken.
+
+    En tom liste beviser at kaldet blev afvist FØR nogen handler kørte, og
+    dermed uden effekt. Listen deles med worker-tråde (kopieret context).
+    """
+    startede: list[str] = []
+    token = _DISPATCH_PROBE.set(startede)
+    try:
+        yield startede
+    finally:
+        _DISPATCH_PROBE.reset(token)
+
+
+def mark_dispatched(name: str) -> None:
+    """Kaldes umiddelbart før en handler startes."""
+    startede = _DISPATCH_PROBE.get()
+    if startede is not None:
+        startede.append(name)
 
 
 def _dm_denial(name: str = '') -> dict[str, Any] | None:

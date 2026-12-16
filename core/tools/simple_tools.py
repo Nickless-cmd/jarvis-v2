@@ -1075,6 +1075,9 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         except Exception:
             _pre_read = None  # self-safe: en maaling maa ikke vaelte kaldet
 
+    from core.tools.tool_execution_gateway import mark_dispatched
+
+    mark_dispatched(name)
     try:
         result = handler(arguments)
     except Exception as exc:

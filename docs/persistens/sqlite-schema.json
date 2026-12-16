@@ -3969,7 +3969,7 @@
       ]
     },
     "agent_result_outbox": {
-      "digest": "89:08:66:dd:90:21:40:0e:0a:f5:0d:4c:47:4c:fa:1e:b6:5c:fb:52:da:d8:87:b6:e9:ca:7e:df:d1:e0:07:c3",
+      "digest": "15:b3:85:11:b6:82:ad:ee:93:2c:f8:a2:69:47:58:33:3b:e8:22:1c:73:93:63:e2:f8:eb:51:ac:0e:6b:5b:69",
       "schema": {
         "columns": [
           {
@@ -3977,6 +3977,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "claim_token",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -4006,6 +4014,14 @@
           },
           {
             "name": "last_run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "lease_expires_at",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -4057,6 +4073,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "processed_checkpoint_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

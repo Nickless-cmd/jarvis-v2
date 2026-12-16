@@ -29,8 +29,8 @@ _Simple, general-purpose tools for Jarvis visible lane._
 | function | `classify_file_write` | `(path)` | Classify a file write: 'auto', 'approval', or 'blocked'. | [src](../../../core/tools/simple_tools.py#L821) |
 | function | `execute_tool` | `(name, arguments)` | Execute a tool call — Tools-cluster (Den Intelligente Central, Phase 1). | [src](../../../core/tools/simple_tools.py#L843) |
 | function | `_execute_tool_impl` | `(name, arguments)` | Execute a tool call and return the result. | [src](../../../core/tools/simple_tools.py#L864) |
-| function | `execute_tool_force` | `(name, arguments, *, owner_approved=…)` | Execute tool bypassing approval checks. Only call for user-approved requests. | [src](../../../core/tools/simple_tools.py#L1192) |
-| function | `_execute_tool_force_impl` | `(name, arguments)` | — | [src](../../../core/tools/simple_tools.py#L1234) |
+| function | `execute_tool_force` | `(name, arguments, *, owner_approved=…)` | Execute tool bypassing approval checks. Only call for user-approved requests. | [src](../../../core/tools/simple_tools.py#L1195) |
+| function | `_execute_tool_force_impl` | `(name, arguments)` | — | [src](../../../core/tools/simple_tools.py#L1237) |
 
 ## `core/tools/simple_tools_agent_spawn.py`
 _spawn_agent_task som modelvendt vaerktoej._
@@ -534,12 +534,14 @@ _Outer gateway for schema checks, lifecycle interception and observation._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_dm_denial` | `(name=…)` | — | [src](../../../core/tools/tool_execution_gateway.py#L10) |
-| function | `_publish_undispatched` | `(name, arguments, result)` | Record a terminal attempt that never reached the inner executor. | [src](../../../core/tools/tool_execution_gateway.py#L24) |
-| function | `_with_hooks` | `(name, arguments, execute)` | — | [src](../../../core/tools/tool_execution_gateway.py#L37) |
-| function | `_genstart_afvisning` | `(name, arguments)` | I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt. | [src](../../../core/tools/tool_execution_gateway.py#L56) |
-| function | `execute_tool_call` | `(name, arguments, *, execute, internal)` | Run the pre-dispatch contract and the post-dispatch observation once. | [src](../../../core/tools/tool_execution_gateway.py#L63) |
-| function | `execute_force_tool_call` | `(name, arguments, *, execute, internal)` | Lifecycle and observation gateway for the autonomous/approved path. | [src](../../../core/tools/tool_execution_gateway.py#L139) |
+| function | `track_dispatch` | `()` | Saml navnene på de handlere der blev startet inden for blokken. | [src](../../../core/tools/tool_execution_gateway.py#L15) |
+| function | `mark_dispatched` | `(name)` | Kaldes umiddelbart før en handler startes. | [src](../../../core/tools/tool_execution_gateway.py#L29) |
+| function | `_dm_denial` | `(name=…)` | — | [src](../../../core/tools/tool_execution_gateway.py#L36) |
+| function | `_publish_undispatched` | `(name, arguments, result)` | Record a terminal attempt that never reached the inner executor. | [src](../../../core/tools/tool_execution_gateway.py#L50) |
+| function | `_with_hooks` | `(name, arguments, execute)` | — | [src](../../../core/tools/tool_execution_gateway.py#L63) |
+| function | `_genstart_afvisning` | `(name, arguments)` | I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt. | [src](../../../core/tools/tool_execution_gateway.py#L82) |
+| function | `execute_tool_call` | `(name, arguments, *, execute, internal)` | Run the pre-dispatch contract and the post-dispatch observation once. | [src](../../../core/tools/tool_execution_gateway.py#L89) |
+| function | `execute_force_tool_call` | `(name, arguments, *, execute, internal)` | Lifecycle and observation gateway for the autonomous/approved path. | [src](../../../core/tools/tool_execution_gateway.py#L165) |
 
 ## `core/tools/tool_limits.py`
 _Grænser for værktøjs-kørsel — ét sted, så de to bash-stier ikke driver fra hinanden._

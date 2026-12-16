@@ -34,6 +34,10 @@ export type FladeFejlKode =
   | 'tool_failed'
   /** Serveren svarede, men svaret kan ikke bruges som fladeindhold. */
   | 'invalid_tool_result'
+  /** Visningen var forældet. Trykket udførte intet; et tidligere kan have gjort det. */
+  | 'stale_revision'
+  /** Handlingen blev sendt, men udfaldet kendes ikke. */
+  | 'unknown_outcome'
 
 export type FladeUdfald =
   | { status: 'delivered'; retryable: false }
@@ -72,6 +76,10 @@ export function beskrivUdfald(u: FladeUdfald): string {
       return 'kunne ikke sende'
     case 'invalid_tool_result':
       return 'svaret kunne ikke bruges'
+    case 'stale_revision':
+      return 'kan allerede være udført — tjek før du trykker igen'
+    case 'unknown_outcome':
+      return 'udfaldet er ukendt — handlingen kan være udført'
   }
 }
 
@@ -88,7 +96,7 @@ export function normalisérUdfald(ret: unknown): FladeUdfald {
     if (r.status === 'delivered') return { status: 'delivered', retryable: false }
     if (r.status === 'failed') {
       const kode = r.kode ?? r.code
-      const gyldig: FladeFejlKode[] = ['component_unavailable', 'empty_action', 'tool_failed', 'invalid_tool_result']
+      const gyldig: FladeFejlKode[] = ['component_unavailable', 'empty_action', 'tool_failed', 'invalid_tool_result', 'stale_revision', 'unknown_outcome']
       return {
         status: 'failed',
         kode: gyldig.includes(kode as FladeFejlKode) ? (kode as FladeFejlKode) : 'tool_failed',
@@ -161,7 +169,8 @@ export async function udførDeferredTool(
     if (raw.status === 'delivered' && 'result' in raw) {
       return { status: 'delivered', retryable: false, result: raw.result, address }
     }
-    const normal = normalisérUdfald(raw)
+    const normal = normalisérUdfald(raw.status === 'unknown'
+      ? { status: 'failed', kode: 'unknown_outcome', besked: raw.message } : raw)
     if (normal.status === 'failed') return { ...normal, address }
     return {
       status: 'failed', kode: 'invalid_tool_result', retryable: false,

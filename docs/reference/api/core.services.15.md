@@ -377,9 +377,11 @@ _Kontrakt for handlende chat-flader og deres indholdsrevision._
 | function | `afslut_tool_resultat` | `(adresse, raw)` | Gør et ægte tool-resultat til en revision af den samme flade. | [src](../../../core/services/flade_deferred_turn.py#L54) |
 | function | `kør_deferred_tool` | `(adresse, *, tool_name, arguments, allowed_tools, execute, register_approval=…)` | Kør gennem en allerede afgjort gate og behold fladens returadresse. | [src](../../../core/services/flade_deferred_turn.py#L83) |
 | function | `aflæs_approval_resultat` | `(adresse, state, *, approval_id=…)` | Projicér approval-runtimens delte state tilbage i den oprindelige flade. | [src](../../../core/services/flade_deferred_turn.py#L124) |
-| function | `erklaeret_handling` | `(content, tool, arguments)` | Står præcis denne handling som en ``tool``-node i den gemte besked? | [src](../../../core/services/flade_deferred_turn.py#L165) |
-| function | `_kanonisk` | `(value)` | — | [src](../../../core/services/flade_deferred_turn.py#L193) |
-| function | `handlings_noegle` | `(source_message_id, tool, arguments)` | Server-afledt identitet for én handling i én besked (uden revision). | [src](../../../core/services/flade_deferred_turn.py#L197) |
+| function | `_ui_blokke` | `(content)` | Indholdet af beskedens ``jarvis-ui``-hegn, læst linjevis som klienten gør. | [src](../../../core/services/flade_deferred_turn.py#L165) |
+| function | `erklaeret_handling` | `(content, tool, arguments)` | Står præcis denne handling som en ``tool``-node i den gemte besked? | [src](../../../core/services/flade_deferred_turn.py#L196) |
+| function | `_ens_tal` | `(value)` | ``1.0`` og ``1`` er samme tal: JavaScript sender det første som ``1``. | [src](../../../core/services/flade_deferred_turn.py#L224) |
+| function | `_kanonisk` | `(value)` | — | [src](../../../core/services/flade_deferred_turn.py#L235) |
+| function | `handlings_noegle` | `(source_message_id, tool, arguments)` | Server-afledt identitet for én handling i én besked (uden revision). | [src](../../../core/services/flade_deferred_turn.py#L239) |
 
 ## `core/services/flade_guard_incidents.py`
 _Incident registration for UI guard changes._

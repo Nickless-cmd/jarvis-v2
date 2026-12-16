@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12106/21866 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12112/21872 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12106/21866 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 818 | 1190 | 68% |
+| `apps.api.jarvis_api.routes` | 820 | 1192 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 12106/21866 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8247 | 14999 | 54% |
+| `core.services` | 8249 | 15001 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 12106/21866 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 721 | 1368 | 52% |
+| `core.tools` | 723 | 1370 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -116,9 +116,9 @@ Generated from source. 12106/21866 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/connectors.py` :: `get_connectors` (L27)
 - `apps/api/jarvis_api/routes/connectors.py` :: `post_enabled` (L35)
 - `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L25)
-- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L211)
-- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L376)
-- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_turn` (L294)
+- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L216)
+- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L437)
+- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_turn` (L355)
 - `apps/api/jarvis_api/routes/flade_validation.py` :: `PrivateRevisionRoute.get_route_handler` (L18)
 - `apps/api/jarvis_api/routes/geo.py` :: `geo_reverse` (L27)
 - `apps/api/jarvis_api/routes/geo.py` :: `geo_search` (L40)

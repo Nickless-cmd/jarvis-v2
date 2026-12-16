@@ -174,58 +174,85 @@ def test_any_security_pilot_withholds_capability_exception(isolated_runtime, mon
     assert ('PRIVATE_SOURCE_SENTINEL' not in str(traces)) is (source or projection)
 
 
-def test_registered_tool_gets_authorized_model_projection(isolated_runtime, monkeypatch):
-    """Klassificeret kilde + registreret værktøj: modellen får den PROJICEREDE tekst.
+def test_model_channel_refuses_every_link_of_the_real_producer_chain(isolated_runtime, monkeypatch):
+    """Ægte kæde: værktøj → take_source → claim_bound_source → modelkanalen.
 
-    Det er ikke en afvisning — det er den autoriserede dataprojektion, bygget af
-    registrets projektor med en verificeret principal. Rå felter må ikke passere.
+    Intet led må give modellen rå data eller projiceret tekst. Det native
+    resultat er selv et dict med præcis registrets konvolut, så en genindført
+    dict-genvej til projektoren får testen til at fejle.
     """
-    from core.runtime import db_core
-    from core.services import attachment_authorization
+    import secrets
+    from core.identity import user_db, workspace_context
+    from core.runtime import db_core, db_routines
+    from core.runtime.jarvisx_auth import issue_token
+    from core.services import attachment_authorization, chat_sessions, keyring_store, routine_mutation_generation
+    from core.services import routine_pause_transaction as pause
+    from core.services.flade_surface_provenance import stream_capability
+    from core.services.routine_classified_producer import claim_bound_source, take_source
+    from core.services.tool_execution_trace import bind_execution
     from core.services.visible_followup_events import ToolResult
+    from core.services.visible_followup_results import to_followup_results
+    from core.tools import simple_tools
+    from core.tools.tool_scoping import tool_scope
 
-    db_core.set_runtime_state_value('routine_classified_source_pilot', True)
-    monkeypatch.setattr(attachment_authorization, 'current_verified_principal', lambda: 'owner')
+    monkeypatch.setenv('JARVISX_AUTH_SECRET', 'z' * 64)
+    monkeypatch.setenv('JARVISX_AUTH_REQUIRED', '1')
+    monkeypatch.setattr(keyring_store, 'get_user_key', lambda owner: b'x' * 32)
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    monkeypatch.setattr(keyring_store, 'read_existing_headless_user_key', lambda *a, **kw: b'x' * 32)
+    user = user_db.create_user(email='gate-owner@example.test', name='A',
+                               password=secrets.token_hex(16), role='owner')
+    with db_core.connect() as conn:
+        generation = int(conn.execute('SELECT id FROM users WHERE user_id=?', (user['user_id'],)).fetchone()[0])
+    ctx = workspace_context.set_context(user_id=user['user_id'], workspace_name=user['workspace'], role='owner')
+    credential = attachment_authorization.bind_verified_principal(
+        issue_token(user_id=user['user_id'], role='owner', canonical_generation=generation)['token'])
+    capability = stream_capability.set(object())
+    try:
+        sid = chat_sessions.create_chat_session()['id']
+        db_routines.create_routine(owner_user_id=user['user_id'], access_scope='user_private', name='Synlig rutine',
+            instruction=b'RAW_FIELD_SENTINEL', capability_scope='chat', trigger_kind='manual', trigger_config={},
+            permission_policy={}, delivery_policy={}, inbox_policy={}, retention_policy={}, failure_policy={},
+            workspace_name=user['workspace'])
+        routine_mutation_generation.install()
+        pause.install()
+        for flag in ('routine_pause_approval_pilot', 'tool_client_projection_pilot', 'routine_card_pilot',
+                     'routine_classified_source_pilot'):
+            db_core.set_runtime_state_value(flag, True)
+        run = 'visible-' + 'a' * 32
+        with tool_scope('chat'), bind_execution('call', None, run_id=run, session_id=sid, tool_name='list_my_routines'):
+            native = simple_tools.execute_tool('list_my_routines', {})
+            followup = to_followup_results([{'id': 'call', 'name': 'list_my_routines'}],
+                [{'tool_name': 'list_my_routines', 'status': 'ok', 'result': native,
+                  'result_text': 'Synlig rutine RAW_FIELD_SENTINEL'}], {},
+                source_run_id=run, source_session_id=sid)
+        bound = followup[0].source_ref
+        # Producenten skal faktisk have leveret; ellers beviser testen intet.
+        assert bound is not None and not isinstance(bound, dict)
+        assert native['items'][0]['name'] == 'Synlig rutine'
+        assert take_source(session_id=sid, run_id=run, call_id='call', result=native) is None
 
-    raw = {'status': 'ok', 'items': [
-        {'name': 'Morgenrutine', 'status': 'active', 'unlisted_field': 'RAW_FIELD_SENTINEL'},
-    ]}
-    result = med_react_nudge([ToolResult(tool_call_id='call', tool_name='list_my_routines',
-                                         content='RAW_FIELD_SENTINEL', source_ref=raw)])[0]
+        def assert_refused(source_ref):
+            content = med_react_nudge([ToolResult(tool_call_id='call', tool_name='list_my_routines',
+                content=followup[0].content, source_ref=source_ref)])[0].content
+            assert content.startswith('Resultatet kan ikke bruges i et synligt svar.')
+            assert 'RAW_FIELD_SENTINEL' not in content and 'Synlig rutine' not in content
 
-    assert 'Morgenrutine' in result.content
-    assert 'RAW_FIELD_SENTINEL' not in result.content
-
-
-def test_unregistered_tool_gets_no_projection_even_with_principal(isolated_runtime, monkeypatch):
-    """Uregistreret værktøj har ingen projektor — og får derfor afvisningen."""
-    from core.runtime import db_core
-    from core.services import attachment_authorization
-    from core.services.visible_followup_events import ToolResult
-
-    db_core.set_runtime_state_value('routine_classified_source_pilot', True)
-    monkeypatch.setattr(attachment_authorization, 'current_verified_principal', lambda: 'owner')
-
-    result = med_react_nudge([ToolResult(tool_call_id='call', tool_name='some_unregistered_tool',
-                                         content='RAW_FIELD_SENTINEL',
-                                         source_ref={'status': 'ok', 'items': []})])[0]
-
-    assert 'RAW_FIELD_SENTINEL' not in result.content
-    assert 'kan ikke bruges' in result.content
+        assert_refused(bound)
+        # Modelkanalen må ikke have forbrugt engangsbeviset.
+        claimed = claim_bound_source(bound, session_id=sid, run_id=run)
+        with pytest.raises(PermissionError):
+            claim_bound_source(bound, session_id=sid, run_id=run)
+        for source_ref in (bound, claimed, native, dict(native), None):
+            assert_refused(source_ref)
+    finally:
+        stream_capability.reset(capability)
+        attachment_authorization.reset_verified_principal(credential)
+        workspace_context.reset_context(ctx)
 
 
-def test_projection_without_verified_principal_is_refused(isolated_runtime, monkeypatch):
-    """Uden verificeret principal er der ingen autorisation — selv for et registreret værktøj."""
-    from core.runtime import db_core
-    from core.services import attachment_authorization
-    from core.services.visible_followup_events import ToolResult
+def test_classified_source_pilot_is_off_by_default(isolated_runtime):
+    from core.services import agentic_checkpoints, routine_classified_producer
 
-    db_core.set_runtime_state_value('routine_classified_source_pilot', True)
-    monkeypatch.setattr(attachment_authorization, 'current_verified_principal', lambda: '')
-
-    raw = {'status': 'ok', 'items': [{'name': 'Morgenrutine', 'status': 'active'}]}
-    result = med_react_nudge([ToolResult(tool_call_id='call', tool_name='list_my_routines',
-                                         content='RAW_FIELD_SENTINEL', source_ref=raw)])[0]
-
-    assert 'Morgenrutine' not in result.content
-    assert 'kan ikke bruges' in result.content
+    assert routine_classified_producer._enabled() is False
+    assert agentic_checkpoints._classified_source_restricted() is False

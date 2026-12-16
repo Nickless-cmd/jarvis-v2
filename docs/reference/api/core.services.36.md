@@ -81,8 +81,8 @@ _Runde-resultater → `ToolResult` til modellens naeste runde og til den gemte t
 | function | `_nudge` | `()` | The runtime nudge, worded from the SAME numbers as the workflow contract. | [src](../../../core/services/visible_followup_results.py#L28) |
 | function | `_billede` | `(result)` | — | [src](../../../core/services/visible_followup_results.py#L48) |
 | function | `to_followup_results` | `(tool_calls, round_results, resolved_texts, *, source_run_id=…, source_session_id=…)` | — | [src](../../../core/services/visible_followup_results.py#L53) |
-| function | `_model_projection` | `(result)` | Modellens AUTORISEREDE projektion af et værktøjsresultat. | [src](../../../core/services/visible_followup_results.py#L119) |
-| function | `med_react_nudge` | `(results)` | PROMPT-kopien: samme resultater, men det sidste baerer ReAct-nudgen. | [src](../../../core/services/visible_followup_results.py#L142) |
+| function | `_model_projection` | `(result)` | Modelkanalen ved klassificeret eller ukendt kilde: ALTID afvisning. | [src](../../../core/services/visible_followup_results.py#L119) |
+| function | `med_react_nudge` | `(results)` | PROMPT-kopien: samme resultater, men det sidste baerer ReAct-nudgen. | [src](../../../core/services/visible_followup_results.py#L141) |
 
 ## `core/services/visible_inner_life.py`
 _Visible-lane inner-life section — gives the entity its voice in the prompt._

@@ -117,26 +117,25 @@ def to_followup_results(
 
 
 def _model_projection(result: _vf.ToolResult) -> str:
-    """Modellens AUTORISEREDE projektion af et værktøjsresultat.
+    """Modelkanalen ved klassificeret eller ukendt kilde: ALTID afvisning.
 
-    Kilden er klassificeret eller ukendt: modellen må ikke se rå data. Men et
-    registreret værktøj har en server-ejet projektor, og den projicerede tekst
-    er netop den autoriserede dataprojektion — ikke en afvisning. Et
-    uregistreret værktøj har ingen projektor og får den neutrale afvisning.
+    Fail-closed, fordi der endnu ikke findes en verificeret adapter fra den
+    klassificerede producent til den synlige model:
 
-    Projektoren kræver en principal. Uden en verificeret principal er der ingen
-    autorisation, og resultatet afvises.
+    - ``source_ref`` er ikke proveniens i kraft af sin form. Et råt dict — også
+      værktøjets eget native resultat — kan enhver bygge eller kopiere, så det
+      må aldrig nå en projektor herfra.
+    - Den ægte producent (``routine_classified_producer.take_source``) leverer
+      et opakt engangsobjekt. Det forbruges IKKE her.
+    - Afledt prosa kan ikke genautoriseres bagefter: når grant eller kilde
+      ændres, kan det modellen allerede har skrevet ikke trækkes tilbage.
+      Derfor afvises der, før teksten når modellen.
+
+    En adapter til den synlige model er en særskilt beslutning. Indtil den
+    findes, må denne funktion ikke læse ``content`` eller ``source_ref``.
     """
-    from core.services.tool_presentation_registry import project
-    from core.services.attachment_authorization import current_verified_principal
-
-    principal = current_verified_principal()
-    if not isinstance(principal, str) or not principal.strip():
-        return 'Resultatet kan ikke bruges i et synligt svar.'
-    projected = project(result.tool_name, result.source_ref, principal=principal)
-    if projected is None:
-        return 'Resultatet kan ikke bruges i et synligt svar.'
-    return projected
+    del result
+    return 'Resultatet kan ikke bruges i et synligt svar.'
 
 
 def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:

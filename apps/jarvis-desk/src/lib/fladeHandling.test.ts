@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { beskrivUdfald, normalisérUdfald, udførDeferredTool } from './fladeHandling'
+import { beskrivUdfald, kanonisk, normalisérUdfald, udførDeferredTool } from './fladeHandling'
+import kontrakt from '../../../../tests/fixtures/flade_node_kontrakt.json'
 
 describe('normalisérUdfald', () => {
   it('en tavs retur er IKKE succes — den er component_unavailable', () => {
@@ -59,39 +60,36 @@ describe('udførDeferredTool', () => {
     expect(calls[1]!.body.address.widgetInstanceId).toBe('a'.repeat(64))
   })
 
-  it.each(['widgetInstanceId', 'contentRevision'] as const)('holder samtidige legacy-kald med forskellig %s adskilt', async (field) => {
-    let release!: () => void
-    const pending = new Promise<void>(resolve => { release = resolve })
-    const addresses: unknown[] = []
-    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      if (String(url).includes('/action-manifest')) { await pending; return new Response(JSON.stringify({ mode: 'legacy' })) }
-      const address = JSON.parse(String(init?.body)).address
-      addresses.push(address)
-      return new Response(JSON.stringify({ status: 'delivered', result: 'ok', address }))
-    })
-    const config = { apiBaseUrl: 'https://api.test', authToken: 'token' }
-    const other = { ...request, address: { ...request.address, [field]: field === 'contentRevision' ? 1 : 'widget-2' } }
-    const first = udførDeferredTool(config, request, { fetcher })
-    const second = udførDeferredTool(config, other, { fetcher })
-    release()
-    const results = await Promise.all([first, second])
-    expect(addresses).toHaveLength(2)
-    expect(results.map(x => x.address)).toEqual([request.address, other.address])
+  const manifest = (args: unknown, ...ekstra: Array<Record<string, unknown>>) => ({ mode: 'standard',
+    actions: [{ id: 'a'.repeat(64), tool: request.tool, arguments: args, sti: [], ordinal: 0 }, ...ekstra] })
+
+  it.each(['legacy', undefined])('afviser manifest-tilstanden %s uden at kalde værktøjet', async (mode) => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ id: 'a'.repeat(64), mode })))
+    const udfald = await udførDeferredTool({ apiBaseUrl: 'https://api.test', authToken: 'token' }, request, { fetcher })
+    expect(udfald).toMatchObject({ status: 'failed', kode: 'component_unavailable' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
-  it('sender også identiske samtidige legacy-kald hver for sig', async () => {
-    let release!: () => void
-    const pending = new Promise<void>(resolve => { release = resolve })
-    const fetcher = vi.fn(async (url: RequestInfo | URL) => {
-      if (String(url).includes('/action-manifest')) { await pending; return new Response(JSON.stringify({ mode: 'legacy' })) }
-      return new Response(JSON.stringify({ status: 'delivered', result: 'ok', address: request.address }))
-    })
-    const config = { apiBaseUrl: 'https://api.test', authToken: 'token' }
-    const first = udførDeferredTool(config, request, { fetcher })
-    const second = udførDeferredTool(config, request, { fetcher })
-    release()
-    await Promise.all([first, second])
-    expect(fetcher.mock.calls.filter(([url]) => String(url).includes('deferred-turn'))).toHaveLength(2)
+  it('matcher argumenter uafhængigt af nøgleorden', async () => {
+    const args = { b: { d: 1, c: [2] }, a: 1 }
+    const fetcher = vi.fn(async (url: RequestInfo | URL) => new Response(JSON.stringify(
+      String(url).includes('/action-manifest') ? manifest({ a: 1, b: { c: [2], d: 1 } })
+        : { status: 'delivered', result: 'ok', address: request.address })))
+    const udfald = await udførDeferredTool({ apiBaseUrl: 'https://api.test', authToken: 'token' },
+      { ...request, arguments: args }, { fetcher })
+    expect(udfald.status).toBe('delivered')
+  })
+
+  it('vælger aldrig vilkårligt mellem identiske noder', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(manifest(request.arguments,
+      { id: 'b'.repeat(64), tool: request.tool, arguments: request.arguments, sti: [], ordinal: 1 }))))
+    const udfald = await udførDeferredTool({ apiBaseUrl: 'https://api.test', authToken: 'token' }, request, { fetcher })
+    expect(udfald).toMatchObject({ status: 'failed', kode: 'component_unavailable' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it('kanoniserer præcis som serveren', () => {
+    for (const vektor of kontrakt.kanonisk) expect(kanonisk(vektor.vaerdi)).toBe(vektor.tekst)
   })
 
   it('starter ny intention efter kendt afsluttet fejlkvittering', async () => {
@@ -136,7 +134,7 @@ describe('udførDeferredTool', () => {
     const requests: Array<{ url: string; body: any }> = []
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       requests.push({ url: String(url), body: JSON.parse(String(init?.body)) })
-      const payload = requests.length === 1 ? { id: 'a'.repeat(64), revision: 0 }
+      const payload = requests.length === 1 ? { id: 'a'.repeat(64), mode: 'pilot' }
         : { status: 'delivered', result: 'Visningen er begrænset.', address: request.address }
       return new Response(JSON.stringify(payload), { status: 200 })
     })
@@ -149,7 +147,7 @@ describe('udførDeferredTool', () => {
   it('genbruger serverens identitet efter tabt svar', async () => {
     const ids: string[] = []
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      if (String(url).includes('/action-manifest')) return new Response(JSON.stringify({ id: 'a'.repeat(64), revision: 0 }))
+      if (String(url).includes('/action-manifest')) return new Response(JSON.stringify({ id: 'a'.repeat(64), mode: 'pilot' }))
       ids.push(JSON.parse(String(init?.body)).actionId)
       if (ids.length === 1) throw new Error('mistet svar')
       return new Response(JSON.stringify({ status: 'unknown', retryable: false, address: request.address }))
@@ -167,7 +165,7 @@ describe('udførDeferredTool', () => {
   it('et nyt tryk efter afsluttet svar får en ny intentionsnøgle', async () => {
     const ids: string[] = []
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      if (String(url).includes('/action-manifest')) return new Response(JSON.stringify({ id: 'b'.repeat(64), revision: 0 }))
+      if (String(url).includes('/action-manifest')) return new Response(JSON.stringify({ id: 'b'.repeat(64), mode: 'pilot' }))
       ids.push(JSON.parse(String(init?.body)).actionId)
       return new Response(JSON.stringify({ status: 'delivered', result: 'Ingen sideopgaver.', address: request.address }))
     })
@@ -182,7 +180,7 @@ describe('udførDeferredTool', () => {
     let release!: () => void
     const pending = new Promise<void>(resolve => { release = resolve })
     const fetcher = vi.fn(async (url: RequestInfo | URL) => {
-      if (String(url).includes('/action-manifest')) { await pending; return new Response(JSON.stringify({ id: 'c'.repeat(64), revision: 0 })) }
+      if (String(url).includes('/action-manifest')) { await pending; return new Response(JSON.stringify({ id: 'c'.repeat(64), mode: 'pilot' })) }
       return new Response(JSON.stringify({ status: 'delivered', result: 'Ingen sideopgaver.', address: request.address }))
     })
     const config = { apiBaseUrl: 'https://api.test', authToken: 'token' }
@@ -196,7 +194,7 @@ describe('udførDeferredTool', () => {
   it('husker uafklaret intention efter genindlæsning af modulet', async () => {
     const ids: string[] = []
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      if (String(url).includes('/action-manifest')) return new Response(JSON.stringify({ id: 'd'.repeat(64), revision: 0 }))
+      if (String(url).includes('/action-manifest')) return new Response(JSON.stringify({ id: 'd'.repeat(64), mode: 'pilot' }))
       ids.push(JSON.parse(String(init?.body)).actionId)
       if (ids.length === 1) throw new Error('mistet svar')
       return new Response(JSON.stringify({ status: 'recorded', retryable: false, address: request.address }))

@@ -343,26 +343,26 @@ _Chat-fladers direkte, adresserede tool-turns._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `DeferredTurnAddressBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L36) |
-| class | `DeferredToolTurnBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L44) |
-| class | `DeferredApprovalStatusBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L51) |
-| function | `_current_user_id` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L56) |
-| function | `_current_workspace` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L61) |
-| function | `_kraev_adgang` | `(session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L66) |
-| function | `_source_message_belongs` | `(message_id, session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L71) |
-| function | `_source_message_content` | `(message_id, session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L82) |
-| function | `_adresse` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L97) |
-| function | `_validér_adresse` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L107) |
-| function | `_register_approval` | `(adresse, tool_name, arguments, raw, approval_id=…)` | Byg kortet gennem samme approval-runtime som synlige model-runs. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L128) |
-| function | `_execute_chat_tool` | `(tool_name, arguments)` | Bind chat-scope omkring BÅDE katalogopslag og udførelse. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L163) |
-| function | `_revalidate_token` | `(request, principal)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L182) |
-| function | `_authorise_manifest` | `(request, adresse, workspace, body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L206) |
-| function | `flade_action_manifest` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L216) |
-| function | `_kort_id` | `(principal, workspace, conversation, action_id)` | Kortets id udledes af reservationen, så et nyt tryk kan finde det igen. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L230) |
-| function | `_kort_udfald` | `(kort_id)` | Hvad godkendelseskortet beviser om reservationen. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L236) |
-| function | `_standard_deferred_turn` | `(adresse, body)` | Standardstien: erklæret handling, aktuel revision, højst én udførelse. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L261) |
-| function | `flade_deferred_tool_turn` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L355) |
-| function | `flade_deferred_tool_status` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L437) |
+| class | `DeferredTurnAddressBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L37) |
+| class | `DeferredToolTurnBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L45) |
+| class | `DeferredApprovalStatusBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L52) |
+| function | `_current_user_id` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L57) |
+| function | `_current_workspace` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L62) |
+| function | `_kraev_adgang` | `(session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L67) |
+| function | `_source_message_belongs` | `(message_id, session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L72) |
+| function | `_source_message_content` | `(message_id, session_id)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L83) |
+| function | `_adresse` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L98) |
+| function | `_validér_adresse` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L108) |
+| function | `_register_approval` | `(adresse, tool_name, arguments, raw, approval_id=…)` | Byg kortet gennem samme approval-runtime som synlige model-runs. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L129) |
+| function | `_execute_chat_tool` | `(tool_name, arguments)` | Bind chat-scope omkring BÅDE katalogopslag og udførelse. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L164) |
+| function | `_revalidate_token` | `(request, principal)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L183) |
+| function | `_authorise_manifest` | `(request, adresse, workspace, body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L207) |
+| function | `flade_action_manifest` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L217) |
+| function | `_kort_id` | `(principal, workspace, conversation, action_id)` | Kortets id udledes af reservationen, så et nyt tryk kan finde det igen. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L235) |
+| function | `_kort_udfald` | `(kort_id)` | Hvad godkendelseskortet beviser om reservationen. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L241) |
+| function | `_standard_deferred_turn` | `(adresse, body)` | Standardstien: erklæret handling, aktuel revision, højst én udførelse. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L266) |
+| function | `flade_deferred_tool_turn` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L362) |
+| function | `flade_deferred_tool_status` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L444) |
 
 ## `apps/api/jarvis_api/routes/flade_log.py`
 _Klientlog ved renderbeslutningen — fire målepunkter, ingen guard._

@@ -14,7 +14,7 @@ import { WidgetPrompt } from './WidgetBlock'
 import type { ApiConfig } from '../../lib/api'
 import { gemFladeRevision, hentFladeRevision } from '../../lib/fladeRevision'
 import { DiffView } from './DiffView'
-import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fladeHandling'
+import { beskrivUdfald, normalisérUdfald, type FladeUdfald, nodeNoegle } from '../../lib/fladeHandling'
 import { FladeDeferredTurnContext } from '../../lib/fladeDeferredTurn'
 import type { DeferredToolUdfald } from '../../lib/fladeHandling'
 
@@ -170,7 +170,8 @@ export function NativeRichBlock({
   const nøgle = sidst.current?.code ?? code
   return (
     <>
-      <div className="flade-ankomst" key={nøgle} ref={domRef}>
+      <div className="flade-ankomst" key={nøgle} ref={domRef}
+        data-flade-noder={JSON.stringify(toolNoegler(redigeret ?? visning.spec))}>
         <FladeRollbackContext.Provider value={rollbackHandtag}>
           <FladePraesentationContext.Provider
             value={
@@ -194,6 +195,27 @@ export function NativeRichBlock({
       {recoveryUnavailable && <p role="status">Fladen kunne ikke gendannes. Prøv igen senere.</p>}
     </>
   )
+}
+
+/** Nøglerne for fladens tool-noder, også i faner der ikke er fremme. */
+function toolNoegler(spec: NativeSpec): string[] {
+  if (spec.type === 'tool') return [nodeNoegle(spec.sti, spec.tool, spec.arguments)]
+  if (spec.type === 'box') return spec.children.flatMap(toolNoegler)
+  if (spec.type === 'tabs') return spec.tabs.flatMap((t) => t.children.flatMap(toolNoegler))
+  return []
+}
+
+/** Antal identiske noder i beskedens TIDLIGERE flader. Uden besked-rod: ukendt. */
+function nodeOrdinal(knap: Element, noegle: string): number | undefined {
+  const rod = knap.closest('.chat-flow')
+  const egen = knap.closest('[data-flade-noder]')
+  if (!rod || !egen) return undefined
+  let antal = 0
+  for (const flade of rod.querySelectorAll('[data-flade-noder]')) {
+    if (flade === egen) break
+    antal += (JSON.parse(flade.getAttribute('data-flade-noder') ?? '[]') as string[]).filter((k) => k === noegle).length
+  }
+  return antal
 }
 
 // Én node i fladetræet. Hver node er sin EGEN komponent med sine egne hooks,
@@ -413,8 +435,9 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   }
   if (spec.type === 'tool') {
     if (!kontrolTilladt) return null
-    const kør = async () => {
+    const kør = async (knap: Element) => {
       if (!deferred || toolKoerer) return
+      const ordinal = nodeOrdinal(knap, nodeNoegle(spec.sti, spec.tool, spec.arguments))
       setToolKoerer(true)
       const udfald = await deferred.run({
         address: {
@@ -426,6 +449,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         },
         tool: spec.tool,
         arguments: spec.arguments,
+        node: { sti: spec.sti, ordinal },
       })
       setToolUdfald(udfald)
       if (udfald.status === 'delivered') setToolResultat(udfald.result)
@@ -436,13 +460,13 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     const fejl = toolUdfald?.status === 'failed' ? beskrivUdfald(toolUdfald) : ''
     return <section className="native-rich native-card native-tool" aria-label={spec.title || spec.label}>
       <Heading title={spec.title} />
-      <button type="button" disabled={toolKoerer || !deferred} onClick={() => void kør()}>
+      <button type="button" disabled={toolKoerer || !deferred} onClick={(e) => void kør(e.currentTarget)}>
         {toolKoerer ? 'Arbejder…' : spec.label}
       </button>
       {toolResultat !== null && <p style={{ whiteSpace: 'pre-line' }} data-content-revision={toolRevision}>{typeof toolResultat === 'string' ? toolResultat : JSON.stringify(toolResultat, null, 2)}</p>}
       {fejl && <p className="native-handling-fejl" role="note">{fejl}</p>}
       {toolUdfald?.status === 'failed' && toolUdfald.retryable
-        && <button type="button" onClick={() => void kør()}>Prøv igen</button>}
+        && <button type="button" onClick={(e) => void kør(e.currentTarget)}>Prøv igen</button>}
     </section>
   }
   if (spec.type === 'control') {
@@ -732,7 +756,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           onClick={() => setValgtFane(i)}>{t.label}</button>)}
       </div>
       <div className="native-tabs-indhold" role="tabpanel">
-        {aktiv.children.map((c, i) => <FladeNode key={`${c.type}-${i}`} spec={c} />)}
+        {aktiv.children.map((c, i) => <FladeNode key={`${idx}-${c.type}-${i}`} spec={c} />)}
       </div>
     </section>
   }

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12117/21879 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12121/21883 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12117/21879 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8254 | 15008 | 54% |
+| `core.services` | 8258 | 15012 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -116,9 +116,9 @@ Generated from source. 12117/21879 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/connectors.py` :: `get_connectors` (L27)
 - `apps/api/jarvis_api/routes/connectors.py` :: `post_enabled` (L35)
 - `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L25)
-- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L216)
-- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L437)
-- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_turn` (L355)
+- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L217)
+- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L444)
+- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_turn` (L362)
 - `apps/api/jarvis_api/routes/flade_validation.py` :: `PrivateRevisionRoute.get_route_handler` (L18)
 - `apps/api/jarvis_api/routes/geo.py` :: `geo_reverse` (L27)
 - `apps/api/jarvis_api/routes/geo.py` :: `geo_search` (L40)

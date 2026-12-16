@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -315,7 +316,72 @@ def test_standard_node_identity_is_persistent_and_fabricated_ids_are_rejected(ru
 
 
 def test_integral_float_and_int_share_one_action_key():
-    from core.services.flade_deferred_turn import handlings_noegle
+    from core.services.flade_deferred_turn import erklaerede_handlinger, handlings_noegle
 
-    assert handlings_noegle('m', 't', {'a': [1.0]}) == handlings_noegle('m', 't', {'a': [1]})
-    assert handlings_noegle('m', 't', {'a': True}) != handlings_noegle('m', 't', {'a': 1})
+    def node(args):
+        content = '```jarvis-ui\n' + json.dumps({**TOOL, 'arguments': args}) + '\n```'
+        return erklaerede_handlinger(content, 'm')[0]['id']
+
+    assert handlings_noegle('m', node({'a': [1.0]})) == handlings_noegle('m', node({'a': [1]}))
+    assert handlings_noegle('m', node({'a': True})) != handlings_noegle('m', node({'a': 1}))
+
+
+KONTRAKT = json.loads((Path(__file__).parent / 'fixtures' / 'flade_node_kontrakt.json').read_text())
+
+
+def _gem_besked(content):
+    from core.runtime import db_core
+    with db_core.connect() as conn:
+        conn.execute("UPDATE chat_messages SET content = ? WHERE message_id = 'm1'", (content,))
+
+
+def test_every_identical_visible_node_is_pressable_exactly_once(runtime):
+    """Produktionskæden: gemt besked -> manifest-rute -> tur-rute -> kvittering."""
+    client, calls, _ = runtime
+    _gem_besked(KONTRAKT['content'])
+    actions = client.post('/chat/flade/action-manifest', json={
+        'conversationId': 'c1', 'sourceMessageId': 'm1', 'widgetInstanceId': 'discovery',
+    }).json()['actions']
+    # Klienttestene kører mod samme fixture; id'et er ugennemsigtigt for dem og står der ikke.
+    assert [{k: v for k, v in a.items() if k != 'id'} for a in actions] == KONTRAKT['actions']
+    assert len(actions) == len({a['id'] for a in actions}) == 8
+    assert sorted(a['ordinal'] for a in actions) == [0, 0, 0, 0, 1, 1, 1, 1]
+
+    args = {'location': 'A', 'dage': 1}
+    for antal, action in enumerate(actions, start=1):
+        assert press(client, instance=action['id'], arguments=args).json()['status'] == 'delivered'
+        assert len(calls) == antal  # egen kvittering, deler ikke nabo-knappens
+    for action in actions:
+        assert press(client, instance=action['id'], arguments=args).json()['code'] == 'stale_revision'
+    assert len(calls) == 8
+
+
+def test_client_and_server_canonicalise_identically():
+    from core.services.flade_deferred_turn import _kanonisk
+
+    for vektor in KONTRAKT['kanonisk']:
+        assert _kanonisk(vektor['vaerdi']) == vektor['tekst']
+
+
+@pytest.mark.parametrize('slot', [
+    'arguments', 'data', 'items', 'rows', 'options', 'fields', 'series', 'elements',
+])
+@pytest.mark.parametrize('foraelder', ['box', 'tabs', 'stats'])
+def test_no_data_slot_ever_declares_a_hidden_tool(runtime, slot, foraelder):
+    """Negativ side gennem ruten: skjult node står hverken i manifestet eller kan køres."""
+    client, calls, _ = runtime
+    synlig = {'type': 'callout', 'body': 'tekst'}
+    skjult = {**synlig, slot: [TOOL, {'children': [TOOL]}]}
+    surface = {
+        'box': {'type': 'box', 'children': [skjult]},
+        'tabs': {'type': 'tabs', slot: [TOOL], 'tabs': [
+            {'label': 'En', 'children': [skjult]}, {'label': 'To', 'children': [synlig]}]},
+        'stats': {'type': 'stats', slot: {'dybt': TOOL}},
+    }[foraelder]
+    _gem_besked('```jarvis-ui\n' + json.dumps(surface) + '\n```')
+    assert manifest_id(client) == 'missing-node'
+    from core.services.flade_deferred_turn import erklaerede_nodeidentiteter
+    assert erklaerede_nodeidentiteter(
+        '```jarvis-ui\n' + json.dumps(surface) + '\n```', 'm1', 'weather', {'location': 'A'}) == []
+    assert press(client, instance='0' * 64).status_code == 409
+    assert calls == []

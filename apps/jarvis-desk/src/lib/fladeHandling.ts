@@ -56,6 +56,53 @@ export type DeferredToolRequest = {
   address: DeferredTurnAddress
   tool: string
   arguments: Record<string, unknown>
+  /** Hvilken vist node der blev trykket på. Sendes ikke til serveren. */
+  node?: FladeNodeRef
+}
+
+/** `sti` er det rå JSON-indeks i blokken; `ordinal` skiller identiske flader i samme besked. */
+export type FladeNodeRef = { sti: Array<string | number>; ordinal?: number }
+
+type ManifestHandling = { id: string; tool: string; arguments: Record<string, unknown>; sti?: unknown; ordinal?: unknown }
+
+/** Unicode-kodepunktsorden, som Pythons `sort_keys` (JS' egen sort er UTF-16). */
+function efterKodepunkt(a: string, b: string): number {
+  const x = Array.from(a)
+  const y = Array.from(b)
+  for (let i = 0; i < Math.min(x.length, y.length); i += 1) {
+    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!
+    if (d) return d
+  }
+  return x.length - y.length
+}
+
+/** Samme kanoniske form som serverens `_kanonisk`: nøglesorteret, uden mellemrum. */
+export function kanonisk(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(kanonisk).join(',')}]`
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort(efterKodepunkt)
+      .map((k) => `${JSON.stringify(k)}:${kanonisk(o[k])}`).join(',')}}`
+  }
+  return JSON.stringify(v) ?? 'null'
+}
+
+/** Nøglen klienten tæller identiske noder med, når den finder `ordinal`. */
+export const nodeNoegle = (sti: Array<string | number>, tool: string, args: unknown) => kanonisk([sti, tool, args])
+
+/** Manifestets post for præcis den viste node. Flertydigt match er intet match. */
+function findHandling(actions: unknown[], request: DeferredToolRequest): ManifestHandling | undefined {
+  const oensket = kanonisk(request.arguments)
+  const node = request.node
+  const fund = actions.filter((item): item is ManifestHandling => {
+    if (!item || typeof item !== 'object') return false
+    const c = item as Partial<ManifestHandling>
+    return typeof c.id === 'string' && /^[a-f0-9]{64}$/.test(c.id)
+      && c.tool === request.tool && kanonisk(c.arguments) === oensket
+      && (!node || kanonisk(c.sti) === kanonisk(node.sti))
+      && (node?.ordinal === undefined || c.ordinal === node.ordinal)
+  })
+  return fund.length === 1 ? fund[0] : undefined
 }
 
 export type DeferredToolUdfald =
@@ -99,7 +146,7 @@ export function normalisérUdfald(ret: unknown): FladeUdfald {
     if (r.status === 'delivered') return { status: 'delivered', retryable: false }
     if (r.status === 'failed') {
       const kode = r.kode ?? r.code
-      const gyldig: FladeFejlKode[] = ['component_unavailable', 'empty_action', 'tool_failed', 'invalid_tool_result', 'stale_revision', 'unknown_outcome']
+      const gyldig: FladeFejlKode[] = ['component_unavailable', 'empty_action', 'tool_failed', 'invalid_tool_result', 'stale_revision', 'unknown_outcome', 'outcome_unknown']
       return {
         status: 'failed',
         kode: gyldig.includes(kode as FladeFejlKode) ? (kode as FladeFejlKode) : 'tool_failed',
@@ -111,6 +158,15 @@ export function normalisérUdfald(ret: unknown): FladeUdfald {
   return { status: 'failed', kode: 'component_unavailable', besked: '', retryable: false }
 }
 
+// <intentlager>
+const intentLager = {
+  hent: async (k: string): Promise<string | null> => sessionStorage.getItem(k),
+  gem: async (k: string, v: string): Promise<void> => sessionStorage.setItem(k, v),
+  slet: async (k: string): Promise<void> => sessionStorage.removeItem(k),
+  nytId: (): string => crypto.randomUUID(),
+}
+// </intentlager>
+
 type DeferredFetchConfig = { apiBaseUrl: string; authToken: string | null }
 type DeferredOptions = {
   fetcher?: typeof fetch
@@ -121,7 +177,7 @@ const vent = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 
 const igangvaerende = new Map<string, Promise<DeferredToolUdfald>>()
 
-/** Legacy calls remain independent; only verified pilot intentions coalesce. */
+/** Samtidige tryk på samme verificerede node deler ét kald. */
 export function udførDeferredTool(
   config: DeferredFetchConfig,
   request: DeferredToolRequest,
@@ -147,16 +203,11 @@ async function udførEnDeferredTool(
     if (!response.ok) throw new Error('Fladens handling er ikke tilgængelig.')
     if (raw.mode === 'standard') {
       if (!Array.isArray(raw.actions)) throw new Error('Ugyldigt standard-manifest')
-      const action = raw.actions.find((item): item is { id: string; tool: string; arguments: Record<string, unknown> } => {
-        if (!item || typeof item !== 'object') return false
-        const candidate = item as { id?: unknown; tool?: unknown; arguments?: unknown }
-        return typeof candidate.id === 'string' && /^[a-f0-9]{64}$/.test(candidate.id)
-          && candidate.tool === request.tool
-          && JSON.stringify(candidate.arguments) === JSON.stringify(request.arguments)
-      })
-      if (!action) throw new Error('Handlingen findes ikke i standard-manifestet')
+      const action = findHandling(raw.actions, request)
+      if (!action) throw new Error('Handlingen findes ikke entydigt i standard-manifestet')
       manifest = { id: action.id, pilot: false }
-    } else if (raw.mode !== 'legacy') {
+    } else {
+      if (raw.mode !== 'pilot') throw new Error('Ukendt manifest-tilstand')
       if (typeof raw.id !== 'string' || !/^[a-f0-9]{64}$/.test(raw.id)) throw new Error('Ugyldigt manifest')
       manifest = { id: raw.id, pilot: true }
     }
@@ -164,7 +215,6 @@ async function udførEnDeferredTool(
     return { status: 'failed', kode: 'component_unavailable', retryable: false,
       besked: 'Fladens handling er ikke tilgængelig.', address: request.address }
   }
-  if (!manifest) return sendDeferred(config, request, fetcher, wait, null)
   const key = JSON.stringify([config.apiBaseUrl, config.authToken, request.address, manifest.id, request.tool, request.arguments])
   const existing = igangvaerende.get(key)
   if (existing) return existing
@@ -178,27 +228,27 @@ async function sendDeferred(
   request: DeferredToolRequest,
   fetcher: typeof fetch,
   wait: (ms: number) => Promise<void>,
-  manifest: { id: string; pilot: boolean } | null,
+  manifest: { id: string; pilot: boolean },
 ): Promise<DeferredToolUdfald> {
-  const intentKey = manifest?.pilot ? `jarvis-flade-intent-${manifest.id}` : ''
+  const intentKey = manifest.pilot ? `jarvis-flade-intent-${manifest.id}` : ''
   let actionId = ''
-  if (manifest?.pilot) {
+  if (manifest.pilot) {
     try {
-      actionId = sessionStorage.getItem(intentKey) || crypto.randomUUID()
-      sessionStorage.setItem(intentKey, actionId)
+      actionId = (await intentLager.hent(intentKey)) || intentLager.nytId()
+      await intentLager.gem(intentKey, actionId)
     } catch {
       return { status: 'failed', kode: 'component_unavailable', retryable: false,
-        besked: 'Handlingen kan ikke sikres i denne browser.', address: request.address }
+        besked: 'Handlingen kan ikke sikres på denne enhed.', address: request.address }
     }
   }
-  const releaseIntent = () => {
-    try { if (manifest?.pilot && sessionStorage.getItem(intentKey) === actionId) sessionStorage.removeItem(intentKey) } catch { /* Fail closed. */ }
+  const releaseIntent = async () => {
+    try { if (manifest.pilot && (await intentLager.hent(intentKey)) === actionId) await intentLager.slet(intentKey) } catch { /* Fail closed. */ }
   }
   let sti = '/chat/flade/deferred-turn'
-  let body: unknown = manifest ? {
-    ...request, ...(manifest.pilot ? { actionId } : {}),
+  let body: unknown = {
+    tool: request.tool, arguments: request.arguments, ...(manifest.pilot ? { actionId } : {}),
     address: { ...request.address, widgetInstanceId: manifest.id },
-  } : request
+  }
   for (let forsøg = 0; forsøg < 400; forsøg += 1) {
     let response: Response
     try {
@@ -212,7 +262,7 @@ async function sendDeferred(
       })
     } catch (fejl) {
       return {
-        status: 'failed', kode: manifest?.pilot ? 'outcome_unknown' : 'tool_failed', retryable: !manifest?.pilot,
+        status: 'failed', kode: manifest.pilot ? 'outcome_unknown' : 'tool_failed', retryable: !manifest.pilot,
         besked: String((fejl as Error)?.message || fejl), address: request.address,
       }
     }
@@ -221,13 +271,13 @@ async function sendDeferred(
       raw = await response.json() as Record<string, unknown>
     } catch {
       return {
-        status: 'failed', kode: manifest?.pilot ? 'outcome_unknown' : 'invalid_tool_result', retryable: false,
+        status: 'failed', kode: manifest.pilot ? 'outcome_unknown' : 'invalid_tool_result', retryable: false,
         besked: 'Serverens svar kunne ikke aflæses.', address: request.address,
       }
     }
     if (!response.ok) {
       return {
-        status: 'failed', kode: response.status >= 500 && manifest?.pilot ? 'outcome_unknown' : 'tool_failed', retryable: !manifest?.pilot && response.status >= 500,
+        status: 'failed', kode: response.status >= 500 && manifest.pilot ? 'outcome_unknown' : 'tool_failed', retryable: !manifest.pilot && response.status >= 500,
         besked: String(raw.detail || `HTTP ${response.status}`), address: request.address,
       }
     }
@@ -240,11 +290,11 @@ async function sendDeferred(
     const address = (raw.address && typeof raw.address === 'object'
       ? raw.address : request.address) as DeferredTurnAddress
     if (raw.status === 'delivered' && 'result' in raw) {
-      releaseIntent()
+      await releaseIntent()
       return { status: 'delivered', retryable: false, result: raw.result, address }
     }
-    if (raw.status === 'recorded' && (raw.outcome === 'delivered' || raw.outcome === 'failed')) releaseIntent()
-    if (raw.status === 'failed') releaseIntent()
+    if (raw.status === 'recorded' && (raw.outcome === 'delivered' || raw.outcome === 'failed')) await releaseIntent()
+    if (raw.status === 'failed') await releaseIntent()
     if (raw.status === 'unknown' || raw.status === 'recorded') {
       return { status: 'failed', kode: 'outcome_unknown', retryable: false,
         besked: String(raw.message || 'Handlingens udfald er ukendt.'), address }

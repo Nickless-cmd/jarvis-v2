@@ -193,6 +193,11 @@ def _ui_blokke(content: str) -> list[str]:
     return blokke
 
 
+def _objekter(vaerdier: list[Any], loft: int) -> list[tuple[int, dict[str, Any]]]:
+    """De første ``loft`` objekter med deres rå indeks (klientens ``list``)."""
+    return [(i, v) for i, v in enumerate(vaerdier) if isinstance(v, dict)][:loft]
+
+
 def _node_handlinger(
     node: Any,
     *,
@@ -203,10 +208,12 @@ def _node_handlinger(
 ) -> list[dict[str, Any]]:
     """Find kun tool-noder som den native renderer faktisk kan nå.
 
-    ``box.children`` og ``tabs.tabs[].children`` er schemaets eneste slots med
-    nye ``NativeSpec``-noder. ``items``, ``rows``, ``options``, ``fields``,
-    ``series``, ``elements``, ``data`` og ``arguments`` er typedata; de må
-    aldrig udvide autoriteten, selv hvis et objekt deri ligner en tool-node.
+    Reglen er entydig: en node har kun børn i ``box.children`` og
+    ``tabs.tabs[].children``. Alt andet (``arguments``, ``data``, ``items``,
+    ``rows``, ``options``, ``fields``, ``series``, ``elements`` m.fl.) er
+    typedata og erklærer aldrig en handling, heller ikke et objekt der ligner
+    en tool-node. Lofterne tælles over objekter som i klientens parser, mens
+    ``sti`` bærer det rå indeks, så begge sider adresserer samme node.
     """
     if not isinstance(node, dict):
         return []
@@ -219,7 +226,7 @@ def _node_handlinger(
             return []
         identitetsgrundlag = [source_message_id, blok_indeks, list(sti), navn, argumenter]
         identitet = hashlib.sha256(_kanonisk(identitetsgrundlag).encode("utf-8")).hexdigest()
-        return [{"id": identitet, "tool": navn, "arguments": argumenter}]
+        return [{"id": identitet, "tool": navn, "arguments": argumenter, "sti": list(sti)}]
     if typ == "box":
         if dybde > 3:
             return []
@@ -227,7 +234,7 @@ def _node_handlinger(
         if not isinstance(boern, list):
             return []
         fund: list[dict[str, Any]] = []
-        for indeks, barn in enumerate(boern[:8]):
+        for indeks, barn in _objekter(boern, 8):
             fund.extend(_node_handlinger(
                 barn, source_message_id=source_message_id, blok_indeks=blok_indeks,
                 sti=(*sti, "children", indeks), dybde=dybde + 1,
@@ -240,17 +247,16 @@ def _node_handlinger(
         if not isinstance(faner, list):
             return []
         gyldige: list[tuple[int, list[tuple[int, Any]]]] = []
-        for fane_indeks, fane in enumerate(faner[:5]):
-            if (not isinstance(fane, dict) or not isinstance(fane.get("label"), str)
+        for fane_indeks, fane in _objekter(faner, 5):
+            if (not isinstance(fane.get("label"), str)
                     or not fane["label"].strip()):
                 continue
             boern = fane.get("children")
             if not isinstance(boern, list):
                 continue
             from core.services.jarvis_ui_guard import _diagnosticér
-            synlige = [(indeks, barn) for indeks, barn in enumerate(boern[:8])
-                       if isinstance(barn, dict)
-                       and _diagnosticér(barn, dybde + 1)[0] != "død"]
+            synlige = [(indeks, barn) for indeks, barn in _objekter(boern, 8)
+                       if _diagnosticér(barn, dybde + 1)[0] != "død"]
             if synlige:
                 gyldige.append((fane_indeks, synlige))
         if len(gyldige) < 2:  # rendereren viser ikke en tabs-node med én fane
@@ -268,34 +274,44 @@ def _node_handlinger(
 
 
 def erklaerede_handlinger(content: str, source_message_id: str) -> list[dict[str, Any]]:
-    """Server-afledte, persistente identiteter for renderbare tool-noder."""
+    """Server-afledte, persistente identiteter for renderbare tool-noder.
+
+    ``ordinal`` nummererer noder med samme ``sti``/``tool``/``arguments`` i
+    beskedens rækkefølge: det eneste der skiller to identiske flader ad.
+    """
     fund: list[dict[str, Any]] = []
     for blok_indeks, blok in enumerate(_ui_blokke(content or "")):
         try:
             node = json.loads(blok.strip())
-        except (ValueError, RecursionError):
+        except (ValueError, RecursionError):  # ulæselig blok erklærer ingen handlinger (fail-closed)
             continue
         fund.extend(_node_handlinger(
             node, source_message_id=source_message_id, blok_indeks=blok_indeks,
             sti=(),
         ))
+    set_foer: dict[str, int] = {}
+    for handling in fund:
+        noegle = _kanonisk([handling["sti"], handling["tool"], handling["arguments"]])
+        handling["ordinal"] = set_foer.get(noegle, 0)
+        set_foer[noegle] = handling["ordinal"] + 1
     return fund
 
 
-def erklaeret_nodeidentitet(
+def erklaerede_nodeidentiteter(
     content: str, source_message_id: str, tool: str, arguments: dict[str, Any],
-) -> str:
-    """Returnér den viste nodes server-id, eller tom streng ved intet match."""
+) -> list[str]:
+    """Server-id for HVER vist node med denne handling (tom liste: ingen)."""
     oensket = _kanonisk(arguments)
-    for handling in erklaerede_handlinger(content, source_message_id):
-        if handling["tool"] == tool and _kanonisk(handling["arguments"]) == oensket:
-            return str(handling["id"])
-    return ""
+    return [
+        str(handling["id"])
+        for handling in erklaerede_handlinger(content, source_message_id)
+        if handling["tool"] == tool and _kanonisk(handling["arguments"]) == oensket
+    ]
 
 
 def erklaeret_handling(content: str, tool: str, arguments: dict[str, Any]) -> bool:
     """Står præcis denne handling som en renderbar ``tool``-node?"""
-    return bool(erklaeret_nodeidentitet(content, "", tool, arguments))
+    return bool(erklaerede_nodeidentiteter(content, "", tool, arguments))
 
 
 def _ens_tal(value: Any) -> Any:
@@ -313,12 +329,14 @@ def _kanonisk(value: Any) -> str:
     return json.dumps(_ens_tal(value), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
-def handlings_noegle(source_message_id: str, tool: str, arguments: dict[str, Any]) -> str:
-    """Server-afledt identitet for én handling i én besked (uden revision).
+def handlings_noegle(source_message_id: str, node_id: str) -> str:
+    """Idempotensnøgle for én erklæret node i én besked (uden revision).
 
-    Klientens ``widgetInstanceId`` indgår bevidst ikke: et nyt instans-id må
-    ikke kunne købe en ny udførelse. ``std:`` kan ikke kollidere med pilotens
+    Nodeidentiteten siger HVILKEN knap; nøglen her plus revisionen siger om
+    netop den knap allerede har udført. ``node_id`` skal være verificeret mod
+    :func:`erklaerede_nodeidentiteter` først, så et klient-opfundet instans-id
+    aldrig kan købe en ny udførelse. ``std:`` kan ikke kollidere med pilotens
     klient-valgte action-id'er, som ikke må indeholde kolon.
     """
-    raa = _kanonisk([source_message_id, tool, arguments]).encode("utf-8")
+    raa = _kanonisk([source_message_id, node_id]).encode("utf-8")
     return "std:" + hashlib.sha256(raa).hexdigest()[:32] + ":"

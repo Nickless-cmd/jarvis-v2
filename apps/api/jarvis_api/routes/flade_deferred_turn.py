@@ -24,7 +24,7 @@ from core.services.flade_deferred_turn import (
     kør_deferred_tool,
     aflæs_approval_resultat,
     erklaerede_handlinger,
-    erklaeret_nodeidentitet,
+    erklaerede_nodeidentiteter,
     handlings_noegle,
 )
 
@@ -274,19 +274,19 @@ async def _standard_deferred_turn(
     argumenter = uden_runtime_noegler(body.arguments)
     content = _source_message_content(adresse.source_message_id, adresse.conversation_id)
     try:
-        nodeidentitet = erklaeret_nodeidentitet(
+        noder = erklaerede_nodeidentiteter(
             content, adresse.source_message_id, tool, argumenter,
         )
     except (ValueError, TypeError, RecursionError):  # uparsbare data er ikke en erklæret handling (409 nedenfor)
-        nodeidentitet = ""
-    if not nodeidentitet:
+        noder = []
+    if not noder:
         raise HTTPException(status_code=409, detail="Handlingen findes ikke i den gemte flade.")
-    if adresse.widget_instance_id != nodeidentitet:
+    if adresse.widget_instance_id not in noder:
         raise HTTPException(status_code=409, detail="Handlingen tilhører ikke denne flade-instans.")
 
     principal, workspace = _current_user_id(), _current_workspace()
     samtale = adresse.conversation_id
-    noegle = handlings_noegle(adresse.source_message_id, tool, argumenter)
+    noegle = handlings_noegle(adresse.source_message_id, adresse.widget_instance_id)
 
     def svar_adresse(revision: int) -> dict[str, Any]:
         return {**adresse.public(), "contentRevision": revision}

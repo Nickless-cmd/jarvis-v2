@@ -7,7 +7,7 @@ export type NativeSpec =
   | { type: 'timeline'; title: string; items: Array<{ time: string; title: string; detail: string; status: 'done' | 'current' | 'next' }> }
   | { type: 'comparison'; title: string; columns: string[]; rows: Array<{ label: string; values: string[] }> }
   | { type: 'choices'; title: string; options: Array<{ label: string; prompt: string }> }
-  | { type: 'tool'; title: string; tool: string; arguments: Record<string, unknown>; label: string }
+  | { type: 'tool'; title: string; tool: string; arguments: Record<string, unknown>; label: string; sti: Array<string | number> }
   | { type: 'location'; title: string; address: string; latitude?: number; longitude?: number }
   // `control` (14/11-2026): den FØRSTE flade med lokal state. Slideren rykker
   // uden at noget modelkald går ud — state bor i komponenten, ikke i samtalen.
@@ -134,19 +134,26 @@ export function parseNativeRichProgram(code: string, delvis = false): { spec: Na
   return { spec: parseNode(program.rod, 1), program }
 }
 
-function parseNode(raw: unknown, depth: number): NativeSpec | null {
+/** Som `list`, men med det rå indeks: serveren adresserer noder efter det. */
+const listMedIndeks = (v: unknown, max: number): Array<[number, Json]> => Array.isArray(v)
+  ? v.map((x, i): [number, unknown] => [i, x])
+    .filter((p): p is [number, Json] => Boolean(p[1]) && typeof p[1] === 'object' && !Array.isArray(p[1]))
+    .slice(0, max)
+  : []
+
+function parseNode(raw: unknown, depth: number, sti: Array<string | number> = []): NativeSpec | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const node = raw as Json
-  return parseNodeObj(node, depth)
+  return parseNodeObj(node, depth, sti)
 }
 
-function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
+function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []): NativeSpec | null {
   const type = text(raw.type, 30)
   const title = text(raw.title, 120)
   if (type === 'box') {
     if (depth > BOX_MAX_DYBDE) return null
-    const children = list(raw.children, BOX_MAX_BOERN)
-      .map((x) => parseNode(x, depth + 1))
+    const children = listMedIndeks(raw.children, BOX_MAX_BOERN)
+      .map(([i, x]) => parseNode(x, depth + 1, [...sti, 'children', i]))
       .filter((x): x is NativeSpec => x !== null)
     // `retning` er valgfri: kun `raekke`/`grid` kendes; alt andet = kolonne (gammel adfærd).
     const r = text(raw.retning, 10)
@@ -186,10 +193,10 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
   }
   if (type === 'tabs') {
     if (depth > BOX_MAX_DYBDE) return null
-    const tabs = list(raw.tabs, 5).map((x) => ({
+    const tabs = listMedIndeks(raw.tabs, 5).map(([f, x]) => ({
       label: text(x.label, 60),
-      children: list(x.children, BOX_MAX_BOERN)
-        .map((c) => parseNode(c, depth + 1))
+      children: listMedIndeks(x.children, BOX_MAX_BOERN)
+        .map(([i, c]) => parseNode(c, depth + 1, [...sti, 'tabs', f, 'children', i]))
         .filter((c): c is NativeSpec => c !== null),
     })).filter((x) => x.label && x.children.length)
     // Én fane er ikke faner — det er en box med en knap. Samme regel som guarden.
@@ -244,7 +251,7 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
     const label = text(raw.label, 120)
     const args = raw.arguments
     return tool && label && args && typeof args === 'object' && !Array.isArray(args)
-      ? { type, title, tool, arguments: args as Record<string, unknown>, label }
+      ? { type, title, tool, arguments: args as Record<string, unknown>, label, sti }
       : null
   }
   if (type === 'location') {

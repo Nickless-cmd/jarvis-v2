@@ -324,31 +324,34 @@ _Fail-closed, owner-only pilot for one registered, immutable surface action._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `enabled` | `()` | — | [src](../../../core/services/flade_action_manifest.py#L17) |
-| function | `_revalidate_authority` | `(request, principal, workspace, session_id)` | Re-read token, revocation, account and session; cached middleware is insufficient. | [src](../../../core/services/flade_action_manifest.py#L33) |
-| function | `resolve` | `(request, workspace, session_id, message_id)` | — | [src](../../../core/services/flade_action_manifest.py#L59) |
-| function | `project` | `(raw, *, principal)` | Registered side-task projection for a verified owner. | [src](../../../core/services/flade_action_manifest.py#L109) |
+| function | `enabled` | `()` | — | [src](../../../core/services/flade_action_manifest.py#L21) |
+| function | `_revalidate_authority` | `(request, principal, workspace, session_id)` | Re-read token, revocation, account and session; cached middleware is insufficient. | [src](../../../core/services/flade_action_manifest.py#L37) |
+| function | `resolve` | `(request, workspace, session_id, message_id)` | — | [src](../../../core/services/flade_action_manifest.py#L63) |
+| function | `project` | `(raw, *, principal)` | Registered side-task projection for a verified owner. | [src](../../../core/services/flade_action_manifest.py#L113) |
 
 ## `core/services/flade_action_receipt.py`
 _Durable at-most-once admission for deferred surface tool calls._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_connect` | `()` | — | [src](../../../core/services/flade_action_receipt.py#L23) |
-| function | `_schema` | `(conn)` | — | [src](../../../core/services/flade_action_receipt.py#L30) |
-| function | `migrate` | `()` | Install the guard with all workers stopped, before serving traffic. | [src](../../../core/services/flade_action_receipt.py#L47) |
-| function | `_secret` | `()` | — | [src](../../../core/services/flade_action_receipt.py#L54) |
-| function | `_encode` | `(payload)` | — | [src](../../../core/services/flade_action_receipt.py#L65) |
-| function | `_digest` | `(secret, principal, workspace, conversation, action_id, encoded)` | — | [src](../../../core/services/flade_action_receipt.py#L70) |
-| function | `_admit` | `(conn, principal, workspace, conversation, action_id, encoded, digest)` | ``claim`` inside the caller's write transaction. | [src](../../../core/services/flade_action_receipt.py#L79) |
-| function | `claim` | `(principal, workspace, conversation, action_id, payload)` | Atomically reserve a scoped id, or return its existing result/conflict. | [src](../../../core/services/flade_action_receipt.py#L118) |
-| function | `_rows` | `(conn, principal, workspace, conversation, prefix)` | — | [src](../../../core/services/flade_action_receipt.py#L129) |
-| function | `_state` | `(conn, principal, workspace, conversation, node, legacy)` | — | [src](../../../core/services/flade_action_receipt.py#L138) |
-| function | `node_state` | `(principal, workspace, conversation, node, legacy)` | ``(revision, unresolved action id or None)`` for one node's action. | [src](../../../core/services/flade_action_receipt.py#L153) |
-| function | `claim_node` | `(principal, workspace, conversation, node, legacy, content_revision, payload)` | Claim ``node<revision>`` and mirror it into the legacy slot, atomically. | [src](../../../core/services/flade_action_receipt.py#L166) |
-| function | `_settle_mirror` | `(conn, principal, workspace, conversation, action_id, outcome)` | Settle this member; settle its legacy slot once no member is unresolved. | [src](../../../core/services/flade_action_receipt.py#L202) |
-| function | `revision` | `(principal, workspace, conversation, prefix)` | Number of settled dispatches for one server-derived action. | [src](../../../core/services/flade_action_receipt.py#L229) |
-| function | `finish` | `(principal, workspace, conversation, action_id, outcome)` | — | [src](../../../core/services/flade_action_receipt.py#L247) |
+| function | `_connect` | `()` | — | [src](../../../core/services/flade_action_receipt.py#L35) |
+| function | `_schema` | `(conn)` | — | [src](../../../core/services/flade_action_receipt.py#L42) |
+| function | `migrate` | `()` | Install the guard with all workers stopped, before serving traffic. | [src](../../../core/services/flade_action_receipt.py#L69) |
+| function | `_secret` | `()` | — | [src](../../../core/services/flade_action_receipt.py#L76) |
+| function | `_encode` | `(payload)` | — | [src](../../../core/services/flade_action_receipt.py#L87) |
+| function | `_digest` | `(secret, principal, workspace, conversation, action_id, encoded)` | — | [src](../../../core/services/flade_action_receipt.py#L92) |
+| function | `_admit` | `(conn, principal, workspace, conversation, action_id, encoded, digest)` | ``claim`` inside the caller's write transaction. | [src](../../../core/services/flade_action_receipt.py#L101) |
+| function | `claim` | `(principal, workspace, conversation, action_id, payload)` | Atomically reserve a scoped id, or return its existing result/conflict. | [src](../../../core/services/flade_action_receipt.py#L140) |
+| function | `_rows` | `(conn, principal, workspace, conversation, prefix)` | — | [src](../../../core/services/flade_action_receipt.py#L151) |
+| function | `_unbound_pilot_rows` | `(conn, principal, conversation)` | Pilot rows without an effect binding. Not filtered by workspace: wider is safer. | [src](../../../core/services/flade_action_receipt.py#L160) |
+| function | `_state` | `(conn, principal, workspace, conversation, node, legacy, pilot_effect)` | — | [src](../../../core/services/flade_action_receipt.py#L171) |
+| function | `node_state` | `(principal, workspace, conversation, node, legacy, *, pilot_effect=…)` | ``(revision, unresolved action id or None)`` for one node's action. | [src](../../../core/services/flade_action_receipt.py#L188) |
+| function | `claim_node` | `(principal, workspace, conversation, node, legacy, content_revision, payload, *, pilot_effect=…)` | Claim ``node<revision>`` and mirror it into the legacy slot, atomically. | [src](../../../core/services/flade_action_receipt.py#L202) |
+| function | `claim_effect` | `(principal, workspace, conversation, action_id, effect, content_revision, payload)` | Reserve a pilot transport id together with the effect slot, atomically. | [src](../../../core/services/flade_action_receipt.py#L238) |
+| function | `finish_effect` | `(principal, workspace, conversation, action_id, effect, outcome)` | Settle the transport row and its effect slot in one transaction. | [src](../../../core/services/flade_action_receipt.py#L279) |
+| function | `_settle_mirror` | `(conn, principal, workspace, conversation, action_id, outcome)` | Settle this member; settle its legacy slot once no member is unresolved. | [src](../../../core/services/flade_action_receipt.py#L298) |
+| function | `revision` | `(principal, workspace, conversation, prefix)` | Number of settled dispatches for one server-derived action. | [src](../../../core/services/flade_action_receipt.py#L325) |
+| function | `finish` | `(principal, workspace, conversation, action_id, outcome)` | — | [src](../../../core/services/flade_action_receipt.py#L343) |
 
 ## `core/services/flade_active_recovery.py`
 _One bounded, client-reported degradation at an active run checkpoint._

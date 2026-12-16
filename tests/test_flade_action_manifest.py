@@ -191,12 +191,12 @@ def test_pilot_rechecks_revocation_after_claim_before_dispatch(setup_manifest, m
     body = route.DeferredToolTurnBody(actionId=identity, address={
         'conversationId': 'c1', 'sourceMessageId': 'm1', 'widgetInstanceId': identity,
         'contentRevision': 0}, tool='list_side_tasks', arguments={})
-    original = flade_action_receipt.claim
+    original = flade_action_receipt.claim_effect
     def claim_then_revoke(*args):
         result = original(*args)
         monkeypatch.setattr(manifest, 'enabled', lambda: False)
         return result
-    monkeypatch.setattr(flade_action_receipt, 'claim', claim_then_revoke)
+    monkeypatch.setattr(flade_action_receipt, 'claim_effect', claim_then_revoke)
     monkeypatch.setattr(route, '_execute_chat_tool', lambda *_: pytest.fail('dispatched after revocation'))
     outcome = asyncio.run(route.flade_deferred_tool_turn(body, context()))
     assert outcome['status'] != 'delivered'
@@ -246,13 +246,16 @@ def test_new_completed_intent_can_refresh_same_verified_surface(setup_manifest, 
     surface_id = manifest.resolve(context(), 'workspace', 'c1', 'm1')['id']
     calls = []
     monkeypatch.setattr(route, '_execute_chat_tool', lambda *_: (calls.append(1) or {'status': 'ok', 'side_tasks': []}, {'list_side_tasks'}))
-    def body(key):
+    def body(key, revision=0):
         return route.DeferredToolTurnBody(actionId=key, address={
             'conversationId': 'c1', 'sourceMessageId': 'm1', 'widgetInstanceId': surface_id,
-            'contentRevision': 0}, tool='list_side_tasks', arguments={})
-    assert asyncio.run(route.flade_deferred_tool_turn(body('intent-one'), context()))['status'] == 'delivered'
+            'contentRevision': revision}, tool='list_side_tasks', arguments={})
+    first = asyncio.run(route.flade_deferred_tool_turn(body('intent-one'), context()))
+    assert (first['status'], first['address']['contentRevision']) == ('delivered', 1)
     assert asyncio.run(route.flade_deferred_tool_turn(body('intent-one'), context()))['status'] == 'recorded'
-    assert asyncio.run(route.flade_deferred_tool_turn(body('intent-two'), context()))['status'] == 'delivered'
+    # Et nyt transport-id alene er ikke en ny hensigt; den viste revision er.
+    assert asyncio.run(route.flade_deferred_tool_turn(body('intent-two'), context()))['code'] == 'stale_revision'
+    assert asyncio.run(route.flade_deferred_tool_turn(body('intent-two', 1), context()))['status'] == 'delivered'
     assert calls == [1, 1]
 
 
@@ -310,8 +313,9 @@ def test_pilot_does_not_invent_or_reset_content_revision(setup_manifest, monkeyp
     body = route.DeferredToolTurnBody(actionId='intent-revision', address={
         'conversationId': 'c1', 'sourceMessageId': 'm1', 'widgetInstanceId': identity,
         'contentRevision': 7}, tool='list_side_tasks', arguments={})
+    monkeypatch.setattr(route, '_execute_chat_tool', lambda *_: pytest.fail('dispatched invented revision'))
     result = asyncio.run(route.flade_deferred_tool_turn(body, context()))
-    assert result['address']['contentRevision'] == 7
+    assert (result['code'], result['address']['contentRevision']) == ('stale_revision', 0)
 
 
 def test_pilot_revalidation_bypasses_cached_token_revocation(isolated_runtime, monkeypatch):

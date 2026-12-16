@@ -19,6 +19,19 @@ migration. A receipt deleted before the migration cannot be reconstructed;
 existing uncertain actions require reconciliation before dispatch is enabled.
 The current pilot permits only read-only operations and remains off by default.
 
+## Effect binding (pilot and standard path)
+
+No data migration runs. Pilot rows written before the effect binding hold only a
+client `actionId` and a keyed payload hash, so they cannot be traced to a
+message. They are read live as tombstones for `list_side_tasks` and
+`list_my_routines` in their conversation: settled rows advance the revision,
+unresolved ones block those two effects permanently. This deliberately blocks
+more than the original call. `PILOT_TOOLS` must therefore never lose an entry.
+
+A trigger rejects rolled-back pilot code (HTTP 503) in conversations that already
+hold effect receipts. Not covered: standard-path code from before this change
+cannot see unbound pilot rows, so do not roll back to it while dispatch is on.
+
 Receipts retain principal, workspace, conversation, action id, payload hash and
 bounded outcome indefinitely, including after session deletion. They contain no
 result or error text, but these scoped identifiers and hashes can be personal

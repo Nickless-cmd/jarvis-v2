@@ -290,6 +290,8 @@ async def _standard_deferred_turn(
     noegle = handlings_noegle(adresse.source_message_id, adresse.widget_instance_id)
 
     gammel = gammel_handlings_noegle(adresse.source_message_id, tool, argumenter)
+    from core.services.flade_action_manifest import PILOT_TOOLS
+    pilot_effekt = tool in PILOT_TOOLS and not argumenter
 
     def svar_adresse(revision: int) -> dict[str, Any]:
         return {**adresse.public(), "contentRevision": revision}
@@ -298,7 +300,8 @@ async def _standard_deferred_turn(
         return _kort_id(principal, workspace, samtale, f"{noegle}{revision}")
 
     try:
-        aktuel, uafgjort = receipts.node_state(principal, workspace, samtale, noegle, gammel)
+        aktuel, uafgjort = receipts.node_state(
+            principal, workspace, samtale, noegle, gammel, pilot_effect=pilot_effekt)
         # En uafgjort kvittering kan være skrevet med det gamle nøgleformat;
         # dens kort og afgørelse hører så til netop det id.
         plads = uafgjort or f"{noegle}{aktuel}"
@@ -309,7 +312,8 @@ async def _standard_deferred_turn(
                 receipts.finish(principal, workspace, samtale, plads, udfald)
             except RuntimeError:  # et samtidigt tryk nåede at afgøre den
                 pass
-            aktuel, uafgjort = receipts.node_state(principal, workspace, samtale, noegle, gammel)
+            aktuel, uafgjort = receipts.node_state(
+                principal, workspace, samtale, noegle, gammel, pilot_effect=pilot_effekt)
         elif udfald == "pending":
             # Kortet venter: intet nyt claim, klienten følger det samme kort.
             return {"status": "approval_required", "retryable": False,
@@ -323,7 +327,7 @@ async def _standard_deferred_turn(
         state, previous = receipts.claim_node(principal, workspace, samtale, noegle, gammel, aktuel, {
             "sourceMessageId": adresse.source_message_id, "tool": tool,
             "arguments": argumenter, "contentRevision": aktuel,
-        })
+        }, pilot_effect=pilot_effekt)
     except Exception:
         raise HTTPException(status_code=503, detail="Handlingen kunne ikke reserveres")
     if state == "conflict":
@@ -386,8 +390,12 @@ async def flade_deferred_tool_turn(body: DeferredToolTurnBody, request: Request)
     from core.services import flade_action_receipt as receipts
     argumenter = uden_runtime_noegler(body.arguments)
     payload = {"address": adresse.public(), "tool": body.tool.strip(), "arguments": argumenter}
+    # Transport-id'et dedupliker kun klientens eget genforsøg; effekten er fælles.
+    effekt = gammel_handlings_noegle(adresse.source_message_id, body.tool.strip(), argumenter)
+    reservation = (principal, workspace, adresse.conversation_id, body.actionId)
     try:
-        state, previous = receipts.claim(principal, workspace, adresse.conversation_id, body.actionId, payload)
+        state, previous, aktuel = receipts.claim_effect(
+            *reservation, effekt, adresse.content_revision, payload)
     except (ValueError, TypeError):
         raise HTTPException(status_code=400, detail="Ugyldig action-payload")
     except Exception:
@@ -400,16 +408,22 @@ async def flade_deferred_tool_turn(body: DeferredToolTurnBody, request: Request)
                "message": "Handlingens udfald er endnu ikke kendt."}
     if state == "unknown":
         return unknown
+    if state == "stale":
+        return {"status": "failed", "code": "stale_revision", "retryable": False,
+                "message": "Visningen var forældet, så dette tryk udførte intet. Handlingen kan "
+                           "allerede være udført ved et tidligere tryk.",
+                "address": {**adresse.public(), "contentRevision": aktuel}}
     try:
         _authorise_manifest(request, adresse, workspace, body)
         _revalidate_token(request, principal)
     except HTTPException:
         try:
-            receipts.finish(principal, workspace, adresse.conversation_id, body.actionId, "failed")
+            receipts.finish_effect(*reservation, effekt, "failed")
         except Exception:  # reservationen står uafklaret og kan derfor aldrig gen-udføres
             pass
         return {"status": "failed", "code": "component_unavailable", "retryable": False,
-                "message": "Handlingen er ikke længere tilgængelig.", "address": adresse.public()}
+                "message": "Handlingen er ikke længere tilgængelig.",
+                "address": {**adresse.public(), "contentRevision": aktuel + 1}}
     try:
         raw, allowed = await asyncio.to_thread(
             _execute_chat_tool, body.tool.strip(), dict(argumenter),
@@ -434,13 +448,15 @@ async def flade_deferred_tool_turn(body: DeferredToolTurnBody, request: Request)
                 result["result"] = project_routines(raw)
             else:
                 result["result"] = project(raw, principal=principal)
-            result["address"]["contentRevision"] = adresse.content_revision
         elif result.get("status") == "failed":
             result["message"] = "Handlingen kunne ikke gennemføres."
         # En fejl efter dispatch beviser ikke, at der ingen sideeffekt var.
         if result.get("status") == "failed":
             result["retryable"] = False
-        receipts.finish(principal, workspace, adresse.conversation_id, body.actionId, str(result.get("status") or "unknown"))
+        udfald = str(result.get("status") or "unknown")
+        receipts.finish_effect(*reservation, effekt, udfald)
+        if udfald == "failed":  # afgjort: næste bevidste tryk tager den nye revision
+            result["address"] = {**adresse.public(), "contentRevision": aktuel + 1}
         return result
     except Exception:
         # Reservationen er holdbar; ukendt udfald må aldrig blive et nyt kald.

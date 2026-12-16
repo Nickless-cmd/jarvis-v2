@@ -56,7 +56,7 @@ def test_tick_one_per_window_even_when_changed():
     # Kontrakten er "ét pr. vindue": ændret indhold venter til næste vindue.
     sent = []
     store = {}
-    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True, claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True), release_claim=lambda k: store.pop(k, None))
     items = [OverviewItem(kind="side_task", title="PR #34 merge")]
 
     def enqueue(text):
@@ -75,7 +75,7 @@ def test_tick_one_per_window_even_when_changed():
 
 def test_rejected_enqueue_does_not_mark_sent():
     store = {}
-    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True, claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True), release_claim=lambda k: store.pop(k, None))
     items = [OverviewItem(kind="side_task", title="PR #34 merge")]
     tick(now_local=at(7), loader=lambda: items, enabled=True,
          enqueue=lambda text: {"status": "skipped", "reason": "leak"}, **kw)
@@ -87,3 +87,17 @@ def test_overview_source_is_owner_bound():
     from core.services.proactive_candidates import _OWNER_KILDER
 
     assert "scheduled_overview" in _OWNER_KILDER
+
+
+def test_unchanged_across_windows_is_silent():
+    store = {}
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True,
+              claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True),
+              release_claim=lambda k: store.pop(k, None))
+    items = [OverviewItem(kind="side_task", title="PR #34 merge")]
+    first = tick(now_local=at(7), loader=lambda: items, enabled=True,
+                 enqueue=lambda text: {"status": "added"}, **kw)
+    second = tick(now_local=at(13), loader=lambda: items, enabled=True,
+                  enqueue=lambda text: {"status": "added"}, **kw)
+    assert first["status"] == "candidate"
+    assert second["status"] == "unchanged_across_windows"

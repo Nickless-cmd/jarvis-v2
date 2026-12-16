@@ -513,8 +513,8 @@ _Ét afgrænset reparationskald for flader degraderet i den agentiske gren._
 | function | `_bevarer_data` | `(original, rettet)` | Accept only structural repair; every original path and value stays put. | [src](../../../core/services/flade_runde_repair.py#L59) |
 | function | `_deterministisk_reparation` | `(blok, run_id)` | Add only an unambiguous missing discriminator; never synthesize data. | [src](../../../core/services/flade_runde_repair.py#L82) |
 | function | `_certificér` | `(tekst, originaler, run_id)` | Fresh fail-closed validation plus exact source-data conservation. | [src](../../../core/services/flade_runde_repair.py#L103) |
-| function | `_indsaet` | `(tekster, erstatninger)` | Replace exact identity-bound spans in the concatenated text blocks. | [src](../../../core/services/flade_runde_repair.py#L118) |
-| function | `reparer_degraderede` | `(run, *, turn, controller, base_messages, provider, model)` | Reparér turens degraderede flader på stedet. Yielder SSE-frames; fail-open. | [src](../../../core/services/flade_runde_repair.py#L144) |
+| function | `_indsaet` | `(tekster, erstatninger)` | Erstat markør nr. k (talt på tværs af ``tekster``) med ``erstatninger[k]``. | [src](../../../core/services/flade_runde_repair.py#L118) |
+| function | `reparer_degraderede` | `(run, *, turn, controller, base_messages, provider, model)` | Reparér turens degraderede flader på stedet. Yielder SSE-frames; fail-open. | [src](../../../core/services/flade_runde_repair.py#L137) |
 
 ## `core/services/flade_semantic_fallback.py`
 _Conservative, bounded textual projection of selected native surfaces._
@@ -568,16 +568,17 @@ _Flade-frigivelsesgate — én autoritativ præsentationskontrakt på udgangen._
 | method | `FladeReleaseGate.feed_structured` | `(self, text)` | Return released text and optional identities relative to that text. | [src](../../../core/services/flade_stream_gate.py#L527) |
 | method | `FladeReleaseGate._feed` | `(self, text, *, structured)` | — | [src](../../../core/services/flade_stream_gate.py#L531) |
 | method | `FladeReleaseGate._feed_piece` | `(self, piece, *, structured)` | — | [src](../../../core/services/flade_stream_gate.py#L560) |
-| method | `FladeReleaseGate._append_surface` | `(self, ud, surfaces, degradations, blok)` | — | [src](../../../core/services/flade_stream_gate.py#L743) |
-| method | `FladeReleaseGate._identity` | `(self, start, end)` | — | [src](../../../core/services/flade_stream_gate.py#L766) |
-| method | `FladeReleaseGate.flush` | `(self)` | Frigiv det sidste. En uafsluttet fence degraderes; en bar blok valideres. | [src](../../../core/services/flade_stream_gate.py#L773) |
-| method | `FladeReleaseGate.flush_structured` | `(self)` | Flush with identities for complete bare blocks, if enabled. | [src](../../../core/services/flade_stream_gate.py#L777) |
-| method | `FladeReleaseGate._flush` | `(self, *, structured)` | — | [src](../../../core/services/flade_stream_gate.py#L781) |
-| method | `FladeReleaseGate._frigiv` | `(self, blok)` | Validér en komplet blok med den autoritative kontrakt. | [src](../../../core/services/flade_stream_gate.py#L814) |
-| method | `FladeReleaseGate._release_block` | `(self, blok, *, certify)` | — | [src](../../../core/services/flade_stream_gate.py#L828) |
-| method | `FladeReleaseGate._noter_fejl` | `(self, blok)` | — | [src](../../../core/services/flade_stream_gate.py#L840) |
-| method | `FladeReleaseGate._frigiv_certified` | `(self, blok)` | Preserve legacy output while failing closed on uncertain validation. | [src](../../../core/services/flade_stream_gate.py#L853) |
-| method | `FladeReleaseGate._degrader` | `(self, *, rapportér=…)` | — | [src](../../../core/services/flade_stream_gate.py#L885) |
+| method | `FladeReleaseGate._append_surface` | `(self, ud, surfaces, degradations, blok)` | — | [src](../../../core/services/flade_stream_gate.py#L744) |
+| method | `FladeReleaseGate._identity` | `(self, start, end)` | — | [src](../../../core/services/flade_stream_gate.py#L767) |
+| method | `FladeReleaseGate.flush` | `(self)` | Frigiv det sidste. En uafsluttet fence degraderes; en bar blok valideres. | [src](../../../core/services/flade_stream_gate.py#L774) |
+| method | `FladeReleaseGate.flush_structured` | `(self)` | Flush with identities for complete bare blocks, if enabled. | [src](../../../core/services/flade_stream_gate.py#L778) |
+| method | `FladeReleaseGate._flush` | `(self, *, structured)` | — | [src](../../../core/services/flade_stream_gate.py#L782) |
+| method | `FladeReleaseGate._kan_repareres` | `(self)` | En degraderet blok skal have identitet når den kan repareres, også uden pilot. | [src](../../../core/services/flade_stream_gate.py#L816) |
+| method | `FladeReleaseGate._frigiv` | `(self, blok)` | Validér en komplet blok med den autoritative kontrakt. | [src](../../../core/services/flade_stream_gate.py#L820) |
+| method | `FladeReleaseGate._release_block` | `(self, blok, *, certify)` | — | [src](../../../core/services/flade_stream_gate.py#L834) |
+| method | `FladeReleaseGate._noter_fejl` | `(self, blok)` | — | [src](../../../core/services/flade_stream_gate.py#L846) |
+| method | `FladeReleaseGate._frigiv_certified` | `(self, blok)` | Preserve legacy output while failing closed on uncertain validation. | [src](../../../core/services/flade_stream_gate.py#L859) |
+| method | `FladeReleaseGate._degrader` | `(self, *, rapportér=…)` | — | [src](../../../core/services/flade_stream_gate.py#L891) |
 
 ## `core/services/flade_surface_provenance.py`
 _Bounded process-local proof from producer gate to exact public v2 release._

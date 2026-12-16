@@ -203,9 +203,8 @@ async def translate_to_v2(
 
     def _count_text(index: int, text: str) -> None:
         _text_block_lengths[index] = _text_block_lengths.get(index, 0) + len(text)
-        if _surface_identity_pilot:
-            units = len(text.encode('utf-16-le', errors='surrogatepass')) // 2
-            _text_block_utf16_lengths[index] = _text_block_utf16_lengths.get(index, 0) + units
+        units = len(text.encode('utf-16-le', errors='surrogatepass')) // 2
+        _text_block_utf16_lengths[index] = _text_block_utf16_lengths.get(index, 0) + units
 
     # Legacy chat heuristic. Code-mode consumers require explicit metadata.
     from core.services.code_answer_boundary import ANSWER_START_CHARS
@@ -930,13 +929,13 @@ async def translate_to_v2(
                     for kind, value in _pieces:
                         if kind == "text":
                             _emitted = await _emit_model_text(value, phase=_fas, delivery=_lev)
-                            if (_surface_identity_pilot and _marker_clean
-                                    and _emitted and _emitted[3]):
+                            if _marker_clean and _emitted and _emitted[3]:
                                 from core.services.flade_surface_release_binding import bind_release
                                 _mapped = bind_release(
                                     str(payload.get('run_id') or ''), str(_state['run_id'] or ''),
                                     _source_text, payload.get('flade_release'),
-                                    block_index=_emitted[0], start=_emitted[1], text=_emitted[2])
+                                    block_index=_emitted[0], start=_emitted[1],
+                                    text=_emitted[2]) if _surface_identity_pilot else []
                                 if _mapped:
                                     await queue.put(SystemEvent(kind="flade_surface_release", payload={
                                         "run_id": _state["run_id"], "surfaces": _mapped,

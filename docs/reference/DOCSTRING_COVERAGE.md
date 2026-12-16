@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12128/21897 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12129/21898 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12128/21897 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8261 | 15014 | 55% |
+| `core.services` | 8262 | 15015 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -2685,14 +2685,14 @@ Generated from source. 12128/21897 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L538)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L535)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L545)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7439)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7464)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7502)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7498)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7435)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7397)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7519)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7450)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7446)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7471)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7509)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7505)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7442)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7404)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7526)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7457)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L906)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
@@ -2704,10 +2704,10 @@ Generated from source. 12128/21897 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L200)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L426)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L204)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L208)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L202)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L428)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L206)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L210)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)
@@ -2886,10 +2886,10 @@ Generated from source. 12128/21897 functions/methods documented (55%). The list 
 - `scripts/eval_memory_selection.py` :: `main` (L266)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
-- `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L137)
-- `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L89)
-- `scripts/flade_degradering.py` :: `FalskUdbyder.manuskript` (L93)
-- `scripts/flade_degradering.py` :: `koer_browser` (L203)
+- `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
+- `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)
+- `scripts/flade_degradering.py` :: `FalskUdbyder.manuskript` (L97)
+- `scripts/flade_degradering.py` :: `koer_browser` (L208)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
 - `scripts/generate_puls_icons.py` :: `render` (L79)

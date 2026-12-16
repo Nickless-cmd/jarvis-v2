@@ -958,10 +958,9 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // gemte svar i DB'en havde korrekte hegn. Backend og frontend var enige
       // om teksten — kun skærmen var uenig, fordi eventen blev kastet væk her.
       //
-      // Nyere servere sender alle ændrede tekstblokke som indeksbaserede
-      // `replacements`; ellers ville en repareret arbejdsblok beholde sin
-      // degraderingsmarkør live og først blive rigtig efter reload. Det gamle
-      // `corrected`-felt er HELE den sidste tekstblok og bevares som fallback.
+      // En fladereparation adresserer én flade (surface_id + revision + plads)
+      // og rører intet andet. Uden fladeadresse er `corrected` HELE svaret og
+      // erstatter den sidste tekstblok.
       if (event.kind === 'scan_correction') {
         const p = (event.payload ?? {}) as {
           run_id?: unknown; surface_id?: unknown; revision?: unknown
@@ -988,12 +987,21 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
             || typeof p.previous !== 'string' || !p.previous
             || (p.run_id && p.run_id !== state.activeRunId)) return state
           const current = state.blocks[index]
-          if (!current || current.type !== 'text'
-            || current.text.slice(start, end) !== p.previous) return state
+          if (!current || current.type !== 'text') return state
+          // `start`/`end` gælder blokken som den blev STREAMET. Tidligere
+          // rettelser i samme blok har flyttet teksten, og et genspillet event
+          // må ikke ramme igen — derfor huskes hver flade på blokken. En replay
+          // af `content_block_start` føder blokken på ny og glemmer listen.
+          const noegle = `${p.surface_id}:${p.revision}`
+          const rettede = current.rettedeFlader ?? []
+          if (rettede.some((r) => r.noegle === noegle)) return state
+          const skred = rettede.reduce((sum, r) => (r.start < start ? sum + r.delta : sum), 0)
+          if (current.text.slice(start + skred, end + skred) !== p.previous) return state
           const blocks = state.blocks.slice()
           blocks[index] = {
             ...current,
-            text: current.text.slice(0, start) + corrected + current.text.slice(end),
+            text: current.text.slice(0, start + skred) + corrected + current.text.slice(end + skred),
+            rettedeFlader: [...rettede, { noegle, start, delta: corrected.length - (end - start) }],
           }
           return {
             ...state,

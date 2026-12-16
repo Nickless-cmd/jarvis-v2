@@ -8,8 +8,9 @@ Udbyderen er en HTTP-server, ikke en monkeypatch: adapterne parser rigtig
 NDJSON, og ETHVERT ekstra modelkald (reparationen) kan tælles udefra uden at
 kende rettelsens interne navne.
 
-Scenariet måler den nuværende kontrakt: præcis ét reparationskald og én gyldig
-tabel når reparationen lykkes; fejler reparationen, vises en sandfærdig
+Scenariet måler den nuværende kontrakt: en tabel der KUN mangler ``type``
+repareres mekanisk uden modelkald. Kan den ikke det (her: forkert feltnavn),
+sker der præcis ét reparationskald, og fejler det, vises en sandfærdig
 fallback. Den historiske adfærd før reparationen er ikke en gyldig accept.
 """
 
@@ -37,7 +38,10 @@ _AFSLUTNING = "\n\nDet var oversigten."
 
 def _tabel(titel: str, *, med_type: bool) -> str:
     data: dict[str, Any] = {"type": "table"} if med_type else {}
-    data.update(title=titel, columns=["Navn", "Antal"], rows=[["Celle-æble", 41], ["Celle-pære", 17]])
+    # Beta-tabellen har desuden forkert feltnavn: den kan ikke repareres mekanisk.
+    kolonner = "kolonner" if not med_type and titel == TILFAELDE[1][2] else "columns"
+    data.update({"title": titel, kolonner: ["Navn", "Antal"],
+                 "rows": [["Celle-æble", 41], ["Celle-pære", 17]]})
     return "```jarvis-ui\n" + json.dumps(data, ensure_ascii=False) + "\n```"
 
 
@@ -191,12 +195,13 @@ def vurder(noegle: str, maaling: dict[str, Any], db_tekst: str,
     ud.append((not maaling.get("raa_undervejs"), "streaming: rå JSON aldrig synlig",
                str(maaling.get("raa_undervejs") or "")[:120]))
     if tabel_ventet:
-        ud.append(('"type": "table"' in db_tekst and MARKOER not in db_tekst,
+        ud.append(('"type":"table"' in db_tekst.replace(" ", "") and MARKOER not in db_tekst,
                    "database: den reparerede tabel er gemt", db_tekst[:200]))
     else:
         ud.append((MARKOER in db_tekst and '"columns"' not in db_tekst,
                    "database: markøren er gemt, ingen rå JSON", db_tekst[:200]))
-    ud.append((reparationer == 1, "præcis ét reparationskald", f"{reparationer} kald"))
+    ventet = 0 if tabel_ventet else 1
+    ud.append((reparationer == ventet, f"præcis {ventet} reparationskald", f"{reparationer} kald"))
     return ud
 
 

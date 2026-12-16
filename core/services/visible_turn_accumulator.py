@@ -170,6 +170,7 @@ class TurnAccumulator:
             len(self.text_segments), len(self.text_segment_keys), len(self.thinking_segments),
             len(self.thinking_segment_keys), self._segment_open,
             self._work_projection.mark() if self._work_projection is not None else None,
+            len(self.flade_fejl_arbejde),
         )
 
     def discard_round_partial(self) -> None:
@@ -177,7 +178,8 @@ class TurnAccumulator:
         mark = getattr(self, '_partial_mark', None)
         if mark is None:
             return
-        segs, keys, thinks, think_keys, was_open, proj = mark
+        segs, keys, thinks, think_keys, was_open, proj, fejl = mark
+        del self.flade_fejl_arbejde[fejl:]  # kasserede markører tæller ikke med
         del self.text_segments[segs:], self.text_segment_keys[keys:]
         del self.thinking_segments[thinks:], self.thinking_segment_keys[think_keys:]
         self._segment_open = was_open

@@ -115,29 +115,22 @@ def _certificér(tekst: str, originaler: list[str], run_id: str) -> list[str | N
     return ud
 
 
-def _indsaet(
-    tekster: list[str], erstatninger: dict[str, tuple[FladeFejl, str]],
-) -> list[str]:
-    """Replace exact identity-bound spans in the concatenated text blocks."""
-    ud = list(tekster)
-    graenser: list[tuple[int, int, int]] = []
-    samlet = 0
-    for index, tekst in enumerate(tekster):
-        graenser.append((samlet, samlet + len(tekst), index))
-        samlet += len(tekst)
-    # Reverse source position keeps later coordinates stable within a block.
-    for _, (fejl, rettet) in sorted(erstatninger.items(), key=lambda item: item[1][0].start,
-                                    reverse=True):
-        if (not fejl.surface_id or fejl.revision < 1 or fejl.start < 0
-                or fejl.end <= fejl.start):
-            continue
-        for begyndelse, slut, index in graenser:
-            if begyndelse <= fejl.start < fejl.end <= slut:
-                lokal_start, lokal_slut = fejl.start - begyndelse, fejl.end - begyndelse
-                if ud[index][lokal_start:lokal_slut] != _DEGRADERET:
-                    break
-                ud[index] = ud[index][:lokal_start] + rettet + ud[index][lokal_slut:]
-                break
+def _indsaet(tekster: list[str], erstatninger: dict[int, str]) -> list[str]:
+    """Erstat markør nr. k (talt på tværs af ``tekster``) med ``erstatninger[k]``.
+
+    Den gemte tur adresseres med markørens løbenummer, ikke med gatens tegnoffset:
+    fasemarkører fjernes og forsøg kasseres efter gaten, så offsets skrider.
+    Kalderen har forinden krævet ét fejlpunkt pr. markør.
+    """
+    nr = 0
+    ud: list[str] = []
+    for tekst in tekster:
+        dele = tekst.split(_DEGRADERET)
+        samlet = dele[0]
+        for del_ in dele[1:]:
+            samlet += erstatninger.get(nr, _DEGRADERET) + del_
+            nr += 1
+        ud.append(samlet)
     return ud
 
 
@@ -212,10 +205,8 @@ async def reparer_degraderede(
                 nye = _certificér(rettet, [p[2].blok for p in modelposter], run_id)
                 reparationer.extend((post, ny) for post, ny in zip(modelposter, nye) if ny)
 
-        til_arbejde = {p[2].surface_id: (p[2], ny) for p, ny in reparationer
-                        if p[0] == "arbejde" and p[2].surface_id}
-        til_levering = {p[2].surface_id: (p[2], ny) for p, ny in reparationer
-                         if p[0] == "levering" and p[2].surface_id}
+        til_arbejde = {p[1]: ny for p, ny in reparationer if p[0] == "arbejde"}
+        til_levering = {p[1]: ny for p, ny in reparationer if p[0] == "levering"}
         if not (til_arbejde or til_levering):
             return
 
@@ -239,7 +230,9 @@ async def reparer_degraderede(
 
         # One event per stable surface. The v2 translator resolves the producer
         # identity to its proven wire block/UTF-16 coordinates.
-        for fejl, ny in [*til_arbejde.values(), *til_levering.values()]:
+        for (_, _, fejl), ny in reparationer:
+            if not fejl.surface_id:
+                continue
             yield _sse("scan_correction", {
                 "type": "scan_correction", "run_id": run.run_id,
                 "surface_id": fejl.surface_id, "revision": fejl.revision,

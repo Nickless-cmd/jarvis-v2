@@ -7,17 +7,17 @@ _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_tabel` | `(titel, *, med_type)` | — | [src](../../../scripts/flade_degradering.py#L38) |
-| function | `_svar` | `(titel, *, med_type)` | — | [src](../../../scripts/flade_degradering.py#L44) |
-| class | `FalskUdbyder` | `` | Ollama-kompatibel udbyder med et fast manuskript pr. tilfælde. | [src](../../../scripts/flade_degradering.py#L48) |
-| method | `FalskUdbyder.__init__` | `(self, vaerktoejssti)` | — | [src](../../../scripts/flade_degradering.py#L51) |
-| method | `FalskUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_degradering.py#L89) |
-| method | `FalskUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_degradering.py#L93) |
-| method | `FalskUdbyder.antal` | `(self, sag, rolle)` | — | [src](../../../scripts/flade_degradering.py#L137) |
-| function | `konfigurer_home` | `(home, udbyder_url)` | Peg den ISOLEREDE runtime på den falske udbyder. | [src](../../../scripts/flade_degradering.py#L141) |
-| function | `gemte_svar` | `(db, session_id)` | Assistent-beskederne (tekst og tekstblokke) direkte fra den isolerede db. | [src](../../../scripts/flade_degradering.py#L155) |
-| function | `vurder` | `(noegle, maaling, db_tekst, reparationer)` | Ren dom over ét tilfælde: (ok, navn, detalje). | [src](../../../scripts/flade_degradering.py#L173) |
-| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_degradering.py#L203) |
+| function | `_tabel` | `(titel, *, med_type)` | — | [src](../../../scripts/flade_degradering.py#L39) |
+| function | `_svar` | `(titel, *, med_type)` | — | [src](../../../scripts/flade_degradering.py#L48) |
+| class | `FalskUdbyder` | `` | Ollama-kompatibel udbyder med et fast manuskript pr. tilfælde. | [src](../../../scripts/flade_degradering.py#L52) |
+| method | `FalskUdbyder.__init__` | `(self, vaerktoejssti)` | — | [src](../../../scripts/flade_degradering.py#L55) |
+| method | `FalskUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_degradering.py#L93) |
+| method | `FalskUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_degradering.py#L97) |
+| method | `FalskUdbyder.antal` | `(self, sag, rolle)` | — | [src](../../../scripts/flade_degradering.py#L141) |
+| function | `konfigurer_home` | `(home, udbyder_url)` | Peg den ISOLEREDE runtime på den falske udbyder. | [src](../../../scripts/flade_degradering.py#L145) |
+| function | `gemte_svar` | `(db, session_id)` | Assistent-beskederne (tekst og tekstblokke) direkte fra den isolerede db. | [src](../../../scripts/flade_degradering.py#L159) |
+| function | `vurder` | `(noegle, maaling, db_tekst, reparationer)` | Ren dom over ét tilfælde: (ok, navn, detalje). | [src](../../../scripts/flade_degradering.py#L177) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_degradering.py#L208) |
 
 ## `scripts/forced_tool_choice_report.py`
 _Aflæs sonden: honorerer providerne ``tool_choice="required"``?_

@@ -315,16 +315,12 @@ async def complete_delivery(
         return _sse('delta', payload)
 
     def feed(text: str):
-        if identity_pilot:
-            result = gate.feed_structured(text)
-            return result.text, result.surfaces, result.degradations
-        return gate.feed(text), (), ()
+        result = gate.feed_structured(text)
+        return result.text, result.surfaces, result.degradations
 
     def flush():
-        if identity_pilot:
-            result = gate.flush_structured()
-            return result.text, result.surfaces, result.degradations
-        return gate.flush(), (), ()
+        result = gate.flush_structured()
+        return result.text, result.surfaces, result.degradations
 
     try:
         async for event in stream_delivery(

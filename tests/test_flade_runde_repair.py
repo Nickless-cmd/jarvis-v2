@@ -168,19 +168,11 @@ def test_certificering_tillader_kun_strukturel_syntaksreparation():
     assert _certificér(GYLDIG.replace('"2"', '"3"'), [brudt], 'r') == [None]
 
 
-def test_identitetsbaseret_indsaettelse_bevarer_prosa_byteidentisk():
+def test_indsaettelse_rammer_den_rigtige_markoer_og_bevarer_prosa():
     from core.services.flade_runde_repair import _indsaet
-    from core.services.flade_stream_gate import FladeFejl
 
-    foer = b'Prosa f\xc3\xb8r.\n'.decode() + _DEGRADERET + b'\nProsa efter.'.decode()
-    start = foer.index(_DEGRADERET)
-    fejl = FladeFejl(UDEN_TYPE, "mangler 'type'", 'surface-1', 1,
-                     start, start + len(_DEGRADERET))
-    efter = _indsaet([foer, 'senere tekst'], {fejl.surface_id: (fejl, GYLDIG)})
-    assert efter == [b'Prosa f\xc3\xb8r.\n'.decode() + GYLDIG + b'\nProsa efter.'.decode(),
-                     'senere tekst']
-    assert efter[0][:start].encode() == foer[:start].encode()
-    assert efter[0][start + len(GYLDIG):].encode() == foer[start + len(_DEGRADERET):].encode()
+    a, b = f'Før {_DEGRADERET} midt {_DEGRADERET}', f'Senere {_DEGRADERET} efter.'
+    assert _indsaet([a, b], {1: 'X', 2: 'Y'}) == [f'Før {_DEGRADERET} midt X', 'Senere Y efter.']
 
 
 @pytest.mark.asyncio

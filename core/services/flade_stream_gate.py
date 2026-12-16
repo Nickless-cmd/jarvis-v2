@@ -563,7 +563,8 @@ class FladeReleaseGate:
         if not self._hold:
             return GateResult("") if structured else ""
         surfaces: list[SurfaceOccurrence] | None = [] if structured and self._identity_enabled else None
-        degradations: list[SurfaceOccurrence] | None = [] if surfaces is not None else None
+        degradations: list[SurfaceOccurrence] | None = (
+            [] if structured and (self._identity_enabled or self._kan_repareres) else None)
         ud: list[str] = _Fragments() if surfaces is not None else []
         while self._hold:
             if self._discard_kind:
@@ -796,20 +797,25 @@ class FladeReleaseGate:
             return GateResult(text) if structured else text
         if self._i_bar:
             self._i_bar = False
-            if structured and self._identity_enabled:
+            if structured and (self._identity_enabled or self._kan_repareres):
                 ud = _Fragments()
-                surfaces: list[SurfaceOccurrence] = []
+                surfaces: list[SurfaceOccurrence] | None = [] if self._identity_enabled else None
                 degradations: list[SurfaceOccurrence] = []
                 self._append_surface(ud, surfaces, degradations, rest)
                 released = "".join(ud)
                 self._emitted_chars += len(released)
-                return GateResult(released, tuple(surfaces), self._identity_overflow,
+                return GateResult(released, tuple(surfaces or ()), self._identity_overflow,
                                   tuple(degradations))
             released, _ = self._release_block(rest, certify=False)
             self._emitted_chars += len(released)
             return GateResult(released) if structured else released
         self._emitted_chars += len(rest)
         return GateResult(rest) if structured else rest
+
+    @property
+    def _kan_repareres(self) -> bool:
+        """En degraderet blok skal have identitet når den kan repareres, også uden pilot."""
+        return self._fail_closed and self.fejlsink is not None
 
     def _frigiv(self, blok: str) -> str:
         """Validér en komplet blok med den autoritative kontrakt."""

@@ -1504,10 +1504,18 @@ async def _stream_visible_run(
                                    identity_enabled=_surface_identity_pilot)
 
     def _gate_feed(text):
-        if _surface_identity_pilot:
-            result = _flade_gate.feed_structured(text)
-            return result.text, result.surfaces, result.degradations
-        return _flade_gate.feed(text), (), ()
+        result = _flade_gate.feed_structured(text)
+        return result.text, result.surfaces, result.degradations
+
+    def _gate_afslut(text):
+        """Rundeslut: feed + flush som ét stykke, så flushede markører også får identitet."""
+        from dataclasses import replace
+        foer, sidst = _flade_gate.feed_structured(text), _flade_gate.flush_structured()
+        def forskudt(poster):
+            return tuple(replace(p, start=p.start + len(foer.text), end=p.end + len(foer.text))
+                         for p in poster)
+        return (foer.text + sidst.text, foer.surfaces + forskudt(sidst.surfaces),
+                foer.degradations + forskudt(sidst.degradations))
 
     def _surface_fields(surfaces, degradations, text):
         fields = {}
@@ -1771,8 +1779,7 @@ async def _stream_visible_run(
                     continue
                 if isinstance(item, VisibleModelStreamDone):
                     result = item.result
-                    remaining = _flade_gate.feed(markup_buffer.flush())
-                    remaining += _flade_gate.flush()
+                    remaining, _surfaces, _degradations = _gate_afslut(markup_buffer.flush())
                     # 2/11-2026: fundene blev samlet i kontrakten og kastet
                     # vaek her. Nu foelger de med turen videre til tracet.
                     _turn.registrer_citationer(markup_buffer.fundet)
@@ -1784,6 +1791,7 @@ async def _stream_visible_run(
                                 "type": "delta",
                                 "run_id": run.run_id,
                                 "delta": remaining,
+                                **_surface_fields(_surfaces, _degradations, remaining),
                             },
                         )
                     _update_visible_execution_trace(
@@ -3457,19 +3465,18 @@ async def _stream_visible_run(
                                 # uafsluttet fence stå og vente på et delta der
                                 # aldrig kommer. Følgen er bevidst: en flade kan
                                 # IKKE bygges over to followup-runder.
-                                _rest = _skrub.skyl()
-                                if _rest:
-                                    _rest = _flade_gate.feed(_rest)
+                                _rest = _skrub.skyl() or ""
                                 if _a_item.text and not _a_parts:
                                     _a_parts.append(_a_item.text)
                                     _all_followup_parts.append(_a_item.text)
-                                    _rest += _flade_gate.feed(_a_item.text)
-                                _rest += _flade_gate.flush()
+                                    _rest += _a_item.text
+                                _rest, _surfaces, _degradations = _gate_afslut(_rest)
                                 if _rest:
                                     _turn.add_text(_rest)
                                     yield _sse("delta", {
                                         "type": "delta", "run_id": run.run_id,
                                         "delta": _rest,
+                                        **_surface_fields(_surfaces, _degradations, _rest),
                                     })
                                 # Stash reasoning so the ToolExchange built below
                                 # carries it forward to the next followup round.

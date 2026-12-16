@@ -124,8 +124,34 @@ export async function udførDeferredTool(
 ): Promise<DeferredToolUdfald> {
   const fetcher = options.fetcher ?? fetch
   const wait = options.wait ?? vent
+  let nodeId = ''
+  try {
+    const response = await fetcher(new URL('/chat/flade/action-manifest', config.apiBaseUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.authToken ?? ''}` },
+      body: JSON.stringify(request.address),
+    })
+    const raw = await response.json() as { mode?: unknown; actions?: unknown }
+    if (!response.ok || raw.mode !== 'standard' || !Array.isArray(raw.actions)) {
+      throw new Error('Standard-manifestet mangler')
+    }
+    const action = raw.actions.find((item): item is { id: string; tool: string; arguments: Record<string, unknown> } => {
+      if (!item || typeof item !== 'object') return false
+      const candidate = item as { id?: unknown; tool?: unknown; arguments?: unknown }
+      return typeof candidate.id === 'string' && /^[a-f0-9]{64}$/.test(candidate.id)
+        && candidate.tool === request.tool
+        && JSON.stringify(candidate.arguments) === JSON.stringify(request.arguments)
+    })
+    if (!action) throw new Error('Handlingen findes ikke i manifestet')
+    nodeId = action.id
+  } catch {
+    return { status: 'failed', kode: 'component_unavailable', retryable: false,
+      besked: 'Fladens handling er ikke tilgængelig.', address: request.address }
+  }
   let sti = '/chat/flade/deferred-turn'
-  let body: unknown = request
+  let body: unknown = {
+    ...request, address: { ...request.address, widgetInstanceId: nodeId },
+  }
   for (let forsøg = 0; forsøg < 400; forsøg += 1) {
     let response: Response
     try {

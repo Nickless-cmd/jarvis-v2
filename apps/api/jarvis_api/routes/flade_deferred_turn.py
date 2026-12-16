@@ -23,7 +23,8 @@ from core.services.flade_deferred_turn import (
     DeferredTurnAddress,
     kør_deferred_tool,
     aflæs_approval_resultat,
-    erklaeret_handling,
+    erklaerede_handlinger,
+    erklaeret_nodeidentitet,
     handlings_noegle,
 )
 
@@ -218,7 +219,11 @@ async def flade_action_manifest(body: DeferredTurnAddressBody, request: Request)
     from core.services.flade_action_manifest import resolve
     from core.services.flade_action_manifest import enabled
     if not enabled():
-        return {"mode": "legacy"}
+        adresse = _validér_adresse(body)
+        content = _source_message_content(adresse.source_message_id, adresse.conversation_id)
+        return {"mode": "standard", "actions": erklaerede_handlinger(
+            content, adresse.source_message_id,
+        )}
     verified_principal(request)
     adresse = _validér_adresse(body)
     if not _current_user_id() or not _current_workspace():
@@ -267,15 +272,17 @@ async def _standard_deferred_turn(
 
     tool = body.tool.strip()
     argumenter = uden_runtime_noegler(body.arguments)
+    content = _source_message_content(adresse.source_message_id, adresse.conversation_id)
     try:
-        erklaeret = erklaeret_handling(
-            _source_message_content(adresse.source_message_id, adresse.conversation_id),
-            tool, argumenter,
+        nodeidentitet = erklaeret_nodeidentitet(
+            content, adresse.source_message_id, tool, argumenter,
         )
     except (ValueError, TypeError, RecursionError):  # uparsbare data er ikke en erklæret handling (409 nedenfor)
-        erklaeret = False
-    if not erklaeret:
+        nodeidentitet = ""
+    if not nodeidentitet:
         raise HTTPException(status_code=409, detail="Handlingen findes ikke i den gemte flade.")
+    if adresse.widget_instance_id != nodeidentitet:
+        raise HTTPException(status_code=409, detail="Handlingen tilhører ikke denne flade-instans.")
 
     principal, workspace = _current_user_id(), _current_workspace()
     samtale = adresse.conversation_id

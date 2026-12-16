@@ -137,17 +137,28 @@ async function udførEnDeferredTool(
 ): Promise<DeferredToolUdfald> {
   const fetcher = options.fetcher ?? fetch
   const wait = options.wait ?? vent
-  let manifest: { id: string } | null = null
+  let manifest: { id: string; pilot: boolean } | null = null
   try {
     const response = await fetcher(new URL('/chat/flade/action-manifest', config.apiBaseUrl), {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.authToken ?? ''}` },
       body: JSON.stringify(request.address),
     })
-    const raw = await response.json() as { id?: unknown; mode?: unknown }
+    const raw = await response.json() as { id?: unknown; mode?: unknown; actions?: unknown }
     if (!response.ok) throw new Error('Fladens handling er ikke tilgængelig.')
-    if (raw.mode !== 'legacy') {
+    if (raw.mode === 'standard') {
+      if (!Array.isArray(raw.actions)) throw new Error('Ugyldigt standard-manifest')
+      const action = raw.actions.find((item): item is { id: string; tool: string; arguments: Record<string, unknown> } => {
+        if (!item || typeof item !== 'object') return false
+        const candidate = item as { id?: unknown; tool?: unknown; arguments?: unknown }
+        return typeof candidate.id === 'string' && /^[a-f0-9]{64}$/.test(candidate.id)
+          && candidate.tool === request.tool
+          && JSON.stringify(candidate.arguments) === JSON.stringify(request.arguments)
+      })
+      if (!action) throw new Error('Handlingen findes ikke i standard-manifestet')
+      manifest = { id: action.id, pilot: false }
+    } else if (raw.mode !== 'legacy') {
       if (typeof raw.id !== 'string' || !/^[a-f0-9]{64}$/.test(raw.id)) throw new Error('Ugyldigt manifest')
-      manifest = { id: raw.id }
+      manifest = { id: raw.id, pilot: true }
     }
   } catch {
     return { status: 'failed', kode: 'component_unavailable', retryable: false,
@@ -167,11 +178,11 @@ async function sendDeferred(
   request: DeferredToolRequest,
   fetcher: typeof fetch,
   wait: (ms: number) => Promise<void>,
-  manifest: { id: string } | null,
+  manifest: { id: string; pilot: boolean } | null,
 ): Promise<DeferredToolUdfald> {
-  const intentKey = manifest ? `jarvis-flade-intent-${manifest.id}` : ''
+  const intentKey = manifest?.pilot ? `jarvis-flade-intent-${manifest.id}` : ''
   let actionId = ''
-  if (manifest) {
+  if (manifest?.pilot) {
     try {
       actionId = sessionStorage.getItem(intentKey) || crypto.randomUUID()
       sessionStorage.setItem(intentKey, actionId)
@@ -181,11 +192,13 @@ async function sendDeferred(
     }
   }
   const releaseIntent = () => {
-    try { if (manifest && sessionStorage.getItem(intentKey) === actionId) sessionStorage.removeItem(intentKey) } catch { /* Fail closed. */ }
+    try { if (manifest?.pilot && sessionStorage.getItem(intentKey) === actionId) sessionStorage.removeItem(intentKey) } catch { /* Fail closed. */ }
   }
   let sti = '/chat/flade/deferred-turn'
-  let body: unknown = manifest ? { ...request, actionId,
-    address: { ...request.address, widgetInstanceId: manifest.id } } : request
+  let body: unknown = manifest ? {
+    ...request, ...(manifest.pilot ? { actionId } : {}),
+    address: { ...request.address, widgetInstanceId: manifest.id },
+  } : request
   for (let forsøg = 0; forsøg < 400; forsøg += 1) {
     let response: Response
     try {
@@ -199,7 +212,7 @@ async function sendDeferred(
       })
     } catch (fejl) {
       return {
-        status: 'failed', kode: manifest ? 'outcome_unknown' : 'tool_failed', retryable: !manifest,
+        status: 'failed', kode: manifest?.pilot ? 'outcome_unknown' : 'tool_failed', retryable: !manifest?.pilot,
         besked: String((fejl as Error)?.message || fejl), address: request.address,
       }
     }
@@ -208,13 +221,13 @@ async function sendDeferred(
       raw = await response.json() as Record<string, unknown>
     } catch {
       return {
-        status: 'failed', kode: manifest ? 'outcome_unknown' : 'invalid_tool_result', retryable: false,
+        status: 'failed', kode: manifest?.pilot ? 'outcome_unknown' : 'invalid_tool_result', retryable: false,
         besked: 'Serverens svar kunne ikke aflæses.', address: request.address,
       }
     }
     if (!response.ok) {
       return {
-        status: 'failed', kode: response.status >= 500 && manifest ? 'outcome_unknown' : 'tool_failed', retryable: !manifest && response.status >= 500,
+        status: 'failed', kode: response.status >= 500 && manifest?.pilot ? 'outcome_unknown' : 'tool_failed', retryable: !manifest?.pilot && response.status >= 500,
         besked: String(raw.detail || `HTTP ${response.status}`), address: request.address,
       }
     }

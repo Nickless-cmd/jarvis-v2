@@ -41,7 +41,10 @@ describe('udførDeferredTool', () => {
   }
 
   it('leverer resultatet tilbage til samme widget med ny revision', async () => {
-    const fetcher = jest.fn(async () => new Response(JSON.stringify({
+    const fetcher = jest.fn(async (url: RequestInfo | URL) => new Response(JSON.stringify(
+      String(url).includes('/action-manifest') ? {
+        mode: 'standard', actions: [{ id: 'a'.repeat(64), tool: request.tool, arguments: request.arguments }],
+      } : {
       status: 'delivered', retryable: false, result: { temperature: 12 },
       address: { ...request.address, contentRevision: 1 },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
@@ -53,7 +56,10 @@ describe('udførDeferredTool', () => {
   })
 
   it('bevarer tool-fejlens retryable-akse', async () => {
-    const fetcher = jest.fn(async () => new Response(JSON.stringify({
+    const fetcher = jest.fn(async (url: RequestInfo | URL) => new Response(JSON.stringify(
+      String(url).includes('/action-manifest') ? {
+        mode: 'standard', actions: [{ id: 'b'.repeat(64), tool: request.tool, arguments: request.arguments }],
+      } : {
       status: 'failed', code: 'tool_failed', message: 'netværk', retryable: true,
       address: request.address,
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
@@ -61,6 +67,18 @@ describe('udførDeferredTool', () => {
       { apiBaseUrl: 'https://api.test', authToken: 'token' }, request, { fetcher },
     )
     expect(result).toMatchObject({ status: 'failed', kode: 'tool_failed', retryable: true })
+  })
+
+  it('erstatter det lokale instans-id med serverens persistente node-id', async () => {
+    const bodies: any[] = []
+    const fetcher = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify(String(url).includes('/action-manifest') ? {
+        mode: 'standard', actions: [{ id: 'c'.repeat(64), tool: request.tool, arguments: request.arguments }],
+      } : { status: 'delivered', result: 'ok', address: request.address }))
+    })
+    await udførDeferredTool({ apiBaseUrl: 'https://api.test', authToken: 'token' }, request, { fetcher })
+    expect(bodies[1].address.widgetInstanceId).toBe('c'.repeat(64))
   })
 })
 

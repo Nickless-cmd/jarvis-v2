@@ -51,7 +51,19 @@ def runtime(monkeypatch, tmp_path):
     return TestClient(app), calls, behaviour
 
 
-def press(client, revision=0, instance='w1', arguments=None, tool='weather'):
+def manifest_id(client, tool='weather', arguments=None):
+    response = client.post('/chat/flade/action-manifest', json={
+        'conversationId': 'c1', 'sourceMessageId': 'm1', 'widgetInstanceId': 'discovery',
+    })
+    actions = response.json()['actions']
+    wanted = {'location': 'A'} if arguments is None else arguments
+    return next((action['id'] for action in actions
+                 if action['tool'] == tool and action['arguments'] == wanted), 'missing-node')
+
+
+def press(client, revision=0, instance=None, arguments=None, tool='weather'):
+    if instance is None:
+        instance = manifest_id(client, tool, arguments)
     return client.post('/chat/flade/deferred-turn', json={
         'address': {'conversationId': 'c1', 'sourceMessageId': 'm1',
                     'widgetInstanceId': instance, 'contentRevision': revision},
@@ -67,10 +79,10 @@ def test_55_only_the_action_declared_in_the_message_can_run(runtime):
     assert calls == [('weather', {'location': 'A'})]
 
 
-def test_56_sequential_double_click_mutates_once_even_with_new_instance_id(runtime):
+def test_56_sequential_double_click_mutates_once(runtime):
     client, calls, _ = runtime
     assert press(client).json()['status'] == 'delivered'
-    second = press(client, instance='another-device').json()
+    second = press(client).json()
     assert second['code'] == 'stale_revision'
     assert len(calls) == 1
 
@@ -175,7 +187,7 @@ def test_57_handler_failing_after_its_effect_is_never_reexecuted(real_tool, afte
     behaviour['after'] = lambda: {'status': 'ok'}
     assert press(client).json()['status'] == 'unknown'
     assert press(client, revision=1).json()['code'] == 'stale_revision'
-    assert press(client, instance='other').json()['status'] == 'unknown'
+    assert press(client).json()['status'] == 'unknown'
     assert len(effects) == 1
 
 
@@ -215,7 +227,8 @@ def approval(runtime, monkeypatch):
 
 def poll(client, approval_id):
     return client.post('/chat/flade/deferred-turn/status', json={
-        'address': {'conversationId': 'c1', 'sourceMessageId': 'm1', 'widgetInstanceId': 'w1'},
+        'address': {'conversationId': 'c1', 'sourceMessageId': 'm1',
+                    'widgetInstanceId': manifest_id(client)},
         'approvalId': approval_id}).json()
 
 
@@ -223,7 +236,7 @@ def test_pending_approval_blocks_new_claims_for_the_same_action(approval):
     client, calls, cards = approval
     first = press(client).json()
     for revision, expected in ((0, 'approval_required'), (1, 'approval_required')):
-        again = press(client, revision=revision, instance='other-device').json()
+        again = press(client, revision=revision).json()
         assert (again['status'], again['approvalId']) == (expected, first['approvalId'])
     assert len(cards) == 1 and len(calls) == 1
 
@@ -262,7 +275,8 @@ def test_approved_call_with_unknown_outcome_is_never_reexecuted(approval, card):
 def test_fence_forms_the_client_renders_are_recognised(content):
     from core.services.flade_deferred_turn import erklaeret_handling
 
-    node = json.dumps({'type': 'tool', 'tool': 't', 'arguments': {'q': 'a ``` b', 'n': 1.0}})
+    node = json.dumps({'type': 'tool', 'tool': 't', 'label': 'Kør',
+                       'arguments': {'q': 'a ``` b', 'n': 1.0}})
     assert erklaeret_handling(content.replace('{node}', node), 't', {'q': 'a ``` b', 'n': 1})
 
 
@@ -271,6 +285,33 @@ def test_example_inside_another_fence_declares_nothing():
 
     content = '````md\n```jarvis-ui\n' + json.dumps(TOOL) + '\n```\n````'
     assert not erklaeret_handling(content, 'weather', {'location': 'A'})
+
+
+@pytest.mark.parametrize('surface', [
+    {'type': 'tool', 'tool': 'outer', 'label': 'Synlig', 'arguments': {'payload': TOOL}},
+    {'type': 'stats', 'items': [TOOL]},
+    {'type': 'table', 'columns': ['A'], 'rows': [[TOOL]]},
+    {'type': 'choices', 'options': [TOOL]},
+    {'type': 'keyvalue', 'items': [TOOL]},
+    {'type': 'callout', 'body': 'Synlig tekst', 'data': {'nested': TOOL}},
+])
+def test_tool_objects_in_arguments_or_typed_data_declare_nothing(surface):
+    from core.services.flade_deferred_turn import erklaeret_handling
+
+    content = '```jarvis-ui\n' + json.dumps(surface) + '\n```'
+    assert not erklaeret_handling(content, 'weather', {'location': 'A'})
+
+
+def test_standard_node_identity_is_persistent_and_fabricated_ids_are_rejected(runtime):
+    client, calls, _ = runtime
+    first = manifest_id(client)
+    assert first == manifest_id(client)
+    assert len(first) == 64
+
+    rejected = press(client, instance='fabricated-node-id')
+    assert rejected.status_code == 409
+    assert calls == []
+    assert press(client, instance=first).json()['status'] == 'delivered'
 
 
 def test_integral_float_and_int_share_one_action_key():

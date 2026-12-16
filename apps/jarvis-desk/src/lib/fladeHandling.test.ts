@@ -43,17 +43,20 @@ describe('udførDeferredTool', () => {
     tool: 'weather', arguments: { location: 'Svendborg' },
   }
 
-  it('bruger eksisterende værktøjsflow når piloten er slået fra', async () => {
+  it('bruger serverens nodeidentitet i standardflowet uden pilot-actionId', async () => {
     const calls: Array<{ url: string; body: any }> = []
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body)) })
-      return new Response(JSON.stringify(calls.length === 1 ? { mode: 'legacy' } : {
+      return new Response(JSON.stringify(calls.length === 1 ? {
+        mode: 'standard', actions: [{ id: 'a'.repeat(64), tool: request.tool, arguments: request.arguments }],
+      } : {
         status: 'delivered', result: { temperature: 12 }, address: request.address,
       }))
     })
     const result = await udførDeferredTool({ apiBaseUrl: 'https://api.test', authToken: 'token' }, request, { fetcher })
     expect(result).toMatchObject({ status: 'delivered', result: { temperature: 12 } })
-    expect(calls[1]!.body).toEqual(request)
+    expect(calls[1]!.body.actionId).toBeUndefined()
+    expect(calls[1]!.body.address.widgetInstanceId).toBe('a'.repeat(64))
   })
 
   it.each(['widgetInstanceId', 'contentRevision'] as const)('holder samtidige legacy-kald med forskellig %s adskilt', async (field) => {

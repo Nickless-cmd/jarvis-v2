@@ -193,32 +193,109 @@ def _ui_blokke(content: str) -> list[str]:
     return blokke
 
 
-def erklaeret_handling(content: str, tool: str, arguments: dict[str, Any]) -> bool:
-    """Står præcis denne handling som en ``tool``-node i den gemte besked?
+def _node_handlinger(
+    node: Any,
+    *,
+    source_message_id: str,
+    blok_indeks: int,
+    sti: tuple[Any, ...],
+    dybde: int = 1,
+) -> list[dict[str, Any]]:
+    """Find kun tool-noder som den native renderer faktisk kan nå.
 
-    Klientens tool/argumenter er en påstand. Kun den persisterede flade kan
-    give en knap lov til at handle, og kun med de argumenter den blev vist med.
+    ``box.children`` og ``tabs.tabs[].children`` er schemaets eneste slots med
+    nye ``NativeSpec``-noder. ``items``, ``rows``, ``options``, ``fields``,
+    ``series``, ``elements``, ``data`` og ``arguments`` er typedata; de må
+    aldrig udvide autoriteten, selv hvis et objekt deri ligner en tool-node.
     """
-    ventende: list[Any] = []
-    for blok in _ui_blokke(content or ""):
+    if not isinstance(node, dict):
+        return []
+    typ = node.get("type").strip() if isinstance(node.get("type"), str) else ""
+    if typ == "tool":
+        navn = node.get("tool").strip() if isinstance(node.get("tool"), str) else ""
+        label = node.get("label").strip() if isinstance(node.get("label"), str) else ""
+        argumenter = node.get("arguments")
+        if not navn or not label or not isinstance(argumenter, dict):
+            return []
+        identitetsgrundlag = [source_message_id, blok_indeks, list(sti), navn, argumenter]
+        identitet = hashlib.sha256(_kanonisk(identitetsgrundlag).encode("utf-8")).hexdigest()
+        return [{"id": identitet, "tool": navn, "arguments": argumenter}]
+    if typ == "box":
+        if dybde > 3:
+            return []
+        boern = node.get("children")
+        if not isinstance(boern, list):
+            return []
+        fund: list[dict[str, Any]] = []
+        for indeks, barn in enumerate(boern[:8]):
+            fund.extend(_node_handlinger(
+                barn, source_message_id=source_message_id, blok_indeks=blok_indeks,
+                sti=(*sti, "children", indeks), dybde=dybde + 1,
+            ))
+        return fund
+    if typ == "tabs":
+        if dybde > 3:
+            return []
+        faner = node.get("tabs")
+        if not isinstance(faner, list):
+            return []
+        gyldige: list[tuple[int, list[tuple[int, Any]]]] = []
+        for fane_indeks, fane in enumerate(faner[:5]):
+            if (not isinstance(fane, dict) or not isinstance(fane.get("label"), str)
+                    or not fane["label"].strip()):
+                continue
+            boern = fane.get("children")
+            if not isinstance(boern, list):
+                continue
+            from core.services.jarvis_ui_guard import _diagnosticér
+            synlige = [(indeks, barn) for indeks, barn in enumerate(boern[:8])
+                       if isinstance(barn, dict)
+                       and _diagnosticér(barn, dybde + 1)[0] != "død"]
+            if synlige:
+                gyldige.append((fane_indeks, synlige))
+        if len(gyldige) < 2:  # rendereren viser ikke en tabs-node med én fane
+            return []
+        fund = []
+        for fane_indeks, boern in gyldige:
+            for barn_indeks, barn in boern:
+                fund.extend(_node_handlinger(
+                    barn, source_message_id=source_message_id, blok_indeks=blok_indeks,
+                    sti=(*sti, "tabs", fane_indeks, "children", barn_indeks),
+                    dybde=dybde + 1,
+                ))
+        return fund
+    return []
+
+
+def erklaerede_handlinger(content: str, source_message_id: str) -> list[dict[str, Any]]:
+    """Server-afledte, persistente identiteter for renderbare tool-noder."""
+    fund: list[dict[str, Any]] = []
+    for blok_indeks, blok in enumerate(_ui_blokke(content or "")):
         try:
-            ventende.append(json.loads(blok.strip()))
-        except (ValueError, RecursionError):  # en ødelagt flade erklærer ingen handling
+            node = json.loads(blok.strip())
+        except (ValueError, RecursionError):
             continue
-    ønsket = _kanonisk(arguments)
-    while ventende:
-        node = ventende.pop()
-        if isinstance(node, list):
-            ventende.extend(node)
-            continue
-        if not isinstance(node, dict):
-            continue
-        if (node.get("type") == "tool" and str(node.get("tool") or "").strip() == tool
-                and isinstance(node.get("arguments"), dict)
-                and _kanonisk(node["arguments"]) == ønsket):
-            return True
-        ventende.extend(node.values())
-    return False
+        fund.extend(_node_handlinger(
+            node, source_message_id=source_message_id, blok_indeks=blok_indeks,
+            sti=(),
+        ))
+    return fund
+
+
+def erklaeret_nodeidentitet(
+    content: str, source_message_id: str, tool: str, arguments: dict[str, Any],
+) -> str:
+    """Returnér den viste nodes server-id, eller tom streng ved intet match."""
+    oensket = _kanonisk(arguments)
+    for handling in erklaerede_handlinger(content, source_message_id):
+        if handling["tool"] == tool and _kanonisk(handling["arguments"]) == oensket:
+            return str(handling["id"])
+    return ""
+
+
+def erklaeret_handling(content: str, tool: str, arguments: dict[str, Any]) -> bool:
+    """Står præcis denne handling som en renderbar ``tool``-node?"""
+    return bool(erklaeret_nodeidentitet(content, "", tool, arguments))
 
 
 def _ens_tal(value: Any) -> Any:

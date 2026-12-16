@@ -49,14 +49,16 @@ def _gemt_weather(monkeypatch, tmp_path, route, arguments):
     with db_core.connect() as conn:
         conn.execute('CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)')
     node = {"type": "tool", "tool": "weather", "arguments": arguments, "label": "x"}
-    monkeypatch.setattr(route, "_source_message_content",
-                        lambda *_: "```jarvis-ui\n" + json.dumps(node) + "\n```")
+    content = "```jarvis-ui\n" + json.dumps(node) + "\n```"
+    monkeypatch.setattr(route, "_source_message_content", lambda *_: content)
+    return content
 
 
 def test_deferred_turn_er_bundet_til_kildebeskeden(monkeypatch, tmp_path) -> None:
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
 
-    _gemt_weather(monkeypatch, tmp_path, route, {"location": "Svendborg"})
+    content = _gemt_weather(monkeypatch, tmp_path, route, {"location": "Svendborg"})
+    from core.services.flade_deferred_turn import erklaeret_nodeidentitet
     from core.services import flade_action_manifest
     monkeypatch.setattr(flade_action_manifest, "enabled", lambda: False)
 
@@ -64,7 +66,9 @@ def test_deferred_turn_er_bundet_til_kildebeskeden(monkeypatch, tmp_path) -> Non
         "accountId": "owner-1",
         "conversationId": "chat-1",
         "sourceMessageId": "msg-1",
-        "widgetInstanceId": "widget-1",
+        "widgetInstanceId": erklaeret_nodeidentitet(
+            content, "msg-1", "weather", {"location": "Svendborg"},
+        ),
         "contentRevision": 0,
     }, tool="weather", arguments={"location": "Svendborg"})
     monkeypatch.setattr(route, "_current_user_id", lambda: "owner-1")
@@ -103,7 +107,8 @@ def test_deferred_turn_afviser_en_besked_fra_en_anden_samtale(monkeypatch) -> No
 def test_flag_off_keeps_legacy_deferred_turn_without_action_id(monkeypatch, tmp_path):
     from core.services import flade_action_manifest
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
-    _gemt_weather(monkeypatch, tmp_path, route, {})
+    content = _gemt_weather(monkeypatch, tmp_path, route, {})
+    from core.services.flade_deferred_turn import erklaeret_nodeidentitet
     monkeypatch.setattr(route, '_current_workspace', lambda: 'workspace')
     monkeypatch.setattr(flade_action_manifest, 'enabled', lambda: False)
     monkeypatch.setattr(route, '_kraev_adgang', lambda _: None)
@@ -111,7 +116,9 @@ def test_flag_off_keeps_legacy_deferred_turn_without_action_id(monkeypatch, tmp_
     monkeypatch.setattr(route, '_current_user_id', lambda: 'owner')
     monkeypatch.setattr(route, '_execute_chat_tool', lambda *_: ({'status': 'ok', 'temperature': 12}, {'weather'}))
     body = route.DeferredToolTurnBody(address={'conversationId': 'c', 'sourceMessageId': 'm',
-                                              'widgetInstanceId': 'w'}, tool='weather')
+                                              'widgetInstanceId': erklaeret_nodeidentitet(
+                                                  content, 'm', 'weather', {},
+                                              )}, tool='weather')
     result = asyncio.run(route.flade_deferred_tool_turn(body, SimpleNamespace(state=SimpleNamespace())))
     assert result['status'] == 'delivered'
     assert result['result']['temperature'] == 12

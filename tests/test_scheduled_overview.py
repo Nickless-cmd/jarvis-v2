@@ -70,3 +70,10 @@ def test_tick_sends_once_per_window_until_changed():
     assert second["status"] == "unchanged"
     assert third["status"] == "candidate"
     assert len(sent) == 2
+
+
+def test_overview_source_is_owner_bound():
+    # Uden owner-binding køes overblikket med tom user_id og leveres aldrig.
+    from core.services.proactive_candidates import _OWNER_KILDER
+
+    assert "scheduled_overview" in _OWNER_KILDER

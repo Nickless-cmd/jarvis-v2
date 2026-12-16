@@ -413,8 +413,7 @@ def _exec_followup_agent(args: dict[str, Any]) -> dict[str, Any]:
         agent_id=str(args.get("agent_id") or "").strip(), goal=str(args.get("goal") or ""),
         expected_result=str(args.get("expected_result") or ""),
         budget_tokens=max(0, int(args.get("budget_tokens") or 0)),
-        idempotency_key=str(args.get("idempotency_key") or ""),
-        model=str(args.get("model") or ""))
+        idempotency_key=str(args.get("idempotency_key") or ""))
 
 
 def _exec_wait_agents(args: dict[str, Any]) -> dict[str, Any]:
@@ -536,4 +535,5 @@ def _exec_review_agent_work(args: dict[str, Any]) -> dict[str, Any]:
         builder_assignment_id=str(args.get("builder_assignment_id") or ""),
         requirements=str(args.get("requirements") or ""),
         budget_tokens=max(0, int(args.get("budget_tokens") or 0)),
-        idempotency_key=str(args.get("idempotency_key") or ""))
+        idempotency_key=str(args.get("idempotency_key") or ""),
+        model=str(args.get("model") or ""))

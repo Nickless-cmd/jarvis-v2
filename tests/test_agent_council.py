@@ -1110,6 +1110,10 @@ def test_hele_kaeden_med_privat_gitdir_autoriseret_baseline_og_stor_diff(rv, tmp
                             env=env, capture_output=True, text=True, check=True).stdout.strip()
     subprocess.run(["git", "update-ref", "refs/heads/x", source], env=env, check=True, capture_output=True)
     (pg / "HEAD").write_text("ref: refs/heads/x\n")
+    # 16/12-2026: reviewerens checkout skal afspejle den reviewede source-commit.
+    # Worktree-stien skal derfor vaere en git-worktree hvis stagede trae ER leverancens.
+    (wt / ".git").write_text(f"gitdir: {pg}\n")
+    (pg / "index").write_bytes((tmp_path / "pg.idx").read_bytes())
 
     b = rv.builder(diff="", changes='{"files":["stor.txt"]}')
     conn = rv.cn.c_._conn()

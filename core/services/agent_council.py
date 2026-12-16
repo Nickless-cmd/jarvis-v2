@@ -500,6 +500,24 @@ def _fresh_worktree_diff(worktree: dict[str, Any]) -> str:
     return raw.decode("utf-8", "replace") if raw is not None else ""
 
 
+def _worktree_staged_tree(path: str) -> str:
+    """Traeet worktree-filerne udgoer - det revieweren faktisk laeser.
+
+    16/12-2026: reviewerens checkout skal afspejle den reviewede source-commit.
+    Worktree'ens stagede trae er filerne paa disken; matcher det ikke leverancens
+    trae, ser revieweren en anden kode end den overdragelsen binder dommen til.
+    """
+    if not path or not os.path.isdir(path):
+        return ""
+    from core.services import agent_worktree_git as git
+    try:
+        proc = git.run_git(["write-tree"], cwd=path, check=False)
+    except Exception:  # noqa: BLE001 - en git-fejl er en afvisning, ikke en undtagelse
+        logger.warning("kunne ikke maale worktree-trae", exc_info=True)
+        return ""
+    return proc.stdout.decode("utf-8", "replace").strip() if proc.returncode == 0 else ""
+
+
 def _linked_commits_for_review(worktree: dict[str, Any]) -> str:
     """Current linked-branch commits, separate from the immutable snapshot."""
     if worktree.get("status") != "retained":
@@ -1029,13 +1047,27 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         return _err("EVIDENCE_UNAVAILABLE",
                     "revieweren kan ikke tilgaa materialet gennem sin rutes vaerktoejer: "
                     + str(_adgang.get("reason") or "ukendt"))
+    # 16/12-2026: reviewerens checkout skal afspejle den reviewede source-commit.
+    # Worktree-filerne er det revieweren laeser; matcher deres trae ikke leverancens,
+    # ser revieweren en anden kode end den overdragelsen binder dommen til.
+    if _transfer.get("status") == "ok" and _wt_path and os.path.isdir(_wt_path):
+        _wt_tree = _worktree_staged_tree(_wt_path)
+        _want_tree = str(_transfer.get("tree_sha") or "")
+        if not _wt_tree or _wt_tree != _want_tree:
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "reviewerens checkout afspejler ikke leverancens source-commit "
+                        f"({_wt_tree[:12] or 'utmaaleligt'} mod {_want_tree[:12]}) - "
+                        "intet review sendes")
+    _grundlag_sha = str(_wt.get("base_commit") or "")
+    if _transfer.get("status") == "ok":
+        _grundlag_sha = str(_transfer.get("source_sha") or _grundlag_sha)
     if _wt_path and os.path.isdir(_wt_path):
         evidence.append(
             "KODEN LIGGER HER (builderens worktree, læs filer direkte på denne sti):\n"
             f"{_wt_path}\n"
             "Led IKKE efter repository'et — det er allerede fundet, og et søg på / eller /repo "
             "finder det ikke. Grundlag: "
-            f"{str(_wt.get('base_commit') or '')[:12]}.")
+            f"{_grundlag_sha[:12]}.")
     else:
         evidence.append(
             "KODEN: builderens worktree findes ikke længere på disken "

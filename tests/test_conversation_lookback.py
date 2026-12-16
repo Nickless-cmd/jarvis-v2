@@ -82,8 +82,10 @@ def test_tick_enqueues_once_then_stays_silent():
         sent.append((text, session_id, user_id))
         return {"status": "added"}
 
-    first = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True)
-    second = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True)
+    store = {}
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
+    first = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True, **kw)
+    second = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True, **kw)
     assert first["status"] == "candidate"
     assert second["status"] == "not_quiet_or_seen"
     assert len(sent) == 1
@@ -98,6 +100,7 @@ def test_tick_no_open_loops_no_candidate():
     result = tick(
         now=NOW, loader=lambda: [messages], enabled=True,
         enqueue=lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke kaldes")),
+        read_marker=lambda k: "", write_marker=lambda k, v: True,
     )
     assert result == {"status": "not_quiet_or_seen"}
 
@@ -119,6 +122,25 @@ def test_tick_reaches_quiet_session_behind_newer_one():
         sent.append(session_id)
         return {"status": "added"}
 
-    result = tick(now=NOW, loader=lambda: [newer, quiet], enqueue=enqueue, enabled=True)
+    store = {}
+    result = tick(now=NOW, loader=lambda: [newer, quiet], enqueue=enqueue, enabled=True,
+                  read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
     assert result["status"] == "candidate"
     assert sent == ["gammel"]
+
+
+def test_negated_fulfillment_is_still_open():
+    loops = extract_open_loops([
+        msg("assistant", "Jeg vender tilbage med svaret.", mid="m1"),
+        msg("assistant", "Det er ikke gjort endnu.", mid="m2"),
+    ])
+    assert [loop.kind for loop in loops] == ["promise"]
+
+
+def test_rejected_enqueue_does_not_mark_seen():
+    store = {}
+    messages = [msg("user", "Hvad blev der af PR #34?", minutes_ago=90, mid="mr")]
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
+    tick(now=NOW, loader=lambda: [messages], enabled=True,
+         enqueue=lambda text, **k: {"status": "skipped", "reason": "leak"}, **kw)
+    assert store == {}

@@ -45,6 +45,7 @@ _DEFERRED_PATTERNS = (
     re.compile(r"\b(?:beslutning\w*|valg\w*) (?:står|er) (?:stadig )?åben\b", re.IGNORECASE),
     re.compile(r"\bventer på (?:dit|jeres) (?:svar|ja|valg)\b", re.IGNORECASE),
 )
+_NEGATION = re.compile(r"\b(?:ikke|aldrig|endnu ikke)\b", re.IGNORECASE)
 _FULFILLED_PATTERNS = (
     re.compile(r"\bher er (?:svaret|resultatet|det)\b", re.IGNORECASE),
     re.compile(r"\bsvaret er\b", re.IGNORECASE),
@@ -66,6 +67,7 @@ class Message:
     message_id: str = ""
     session_id: str = ""
     user_id: str = ""
+    workspace: str = ""
 
 
 @dataclass(frozen=True)
@@ -95,10 +97,11 @@ def extract_open_loops(messages: Iterable[Message]) -> list[OpenLoop]:
         # Indfriet senere i samtalen er ikke en løs ende (Codex-fund PR #37).
         fulfilled_later = any(
             m.role == "assistant"
+            and not _NEGATION.search(m.text)
             and any(p.search(m.text) for p in _FULFILLED_PATTERNS)
             for m in msgs[i + 1:]
         )
-        if msg.role == "assistant" and not fulfilled_later:
+        if msg.role == "assistant" and not fulfilled_later and not _NEGATION.search(msg.text):
             for pattern in _PROMISE_PATTERNS:
                 if pattern.search(msg.text):
                     add("promise", msg.text)
@@ -151,10 +154,38 @@ def should_look_back(
     return age_minutes >= quiet_minutes
 
 
-# Sidste besked-id pr. session, som allerede er kigget på. Proces-lokal med
-# vilje: efter en genstart må et tilbageblik gerne ske én gang igen, og
-# kandidat-køens 24-timers dedup fanger gentagelsen, hvis teksten er den samme.
-_seen: dict[str, str] = {}
+# Holdbar markør pr. session i runtime_state_kv: nøglen binder workspace,
+# principal, session og sidste besked-id, så genstart og flere workers ikke
+# giver dubletter, og markøren sættes først EFTER accepteret kandidat eller
+# dokumenteret "ingen løse ender" — en afvist enqueue må ikke give tab
+# (GPT-feedback på PR #37).
+_MARKER_PREFIX = "conversation_lookback."
+
+
+def _marker_key(workspace: str, user_id: str, session_id: str) -> str:
+    return f"{_MARKER_PREFIX}{workspace}|{user_id}|{session_id}"
+
+
+def _read_marker(key: str) -> str:
+    try:
+        from core.runtime.db import get_runtime_state_value
+
+        value = get_runtime_state_value(key, default=None)
+        return str(value.get("last_message_id") or "") if isinstance(value, dict) else ""
+    except Exception:
+        logger.debug("conversation_lookback: markør kunne ikke læses", exc_info=True)
+        return ""
+
+
+def _write_marker(key: str, last_message_id: str) -> bool:
+    try:
+        from core.runtime.db import set_runtime_state_value
+
+        set_runtime_state_value(key, {"last_message_id": last_message_id})
+        return True
+    except Exception:
+        logger.debug("conversation_lookback: markør kunne ikke skrives", exc_info=True)
+        return False
 
 
 def _flag_enabled() -> bool:
@@ -185,7 +216,7 @@ def _load_recent_sessions(limit: int = 60, max_sessions: int = 5) -> list[list[M
             all_rows = []
             for session_id, _last_id in session_rows:
                 all_rows.append(conn.execute(
-                    "SELECT message_id, session_id, role, content, user_id, created_at "
+                    "SELECT message_id, session_id, role, content, user_id, created_at, workspace_name "
                     "FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
                     (session_id, limit),
                 ).fetchall())
@@ -195,7 +226,7 @@ def _load_recent_sessions(limit: int = 60, max_sessions: int = 5) -> list[list[M
     sessions: list[list[Message]] = []
     for rows in all_rows:
         messages: list[Message] = []
-        for message_id, sid, role, content, user_id, created_at in reversed(rows):
+        for message_id, sid, role, content, user_id, created_at, workspace in reversed(rows):
             try:
                 ts = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
             except ValueError:
@@ -205,9 +236,13 @@ def _load_recent_sessions(limit: int = 60, max_sessions: int = 5) -> list[list[M
             messages.append(Message(
                 role=str(role), text=str(content), created_at=ts,
                 message_id=str(message_id), session_id=str(sid), user_id=str(user_id or ""),
+                workspace=str(workspace or ""),
             ))
         if messages:
-            sessions.append(messages)
+            principals = {m.user_id for m in messages if m.user_id}
+            workspaces = {m.workspace for m in messages if m.workspace}
+            if len(principals) <= 1 and len(workspaces) <= 1:
+                sessions.append(messages)
     return sessions
 
 
@@ -228,6 +263,8 @@ def tick(
     enqueue: Callable[..., dict[str, Any]] | None = None,
     enabled: bool | None = None,
     quiet_minutes: int = QUIET_MINUTES_DEFAULT,
+    read_marker: Callable[[str], str] | None = None,
+    write_marker: Callable[[str, str], bool] | None = None,
 ) -> dict[str, Any]:
     """Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat."""
     try:
@@ -243,19 +280,24 @@ def tick(
             if not messages:
                 continue
             session_id = messages[-1].session_id
+            owner = next((m.user_id for m in messages if m.user_id), "")
+            workspace = next((m.workspace for m in messages if m.workspace), "")
+            key = _marker_key(workspace, owner, session_id)
             if not should_look_back(
                 messages, now=now, quiet_minutes=quiet_minutes,
-                last_seen_message_id=_seen.get(session_id, ""),
+                last_seen_message_id=(read_marker or _read_marker)(key),
             ):
                 continue
-            _seen[session_id] = messages[-1].message_id
             loops = extract_open_loops(messages)
             text = build_candidate_text(loops)
             if not text:
+                (write_marker or _write_marker)(key, messages[-1].message_id)
                 continue
             result = (enqueue or _enqueue)(
-                text, session_id=session_id, user_id=messages[-1].user_id,
+                text, session_id=session_id, user_id=owner,
             )
+            if str(result.get("status") or "") in ("added", "duplicate"):
+                (write_marker or _write_marker)(key, messages[-1].message_id)
             return {"status": "candidate", "loops": len(loops), "result": result}
         return {"status": "not_quiet_or_seen"}
     except Exception:

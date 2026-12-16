@@ -41,9 +41,12 @@ it('begge henter i stedet gennem AuthImage', () => {
   expect(kilde('components/MessageAttachments.tsx')).toMatch(/<AuthImage/)
 })
 
-it('AuthImage sender faktisk et Bearer-token med', () => {
+it('AuthImage henter gennem den beskyttede transport, som kræver og bærer tokenet', () => {
   const src = kilde('components/AuthImage.tsx')
-  expect(src).toMatch(/headers: config\.authToken \? \{ Authorization: `Bearer \$\{config\.authToken\}` \}/)
-  // ... og genbruger den lokale kopi frem for at hente igen ved hver rulning.
-  expect(src).toMatch(/if \(info\.exists && \(info\.size \?\? 0\) > 0\) return dest/)
+  expect(src).toMatch(/useProtectedMedia\(config, url, navn, hentTilCache\)/)
+  const transport = kilde('lib/protectedTransport.ts')
+  // Uden token nægter transporten at hente — og med token sendes det til den
+  // native download, som bærer Authorization hele vejen.
+  expect(transport).toMatch(/!config\.authToken/)
+  expect(transport).toMatch(/native\.download\([^)]*config\.authToken/)
 })

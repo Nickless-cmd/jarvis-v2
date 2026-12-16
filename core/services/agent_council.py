@@ -562,6 +562,7 @@ def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str,
     if not source:
         return {"status": "unavailable", "reason": "leverancen har ingen commit at reviewe"}
     repo = str(worktree.get("repo_path") or "")
+    repo_gitdir = os.path.join(repo, ".git") if repo and os.path.isdir(os.path.join(repo, ".git")) else repo
     base = ""
     cursor = source
     for _ in range(64):
@@ -569,7 +570,7 @@ def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str,
         sha = parent.decode().strip() if parent else ""
         if not sha:
             break
-        if _git_bytes(repo, ["cat-file", "-t", sha]) is not None:
+        if _git_bytes(repo_gitdir, ["cat-file", "-t", sha]) is not None:
             base = sha
             break
         cursor = sha

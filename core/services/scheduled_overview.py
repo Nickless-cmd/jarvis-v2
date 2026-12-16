@@ -162,7 +162,7 @@ def _load_items() -> list[OverviewItem]:
         from core.services.side_tasks import list_pending
 
         own = [t for t in list_pending()
-               if str(t.get("owner_user_id") or "").strip() in ("", owner)]
+               if str(t.get("owner_user_id") or "").strip() == owner]
         for task in own[:MAX_ITEMS_IN_OVERVIEW]:
             title = str(task.get("title") or task.get("focus") or task.get("id") or "").strip()
             if title:
@@ -176,7 +176,7 @@ def _load_items() -> list[OverviewItem]:
             rows = conn.execute(
                 "SELECT focus, run_at FROM scheduled_tasks "
                 "WHERE status = 'pending' "
-                "AND (scheduled_for_user_id IS NULL OR scheduled_for_user_id = ?) "
+                "AND scheduled_for_user_id = ? "
                 "ORDER BY run_at ASC LIMIT ?",
                 (owner, MAX_ITEMS_IN_OVERVIEW),
             ).fetchall()
@@ -206,6 +206,7 @@ def tick(
     enabled: bool | None = None,
     read_marker: Callable[[str], str] | None = None,
     write_marker: Callable[[str, str], bool] | None = None,
+    owner_id: str | None = None,
     claim: Callable[[str, str], bool] | None = None,
     release_claim: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
@@ -225,19 +226,22 @@ def tick(
         items = (loader or _load_items)()
         if not items:
             return {"status": "nothing_open"}
-        key = f"{_MARKER_PREFIX}{now_local.date().isoformat()}|{window}"
+        owner = owner_id if owner_id is not None else _owner_id()
+        if not owner:
+            return {"status": "no_owner"}
+        key = f"{_MARKER_PREFIX}{owner}|{now_local.date().isoformat()}|{window}"
         if (read_marker or _read_marker)(key):
             return {"status": "already_sent_in_window"}
         digest = _items_hash(items)
         # Uændret indhold er tavst også på tværs af vinduer og dage.
-        if (read_marker or _read_marker)(f"{_MARKER_PREFIX}last_hash") == digest:
+        if (read_marker or _read_marker)(f"{_MARKER_PREFIX}{owner}|last_hash") == digest:
             return {"status": "unchanged_across_windows"}
         if not (claim or _claim)(key, digest):
             return {"status": "already_sent_in_window"}
         text = build_overview_text(window, items)
         result = (enqueue or _enqueue)(text)
         if str(result.get("status") or "") in ("added", "duplicate"):
-            (write_marker or _write_marker)(f"{_MARKER_PREFIX}last_hash", digest)
+            (write_marker or _write_marker)(f"{_MARKER_PREFIX}{owner}|last_hash", digest)
         else:
             (release_claim or _release_claim)(key)
         return {"status": "candidate", "window": window, "items": len(items), "result": result}

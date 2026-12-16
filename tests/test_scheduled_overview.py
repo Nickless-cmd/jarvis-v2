@@ -63,10 +63,10 @@ def test_tick_one_per_window_even_when_changed():
         sent.append(text)
         return {"status": "added"}
 
-    first = tick(now_local=at(7), loader=lambda: items, enqueue=enqueue, enabled=True, **kw)
+    first = tick(now_local=at(7), loader=lambda: items, enqueue=enqueue, enabled=True, owner_id='bjorn', **kw)
     changed = [OverviewItem(kind="side_task", title="PR #35 verifikation")]
-    second = tick(now_local=at(8), loader=lambda: changed, enqueue=enqueue, enabled=True, **kw)
-    third = tick(now_local=at(13), loader=lambda: changed, enqueue=enqueue, enabled=True, **kw)
+    second = tick(now_local=at(8), loader=lambda: changed, enqueue=enqueue, enabled=True, owner_id='bjorn', **kw)
+    third = tick(now_local=at(13), loader=lambda: changed, enqueue=enqueue, enabled=True, owner_id='bjorn', **kw)
     assert first["status"] == "candidate"
     assert second["status"] == "already_sent_in_window"
     assert third["status"] == "candidate"
@@ -96,8 +96,8 @@ def test_unchanged_across_windows_is_silent():
               release_claim=lambda k: store.pop(k, None))
     items = [OverviewItem(kind="side_task", title="PR #34 merge")]
     first = tick(now_local=at(7), loader=lambda: items, enabled=True,
-                 enqueue=lambda text: {"status": "added"}, **kw)
+                 enqueue=lambda text: {"status": "added"}, owner_id='bjorn', **kw)
     second = tick(now_local=at(13), loader=lambda: items, enabled=True,
-                  enqueue=lambda text: {"status": "added"}, **kw)
+                  enqueue=lambda text: {"status": "added"}, owner_id='bjorn', **kw)
     assert first["status"] == "candidate"
     assert second["status"] == "unchanged_across_windows"

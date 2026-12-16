@@ -168,7 +168,7 @@ async def test_targeted_correction_requires_frame_and_surface_provenance(monkeyp
     assert provenance.remember(run, sid, marker)
     assert provenance.bind(run, run, marker,
         [{'surface_id':sid, 'revision':1, 'start':0, 'end':len(marker)}], [surface])
-    payload = {'run_id':run, **surface, 'previous':marker,
+    payload = {'run_id':run, **surface, 'block_id':'blk_bevis', 'previous':marker,
                'corrected':'```jarvis-ui\n{"type":"stats","title":"T","items":[]}\n```',
                'reason':'server_validation'}
     original = frame('system_event', {
@@ -178,10 +178,15 @@ async def test_targeted_correction_requires_frame_and_surface_provenance(monkeyp
     async def stream():
         yield remember_frame(original, run_id=run)
         yield forged
+        # Uden blokidentitet har klienten intet at slå op på: eventet udelades.
+        yield remember_frame(frame('system_event', {
+            'type':'system_event', 'kind':'scan_correction',
+            'payload':{k: v for k, v in payload.items() if k != 'block_id'}}), run_id=run)
     output = ''.join([p async for p in project_sse_stream(
         stream(), trusted_run_id=run, stream_capability=capability)])
     assert output.count('scan_correction') == 1
-    assert output.count('projection_omitted') == 1
+    assert output.count('projection_omitted') == 2
+    assert '"block_id": "blk_bevis"' in output
 
 
 @pytest.mark.asyncio

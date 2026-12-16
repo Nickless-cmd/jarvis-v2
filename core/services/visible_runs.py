@@ -1738,7 +1738,7 @@ async def _stream_visible_run(
                     safe_text, _surfaces, _degradations = _gate_feed(markup_buffer.feed(item.delta))
                     if safe_text:
                         _turn.note_text()
-                        _turn.add_text(safe_text)
+                        _turn.add_text(safe_text, _degradations)
                         _set_orb_phase("speak")
                         yield _sse(
                             "delta",
@@ -1784,7 +1784,7 @@ async def _stream_visible_run(
                     # vaek her. Nu foelger de med turen videre til tracet.
                     _turn.registrer_citationer(markup_buffer.fundet)
                     if remaining:
-                        _turn.add_text(remaining)
+                        _turn.add_text(remaining, _degradations)
                         yield _sse(
                             "delta",
                             {
@@ -3389,7 +3389,7 @@ async def _stream_visible_run(
                                     _safe, _surfaces, _degradations = (
                                         _gate_feed(_ren) if _ren else ("", (), ()))
                                     if _safe:
-                                        _turn.add_text(_safe)
+                                        _turn.add_text(_safe, _degradations)
                                         yield _sse("delta", {
                                             "type": "delta",
                                             "run_id": run.run_id,
@@ -3472,7 +3472,7 @@ async def _stream_visible_run(
                                     _rest += _a_item.text
                                 _rest, _surfaces, _degradations = _gate_afslut(_rest)
                                 if _rest:
-                                    _turn.add_text(_rest)
+                                    _turn.add_text(_rest, _degradations)
                                     yield _sse("delta", {
                                         "type": "delta", "run_id": run.run_id,
                                         "delta": _rest,

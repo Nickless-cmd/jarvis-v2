@@ -133,7 +133,8 @@ async def test_degraderet_flade_i_terminal_levering_repareres_paa_stedet(monkeyp
     turn = TurnAccumulator(content_protocol=True)
     turn.add_text('Arbejde.')
     gate = FladeReleaseGate(run_id='r', fail_closed=True, fejlsink=turn.flade_fejl_levering)
-    turn.delivery_text = gate.feed(f'Svar.\n{UDEN_TYPE}\nSlut.') + gate.flush()
+    for del_ in (gate.feed_structured(f'Svar.\n{UDEN_TYPE}\nSlut.'), gate.flush_structured()):
+        turn.add_delivery_text(del_.text, del_.degradations)
     turn.delivery_status = 'completed'
     monkeypatch.setattr(vf, 'stream_visible_followup', lambda **kw: iter([FollowupDelta(GYLDIG)]))
     run = SimpleNamespace(run_id='r', session_id='s')
@@ -171,8 +172,11 @@ def test_certificering_tillader_kun_strukturel_syntaksreparation():
 def test_indsaettelse_rammer_den_rigtige_markoer_og_bevarer_prosa():
     from core.services.flade_runde_repair import _indsaet
 
-    a, b = f'Før {_DEGRADERET} midt {_DEGRADERET}', f'Senere {_DEGRADERET} efter.'
-    assert _indsaet([a, b], {1: 'X', 2: 'Y'}) == [f'Før {_DEGRADERET} midt X', 'Senere Y efter.']
+    tekst = f'Før {_DEGRADERET} midt {_DEGRADERET} efter.'
+    bindinger = [{'surface_id': 'a', 'revision': 1, 'nr': 0}, {'surface_id': 'b', 'revision': 1, 'nr': 1}]
+    ud, nye = _indsaet(tekst, bindinger, {'b': 'Y', 'fremmed': 'Z'})
+    assert ud == f'Før {_DEGRADERET} midt Y efter.'
+    assert nye == [{'surface_id': 'a', 'revision': 1, 'nr': 0}, {'surface_id': 'b', 'revision': 1}]
 
 
 @pytest.mark.asyncio

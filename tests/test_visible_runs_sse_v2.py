@@ -119,9 +119,12 @@ async def test_surface_correction_resolves_identity_to_earlier_wire_block(monkey
         legacy(), run_id='wire-run', session_id='s', ping_interval_s=999)))
     corrections = [data['payload'] for kind, data in events
                    if kind == 'system_event' and data.get('kind') == 'scan_correction']
+    foerste = next(data['content_block'] for kind, data in events
+                   if kind == 'content_block_start' and data['index'] == 0)
+    assert foerste['blok_id'].startswith('blk_')
     assert corrections == [{
         'run_id':'wire-run', 'surface_id':surface_id, 'revision':1,
-        'block_index':0, 'start':start, 'end':start + len(marker),
+        'block_id':foerste['blok_id'], 'block_index':0, 'start':start, 'end':start + len(marker),
         'previous':marker,
         'corrected':'```jarvis-ui\n{"type":"stats","title":"T","items":[]}\n```',
         'reason':'server_validation',

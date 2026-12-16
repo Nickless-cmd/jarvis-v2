@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import secrets
 from typing import Any, AsyncIterator
 
 from apps.api.jarvis_api.sse_v2_events import (
@@ -200,6 +201,7 @@ async def translate_to_v2(
     from core.services.flade_render_ack_state import enabled as _surface_identity_enabled
     _surface_identity_pilot = _surface_identity_enabled()
     _text_block_utf16_lengths: dict[int, int] = {}
+    _text_block_ids: dict[int, str] = {}
 
     def _count_text(index: int, text: str) -> None:
         _text_block_lengths[index] = _text_block_lengths.get(index, 0) + len(text)
@@ -235,10 +237,12 @@ async def translate_to_v2(
     async def _open_text_block(*, phase: str | None) -> None:
         idx = _alloc_index()
         _state["text_block_index"] = idx
+        _text_block_ids[idx] = f"blk_{secrets.token_urlsafe(12)}"
         await _put_semantic_frame(ContentBlockStart(
             index=idx, block_type="text", phase=phase, round_key=_state["round_key"],
             code_answer_protocol=1,
             code_answer_start=bool(_state["code_answer_pending"]),
+            blok_id=_text_block_ids[idx],
         ).to_sse_line())
         _state["code_answer_pending"] = False
         _text_block_phases[idx] = phase
@@ -1180,11 +1184,12 @@ async def translate_to_v2(
                         str(_state['run_id'] or ''), str(payload.get('surface_id') or ''),
                         payload.get('revision'))
                     _corrected = payload.get('corrected')
-                    if (_target and isinstance(_corrected, str) and 0 < len(_corrected) <= 20000
+                    _block_id = _text_block_ids.get(_target['block_index']) if _target else None
+                    if (_block_id and isinstance(_corrected, str) and 0 < len(_corrected) <= 20000
                             and payload.get('previous') == '*(en flade kunne ikke vises — dataene passede ikke sammen)*'):
                         await _emit_message_start_if_needed()
                         await _put_semantic_frame(SystemEvent(kind='scan_correction', payload={
-                            'run_id': str(_state['run_id'] or ''), **_target,
+                            'run_id': str(_state['run_id'] or ''), **_target, 'block_id': _block_id,
                             'previous': payload['previous'], 'corrected': _corrected,
                             'reason': ('client_render' if payload.get('reason') == 'client_render'
                                        else 'server_validation'),

@@ -529,8 +529,11 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // runde blokken blev født i, også hvis framen skulle bære en anden.
       const rundeNoegle = (forrige && 'roundKey' in forrige && forrige.roundKey) || ('round_key' in cb ? cb.round_key : undefined)
       const arvetBlokId = forrige && 'blokId' in forrige && forrige.blokId ? forrige.blokId : null
-      const blokId = arvetBlokId ?? `b${state.blokTaeller}`
-      const blokTaeller = arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
+      // Serverens `blok_id` er blokkens identitet når den findes: en
+      // fladerettelse slår blokken op på den, ikke på dens plads.
+      const serverBlokId = cb.type === 'text' ? cb.blok_id : undefined
+      const blokId = serverBlokId ?? arvetBlokId ?? `b${state.blokTaeller}`
+      const blokTaeller = serverBlokId || arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
       if (cb.type === 'text') blocks[event.index] = {
         type: 'text', text: cb.text ?? '', blokId, ...(cb.phase ? { phase: cb.phase } : {}),
         ...(state.ackTurn ? { ackTurn: state.ackTurn, streamIndex: event.index } : {}),
@@ -964,7 +967,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       if (event.kind === 'scan_correction') {
         const p = (event.payload ?? {}) as {
           run_id?: unknown; surface_id?: unknown; revision?: unknown
-          block_index?: unknown; start?: unknown; end?: unknown
+          block_id?: unknown; start?: unknown; end?: unknown
           previous?: unknown; corrected?: unknown; reason?: unknown
         }
         const raa = p.corrected
@@ -972,20 +975,21 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // kastet til `"42"` og overskrev hele svaret — målt i test 25/10.
         if (typeof raa !== 'string' || !raa) return state
         const corrected = raa
-        // Surface-bound corrections address one proven UTF-16 span. Identity,
-        // revision, and placement must all be present; the old bytes must still
+        // Surface-bound corrections address one proven UTF-16 span inside one
+        // identified block. Identity, revision, and span must all be present; the old bytes must still
         // match, otherwise this is stale/replayed and cannot mutate the view.
-        if (p.surface_id != null || p.block_index != null) {
-          const index = p.block_index
+        if (p.surface_id != null || p.block_id != null) {
+          const blokId = p.block_id
           const start = p.start
           const end = p.end
           if (typeof p.surface_id !== 'string' || !p.surface_id
             || typeof p.revision !== 'number' || !Number.isSafeInteger(p.revision) || p.revision < 1
-            || typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0
+            || typeof blokId !== 'string' || !blokId
             || typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0
             || typeof end !== 'number' || !Number.isSafeInteger(end) || end <= start
             || typeof p.previous !== 'string' || !p.previous
             || (p.run_id && p.run_id !== state.activeRunId)) return state
+          const index = state.blocks.findIndex((b) => b?.type === 'text' && b.blokId === blokId)
           const current = state.blocks[index]
           if (!current || current.type !== 'text') return state
           // `start`/`end` gælder blokken som den blev STREAMET. Tidligere

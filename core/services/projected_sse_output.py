@@ -118,11 +118,12 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
             fields = ('surface_id', 'revision', 'block_index', 'start', 'end')
             surface = {key: payload.get(key) for key in fields}
             corrected, previous = payload.get('corrected'), payload.get('previous')
-            if (provenance.verify(trusted_run_id, [surface])
+            block_id = payload.get('block_id')
+            if (_er_blok_id(block_id) and provenance.verify(trusted_run_id, [surface])
                     and isinstance(corrected, str) and 0 < len(corrected) <= 20000
                     and previous == '*(en flade kunne ikke vises — dataene passede ikke sammen)*'):
                 safe = {'type': event, 'kind': 'scan_correction', 'payload': {
-                    'run_id': trusted_run_id, **surface, 'previous': previous,
+                    'run_id': trusted_run_id, **surface, 'block_id': block_id, 'previous': previous,
                     'corrected': corrected,
                     'reason': ('client_render' if payload.get('reason') == 'client_render'
                                else 'server_validation'),
@@ -143,6 +144,8 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
                         target['code_answer_protocol'] = 1
                     if block.get('code_answer_start') is True:
                         target['code_answer_start'] = True
+                    if _er_blok_id(block.get('blok_id')):
+                        target['blok_id'] = block['blok_id']
                 round_key = block.get('round_key')
                 if isinstance(round_key, str) and re.fullmatch(re.escape(trusted_run_id) + r':round:[0-9]{1,6}', round_key):
                     target['round_key'] = round_key
@@ -158,6 +161,10 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
     if safe is None:
         return _OMITTED
     return f'event: {event}\ndata: {json.dumps(safe, ensure_ascii=False)}\n\n'
+
+
+def _er_blok_id(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r'blk_[A-Za-z0-9_-]{1,40}', value) is not None
 
 
 async def project_sse_stream(source: AsyncIterator[str | bytes], *, trusted_run_id: str = '',

@@ -513,8 +513,9 @@ _Ét afgrænset reparationskald for flader degraderet i den agentiske gren._
 | function | `_bevarer_data` | `(original, rettet)` | Accept only structural repair; every original path and value stays put. | [src](../../../core/services/flade_runde_repair.py#L59) |
 | function | `_deterministisk_reparation` | `(blok, run_id)` | Add only an unambiguous missing discriminator; never synthesize data. | [src](../../../core/services/flade_runde_repair.py#L82) |
 | function | `_certificér` | `(tekst, originaler, run_id)` | Fresh fail-closed validation plus exact source-data conservation. | [src](../../../core/services/flade_runde_repair.py#L103) |
-| function | `_indsaet` | `(tekster, erstatninger)` | Erstat markør nr. k (talt på tværs af ``tekster``) med ``erstatninger[k]``. | [src](../../../core/services/flade_runde_repair.py#L118) |
-| function | `reparer_degraderede` | `(run, *, turn, controller, base_messages, provider, model)` | Reparér turens degraderede flader på stedet. Yielder SSE-frames; fail-open. | [src](../../../core/services/flade_runde_repair.py#L137) |
+| function | `_indsaet` | `(tekst, bindinger, erstatninger)` | Sæt hver reparation ind på den markør dens ``surface_id`` er bundet til. | [src](../../../core/services/flade_runde_repair.py#L118) |
+| function | `_bundne` | `(bindinger)` | — | [src](../../../core/services/flade_runde_repair.py#L144) |
+| function | `reparer_degraderede` | `(run, *, turn, controller, base_messages, provider, model)` | Reparér turens degraderede flader på stedet. Yielder SSE-frames; fail-open. | [src](../../../core/services/flade_runde_repair.py#L148) |
 
 ## `core/services/flade_semantic_fallback.py`
 _Conservative, bounded textual projection of selected native surfaces._

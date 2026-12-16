@@ -29,15 +29,15 @@ _TYPE_FACIT = (
 )
 
 
-def _vaelg(poster: list[tuple[str, int, FladeFejl]]) -> list[tuple[str, int, FladeFejl]]:
+def _vaelg(poster: list[tuple[str, FladeFejl]]) -> list[tuple[str, FladeFejl]]:
     """De poster der har en hel blok og kan være i ét kald uden at blive klippet."""
     from core.services.flade_korrektion import _MAX_KONTEKST
 
-    valgt: list[tuple[str, int, FladeFejl]] = []
+    valgt: list[tuple[str, FladeFejl]] = []
     brugt = 0
     for post in poster:
-        laengde = len(post[2].blok) + 2
-        if post[2].blok and brugt + laengde <= _MAX_KONTEKST:
+        laengde = len(post[1].blok) + 2
+        if post[1].blok and brugt + laengde <= _MAX_KONTEKST:
             valgt.append(post)
             brugt += laengde
     return valgt
@@ -115,23 +115,34 @@ def _certificér(tekst: str, originaler: list[str], run_id: str) -> list[str | N
     return ud
 
 
-def _indsaet(tekster: list[str], erstatninger: dict[int, str]) -> list[str]:
-    """Erstat markør nr. k (talt på tværs af ``tekster``) med ``erstatninger[k]``.
+def _indsaet(
+    tekst: str, bindinger: list[dict], erstatninger: dict[str, str],
+) -> tuple[str, list[dict]]:
+    """Sæt hver reparation ind på den markør dens ``surface_id`` er bundet til.
 
-    Den gemte tur adresseres med markørens løbenummer, ikke med gatens tegnoffset:
-    fasemarkører fjernes og forsøg kasseres efter gaten, så offsets skrider.
-    Kalderen har forinden krævet ét fejlpunkt pr. markør.
+    Returnerer ny tekst og nye bindinger. En repareret flade beholder sin
+    identitet på blokken, men har ingen markør (``nr``) længere; de tilbageværende
+    markørers ``nr`` rykkes ned. Uden en binding røres intet.
     """
-    nr = 0
-    ud: list[str] = []
-    for tekst in tekster:
-        dele = tekst.split(_DEGRADERET)
-        samlet = dele[0]
-        for del_ in dele[1:]:
-            samlet += erstatninger.get(nr, _DEGRADERET) + del_
-            nr += 1
-        ud.append(samlet)
-    return ud
+    dele = tekst.split(_DEGRADERET)
+    ved_nr = {b['nr']: erstatninger[b['surface_id']] for b in bindinger
+              if 'nr' in b and b['surface_id'] in erstatninger and b['nr'] < len(dele) - 1}
+    samlet = dele[0]
+    for nr, del_ in enumerate(dele[1:]):
+        samlet += ved_nr.get(nr, _DEGRADERET) + del_
+    nye = []
+    for b in bindinger:
+        if 'nr' in b:
+            if b['nr'] in ved_nr:
+                b = {k: v for k, v in b.items() if k != 'nr'}
+            else:
+                b = {**b, 'nr': b['nr'] - sum(n < b['nr'] for n in ved_nr)}
+        nye.append(b)
+    return samlet, nye
+
+
+def _bundne(bindinger: list[dict]) -> set[str]:
+    return {b['surface_id'] for b in bindinger if 'nr' in b}
 
 
 async def reparer_degraderede(
@@ -146,24 +157,24 @@ async def reparer_degraderede(
         return
     try:
         blokke = turn.arbejds_tekstblokke()
-        # Passer antallet af markører ikke med antallet af poster (fx kasseret
-        # retry-forsøg), kan vi ikke vide hvilken der er hvilken: rør intet.
-        poster: list[tuple[str, int, FladeFejl]] = []
-        if sum(str(b.get("text") or "").count(_DEGRADERET) for b in blokke) == len(arbejde):
-            poster += [("arbejde", i, f) for i, f in enumerate(arbejde)]
-        if (turn.delivery_source != "declared"
-                and turn.delivery_text.count(_DEGRADERET) == len(levering)):
-            poster += [("levering", i, f) for i, f in enumerate(levering)]
+        # Kun flader med en binding til en konkret markør kan repareres. En
+        # kasseret rundes blokke (og dermed bindinger) er væk sammen med den.
+        i_blokke = set().union(*(_bundne(b.get("flade_bindinger", [])) for b in blokke))
+        poster: list[tuple[str, FladeFejl]] = [
+            ("arbejde", f) for f in arbejde if f.surface_id in i_blokke]
+        if turn.delivery_source != "declared":
+            i_levering = _bundne(turn.flade_bindinger_levering)
+            poster += [("levering", f) for f in levering if f.surface_id in i_levering]
         valgt = _vaelg(poster)
         if not valgt:
             return
 
         from core.services.visible_run_wire import _sse
         run_id = str(run.run_id or "")
-        reparationer: list[tuple[tuple[str, int, FladeFejl], str]] = []
+        reparationer: list[tuple[tuple[str, FladeFejl], str]] = []
         modelposter = []
         for post in valgt:
-            mekanisk = _deterministisk_reparation(post[2].blok, run_id)
+            mekanisk = _deterministisk_reparation(post[1].blok, run_id)
             if mekanisk:
                 reparationer.append((post, mekanisk))
             else:
@@ -175,11 +186,11 @@ async def reparer_degraderede(
             from core.services.visible_runs import touch_active_visible_run
             from core.tools.surface_tools import _INDHOLD_BESKRIVELSE
 
-            original = "\n\n".join(p[2].blok for p in modelposter)
+            original = "\n\n".join(p[1].blok for p in modelposter)
             kald = asyncio.ensure_future(asyncio.to_thread(partial(
                 korriger_flader,
                 original,
-                [f"blok {n}: {p[2].fejl}" for n, p in enumerate(modelposter, 1)],
+                [f"blok {n}: {p[1].fejl}" for n, p in enumerate(modelposter, 1)],
                 stream_followup=stream_visible_followup,
                 provider=provider,
                 model=model,
@@ -202,24 +213,26 @@ async def reparer_degraderede(
                                          "phase": "flade_repair", "elapsed_s": int(forloebet)})
             rettet = kald.result()
             if rettet != original and not controller.is_cancelled():
-                nye = _certificér(rettet, [p[2].blok for p in modelposter], run_id)
+                nye = _certificér(rettet, [p[1].blok for p in modelposter], run_id)
                 reparationer.extend((post, ny) for post, ny in zip(modelposter, nye) if ny)
 
-        til_arbejde = {p[1]: ny for p, ny in reparationer if p[0] == "arbejde"}
-        til_levering = {p[1]: ny for p, ny in reparationer if p[0] == "levering"}
+        til_arbejde = {p[1].surface_id: ny for p, ny in reparationer if p[0] == "arbejde"}
+        til_levering = {p[1].surface_id: ny for p, ny in reparationer if p[0] == "levering"}
         if not (til_arbejde or til_levering):
             return
 
-        gamle = [str(b.get("text") or "") for b in blokke]
-        for blok, gammel, ny in zip(blokke, gamle, _indsaet(gamle, til_arbejde)):
-            if ny == gammel:
+        for blok in blokke:
+            bindinger = blok.get("flade_bindinger", [])
+            if not _bundne(bindinger) & til_arbejde.keys():
                 continue
-            blok["text"] = ny
+            gammel = str(blok.get("text") or "")
+            blok["text"], blok["flade_bindinger"] = _indsaet(gammel, bindinger, til_arbejde)
             # Deklareret svar: leveringsteksten ER arbejdsblokken (strippet).
             if turn.delivery_source == "declared" and turn.delivery_text == gammel.strip():
-                turn.delivery_text = ny.strip()
+                turn.delivery_text = blok["text"].strip()
         if til_levering:
-            turn.delivery_text = _indsaet([turn.delivery_text], til_levering)[0]
+            turn.delivery_text, turn.flade_bindinger_levering = _indsaet(
+                turn.delivery_text, turn.flade_bindinger_levering, til_levering)
 
         try:
             from core.services.flade_server_taeller import noter
@@ -230,7 +243,7 @@ async def reparer_degraderede(
 
         # One event per stable surface. The v2 translator resolves the producer
         # identity to its proven wire block/UTF-16 coordinates.
-        for (_, _, fejl), ny in reparationer:
+        for (_, fejl), ny in reparationer:
             if not fejl.surface_id:
                 continue
             yield _sse("scan_correction", {

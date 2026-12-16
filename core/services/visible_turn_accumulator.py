@@ -26,6 +26,19 @@ import json
 from dataclasses import dataclass, field
 
 
+def _markoer_flader(chunk: str, degradations) -> list[dict | None]:
+    """Én post pr. degraderingsmarkør i ``chunk``: gatens identitet ved den plads."""
+    from core.services.flade_stream_gate import _DEGRADERET
+
+    ved = {d.start: {'surface_id': d.surface_id, 'revision': d.revision} for d in degradations}
+    ud: list[dict | None] = []
+    pos = chunk.find(_DEGRADERET)
+    while pos >= 0:
+        ud.append(ved.get(pos))
+        pos = chunk.find(_DEGRADERET, pos + len(_DEGRADERET))
+    return ud
+
+
 def _ny_kilder():
     """Én tom `Kilder` — importeret lokalt saa modulet ikke laaser sig fast."""
     from core.services.citation_markorer import Kilder
@@ -107,6 +120,18 @@ class TurnAccumulator:
     #: Holdes adskilt, så nummeret på en markør peger i den rigtige tekst.
     flade_fejl_arbejde: list = field(default_factory=list, repr=False)
     flade_fejl_levering: list = field(default_factory=list, repr=False)
+    #: ``surface_id`` → markørens plads i ``delivery_text`` (arbejdsblokke bærer deres egne).
+    flade_bindinger_levering: list = field(default_factory=list, repr=False)
+
+    def add_delivery_text(self, chunk: str, degradations=()) -> None:
+        """Føj til terminal levering og bind dens eventuelle markører."""
+        from core.services.flade_stream_gate import _DEGRADERET
+
+        foer = self.delivery_text.count(_DEGRADERET)
+        for nr, flade in enumerate(_markoer_flader(chunk, degradations), foer):
+            if flade:
+                self.flade_bindinger_levering.append({**flade, 'nr': nr})
+        self.delivery_text += chunk
 
     def arbejds_tekstblokke(self) -> list[dict]:
         """De levende arbejds-tekstblokke (content-protokol), til reparation på stedet."""
@@ -137,7 +162,7 @@ class TurnAccumulator:
         return self._work_projection
 
     # ── tekst ────────────────────────────────────────────────────────────
-    def add_text(self, chunk: str) -> None:
+    def add_text(self, chunk: str, degradations=()) -> None:
         """Læg tekst i det ÅBNE segment, eller åbn et nyt.
 
         Et segment lukkes af et værktøjskald — det er dét der gør at to
@@ -146,7 +171,9 @@ class TurnAccumulator:
         if not chunk:
             return
         if self.content_protocol:
-            self._content().add_text(chunk)
+            projektion = self._content()
+            projektion.flade_koe.extend(_markoer_flader(chunk, degradations))
+            projektion.add_text(chunk)
         if self._segment_open and self.text_segments:
             self.text_segments[-1] += chunk
         else:
@@ -493,6 +520,8 @@ class TurnAccumulator:
                 }
                 if self.round_key:
                     terminal_block["round_key"] = self.round_key
+                if self.flade_bindinger_levering:
+                    terminal_block["flade_bindinger"] = list(self.flade_bindinger_levering)
                 krop.append(terminal_block)
             elif not krop and text:
                 from core.services.visible_content_phases import project_work_blocks

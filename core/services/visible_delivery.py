@@ -295,7 +295,7 @@ async def complete_delivery(
                             fejlsink=getattr(turn, 'flade_fejl_levering', None))
 
     def release(text: str, surfaces=(), degradations=()) -> str:
-        turn.delivery_text += text
+        turn.add_delivery_text(text, degradations)
         if surfaces:
             from core.services.flade_active_recovery import note_released_surfaces
             note_released_surfaces(str(run.run_id or ''), turn, text, surfaces)

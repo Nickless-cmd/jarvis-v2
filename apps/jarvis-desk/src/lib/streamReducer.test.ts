@@ -730,15 +730,15 @@ describe('udgivet fil i den levende strøm (7/10-2026)', () => {
       const marker = '*(en flade kunne ikke vises — dataene passede ikke sammen)*'
       const foerste = `Prosa før.\n${marker}\nProsa efter.`
       s = streamReducer(s, { type: 'content_block_start', index: 0,
-        content_block: { type: 'text', text: foerste } })
+        content_block: { type: 'text', text: foerste, blok_id: 'blk_a' } })
       s = streamReducer(s, { type: 'content_block_start', index: 1,
-        content_block: { type: 'text', text: 'Senere tekst må ikke røres.' } })
+        content_block: { type: 'text', text: 'Senere tekst må ikke røres.', blok_id: 'blk_b' } })
       const startOffset = foerste.indexOf(marker)
       const corrected = '```jarvis-ui\n{"type":"stats","title":"Tal","items":[{"label":"a","value":"1"}]}\n```'
       s = streamReducer(s, {
         type: 'system_event', kind: 'scan_correction', payload: {
           run_id: 'r1', surface_id: 'surface-1', revision: 1,
-          block_index: 0, start: startOffset, end: startOffset + marker.length,
+          block_id: 'blk_a', start: startOffset, end: startOffset + marker.length,
           previous: marker, corrected, reason: 'server_validation',
         },
       })
@@ -753,7 +753,7 @@ describe('udgivet fil i den levende strøm (7/10-2026)', () => {
       const event: StreamEvent = {
         type: 'system_event', kind: 'scan_correction', payload: {
           run_id: 'r1', surface_id: 'surface-1', revision: 1,
-          block_index: 0, start: 0, end: 5, previous: 'andet', corrected: 'rettet',
+          block_id: (before.blocks[0] as { blokId: string }).blokId, start: 0, end: 5, previous: 'andet', corrected: 'rettet',
           reason: 'server_validation',
         },
       }

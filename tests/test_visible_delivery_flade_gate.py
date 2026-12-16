@@ -32,6 +32,7 @@ def setup_delivery(monkeypatch, chunks, error=None):
     turn = SimpleNamespace(delivery_text='', delivery_status='', declared_closing_answer=lambda: '',
                            toolless_closing_answer=lambda reject: '', render_surface_ids=set(),
                            render_surface_fallbacks={})
+    turn.add_delivery_text = lambda text, degradations=(): setattr(turn, 'delivery_text', turn.delivery_text + text)
     run = SimpleNamespace(run_id='synthetic', session_id='s', provider='ollama', model='m', autonomous=False)
     gen = delivery.complete_delivery(run, turn=turn, outcome=SimpleNamespace(status='completed'),
         controller=SimpleNamespace(is_cancelled=lambda: False), work_text='work', reason='done', base_messages=[])

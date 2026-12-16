@@ -66,7 +66,14 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
     } else if (b.type === 'text') {
       const phase = b.phase === 'commentary' || b.phase === 'final_answer'
         ? b.phase : undefined
+      // Fladernes identitet følger blokken gennem genindlæsning.
+      const fladeBindinger = Array.isArray(b.flade_bindinger)
+        ? (b.flade_bindinger as Array<{ surface_id?: unknown; revision?: unknown }>).flatMap((f) =>
+          typeof f?.surface_id === 'string' && typeof f.revision === 'number'
+            ? [{ surfaceId: f.surface_id, revision: f.revision }] : [])
+        : []
       out.push({ type: 'text', text: String(b.text ?? ''), ...(phase ? { phase } : {}),
+        ...(fladeBindinger.length ? { fladeBindinger } : {}),
         ...(b.delivery === 'terminal' ? { delivery: 'terminal' } : {}),
         ...(b.code_answer_start === true ? { code_answer_start: true } : {}),
         ...(b.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),

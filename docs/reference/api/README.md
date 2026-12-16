@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21879 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21891 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -93,9 +93,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21879 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `find_tidsbomber`
-- [`scripts.02`](scripts.02.md) — `forced_tool_choice_report` … `measure_premise_gate_backwards`
-- [`scripts.03`](scripts.03.md) — `measure_prompt_payload` … `regenerate_tier1`
-- [`scripts.04`](scripts.04.md) — `repro_streaming_fault` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `flade_degradering` … `measure_manual_continue`
+- [`scripts.03`](scripts.03.md) — `measure_premise_gate_backwards` … `record_integration_recovery`
+- [`scripts.04`](scripts.04.md) — `regenerate_tier1` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

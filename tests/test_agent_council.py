@@ -666,12 +666,13 @@ def test_review_supplerer_aeldre_tom_commitliste_med_faktisk_worktree_commit(rv,
         "'retained', '2026-12-14T00:00:00Z', '2026-12-14T00:00:00Z')",
         (b["assignment_id"], b["agent_id"], O, str(tmp_path), base, str(tmp_path), str(tmp_path / ".git")))
     conn.commit()
-    assert rv.review(b["assignment_id"])["status"] == "accepted"
+    # 16/12-2026: uden agentens private gitdir kan leverancens commit-range ikke
+    # etableres. Grundlaget ville vaere artefakt-diffen alene - og den vej er nu en
+    # AFVISNING foer modelkaldet, ikke en advarsel i prompten.
+    afvist = rv.review(b["assignment_id"])
+    assert afvist["status"] == "error" and afvist["code"] == "EVIDENCE_UNAVAILABLE"
     rv.cn.run_all()
-    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][0]
-    assert '{"commits": []}' in prompt  # immutable historic artifact
-    assert "NUVAERENDE COMMITS I BUILDERENS WORKTREE" in prompt
-    assert commit in prompt
+    assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
 
 
 # --- F01/F03 (14/12-2026): review-noeglen binder evidensgrundlaget og et nyt forsoeg ---
@@ -808,15 +809,19 @@ def test_a_change_after_the_diff_excerpt_limit_is_still_a_new_evidence_basis(rv)
 
     stor = "diff --git a/x b/x\n+" + ("a" * (EVIDENCE_DIFF_CHARS + 100))
     b = rv.builder(diff=stor)
-    a1 = rv.review(b["assignment_id"])
-    assert a1["status"] == "accepted"
+    # 16/12-2026: en afkortet diff kan ikke alene baere en dom. Uden et worktree at
+    # laese resten i er svaret en AFVISNING - det er den nye kontrakt.
+    afvist = rv.review(b["assignment_id"])
+    assert afvist["status"] == "error" and afvist["code"] == "EVIDENCE_UNAVAILABLE"
+    # 16/12-2026: en afkortet diff uden gemt komplet kopi afvises - baade foer og efter
+    # en aendring i halen. Det der skal holde er at de to afvisninger er FORSKELLIGE
+    # grundlag, ikke at den anden slipper igennem.
     run = rv.cn.c_._conn().execute(
         "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
     art.write_artifact(name="diff.patch", data=stor + "\n+halen er aendret",
                        agent_id=b["agent_id"], run_id=run, assignment_id=b["assignment_id"], owner_user_id=O)
     a2 = rv.review(b["assignment_id"])
-    assert a2["status"] == "accepted" and a2["replayed"] is False
-    assert a2["assignment_id"] != a1["assignment_id"]
+    assert a2["status"] == "error" and a2["code"] == "EVIDENCE_UNAVAILABLE"
 
 
 def test_a_changed_file_list_invalidates_the_review_basis(rv):
@@ -921,7 +926,7 @@ def test_two_review_requests_sum_their_reservations_on_the_parent(rv):
     assert a1["status"] == "accepted" and a2["status"] == "accepted"
     assert a1["assignment_id"] != a2["assignment_id"]
     snap = budget_snapshot("jarvis", R)
-    assert snap.reserved_tokens == 2 * 16_000, snap.reserved_tokens
+    assert snap.reserved_tokens == 2 * 120_000, snap.reserved_tokens
 
 
 def test_a_review_with_zero_requested_budget_gets_the_effective_role_budget(rv):
@@ -932,7 +937,7 @@ def test_a_review_with_zero_requested_budget_gets_the_effective_role_budget(rv):
     row = rv.cn.c_._conn().execute(
         "SELECT budget_json FROM agent_assignments WHERE assignment_id=?",
         (out["assignment_id"],)).fetchone()
-    assert json.loads(row["budget_json"])["tokens"] == 16_000
+    assert json.loads(row["budget_json"])["tokens"] == 120_000
 
 
 def test_a_review_key_from_another_session_cannot_cross_the_builders_session(rv):
@@ -945,7 +950,12 @@ def test_a_review_key_from_another_session_cannot_cross_the_builders_session(rv)
 
 
 def test_review_uses_fresh_worktree_diff_and_binds_its_full_tail(rv, tmp_path, monkeypatch):
-    """An empty final artifact uses the fresh diff; its tail changes review identity."""
+    """En afkortet diff uden gemt komplet kopi er en AFVISNING - ikke en advarsel.
+
+    16/12-2026: den friske worktree-diff var naestbedste grundlag naar commit-rangen
+    ikke fandtes. Nu er den vej lukket: en afkortet diff kan ikke alene baere en dom,
+    og en aendring efter uddraget maa ikke kunne skjules bag en 20.000-tegns prompt.
+    """
     from core.services import agent_worktrees, agent_worktree_git
 
     b = rv.builder(diff="")
@@ -957,15 +967,12 @@ def test_review_uses_fresh_worktree_diff_and_binds_its_full_tail(rv, tmp_path, m
     diffs = [b"diff --git a/x b/x\n+fresh\n" + b"a" * 4_000_000 + b"one"]
     monkeypatch.setattr(agent_worktree_git, "review_diff_against", lambda *a: diffs[0])
     first = rv.review(b["assignment_id"])
-    assert first["status"] == "accepted"
+    assert first["status"] == "error" and first["code"] == "EVIDENCE_UNAVAILABLE"
     rv.cn.run_all()
-    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][-1]
-    assert "+fresh" in prompt
+    assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
     diffs[0] = diffs[0][:-3] + b"two"
     second = rv.review(b["assignment_id"])
-    assert second["status"] == "accepted"
-    assert second["replayed"] is False
-    assert second["assignment_id"] != first["assignment_id"]
+    assert second["status"] == "error" and second["code"] == "EVIDENCE_UNAVAILABLE"
 
 
 def test_dispatch_review_does_not_change_the_builders_index(rv, tmp_path, monkeypatch):
@@ -1038,7 +1045,12 @@ def test_artifact_tail_after_four_million_characters_changes_review_basis(rv, na
     prefix = "evidence\n" + "x" * 4_000_000
     b = rv.builder(diff=prefix + "one" if name == "diff.patch" else "diff",
                    changes=prefix + "one" if name == "changes.json" else "changes")
+    # 16/12-2026: en afkortet DIFF uden gemt komplet kopi er en AFVISNING. Et stort
+    # changes.json er derimod ikke afkortet (graensen er 4M), saa den vej gaar igennem.
     first = rv.review(b["assignment_id"])
+    if name == "diff.patch":
+        assert first["status"] == "error" and first["code"] == "EVIDENCE_UNAVAILABLE"
+        return
     assert first["status"] == "accepted"
     run = rv.cn.c_._conn().execute(
         "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]

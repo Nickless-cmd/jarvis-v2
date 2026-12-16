@@ -73,12 +73,29 @@ def _retained_worktree(owner_user_id: str, assignment_id: str) -> dict[str, Any]
 
 
 def _snapshot(wt: dict[str, Any]) -> dict[str, Any]:
-    """Hvad der staar i worktree'et NU: diff-hash + filer. Samme beregning ved anmodning og ved udfoerelse."""
+    """Hvad der staar i worktree'et NU: diff-hash + filer. Samme beregning ved anmodning og ved udfoerelse.
+
+    16/12-2026: hashen skal vaere den SAMME som review-overdragelsen binder dommen til.
+    Overdragelsen maaler commit-rangen ``base..source`` i agentens private gitdir; den
+    stagede worktree-diff mod base_commit er en ANDEN beregning og gav en anden hash for
+    samme leverance. Da reviewet nu fryses paa overdragelsens hash, ville
+    ``record_review`` ellers afvise hver eneste dom som STALE_REVIEW.
+    """
+    from core.services.agent_council import review_transfer
+    transfer = review_transfer(worktree=wt, requirements="")
+    if transfer.get("status") == "ok":
+        return {"worktree_id": wt["worktree_id"], "branch": wt["branch"], "base_commit": wt["base_commit"],
+                "repo": wt["repo_path"], "diff_sha256": transfer["diff_sha256"],
+                "files": len(transfer["files"]),
+                "files_preview": transfer["files"][:PREVIEW_FILES],
+                "source_sha": transfer["source_sha"], "tree_sha": transfer["tree_sha"],
+                "evidence": "commit-range"}
     diff = g.diff_against(wt["gitdir"], wt["path"], wt["base_commit"])
     files = g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
     return {"worktree_id": wt["worktree_id"], "branch": wt["branch"], "base_commit": wt["base_commit"],
             "repo": wt["repo_path"], "diff_sha256": hashlib.sha256(diff).hexdigest(), "files": len(files),
-            "files_preview": [f"{f['status']} {f['path']}" for f in files[:PREVIEW_FILES]]}
+            "files_preview": [f"{f['status']} {f['path']}" for f in files[:PREVIEW_FILES]],
+            "evidence": "worktree-diff"}
 
 
 def request_integration(*, owner_user_id: str, origin_session_id: str, assignment_id: str) -> dict[str, Any]:

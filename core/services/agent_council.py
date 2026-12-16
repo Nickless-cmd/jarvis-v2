@@ -563,20 +563,20 @@ def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str,
         return {"status": "unavailable", "reason": "leverancen har ingen commit at reviewe"}
     repo = str(worktree.get("repo_path") or "")
     repo_gitdir = os.path.join(repo, ".git") if repo and os.path.isdir(os.path.join(repo, ".git")) else repo
-    base = ""
-    cursor = source
-    for _ in range(64):
-        parent = _git_bytes(gitdir, ["rev-parse", f"{cursor}^"])
-        sha = parent.decode().strip() if parent else ""
-        if not sha:
-            break
-        if _git_bytes(repo_gitdir, ["cat-file", "-t", sha]) is not None:
-            base = sha
-            break
-        cursor = sha
-    if not base:
+    # 16/12-2026: at en commit FINDES i objektlageret er ikke det samme som at den er
+    # assignmentets AFTALTE grundlag. Worktree'et bærer sin base_commit fra oprettelsen;
+    # den skal være en forfader til source, ellers er leverancen ikke til at afgraense.
+    agreed = str(worktree.get("base_commit") or "").strip()
+    if not agreed:
         return {"status": "unavailable",
-                "reason": "leverancens base-commit findes ikke i hovedrepoet - diffen kan ikke afgraenses"}
+                "reason": "assignmentet har ingen aftalt base-commit - leverancen kan ikke afgraenses"}
+    if _git_bytes(repo_gitdir, ["cat-file", "-t", agreed]) is None:
+        return {"status": "unavailable",
+                "reason": "den aftalte base-commit findes ikke i hovedrepoet"}
+    if _git_bytes(gitdir, ["merge-base", "--is-ancestor", agreed, source]) is None:
+        return {"status": "unavailable",
+                "reason": "den aftalte base-commit er ikke forfader til leverancen - tvetydigt grundlag"}
+    base = agreed
     raw = _git_bytes(gitdir, ["diff", "--binary", "--no-ext-diff", f"{base}..{source}"])
     if raw is None:
         return {"status": "unavailable", "reason": "git kunne ikke generere leverancens diff"}
@@ -607,12 +607,44 @@ def _store_review_transfer(*, owner_user_id: str, assignment_id: str, agent_id: 
             rec = art.write_artifact(agent_id=agent_id, run_id=run_id, name=REVIEW_TRANSFER_ARTIFACT,
                                      data=json.dumps(manifest, ensure_ascii=False, indent=2),
                                      assignment_id=assignment_id, owner_user_id=owner_user_id)
-            return {"path": str(rec.get("path") or ""),
+            path = str(rec.get("path") or "")
+            if not path or not os.path.isfile(path):
+                logger.warning("review-overdragelsen blev ikke skrevet til disk for %s", assignment_id)
+                return {}
+            return {"path": path,
                     "ref": art.artifact_ref(run_id, REVIEW_TRANSFER_ARTIFACT),
                     "diff_ref": art.artifact_ref(run_id, REVIEW_DIFF_ARTIFACT)}
     except Exception:  # noqa: BLE001 - en ikke-gemt overdragelse maa ikke blive et review
         logger.warning("review-overdragelsen kunne ikke gemmes for %s", assignment_id, exc_info=True)
     return {}
+
+
+def _reviewer_access_preflight(*, worktree: dict[str, Any], transfer_refs: dict[str, str],
+                               diff_afkortet: bool, model: str) -> dict[str, Any]:
+    """Kan revieweren FAKTISK naa materialet gennem sin rutes autoriserede vaerktoejer?
+
+    Tre ting skal holde, foer et review sendes: (1) worktree-stien findes og er laesbar
+    for den rolle der dispatches, (2) den gemte komplette diff ligger paa disk naar
+    prompten er afkortet, og (3) ruten er en der har laesevaerktoejer. En manglende
+    adgang er en afvisning - ikke en advarsel i prompten.
+    """
+    from core.services.agent_runtime_base import tools_for_policy
+    rolle_vaerktoejer = set(tools_for_policy("read-only-runtime"))
+    if not (rolle_vaerktoejer & {"read_file", "search", "find_files"}):
+        return {"status": "unavailable", "reason": "reviewer-rollen har ingen laesevaerktoejer"}
+    path = str(worktree.get("path") or "")
+    if not path or not os.path.isdir(path):
+        if diff_afkortet:
+            return {"status": "unavailable",
+                    "reason": "worktree-stien findes ikke og diffen er afkortet - resten er utilgaengeligt"}
+    elif not os.access(path, os.R_OK | os.X_OK):
+        return {"status": "unavailable", "reason": "worktree-stien er ikke laesbar for revieweren"}
+    if diff_afkortet:
+        ref_path = str(transfer_refs.get("path") or "")
+        if not ref_path or not os.path.isfile(ref_path):
+            return {"status": "unavailable",
+                    "reason": "den komplette diff er ikke gemt paa disk - en afkortet prompt kan ikke baere en dom"}
+    return {"status": "ok"}
 
 
 def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assignment_id: str, requirements: str,
@@ -669,6 +701,9 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         _transfer_refs = _store_review_transfer(
             owner_user_id=owner_user_id, assignment_id=b["assignment_id"],
             agent_id=str(b.get("agent_id") or ""), run_id=_run, transfer=_transfer)
+        if not _transfer_refs:
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "review-overdragelsen kunne ikke gemmes holdbart - intet review sendes")
         _leverance_note = ("LEVERANCEN: commit " + _transfer["source_sha"] + " oven paa "
                            + _transfer["base_sha"] + " (tree " + _transfer["tree_sha"] + ", "
                            + str(len(_transfer["files"])) + " filer).")
@@ -694,6 +729,16 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
                            "base/source/tree.")
     diff = _diff_full[:EVIDENCE_DIFF_CHARS]
     _diff_afkortet = len(_diff_full) > EVIDENCE_DIFF_CHARS
+    # 16/12-2026: en gemt artefakt-referanse er IKKE bevis for at revieweren kan laese
+    # den. Preflight spoerger den konkrete rutes autoriserede vaerktoejer: kan den naa
+    # worktree-stien og den gemte diff? Ellers afvises foer modelkaldet - en afkortet
+    # prompt maa ikke kunne ende i en godkendelse af materiale revieweren ikke saa.
+    _adgang = _reviewer_access_preflight(worktree=_wt, transfer_refs=_transfer_refs,
+                                         diff_afkortet=_diff_afkortet, model=model)
+    if _adgang.get("status") != "ok":
+        return _err("EVIDENCE_UNAVAILABLE",
+                    "revieweren kan ikke tilgaa materialet gennem sin rutes vaerktoejer: "
+                    + str(_adgang.get("reason") or "ukendt"))
     if _wt_path and os.path.isdir(_wt_path):
         evidence.append(
             "KODEN LIGGER HER (builderens worktree, læs filer direkte på denne sti):\n"

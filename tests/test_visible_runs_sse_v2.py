@@ -85,6 +85,50 @@ async def test_basic_text_flow():
 
 
 @pytest.mark.asyncio
+async def test_surface_correction_resolves_identity_to_earlier_wire_block(monkeypatch):
+    from core.services import flade_render_ack_state as ack
+    from core.services.flade_surface_provenance import provenance
+
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    marker = '*(en flade kunne ikke vises — dataene passede ikke sammen)*'
+    source = 'Prosa før.\n' + marker + '\nProsa efter.'
+    start = source.index(marker)
+    surface_id = 'targeted-degraded-surface'
+    assert provenance.remember('producer-run', surface_id, marker)
+
+    async def legacy() -> AsyncIterator[str]:
+        yield _legacy_sse('delta', {
+            'type':'delta', 'run_id':'producer-run', 'delta':source,
+            'flade_degradation':[{'surface_id':surface_id, 'revision':1,
+                                  'start':start, 'end':start + len(marker)}],
+        })
+        yield _legacy_sse('working_step', {
+            'type':'working_step', 'run_id':'producer-run', 'action':'bash',
+            'status':'running', 'tool_id':'tool-1',
+        })
+        yield _legacy_sse('scan_correction', {
+            'type':'scan_correction', 'run_id':'producer-run', 'surface_id':surface_id,
+            'revision':1, 'previous':marker, 'corrected':'```jarvis-ui\n{"type":"stats","title":"T","items":[]}\n```',
+            'reason':'server_validation',
+        })
+        yield _legacy_sse('delta', {'type':'delta', 'run_id':'producer-run',
+                                    'delta':'Senere tekst.'})
+        yield _legacy_sse('done', {'type':'done', 'run_id':'producer-run', 'status':'completed'})
+
+    events = _parse_v2_events(await _collect(translate_to_v2(
+        legacy(), run_id='wire-run', session_id='s', ping_interval_s=999)))
+    corrections = [data['payload'] for kind, data in events
+                   if kind == 'system_event' and data.get('kind') == 'scan_correction']
+    assert corrections == [{
+        'run_id':'wire-run', 'surface_id':surface_id, 'revision':1,
+        'block_index':0, 'start':start, 'end':start + len(marker),
+        'previous':marker,
+        'corrected':'```jarvis-ui\n{"type":"stats","title":"T","items":[]}\n```',
+        'reason':'server_validation',
+    }]
+
+
+@pytest.mark.asyncio
 async def test_working_step_wrapped_as_system_event():
     """working_step → system_event(kind=working_step, payload=...)."""
     async def legacy() -> AsyncIterator[str]:

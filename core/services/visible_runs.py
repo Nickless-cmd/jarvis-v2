@@ -1506,18 +1506,24 @@ async def _stream_visible_run(
     def _gate_feed(text):
         if _surface_identity_pilot:
             result = _flade_gate.feed_structured(text)
-            return result.text, result.surfaces
-        return _flade_gate.feed(text), ()
+            return result.text, result.surfaces, result.degradations
+        return _flade_gate.feed(text), (), ()
 
-    def _surface_fields(surfaces, text):
-        if not surfaces:
-            return {}
-        from core.services.flade_active_recovery import note_released_surfaces
-        note_released_surfaces(str(run.run_id or ''), _turn, text, surfaces)
-        return {'flade_release': [
-            {'surface_id': s.surface_id, 'revision': s.revision, 'start': s.start, 'end': s.end}
-            for s in surfaces
-        ]}
+    def _surface_fields(surfaces, degradations, text):
+        fields = {}
+        if surfaces:
+            from core.services.flade_active_recovery import note_released_surfaces
+            note_released_surfaces(str(run.run_id or ''), _turn, text, surfaces)
+            fields['flade_release'] = [
+                {'surface_id': s.surface_id, 'revision': s.revision, 'start': s.start, 'end': s.end}
+                for s in surfaces]
+        if degradations:
+            from core.services.flade_surface_release_binding import remember_release
+            if remember_release(str(run.run_id or ''), text, degradations):
+                fields['flade_degradation'] = [
+                    {'surface_id': s.surface_id, 'revision': s.revision, 'start': s.start, 'end': s.end}
+                    for s in degradations]
+        return fields
     _collected_native_tool_calls: list[dict] = []
     # Tur-niveau blok-akkumulatorer (spec: content_json). _a_tool_calls/_a_parts
     # nulstilles pr. runde → holder kun SIDSTE runde. Disse samler HELE turens
@@ -1721,7 +1727,7 @@ async def _stream_visible_run(
                             run.run_id, _deg_why)
                         _degenerated_reason = _deg_why
                         break
-                    safe_text, _surfaces = _gate_feed(markup_buffer.feed(item.delta))
+                    safe_text, _surfaces, _degradations = _gate_feed(markup_buffer.feed(item.delta))
                     if safe_text:
                         _turn.note_text()
                         _turn.add_text(safe_text)
@@ -1732,7 +1738,7 @@ async def _stream_visible_run(
                                 "type": "delta",
                                 "run_id": run.run_id,
                                 "delta": safe_text,
-                                **_surface_fields(_surfaces, safe_text),
+                                **_surface_fields(_surfaces, _degradations, safe_text),
                             },
                         )
                     continue
@@ -3372,14 +3378,15 @@ async def _stream_visible_run(
                                     # first-pass. Uden den gik followup-deltaer rå
                                     # til SSE mens persistensen normaliserede — to
                                     # projektioner af samme svar.
-                                    _safe, _surfaces = _gate_feed(_ren) if _ren else ("", ())
+                                    _safe, _surfaces, _degradations = (
+                                        _gate_feed(_ren) if _ren else ("", (), ()))
                                     if _safe:
                                         _turn.add_text(_safe)
                                         yield _sse("delta", {
                                             "type": "delta",
                                             "run_id": run.run_id,
                                             "delta": _safe,
-                                            **_surface_fields(_surfaces, _safe),
+                                            **_surface_fields(_surfaces, _degradations, _safe),
                                         })
                                 continue
                             if isinstance(_a_item, _vf.FollowupReasoningDelta):

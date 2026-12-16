@@ -111,6 +111,22 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
                     'run_id': run,
                     'surfaces': [{key: item[key] for key in fields} for item in surfaces],
                 }}
+    elif event == 'system_event' and typed and value.get('kind') == 'scan_correction':
+        from core.services.flade_surface_provenance import provenance
+        payload = value.get('payload')
+        if isinstance(payload, dict) and payload.get('run_id') == trusted_run_id:
+            fields = ('surface_id', 'revision', 'block_index', 'start', 'end')
+            surface = {key: payload.get(key) for key in fields}
+            corrected, previous = payload.get('corrected'), payload.get('previous')
+            if (provenance.verify(trusted_run_id, [surface])
+                    and isinstance(corrected, str) and 0 < len(corrected) <= 20000
+                    and previous == '*(en flade kunne ikke vises — dataene passede ikke sammen)*'):
+                safe = {'type': event, 'kind': 'scan_correction', 'payload': {
+                    'run_id': trusted_run_id, **surface, 'previous': previous,
+                    'corrected': corrected,
+                    'reason': ('client_render' if payload.get('reason') == 'client_render'
+                               else 'server_validation'),
+                }}
     elif event == 'content_block_start' and valid_index:
         block = value.get('content_block')
         if isinstance(block, dict) and block.get('type') in {'text', 'thinking'}:

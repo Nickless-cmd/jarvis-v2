@@ -76,7 +76,7 @@ class SurfaceProvenance:
                 seen.add(sid)
                 digest = hashlib.sha256(source[start:end].encode('utf-8')).digest()
                 checked.append(((producer_run, sid), digest, (wire_run, (revision, idx, out_start, out_end))))
-        except (KeyError, TypeError, UnicodeError):
+        except (KeyError, TypeError, UnicodeError):  # Ufuldstændig proveniens må kun afvises.
             return False
         with self._lock:
             self._prune()
@@ -106,7 +106,7 @@ class SurfaceProvenance:
                     return False
                 seen.add(sid)
                 expected.append((sid, values))
-        except (KeyError, TypeError):
+        except (KeyError, TypeError):  # En ukomplet klientbeskrivelse er ikke bevis.
             return False
         with self._lock:
             self._prune()
@@ -129,8 +129,22 @@ class SurfaceProvenance:
                     return None
                 issued = self._issued.get(bound[0])
                 return issued[0].hex() if issued else None
-        except (KeyError, TypeError):
+        except (KeyError, TypeError):  # Ukendte koordinater må aldrig give et digest.
             return None
+
+    def locate(self, wire_run: str, surface_id: str, revision: int) -> dict | None:
+        """Resolve one already-bound identity to its exact public coordinates."""
+        if (not isinstance(wire_run, str) or not wire_run or not isinstance(surface_id, str)
+                or not surface_id or type(revision) is not int or revision < 1):
+            return None
+        with self._lock:
+            self._prune()
+            entry = self._wire.get((wire_run, surface_id))
+            if entry is None or entry[1][0] != revision:
+                return None
+            _, block_index, start, end = entry[1]
+            return {'surface_id': surface_id, 'revision': revision,
+                    'block_index': block_index, 'start': start, 'end': end}
 
     def verify_stream(self, wire_run: str, surfaces: object, capability: object) -> bool:
         if capability is None or not self.verify(wire_run, surfaces):

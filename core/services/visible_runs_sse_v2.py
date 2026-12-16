@@ -931,17 +931,22 @@ async def translate_to_v2(
                         if kind == "text":
                             _emitted = await _emit_model_text(value, phase=_fas, delivery=_lev)
                             if (_surface_identity_pilot and _marker_clean
-                                    and _emitted and _emitted[3] and payload.get("flade_release")):
-                                from core.services.flade_surface_wire import map_terminal_release
-                                _mapped = map_terminal_release(_source_text, payload["flade_release"],
-                                                               *_emitted[:3])
-                                from core.services.flade_surface_provenance import provenance
-                                if (_mapped and provenance.bind(str(payload.get('run_id') or ''),
-                                        str(_state['run_id'] or ''), _source_text,
-                                        payload['flade_release'], _mapped)):
+                                    and _emitted and _emitted[3]):
+                                from core.services.flade_surface_release_binding import bind_release
+                                _mapped = bind_release(
+                                    str(payload.get('run_id') or ''), str(_state['run_id'] or ''),
+                                    _source_text, payload.get('flade_release'),
+                                    block_index=_emitted[0], start=_emitted[1], text=_emitted[2])
+                                if _mapped:
                                     await queue.put(SystemEvent(kind="flade_surface_release", payload={
                                         "run_id": _state["run_id"], "surfaces": _mapped,
                                     }).to_sse_line())
+                                # A degraded marker is bound for a later targeted
+                                # correction, but is never advertised as renderable.
+                                bind_release(
+                                    str(payload.get('run_id') or ''), str(_state['run_id'] or ''),
+                                    _source_text, payload.get('flade_degradation'),
+                                    block_index=_emitted[0], start=_emitted[1], text=_emitted[2])
                         elif not _state["code_answer_started"]:
                             await _flush_pending_text()
                             await _close_text_block_if_open()
@@ -1169,6 +1174,22 @@ async def translate_to_v2(
                 elif event_name == "heartbeat":
                     # v2 har sin egen ping — skip legacy heartbeats
                     continue
+
+                elif event_name == "scan_correction" and payload.get("surface_id"):
+                    from core.services.flade_surface_release_binding import correction_target
+                    _target = correction_target(
+                        str(_state['run_id'] or ''), str(payload.get('surface_id') or ''),
+                        payload.get('revision'))
+                    _corrected = payload.get('corrected')
+                    if (_target and isinstance(_corrected, str) and 0 < len(_corrected) <= 20000
+                            and payload.get('previous') == '*(en flade kunne ikke vises — dataene passede ikke sammen)*'):
+                        await _emit_message_start_if_needed()
+                        await _put_semantic_frame(SystemEvent(kind='scan_correction', payload={
+                            'run_id': str(_state['run_id'] or ''), **_target,
+                            'previous': payload['previous'], 'corrected': _corrected,
+                            'reason': ('client_render' if payload.get('reason') == 'client_render'
+                                       else 'server_validation'),
+                        }).to_sse_line())
 
                 elif event_name == "tool_call":
                     # Path B (local_tool_exec): serveren ejer transcript'et men

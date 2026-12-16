@@ -963,40 +963,44 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // degraderingsmarkør live og først blive rigtig efter reload. Det gamle
       // `corrected`-felt er HELE den sidste tekstblok og bevares som fallback.
       if (event.kind === 'scan_correction') {
-        const payload = event.payload as {
-          corrected?: unknown
-          replacements?: unknown
+        const p = (event.payload ?? {}) as {
+          run_id?: unknown; surface_id?: unknown; revision?: unknown
+          block_index?: unknown; start?: unknown; end?: unknown
+          previous?: unknown; corrected?: unknown; reason?: unknown
         }
-        const replacements = Array.isArray(payload?.replacements)
-          ? payload.replacements
-          : []
-        if (replacements.length > 0) {
-          const blocks = state.blocks.slice()
-          let aendret = false
-          for (const post of replacements) {
-            const p = post as { index?: unknown; corrected?: unknown }
-            if (!Number.isInteger(p?.index) || typeof p.corrected !== 'string' || !p.corrected) continue
-            const index = p.index as number
-            if (index < 0 || index >= blocks.length) continue
-            const current = blocks[index]
-            if (!current || current.type !== 'text' || current.text === p.corrected) continue
-            blocks[index] = { ...current, text: p.corrected }
-            aendret = true
-          }
-          if (aendret) {
-            return {
-              ...state,
-              blocks,
-              provisionalText: '',
-              usage: { ...state.usage, output: estimateOutputTokens(blocks) },
-            }
-          }
-        }
-        const raa = payload?.corrected
+        const raa = p.corrected
         // Kun en ægte streng er en korrektion. Et tal (`42`) blev tidligere
         // kastet til `"42"` og overskrev hele svaret — målt i test 25/10.
         if (typeof raa !== 'string' || !raa) return state
         const corrected = raa
+        // Surface-bound corrections address one proven UTF-16 span. Identity,
+        // revision, and placement must all be present; the old bytes must still
+        // match, otherwise this is stale/replayed and cannot mutate the view.
+        if (p.surface_id != null || p.block_index != null) {
+          const index = p.block_index
+          const start = p.start
+          const end = p.end
+          if (typeof p.surface_id !== 'string' || !p.surface_id
+            || typeof p.revision !== 'number' || !Number.isSafeInteger(p.revision) || p.revision < 1
+            || typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0
+            || typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0
+            || typeof end !== 'number' || !Number.isSafeInteger(end) || end <= start
+            || typeof p.previous !== 'string' || !p.previous
+            || (p.run_id && p.run_id !== state.activeRunId)) return state
+          const current = state.blocks[index]
+          if (!current || current.type !== 'text'
+            || current.text.slice(start, end) !== p.previous) return state
+          const blocks = state.blocks.slice()
+          blocks[index] = {
+            ...current,
+            text: current.text.slice(0, start) + corrected + current.text.slice(end),
+          }
+          return {
+            ...state,
+            blocks,
+            usage: { ...state.usage, output: estimateOutputTokens(blocks) },
+          }
+        }
         let sidste = -1
         for (let i = state.blocks.length - 1; i >= 0; i -= 1) {
           const b = state.blocks[i]

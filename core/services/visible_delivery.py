@@ -291,7 +291,8 @@ async def complete_delivery(
     from core.services.flade_stream_gate import FladeReleaseGate
     from core.services.flade_render_ack_state import enabled as identity_enabled
     identity_pilot = identity_enabled()
-    gate = FladeReleaseGate(run_id=run.run_id, fail_closed=True, identity_enabled=identity_pilot)
+    gate = FladeReleaseGate(run_id=run.run_id, fail_closed=True, identity_enabled=identity_pilot,
+                            fejlsink=getattr(turn, 'flade_fejl_levering', None))
 
     def release(text: str, surfaces=()) -> str:
         turn.delivery_text += text

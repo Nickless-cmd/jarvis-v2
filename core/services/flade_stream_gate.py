@@ -57,6 +57,18 @@ _MAX_IDENTITY_SURFACES = 32
 
 
 @dataclass(frozen=True, slots=True)
+class FladeFejl:
+    """Én udsendt markør: den rå blok og validatorens fejl. Kun i hukommelsen.
+
+    ``blok`` er tom når der ikke findes en komplet blok at reparere (afbrudt
+    eller for stor). Posten skal stadig med, så nummereringen af markører holder.
+    """
+
+    blok: str
+    fejl: str
+
+
+@dataclass(frozen=True, slots=True)
 class SurfaceOccurrence:
     """Identity and Python-character span in one released text result."""
 
@@ -235,7 +247,10 @@ class FladeReleaseGate:
     """
 
     def __init__(self, *, run_id: str = "", maks_hold: int = _MAKS_HOLD,
-                 identity_enabled: bool = False, fail_closed: bool = False) -> None:
+                 identity_enabled: bool = False, fail_closed: bool = False,
+                 fejlsink: list[FladeFejl] | None = None) -> None:
+        #: Modtager én ``FladeFejl`` pr. markør en fail-closed gate udsender.
+        self.fejlsink = fejlsink
         self._run_id = str(run_id or "")
         self._maks = int(maks_hold)
         self._hold = ""
@@ -782,8 +797,22 @@ class FladeReleaseGate:
         if self._fail_closed and not certified:
             if self._degraderet == before:
                 self._degraderet += 1
+            self._noter_fejl(blok)
             return _DEGRADERET, False
         return released, certified
+
+    def _noter_fejl(self, blok: str) -> None:
+        if self.fejlsink is None or not self._fail_closed:
+            return
+        fejl = "ufuldstændig eller for stor streamblok"
+        if blok:
+            try:
+                from core.services.jarvis_ui_guard import fejl_i_flader
+                fejl = "; ".join(fejl_i_flader(blok, run_id=self._run_id))[:600]
+            except Exception:
+                logger.debug("flade-gate: kunne ikke hente validatorfejlen")
+            fejl = fejl or "blokken kunne ikke certificeres"
+        self.fejlsink.append(FladeFejl(blok, fejl))
 
     def _frigiv_certified(self, blok: str) -> tuple[str, bool]:
         """Preserve legacy output while failing closed on uncertain validation."""
@@ -820,6 +849,7 @@ class FladeReleaseGate:
     def _degrader(self, *, rapportér: bool = False) -> str:
         self._degraderet += 1
         if rapportér:
+            self._noter_fejl("")
             try:
                 from core.services.flade_server_taeller import noter
                 noter('degraderet', fejl='ufuldstændig eller for stor streamblok', run_id=self._run_id)

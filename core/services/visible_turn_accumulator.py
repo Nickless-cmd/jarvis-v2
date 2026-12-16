@@ -103,6 +103,17 @@ class TurnAccumulator:
     render_surface_ids: set[str] = field(default_factory=set, repr=False)
     render_surface_fallbacks: dict[str, str] = field(default_factory=dict, repr=False)
     _work_projection: object = field(default=None, repr=False)
+    #: ``FladeFejl`` pr. udsendt markør: i arbejdsblokkene og i terminal levering.
+    #: Holdes adskilt, så nummeret på en markør peger i den rigtige tekst.
+    flade_fejl_arbejde: list = field(default_factory=list, repr=False)
+    flade_fejl_levering: list = field(default_factory=list, repr=False)
+
+    def arbejds_tekstblokke(self) -> list[dict]:
+        """De levende arbejds-tekstblokke (content-protokol), til reparation på stedet."""
+        if not self.content_protocol or self._work_projection is None:
+            return []
+        self._work_projection.flush_pending()
+        return [b for b in self._work_projection.blocks if b.get('type') == 'text']
 
     def begin_round(self, key: str) -> bool:
         """Fødsel af en runde. Idempotent: en kendt runde returnerer False og flytter intet."""

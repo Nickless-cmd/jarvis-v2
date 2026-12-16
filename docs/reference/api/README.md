@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21872 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21879 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -49,30 +49,30 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21872 functions/
 - [`core.services.12`](core.services.12.md) — `decision_evidence` … `discord_dm_authority`
 - [`core.services.13`](core.services.13.md) — `discord_dm_preflight` … `embodied_presence`
 - [`core.services.14`](core.services.14.md) — `embodied_state` … `experienced_time_daemon`
-- [`core.services.15`](core.services.15.md) — `experiential_memory` … `flade_surface_remap`
-- [`core.services.16`](core.services.16.md) — `flade_surface_wire` … `google_connector`
-- [`core.services.17`](core.services.17.md) — `google_login` … `identity_drift_daemon`
-- [`core.services.18`](core.services.18.md) — `identity_drift_guard` … `interruption_notice`
-- [`core.services.19`](core.services.19.md) — `invocation_record` … `local_intent_gate`
-- [`core.services.20`](core.services.20.md) — `local_small_model` … `memory_state_surface`
-- [`core.services.21`](core.services.21.md) — `memory_tattoos` … `nexus_contract_revisions`
-- [`core.services.22`](core.services.22.md) — `nexus_delegated_authority` … `notes_connector`
-- [`core.services.23`](core.services.23.md) — `notification_bridge` … `peak_varsel_daemon`
-- [`core.services.24`](core.services.24.md) — `perceptual_event_engine` … `process_watcher`
-- [`core.services.25`](core.services.25.md) — `producer_novelty` … `prompt_section_impact`
-- [`core.services.26`](core.services.26.md) — `prompt_section_reevaluation` … `reasoning_detectors`
-- [`core.services.27`](core.services.27.md) — `reasoning_escalation` … `research_orchestrator`
-- [`core.services.28`](core.services.28.md) — `research_prompt_context` … `routine_service`
-- [`core.services.29`](core.services.29.md) — `routine_session` … `runtime_tasks`
-- [`core.services.30`](core.services.30.md) — `rupture_repair` … `self_surprise_expectation`
-- [`core.services.31`](core.services.31.md) — `self_system_code_awareness` … `shared_language_extended`
-- [`core.services.32`](core.services.32.md) — `shell_confinement_report` … `state_flag_store`
-- [`core.services.33`](core.services.33.md) — `stream_degeneration` … `thought_leak_guard`
-- [`core.services.34`](core.services.34.md) — `thought_stream_daemon` … `turn_trace`
-- [`core.services.35`](core.services.35.md) — `ui_panel_store` … `visible_followup`
-- [`core.services.36`](core.services.36.md) — `visible_followup_adapter_utils` … `visible_run_trace`
-- [`core.services.37`](core.services.37.md) — `visible_run_trust` … `wall_guard`
-- [`core.services.38`](core.services.38.md) — `web_push_gateway` … `world_model_signal_tracking`
+- [`core.services.15`](core.services.15.md) — `experiential_memory` … `flade_surface_provenance`
+- [`core.services.16`](core.services.16.md) — `flade_surface_remap` … `good_enough_gate`
+- [`core.services.17`](core.services.17.md) — `google_connector` … `identity_composer`
+- [`core.services.18`](core.services.18.md) — `identity_drift_daemon` … `internal_opposition_signal_tracking`
+- [`core.services.19`](core.services.19.md) — `interruption_notice` … `llm_pricing`
+- [`core.services.20`](core.services.20.md) — `local_intent_gate` … `memory_search`
+- [`core.services.21`](core.services.21.md) — `memory_state_surface` … `nexus_collaboration`
+- [`core.services.22`](core.services.22.md) — `nexus_contract_revisions` … `non_visible_rate_cap`
+- [`core.services.23`](core.services.23.md) — `notes_connector` … `peak_hours`
+- [`core.services.24`](core.services.24.md) — `peak_varsel_daemon` … `process_supervisor`
+- [`core.services.25`](core.services.25.md) — `process_watcher` … `prompt_section_accounting`
+- [`core.services.26`](core.services.26.md) — `prompt_section_impact` … `reasoning_continuity`
+- [`core.services.27`](core.services.27.md) — `reasoning_detectors` … `research_ledger`
+- [`core.services.28`](core.services.28.md) — `research_orchestrator` … `routine_scheduler`
+- [`core.services.29`](core.services.29.md) — `routine_service` … `runtime_surface_cache`
+- [`core.services.30`](core.services.30.md) — `runtime_tasks` … `self_surprise_detection`
+- [`core.services.31`](core.services.31.md) — `self_surprise_expectation` … `shared_language`
+- [`core.services.32`](core.services.32.md) — `shared_language_extended` … `state_file_retention`
+- [`core.services.33`](core.services.33.md) — `state_flag_store` … `thought_action_proposal_daemon`
+- [`core.services.34`](core.services.34.md) — `thought_leak_guard` … `turn_tail_timing`
+- [`core.services.35`](core.services.35.md) — `turn_trace` … `visible_first_pass_text`
+- [`core.services.36`](core.services.36.md) — `visible_followup` … `visible_run_terminal_recovery`
+- [`core.services.37`](core.services.37.md) — `visible_run_trace` … `wakeup_ticker`
+- [`core.services.38`](core.services.38.md) — `wall_guard` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

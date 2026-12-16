@@ -1529,6 +1529,7 @@ async def _stream_visible_run(
     # Scout-reglen — fem loese variabler og fire lukninger blev ét objekt.
     from core.services.visible_turn_accumulator import TurnAccumulator
     _turn = TurnAccumulator(kilder=_turn_kilder, content_protocol=True)
+    _flade_gate.fejlsink = _turn.flade_fejl_arbejde
 
     # Akkumuleret first-pass-tekst + degenerations-vagt i ét objekt
     # (core/services/visible_first_pass_text.py).
@@ -5609,6 +5610,21 @@ async def _stream_visible_run(
                     return
                 if _turn.delivery_status == "completed" and _turn.delivery_text:
                     followup_text = _turn.delivery_text
+                # Ét afgrænset reparationskald for blokke gaten degraderede.
+                # Før persist, så historikken får fladen og ikke markøren.
+                if _outcome_state.status == "completed":
+                    from core.services.flade_runde_repair import reparer_degraderede
+                    async for _rep_frame in reparer_degraderede(
+                        run,
+                        turn=_turn,
+                        controller=controller,
+                        base_messages=locals().get("base_messages") or [],
+                        provider=str(locals().get("_active_provider") or run.provider),
+                        model=str(locals().get("_active_model") or run.model),
+                    ):
+                        yield _rep_frame
+                    if _turn.delivery_status == "completed" and _turn.delivery_text:
+                        followup_text = _turn.delivery_text
                 visible_output_text = followup_text
                 try:
                     from core.services.prompt_section_impact import observe_last_prompt_answer_impact

@@ -136,6 +136,7 @@ def korriger_flader(
     base_messages: list[dict],
     run_id: str = "",
     session_id: str = "",
+    skema: str = "",
 ) -> str:
     """Bed modellen rette defekte ``jarvis-ui``-blokke. Returnerer ny tekst.
 
@@ -175,6 +176,7 @@ def korriger_flader(
     opgave = (
         "Fejlene der gør blokkene ubrugelige:\n"
         + "\n".join(f"- {f}" for f in fejl[:6])
+        + (f"\n\nSkemaet der er facit:\n{skema}" if skema else "")
         + "\n\nSvaret der skal rettes:\n\n"
         + uddrag
     )

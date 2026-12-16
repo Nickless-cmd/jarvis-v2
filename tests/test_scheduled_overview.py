@@ -1,0 +1,72 @@
+"""Udvendigt overblik: vinduer, ændring som betingelse, tavshed som standard."""
+from datetime import datetime, timezone
+
+from core.services import scheduled_overview as so
+from core.services.scheduled_overview import (
+    OverviewItem,
+    build_overview_text,
+    current_window,
+    tick,
+)
+
+
+def at(hour, minute=0):
+    return datetime(2026, 12, 16, hour, minute, tzinfo=timezone.utc)
+
+
+def setup_function():
+    so._sent.clear()
+
+
+def test_windows():
+    assert current_window(at(7)) == "morgen"
+    assert current_window(at(13)) == "eftermiddag"
+    assert current_window(at(20)) == "aften"
+    assert current_window(at(10)) is None
+    assert current_window(at(23)) is None
+    assert current_window(at(6, 29)) is None
+    assert current_window(at(21, 30)) is None
+
+
+def test_empty_items_means_silence():
+    assert build_overview_text("morgen", []) == ""
+
+
+def test_overview_text_capped_with_remainder():
+    items = [OverviewItem(kind="side_task", title=f"opgave {i}") for i in range(8)]
+    text = build_overview_text("morgen", items)
+    assert text.startswith("Morgensoverblik:")
+    assert "og 3 mere" in text
+
+
+def test_tick_disabled_is_noop_without_loading():
+    def loader():
+        raise AssertionError("loader må ikke kaldes når flaget er slået fra")
+
+    assert tick(now_local=at(7), loader=loader, enabled=False) == {"status": "disabled"}
+
+
+def test_tick_outside_window():
+    assert tick(now_local=at(10), loader=lambda: [], enabled=True) == {"status": "outside_window"}
+
+
+def test_tick_nothing_open():
+    assert tick(now_local=at(7), loader=lambda: [], enabled=True) == {"status": "nothing_open"}
+
+
+def test_tick_sends_once_per_window_until_changed():
+    sent = []
+    items = [OverviewItem(kind="side_task", title="PR #34 merge")]
+
+    def enqueue(text):
+        sent.append(text)
+        return {"status": "added"}
+
+    first = tick(now_local=at(7), loader=lambda: items, enqueue=enqueue, enabled=True)
+    second = tick(now_local=at(8), loader=lambda: items, enqueue=enqueue, enabled=True)
+    changed = [OverviewItem(kind="side_task", title="PR #35 verifikation")]
+    third = tick(now_local=at(8, 30), loader=lambda: changed, enqueue=enqueue, enabled=True)
+    assert first["status"] == "candidate"
+    assert second["status"] == "unchanged"
+    assert third["status"] == "candidate"
+    assert len(sent) == 2

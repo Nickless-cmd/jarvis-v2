@@ -714,7 +714,10 @@ def _authorized_baseline(worktree: dict[str, Any]) -> dict[str, Any]:
     aid = str(worktree.get("assignment_id") or "")
     if not (owner and aid):
         return {}
-    raw, _sha = _read(owner, aid, DELIVERY_BASELINE_ARTIFACT, 20_000)
+    # 17/12-2026: artefaktet baerer files+file_status for hele leverancen (135-146 filer)
+    # og er maalt 19.528-21.092 tegn. Et loft paa 20.000 afskar JSON'en for to af fire
+    # leverancer, saa json.loads fejlede og baseline blev "ingen baseline".
+    raw, _sha = _read(owner, aid, DELIVERY_BASELINE_ARTIFACT, 200_000)
     if not raw or raw.startswith("["):
         return {}
     try:

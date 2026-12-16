@@ -525,6 +525,7 @@ REVIEW_MODEL = "claude-cli/sonnet"
 DIFF_ARTIFACT_LIMIT = 4_000_000
 REVIEW_TRANSFER_ARTIFACT = "review_basis.json"
 REVIEW_DIFF_ARTIFACT = "review_diff.patch"
+DELIVERY_BASELINE_ARTIFACT = "delivery_baseline.json"
 
 
 def _git_bytes(gitdir: str, args: list[str]) -> bytes | None:
@@ -547,6 +548,101 @@ def _private_gitdir(worktree: dict[str, Any]) -> str:
     return candidate if os.path.isdir(candidate) else ""
 
 
+def _authorized_baseline(worktree: dict[str, Any]) -> dict[str, Any]:
+    """Den eksplicit autoriserede leverance-baseline, hvis nogen findes.
+
+    En forkert registreret worktree-base maa ikke gaettes frem (16/12-2026: pilotens
+    worktree var oprettet paa main 65dd4046f, mens leverancen 1267d3f8a laa oven paa
+    UI-grenen 4133c67ae). Den korrigeres gennem ``authorize_delivery_baseline`` og
+    gemmes som artefakt bundet til source-SHA, trae og diff-checksum.
+    """
+    owner = str(worktree.get("owner_user_id") or "")
+    aid = str(worktree.get("assignment_id") or "")
+    if not (owner and aid):
+        return {}
+    raw, _sha = _read(owner, aid, DELIVERY_BASELINE_ARTIFACT, 20_000)
+    if not raw or raw.startswith("["):
+        return {}
+    try:
+        rec = json.loads(raw)
+    except ValueError:  # uleselig JSON i en autoriseret baseline er ingen baseline
+        return {}
+    return rec if isinstance(rec, dict) else {}
+
+
+def authorize_delivery_baseline(*, owner_user_id: str, assignment_id: str, base_sha: str,
+                                reason: str = "") -> dict[str, Any]:
+    """Eksplicit, autoriseret korrektion af hvilken commit en leverance maales fra.
+
+    Worktree'ets registrerede base_commit er sat ved provisionering og kan vaere
+    forkert. Korrektionen er ikke et gaet: den kraever platformens ejer, en
+    begrundelse, og at den angivne base findes i hovedrepoets objektlager og er
+    forfader til leverancens HEAD. Resultatet gemmes som artefakt bundet til
+    source-SHA, trae og diff-checksum.
+    """
+    from core.services.agent_model_policy import is_platform_owner
+    if not is_platform_owner(owner_user_id):
+        return _err("POLICY_DENIED", "kun platformens ejer kan autorisere en korrigeret leverance-baseline")
+    base = str(base_sha or "").strip()
+    if not base:
+        return _err("INVALID_SCOPE", "base_sha mangler")
+    if not str(reason or "").strip():
+        return _err("INVALID_SCOPE", "en korrigeret baseline kraever en begrundelse")
+    from core.runtime import db_agent_contract as c
+    b = c.get_assignment(assignment_id=str(assignment_id or "").strip(), owner_user_id=owner_user_id)
+    if b is None:
+        return _err("INVALID_SCOPE", "ukendt assignment")
+    if b["status"] not in ASSIGNMENT_TERMINAL:
+        return _err("INVALID_TRANSITION", f"builderen er ikke faerdig ({b['status']})")
+    from core.services import agent_worktrees as _wtm
+    wt = _wtm.get_for_assignment(owner_user_id=owner_user_id, assignment_id=b["assignment_id"]) or {}
+    gitdir = _private_gitdir(wt)
+    if not gitdir:
+        return _err("EVIDENCE_UNAVAILABLE", "agentens private gitdir findes ikke")
+    head = _git_bytes(gitdir, ["rev-parse", "HEAD"])
+    source = head.decode().strip() if head else ""
+    if not source:
+        return _err("EVIDENCE_UNAVAILABLE", "leverancen har ingen commit")
+    repo = str(wt.get("repo_path") or "")
+    repo_gitdir = os.path.join(repo, ".git") if repo and os.path.isdir(os.path.join(repo, ".git")) else repo
+    if _git_bytes(repo_gitdir, ["cat-file", "-t", base]) is None:
+        return _err("INVALID_SCOPE", "den angivne base findes ikke i hovedrepoets objektlager")
+    if _git_bytes(gitdir, ["merge-base", "--is-ancestor", base, source]) is None:
+        return _err("INVALID_SCOPE", "den angivne base er ikke forfader til leverancen")
+    raw = _git_bytes(gitdir, ["diff", "--binary", "--no-ext-diff", f"{base}..{source}"])
+    if raw is None or not raw.strip():
+        return _err("EVIDENCE_UNAVAILABLE", "leverancens diff kunne ikke genereres eller er tom")
+    tree = (_git_bytes(gitdir, ["rev-parse", f"{source}^{{tree}}"]) or b"").decode().strip()
+    names = (_git_bytes(gitdir, ["diff", "--name-status", "--no-renames", f"{base}..{source}"])
+             or b"").decode("utf-8", "replace")
+    file_status = []
+    for line in names.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        file_status.append({"status": parts[0].strip()[:1], "path": parts[-1]})
+    try:
+        outcome = json.loads(b["outcome_json"] or "{}")
+    except ValueError:
+        outcome = {}
+    run_id = str(outcome.get("last_run_id") or "")
+    agent_id = str(b.get("agent_id") or "")
+    if not (run_id and agent_id):
+        return _err("EVIDENCE_UNAVAILABLE", "builderens afsluttende run er ukendt")
+    manifest = {"assignment_id": b["assignment_id"], "base_sha": base, "source_sha": source,
+                "tree_sha": tree, "diff_sha256": hashlib.sha256(raw).hexdigest(),
+                "files": [f["path"] for f in file_status], "file_status": file_status,
+                "reason": str(reason)[:500], "authorized_by": owner_user_id}
+    try:
+        art.write_artifact(agent_id=agent_id, run_id=run_id, name=DELIVERY_BASELINE_ARTIFACT,
+                           data=json.dumps(manifest, ensure_ascii=False, indent=2),
+                           assignment_id=b["assignment_id"], owner_user_id=owner_user_id)
+    except Exception:  # noqa: BLE001 - en ikke-gemt baseline er en afvisning
+        logger.warning("den autoriserede baseline kunne ikke gemmes for %s", assignment_id, exc_info=True)
+        return _err("EVIDENCE_UNAVAILABLE", "den autoriserede baseline kunne ikke gemmes")
+    return {"status": "ok", **manifest}
+
+
 def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str, Any]:
     """Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum.
 
@@ -566,7 +662,16 @@ def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str,
     # 16/12-2026: at en commit FINDES i objektlageret er ikke det samme som at den er
     # assignmentets AFTALTE grundlag. Worktree'et bærer sin base_commit fra oprettelsen;
     # den skal være en forfader til source, ellers er leverancen ikke til at afgraense.
-    agreed = str(worktree.get("base_commit") or "").strip()
+    # En forkert registreret base maa ikke gaettes frem: den korrigeres gennem
+    # ``authorize_delivery_baseline`` og laeses herfra som det autoritative grundlag.
+    auth = _authorized_baseline(worktree)
+    if auth:
+        if str(auth.get("source_sha") or "") != source:
+            return {"status": "unavailable",
+                    "reason": "den autoriserede baseline gaelder en anden commit end leverancens HEAD"}
+        agreed = str(auth.get("base_sha") or "").strip()
+    else:
+        agreed = str(worktree.get("base_commit") or "").strip()
     if not agreed:
         return {"status": "unavailable",
                 "reason": "assignmentet har ingen aftalt base-commit - leverancen kan ikke afgraenses"}
@@ -585,9 +690,24 @@ def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str,
     tree = (_git_bytes(gitdir, ["rev-parse", f"{source}^{{tree}}"]) or b"").decode().strip()
     names = (_git_bytes(gitdir, ["diff", "--name-status", "--no-renames", f"{base}..{source}"])
              or b"").decode("utf-8", "replace")
+    file_status = []
+    for line in names.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        file_status.append({"status": parts[0].strip()[:1], "path": parts[-1]})
+    diff_sha = hashlib.sha256(raw).hexdigest()
+    if auth:
+        if str(auth.get("tree_sha") or "") != tree:
+            return {"status": "unavailable",
+                    "reason": "leverancen matcher ikke den autoriserede baseline (trae)"}
+        if str(auth.get("diff_sha256") or "") != diff_sha:
+            return {"status": "unavailable",
+                    "reason": "leverancen matcher ikke den autoriserede baseline (diff-checksum)"}
     return {"status": "ok", "gitdir": gitdir, "source_sha": source, "base_sha": base,
-            "tree_sha": tree, "diff": raw, "diff_sha256": hashlib.sha256(raw).hexdigest(),
-            "files": [line.split("\t", 1)[-1] for line in names.splitlines() if line.strip()],
+            "tree_sha": tree, "diff": raw, "diff_sha256": diff_sha,
+            "files": [f["path"] for f in file_status], "file_status": file_status,
+            "baseline_authorized": bool(auth),
             "requirements_sha256": hashlib.sha256(requirements.encode("utf-8")).hexdigest()}
 
 
@@ -601,17 +721,28 @@ def _store_review_transfer(*, owner_user_id: str, assignment_id: str, agent_id: 
     manifest["builder_run_id"] = run_id
     try:
         if run_id and agent_id:
-            art.write_artifact(agent_id=agent_id, run_id=run_id, name=REVIEW_DIFF_ARTIFACT,
-                               data=transfer["diff"], assignment_id=assignment_id,
-                               owner_user_id=owner_user_id)
+            diff_rec = art.write_artifact(agent_id=agent_id, run_id=run_id, name=REVIEW_DIFF_ARTIFACT,
+                                          data=transfer["diff"], assignment_id=assignment_id,
+                                          owner_user_id=owner_user_id)
             rec = art.write_artifact(agent_id=agent_id, run_id=run_id, name=REVIEW_TRANSFER_ARTIFACT,
                                      data=json.dumps(manifest, ensure_ascii=False, indent=2),
                                      assignment_id=assignment_id, owner_user_id=owner_user_id)
             path = str(rec.get("path") or "")
-            if not path or not os.path.isfile(path):
+            diff_path = str(diff_rec.get("path") or "")
+            if not path or not os.path.isfile(path) or not diff_path or not os.path.isfile(diff_path):
                 logger.warning("review-overdragelsen blev ikke skrevet til disk for %s", assignment_id)
                 return {}
-            return {"path": path,
+            # 16/12-2026: verificér den FAKTISKE diff-fil paa disk - en reference er ikke bevis.
+            try:
+                with open(diff_path, "rb") as fh:
+                    on_disk = fh.read()
+            except OSError:
+                logger.warning("review-diff-artefaktet kunne ikke laeses for %s", assignment_id)
+                return {}
+            if hashlib.sha256(on_disk).hexdigest() != str(transfer.get("diff_sha256") or ""):
+                logger.warning("review-diff-artefaktets checksum matcher ikke overdragelsen for %s", assignment_id)
+                return {}
+            return {"path": path, "diff_path": diff_path, "diff_sha256": transfer["diff_sha256"],
                     "ref": art.artifact_ref(run_id, REVIEW_TRANSFER_ARTIFACT),
                     "diff_ref": art.artifact_ref(run_id, REVIEW_DIFF_ARTIFACT)}
     except Exception:  # noqa: BLE001 - en ikke-gemt overdragelse maa ikke blive et review
@@ -620,32 +751,81 @@ def _store_review_transfer(*, owner_user_id: str, assignment_id: str, agent_id: 
 
 
 def _reviewer_access_preflight(*, worktree: dict[str, Any], transfer_refs: dict[str, str],
-                               diff_afkortet: bool, model: str) -> dict[str, Any]:
-    """Kan revieweren FAKTISK naa materialet gennem sin rutes autoriserede vaerktoejer?
+                               diff_afkortet: bool, model: str,
+                               owner_user_id: str = "", origin_session_id: str = "") -> dict[str, Any]:
+    """Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer?
 
-    Tre ting skal holde, foer et review sendes: (1) worktree-stien findes og er laesbar
-    for den rolle der dispatches, (2) den gemte komplette diff ligger paa disk naar
-    prompten er afkortet, og (3) ruten er en der har laesevaerktoejer. En manglende
-    adgang er en afvisning - ikke en advarsel i prompten.
+    Ruten afgoeres af ``model`` med samme ``cli_route`` som facaden bruger:
+    * CLI-ruter (claude-cli/codex-cli/agy-cli) koerer som samme OS-bruger paa vaerten med
+      builderens bevarede worktree som cwd; laesning er tilladt i deres read-only sandkasse.
+    * Agent-puljen koerer i en worker hvis filvaerktoejer er bundet til sessionens
+      workspace-rod (mandatet); en sti uden for roden afvises mekanisk (MANDATE_DENIED).
+
+    Derudover verificeres den FAKTISKE diff-artefakt: fil, stoerrelse og checksum mod
+    overdragelsen. En manglende adgang er en afvisning foer modelkaldet - ikke en advarsel.
     """
+    from core.services.agent_cli_backend import cli_route, _cli_tools_for_policy, resolve_executable
     from core.services.agent_runtime_base import tools_for_policy
-    rolle_vaerktoejer = set(tools_for_policy("read-only-runtime"))
-    if not (rolle_vaerktoejer & {"read_file", "search", "find_files"}):
-        return {"status": "unavailable", "reason": "reviewer-rollen har ingen laesevaerktoejer"}
+
+    route = cli_route(model)
+    if route:
+        provider = route[0]
+        cli_tools = [t.strip() for t in _cli_tools_for_policy("read-only-runtime").split(",") if t.strip()]
+        if not (set(cli_tools) & {"Read", "Bash"}):
+            return {"status": "unavailable", "reason": f"CLI-ruten {provider} har ingen laesevaerktoejer"}
+        if not resolve_executable(provider):
+            return {"status": "unavailable", "reason": f"CLI-executable for {provider} findes ikke"}
+        rute_navn = provider
+
+        def kan_laese(p: str) -> bool:
+            return bool(p) and os.path.exists(p) and os.access(p, os.R_OK)
+    else:
+        rolle_vaerktoejer = set(tools_for_policy("read-only-runtime"))
+        if not (rolle_vaerktoejer & {"read_file", "search", "find_files"}):
+            return {"status": "unavailable", "reason": "reviewer-rollen har ingen laesevaerktoejer"}
+        roots: list[str] = []
+        if owner_user_id and origin_session_id:
+            try:
+                from core.services import agent_task_facade as _facade
+                _, ws = _facade._session_scope(owner_user_id, origin_session_id)
+                ws = os.path.realpath(ws) if ws else ""
+                roots = [ws] if ws else []
+            except Exception:  # noqa: BLE001 - ukendt rod er ingen adgang
+                logger.warning("kunne ikke afgoere reviewerens workspace-rod", exc_info=True)
+        rute_navn = "agent-puljen"
+
+        def kan_laese(p: str) -> bool:
+            if not p or not roots:
+                return False
+            rp = os.path.realpath(p)
+            return any(rp == r or rp.startswith(r.rstrip("/") + "/") for r in roots)
+
     path = str(worktree.get("path") or "")
     if not path or not os.path.isdir(path):
         if diff_afkortet:
             return {"status": "unavailable",
                     "reason": "worktree-stien findes ikke og diffen er afkortet - resten er utilgaengeligt"}
-    elif not os.access(path, os.R_OK | os.X_OK):
+    elif not diff_afkortet and not os.access(path, os.R_OK | os.X_OK):
         return {"status": "unavailable", "reason": "worktree-stien er ikke laesbar for revieweren"}
     if diff_afkortet:
-        ref_path = str(transfer_refs.get("path") or "")
-        if not ref_path or not os.path.isfile(ref_path):
+        if path and os.path.isdir(path) and not kan_laese(path):
+            return {"status": "unavailable",
+                    "reason": f"worktree-stien ligger uden for det reviewerens rute ({rute_navn}) kan laese"}
+        diff_path = str(transfer_refs.get("diff_path") or "")
+        if not diff_path or not os.path.isfile(diff_path):
             return {"status": "unavailable",
                     "reason": "den komplette diff er ikke gemt paa disk - en afkortet prompt kan ikke baere en dom"}
+        try:
+            with open(diff_path, "rb") as fh:
+                on_disk = fh.read()
+        except OSError:  # ulaeselig fil er en afvisning, ikke en undtagelse
+            return {"status": "unavailable", "reason": "den gemte diff kunne ikke laeses"}
+        if hashlib.sha256(on_disk).hexdigest() != str(transfer_refs.get("diff_sha256") or ""):
+            return {"status": "unavailable", "reason": "den gemte diff matcher ikke overdragelsens checksum"}
+        if not kan_laese(diff_path):
+            return {"status": "unavailable",
+                    "reason": f"den gemte diff ligger uden for det reviewerens rute ({rute_navn}) kan laese"}
     return {"status": "ok"}
-
 
 def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assignment_id: str, requirements: str,
                     parent_run_id: str = "", budget_tokens: int = 0, idempotency_key: str = "",
@@ -708,6 +888,15 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
                            + _transfer["base_sha"] + " (tree " + _transfer["tree_sha"] + ", "
                            + str(len(_transfer["files"])) + " filer).")
     else:
+        # 16/12-2026: en leverance med commits i agentens private gitdir maa ikke falde
+        # tilbage til worktree-/artefakt-diffen (pilot: 759 filer / 8,1 MB). Kan den
+        # autoritative baseline ikke etableres, er svaret en AFVISNING.
+        if _private_gitdir(_wt):
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "leverancen har commits i agentens private gitdir, men dens autoritative "
+                        "baseline kunne ikke etableres (" + str(_transfer.get("reason") or "ukendt")
+                        + ") - en forkert registreret baseline skal korrigeres gennem en eksplicit, "
+                          "autoriseret overdragelse; intet review sendes")
         _diff_full, _diff_sha = _read(owner_user_id, b["assignment_id"], "diff.patch",
                                       DIFF_ARTIFACT_LIMIT, run_id=_run)
         # Frisk diff fra worktreet mod base, naar commit-grundlaget ikke findes (0-byte
@@ -734,7 +923,9 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # worktree-stien og den gemte diff? Ellers afvises foer modelkaldet - en afkortet
     # prompt maa ikke kunne ende i en godkendelse af materiale revieweren ikke saa.
     _adgang = _reviewer_access_preflight(worktree=_wt, transfer_refs=_transfer_refs,
-                                         diff_afkortet=_diff_afkortet, model=model)
+                                         diff_afkortet=_diff_afkortet, model=model,
+                                         owner_user_id=owner_user_id,
+                                         origin_session_id=origin_session_id)
     if _adgang.get("status") != "ok":
         return _err("EVIDENCE_UNAVAILABLE",
                     "revieweren kan ikke tilgaa materialet gennem sin rutes vaerktoejer: "
@@ -758,7 +949,7 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
             "Den komplette diff ligger i artefaktet "
             + str(_transfer_refs.get("diff_ref") or "diff.patch")
             + " (sha256 " + _diff_sha + ") og paa "
-            + str(_transfer_refs.get("path") or "builderens artefakt-mappe") + ".")
+            + str(_transfer_refs.get("diff_path") or _transfer_refs.get("path") or "builderens artefakt-mappe") + ".")
     evidence.append(_leverance_note + "\nFAKTISKE AENDRINGER (diff):\n"
                     + (diff or "(ingen diff - arbejdet kan ikke efterproeves)"))
     if changes:

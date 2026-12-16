@@ -1060,3 +1060,129 @@ def test_artifact_tail_after_four_million_characters_changes_review_basis(rv, na
     assert second["status"] == "accepted"
     assert second["replayed"] is False
     assert second["assignment_id"] != first["assignment_id"]
+
+
+# --- 16/12-2026: den positive kaede - overdragelse -> review -> persisteret dom -> integrationskontrol ---
+
+def test_hele_kaeden_med_privat_gitdir_autoriseret_baseline_og_stor_diff(rv, tmp_path, monkeypatch):
+    """Positiv kaede: rigtig privat gitdir, autoriseret baseline, diff > 20.000 tegn og
+    reviewer med verificeret adgang. Beviser hele vejen fra overdragelse til persisteret
+    reviewdom og integrationskontrol."""
+    import os
+    import subprocess
+
+    from core.runtime import db_agent_artifacts as art
+    from core.runtime.db_agent_approvals import get_review_basis
+    from core.runtime.db_agent_runtime import update_agent_run
+    from core.services import agent_council as A
+    from core.services import agent_integration as ai
+    from core.services import agent_integration_policy as pol
+    import core.services.agent_model_policy as mp
+
+    def git(*args, cwd):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                              cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git("init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("base\n")
+    git("add", "-A", cwd=repo)
+    git("commit", "-qm", "base", cwd=repo)
+    base = git("rev-parse", "HEAD", cwd=repo)
+    # forkert registreret base: et senere commit paa main - ikke forfader til leverancen
+    (repo / "a.txt").write_text("base\nsenere\n")
+    git("commit", "-qam", "senere", cwd=repo)
+    wrong = git("rev-parse", "HEAD", cwd=repo)
+
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    (wt / "a.txt").write_text("base\n")
+    (wt / "stor.txt").write_text("x" * 25000 + "\n")
+    pg = tmp_path / "wt.gitdir"
+    subprocess.run(["git", "init", "-q", "--bare", str(pg)], check=True, capture_output=True)
+    (pg / "objects" / "info" / "alternates").write_text(str(repo / ".git" / "objects") + "\n")
+    env = {**os.environ, "GIT_DIR": str(pg), "GIT_WORK_TREE": str(wt),
+           "GIT_INDEX_FILE": str(tmp_path / "pg.idx"),
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    subprocess.run(["git", "add", "-A"], cwd=wt, env=env, check=True, capture_output=True)
+    tree = subprocess.run(["git", "write-tree"], env=env, capture_output=True, text=True, check=True).stdout.strip()
+    source = subprocess.run(["git", "commit-tree", tree, "-p", base, "-m", "leverance"],
+                            env=env, capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["git", "update-ref", "refs/heads/x", source], env=env, check=True, capture_output=True)
+    (pg / "HEAD").write_text("ref: refs/heads/x\n")
+
+    b = rv.builder(diff="", changes='{"files":["stor.txt"]}')
+    conn = rv.cn.c_._conn()
+    conn.execute(
+        "INSERT INTO agent_worktrees (worktree_id, assignment_id, agent_id, owner_user_id, target, "
+        "repo_path, base_commit, branch, path, gitdir, status, created_at, updated_at) "
+        "VALUES ('wt-kaede', ?, ?, ?, 'runtime-container', ?, ?, 'agent/x', ?, ?, 'retained', "
+        "'2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z')",
+        (b["assignment_id"], b["agent_id"], O, str(repo), wrong, str(wt), str(repo / ".git")))
+    conn.commit()
+
+    # reviewerens workspace-rod er tmp_path (baade worktree og artefakter ligger under den)
+    monkeypatch.setattr("core.services.agent_task_facade._session_scope",
+                        lambda o, s: ("repo", str(tmp_path)))
+
+    # 1) forkert baseline -> AFVISNING; ingen 759-filers fallback
+    afvist = rv.review(b["assignment_id"])
+    assert afvist["status"] == "error" and afvist["code"] == "EVIDENCE_UNAVAILABLE"
+    rv.cn.run_all()
+    assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
+
+    # 2) eksplicit, autoriseret korrektion af baselinen (platformens ejer)
+    with monkeypatch.context() as m:
+        m.setattr(mp, "is_platform_owner", lambda uid: True)
+        auth = A.authorize_delivery_baseline(owner_user_id=O, assignment_id=b["assignment_id"],
+                                             base_sha=base,
+                                             reason="worktree var oprettet paa en forkert commit")
+    assert auth["status"] == "ok", auth
+    assert auth["base_sha"] == base and auth["source_sha"] == source
+
+    # 3) overdragelsen binder nu den rigtige range
+    wt_row = dict(rv.cn.c_._conn().execute(
+        "SELECT * FROM agent_worktrees WHERE worktree_id='wt-kaede'").fetchone())
+    t = A.review_transfer(worktree=wt_row, requirements="krav")
+    assert t["status"] == "ok", t
+    assert t["base_sha"] == base and t["source_sha"] == source and t["tree_sha"] == tree
+    assert len(t["diff"]) > A.EVIDENCE_DIFF_CHARS
+    assert t["baseline_authorized"] is True
+    assert [f["path"] for f in t["file_status"]] == ["stor.txt"]
+
+    # 4) reviewet sendes med den komplette diff gemt som artefakt
+    review = rv.review(b["assignment_id"])
+    assert review["status"] == "accepted", review
+    assert review["evidence"]["diff_chars"] == A.EVIDENCE_DIFF_CHARS
+    rv.cn.run_all()
+    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][-1]
+    assert "DIFFEN ER AFKORTET" in prompt and t["diff_sha256"] in prompt
+    assert f"LEVERANCEN: commit {source} oven paa {base}" in prompt
+
+    run_id = rv.cn.c_._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
+    diff_art = art.read_artifact(owner_user_id=O, ref=art.artifact_ref(run_id, A.REVIEW_DIFF_ARTIFACT),
+                                 limit=4_000_000)
+    assert diff_art["status"] == "ok" and diff_art["sha256"] == t["diff_sha256"]
+    basis = get_review_basis(reviewer_assignment_id=review["assignment_id"])
+    assert basis["diff_sha256"] == t["diff_sha256"]
+
+    # 5) dommen persisteres mod samme evidensgrundlag
+    rrun = rv.cn.c_._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=?", (review["assignment_id"],)).fetchone()[0]
+    text = "Gennemgang faerdig.\nDOM: approved"
+    update_agent_run(rrun, status="completed", output_summary=text,
+                     output_payload_json=json.dumps({"text": text}))
+    rec = pol.record_review(owner_user_id=O, builder_assignment_id=b["assignment_id"],
+                            reviewer_assignment_id=review["assignment_id"], verdict="approved")
+    assert rec["status"] == "ok", rec
+    assert rec["diff_sha256"] == t["diff_sha256"]
+
+    # 6) integrationskontrollen genkender den reviewede leverance
+    snap = ai._snapshot(wt_row)
+    assert snap["evidence"] == "commit-range" and snap["diff_sha256"] == t["diff_sha256"]
+    assert snap["source_sha"] == source and snap["tree_sha"] == tree and snap["base_commit"] == base
+    ok, rid, why = pol._review_ok(b["assignment_id"], t["diff_sha256"])
+    assert ok and rid and why == ""

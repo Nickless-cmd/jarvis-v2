@@ -84,10 +84,12 @@ def _snapshot(wt: dict[str, Any]) -> dict[str, Any]:
     from core.services.agent_council import review_transfer
     transfer = review_transfer(worktree=wt, requirements="")
     if transfer.get("status") == "ok":
-        return {"worktree_id": wt["worktree_id"], "branch": wt["branch"], "base_commit": wt["base_commit"],
+        return {"worktree_id": wt["worktree_id"], "branch": wt["branch"], "base_commit": transfer["base_sha"],
                 "repo": wt["repo_path"], "diff_sha256": transfer["diff_sha256"],
                 "files": len(transfer["files"]),
-                "files_preview": transfer["files"][:PREVIEW_FILES],
+                "files_preview": [f"{f['status']} {f['path']}" for f in
+                                  (transfer.get("file_status") or [])[:PREVIEW_FILES]],
+                "file_status": transfer.get("file_status") or [],
                 "source_sha": transfer["source_sha"], "tree_sha": transfer["tree_sha"],
                 "evidence": "commit-range"}
     diff = g.diff_against(wt["gitdir"], wt["path"], wt["base_commit"])
@@ -259,8 +261,88 @@ def _attributed_message(message: str, approval: dict[str, Any]) -> str:
     return render_attributed_message(message, attribution)
 
 
+def _rev_blob(repo: str, rev: str, path: str) -> str:
+    """Blob-id for ``rev:path``, eller tom streng naar stien ikke findes i revisionen."""
+    proc = g.run_git(["rev-parse", "--verify", "-q", f"{rev}:{path}"], cwd=repo, check=False)
+    return proc.stdout.decode().strip() if proc.returncode == 0 else ""
+
+
+def _verify_integration_tree(repo: str, tree: str, transfer: dict[str, Any], head: str) -> list[str]:
+    """Efterproev det FAKTISKE integrationstrae mod den reviewede leverance."""
+    problems: list[str] = []
+    for f in transfer.get("file_status") or []:
+        path, st = str(f["path"]), str(f.get("status") or "M")[:1].upper()
+        head_blob = _rev_blob(repo, head, path)
+        base_blob = _rev_blob(repo, transfer["base_sha"], path)
+        got = _rev_blob(repo, tree, path)
+        if st == "D":
+            if got and head_blob == base_blob:
+                problems.append(f"{path}: slettet i leverancen men findes i integrationstraeet")
+            continue
+        want = _rev_blob(repo, transfer["tree_sha"], path)
+        if (not want or got != want) and head_blob == base_blob:
+            problems.append(f"{path}: integrationstraeet baerer ikke det reviewede indhold")
+    return problems
+
+
+def _merge_verified(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any], head: str) -> dict[str, Any]:
+    """Integration bundet til det VERIFICEREDE source-trae (commit-range), ikke worktreets index.
+
+    Traeet hentes fra agentens private gitdir til repoets objektlager, committes ovenpaa den
+    verificerede base, og den faktiske fletning efterproeves FOER nogen ref-mutation.
+    """
+    from core.services.agent_council import review_transfer, _private_gitdir
+    repo, assignment = wt["repo_path"], approval["assignment_id"]
+    transfer = review_transfer(worktree=wt, requirements="")
+    if (transfer.get("status") != "ok"
+            or transfer.get("source_sha") != args.get("source_sha")
+            or transfer.get("tree_sha") != args.get("tree_sha")
+            or transfer.get("diff_sha256") != args.get("diff_sha256")):
+        return {"status": "failed", "error_code": "DIFF_CHANGED",
+                "summary": "leverancen matcher ikke den godkendte overdragelse - anmod igen"}
+    gitdir = _private_gitdir(wt)
+    if not gitdir:
+        return {"status": "failed", "error_code": "EVIDENCE_UNAVAILABLE", "summary": "privat gitdir mangler"}
+    g.run_git(["fetch", "--no-tags", "--no-write-fetch-head", gitdir, transfer["source_sha"]],
+              cwd=repo, check=False)
+    typ = g.run_git(["cat-file", "-t", transfer["tree_sha"]], cwd=repo, check=False)
+    if typ.returncode != 0 or typ.stdout.decode().strip() != "tree":
+        return {"status": "failed", "error_code": "EVIDENCE_UNAVAILABLE",
+                "summary": "leverancens trae kunne ikke hentes til repoets objektlager"}
+    agent_commit = g.commit_tree(repo, transfer["tree_sha"], [transfer["base_sha"]],
+                                 _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval))
+    ref = f"refs/heads/integrate/{g.safe_name(assignment, 'assignment_id')}"
+    if g.ref_exists(repo, ref):
+        return {"status": "failed", "error_code": "BRANCH_EXISTS", "summary": f"{ref} findes allerede"}
+    tree, conflicts = g.merge_tree(repo, head, agent_commit)
+    if tree is None:
+        return {"status": "conflict", "error_code": "MERGE_CONFLICT", "conflicts": conflicts,
+                "summary": f"konflikt i {len(conflicts)} fil(er) ift. repoets nuvaerende HEAD: {', '.join(conflicts[:10])}"}
+    problems = _verify_integration_tree(repo, tree, transfer, head)
+    if problems:
+        return {"status": "failed", "error_code": "INTEGRATION_TREE_MISMATCH",
+                "summary": "integrationstraeet matcher ikke den reviewede leverance: " + "; ".join(problems[:10])}
+    # Foerst nu ref-mutationerne.
+    frem = g.commits_since(wt["gitdir"], wt["path"], wt["base_commit"])
+    g.set_ref(repo, f"refs/heads/{wt['branch']}", agent_commit, frem[0] if frem else wt["base_commit"])
+    merged = g.commit_tree(repo, tree, [head, agent_commit],
+                           _attributed_message(f"Integrate agent work {assignment}", approval))
+    for commit, base in ((merged, head), (agent_commit, transfer["base_sha"])):
+        record_authorization(
+            approval_id=approval["approval_id"], assignment_id=assignment, repo=repo,
+            target_ref=args["target_ref"], target_commit=base, integrate_commit=commit,
+            diff_sha256=args["diff_sha256"])
+    g.create_ref(repo, ref, merged)
+    return {"status": "integrated", "integrate_branch": ref.removeprefix("refs/heads/"), "commit": merged,
+            "agent_branch": wt["branch"], "agent_commit": agent_commit, "merged_into": head,
+            "summary": f"integreret i gren {ref.removeprefix('refs/heads/')} (ovenpaa {head[:12]}); "
+                       f"fast-forward din hovedgren selv: git merge --ff-only {ref.removeprefix('refs/heads/')}"}
+
+
 def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any], head: str) -> dict[str, Any]:
     """Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base)."""
+    if str(args.get("evidence") or "") == "commit-range" and args.get("tree_sha") and args.get("source_sha"):
+        return _merge_verified(wt, approval, args, head)
     repo = wt["repo_path"]
     assignment = approval["assignment_id"]
     # Grenen kan vaere flyttet frem siden anmodningen: agenten (eller en operatoer) kan selv have

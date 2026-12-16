@@ -227,8 +227,12 @@ def decide_integration(*, approval_id: str, mandate_id: str, test_argv: list[str
     try:
         wt = ai._retained_worktree(r["owner_user_id"], r["assignment_id"])
         now = ai._snapshot(wt)
-        # The FULL list from the worktree: ``files_preview`` in the approval is cut for display.
-        changed = ai.g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
+        if str(now.get("evidence") or "") == "commit-range" and now.get("file_status"):
+            # Samme evidensgrundlag som reviewet: den verificerede commit-range.
+            changed = list(now["file_status"])
+        else:
+            # The FULL list from the worktree: ``files_preview`` in the approval is cut for display.
+            changed = ai.g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
     except Exception as exc:  # returneres som fejl til kalderen
         return _refuse("NO_WORKTREE", str(exc)[:200])
     if now["diff_sha256"] != args.get("diff_sha256"):

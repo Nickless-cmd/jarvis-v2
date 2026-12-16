@@ -13,6 +13,10 @@ import re
 
 from fastapi import HTTPException, Request
 
+#: Every tool a pilot receipt may stand for (always with ``{}`` arguments). Old
+#: receipts do not record which one, so entries must never be removed.
+PILOT_TOOLS = frozenset({'list_side_tasks', 'list_my_routines'})
+
 
 def enabled() -> bool:
     try:
@@ -85,7 +89,7 @@ def resolve(request: Request, workspace: str, session_id: str, message_id: str) 
     except (ValueError, RecursionError):
         node = None
     if (not isinstance(node, dict) or set(node) - {'type', 'tool', 'arguments', 'label', 'title'}
-            or node.get('type') != 'tool' or node.get('tool') not in {'list_side_tasks', 'list_my_routines'}
+            or node.get('type') != 'tool' or node.get('tool') not in PILOT_TOOLS
             or node.get('arguments') != {} or not isinstance(node.get('label'), str)
             or not node['label'].strip()):
         raise HTTPException(status_code=403, detail='Fladens handling kan ikke verificeres.')

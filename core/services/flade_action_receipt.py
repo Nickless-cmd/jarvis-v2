@@ -9,6 +9,18 @@ They count towards, and block, every node with that tool and arguments. Each nod
 claim is also mirrored into the legacy slot, so that rolled-back code still sees
 it. ``mirror:<slot>:<node action id>`` rows tell mirror slots from real legacy
 rows, and a mirror slot stays unresolved while any of its members is.
+
+Three identities are kept apart. *Node*: which button (``std:<node>:<n>``).
+*Transport*: the pilot client's ``actionId``, which only dedupes its own retries.
+*Effect*: the underlying call (message, tool, arguments), stored in the legacy
+slot ``std:<effect>:<n>``. Both paths reserve the effect slot, so neither a flag
+switch nor a second client can run an unresolved effect again.
+
+A pilot row from before this binding has no ``bound:<actionId>`` marker, and its
+hash cannot be turned back into an effect. It therefore acts as a tombstone for
+every effect the pilot could run, within its conversation: settled rows count in
+the revision, unresolved ones block. It is read live, never migrated once, so
+rows written by a rolled-back server are covered too.
 """
 from __future__ import annotations
 
@@ -42,6 +54,16 @@ def _schema(conn) -> None:
     conn.execute('DROP TRIGGER IF EXISTS flade_action_receipts_session_delete')
     conn.execute('''CREATE TRIGGER flade_action_receipts_session_delete
         AFTER DELETE ON chat_sessions BEGIN SELECT 1; END''')
+    # Fence rolled-back pilot code, which only knows its transport id: it may not
+    # admit a new one in a conversation that already holds effect receipts.
+    conn.execute('''CREATE TRIGGER IF NOT EXISTS flade_action_receipts_effect_fence
+        BEFORE INSERT ON flade_action_receipts
+        WHEN instr(NEW.action_id, ':') = 0
+         AND NOT EXISTS (SELECT 1 FROM flade_action_receipts WHERE principal = NEW.principal
+             AND conversation = NEW.conversation AND action_id = 'bound:' || NEW.action_id)
+         AND EXISTS (SELECT 1 FROM flade_action_receipts WHERE principal = NEW.principal
+             AND conversation = NEW.conversation AND substr(action_id, 1, 4) = 'std:')
+        BEGIN SELECT RAISE(ABORT, 'flade effect receipts require upgraded workers'); END''')
 
 
 def migrate() -> None:
@@ -135,13 +157,26 @@ def _rows(conn, principal: str, workspace: str, conversation: str,
     ).fetchall()]
 
 
+def _unbound_pilot_rows(conn, principal: str, conversation: str) -> list[tuple[str, str | None]]:
+    """Pilot rows without an effect binding. Not filtered by workspace: wider is safer."""
+    return [(row[0], row[1]) for row in conn.execute(
+        'SELECT action_id, outcome FROM flade_action_receipts AS r '
+        "WHERE principal=? AND conversation=? AND instr(action_id, ':')=0 AND NOT EXISTS ("
+        'SELECT 1 FROM flade_action_receipts WHERE principal=r.principal '
+        "AND conversation=r.conversation AND action_id='bound:' || r.action_id)",
+        (principal, conversation),
+    ).fetchall()]
+
+
 def _state(conn, principal: str, workspace: str, conversation: str,
-           node: str, legacy: str) -> tuple[int, str | None]:
+           node: str, legacy: str, pilot_effect: bool) -> tuple[int, str | None]:
     scope = (principal, workspace, conversation)
     # 'mirror:<slot>:std:<node>:<n>' -> '<slot>'
     mirrored = {marker[len('mirror:'):].split(':std:', 1)[0]
                 for marker, _ in _rows(conn, *scope, 'mirror:' + legacy)}
     old = [row for row in _rows(conn, *scope, legacy) if row[0] not in mirrored]
+    if pilot_effect:
+        old += _unbound_pilot_rows(conn, principal, conversation)
     own = _rows(conn, *scope, node)
     current = sum(outcome in _SETTLED for _, outcome in old + own)
     for action_id, outcome in own:
@@ -150,22 +185,23 @@ def _state(conn, principal: str, workspace: str, conversation: str,
     return current, next((a for a, outcome in old if outcome not in _SETTLED), None)
 
 
-def node_state(principal: str, workspace: str, conversation: str,
-               node: str, legacy: str) -> tuple[int, str | None]:
+def node_state(principal: str, workspace: str, conversation: str, node: str,
+               legacy: str, *, pilot_effect: bool = False) -> tuple[int, str | None]:
     """``(revision, unresolved action id or None)`` for one node's action.
 
     The revision counts settled dispatches under the node key and under the
     legacy key, so a receipt written before the upgrade keeps its effect.
+    ``pilot_effect``: the pilot could have run this call, so unbound rows apply.
     """
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         _schema(conn)
-        return _state(conn, principal, workspace, conversation, node, legacy)
+        return _state(conn, principal, workspace, conversation, node, legacy, pilot_effect)
 
 
 def claim_node(principal: str, workspace: str, conversation: str, node: str,
-               legacy: str, content_revision: int,
-               payload: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+               legacy: str, content_revision: int, payload: dict[str, Any], *,
+               pilot_effect: bool = False) -> tuple[str, dict[str, Any] | None]:
     """Claim ``node<revision>`` and mirror it into the legacy slot, atomically."""
     secret = _secret()
     scope = (principal, workspace, conversation)
@@ -175,7 +211,7 @@ def claim_node(principal: str, workspace: str, conversation: str, node: str,
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         _schema(conn)
-        current, unresolved = _state(conn, *scope, node, legacy)
+        current, unresolved = _state(conn, *scope, node, legacy, pilot_effect)
         known = conn.execute(
             'SELECT 1 FROM flade_action_receipts WHERE principal=? AND conversation=? AND action_id=?',
             (principal, conversation, action_id),
@@ -197,6 +233,66 @@ def claim_node(principal: str, workspace: str, conversation: str, node: str,
                 (*scope, row_id, row_hash),
             )
         return state
+
+
+def claim_effect(principal: str, workspace: str, conversation: str, action_id: str,
+                 effect: str, content_revision: int,
+                 payload: dict[str, Any]) -> tuple[str, dict[str, Any] | None, int]:
+    """Reserve a pilot transport id together with the effect slot, atomically.
+
+    Returns ``(state, previous, revision)``. A known ``action_id`` answers from its
+    own row. A new one is admitted only when the effect has no unresolved receipt
+    (``unknown``) and ``content_revision`` is its current revision (``stale``).
+    """
+    secret = _secret()
+    scope = (principal, workspace, conversation)
+    encoded = _encode(payload)
+    digest = _digest(secret, *scope, action_id, encoded)
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        _schema(conn)
+        known = conn.execute(
+            'SELECT 1 FROM flade_action_receipts WHERE principal=? AND conversation=? AND action_id=?',
+            (principal, conversation, action_id),
+        ).fetchone()
+        if known:
+            return (*_admit(conn, *scope, action_id, encoded, digest), content_revision)
+        rows = _rows(conn, *scope, effect) + _unbound_pilot_rows(conn, principal, conversation)
+        current = sum(outcome in _SETTLED for _, outcome in rows)
+        if any(outcome not in _SETTLED for _, outcome in rows):
+            return 'unknown', None, current
+        if content_revision != current:
+            return 'stale', None, current
+        # Slot numbers count the effect's own rows only, as rolled-back code does.
+        slot = f'{effect}{sum(o in _SETTLED for _, o in _rows(conn, *scope, effect))}'
+        # The marker goes first: the fence trigger requires it.
+        for row_id, row_hash in ((f'bound:{action_id}', digest), (action_id, digest),
+                                 (slot, _digest(secret, *scope, slot, encoded))):
+            conn.execute(
+                'INSERT INTO flade_action_receipts '
+                '(principal, workspace, conversation, action_id, payload_hash) VALUES (?, ?, ?, ?, ?)',
+                (*scope, row_id, row_hash),
+            )
+        return 'claimed', None, current
+
+
+def finish_effect(principal: str, workspace: str, conversation: str, action_id: str,
+                  effect: str, outcome: str) -> None:
+    """Settle the transport row and its effect slot in one transaction."""
+    if outcome not in {"delivered", "failed", "unknown", "approval_required"}:
+        raise ValueError('invalid receipt outcome')
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        _schema(conn)
+        # While this claim is open nothing else can take a slot, so the only
+        # unsettled effect row is the one reserved together with ``action_id``.
+        cur = conn.execute(
+            'UPDATE flade_action_receipts SET outcome=? WHERE principal=? AND workspace=? '
+            'AND conversation=? AND (action_id=? OR substr(action_id, 1, ?)=?) AND outcome IS NULL',
+            (outcome, principal, workspace, conversation, action_id, len(effect), effect),
+        )
+        if cur.rowcount != 2:
+            raise RuntimeError('action receipt could not be settled')
 
 
 def _settle_mirror(conn, principal: str, workspace: str, conversation: str,

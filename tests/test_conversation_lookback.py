@@ -82,8 +82,8 @@ def test_tick_enqueues_once_then_stays_silent():
         sent.append((text, session_id, user_id))
         return {"status": "added"}
 
-    first = tick(now=NOW, loader=lambda: messages, enqueue=enqueue, enabled=True)
-    second = tick(now=NOW, loader=lambda: messages, enqueue=enqueue, enabled=True)
+    first = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True)
+    second = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True)
     assert first["status"] == "candidate"
     assert second["status"] == "not_quiet_or_seen"
     assert len(sent) == 1
@@ -96,7 +96,29 @@ def test_tick_no_open_loops_no_candidate():
         msg("assistant", "selv tak", minutes_ago=89, mid="b"),
     ]
     result = tick(
-        now=NOW, loader=lambda: messages, enabled=True,
+        now=NOW, loader=lambda: [messages], enabled=True,
         enqueue=lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke kaldes")),
     )
-    assert result == {"status": "no_open_loops"}
+    assert result == {"status": "not_quiet_or_seen"}
+
+
+def test_fulfilled_promise_is_not_open_loop():
+    loops = extract_open_loops([
+        msg("assistant", "Jeg vender tilbage med svaret.", mid="m1"),
+        msg("assistant", "Her er svaret: den venter på merge.", mid="m2"),
+    ])
+    assert loops == []
+
+
+def test_tick_reaches_quiet_session_behind_newer_one():
+    sent = []
+    newer = [msg("user", "hej", minutes_ago=5, mid="n1", session="ny")]
+    quiet = [msg("user", "Hvad blev der af PR #34?", minutes_ago=90, mid="q1", session="gammel")]
+
+    def enqueue(text, *, session_id, user_id):
+        sent.append(session_id)
+        return {"status": "added"}
+
+    result = tick(now=NOW, loader=lambda: [newer, quiet], enqueue=enqueue, enabled=True)
+    assert result["status"] == "candidate"
+    assert sent == ["gammel"]

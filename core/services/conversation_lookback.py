@@ -45,6 +45,12 @@ _DEFERRED_PATTERNS = (
     re.compile(r"\b(?:beslutning\w*|valg\w*) (?:står|er) (?:stadig )?åben\b", re.IGNORECASE),
     re.compile(r"\bventer på (?:dit|jeres) (?:svar|ja|valg)\b", re.IGNORECASE),
 )
+_FULFILLED_PATTERNS = (
+    re.compile(r"\bher er (?:svaret|resultatet|det)\b", re.IGNORECASE),
+    re.compile(r"\bsvaret er\b", re.IGNORECASE),
+    re.compile(r"\bdet er (?:gjort|klaret|færdigt|fundet)\b", re.IGNORECASE),
+    re.compile(r"\b(?:besluttet|afgjort|valgt)\b", re.IGNORECASE),
+)
 _DEADLINE_PATTERNS = (
     re.compile(r"\b(?:senest|frist(?:en)?(?: er)?|deadline)\b[^.!?]{0,60}", re.IGNORECASE),
     re.compile(r"\b(?:i morgen|på (?:mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag))\b[^.!?]{0,60}", re.IGNORECASE),
@@ -86,15 +92,22 @@ def extract_open_loops(messages: Iterable[Message]) -> list[OpenLoop]:
             loops.append(OpenLoop(kind=kind, text=cleaned))
 
     for i, msg in enumerate(msgs):
-        if msg.role == "assistant":
+        # Indfriet senere i samtalen er ikke en løs ende (Codex-fund PR #37).
+        fulfilled_later = any(
+            m.role == "assistant"
+            and any(p.search(m.text) for p in _FULFILLED_PATTERNS)
+            for m in msgs[i + 1:]
+        )
+        if msg.role == "assistant" and not fulfilled_later:
             for pattern in _PROMISE_PATTERNS:
                 if pattern.search(msg.text):
                     add("promise", msg.text)
                     break
-        for pattern in _DEFERRED_PATTERNS:
-            if pattern.search(msg.text):
-                add("deferred_decision", msg.text)
-                break
+        if not fulfilled_later:
+            for pattern in _DEFERRED_PATTERNS:
+                if pattern.search(msg.text):
+                    add("deferred_decision", msg.text)
+                    break
         for pattern in _DEADLINE_PATTERNS:
             match = pattern.search(msg.text)
             if match:
@@ -153,39 +166,49 @@ def _flag_enabled() -> bool:
         return False
 
 
-def _load_latest_session_messages(limit: int = 60) -> list[Message]:
-    """Seneste sessions beskeder fra chat_messages. Tom liste ved enhver fejl."""
+def _load_recent_sessions(limit: int = 60, max_sessions: int = 5) -> list[list[Message]]:
+    """De seneste sessioners beskeder fra chat_messages, én liste pr. session.
+
+    Kun den globalt seneste session er ikke nok: en stille samtale kan
+    fortrænges af en nyere og aldrig blive undersøgt (Codex-fund PR #37).
+    Tom liste ved enhver fejl.
+    """
     try:
         from core.runtime.db import connect
 
         with connect() as conn:
-            row = conn.execute(
-                "SELECT session_id FROM chat_messages ORDER BY id DESC LIMIT 1"
-            ).fetchone()
-            if not row:
-                return []
-            session_id = row[0]
-            rows = conn.execute(
-                "SELECT message_id, session_id, role, content, user_id, created_at "
-                "FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
-                (session_id, limit),
+            session_rows = conn.execute(
+                "SELECT session_id, MAX(id) AS last_id FROM chat_messages "
+                "GROUP BY session_id ORDER BY last_id DESC LIMIT ?",
+                (max_sessions,),
             ).fetchall()
+            all_rows = []
+            for session_id, _last_id in session_rows:
+                all_rows.append(conn.execute(
+                    "SELECT message_id, session_id, role, content, user_id, created_at "
+                    "FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+                    (session_id, limit),
+                ).fetchall())
     except Exception:
         logger.debug("conversation_lookback: kunne ikke læse chat_messages", exc_info=True)
         return []
-    messages: list[Message] = []
-    for message_id, sid, role, content, user_id, created_at in reversed(rows):
-        try:
-            ts = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
-        except ValueError:
-            continue
-        if ts.tzinfo is None:
-            ts = ts.replace(tzinfo=timezone.utc)
-        messages.append(Message(
-            role=str(role), text=str(content), created_at=ts,
-            message_id=str(message_id), session_id=str(sid), user_id=str(user_id or ""),
-        ))
-    return messages
+    sessions: list[list[Message]] = []
+    for rows in all_rows:
+        messages: list[Message] = []
+        for message_id, sid, role, content, user_id, created_at in reversed(rows):
+            try:
+                ts = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            messages.append(Message(
+                role=str(role), text=str(content), created_at=ts,
+                message_id=str(message_id), session_id=str(sid), user_id=str(user_id or ""),
+            ))
+        if messages:
+            sessions.append(messages)
+    return sessions
 
 
 def _enqueue(text: str, *, session_id: str, user_id: str) -> dict[str, Any]:
@@ -201,7 +224,7 @@ def tick(
     _seconds: float = 0.0,
     *,
     now: datetime | None = None,
-    loader: Callable[[], list[Message]] | None = None,
+    loader: Callable[[], list[list[Message]]] | None = None,
     enqueue: Callable[..., dict[str, Any]] | None = None,
     enabled: bool | None = None,
     quiet_minutes: int = QUIET_MINUTES_DEFAULT,
@@ -213,24 +236,28 @@ def tick(
         if not enabled:
             return {"status": "disabled"}
         now = now or datetime.now(timezone.utc)
-        messages = (loader or _load_latest_session_messages)()
-        if not messages:
+        sessions = (loader or _load_recent_sessions)()
+        if not sessions:
             return {"status": "no_messages"}
-        session_id = messages[-1].session_id
-        if not should_look_back(
-            messages, now=now, quiet_minutes=quiet_minutes,
-            last_seen_message_id=_seen.get(session_id, ""),
-        ):
-            return {"status": "not_quiet_or_seen"}
-        _seen[session_id] = messages[-1].message_id
-        loops = extract_open_loops(messages)
-        text = build_candidate_text(loops)
-        if not text:
-            return {"status": "no_open_loops"}
-        result = (enqueue or _enqueue)(
-            text, session_id=session_id, user_id=messages[-1].user_id,
-        )
-        return {"status": "candidate", "loops": len(loops), "result": result}
+        for messages in sessions:
+            if not messages:
+                continue
+            session_id = messages[-1].session_id
+            if not should_look_back(
+                messages, now=now, quiet_minutes=quiet_minutes,
+                last_seen_message_id=_seen.get(session_id, ""),
+            ):
+                continue
+            _seen[session_id] = messages[-1].message_id
+            loops = extract_open_loops(messages)
+            text = build_candidate_text(loops)
+            if not text:
+                continue
+            result = (enqueue or _enqueue)(
+                text, session_id=session_id, user_id=messages[-1].user_id,
+            )
+            return {"status": "candidate", "loops": len(loops), "result": result}
+        return {"status": "not_quiet_or_seen"}
     except Exception:
         logger.debug("conversation_lookback tick fejlede", exc_info=True)
         return {"status": "error"}

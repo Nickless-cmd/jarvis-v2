@@ -83,7 +83,7 @@ def test_tick_enqueues_once_then_stays_silent():
         return {"status": "added"}
 
     store = {}
-    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True, claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True), release_claim=lambda k: store.pop(k, None))
     first = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True, **kw)
     second = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True, **kw)
     assert first["status"] == "candidate"
@@ -140,7 +140,16 @@ def test_negated_fulfillment_is_still_open():
 def test_rejected_enqueue_does_not_mark_seen():
     store = {}
     messages = [msg("user", "Hvad blev der af PR #34?", minutes_ago=90, mid="mr")]
-    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True)
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True, claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True), release_claim=lambda k: store.pop(k, None))
     tick(now=NOW, loader=lambda: [messages], enabled=True,
          enqueue=lambda text, **k: {"status": "skipped", "reason": "leak"}, **kw)
     assert store == {}
+
+
+def test_lost_claim_means_no_enqueue():
+    messages = [msg("user", "Hvad blev der af PR #34?", minutes_ago=90, mid="mc")]
+    result = tick(now=NOW, loader=lambda: [messages], enabled=True,
+                  read_marker=lambda k: "", write_marker=lambda k, v: True,
+                  claim=lambda k, v: False,
+                  enqueue=lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke kaldes")))
+    assert result == {"status": "not_quiet_or_seen"}

@@ -188,6 +188,44 @@ def _write_marker(key: str, last_message_id: str) -> bool:
         return False
 
 
+def _claim(key: str, last_message_id: str) -> bool:
+    """Atomisk claim: INSERT OR IGNORE, kun én worker vinder.
+
+    Claim før enqueue forhindrer dubletter ved samtidige workers. Crash
+    efter claim før enqueue giver tab frem for dublet — det bevidste valg
+    for en proaktiv besked. Afvist enqueue frigiver claimet igen.
+    """
+    try:
+        import json as _json
+        from datetime import datetime as _dt, timezone as _tz
+
+        from core.runtime.db import connect
+
+        with connect() as conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO runtime_state_kv (key, value_json, updated_at) "
+                "VALUES (?, ?, ?)",
+                (key, _json.dumps({"last_message_id": last_message_id}),
+                 _dt.now(_tz.utc).isoformat()),
+            )
+            conn.commit()
+            return cursor.rowcount == 1
+    except Exception:
+        logger.debug("conversation_lookback: claim fejlede", exc_info=True)
+        return False
+
+
+def _release_claim(key: str) -> None:
+    try:
+        from core.runtime.db import connect
+
+        with connect() as conn:
+            conn.execute("DELETE FROM runtime_state_kv WHERE key = ?", (key,))
+            conn.commit()
+    except Exception:
+        logger.debug("conversation_lookback: claim kunne ikke frigives", exc_info=True)
+
+
 def _flag_enabled() -> bool:
     try:
         from core.runtime.settings import load_settings
@@ -241,7 +279,7 @@ def _load_recent_sessions(limit: int = 60, max_sessions: int = 5) -> list[list[M
         if messages:
             principals = {m.user_id for m in messages if m.user_id}
             workspaces = {m.workspace for m in messages if m.workspace}
-            if len(principals) <= 1 and len(workspaces) <= 1:
+            if len(principals) == 1 and len(workspaces) == 1:
                 sessions.append(messages)
     return sessions
 
@@ -265,6 +303,8 @@ def tick(
     quiet_minutes: int = QUIET_MINUTES_DEFAULT,
     read_marker: Callable[[str], str] | None = None,
     write_marker: Callable[[str, str], bool] | None = None,
+    claim: Callable[[str, str], bool] | None = None,
+    release_claim: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat."""
     try:
@@ -293,11 +333,13 @@ def tick(
             if not text:
                 (write_marker or _write_marker)(key, messages[-1].message_id)
                 continue
+            if not (claim or _claim)(key, messages[-1].message_id):
+                continue  # en anden worker vandt claimet
             result = (enqueue or _enqueue)(
                 text, session_id=session_id, user_id=owner,
             )
-            if str(result.get("status") or "") in ("added", "duplicate"):
-                (write_marker or _write_marker)(key, messages[-1].message_id)
+            if str(result.get("status") or "") not in ("added", "duplicate"):
+                (release_claim or _release_claim)(key)
             return {"status": "candidate", "loops": len(loops), "result": result}
         return {"status": "not_quiet_or_seen"}
     except Exception:

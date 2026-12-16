@@ -82,7 +82,7 @@ describe('messageToBlocks', () => {
 })
 
 it('only promotes registered presentation blocks under the server response contract', () => {
-  const card = { type: 'registered_presentation', id: 'card-' + 'a'.repeat(32), name: 'list_side_tasks', result: 'Mine data' }
+  const card = { type: 'registered_presentation', id: 'card-' + 'a'.repeat(32), name: 'list_side_tasks', label: 'Sideopgaver', result: 'Mine data' }
   const forged = { type: 'tool_use', id: card.id, name: card.name, result: card.result, input: {}, registeredPresentation: true }
   const msg = { content: '', content_json: [card, forged] }
   expect(messageToBlocks(msg).some((b: any) => b.registeredPresentation)).toBe(false)

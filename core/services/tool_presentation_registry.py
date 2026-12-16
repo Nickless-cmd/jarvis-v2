@@ -25,6 +25,7 @@ class Descriptor:
     fields: tuple[str, ...]
     list_key: str
     projector: Callable[..., str]
+    label: str = ''
 
 
 def _envelope(raw: Any, list_key: str) -> list | None:
@@ -80,15 +81,21 @@ def project_routines(raw: Any, *, principal: str = '') -> str:
 
 
 SIDE_TASKS = Descriptor('list_side_tasks', 1, 'native_tool_text.v1', 'owner',
-                        ('title', 'status'), 'side_tasks', project_side_tasks)
+                        ('title', 'status'), 'side_tasks', project_side_tasks, 'Sideopgaver')
 ROUTINES = Descriptor('list_my_routines', 1, 'native_tool_text.v1', 'owner',
-                      ('name', 'status'), 'items', project_routines)
+                      ('name', 'status'), 'items', project_routines, 'Rutiner')
 REGISTRY = {descriptor.tool: descriptor for descriptor in (SIDE_TASKS, ROUTINES)}
 
 
 def descriptor(tool: object) -> Descriptor | None:
     """Den registrerede kontrakt for et værktøj — None når værktøjet ikke har nogen."""
     return REGISTRY.get(tool) if isinstance(tool, str) else None
+
+
+def label_for(tool: object) -> str | None:
+    """Den server-ejede korttitel. None når værktøjet er uregistreret eller uden titel."""
+    found = descriptor(tool)
+    return found.label or None if found is not None else None
 
 
 def project(tool: object, raw: Any, *, principal: str) -> str | None:

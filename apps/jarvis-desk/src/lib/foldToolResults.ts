@@ -18,10 +18,12 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
       out.push({ type: 'routine_pause_approval', approvalId: b.approval_id, revision: 1, name: b.name })
     } else if (b.type === 'registered_presentation' && trustedCards
       && typeof b.id === 'string' && /^card-[0-9a-f]{32}$/.test(b.id)
-      && (b.name === 'list_side_tasks' || b.name === 'list_my_routines')
+      && typeof b.name === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(b.name)
+      && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 60
+      && b.label.trim() === b.label && !/[<>\u0000-\u001f]/.test(b.label)
       && typeof b.result === 'string' && b.result.length <= 4000) {
       out.push({ type: 'tool_use', id: b.id, name: b.name, input: {}, status: 'done',
-        result: b.result, registeredPresentation: true })
+        result: b.result, registeredPresentation: true, presentationLabel: b.label })
     } else if (b.type === 'tool_use') {
       idxById.set(String(b.id), out.length)
       out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running', ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })

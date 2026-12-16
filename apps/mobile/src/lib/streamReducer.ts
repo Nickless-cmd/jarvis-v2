@@ -376,14 +376,16 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
 
     case 'system_event':
       if (event.kind === 'registered_tool_card') {
-        const p = event.payload as { run_id?: unknown; index?: unknown; id?: unknown; name?: unknown; result?: unknown }
+        const p = event.payload as { run_id?: unknown; index?: unknown; id?: unknown; name?: unknown; label?: unknown; result?: unknown }
         if (!p || p.run_id !== state.activeRunId || !state.activeRunId
           || typeof p.index !== 'number' || !Number.isInteger(p.index) || p.index < 0 || p.index >= 10000
           || typeof p.id !== 'string' || !/^card-[0-9a-f]{32}$/.test(p.id)
-          || (p.name !== 'list_side_tasks' && p.name !== 'list_my_routines')
+          || typeof p.name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(p.name)
+          || typeof p.label !== 'string' || p.label.length === 0 || p.label.length > 60
+          || p.label.trim() !== p.label || /[<>\u0000-\u001f]/.test(p.label)
           || typeof p.result !== 'string' || p.result.length > 4000 || state.blocks[p.index]) return state
         const blocks = state.blocks.slice()
-        blocks[p.index] = { type: 'tool_use', id: p.id, name: p.name, input: {}, status: 'done', result: p.result }
+        blocks[p.index] = { type: 'tool_use', id: p.id, name: p.name, input: {}, status: 'done', result: p.result, registeredPresentation: true, presentationLabel: p.label }
         return { ...state, blocks }
       }
       if (event.kind === 'provisional_text_delta') {

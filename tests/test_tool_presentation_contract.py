@@ -69,3 +69,24 @@ def test_every_registered_descriptor_declares_what_the_card_needs(tool):
     assert d.tool == tool and isinstance(d.version, int) and d.version >= 1
     assert d.component and d.audience == 'owner'
     assert d.fields and d.list_key and callable(d.projector)
+
+
+def test_a_third_tool_gets_its_label_without_touching_the_card_module(monkeypatch):
+    demo = reg.Descriptor('demo_tool', 1, 'native_tool_text.v1', 'owner', ('label',), 'rows',
+                          lambda raw, *, principal='': 'demo', 'Demo')
+    monkeypatch.setitem(reg.REGISTRY, 'demo_tool', demo)
+    assert reg.label_for('demo_tool') == 'Demo'
+    assert reg.label_for('list_side_tasks') == 'Sideopgaver'
+    assert reg.label_for('unregistered') is None
+
+
+def test_a_descriptor_without_a_label_has_no_card_title(monkeypatch):
+    demo = reg.Descriptor('demo_tool', 1, 'native_tool_text.v1', 'owner', ('label',), 'rows',
+                          lambda raw, *, principal='': 'demo')
+    monkeypatch.setitem(reg.REGISTRY, 'demo_tool', demo)
+    assert reg.label_for('demo_tool') is None
+
+
+@pytest.mark.parametrize('tool', sorted(reg.REGISTRY))
+def test_every_registered_descriptor_declares_a_card_title(tool):
+    assert isinstance(reg.REGISTRY[tool].label, str) and reg.REGISTRY[tool].label.strip()

@@ -31,7 +31,7 @@ def _enabled() -> bool:
             return False
         value = json.loads(row[0])
         return value if isinstance(value, bool) else True
-    except Exception:
+    except Exception:  # uleseligt flag er ukendt tilstand — luk for præsentation
         return True
 
 
@@ -134,9 +134,11 @@ def project_historical_session(session: dict, *, session_id: str = '') -> dict:
                 try:
                     from core.services.registered_tool_cards import verify_card
                     card = block.get('registered_card')
-                    if verify_card(card, session_id=session_id):
+                    from core.services.tool_presentation_registry import label_for
+                    label = label_for(card.get('tool')) if isinstance(card, dict) else None
+                    if verify_card(card, session_id=session_id) and label:
                         blocks.append({'type': 'registered_presentation', 'id': 'card-' + card['id'],
-                                       'name': card['tool'], 'result': card['text']})
+                                       'name': card['tool'], 'label': label, 'result': card['text']})
                 except Exception:
                     pass  # unprovable historical content stays omitted
             if (item.get('role') != 'tool' and isinstance(block, dict)
@@ -172,7 +174,7 @@ def _opaque_history_scope(session_id: str) -> tuple:
         if not row:
             return ()
         return session_id, row[0], secret.encode()
-    except Exception:
+    except Exception:  # ingen scope = ingen projiceret identitet, aldrig en undtagelse ud
         return ()
 
 
@@ -191,5 +193,5 @@ def _is_timestamp(value: object) -> bool:
     try:
         datetime.fromisoformat(value.replace('Z', '+00:00'))
         return True
-    except ValueError:
+    except ValueError:  # ikke et tidsstempel — feltet skal bare udelades
         return False

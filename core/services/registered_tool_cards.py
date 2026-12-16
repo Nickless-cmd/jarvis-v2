@@ -60,7 +60,8 @@ def remember_native(tool: str, raw: object) -> None:
 
     bound = current_execution_scope()
     declared = descriptor(tool)
-    if not _enabled() or not bound or current_tool_scope() not in {'chat', 'code'} or declared is None:
+    if (not _enabled() or not bound or current_tool_scope() not in {'chat', 'code'}
+            or declared is None or not declared.label):
         return
     run, session_id, call_id, actual_tool = bound
     if (actual_tool != tool or not call_id or len(call_id) > 200

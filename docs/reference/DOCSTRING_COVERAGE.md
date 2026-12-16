@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12095/21853 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12096/21854 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12095/21853 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8242 | 14993 | 54% |
+| `core.services` | 8243 | 14994 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -2021,11 +2021,11 @@ Generated from source. 12095/21853 functions/methods documented (55%). The list 
 - `core/services/reflective_critic_tracking.py` :: `build_runtime_reflective_critic_surface` (L99)
 - `core/services/reflective_critic_tracking.py` :: `refresh_runtime_reflective_critic_statuses` (L69)
 - `core/services/reflective_critic_tracking.py` :: `track_runtime_reflective_critics_for_visible_turn` (L27)
-- `core/services/registered_tool_cards.py` :: `lookup_native` (L91)
+- `core/services/registered_tool_cards.py` :: `lookup_native` (L92)
 - `core/services/registered_tool_cards.py` :: `remember_native` (L55)
-- `core/services/registered_tool_cards.py` :: `seal_delivery` (L122)
-- `core/services/registered_tool_cards.py` :: `verify_card` (L101)
-- `core/services/registered_tool_cards.py` :: `verify_delivery` (L141)
+- `core/services/registered_tool_cards.py` :: `seal_delivery` (L123)
+- `core/services/registered_tool_cards.py` :: `verify_card` (L102)
+- `core/services/registered_tool_cards.py` :: `verify_delivery` (L142)
 - `core/services/regret_engine.py` :: `list_regrets` (L303)
 - `core/services/regret_engine.py` :: `summarize_regrets` (L326)
 - `core/services/regulation_homeostasis_signal_tracking.py` :: `build_runtime_regulation_homeostasis_signal_surface` (L81)

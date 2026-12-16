@@ -19,7 +19,7 @@ def _reserved_card(frame: str) -> bool:
     data = '\n'.join(line[5:].lstrip() for line in frame.splitlines() if line.startswith('data:'))
     try:
         value = json.loads(data)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError):  # ikke-JSON er ikke et reserveret kort — intet at bevare
         return False
     return isinstance(value, dict) and value.get('type') == 'system_event' and value.get('kind') == 'registered_tool_card'
 
@@ -31,7 +31,7 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
     data = '\n'.join(line[5:].lstrip() for line in lines if line.startswith('data:'))
     try:
         value = json.loads(data)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError):  # ikke-JSON kan ikke projiceres — udelades
         return _OMITTED
     if not isinstance(value, dict):
         return _OMITTED
@@ -64,10 +64,13 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
             valid = False
         if valid:
             card = payload['card']
-            safe = {'type': event, 'kind': 'registered_tool_card', 'payload': {
-                'index': payload['index'], 'run_id': trusted_run_id, 'id': 'card-' + card['id'],
-                'name': card['tool'], 'result': card['text'],
-            }}
+            from core.services.tool_presentation_registry import label_for
+            label = label_for(card['tool'])
+            if label:
+                safe = {'type': event, 'kind': 'registered_tool_card', 'payload': {
+                    'index': payload['index'], 'run_id': trusted_run_id, 'id': 'card-' + card['id'],
+                    'name': card['tool'], 'label': label, 'result': card['text'],
+                }}
     elif event == 'system_event' and typed and value.get('kind') == 'routine_pause_available':
         payload = value.get('payload')
         if isinstance(payload, dict) and payload.get('run_id') == trusted_run_id and trusted_run_id:
@@ -158,7 +161,7 @@ async def project_sse_stream(source: AsyncIterator[str | bytes], *, trusted_run_
             try:
                 try:
                     part = await anext(iterator)
-                except StopAsyncIteration:
+                except StopAsyncIteration:  # strømmen er slut — det er ikke en fejl
                     break
             finally:
                 context_capability.reset(reset)

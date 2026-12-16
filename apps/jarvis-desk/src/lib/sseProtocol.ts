@@ -227,6 +227,8 @@ export type ContentBlock =
   | {
       type: 'tool_use'
       registeredPresentation?: true
+      /** Server-ejet korttitel fra registret. Rendereren må ikke kende værktøjsnavne. */
+      presentationLabel?: string
       id: string
       name: string
       input: Record<string, unknown>

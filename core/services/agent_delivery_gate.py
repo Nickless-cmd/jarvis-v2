@@ -96,6 +96,13 @@ def _verdict(wt: dict[str, Any], *, judge: bool) -> str:
 def acceptance(wt: dict[str, Any], *, judge: bool = True) -> list[str]:
     """Hvorfor leverancen IKKE maa integreres. Tom liste betyder accepteret."""
     reasons: list[str] = []
+    # Et afsluttet FORSOEG er ikke en afsluttet opgave: et fejlet, annulleret eller udloebet
+    # assignment kan have et worktree der ellers ser gyldigt ud, og maa aldrig godkendes.
+    a = _conn().execute("SELECT status FROM agent_assignments WHERE assignment_id=?",
+                        (wt["assignment_id"],)).fetchone()
+    status = str(a["status"] or "") if a else ""
+    if status != "completed":
+        reasons.append(f"assignmentet er {status or 'ukendt'}, ikke completed")
     # Indholdet NU er bundet af approvalens diff-hash; her kraeves at den afleverede kopi er intakt.
     handoff = wtm.verify_handoff(wt, current=False)
     if handoff == wtm.NO_MANIFEST and judge and wtm._archive(wt):   # bevaret foer manifestet fandtes

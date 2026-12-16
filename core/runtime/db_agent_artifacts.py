@@ -108,6 +108,28 @@ def run_bytes(run_id: str) -> int:
                                "WHERE run_id=?", (run_id,)).fetchone()[0])
 
 
+def _i_verificeret_manifest(conn, assignment_id: str, name: str, sha256: str) -> bool:
+    """Staar ``name`` med netop denne checksum i et manifest der selv verificerer?
+
+    Et verificeret manifest er den eneste garanti for at en leverance er bevaret: overskrives
+    dens artefakt med et andet indhold, er den eneste kopi vaek. Kan manifestet ikke laeses,
+    svarer vi nej — en ulæselig fil er ikke et bevis for at noget er verificeret.
+    """
+    rows = conn.execute("SELECT path, sha256 FROM agent_artifacts WHERE assignment_id=? "
+                        "AND name='handoff.json'", (assignment_id,)).fetchall()
+    for r in rows:
+        try:
+            raw = Path(r["path"]).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != r["sha256"]:
+                continue
+            manifest = json.loads(raw)
+            if (manifest.get("checksums") or {}).get(name) == sha256:
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
 def write_artifact(*, agent_id: str, run_id: str, name: str, data: bytes | str,
                    assignment_id: str, owner_user_id: str, status: str = "complete") -> dict[str, Any]:
     """Skriv én artefakt atomisk og registrer den. Erstatter en tidligere version af samme navn.
@@ -117,9 +139,14 @@ def write_artifact(*, agent_id: str, run_id: str, name: str, data: bytes | str,
     if status not in ("complete", "partial"):
         raise ContractError("INVALID_TRANSITION", status)
     payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+    digest = hashlib.sha256(payload).hexdigest()
     conn = _conn()
-    prior = conn.execute("SELECT size FROM agent_artifacts WHERE run_id=? AND name=?",
+    prior = conn.execute("SELECT size, sha256 FROM agent_artifacts WHERE run_id=? AND name=?",
                          (run_id, name)).fetchone()
+    if prior and prior["sha256"] != digest and _i_verificeret_manifest(conn, assignment_id, name,
+                                                                       prior["sha256"]):
+        raise ContractError("INVALID_TRANSITION",
+                            f"{name} er en verificeret leverance og kan ikke overskrives")
     if run_bytes(run_id) - (prior["size"] if prior else 0) + len(payload) > MAX_RUN_BYTES:
         raise ArtifactTooLarge(f"{run_id}: {len(payload)} bytes ville overskride {MAX_RUN_BYTES}")
     directory = _run_dir(agent_id, run_id)
@@ -136,7 +163,6 @@ def write_artifact(*, agent_id: str, run_id: str, name: str, data: bytes | str,
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    digest = hashlib.sha256(payload).hexdigest()
     now = _now_iso()
     conn.execute(
         "INSERT INTO agent_artifacts (run_id, name, assignment_id, agent_id, owner_user_id, path, "

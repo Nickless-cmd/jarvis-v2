@@ -72,6 +72,16 @@ def _retained_worktree(owner_user_id: str, assignment_id: str) -> dict[str, Any]
     return wt
 
 
+def _base_in_target(wt: dict[str, Any], target: str) -> bool:
+    """Er agentens grundlag i target-reffens historik?
+
+    Er ``base_ref`` en gren der er foran target, har agent-committen den gren som foraelder, og
+    en direkte fletning ville traekke hele grenens commits med ind i target — mens godkendelsen
+    kun viser filerne fra basen til worktree'et. Afvis frem for at skjule et commit-interval.
+    """
+    return g.is_ancestor(wt["repo_path"], wt["base_commit"], target)
+
+
 def _snapshot(wt: dict[str, Any]) -> dict[str, Any]:
     """Hvad der staar i worktree'et NU: diff-hash + filer. Samme beregning ved anmodning og ved udfoerelse."""
     diff = g.diff_against(wt["gitdir"], wt["path"], wt["base_commit"])
@@ -94,6 +104,11 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
         raise ContractError("INVALID_SCOPE", f"aendringerne kunne ikke laeses: {exc.detail}") from exc
     if snap["files"] == 0:
         raise ContractError("INVALID_TRANSITION", "agenten har ikke aendret noget at integrere")
+    if not _base_in_target(wt, snap["target_commit"]):
+        raise ContractError(
+            "INVALID_SCOPE",
+            "agentens grundlag er ikke i target-reffens historik - en fletning ville traekke "
+            "grundlagets egne commits med ind i target")
     _require_accepted(wt)
     return appr.request(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
                         assignment_id=assignment_id, tool_name=TOOL_NAME, arguments=snap, kind="integration",
@@ -160,6 +175,11 @@ def _execute_locked(approval: dict[str, Any]) -> dict[str, Any]:
                 error_code="HEAD_MOVED",
                 summary="target-ref er omskrevet siden godkendelsen - anmod igen",
             )
+        elif not _base_in_target(wt, head):
+            outcome.update(
+                error_code="BASE_NOT_IN_TARGET",
+                summary="agentens grundlag er ikke i target-reffens historik - integration ville "
+                        "traekke andre commits med")
         else:
             _require_accepted(wt, judge=False)      # dommen proeves igen ved udfoerelsen
             outcome = _merge(wt, approval, args, head)

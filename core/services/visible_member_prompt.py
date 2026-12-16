@@ -84,8 +84,8 @@ def build_member_prompt(*, user_id: str, session_id: str, user_message: str = ""
     # ejer-fakta ude: (1) assistent-ture fra før isolerings-fixet droppes —
     # ukendt tidsstempel droppes også (fail closed); (2) alt indhold maskeres
     # gennem secret_redaction, samme værn workspace-filerne får.
-    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
-    restricted = _unclassified_checkpoint_restricted()
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    restricted = _classified_source_restricted()
     transcript: list[dict[str, str]] = []
     for item in history:
         role = str(item.get("role") or "")

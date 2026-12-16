@@ -8,7 +8,7 @@ def test_any_security_pilot_withholds_unclassified_model_result(isolated_runtime
     db_core.set_runtime_state_value('routine_classified_source_pilot', source)
     db_core.set_runtime_state_value('tool_client_projection_pilot', projection)
     result = med_react_nudge([ToolResult(tool_call_id='call', tool_name='list_my_routines', content='PRIVATE_SOURCE_SENTINEL')])[0]
-    assert ('PRIVATE_SOURCE_SENTINEL' not in result.content) is (source or projection)
+    assert ('PRIVATE_SOURCE_SENTINEL' not in result.content) is source
 
 @pytest.mark.parametrize('source,projection', [(False, False), (False, True), (True, False), (True, True)])
 def test_any_security_pilot_withholds_capability_model_grounding(isolated_runtime, source, projection):
@@ -20,8 +20,8 @@ def test_any_security_pilot_withholds_capability_model_grounding(isolated_runtim
     run = SimpleNamespace(user_message='hello')
     single = g._build_grounded_capability_followup_message(run, capability_id='x', invocation={'result': {'text': 'PRIVATE_SOURCE_SENTINEL'}}, initial_model_text='')
     multi = g._build_grounded_multi_capability_followup_message(run, capability_results=[{'capability_id':'x','status':'executed','execution_mode':'read','result_text':'PRIVATE_SOURCE_SENTINEL'}], initial_model_text='')
-    assert ('PRIVATE_SOURCE_SENTINEL' not in single) is (source or projection)
-    assert ('PRIVATE_SOURCE_SENTINEL' not in multi) is (source or projection)
+    assert ('PRIVATE_SOURCE_SENTINEL' not in single) is source
+    assert ('PRIVATE_SOURCE_SENTINEL' not in multi) is source
 
 @pytest.mark.parametrize('source,projection', [(False, False), (False, True), (True, False), (True, True)])
 def test_any_security_pilot_scopes_side_tasks_before_tool_result(isolated_runtime, monkeypatch, source, projection):

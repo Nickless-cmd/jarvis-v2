@@ -27,8 +27,8 @@ def _save(records: dict[str, dict[str, Any]]) -> None:
 def _restricted() -> bool:
     # These summaries can contain raw tool output and model paraphrases. They
     # have no source provenance, so neither new writes nor old replay is safe.
-    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
-    return _unclassified_checkpoint_restricted()
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    return _classified_source_restricted()
 
 
 def update_working_conclusion(

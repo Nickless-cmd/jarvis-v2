@@ -140,8 +140,8 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
     # the runtime. Even classified card values are withheld from the visible
     # model: derived prose cannot yet be reauthorized when the card's grant
     # changes. Other execution paths need their own boundary.
-    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
-    if _unclassified_checkpoint_restricted():
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
         for index, result in enumerate(ud):
             content = 'Resultatet kan ikke bruges i et synligt svar.'
             ud[index] = _vf.ToolResult(tool_call_id=result.tool_call_id,

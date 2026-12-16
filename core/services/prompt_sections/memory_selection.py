@@ -150,8 +150,8 @@ def _today_daily_memory_lines(*, limit: int = 10) -> list[str]:
 
 
 def _recent_daily_memory_lines(*, limit: int = 12, days: int = 7) -> list[str]:
-    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
-    if _unclassified_checkpoint_restricted():
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
         return []
     try:
         return read_recent_daily_memory_lines(days=days, limit=limit)

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12094/21852 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12095/21853 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12094/21852 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8241 | 14992 | 54% |
+| `core.services` | 8242 | 14993 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -912,12 +912,12 @@ Generated from source. 12094/21852 functions/methods documented (55%). The list 
 - `core/services/agent_worktrees.py` :: `quota_status` (L140)
 - `core/services/agent_worktrees.py` :: `worktree_root` (L90)
 - `core/services/agent_worktrees.py` :: `writes_allowed` (L359)
-- `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L554)
-- `core/services/agentic_checkpoints.py` :: `clear_run` (L166)
-- `core/services/agentic_checkpoints.py` :: `clear_session` (L541)
+- `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L564)
+- `core/services/agentic_checkpoints.py` :: `clear_run` (L176)
+- `core/services/agentic_checkpoints.py` :: `clear_session` (L551)
 - `core/services/agentic_checkpoints.py` :: `compact_exchange` (L69)
-- `core/services/agentic_checkpoints.py` :: `latest_for_session` (L151)
-- `core/services/agentic_checkpoints.py` :: `save_checkpoint` (L99)
+- `core/services/agentic_checkpoints.py` :: `latest_for_session` (L161)
+- `core/services/agentic_checkpoints.py` :: `save_checkpoint` (L109)
 - `core/services/agentic_execution.py` :: `CancellationProbe.check_before_effect` (L103)
 - `core/services/agentic_execution.py` :: `CancellationProbe.check_between_rounds` (L104)
 - `core/services/agentic_execution.py` :: `ExecutionSink.model_fragment` (L96)

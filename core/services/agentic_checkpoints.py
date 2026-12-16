@@ -87,13 +87,23 @@ def _classified_source_pilot_or_unknown() -> bool:
             return False
         value = json.loads(row[0])
         return value if isinstance(value, bool) else True
-    except Exception:
+    except Exception:  # ulaesbart eller ukendt flag → fail closed: behandl som klassificeret
         return True
 
 
 def _unclassified_checkpoint_restricted() -> bool:
     from core.services.tool_client_projection import _enabled
     return _enabled() or _classified_source_pilot_or_unknown()
+
+
+def _classified_source_restricted() -> bool:
+    """Kilden er klassificeret eller ukendt: modellen maa ikke se raa data.
+
+    Praesentationsflaget (tool_client_projection_pilot) hoerer IKKE her. Det
+    styrer hvad klienten ser, og maa ikke fjerne modellens adgang til
+    autoriserede vaerktoejsresultater eller dens hukommelse.
+    """
+    return _classified_source_pilot_or_unknown()
 
 
 def save_checkpoint(

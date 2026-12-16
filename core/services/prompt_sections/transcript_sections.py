@@ -274,7 +274,7 @@ def _recent_transcript_section(
         _tool_hist_cap = int(getattr(_ls_render(), "tool_result_history_max_chars", 1500))
     except Exception:
         _tool_hist_cap = 1500
-    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted as _model_projection_enabled
+    from core.services.agentic_checkpoints import _classified_source_restricted as _model_projection_enabled
     _model_projection = _model_projection_enabled()
     for index, item in enumerate(window):
         raw_role = item["role"]
@@ -479,7 +479,7 @@ def _build_structured_transcript_messages(
     _cold_floor = _cold_floor_for(session_id) if _cold_on else 0
     _collapse_on = _round_collapse_enabled()
     _cold_run: list[str] = []   # buffer: konsekutive COLD tool-navne
-    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted as _model_projection_enabled
+    from core.services.agentic_checkpoints import _classified_source_restricted as _model_projection_enabled
     _model_projection = _model_projection_enabled()
     merged: list[dict[str, str]] = []
     for index, item in enumerate(window):

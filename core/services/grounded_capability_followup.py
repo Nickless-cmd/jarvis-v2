@@ -76,8 +76,8 @@ def _build_grounded_capability_followup_message(
     invocation: dict[str, object],
     initial_model_text: str,
 ) -> str:
-    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
-    if _unclassified_checkpoint_restricted():
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
         return ("Svar på brugerens besked. Resultatet fra værktøjet er ikke "
                 "klassificeret til et synligt svar; sig at resultatet ikke er tilgængeligt.\n"
                 f"Brugerens besked: {run.user_message}")
@@ -156,8 +156,8 @@ def _build_grounded_multi_capability_followup_message(
     capability_results: list[dict[str, object]],
     initial_model_text: str,
 ) -> str:
-    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
-    if _unclassified_checkpoint_restricted():
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
         return ("Svar på brugerens besked. Resultaterne fra værktøjerne er ikke "
                 "klassificeret til et synligt svar; sig at resultaterne ikke er tilgængelige.\n"
                 f"Brugerens besked: {run.user_message}")

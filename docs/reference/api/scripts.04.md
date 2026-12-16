@@ -354,8 +354,9 @@ _Vagt: et nyt varigt format skal skrives ind i registret med en dato._
 | function | `noegler_i_traeet` | `()` | nøgle -> filer der skriver eller læser den. | [src](../../../scripts/verify_persistens.py#L117) |
 | function | `_modulbeskrivelse` | `(rel_sti)` | Første linje af ejerens modul-docstring, eller en UDFYLD-plads. | [src](../../../scripts/verify_persistens.py#L153) |
 | function | `_register` | `()` | — | [src](../../../scripts/verify_persistens.py#L165) |
-| function | `afvigelser` | `()` | (uregistrerede nøgler, registrerede nøgler ingen rører længere). | [src](../../../scripts/verify_persistens.py#L172) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_persistens.py#L181) |
+| function | `_i_ejer_filen` | `(noegle, post)` | Står nøglen stadig i filen registret peger på som ejer? | [src](../../../scripts/verify_persistens.py#L172) |
+| function | `afvigelser` | `()` | (uregistrerede nøgler, registrerede nøgler ingen rører længere). | [src](../../../scripts/verify_persistens.py#L190) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_persistens.py#L200) |
 
 ## `scripts/verify_silent_except.py`
 _Vagt: en slugt undtagelse skal navngives, og dens `try` skal være kort._

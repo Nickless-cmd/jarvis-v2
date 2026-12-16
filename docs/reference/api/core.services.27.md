@@ -384,10 +384,10 @@ _Owner-scoped native card evidence, bound to the session instance._
 | function | `_scope` | `(session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L25) |
 | function | `_encoded` | `(card, scope)` | — | [src](../../../core/services/registered_tool_cards.py#L48) |
 | function | `remember_native` | `(tool, raw)` | — | [src](../../../core/services/registered_tool_cards.py#L55) |
-| function | `lookup_native` | `(*, session_id, run_id, call_id)` | — | [src](../../../core/services/registered_tool_cards.py#L90) |
-| function | `verify_card` | `(card, *, session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L100) |
-| function | `seal_delivery` | `(card, *, index, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L118) |
-| function | `verify_delivery` | `(value, *, session_id, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L137) |
+| function | `lookup_native` | `(*, session_id, run_id, call_id)` | — | [src](../../../core/services/registered_tool_cards.py#L91) |
+| function | `verify_card` | `(card, *, session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L101) |
+| function | `seal_delivery` | `(card, *, index, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L122) |
+| function | `verify_delivery` | `(value, *, session_id, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L141) |
 
 ## `core/services/regret_engine.py`
 _Regret Engine — systematisk tracking af fortrydelser og læring._

@@ -1119,7 +1119,7 @@
       ]
     },
     "agent_assignments": {
-      "digest": "d8:55:31:fc:dc:c5:e7:d3:85:71:ab:5b:7d:54:a5:12:1f:66:9a:a3:58:ea:da:2b:8f:d9:67:0d:5c:eb:1c:fa",
+      "digest": "6a:85:f7:ed:34:54:d2:56:6a:49:85:df:c2:5b:80:6d:87:06:0a:e7:bd:59:94:8a:27:59:60:62:2c:78:2d:d0",
       "schema": {
         "columns": [
           {
@@ -1139,7 +1139,31 @@
             "hidden": 0
           },
           {
+            "name": "base_branch",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "base_commit",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "base_ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "base_repo",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -1172,6 +1196,14 @@
           },
           {
             "name": "deadline_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "delivery_check_json",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -11353,7 +11385,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {

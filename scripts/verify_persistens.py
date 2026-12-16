@@ -169,12 +169,31 @@ def _register() -> dict[str, dict]:
         return {}   # intet register endnu = alt er nyt
 
 
+def _i_ejer_filen(noegle: str, post: dict) -> bool:
+    """Står nøglen stadig i filen registret peger på som ejer?
+
+    ``noegler_i_traeet`` ser kun kald til ``save_json``/``load_json`` og
+    ``.jsonl``-åbninger. Fire registrerede tabeller bruges i rå SQL-strenge
+    og var derfor usynlige — de stod som «VÆK» mens koden skrev til dem
+    (målt 16/12-2026: flade_late_tickets, discord_dm_attachment_journal,
+    user_erasure_jobs, user_key_backend_provenance).
+    """
+    ejer = str(post.get("ejer") or "")
+    if not ejer:
+        return False
+    try:
+        return noegle in (ROD / ejer).read_text(encoding="utf-8")
+    except OSError:  # ejer-filen findes ikke: så er nøglen ikke dokumenteret i brug
+        return False
+
+
 def afvigelser() -> tuple[list[str], list[str]]:
     """(uregistrerede nøgler, registrerede nøgler ingen rører længere)."""
     i_koden = noegler_i_traeet()
     i_register = _register()
     nye = sorted(k for k in i_koden if k not in i_register)
-    forsvundne = sorted(k for k in i_register if k not in i_koden)
+    forsvundne = sorted(k for k in i_register if k not in i_koden
+                        and not _i_ejer_filen(k, i_register[k]))
     return nye, forsvundne
 
 

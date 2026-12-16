@@ -338,9 +338,12 @@ _Server-owned, narrow descriptors for registered read-only tool presentations._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `Descriptor` | `` | — | [src](../../../core/services/tool_presentation_registry.py#L13) |
-| function | `project_side_tasks` | `(raw, *, principal)` | Semantic fallback for exact-owner side tasks; never expose raw fields. | [src](../../../core/services/tool_presentation_registry.py#L26) |
-| function | `project_routines` | `(raw)` | — | [src](../../../core/services/tool_presentation_registry.py#L49) |
+| class | `Descriptor` | `` | — | [src](../../../core/services/tool_presentation_registry.py#L20) |
+| function | `_envelope` | `(raw, list_key)` | Konvolut-tjekket alle deskriptorer deler: status ok og en liste under egen nøgle. | [src](../../../core/services/tool_presentation_registry.py#L30) |
+| function | `project_side_tasks` | `(raw, *, principal)` | Semantic fallback for exact-owner side tasks; never expose raw fields. | [src](../../../core/services/tool_presentation_registry.py#L38) |
+| function | `project_routines` | `(raw, *, principal=…)` | Rutinelisten er ikke ejerfiltreret: kilden er allerede brugerens egne rutiner. | [src](../../../core/services/tool_presentation_registry.py#L62) |
+| function | `descriptor` | `(tool)` | Den registrerede kontrakt for et værktøj — None når værktøjet ikke har nogen. | [src](../../../core/services/tool_presentation_registry.py#L89) |
+| function | `project` | `(tool, raw, *, principal)` | Én indgang: tjek konvolutten deskriptoren erklærer, og lad dens projektor formatere. | [src](../../../core/services/tool_presentation_registry.py#L94) |
 
 ## `core/services/tool_result_aging.py`
 _Provider-agnostic tool-result aging for the visible agentic loop._

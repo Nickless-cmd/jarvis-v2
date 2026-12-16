@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12089/21848 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12094/21852 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12089/21848 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8237 | 14989 | 54% |
+| `core.services` | 8241 | 14992 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12089/21848 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 422 | 846 | 49% |
+| `scripts` | 423 | 847 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3049)
+## Undocumented public functions (3048)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -2021,11 +2021,11 @@ Generated from source. 12089/21848 functions/methods documented (55%). The list 
 - `core/services/reflective_critic_tracking.py` :: `build_runtime_reflective_critic_surface` (L99)
 - `core/services/reflective_critic_tracking.py` :: `refresh_runtime_reflective_critic_statuses` (L69)
 - `core/services/reflective_critic_tracking.py` :: `track_runtime_reflective_critics_for_visible_turn` (L27)
-- `core/services/registered_tool_cards.py` :: `lookup_native` (L90)
+- `core/services/registered_tool_cards.py` :: `lookup_native` (L91)
 - `core/services/registered_tool_cards.py` :: `remember_native` (L55)
-- `core/services/registered_tool_cards.py` :: `seal_delivery` (L118)
-- `core/services/registered_tool_cards.py` :: `verify_card` (L100)
-- `core/services/registered_tool_cards.py` :: `verify_delivery` (L137)
+- `core/services/registered_tool_cards.py` :: `seal_delivery` (L122)
+- `core/services/registered_tool_cards.py` :: `verify_card` (L101)
+- `core/services/registered_tool_cards.py` :: `verify_delivery` (L141)
 - `core/services/regret_engine.py` :: `list_regrets` (L303)
 - `core/services/regret_engine.py` :: `summarize_regrets` (L326)
 - `core/services/regulation_homeostasis_signal_tracking.py` :: `build_runtime_regulation_homeostasis_signal_surface` (L81)
@@ -2585,7 +2585,6 @@ Generated from source. 12089/21848 functions/methods documented (55%). The list 
 - `core/services/tool_lifecycle_hooks.py` :: `set_enabled` (L59)
 - `core/services/tool_lifecycle_hooks.py` :: `unregister_hook` (L48)
 - `core/services/tool_outcome_memory.py` :: `classify_tool_family` (L156)
-- `core/services/tool_presentation_registry.py` :: `project_routines` (L49)
 - `core/services/tool_result_binding_store.py` :: `hent` (L31)
 - `core/services/tool_result_binding_store.py` :: `registrer` (L19)
 - `core/services/tool_result_store.py` :: `build_tool_result_reference` (L215)
@@ -3089,7 +3088,7 @@ Generated from source. 12089/21848 functions/methods documented (55%). The list 
 - `scripts/verify_memory_status.py` :: `main` (L306)
 - `scripts/verify_notes.py` :: `fejl_i` (L50)
 - `scripts/verify_notes.py` :: `main` (L67)
-- `scripts/verify_persistens.py` :: `main` (L181)
+- `scripts/verify_persistens.py` :: `main` (L200)
 - `scripts/verify_silent_except.py` :: `main` (L125)
 - `scripts/verify_sqlite_schema.py` :: `compare` (L108)
 - `scripts/verify_sqlite_schema.py` :: `inventory` (L60)

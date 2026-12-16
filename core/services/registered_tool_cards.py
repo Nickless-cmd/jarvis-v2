@@ -41,7 +41,7 @@ def _scope(session_id: str):
         if not row or not isinstance(key, bytes) or len(key) != 32:
             return None
         return principal, workspace, int(row[0]), hmac.digest(key, b'jarvis:registered-tool-card:v1', 'sha256')
-    except Exception:
+    except Exception:  # noqa: BLE001 — fail-closed: enhver fejl i principal/ejer/ngøgle giver «intet kort», aldrig en undtagelse ud i værktøjskørslen
         return None
 
 
@@ -54,12 +54,13 @@ def _encoded(card: dict, scope: tuple) -> bytes:
 
 def remember_native(tool: str, raw: object) -> None:
     from core.services.tool_execution_trace import current_execution_scope
-    from core.services.tool_presentation_registry import project_routines, project_side_tasks
+    from core.services.tool_presentation_registry import REFUSAL, descriptor, project
     from core.services.tool_client_projection import _enabled
     from core.tools.tool_scoping import current_tool_scope
 
     bound = current_execution_scope()
-    if not _enabled() or not bound or current_tool_scope() not in {'chat', 'code'} or tool not in {'list_side_tasks', 'list_my_routines'}:
+    declared = descriptor(tool)
+    if not _enabled() or not bound or current_tool_scope() not in {'chat', 'code'} or declared is None:
         return
     run, session_id, call_id, actual_tool = bound
     if (actual_tool != tool or not call_id or len(call_id) > 200
@@ -68,10 +69,10 @@ def remember_native(tool: str, raw: object) -> None:
     scope = _scope(session_id)
     if not scope or not isinstance(raw, dict) or raw.get('status') != 'ok':
         return
-    text = project_side_tasks(raw, principal=scope[0]) if tool == 'list_side_tasks' else project_routines(raw)
-    if text == 'Resultatet kan ikke vises sikkert.':
+    text = project(tool, raw, principal=scope[0])
+    if text is None or text == REFUSAL:
         return
-    card = {'type': 'registered_tool_card', 'version': 1, 'id': uuid.uuid4().hex,
+    card = {'type': 'registered_tool_card', 'version': declared.version, 'id': uuid.uuid4().hex,
             'session_id': session_id, 'run_id': run, 'tool': tool, 'text': text}
     card['proof'] = hmac.new(scope[3], _encoded(card, scope), hashlib.sha256).hexdigest()
     from core.services.flade_surface_provenance import stream_capability
@@ -100,9 +101,12 @@ def lookup_native(*, session_id: str, run_id: str, call_id: str) -> dict | None:
 def verify_card(card: object, *, session_id: str) -> bool:
     if not isinstance(card, dict) or set(card) != {'type', 'version', 'id', 'session_id', 'run_id', 'tool', 'text', 'proof'}:
         return False
-    if (card['type'] != 'registered_tool_card' or type(card['version']) is not int or card['version'] != 1
-            or card['session_id'] != session_id or not isinstance(card['tool'], str)
-            or card['tool'] not in {'list_side_tasks', 'list_my_routines'}
+    from core.services.tool_presentation_registry import descriptor
+
+    declared = descriptor(card['tool'])
+    if (card['type'] != 'registered_tool_card' or declared is None
+            or type(card['version']) is not int or card['version'] != declared.version
+            or card['session_id'] != session_id
             or not isinstance(card['id'], str) or not re.fullmatch(r'[0-9a-f]{32}', card['id'])
             or not isinstance(card['run_id'], str) or not re.fullmatch(r'visible-[0-9a-f]{32}', card['run_id'])
             or not isinstance(card['text'], str) or len(card['text']) > 4000

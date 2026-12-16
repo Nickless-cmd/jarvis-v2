@@ -45,6 +45,20 @@ def test_et_format_ingen_roerer_laengere_meldes(tmp_path, monkeypatch, capsys):
     assert "VÆK" in ud and "ryddes" in ud
 
 
+def test_en_raa_sql_tabel_i_ejer_filen_meldes_ikke_som_vaek(tmp_path, monkeypatch):
+    """Tabeller i rå SQL-strenge er usynlige for AST-scanningen.
+
+    Målt 16/12-2026: fire registrerede tabeller stod som «VÆK» mens koden
+    både oprettede og skrev til dem. Ejer-filen er beviset for at nogen
+    stadig forholder sig til nøglen.
+    """
+    _opsaet(tmp_path, monkeypatch,
+            'SQL = "CREATE TABLE IF NOT EXISTS flade_late_tickets (id TEXT)"\n',
+            {"flade_late_tickets": {"ejer": "core/m.py", "beskrivelse": "x",
+                                    "registreret": "2026-12-16"}})
+    assert v.main([]) == 0
+
+
 def test_noeglen_findes_ogsaa_gennem_en_modul_konstant(tmp_path, monkeypatch):
     """`save_json(_NAVN, …)` er den form vores moduler faktisk bruger."""
     _opsaet(tmp_path, monkeypatch,

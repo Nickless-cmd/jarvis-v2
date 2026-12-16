@@ -29,9 +29,27 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 
+def _account_home() -> Path:
+    """The account's home directory, even when HOME points somewhere else.
+
+    The probe sets HOME to its throwaway directory so the runtime inside it
+    reads isolated config — which also moves ``Path.home()``. The guard must
+    still know where the live database is, so it asks the account database
+    instead of the environment.
+    """
+    try:
+        import pwd
+    except ImportError:  # Windows har ingen pwd-database; miljøets HOME er det nærmeste
+        return Path.home()
+    try:
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except (KeyError, OSError):  # uid uden passwd-post — fald tilbage til miljøets HOME
+        return Path.home()
+
+
 def production_db_path() -> Path:
     """The live database, resolved the same way the runtime resolves it."""
-    return (Path.home() / ".jarvis-v2" / "state" / "jarvis.db").resolve()
+    return (_account_home() / ".jarvis-v2" / "state" / "jarvis.db").resolve()
 
 
 def resolve_db_path(explicit: str | None = None) -> Path:

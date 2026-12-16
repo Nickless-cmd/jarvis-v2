@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12088/21847 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12089/21848 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 12088/21847 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 421 | 845 | 49% |
+| `scripts` | 422 | 846 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3049,7 +3049,7 @@ Generated from source. 12088/21847 functions/methods documented (55%). The list 
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L359)
 - `scripts/run_flade_acceptance.py` :: `main` (L751)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L21)
-- `scripts/run_isolated_api.py` :: `main` (L59)
+- `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)
 - `scripts/score_frozen_predictions.py` :: `main` (L744)
 - `scripts/setup_google_calendar.py` :: `main` (L17)

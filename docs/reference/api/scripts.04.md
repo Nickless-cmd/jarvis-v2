@@ -95,9 +95,10 @@ _Start the API against a throwaway database — for the standalone live probes._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `production_db_path` | `()` | The live database, resolved the same way the runtime resolves it. | [src](../../../scripts/run_isolated_api.py#L32) |
-| function | `resolve_db_path` | `(explicit=…)` | Return an isolated database path; refuse the production one. | [src](../../../scripts/run_isolated_api.py#L37) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_isolated_api.py#L59) |
+| function | `_account_home` | `()` | The account's home directory, even when HOME points somewhere else. | [src](../../../scripts/run_isolated_api.py#L32) |
+| function | `production_db_path` | `()` | The live database, resolved the same way the runtime resolves it. | [src](../../../scripts/run_isolated_api.py#L50) |
+| function | `resolve_db_path` | `(explicit=…)` | Return an isolated database path; refuse the production one. | [src](../../../scripts/run_isolated_api.py#L55) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_isolated_api.py#L77) |
 
 ## `scripts/ryd_ejerloese_kandidater.py`
 _Ryd ejerløse kandidater i runtime_contract_candidates._

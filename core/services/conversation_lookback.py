@@ -162,8 +162,10 @@ def should_look_back(
 _MARKER_PREFIX = "conversation_lookback."
 
 
-def _marker_key(workspace: str, user_id: str, session_id: str) -> str:
-    return f"{_MARKER_PREFIX}{workspace}|{user_id}|{session_id}"
+def _marker_key(workspace: str, user_id: str, session_id: str, last_message_id: str = "") -> str:
+    # Per-event identitet: uden message_id i nøglen ville første claim
+    # blokere alle senere tilbageblik i samme session (GPT-fund v3).
+    return f"{_MARKER_PREFIX}{workspace}|{user_id}|{session_id}|{last_message_id}"
 
 
 def _read_marker(key: str) -> str:
@@ -215,12 +217,17 @@ def _claim(key: str, last_message_id: str) -> bool:
         return False
 
 
-def _release_claim(key: str) -> None:
+def _release_claim(key: str, last_message_id: str = "") -> None:
     try:
+        import json as _json
+
         from core.runtime.db import connect
 
         with connect() as conn:
-            conn.execute("DELETE FROM runtime_state_kv WHERE key = ?", (key,))
+            conn.execute(
+                "DELETE FROM runtime_state_kv WHERE key = ? AND value_json = ?",
+                (key, _json.dumps({"last_message_id": last_message_id})),
+            )
             conn.commit()
     except Exception:
         logger.debug("conversation_lookback: claim kunne ikke frigives", exc_info=True)
@@ -304,7 +311,7 @@ def tick(
     read_marker: Callable[[str], str] | None = None,
     write_marker: Callable[[str, str], bool] | None = None,
     claim: Callable[[str, str], bool] | None = None,
-    release_claim: Callable[[str], None] | None = None,
+    release_claim: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     """Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat."""
     try:
@@ -322,7 +329,7 @@ def tick(
             session_id = messages[-1].session_id
             owner = next((m.user_id for m in messages if m.user_id), "")
             workspace = next((m.workspace for m in messages if m.workspace), "")
-            key = _marker_key(workspace, owner, session_id)
+            key = _marker_key(workspace, owner, session_id, messages[-1].message_id)
             if not should_look_back(
                 messages, now=now, quiet_minutes=quiet_minutes,
                 last_seen_message_id=(read_marker or _read_marker)(key),
@@ -339,7 +346,7 @@ def tick(
                 text, session_id=session_id, user_id=owner,
             )
             if str(result.get("status") or "") not in ("added", "duplicate"):
-                (release_claim or _release_claim)(key)
+                (release_claim or _release_claim)(key, messages[-1].message_id)
             return {"status": "candidate", "loops": len(loops), "result": result}
         return {"status": "not_quiet_or_seen"}
     except Exception:

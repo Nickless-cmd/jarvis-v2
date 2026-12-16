@@ -83,7 +83,7 @@ def test_tick_enqueues_once_then_stays_silent():
         return {"status": "added"}
 
     store = {}
-    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True, claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True), release_claim=lambda k: store.pop(k, None))
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True, claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True), release_claim=lambda k, v='': store.pop(k, None))
     first = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True, **kw)
     second = tick(now=NOW, loader=lambda: [messages], enqueue=enqueue, enabled=True, **kw)
     assert first["status"] == "candidate"
@@ -140,7 +140,7 @@ def test_negated_fulfillment_is_still_open():
 def test_rejected_enqueue_does_not_mark_seen():
     store = {}
     messages = [msg("user", "Hvad blev der af PR #34?", minutes_ago=90, mid="mr")]
-    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True, claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True), release_claim=lambda k: store.pop(k, None))
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True, claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True), release_claim=lambda k, v='': store.pop(k, None))
     tick(now=NOW, loader=lambda: [messages], enabled=True,
          enqueue=lambda text, **k: {"status": "skipped", "reason": "leak"}, **kw)
     assert store == {}
@@ -153,3 +153,17 @@ def test_lost_claim_means_no_enqueue():
                   claim=lambda k, v: False,
                   enqueue=lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke kaldes")))
     assert result == {"status": "not_quiet_or_seen"}
+
+
+def test_same_session_later_message_gets_new_lookback():
+    store = {}
+    kw = dict(read_marker=lambda k: store.get(k, ""), write_marker=lambda k, v: store.__setitem__(k, v) or True,
+              claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True),
+              release_claim=lambda k, v="": store.pop(k, None))
+    first = [msg("user", "tak", minutes_ago=90, mid="m1")]
+    second = first + [msg("user", "Hvad blev der af PR #34?", minutes_ago=80, mid="m2")]
+    r1 = tick(now=NOW, loader=lambda: [first], enabled=True,
+              enqueue=lambda text, **k: {"status": "added"}, **kw)
+    r2 = tick(now=NOW, loader=lambda: [second], enabled=True,
+              enqueue=lambda text, **k: {"status": "added"}, **kw)
+    assert r2["status"] == "candidate"

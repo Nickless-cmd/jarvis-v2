@@ -5,8 +5,8 @@ describe('tankeFragment', () => {
   it('uses the last non-empty trimmed line', () => expect(tankeFragment(' første \n\n sidste ')).toBe('sidste'))
   it('returns empty for absent content', () => expect(tankeFragment(undefined)).toBe(''))
   it('cuts at a nearby word boundary', () => expect(tankeFragment('123456789 12345', 12)).toBe('123456789…'))
-  it('documents the current extra-character loss when no boundary exists at a small limit', () => {
-    // Bug: lastIndexOf() is -1, but -1 > maks - 20 for small limits, so slice(0, -1) wins.
-    expect(tankeFragment('abcdefghijklmnop', 8)).toBe('abcdefg…')
+  it('keeps the full cut when no boundary exists at a small limit', () => {
+    // lastIndexOf() is -1 when there is no space; -1 must never win the boundary check.
+    expect(tankeFragment('abcdefghijklmnop', 8)).toBe('abcdefgh…')
   })
 })

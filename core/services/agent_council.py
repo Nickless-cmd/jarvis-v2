@@ -524,7 +524,7 @@ def _review_projection_root() -> str:
 
 
 def _build_source_projection(*, worktree: dict[str, Any], source_sha: str, tree_sha: str,
-                             assignment_id: str = "") -> dict[str, Any]:
+                             assignment_id: str = "", gitdir: str = "") -> dict[str, Any]:
     """Uforanderlig kildeprojektion af source-committen, maalt mod dens trae.
 
     17/12-2026: et korrekt staged trae beviser kun at INDEX matcher leverancens trae -
@@ -536,9 +536,9 @@ def _build_source_projection(*, worktree: dict[str, Any], source_sha: str, tree_
     import tarfile
     import tempfile
 
-    gitdir = _private_gitdir(worktree)
+    gitdir = str(gitdir or "") or _private_gitdir(worktree)
     if not gitdir:
-        return {"status": "unavailable", "reason": "agentens private gitdir findes ikke"}
+        return {"status": "unavailable", "reason": "leverancens objektlager (gitdir) findes ikke"}
     if not source_sha or not tree_sha:
         return {"status": "unavailable", "reason": "source/tree mangler i overdragelsen"}
     raw = _git_bytes(gitdir, ["archive", "--format=tar", source_sha])
@@ -645,6 +645,63 @@ def _private_gitdir(worktree: dict[str, Any]) -> str:
     return candidate if os.path.isdir(candidate) else ""
 
 
+def _delivery_candidates(worktree: dict[str, Any]) -> list[dict[str, str]]:
+    """De to commit-veje en leverance kan ligge i, med deres HEAD.
+
+    Claude committer i det linkede worktree (hovedrepoets objektlager, ``gitdir``-kolonnen);
+    Codex committer i agentens private gitdir. Begge laeses - ingen af dem antages.
+    """
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for kind, gitdir in (("worktree", str(worktree.get("gitdir") or "").strip()),
+                         ("privat", _private_gitdir(worktree))):
+        if not gitdir or not os.path.isdir(gitdir):
+            continue
+        real = os.path.realpath(gitdir)
+        if real in seen:
+            continue
+        seen.add(real)
+        head = _git_bytes(gitdir, ["rev-parse", "HEAD"])
+        sha = head.decode().strip() if head else ""
+        if sha:
+            out.append({"kind": kind, "gitdir": gitdir, "head": sha})
+    return out
+
+
+def _delivery_head(worktree: dict[str, Any]) -> dict[str, Any]:
+    """Leverancens autoritative source-commit og objektlager - laest fra begge commit-veje.
+
+    Den historik der har flyttet sig ud over den registrerede base er leverancen. Er en
+    baseline autoriseret, afgoer dens source-SHA hvilken vej der er kilden. Flytter begge
+    veje sig (eller peger en baseline paa en commit ingen af dem staar paa), er grundlaget
+    tvetydigt og overdragelsen afvises.
+    """
+    cands = _delivery_candidates(worktree)
+    if not cands:
+        return {"status": "unavailable",
+                "reason": "leverancen har ingen commit at reviewe (hverken worktree eller privat gitdir)"}
+    auth = _authorized_baseline(worktree)
+    if auth:
+        want = str(auth.get("source_sha") or "")
+        for c in cands:
+            if c["head"] == want:
+                return {"status": "ok", "gitdir": c["gitdir"], "source_sha": c["head"], "kind": c["kind"]}
+        return {"status": "unavailable",
+                "reason": "den autoriserede baseline gaelder en commit ingen af commit-vejene staar paa"}
+    base = str(worktree.get("base_commit") or "").strip()
+    moved = [c for c in cands if (not base or c["head"] != base)]
+    if len(moved) == 1:
+        c = moved[0]
+        return {"status": "ok", "gitdir": c["gitdir"], "source_sha": c["head"], "kind": c["kind"]}
+    if not moved:
+        return {"status": "unavailable", "reason": "leverancen har ingen commit at reviewe"}
+    if not base:
+        return {"status": "unavailable",
+                "reason": "assignmentet har ingen aftalt base-commit - leverancen kan ikke afgraenses"}
+    return {"status": "unavailable",
+            "reason": "begge commit-veje har flyttet sig ud over den registrerede base - tvetydigt grundlag"}
+
+
 def _authorized_baseline(worktree: dict[str, Any]) -> dict[str, Any]:
     """Den eksplicit autoriserede leverance-baseline, hvis nogen findes.
 
@@ -692,13 +749,12 @@ def _delivery_baseline_manifest(*, owner_user_id: str, assignment_id: str, base_
         return _err("INVALID_TRANSITION", f"builderen er ikke faerdig ({b['status']})")
     from core.services import agent_worktrees as _wtm
     wt = _wtm.get_for_assignment(owner_user_id=owner_user_id, assignment_id=b["assignment_id"]) or {}
-    gitdir = _private_gitdir(wt)
-    if not gitdir:
-        return _err("EVIDENCE_UNAVAILABLE", "agentens private gitdir findes ikke")
-    head = _git_bytes(gitdir, ["rev-parse", "HEAD"])
-    source = head.decode().strip() if head else ""
-    if not source:
-        return _err("EVIDENCE_UNAVAILABLE", "leverancen har ingen commit")
+    _src = _delivery_head(wt)
+    if _src.get("status") != "ok":
+        return _err("EVIDENCE_UNAVAILABLE",
+                    str(_src.get("reason") or "leverancen har ingen commit"))
+    gitdir = str(_src["gitdir"])
+    source = str(_src["source_sha"])
     repo = str(wt.get("repo_path") or "")
     repo_gitdir = os.path.join(repo, ".git") if repo and os.path.isdir(os.path.join(repo, ".git")) else repo
     if _git_bytes(repo_gitdir, ["cat-file", "-t", base]) is None:
@@ -797,14 +853,12 @@ def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str,
     ``status == "ok"`` er forudsaetningen for at sende et review. En manglende, tom eller
     ikke-verificerbar diff er en AFVISNING foer modelkaldet - ikke en advarsel i prompten.
     """
-    gitdir = _private_gitdir(worktree)
-    if not gitdir:
+    _src = _delivery_head(worktree)
+    if _src.get("status") != "ok":
         return {"status": "unavailable",
-                "reason": "agentens private gitdir findes ikke - leverancens commits kan ikke laeses"}
-    head = _git_bytes(gitdir, ["rev-parse", "HEAD"])
-    source = head.decode().strip() if head else ""
-    if not source:
-        return {"status": "unavailable", "reason": "leverancen har ingen commit at reviewe"}
+                "reason": str(_src.get("reason") or "leverancen har ingen commit at reviewe")}
+    gitdir = str(_src["gitdir"])
+    source = str(_src["source_sha"])
     repo = str(worktree.get("repo_path") or "")
     repo_gitdir = os.path.join(repo, ".git") if repo and os.path.isdir(os.path.join(repo, ".git")) else repo
     # 16/12-2026: at en commit FINDES i objektlageret er ikke det samme som at den er
@@ -855,6 +909,7 @@ def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str,
     return {"status": "ok", "gitdir": gitdir, "source_sha": source, "base_sha": base,
             "tree_sha": tree, "diff": raw, "diff_sha256": diff_sha,
             "files": [f["path"] for f in file_status], "file_status": file_status,
+            "source_kind": str(_src.get("kind") or ""),
             "baseline_authorized": bool(auth),
             "requirements_sha256": hashlib.sha256(requirements.encode("utf-8")).hexdigest()}
 
@@ -867,6 +922,8 @@ def _store_review_transfer(*, owner_user_id: str, assignment_id: str, agent_id: 
     manifest["diff_chars"] = len(transfer["diff"])
     manifest["builder_assignment_id"] = assignment_id
     manifest["builder_run_id"] = run_id
+    manifest["source_gitdir"] = str(transfer.get("gitdir") or "")
+    manifest["source_kind"] = str(transfer.get("source_kind") or "")
     try:
         if run_id and agent_id:
             diff_rec = art.write_artifact(agent_id=agent_id, run_id=run_id, name=REVIEW_DIFF_ARTIFACT,
@@ -1103,10 +1160,11 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         # 16/12-2026: en leverance med commits i agentens private gitdir maa ikke falde
         # tilbage til worktree-/artefakt-diffen (pilot: 759 filer / 8,1 MB). Kan den
         # autoritative baseline ikke etableres, er svaret en AFVISNING.
-        if _private_gitdir(_wt):
+        if _private_gitdir(_wt) or _delivery_head(_wt).get("status") == "ok":
             return _err("EVIDENCE_UNAVAILABLE",
-                        "leverancen har commits i agentens private gitdir, men dens autoritative "
-                        "baseline kunne ikke etableres (" + str(_transfer.get("reason") or "ukendt")
+                        "leverancen har commits i en commit-vej (worktree eller privat gitdir), men "
+                        "dens autoritative baseline kunne ikke etableres ("
+                        + str(_transfer.get("reason") or "ukendt")
                         + ") - en forkert registreret baseline skal korrigeres gennem en eksplicit, "
                           "autoriseret overdragelse; intet review sendes")
         _diff_full, _diff_sha = _read(owner_user_id, b["assignment_id"], "diff.patch",
@@ -1137,11 +1195,12 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # 17/12-2026: revieweren skal laese en uforanderlig kildeprojektion af den FAKTISKE
     # source-commit - et korrekt staged trae beviser kun at index matcher traeet.
     _proj: dict[str, Any] = {}
-    if _transfer.get("status") == "ok" and _private_gitdir(_wt):
+    if _transfer.get("status") == "ok" and str(_transfer.get("gitdir") or ""):
         _proj = _build_source_projection(
             worktree=_wt, source_sha=str(_transfer.get("source_sha") or ""),
             tree_sha=str(_transfer.get("tree_sha") or ""),
-            assignment_id=str(b["assignment_id"] or ""))
+            assignment_id=str(b["assignment_id"] or ""),
+            gitdir=str(_transfer.get("gitdir") or ""))
         if _proj.get("status") != "ok":
             return _err("EVIDENCE_UNAVAILABLE",
                         "kildeprojektionen af source-committen kunne ikke etableres: "

@@ -1261,3 +1261,95 @@ def test_kildeprojektion_verificeres_mod_source_traeet_og_afviser_mismatch(tmp_p
                                      tree_sha="0" * 40, assignment_id="asg-proj-bad")
     assert bad["status"] == "unavailable"
     assert "matcher ikke" in bad["reason"]
+
+
+# --- HEAD-kilden (17/12-2026): begge commit-veje ------------------------------------------
+
+def _gitbin(*args, cwd):
+    import subprocess
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_claude_leverance_i_hovedrepoet_bindes_som_source(tmp_path):
+    """Claude committer i det linkede worktree (hovedrepoets objektlager).
+
+    Den private gitdir staar tilbage paa basen; HEAD-kilden skal laeses fra den historik
+    der faktisk flyttede sig - ikke antages at vaere den private gitdir.
+    """
+    import subprocess
+    from core.services import agent_council as A
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _gitbin("init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("base\n")
+    _gitbin("add", "-A", cwd=repo)
+    _gitbin("commit", "-qm", "base", cwd=repo)
+    base = _gitbin("rev-parse", "HEAD", cwd=repo)
+
+    wt = tmp_path / "wt"
+    _gitbin("worktree", "add", "-q", "-b", "agent/x", str(wt), base, cwd=repo)
+    (wt / "a.txt").write_text("base\nclaude\n")
+    _gitbin("commit", "-qam", "leverance", cwd=wt)
+    source = _gitbin("rev-parse", "HEAD", cwd=wt)
+    linked_gitdir = _gitbin("rev-parse", "--absolute-git-dir", cwd=wt)
+
+    # agentens private gitdir findes, men dens HEAD staar tilbage paa basen
+    pg = tmp_path / "wt.gitdir"
+    subprocess.run(["git", "init", "-q", "--bare", str(pg)], check=True, capture_output=True)
+    (pg / "objects" / "info" / "alternates").write_text(str(repo / ".git" / "objects") + "\n")
+    subprocess.run(["git", "--git-dir", str(pg), "update-ref", "refs/heads/agent/x", base],
+                   check=True, capture_output=True)
+    (pg / "HEAD").write_text("ref: refs/heads/agent/x\n")
+
+    wt_row = {"status": "retained", "path": str(wt), "gitdir": linked_gitdir,
+              "base_commit": base, "repo_path": str(repo)}
+    t = A.review_transfer(worktree=wt_row, requirements="krav")
+    assert t["status"] == "ok", t
+    assert t["source_sha"] == source and t["base_sha"] == base
+    assert t["gitdir"] == linked_gitdir and t["source_kind"] == "worktree"
+
+
+def test_codex_leverance_i_privat_gitdir_bindes_som_source(tmp_path):
+    """Codex committer i agentens private gitdir; det linkede worktree staar paa basen."""
+    import os
+    import subprocess
+    from core.services import agent_council as A
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _gitbin("init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("base\n")
+    _gitbin("add", "-A", cwd=repo)
+    _gitbin("commit", "-qm", "base", cwd=repo)
+    base = _gitbin("rev-parse", "HEAD", cwd=repo)
+
+    wt = tmp_path / "wt"
+    _gitbin("worktree", "add", "-q", "-b", "agent/x", str(wt), base, cwd=repo)
+    linked_gitdir = _gitbin("rev-parse", "--absolute-git-dir", cwd=wt)
+    (wt / "a.txt").write_text("base\ncodex\n")
+
+    pg = tmp_path / "wt.gitdir"
+    subprocess.run(["git", "init", "-q", "--bare", str(pg)], check=True, capture_output=True)
+    (pg / "objects" / "info" / "alternates").write_text(str(repo / ".git" / "objects") + "\n")
+    env = {**os.environ, "GIT_DIR": str(pg), "GIT_WORK_TREE": str(wt),
+           "GIT_INDEX_FILE": str(tmp_path / "pg.idx"),
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    subprocess.run(["git", "add", "-A"], cwd=wt, env=env, check=True, capture_output=True)
+    tree = subprocess.run(["git", "write-tree"], env=env, capture_output=True, text=True,
+                          check=True).stdout.strip()
+    source = subprocess.run(["git", "commit-tree", tree, "-p", base, "-m", "leverance"],
+                            env=env, capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["git", "--git-dir", str(pg), "update-ref", "refs/heads/agent/x", source],
+                   check=True, capture_output=True)
+    (pg / "HEAD").write_text("ref: refs/heads/agent/x\n")
+
+    wt_row = {"status": "retained", "path": str(wt), "gitdir": linked_gitdir,
+              "base_commit": base, "repo_path": str(repo)}
+    t = A.review_transfer(worktree=wt_row, requirements="krav")
+    assert t["status"] == "ok", t
+    assert t["source_sha"] == source and t["base_sha"] == base
+    assert t["gitdir"] == str(pg) and t["source_kind"] == "privat"

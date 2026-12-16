@@ -316,9 +316,10 @@ def _merge_verified(wt: dict[str, Any], approval: dict[str, Any], args: dict[str
         return {"status": "failed", "error_code": "TARGET_MISMATCH",
                 "summary": "maalbranchen indeholder ikke leverancens baseline - fletningen ville "
                            "traekke ureviewet historik med"}
-    gitdir = _private_gitdir(wt)
+    gitdir = str(transfer.get("gitdir") or "") or _private_gitdir(wt)
     if not gitdir:
-        return {"status": "failed", "error_code": "EVIDENCE_UNAVAILABLE", "summary": "privat gitdir mangler"}
+        return {"status": "failed", "error_code": "EVIDENCE_UNAVAILABLE",
+                "summary": "leverancens objektlager (gitdir) mangler"}
     g.run_git(["fetch", "--no-tags", "--no-write-fetch-head", gitdir, transfer["source_sha"]],
               cwd=repo, check=False)
     typ = g.run_git(["cat-file", "-t", transfer["tree_sha"]], cwd=repo, check=False)

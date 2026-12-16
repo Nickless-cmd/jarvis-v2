@@ -70,6 +70,9 @@ async def test_tabel_uden_type_repareres_med_et_kald(runtime, monkeypatch):
     assert len([b for b in blokke if b.get('delivery') == 'terminal']) == 1
     rettelser = [d for k, d in frames if k == 'scan_correction']
     assert rettelser and rettelser[-1]['corrected'] == blokke[-1]['text']
+    assert rettelser[-1]['replacements'] == [
+        {'index': 1, 'corrected': blokke[-1]['text']},
+    ]
 
 
 @pytest.mark.asyncio
@@ -112,6 +115,25 @@ def test_gaten_gemmer_raa_blok_og_validatorfejl():
     assert len(poster) == 2 and poster[1].blok == ''
 
 
+def test_tekst_rettelser_peger_paa_alle_aendrede_tekstblokke():
+    from core.services.flade_runde_repair import _tekst_rettelser
+
+    foer = [
+        {"type": "text", "text": f"A {_DEGRADERET}"},
+        {"type": "tool_use", "id": "t"},
+        {"type": "text", "text": f"B {_DEGRADERET}"},
+    ]
+    efter = [
+        {"type": "text", "text": f"A {GYLDIG}"},
+        {"type": "tool_use", "id": "t"},
+        {"type": "text", "text": f"B {GYLDIG}"},
+    ]
+    assert _tekst_rettelser(foer, efter) == [
+        {"index": 0, "corrected": f"A {GYLDIG}"},
+        {"index": 2, "corrected": f"B {GYLDIG}"},
+    ]
+
+
 @pytest.mark.asyncio
 async def test_degraderet_flade_i_terminal_levering_repareres_paa_stedet(monkeypatch):
     """Når svaret kommer fra det separate leveringskald, ligger markøren i ``delivery_text``."""
@@ -135,3 +157,6 @@ async def test_degraderet_flade_i_terminal_levering_repareres_paa_stedet(monkeyp
     blokke = turn.build_blocks('')
     assert [b['text'] for b in blokke] == ['Arbejde.', turn.delivery_text]
     assert [(k, d['corrected']) for k, d in frames] == [('scan_correction', turn.delivery_text)]
+    assert [d['replacements'] for k, d in frames if k == 'scan_correction'] == [[
+        {'index': 1, 'corrected': turn.delivery_text},
+    ]]

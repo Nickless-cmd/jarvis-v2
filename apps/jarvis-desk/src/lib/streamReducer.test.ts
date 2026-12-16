@@ -725,6 +725,25 @@ describe('udgivet fil i den levende strøm (7/10-2026)', () => {
       expect(tekster[1]).toMatchObject({ type: 'text', text: 'rettet svar' })
     })
 
+    it('erstatter alle blokke som serverens fladereparation rettede', () => {
+      let s = reduce([start()])
+      s = streamReducer(s, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'arbejde: en flade kunne ikke vises' } })
+      s = streamReducer(s, { type: 'content_block_start', index: 1, content_block: { type: 'text', text: 'svar: en flade kunne ikke vises' } })
+      s = streamReducer(s, {
+        type: 'system_event', kind: 'scan_correction', payload: {
+          run_id: 'r1',
+          corrected: 'svar: ```jarvis-ui\n{"type":"table"}\n```',
+          replacements: [
+            { index: 0, corrected: 'arbejde: ```jarvis-ui\n{"type":"table"}\n```' },
+            { index: 1, corrected: 'svar: ```jarvis-ui\n{"type":"table"}\n```' },
+          ],
+        },
+      })
+      const tekst = liveBlokke(s).flatMap((b) => b.type === 'text' ? [b.text] : []).join('\n')
+      expect(tekst).not.toContain('en flade kunne ikke vises')
+      expect(tekst.match(/```jarvis-ui/g)).toHaveLength(2)
+    })
+
     it('ignorerer tom og ugyldig korrektion', () => {
       const raa = 'uændret svar'
       const før = medSvar(raa)

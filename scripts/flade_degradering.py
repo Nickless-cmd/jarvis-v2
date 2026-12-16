@@ -8,11 +8,9 @@ Udbyderen er en HTTP-server, ikke en monkeypatch: adapterne parser rigtig
 NDJSON, og ETHVERT ekstra modelkald (reparationen) kan tælles udefra uden at
 kende rettelsens interne navne.
 
-To forventninger:
-
-* ``idag``   — reproducerer hændelsen: markøren på skærm, i DB og efter reload.
-* ``rettet`` — præcis ét reparationskald og én gyldig tabel; fejler
-  reparationen, vises en sandfærdig fallback.
+Scenariet måler den nuværende kontrakt: præcis ét reparationskald og én gyldig
+tabel når reparationen lykkes; fejler reparationen, vises en sandfærdig
+fallback. Den historiske adfærd før reparationen er ikke en gyldig accept.
 """
 
 from __future__ import annotations
@@ -172,10 +170,10 @@ def gemte_svar(db: Path, session_id: str) -> str:
     return "\n".join(ud)
 
 
-def vurder(forventning: str, noegle: str, maaling: dict[str, Any], db_tekst: str,
+def vurder(noegle: str, maaling: dict[str, Any], db_tekst: str,
            reparationer: int) -> list[tuple[bool, str, str]]:
     """Ren dom over ét tilfælde: (ok, navn, detalje)."""
-    tabel_ventet = forventning == "rettet" and noegle == "ok"
+    tabel_ventet = noegle == "ok"
     ud: list[tuple[bool, str, str]] = []
     for fase_navn, fase_noegle in (("skærm", "live"), ("reload", "reload")):
         fase = maaling.get(fase_noegle) or {}
@@ -198,11 +196,7 @@ def vurder(forventning: str, noegle: str, maaling: dict[str, Any], db_tekst: str
     else:
         ud.append((MARKOER in db_tekst and '"columns"' not in db_tekst,
                    "database: markøren er gemt, ingen rå JSON", db_tekst[:200]))
-    if forventning == "rettet":
-        ud.append((reparationer == 1, "præcis ét reparationskald", f"{reparationer} kald"))
-    else:
-        ud.append((reparationer == 0, "intet reparationskald (dagens adfærd)",
-                   f"{reparationer} kald"))
+    ud.append((reparationer == 1, "præcis ét reparationskald", f"{reparationer} kald"))
     return ud
 
 

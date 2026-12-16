@@ -70,6 +70,19 @@ def _indsaet(tekster: list[str], erstatninger: dict[int, str]) -> list[str]:
     return ud
 
 
+def _tekst_rettelser(foer: list[dict], efter: list[dict]) -> list[dict]:
+    """Tekstblokke der ændrede sig, adresseret med klientens blokindeks."""
+    ud: list[dict] = []
+    for index, (gammel, ny) in enumerate(zip(foer, efter)):
+        if gammel.get("type") != "text" or ny.get("type") != "text":
+            continue
+        gammel_tekst = str(gammel.get("text") or "")
+        ny_tekst = str(ny.get("text") or "")
+        if gammel_tekst != ny_tekst:
+            ud.append({"index": index, "corrected": ny_tekst})
+    return ud
+
+
 async def reparer_degraderede(
     run, *, turn, controller, base_messages: list[dict], provider: str, model: str,
 ) -> AsyncIterator[str]:
@@ -135,7 +148,7 @@ async def reparer_degraderede(
         if not (til_arbejde or til_levering):
             return
 
-        sidst_foer = _sidste_tekst(turn)
+        blokke_foer = [dict(b) for b in turn.build_blocks("")]
         gamle = [str(b.get("text") or "") for b in blokke]
         for blok, gammel, ny in zip(blokke, gamle, _indsaet(gamle, til_arbejde)):
             if ny == gammel:
@@ -154,20 +167,16 @@ async def reparer_degraderede(
         except Exception:
             logger.debug("flade_runde_repair: kunne ikke tælle")
 
-        # Klientens `scan_correction` erstatter den SIDSTE tekstblok. Kun den må
-        # derfor sendes; tidligere blokke vises rettet fra den gemte besked.
-        sidst_efter = _sidste_tekst(turn)
-        if sidst_efter and sidst_efter != sidst_foer:
+        # Reparationen kan ændre både en arbejdsblok og terminal levering. Den
+        # gamle event bar kun den sidste tekstblok; live-visningen beholdt så
+        # markøren i tidligere blokke indtil reload. Send alle ændrede indeks,
+        # men behold `corrected` som bagudkompatibel sidste-blok-værdi.
+        rettelser = _tekst_rettelser(blokke_foer, turn.build_blocks(""))
+        if rettelser:
             yield _sse("scan_correction", {
                 "type": "scan_correction", "run_id": run.run_id,
-                "corrected": sidst_efter,
+                "corrected": rettelser[-1]["corrected"],
+                "replacements": rettelser,
             })
     except Exception:
         logger.warning("flade_runde_repair: reparationen fejlede", exc_info=True)
-
-
-def _sidste_tekst(turn) -> str:
-    for blok in reversed(turn.build_blocks("")):
-        if blok.get("type") == "text":
-            return str(blok.get("text") or "")
-    return ""

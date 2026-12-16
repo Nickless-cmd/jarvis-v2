@@ -55,3 +55,22 @@ def test_reparationskaldet_taelles_og_kan_lykkes_eller_fejle():
             assert bool(fejl_i_flader(rettet)) == (noegle == "fejl")
     finally:
         udbyder.luk()
+
+
+def test_vurder_beskriver_den_nuvaerende_reparationsadfaerd():
+    repareret = {
+        "live": {"tekst": "Celle-æble\nDet var oversigten.", "tabeller": 1},
+        "reload": {"tekst": "Celle-æble\nDet var oversigten.", "tabeller": 1},
+        "raa_undervejs": "",
+    }
+    repareret_db = deg._svar(deg.TILFAELDE[0][2], med_type=True)
+    assert all(ok for ok, _navn, _detalje in deg.vurder("ok", repareret, repareret_db, 1))
+
+    fallback = {
+        "live": {"tekst": f"{deg.MARKOER}\nDet var oversigten.", "tabeller": 0},
+        "reload": {"tekst": f"{deg.MARKOER}\nDet var oversigten.", "tabeller": 0},
+        "raa_undervejs": "",
+    }
+    assert all(ok for ok, _navn, _detalje in deg.vurder(
+        "fejl", fallback, f"{deg.MARKOER}\nDet var oversigten.", 1,
+    ))

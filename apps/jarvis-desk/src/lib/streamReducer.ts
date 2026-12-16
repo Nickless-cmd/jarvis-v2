@@ -958,11 +958,41 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // gemte svar i DB'en havde korrekte hegn. Backend og frontend var enige
       // om teksten — kun skærmen var uenig, fordi eventen blev kastet væk her.
       //
-      // `corrected` er HELE svaret, ikke en delta. Vi erstatter derfor den
-      // sidste text-blok — det er den brugeren læser som svaret. Blokke før
-      // den (commentary, værktøj) står urørt.
+      // Nyere servere sender alle ændrede tekstblokke som indeksbaserede
+      // `replacements`; ellers ville en repareret arbejdsblok beholde sin
+      // degraderingsmarkør live og først blive rigtig efter reload. Det gamle
+      // `corrected`-felt er HELE den sidste tekstblok og bevares som fallback.
       if (event.kind === 'scan_correction') {
-        const raa = (event.payload as { corrected?: unknown })?.corrected
+        const payload = event.payload as {
+          corrected?: unknown
+          replacements?: unknown
+        }
+        const replacements = Array.isArray(payload?.replacements)
+          ? payload.replacements
+          : []
+        if (replacements.length > 0) {
+          const blocks = state.blocks.slice()
+          let aendret = false
+          for (const post of replacements) {
+            const p = post as { index?: unknown; corrected?: unknown }
+            if (!Number.isInteger(p?.index) || typeof p.corrected !== 'string' || !p.corrected) continue
+            const index = p.index as number
+            if (index < 0 || index >= blocks.length) continue
+            const current = blocks[index]
+            if (!current || current.type !== 'text' || current.text === p.corrected) continue
+            blocks[index] = { ...current, text: p.corrected }
+            aendret = true
+          }
+          if (aendret) {
+            return {
+              ...state,
+              blocks,
+              provisionalText: '',
+              usage: { ...state.usage, output: estimateOutputTokens(blocks) },
+            }
+          }
+        }
+        const raa = payload?.corrected
         // Kun en ægte streng er en korrektion. Et tal (`42`) blev tidligere
         // kastet til `"42"` og overskrev hele svaret — målt i test 25/10.
         if (typeof raa !== 'string' || !raa) return state

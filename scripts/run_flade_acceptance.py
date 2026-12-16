@@ -39,7 +39,7 @@ Brug:
     python scripts/run_flade_acceptance.py                    # alle scenarier, to runder
     python scripts/run_flade_acceptance.py --runder 1
     python scripts/run_flade_acceptance.py --scenarie flade,streaming
-    python scripts/run_flade_acceptance.py --scenarie degradering [--forventning rettet]
+    python scripts/run_flade_acceptance.py --scenarie degradering
     python scripts/run_flade_acceptance.py --artefakt-dir /tmp/acc --resultat /tmp/acc.json
 """
 
@@ -360,7 +360,6 @@ class Kontekst:
     checks: list[dict[str, Any]] = field(default_factory=list)
     # Kun sat når scenariet `degradering` køres.
     udbyder: Any = None
-    forventning: str = "idag"
 
     def sig(self, ok: bool, navn: str, detalje: str = "") -> None:
         self.checks.append({"navn": navn, "ok": bool(ok), "detalje": detalje})
@@ -686,7 +685,7 @@ def _degradering_tilfaelde(k: Kontekst, noegle: str, markoer: str, url: str) -> 
     k.sig(len(deltaer) == 1 and deltaer[0] > 5,
           f"{pre}: followup streamede tabellen i flere deltaer", f"{deltaer}")
     db_tekst = _deg.gemte_svar(k.db, session_id)
-    for ok, navn, detalje in _deg.vurder(k.forventning, noegle, maaling, db_tekst,
+    for ok, navn, detalje in _deg.vurder(noegle, maaling, db_tekst,
                                          k.udbyder.antal(noegle, "reparation")):
         k.sig(ok, f"{pre}: {navn}", detalje)
 
@@ -704,16 +703,15 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "degradering": _scenarie_degradering,
 }
 
-# `degradering` er opt-in indtil rettelsen er flettet: dens forventning skifter
-# fra `idag` til `rettet`, og en standardkørsel må ikke afhænge af hvilken.
+# `degradering` er opt-in: det starter både isoleret API, falsk modeludbyder og
+# en separat browser-app og er derfor væsentligt tungere end standardsættet.
 _STANDARD_SCENARIER = ("flade", "mobil", "streaming", "replay")
 
 
 # ── én runde ─────────────────────────────────────────────────────────────
 
 
-def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path,
-                   forventning: str = "idag") -> dict[str, Any]:
+def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str, Any]:
     """Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald."""
     start = time.time()
     base = Path(tempfile.mkdtemp(prefix=f"flade-accept-{n}-"))
@@ -759,7 +757,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path,
 
         k = Kontekst(api=api_url, token=token, vite_port=None, home=home, db=db,
                      base=base, artefakt_dir=artefakt_dir, runde=n, proces_env=api_env,
-                     udbyder=udbyder, forventning=forventning)
+                     udbyder=udbyder)
 
         behov_vite = any(s in ("flade", "mobil") for s in scenarier)
         if behov_vite:
@@ -834,8 +832,6 @@ def main(argv: list[str] | None = None) -> int:
                              "en accept der ikke kører er ikke grøn.")
     parser.add_argument("--scenarie", default=",".join(_STANDARD_SCENARIER),
                         help=f"kommasepareret liste af: {', '.join(SCENARIER)}")
-    parser.add_argument("--forventning", choices=("idag", "rettet"), default="idag",
-                        help="kun `degradering`: dagens adfærd eller adfærden efter rettelsen")
     parser.add_argument("--artefakt-dir", default="",
                         help="hvor logs og checks gemmes (default: ny temp-mappe)")
     parser.add_argument("--resultat", default="",
@@ -859,7 +855,7 @@ def main(argv: list[str] | None = None) -> int:
     for n in range(1, args.runder + 1):
         print(f"\n=== runde {n}/{args.runder} — scenarier: {', '.join(scenarier)} ===", flush=True)
         try:
-            r = _koer_en_runde(n, scenarier, artefakt_dir, args.forventning)
+            r = _koer_en_runde(n, scenarier, artefakt_dir)
         except SystemExit as exc:
             print(f"runde {n} kunne ikke gennemføres: {exc}", file=sys.stderr)
             r = {"nummer": n, "ok": False, "checks": [], "bestaaet": 0, "ialt": 0,

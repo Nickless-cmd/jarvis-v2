@@ -101,8 +101,10 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
         if isinstance(payload, dict):
             surfaces = payload.get('surfaces')
             run = payload.get('run_id')
+            from core.services.run_event_log import is_durable_surface_frame
+            durable = is_durable_surface_frame(frame_evidence, trusted_run_id)
             verified = (bool(trusted_run_id) and run == trusted_run_id
-                        and provenance.verify(trusted_run_id, surfaces))
+                        and (durable or provenance.verify(trusted_run_id, surfaces)))
             if not trusted_run_id and stream_capability is not None:
                 verified = provenance.verify_stream(run, surfaces, stream_capability)
             if verified:

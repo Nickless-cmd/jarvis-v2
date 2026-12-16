@@ -891,6 +891,75 @@ def test_direct_http_surface_and_private_offer(runtime, isolated_runtime, monkey
     assert ('event: flade_ack_offer' in response.text) == identity_on
 
 
+def test_terminal_surface_release_replays_through_http_after_process_restart(
+    runtime, isolated_runtime, monkeypatch,
+):
+    """The restart proof must consume producer frames, never make its own frame."""
+    import asyncio
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from apps.api.jarvis_api.routes import chat_run_streams
+    from core.services import flade_render_ack_state as ack
+    from core.services import flade_surface_provenance as surface_provenance
+    from core.services import in_flight_runs as ifr
+    from core.services import run_event_log as relay
+
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setattr(chat_run_streams, 'kraev_adgang', lambda _: None)
+    monkeypatch.setattr('core.services.agentic_checkpoints._unclassified_checkpoint_restricted',
+                        lambda: True)
+    monkeypatch.setattr('core.services.visible_outcome_persist._persist_visible_run_outcome',
+                        lambda *args, **kwargs: None)
+    monkeypatch.setattr('core.services.visible_runs_outcomes._persist_visible_run_outcome',
+                        lambda *args, **kwargs: None)
+    surface = '```jarvis-ui\n{"type":"stats","title":"T","items":[{"label":"a","value":"b"}]}\n```'
+
+    def first_pass(**kw):
+        yield VisibleModelDelta(surface)
+        yield VisibleModelStreamDone(VisibleModelResult(surface, 10, 5, 0))
+
+    monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
+    run_id, inner_run_id = 'visible-' + 'd' * 32, 'visible-' + 'e' * 32
+    session_id = 'restart-surface-session'
+    ifr.mark_started(run_id=inner_run_id, session_id=session_id, user_message='surface')
+    relay.create(run_id, session_id)
+
+    async def produce():
+        run = vr.VisibleRun(run_id=inner_run_id, session_id=session_id, lane='primary',
+                            provider='deepseek', model='visible-model', user_message='surface')
+        async for produced in translate_to_v2(
+            vr._stream_visible_run(run), run_id=run_id, session_id=session_id,
+        ):
+            relay.append(run_id, produced)
+            own_id = relay.run_id_fra_ramme(produced)
+            if own_id:
+                from core.runtime.db_run_alias import gem_alias
+                relay.alias(own_id, run_id)
+                assert gem_alias(run_id, own_id)
+
+    asyncio.run(produce())
+    relay.mark_done(run_id)
+    ifr.settle_terminal(inner_run_id, status='completed', reason='completed')
+    produced_frames, produced_done, _ = relay.read_from(run_id, 0)
+    assert produced_done is True
+    assert any('flade_surface_release' in item for item in produced_frames)
+
+    # A new process has neither replay frames nor provenance in memory.
+    relay._RUNS.clear()
+    relay._DURABLE_PENDING.clear()
+    relay._ALIASER.clear()
+    relay._ALIASER_OMVENDT.clear()
+    monkeypatch.setattr(surface_provenance, 'provenance', surface_provenance.SurfaceProvenance())
+
+    app = FastAPI()
+    app.include_router(chat_run_streams.router)
+    response = TestClient(app).get(f'/chat/runs/{run_id}/subscribe')
+
+    assert response.status_code == 200
+    assert 'flade_surface_release' in response.text
+    assert 'message_stop' in response.text
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize('projection_on', [False, True])
 @pytest.mark.parametrize('path', ['first_pass', 'followup', 'terminal'])

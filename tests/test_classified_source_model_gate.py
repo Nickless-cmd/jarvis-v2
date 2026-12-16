@@ -172,3 +172,60 @@ def test_any_security_pilot_withholds_capability_exception(isolated_runtime, mon
     else:
         g._run_grounded_capability_followup(run, capability_id='x', invocation={}, initial_model_text='')
     assert ('PRIVATE_SOURCE_SENTINEL' not in str(traces)) is (source or projection)
+
+
+def test_registered_tool_gets_authorized_model_projection(isolated_runtime, monkeypatch):
+    """Klassificeret kilde + registreret værktøj: modellen får den PROJICEREDE tekst.
+
+    Det er ikke en afvisning — det er den autoriserede dataprojektion, bygget af
+    registrets projektor med en verificeret principal. Rå felter må ikke passere.
+    """
+    from core.runtime import db_core
+    from core.services import attachment_authorization
+    from core.services.visible_followup_events import ToolResult
+
+    db_core.set_runtime_state_value('routine_classified_source_pilot', True)
+    monkeypatch.setattr(attachment_authorization, 'current_verified_principal', lambda: 'owner')
+
+    raw = {'status': 'ok', 'items': [
+        {'name': 'Morgenrutine', 'status': 'active', 'unlisted_field': 'RAW_FIELD_SENTINEL'},
+    ]}
+    result = med_react_nudge([ToolResult(tool_call_id='call', tool_name='list_my_routines',
+                                         content='RAW_FIELD_SENTINEL', source_ref=raw)])[0]
+
+    assert 'Morgenrutine' in result.content
+    assert 'RAW_FIELD_SENTINEL' not in result.content
+
+
+def test_unregistered_tool_gets_no_projection_even_with_principal(isolated_runtime, monkeypatch):
+    """Uregistreret værktøj har ingen projektor — og får derfor afvisningen."""
+    from core.runtime import db_core
+    from core.services import attachment_authorization
+    from core.services.visible_followup_events import ToolResult
+
+    db_core.set_runtime_state_value('routine_classified_source_pilot', True)
+    monkeypatch.setattr(attachment_authorization, 'current_verified_principal', lambda: 'owner')
+
+    result = med_react_nudge([ToolResult(tool_call_id='call', tool_name='some_unregistered_tool',
+                                         content='RAW_FIELD_SENTINEL',
+                                         source_ref={'status': 'ok', 'items': []})])[0]
+
+    assert 'RAW_FIELD_SENTINEL' not in result.content
+    assert 'kan ikke bruges' in result.content
+
+
+def test_projection_without_verified_principal_is_refused(isolated_runtime, monkeypatch):
+    """Uden verificeret principal er der ingen autorisation — selv for et registreret værktøj."""
+    from core.runtime import db_core
+    from core.services import attachment_authorization
+    from core.services.visible_followup_events import ToolResult
+
+    db_core.set_runtime_state_value('routine_classified_source_pilot', True)
+    monkeypatch.setattr(attachment_authorization, 'current_verified_principal', lambda: '')
+
+    raw = {'status': 'ok', 'items': [{'name': 'Morgenrutine', 'status': 'active'}]}
+    result = med_react_nudge([ToolResult(tool_call_id='call', tool_name='list_my_routines',
+                                         content='RAW_FIELD_SENTINEL', source_ref=raw)])[0]
+
+    assert 'Morgenrutine' not in result.content
+    assert 'kan ikke bruges' in result.content

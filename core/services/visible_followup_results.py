@@ -116,6 +116,29 @@ def to_followup_results(
     return out
 
 
+def _model_projection(result: _vf.ToolResult) -> str:
+    """Modellens AUTORISEREDE projektion af et værktøjsresultat.
+
+    Kilden er klassificeret eller ukendt: modellen må ikke se rå data. Men et
+    registreret værktøj har en server-ejet projektor, og den projicerede tekst
+    er netop den autoriserede dataprojektion — ikke en afvisning. Et
+    uregistreret værktøj har ingen projektor og får den neutrale afvisning.
+
+    Projektoren kræver en principal. Uden en verificeret principal er der ingen
+    autorisation, og resultatet afvises.
+    """
+    from core.services.tool_presentation_registry import project
+    from core.services.attachment_authorization import current_verified_principal
+
+    principal = current_verified_principal()
+    if not isinstance(principal, str) or not principal.strip():
+        return 'Resultatet kan ikke bruges i et synligt svar.'
+    projected = project(result.tool_name, result.source_ref, principal=principal)
+    if projected is None:
+        return 'Resultatet kan ikke bruges i et synligt svar.'
+    return projected
+
+
 def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
     """PROMPT-kopien: samme resultater, men det sidste baerer ReAct-nudgen.
 
@@ -143,7 +166,7 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
     from core.services.agentic_checkpoints import _classified_source_restricted
     if _classified_source_restricted():
         for index, result in enumerate(ud):
-            content = 'Resultatet kan ikke bruges i et synligt svar.'
+            content = _model_projection(result)
             ud[index] = _vf.ToolResult(tool_call_id=result.tool_call_id,
                 tool_name=result.tool_name, content=content, status=result.status, source_ref=result.source_ref)
     last = ud[-1]

@@ -41,11 +41,22 @@ def test_execute_chat_tool_afviser_ukendt_foer_dispatch(monkeypatch) -> None:
     assert result is None
 
 
+def _gemt_weather(monkeypatch, tmp_path, route, arguments):
+    import json
+    from core.runtime import db_core
+    monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-route-test-key-' * 3)
+    monkeypatch.setattr(db_core, "DB_PATH", tmp_path / "test.db")
+    with db_core.connect() as conn:
+        conn.execute('CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)')
+    node = {"type": "tool", "tool": "weather", "arguments": arguments, "label": "x"}
+    monkeypatch.setattr(route, "_source_message_content",
+                        lambda *_: "```jarvis-ui\n" + json.dumps(node) + "\n```")
+
+
 def test_deferred_turn_er_bundet_til_kildebeskeden(monkeypatch, tmp_path) -> None:
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
 
-    from core.runtime import db_core
-    monkeypatch.setattr(db_core, "DB_PATH", tmp_path / "test.db")
+    _gemt_weather(monkeypatch, tmp_path, route, {"location": "Svendborg"})
     from core.services import flade_action_manifest
     monkeypatch.setattr(flade_action_manifest, "enabled", lambda: False)
 
@@ -54,7 +65,7 @@ def test_deferred_turn_er_bundet_til_kildebeskeden(monkeypatch, tmp_path) -> Non
         "conversationId": "chat-1",
         "sourceMessageId": "msg-1",
         "widgetInstanceId": "widget-1",
-        "contentRevision": 2,
+        "contentRevision": 0,
     }, tool="weather", arguments={"location": "Svendborg"})
     monkeypatch.setattr(route, "_current_user_id", lambda: "owner-1")
     monkeypatch.setattr(route, "_current_workspace", lambda: "workspace")
@@ -67,7 +78,7 @@ def test_deferred_turn_er_bundet_til_kildebeskeden(monkeypatch, tmp_path) -> Non
         state=SimpleNamespace(jarvis_user_id="owner-1", jarvis_token_metadata={"status": "verified", "principal": "owner-1"}))))
     assert result["status"] == "delivered"
     assert result["address"]["sourceMessageId"] == "msg-1"
-    assert result["address"]["contentRevision"] == 3
+    assert result["address"]["contentRevision"] == 1
 
 
 def test_deferred_turn_afviser_en_besked_fra_en_anden_samtale(monkeypatch) -> None:
@@ -89,9 +100,11 @@ def test_deferred_turn_afviser_en_besked_fra_en_anden_samtale(monkeypatch) -> No
     assert caught.value.status_code == 404
 
 
-def test_flag_off_keeps_legacy_deferred_turn_without_action_id(monkeypatch):
+def test_flag_off_keeps_legacy_deferred_turn_without_action_id(monkeypatch, tmp_path):
     from core.services import flade_action_manifest
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
+    _gemt_weather(monkeypatch, tmp_path, route, {})
+    monkeypatch.setattr(route, '_current_workspace', lambda: 'workspace')
     monkeypatch.setattr(flade_action_manifest, 'enabled', lambda: False)
     monkeypatch.setattr(route, '_kraev_adgang', lambda _: None)
     monkeypatch.setattr(route, '_source_message_belongs', lambda *_: True)

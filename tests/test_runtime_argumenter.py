@@ -119,6 +119,12 @@ def test_flade_widget_kan_ikke_saette_runtime_noegler(monkeypatch, tmp_path):
 
     from core.runtime import db_core
     monkeypatch.setattr(db_core, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setenv("JARVISX_AUTH_SECRET", "synthetic-argument-test-key-" * 3)
+    with db_core.connect() as conn:
+        conn.execute("CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)")
+    monkeypatch.setattr(route, "_source_message_content", lambda *_: (
+        '```jarvis-ui\n{"type":"tool","tool":"weather",'
+        '"arguments":{"location":"Svendborg"},"label":"x"}\n```'))
     from core.services import flade_action_manifest
     monkeypatch.setattr(flade_action_manifest, "enabled", lambda: False)
 

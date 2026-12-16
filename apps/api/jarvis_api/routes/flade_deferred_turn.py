@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import asyncio
+import logging
 from types import SimpleNamespace
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,9 +21,12 @@ from core.services.flade_deferred_turn import (
     DeferredTurnAddress,
     kør_deferred_tool,
     aflæs_approval_resultat,
+    erklaeret_handling,
+    handlings_noegle,
 )
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+logger = logging.getLogger(__name__)
 
 
 class DeferredTurnAddressBody(BaseModel):
@@ -69,6 +73,21 @@ def _source_message_belongs(message_id: str, session_id: str) -> bool:
             (message_id, session_id),
         ).fetchone()
     return row is not None
+
+
+def _source_message_content(message_id: str, session_id: str) -> str:
+    from core.runtime.db_core import connect
+    from core.services.chat_crypto import dekrypter_sessionsraekker
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT content, user_id, workspace_name FROM chat_messages "
+            "WHERE message_id = ? AND session_id = ? AND role = 'assistant' LIMIT 1",
+            (message_id, session_id),
+        ).fetchone()
+        if not row:
+            return ""
+        row = dekrypter_sessionsraekker([dict(row)], session_id, conn=conn)[0]
+    return str(row["content"] or "")
 
 
 def _adresse(body: DeferredTurnAddressBody) -> DeferredTurnAddress:
@@ -203,19 +222,81 @@ async def flade_action_manifest(body: DeferredTurnAddressBody, request: Request)
     return {"id": manifest["id"], "mode": "pilot"}
 
 
+async def _standard_deferred_turn(
+    adresse: DeferredTurnAddress, body: DeferredToolTurnBody,
+) -> dict[str, Any]:
+    """Standardstien: erklæret handling, aktuel revision, højst én udførelse."""
+    from core.services import flade_action_receipt as receipts
+    from core.tools.runtime_argumenter import uden_runtime_noegler
+
+    tool = body.tool.strip()
+    argumenter = uden_runtime_noegler(body.arguments)
+    try:
+        erklaeret = erklaeret_handling(
+            _source_message_content(adresse.source_message_id, adresse.conversation_id),
+            tool, argumenter,
+        )
+    except (ValueError, TypeError, RecursionError):  # uparsbare data er ikke en erklæret handling (409 nedenfor)
+        erklaeret = False
+    if not erklaeret:
+        raise HTTPException(status_code=409, detail="Handlingen findes ikke i den gemte flade.")
+
+    principal, workspace = _current_user_id(), _current_workspace()
+    samtale = adresse.conversation_id
+    noegle = handlings_noegle(adresse.source_message_id, tool, argumenter)
+
+    def svar_adresse(revision: int) -> dict[str, Any]:
+        return {**adresse.public(), "contentRevision": revision}
+
+    try:
+        aktuel = receipts.revision(principal, workspace, samtale, noegle)
+        if adresse.content_revision != aktuel:
+            return {"status": "failed", "code": "stale_revision", "retryable": False,
+                    "message": "Handlingen hører til en ældre visning og blev ikke udført.",
+                    "address": svar_adresse(aktuel)}
+        action_id = f"{noegle}{aktuel}"
+        state, previous = receipts.claim(principal, workspace, samtale, action_id, {
+            "sourceMessageId": adresse.source_message_id, "tool": tool,
+            "arguments": argumenter, "contentRevision": aktuel,
+        })
+    except Exception:
+        raise HTTPException(status_code=503, detail="Handlingen kunne ikke reserveres")
+    if state == "conflict":
+        raise HTTPException(status_code=409, detail="Handlingen kan ikke verificeres.")
+    if state == "complete":
+        return {**previous, "address": adresse.public()}
+    unknown = {"status": "unknown", "retryable": False, "address": adresse.public(),
+               "message": "Handlingens udfald er endnu ikke kendt."}
+    if state == "unknown":
+        return unknown
+    try:
+        raw, allowed = await asyncio.to_thread(_execute_chat_tool, tool, dict(argumenter))
+        result = kør_deferred_tool(
+            adresse, tool_name=tool, arguments=argumenter, allowed_tools=allowed,
+            execute=lambda _n, _a: raw,
+            register_approval=lambda n, a, r: _register_approval(adresse, n, a, r),
+        )
+        status = str(result.get("status") or "unknown")
+        receipts.finish(principal, workspace, samtale, action_id, status)
+    except Exception:
+        # Reservationen er holdbar; ukendt udfald må aldrig blive et nyt kald.
+        logger.warning("flade-handling med ukendt udfald", exc_info=True)
+        return unknown
+    if status == "failed":
+        # En fejl efter dispatch beviser ikke, at der ingen sideeffekt var.
+        # Et nyt forsøg skal være et nyt tryk, på den nye revision.
+        result["retryable"] = False
+        result["address"] = svar_adresse(aktuel + 1)
+    return result
+
+
 @router.post("/flade/deferred-turn")
 async def flade_deferred_tool_turn(body: DeferredToolTurnBody, request: Request) -> dict[str, Any]:
     from core.services.flade_action_manifest import enabled
     if not enabled():
         if body.actionId:
             raise HTTPException(status_code=409, detail="Pilot-handlingen er ikke længere tilgængelig.")
-        adresse = _validér_adresse(body.address)
-        from core.tools.runtime_argumenter import uden_runtime_noegler
-        argumenter = uden_runtime_noegler(body.arguments)
-        raw, allowed = await asyncio.to_thread(_execute_chat_tool, body.tool.strip(), dict(argumenter))
-        return kør_deferred_tool(adresse, tool_name=body.tool, arguments=argumenter,
-                                allowed_tools=allowed, execute=lambda _n, _a: raw,
-                                register_approval=lambda n, a, r: _register_approval(adresse, n, a, r))
+        return await _standard_deferred_turn(_validér_adresse(body.address), body)
     from core.services.attachment_authorization import verified_principal
     principal = verified_principal(request)
     adresse = _validér_adresse(body.address)
@@ -250,7 +331,7 @@ async def flade_deferred_tool_turn(body: DeferredToolTurnBody, request: Request)
     except HTTPException:
         try:
             receipts.finish(principal, workspace, adresse.conversation_id, body.actionId, "failed")
-        except Exception:
+        except Exception:  # reservationen står uafklaret og kan derfor aldrig gen-udføres
             pass
         return {"status": "failed", "code": "component_unavailable", "retryable": False,
                 "message": "Handlingen er ikke længere tilgængelig.", "address": adresse.public()}
@@ -300,7 +381,11 @@ async def flade_deferred_tool_status(body: DeferredApprovalStatusBody, request: 
         state = visible_runs._get_visible_approval_state(body.approvalId.strip())
         if state and str(state.get("session_id") or "") != adresse.conversation_id:
             raise HTTPException(status_code=404, detail="Godkendelsen hører ikke til samtalen")
-        return aflæs_approval_resultat(adresse, state, approval_id=body.approvalId.strip())
+        udfald = aflæs_approval_resultat(adresse, state, approval_id=body.approvalId.strip())
+        if udfald.get("status") == "failed":
+            # Kvitteringen talte allerede godkendelseskortet som en revision.
+            udfald["address"] = {**udfald["address"], "contentRevision": adresse.content_revision + 1}
+        return udfald
     from core.services.attachment_authorization import verified_principal
     verified_principal(request)
     _validér_adresse(body.address)

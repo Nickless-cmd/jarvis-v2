@@ -428,10 +428,9 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         arguments: spec.arguments,
       })
       setToolUdfald(udfald)
-      if (udfald.status === 'delivered') {
-        setToolResultat(udfald.result)
-        setToolRevision(udfald.address.contentRevision)
-      }
+      if (udfald.status === 'delivered') setToolResultat(udfald.result)
+      // Også et afslag bærer serverens revision; ellers er næste tryk forældet.
+      setToolRevision(udfald.address?.contentRevision ?? toolRevision)
       setToolKoerer(false)
     }
     const fejl = toolUdfald?.status === 'failed' ? beskrivUdfald(toolUdfald) : ''

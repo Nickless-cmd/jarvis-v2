@@ -6,6 +6,10 @@ Dermed er ``retryable`` her en egenskab ved handlingen, ikke ved SSE-streamen.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import re
+
 import logging
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Collection
@@ -153,3 +157,49 @@ def aflæs_approval_resultat(
         "result": state.get("result_text"),
     }
     return afslut_tool_resultat(adresse, raw)
+
+
+_UI_FENCE = re.compile(r"```jarvis-ui[ \t]*(.*?)```", re.S)
+
+
+def erklaeret_handling(content: str, tool: str, arguments: dict[str, Any]) -> bool:
+    """Står præcis denne handling som en ``tool``-node i den gemte besked?
+
+    Klientens tool/argumenter er en påstand. Kun den persisterede flade kan
+    give en knap lov til at handle, og kun med de argumenter den blev vist med.
+    """
+    ventende: list[Any] = []
+    for blok in _UI_FENCE.findall(content or ""):
+        try:
+            ventende.append(json.loads(blok.strip()))
+        except (ValueError, RecursionError):  # en ødelagt flade erklærer ingen handling
+            continue
+    ønsket = _kanonisk(arguments)
+    while ventende:
+        node = ventende.pop()
+        if isinstance(node, list):
+            ventende.extend(node)
+            continue
+        if not isinstance(node, dict):
+            continue
+        if (node.get("type") == "tool" and str(node.get("tool") or "").strip() == tool
+                and isinstance(node.get("arguments"), dict)
+                and _kanonisk(node["arguments"]) == ønsket):
+            return True
+        ventende.extend(node.values())
+    return False
+
+
+def _kanonisk(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def handlings_noegle(source_message_id: str, tool: str, arguments: dict[str, Any]) -> str:
+    """Server-afledt identitet for én handling i én besked (uden revision).
+
+    Klientens ``widgetInstanceId`` indgår bevidst ikke: et nyt instans-id må
+    ikke kunne købe en ny udførelse. ``std:`` kan ikke kollidere med pilotens
+    klient-valgte action-id'er, som ikke må indeholde kolon.
+    """
+    raa = _kanonisk([source_message_id, tool, arguments]).encode("utf-8")
+    return "std:" + hashlib.sha256(raa).hexdigest()[:32] + ":"

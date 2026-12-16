@@ -98,6 +98,24 @@ def claim(principal: str, workspace: str, conversation: str, action_id: str,
         return 'claimed', None
 
 
+def revision(principal: str, workspace: str, conversation: str, prefix: str) -> int:
+    """Number of settled dispatches for one server-derived action.
+
+    This is the action's current revision. Unresolved and unknown outcomes do
+    not advance it, so the same key stays claimed and is never redispatched.
+    """
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        _schema(conn)
+        row = conn.execute(
+            'SELECT COUNT(*) FROM flade_action_receipts '
+            'WHERE principal=? AND workspace=? AND conversation=? AND substr(action_id, 1, ?)=? '
+            "AND outcome IN ('delivered', 'failed', 'approval_required')",
+            (principal, workspace, conversation, len(prefix), prefix),
+        ).fetchone()
+    return int(row[0])
+
+
 def finish(principal: str, workspace: str, conversation: str, action_id: str,
            outcome: str) -> None:
     # Only bounded enum values are stored; result and error payloads are not receipts.

@@ -9,10 +9,13 @@ overlappende runs i samme session klobbede hinandens buffer).
 """
 from __future__ import annotations
 
+import json
+import logging
 import threading
 import time
 from uuid import uuid4
 
+logger = logging.getLogger(__name__)
 _lock = threading.Lock()
 # run_id -> {session_id, frames: list[str], base: int, done: bool,
 #            last_append_at: float, created_at: float}
@@ -63,6 +66,105 @@ _CREATE_GRACE_S = 60.0  # nyt run uden appends taelles live i assembly-vinduet (
 SYNTHETIC_MESSAGE_STOP = 'event: message_stop\ndata: {"type": "message_stop"}\n\n'
 
 
+_DURABLE_FRAME_TOKEN = object()
+_DURABLE_PENDING: set[str] = set()
+
+
+class _DurableReplayFrame(str):
+    """Exact frame loaded from the strict restart journal, with local evidence."""
+
+    def __new__(cls, value: str, run_id: str):
+        instance = super().__new__(cls, value)
+        instance._durable_token = _DURABLE_FRAME_TOKEN
+        instance._durable_run_id = run_id
+        return instance
+
+
+def is_durable_surface_frame(value: object, run_id: str) -> bool:
+    """Whether ``value`` was loaded as an exact release from durable replay."""
+    return (
+        isinstance(value, _DurableReplayFrame)
+        and getattr(value, "_durable_token", None) is _DURABLE_FRAME_TOKEN
+        and getattr(value, "_durable_run_id", None) == str(run_id or "")
+        and "flade_surface_release" in value
+    )
+
+
+def _durable_snapshot(run_id: str) -> dict | None:
+    try:
+        from core.services.run_stream_replay_store import load
+
+        return load(run_id)
+    except Exception:
+        logger.warning("run-stream: durable replay could not be read for %s", run_id, exc_info=True)
+        return None
+
+
+def _journal_identity(run_id: str) -> str:
+    """Find the existing in-flight record for a relay wrapper."""
+    from core.services.in_flight_runs import get_record
+
+    if get_record(run_id) is not None:
+        return run_id
+    try:
+        from core.runtime.db_run_alias import indre_for
+
+        inner = indre_for(run_id)
+        return inner if inner and get_record(inner) is not None else ""
+    except Exception:  # ukendt identitet -> ingen durabel skrivning (fail closed)
+        return ""
+
+
+def _surface_release_payload(frame: str, run_id: str) -> dict | None:
+    """Return a currently proven release payload; malformed/foreign is unknown."""
+    if "flade_surface_release" not in frame:
+        return None
+    try:
+        event_name = next(
+            line[6:].strip() for line in frame.splitlines() if line.startswith("event:")
+        )
+        raw = "\n".join(
+            line[5:].lstrip() for line in frame.splitlines() if line.startswith("data:")
+        )
+        event = json.loads(raw)
+        payload = event.get("payload")
+        surfaces = payload.get("surfaces") if isinstance(payload, dict) else None
+        if (
+            event_name != "system_event"
+            or event.get("type") != "system_event"
+            or event.get("kind") != "flade_surface_release"
+            or payload.get("run_id") != run_id
+        ):
+            return None
+        from core.services.flade_surface_provenance import provenance
+
+        return payload if provenance.verify(run_id, surfaces) else None
+    except (StopIteration, AttributeError, TypeError, ValueError, json.JSONDecodeError):  # misdannet frame er ikke et bevist release
+        return None
+
+
+def _persist_replay_frame(
+    run_id: str, session_id: str, frame_index: int, frame: str, *, terminal: bool
+) -> bool:
+    try:
+        identity = _journal_identity(run_id)
+        if not identity:
+            return False
+        from core.services.run_stream_replay_store import record_frame
+
+        return record_frame(
+            identity,
+            replay_run_id=run_id,
+            session_id=session_id,
+            frame_index=frame_index,
+            frame=frame,
+            terminal=terminal,
+        )
+    except Exception:
+        logger.warning("run-stream: durable replay write failed for %s", run_id, exc_info=True)
+        return False
+
+
 def synthetic_terminal_frame(
     run_id: str = "", session_id: str = "", reason: str = "subscriber_timeout"
 ) -> str:
@@ -104,6 +206,7 @@ def create(run_id: str, session_id: str, surface: str = "") -> None:
     if not rid:
         return
     with _lock:
+        _DURABLE_PENDING.discard(rid)
         _RUNS[rid] = {
             "session_id": (session_id or "").strip(),
             # Fladen turen blev skrevet fra ("desk" | "mobil" | ""). Loggen er
@@ -236,20 +339,47 @@ def ramme_ejerskab(kandidat: str, vores_log_id: str) -> str:
     return EJERSKAB_UNKNOWN
 
 
-def append(run_id: str, frame: str) -> None:
+def append(run_id: str, frame: str) -> bool:
     rid = (run_id or "").strip()
     if not rid or not frame:
-        return
+        return False
     cap_just_hit = False
     with _lock:
         st = _hent(rid)
         if st is None:
-            return
+            return False
         st["last_append_at"] = time.monotonic()
         # Ephemeral keepalive (ping/retry): opdater liveness men persistér IKKE i
         # replay-bufferen — så de ikke æder cap-budgettet (F11).
         if _is_ephemeral_frame(frame):
-            return
+            return True
+        terminal = _is_terminal_frame(frame)
+        if terminal and st.get("terminal_committed"):
+            return True  # retry efter commit: hverken ny skrivning eller dublet
+        frame_index = int(st.get("base", 0)) + len(st["frames"])
+        release = _surface_release_payload(frame, rid)
+        if release is not None and not _persist_replay_frame(
+            rid, str(st.get("session_id") or ""), frame_index, frame, terminal=False
+        ):
+            # A release presented as durable without a durable record is a
+            # false success.  Keep ordinary text streaming, but fail this
+            # identity frame closed.
+            logger.warning("run-stream: surface release not appended because persistence failed run=%s", rid)
+            return False
+        if release is not None:
+            _DURABLE_PENDING.add(rid)
+        if terminal and rid in _DURABLE_PENDING:
+            if not _persist_replay_frame(
+                rid, str(st.get("session_id") or ""), frame_index, frame, terminal=True
+            ):
+                # Fail closed: terminalen udsendes ikke, og pending-evidensen
+                # beholdes til retry_terminal(). mark_done() afviser imens.
+                st["pending_terminal"] = frame
+                logger.warning("run-stream: terminal replay was not committed run=%s", rid)
+                return False
+            _DURABLE_PENDING.discard(rid)
+            st["pending_terminal"] = None
+            st["terminal_committed"] = True
         # RING: appender ALTID (live læsere må aldrig sultes — det frøs chatview
         # midt i runde 5). Over vinduet rulles de ÆLDSTE frames ud i klumper og
         # base rykker tilsvarende; globale indekser forbliver monotone.
@@ -266,6 +396,42 @@ def append(run_id: str, frame: str) -> None:
         # dét skjulte denne bug i månedsvis). Én linje pr. run.
         print(f"[run_event_log] ring-roll: run={rid[:24]} vindue={_MAX_FRAMES} "
               f"(ældste frames beskæres; live stream upåvirket)", flush=True)
+    return True
+
+
+_RETRY_START_S = 0.5
+_RETRY_MAX_S = 30.0
+
+
+def terminal_pending(run_id: str) -> bool:
+    """True mens en terminalframe holdes tilbage, fordi den ikke er gemt."""
+    with _lock:
+        st = _hent(run_id)
+        return bool(st and st.get("pending_terminal"))
+
+
+def retry_terminal(run_id: str) -> bool:
+    """Prøv at gemme og udsende den tilbageholdte terminal. Idempotent."""
+    with _lock:
+        st = _hent(run_id)
+        frame = st.get("pending_terminal") if st else None
+    return append(run_id, frame) if frame else True
+
+
+def wait_for_terminal_commit(run_id: str) -> None:
+    """Bloker producenten, til den tilbageholdte terminal er gemt.
+
+    Intet loft med vilje: at give op ville enten udsende en uverificeret
+    terminal eller frigive runnet. Dør processen, tager recovery-dispatcheren
+    over fra journalen. Kaldes kun fra producentens egen tråd.
+    """
+    delay = _RETRY_START_S
+    while terminal_pending(run_id):
+        touch_liveness(run_id)
+        if retry_terminal(run_id):
+            return
+        time.sleep(delay)
+        delay = min(delay * 2, _RETRY_MAX_S)
 
 
 def _emit_cap_nerve(run_id: str) -> None:
@@ -298,11 +464,17 @@ def touch_liveness(run_id: str) -> None:
             st["last_append_at"] = time.monotonic()
 
 
-def mark_done(run_id: str) -> None:
+def mark_done(run_id: str) -> bool:
+    """Luk loggen. False (og intet ændres) mens terminalen ikke er gemt."""
     with _lock:
         st = _hent(run_id)
         if st is not None:
+            if st.get("pending_terminal"):
+                logger.warning("run-stream: mark_done afvist, terminal ikke gemt run=%s", run_id)
+                return False
             st["done"] = True
+        _DURABLE_PENDING.discard((run_id or "").strip())
+        return True
 
 
 # Gap-markør til en efternøler-læser hvis position er rullet ud af ring-vinduet.
@@ -356,15 +528,33 @@ def read_from(run_id: str, from_idx: int) -> tuple[list[str], bool, int]:
     with _lock:
         st = _hent(run_id)
         if st is None:
-            return ([], False, int(from_idx))
-        base = int(st.get("base", 0))
-        done = bool(st["done"])
-        if from_idx < base:
-            frames = list(st["frames"])
-            return ([gap_frame(base)] + frames, done, base + len(frames))
-        start = int(from_idx) - base
-        frames = st["frames"][start:]
-        return (frames, done, int(from_idx) + len(frames))
+            st = None
+        else:
+            base = int(st.get("base", 0))
+            done = bool(st["done"])
+            if from_idx < base:
+                frames = list(st["frames"])
+                return ([gap_frame(base)] + frames, done, base + len(frames))
+            start = int(from_idx) - base
+            frames = st["frames"][start:]
+            return (frames, done, int(from_idx) + len(frames))
+    snapshot = _durable_snapshot(run_id)
+    if snapshot is None:
+        return ([], False, int(from_idx))
+    entries = snapshot["frames"]
+    selected = [(index, frame) for index, frame in entries if index >= int(from_idx)]
+    if not selected:
+        return ([], True, max(int(from_idx), entries[-1][0] + 1))
+    frames = [
+        _DurableReplayFrame(frame, str(run_id))
+        if "flade_surface_release" in frame
+        else frame
+        for _, frame in selected
+    ]
+    first_index = selected[0][0]
+    if int(from_idx) < first_index:
+        frames.insert(0, gap_frame(first_index))
+    return (frames, True, selected[-1][0] + 1)
 
 
 def active_run_for_session(session_id: str) -> str | None:
@@ -482,7 +672,10 @@ def surface_for_run(run_id: str) -> str:
 def session_for_run(run_id: str) -> str | None:
     with _lock:
         st = _hent(run_id)
-        return st["session_id"] if st else None
+        if st:
+            return st["session_id"]
+    snapshot = _durable_snapshot(run_id)
+    return str(snapshot["session_id"]) if snapshot is not None else None
 
 
 def prune() -> None:
@@ -500,6 +693,7 @@ def prune() -> None:
                 drop.add(rid)
         for rid in drop:
             _RUNS.pop(rid, None)
+            _DURABLE_PENDING.discard(rid)
         for ext in [e for e, lid in _ALIASER.items() if lid not in _RUNS]:
             _ALIASER.pop(ext, None)
         for lid in [l for l in _ALIASER_OMVENDT if l not in _RUNS]:

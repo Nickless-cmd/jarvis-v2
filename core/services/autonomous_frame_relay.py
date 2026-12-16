@@ -17,6 +17,7 @@ class AutonomousFrameRelay:
     legacy_follow: bool = False
     _registered: bool = field(default=False, init=False)
     _finished: bool = field(default=False, init=False)
+    _withheld: str = field(default="", init=False)
 
     def register(self) -> None:
         if self._registered:
@@ -35,7 +36,11 @@ class AutonomousFrameRelay:
             return
         from core.services import run_event_log
 
-        run_event_log.append(self.run_id, frame)
+        if not run_event_log.append(self.run_id, frame) and run_event_log.terminal_pending(
+            self.run_id
+        ):
+            self._withheld = frame  # følger først efter gemt terminal (finish)
+            return
         if self.legacy_follow:
             from core.services.run_follow import publish_follow_frame
 
@@ -46,9 +51,14 @@ class AutonomousFrameRelay:
             return
         from core.services import run_event_log
 
+        # Blokerer, så kalderens «completed» først kommer efter gemt terminal.
+        run_event_log.wait_for_terminal_commit(self.run_id)
         run_event_log.mark_done(self.run_id)
         if self.legacy_follow:
-            from core.services.run_follow import end_follow
+            from core.services.run_follow import end_follow, publish_follow_frame
+
+            if self._withheld:
+                publish_follow_frame(self.session_id, self._withheld)
 
             end_follow(self.session_id)
         try:

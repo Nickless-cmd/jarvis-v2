@@ -49,7 +49,7 @@ Generated from source. 12126/21893 functions/methods documented (55%). The list 
 
 ## Undocumented public functions (3048)
 
-- `apps/api/jarvis_api/app.py` :: `create_app` (L239)
+- `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1159)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)

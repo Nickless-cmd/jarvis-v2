@@ -172,6 +172,7 @@ from core.eventbus.bus import event_bus
 from core.identity.workspace_bootstrap import ensure_default_workspace
 from core.runtime.bootstrap import ensure_runtime_dirs
 from core.runtime.db import init_db
+from core.services import flade_action_receipt
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -239,6 +240,10 @@ def wire_root_logging() -> dict[str, int]:
 def create_app() -> FastAPI:
     ensure_runtime_dirs()
     init_db()
+    # Kvitteringsvagten skal staa foer trafik: en gammel destruktiv
+    # session-delete-trigger ville ellers slette kvitteringer indtil foerste
+    # kvitteringskald. Bevidst uden try — fejler den, starter API'et ikke.
+    flade_action_receipt.migrate()
     ensure_default_workspace()
 
     mcp_app = create_mcp_app()

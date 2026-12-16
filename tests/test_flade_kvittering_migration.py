@@ -1,7 +1,8 @@
 """Kvitteringer fra før nodenøglen: migration, rollback, genstart og samtidighed.
 
-Alt går gennem HTTP-ruten med rigtig SQLite. "Gammel server" gentager præcis
-de kvitteringskald ruten lavede i 1267d3f8a.
+Alt går gennem HTTP-ruten med rigtig SQLite, i én proces. "Gammel server"
+efterligner kaldesekvensen fra 1267d3f8a med den nuværende kvitteringskode.
+Rigtig gammel kode og rigtige nye processer: test_flade_kvittering_proces.py.
 """
 from __future__ import annotations
 

@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/research_ledger.py`
+_Research-runnet synligt i session-ledgeren (spec Fase A4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `taellere` | `()` | — | [src](../../../core/services/research_ledger.py#L42) |
+| function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/research_ledger.py#L46) |
+| function | `record_research_event` | `(session_id, *, event_id, event, payload=…)` | Skriv én research-hændelse i session-ledgeren. Kaster aldrig. | [src](../../../core/services/research_ledger.py#L51) |
+| function | `record_run_started` | `(session_id, *, run_id, tier, query)` | Runnet er startet: tier og den oprindelige forespørgsel. | [src](../../../core/services/research_ledger.py#L96) |
+| function | `record_run_completed` | `(session_id, *, run_id, sources, quality, timed_out, tool_calls=…)` | Runnet er slut: hvad det blev — kilder, kvalitetsdom, timeout, forbrug. | [src](../../../core/services/research_ledger.py#L106) |
+
 ## `core/services/research_orchestrator.py`
 _Adaptive research coordinator around the existing visible and agent runtimes._
 
@@ -499,17 +510,4 @@ _Session-neutral append-only recorder for observable Routine run events._
 | class | `RoutineRunRecorder` | `` | — | [src](../../../core/services/routine_run_recorder.py#L9) |
 | method | `RoutineRunRecorder.append` | `(self, run_id, *, kind, payload, terminal=…, event_id=…, generation=…)` | — | [src](../../../core/services/routine_run_recorder.py#L10) |
 | method | `RoutineRunRecorder.list` | `(self, run_id, *, decrypt_for=…)` | — | [src](../../../core/services/routine_run_recorder.py#L24) |
-
-## `core/services/routine_scheduler.py`
-_Tidsstyring for Rutiner — én scheduler for ALLE brugere._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_til_dt` | `(vaerdi)` | — | [src](../../../core/services/routine_scheduler.py#L59) |
-| function | `_positivt_tal` | `(vaerdi)` | — | [src](../../../core/services/routine_scheduler.py#L70) |
-| function | `_parse_cron_felt` | `(felt, lo, hi, *, soendag_syv=…)` | Parse ét standard cron-felt (*, */n, a, a-b, a-b/n, komma-liste). | [src](../../../core/services/routine_scheduler.py#L82) |
-| function | `_seneste_cron_forekomst` | `(expr, *, now)` | Seneste forekomst af et 5-felters UTC-cron-udtryk på eller før ``now``. | [src](../../../core/services/routine_scheduler.py#L119) |
-| function | `_seneste_forekomst` | `(config, *, anchor, now)` | Den seneste planlagte forekomst der ligger på eller før ``now``. | [src](../../../core/services/routine_scheduler.py#L169) |
-| function | `_service` | `()` | — | [src](../../../core/services/routine_scheduler.py#L222) |
-| function | `fire_due` | `(*, now=…)` | Læg et run i kø for hver rutine hvis forekomst er passeret. | [src](../../../core/services/routine_scheduler.py#L231) |
 

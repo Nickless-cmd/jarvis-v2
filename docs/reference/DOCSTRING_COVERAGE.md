@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12143/21912 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12158/21936 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12143/21912 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8280 | 15041 | 55% |
+| `core.services` | 8291 | 15053 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12143/21912 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 428 | 852 | 50% |
+| `scripts` | 432 | 864 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3047)
+## Undocumented public functions (3051)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -1450,7 +1450,7 @@ Generated from source. 12143/21912 functions/methods documented (55%). The list 
 - `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.bind` (L57)
 - `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.remember` (L38)
 - `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.verify` (L96)
-- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.verify_stream` (L135)
+- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.verify_stream` (L149)
 - `core/services/flade_surface_wire.py` :: `map_terminal_release` (L12)
 - `core/services/flade_terminal_provenance.py` :: `delivered` (L102)
 - `core/services/flade_terminal_provenance.py` :: `origin` (L43)
@@ -2638,14 +2638,14 @@ Generated from source. 12143/21912 functions/methods documented (55%). The list 
 - `core/services/veo_job_store.py` :: `get_job_by_idempotency_key` (L205)
 - `core/services/veo_job_store.py` :: `list_jobs` (L286)
 - `core/services/veo_job_store.py` :: `update_job` (L215)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L30)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L73)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L173)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L217)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L186)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L223)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L344)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L177)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L31)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L74)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L193)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L237)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L206)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L243)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L366)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L197)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
@@ -2684,14 +2684,14 @@ Generated from source. 12143/21912 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L538)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L535)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L545)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7432)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7457)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7495)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7491)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7428)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7390)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7512)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7443)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7446)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7471)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7509)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7505)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7442)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7404)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7526)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7457)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L906)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
@@ -2703,10 +2703,10 @@ Generated from source. 12143/21912 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L200)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L426)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L204)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L208)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L229)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L455)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L233)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L237)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)
@@ -2885,6 +2885,10 @@ Generated from source. 12143/21912 functions/methods documented (55%). The list 
 - `scripts/eval_memory_selection.py` :: `main` (L266)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
+- `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
+- `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)
+- `scripts/flade_degradering.py` :: `FalskUdbyder.manuskript` (L97)
+- `scripts/flade_degradering.py` :: `koer_browser` (L208)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
 - `scripts/generate_puls_icons.py` :: `render` (L79)
@@ -3043,9 +3047,9 @@ Generated from source. 12143/21912 functions/methods documented (55%). The list 
 - `scripts/retire_execution_budget_idempotency.py` :: `migrate` (L15)
 - `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L363)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L359)
-- `scripts/run_flade_acceptance.py` :: `main` (L751)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L368)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L364)
+- `scripts/run_flade_acceptance.py` :: `main` (L827)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L21)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

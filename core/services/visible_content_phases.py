@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from core.services.code_answer_boundary import LineQuoting
+from core.services.flade_stream_gate import _DEGRADERET
 
 _MARKERS = {'[[jarvis:answer]]': 'final_answer', '[[jarvis:commentary]]': 'commentary'}
 #: Kald der afslutter en tur uden at være arbejde: et svar foran dem er stadig turens sidste svar.
@@ -109,6 +110,24 @@ class WorkContentProjection:
         #: Blokindeks hvor et værn tvang endnu en runde. Tekst FØR mærket var det løfte
         #: værnet afviste, og den må ikke blive turens svargrænse (10/12-2026).
         self.hollow_floor: int | None = None
+        #: Én post pr. markør i den tekst der er på vej ind, i strømorden: fladens
+        #: identitet, eller None for en markør uden. Bindes til blokken den lander i.
+        self.flade_koe: list[dict | None] = []
+        self._markoerer: dict[int, int] = {}
+
+    def _bind_flader(self, index: int) -> None:
+        """Bind nyankomne markører til netop denne blok (``nr`` = plads I blokken).
+
+        Tælles på blokkens samlede tekst, så en markør delt over to stykker
+        (ekko-filteret holder linjer tilbage) stadig bindes præcis én gang.
+        """
+        block = self.blocks[index]
+        antal = block['text'].count(_DEGRADERET)
+        for nr in range(self._markoerer.get(index, 0), antal):
+            flade = self.flade_koe.pop(0) if self.flade_koe else None
+            if flade:
+                block.setdefault('flade_bindinger', []).append({**flade, 'nr': nr})
+        self._markoerer[index] = antal
 
     def _stamp(self, block: dict) -> dict:
         if self.round_key:
@@ -151,6 +170,7 @@ class WorkContentProjection:
             else:
                 self.text_index = len(self.blocks)
                 self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase}))
+            self._bind_flader(self.text_index)
 
     def _graense_sat(self) -> bool:
         """Er turens svargrænse allerede etableret? Den første markør vinder."""
@@ -251,6 +271,8 @@ class WorkContentProjection:
         from core.services.visible_tool_echo import ToolEchoFilter
         count, text_index = mark
         del self.blocks[count:]
+        self.flade_koe.clear()
+        self._markoerer = {i: n for i, n in self._markoerer.items() if i < count}
         self.text_index = text_index if text_index is not None and text_index < len(self.blocks) else None
         self.thinking_index = None
         self.parser = ContentPhaseStream()

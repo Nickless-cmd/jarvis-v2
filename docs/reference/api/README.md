@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21912 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21936 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -50,29 +50,29 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21912 functions/
 - [`core.services.13`](core.services.13.md) — `discord_dm_preflight` … `embodied_presence`
 - [`core.services.14`](core.services.14.md) — `embodied_state` … `experienced_time_daemon`
 - [`core.services.15`](core.services.15.md) — `experiential_memory` … `flade_surface_provenance`
-- [`core.services.16`](core.services.16.md) — `flade_surface_remap` … `good_enough_gate`
-- [`core.services.17`](core.services.17.md) — `google_connector` … `identity_composer`
-- [`core.services.18`](core.services.18.md) — `identity_drift_daemon` … `internal_opposition_signal_tracking`
-- [`core.services.19`](core.services.19.md) — `interruption_notice` … `llm_pricing`
-- [`core.services.20`](core.services.20.md) — `local_intent_gate` … `memory_search`
-- [`core.services.21`](core.services.21.md) — `memory_state_surface` … `nexus_collaboration`
-- [`core.services.22`](core.services.22.md) — `nexus_contract_revisions` … `non_visible_rate_cap`
-- [`core.services.23`](core.services.23.md) — `notes_connector` … `peak_hours`
-- [`core.services.24`](core.services.24.md) — `peak_varsel_daemon` … `process_supervisor`
-- [`core.services.25`](core.services.25.md) — `process_watcher` … `prompt_section_accounting`
-- [`core.services.26`](core.services.26.md) — `prompt_section_impact` … `reasoning_continuity`
-- [`core.services.27`](core.services.27.md) — `reasoning_detectors` … `research_ledger`
-- [`core.services.28`](core.services.28.md) — `research_orchestrator` … `routine_scheduler`
-- [`core.services.29`](core.services.29.md) — `routine_service` … `runtime_self_model_surfaces`
-- [`core.services.30`](core.services.30.md) — `runtime_surface_cache` … `self_review_unified`
-- [`core.services.31`](core.services.31.md) — `self_surprise_detection` … `shared_cache`
-- [`core.services.32`](core.services.32.md) — `shared_language` … `standing_orders_registry`
-- [`core.services.33`](core.services.33.md) — `state_file_retention` … `think_language`
-- [`core.services.34`](core.services.34.md) — `thought_action_proposal_daemon` … `turn_changelog`
-- [`core.services.35`](core.services.35.md) — `turn_tail_timing` … `visible_first_pass_results`
-- [`core.services.36`](core.services.36.md) — `visible_first_pass_text` … `visible_run_steers`
-- [`core.services.37`](core.services.37.md) — `visible_run_terminal_recovery` … `wakeup_staleness`
-- [`core.services.38`](core.services.38.md) — `wakeup_ticker` … `world_model_signal_tracking`
+- [`core.services.16`](core.services.16.md) — `flade_surface_release_binding` … `goal_signal_tracking`
+- [`core.services.17`](core.services.17.md) — `good_enough_gate` … `identity_canon`
+- [`core.services.18`](core.services.18.md) — `identity_composer` … `internal_cadence_matrix`
+- [`core.services.19`](core.services.19.md) — `internal_opposition_signal_tracking` … `llm_json`
+- [`core.services.20`](core.services.20.md) — `llm_pricing` … `memory_resurfacing`
+- [`core.services.21`](core.services.21.md) — `memory_search` … `nexus_central_gateway`
+- [`core.services.22`](core.services.22.md) — `nexus_collaboration` … `non_visible_lane_execution`
+- [`core.services.23`](core.services.23.md) — `non_visible_rate_cap` … `pdf_connector`
+- [`core.services.24`](core.services.24.md) — `peak_hours` … `process_identity`
+- [`core.services.25`](core.services.25.md) — `process_supervisor` … `prompt_request_capture`
+- [`core.services.26`](core.services.26.md) — `prompt_section_accounting` … `reasoning_classifier`
+- [`core.services.27`](core.services.27.md) — `reasoning_continuity` … `research_evidence_collector`
+- [`core.services.28`](core.services.28.md) — `research_ledger` … `routine_run_recorder`
+- [`core.services.29`](core.services.29.md) — `routine_scheduler` … `runtime_self_model_state`
+- [`core.services.30`](core.services.30.md) — `runtime_self_model_surfaces` … `self_review_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `self_review_unified` … `share_guard_store`
+- [`core.services.32`](core.services.32.md) — `shared_cache` … `staged_edits`
+- [`core.services.33`](core.services.33.md) — `standing_orders_registry` … `theory_of_mind_engine`
+- [`core.services.34`](core.services.34.md) — `think_language` … `turens_vaerktoejer`
+- [`core.services.35`](core.services.35.md) — `turn_changelog` … `visible_first_pass_pump`
+- [`core.services.36`](core.services.36.md) — `visible_first_pass_results` … `visible_run_segment_settlement`
+- [`core.services.37`](core.services.37.md) — `visible_run_steers` … `wakeup_dispatcher`
+- [`core.services.38`](core.services.38.md) — `wakeup_staleness` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
@@ -93,9 +93,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21912 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `find_tidsbomber`
-- [`scripts.02`](scripts.02.md) — `forced_tool_choice_report` … `measure_premise_gate_backwards`
-- [`scripts.03`](scripts.03.md) — `measure_prompt_payload` … `regenerate_tier1`
-- [`scripts.04`](scripts.04.md) — `repro_streaming_fault` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `flade_degradering` … `measure_manual_continue`
+- [`scripts.03`](scripts.03.md) — `measure_premise_gate_backwards` … `record_integration_recovery`
+- [`scripts.04`](scripts.04.md) — `regenerate_tier1` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

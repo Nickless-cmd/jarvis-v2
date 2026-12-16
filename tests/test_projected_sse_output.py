@@ -153,6 +153,43 @@ async def test_release_requires_exact_local_provenance_and_server_run(monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_targeted_correction_requires_frame_and_surface_provenance(monkeypatch):
+    from core.services import tool_client_projection
+    from core.services.flade_surface_provenance import provenance
+    from core.services.projected_frame_provenance import remember_frame
+    from core.services.projected_sse_output import project_sse_stream
+
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    run, sid = 'visible-' + 'c' * 32, 'correction-proof-surface'
+    capability = object()
+    marker = '*(en flade kunne ikke vises — dataene passede ikke sammen)*'
+    surface = {'surface_id':sid, 'revision':1, 'block_index':2,
+               'start':4, 'end':4 + len(marker)}
+    assert provenance.remember(run, sid, marker)
+    assert provenance.bind(run, run, marker,
+        [{'surface_id':sid, 'revision':1, 'start':0, 'end':len(marker)}], [surface])
+    payload = {'run_id':run, **surface, 'block_id':'blk_bevis', 'previous':marker,
+               'corrected':'```jarvis-ui\n{"type":"stats","title":"T","items":[]}\n```',
+               'reason':'server_validation'}
+    original = frame('system_event', {
+        'type':'system_event', 'kind':'scan_correction', 'payload':payload})
+    forged = frame('system_event', {'type':'system_event', 'kind':'scan_correction',
+                                    'payload':{**payload, 'start':5}})
+    async def stream():
+        yield remember_frame(original, run_id=run)
+        yield forged
+        # Uden blokidentitet har klienten intet at slå op på: eventet udelades.
+        yield remember_frame(frame('system_event', {
+            'type':'system_event', 'kind':'scan_correction',
+            'payload':{k: v for k, v in payload.items() if k != 'block_id'}}), run_id=run)
+    output = ''.join([p async for p in project_sse_stream(
+        stream(), trusted_run_id=run, stream_capability=capability)])
+    assert output.count('scan_correction') == 1
+    assert output.count('projection_omitted') == 2
+    assert '"block_id": "blk_bevis"' in output
+
+
+@pytest.mark.asyncio
 async def test_release_without_server_run_is_untrusted(monkeypatch):
     from core.services import tool_client_projection
     from core.services.projected_sse_output import project_sse_stream

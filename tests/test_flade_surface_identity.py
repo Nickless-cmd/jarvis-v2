@@ -34,6 +34,23 @@ def test_disabled_or_degraded_surfaces_emit_no_identity():
     assert gate.feed_structured('```jarvis-ui\n{bad}\n```').surfaces == ()
 
 
+def test_fail_closed_degradation_keeps_one_stable_repair_identity():
+    from core.services.flade_stream_gate import _DEGRADERET
+
+    errors = []
+    gate = FladeReleaseGate(run_id='r', identity_enabled=True, fail_closed=True,
+                            fejlsink=errors)
+    result = gate.feed_structured(
+        'før ```jarvis-ui\n{"title":"T","columns":["A"],"rows":[["1"]]}\n``` efter')
+    assert result.text == 'før ' + _DEGRADERET + ' efter'
+    assert result.surfaces == () and len(result.degradations) == 1
+    occurrence = result.degradations[0]
+    assert errors[0].surface_id == occurrence.surface_id
+    assert errors[0].revision == occurrence.revision == 1
+    assert result.text[occurrence.start:occurrence.end] == _DEGRADERET
+    assert (errors[0].start, errors[0].end) == (occurrence.start, occurrence.end)
+
+
 def test_flush_of_complete_bare_surface_has_span_in_normalized_output():
     gate = FladeReleaseGate(identity_enabled=True)
     assert gate.feed_structured('jarvis-ui {"type":"stats","title":"T","items":[{"label":"a","value":"b"}]}').text == ''

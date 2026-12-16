@@ -27,7 +27,7 @@ from __future__ import annotations
 import logging
 import re
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.services.jarvis_ui_guard import (
     _BAR_START_KUN_NAVN,
@@ -66,6 +66,10 @@ class FladeFejl:
 
     blok: str
     fejl: str
+    surface_id: str = ""
+    revision: int = 0
+    start: int = -1
+    end: int = -1
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +87,7 @@ class GateResult:
     text: str
     surfaces: tuple[SurfaceOccurrence, ...] = ()
     identity_overflow: bool = False
+    degradations: tuple[SurfaceOccurrence, ...] = ()
 
 
 class _Fragments(list[str]):
@@ -266,6 +271,7 @@ class FladeReleaseGate:
         self._identity_enabled = identity_enabled is True
         self._identity_count = 0
         self._identity_overflow = False
+        self._emitted_chars = 0
         self._fail_closed = fail_closed is True
         self._discard_kind = ''
         self._discard_tail = ''
@@ -529,6 +535,7 @@ class FladeReleaseGate:
             return self._feed_piece(piece, structured=structured)
         parts: list[str] = []
         surfaces: list[SurfaceOccurrence] = []
+        degradations: list[SurfaceOccurrence] = []
         offset = 0
         for pos in range(0, len(piece), 8192):
             result = self._feed_piece(piece[pos:pos + 8192], structured=structured)
@@ -538,13 +545,17 @@ class FladeReleaseGate:
                 surfaces.extend(SurfaceOccurrence(item.surface_id, item.revision,
                                                   item.start + offset, item.end + offset)
                                 for item in result.surfaces)
+                degradations.extend(SurfaceOccurrence(item.surface_id, item.revision,
+                                                      item.start + offset, item.end + offset)
+                                    for item in result.degradations)
                 offset += len(result.text)
             else:
                 assert isinstance(result, str)
                 parts.append(result)
         output = "".join(parts)
         return GateResult(output, tuple(surfaces) if not self._identity_overflow else (),
-                          self._identity_overflow) if structured else output
+                          self._identity_overflow,
+                          tuple(degradations) if not self._identity_overflow else ()) if structured else output
 
     def _feed_piece(self, piece: str, *, structured: bool) -> str | GateResult:
         if piece:
@@ -552,6 +563,8 @@ class FladeReleaseGate:
         if not self._hold:
             return GateResult("") if structured else ""
         surfaces: list[SurfaceOccurrence] | None = [] if structured and self._identity_enabled else None
+        degradations: list[SurfaceOccurrence] | None = (
+            [] if structured and (self._identity_enabled or self._kan_repareres) else None)
         ud: list[str] = _Fragments() if surfaces is not None else []
         while self._hold:
             if self._discard_kind:
@@ -580,7 +593,7 @@ class FladeReleaseGate:
                     body = self._hold[self._fence_open_len:slut].rstrip('\r\n')
                     blok = _FENCE_OPEN + '\n' + body + '\n```'
                 self._hold = self._hold[end:]
-                self._append_surface(ud, surfaces, blok)
+                self._append_surface(ud, surfaces, degradations, blok)
                 self._i_fence = False
                 self._fence_cursor = len(_FENCE_OPEN)
                 self._fence_string = self._fence_escape = False
@@ -604,7 +617,7 @@ class FladeReleaseGate:
                     break
                 blok = self._hold[:bar_slut]
                 self._hold = self._hold[bar_slut:]
-                self._append_surface(ud, surfaces, blok)
+                self._append_surface(ud, surfaces, degradations, blok)
                 self._i_bar = False
                 self._linjestart = False
                 continue
@@ -723,16 +736,32 @@ class FladeReleaseGate:
             self._hold = self._hold[start_bar:]
             self._i_bar = True
         text = "".join(ud)
+        self._emitted_chars += len(text)
         return GateResult(text, tuple(surfaces or ()) if not self._identity_overflow else (),
-                          self._identity_overflow) if structured else text
+                          self._identity_overflow,
+                          tuple(degradations or ()) if not self._identity_overflow else ()) if structured else text
 
-    def _append_surface(self, ud: list[str], surfaces: list[SurfaceOccurrence] | None, blok: str) -> None:
+    def _append_surface(self, ud: list[str], surfaces: list[SurfaceOccurrence] | None,
+                        degradations: list[SurfaceOccurrence] | None, blok: str) -> None:
+        fejl_foer = len(self.fejlsink) if self.fejlsink is not None else 0
         released, certified = self._release_block(blok, certify=surfaces is not None)
         if surfaces is not None and certified:
             start = ud.length
             occurrence = self._identity(start, start + len(released))
             if occurrence is not None:
                 surfaces.append(occurrence)
+        elif self.fejlsink is not None and len(self.fejlsink) == fejl_foer + 1:
+            start = ud.length if isinstance(ud, _Fragments) else sum(len(del_) for del_ in ud)
+            occurrence = self._identity(start, start + len(released))
+            if occurrence is not None:
+                if degradations is not None:
+                    degradations.append(occurrence)
+                self.fejlsink[-1] = replace(
+                    self.fejlsink[-1], surface_id=occurrence.surface_id,
+                    revision=occurrence.revision,
+                    start=self._emitted_chars + occurrence.start,
+                    end=self._emitted_chars + occurrence.end,
+                )
         ud.append(released)
 
     def _identity(self, start: int, end: int) -> SurfaceOccurrence | None:
@@ -768,12 +797,25 @@ class FladeReleaseGate:
             return GateResult(text) if structured else text
         if self._i_bar:
             self._i_bar = False
-            released, certified = self._release_block(rest, certify=structured and self._identity_enabled)
-            if certified and structured and self._identity_enabled:
-                surface = self._identity(0, len(released))
-                return GateResult(released, (surface,) if surface else (), self._identity_overflow)
+            if structured and (self._identity_enabled or self._kan_repareres):
+                ud = _Fragments()
+                surfaces: list[SurfaceOccurrence] | None = [] if self._identity_enabled else None
+                degradations: list[SurfaceOccurrence] = []
+                self._append_surface(ud, surfaces, degradations, rest)
+                released = "".join(ud)
+                self._emitted_chars += len(released)
+                return GateResult(released, tuple(surfaces or ()), self._identity_overflow,
+                                  tuple(degradations))
+            released, _ = self._release_block(rest, certify=False)
+            self._emitted_chars += len(released)
             return GateResult(released) if structured else released
+        self._emitted_chars += len(rest)
         return GateResult(rest) if structured else rest
+
+    @property
+    def _kan_repareres(self) -> bool:
+        """En degraderet blok skal have identitet når den kan repareres, også uden pilot."""
+        return self._fail_closed and self.fejlsink is not None
 
     def _frigiv(self, blok: str) -> str:
         """Validér en komplet blok med den autoritative kontrakt."""

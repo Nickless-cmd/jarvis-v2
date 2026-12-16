@@ -529,8 +529,11 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // runde blokken blev født i, også hvis framen skulle bære en anden.
       const rundeNoegle = (forrige && 'roundKey' in forrige && forrige.roundKey) || ('round_key' in cb ? cb.round_key : undefined)
       const arvetBlokId = forrige && 'blokId' in forrige && forrige.blokId ? forrige.blokId : null
-      const blokId = arvetBlokId ?? `b${state.blokTaeller}`
-      const blokTaeller = arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
+      // Serverens `blok_id` er blokkens identitet når den findes: en
+      // fladerettelse slår blokken op på den, ikke på dens plads.
+      const serverBlokId = cb.type === 'text' ? cb.blok_id : undefined
+      const blokId = serverBlokId ?? arvetBlokId ?? `b${state.blokTaeller}`
+      const blokTaeller = serverBlokId || arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
       if (cb.type === 'text') blocks[event.index] = {
         type: 'text', text: cb.text ?? '', blokId, ...(cb.phase ? { phase: cb.phase } : {}),
         ...(state.ackTurn ? { ackTurn: state.ackTurn, streamIndex: event.index } : {}),
@@ -958,15 +961,58 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // gemte svar i DB'en havde korrekte hegn. Backend og frontend var enige
       // om teksten — kun skærmen var uenig, fordi eventen blev kastet væk her.
       //
-      // `corrected` er HELE svaret, ikke en delta. Vi erstatter derfor den
-      // sidste text-blok — det er den brugeren læser som svaret. Blokke før
-      // den (commentary, værktøj) står urørt.
+      // En fladereparation adresserer én flade (surface_id + revision + plads)
+      // og rører intet andet. Uden fladeadresse er `corrected` HELE svaret og
+      // erstatter den sidste tekstblok.
       if (event.kind === 'scan_correction') {
-        const raa = (event.payload as { corrected?: unknown })?.corrected
+        const p = (event.payload ?? {}) as {
+          run_id?: unknown; surface_id?: unknown; revision?: unknown
+          block_id?: unknown; start?: unknown; end?: unknown
+          previous?: unknown; corrected?: unknown; reason?: unknown
+        }
+        const raa = p.corrected
         // Kun en ægte streng er en korrektion. Et tal (`42`) blev tidligere
         // kastet til `"42"` og overskrev hele svaret — målt i test 25/10.
         if (typeof raa !== 'string' || !raa) return state
         const corrected = raa
+        // Surface-bound corrections address one proven UTF-16 span inside one
+        // identified block. Identity, revision, and span must all be present; the old bytes must still
+        // match, otherwise this is stale/replayed and cannot mutate the view.
+        if (p.surface_id != null || p.block_id != null) {
+          const blokId = p.block_id
+          const start = p.start
+          const end = p.end
+          if (typeof p.surface_id !== 'string' || !p.surface_id
+            || typeof p.revision !== 'number' || !Number.isSafeInteger(p.revision) || p.revision < 1
+            || typeof blokId !== 'string' || !blokId
+            || typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0
+            || typeof end !== 'number' || !Number.isSafeInteger(end) || end <= start
+            || typeof p.previous !== 'string' || !p.previous
+            || (p.run_id && p.run_id !== state.activeRunId)) return state
+          const index = state.blocks.findIndex((b) => b?.type === 'text' && b.blokId === blokId)
+          const current = state.blocks[index]
+          if (!current || current.type !== 'text') return state
+          // `start`/`end` gælder blokken som den blev STREAMET. Tidligere
+          // rettelser i samme blok har flyttet teksten, og et genspillet event
+          // må ikke ramme igen — derfor huskes hver flade på blokken. En replay
+          // af `content_block_start` føder blokken på ny og glemmer listen.
+          const noegle = `${p.surface_id}:${p.revision}`
+          const rettede = current.rettedeFlader ?? []
+          if (rettede.some((r) => r.noegle === noegle)) return state
+          const skred = rettede.reduce((sum, r) => (r.start < start ? sum + r.delta : sum), 0)
+          if (current.text.slice(start + skred, end + skred) !== p.previous) return state
+          const blocks = state.blocks.slice()
+          blocks[index] = {
+            ...current,
+            text: current.text.slice(0, start + skred) + corrected + current.text.slice(end + skred),
+            rettedeFlader: [...rettede, { noegle, start, delta: corrected.length - (end - start) }],
+          }
+          return {
+            ...state,
+            blocks,
+            usage: { ...state.usage, output: estimateOutputTokens(blocks) },
+          }
+        }
         let sidste = -1
         for (let i = state.blocks.length - 1; i >= 0; i -= 1) {
           const b = state.blocks[i]

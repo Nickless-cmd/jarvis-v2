@@ -294,8 +294,8 @@ async def complete_delivery(
     gate = FladeReleaseGate(run_id=run.run_id, fail_closed=True, identity_enabled=identity_pilot,
                             fejlsink=getattr(turn, 'flade_fejl_levering', None))
 
-    def release(text: str, surfaces=()) -> str:
-        turn.delivery_text += text
+    def release(text: str, surfaces=(), degradations=()) -> str:
+        turn.add_delivery_text(text, degradations)
         if surfaces:
             from core.services.flade_active_recovery import note_released_surfaces
             note_released_surfaces(str(run.run_id or ''), turn, text, surfaces)
@@ -306,19 +306,21 @@ async def complete_delivery(
                 {'surface_id': s.surface_id, 'revision': s.revision, 'start': s.start, 'end': s.end}
                 for s in surfaces
             ]
+        if degradations:
+            from core.services.flade_surface_release_binding import remember_release
+            if remember_release(str(run.run_id or ''), text, degradations):
+                payload['flade_degradation'] = [
+                    {'surface_id': s.surface_id, 'revision': s.revision, 'start': s.start, 'end': s.end}
+                    for s in degradations]
         return _sse('delta', payload)
 
     def feed(text: str):
-        if identity_pilot:
-            result = gate.feed_structured(text)
-            return result.text, result.surfaces
-        return gate.feed(text), ()
+        result = gate.feed_structured(text)
+        return result.text, result.surfaces, result.degradations
 
     def flush():
-        if identity_pilot:
-            result = gate.flush_structured()
-            return result.text, result.surfaces
-        return gate.flush(), ()
+        result = gate.flush_structured()
+        return result.text, result.surfaces, result.degradations
 
     try:
         async for event in stream_delivery(
@@ -330,12 +332,12 @@ async def complete_delivery(
                 yield _sse('heartbeat', {'type': 'heartbeat', 'run_id': run.run_id,
                                         'phase': 'delivery', 'elapsed_s': event.elapsed_s})
             elif isinstance(event, DeliveryDelta):
-                safe_text, surfaces = feed(event.text)
+                safe_text, surfaces, degradations = feed(event.text)
                 if safe_text:
-                    yield release(safe_text, surfaces)
-        remaining, surfaces = flush()
+                    yield release(safe_text, surfaces, degradations)
+        remaining, surfaces, degradations = flush()
         if remaining:
-            yield release(remaining, surfaces)
+            yield release(remaining, surfaces, degradations)
     except BaseException as exc:
         phase = 'cancelled' if isinstance(exc, (VisibleModelStreamCancelled, asyncio.CancelledError)) else 'failed'
         turn.delivery_status = phase
@@ -345,9 +347,9 @@ async def complete_delivery(
         # placeholder for a held fence. A closed/cancelled async generator must
         # never yield; in that case its held, unseen bytes are discarded.
         if isinstance(exc, Exception):
-            remaining, surfaces = flush()
+            remaining, surfaces, degradations = flush()
             if remaining:
-                yield release(remaining, surfaces)
+                yield release(remaining, surfaces, degradations)
         raise
     turn.delivery_status = 'completed'
     runtime._update_visible_execution_trace(run, {'delivery_phase': 'completed'})

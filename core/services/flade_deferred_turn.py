@@ -340,3 +340,13 @@ def handlings_noegle(source_message_id: str, node_id: str) -> str:
     """
     raa = _kanonisk([source_message_id, node_id]).encode("utf-8")
     return "std:" + hashlib.sha256(raa).hexdigest()[:32] + ":"
+
+
+def gammel_handlings_noegle(source_message_id: str, tool: str, arguments: dict[str, Any]) -> str:
+    """Nøgleformatet fra før nodeidentiteten, delt af alle noder med samme kald.
+
+    Må ikke ændres: kun en genberegning kan genkende en gammel kvittering, og
+    en tilbagerullet server slår netop denne nøgle op.
+    """
+    raa = _kanonisk([source_message_id, tool, arguments]).encode("utf-8")
+    return "std:" + hashlib.sha256(raa).hexdigest()[:32] + ":"

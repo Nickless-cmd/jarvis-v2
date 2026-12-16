@@ -25,6 +25,7 @@ from core.services.flade_deferred_turn import (
     aflæs_approval_resultat,
     erklaerede_handlinger,
     erklaerede_nodeidentiteter,
+    gammel_handlings_noegle,
     handlings_noegle,
 )
 
@@ -288,6 +289,8 @@ async def _standard_deferred_turn(
     samtale = adresse.conversation_id
     noegle = handlings_noegle(adresse.source_message_id, adresse.widget_instance_id)
 
+    gammel = gammel_handlings_noegle(adresse.source_message_id, tool, argumenter)
+
     def svar_adresse(revision: int) -> dict[str, Any]:
         return {**adresse.public(), "contentRevision": revision}
 
@@ -295,25 +298,29 @@ async def _standard_deferred_turn(
         return _kort_id(principal, workspace, samtale, f"{noegle}{revision}")
 
     try:
-        aktuel = receipts.revision(principal, workspace, samtale, noegle)
-        udfald = _kort_udfald(kort_for(aktuel))
+        aktuel, uafgjort = receipts.node_state(principal, workspace, samtale, noegle, gammel)
+        # En uafgjort kvittering kan være skrevet med det gamle nøgleformat;
+        # dens kort og afgørelse hører så til netop det id.
+        plads = uafgjort or f"{noegle}{aktuel}"
+        kort_id = _kort_id(principal, workspace, samtale, plads)
+        udfald = _kort_udfald(kort_id)
         if udfald in {"delivered", "failed"}:
             try:
-                receipts.finish(principal, workspace, samtale, f"{noegle}{aktuel}", udfald)
+                receipts.finish(principal, workspace, samtale, plads, udfald)
             except RuntimeError:  # et samtidigt tryk nåede at afgøre den
                 pass
-            aktuel = receipts.revision(principal, workspace, samtale, noegle)
+            aktuel, uafgjort = receipts.node_state(principal, workspace, samtale, noegle, gammel)
         elif udfald == "pending":
             # Kortet venter: intet nyt claim, klienten følger det samme kort.
             return {"status": "approval_required", "retryable": False,
-                    "approvalId": kort_for(aktuel), "address": svar_adresse(aktuel)}
+                    "approvalId": kort_id, "address": svar_adresse(aktuel)}
         if adresse.content_revision != aktuel:
             return {"status": "failed", "code": "stale_revision", "retryable": False,
                     "message": "Visningen var forældet, så dette tryk udførte intet. Handlingen kan "
                                "allerede være udført ved et tidligere tryk.",
                     "address": svar_adresse(aktuel)}
         action_id = f"{noegle}{aktuel}"
-        state, previous = receipts.claim(principal, workspace, samtale, action_id, {
+        state, previous = receipts.claim_node(principal, workspace, samtale, noegle, gammel, aktuel, {
             "sourceMessageId": adresse.source_message_id, "tool": tool,
             "arguments": argumenter, "contentRevision": aktuel,
         })

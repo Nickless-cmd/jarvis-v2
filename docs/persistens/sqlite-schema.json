@@ -22704,6 +22704,93 @@
       },
       "created_at_formats": []
     },
+    "flade_action_receipts": {
+      "digest": "62:38:66:fc:32:81:56:b3:ea:9f:7e:cc:6a:a1:36:93:0e:41:dd:a8:ec:b5:c5:da:ba:1a:b4:ed:0f:96:cd:27",
+      "schema": {
+        "columns": [
+          {
+            "name": "action_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 3,
+            "hidden": 0
+          },
+          {
+            "name": "conversation",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "outcome",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "payload_hash",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "principal",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "workspace",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_flade_action_receipts_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "principal",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "conversation",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "action_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
+    },
     "gate_verdict_counts": {
       "digest": "1a:1d:5e:12:9e:0b:ce:f1:53:cf:0d:d6:85:d9:ad:00:f4:e1:f8:26:e8:15:dd:6d:2c:ac:b7:34:11:da:14:88",
       "schema": {

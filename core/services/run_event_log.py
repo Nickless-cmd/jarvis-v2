@@ -68,6 +68,54 @@ SYNTHETIC_MESSAGE_STOP = 'event: message_stop\ndata: {"type": "message_stop"}\n\
 
 _DURABLE_FRAME_TOKEN = object()
 _DURABLE_PENDING: set[str] = set()
+# run_id -> (journal-identitet, session_id) mens et release ikke er gemt. Læses
+# UDEN _lock af journalen: append() holder _lock mens den tager journal-låsen.
+_UNPERSISTED: dict[str, tuple[str, str]] = {}
+
+
+def unpersisted_release(identities: set[str]) -> tuple[str, str] | None:
+    """(run_id, session_id) hvis et af id'erne har et ikke-gemt release."""
+    for rid, (identity, session_id) in list(_UNPERSISTED.items()):
+        if {rid, identity} & identities:
+            return rid, session_id
+    return None
+
+
+def _flush_releases(st: dict) -> bool:
+    """Gem og udsend tilbageholdte releases i rækkefølge. Kaldes UNDER _lock."""
+    pending = st.get("pending_releases") or []
+    while pending:
+        rid, frame = pending[0]
+        if not _persist_replay_frame(
+            rid, str(st.get("session_id") or ""),
+            int(st.get("base", 0)) + len(st["frames"]), frame,
+            terminal=False, release_complete=len(pending) == 1,
+        ):
+            return False
+        pending.pop(0)
+        st["frames"].append(frame)
+        _DURABLE_PENDING.add(rid)
+        if not pending:
+            _UNPERSISTED.pop(rid, None)
+    return True
+
+
+def _hold_release(rid: str, st: dict, frame: str) -> None:
+    """Fail closed: husk releaset og sæt en varig markør. Kaldes UNDER _lock."""
+    st.setdefault("pending_releases", []).append((rid, frame))
+    session_id = str(st.get("session_id") or "")
+    identity = ""
+    try:
+        identity = _journal_identity(rid)
+        _UNPERSISTED[rid] = (identity, session_id)
+        if identity:
+            from core.services.run_stream_replay_store import mark_release_missing
+
+            mark_release_missing(identity, replay_run_id=rid, session_id=session_id)
+    except Exception:
+        # Markøren i hukommelsen står; journalen får den ved næste afregning.
+        _UNPERSISTED[rid] = (identity, session_id)
+        logger.warning("run-stream: release-markør ikke gemt run=%s", rid, exc_info=True)
 
 
 class _DurableReplayFrame(str):
@@ -144,7 +192,8 @@ def _surface_release_payload(frame: str, run_id: str) -> dict | None:
 
 
 def _persist_replay_frame(
-    run_id: str, session_id: str, frame_index: int, frame: str, *, terminal: bool
+    run_id: str, session_id: str, frame_index: int, frame: str, *, terminal: bool,
+    release_complete: bool = False,
 ) -> bool:
     try:
         identity = _journal_identity(run_id)
@@ -159,6 +208,7 @@ def _persist_replay_frame(
             frame_index=frame_index,
             frame=frame,
             terminal=terminal,
+            release_complete=release_complete,
         )
     except Exception:
         logger.warning("run-stream: durable replay write failed for %s", run_id, exc_info=True)
@@ -207,6 +257,7 @@ def create(run_id: str, session_id: str, surface: str = "") -> None:
         return
     with _lock:
         _DURABLE_PENDING.discard(rid)
+        _UNPERSISTED.pop(rid, None)
         _RUNS[rid] = {
             "session_id": (session_id or "").strip(),
             # Fladen turen blev skrevet fra ("desk" | "mobil" | ""). Loggen er
@@ -356,17 +407,27 @@ def append(run_id: str, frame: str) -> bool:
         terminal = _is_terminal_frame(frame)
         if terminal and st.get("terminal_committed"):
             return True  # retry efter commit: hverken ny skrivning eller dublet
+        held = any(f == frame for _, f in st.get("pending_releases") or [])
+        flushed = _flush_releases(st)
+        if held:
+            return flushed  # samme release igen: aldrig en dublet
+        if terminal and not flushed:
+            st["pending_terminal"] = frame
+            logger.warning("run-stream: terminal held, release not persisted run=%s", rid)
+            return False
         frame_index = int(st.get("base", 0)) + len(st["frames"])
         release = _surface_release_payload(frame, rid)
-        if release is not None and not _persist_replay_frame(
-            rid, str(st.get("session_id") or ""), frame_index, frame, terminal=False
-        ):
-            # A release presented as durable without a durable record is a
-            # false success.  Keep ordinary text streaming, but fail this
-            # identity frame closed.
-            logger.warning("run-stream: surface release not appended because persistence failed run=%s", rid)
-            return False
         if release is not None:
+            # A release presented as durable without a durable record is a
+            # false success.  Keep ordinary text streaming, but hold this
+            # identity frame (and the terminal) until it is persisted.
+            if not flushed or not _persist_replay_frame(
+                rid, str(st.get("session_id") or ""), frame_index, frame,
+                terminal=False, release_complete=True,
+            ):
+                _hold_release(rid, st, frame)
+                logger.warning("run-stream: surface release not appended because persistence failed run=%s", rid)
+                return False
             _DURABLE_PENDING.add(rid)
         if terminal and rid in _DURABLE_PENDING:
             if not _persist_replay_frame(
@@ -404,17 +465,19 @@ _RETRY_MAX_S = 30.0
 
 
 def terminal_pending(run_id: str) -> bool:
-    """True mens en terminalframe holdes tilbage, fordi den ikke er gemt."""
+    """True mens en release- eller terminalframe ikke er gemt."""
     with _lock:
         st = _hent(run_id)
-        return bool(st and st.get("pending_terminal"))
+        return bool(st and (st.get("pending_terminal") or st.get("pending_releases")))
 
 
 def retry_terminal(run_id: str) -> bool:
-    """Prøv at gemme og udsende den tilbageholdte terminal. Idempotent."""
+    """Prøv at gemme og udsende det tilbageholdte. Idempotent."""
     with _lock:
         st = _hent(run_id)
         frame = st.get("pending_terminal") if st else None
+        if st is not None and not frame:
+            return _flush_releases(st)
     return append(run_id, frame) if frame else True
 
 
@@ -469,8 +532,8 @@ def mark_done(run_id: str) -> bool:
     with _lock:
         st = _hent(run_id)
         if st is not None:
-            if st.get("pending_terminal"):
-                logger.warning("run-stream: mark_done afvist, terminal ikke gemt run=%s", run_id)
+            if st.get("pending_terminal") or st.get("pending_releases"):
+                logger.warning("run-stream: mark_done afvist, replay ikke gemt run=%s", run_id)
                 return False
             st["done"] = True
         _DURABLE_PENDING.discard((run_id or "").strip())

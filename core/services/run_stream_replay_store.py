@@ -15,6 +15,7 @@ def record_frame(
     frame_index: int,
     frame: str,
     terminal: bool = False,
+    release_complete: bool = False,
 ) -> bool:
     """Persist one release/terminal frame; false means no durable success."""
     rid = str(replay_run_id or "").strip()
@@ -74,6 +75,8 @@ def record_frame(
             except (TypeError, ValueError, IndexError):  # korrupt replay afvises, intet skrives
                 return False
         frames.append([frame_index, frame])
+        if release_complete or terminal:
+            replay.pop("release_missing", None)
         replay["terminal"] = terminal
         if terminal:
             # Samme mutation: en udskudt «completed» frigives kun sammen med
@@ -82,6 +85,32 @@ def record_frame(
         return True
 
     return bool(journal._mutate(change))
+
+
+def mark_release_missing(identity: str, *, replay_run_id: str, session_id: str) -> bool:
+    """Varig markør: et release mangler, så opgaven må ikke blive «completed»."""
+    from core.services import in_flight_runs as journal
+
+    def change(records):
+        key = journal._record_key(records, identity)
+        if key is None or str(records[key].get("session_id") or "") != session_id:
+            return False
+        flag_release_missing(records[key], replay_run_id, session_id)
+        return True
+
+    return bool(journal._mutate(change))
+
+
+def flag_release_missing(rec: dict, replay_run_id: str, session_id: str) -> None:
+    """Sæt markøren på en post (inde i journalens ``_mutate``)."""
+    replay = rec.get("stream_replay")
+    if not isinstance(replay, dict):
+        replay = rec["stream_replay"] = {
+            "run_id": replay_run_id, "session_id": session_id,
+            "frames": [], "terminal": False,
+        }
+    if replay.get("terminal") is not True:
+        replay["release_missing"] = True
 
 
 def commit_orphaned_terminals() -> int:
@@ -101,8 +130,8 @@ def commit_orphaned_terminals() -> int:
         if journal.owner_still_alive(str(rec.get("owner_proc") or "")) is not False:
             continue
         frames = replay.get("frames")
-        if not frames:
-            continue
+        if not frames or replay.get("release_missing"):
+            continue  # releaset gik tabt med processen: aldrig succes
         try:
             committed += bool(record_frame(
                 key,

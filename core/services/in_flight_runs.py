@@ -236,6 +236,17 @@ def _defer_completion(records: dict[str, dict[str, Any]], key: str) -> bool:
         k for k in _family(records, key)
         if str(records[k].get("status") or "") not in _TERMINAL_STATUSES
     ]
+    from core.services.run_event_log import unpersisted_release
+
+    missing = unpersisted_release({
+        str(value) for k in open_keys
+        for value in (k, records[k].get("task_id"), records[k].get("run_id")) if value
+    })
+    if missing and open_keys:
+        from core.services.run_stream_replay_store import flag_release_missing
+
+        # Markøren kan have fejlet ved release-tidspunktet: skriv den nu.
+        flag_release_missing(records[key], *missing)
     if not any(_replay_uncommitted(records[k]) for k in open_keys):
         return False
     for k in open_keys:

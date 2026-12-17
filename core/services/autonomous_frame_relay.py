@@ -36,10 +36,14 @@ class AutonomousFrameRelay:
             return
         from core.services import run_event_log
 
-        if not run_event_log.append(self.run_id, frame) and run_event_log.terminal_pending(
-            self.run_id
-        ):
+        appended = run_event_log.append(self.run_id, frame)
+        if run_event_log.terminal_pending(self.run_id):
+            # En release eller terminal venter på varig lagring: hele
+            # legacy-follow-strømmen holdes tilbage, så en almindelig frame
+            # ikke kan lække eller komme foran den tilbageholdte release.
             self._withheld.append(frame)  # følger først efter gemt replay (finish)
+            return
+        if not appended:
             return
         if self.legacy_follow:
             from core.services.run_follow import publish_follow_frame

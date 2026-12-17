@@ -980,7 +980,7 @@ Generated from source. 12188/21966 functions/methods documented (55%). The list 
 - `core/services/automation_dsl.py` :: `build_automation_dsl_surface` (L228)
 - `core/services/automation_dsl.py` :: `deactivate_automation` (L180)
 - `core/services/automation_dsl.py` :: `list_automations` (L190)
-- `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.finish` (L49)
+- `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.finish` (L53)
 - `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.publish` (L34)
 - `core/services/autonomous_frame_relay.py` :: `AutonomousFrameRelay.register` (L22)
 - `core/services/autonomous_goals.py` :: `update_goal_status` (L108)

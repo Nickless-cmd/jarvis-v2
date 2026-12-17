@@ -302,3 +302,38 @@ def test_autonomous_relay_follows_nothing_unpersisted(monkeypatch):
     finisher.join(10)
     assert not finisher.is_alive() and ended == [SESSION]
     assert followed == [release, rel.SYNTHETIC_MESSAGE_STOP]
+
+
+def test_autonomous_relay_withholds_ordinary_frame_behind_pending_release(monkeypatch):
+    """En almindelig frame må ikke lække eller komme foran en tilbageholdt release."""
+    from core.services import run_follow
+    from core.services.autonomous_frame_relay import AutonomousFrameRelay
+
+    disk = Disk(monkeypatch, release=True)
+    run_id = "autonomous-" + "3" * 32
+    followed, ended = [], []
+    monkeypatch.setattr(run_follow, "publish_follow_frame", lambda _s, f: followed.append(f))
+    monkeypatch.setattr(run_follow, "end_follow", ended.append)
+    monkeypatch.setattr(run_follow, "begin_follow", lambda *_: None)
+    ifr.mark_started(run_id=run_id, session_id=SESSION, user_message="x")
+    relay = AutonomousFrameRelay(run_id, SESSION, legacy_follow=True)
+    relay.register()
+    release = _release(run_id)
+    ordinary = (
+        'event: message_delta\ndata: {"type":"content_block_delta",'
+        '"delta":{"type":"text_delta","text":"hej"}}\n\n'
+    )
+    relay.publish(release)
+    relay.publish(ordinary)
+    assert not followed  # intet må lække foran den tilbageholdte release
+
+    relay.publish(rel.SYNTHETIC_MESSAGE_STOP)
+    finisher = threading.Thread(target=relay.finish, daemon=True)
+    finisher.start()
+    _until(lambda: disk.attempts >= 4)
+    assert finisher.is_alive() and not ended and not followed
+
+    disk.broken = False
+    finisher.join(10)
+    assert not finisher.is_alive() and ended == [SESSION]
+    assert followed == [release, ordinary, rel.SYNTHETIC_MESSAGE_STOP]

@@ -30,7 +30,7 @@ def enabled() -> bool:
     try:
         value = _read_flag()
         return value is not None and str(value).strip().lower() in {"on", "1", "true", "yes"}
-    except Exception:
+    except Exception:  # flag-filen kan ikke læses: piloten er slukket, aldrig tændt ved en fejl
         return False
 
 
@@ -199,8 +199,14 @@ class RenderAckRun:
                 return "ack_timeout"
             return offer["status"]
 
-    def failed_surface(self, scope: RunScope, connection_id: str, surface_ids: set[str]) -> str | None:
-        """Evidence only for a live connection and producer-owned identities."""
+    def failed_offer(self, scope: RunScope, connection_id: str,
+                     surface_ids: set[str]) -> tuple[str, int] | None:
+        """Read explicit failure evidence WITHOUT consuming it.
+
+        Evidence only for a live connection and producer-owned identities; a
+        missing, closed, or foreign connection stays unknown. Reading never
+        marks the run as recovered or final.
+        """
         with self._lock:
             if not self._enabled or self._closed or scope != self._scope or connection_id in self._disconnected:
                 return None
@@ -212,8 +218,13 @@ class RenderAckRun:
                 surface = self._surfaces.get(sid)
                 offer = surface['offers'].get(connection_id) if surface else None
                 if offer is not None and offer['status'] == 'render_failed':
-                    return sid
+                    return sid, surface['revision']
             return None
+
+    def failed_surface(self, scope: RunScope, connection_id: str, surface_ids: set[str]) -> str | None:
+        """Evidence only for a live connection and producer-owned identities."""
+        found = self.failed_offer(scope, connection_id, surface_ids)
+        return found[0] if found else None
 
     def close(self) -> None:
         with self._lock:

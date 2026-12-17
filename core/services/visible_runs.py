@@ -4445,6 +4445,35 @@ async def _stream_visible_run(
                             except Exception:
                                 pass  # fail-open → normal break nedenfor
 
+                        # ── Render-feedback: én begrænset korrektionsrunde ──────
+                        # Læseren er ikke-destruktiv: terminal-leveringen skal
+                        # fortsat kunne læse det samme udfald bagefter. One-shot
+                        # gælder KORREKTIONSFORSØGET, ikke læsningen. Noten er
+                        # runtime-data i halen (system-ramme), ikke en ny
+                        # brugerbesked og ikke en instruktion fra klienten.
+                        try:
+                            from core.services.flade_active_recovery import (
+                                begin_render_correction as _begin_render_correction,
+                                note_render_correction_outcome as _note_render_outcome,
+                            )
+                            _rf_note = _begin_render_correction(run, _turn)
+                            if _rf_note:
+                                _tur_hale.tilfoej_naeste(_rf_note)
+                                _followup_exchanges.append(
+                                    _vf.ToolExchange(text=_exchange_text(),
+                                                     tool_calls=[], results=[]))
+                                logger.warning(
+                                    "render-correction run_id=%s — verificeret "
+                                    "renderfejl; én korrektionsrunde", run.run_id)
+                                continue
+                            _note_render_outcome(
+                                _turn,
+                                round_text="".join(_a_parts),
+                                released=set(_turn.render_surface_ids),
+                            )
+                        except Exception:
+                            logger.debug("render-feedback fejlede", exc_info=True)
+
                         # No more tool calls — this round produced the final response.
                         break
 

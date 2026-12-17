@@ -2,22 +2,141 @@
 
 This process-local contact never waits for a client. A missing, late, foreign,
 or cross-process report is unknown, not evidence of failure.
+
+Tre adskilte tilstande for ét aktivt run (17/12-2026):
+
+* **observeret** — eksplicit ``render_failed``-evidens blev læst for en frigivet
+  flade. Læsningen er ikke-destruktiv: terminal-leveringen kan læse det samme
+  udfald bagefter.
+* **meddelt** — modellen fik struktureret runtime-feedback bundet til fladens
+  identitet og revision. Kun dette forbruger one-shot: højst én begrænset
+  korrektionsrunde pr. run.
+* **håndteret / fortsat uafklaret** — efter korrektionsrunden er turen enten
+  håndteret (ny frigivelse eller et tekstalternativ) eller fortsat uafklaret.
+  Terminal-leveringen læser udfaldet: en vellykket korrektion må aldrig
+  efterfølges af en forældet fejlmeddelelse.
 """
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
 
 NOTICE = '\n\nFladen kunne ikke tegnes i den tilsluttede klient.'
 ACTIVE_UNKNOWN = '\n\nFladens visning kan ikke bekræftes.'
 
 
+@dataclass
+class RenderFeedback:
+    """De tre tilstande, holdt adskilt for ét aktivt run."""
+
+    observed: dict[str, int] = field(default_factory=dict)
+    reported: dict[str, int] = field(default_factory=dict)
+    attempted: bool = False
+    handled: bool = False
+    unresolved: bool = False
+    seen_at_attempt: set[str] = field(default_factory=set)
+
+
+def _feedback(turn) -> RenderFeedback | None:
+    state = getattr(turn, 'render_feedback', None)
+    if isinstance(state, RenderFeedback):
+        return state
+    try:
+        state = RenderFeedback()
+        setattr(turn, 'render_feedback', state)
+        return state
+    except Exception:  # turen kan ikke bære tilstand (t.ex. __slots__) — så findes der ingen feedback at læse
+        return None
+
+
+def _scope(run):
+    from core.identity.workspace_context import current_workspace_name
+    from core.services.flade_render_ack_state import RunScope
+    return RunScope(str(run.user_id or ''), str(current_workspace_name() or ''),
+                    str(run.session_id or ''), str(run.run_id or ''))
+
+
+def observed_render_failure(run, turn) -> tuple[str, int] | None:
+    """Læs eksplicit fejlevidens UDEN at forbruge den ene genopretning."""
+    from core.services.flade_render_ack_state import enabled
+    if not enabled() or not getattr(turn, 'render_surface_ids', None):
+        return None
+    state = _feedback(turn)
+    if state is None:
+        return None
+    try:
+        from core.services.flade_ack_connections import connections
+        found = connections.observed_failure(_scope(run), turn.render_surface_ids)
+    except Exception:
+        # Fravær af scopet evidens bliver aldrig til en fejlpåstand.
+        return None
+    if found:
+        state.observed[found[0]] = found[1]
+    return found
+
+
+def _feedback_text(surface_id: str, revision: int) -> str:
+    payload = json.dumps({
+        'type': 'render_feedback',
+        'surface_id': surface_id,
+        'revision': revision,
+        'outcome': 'render_failed',
+    }, ensure_ascii=False, separators=(',', ':'))
+    return (
+        'Fladen kunne ikke tegnes i den tilsluttede klient (render_failed).\n'
+        f'{payload}\n'
+        'Ret fladen eller lever et forståeligt tekstalternativ med de samme fakta. '
+        'Gentag ikke den samme flade uændret.'
+    )
+
+
+def begin_render_correction(run, turn) -> str | None:
+    """Læs evidensen og byg den ENE begrænsede korrektionsrundes feedback.
+
+    Læseren er ikke-destruktiv; one-shot gælder forsøget. Returnerer den
+    strukturerede runtime-note, eller None når der intet er at rette eller
+    forsøget allerede er brugt.
+    """
+    state = _feedback(turn)
+    if state is None or state.attempted:
+        return None
+    found = observed_render_failure(run, turn)
+    if found is None:
+        return None
+    surface_id, revision = found
+    state.attempted = True
+    state.reported[surface_id] = revision
+    state.seen_at_attempt = set(getattr(turn, 'render_surface_ids', None) or ())
+    return _feedback_text(surface_id, revision)
+
+
+def note_render_correction_outcome(turn, *, round_text: str, released) -> None:
+    """Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang."""
+    state = getattr(turn, 'render_feedback', None)
+    if not isinstance(state, RenderFeedback) or not state.attempted:
+        return
+    if state.handled or state.unresolved:
+        return
+    new_surface = any(sid not in state.seen_at_attempt for sid in (released or ()))
+    if new_surface or str(round_text or '').strip():
+        state.handled = True
+    else:
+        state.unresolved = True
+
+
 def active_render_notice(run, turn) -> str:
-    from core.services.flade_render_ack_state import RunScope, enabled
+    from core.services.flade_render_ack_state import enabled
     if not enabled() or not getattr(turn, 'render_surface_ids', None):
         return ''
+    state = getattr(turn, 'render_feedback', None)
     try:
-        from core.identity.workspace_context import current_workspace_name
         from core.services.flade_ack_connections import connections
-        scope = RunScope(str(run.user_id or ''), str(current_workspace_name() or ''),
-                         str(run.session_id or ''), str(run.run_id or ''))
-        surface_id = connections.consume_failure(scope, turn.render_surface_ids, final=True)
+        surface_id = connections.consume_failure(_scope(run), turn.render_surface_ids, final=True)
+        if isinstance(state, RenderFeedback) and state.reported:
+            # Fejlen nåede modellen ved rundeslut. En håndteret korrektion må
+            # ikke efterfølges af en forældet fejlmeddelelse; en uafklaret
+            # forbliver ukendt.
+            return '' if state.handled else ACTIVE_UNKNOWN
         if surface_id:
             # The ACK's authority may change before stream delivery or the
             # later generic append. Until both paths are generation-fenced,

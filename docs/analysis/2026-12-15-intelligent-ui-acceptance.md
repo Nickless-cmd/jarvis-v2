@@ -25,11 +25,11 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 19 | split markers/JSON at arbitrary SSE deltas | Delvis, ikke verificeret | Alle todelte split og 100 tilfældige fragmenteringer for udvalgte flader; øvrige varianter mangler. |
 | 20 | invalid/malformed native block no raw JSON | Ikke verificeret | — |
 | 21 | HTML sandbox fail-closed | Delvis, ikke verificeret | Guard-/HTML-pakningsfejl afvises i målrettede tests; alle iframe-/MCP-varianter er ikke bevist. |
-| 22 | actual client render failure same-turn bounded repair | Ikke bestået | En tidligere syntetisk browserprøve fik faktafallback, men aktiv faktafallback er nu lukket efter reproduceret ejer-ABA-race. Sikker genopretning og reel provider mangler. |
+| 22 | actual client render failure same-turn bounded repair | Delvis, ikke verificeret | Kædetest (test_flade_render_correction_chain.py, gennem den faktiske run-generator): en verificeret render_failed-ack ved rundeslut udløser én begrænset korrektionsrunde; modellen får struktureret runtime-feedback bundet til surface_id+revision og leverer et tekstalternativ; terminal levering bærer ingen forældet fejl. Acken er sat i proces-registret (syntetisk klient) — reel browser-E2E mangler. |
 | 23 | server schema failure without client | Ikke verificeret | — |
-| 24 | repair failure truthful fallback | Ikke verificeret | — |
+| 24 | repair failure truthful fallback | Delvis, ikke verificeret | Kædetest: tom korrektion → udfaldet er fortsat uafklaret og terminal levering tilføjer den faste «Fladens visning kan ikke bekræftes»-tekst; aldrig succes. Modelkald-fejl under korrektionen er ikke målt. |
 | 25 | offline/headless no deadlock | Ikke verificeret | — |
-| 26 | ack timeout distinct from render success | Delvis, ikke verificeret | Ack-fristen er 2 s (`_MAX_DEADLINE_SECONDS`, flade_render_ack_state.py:18); manglende ack tolkes som ukendt, ikke fejl. `tests/test_flade_render_feedback_path.py` (e9ac586db) låser at en render_failed-ack kun giver den faste ACTIVE_UNKNOWN-tekst i svaret — aldrig en succes. Selve timeout-forløbet (klokke uden ack) er ikke målt ende-til-ende. |
+| 26 | ack timeout distinct from render success | Delvis, ikke verificeret | Ack-fristen er 2 s (`_MAX_DEADLINE_SECONDS`, flade_render_ack_state.py:18); manglende ack tolkes som ukendt, ikke fejl. `tests/test_flade_render_feedback_path.py` (e9ac586db) låser at en render_failed-ack kun giver den faste ACTIVE_UNKNOWN-tekst i svaret — aldrig en succes. Kædetest (test_flade_render_correction_chain.py): uden kvittering udløses ingen korrektionsrunde og intet fejludsagn. Selve timeout-forløbet (klokke uden ack) er ikke målt ende-til-ende. |
 | 27 | late ack cannot alter newer revision | Ikke verificeret | — |
 | 28 | duplicate ack idempotent | Ikke verificeret | — |
 | 29 | multiple clients distinct ack evidence | Ikke verificeret | — |

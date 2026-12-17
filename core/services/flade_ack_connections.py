@@ -27,7 +27,7 @@ def _same_producer_scope(wire: RunScope, producer: RunScope) -> bool:
             return source is other
         return ((source is not None and source.producer_run == producer.run)
                 or (other is not None and other.producer_run == wire.run))
-    except Exception:
+    except Exception:  # herkomst kan ikke afgoeres (import eller opslag fejlede) — så er parterne ikke samme producer
         return False
 
 
@@ -83,7 +83,7 @@ class AckConnections:
             try:
                 state.bind_surface(surface_id, revision)
                 return state.offer(surface_id, connection, deadline_seconds=2)
-            except (ValueError, CapacityExceeded):
+            except (ValueError, CapacityExceeded):  # ugyldig id eller fuld kapacitet: intet tilbud, aldrig en undtagelse ud af registret
                 return None
 
     def record(self, scope: RunScope, connection: str, ticket: Ticket, outcome: str, *, before_publish=None) -> str:
@@ -125,6 +125,26 @@ class AckConnections:
         with self._lock:
             self._prune()
             return isinstance(scope, RunScope) and any(_same_producer_scope(scope, recovered) for recovered in self._recovered)
+
+    def observed_failure(self, scope: RunScope, surface_ids: set[str]) -> tuple[str, int] | None:
+        """Read explicit failure evidence WITHOUT consuming the one recovery.
+
+        Same evidence rules as ``consume_failure``: only a live, authenticated
+        connection in this process counts. Missing, late, or cross-process
+        evidence stays unknown. Reading never marks the run recovered or final,
+        so the terminal delivery can still read the same outcome.
+        """
+        if not isinstance(scope, RunScope) or not isinstance(surface_ids, set) or not surface_ids:
+            return None
+        with self._lock:
+            self._prune()
+            for connection, (candidate, state, _) in self._connections.items():
+                if not _same_producer_scope(candidate, scope):
+                    continue
+                found = state.failed_offer(candidate, connection, surface_ids)
+                if found:
+                    return found
+            return None
 
     def consume_failure(self, scope: RunScope, surface_ids: set[str], *, final: bool = False) -> str | None:
         """Claim at most one authenticated failure for this active run.

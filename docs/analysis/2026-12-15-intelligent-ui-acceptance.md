@@ -49,7 +49,7 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 43 | foreign frame cannot reset epoch | Ikke verificeret | — |
 | 44 | snapshot resync after lost patch | Ikke verificeret | — |
 | 45 | duplicate/out-of-order frames | Ikke verificeret | — |
-| 46 | local sort no model call | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `desktop: slideren kan flyttes lokalt` (samme i mobil) — en kontrol virker uden modelkald. Lokal sortering af en tabel er ikke målt. |
+| 46 | local sort no model call | Bestået | Målt 17/12-2026 (vitest: `apps/jarvis-desk/src/components/rich/NativeRichBlock.test.tsx`, 30/30 grønne): testen «scenarie 46: tabel-sortering er lokal og laver intet modelkald» klikker på en tabelkolonne, ser rækkefølgen skifte lokalt (9 før 10 — tal sorteres som tal) og verificerer at `globalThis.fetch` aldrig kaldes. Sorteringen er ren `useState` + `[...spec.rows].sort(...)` i `NativeRichBlock.tsx` og har ingen netværksvej. Den isolerede accept-harness (17/12-2026, 76/76 grønne kontroller mod 9bfe7126f) målte desuden at en kontrol/slider flyttes lokalt uden modelkald i både desktop og mobil. Spec-sætningen nævner også filter og zoom; de er ikke målt her. |
 | 47 | live source attachment/workspace binding | Ikke verificeret | — |
 | 48 | revoke while subscribed clears data | Ikke verificeret | — |
 | 49 | logout/switch stops subscriptions | Ikke verificeret | — |

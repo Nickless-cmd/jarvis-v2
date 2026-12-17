@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_adoption.py`
+_Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_i_dag` | `()` | — | [src](../../../core/services/flade_adoption.py#L39) |
+| function | `_tael_i_dag` | `()` | Tæl dagens linjer. Filen er kronologisk; dagens linjer ligger i halen. | [src](../../../core/services/flade_adoption.py#L43) |
+| function | `_rotér_hvis_stor` | `()` | — | [src](../../../core/services/flade_adoption.py#L68) |
+| function | `_skriv` | `(post)` | — | [src](../../../core/services/flade_adoption.py#L84) |
+| function | `_gennemgaa` | `(node, ud, dybde=…)` | Saml type -> felter for en blok og alle dens børn (rekursivt, maks 6). | [src](../../../core/services/flade_adoption.py#L101) |
+| function | `udtraek_flader` | `(tekst)` | Bladtype -> felter brugt, for alle parsebare ``jarvis-ui``-blokke. | [src](../../../core/services/flade_adoption.py#L122) |
+| function | `noter_svar` | `(tekst, *, run_id=…)` | Ét assistent-svar ved udgangen: bar det en flade, og hvilke typer/felter. | [src](../../../core/services/flade_adoption.py#L133) |
+| function | `noter_valg` | `(*, opgave, valg, bygget, flade=…)` | ``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade. | [src](../../../core/services/flade_adoption.py#L147) |
+| function | `noter_widget` | `(*, titel=…)` | — | [src](../../../core/services/flade_adoption.py#L158) |
+| function | `maal` | `(dage=…, kendte_typer=…)` | Aggregér adoption og ekspressivitet over de seneste ``dage`` dage. | [src](../../../core/services/flade_adoption.py#L162) |
+
 ## `core/services/flade_deferred_turn.py`
 _Kontrakt for handlende chat-flader og deres indholdsrevision._
 
@@ -518,19 +534,4 @@ _Active Pursuit — kæden fra langsigtet mål til arbejdsskridt, evaluering og 
 | function | `evaluate_pursuit_step` | `(step_id, *, stale_after_hours=…, force=…, now=…)` | Mål mod DB om et åbent pursuit-skridt flyttede målet, og gem evalueringen. | [src](../../../core/services/goal_pursuit.py#L342) |
 | function | `run_goal_pursuit_cycle` | `(*, goal_id=…, stale_after_hours=…, force_evaluate=…, now=…)` | Kør én fuld Active Pursuit-cyklus. | [src](../../../core/services/goal_pursuit.py#L561) |
 | function | `format_pursuit_for_heartbeat` | `(*, max_goals=…)` | Kompakt én-linjes oversigt til heartbeat-prompten, så næste tur ser både | [src](../../../core/services/goal_pursuit.py#L651) |
-
-## `core/services/goal_reporter.py`
-_Goal reporter — fører systemets egne målinger tilbage til målet der bad om dem._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `scoring_axes_fingerprint` | `()` | Stabil streng over (kriterium, akse, tærskel) — ændres ved akseskift. | [src](../../../core/services/goal_reporter.py#L87) |
-| function | `description_drift` | `(description)` | Pensionerede akse-begreber som beskrivelsen stadig kræver. Tom = ingen drift. | [src](../../../core/services/goal_reporter.py#L92) |
-| function | `_criterion_fulfilment` | `(measured, target)` | Hvor stor en del af kriteriet er opfyldt — kappet ved 1.0. | [src](../../../core/services/goal_reporter.py#L98) |
-| function | `measure_hollow_promise_axis` | `(*, days=…)` | Andel tvungne løfte-runder (forced=1) der endte uløst med tool_calls=0. | [src](../../../core/services/goal_reporter.py#L113) |
-| function | `_find_goal` | `(*, title_fragment)` | Slå det aktive mål op hvis titel indeholder fragmentet. | [src](../../../core/services/goal_reporter.py#L151) |
-| function | `collect_metrics` | `(*, days=…)` | Læs tallene. Et manglende tal bliver None. | [src](../../../core/services/goal_reporter.py#L161) |
-| function | `compute_progress` | `(*, tick_score, coverage_rate, hollow_rate=…, adherence=…, prediction_accuracy=…, prediction_n=…, window_days=…)` | progress_pct + de enkelte kriterier. Svageste MÅLTE led bestemmer. | [src](../../../core/services/goal_reporter.py#L282) |
-| function | `_format_note` | `(metrics, progress)` | Én kort note til update-loggen — tallene, ikke fortællingen om dem. | [src](../../../core/services/goal_reporter.py#L388) |
-| function | `report_goal_metrics` | `(*, days=…, dry_run=…, goal_title_fragment=…)` | Mål, skriv til målet, returnér hvad der skete. Aldrig stille. | [src](../../../core/services/goal_reporter.py#L499) |
 

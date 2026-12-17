@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21529 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21542 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -44,33 +44,33 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21529 functions/
 - [`core.services.07`](core.services.07.md) — `central_mourning` … `central_switches`
 - [`core.services.08`](core.services.08.md) — `central_terminal` … `cheap_provider_catalogue`
 - [`core.services.09`](core.services.09.md) — `cheap_provider_reasoning_budget` … `composer_suggest`
-- [`core.services.10`](core.services.10.md) — `composite_tools` … `creative_instinct_daemon`
-- [`core.services.11`](core.services.11.md) — `creative_journal_runtime` … `decision_signals`
-- [`core.services.12`](core.services.12.md) — `decision_weight` … `dream_articulation`
-- [`core.services.13`](core.services.13.md) — `dream_bias_engine` … `end_of_run_memory_consolidation`
-- [`core.services.14`](core.services.14.md) — `endpoint_usage_store` … `flade_adoption`
-- [`core.services.15`](core.services.15.md) — `flade_deferred_turn` … `goal_reporter`
-- [`core.services.16`](core.services.16.md) — `goal_signal_synthesizer` … `hollow_promise_guard`
-- [`core.services.17`](core.services.17.md) — `hollow_promise_round` … `internal_cadence_inner_life`
-- [`core.services.18`](core.services.18.md) — `internal_cadence_maintenance` … `longing_signal_daemon`
-- [`core.services.19`](core.services.19.md) — `loop_runtime` … `meta_cognition_daemon`
-- [`core.services.20`](core.services.20.md) — `meta_learning_aggregator` … `nexus_jit`
-- [`core.services.21`](core.services.21.md) — `nexus_observability` … `notifikations_opstart`
-- [`core.services.22`](core.services.22.md) — `notifikations_valg` … `personal_project`
-- [`core.services.23`](core.services.23.md) — `personality_drift` … `projection_runtime`
-- [`core.services.24`](core.services.24.md) — `projection_tool_router` … `prosa_struktur_guard`
-- [`core.services.25`](core.services.25.md) — `prose_tool_calls` … `recurrence_loop_daemon`
-- [`core.services.26`](core.services.26.md) — `recurring_tasks` … `role_registry`
-- [`core.services.27`](core.services.27.md) — `round_advisory_notes` … `runtime_learning_signals`
-- [`core.services.28`](core.services.28.md) — `runtime_operational_memory` … `self_model_signal_tracking`
-- [`core.services.29`](core.services.29.md) — `self_monitor` … `session_tool_scope`
-- [`core.services.30`](core.services.30.md) — `session_topic_tracker` … `smith_confrontation`
-- [`core.services.31`](core.services.31.md) — `smith_noise_veto` … `temporal_narrative`
-- [`core.services.32`](core.services.32.md) — `temporal_recurrence_signal_tracking` … `tool_router_runtime`
-- [`core.services.33`](core.services.33.md) — `tool_shell_hooks` … `visible_chat_pragmatics`
-- [`core.services.34`](core.services.34.md) — `visible_chat_quality` … `visible_run_recovery_dispatcher`
-- [`core.services.35`](core.services.35.md) — `visible_run_segment_exit` … `wake_gateway`
-- [`core.services.36`](core.services.36.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
+- [`core.services.10`](core.services.10.md) — `composite_tools` … `creative_impulse_daemon`
+- [`core.services.11`](core.services.11.md) — `creative_instinct_daemon` … `decision_signal_telemetry`
+- [`core.services.12`](core.services.12.md) — `decision_signals` … `dream_adoption_candidate_tracking`
+- [`core.services.13`](core.services.13.md) — `dream_articulation` … `encryption`
+- [`core.services.14`](core.services.14.md) — `end_of_run_memory_consolidation` … `first_pass_recovery`
+- [`core.services.15`](core.services.15.md) — `flade_adoption` … `goal_pursuit`
+- [`core.services.16`](core.services.16.md) — `goal_reporter` … `hollow_promise_census`
+- [`core.services.17`](core.services.17.md) — `hollow_promise_guard` … `internal_cadence_core`
+- [`core.services.18`](core.services.18.md) — `internal_cadence_inner_life` … `long_horizon_goals`
+- [`core.services.19`](core.services.19.md) — `longing_signal_daemon` … `message_feedback`
+- [`core.services.20`](core.services.20.md) — `meta_cognition_daemon` … `nexus_inbox_routine`
+- [`core.services.21`](core.services.21.md) — `nexus_jit` … `notifikations_emittere`
+- [`core.services.22`](core.services.22.md) — `notifikations_opstart` … `permission_engine`
+- [`core.services.23`](core.services.23.md) — `personal_project` … `projection_guard`
+- [`core.services.24`](core.services.24.md) — `projection_runtime` … `prosa_korrektion`
+- [`core.services.25`](core.services.25.md) — `prosa_struktur_guard` … `recall_scheduler`
+- [`core.services.26`](core.services.26.md) — `recurrence_loop_daemon` … `role_model_resolver`
+- [`core.services.27`](core.services.27.md) — `role_registry` … `runtime_hooks`
+- [`core.services.28`](core.services.28.md) — `runtime_learning_signals` … `self_model_predictive`
+- [`core.services.29`](core.services.29.md) — `self_model_signal_tracking` … `session_tool_pin`
+- [`core.services.30`](core.services.30.md) — `session_tool_scope` … `skill_security_scanner`
+- [`core.services.31`](core.services.31.md) — `smith_confrontation` … `temporal_depth`
+- [`core.services.32`](core.services.32.md) — `temporal_narrative` … `tool_router`
+- [`core.services.33`](core.services.33.md) — `tool_router_runtime` … `visible_capability_round`
+- [`core.services.34`](core.services.34.md) — `visible_chat_pragmatics` … `visible_run_recovery_coordinator`
+- [`core.services.35`](core.services.35.md) — `visible_run_recovery_dispatcher` … `voice_daemon`
+- [`core.services.36`](core.services.36.md) — `wake_gateway` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

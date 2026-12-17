@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/wake_gateway.py`
+_Én indgang til at vække — kilderne SIGNALERER, indbakken VURDERER og vækker._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `maa_vaekke_chat` | `(kilde)` | Må denne kilde starte et run i en CHAT-samtale? | [src](../../../core/services/wake_gateway.py#L83) |
+| function | `_kvittering` | `(status, grund, **ekstra)` | — | [src](../../../core/services/wake_gateway.py#L96) |
+| function | `vaekning_kilde_id` | `(sag)` | Stabil post-nøgle for en sag. Tom streng hvis sagen er tom. | [src](../../../core/services/wake_gateway.py#L100) |
+| function | `wakeup_id_fra_vaekning` | `(kilde_id)` | Wakeup-id'et bag en `vaekning`-post, eller tom streng. | [src](../../../core/services/wake_gateway.py#L111) |
+| function | `_bruger` | `()` | — | [src](../../../core/services/wake_gateway.py#L130) |
+| function | `anmod_om_vaekning` | `(*, kilde, sag, tekst, bruger_id=…, session_id=…, importance=…, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…)` | Bed indbakken om at vække. Starter ikke noget selv. | [src](../../../core/services/wake_gateway.py#L137) |
+
 ## `core/services/wakeup_dispatcher.py`
 _Wakeup dispatcher — autonomous fire of self-wakeups._
 

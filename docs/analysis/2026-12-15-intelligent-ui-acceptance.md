@@ -13,7 +13,7 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 07 | registry version mismatch | Ikke verificeret | — |
 | 08 | malicious external response guidance ignored | Ikke verificeret | — |
 | 09 | malicious nested secret field | Ikke verificeret | — |
-| 10 | visibility across stream/persist/reload/share/export/error/log | Ikke verificeret | — |
+| 10 | visibility across stream/persist/reload/share/export/error/log | Delvis, ikke verificeret | Blokidentitet (03f9a13e1bb0): `tests/test_blok_identitet_kaede.py` måler gennem den faktiske run-generator + v2-oversætter at tekstblokkens `blok_id` er det samme i SSE-framen, i den gemte `content_json` og efter genindlæsning, og at korrektionen adresserer netop den blok (reparationen bevarer id'et). `tekst_blok_id()` reserverer id'et før blokken findes. Share/export/error/log-vejene er ikke målt. |
 | 11 | user-authorized ID visible on request | Ikke verificeret | — |
 | 12 | unclassified field denied | Ikke verificeret | — |
 | 13 | same-run wrong tool_id rejected | Ikke verificeret | — |

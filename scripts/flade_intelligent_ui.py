@@ -134,7 +134,7 @@ class FalskIntelligentUdbyder:
         alt = "\n".join(str(m.get("content") or "") for m in beskeder)
         brugere = [str(m.get("content") or "") for m in beskeder if m.get("role") == "user"]
         sidste = brugere[-1] if brugere else ""
-        mode = _mode_af(alt)
+        mode = _mode_af(sidste)
         rolle, tekst, forsink = "baggrund", "ok", 0.0
         if "render_feedback" in alt:
             rolle, tekst = "korrektion", "Jeg har rettet fladen.\n\n" + _korrektion()

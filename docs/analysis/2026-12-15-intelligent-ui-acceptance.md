@@ -25,7 +25,7 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 19 | split markers/JSON at arbitrary SSE deltas | Delvis, ikke verificeret | Alle todelte split og 100 tilfældige fragmenteringer for udvalgte flader; øvrige varianter mangler. |
 | 20 | invalid/malformed native block no raw JSON | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `degradering[ok]` og `degradering[fejl]` viser «ingen rå JSON» på skærm, efter reload og i den gemte besked, og `præcis én gyldig tabel` / `ingen tabel` alt efter om reparationen lykkedes. Øvrige malformed-varianter (native blokke, ikke kun tabel uden type) er ikke målt. |
 | 21 | HTML sandbox fail-closed | Delvis, ikke verificeret | Guard-/HTML-pakningsfejl afvises i målrettede tests; alle iframe-/MCP-varianter er ikke bevist. |
-| 22 | actual client render failure same-turn bounded repair | Delvis, ikke verificeret | Kædetest (test_flade_render_correction_chain.py, gennem den faktiske run-generator): en verificeret render_failed-ack ved rundeslut udløser én begrænset korrektionsrunde; modellen får struktureret runtime-feedback bundet til surface_id+revision og leverer et tekstalternativ; terminal levering bærer ingen forældet fejl. Målt 17/12-2026 (13 passed): gentagen renderfejl på en ny flade forbliver ukendt (registret afviser den anden fejlkvittering — one-shot reserverer runnets ene), og en ny frigivelse UDEN positiv kvittering tæller ikke som vellykket korrektion; med positiv kvittering gør den. Acken er sat i proces-registret (syntetisk klient) — reel browser-E2E af ack-vejen mangler. **Målt 17/12-2026 i den autentificerede kæde (ui9/ui10, rigtig Chromium mod isoleret API):** harnessens token blev udstedt uden `canonical_generation`, så `record_scoped` afviste ved `claims`-gaten (`generation=NoneType`). Efter at tokenet nu udstedes gennem den autoritative `active_generation('probe-owner')` → `issue_token(canonical_generation=…)` passerede begge renderfejl-forløb `claims`- og `db`-gaten, og kvitteringen blev **accepteret** (`record_scoped result=accepted`) 3,05 s (chat) og 2,50 s (kode) FØR `visible_runs.finished_at`. Alligevel fulgte **ingen korrektionsrunde**: udbyderen fik nul `korrektion`-kald og API-loggen har nul `render_feedback`. At kvitteringen accepteres inden turslut er målt; at den udløser en korrektion er det ikke. **Målt 17/12-2026 (ui13, autentificeret kæde, 43/52):** korrektionsrunden udløses nu for et førstegangssvar uden værktøjskald i BÅDE Chat og Code Mode (API-loggen: `render-correction … foerstegangssvar uden vaerktoej`; udbyderen fik et `korrektion`-kald i hver), og korrektionen blev persisteret i den gemte besked. Men den korrigerede flade blev IKKE tegnet i browseren (45 s timeout på «Korrigeret flade») — se målingen nederst. **Målt 17/12-2026 (ui14, autentificeret kæde, 47/62):** korrektionsrunden udløses i begge modes og offeret for den korrigerede flade udstedes nu (release-bindingen virker), men korrektionsrunden terminerer 16–25 ms efter offeret, så klientens positive kvittering ankommer 1,6 s EFTER `finished_at` og afvises (404). Udfaldet bliver derfor «uafklaret» og den forældede notits står — se ui14-afsnittet. |
+| 22 | actual client render failure same-turn bounded repair | Delvis, ikke verificeret | Kædetest (test_flade_render_correction_chain.py, gennem den faktiske run-generator): en verificeret render_failed-ack ved rundeslut udløser én begrænset korrektionsrunde; modellen får struktureret runtime-feedback bundet til surface_id+revision og leverer et tekstalternativ; terminal levering bærer ingen forældet fejl. Målt 17/12-2026 (13 passed): gentagen renderfejl på en ny flade forbliver ukendt (registret afviser den anden fejlkvittering — one-shot reserverer runnets ene), og en ny frigivelse UDEN positiv kvittering tæller ikke som vellykket korrektion; med positiv kvittering gør den. Acken er sat i proces-registret (syntetisk klient) — reel browser-E2E af ack-vejen mangler. **Målt 17/12-2026 i den autentificerede kæde (ui9/ui10, rigtig Chromium mod isoleret API):** harnessens token blev udstedt uden `canonical_generation`, så `record_scoped` afviste ved `claims`-gaten (`generation=NoneType`). Efter at tokenet nu udstedes gennem den autoritative `active_generation('probe-owner')` → `issue_token(canonical_generation=…)` passerede begge renderfejl-forløb `claims`- og `db`-gaten, og kvitteringen blev **accepteret** (`record_scoped result=accepted`) 3,05 s (chat) og 2,50 s (kode) FØR `visible_runs.finished_at`. Alligevel fulgte **ingen korrektionsrunde**: udbyderen fik nul `korrektion`-kald og API-loggen har nul `render_feedback`. At kvitteringen accepteres inden turslut er målt; at den udløser en korrektion er det ikke. **Målt 17/12-2026 (ui13, autentificeret kæde, 43/52):** korrektionsrunden udløses nu for et førstegangssvar uden værktøjskald i BÅDE Chat og Code Mode (API-loggen: `render-correction … foerstegangssvar uden vaerktoej`; udbyderen fik et `korrektion`-kald i hver), og korrektionen blev persisteret i den gemte besked. Men den korrigerede flade blev IKKE tegnet i browseren (45 s timeout på «Korrigeret flade») — se målingen nederst. **Målt 17/12-2026 (ui14, autentificeret kæde, 47/62):** korrektionsrunden udløses i begge modes og offeret for den korrigerede flade udstedes nu (release-bindingen virker), men korrektionsrunden terminerer 16–25 ms efter offeret, så klientens positive kvittering ankommer 1,6 s EFTER `finished_at` og afvises (404). Udfaldet bliver derfor «uafklaret» og den forældede notits står — se ui14-afsnittet. **Målt 17/12-2026 (ui15, autentificeret kæde, 54/62):** med korrekt probe-måling (live-dokumentet før reload — `window.__probe` nulstilles ved hver navigation) viser `probeLive` at `flade_surface_release` NÅEDE klienten (offers=4, releases=2, ack-header sendt), og den korrigerede flade tegnes nu i live i BEGGE modes (flader=1, «Korrigeret flade», UIPROBE-total: 42). Tilbage: den positive `rendered`-kvittering afvises stadig — offeret udstedes og `TERMINAL_FALLBACK` følger ~0 ms efter, mens klienten kvitterer 0,87 s senere (chat) → 404, `grund=offer`, `lifecycle=terminal`; i kode kommer ingen `rendered`-kvittering. Den forældede notits «Fladens visning kan ikke bekræftes» står derfor stadig. Se ui15-afsnittet. |
 | 23 | server schema failure without client | Ikke verificeret | — |
 | 24 | repair failure truthful fallback | Delvis, ikke verificeret | Kædetest: tom korrektion → udfaldet er fortsat uafklaret og terminal levering tilføjer den faste «Fladens visning kan ikke bekræftes»-tekst; aldrig succes. Målt 17/12-2026: en korrektionsrunde der KUN frigiver en ny flade (ingen tekst uden om fladeblokken) regnes ikke som tekstalternativ — fladeblokkene skilles fra teksten, så udfaldet forbliver ukendt. Modelkald-fejl under korrektionen er ikke målt. |
 | 25 | offline/headless no deadlock | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `desktop: fladen virker offline` og `mobil: fladen virker offline` — fladen tegnes uden netværk i begge viewports. Headless/no-deadlock-delen er ikke målt. |
@@ -161,6 +161,49 @@ Resultat: **43/52 checks bestået** (ui11: 42/52; ui12: 12/52 var API-nedbrud �
   (inkl. recall-kontekst) indeholder «UIPROBE kode». Derfor stod der «0 korrektioner» for chat, selvom
   korrektionen skete. Rettet til at klassificere ud fra sidste brugerbesked — ikke efterprøvet i ny kørsel.
 - Chat-sessionen havde én konsol-404 (ikke identificeret nærmere).
+
+## Måling ui15 — autentificeret kæde (17/12-2026)
+
+Kørt: `scripts/run_flade_acceptance.py --scenarie intelligent_ui --runder 1`.
+Resultat: **54/62 checks bestået** (ui14: 47/62).
+
+### Målefejlen i ui14 var i harnesset, ikke i produktet
+
+`probe(context)` i `apps/jarvis-desk/proeve-intelligent-ui-browser.mjs` er en `addInitScript`, så
+`window.__probe` nulstilles ved HVER navigation. `koerFejl` læste først `out.probe` EFTER reload —
+altså det NYE dokument, hvor SSE-strømmen aldrig har kørt. `releases: 0` i ui14 målte derfor et tomt
+dokument. Rettet: `probeLive` læses før navigationen, `probeReload` efter, og check-koden i
+`scripts/run_flade_acceptance.py` bruger `probeLive`.
+
+Kildemæssigt bekræftet (Nexus, external:chatgpt): `flade_ack_stream.py` yielder selve framen FØR
+valideringen, og `offer udstedt` logges først EFTER `broker.offer` + durable `issue`. Et logget offer
+beviser at release passerede både binding og wrapper.
+
+### Målt virksomt
+
+- `probeLive` i BEGGE modes: `offers: 4, releases: 2`, `requests: [{ack: true, auth: true}]`.
+  `flade_surface_release` og `flade_ack_offer` nåede altså klienten under forløbet.
+- Den korrigerede flade tegnes nu i live i både chat og kode: `flader=1`, teksten bærer «Korrigeret
+  flade» og «UIPROBE-total: 42» — og den står der også efter reload.
+- `render_failed`-kvitteringen accepteres (204) i begge modes, `observed_failure fundet=True`,
+  og korrektionsrunden udløses med ét `korrektion`-kald.
+
+### Målt stadig fejlende (8 checks)
+
+- **Den positive `rendered`-kvittering afvises stadig.** Tidslinjen (chat-fejl, `visible-e40c9de1…`):
+  offer for den korrigerede flade udstedes kl. 229.536; `TERMINAL_FALLBACK` følger umiddelbart efter
+  (index=2); klientens `rendered` ankommer 0,87 s senere → 404, `record_scoped afvist grund=offer`,
+  `forward afvist grund=location lifecycle=terminal`. I kode-fejl (`visible-dd1f199c…`) kommer der
+  slet ingen `rendered`-kvittering.
+- **Den forældede notits står derfor stadig** i begge modes: «Fladens visning kan ikke bekræftes»
+  (live=ja, reload=ja) — konsekvensen af at udfaldet forbliver «uafklaret».
+- **Konsol-404 i chat** (én, uidentificeret).
+
+### Hvad ui15 ikke dækker
+
+Den nye regressionstest i `tests/test_flade_render_correction_chain.py` læser den gemte DB-række
+(persistens), ikke browserens reload-adfærd; browser-reload af den korrigerede flade er målt her.
+
 
 ## Måling ui14 — autentificeret kæde (17/12-2026, HEAD 2f7229e84)
 

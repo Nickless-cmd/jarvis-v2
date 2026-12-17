@@ -1,0 +1,338 @@
+{
+  "ok": false,
+  "runder_bestaaet": 0,
+  "runder_ialt": 1,
+  "scenarier": [
+    "intelligent_ui"
+  ],
+  "runder": [
+    {
+      "nummer": 1,
+      "ok": false,
+      "checks": [
+        {
+          "navn": "intet produktionsnavn følger med i procesmiljøet",
+          "ok": true,
+          "detalje": "ingen"
+        },
+        {
+          "navn": "allowlisten skærer shell'ens produktionsnavne væk",
+          "ok": true,
+          "detalje": "9 navne i shell'en, 0 i procesmiljøet"
+        },
+        {
+          "navn": "databasen ligger i kørslens temp-mappe",
+          "ok": true,
+          "detalje": "/tmp/flade-accept-1-kd2yj2y0/db/jarvis.db"
+        },
+        {
+          "navn": "konfigurationen ligger i kørslens temp-mappe",
+          "ok": true,
+          "detalje": "/tmp/flade-accept-1-kd2yj2y0/home"
+        },
+        {
+          "navn": "testhemmeligheden er ikke produktionens",
+          "ok": true,
+          "detalje": "fingeraftryk forskellige"
+        },
+        {
+          "navn": "produktionen kunne ikke spørges",
+          "ok": true,
+          "detalje": "HTTP 0 — isolationen er ikke modbevist"
+        },
+        {
+          "navn": "ui: enabled() er sand i den kørende API-proces",
+          "ok": true,
+          "detalje": "HTTP 400 {\"detail\":\"Invalid render report\"}"
+        },
+        {
+          "navn": "ui: kode-sessionen gjort synlig for web-klienten",
+          "ok": true,
+          "detalje": "HTTP 200"
+        },
+        {
+          "navn": "ui: kode-fejl-sessionen gjort synlig for web-klienten",
+          "ok": true,
+          "detalje": "HTTP 200"
+        },
+        {
+          "navn": "ui: API'et modtog X-Jarvis-Render-Ack: v1",
+          "ok": true,
+          "detalje": "8 stream-requests"
+        },
+        {
+          "navn": "ui[chat-fejl]: authToken findes i klienten",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[chat-fejl]: klienten sendte ack-headeren",
+          "ok": true,
+          "detalje": "[{'ack': True, 'auth': True}]"
+        },
+        {
+          "navn": "ui[chat-fejl]: flade_surface_release nåede klienten",
+          "ok": true,
+          "detalje": "{'offers': 4, 'releases': 2, 'feedback': 0}"
+        },
+        {
+          "navn": "ui[chat-fejl]: klienten modtog flade_ack_offer",
+          "ok": true,
+          "detalje": "{'offers': 4, 'releases': 2, 'feedback': 0}"
+        },
+        {
+          "navn": "ui[kode-fejl]: authToken findes i klienten",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[kode-fejl]: klienten sendte ack-headeren",
+          "ok": true,
+          "detalje": "[{'ack': True, 'auth': True}]"
+        },
+        {
+          "navn": "ui[kode-fejl]: flade_surface_release nåede klienten",
+          "ok": true,
+          "detalje": "{'offers': 4, 'releases': 2, 'feedback': 0}"
+        },
+        {
+          "navn": "ui[kode-fejl]: klienten modtog flade_ack_offer",
+          "ok": true,
+          "detalje": "{'offers': 4, 'releases': 2, 'feedback': 0}"
+        },
+        {
+          "navn": "ui[chat]: fladen er tegnet med data",
+          "ok": true,
+          "detalje": "flader=3"
+        },
+        {
+          "navn": "ui[chat]: handlingen (knappen) er synlig",
+          "ok": true,
+          "detalje": "1"
+        },
+        {
+          "navn": "ui[chat]: valget nåede modellen og svaret kom tilbage",
+          "ok": true,
+          "detalje": "kald=2"
+        },
+        {
+          "navn": "ui[chat]: svaret og fladen står der efter genindlæsning",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[chat]: fladen har samme identitet efter genindlæsning",
+          "ok": true,
+          "detalje": "['[]']"
+        },
+        {
+          "navn": "ui[chat]: reconnect (ny forbindelse) viser samme flade og svar",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[chat]: præcis ét hovedmodelkald for fladen",
+          "ok": true,
+          "detalje": "1 kald"
+        },
+        {
+          "navn": "ui[chat]: præcis ét nyt modelkald pr. tryk (2 i alt)",
+          "ok": true,
+          "detalje": "2 kald"
+        },
+        {
+          "navn": "ui[chat]: svaret efter nyt tryk er vist",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[chat]: ingen side-/konsolfejl",
+          "ok": false,
+          "detalje": "['console: Failed to load resource: the server responded with a status of 404 (Not Found)']"
+        },
+        {
+          "navn": "ui[chat] renderfejl: render_failed-kvitteringen blev accepteret (204)",
+          "ok": true,
+          "detalje": "[{'status': 204, 'outcome': 'render_failed', 'ts': 1797545226.652}, {'status': 404, 'outcome': 'rendered', 'ts': 1797545230.41}]"
+        },
+        {
+          "navn": "ui[chat] renderfejl: præcis ét hovedmodelkald for den defekte flade",
+          "ok": true,
+          "detalje": "1 kald"
+        },
+        {
+          "navn": "ui[chat] renderfejl: præcis én korrektionsrunde (ét hovedmodelkald)",
+          "ok": true,
+          "detalje": "1 korrektioner"
+        },
+        {
+          "navn": "ui[chat] renderfejl: den korrigerede flade blev tegnet med sine data",
+          "ok": true,
+          "detalje": "lade\n\nUIPROBE-total: 42\n\nRedigér\n⋯\n\nFladens visning kan ikke bekræftes.\n\n＋\nnu\nSpørg først\nprobe-model:latest\nAuto\n\nJ.A.R.V.I.S. kan tage fejl — dobbelttjek vigtige svar. · Privatliv & cookies\n\nProjekt"
+        },
+        {
+          "navn": "ui[chat] renderfejl: den positive render-kvittering blev accepteret (204)",
+          "ok": false,
+          "detalje": "[]"
+        },
+        {
+          "navn": "ui[chat] renderfejl: positiv kvittering accepteret før terminal levering",
+          "ok": false,
+          "detalje": "ack=None finished_at=1797545230.032539"
+        },
+        {
+          "navn": "ui[chat] renderfejl: ingen forældet fejlnotits efter vellykket korrektion",
+          "ok": false,
+          "detalje": "live=ja reload=ja"
+        },
+        {
+          "navn": "ui[chat] renderfejl: ingen rå JSON vist",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[chat] renderfejl: den korrigerede flade står der efter genindlæsning",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[chat] renderfejl: ingen side-/konsolfejl",
+          "ok": false,
+          "detalje": "['console: Failed to load resource: the server responded with a status of 404 (Not Found)']"
+        },
+        {
+          "navn": "ui[kode]: fladen er tegnet med data",
+          "ok": true,
+          "detalje": "flader=3"
+        },
+        {
+          "navn": "ui[kode]: handlingen (knappen) er synlig",
+          "ok": true,
+          "detalje": "1"
+        },
+        {
+          "navn": "ui[kode]: valget nåede modellen og svaret kom tilbage",
+          "ok": true,
+          "detalje": "kald=2"
+        },
+        {
+          "navn": "ui[kode]: svaret og fladen står der efter genindlæsning",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[kode]: fladen har samme identitet efter genindlæsning",
+          "ok": true,
+          "detalje": "['[]']"
+        },
+        {
+          "navn": "ui[kode]: reconnect (ny forbindelse) viser samme flade og svar",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[kode]: præcis ét hovedmodelkald for fladen",
+          "ok": true,
+          "detalje": "1 kald"
+        },
+        {
+          "navn": "ui[kode]: præcis ét nyt modelkald pr. tryk (2 i alt)",
+          "ok": true,
+          "detalje": "2 kald"
+        },
+        {
+          "navn": "ui[kode]: svaret efter nyt tryk er vist",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[kode]: ingen side-/konsolfejl",
+          "ok": true,
+          "detalje": "[]"
+        },
+        {
+          "navn": "ui[kode] renderfejl: render_failed-kvitteringen blev accepteret (204)",
+          "ok": true,
+          "detalje": "[{'status': 204, 'outcome': 'render_failed', 'ts': 1797545243.728}]"
+        },
+        {
+          "navn": "ui[kode] renderfejl: præcis ét hovedmodelkald for den defekte flade",
+          "ok": true,
+          "detalje": "1 kald"
+        },
+        {
+          "navn": "ui[kode] renderfejl: præcis én korrektionsrunde (ét hovedmodelkald)",
+          "ok": true,
+          "detalje": "1 korrektioner"
+        },
+        {
+          "navn": "ui[kode] renderfejl: den korrigerede flade blev tegnet med sine data",
+          "ok": true,
+          "detalje": "rigeret flade\n\nUIPROBE-total: 42\n\nRedigér\n⋯\n\nFladens visning kan ikke bekræftes.\n\n＋\nnu\nSpørg først\nprobe-model:latest\nAuto\n\nJ.A.R.V.I.S. kan tage fejl — dobbelttjek vigtige svar. · Privatliv & cookies"
+        },
+        {
+          "navn": "ui[kode] renderfejl: den positive render-kvittering blev accepteret (204)",
+          "ok": false,
+          "detalje": "[]"
+        },
+        {
+          "navn": "ui[kode] renderfejl: positiv kvittering accepteret før terminal levering",
+          "ok": false,
+          "detalje": "ack=None finished_at=1797545245.963641"
+        },
+        {
+          "navn": "ui[kode] renderfejl: ingen forældet fejlnotits efter vellykket korrektion",
+          "ok": false,
+          "detalje": "live=ja reload=ja"
+        },
+        {
+          "navn": "ui[kode] renderfejl: ingen rå JSON vist",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[kode] renderfejl: den korrigerede flade står der efter genindlæsning",
+          "ok": true,
+          "detalje": ""
+        },
+        {
+          "navn": "ui[kode] renderfejl: ingen side-/konsolfejl",
+          "ok": true,
+          "detalje": "[]"
+        },
+        {
+          "navn": "ui: hovedmodellens optælling indeholder kun hovedmodellen",
+          "ok": true,
+          "detalje": "10 hovedmodelkald, 3 hjælperkald"
+        },
+        {
+          "navn": "ui: lokale hjælperkald fik ét JSON-objekt med JA/NEJ-svar",
+          "ok": true,
+          "detalje": "3 hjælperkald"
+        },
+        {
+          "navn": "ui[chat]: fladen er gemt i databasen",
+          "ok": true,
+          "detalje": "UIPROBE-VALG chat rød.\nValget nåede modellen: UIPROBE-VALG chat rød.\nValget nåede modellen: UIPROBE-VALG chat rød.\nValget nåede modellen: UIPROBE-VALG chat rød."
+        },
+        {
+          "navn": "ui[kode]: fladen er gemt i databasen",
+          "ok": true,
+          "detalje": "UIPROBE-VALG kode rød.\nValget nåede modellen: UIPROBE-VALG kode rød.\nValget nåede modellen: UIPROBE-VALG kode rød.\nValget nåede modellen: UIPROBE-VALG kode rød."
+        }
+      ],
+      "bestaaet": 54,
+      "ialt": 62,
+      "varighed_s": 115.2,
+      "miljoe": {
+        "api": "http://127.0.0.1:34173",
+        "vite_port": null,
+        "db": "/tmp/flade-accept-1-kd2yj2y0/db/jarvis.db",
+        "home": "/tmp/flade-accept-1-kd2yj2y0/home",
+        "hemmelighed_laengde": 96
+      }
+    }
+  ],
+  "artefakt_dir": "docs/audits/data/2026-12-17-intelligent-ui-ui15",
+  "genereret": "2026-12-17T22:07:35Z"
+}

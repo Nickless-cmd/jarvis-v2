@@ -802,7 +802,11 @@ def _scenarie_intelligent_ui(k: Kontekst) -> None:
         k.sig(any(x.get("render_ack") == "v1" for x in hdr_linjer),
               "ui: API'et modtog X-Jarvis-Render-Ack: v1", f"{len(hdr_linjer)} stream-requests")
         for mn in ("chat-fejl", "kode-fejl"):
-            pr = (maaling.get(mn) or {}).get("probe") or {}
+            ff = maaling.get(mn) or {}
+            # Live-dokumentet modtog SSE-strømmen; probeReload er det NYE dokument
+            # efter navigationen. Kun live-proben kan sige hvad klienten fik
+            # under forløbet — den efter reload er nulstillet af addInitScript.
+            pr = ff.get("probeLive") or ff.get("probe") or {}
             k.sig(bool(pr.get("tokenPresent")), f"ui[{mn}]: authToken findes i klienten", "")
             reqs = (pr.get("probe") or {}).get("requests") or []
             k.sig(any(r.get("ack") for r in reqs), f"ui[{mn}]: klienten sendte ack-headeren",

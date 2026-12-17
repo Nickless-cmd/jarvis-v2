@@ -3060,7 +3060,7 @@ Generated from source. 12242/22071 functions/methods documented (55%). The list 
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L376)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L372)
-- `scripts/run_flade_acceptance.py` :: `main` (L993)
+- `scripts/run_flade_acceptance.py` :: `main` (L997)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L21)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

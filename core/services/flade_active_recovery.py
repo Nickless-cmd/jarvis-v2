@@ -19,7 +19,12 @@ Tre adskilte tilstande for ét aktivt run (17/12-2026):
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
+
+#: En fladeblok er ikke et tekstalternativ: gaten forvandler den til en flade,
+#: så det modellen skrev UDEN OM blokkene er det eneste der bærer teksten.
+_FENCE_BLOK = re.compile(r"```jarvis-ui[ \t]*(.*?)```", re.S)
 
 NOTICE = '\n\nFladen kunne ikke tegnes i den tilsluttede klient.'
 ACTIVE_UNKNOWN = '\n\nFladens visning kan ikke bekræftes.'
@@ -123,6 +128,13 @@ def observed_render_confirmation(run, turn) -> tuple[str, int] | None:
         return None
 
 
+def _tekst_uden_flader(round_text: str) -> str:
+    """Det modellen skrev uden om fladeblokke — kun dét er et tekstalternativ."""
+    from core.services.flade_stream_gate import _DEGRADERET
+    tekst = _FENCE_BLOK.sub(" ", str(round_text or ""))
+    return tekst.replace(_DEGRADERET, " ").strip()
+
+
 def note_render_correction_outcome(run, turn, *, round_text: str, released) -> None:
     """Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang.
 
@@ -134,7 +146,7 @@ def note_render_correction_outcome(run, turn, *, round_text: str, released) -> N
         return
     if state.handled or state.unresolved:
         return
-    if str(round_text or '').strip():
+    if _tekst_uden_flader(round_text):
         state.handled = True
         return
     confirmed = observed_render_confirmation(run, turn)

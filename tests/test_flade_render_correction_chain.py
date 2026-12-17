@@ -293,7 +293,10 @@ def test_gentagen_renderfejl_paa_ny_flade_forbliver_ukendt(monkeypatch):
     assert rec.begin_render_correction(k.run, k.turn) is not None
     k.turn.render_surface_ids.add("surf2")
     ticket = k.reg.offer(k.conn, "surf2", 1)
-    assert k.reg.record(k.scope, k.conn, ticket, "render_failed") == "accepted"
+    # One-shot ligger i registret: runnet har allerede reserveret sin ene
+    # fejlkvittering, så den anden afvises — den nye flade er hverken
+    # bekræftet eller fejlet.
+    assert k.reg.record(k.scope, k.conn, ticket, "render_failed") == "rejected"
     rec.note_render_correction_outcome(k.run, k.turn, round_text="",
                                        released={"surf1", "surf2"})
     assert k.turn.render_feedback.unresolved is True

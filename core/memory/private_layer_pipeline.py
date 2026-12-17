@@ -17,6 +17,13 @@ from core.memory.private_retained_memory_record import (
 from core.memory.protected_inner_voice import build_protected_inner_voice_payload
 from core.memory.private_self_model import build_private_self_model_payload
 from core.memory.inner_llm_enrichment import enrich_private_layers_async
+# Erklæret batching-partition for denne producent: Jarvis' egne private
+# terminal-lag (én principal, ét scope i dag). En fremtidig producent med
+# et andet principal/workspace/privacy-scope skal erklære sin EGEN
+# partition — partitioner blandes aldrig i samme batch-kald, og uden
+# erklæret partition batches der slet ikke (fail-closed enkeltkald).
+_ENRICHMENT_PARTITION = "private_terminal_layers"
+
 from core.runtime.db import (
     record_private_state,
     record_private_development_state,
@@ -147,6 +154,7 @@ def write_private_terminal_layers(
         growth_note_payload=private_growth_note,
         inner_voice_payload=protected_inner_voice,
         recent_chat_context=_extract_recent_chat(user_message_preview, work_preview),
+        partition=_ENRICHMENT_PARTITION,
     )
 
 

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12001/21529 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12007/21543 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -25,7 +25,7 @@ Generated from source. 12001/21529 functions/methods documented (55%). The list 
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 27 | 45 | 60% |
 | `core.identity` | 85 | 175 | 48% |
-| `core.memory` | 62 | 150 | 41% |
+| `core.memory` | 68 | 164 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1772 | 56% |
 | `core.services` | 8159 | 14717 | 55% |
@@ -410,7 +410,7 @@ Generated from source. 12001/21529 functions/methods documented (55%). The list 
 - `core/memory/private_initiative_tension.py` :: `build_private_initiative_tension` (L28)
 - `core/memory/private_inner_interplay.py` :: `build_private_inner_interplay` (L28)
 - `core/memory/private_inner_note.py` :: `build_private_inner_note_payload` (L24)
-- `core/memory/private_layer_pipeline.py` :: `write_private_terminal_layers` (L34)
+- `core/memory/private_layer_pipeline.py` :: `write_private_terminal_layers` (L41)
 - `core/memory/private_operational_preference.py` :: `build_private_operational_preference` (L27)
 - `core/memory/private_promotion_decision.py` :: `build_private_promotion_decision_payload` (L26)
 - `core/memory/private_reflective_selection.py` :: `build_private_reflective_selection_payload` (L26)

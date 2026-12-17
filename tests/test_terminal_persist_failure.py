@@ -337,3 +337,128 @@ def test_autonomous_relay_withholds_ordinary_frame_behind_pending_release(monkey
     finisher.join(10)
     assert not finisher.is_alive() and ended == [SESSION]
     assert followed == [release, ordinary, rel.SYNTHETIC_MESSAGE_STOP]
+
+
+# --- Samlet produktionskæde: persistensfejl → finalisering → genstart → replay ---
+
+_FRESH_PROCESS_READER = (
+    "import json,sys; sys.path.insert(0, sys.argv[1]);"
+    "from core.services import run_stream_replay_store as s;"
+    "r = s.load(sys.argv[2]);"
+    "print(json.dumps(None if r is None else [list(map(str, f)) if not isinstance(f, str) else f for f in r['frames']] if isinstance(r, dict) and 'frames' in r else repr(r)))"
+)
+
+
+def _fresh_process_load(run_id):
+    """Læs replay i en HELT ny Python-proces (samme HOME, ingen delt hukommelse)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = str(Path(__file__).resolve().parents[1])
+    # state_store._STATE_DIR er monkeypatchet til en tmp-mappe pr. test af conftest,
+    # mens en frisk proces regner stien ud fra HOME. Giv den den faktiske mappe.
+    from core.runtime import state_store
+
+    env = dict(os.environ)
+    env["JARVIS_STATE_DIR"] = str(state_store._STATE_DIR)
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", _FRESH_PROCESS_READER, root, run_id],
+        capture_output=True, text=True, timeout=60, env=env, check=True,
+    )
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+def _restart(monkeypatch):
+    """Simuler procesdød: al hukommelse væk, ejeren beviseligt død."""
+    for table in (rel._RUNS, rel._DURABLE_PENDING, rel._UNPERSISTED, rel._ALIASER, rel._ALIASER_OMVENDT):
+        table.clear()
+    monkeypatch.setattr(ifr, "owner_still_alive", lambda _: False)
+
+
+def test_chain_release_persist_failure_finalize_restart_replay(monkeypatch):
+    """record_frame(release) fejler → finalisering → genstart → replay er aldrig succes."""
+    from core.services import run_follow
+    from core.services.autonomous_frame_relay import AutonomousFrameRelay
+
+    disk = Disk(monkeypatch, release=True)
+    run_id = "autonomous-" + "9" * 32
+    followed, ended = [], []
+    monkeypatch.setattr(run_follow, "publish_follow_frame", lambda _s, f: followed.append(f))
+    monkeypatch.setattr(run_follow, "end_follow", ended.append)
+    monkeypatch.setattr(run_follow, "begin_follow", lambda *_: None)
+    ifr.mark_started(run_id=run_id, session_id=SESSION, user_message="x")
+    relay = AutonomousFrameRelay(run_id, SESSION, legacy_follow=True)
+    relay.register()
+    ordinary = (
+        'event: message_delta\ndata: {"type":"content_block_delta",'
+        '"delta":{"type":"text_delta","text":"hej"}}\n\n'
+    )
+
+    # 1) Releasen fejler ved persistens; en almindelig frame må hverken lække
+    #    eller komme foran den (fejler på koden før c8f7a30df).
+    relay.publish(_release(run_id))
+    relay.publish(ordinary)
+    relay.publish(rel.SYNTHETIC_MESSAGE_STOP)
+    assert disk.attempts >= 1 and not followed
+
+    # 2) Finalisering: journalen afregnes, men succes må ikke frigives.
+    ifr.settle_terminal(run_id, status="completed")
+    rec = ifr.get_record(run_id)
+    assert rec["status"] == "running" and rec["completion_pending"] is True
+    assert rec["stream_replay"]["release_missing"] is True
+    assert not ended and not followed
+
+    # 3) Genstart; disken er nu rask, men releasen er tabt med processen.
+    _restart(monkeypatch)
+    disk.broken = False
+    ifr.settle_recovering(run_id, reason="boot")
+    assert store.commit_orphaned_terminals() == 0
+
+    # 4) Replay — i denne proces og i en ny: intet fuldført replay, ingen succes.
+    assert _live(run_id) == ("", False)
+    assert store.load(run_id) is None
+    assert _fresh_process_load(run_id) is None
+    rec = ifr.get_record(run_id)
+    assert rec["status"] == "running" and rec["completion_pending"] is True
+    assert not followed
+
+
+def test_chain_terminal_persist_failure_finalize_restart_replay_complete(monkeypatch):
+    """Release gemt, terminal fejler → genstart committer terminalen → komplet replay."""
+    from core.services import run_follow
+    from core.services.autonomous_frame_relay import AutonomousFrameRelay
+
+    disk = Disk(monkeypatch)  # kun terminal-skrivninger fejler
+    run_id = "autonomous-" + "8" * 32
+    followed = []
+    monkeypatch.setattr(run_follow, "publish_follow_frame", lambda _s, f: followed.append(f))
+    monkeypatch.setattr(run_follow, "end_follow", lambda _s: None)
+    monkeypatch.setattr(run_follow, "begin_follow", lambda *_: None)
+    ifr.mark_started(run_id=run_id, session_id=SESSION, user_message="x")
+    relay = AutonomousFrameRelay(run_id, SESSION, legacy_follow=True)
+    relay.register()
+    release = _release(run_id)
+    relay.publish(release)
+    relay.publish(rel.SYNTHETIC_MESSAGE_STOP)
+    assert disk.attempts >= 1 and followed == [release]  # terminalen er holdt tilbage
+    ifr.settle_terminal(run_id, status="completed")
+    assert ifr.get_record(run_id)["completion_pending"] is True
+    assert store.load(run_id) is None
+
+    _restart(monkeypatch)
+    assert store.commit_orphaned_terminals() == 0  # disken fejler stadig
+    assert store.load(run_id) is None
+    disk.broken = False
+    ifr.settle_recovering(run_id, reason="boot")
+    assert store.commit_orphaned_terminals() == 1
+    assert store.commit_orphaned_terminals() == 0
+
+    replay = store.load(run_id)
+    assert replay is not None
+    assert ifr.get_record(run_id)["status"] == "completed"
+    fresh = _fresh_process_load(run_id)
+    assert fresh is not None and "flade_surface_release" in json.dumps(fresh)
+    assert sum(1 for _i, frame in fresh if "message_stop" in frame) == 1
+    assert _live(run_id)[1] is True

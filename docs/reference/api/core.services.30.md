@@ -222,8 +222,8 @@ _Udvendigt overblik på faste tider — morgen, eftermiddag, aften._
 | function | `_flag_enabled` | `()` | — | [src](../../../core/services/scheduled_overview.py#L134) |
 | function | `_owner_id` | `()` | — | [src](../../../core/services/scheduled_overview.py#L144) |
 | function | `_load_items` | `()` | Ownerens åbne side-opgaver og planlagte handlinger. Fail closed: | [src](../../../core/services/scheduled_overview.py#L154) |
-| function | `_enqueue` | `(text)` | — | [src](../../../core/services/scheduled_overview.py#L194) |
-| function | `tick` | `(_seconds=…, *, now_local=…, loader=…, enqueue=…, enabled=…, read_marker=…, write_marker=…, owner_id=…, claim=…, release_claim=…)` | Ét overblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/scheduled_overview.py#L202) |
+| function | `_enqueue` | `(text, *, user_id)` | — | [src](../../../core/services/scheduled_overview.py#L194) |
+| function | `tick` | `(_seconds=…, *, now_local=…, loader=…, enqueue=…, enabled=…, read_marker=…, write_marker=…, owner_id=…, claim=…, release_claim=…)` | Ét overblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/scheduled_overview.py#L203) |
 
 ## `core/services/scheduled_task_runner.py`
 _Scheduled task dispatcher — binds workspace_context before firing._

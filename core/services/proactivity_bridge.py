@@ -127,19 +127,12 @@ _KILL_SCOPE, _KILL_NAME = "autonomy", "proactivity_bridge"   # central_switches 
 
 
 def _owner_uid() -> str:
-    """Kanonisk owner-uid = owner-resolver'ens discord-id (samme som den virkende outreach-daemon
-    bruger). settings.extra.owner_user_id er tom i praksis → brug owner_resolver."""
+    """Samme autoritative ejer som producenternes kildedata og chat-destination."""
     try:
-        from core.identity.owner_resolver import get_owner_discord_id
-        uid = (get_owner_discord_id() or "").strip()
-        if uid:
-            return uid
-    except Exception:
-        pass
-    try:
-        from core.runtime.settings import load_settings
-        return str(load_settings().extra.get("owner_user_id") or "").strip()
-    except Exception:
+        from core.identity.owner_resolver import owner_user_id
+        return str(owner_user_id() or "").strip()
+    except Exception as exc:
+        logger.debug("proactivity_bridge: ejer kunne ikke bestemmes: %s", exc)
         return ""
 
 
@@ -233,7 +226,7 @@ def _route(uid: str, text: str, importance: str) -> dict[str, Any]:
 _SIDST_AKTIV_MAKS_TIMER = 24
 
 
-def _sidst_aktive_samtale() -> str:
+def _sidst_aktive_samtale(user_id: str | None = None) -> str:
     """Den senest rørte af HANS egne samtaler — ikke en baggrunds-session.
 
     Bjørn 8/9-2026: de proaktive spørgsmål «ligger i en session for sig selv så
@@ -252,7 +245,7 @@ def _sidst_aktive_samtale() -> str:
 
         from core.identity.owner_resolver import owner_user_id
         from core.runtime.db_core import connect
-        ejer = (owner_user_id() or "").strip()
+        ejer = str(owner_user_id() if user_id is None else user_id).strip()
         if not ejer:
             return ""
         graense = (datetime.now(UTC) - timedelta(hours=_SIDST_AKTIV_MAKS_TIMER)).isoformat()
@@ -311,11 +304,13 @@ def _persist_as_chat(uid: str, text: str) -> str:
     den beviseligt er stempelt med ham. Uden et sikkert match skrives intet.
     Self-safe; returnerer session_id ('' ved fejl eller manglende match)."""
     try:
+        if not uid or uid != _owner_uid():
+            return ""
         from core.services.notification_bridge import (
             delivery_succeeded,
             send_session_notification,
         )
-        sid = _sidst_aktive_samtale()
+        sid = _sidst_aktive_samtale(uid)
         if not sid:
             sid = _sikker_proactivity_silo(uid)
         if not sid:
@@ -412,7 +407,10 @@ def run_proactivity_bridge_tick(*, trigger: str = "cadence", last_visible_at: st
                 item = sel["urgent"][0]
                 text = build_urgent(item)
                 res = _route(uid, text, "high")
-                _persist_as_chat(uid, text)
+                chat_session = _persist_as_chat(uid, text)
+                if not res.get("delivered") and not chat_session:
+                    _observe("bridge_delivery_failed", {"kind": "urgent", "source_id": item.get("source_id")})
+                    return {"status": "error", "action": "delivery_failed"}
                 _mark_sent_items_acted([item])
                 _observe("bridge_surfaced", {"kind": "urgent", "delivered": bool(res.get("delivered")),
                                              "source_id": item.get("source_id")})
@@ -427,7 +425,10 @@ def run_proactivity_bridge_tick(*, trigger: str = "cadence", last_visible_at: st
                     _observe("bridge_suppressed", {"reason": "duplicate_digest", "branch": "digest"})
                     return {"status": "ok", "action": "suppressed", "reason": "duplicate_digest"}
                 res = _route(uid, text, "normal")
-                _persist_as_chat(uid, text)
+                chat_session = _persist_as_chat(uid, text)
+                if not res.get("delivered") and not chat_session:
+                    _observe("bridge_delivery_failed", {"kind": "digest", "n": len(sel["normal"])})
+                    return {"status": "error", "action": "delivery_failed"}
                 _mark_sent_items_acted(sel["normal"])
                 _observe("bridge_surfaced", {"kind": "digest", "n": len(sel["normal"]),
                                              "delivered": bool(res.get("delivered"))})

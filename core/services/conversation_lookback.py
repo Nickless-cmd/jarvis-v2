@@ -244,27 +244,41 @@ def _flag_enabled() -> bool:
 
 
 def _load_recent_sessions(limit: int = 60, max_sessions: int = 5) -> list[list[Message]]:
-    """De seneste sessioners beskeder fra chat_messages, én liste pr. session.
+    """Ejerstemplede menneskesamtaler i ejerens registrerede workspace.
 
-    Kun den globalt seneste session er ikke nok: en stille samtale kan
-    fortrænges af en nyere og aldrig blive undersøgt (Codex-fund PR #37).
-    Tom liste ved enhver fejl.
+    Beskedforfattere er ikke sessions-ejerskab. Legacy uden stempel,
+    autonome sessioner og fremmede workspaces må aldrig være kilder til
+    en besked til maskinens ejer. Uden autoritativ identitet læses intet.
     """
     try:
+        from core.identity.owner_resolver import owner_user_id
+        from core.identity.users import find_user_by_discord_id
         from core.runtime.db import connect
 
+        owner = str(owner_user_id() or "").strip()
+        registered = find_user_by_discord_id(owner) if owner else None
+        workspace = str(getattr(registered, "workspace", "") or "").strip()
+        if not owner or not workspace or getattr(registered, "role", "") != "owner":
+            return []
         with connect() as conn:
             session_rows = conn.execute(
-                "SELECT session_id, MAX(id) AS last_id FROM chat_messages "
-                "GROUP BY session_id ORDER BY last_id DESC LIMIT ?",
-                (max_sessions,),
+                "SELECT s.session_id, MAX(m.id) AS last_id FROM chat_sessions s "
+                "JOIN chat_messages m ON m.session_id = s.session_id "
+                "WHERE s.owner_user_id = ? AND s.session_id LIKE 'chat-%' "
+                "AND m.role = 'user' AND m.user_id = ? AND m.workspace_name = ? "
+                "GROUP BY s.session_id ORDER BY last_id DESC LIMIT ?",
+                (owner, owner, workspace, max(1, min(int(max_sessions), 20))),
             ).fetchall()
             all_rows = []
             for session_id, _last_id in session_rows:
                 all_rows.append(conn.execute(
-                    "SELECT message_id, session_id, role, content, user_id, created_at, workspace_name "
-                    "FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
-                    (session_id, limit),
+                    "SELECT m.message_id, m.session_id, m.role, m.content, "
+                    "s.owner_user_id, m.created_at, m.workspace_name "
+                    "FROM chat_messages m JOIN chat_sessions s ON s.session_id = m.session_id "
+                    "WHERE m.session_id = ? AND s.owner_user_id = ? AND m.workspace_name = ? "
+                    "AND (m.role = 'assistant' OR (m.role = 'user' AND m.user_id = ?)) "
+                    "ORDER BY m.id DESC LIMIT ?",
+                    (session_id, owner, workspace, owner, max(1, min(int(limit), 200))),
                 ).fetchall())
     except Exception:
         logger.debug("conversation_lookback: kunne ikke læse chat_messages", exc_info=True)
@@ -286,10 +300,7 @@ def _load_recent_sessions(limit: int = 60, max_sessions: int = 5) -> list[list[M
                 workspace=str(workspace or ""),
             ))
         if messages:
-            principals = {m.user_id for m in messages if m.user_id}
-            workspaces = {m.workspace for m in messages if m.workspace}
-            if len(principals) == 1 and len(workspaces) == 1:
-                sessions.append(messages)
+            sessions.append(messages)
     return sessions
 
 

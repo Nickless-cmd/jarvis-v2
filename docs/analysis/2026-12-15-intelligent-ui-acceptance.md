@@ -23,12 +23,12 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 17 | compact prompt no repeated full catalog | Ikke verificeret | — |
 | 18 | tool not available no fabricated UI. | Ikke verificeret | — |
 | 19 | split markers/JSON at arbitrary SSE deltas | Delvis, ikke verificeret | Alle todelte split og 100 tilfældige fragmenteringer for udvalgte flader; øvrige varianter mangler. |
-| 20 | invalid/malformed native block no raw JSON | Ikke verificeret | — |
+| 20 | invalid/malformed native block no raw JSON | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `degradering[ok]` og `degradering[fejl]` viser «ingen rå JSON» på skærm, efter reload og i den gemte besked, og `præcis én gyldig tabel` / `ingen tabel` alt efter om reparationen lykkedes. Øvrige malformed-varianter (native blokke, ikke kun tabel uden type) er ikke målt. |
 | 21 | HTML sandbox fail-closed | Delvis, ikke verificeret | Guard-/HTML-pakningsfejl afvises i målrettede tests; alle iframe-/MCP-varianter er ikke bevist. |
 | 22 | actual client render failure same-turn bounded repair | Delvis, ikke verificeret | Kædetest (test_flade_render_correction_chain.py, gennem den faktiske run-generator): en verificeret render_failed-ack ved rundeslut udløser én begrænset korrektionsrunde; modellen får struktureret runtime-feedback bundet til surface_id+revision og leverer et tekstalternativ; terminal levering bærer ingen forældet fejl. Målt 17/12-2026 (13 passed): gentagen renderfejl på en ny flade forbliver ukendt (registret afviser den anden fejlkvittering — one-shot reserverer runnets ene), og en ny frigivelse UDEN positiv kvittering tæller ikke som vellykket korrektion; med positiv kvittering gør den. Acken er sat i proces-registret (syntetisk klient) — reel browser-E2E af ack-vejen mangler. |
 | 23 | server schema failure without client | Ikke verificeret | — |
 | 24 | repair failure truthful fallback | Delvis, ikke verificeret | Kædetest: tom korrektion → udfaldet er fortsat uafklaret og terminal levering tilføjer den faste «Fladens visning kan ikke bekræftes»-tekst; aldrig succes. Målt 17/12-2026: en korrektionsrunde der KUN frigiver en ny flade (ingen tekst uden om fladeblokken) regnes ikke som tekstalternativ — fladeblokkene skilles fra teksten, så udfaldet forbliver ukendt. Modelkald-fejl under korrektionen er ikke målt. |
-| 25 | offline/headless no deadlock | Ikke verificeret | — |
+| 25 | offline/headless no deadlock | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `desktop: fladen virker offline` og `mobil: fladen virker offline` — fladen tegnes uden netværk i begge viewports. Headless/no-deadlock-delen er ikke målt. |
 | 26 | ack timeout distinct from render success | Delvis, ikke verificeret | Ack-fristen er 2 s (`_MAX_DEADLINE_SECONDS`, flade_render_ack_state.py:18); manglende ack tolkes som ukendt, ikke fejl. `tests/test_flade_render_feedback_path.py` (e9ac586db) låser at en render_failed-ack kun giver den faste ACTIVE_UNKNOWN-tekst i svaret — aldrig en succes. Kædetest (test_flade_render_correction_chain.py): uden kvittering udløses ingen korrektionsrunde og intet fejludsagn. Selve timeout-forløbet (klokke uden ack) er ikke målt ende-til-ende. |
 | 27 | late ack cannot alter newer revision | Ikke verificeret | — |
 | 28 | duplicate ack idempotent | Ikke verificeret | — |
@@ -36,29 +36,29 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 30 | cancel mid-render | Ikke verificeret | — |
 | 31 | hung/reconnecting retains fold | Ikke verificeret | — |
 | 32 | later synthesis no second answer boundary | Ikke verificeret | — |
-| 33 | final prosa preserved byte-for-byte | Ikke verificeret | — |
+| 33 | final prosa preserved byte-for-byte | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `replay: teksterne tegnes i den gemte rækkefølge` og `degradering: prosaen er bevaret` (live og reload) — prosaen overlever både replay og degradering. Byte-for-byte mod den streamede tekst er ikke sammenlignet. |
 | 34 | terminal outcome once | Delvis, ikke verificeret | Én terminal i flere syntetiske Chat-/Code-browserforløb; ikke alle afbrydelses- og lagringsmodes. Kædetest (e9ac586db) viser terminalen committet præcis én gang efter genstart i persistensfejl-forløbet: commit_orphaned_terminals 1 → 0, og replayet bærer præcis én message_stop — målt i samme proces og i en frisk python-proces. |
 | 35 | historical replay no duplicate flade | Delvis, ikke verificeret | Kædetest (e9ac586db): replay fra journalen giver release-framen og præcis én message_stop, målt i samme proces og i en frisk python-proces. Klientens replay-vej er ikke dækket. |
 | 36 | smooth transitions, no remount blink. | Ikke verificeret | — |
-| 37 | stable component references | Ikke verificeret | — |
+| 37 | stable component references | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `replay: blokidentiteten er stabil over to genindlæsninger` og `desktop: isolation: kun den rørte flade ændrede sig`. Flyttede blokke og blokke med identisk indhold er ikke målt. |
 | 38 | cross-workspace reference denied | Ikke verificeret | — |
-| 39 | legacy revision safe read | Ikke verificeret | — |
+| 39 | legacy revision safe read | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `replay: revision med 11 og 12 gemt`, `begge revisioner i historikken`, `nyeste revision er den sidst gemte`, og `desktop: gemt revision hentes efter reload`. En ældre revision uden de nye felter (legacy-format) er ikke målt. |
 | 40 | stale write conflict | Ikke verificeret | — |
 | 41 | concurrent update deterministic | Ikke verificeret | — |
 | 42 | server epoch restart accepts valid fresh frame | Ikke verificeret | — |
 | 43 | foreign frame cannot reset epoch | Ikke verificeret | — |
 | 44 | snapshot resync after lost patch | Ikke verificeret | — |
 | 45 | duplicate/out-of-order frames | Ikke verificeret | — |
-| 46 | local sort no model call | Ikke verificeret | — |
+| 46 | local sort no model call | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `desktop: slideren kan flyttes lokalt` (samme i mobil) — en kontrol virker uden modelkald. Lokal sortering af en tabel er ikke målt. |
 | 47 | live source attachment/workspace binding | Ikke verificeret | — |
 | 48 | revoke while subscribed clears data | Ikke verificeret | — |
 | 49 | logout/switch stops subscriptions | Ikke verificeret | — |
 | 50 | stale data labeled | Ikke verificeret | — |
 | 51 | 3 agent status updates no model calls | Ikke verificeret | — |
 | 52 | canceled subscription cleanup/backpressure | Ikke verificeret | — |
-| 53 | historical snapshot distinct from live projection | Ikke verificeret | — |
+| 53 | historical snapshot distinct from live projection | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `replay: genindlæst struktur er den samme som den streamede` — replay gengiver det gemte. Skelnen mellem historisk snapshot og live-projektion for en livedata-flade er ikke målt. |
 | 54 | model can answer which authorized surface selected without DOM dump. | Ikke verificeret | — |
-| 55 | button gesture uses scoped action | Ikke verificeret | — |
+| 55 | button gesture uses scoped action | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `desktop: trækket udløste et gem` og `gemmet blev bekræftet af serveren` (samme i mobil) — en gestus sender én handling og serveren kvitterer. At handlingen er scoped til brugerens mandat er ikke målt her. |
 | 56 | double click one mutation | Ikke verificeret | — |
 | 57 | retry after ambiguous timeout no reexecution | Ikke verificeret | — |
 | 58 | stale action revision rejected | Ikke verificeret | — |
@@ -70,21 +70,21 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 64 | cross-frame/source/nonce forgery rejected | Ikke verificeret | — |
 | 65 | MCP resource/tool visibility scoped | Ikke bestået | MCP-visning og bro er midlertidigt lukket; kendte historik-/replayveje redigeres, men funktionalitet og fuld scope er ikke bevist. |
 | 66 | malicious agent metadata cannot gain authority | Ikke verificeret | — |
-| 67 | typed action failure updates same originating surface | Ikke verificeret | — |
+| 67 | typed action failure updates same originating surface | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `gemmet blev bekræftet af serveren` — den kvitterede ændring vises på fladen. En typet FEJLHÅNDTERING der opdaterer den oprindelige flade er ikke målt. |
 | 68 | delivered not verified | Ikke verificeret | — |
 | 69 | resumable workflow checkpoint no duplicate action | Ikke verificeret | — |
 | 70 | cancel workflow stops further steps. | Ikke verificeret | — |
 | 71 | keyboard/screenreader/focus | Delvis, ikke verificeret | Formularens slider nås via Tab og ændres med piletast i Chat/Code. Én statsflades region, label og værdi er også fundet i Chromes tilgængelighedstræ; faktisk screenreader og øvrige kontroller mangler. |
-| 72 | narrow PWA touch/responsive | Ikke verificeret | — |
+| 72 | narrow PWA touch/responsive | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): `mobil:`-kontrollerne (10 stk.) — tre flader tegnet, slider flyttet lokalt, gem bekræftet, isolation, ingen konsolfejl, virker offline, revision efter reload i mobil-viewport. Berøringsgester og responsivt layout ud over viewport-skiftet er ikke målt. |
 | 73 | reduced-motion | Delvis, ikke verificeret | Reduceret bevægelse målt for én statsflade; resten af appen og PWA er ikke dækket. |
-| 74 | Desk/PWA parity for same content | Ikke verificeret | — |
+| 74 | Desk/PWA parity for same content | Delvis, ikke verificeret | Målt 17/12-2026 i den isolerede accept-harness (rigtig browser + isoleret API, 76/76 grønne kontroller mod 9bfe7126f): samme 10 kontroller er grønne i både `desktop:` og `mobil:` — samme adfærd i begge viewports. Paritet for SAMME indhold (Desk vs PWA mod samme besked) er ikke sammenlignet. |
 | 75 | Chat/Code parity with existing pace | Delvis, ikke verificeret | Stats, control og form afprøvet i syntetisk Chat/Code; ikke hele kataloget eller pace-måling. |
 | 76 | operator/headless projection | Ikke verificeret | — |
 | 77 | schema size/depth/rate caps | Delvis, ikke verificeret | Udvalgte parser-, state- og SSE-bufferlofter er testet; samlet schema-/ratebudget mangler. |
 | 78 | failure telemetry counts early gates | Ikke verificeret | — |
 | 79 | same-window counters reconciled | Ikke verificeret | — |
 | 80 | no sensitive telemetry | Ikke verificeret | — |
-| 81 | no false improvement from missing ack | Ikke verificeret | Sen positiv ACK efter lukning afvises, men ukendt/afvist status registreres endnu ikke særskilt i scoped servermålinger; klientlog er ikke bevis for ACK. Målt 17/12-2026: `flade_ack_observation.retained_cohort_locked` har ingen kaldere i core/ eller apps/ (kun tests) — observationen er ikke koblet til driften. |
+| 81 | no false improvement from missing ack | Ikke verificeret | Sen positiv ACK efter lukning afvises, men ukendt/afvist status registreres endnu ikke særskilt i scoped servermålinger; klientlog er ikke bevis for ACK. Målt 17/12-2026: `flade_ack_observation.retained_cohort_locked` har ingen kaldere i core/ eller apps/ (kun tests) — observationen er ikke koblet til driften. Bekræftet 17/12-2026 med rg: alle kaldere til `flade_ack_observation.retained_cohort_locked` ligger i tests/ (`test_flade_late_tickets.py`, `test_flade_ack_observation.py`) — ingen i core/ eller apps/ ud over definitionen selv. Observationen er derfor ikke koblet til driften. |
 | 82 | adoption negative controls | Ikke verificeret | — |
 | 83 | user feedback scoped | Ikke verificeret | — |
 | 84 | learning cannot change security/mandate | Ikke verificeret | — |
@@ -94,3 +94,26 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 88 | 100 replay/reconnect/mutation fixture runs zero duplicate execution | Delvis, ikke verificeret | 100 gentagne HTTP-beslutninger på ét afgrænset pauseforløb; ikke 100 komplette replay/reconnect/mutation-runs. |
 | 89 | simultaneous users isolated | Ikke verificeret | — |
 | 90 | unknown client/catalog version text fallback. | Ikke verificeret | — |
+
+## Browserkontroller → scenarier
+
+De 76 grønne kontroller fra den isolerede accept-harness (`scripts/run_flade_acceptance.py`, målt 17/12-2026 mod `9bfe7126f`: 44/44 på flade, mobil, streaming og replay + 32/32 på degradering) er her knyttet til de scenarier de faktisk måler. En kontrol er evidens for den adfærd den måler — ikke for hele scenariet. Derfor står de fleste rækker stadig som delvise.
+
+| Kontrol (antal) | Scenarier den understøtter | Hvad den beviser |
+|---|---|---|
+| Isolationsværnet (6, begge kørsler): intet produktionsnavn i procesmiljøet, allowlisten skærer shell'ens navne væk, DB og config i kørslens temp-mappe, testhemmeligheden ≠ produktionens, produktionen afviser testtokenet | 86 (gyldighedsgrundlag) | Målingen er foretaget mod en isoleret instans — ikke produktionen. Det er forudsætningen for at de øvrige 70 kontroller kan bruges som bevis. |
+| `desktop:` tre flader tegnet, hver sin værdi, faktisk dimensioner, titel synlig | 01, 36, 74 | Fladerne render faktisk i en rigtig browser og har målbar geometri. Ikke at en bestemt korttype er korrekt. |
+| `desktop:` slideren kan flyttes lokalt | 46 | En kontrol virker uden modelkald. |
+| `desktop:` trækket udløste et gem + gemmet bekræftet af serveren | 55, 67 | En gestus sender én scoped handling og serveren kvitterer. |
+| `desktop:` isolation: kun den rørte flade ændrede sig | 37, 41 | Ændringen rammer den flade der blev rørt. |
+| `desktop:` ingen konsol-/sidefejl | 86 | Ingen runtime-fejl i klienten under forløbet. |
+| `desktop:` fladen virker offline | 25 | Fladen tegnes uden netværk. |
+| `desktop:` gemt revision hentes efter reload | 39, 44 | Revisionen overlever reload. |
+| `mobil:` samme 10 kontroller | 72, 74 | Samme adfærd i mobil-viewport — grundlaget for paritetskravet, men ikke en sammenligning af identisk indhold. |
+| `streaming:` tom session 204, follow 200, event-stream, frames sendt | 19, 34 | SSE-ruten svarer og sender frames. |
+| `replay:` rækkefølge, kald-id og roundKey som gemt; genindlæst struktur = den streamede; blokidentitet stabil over to genindlæsninger; tanke-resumé overlever; tekster i gemt rækkefølge | 10, 33, 35, 37, 53 | Replay gengiver det gemte 1:1, og blokidentiteten er stabil over genindlæsning. |
+| `replay:` revision 11 og 12 gemt, begge i historikken, nyeste er den sidst gemte | 39, 40, 41 | Revisioner gemmes og hentes i rækkefølge. |
+| `degradering[ok]:` præcis én gyldig tabel, ingen markør, ingen rå JSON, prosa bevaret, 0 reparationskald, den reparerede tabel gemt | 20, 23, 24, 33 | En gyldig tabel repareres deterministisk uden modelkald og vises korrekt både live og efter reload. |
+| `degradering[fejl]:` markøren vises, ingen tabel, ingen rå JSON, prosa bevaret, markøren gemt, præcis 1 reparationskald | 20, 23, 24, 33 | En tabel der ikke kan repareres degraderer ærligt: markør, ingen rå JSON, prosa bevaret — både live og efter reload. |
+
+**Hvad kontrollerne ikke dækker:** ingen af de 76 måler en `render_failed`-kvittering fra en rigtig browser (ack-vejen er målt i proces-registret), ingen måler Code Mode, ingen måler reconnect, og ingen måler blokidentitet ved flyttede eller indholdsmæssigt identiske blokke.

@@ -8812,11 +8812,19 @@
       ]
     },
     "central_incidents": {
-      "digest": "f5:bb:0b:5f:b7:30:05:44:0a:27:88:94:df:59:96:28:df:bf:72:f1:9a:83:85:cc:17:57:06:03:4c:e2:d2:25",
+      "digest": "59:d1:a1:17:dc:29:e8:81:e7:b5:1a:80:06:2a:ed:1f:97:45:c1:6d:0a:4f:38:e0:d4:78:e8:fa:50:ff:63:07",
       "schema": {
         "columns": [
           {
             "name": "cluster",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "event_id",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -8897,6 +8905,25 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_central_incidents_event_id",
+            "unique": true,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "event_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE UNIQUE INDEX idx_central_incidents_event_id ON central_incidents (event_id) WHERE event_id <> ''"
+          },
           {
             "name": "idx_central_incidents_unresolved",
             "unique": false,
@@ -11409,7 +11436,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {

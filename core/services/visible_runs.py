@@ -6262,6 +6262,15 @@ async def _stream_visible_run(
                     run.run_id, time.time())
                 _rf_note = _begin_render_correction(run, _turn)
                 if _rf_note:
+                    # Samme runde-fødsel som den agentiske vej: uden den arver
+                    # korrektionen første pas' tekstsegment og round_key, og to
+                    # flader bliver liggende i ét segment uden blokgrænse.
+                    from core.services.visible_round_identity import (
+                        begin_round as _begin_round,
+                    )
+                    _rf_start = _begin_round(run.run_id, _turn, 1)
+                    if _rf_start:
+                        yield _rf_start
                     import core.services.visible_followup as _vf_k
                     from core.services.run_trailing import RundeHale as _RundeHale
                     _rf_hale = _RundeHale()

@@ -53,6 +53,16 @@ def test_verified_same_scope_can_share_across_runs(scoped_run):
     assert 'batch-owner' not in a and 'owner-ws' not in a
 
 
+def test_real_primary_runs_share_only_with_the_same_execution_kind(scoped_run):
+    from core.memory.enrichment_scope import partition_for_run
+    visible = partition_for_run(scoped_run('visible-first', lane='primary'))
+    next_visible = partition_for_run(scoped_run('visible-next', lane='primary'))
+    autonomous = partition_for_run(scoped_run('autonomous-first', lane='primary'))
+    assert visible and visible == next_visible
+    assert autonomous and autonomous != visible
+    assert partition_for_run(scoped_run('unknown-kind', lane='primary')) is None
+
+
 @pytest.mark.parametrize('role, admitted', [('user', False), ('tool', True)])
 def test_ambiguous_user_workspace_cannot_supply_batch_authority(scoped_run, role, admitted):
     from core.memory.enrichment_scope import partition_for_run

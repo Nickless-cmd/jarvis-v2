@@ -28,7 +28,12 @@ def partition_for_run(run_id: str) -> str | None:
             if row is None:
                 return None
             uid, session, lane, owner = (str(value or "").strip() for value in row)
-            if not uid or not session or uid != owner or lane not in {"visible", "autonomous"}:
+            if not uid or not session or uid != owner or lane not in {"primary", "visible", "autonomous"}:
+                return None
+            # Both real execution kinds use the primary model lane. Their
+            # system-generated run IDs preserve the distinction durably.
+            kind = str(run_id).partition("-")[0] if lane == "primary" else lane
+            if kind not in {"visible", "autonomous"}:
                 return None
             user = find_user_by_discord_id(uid)
             workspace = str(getattr(user, "workspace", "") or "").strip()
@@ -41,7 +46,7 @@ def partition_for_run(run_id: str) -> str | None:
             ).fetchall()
             if len(sources) != 1 or str(sources[0][0] or "").strip() != workspace:
                 return None
-        binding = json.dumps([uid, workspace, session, lane], ensure_ascii=True)
+        binding = json.dumps([uid, workspace, session, lane, kind], ensure_ascii=True)
         return "private_terminal_layers:" + hashlib.sha256(binding.encode()).hexdigest()
     except Exception as exc:
         logger.debug("enrichment_scope: binding unavailable; using single call: %s", type(exc).__name__)

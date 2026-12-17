@@ -1,4 +1,12 @@
-"""Leverance C, hul 2: en REEL pids-graense pr. sandbox (cgroup TasksMax) - argv, fail-closed og en rigtig, bounded fork-bombe."""
+"""Leverance C, hul 2: en REEL pids-graense pr. sandbox (cgroup TasksMax) - argv, fail-closed og en rigtig, bounded fork-bombe.
+
+Graensen er cgroup-scope'et (`systemd-run --user --scope -p TasksMax=N`) og er
+den autoritative. RLIMIT_NPROC-vejen bruges KUN i det verificerede isolerede
+testmiljoe (maskeret prod-state + aktiv overordnet cgroup); sikkerhedsaccept-
+testen af den individuelle cgroup-graense ligger i
+`tests/test_agent_sandbox_pids_acceptance.py` og koeres gennem
+`scripts/run_pids_acceptance.sh`.
+"""
 from __future__ import annotations
 
 import subprocess
@@ -39,14 +47,55 @@ def test_the_scope_prefix_sets_tasksmax_and_comes_between_prlimit_and_bwrap(monk
 
 def test_without_an_enforceable_cgroup_limit_the_agent_does_not_run(monkeypatch):
     monkeypatch.setattr(sb, "cgroup_pids_available", lambda **_: (False, "ingen brugermanager"))
+    monkeypatch.setattr(sb, "nproc_fallback_allowed", lambda: False)
     with pytest.raises(sb.SandboxUnavailable) as e:
         sb.spawn_in_sandbox([sys.executable, "-c", "pass"], worker_files={})
     assert "pids-graense" in str(e.value) and "ingen brugermanager" in str(e.value)
     assert sb.sandbox_usable() == (False, "pids-graense kan ikke haandhaeves (cgroup): ingen brugermanager")
 
 
+def test_nproc_fallback_kun_i_verificeret_testmiljoe(monkeypatch):
+    """Uden cgroup-scope: kun i det VERIFICEREDE isolerede testmiljoe (maalt
+    maskering + aktiv overordnet cgroup) tager RLIMIT_NPROC over. Uden for er
+    kontrakten fail-closed — et pid-namespace alene er ikke autorisation."""
+    monkeypatch.setattr(sb, "cgroup_pids_available", lambda **_: (False, "sd-bus fra pid-ns"))
+    monkeypatch.setattr(sb, "nproc_fallback_allowed", lambda: False)
+    with pytest.raises(sb.SandboxUnavailable):
+        sb.pids_prefix(48)
+    assert sb.nproc_limit(48) is None
+    monkeypatch.setattr(sb, "nproc_fallback_allowed", lambda: True)
+    assert sb.pids_prefix(48) == []
+    assert sb.nproc_limit(48) == 48
+
+
+def test_nproc_fallback_gaten_er_maalt_ikke_et_pid_namespace(monkeypatch):
+    """Gaten i `agent_sandbox` kalder den målte kontrol i test_isolation — den
+    spørger ikke om vi er i et pid-namespace."""
+    from core.services import test_isolation as ti
+
+    monkeypatch.setattr(ti, "masking_verified", lambda *a: False)
+    monkeypatch.setattr(ti, "scope_verified", lambda: True)
+    assert sb.nproc_fallback_allowed() is False
+    monkeypatch.setattr(ti, "masking_verified", lambda *a: True)
+    monkeypatch.setattr(ti, "scope_verified", lambda: False)
+    assert sb.nproc_fallback_allowed() is False
+    monkeypatch.setattr(ti, "scope_verified", lambda: True)
+    assert sb.nproc_fallback_allowed() is True
+
+
+def test_nproc_graensen_saettes_inde_i_sandboxen_efter_bwrap():
+    """RLIMIT_NPROC taelles pr. user-namespace (maalt 17/12-2026), saa den skal
+    saettes EFTER --unshare-all. En prlimit foer bwrap rammer brugerens 366
+    processer paa vaerten straks."""
+    argv = sb.build_bwrap_argv(["/usr/bin/true"], worker_files={}, nproc_limit=48)
+    assert "--nproc=48" in argv
+    assert argv.index("--nproc=48") > argv.index("--chdir")
+    assert argv[argv.index("--nproc=48") - 1].endswith("prlimit")
+
+
 def test_only_an_explicit_opt_out_runs_without_the_scope(monkeypatch):
     monkeypatch.setattr(sb, "cgroup_pids_available", lambda **_: (False, "x"))
+    monkeypatch.setattr(sb, "nproc_fallback_allowed", lambda: False)      # uden for testmiljoeet: fail-closed
     monkeypatch.setenv(sb.PIDS_OFF_ENV, "off")
     assert sb.pids_prefix(512) == []
     monkeypatch.setenv(sb.PIDS_OFF_ENV, "0")                       # alt andet end "off" er IKKE et fravalg
@@ -76,7 +125,7 @@ def test_the_probe_result_is_cached_for_a_short_while(monkeypatch):
     assert sb.cgroup_pids_available(force=True) == (True, "") and len(calls) == 2
 
 
-# --- rigtig fork-bombe ------------------------------------------------------------------------------------------
+# --- funktionel fork-bombe (i det isolerede testmiljoe via RLIMIT_NPROC) -------------------------------------------
 
 #: Et FINITET fork-trae (2**10 blade, hver sover 6 s): en rigtig bombe i form, men afgraenset - uden en
 #: graense ville ~1000 processer leve; med TasksMax=N kan der hoejst vaere N. Taelling med bash-builtins

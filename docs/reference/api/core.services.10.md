@@ -338,6 +338,27 @@ _Contradiction resolver (spec 2026-07-10)._
 | function | `run_resolver_tick` | `()` | Cadence-indgang. Kaldes gennem central().decide saa Centralen ER aktoeren; gate_enforcement | [src](../../../core/services/contradiction_resolver.py#L200) |
 | function | `build_contradiction_resolver_surface` | `(*, limit=…)` | Side-effect-fri read-surface til Central-CLI (jc raw /central/contradictions). | [src](../../../core/services/contradiction_resolver.py#L226) |
 
+## `core/services/conversation_lookback.py`
+_Tilbageblik efter stilhed — saml løse ender op fra en afsluttet samtale._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Message` | `` | — | [src](../../../core/services/conversation_lookback.py#L63) |
+| class | `OpenLoop` | `` | — | [src](../../../core/services/conversation_lookback.py#L74) |
+| function | `_clean` | `(text)` | — | [src](../../../core/services/conversation_lookback.py#L79) |
+| function | `extract_open_loops` | `(messages)` | Løse ender i én samtale, i samtaleorden, dedupliceret på tekst. | [src](../../../core/services/conversation_lookback.py#L83) |
+| function | `build_candidate_text` | `(loops)` | Én kort kandidat-tekst, eller tom streng når der intet er at samle op. | [src](../../../core/services/conversation_lookback.py#L127) |
+| function | `should_look_back` | `(messages, *, now, quiet_minutes=…, last_seen_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L141) |
+| function | `_marker_key` | `(workspace, user_id, session_id, last_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L165) |
+| function | `_read_marker` | `(key)` | — | [src](../../../core/services/conversation_lookback.py#L171) |
+| function | `_write_marker` | `(key, last_message_id)` | — | [src](../../../core/services/conversation_lookback.py#L182) |
+| function | `_claim` | `(key, last_message_id)` | Atomisk claim: INSERT OR IGNORE, kun én worker vinder. | [src](../../../core/services/conversation_lookback.py#L193) |
+| function | `_release_claim` | `(key, last_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L220) |
+| function | `_flag_enabled` | `()` | — | [src](../../../core/services/conversation_lookback.py#L236) |
+| function | `_load_recent_sessions` | `(limit=…, max_sessions=…)` | De seneste sessioners beskeder fra chat_messages, én liste pr. session. | [src](../../../core/services/conversation_lookback.py#L246) |
+| function | `_enqueue` | `(text, *, session_id, user_id)` | — | [src](../../../core/services/conversation_lookback.py#L296) |
+| function | `tick` | `(_seconds=…, *, now=…, loader=…, enqueue=…, enabled=…, quiet_minutes=…, read_marker=…, write_marker=…, claim=…, release_claim=…)` | Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/conversation_lookback.py#L305) |
+
 ## `core/services/conversation_rhythm.py`
 _Conversation Rhythm — tracks conversation signature patterns._
 
@@ -603,30 +624,4 @@ _Creative Impulse — unasked-for creations._
 | function | `_select_best_unsurfaced` | `()` | Find the highest-confidence creation that hasn't been surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L378) |
 | function | `surface_daily_seed` | `()` | Pick the best unsurfaced creation and mark it as surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L392) |
 | function | `build_creative_seed_section` | `()` | Build a prompt-awareness section if there's an unsurfaced seed waiting. | [src](../../../core/services/creative_impulse_daemon.py#L428) |
-
-## `core/services/creative_instinct_daemon.py`
-_Creative Instinct — spontaneous idea-seeds written to INCUBATOR.md._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L39) |
-| function | `_incubator_path` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L43) |
-| function | `_load` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L47) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/creative_instinct_daemon.py#L63) |
-| function | `_hours_since` | `(iso_str)` | — | [src](../../../core/services/creative_instinct_daemon.py#L75) |
-| function | `_recent_chat_topics` | `(limit=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L87) |
-| function | `_recent_dream_hypotheses` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L105) |
-| function | `_recent_avoidances` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L115) |
-| function | `_current_mood_label` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L123) |
-| function | `_compose_spark` | `(source_phrases, mood)` | Combine two source phrases into a spark. | [src](../../../core/services/creative_instinct_daemon.py#L133) |
-| function | `_short_phrase` | `(text)` | — | [src](../../../core/services/creative_instinct_daemon.py#L154) |
-| function | `_generate_seeds` | `(*, max_new)` | — | [src](../../../core/services/creative_instinct_daemon.py#L161) |
-| function | `_write_incubator_md` | `(seeds)` | Overwrite INCUBATOR.md with current active seed list. | [src](../../../core/services/creative_instinct_daemon.py#L198) |
-| function | `_age_seeds` | `(seeds)` | Mature or wither seeds based on age. Returns True if any changed. | [src](../../../core/services/creative_instinct_daemon.py#L228) |
-| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L246) |
-| function | `list_seeds` | `(*, status=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L277) |
-| function | `mark_seed` | `(seed_id, *, status, adoption_reference=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L284) |
-| function | `build_creative_instinct_surface` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L309) |
-| function | `_surface_summary` | `(active, adopted, withered)` | — | [src](../../../core/services/creative_instinct_daemon.py#L339) |
-| function | `build_creative_instinct_prompt_section` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L356) |
 

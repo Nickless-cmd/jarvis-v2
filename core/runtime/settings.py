@@ -59,6 +59,10 @@ class RuntimeSettings:
     # læs åbne opgaver og frister, læg højst én kandidat i den proaktive kø
     # pr. vindue og kun ved ændring. Default False.
     scheduled_overview_enabled: bool = False
+    # Tilbageblik efter stilhed (conversation_lookback): saml løse ender op
+    # fra en afsluttet samtale og læg højst én kandidat i den proaktive kø.
+    # Default False — tændes først når producenten er målt i drift.
+    conversation_lookback_enabled: bool = False
     # Proaktivitets-cap: max uopfordrede beskeder pr. dag + min timer mellem dem.
     max_proactive_per_day: int = 3
     proactive_cooldown_hours: int = 2
@@ -889,6 +893,9 @@ def load_settings() -> RuntimeSettings:
         ),
         scheduled_overview_enabled=_som_bool(
             data.get("scheduled_overview_enabled", defaults.scheduled_overview_enabled)
+        ),
+        conversation_lookback_enabled=_som_bool(
+            data.get("conversation_lookback_enabled", defaults.conversation_lookback_enabled)
         ),
         max_proactive_per_day=int(
             data.get("max_proactive_per_day", defaults.max_proactive_per_day)

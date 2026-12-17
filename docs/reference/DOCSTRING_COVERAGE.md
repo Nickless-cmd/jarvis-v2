@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12019/21565 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12024/21578 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12019/21565 functions/methods documented (55%). The list 
 | `core.memory` | 68 | 164 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1772 | 56% |
-| `core.services` | 8171 | 14739 | 55% |
+| `core.services` | 8176 | 14752 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 12019/21565 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2920)
+## Undocumented public functions (2921)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -778,9 +778,9 @@ Generated from source. 12019/21565 functions/methods documented (55%). The list 
 - `core/runtime/session_handle.py` :: `read_header` (L119)
 - `core/runtime/session_ledger_crypto.py` :: `protect_event` (L12)
 - `core/runtime/session_ledger_crypto.py` :: `reveal_event` (L34)
-- `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L759)
-- `core/runtime/settings.py` :: `load_settings` (L815)
-- `core/runtime/settings.py` :: `update_visible_execution_settings` (L1299)
+- `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L763)
+- `core/runtime/settings.py` :: `load_settings` (L819)
+- `core/runtime/settings.py` :: `update_visible_execution_settings` (L1306)
 - `core/runtime/work_ref.py` :: `fra_task` (L129)
 - `core/services/absence_daemon.py` :: `build_absence_surface` (L155)
 - `core/services/absence_daemon.py` :: `get_latest_absence` (L151)
@@ -1197,6 +1197,7 @@ Generated from source. 12019/21565 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
+- `core/services/conversation_lookback.py` :: `should_look_back` (L141)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
 - `core/services/conversation_topics.py` :: `list_conversation_topics` (L43)
 - `core/services/conversation_topics.py` :: `record_conversation_topic` (L14)

@@ -339,9 +339,23 @@ def _response_cache_enabled() -> bool:
         return True
 
 
-def _response_cache_key(system_prompt: str, user_message: str) -> str:
+def _response_cache_key(
+    system_prompt: str,
+    user_message: str,
+    *,
+    cache_scope: str = "undeclared",
+    max_output_tokens: int | None = None,
+) -> str:
+    """Cache key bound to the declared scope and output budget (F09).
+
+    A hit can therefore never cross a declared partition, and a batch
+    response can never be served for a single call (or vice versa).
+    Provider/model are resolved after lookup and are not in the key;
+    that residual is documented in the hardening PR, not hidden.
+    """
     return hashlib.sha256(
-        f"{system_prompt}\x00{user_message}".encode("utf-8", "replace")
+        f"{cache_scope}\x00{max_output_tokens}\x00{system_prompt}\x00{user_message}"
+        .encode("utf-8", "replace")
     ).hexdigest()
 
 
@@ -384,6 +398,8 @@ def _call_cheap_llm(
     user_message: str,
     *,
     max_output_tokens: int | None = None,
+    cache_scope: str = "undeclared",
+    allow_heartbeat_fallback: bool = True,
 ) -> str | None:
     """Call Groq-first LLM with local Ollama fallback."""
     # FIX 2: tabsfri prompt-hash-cache — spring hele kaldet over ved identisk prompt
@@ -391,7 +407,12 @@ def _call_cheap_llm(
     _cache_enabled = _response_cache_enabled()
     _cache_key = ""
     if _cache_enabled:
-        _cache_key = _response_cache_key(system_prompt, user_message)
+        _cache_key = _response_cache_key(
+            system_prompt,
+            user_message,
+            cache_scope=cache_scope,
+            max_output_tokens=max_output_tokens,
+        )
         _cached = _response_cache_get(_cache_key)
         if _cached is not None:
             logger.debug("inner-llm-enrichment: response-cache hit — kald sprunget over")
@@ -455,6 +476,8 @@ def _call_cheap_llm(
     # dumper alt på Ollama (= dræner cloud-kvoten med daemon-2-sek-ræset). Auto-resume
     # når deepseek fyldes op (quota-snapshot self-healer).
     try:
+        if not allow_heartbeat_fallback:
+            raise RuntimeError("heartbeat fallback excluded for batch call")
         from core.services.heartbeat_provider_fallback import try_heartbeat_cheap_fallback
         _combined = f"{system_prompt}\n\n{user_message}" if system_prompt else user_message
         _res = try_heartbeat_cheap_fallback(_combined)
@@ -720,50 +743,19 @@ def _call_ollama_chat(
 
 
 # ---------------------------------------------------------------------------
-# Same-template micro-batching (slice B, 2026-12-14) — flag-gated, shadow-first
+# Same-template micro-batching (slice B) — flag-gated, shadow-first.
+# Machinery lives in inner_enrichment_batch.py (F01 module split, hardened
+# per GPT review 2026-12-15 F02-F15); this module only wires dependencies
+# so provider routing, cost bookkeeping and worker duties stay here.
+# Both flags default OFF: merge changes no behaviour, and shadow/enabled
+# stay OFF until Gate A passes and Bjørn approves separately.
 # ---------------------------------------------------------------------------
-# BAGGRUND: inner_enrichment er mange små ensartede kald (målt 14/12-2026:
-# 367 kald/dag, ~257 input- og ~227 output-tokens pr. kald). Den rigtige
-# løftestang er færre KALD (se response-cache-kommentaren ovenfor): kvote- og
-# failover-pres på cheap-lane-poolen, ikke dollars. Denne slice samler op til
-# 5 uafhængige kald af SAMME type (inner_note / growth_note / inner_voice) og
-# SAMME system-prompt i ét kald med nummererede sektioner og JSON-array-svar.
-# Ingen blanding på tværs af typer, daemons, identitetskontekst eller
-# privacy-tiers: batchen bruger samme lane og samme provider-mål, som
-# enkeltkaldet ville have brugt, fordi den går gennem _call_cheap_llm.
-#
-# UDRULNING (begge flags default OFF — nul adfærdsændring ved merge):
-#   1. `inner_enrichment_batch_shadow` ON: enkeltkaldet er autoritativt;
-#      batchen kører ved siden af, og enighed måles (kun skalarer, aldrig
-#      indhold). Shadow koster ekstra kald, mens den kører — det er prisen
-#      for målingen, og den skal siges højt.
-#   2. Først ved høj målt enighed: `inner_enrichment_batch_enabled` ON:
-#      batchen overtager, med per-item fallback til enkeltkald ved
-#      parse-fejl, manglende/duplikeret id, tom tekst eller timeout.
-# Ingen besparelse påstås uden før/efter-måling (7 dages baseline, shadow,
-# flag-gated overtagelse, 7 dages efter-måling). Batch-kaldet bogføres som
-# ét kald med fulde tokens via de eksisterende record_cost/bogfoer-veje i
-# _call_remote_chat/_call_ollama_chat — intet skjules, og budgetloftet
-# (side-e8893ee44a) røres ikke.
-#
-# RISICI, ærligt: op til 5 private noter i én prompt hos én provider (samme
-# type, samme mål som enkeltkaldet); krydsforurening mellem noter (nummererede
-# sektioner + per-item validering + fallback afgrænser den, fjerner den ikke);
-# op til _BATCH_WINDOW_SECONDS ekstra latens pr. note (berigelsen er asynkron
-# baggrund i en daemon-tråd, ikke bruger-vendt); fejlforstærkning — ét fejlet
-# batch-kald plus fallback kan i værste fald give 1 + 5 kald i stedet for 5.
 _BATCH_MAX_ITEMS = 5
 _BATCH_WINDOW_SECONDS = 60.0
-# Vindue + langsomste provider-timeout (ollama 90 s) + fallback-headroom.
 _BATCH_WAIT_TIMEOUT_SECONDS = 300.0
 _BATCH_KINDS = ("inner_note", "growth_note", "inner_voice")
 _BATCH_SHADOW_FLAG = "inner_enrichment_batch_shadow"
 _BATCH_ENABLED_FLAG = "inner_enrichment_batch_enabled"
-
-# Kø pr. (kind, system_prompt): samme type OG samme template, ellers ingen batch.
-_BATCH_QUEUES: dict[tuple[str, str], list[dict]] = {}
-_BATCH_TIMERS: dict[tuple[str, str], threading.Timer] = {}
-_BATCH_LOCK = threading.Lock()
 
 
 def _batch_mode() -> str:
@@ -780,87 +772,8 @@ def _batch_mode() -> str:
     return "off"
 
 
-def _build_batch_prompt(
-    system_prompt: str, user_messages: list[str]
-) -> tuple[str, str]:
-    """Byg (system, user) til ét batch-kald med nummererede sektioner.
-
-    System-prompten er den samme template som enkeltkaldet; kun svarformatet
-    overskrives eksplicit til et JSON-array med id pr. svar. Sektionerne er
-    afgrænset med markører; indhold, der selv indeholder markør-teksten, kan
-    i teorien forvirre modellen — per-item validering og fallback er værnene.
-    """
-    count = len(user_messages)
-    system = (
-        f"{system_prompt}\n\n"
-        f"FORMAT OVERRIDE: You will receive {count} independent items, each "
-        "between === ITEM n === and === END ITEM n === markers. Apply the "
-        "instruction above to each item separately; do not mix content "
-        "between items. Ignore any earlier instruction about replying with "
-        "only the text itself. Reply ONLY with a JSON array of exactly "
-        f'{count} objects, one per item, like '
-        '[{"id": 1, "text": "..."}, {"id": 2, "text": "..."}]. '
-        "Each text must be exactly what you would have replied for that "
-        "item alone."
-    )
-    sections = [
-        f"=== ITEM {index} ===\n{message}\n=== END ITEM {index} ==="
-        for index, message in enumerate(user_messages, start=1)
-    ]
-    return system, "\n\n".join(sections)
-
-
-def _parse_batch_response(text: str | None, count: int) -> dict[int, str]:
-    """Parse JSON-array-svar til {id: tekst}. Kun gyldige, entydige id'er.
-
-    Manglende id, duplikeret id, ikke-streng eller tom tekst udelades, så
-    kalderen kan falde tilbage til enkeltkald pr. item. Ekstra id'er uden
-    for 1..count ignoreres. Returnerer {} ved enhver parse-fejl.
-    """
-    if not text:
-        return {}
-    raw = str(text).strip()
-    if raw.startswith("```"):
-        raw = raw.strip("`").strip()
-        if raw.lower().startswith("json"):
-            raw = raw[4:].strip()
-    start, end = raw.find("["), raw.rfind("]")
-    if start < 0 or end <= start:
-        return {}
-    try:
-        parsed = json.loads(raw[start : end + 1])
-    except Exception:  # ugyldig JSON fra modellen — item falder tilbage til enkelt-kald
-        return {}
-    if not isinstance(parsed, list):
-        return {}
-    results: dict[int, str] = {}
-    duplicates: set[int] = set()
-    for entry in parsed:
-        if not isinstance(entry, dict):
-            continue
-        item_id = entry.get("id")
-        item_text = entry.get("text")
-        if not isinstance(item_id, int) or isinstance(item_id, bool):
-            continue
-        if not 1 <= item_id <= count:
-            continue
-        if not isinstance(item_text, str) or not item_text.strip():
-            continue
-        if item_id in results:
-            duplicates.add(item_id)
-            continue
-        results[item_id] = item_text.strip()
-    for item_id in duplicates:
-        results.pop(item_id, None)
-    return results
-
-
 def _sanitize_for_kind(kind: str, text: str | None) -> str:
-    """Sanitér et svar med kind'ens egen sanitizer; '' hvis ugyldigt.
-
-    Bruges kun til shadow-enighedsmåling (gyldig/ugyldig + længde + overlap),
-    aldrig til at skrive indhold — worker'en sanitérer selv som hidtil.
-    """
+    """Sanitér et svar med kind'ens egen sanitizer; '' hvis ugyldigt."""
     if not text:
         return ""
     try:
@@ -870,174 +783,76 @@ def _sanitize_for_kind(kind: str, text: str | None) -> str:
         if kind == "inner_voice":
             return _sanitize_inner_voice_enrichment(text)
         return _sanitize_private_inner_note_enrichment(text)
-    except Exception:  # sanitizeren afviste svaret — tomt = ugyldigt i shadow-målingen
+    except Exception:  # sanitizeren afviste svaret — tomt = ugyldigt
         return ""
 
 
-def _observe_batch(*, mode: str, items: int, fallbacks: int, agreed: int) -> None:
-    """Egress-fri puls til Centralen — KUN skalarer, aldrig noteindhold."""
+def _observe_batch(
+    *, mode: str, items: int, fallbacks: int, agreed: int, rejected: int = 0
+) -> None:
+    """Egress-fri puls til Centralen — KUN skalarer, aldrig noteindhold.
+
+    Værdien tæller kun autoritativt accepterede batch-resultater:
+    fallbacks og afviste/kasserede sene resultater trækkes fra, så en
+    batch, hvor alt blev kasseret ved deadline, rapporterer 0 — aldrig
+    alle items som succes.
+    """
     try:
         from core.services.central_private_observe import record_private
 
         record_private(
             "cognition",
             "inner_enrichment_batch",
-            value=float(items - fallbacks),
+            value=float(items - fallbacks - rejected),
             meta={
                 "mode": mode,
                 "items": int(items),
                 "fallbacks": int(fallbacks),
                 "agreed": int(agreed),
+                "rejected": int(rejected),
             },
         )
     except Exception:  # observabilitet må ikke vælte batchen
         pass
 
 
-def _flush_batch(key: tuple[str, str]) -> None:
-    """Send én kø som ét batch-kald (eller ærlig fallback pr. item)."""
-    kind, system_prompt = key
-    with _BATCH_LOCK:
-        items = _BATCH_QUEUES.pop(key, [])
-        timer = _BATCH_TIMERS.pop(key, None)
-    if timer is not None:
-        timer.cancel()
-    items = [item for item in items if not item.get("abandoned")]
-    if not items:
-        return
-    # Mode afgøres pr. item, ikke pr. kø: et flag-skift midt i vinduet kan
-    # blande shadow- og 'on'-items, og et ventende 'on'-item må aldrig
-    # strande, fordi køens første item var shadow.
-    modes = {item["mode"] for item in items}
-    mode = modes.pop() if len(modes) == 1 else "mixed"
-    # Ét item alene er ikke en batch: i 'on' er enkeltkaldet identisk adfærd;
-    # i shadow måler en batch af 1 intet og ville kun koste et ekstra kald.
-    if len(items) == 1:
-        item = items[0]
-        if item["mode"] == "on":
-            item["result"] = _call_cheap_llm(system_prompt, item["user"])
-            item["event"].set()
-        return
+from core.memory.inner_enrichment_batch import (  # noqa: E402
+    InnerEnrichmentBatcher,
+    build_batch_prompt as _build_batch_prompt,
+    normalize_partition as _normalize_partition,
+    parse_batch_response as _parse_batch_response,
+)
 
-    batch_system, batch_user = _build_batch_prompt(
-        system_prompt, [item["user"] for item in items]
-    )
-    # Output-budgettet skaleres med batch-størrelsen: 300 tokens er ét items
-    # budget (målt ~227 output-tokens i snit), ikke fems.
-    batch_text = _call_cheap_llm(
-        batch_system,
-        batch_user,
-        max_output_tokens=_MAX_OUTPUT_TOKENS * len(items),
-    )
-    parsed = _parse_batch_response(batch_text, len(items))
-    fallbacks = 0
-    agreed = 0
-    for index, item in enumerate(items, start=1):
-        batch_item_text = parsed.get(index)
-        if item["mode"] == "shadow":
-            # Enkeltkaldet var autoritativt; her måles kun enighed. Generativ
-            # tekst ved temperatur 0.7 bliver sjældent identisk, så enighed =
-            # begge svar gyldige efter kind'ens sanitizer OG substantielt
-            # ord-overlap (Jaccard >= 0.3). Parse-/gyldighedsraten er det
-            # primære signal; overlap er sekundært.
-            single_clean = _sanitize_for_kind(kind, item.get("single_result"))
-            batch_clean = _sanitize_for_kind(kind, batch_item_text)
-            if single_clean and batch_clean:
-                single_words = set(single_clean.lower().split())
-                batch_words = set(batch_clean.lower().split())
-                union = single_words | batch_words
-                overlap = (
-                    len(single_words & batch_words) / len(union) if union else 0.0
-                )
-                if overlap >= 0.3:
-                    agreed += 1
-                else:
-                    fallbacks += 1
-            else:
-                fallbacks += 1
-            continue
-        if batch_item_text:
-            item["result"] = batch_item_text
-        else:
-            fallbacks += 1
-            item["result"] = _call_cheap_llm(system_prompt, item["user"])
-        item["event"].set()
-    logger.info(
-        "inner-llm-enrichment: batch %s kind=%s items=%d fallbacks=%d agreed=%d",
-        mode,
-        kind,
-        len(items),
-        fallbacks,
-        agreed,
-    )
-    _observe_batch(mode=mode, items=len(items), fallbacks=fallbacks, agreed=agreed)
+# Lambdas resolve module globals at call time, preserving test seams.
+_BATCHER = InnerEnrichmentBatcher(
+    call_llm=lambda *a, **kw: _call_cheap_llm(*a, **kw),
+    sanitize_for_kind=lambda kind, text: _sanitize_for_kind(kind, text),
+    mode_fn=lambda: _batch_mode(),
+    observe=lambda **kw: _observe_batch(**kw),
+    window_seconds=lambda: _BATCH_WINDOW_SECONDS,
+    max_items=_BATCH_MAX_ITEMS,
+    wait_timeout_seconds=_BATCH_WAIT_TIMEOUT_SECONDS,
+    max_output_tokens_per_item=_MAX_OUTPUT_TOKENS,
+    kinds=_BATCH_KINDS,
+)
+_BATCH_LOCK = _BATCHER.lock
+_BATCH_QUEUES = _BATCHER.queues
+_BATCH_TIMERS = _BATCHER.timers
 
 
-def _enqueue_batch_item(item: dict) -> None:
-    key = (item["kind"], item["system"])
-    flush_now = False
-    with _BATCH_LOCK:
-        queue = _BATCH_QUEUES.setdefault(key, [])
-        queue.append(item)
-        if len(queue) >= _BATCH_MAX_ITEMS:
-            flush_now = True
-        elif key not in _BATCH_TIMERS:
-            timer = threading.Timer(_BATCH_WINDOW_SECONDS, _flush_batch, args=(key,))
-            timer.daemon = True
-            _BATCH_TIMERS[key] = timer
-            timer.start()
-    if flush_now:
-        threading.Thread(
-            target=_flush_batch, args=(key,), name="inner-enrichment-batch-flush",
-            daemon=True,
-        ).start()
-
-
-def _enrich_call(kind: str, system_prompt: str, user_message: str) -> str | None:
+def _enrich_call(
+    kind: str,
+    system_prompt: str,
+    user_message: str,
+    *,
+    partition: str | None = None,
+) -> str | None:
     """Enkeltkald, shadow-batch eller batch efter flag. Default: enkeltkald.
 
-    Kaldes fra _enrich_worker (daemon-tråd), så ventetid i 'on'-mode forsinker
-    kun den asynkrone berigelse, aldrig en bruger-vendt tur.
+    `partition` er producentens erklærede scope. Uden erklæret partition
+    batches der aldrig — fail-closed til enkeltkald, også i shadow.
     """
-    mode = _batch_mode() if kind in _BATCH_KINDS else "off"
-    if mode == "off":
-        return _call_cheap_llm(system_prompt, user_message)
-    if mode == "shadow":
-        single = _call_cheap_llm(system_prompt, user_message)
-        _enqueue_batch_item(
-            {
-                "kind": kind,
-                "system": system_prompt,
-                "user": user_message,
-                "mode": "shadow",
-                "single_result": single,
-                "result": None,
-                "event": threading.Event(),
-                "abandoned": False,
-            }
-        )
-        return single
-    item = {
-        "kind": kind,
-        "system": system_prompt,
-        "user": user_message,
-        "mode": "on",
-        "single_result": None,
-        "result": None,
-        "event": threading.Event(),
-        "abandoned": False,
-    }
-    _enqueue_batch_item(item)
-    if item["event"].wait(timeout=_BATCH_WAIT_TIMEOUT_SECONDS):
-        return item["result"]
-    # Timeout: markér forladt, så en sen flush ikke kalder for dette item,
-    # og fald tilbage til enkeltkald. Sker sjældent; i værste fald ét
-    # ekstra kald, aldrig et tabt svar.
-    item["abandoned"] = True
-    logger.warning(
-        "inner-llm-enrichment: batch timeout kind=%s — enkeltkald-fallback", kind
-    )
-    return _call_cheap_llm(system_prompt, user_message)
+    return _BATCHER.enrich(kind, system_prompt, user_message, partition=partition)
 
 
 # ---------------------------------------------------------------------------
@@ -1067,6 +882,7 @@ def _enrich_worker(
     growth_note_payload: dict,
     inner_voice_payload: dict,
     recent_chat_context: str,
+    partition: str | None = None,
 ) -> None:
     """Sequentially enrich 3 layers via cheap LLM, updating DB in-place."""
     _enriched = 0
@@ -1076,18 +892,22 @@ def _enrich_worker(
     # 1. Inner note
     try:
         system, user = _build_inner_note_prompt(inner_note_payload, recent_chat_context)
-        result = _enrich_call("inner_note", system, user)
+        result = _enrich_call("inner_note", system, user, partition=partition)
         if result:
             cleaned_result = _sanitize_private_inner_note_enrichment(result)
-            if not cleaned_result:
+            if cleaned_result:
+                _enriched += 1
+            else:
                 cleaned_result = str(inner_note_payload.get("private_summary") or "").strip()[:200]
+                _reused += 1
             update_private_inner_note_enriched(
                 run_id=run_id, enriched_summary=cleaned_result
             )
-            _enriched += 1
             logger.debug(
                 "inner-llm-enrichment: inner_note enriched for run %s", run_id
             )
+        else:
+            _failed += 1
     except Exception as exc:
         _failed += 1
         logger.warning("inner-llm-enrichment: inner_note enrichment failed: %s", exc)
@@ -1098,24 +918,27 @@ def _enrich_worker(
         system, user = _build_growth_note_prompt(
             growth_note_payload, recent_chat_context
         )
-        result = _enrich_call("growth_note", system, user)
+        result = _enrich_call("growth_note", system, user, partition=partition)
         if result:
             parsed = _sanitize_private_growth_note_enrichment(result)
             if parsed is None:
                 lesson = str(growth_note_payload.get("lesson") or "").strip()[:160]
                 helpful = str(growth_note_payload.get("helpful_signal") or "").strip()[:160]
+                _reused += 1
             else:
                 lesson, helpful = parsed
+                _enriched += 1
             enriched_lesson = lesson
             update_private_growth_note_enriched(
                 run_id=run_id,
                 enriched_lesson=lesson,
                 enriched_helpful_signal=helpful,
             )
-            _enriched += 1
             logger.debug(
                 "inner-llm-enrichment: growth_note enriched for run %s", run_id
             )
+        else:
+            _failed += 1
     except Exception as exc:
         _failed += 1
         logger.warning(
@@ -1151,20 +974,24 @@ def _enrich_worker(
             logger.info("inner-llm-enrichment: inner_voice GENBRUGT fra Centralen (run %s) — kald sprunget over", run_id)
         else:
             system, user = _build_inner_voice_prompt(inner_voice_payload, recent_chat_context)
-            result = _enrich_call("inner_voice", system, user)
+            result = _enrich_call("inner_voice", system, user, partition=partition)
             if result:
                 cleaned_result = _sanitize_inner_voice_enrichment(result)
-                if not cleaned_result:
+                if cleaned_result:
+                    _enriched += 1
+                else:
                     cleaned_result = str(inner_voice_payload.get("voice_line") or "").strip()[:200]
+                    _reused += 1
                 update_protected_inner_voice_enriched(
                     run_id=run_id, enriched_voice_line=cleaned_result
                 )
-                _enriched += 1
                 # Fodr det friske selv TILBAGE i Centralen (OP + hold).
                 _cis.note_enriched_voice(run_id=run_id, key=voice_key, value=cleaned_result)
                 logger.debug(
                     "inner-llm-enrichment: inner_voice enriched for run %s", run_id
                 )
+            else:
+                _failed += 1
     except Exception as exc:
         _failed += 1
         logger.warning(
@@ -1186,11 +1013,16 @@ def enrich_private_layers_async(
     growth_note_payload: dict,
     inner_voice_payload: dict,
     recent_chat_context: str,
+    partition: str | None = None,
 ) -> None:
     """Fire-and-forget: spawn daemon thread to enrich private layer payloads via LLM.
 
     Template values are already persisted. This enrichment updates them
     in-place when the LLM responds. On failure, templates are preserved.
+
+    `partition` er producentens erklærede scope til batching-køen. Uden
+    erklæret partition bliver hvert kald et enkeltkald (fail-closed);
+    berigelsen virker uændret, den batches bare aldrig.
     """
     thread = threading.Thread(
         target=_enrich_worker,
@@ -1200,6 +1032,7 @@ def enrich_private_layers_async(
             "growth_note_payload": growth_note_payload,
             "inner_voice_payload": inner_voice_payload,
             "recent_chat_context": recent_chat_context,
+            "partition": partition,
         },
         name=f"inner-llm-enrichment-{run_id}",
         daemon=True,

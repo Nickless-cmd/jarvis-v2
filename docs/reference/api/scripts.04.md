@@ -101,28 +101,28 @@ _Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
 | function | `_bind_isolated_db` | `(home, database, base)` | Lad direkte state-opslag og db_core åbne den samme isolerede fil. | [src](../../../scripts/run_flade_acceptance.py#L207) |
 | function | `_skriv_home` | `(home)` | Skriv den isolerede runtime.json og users.json. Returnerer hemmeligheden. | [src](../../../scripts/run_flade_acceptance.py#L219) |
 | function | `_udsted_token` | `(home)` | Udsted et kortlivet token med testhemmeligheden (HOME=temp). | [src](../../../scripts/run_flade_acceptance.py#L257) |
-| function | `_produktion_secret_sha` | `()` | sha256 af produktionens signeringshemmelighed — til SAMMENLIGNING. | [src](../../../scripts/run_flade_acceptance.py#L281) |
-| function | `_http` | `(url, *, token=…, metode=…, krop=…, timeout=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L298) |
-| function | `_kendt_starttilstand` | `(api, token, session)` | Verificér at flade A i DENNE session ikke har historik endnu. | [src](../../../scripts/run_flade_acceptance.py#L322) |
-| class | `Kontekst` | `` | Alt et scenarie må bruge. Ét fundament, ingen parallelle arkitekturer. | [src](../../../scripts/run_flade_acceptance.py#L347) |
-| method | `Kontekst.sig` | `(self, ok, navn, detalje=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L366) |
-| method | `Kontekst.fejlede` | `(self)` | — | [src](../../../scripts/run_flade_acceptance.py#L370) |
-| function | `_verificer_isolation` | `(k, secret)` | Bevis at miljøet er adskilt — ikke bare at det har et andet navn. | [src](../../../scripts/run_flade_acceptance.py#L374) |
-| function | `_scenarie_flade` | `(k)` | Den faktiske flade i en rigtig browser — desktop-viewport. | [src](../../../scripts/run_flade_acceptance.py#L416) |
-| function | `_scenarie_mobil` | `(k)` | Samme harness, mobil viewport. Ingen separat mobil-harness. | [src](../../../scripts/run_flade_acceptance.py#L421) |
-| function | `_koer_browser_harness` | `(k, enhed, session)` | — | [src](../../../scripts/run_flade_acceptance.py#L426) |
-| function | `_parse_checks` | `(tekst)` | `OK  navn — detalje` / `FEJL navn — detalje` → strukturerede checks. | [src](../../../scripts/run_flade_acceptance.py#L453) |
-| function | `_scenarie_streaming` | `(k)` | SSE-transporten mod den isolerede API — to ruter, to sandheder. | [src](../../../scripts/run_flade_acceptance.py#L472) |
-| function | `_blokke_fra_fixture` | `()` | `streamFrames.json` som den persisterede blokliste (`content_json`). | [src](../../../scripts/run_flade_acceptance.py#L510) |
-| function | `_scenarie_replay_samtale` | `(k)` | Gem en assistent-besked med blokke og hent den med klientens `getSession`. | [src](../../../scripts/run_flade_acceptance.py#L530) |
-| function | `_scenarie_replay` | `(k)` | Replay = samtalens blokke og fladens revisioner overlever en genindlæsning. | [src](../../../scripts/run_flade_acceptance.py#L595) |
-| function | `_scenarie_degradering` | `(k)` | Hændelsen 16/12: tabel uden `type` i followup-runden — se flade_degradering. | [src](../../../scripts/run_flade_acceptance.py#L644) |
-| function | `_degradering_tilfaelde` | `(k, noegle, markoer, url)` | — | [src](../../../scripts/run_flade_acceptance.py#L665) |
-| function | `_scenarie_e2e` | `(k)` | Den autentificerede kæde: klient -> API -> modeludbyder -> SSE -> klient. | [src](../../../scripts/run_flade_acceptance.py#L695) |
-| function | `_scenarie_intelligent_ui` | `(k)` | De fire Intelligent UI-forløb gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L745) |
-| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L822) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L941) |
-| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1016) |
+| function | `_produktion_secret_sha` | `()` | sha256 af produktionens signeringshemmelighed — til SAMMENLIGNING. | [src](../../../scripts/run_flade_acceptance.py#L287) |
+| function | `_http` | `(url, *, token=…, metode=…, krop=…, timeout=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L304) |
+| function | `_kendt_starttilstand` | `(api, token, session)` | Verificér at flade A i DENNE session ikke har historik endnu. | [src](../../../scripts/run_flade_acceptance.py#L328) |
+| class | `Kontekst` | `` | Alt et scenarie må bruge. Ét fundament, ingen parallelle arkitekturer. | [src](../../../scripts/run_flade_acceptance.py#L353) |
+| method | `Kontekst.sig` | `(self, ok, navn, detalje=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L372) |
+| method | `Kontekst.fejlede` | `(self)` | — | [src](../../../scripts/run_flade_acceptance.py#L376) |
+| function | `_verificer_isolation` | `(k, secret)` | Bevis at miljøet er adskilt — ikke bare at det har et andet navn. | [src](../../../scripts/run_flade_acceptance.py#L380) |
+| function | `_scenarie_flade` | `(k)` | Den faktiske flade i en rigtig browser — desktop-viewport. | [src](../../../scripts/run_flade_acceptance.py#L422) |
+| function | `_scenarie_mobil` | `(k)` | Samme harness, mobil viewport. Ingen separat mobil-harness. | [src](../../../scripts/run_flade_acceptance.py#L427) |
+| function | `_koer_browser_harness` | `(k, enhed, session)` | — | [src](../../../scripts/run_flade_acceptance.py#L432) |
+| function | `_parse_checks` | `(tekst)` | `OK  navn — detalje` / `FEJL navn — detalje` → strukturerede checks. | [src](../../../scripts/run_flade_acceptance.py#L459) |
+| function | `_scenarie_streaming` | `(k)` | SSE-transporten mod den isolerede API — to ruter, to sandheder. | [src](../../../scripts/run_flade_acceptance.py#L478) |
+| function | `_blokke_fra_fixture` | `()` | `streamFrames.json` som den persisterede blokliste (`content_json`). | [src](../../../scripts/run_flade_acceptance.py#L516) |
+| function | `_scenarie_replay_samtale` | `(k)` | Gem en assistent-besked med blokke og hent den med klientens `getSession`. | [src](../../../scripts/run_flade_acceptance.py#L536) |
+| function | `_scenarie_replay` | `(k)` | Replay = samtalens blokke og fladens revisioner overlever en genindlæsning. | [src](../../../scripts/run_flade_acceptance.py#L601) |
+| function | `_scenarie_degradering` | `(k)` | Hændelsen 16/12: tabel uden `type` i followup-runden — se flade_degradering. | [src](../../../scripts/run_flade_acceptance.py#L650) |
+| function | `_degradering_tilfaelde` | `(k, noegle, markoer, url)` | — | [src](../../../scripts/run_flade_acceptance.py#L671) |
+| function | `_scenarie_e2e` | `(k)` | Den autentificerede kæde: klient -> API -> modeludbyder -> SSE -> klient. | [src](../../../scripts/run_flade_acceptance.py#L701) |
+| function | `_scenarie_intelligent_ui` | `(k)` | De fire Intelligent UI-forløb gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L751) |
+| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L847) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L989) |
+| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1064) |
 
 ## `scripts/run_intelligent_ui_browser_fixture.py`
 _Run synthetic Desk Chat/Code smoke in an isolated user/network namespace._

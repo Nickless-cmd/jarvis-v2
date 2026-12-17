@@ -4,6 +4,14 @@
  * og screenshots pr. forløb og pr. mode.
  *
  * Skriptet MÅLER kun; dommen fældes i scripts/flade_intelligent_ui.py.
+ *
+ * Instrumentering (måler kun tilstedeværelse, aldrig tokenets værdi):
+ *  - `probe.requests`: hver POST /chat/stream/v2 — om `X-Jarvis-Render-Ack`
+ *    og `Authorization` var sat på den faktiske request.
+ *  - `probe.sse`: antal `flade_surface_release`, `flade_ack_offer` og
+ *    `render_feedback` i svarets SSE-strøm.
+ *  - `probe.tokenPresent` / `probe.randomUUID`: klientens to forudsætninger
+ *    for at danne ack-objektet.
  */
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
@@ -38,6 +46,63 @@ function init(context, sessionId, forcerFejl) {
   }, [PROBE_TOKEN, PROBE_MODEL, sessionId, forcerFejl])
 }
 
+// Måle-krog i sidens fetch: hvilke headere blev sendt, og hvad stod i SSE-svaret.
+function probe(context) {
+  return context.addInitScript(() => {
+    window.__probe = { sse: { offers: 0, releases: 0, feedback: 0 }, requests: [] }
+    const origFetch = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : (input && input.url) || ''
+      if (url.includes('/chat/stream/v2')) {
+        const h = (init && init.headers) || {}
+        const has = (name) => {
+          if (h instanceof Headers) return h.has(name)
+          if (Array.isArray(h)) return h.some(([k]) => String(k).toLowerCase() === name)
+          return Object.keys(h).some((k) => k.toLowerCase() === name)
+        }
+        window.__probe.requests.push({ ack: has('x-jarvis-render-ack'), auth: has('authorization') })
+      }
+      const res = await origFetch(input, init)
+      if (url.includes('/chat/stream/v2') && res && res.body) {
+        try {
+          const [a, b] = res.body.tee()
+          ;(async () => {
+            const reader = b.getReader()
+            const dec = new TextDecoder()
+            let buf = ''
+            for (;;) {
+              const { done, value } = await reader.read()
+              if (done) break
+              buf += dec.decode(value, { stream: true })
+              window.__probe.sse.offers = (buf.match(/flade_ack_offer/g) || []).length
+              window.__probe.sse.releases = (buf.match(/flade_surface_release/g) || []).length
+              window.__probe.sse.feedback = (buf.match(/render_feedback/g) || []).length
+            }
+          })().catch(() => {})
+          return new Response(a, { status: res.status, statusText: res.statusText, headers: res.headers })
+        } catch { return res }
+      }
+      return res
+    }
+  })
+}
+
+const probePage = (page) => page.evaluate(() => {
+  let tokenPresent = false
+  try {
+    const raw = localStorage.getItem('jarvis:web-auth')
+    if (raw) {
+      const v = JSON.parse(raw)
+      tokenPresent = !!(v && typeof v.authToken === 'string' && v.authToken.trim())
+    }
+  } catch { tokenPresent = false }
+  return {
+    tokenPresent,
+    randomUUID: typeof crypto?.randomUUID === 'function',
+    probe: window.__probe || null,
+  }
+})
+
 function nyContext() {
   return browser.newContext({
     viewport: { width: 1280, height: 900 },
@@ -59,7 +124,7 @@ const maal = (page) => page.evaluate(() => {
 const ventTekst = (page, tekst) => page.waitForFunction((t) => {
   const el = document.querySelector('main') || document.body
   return ((el && el.innerText) || '').includes(t)
-}, tekst, { timeout: 90000 })
+}, tekst, { timeout: 45000 })
 
 async function aabn(page, erKode, sessionId) {
   await page.goto(erKode ? PROBE_URL : `${PROBE_URL}?session=${encodeURIComponent(sessionId)}`,
@@ -78,6 +143,7 @@ async function send(page, tekst) {
 async function koerFlade(navn, sessionId, erKode) {
   const context = await nyContext()
   await init(context, sessionId, false)
+  await probe(context)
   const page = await context.newPage()
   const fejlLog = []
   page.on('pageerror', (e) => fejlLog.push(`pageerror: ${e}`))
@@ -130,6 +196,7 @@ async function koerFlade(navn, sessionId, erKode) {
     console.error(`FEJL[${navn}] ${fejl}`)
     await page.screenshot({ path: `${PROBE_SKAERM}-${navn}-fejl.png` }).catch(() => {})
   }
+  out.probe = await probePage(page).catch(() => null)
   const video = page.video()
   await context.close()
   if (video) await video.saveAs(`${PROBE_SKAERM}-${navn}.webm`).catch(() => {})
@@ -140,6 +207,7 @@ async function koerFlade(navn, sessionId, erKode) {
 async function koerFejl(navn, sessionId, erKode) {
   const context = await nyContext()
   await init(context, sessionId, true)
+  await probe(context)
   const page = await context.newPage()
   const fejlLog = []
   const ack = []
@@ -165,6 +233,7 @@ async function koerFejl(navn, sessionId, erKode) {
     console.error((await page.locator('body').innerText().catch(() => '')).slice(0, 1500))
     await page.screenshot({ path: `${PROBE_SKAERM}-${navn}-fejl-fejl.png` }).catch(() => {})
   }
+  out.probe = await probePage(page).catch(() => null)
   const video = page.video()
   await context.close()
   if (video) await video.saveAs(`${PROBE_SKAERM}-${navn}-fejl.webm`).catch(() => {})

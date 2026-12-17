@@ -335,8 +335,8 @@ _Per-subscriber private render offers, never appended to the run replay log._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `with_deferred_private_offers` | `(source, scope, broker, *, stream_capability=…)` | Forward unbound streams without claiming an authenticated offer. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L12) |
-| function | `with_private_offers` | `(source, scope, broker, *, terminal_subscriber=…, terminal_origin=…)` | — | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L25) |
+| function | `with_deferred_private_offers` | `(source, scope, broker, *, stream_capability=…)` | Forward unbound streams without claiming an authenticated offer. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L17) |
+| function | `with_private_offers` | `(source, scope, broker, *, terminal_subscriber=…, terminal_origin=…)` | — | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L30) |
 
 ## `apps/api/jarvis_api/routes/flade_deferred_turn.py`
 _Chat-fladers direkte, adresserede tool-turns._

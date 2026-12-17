@@ -300,7 +300,7 @@ _Atomic, conservative authorization for connection-bound render reports._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `record_scoped` | `(authorization, scope, connection, ticket, outcome, broker)` | Linearize fresh SQLite authority checks and the bounded in-memory record. | [src](../../../core/services/flade_ack_authority.py#L12) |
+| function | `record_scoped` | `(authorization, scope, connection, ticket, outcome, broker)` | Linearize fresh SQLite authority checks and the bounded in-memory record. | [src](../../../core/services/flade_ack_authority.py#L16) |
 
 ## `core/services/flade_ack_connections.py`
 _Bounded process-local evidence for authenticated live stream connections._
@@ -332,7 +332,7 @@ _Private loopback delivery of an ACK to the live stream owner._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `forward_to_owner` | `(location, scope, authorization, body)` | — | [src](../../../core/services/flade_ack_proxy.py#L9) |
+| function | `forward_to_owner` | `(location, scope, authorization, body)` | — | [src](../../../core/services/flade_ack_proxy.py#L15) |
 
 ## `core/services/flade_action_manifest.py`
 _Fail-closed, owner-only pilot for one registered, immutable surface action._
@@ -453,8 +453,8 @@ _Conservative atomic persistence for a scoped late render failure._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_projected_facts` | `(scope, wanted, producer_run)` | Find one exact, scoped persisted fence; no caller-provided facts. | [src](../../../core/services/flade_late_followup.py#L22) |
-| function | `deliver` | `(authorization, scope, connection, ticket)` | Commit once or reject; caller must arrange an authorized visible delivery. | [src](../../../core/services/flade_late_followup.py#L97) |
+| function | `_projected_facts` | `(scope, wanted, producer_run)` | Find one exact, scoped persisted fence; no caller-provided facts. | [src](../../../core/services/flade_late_followup.py#L26) |
+| function | `deliver` | `(authorization, scope, connection, ticket)` | Commit once or reject; caller must arrange an authorized visible delivery. | [src](../../../core/services/flade_late_followup.py#L101) |
 
 ## `core/services/flade_late_tickets.py`
 _Bounded durable evidence for an offered surface after a normal terminal._

@@ -119,9 +119,33 @@ def main(argv: list[str] | None = None) -> int:
 
     import uvicorn
 
-    uvicorn.run(
-        "apps.api.jarvis_api.app:app", host=args.host, port=args.port, log_level="warning"
-    )
+    probe = os.environ.get("HEADER_PROBE_FILE", "").strip()
+    if probe:
+        # Måle-krog: skriv hvilke stream-requests API'et modtog, og om
+        # X-Jarvis-Render-Ack var sat. Kun tilstedeværelse — aldrig tokenet.
+        import json as _json
+        from apps.api.jarvis_api.app import app as _app
+
+        @_app.middleware("http")
+        async def _probe_headers(request, call_next):
+            if request.url.path.startswith("/chat/stream"):
+                try:
+                    with open(probe, "a", encoding="utf-8") as fh:
+                        fh.write(_json.dumps({
+                            "path": request.url.path,
+                            "method": request.method,
+                            "render_ack": request.headers.get("x-jarvis-render-ack"),
+                            "has_authorization": bool(request.headers.get("authorization")),
+                        }) + "\n")
+                except OSError:  # probe-logning er telemetri og må ikke vælte requesten
+                    pass
+            return await call_next(request)
+
+        uvicorn.run(_app, host=args.host, port=args.port, log_level="warning")
+    else:
+        uvicorn.run(
+            "apps.api.jarvis_api.app:app", host=args.host, port=args.port, log_level="warning"
+        )
     return 0
 
 

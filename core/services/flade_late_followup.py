@@ -7,6 +7,10 @@ older workers remain a separate mixed-version compatibility boundary.
 """
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 import hashlib
 import hmac
 import json
@@ -53,7 +57,7 @@ def _projected_facts(scope, wanted, producer_run):
         if structured:
             try:
                 blocks = json.loads(structured)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError):  # ugyldig content_json er intet strukturbevis — ikke en fejl
                 return None
             if not isinstance(blocks, list):
                 return None
@@ -112,20 +116,24 @@ def deliver(authorization: str, scope: RunScope, connection: str, ticket: Ticket
         from core.services.flade_active_recovery import NOTICE
 
         if not authorization.lower().startswith('bearer '):
+            logger.info('render-ack: deliver afvist grund=authorization_header')
             return 'rejected'
         claims = verify_token(authorization)
         principal, jti, role, exp = str(claims.get('sub') or ''), str(claims.get('jti') or ''), str(claims.get('role') or ''), claims.get('exp')
         generation = claims.get('canonical_generation')
         if (principal != scope.principal or not jti or not role or type(exp) not in (int, float)
                 or not math.isfinite(exp) or type(generation) is not int or generation <= 0):
+            logger.info('render-ack: deliver afvist grund=claims generation=%s', type(generation).__name__)
             return 'rejected'
         with sqlite3.connect(str(db_core.DB_PATH)) as conn:
             evidence = lookup_evidence_locked(conn, scope, connection, ticket, now=time.time())
         if not evidence:
+            logger.info('render-ack: deliver afvist grund=evidence')
             return 'rejected'
         wanted, producer_run = evidence
         found = _projected_facts(scope, wanted, producer_run)
         if not found:
+            logger.info('render-ack: deliver afvist grund=projected_facts')
             return 'rejected'
         row, facts = found
         text = NOTICE.strip() + ('\n\nData fra fladen:\n' + facts + '\n\nDataene er gengivet som tekst.' if facts else '')
@@ -141,10 +149,12 @@ def deliver(authorization: str, scope: RunScope, connection: str, ticket: Ticket
                                            existing_headless_only=scoped_member)
         member = members[0] or None
         if role in {'member', 'partner', 'guest'} and member is None:
+            logger.info('render-ack: deliver afvist grund=member')
             return 'rejected'
         encrypted_text = chat_crypto.krypter(text, member, key=keys.get(member)) if member else text
         handle = open_for_write(scope.session, owner='late-render:' + uuid4().hex, ttl_s=3)
         if not handle.writable:
+            logger.info('render-ack: deliver afvist grund=handle')
             return 'rejected'
         conn = sqlite3.connect(str(db_core.DB_PATH), timeout=.1, isolation_level=None)
         try:
@@ -207,11 +217,12 @@ def deliver(authorization: str, scope: RunScope, connection: str, ticket: Ticket
                 conn.rollback()
             conn.close()
         return 'duplicate' if already else 'accepted'
-    except Exception:
+    except Exception as exc:
+        logger.info('render-ack: deliver afvist grund=exception type=%s ts=%.3f', type(exc).__name__, time.time())
         return 'rejected'
     finally:
         if handle is not None:
             try:
                 handle.close()
-            except Exception:
+            except Exception:  # lukning af handle efter et allerede afgjort udfald må ikke overskrive det
                 pass

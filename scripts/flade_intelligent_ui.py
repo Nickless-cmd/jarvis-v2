@@ -148,7 +148,7 @@ class FalskIntelligentUdbyder:
             rolle, tekst = "flade", "Her er fladen.\n\n" + _flade(mode or "chat")
         with self._laas:
             self.kald.append({"rolle": rolle, "mode": mode,
-                              "uddrag": sidste[-200:]})
+                              "uddrag": sidste[-200:], "ts": time.time()})
         linjer = [{"model": MODEL, "done": False,
                    "message": {"role": "assistant", "content": tekst}}]
         linjer.append({"model": MODEL, "done": True, "done_reason": "stop",
@@ -177,6 +177,53 @@ def seed_render_ack_pilot(db: Path) -> None:
         con.commit()
     finally:
         con.close()
+
+
+def seed_probe_account(db: Path) -> None:
+    """Opret konto-raekken bag tokenets principal i den ISOLEREDE db.
+
+    ``capture_generation`` joiner chat_sessions mod users paa owner_user_id og
+    workspace. Harnessen skriver users.json (legacy-identitet), men den
+    kanoniske konto bor i users-tabellen — uden raekken findes ingen ejer at
+    binde til, og render-ack-gaten afviser med grunden «generation».
+    """
+    con = sqlite3.connect(str(db), timeout=20)
+    try:
+        con.execute("PRAGMA busy_timeout = 20000")
+        now = datetime.now(timezone.utc).isoformat()
+        con.execute(
+            "INSERT OR IGNORE INTO users (user_id, email_hash, email_enc, name, role, workspace, "
+            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("probe-owner", "probe-owner@probe.local", b"", "Probe Owner", "owner", "bjorn", now, now),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
+def probe_enabled(api: str, token: str) -> tuple[int, str]:
+    """Mål enabled() i den KØRENDE API-proces gennem den offentlige rute.
+
+    POST /chat/render-ack med en tom krop: ruten svarer 404 når piloten er
+    slukket, og 400 når den er tændt (kroppen er ugyldig). Det måler flaget i
+    API-processen — adskilt fra klientens header og fra browserens request.
+    """
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(
+        f"{api}/chat/render-ack",
+        data=b"{}",
+        method="POST",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as svar:
+            return svar.status, svar.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:  # 404/400 er målingen af flaget, ikke en fejl
+        return exc.code, exc.read().decode("utf-8", "replace")
+    except OSError as exc:  # ingen forbindelse: meld 0 så kaldet kan skelnes fra et HTTP-svar
+        return 0, f"{type(exc).__name__}: {exc}"
 
 
 def koer_browser(desk: Path, env: dict[str, str], log: Path) -> dict[str, Any]:

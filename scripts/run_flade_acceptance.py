@@ -255,11 +255,17 @@ def _skriv_home(home: Path) -> str:
 
 
 def _udsted_token(home: Path) -> str:
-    """Udsted et kortlivet token med testhemmeligheden (HOME=temp)."""
+    """Udsted et kortlivet token med testhemmeligheden (HOME=temp).
+
+    Generationen læses fra den kanoniske konto-række med samme autoritative
+    funktion som login-ruten bruger, så tokenet bærer users.id og ikke et gæt.
+    """
     kode = (
         "from core.runtime.jarvisx_auth import issue_token\n"
+        "from core.services.canonical_token_authority import active_generation\n"
         "print(issue_token(user_id='probe-owner', role='owner', "
-        f"ttl_seconds={_TOKEN_TTL_SECONDS})['token'])\n"
+        f"ttl_seconds={_TOKEN_TTL_SECONDS}, "
+        "canonical_generation=active_generation('probe-owner'))['token'])\n"
     )
     env = {**_basis_env(), "HOME": str(home)}
     res = subprocess.run(
@@ -761,6 +767,9 @@ def _scenarie_intelligent_ui(k: Kontekst) -> None:
     try:
         _vent_paa(url, timeout=120)
         _iui.seed_render_ack_pilot(k.db)
+        kode_p, krop_p = _iui.probe_enabled(k.api, k.token)
+        k.sig(kode_p == 400, "ui: enabled() er sand i den kørende API-proces",
+              f"HTTP {kode_p} {krop_p[:80]}")
         sessioner: dict[str, str] = {}
         for navn, krop in (("chat", {"title": "ui chat"}),
                            ("kode", {"title": "ui code", "kind": "code"}),
@@ -787,6 +796,22 @@ def _scenarie_intelligent_ui(k: Kontekst) -> None:
         except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
             k.sig(False, "ui: browserforløbet gennemført", str(exc)[:900])
             return
+        hdr_fil = k.artefakt_dir / f"runde-{k.runde}-headers.jsonl"
+        hdr_linjer = ([json.loads(x) for x in hdr_fil.read_text(encoding="utf-8").splitlines() if x.strip()]
+                      if hdr_fil.exists() else [])
+        k.sig(any(x.get("render_ack") == "v1" for x in hdr_linjer),
+              "ui: API'et modtog X-Jarvis-Render-Ack: v1", f"{len(hdr_linjer)} stream-requests")
+        for mn in ("chat-fejl", "kode-fejl"):
+            pr = (maaling.get(mn) or {}).get("probe") or {}
+            k.sig(bool(pr.get("tokenPresent")), f"ui[{mn}]: authToken findes i klienten", "")
+            reqs = (pr.get("probe") or {}).get("requests") or []
+            k.sig(any(r.get("ack") for r in reqs), f"ui[{mn}]: klienten sendte ack-headeren",
+                  str(reqs[:2]))
+            sse = (pr.get("probe") or {}).get("sse") or {}
+            k.sig(int(sse.get("releases") or 0) >= 1,
+                  f"ui[{mn}]: flade_surface_release nåede klienten", str(sse))
+            k.sig(int(sse.get("offers") or 0) >= 1,
+                  f"ui[{mn}]: klienten modtog flade_ack_offer", str(sse))
         db_tekst = {n: _deg.gemte_svar(k.db, sid) for n, sid in sessioner.items()}
         for ok, navn, detalje in _iui.vurder(maaling, db_tekst, k.udbyder):
             k.sig(ok, navn, detalje)
@@ -850,6 +875,9 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         api_url = f"http://127.0.0.1:{api_port}"
 
         api_env = {**_basis_env(), "HOME": str(home)}
+        if "intelligent_ui" in scenarier:
+            # Måle-krog: API'et skriver hver stream-requests header-tilstedeværelse.
+            api_env["HEADER_PROBE_FILE"] = str(artefakt_dir / f"runde-{n}-headers.jsonl")
         if udbyder is not None:
             # Scenariet må kun tale med den falske udbyder: baggrundsjobs'
             # gratis cheap-lane ville ellers sende prøveprompter ud af huset.
@@ -864,6 +892,9 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
             log=artefakt_dir / f"runde-{n}-api.log",
         )
         _vent_paa(f"{api_url}/health", timeout=180)
+        # Konto-rækken skal findes før tokenet: generationen ER users.id, og
+        # issue_token verificerer den mod samme række.
+        _iui.seed_probe_account(db)
         token = _udsted_token(home)
         # Hver session der skal bruges verificeres FØR nogen browser starter.
         for _s in sorted({_SCENARIE_SESSION[x] for x in scenarier if x in _SCENARIE_SESSION}):
@@ -928,6 +959,23 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         _stop(api)
         if udbyder is not None:
             udbyder.luk()
+        # Tidslinjen (offer → kvittering → korrektion → turslut) findes kun i den
+        # isolerede db, og temp-mappen ryddes her. Kopien er bevis, ikke facit.
+        if db.exists():
+            try:
+                import sqlite3
+
+                src = sqlite3.connect(str(db))
+                dst = sqlite3.connect(str(artefakt_dir / f"runde-{n}-jarvis.db"))
+                try:
+                    src.backup(dst)
+                finally:
+                    dst.close()
+                    src.close()
+            except (OSError, Exception) as exc:  # noqa: B014 — kopien må ikke skjule rundens udfald
+                (artefakt_dir / f"runde-{n}-dbkopi-fejl.txt").write_text(
+                    f"{type(exc).__name__}: {exc}", encoding="utf-8"
+                )
         # Beviset for hvad der skete skal overleve oprydningen.
         if k is not None and k.checks:
             (artefakt_dir / f"runde-{n}-checks.json").write_text(

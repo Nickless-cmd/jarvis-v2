@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12235/22062 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12237/22064 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 12235/22062 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 441 | 884 | 49% |
+| `scripts` | 443 | 886 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -115,7 +115,7 @@ Generated from source. 12235/22062 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/connectors.py` :: `delete_connector` (L46)
 - `apps/api/jarvis_api/routes/connectors.py` :: `get_connectors` (L27)
 - `apps/api/jarvis_api/routes/connectors.py` :: `post_enabled` (L35)
-- `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L25)
+- `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L30)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L218)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L473)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_turn` (L373)
@@ -1431,7 +1431,7 @@ Generated from source. 12235/22062 functions/methods documented (55%). The list 
 - `core/services/flade_ack_connections.py` :: `AckConnections.close` (L113)
 - `core/services/flade_ack_connections.py` :: `AckConnections.open` (L63)
 - `core/services/flade_ack_connections.py` :: `AckConnections.record` (L89)
-- `core/services/flade_ack_proxy.py` :: `forward_to_owner` (L9)
+- `core/services/flade_ack_proxy.py` :: `forward_to_owner` (L15)
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
 - `core/services/flade_action_manifest.py` :: `resolve` (L63)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
@@ -2898,7 +2898,7 @@ Generated from source. 12235/22062 functions/methods documented (55%). The list 
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.antal` (L159)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.luk` (L128)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.manuskript` (L132)
-- `scripts/flade_intelligent_ui.py` :: `koer_browser` (L182)
+- `scripts/flade_intelligent_ui.py` :: `koer_browser` (L229)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
 - `scripts/generate_puls_icons.py` :: `render` (L79)
@@ -3057,9 +3057,9 @@ Generated from source. 12235/22062 functions/methods documented (55%). The list 
 - `scripts/retire_execution_budget_idempotency.py` :: `migrate` (L15)
 - `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L370)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L366)
-- `scripts/run_flade_acceptance.py` :: `main` (L941)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L376)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L372)
+- `scripts/run_flade_acceptance.py` :: `main` (L989)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L21)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

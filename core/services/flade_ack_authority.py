@@ -8,6 +8,10 @@ worker fleets do not acquire generation safety merely by enabling this pilot.
 """
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 def record_scoped(authorization, scope, connection, ticket, outcome, broker) -> str:
     """Linearize fresh SQLite authority checks and the bounded in-memory record.
@@ -17,6 +21,7 @@ def record_scoped(authorization, scope, connection, ticket, outcome, broker) -> 
     lock is held. Contention or unreadable state fails closed.
     """
     if not isinstance(authorization, str) or not authorization.lower().startswith('bearer '):
+        logger.info('render-ack: record_scoped afvist grund=authorization_header')
         return 'rejected'
     try:
         import json
@@ -36,6 +41,9 @@ def record_scoped(authorization, scope, connection, ticket, outcome, broker) -> 
         if (not principal or not jti or principal != scope.principal or not role
                 or type(generation) is not int or generation <= 0
                 or type(expiry) not in (int, float) or not math.isfinite(expiry)):
+            logger.info('render-ack: record_scoped afvist grund=claims principal_match=%s jti=%s role=%s generation=%s expiry_ok=%s',
+                        principal == scope.principal, bool(jti), bool(role), type(generation).__name__,
+                        type(expiry) in (int, float) and math.isfinite(expiry))
             return 'rejected'
         conn = sqlite3.connect(str(db_core.DB_PATH), timeout=0.1, isolation_level=None)
         try:
@@ -46,9 +54,15 @@ def record_scoped(authorization, scope, connection, ticket, outcome, broker) -> 
             session = conn.execute('SELECT owner_user_id FROM chat_sessions WHERE session_id = ?', (scope.session,)).fetchone()
             if (time.time() >= expiry or not isinstance(revoked, list) or jti in revoked or not account or account[0] != scope.workspace
                     or account[1] != role or account[2] is not None or account[3] != generation or not session or session[0] != principal):
+                logger.info('render-ack: record_scoped afvist grund=db expiry=%s revoked_ok=%s jti_revoked=%s account=%s ws=%s role=%s deleted=%s id_matches=%s session=%s owner=%s',
+                            time.time() >= expiry, isinstance(revoked, list), jti in revoked, bool(account),
+                            bool(account) and account[0] == scope.workspace, bool(account) and account[1] == role,
+                            bool(account) and account[2] is None, bool(account) and account[3] == generation,
+                            bool(session), bool(session) and session[0] == principal)
                 return 'rejected'
             from core.services.flade_late_tickets import active_offer_authorized_locked
             if not active_offer_authorized_locked(conn, scope, connection, ticket, now=time.time()):
+                logger.info('render-ack: record_scoped afvist grund=offer')
                 return 'rejected'
             def commit_observation():
                 # Called with DB, broker and offer locks held, in that order.
@@ -72,11 +86,17 @@ def record_scoped(authorization, scope, connection, ticket, outcome, broker) -> 
                 if time.time() >= expiry:
                     raise ValueError('bearer expired')
                 conn.commit()
-            return broker.record(scope, connection, ticket, outcome, before_publish=commit_observation)
+            recorded = broker.record(scope, connection, ticket, outcome, before_publish=commit_observation)
+            if recorded not in ('accepted', 'duplicate'):
+                logger.info('render-ack: record_scoped afvist grund=broker_record result=%s ts=%.3f', recorded, time.time())
+            else:
+                logger.info('render-ack: record_scoped result=%s ts=%.3f', recorded, time.time())
+            return recorded
 
         finally:
             if conn.in_transaction:
                 conn.rollback()
             conn.close()
-    except Exception:
+    except Exception as exc:
+        logger.info('render-ack: record_scoped afvist grund=exception type=%s', type(exc).__name__)
         return 'rejected'

@@ -603,10 +603,11 @@ async def jarvisx_user_routing_middleware(
     from core.services.flade_action_manifest import enabled as action_pilot_enabled
     from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted as projection_pilot_enabled
     from core.services.flade_revision_authority import enabled as revision_scope_enabled
+    from core.services.flade_render_ack_state import enabled as render_ack_pilot_enabled
     try:
         verified_context_needed = (pilot_enabled() or routine_pilot_enabled()
                                    or action_pilot_enabled() or projection_pilot_enabled()
-                                   or revision_scope_enabled())
+                                   or revision_scope_enabled() or render_ack_pilot_enabled())
     except Exception:
         verified_context_needed = True
     attachment_principal_token = bind_verified_principal(

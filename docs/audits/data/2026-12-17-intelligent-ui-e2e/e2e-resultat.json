@@ -1,0 +1,123 @@
+{
+  "ok": true,
+  "runder_bestaaet": 1,
+  "runder_ialt": 1,
+  "scenarier": [
+    "e2e"
+  ],
+  "runder": [
+    {
+      "nummer": 1,
+      "ok": true,
+      "checks": [
+        {
+          "navn": "intet produktionsnavn følger med i procesmiljøet",
+          "ok": true,
+          "detalje": "ingen"
+        },
+        {
+          "navn": "allowlisten skærer shell'ens produktionsnavne væk",
+          "ok": true,
+          "detalje": "9 navne i shell'en, 0 i procesmiljøet"
+        },
+        {
+          "navn": "databasen ligger i kørslens temp-mappe",
+          "ok": true,
+          "detalje": "/tmp/flade-accept-1-bkadalq8/db/jarvis.db"
+        },
+        {
+          "navn": "konfigurationen ligger i kørslens temp-mappe",
+          "ok": true,
+          "detalje": "/tmp/flade-accept-1-bkadalq8/home"
+        },
+        {
+          "navn": "testhemmeligheden er ikke produktionens",
+          "ok": true,
+          "detalje": "fingeraftryk forskellige"
+        },
+        {
+          "navn": "produktionen afviser testtokenet",
+          "ok": true,
+          "detalje": "HTTP 401"
+        },
+        {
+          "navn": "e2e: kode-sessionen gjort synlig for web-klienten",
+          "ok": true,
+          "detalje": "HTTP 200"
+        },
+        {
+          "navn": "e2e[chat]: svaret fra udbyderen står på skærmen (live)",
+          "ok": true,
+          "detalje": "m gennem backend, model og SSE.\n\n＋\nnu\nSpørg først\nprobe-model:latest\nAuto\n\nJ.A.R.V.I.S. kan tage fejl — dobbelttjek vigtige svar. · Privatliv & cookies\n\nProjekt"
+        },
+        {
+          "navn": "e2e[chat]: svaret står der efter genindlæsning",
+          "ok": true,
+          "detalje": "m gennem backend, model og SSE.\n\n＋\nnu\nSpørg først\nprobe-model:latest\nAuto\n\nJ.A.R.V.I.S. kan tage fejl — dobbelttjek vigtige svar. · Privatliv & cookies\n\nProjekt"
+        },
+        {
+          "navn": "e2e[chat]: svaret er gemt i databasen",
+          "ok": true,
+          "detalje": "E2E-kæden virker: svaret kom gennem backend, model og SSE.\nE2E-kæden virker: svaret kom gennem backend, model og SSE."
+        },
+        {
+          "navn": "e2e[chat]: SSE-strømmen svarede 200",
+          "ok": true,
+          "detalje": "[200]"
+        },
+        {
+          "navn": "e2e[chat]: ingen side-/konsolfejl",
+          "ok": true,
+          "detalje": "[]"
+        },
+        {
+          "navn": "e2e[kode]: svaret fra udbyderen står på skærmen (live)",
+          "ok": true,
+          "detalje": "svaret kom gennem backend, model og SSE.\n\n＋\nnu\nSpørg først\nprobe-model:latest\nAuto\n\nJ.A.R.V.I.S. kan tage fejl — dobbelttjek vigtige svar. · Privatliv & cookies"
+        },
+        {
+          "navn": "e2e[kode]: svaret står der efter genindlæsning",
+          "ok": true,
+          "detalje": "svaret kom gennem backend, model og SSE.\n\n＋\nnu\nSpørg først\nprobe-model:latest\nAuto\n\nJ.A.R.V.I.S. kan tage fejl — dobbelttjek vigtige svar. · Privatliv & cookies"
+        },
+        {
+          "navn": "e2e[kode]: svaret er gemt i databasen",
+          "ok": true,
+          "detalje": "E2E-kæden virker: svaret kom gennem backend, model og SSE.\nE2E-kæden virker: svaret kom gennem backend, model og SSE."
+        },
+        {
+          "navn": "e2e[kode]: SSE-strømmen svarede 200",
+          "ok": true,
+          "detalje": "[200]"
+        },
+        {
+          "navn": "e2e[kode]: ingen side-/konsolfejl",
+          "ok": true,
+          "detalje": "[]"
+        },
+        {
+          "navn": "e2e[kode]: Code Mode-fladen er den aktive",
+          "ok": true,
+          "detalje": "1"
+        },
+        {
+          "navn": "e2e: udbyderen fik mindst ét markøret kald pr. mode",
+          "ok": true,
+          "detalje": "2 kald"
+        }
+      ],
+      "bestaaet": 19,
+      "ialt": 19,
+      "varighed_s": 71.3,
+      "miljoe": {
+        "api": "http://127.0.0.1:37743",
+        "vite_port": null,
+        "db": "/tmp/flade-accept-1-bkadalq8/db/jarvis.db",
+        "home": "/tmp/flade-accept-1-bkadalq8/home",
+        "hemmelighed_laengde": 96
+      }
+    }
+  ],
+  "artefakt_dir": "/tmp/e2e-artefakter",
+  "genereret": "2026-12-17T18:02:23Z"
+}

@@ -32,6 +32,25 @@ _E2E-scenariet ``e2e`` — den autentificerede kæde gennem backend, model, SSE 
 | function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_e2e.py#L92) |
 | function | `vurder` | `(maaling, db_tekst, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_e2e.py#L102) |
 
+## `scripts/flade_intelligent_ui.py`
+_E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den ægte kæde._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hegn` | `(node)` | — | [src](../../../scripts/flade_intelligent_ui.py#L47) |
+| function | `_flade` | `(mode)` | Interaktiv flade: data (stats) + handling (choices). | [src](../../../scripts/flade_intelligent_ui.py#L51) |
+| function | `_defekt_flade` | `()` | Den flade browseren med vilje afviser (ældre renderer). | [src](../../../scripts/flade_intelligent_ui.py#L65) |
+| function | `_korrektion` | `()` | Den rettede flade: samme fakta, en node rendereren accepterer. | [src](../../../scripts/flade_intelligent_ui.py#L71) |
+| function | `_mode_af` | `(tekst)` | — | [src](../../../scripts/flade_intelligent_ui.py#L77) |
+| class | `FalskIntelligentUdbyder` | `` | Ollama-kompatibel udbyder med et fast manuskript pr. forløb. | [src](../../../scripts/flade_intelligent_ui.py#L85) |
+| method | `FalskIntelligentUdbyder.__init__` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L88) |
+| method | `FalskIntelligentUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L128) |
+| method | `FalskIntelligentUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_intelligent_ui.py#L132) |
+| method | `FalskIntelligentUdbyder.antal` | `(self, rolle, mode)` | — | [src](../../../scripts/flade_intelligent_ui.py#L159) |
+| function | `seed_render_ack_pilot` | `(db)` | Tænd render-ack-piloten i den ISOLEREDE db (efter API'et har lavet skemaet). | [src](../../../scripts/flade_intelligent_ui.py#L163) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L182) |
+| function | `vurder` | `(maaling, db_tekst, udbyder)` | Ren dom over de fire forløb i begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L192) |
+
 ## `scripts/forced_tool_choice_report.py`
 _Aflæs sonden: honorerer providerne ``tool_choice="required"``?_
 
@@ -436,14 +455,4 @@ _Hvor meget af Jarvis' synlige prompt er VENTENDE TILSTAND?_
 | function | `_maal_en_del` | `(navn, tekst)` | Sektionér én del (prefix eller hale) og del tokens i ventende/andet. | [src](../../../scripts/maal_ventende_i_prompten.py#L166) |
 | function | `_maal_aendring` | `(tekster)` | Hvilke sektioner ændrede sig mellem bygningerne? | [src](../../../scripts/maal_ventende_i_prompten.py#L194) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L252) |
-
-## `scripts/maal_visuelle_svar.py`
-_Hvor ofte svarer Jarvis VISUELT? — nulpunkt og dagsserie._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_conn` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L38) |
-| function | `dagsserie` | `(c, dage)` | Pr. dag: assistent-beskeder, heraf med et tegnebart hegn, og raten. | [src](../../../scripts/maal_visuelle_svar.py#L45) |
-| function | `i_alt` | `(c)` | — | [src](../../../scripts/maal_visuelle_svar.py#L72) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L86) |
 

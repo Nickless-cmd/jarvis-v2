@@ -1,0 +1,47 @@
+[
+  {
+    "rolle": "flade",
+    "mode": "chat",
+    "uddrag": "UIPROBE chat: vis flade"
+  },
+  {
+    "rolle": "valg",
+    "mode": "chat",
+    "uddrag": "[fra valgkort] UIPROBE-VALG chat rød"
+  },
+  {
+    "rolle": "valg",
+    "mode": "chat",
+    "uddrag": "[fra valgkort] UIPROBE-VALG chat rød"
+  },
+  {
+    "rolle": "flade",
+    "mode": "kode",
+    "uddrag": "UIPROBE kode: vis flade"
+  },
+  {
+    "rolle": "flade",
+    "mode": "kode",
+    "uddrag": "UIPROBE kode: vis flade"
+  },
+  {
+    "rolle": "valg",
+    "mode": "kode",
+    "uddrag": "[fra valgkort] UIPROBE-VALG kode rød"
+  },
+  {
+    "rolle": "valg",
+    "mode": "kode",
+    "uddrag": "[fra valgkort] UIPROBE-VALG kode rød"
+  },
+  {
+    "rolle": "valg",
+    "mode": "kode",
+    "uddrag": "[fra valgkort] UIPROBE-VALG kode rød"
+  },
+  {
+    "rolle": "fejlflade",
+    "mode": "kode",
+    "uddrag": "UIPROBE-FEJL chat: vis flade"
+  }
+]

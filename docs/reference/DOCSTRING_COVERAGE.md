@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12229/22049 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12235/22062 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,13 +41,13 @@ Generated from source. 12229/22049 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 435 | 871 | 49% |
+| `scripts` | 441 | 884 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3057)
+## Undocumented public functions (3061)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -2895,6 +2895,10 @@ Generated from source. 12229/22049 functions/methods documented (55%). The list 
 - `scripts/flade_e2e.py` :: `FalskUdbyder.luk` (L68)
 - `scripts/flade_e2e.py` :: `FalskUdbyder.manuskript` (L72)
 - `scripts/flade_e2e.py` :: `koer_browser` (L92)
+- `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.antal` (L159)
+- `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.luk` (L128)
+- `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.manuskript` (L132)
+- `scripts/flade_intelligent_ui.py` :: `koer_browser` (L182)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
 - `scripts/generate_puls_icons.py` :: `render` (L79)
@@ -3053,9 +3057,9 @@ Generated from source. 12229/22049 functions/methods documented (55%). The list 
 - `scripts/retire_execution_budget_idempotency.py` :: `migrate` (L15)
 - `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L369)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L365)
-- `scripts/run_flade_acceptance.py` :: `main` (L882)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L370)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L366)
+- `scripts/run_flade_acceptance.py` :: `main` (L941)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L21)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

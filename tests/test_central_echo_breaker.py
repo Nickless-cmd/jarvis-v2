@@ -30,3 +30,19 @@ def test_record_observes_metadata_only():
         eb.record_echo_breaker()
     assert obs and obs[0]["nerve"] == "echo_breaker"
     assert set(obs[0]) <= {"cluster", "nerve", "kind", "count", "tax_pct"}
+
+
+def test_malformed_candidates_return_empty_not_crash():
+    # Self-safe skal holde hele vejen: en defekt kandidat må ikke vælte cadence/route.
+    fake = {"chokepoint_tax_pct": 50.0, "candidates": [{"nerve": "veto", "total": "ikke-et-tal"}]}
+    with mock.patch("core.services.central_decentralization.analyze_chokepoint", return_value=fake):
+        out = eb.break_echo()
+    assert out == {"alternatives": [], "count": 0, "tax_pct": 0.0, "felt": ""}
+
+
+def test_empty_result_is_not_shared_mutable_state():
+    with mock.patch("core.services.central_decentralization.analyze_chokepoint",
+                    side_effect=RuntimeError("nede")):
+        first = eb.break_echo()
+        first["alternatives"].append({"process": "forurenet"})
+        assert eb.break_echo()["alternatives"] == []

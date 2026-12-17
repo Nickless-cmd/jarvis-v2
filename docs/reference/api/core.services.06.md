@@ -43,7 +43,8 @@ _Echo Chamber Breaker — tvungen diversitet mod monokultur._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `break_echo` | `(*, limit=…)` | Fremtving ét simplere alternativ pr. altid-grøn overhead-proces. READ-ONLY. Self-safe. | [src](../../../core/services/central_echo_breaker.py#L21) |
+| function | `_alternative` | `(candidate)` | — | [src](../../../core/services/central_echo_breaker.py#L21) |
+| function | `break_echo` | `(*, limit=…)` | Fremtving ét simplere alternativ pr. altid-grøn overhead-proces. READ-ONLY. Self-safe. | [src](../../../core/services/central_echo_breaker.py#L33) |
 | function | `record_echo_breaker` | `()` | Cadence: observér modstemmen til nerve system/echo_breaker (metadata-only). Self-safe. | [src](../../../core/services/central_echo_breaker.py#L54) |
 
 ## `core/services/central_error_envelope.py`

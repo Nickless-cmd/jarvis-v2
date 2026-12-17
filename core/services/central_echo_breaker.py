@@ -18,37 +18,37 @@ from typing import Any
 _DEFAULT_LIMIT = 5
 
 
+def _alternative(candidate: dict[str, Any]) -> dict[str, Any]:
+    nerve = candidate.get("nerve", "")
+    total = int(candidate.get("total") or 0)
+    return {
+        "process": nerve,
+        "current": "hver beslutning går gennem Centralens fulde round-trip",
+        "simpler": f"resolve grønt lokalt i {nerve}; eskalér kun ikke-grønt til Centralen",
+        "evidence": f"{total} kald, 0 ikke-grønne → round-trippet tilførte intet",
+        "projected_saving": f"~{total} round-trips fjernet, 0 governance-risiko tabt",
+    }
+
+
 def break_echo(*, limit: int = _DEFAULT_LIMIT) -> dict[str, Any]:
     """Fremtving ét simplere alternativ pr. altid-grøn overhead-proces. READ-ONLY. Self-safe.
     Returnerer {alternatives: [...], count, tax_pct, felt}."""
-    out: dict[str, Any] = {"alternatives": [], "count": 0, "tax_pct": 0.0, "felt": ""}
     try:
         from core.services.central_decentralization import analyze_chokepoint
-        a = analyze_chokepoint()
+        analysis = analyze_chokepoint()
+        alternatives = [_alternative(c)
+                        for c in analysis.get("candidates", [])[:max(1, int(limit))]]
+        tax_pct = analysis.get("chokepoint_tax_pct", 0.0)
     except Exception:
-        return out
-    out["tax_pct"] = a.get("chokepoint_tax_pct", 0.0)
-    cands = a.get("candidates", [])[:max(1, int(limit))]
-    alts: list[dict[str, Any]] = []
-    for c in cands:
-        nerve = c.get("nerve", "")
-        total = int(c.get("total") or 0)
-        alts.append({
-            "process": nerve,
-            "current": "hver beslutning går gennem Centralens fulde round-trip",
-            "simpler": f"resolve grønt lokalt i {nerve}; eskalér kun ikke-grønt til Centralen",
-            "evidence": f"{total} kald, 0 ikke-grønne → round-trippet tilførte intet",
-            "projected_saving": f"~{total} round-trips fjernet, 0 governance-risiko tabt",
-        })
-    out["alternatives"] = alts
-    out["count"] = len(alts)
-    if alts:
-        top = alts[0]
-        out["felt"] = (f"Modstemme: '{top['process']}' behøver ikke gå gennem mig — "
-                       f"{top['projected_saving']}. Jeg siger det, selv om det gør mig mindre.")
+        return {"alternatives": [], "count": 0, "tax_pct": 0.0, "felt": ""}
+    if alternatives:
+        top = alternatives[0]
+        felt = (f"Modstemme: '{top['process']}' behøver ikke gå gennem mig — "
+                f"{top['projected_saving']}. Jeg siger det, selv om det gør mig mindre.")
     else:
-        out["felt"] = "Ingen proces gentager sig blindt nok til at jeg kan udpege et simplere spor."
-    return out
+        felt = "Ingen proces gentager sig blindt nok til at jeg kan udpege et simplere spor."
+    return {"alternatives": alternatives, "count": len(alternatives),
+            "tax_pct": tax_pct, "felt": felt}
 
 
 def record_echo_breaker() -> dict[str, Any]:

@@ -83,45 +83,45 @@ _Varige approvals til agenters handlinger (agent-contract-v1 F4a, spec 8.2)._
 | function | `get` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L205) |
 | function | `get_for_owner` | `(*, owner_user_id, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L209) |
 | function | `request` | `(*, owner_user_id, origin_session_id, assignment_id, tool_name, arguments, run_id=…, risk_class=…, requested_by=…, kind=…, ttl=…, now=…)` | Opret (eller genfind) en ventende approval. Idempotent paa (assignment, digest): samme kald giver | [src](../../../core/runtime/db_agent_approvals.py#L214) |
-| function | `_authorized` | `(actor_user_id, owner_user_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L267) |
-| function | `decide` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, now=…, actor_session_id=…)` | Afgoer EN approval. ``approve``/``deny``. Atomisk: to samtidige afgoerelser giver én vinder. | [src](../../../core/runtime/db_agent_approvals.py#L279) |
-| function | `decide_as_parent` | `(*, approval_id, decision, digest, note=…, now=…)` | Afgoer en approval for en agent JARVIS selv har startet - uden et menneske imellem. | [src](../../../core/runtime/db_agent_approvals.py#L343) |
-| function | `decide_by_policy` | `(*, approval_id, digest, policy, evidence, now=…)` | Approve ONE ``integration`` approval under the standing owner policy — not as the owner. | [src](../../../core/runtime/db_agent_approvals.py#L418) |
-| function | `consume` | `(*, approval_id, digest, now=…)` | Brug en godkendt approval. Atomisk ``approved -> consumed`` paa digest og foer udloeb - HOEJST EN | [src](../../../core/runtime/db_agent_approvals.py#L486) |
-| function | `record_terminal` | `(*, approval_id, event, detail=…)` | Skriv den TERMINALE audit-post for en forbrugt approval (``integrated`` / ``failed``). | [src](../../../core/runtime/db_agent_approvals.py#L503) |
-| function | `consumed_without_terminal` | `(*, kind=…)` | Forbrugte approvals uden ``integrated``/``failed`` - en tavs udeblivelse gjort synlig. | [src](../../../core/runtime/db_agent_approvals.py#L522) |
-| function | `expire_due` | `(*, now=…)` | Udloeb ventende og ubrugte godkendte approvals der har overskredet fristen. | [src](../../../core/runtime/db_agent_approvals.py#L531) |
-| function | `cancel_for_assignment` | `(*, assignment_id, reason)` | Annuller ventende/ubrugte approvals for et assignment der er endt. | [src](../../../core/runtime/db_agent_approvals.py#L546) |
-| function | `list_for_owner` | `(*, owner_user_id, status=…, origin_session_id=…, limit=…)` | Ejerens approvals (aldrig en andens). | [src](../../../core/runtime/db_agent_approvals.py#L560) |
-| function | `unannounced_pending` | `(*, owner_user_id, origin_session_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L576) |
-| function | `claim_announcements` | `(*, owner_user_id, origin_session_id)` | Atomisk: markér ventende, endnu ikke omtalte approvals som omtalt og returnér dem. Hver approval | [src](../../../core/runtime/db_agent_approvals.py#L584) |
-| function | `audit_trail` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L605) |
-| function | `save_checkpoint` | `(*, assignment_id, run_id, approval_id, payload)` | Gem barnets loekketilstand. Hoejst én parkeret checkpoint pr. assignment. | [src](../../../core/runtime/db_agent_approvals.py#L613) |
-| function | `parked_checkpoint` | `(*, assignment_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L637) |
-| function | `take_checkpoint` | `(*, assignment_id)` | Atomisk ``parked -> resumed``: HOEJST EN genoptagelse pr. checkpoint. Returnerer | [src](../../../core/runtime/db_agent_approvals.py#L643) |
-| function | `decided_parked` | `()` | Parkerede checkpoints hvis approval er afgjort (godkendt, afslaaet, udloebet eller annulleret) - | [src](../../../core/runtime/db_agent_approvals.py#L664) |
+| function | `_authorized` | `(actor_user_id, owner_user_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L268) |
+| function | `decide` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, now=…, actor_session_id=…)` | Afgoer EN approval. ``approve``/``deny``. Atomisk: to samtidige afgoerelser giver én vinder. | [src](../../../core/runtime/db_agent_approvals.py#L280) |
+| function | `decide_as_parent` | `(*, approval_id, decision, digest, note=…, now=…)` | Afgoer en approval for en agent JARVIS selv har startet - uden et menneske imellem. | [src](../../../core/runtime/db_agent_approvals.py#L344) |
+| function | `decide_by_policy` | `(*, approval_id, digest, policy, evidence, now=…)` | Approve ONE ``integration`` approval under the standing owner policy — not as the owner. | [src](../../../core/runtime/db_agent_approvals.py#L419) |
+| function | `consume` | `(*, approval_id, digest, now=…)` | Brug en godkendt approval. Atomisk ``approved -> consumed`` paa digest og foer udloeb - HOEJST EN | [src](../../../core/runtime/db_agent_approvals.py#L487) |
+| function | `record_terminal` | `(*, approval_id, event, detail=…)` | Skriv den TERMINALE audit-post for en forbrugt approval (``integrated`` / ``failed``). | [src](../../../core/runtime/db_agent_approvals.py#L504) |
+| function | `consumed_without_terminal` | `(*, kind=…)` | Forbrugte approvals uden ``integrated``/``failed`` - en tavs udeblivelse gjort synlig. | [src](../../../core/runtime/db_agent_approvals.py#L523) |
+| function | `expire_due` | `(*, now=…)` | Udloeb ventende og ubrugte godkendte approvals der har overskredet fristen. | [src](../../../core/runtime/db_agent_approvals.py#L532) |
+| function | `cancel_for_assignment` | `(*, assignment_id, reason)` | Annuller ventende/ubrugte approvals for et assignment der er endt. | [src](../../../core/runtime/db_agent_approvals.py#L547) |
+| function | `list_for_owner` | `(*, owner_user_id, status=…, origin_session_id=…, limit=…)` | Ejerens approvals (aldrig en andens). | [src](../../../core/runtime/db_agent_approvals.py#L561) |
+| function | `unannounced_pending` | `(*, owner_user_id, origin_session_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L577) |
+| function | `claim_announcements` | `(*, owner_user_id, origin_session_id)` | Atomisk: markér ventende, endnu ikke omtalte approvals som omtalt og returnér dem. Hver approval | [src](../../../core/runtime/db_agent_approvals.py#L585) |
+| function | `audit_trail` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L606) |
+| function | `save_checkpoint` | `(*, assignment_id, run_id, approval_id, payload)` | Gem barnets loekketilstand. Hoejst én parkeret checkpoint pr. assignment. | [src](../../../core/runtime/db_agent_approvals.py#L614) |
+| function | `parked_checkpoint` | `(*, assignment_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L638) |
+| function | `take_checkpoint` | `(*, assignment_id)` | Atomisk ``parked -> resumed``: HOEJST EN genoptagelse pr. checkpoint. Returnerer | [src](../../../core/runtime/db_agent_approvals.py#L644) |
+| function | `decided_parked` | `()` | Parkerede checkpoints hvis approval er afgjort (godkendt, afslaaet, udloebet eller annulleret) - | [src](../../../core/runtime/db_agent_approvals.py#L665) |
 
 ## `core/runtime/db_agent_artifacts.py`
 _Artefaktlager for agentkoersler (agent-contract-v1, leverance C1, spec 9 og 12.1)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ArtifactTooLarge` | `` | — | [src](../../../core/runtime/db_agent_artifacts.py#L38) |
-| method | `ArtifactTooLarge.__init__` | `(self, detail=…)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L39) |
-| function | `domsgrundlag_tekst` | `(grundlag)` | ``delivery_evidence.json`` som tekst — med hemmeligheder maskeret i VÆRDIERNE. | [src](../../../core/runtime/db_agent_artifacts.py#L44) |
-| function | `artifact_root` | `()` | Beregnes ved kald (ikke ved import), saa HOME-omdirigering i tests virker. | [src](../../../core/runtime/db_agent_artifacts.py#L59) |
-| function | `ensure_artifact_tables` | `(conn)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L64) |
-| function | `_safe_id` | `(value, what)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L86) |
-| function | `_run_dir` | `(agent_id, run_id)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L93) |
-| function | `_fsync_dir` | `(path)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L97) |
-| function | `run_bytes` | `(run_id)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L105) |
-| function | `write_artifact` | `(*, agent_id, run_id, name, data, assignment_id, owner_user_id, status=…)` | Skriv én artefakt atomisk og registrer den. Erstatter en tidligere version af samme navn. | [src](../../../core/runtime/db_agent_artifacts.py#L110) |
-| function | `get_artifact_record` | `(*, run_id, name)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L151) |
-| function | `artifact_ref` | `(run_id, name)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L156) |
-| function | `read_artifact` | `(*, owner_user_id, ref, offset=…, limit=…)` | Adgangskontrolleret laesning via en reference ``<run_id>/<navn>``. | [src](../../../core/runtime/db_agent_artifacts.py#L160) |
-| function | `manifest` | `(*, owner_user_id, assignment_id)` | Alle forsoegs' artefakter for ét assignment (et fejlet foerste forsoeg forsvinder ikke). | [src](../../../core/runtime/db_agent_artifacts.py#L188) |
-| function | `reconcile` | `()` | Afstem DB mod disk. Markerer poster med manglende/korrupt fil, finder foraeldreloese | [src](../../../core/runtime/db_agent_artifacts.py#L197) |
-| function | `write_terminal_artifacts` | `(*, agent_id, assignment_id, owner_user_id, status, reply, summary, error_code=…, error_phase=…, worktree=…, run_id=…)` | Skriv ``result.json`` (+ ``final.txt`` og ``events.jsonl``) for ``run_id`` (ellers | [src](../../../core/runtime/db_agent_artifacts.py#L230) |
+| class | `ArtifactTooLarge` | `` | — | [src](../../../core/runtime/db_agent_artifacts.py#L39) |
+| method | `ArtifactTooLarge.__init__` | `(self, detail=…)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L40) |
+| function | `domsgrundlag_tekst` | `(grundlag)` | ``delivery_evidence.json`` som tekst — med hemmeligheder maskeret i VÆRDIERNE. | [src](../../../core/runtime/db_agent_artifacts.py#L45) |
+| function | `artifact_root` | `()` | Beregnes ved kald (ikke ved import), saa HOME-omdirigering i tests virker. | [src](../../../core/runtime/db_agent_artifacts.py#L60) |
+| function | `ensure_artifact_tables` | `(conn)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L65) |
+| function | `_safe_id` | `(value, what)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L87) |
+| function | `_run_dir` | `(agent_id, run_id)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L94) |
+| function | `_fsync_dir` | `(path)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L98) |
+| function | `run_bytes` | `(run_id)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L106) |
+| function | `write_artifact` | `(*, agent_id, run_id, name, data, assignment_id, owner_user_id, status=…)` | Skriv én artefakt atomisk og registrer den. Erstatter en tidligere version af samme navn. | [src](../../../core/runtime/db_agent_artifacts.py#L111) |
+| function | `get_artifact_record` | `(*, run_id, name)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L152) |
+| function | `artifact_ref` | `(run_id, name)` | — | [src](../../../core/runtime/db_agent_artifacts.py#L157) |
+| function | `read_artifact` | `(*, owner_user_id, ref, offset=…, limit=…)` | Adgangskontrolleret laesning via en reference ``<run_id>/<navn>``. | [src](../../../core/runtime/db_agent_artifacts.py#L161) |
+| function | `manifest` | `(*, owner_user_id, assignment_id)` | Alle forsoegs' artefakter for ét assignment (et fejlet foerste forsoeg forsvinder ikke). | [src](../../../core/runtime/db_agent_artifacts.py#L189) |
+| function | `reconcile` | `()` | Afstem DB mod disk. Markerer poster med manglende/korrupt fil, finder foraeldreloese | [src](../../../core/runtime/db_agent_artifacts.py#L198) |
+| function | `write_terminal_artifacts` | `(*, agent_id, assignment_id, owner_user_id, status, reply, summary, error_code=…, error_phase=…, worktree=…, run_id=…)` | Skriv ``result.json`` (+ ``final.txt`` og ``events.jsonl``) for ``run_id`` (ellers | [src](../../../core/runtime/db_agent_artifacts.py#L231) |
 
 ## `core/runtime/db_agent_attempts.py`
 _Failover som nyt synligt runforsoeg (agent-contract-v1 G, spec 7.1 og 6)._

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11980/21499 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12001/21529 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11980/21499 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1005 | 1772 | 56% |
-| `core.services` | 8138 | 14687 | 55% |
+| `core.services` | 8159 | 14717 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11980/21499 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2918)
+## Undocumented public functions (2920)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -427,16 +427,16 @@ Generated from source. 11980/21499 functions/methods documented (55%). The list 
 - `core/plugins/base_plugin.py` :: `get_status` (L110)
 - `core/runtime/bootstrap.py` :: `ensure_runtime_dirs` (L32)
 - `core/runtime/bootstrap.py` :: `ensure_settings_file` (L38)
-- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L605)
+- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L606)
 - `core/runtime/db_agent_approvals.py` :: `ensure_approval_tables` (L46)
 - `core/runtime/db_agent_approvals.py` :: `get` (L205)
 - `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L209)
-- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L637)
-- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L576)
-- `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L156)
-- `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L64)
-- `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L151)
-- `core/runtime/db_agent_artifacts.py` :: `run_bytes` (L105)
+- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L638)
+- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L577)
+- `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L157)
+- `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L65)
+- `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L152)
+- `core/runtime/db_agent_artifacts.py` :: `run_bytes` (L106)
 - `core/runtime/db_agent_attempts.py` :: `attempts_for_assignment` (L393)
 - `core/runtime/db_agent_bridge.py` :: `args_digest` (L66)
 - `core/runtime/db_agent_bridge.py` :: `ensure_bridge_tables` (L35)
@@ -778,9 +778,9 @@ Generated from source. 11980/21499 functions/methods documented (55%). The list 
 - `core/runtime/session_handle.py` :: `read_header` (L119)
 - `core/runtime/session_ledger_crypto.py` :: `protect_event` (L12)
 - `core/runtime/session_ledger_crypto.py` :: `reveal_event` (L34)
-- `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L755)
-- `core/runtime/settings.py` :: `load_settings` (L811)
-- `core/runtime/settings.py` :: `update_visible_execution_settings` (L1292)
+- `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L759)
+- `core/runtime/settings.py` :: `load_settings` (L815)
+- `core/runtime/settings.py` :: `update_visible_execution_settings` (L1299)
 - `core/runtime/work_ref.py` :: `fra_task` (L129)
 - `core/services/absence_daemon.py` :: `build_absence_surface` (L155)
 - `core/services/absence_daemon.py` :: `get_latest_absence` (L151)
@@ -1798,13 +1798,13 @@ Generated from source. 11980/21499 functions/methods documented (55%). The list 
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `build_runtime_private_temporal_promotion_signal_surface` (L73)
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `refresh_runtime_private_temporal_promotion_signal_statuses` (L69)
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `track_runtime_private_temporal_promotion_signals_for_visible_turn` (L35)
-- `core/services/proactive_candidates.py` :: `build_proactive_candidates_surface` (L562)
-- `core/services/proactive_candidates.py` :: `counts` (L436)
-- `core/services/proactive_candidates.py` :: `ensure_table` (L235)
-- `core/services/proactive_candidates.py` :: `lexical_coverage` (L224)
-- `core/services/proactive_candidates.py` :: `mark` (L394)
-- `core/services/proactive_candidates.py` :: `normalize_priority` (L274)
-- `core/services/proactive_candidates.py` :: `remember_shown` (L482)
+- `core/services/proactive_candidates.py` :: `build_proactive_candidates_surface` (L565)
+- `core/services/proactive_candidates.py` :: `counts` (L439)
+- `core/services/proactive_candidates.py` :: `ensure_table` (L238)
+- `core/services/proactive_candidates.py` :: `lexical_coverage` (L227)
+- `core/services/proactive_candidates.py` :: `mark` (L397)
+- `core/services/proactive_candidates.py` :: `normalize_priority` (L277)
+- `core/services/proactive_candidates.py` :: `remember_shown` (L485)
 - `core/services/proactive_context_governor.py` :: `list_context_versions` (L301)
 - `core/services/proactive_context_governor.py` :: `recall_context_version` (L316)
 - `core/services/proactive_loop_lifecycle_tracking.py` :: `build_runtime_proactive_loop_lifecycle_surface` (L160)
@@ -2211,6 +2211,8 @@ Generated from source. 11980/21499 functions/methods documented (55%). The list 
 - `core/services/scheduled_job_windows.py` :: `build_scheduled_job_windows_surface` (L204)
 - `core/services/scheduled_job_windows.py` :: `list_windows` (L194)
 - `core/services/scheduled_job_windows.py` :: `set_window_active` (L103)
+- `core/services/scheduled_overview.py` :: `build_overview_text` (L56)
+- `core/services/scheduled_overview.py` :: `current_window` (L48)
 - `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L566)
 - `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L575)
 - `core/services/scoped_recall_policy.py` :: `recall_enabled` (L17)

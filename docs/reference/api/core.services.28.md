@@ -335,6 +335,25 @@ _Scheduled Job Windows — time-window batch scheduling with provider preference
 | function | `build_scheduled_job_windows_surface` | `()` | — | [src](../../../core/services/scheduled_job_windows.py#L204) |
 | function | `_surface_summary` | `(windows, active_now, history)` | — | [src](../../../core/services/scheduled_job_windows.py#L228) |
 
+## `core/services/scheduled_overview.py`
+_Udvendigt overblik på faste tider — morgen, eftermiddag, aften._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OverviewItem` | `` | — | [src](../../../core/services/scheduled_overview.py#L42) |
+| function | `current_window` | `(now_local)` | — | [src](../../../core/services/scheduled_overview.py#L48) |
+| function | `build_overview_text` | `(window, items)` | — | [src](../../../core/services/scheduled_overview.py#L56) |
+| function | `_items_hash` | `(items)` | — | [src](../../../core/services/scheduled_overview.py#L71) |
+| function | `_read_marker` | `(key)` | — | [src](../../../core/services/scheduled_overview.py#L80) |
+| function | `_claim` | `(key, digest)` | Atomisk claim via INSERT OR IGNORE — kun én worker vinder vinduet. | [src](../../../core/services/scheduled_overview.py#L91) |
+| function | `_release_claim` | `(key)` | — | [src](../../../core/services/scheduled_overview.py#L112) |
+| function | `_write_marker` | `(key, digest)` | — | [src](../../../core/services/scheduled_overview.py#L123) |
+| function | `_flag_enabled` | `()` | — | [src](../../../core/services/scheduled_overview.py#L134) |
+| function | `_owner_id` | `()` | — | [src](../../../core/services/scheduled_overview.py#L144) |
+| function | `_load_items` | `()` | Ownerens åbne side-opgaver og planlagte handlinger. Fail closed: | [src](../../../core/services/scheduled_overview.py#L154) |
+| function | `_enqueue` | `(text)` | — | [src](../../../core/services/scheduled_overview.py#L194) |
+| function | `tick` | `(_seconds=…, *, now_local=…, loader=…, enqueue=…, enabled=…, read_marker=…, write_marker=…, owner_id=…, claim=…, release_claim=…)` | Ét overblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/scheduled_overview.py#L202) |
+
 ## `core/services/scheduled_task_runner.py`
 _Scheduled task dispatcher — binds workspace_context before firing._
 
@@ -739,14 +758,4 @@ _Predictive self-model — frequencies, not aspirations._
 | function | `_parse_dt` | `(value)` | — | [src](../../../core/services/self_model_signal_tracking.py#L643) |
 | function | `_rank` | `(ranks, value)` | — | [src](../../../core/services/self_model_signal_tracking.py#L650) |
 | function | `_quote` | `(text)` | — | [src](../../../core/services/self_model_signal_tracking.py#L654) |
-
-## `core/services/self_monitor.py`
-_Self-monitor — anti-loop detection from tool call history._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_recent_tool_events` | `(limit=…)` | — | [src](../../../core/services/self_monitor.py#L37) |
-| function | `_looped_tools` | `(events)` | Find tools that errored repeatedly in succession. | [src](../../../core/services/self_monitor.py#L56) |
-| function | `_thrashing_score` | `(events)` | Crude thrash signal: count of tool.invoked in the recent window. | [src](../../../core/services/self_monitor.py#L88) |
-| function | `self_monitor_section` | `()` | Format anti-loop / thrash signals as a prompt section, or None. | [src](../../../core/services/self_monitor.py#L93) |
 

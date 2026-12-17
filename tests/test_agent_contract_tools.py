@@ -550,3 +550,33 @@ def test_brugerkonteksten_vinder_over_sessionen(isolated_runtime, monkeypatch):
         w.reset_context(tok)
 
     assert owner == "fra-middleware"
+
+
+def test_review_agent_work_videresender_det_valgte_model_til_dispatch_review(tl, monkeypatch):
+    """16/12-2026: model-parameteren blev lagt i _exec_followup_agent i stedet for her, saa
+    reviewerens eksplicitte rute (codex-cli/agy-cli) blev ignoreret og faldt til puljen."""
+    from core.services import agent_council
+
+    seen: dict = {}
+
+    def fake(**kw):
+        seen.update(kw)
+        return {"status": "captured"}
+
+    monkeypatch.setattr(agent_council, "dispatch_review", fake)
+    out = tl.t_._exec_review_agent_work(
+        tl.args(builder_assignment_id="asg-x", requirements="krav", model="codex-cli"))
+
+    assert out["status"] == "captured"
+    assert seen["model"] == "codex-cli"
+
+
+def test_followup_agent_taaler_sin_egen_signatur_og_et_model_felt_i_argumenterne(tl):
+    """followup_agent() tager ikke imod model — et model-felt fra modellen maa ikke give TypeError."""
+    tl.on()
+    d = tl.t_._exec_dispatch_agent(tl.args(goal="find X"))
+    for f in list(tl.started):
+        f()
+    out = tl.t_._exec_followup_agent(
+        tl.args(agent_id=d["agent_id"], goal="nu y", model="codex-cli"))
+    assert out["status"] == "accepted", out

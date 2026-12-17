@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21499 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21529 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -62,15 +62,15 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21499 functions/
 - [`core.services.25`](core.services.25.md) — `prose_tool_calls` … `recurrence_loop_daemon`
 - [`core.services.26`](core.services.26.md) — `recurring_tasks` … `role_registry`
 - [`core.services.27`](core.services.27.md) — `round_advisory_notes` … `runtime_learning_signals`
-- [`core.services.28`](core.services.28.md) — `runtime_operational_memory` … `self_monitor`
-- [`core.services.29`](core.services.29.md) — `self_mutation_lineage` … `session_topic_tracker`
-- [`core.services.30`](core.services.30.md) — `session_view` … `smith_noise_veto`
-- [`core.services.31`](core.services.31.md) — `social_labilizer` … `temporal_recurrence_signal_tracking`
-- [`core.services.32`](core.services.32.md) — `temporal_rhythm` … `tool_shell_hooks`
-- [`core.services.33`](core.services.33.md) — `tool_tagger` … `visible_chat_quality`
-- [`core.services.34`](core.services.34.md) — `visible_content_phases` … `visible_run_segment_exit`
-- [`core.services.35`](core.services.35.md) — `visible_run_segment_settlement` … `wakeup_dispatcher`
-- [`core.services.36`](core.services.36.md) — `wakeup_staleness` … `world_model_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `runtime_operational_memory` … `self_model_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `self_monitor` … `session_tool_scope`
+- [`core.services.30`](core.services.30.md) — `session_topic_tracker` … `smith_confrontation`
+- [`core.services.31`](core.services.31.md) — `smith_noise_veto` … `temporal_narrative`
+- [`core.services.32`](core.services.32.md) — `temporal_recurrence_signal_tracking` … `tool_router_runtime`
+- [`core.services.33`](core.services.33.md) — `tool_shell_hooks` … `visible_chat_pragmatics`
+- [`core.services.34`](core.services.34.md) — `visible_chat_quality` … `visible_run_recovery_dispatcher`
+- [`core.services.35`](core.services.35.md) — `visible_run_segment_exit` … `wake_gateway`
+- [`core.services.36`](core.services.36.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

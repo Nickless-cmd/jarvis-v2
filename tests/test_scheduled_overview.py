@@ -101,3 +101,18 @@ def test_unchanged_across_windows_is_silent():
                   enqueue=lambda text: {"status": "added"}, owner_id='bjorn', **kw)
     assert first["status"] == "candidate"
     assert second["status"] == "unchanged_across_windows"
+
+
+def test_enqueue_exception_releases_window_claim_for_retry():
+    store = {}
+    kw = dict(read_marker=lambda k: store.get(k, ""),
+              claim=lambda k, v: k not in store and (store.__setitem__(k, v) or True),
+              release_claim=lambda k: store.pop(k, None),
+              write_marker=lambda k, v: store.__setitem__(k, v) or True)
+    def fail(_text):
+        raise RuntimeError("queue unavailable")
+    options = dict(now_local=at(7), loader=lambda: [OverviewItem("side_task", "Test")],
+                   enabled=True, owner_id="bjorn", **kw)
+    assert tick(enqueue=fail, **options)["status"] == "error"
+    assert store == {}
+    assert tick(enqueue=lambda _: {"status": "added"}, **options)["status"] == "candidate"

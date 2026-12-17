@@ -140,6 +140,9 @@ AGENT_CONTRACT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "exact diff; you can NOT approve it - a human decides in Desk. On approval the work is merged onto a NEW "
         "branch (integrate/<assignment>); no one's working tree is touched and the main branch is never moved.",
         {"assignment_id": {"type": "string", "description": "The assignment_id of the finished code agent."},
+         "target_ref": {"type": "string", "description": "Optional. The branch ref the work must be integrated "
+                        "into. Must contain the delivery's authorized baseline in its history; default is "
+                        "refs/heads/main."},
          "mandate_id": {"type": "string", "description": "Optional. An owner mandate covering agent_integration:<repo>. "
                         "With it, a positive independent review of this exact diff, and test_argv, the standing policy "
                         "may approve NORMAL integration; otherwise the human decides."},
@@ -154,6 +157,8 @@ AGENT_CONTRACT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
          "requirements": {"type": "string", "description": "What the work must satisfy, verifiably."},
          "budget_tokens": {"type": "integer", "description": "Token budget; 0 = role default."},
          "idempotency_key": _KEY,
+         "model": {"type": "string", "description": "Optional route for the reviewer, e.g. 'codex-cli' or "
+                   "'agy-cli'. Empty = the platform owner's review route (claude-cli/sonnet)."},
          "reviewer_assignment_id": {"type": "string", "description": "Optional. With verdict: record a FINISHED "
                                     "independent reviewer's verdict, bound to the builder's current diff hash."},
          "verdict": {"type": "string", "enum": ["approved", "changes_requested", "rejected", "blocked",
@@ -479,7 +484,8 @@ def _exec_list_agents(args: dict[str, Any]) -> dict[str, Any]:
 def _exec_integrate_agent_work(args: dict[str, Any]) -> dict[str, Any]:
     owner, session, _ = _principal(args)
     out = _svc().request_integration(owner_user_id=owner, origin_session_id=session,
-                                     assignment_id=str(args.get("assignment_id") or "").strip())
+                                     assignment_id=str(args.get("assignment_id") or "").strip(),
+                                     target_ref=str(args.get("target_ref") or "").strip())
     mandate_id = str(args.get("mandate_id") or "").strip()
     approval = out.get("approval") if isinstance(out, dict) else None
     if mandate_id and out.get("status") == "approval_requested" and approval:
@@ -529,4 +535,5 @@ def _exec_review_agent_work(args: dict[str, Any]) -> dict[str, Any]:
         builder_assignment_id=str(args.get("builder_assignment_id") or ""),
         requirements=str(args.get("requirements") or ""),
         budget_tokens=max(0, int(args.get("budget_tokens") or 0)),
-        idempotency_key=str(args.get("idempotency_key") or ""))
+        idempotency_key=str(args.get("idempotency_key") or ""),
+        model=str(args.get("model") or ""))

@@ -137,6 +137,7 @@ def _flag_enabled() -> bool:
 
         return bool(getattr(load_settings(), "scheduled_overview_enabled", False))
     except Exception:
+        logger.debug("scheduled_overview: flag kunne ikke læses", exc_info=True)
         return False
 
 
@@ -146,6 +147,7 @@ def _owner_id() -> str:
 
         return str(owner_user_id() or "").strip()
     except Exception:
+        logger.debug("scheduled_overview: owner kunne ikke findes", exc_info=True)
         return ""
 
 
@@ -239,7 +241,11 @@ def tick(
         if not (claim or _claim)(key, digest):
             return {"status": "already_sent_in_window"}
         text = build_overview_text(window, items)
-        result = (enqueue or _enqueue)(text)
+        try:
+            result = (enqueue or _enqueue)(text)
+        except Exception:
+            (release_claim or _release_claim)(key)
+            raise
         if str(result.get("status") or "") in ("added", "duplicate"):
             (write_marker or _write_marker)(f"{_MARKER_PREFIX}{owner}|last_hash", digest)
         else:

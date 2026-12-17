@@ -264,6 +264,11 @@ _CHARACTERS: list[dict[str, Any]] = [
         "behov": lambda surf: _foerste_emne(surf, "actionable", ("hyp_id", "statement")),
     },
     {
+        # Tvivlen ved valget (13/11): bare en infrastruktur-daemon med en
+        # stemme, ikke en karakter med et fund. Holdt fordi han reelt lander —
+        # maalt 16/12-2026: 116 konsekvenser i central_consequences, senest
+        # samme dag («truth/fact_gate/gate_enforce — bundet»). Én incident
+        # til bunds er det han GØR, ikke det han lover.
         "id": "rca",  # graver én incident til bunds
         "label": "[🔍 RCA]",
         "line": "Én incident til bunds — ikke fem halve.",
@@ -271,6 +276,11 @@ _CHARACTERS: list[dict[str, Any]] = [
         "behov": lambda surf: _rca_behov(surf),
     },
     {
+        # Holdt trods tvivlen (gaten herunder: fidelity 1.0 — «han skal ikke
+        # være der»): gaten er ægte og kan blive falsk i ugevis, og han har
+        # landet — 1 konsekvens i central_consequences (13/11 19:49, dagen
+        # han blev koblet på). Nul visninger siden betyder intet at hele,
+        # ikke at gaten er død.
         "id": "continuity_healer",  # healer selv-tilstanden efter genstart
         "label": "[🧵 Continuity Healer]",
         "line": "Noget af mig blev tabt i genstarten.",

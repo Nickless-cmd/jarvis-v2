@@ -500,6 +500,103 @@ def _fresh_worktree_diff(worktree: dict[str, Any]) -> str:
     return raw.decode("utf-8", "replace") if raw is not None else ""
 
 
+def _worktree_staged_tree(path: str) -> str:
+    """Traeet worktree-filerne udgoer - det revieweren faktisk laeser.
+
+    16/12-2026: reviewerens checkout skal afspejle den reviewede source-commit.
+    Worktree'ens stagede trae er filerne paa disken; matcher det ikke leverancens
+    trae, ser revieweren en anden kode end den overdragelsen binder dommen til.
+    """
+    if not path or not os.path.isdir(path):
+        return ""
+    from core.services import agent_worktree_git as git
+    try:
+        proc = git.run_git(["write-tree"], cwd=path, check=False)
+    except Exception:  # noqa: BLE001 - en git-fejl er en afvisning, ikke en undtagelse
+        logger.warning("kunne ikke maale worktree-trae", exc_info=True)
+        return ""
+    return proc.stdout.decode("utf-8", "replace").strip() if proc.returncode == 0 else ""
+
+
+def _review_projection_root() -> str:
+    """Rod for uforanderlige kildeprojektioner til review."""
+    return os.path.join(os.path.expanduser("~"), ".jarvis-v2", "state", "review-projections")
+
+
+def _build_source_projection(*, worktree: dict[str, Any], source_sha: str, tree_sha: str,
+                             assignment_id: str = "", gitdir: str = "") -> dict[str, Any]:
+    """Uforanderlig kildeprojektion af source-committen, maalt mod dens trae.
+
+    17/12-2026: et korrekt staged trae beviser kun at INDEX matcher leverancens trae -
+    ikke at de filer revieweren laeser goer. Projektionen udtraekker source-committens
+    trae fra agentens private gitdir og maaler det udtrukne trae igen.
+    """
+    import io
+    import shutil
+    import tarfile
+    import tempfile
+
+    gitdir = str(gitdir or "") or _private_gitdir(worktree)
+    if not gitdir:
+        return {"status": "unavailable", "reason": "leverancens objektlager (gitdir) findes ikke"}
+    if not source_sha or not tree_sha:
+        return {"status": "unavailable", "reason": "source/tree mangler i overdragelsen"}
+    raw = _git_bytes(gitdir, ["archive", "--format=tar", source_sha])
+    if raw is None:
+        return {"status": "unavailable",
+                "reason": "source-committen kunne ikke arkiveres fra den private gitdir"}
+    base = os.path.join(_review_projection_root(), str(assignment_id or "ukendt"), source_sha[:12])
+    tmp = base + ".tmp"
+    idx_dir = tempfile.mkdtemp(prefix="projidx-")
+    try:
+        if os.path.isdir(tmp):
+            shutil.rmtree(tmp)
+        os.makedirs(tmp, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(raw)) as tf:
+            for m in tf.getmembers():
+                name = m.name.lstrip("./")
+                if name.startswith("/") or ".." in name.split("/"):
+                    return {"status": "unavailable", "reason": "arkivet indeholder en usikker sti"}
+            try:
+                tf.extractall(tmp, filter="data")
+            except TypeError:  # Python uden tarfile-filter
+                tf.extractall(tmp)
+        from core.services import agent_worktree_git as git
+        env = {"GIT_DIR": gitdir, "GIT_WORK_TREE": tmp,
+               "GIT_INDEX_FILE": os.path.join(idx_dir, "index")}
+        add = git.run_git(["add", "-A", "-f", "--", "."], cwd=tmp, env=env, check=False)
+        if add.returncode != 0:
+            return {"status": "unavailable",
+                    "reason": "det udtrukne trae kunne ikke indekseres: "
+                              + (add.stderr or b"").decode("utf-8", "replace")[:200]}
+        wt = git.run_git(["write-tree"], cwd=tmp, env=env, check=False)
+        tree = wt.stdout.decode("utf-8", "replace").strip() if wt.returncode == 0 else ""
+        if tree != tree_sha:
+            return {"status": "unavailable",
+                    "reason": "kildeprojektionens trae (" + (tree[:12] or "utmaaleligt")
+                              + ") matcher ikke leverancens (" + tree_sha[:12] + ")"}
+        if os.path.isdir(base):
+            shutil.rmtree(base)
+        os.makedirs(os.path.dirname(base), exist_ok=True)
+        os.rename(tmp, base)
+        manifest_path = base + ".json"
+        manifest = json.dumps({"source_sha": source_sha, "tree_sha": tree_sha,
+                               "assignment_id": str(assignment_id or ""),
+                               "path": base}, ensure_ascii=False, indent=2)
+        with open(manifest_path, "w", encoding="utf-8") as fh:
+            fh.write(manifest)
+        return {"status": "ok", "path": base, "tree_sha": tree,
+                "manifest_path": manifest_path,
+                "manifest_sha256": hashlib.sha256(manifest.encode("utf-8")).hexdigest()}
+    except Exception:  # noqa: BLE001 - en projektion der ikke kan bygges er en afvisning
+        logger.warning("kildeprojektionen kunne ikke bygges for %s", assignment_id, exc_info=True)
+        return {"status": "unavailable", "reason": "kildeprojektionen kunne ikke bygges"}
+    finally:
+        shutil.rmtree(idx_dir, ignore_errors=True)
+        if os.path.isdir(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _linked_commits_for_review(worktree: dict[str, Any]) -> str:
     """Current linked-branch commits, separate from the immutable snapshot."""
     if worktree.get("status") != "retained":
@@ -518,15 +615,505 @@ def _linked_commits_for_review(worktree: dict[str, Any]) -> str:
     return "\n".join(commits)
 
 
+#: Review-overdragelsen (16/12-2026). Leverancen er agentens COMMITS siden den commit den
+#: byggede paa - ikke hele grenen mod main. Maalt 16/12-2026: 8 filer/28 KB mod 759
+#: filer/8,1 MB, hvor de foerste 20.000 tegn (alt revieweren saa) var `.secrets.baseline`.
+REVIEW_MODEL = "claude-cli/sonnet"
+DIFF_ARTIFACT_LIMIT = 4_000_000
+REVIEW_TRANSFER_ARTIFACT = "review_basis.json"
+REVIEW_DIFF_ARTIFACT = "review_diff.patch"
+DELIVERY_BASELINE_ARTIFACT = "delivery_baseline.json"
+
+
+def _git_bytes(gitdir: str, args: list[str]) -> bytes | None:
+    """Git mod en eksplicit gitdir; None naar kaldet fejler (aldrig en tavs tom streng)."""
+    from core.services import agent_worktree_git as git
+    try:
+        proc = git.run_git(args, env={"GIT_DIR": gitdir}, check=False)
+    except Exception:  # noqa: BLE001 - en git-fejl skal give en afvisning, ikke en undtagelse
+        logger.warning("git-kald mod %s fejlede", gitdir, exc_info=True)
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _private_gitdir(worktree: dict[str, Any]) -> str:
+    """Agent-CLI'ens private gitdir ligger ved siden af worktree-stien."""
+    path = str(worktree.get("path") or "").rstrip("/")
+    if not path:
+        return ""
+    candidate = path + ".gitdir"
+    return candidate if os.path.isdir(candidate) else ""
+
+
+def _delivery_candidates(worktree: dict[str, Any]) -> list[dict[str, str]]:
+    """De to commit-veje en leverance kan ligge i, med deres HEAD.
+
+    Claude committer i det linkede worktree (hovedrepoets objektlager, ``gitdir``-kolonnen);
+    Codex committer i agentens private gitdir. Begge laeses - ingen af dem antages.
+    """
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for kind, gitdir in (("worktree", str(worktree.get("gitdir") or "").strip()),
+                         ("privat", _private_gitdir(worktree))):
+        if not gitdir or not os.path.isdir(gitdir):
+            continue
+        real = os.path.realpath(gitdir)
+        if real in seen:
+            continue
+        seen.add(real)
+        head = _git_bytes(gitdir, ["rev-parse", "HEAD"])
+        sha = head.decode().strip() if head else ""
+        if sha:
+            out.append({"kind": kind, "gitdir": gitdir, "head": sha})
+    return out
+
+
+def _delivery_head(worktree: dict[str, Any]) -> dict[str, Any]:
+    """Leverancens autoritative source-commit og objektlager - laest fra begge commit-veje.
+
+    Den historik der har flyttet sig ud over den registrerede base er leverancen. Er en
+    baseline autoriseret, afgoer dens source-SHA hvilken vej der er kilden. Flytter begge
+    veje sig (eller peger en baseline paa en commit ingen af dem staar paa), er grundlaget
+    tvetydigt og overdragelsen afvises.
+    """
+    cands = _delivery_candidates(worktree)
+    if not cands:
+        return {"status": "unavailable",
+                "reason": "leverancen har ingen commit at reviewe (hverken worktree eller privat gitdir)"}
+    auth = _authorized_baseline(worktree)
+    if auth:
+        want = str(auth.get("source_sha") or "")
+        for c in cands:
+            if c["head"] == want:
+                return {"status": "ok", "gitdir": c["gitdir"], "source_sha": c["head"], "kind": c["kind"]}
+        return {"status": "unavailable",
+                "reason": "den autoriserede baseline gaelder en commit ingen af commit-vejene staar paa"}
+    base = str(worktree.get("base_commit") or "").strip()
+    moved = [c for c in cands if (not base or c["head"] != base)]
+    if len(moved) == 1:
+        c = moved[0]
+        return {"status": "ok", "gitdir": c["gitdir"], "source_sha": c["head"], "kind": c["kind"]}
+    if not moved:
+        return {"status": "unavailable", "reason": "leverancen har ingen commit at reviewe"}
+    if not base:
+        return {"status": "unavailable",
+                "reason": "assignmentet har ingen aftalt base-commit - leverancen kan ikke afgraenses"}
+    return {"status": "unavailable",
+            "reason": "begge commit-veje har flyttet sig ud over den registrerede base - tvetydigt grundlag"}
+
+
+def _authorized_baseline(worktree: dict[str, Any]) -> dict[str, Any]:
+    """Den eksplicit autoriserede leverance-baseline, hvis nogen findes.
+
+    En forkert registreret worktree-base maa ikke gaettes frem (16/12-2026: pilotens
+    worktree var oprettet paa main 65dd4046f, mens leverancen 1267d3f8a laa oven paa
+    UI-grenen 4133c67ae). Den korrigeres gennem ``authorize_delivery_baseline`` og
+    gemmes som artefakt bundet til source-SHA, trae og diff-checksum.
+    """
+    owner = str(worktree.get("owner_user_id") or "")
+    aid = str(worktree.get("assignment_id") or "")
+    if not (owner and aid):
+        return {}
+    # 17/12-2026: artefaktet baerer files+file_status for hele leverancen (135-146 filer)
+    # og er maalt 19.528-21.092 tegn. Et loft paa 20.000 afskar JSON'en for to af fire
+    # leverancer, saa json.loads fejlede og baseline blev "ingen baseline".
+    raw, _sha = _read(owner, aid, DELIVERY_BASELINE_ARTIFACT, 200_000)
+    if not raw or raw.startswith("["):
+        return {}
+    try:
+        rec = json.loads(raw)
+    except ValueError:  # uleselig JSON i en autoriseret baseline er ingen baseline
+        return {}
+    return rec if isinstance(rec, dict) else {}
+
+
+BASELINE_TOOL_NAME = "authorize_delivery_baseline"
+BASELINE_APPROVAL_KIND = "baseline_authorization"
+
+
+def _delivery_baseline_manifest(*, owner_user_id: str, assignment_id: str, base_sha: str,
+                                reason: str = "") -> dict[str, Any]:
+    """Beregn og validér manifestet for en korrigeret leverance-baseline (ingen skrivning).
+
+    Worktree'ets registrerede base_commit er sat ved provisionering og kan vaere forkert.
+    Den angivne base skal findes i hovedrepoets objektlager og vaere forfader til
+    leverancens HEAD; resultatet bindes til source-SHA, trae og diff-checksum.
+    """
+    base = str(base_sha or "").strip()
+    if not base:
+        return _err("INVALID_SCOPE", "base_sha mangler")
+    if not str(reason or "").strip():
+        return _err("INVALID_SCOPE", "en korrigeret baseline kraever en begrundelse")
+    from core.runtime import db_agent_contract as c
+    b = c.get_assignment(assignment_id=str(assignment_id or "").strip(), owner_user_id=owner_user_id)
+    if b is None:
+        return _err("INVALID_SCOPE", "ukendt assignment")
+    if b["status"] not in ASSIGNMENT_TERMINAL:
+        return _err("INVALID_TRANSITION", f"builderen er ikke faerdig ({b['status']})")
+    from core.services import agent_worktrees as _wtm
+    wt = _wtm.get_for_assignment(owner_user_id=owner_user_id, assignment_id=b["assignment_id"]) or {}
+    _src = _delivery_head(wt)
+    if _src.get("status") != "ok":
+        return _err("EVIDENCE_UNAVAILABLE",
+                    str(_src.get("reason") or "leverancen har ingen commit"))
+    gitdir = str(_src["gitdir"])
+    source = str(_src["source_sha"])
+    repo = str(wt.get("repo_path") or "")
+    repo_gitdir = os.path.join(repo, ".git") if repo and os.path.isdir(os.path.join(repo, ".git")) else repo
+    if _git_bytes(repo_gitdir, ["cat-file", "-t", base]) is None:
+        return _err("INVALID_SCOPE", "den angivne base findes ikke i hovedrepoets objektlager")
+    if _git_bytes(gitdir, ["merge-base", "--is-ancestor", base, source]) is None:
+        return _err("INVALID_SCOPE", "den angivne base er ikke forfader til leverancen")
+    raw = _git_bytes(gitdir, ["diff", "--binary", "--no-ext-diff", f"{base}..{source}"])
+    if raw is None or not raw.strip():
+        return _err("EVIDENCE_UNAVAILABLE", "leverancens diff kunne ikke genereres eller er tom")
+    tree = (_git_bytes(gitdir, ["rev-parse", f"{source}^{{tree}}"]) or b"").decode().strip()
+    names = (_git_bytes(gitdir, ["diff", "--name-status", "--no-renames", f"{base}..{source}"])
+             or b"").decode("utf-8", "replace")
+    file_status = []
+    for line in names.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        file_status.append({"status": parts[0].strip()[:1], "path": parts[-1]})
+    try:
+        outcome = json.loads(b["outcome_json"] or "{}")
+    except ValueError:
+        outcome = {}
+    run_id = str(outcome.get("last_run_id") or "")
+    agent_id = str(b.get("agent_id") or "")
+    if not (run_id and agent_id):
+        return _err("EVIDENCE_UNAVAILABLE", "builderens afsluttende run er ukendt")
+    return {"status": "ok", "manifest": {
+        "assignment_id": b["assignment_id"], "base_sha": base, "source_sha": source,
+        "tree_sha": tree, "diff_sha256": hashlib.sha256(raw).hexdigest(),
+        "files": [f["path"] for f in file_status], "file_status": file_status,
+        "reason": str(reason)[:500]}, "run_id": run_id, "agent_id": agent_id}
+
+
+def request_delivery_baseline(*, owner_user_id: str, origin_session_id: str, assignment_id: str,
+                              base_sha: str, reason: str = "") -> dict[str, Any]:
+    """Anmod om BJØRNS autorisation af en korrigeret leverance-baseline (approval-kort i Desk).
+
+    Et owner-id er ikke en autorisation (16/12/2026): korrektionen gaar gennem det samme
+    approval-flow som integrationen. Artefaktet skrives foerst naar et MENNESKE har
+    godkendt kortet (``execute_baseline_authorization``).
+    """
+    m = _delivery_baseline_manifest(owner_user_id=owner_user_id, assignment_id=assignment_id,
+                                    base_sha=base_sha, reason=reason)
+    if m.get("status") != "ok":
+        return m
+    from core.runtime import db_agent_approvals as appr
+    try:
+        r = appr.request(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
+                         assignment_id=str(assignment_id or "").strip(),
+                         tool_name=BASELINE_TOOL_NAME, arguments=m["manifest"],
+                         kind=BASELINE_APPROVAL_KIND, requested_by="jarvis", risk_class="integration")
+    except ContractError as exc:  # en afvist anmodning er et svar til kalderen, ikke en fejl
+        return _err(exc.code, exc.detail)
+    return {"status": "approval_requested", "approval": svc.approval_view(r),
+            "note": "Venter paa brugerens godkendelse i Desk. Du kan ikke godkende den selv."}
+
+
+def execute_baseline_authorization(approval: dict[str, Any]) -> dict[str, Any]:
+    """Skriv baseline-artefaktet for en approval et MENNESKE har godkendt.
+
+    Leverancen efterproeves igen mod den godkendte baseline: er trae eller diff-checksum
+    en anden nu, skrives intet og approvalen er brugt forgaeves.
+    """
+    if approval.get("kind") != BASELINE_APPROVAL_KIND or approval.get("tool_name") != BASELINE_TOOL_NAME:
+        return {"status": "ignored"}
+    from core.runtime import db_agent_approvals as appr
+    try:
+        args = json.loads(approval.get("arguments_json") or "{}")
+    except (TypeError, ValueError):  # ulaeselige argumenter er en afvisning, ikke en undtagelse
+        return {"status": "failed", "reason": "argumenterne kunne ikke laeses"}
+    m = _delivery_baseline_manifest(owner_user_id=approval["owner_user_id"],
+                                    assignment_id=approval["assignment_id"],
+                                    base_sha=str(args.get("base_sha") or ""),
+                                    reason=str(args.get("reason") or ""))
+    if m.get("status") != "ok":
+        return {"status": "failed", "reason": str(m.get("error") or m.get("code") or "manifestet kunne ikke beregnes")}
+    now = m["manifest"]
+    for key in ("source_sha", "tree_sha", "diff_sha256", "files"):
+        if now.get(key) != args.get(key):
+            return {"status": "failed", "reason": "leverancen matcher ikke den godkendte baseline"}
+    if not appr.consume(approval_id=approval["approval_id"], digest=approval["args_digest"]):
+        return {"status": "not_consumed"}
+    manifest = {**now, "authorized_by": str(approval.get("decided_by") or approval["owner_user_id"])}
+    try:
+        art.write_artifact(agent_id=m["agent_id"], run_id=m["run_id"], name=DELIVERY_BASELINE_ARTIFACT,
+                           data=json.dumps(manifest, ensure_ascii=False, indent=2),
+                           assignment_id=approval["assignment_id"], owner_user_id=approval["owner_user_id"])
+    except Exception:  # noqa: BLE001 - en ikke-gemt baseline er en afvisning
+        logger.warning("den autoriserede baseline kunne ikke gemmes for %s", approval["assignment_id"], exc_info=True)
+        return {"status": "failed", "reason": "den autoriserede baseline kunne ikke gemmes"}
+    return {"status": "ok", **manifest}
+
+def review_transfer(*, worktree: dict[str, Any], requirements: str) -> dict[str, Any]:
+    """Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum.
+
+    ``status == "ok"`` er forudsaetningen for at sende et review. En manglende, tom eller
+    ikke-verificerbar diff er en AFVISNING foer modelkaldet - ikke en advarsel i prompten.
+    """
+    _src = _delivery_head(worktree)
+    if _src.get("status") != "ok":
+        return {"status": "unavailable",
+                "reason": str(_src.get("reason") or "leverancen har ingen commit at reviewe")}
+    gitdir = str(_src["gitdir"])
+    source = str(_src["source_sha"])
+    repo = str(worktree.get("repo_path") or "")
+    repo_gitdir = os.path.join(repo, ".git") if repo and os.path.isdir(os.path.join(repo, ".git")) else repo
+    # 16/12-2026: at en commit FINDES i objektlageret er ikke det samme som at den er
+    # assignmentets AFTALTE grundlag. Worktree'et bærer sin base_commit fra oprettelsen;
+    # den skal være en forfader til source, ellers er leverancen ikke til at afgraense.
+    # En forkert registreret base maa ikke gaettes frem: den korrigeres gennem
+    # ``authorize_delivery_baseline`` og laeses herfra som det autoritative grundlag.
+    auth = _authorized_baseline(worktree)
+    if auth:
+        if str(auth.get("source_sha") or "") != source:
+            return {"status": "unavailable",
+                    "reason": "den autoriserede baseline gaelder en anden commit end leverancens HEAD"}
+        agreed = str(auth.get("base_sha") or "").strip()
+    else:
+        agreed = str(worktree.get("base_commit") or "").strip()
+    if not agreed:
+        return {"status": "unavailable",
+                "reason": "assignmentet har ingen aftalt base-commit - leverancen kan ikke afgraenses"}
+    if _git_bytes(repo_gitdir, ["cat-file", "-t", agreed]) is None:
+        return {"status": "unavailable",
+                "reason": "den aftalte base-commit findes ikke i hovedrepoet"}
+    if _git_bytes(gitdir, ["merge-base", "--is-ancestor", agreed, source]) is None:
+        return {"status": "unavailable",
+                "reason": "den aftalte base-commit er ikke forfader til leverancen - tvetydigt grundlag"}
+    base = agreed
+    raw = _git_bytes(gitdir, ["diff", "--binary", "--no-ext-diff", f"{base}..{source}"])
+    if raw is None:
+        return {"status": "unavailable", "reason": "git kunne ikke generere leverancens diff"}
+    if not raw.strip():
+        return {"status": "unavailable", "reason": "leverancens diff er tom"}
+    tree = (_git_bytes(gitdir, ["rev-parse", f"{source}^{{tree}}"]) or b"").decode().strip()
+    names = (_git_bytes(gitdir, ["diff", "--name-status", "--no-renames", f"{base}..{source}"])
+             or b"").decode("utf-8", "replace")
+    file_status = []
+    for line in names.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        file_status.append({"status": parts[0].strip()[:1], "path": parts[-1]})
+    diff_sha = hashlib.sha256(raw).hexdigest()
+    if auth:
+        if str(auth.get("tree_sha") or "") != tree:
+            return {"status": "unavailable",
+                    "reason": "leverancen matcher ikke den autoriserede baseline (trae)"}
+        if str(auth.get("diff_sha256") or "") != diff_sha:
+            return {"status": "unavailable",
+                    "reason": "leverancen matcher ikke den autoriserede baseline (diff-checksum)"}
+    return {"status": "ok", "gitdir": gitdir, "source_sha": source, "base_sha": base,
+            "tree_sha": tree, "diff": raw, "diff_sha256": diff_sha,
+            "files": [f["path"] for f in file_status], "file_status": file_status,
+            "source_kind": str(_src.get("kind") or ""),
+            "baseline_authorized": bool(auth),
+            "requirements_sha256": hashlib.sha256(requirements.encode("utf-8")).hexdigest()}
+
+
+def _store_review_transfer(*, owner_user_id: str, assignment_id: str, agent_id: str,
+                           run_id: str, transfer: dict[str, Any]) -> dict[str, str]:
+    """Gem den komplette diff og dens manifest som artefakter. Fejl her er en afvisning."""
+    manifest = {k: transfer[k] for k in ("source_sha", "base_sha", "tree_sha", "diff_sha256",
+                                         "files", "requirements_sha256")}
+    manifest["diff_chars"] = len(transfer["diff"])
+    manifest["builder_assignment_id"] = assignment_id
+    manifest["builder_run_id"] = run_id
+    manifest["source_gitdir"] = str(transfer.get("gitdir") or "")
+    manifest["source_kind"] = str(transfer.get("source_kind") or "")
+    try:
+        if run_id and agent_id:
+            diff_rec = art.write_artifact(agent_id=agent_id, run_id=run_id, name=REVIEW_DIFF_ARTIFACT,
+                                          data=transfer["diff"], assignment_id=assignment_id,
+                                          owner_user_id=owner_user_id)
+            rec = art.write_artifact(agent_id=agent_id, run_id=run_id, name=REVIEW_TRANSFER_ARTIFACT,
+                                     data=json.dumps(manifest, ensure_ascii=False, indent=2),
+                                     assignment_id=assignment_id, owner_user_id=owner_user_id)
+            path = str(rec.get("path") or "")
+            diff_path = str(diff_rec.get("path") or "")
+            if not path or not os.path.isfile(path) or not diff_path or not os.path.isfile(diff_path):
+                logger.warning("review-overdragelsen blev ikke skrevet til disk for %s", assignment_id)
+                return {}
+            # 16/12-2026: verificér den FAKTISKE diff-fil paa disk - en reference er ikke bevis.
+            try:
+                with open(diff_path, "rb") as fh:
+                    on_disk = fh.read()
+            except OSError:
+                logger.warning("review-diff-artefaktet kunne ikke laeses for %s", assignment_id)
+                return {}
+            if hashlib.sha256(on_disk).hexdigest() != str(transfer.get("diff_sha256") or ""):
+                logger.warning("review-diff-artefaktets checksum matcher ikke overdragelsen for %s", assignment_id)
+                return {}
+            return {"path": path, "diff_path": diff_path, "diff_sha256": transfer["diff_sha256"],
+                    "ref": art.artifact_ref(run_id, REVIEW_TRANSFER_ARTIFACT),
+                    "diff_ref": art.artifact_ref(run_id, REVIEW_DIFF_ARTIFACT)}
+    except Exception:  # noqa: BLE001 - en ikke-gemt overdragelse maa ikke blive et review
+        logger.warning("review-overdragelsen kunne ikke gemmes for %s", assignment_id, exc_info=True)
+    return {}
+
+
+def _sandbox_read_probe(provider: str, *, root: str, path: str, want_sha256: str) -> dict[str, Any]:
+    """Efterprøv at LÆSE ``path`` inde i ruttens FAKTISKE sandkasse og sammenlign sha256.
+
+    (16/12/2026) Executable, værktøjsliste og værten os.access er ikke bevis: sandkassen
+    kan nægte læsningen alligevel. Vi koerer den samme indpakning ruten bruger —
+    codex' ``sandbox`` eller agys ``bwrap`` — med ``sha256sum`` og sammenligner med
+    overdragelsens checksum. Ruter uden en ekstern sandkasse at efterprøve i afvises.
+    """
+    import subprocess
+
+    from core.services.agent_cli_backend import resolve_executable
+
+    exe = resolve_executable(provider)
+    if not exe:
+        return {"ok": False, "reason": f"CLI-executable for {provider} findes ikke"}
+    sha_bin = "/usr/bin/sha256sum"
+    if provider == "codex-cli":
+        cmd = [exe, "sandbox", "--", sha_bin, path]
+    elif provider == "agy-cli":
+        from core.services.agent_cli_agy import _writable_state_dirs, bwrap_executable
+        bw = bwrap_executable()
+        if not bw:
+            return {"ok": False, "reason": "bwrap findes ikke - agy-sandkassen kan ikke efterproeves"}
+        wrapped = [bw, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
+        for d in _writable_state_dirs():
+            wrapped += ["--bind", d, d]
+        cmd = [*wrapped, "--chdir", root or "/", sha_bin, path]
+    else:
+        return {"ok": False,
+                "reason": f"ruten {provider} har ingen ekstern sandkasse at efterproeve laesningen i"}
+    try:
+        proc = subprocess.run(cmd, cwd=root or None, capture_output=True, text=True, timeout=120)
+    except Exception as exc:  # noqa: BLE001 - en probe der ikke kan koeres er en afvisning
+        return {"ok": False, "reason": f"sandkasse-proben kunne ikke koeres: {type(exc).__name__}"}
+    out = (proc.stdout or "").strip().split()
+    got = out[0] if out else ""
+    if proc.returncode != 0 or got != want_sha256:
+        return {"ok": False, "reason": f"sandkassen kunne ikke laese den gemte diff (exit {proc.returncode})"}
+    return {"ok": True}
+
+
+def _reviewer_access_preflight(*, worktree: dict[str, Any], transfer_refs: dict[str, str],
+                               diff_afkortet: bool, model: str,
+                               owner_user_id: str = "", origin_session_id: str = "",
+                               projection: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer?
+
+    Ruten afgoeres af ``model`` med samme ``cli_route`` som facaden bruger:
+    * CLI-ruter (claude-cli/codex-cli/agy-cli) koerer som samme OS-bruger paa vaerten med
+      builderens bevarede worktree som cwd; laesning er tilladt i deres read-only sandkasse.
+    * Agent-puljen koerer i en worker hvis filvaerktoejer er bundet til sessionens
+      workspace-rod (mandatet); en sti uden for roden afvises mekanisk (MANDATE_DENIED).
+
+    Derudover verificeres den FAKTISKE diff-artefakt: fil, stoerrelse og checksum mod
+    overdragelsen. En manglende adgang er en afvisning foer modelkaldet - ikke en advarsel.
+    """
+    from core.services.agent_cli_backend import cli_route, _cli_tools_for_policy, resolve_executable
+    from core.services.agent_runtime_base import tools_for_policy
+
+    route = cli_route(model)
+    if route:
+        provider = route[0]
+        cli_tools = [t.strip() for t in _cli_tools_for_policy("read-only-runtime").split(",") if t.strip()]
+        if not (set(cli_tools) & {"Read", "Bash"}):
+            return {"status": "unavailable", "reason": f"CLI-ruten {provider} har ingen laesevaerktoejer"}
+        if not resolve_executable(provider):
+            return {"status": "unavailable", "reason": f"CLI-executable for {provider} findes ikke"}
+        rute_navn = provider
+
+        def kan_laese(p: str) -> bool:
+            return bool(p) and os.path.exists(p) and os.access(p, os.R_OK)
+    else:
+        rolle_vaerktoejer = set(tools_for_policy("read-only-runtime"))
+        if not (rolle_vaerktoejer & {"read_file", "search", "find_files"}):
+            return {"status": "unavailable", "reason": "reviewer-rollen har ingen laesevaerktoejer"}
+        roots: list[str] = []
+        if owner_user_id and origin_session_id:
+            try:
+                from core.services import agent_task_facade as _facade
+                _, ws = _facade._session_scope(owner_user_id, origin_session_id)
+                ws = os.path.realpath(ws) if ws else ""
+                roots = [ws] if ws else []
+            except Exception:  # noqa: BLE001 - ukendt rod er ingen adgang
+                logger.warning("kunne ikke afgoere reviewerens workspace-rod", exc_info=True)
+        rute_navn = "agent-puljen"
+
+        def kan_laese(p: str) -> bool:
+            if not p or not roots:
+                return False
+            rp = os.path.realpath(p)
+            return any(rp == r or rp.startswith(r.rstrip("/") + "/") for r in roots)
+
+    path = str(worktree.get("path") or "")
+    if not path or not os.path.isdir(path):
+        if diff_afkortet:
+            return {"status": "unavailable",
+                    "reason": "worktree-stien findes ikke og diffen er afkortet - resten er utilgaengeligt"}
+    elif not diff_afkortet and not os.access(path, os.R_OK | os.X_OK):
+        return {"status": "unavailable", "reason": "worktree-stien er ikke laesbar for revieweren"}
+    if diff_afkortet:
+        if path and os.path.isdir(path) and not kan_laese(path):
+            return {"status": "unavailable",
+                    "reason": f"worktree-stien ligger uden for det reviewerens rute ({rute_navn}) kan laese"}
+        diff_path = str(transfer_refs.get("diff_path") or "")
+        if not diff_path or not os.path.isfile(diff_path):
+            return {"status": "unavailable",
+                    "reason": "den komplette diff er ikke gemt paa disk - en afkortet prompt kan ikke baere en dom"}
+        try:
+            with open(diff_path, "rb") as fh:
+                on_disk = fh.read()
+        except OSError:  # ulaeselig fil er en afvisning, ikke en undtagelse
+            return {"status": "unavailable", "reason": "den gemte diff kunne ikke laeses"}
+        if hashlib.sha256(on_disk).hexdigest() != str(transfer_refs.get("diff_sha256") or ""):
+            return {"status": "unavailable", "reason": "den gemte diff matcher ikke overdragelsens checksum"}
+        if route:
+            _probe = _sandbox_read_probe(route[0], root=path or "/", path=diff_path,
+                                         want_sha256=str(transfer_refs.get("diff_sha256") or ""))
+            if not _probe.get("ok"):
+                return {"status": "unavailable",
+                        "reason": f"den gemte diff kan ikke laeses gennem {route[0]}-sandkassen: "
+                                  + str(_probe.get("reason") or "ukendt")}
+        elif not kan_laese(diff_path):
+            return {"status": "unavailable",
+                    "reason": f"den gemte diff ligger uden for det reviewerens rute ({rute_navn}) kan laese"}
+    if projection:
+        pj_path = str(projection.get("path") or "")
+        if not pj_path or not os.path.isdir(pj_path):
+            return {"status": "unavailable", "reason": "kildeprojektionen findes ikke paa disken"}
+        if not kan_laese(pj_path):
+            return {"status": "unavailable",
+                    "reason": f"kildeprojektionen ligger uden for det reviewerens rute ({rute_navn}) kan laese"}
+        if route:
+            mpath = str(projection.get("manifest_path") or "")
+            _probe = _sandbox_read_probe(route[0], root=pj_path, path=mpath,
+                                         want_sha256=str(projection.get("manifest_sha256") or ""))
+            if not _probe.get("ok"):
+                return {"status": "unavailable",
+                        "reason": f"kildeprojektionen kan ikke laeses gennem {route[0]}-sandkassen: "
+                                  + str(_probe.get("reason") or "ukendt")}
+    return {"status": "ok"}
+
 def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assignment_id: str, requirements: str,
                     parent_run_id: str = "", budget_tokens: int = 0, idempotency_key: str = "",
-                    parent_agent_id: str = "jarvis") -> dict[str, Any]:
+                    parent_agent_id: str = "jarvis", model: str = "") -> dict[str, Any]:
     """Start en uafhaengig reviewer af en builders FAERDIGE arbejde."""
     if (bad := svc._guard(owner_user_id, origin_session_id)):
         return bad
     requirements = (requirements or "").strip()
     if not requirements:
         return _err("INVALID_SCOPE", "kravene til reviewen mangler")
+    # 16/12-2026: model="" overlod routing til agent-puljen. For platformsejeren er
+    # ruten nu et bevidst valg; andre ejere kan ikke bruge owner-only-ruter og faar puljen.
+    if not str(model or "").strip():
+        from core.services.agent_model_policy import is_platform_owner
+        if is_platform_owner(owner_user_id):
+            model = REVIEW_MODEL
     from core.runtime import db_agent_contract as c
     b = c.get_assignment(assignment_id=(builder_assignment_id or "").strip(), owner_user_id=owner_user_id)
     if b is None or b["origin_session_id"] != origin_session_id:
@@ -545,9 +1132,7 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # Krav 11 (14/12-2026): revieweren faar et UDDRAG af diffen, men evidens-hashen skal
     # daekke HELE artefaktet - ellers er en aendring efter uddragsgraensen usynlig for
     # noeglen og den gamle dom replay'es paa et aendret arbejde.
-    _diff_full, _diff_sha = _read(owner_user_id, b["assignment_id"], "diff.patch", 4_000_000, run_id=_run)
     _changes_full, _changes_sha = _read(owner_user_id, b["assignment_id"], "changes.json", 4_000_000, run_id=_run)
-    diff = _diff_full[:EVIDENCE_DIFF_CHARS]
     changes = _changes_full[:6000]
     evidence = [f"KRAV TIL ARBEJDET:\n{requirements}"]
     # Revieweren skal kunne LÆSE koden, ikke lede efter den. Uden denne sti fik den
@@ -559,26 +1144,123 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     _wt = _wtm.get_for_assignment(owner_user_id=owner_user_id,
                                   assignment_id=b["assignment_id"]) or {}
     _wt_path = str(_wt.get("path") or "")
-    # Frisk diff fra worktreet mod base foretraekkes frem for artefakten, som kan vaere tom eller
-    # foraeldet (0-byte diff.patch, 11/12-2026). Kan den ikke laeses, bruges artefakten.
-    _fresh_bytes = _fresh_worktree_diff_bytes(_wt)
-    _fresh = _fresh_bytes.decode("utf-8", "replace") if _fresh_bytes is not None else ""
-    if _fresh:
-        _diff_full = _fresh
-        diff = _diff_full[:EVIDENCE_DIFF_CHARS]
-    if _wt_path and os.path.isdir(_wt_path):
+    # 16/12-2026: overdragelsen er leverancens EGEN commit-range, ikke hele grenen mod
+    # worktree-basen. Findes den ikke, bruges artefakt-diffen - og grundlaget siges hoejt.
+    _transfer = review_transfer(worktree=_wt, requirements=requirements)
+    if _transfer.get("status") == "ok":
+        _diff_full = _transfer["diff"].decode("utf-8", "replace")
+        _diff_sha = str(_transfer.get("diff_sha256") or "")
+        _transfer_refs = _store_review_transfer(
+            owner_user_id=owner_user_id, assignment_id=b["assignment_id"],
+            agent_id=str(b.get("agent_id") or ""), run_id=_run, transfer=_transfer)
+        if not _transfer_refs:
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "review-overdragelsen kunne ikke gemmes holdbart - intet review sendes")
+        _leverance_note = ("LEVERANCEN: commit " + _transfer["source_sha"] + " oven paa "
+                           + _transfer["base_sha"] + " (tree " + _transfer["tree_sha"] + ", "
+                           + str(len(_transfer["files"])) + " filer).")
+    else:
+        # 16/12-2026: en leverance med commits i agentens private gitdir maa ikke falde
+        # tilbage til worktree-/artefakt-diffen (pilot: 759 filer / 8,1 MB). Kan den
+        # autoritative baseline ikke etableres, er svaret en AFVISNING.
+        if _private_gitdir(_wt) or _delivery_head(_wt).get("status") == "ok":
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "leverancen har commits i en commit-vej (worktree eller privat gitdir), men "
+                        "dens autoritative baseline kunne ikke etableres ("
+                        + str(_transfer.get("reason") or "ukendt")
+                        + ") - en forkert registreret baseline skal korrigeres gennem en eksplicit, "
+                          "autoriseret overdragelse; intet review sendes")
+        _diff_full, _diff_sha = _read(owner_user_id, b["assignment_id"], "diff.patch",
+                                      DIFF_ARTIFACT_LIMIT, run_id=_run)
+        # Frisk diff fra worktreet mod base, naar commit-grundlaget ikke findes (0-byte
+        # diff.patch, 11/12-2026). Den kan ikke afgraenses til leverancen og er derfor
+        # kun naestbedste: commit-range-overdragelsen ovenfor vinder altid.
+        _fresh_bytes = _fresh_worktree_diff_bytes(_wt)
+        _fresh = _fresh_bytes.decode("utf-8", "replace") if _fresh_bytes is not None else ""
+        if _fresh:
+            _diff_full = _fresh
+            _diff_sha = hashlib.sha256(_fresh_bytes).hexdigest()
+        if not _diff_full.strip():
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "review-overdragelsen kan ikke etableres: "
+                        + str(_transfer.get("reason") or "ukendt") + ", og intet diff-artefakt findes")
+        _transfer_refs = {}
+        _leverance_note = ("LEVERANCEN: intet commit-grundlag ("
+                           + str(_transfer.get("reason") or "ukendt")
+                           + ") - grundlaget er builderens diff-artefakt alene, uden verificeret "
+                           "base/source/tree.")
+    diff = _diff_full[:EVIDENCE_DIFF_CHARS]
+    _diff_afkortet = len(_diff_full) > EVIDENCE_DIFF_CHARS
+    # 16/12-2026: en gemt artefakt-referanse er IKKE bevis for at revieweren kan laese
+    # den. Preflight spoerger den konkrete rutes autoriserede vaerktoejer: kan den naa
+    # worktree-stien og den gemte diff? Ellers afvises foer modelkaldet - en afkortet
+    # prompt maa ikke kunne ende i en godkendelse af materiale revieweren ikke saa.
+    # 17/12-2026: revieweren skal laese en uforanderlig kildeprojektion af den FAKTISKE
+    # source-commit - et korrekt staged trae beviser kun at index matcher traeet.
+    _proj: dict[str, Any] = {}
+    if _transfer.get("status") == "ok" and str(_transfer.get("gitdir") or ""):
+        _proj = _build_source_projection(
+            worktree=_wt, source_sha=str(_transfer.get("source_sha") or ""),
+            tree_sha=str(_transfer.get("tree_sha") or ""),
+            assignment_id=str(b["assignment_id"] or ""),
+            gitdir=str(_transfer.get("gitdir") or ""))
+        if _proj.get("status") != "ok":
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "kildeprojektionen af source-committen kunne ikke etableres: "
+                        + str(_proj.get("reason") or "ukendt") + " - intet review sendes")
+    _adgang = _reviewer_access_preflight(worktree=_wt, transfer_refs=_transfer_refs,
+                                         diff_afkortet=_diff_afkortet, model=model,
+                                         owner_user_id=owner_user_id,
+                                         origin_session_id=origin_session_id,
+                                         projection=_proj or None)
+    if _adgang.get("status") != "ok":
+        return _err("EVIDENCE_UNAVAILABLE",
+                    "revieweren kan ikke tilgaa materialet gennem sin rutes vaerktoejer: "
+                    + str(_adgang.get("reason") or "ukendt"))
+    # 16/12-2026: reviewerens checkout skal afspejle den reviewede source-commit.
+    # Worktree-filerne er det revieweren laeser; matcher deres trae ikke leverancens,
+    # ser revieweren en anden kode end den overdragelsen binder dommen til.
+    if not _proj and _transfer.get("status") == "ok" and _wt_path and os.path.isdir(_wt_path):
+        _wt_tree = _worktree_staged_tree(_wt_path)
+        _want_tree = str(_transfer.get("tree_sha") or "")
+        if not _wt_tree or _wt_tree != _want_tree:
+            return _err("EVIDENCE_UNAVAILABLE",
+                        "reviewerens checkout afspejler ikke leverancens source-commit "
+                        f"({_wt_tree[:12] or 'utmaaleligt'} mod {_want_tree[:12]}) - "
+                        "intet review sendes")
+    _grundlag_sha = str(_wt.get("base_commit") or "")
+    if _transfer.get("status") == "ok":
+        _grundlag_sha = str(_transfer.get("source_sha") or _grundlag_sha)
+    if _proj.get("status") == "ok":
+        evidence.append(
+            "KODEN LIGGER HER (uforanderlig kildeprojektion af source-commit "
+            f"{_grundlag_sha[:12]}, træ {str(_proj.get('tree_sha') or '')[:12]} — læs filer "
+            "direkte på denne sti):\n"
+            f"{_proj['path']}\n"
+            "Projektionen er udtrukket fra agentens private gitdir, og dens træ er målt igen "
+            "mod leverancens. Led IKKE efter repository'et — det er allerede fundet.")
+    elif _wt_path and os.path.isdir(_wt_path):
         evidence.append(
             "KODEN LIGGER HER (builderens worktree, læs filer direkte på denne sti):\n"
             f"{_wt_path}\n"
             "Led IKKE efter repository'et — det er allerede fundet, og et søg på / eller /repo "
             "finder det ikke. Grundlag: "
-            f"{str(_wt.get('base_commit') or '')[:12]}.")
+            f"{_grundlag_sha[:12]}.")
     else:
         evidence.append(
             "KODEN: builderens worktree findes ikke længere på disken "
             f"(status: {str(_wt.get('status') or 'intet worktree')}). Efterprøv derfor mod "
             "diffen nedenfor alene, og skriv eksplicit hvis en påstand ikke kan afgøres uden filerne.")
-    evidence.append("FAKTISKE AENDRINGER (diff):\n" + (diff or "(ingen diff-artefakt - arbejdet kan ikke efterproeves)"))
+    if _diff_afkortet:
+        evidence.append(
+            "DIFFEN ER AFKORTET: nedenfor staar " + f"{EVIDENCE_DIFF_CHARS} af {len(_diff_full)} tegn. "
+            "Uddraget er ORIENTERING og kan ikke alene baere en godkendelse af en stoerre aendring. "
+            "Den komplette diff ligger i artefaktet "
+            + str(_transfer_refs.get("diff_ref") or "diff.patch")
+            + " (sha256 " + _diff_sha + ") og paa "
+            + str(_transfer_refs.get("diff_path") or _transfer_refs.get("path") or "builderens artefakt-mappe") + ".")
+    evidence.append(_leverance_note + "\nFAKTISKE AENDRINGER (diff):\n"
+                    + (diff or "(ingen diff - arbejdet kan ikke efterproeves)"))
     if changes:
         evidence.append(f"AENDREDE FILER OG COMMITS:\n{changes}")
     # Older snapshots counted only the private gitdir. Preserve that artifact,
@@ -592,9 +1274,7 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
     # F03 (14/12-2026): evidensgrundlaget bindes i noeglen. Samme krav mod en aendret
     # diff er en ANDEN anmodning - ikke et replay af den gamle dom.
     _evidence_parts = [_diff_full, _changes_full, claim]
-    if _fresh_bytes:
-        _evidence_parts.append(hashlib.sha256(_fresh_bytes).hexdigest())
-    elif _diff_sha:
+    if _diff_sha:
         _evidence_parts.append(_diff_sha)
     if _changes_sha:
         _evidence_parts.append(_changes_sha)
@@ -636,7 +1316,7 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
             owner_user_id=owner_user_id, origin_session_id=origin_session_id,
             parent_run_id=parent_run_id, parent_agent_id=parent_agent_id,
             description="\n\n".join(evidence), prompt=_goal, subagent_type="reviewer",
-            model="", run_in_background=False, budget_tokens=budget_tokens,
+            model=model, run_in_background=False, budget_tokens=budget_tokens,
             # F01 (14/12-2026): forsoegs-nummeret skal ind i canonical, ellers udleder
             # derive() samme mandate_id for forsoeg 2 som for forsoeg 1 og rammer UNIQUE.
             # Krav 11 (14/12-2026): evidens-hashen skal ogsaa ind i team_id - ellers
@@ -673,9 +1353,9 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
         # so a reviewer that read D1 could have its verdict recorded against D2.
         from core.runtime import db_agent_approvals as _appr
         try:
-            if not _fresh_bytes:
-                raise ValueError("ingen frisk diff at binde reviewet til")
-            _hash = hashlib.sha256(_fresh_bytes).hexdigest()
+            if not _diff_sha:
+                raise ValueError("ingen diff at binde reviewet til")
+            _hash = _diff_sha
             _appr.freeze_review_basis(
                 reviewer_assignment_id=str(out.get("assignment_id") or ""),
                 builder_assignment_id=b["assignment_id"], builder_run_id=_run,

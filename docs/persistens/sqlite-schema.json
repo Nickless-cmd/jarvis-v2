@@ -1119,7 +1119,7 @@
       ]
     },
     "agent_assignments": {
-      "digest": "d8:55:31:fc:dc:c5:e7:d3:85:71:ab:5b:7d:54:a5:12:1f:66:9a:a3:58:ea:da:2b:8f:d9:67:0d:5c:eb:1c:fa",
+      "digest": "6a:85:f7:ed:34:54:d2:56:6a:49:85:df:c2:5b:80:6d:87:06:0a:e7:bd:59:94:8a:27:59:60:62:2c:78:2d:d0",
       "schema": {
         "columns": [
           {
@@ -1139,7 +1139,31 @@
             "hidden": 0
           },
           {
+            "name": "base_branch",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "base_commit",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "base_ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "base_repo",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -1172,6 +1196,14 @@
           },
           {
             "name": "deadline_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "delivery_check_json",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -3937,7 +3969,7 @@
       ]
     },
     "agent_result_outbox": {
-      "digest": "89:08:66:dd:90:21:40:0e:0a:f5:0d:4c:47:4c:fa:1e:b6:5c:fb:52:da:d8:87:b6:e9:ca:7e:df:d1:e0:07:c3",
+      "digest": "15:b3:85:11:b6:82:ad:ee:93:2c:f8:a2:69:47:58:33:3b:e8:22:1c:73:93:63:e2:f8:eb:51:ac:0e:6b:5b:69",
       "schema": {
         "columns": [
           {
@@ -3945,6 +3977,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "claim_token",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -3974,6 +4014,14 @@
           },
           {
             "name": "last_run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "lease_expires_at",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -4025,6 +4073,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "processed_checkpoint_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -22645,6 +22701,118 @@
           }
         ],
         "indexes": []
+      },
+      "created_at_formats": []
+    },
+    "flade_action_receipt_migration": {
+      "digest": "a9:7c:df:99:4b:af:9f:c4:12:ea:96:e5:ee:61:79:55:c1:25:bc:b1:9f:16:26:3f:0a:b1:74:56:fd:c2:4a:3b",
+      "schema": {
+        "columns": [
+          {
+            "name": "applied_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "id",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          }
+        ],
+        "indexes": []
+      },
+      "created_at_formats": []
+    },
+    "flade_action_receipts": {
+      "digest": "62:38:66:fc:32:81:56:b3:ea:9f:7e:cc:6a:a1:36:93:0e:41:dd:a8:ec:b5:c5:da:ba:1a:b4:ed:0f:96:cd:27",
+      "schema": {
+        "columns": [
+          {
+            "name": "action_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 3,
+            "hidden": 0
+          },
+          {
+            "name": "conversation",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "outcome",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "payload_hash",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "principal",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "workspace",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_flade_action_receipts_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "principal",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "conversation",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "action_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
       },
       "created_at_formats": []
     },

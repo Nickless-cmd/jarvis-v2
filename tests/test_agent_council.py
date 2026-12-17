@@ -282,11 +282,17 @@ def test_the_reviewer_gets_the_actual_diff_and_the_builders_claim_is_labelled_a_
 
 
 def test_a_builder_without_a_diff_artifact_is_reported_as_unverifiable(rv):
+    """16/12-2026: en manglende diff er en AFVISNING foer modelkaldet, ikke en advarsel.
+
+    Den gamle form sendte revieweren afsted med «ingen diff-artefakt» i prompten; den
+    brugte saa sit budget paa at lede efter koden. Maalt 14/12-2026: fem reviewere,
+    ca. 426.000 tokens, nul reviews.
+    """
     b = rv.builder(diff="", changes="")
     out = rv.review(b["assignment_id"])
-    assert out["evidence"]["diff_chars"] == 0 and out["evidence"]["has_changes"] is False
+    assert out["status"] == "error" and out["code"] == "EVIDENCE_UNAVAILABLE"
     rv.cn.run_all()
-    assert any("ingen diff-artefakt - arbejdet kan ikke efterproeves" in p for p in rv.cn.prompts_)
+    assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
 
 
 @pytest.mark.parametrize("mut,code", [
@@ -660,12 +666,13 @@ def test_review_supplerer_aeldre_tom_commitliste_med_faktisk_worktree_commit(rv,
         "'retained', '2026-12-14T00:00:00Z', '2026-12-14T00:00:00Z')",
         (b["assignment_id"], b["agent_id"], O, str(tmp_path), base, str(tmp_path), str(tmp_path / ".git")))
     conn.commit()
-    assert rv.review(b["assignment_id"])["status"] == "accepted"
+    # 16/12-2026: uden agentens private gitdir kan leverancens commit-range ikke
+    # etableres. Grundlaget ville vaere artefakt-diffen alene - og den vej er nu en
+    # AFVISNING foer modelkaldet, ikke en advarsel i prompten.
+    afvist = rv.review(b["assignment_id"])
+    assert afvist["status"] == "error" and afvist["code"] == "EVIDENCE_UNAVAILABLE"
     rv.cn.run_all()
-    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][0]
-    assert '{"commits": []}' in prompt  # immutable historic artifact
-    assert "NUVAERENDE COMMITS I BUILDERENS WORKTREE" in prompt
-    assert commit in prompt
+    assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
 
 
 # --- F01/F03 (14/12-2026): review-noeglen binder evidensgrundlaget og et nyt forsoeg ---
@@ -802,15 +809,19 @@ def test_a_change_after_the_diff_excerpt_limit_is_still_a_new_evidence_basis(rv)
 
     stor = "diff --git a/x b/x\n+" + ("a" * (EVIDENCE_DIFF_CHARS + 100))
     b = rv.builder(diff=stor)
-    a1 = rv.review(b["assignment_id"])
-    assert a1["status"] == "accepted"
+    # 16/12-2026: en afkortet diff kan ikke alene baere en dom. Uden et worktree at
+    # laese resten i er svaret en AFVISNING - det er den nye kontrakt.
+    afvist = rv.review(b["assignment_id"])
+    assert afvist["status"] == "error" and afvist["code"] == "EVIDENCE_UNAVAILABLE"
+    # 16/12-2026: en afkortet diff uden gemt komplet kopi afvises - baade foer og efter
+    # en aendring i halen. Det der skal holde er at de to afvisninger er FORSKELLIGE
+    # grundlag, ikke at den anden slipper igennem.
     run = rv.cn.c_._conn().execute(
         "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
     art.write_artifact(name="diff.patch", data=stor + "\n+halen er aendret",
                        agent_id=b["agent_id"], run_id=run, assignment_id=b["assignment_id"], owner_user_id=O)
     a2 = rv.review(b["assignment_id"])
-    assert a2["status"] == "accepted" and a2["replayed"] is False
-    assert a2["assignment_id"] != a1["assignment_id"]
+    assert a2["status"] == "error" and a2["code"] == "EVIDENCE_UNAVAILABLE"
 
 
 def test_a_changed_file_list_invalidates_the_review_basis(rv):
@@ -915,7 +926,7 @@ def test_two_review_requests_sum_their_reservations_on_the_parent(rv):
     assert a1["status"] == "accepted" and a2["status"] == "accepted"
     assert a1["assignment_id"] != a2["assignment_id"]
     snap = budget_snapshot("jarvis", R)
-    assert snap.reserved_tokens == 2 * 16_000, snap.reserved_tokens
+    assert snap.reserved_tokens == 2 * 120_000, snap.reserved_tokens
 
 
 def test_a_review_with_zero_requested_budget_gets_the_effective_role_budget(rv):
@@ -926,7 +937,7 @@ def test_a_review_with_zero_requested_budget_gets_the_effective_role_budget(rv):
     row = rv.cn.c_._conn().execute(
         "SELECT budget_json FROM agent_assignments WHERE assignment_id=?",
         (out["assignment_id"],)).fetchone()
-    assert json.loads(row["budget_json"])["tokens"] == 16_000
+    assert json.loads(row["budget_json"])["tokens"] == 120_000
 
 
 def test_a_review_key_from_another_session_cannot_cross_the_builders_session(rv):
@@ -939,7 +950,12 @@ def test_a_review_key_from_another_session_cannot_cross_the_builders_session(rv)
 
 
 def test_review_uses_fresh_worktree_diff_and_binds_its_full_tail(rv, tmp_path, monkeypatch):
-    """An empty final artifact uses the fresh diff; its tail changes review identity."""
+    """En afkortet diff uden gemt komplet kopi er en AFVISNING - ikke en advarsel.
+
+    16/12-2026: den friske worktree-diff var naestbedste grundlag naar commit-rangen
+    ikke fandtes. Nu er den vej lukket: en afkortet diff kan ikke alene baere en dom,
+    og en aendring efter uddraget maa ikke kunne skjules bag en 20.000-tegns prompt.
+    """
     from core.services import agent_worktrees, agent_worktree_git
 
     b = rv.builder(diff="")
@@ -951,15 +967,12 @@ def test_review_uses_fresh_worktree_diff_and_binds_its_full_tail(rv, tmp_path, m
     diffs = [b"diff --git a/x b/x\n+fresh\n" + b"a" * 4_000_000 + b"one"]
     monkeypatch.setattr(agent_worktree_git, "review_diff_against", lambda *a: diffs[0])
     first = rv.review(b["assignment_id"])
-    assert first["status"] == "accepted"
+    assert first["status"] == "error" and first["code"] == "EVIDENCE_UNAVAILABLE"
     rv.cn.run_all()
-    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][-1]
-    assert "+fresh" in prompt
+    assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
     diffs[0] = diffs[0][:-3] + b"two"
     second = rv.review(b["assignment_id"])
-    assert second["status"] == "accepted"
-    assert second["replayed"] is False
-    assert second["assignment_id"] != first["assignment_id"]
+    assert second["status"] == "error" and second["code"] == "EVIDENCE_UNAVAILABLE"
 
 
 def test_dispatch_review_does_not_change_the_builders_index(rv, tmp_path, monkeypatch):
@@ -1032,7 +1045,12 @@ def test_artifact_tail_after_four_million_characters_changes_review_basis(rv, na
     prefix = "evidence\n" + "x" * 4_000_000
     b = rv.builder(diff=prefix + "one" if name == "diff.patch" else "diff",
                    changes=prefix + "one" if name == "changes.json" else "changes")
+    # 16/12-2026: en afkortet DIFF uden gemt komplet kopi er en AFVISNING. Et stort
+    # changes.json er derimod ikke afkortet (graensen er 4M), saa den vej gaar igennem.
     first = rv.review(b["assignment_id"])
+    if name == "diff.patch":
+        assert first["status"] == "error" and first["code"] == "EVIDENCE_UNAVAILABLE"
+        return
     assert first["status"] == "accepted"
     run = rv.cn.c_._conn().execute(
         "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
@@ -1042,3 +1060,296 @@ def test_artifact_tail_after_four_million_characters_changes_review_basis(rv, na
     assert second["status"] == "accepted"
     assert second["replayed"] is False
     assert second["assignment_id"] != first["assignment_id"]
+
+
+# --- 16/12-2026: den positive kaede - overdragelse -> review -> persisteret dom -> integrationskontrol ---
+
+def test_hele_kaeden_med_privat_gitdir_autoriseret_baseline_og_stor_diff(rv, tmp_path, monkeypatch):
+    """Positiv kaede: rigtig privat gitdir, autoriseret baseline, diff > 20.000 tegn og
+    reviewer med verificeret adgang. Beviser hele vejen fra overdragelse til persisteret
+    reviewdom og integrationskontrol."""
+    import os
+    import subprocess
+
+    monkeypatch.setenv("HOME", str(tmp_path))  # kildeprojektionen skal ikke i ægte state
+
+    from core.runtime import db_agent_artifacts as art
+    from core.runtime.db_agent_approvals import get_review_basis
+    from core.runtime.db_agent_runtime import update_agent_run
+    from core.services import agent_council as A
+    from core.services import agent_integration as ai
+    from core.services import agent_integration_policy as pol
+    def git(*args, cwd):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                              cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git("init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("base\n")
+    git("add", "-A", cwd=repo)
+    git("commit", "-qm", "base", cwd=repo)
+    base = git("rev-parse", "HEAD", cwd=repo)
+    # forkert registreret base: et senere commit paa main - ikke forfader til leverancen
+    (repo / "a.txt").write_text("base\nsenere\n")
+    git("commit", "-qam", "senere", cwd=repo)
+    wrong = git("rev-parse", "HEAD", cwd=repo)
+
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    (wt / "a.txt").write_text("base\n")
+    (wt / "stor.txt").write_text("x" * 25000 + "\n")
+    pg = tmp_path / "wt.gitdir"
+    subprocess.run(["git", "init", "-q", "--bare", str(pg)], check=True, capture_output=True)
+    (pg / "objects" / "info" / "alternates").write_text(str(repo / ".git" / "objects") + "\n")
+    env = {**os.environ, "GIT_DIR": str(pg), "GIT_WORK_TREE": str(wt),
+           "GIT_INDEX_FILE": str(tmp_path / "pg.idx"),
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    subprocess.run(["git", "add", "-A"], cwd=wt, env=env, check=True, capture_output=True)
+    tree = subprocess.run(["git", "write-tree"], env=env, capture_output=True, text=True, check=True).stdout.strip()
+    source = subprocess.run(["git", "commit-tree", tree, "-p", base, "-m", "leverance"],
+                            env=env, capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["git", "update-ref", "refs/heads/x", source], env=env, check=True, capture_output=True)
+    (pg / "HEAD").write_text("ref: refs/heads/x\n")
+    # 16/12-2026: reviewerens checkout skal afspejle den reviewede source-commit.
+    # Worktree-stien skal derfor vaere en git-worktree hvis stagede trae ER leverancens.
+    (wt / ".git").write_text(f"gitdir: {pg}\n")
+    (pg / "index").write_bytes((tmp_path / "pg.idx").read_bytes())
+
+    b = rv.builder(diff="", changes='{"files":["stor.txt"]}')
+    conn = rv.cn.c_._conn()
+    conn.execute(
+        "INSERT INTO agent_worktrees (worktree_id, assignment_id, agent_id, owner_user_id, target, "
+        "repo_path, base_commit, branch, path, gitdir, status, created_at, updated_at) "
+        "VALUES ('wt-kaede', ?, ?, ?, 'runtime-container', ?, ?, 'agent/x', ?, ?, 'retained', "
+        "'2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z')",
+        (b["assignment_id"], b["agent_id"], O, str(repo), wrong, str(wt), str(repo / ".git")))
+    conn.commit()
+
+    # reviewerens workspace-rod er tmp_path (baade worktree og artefakter ligger under den)
+    monkeypatch.setattr("core.services.agent_task_facade._session_scope",
+                        lambda o, s: ("repo", str(tmp_path)))
+
+    # 1) forkert baseline -> AFVISNING; ingen 759-filers fallback
+    afvist = rv.review(b["assignment_id"])
+    assert afvist["status"] == "error" and afvist["code"] == "EVIDENCE_UNAVAILABLE"
+    rv.cn.run_all()
+    assert not any("FAKTISKE AENDRINGER" in p for p in rv.cn.prompts_)
+
+    # 2) korrektionen kraever et MENNESKES godkendelse: anmodning -> godkendelse i Desk -> artefakt
+    req = A.request_delivery_baseline(owner_user_id=O, origin_session_id=S,
+                                      assignment_id=b["assignment_id"], base_sha=base,
+                                      reason="worktree var oprettet paa en forkert commit")
+    assert req["status"] == "approval_requested", req
+    # en ANMODNING er ikke en autorisation: foer mennesket godkender, er der ingen baseline
+    stadig = rv.review(b["assignment_id"])
+    assert stadig["status"] == "error" and stadig["code"] == "EVIDENCE_UNAVAILABLE"
+    ap = req["approval"]
+    dec = rv.cn.svc_.decide_approval(approval_id=ap["approval_id"], decision="approve",
+                                     actor_user_id=O, actor_kind="human", digest=ap["args_digest"])
+    assert dec["status"] == "ok", dec
+    auth = dec.get("baseline_authorization") or {}
+    assert auth.get("status") == "ok", dec
+    assert auth["base_sha"] == base and auth["source_sha"] == source
+
+    # 3) overdragelsen binder nu den rigtige range
+    wt_row = dict(rv.cn.c_._conn().execute(
+        "SELECT * FROM agent_worktrees WHERE worktree_id='wt-kaede'").fetchone())
+    t = A.review_transfer(worktree=wt_row, requirements="krav")
+    assert t["status"] == "ok", t
+    assert t["base_sha"] == base and t["source_sha"] == source and t["tree_sha"] == tree
+    assert len(t["diff"]) > A.EVIDENCE_DIFF_CHARS
+    assert t["baseline_authorized"] is True
+    assert [f["path"] for f in t["file_status"]] == ["stor.txt"]
+
+    # 4) reviewet sendes med den komplette diff gemt som artefakt
+    review = rv.review(b["assignment_id"])
+    assert review["status"] == "accepted", review
+    assert review["evidence"]["diff_chars"] == A.EVIDENCE_DIFF_CHARS
+    rv.cn.run_all()
+    prompt = [p for p in rv.cn.prompts_ if "FAKTISKE AENDRINGER" in p][-1]
+    assert "DIFFEN ER AFKORTET" in prompt and t["diff_sha256"] in prompt
+    assert f"LEVERANCEN: commit {source} oven paa {base}" in prompt
+    # 17/12-2026: revieweren laeser en uforanderlig kildeprojektion, ikke worktree-stien
+    assert "uforanderlig kildeprojektion" in prompt
+    assert A._review_projection_root() in prompt
+
+    run_id = rv.cn.c_._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=?", (b["assignment_id"],)).fetchone()[0]
+    diff_art = art.read_artifact(owner_user_id=O, ref=art.artifact_ref(run_id, A.REVIEW_DIFF_ARTIFACT),
+                                 limit=4_000_000)
+    assert diff_art["status"] == "ok" and diff_art["sha256"] == t["diff_sha256"]
+    basis = get_review_basis(reviewer_assignment_id=review["assignment_id"])
+    assert basis["diff_sha256"] == t["diff_sha256"]
+
+    # 5) dommen persisteres mod samme evidensgrundlag
+    rrun = rv.cn.c_._conn().execute(
+        "SELECT run_id FROM agent_runs WHERE assignment_id=?", (review["assignment_id"],)).fetchone()[0]
+    text = "Gennemgang faerdig.\nDOM: approved"
+    update_agent_run(rrun, status="completed", output_summary=text,
+                     output_payload_json=json.dumps({"text": text}))
+    rec = pol.record_review(owner_user_id=O, builder_assignment_id=b["assignment_id"],
+                            reviewer_assignment_id=review["assignment_id"], verdict="approved")
+    assert rec["status"] == "ok", rec
+    assert rec["diff_sha256"] == t["diff_sha256"]
+
+    # 6) integrationskontrollen genkender den reviewede leverance
+    snap = ai._snapshot(wt_row)
+    assert snap["evidence"] == "commit-range" and snap["diff_sha256"] == t["diff_sha256"]
+    assert snap["source_sha"] == source and snap["tree_sha"] == tree and snap["base_commit"] == base
+    ok, rid, why = pol._review_ok(b["assignment_id"], t["diff_sha256"])
+    assert ok and rid and why == ""
+
+
+
+def test_kildeprojektion_verificeres_mod_source_traeet_og_afviser_mismatch(tmp_path, monkeypatch):
+    """17/12-2026: revieweren skal laese en uforanderlig kildeprojektion af source-committen.
+
+    Et korrekt staged trae beviser kun at INDEX matcher leverancens trae - ikke at de
+    filer revieweren laeser goer. Projektionen udtraekkes fra den private gitdir, og
+    dens trae maales igen mod leverancens; mismatch er en afvisning.
+    """
+    import os
+    import subprocess
+
+    from core.services import agent_council as A
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def git(*args, cwd):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                              cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git("init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("base\n")
+    git("add", "-A", cwd=repo)
+    git("commit", "-qm", "base", cwd=repo)
+    base = git("rev-parse", "HEAD", cwd=repo)
+
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    (wt / "a.txt").write_text("base\naendret\n")
+    pg = tmp_path / "wt.gitdir"
+    subprocess.run(["git", "init", "-q", "--bare", str(pg)], check=True, capture_output=True)
+    (pg / "objects" / "info" / "alternates").write_text(str(repo / ".git" / "objects") + "\n")
+    env = {**os.environ, "GIT_DIR": str(pg), "GIT_WORK_TREE": str(wt),
+           "GIT_INDEX_FILE": str(tmp_path / "pg.idx"),
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    subprocess.run(["git", "add", "-A"], cwd=wt, env=env, check=True, capture_output=True)
+    tree = subprocess.run(["git", "write-tree"], env=env, capture_output=True, text=True,
+                          check=True).stdout.strip()
+    source = subprocess.run(["git", "commit-tree", tree, "-p", base, "-m", "leverance"],
+                            env=env, capture_output=True, text=True, check=True).stdout.strip()
+    wt_row = {"path": str(wt), "gitdir": str(repo / ".git"), "status": "retained",
+              "base_commit": base}
+
+    # 1) projektionen bygges fra den private gitdir og dens trae maales igen
+    p = A._build_source_projection(worktree=wt_row, source_sha=source, tree_sha=tree,
+                                   assignment_id="asg-proj")
+    assert p["status"] == "ok", p
+    assert p["tree_sha"] == tree
+    assert os.path.isfile(os.path.join(p["path"], "a.txt"))
+    assert "aendret" in open(os.path.join(p["path"], "a.txt"), encoding="utf-8").read()
+    assert os.path.isfile(p["manifest_path"])
+
+    # 2) et trae der ikke matcher leverancens er en AFVISNING - ikke en advarsel
+    bad = A._build_source_projection(worktree=wt_row, source_sha=source,
+                                     tree_sha="0" * 40, assignment_id="asg-proj-bad")
+    assert bad["status"] == "unavailable"
+    assert "matcher ikke" in bad["reason"]
+
+
+# --- HEAD-kilden (17/12-2026): begge commit-veje ------------------------------------------
+
+def _gitbin(*args, cwd):
+    import subprocess
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_claude_leverance_i_hovedrepoet_bindes_som_source(tmp_path):
+    """Claude committer i det linkede worktree (hovedrepoets objektlager).
+
+    Den private gitdir staar tilbage paa basen; HEAD-kilden skal laeses fra den historik
+    der faktisk flyttede sig - ikke antages at vaere den private gitdir.
+    """
+    import subprocess
+    from core.services import agent_council as A
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _gitbin("init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("base\n")
+    _gitbin("add", "-A", cwd=repo)
+    _gitbin("commit", "-qm", "base", cwd=repo)
+    base = _gitbin("rev-parse", "HEAD", cwd=repo)
+
+    wt = tmp_path / "wt"
+    _gitbin("worktree", "add", "-q", "-b", "agent/x", str(wt), base, cwd=repo)
+    (wt / "a.txt").write_text("base\nclaude\n")
+    _gitbin("commit", "-qam", "leverance", cwd=wt)
+    source = _gitbin("rev-parse", "HEAD", cwd=wt)
+    linked_gitdir = _gitbin("rev-parse", "--absolute-git-dir", cwd=wt)
+
+    # agentens private gitdir findes, men dens HEAD staar tilbage paa basen
+    pg = tmp_path / "wt.gitdir"
+    subprocess.run(["git", "init", "-q", "--bare", str(pg)], check=True, capture_output=True)
+    (pg / "objects" / "info" / "alternates").write_text(str(repo / ".git" / "objects") + "\n")
+    subprocess.run(["git", "--git-dir", str(pg), "update-ref", "refs/heads/agent/x", base],
+                   check=True, capture_output=True)
+    (pg / "HEAD").write_text("ref: refs/heads/agent/x\n")
+
+    wt_row = {"status": "retained", "path": str(wt), "gitdir": linked_gitdir,
+              "base_commit": base, "repo_path": str(repo)}
+    t = A.review_transfer(worktree=wt_row, requirements="krav")
+    assert t["status"] == "ok", t
+    assert t["source_sha"] == source and t["base_sha"] == base
+    assert t["gitdir"] == linked_gitdir and t["source_kind"] == "worktree"
+
+
+def test_codex_leverance_i_privat_gitdir_bindes_som_source(tmp_path):
+    """Codex committer i agentens private gitdir; det linkede worktree staar paa basen."""
+    import os
+    import subprocess
+    from core.services import agent_council as A
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _gitbin("init", "-q", "-b", "main", cwd=repo)
+    (repo / "a.txt").write_text("base\n")
+    _gitbin("add", "-A", cwd=repo)
+    _gitbin("commit", "-qm", "base", cwd=repo)
+    base = _gitbin("rev-parse", "HEAD", cwd=repo)
+
+    wt = tmp_path / "wt"
+    _gitbin("worktree", "add", "-q", "-b", "agent/x", str(wt), base, cwd=repo)
+    linked_gitdir = _gitbin("rev-parse", "--absolute-git-dir", cwd=wt)
+    (wt / "a.txt").write_text("base\ncodex\n")
+
+    pg = tmp_path / "wt.gitdir"
+    subprocess.run(["git", "init", "-q", "--bare", str(pg)], check=True, capture_output=True)
+    (pg / "objects" / "info" / "alternates").write_text(str(repo / ".git" / "objects") + "\n")
+    env = {**os.environ, "GIT_DIR": str(pg), "GIT_WORK_TREE": str(wt),
+           "GIT_INDEX_FILE": str(tmp_path / "pg.idx"),
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    subprocess.run(["git", "add", "-A"], cwd=wt, env=env, check=True, capture_output=True)
+    tree = subprocess.run(["git", "write-tree"], env=env, capture_output=True, text=True,
+                          check=True).stdout.strip()
+    source = subprocess.run(["git", "commit-tree", tree, "-p", base, "-m", "leverance"],
+                            env=env, capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["git", "--git-dir", str(pg), "update-ref", "refs/heads/agent/x", source],
+                   check=True, capture_output=True)
+    (pg / "HEAD").write_text("ref: refs/heads/agent/x\n")
+
+    wt_row = {"status": "retained", "path": str(wt), "gitdir": linked_gitdir,
+              "base_commit": base, "repo_path": str(repo)}
+    t = A.review_transfer(worktree=wt_row, requirements="krav")
+    assert t["status"] == "ok", t
+    assert t["source_sha"] == source and t["base_sha"] == base
+    assert t["gitdir"] == str(pg) and t["source_kind"] == "privat"

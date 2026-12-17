@@ -188,6 +188,18 @@ def tik_indre_daemoner() -> dict[str, int]:
     except Exception:  # taelles frem for at slugges — se docstring
         fejlet += 1
     try:
+        from core.services.scheduled_overview import tick as _overview_tick
+        _overview_tick(30.0)
+        koert += 1
+    except Exception:  # taelles frem for at slugges — se docstring
+        fejlet += 1
+    try:
+        from core.services.conversation_lookback import tick as _lookback_tick
+        _lookback_tick(30.0)
+        koert += 1
+    except Exception:  # taelles frem for at slugges — se docstring
+        fejlet += 1
+    try:
         from core.services.infra_weather_daemon import tick as _weather_tick
         _weather_tick(30.0)
         koert += 1

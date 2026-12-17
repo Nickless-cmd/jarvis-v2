@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/process_identity.py`
+_Hvem koerer denne agent — og lever den proces stadig?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_starttid` | `(pid)` | Procesens starttid i clock ticks (felt 22 i /proc/<pid>/stat). | [src](../../../core/services/process_identity.py#L41) |
+| function | `denne_proces` | `()` | Maerket for den proces der kalder. | [src](../../../core/services/process_identity.py#L56) |
+| function | `lever` | `(maerke)` | Lever processen bag maerket? | [src](../../../core/services/process_identity.py#L75) |
+| function | `_cmdline` | `(pid)` | Procesens kommandolinje med NUL-bytes erstattet af mellemrum. | [src](../../../core/services/process_identity.py#L135) |
+| function | `_foraeldre` | `(pid)` | PPID for `pid` (felt 4 i /proc/<pid>/stat), 0 hvis ulaesbar. | [src](../../../core/services/process_identity.py#L144) |
+| function | `er_efterladt_api_proces` | `(*, pid, cmdline, main_pids, eget_pid, foraeldre_kæde)` | Er denne proces en API-proces som systemd ikke ejer? | [src](../../../core/services/process_identity.py#L154) |
+| function | `foraeldre_kæde` | `(pid=…)` | Pid'erne over `pid` (default: mig selv) op til init. | [src](../../../core/services/process_identity.py#L194) |
+| function | `efterladte_api_processer` | `(*, main_pids)` | Find API-processer som systemd ikke ejer. | [src](../../../core/services/process_identity.py#L207) |
+| function | `systemd_main_pids` | `(units=…)` | MainPID for hver unit, som systemd kender den lige nu. | [src](../../../core/services/process_identity.py#L251) |
+| function | `start_efterladt_vagt` | `(forsinkelse_s=…)` | Start vagten i en daemon-traad. Opdager og RAPPORTERER — draeber ikke. | [src](../../../core/services/process_identity.py#L286) |
+
 ## `core/services/process_supervisor.py`
 _Process supervisor — track long-running background processes Jarvis spawns._
 
@@ -551,16 +567,4 @@ _Read and budget the stable QUICK_FACTS prompt block._
 | function | `_parse_memory_selection_response` | `(text, *, entry_count, max_lines)` | — | [src](../../../core/services/prompt_relevance_backend.py#L812) |
 | function | `_bounded_memory_candidates` | `(entries)` | — | [src](../../../core/services/prompt_relevance_backend.py#L863) |
 | function | `_coerce_bool` | `(value)` | — | [src](../../../core/services/prompt_relevance_backend.py#L874) |
-
-## `core/services/prompt_request_capture.py`
-_Final outbound request measurements used by the existing prompt_dump facade._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `source_provenance` | `()` | First-capture disk evidence; deliberately not a loaded-code attestation. | [src](../../../core/services/prompt_request_capture.py#L13) |
-| class | `Capture` | `` | — | [src](../../../core/services/prompt_request_capture.py#L30) |
-| function | `_run_id` | `(explicit=…)` | — | [src](../../../core/services/prompt_request_capture.py#L36) |
-| function | `capture_request` | `(payload, *, provider, phase, encoding, run_id=…, round_index=…, wire_body=…)` | Observe an already-final payload without modifying it or request headers. | [src](../../../core/services/prompt_request_capture.py#L43) |
-| function | `capture_result` | `(capture, *, usage, observed_model=…, first_event_ms=…, outcome=…)` | Separate append-only outcome; absent usage/latency stays unknown. | [src](../../../core/services/prompt_request_capture.py#L90) |
-| function | `compare_wire` | `(a, b)` | Exact UTF-8/JSON byte difference, not a provider-token cache prediction. | [src](../../../core/services/prompt_request_capture.py#L106) |
 

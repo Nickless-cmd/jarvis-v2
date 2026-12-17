@@ -6,6 +6,31 @@
 
 _(no top-level classes or functions)_
 
+## `core/memory/inner_enrichment_batch.py`
+_Same-template micro-batching for inner_enrichment (slice B, hardened)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `normalize_partition` | `(partition)` | Declared partition or None. Empty/blank = not declared. | [src](../../../core/memory/inner_enrichment_batch.py#L49) |
+| function | `build_batch_prompt` | `(system_prompt, user_messages)` | Build (system, user) for one batch call with structured items. | [src](../../../core/memory/inner_enrichment_batch.py#L57) |
+| function | `_reject_duplicate_keys` | `(pairs)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L90) |
+| function | `parse_batch_response` | `(text, count)` | Parse a JSON-array response to {id: text}, strictly (F03, F07). | [src](../../../core/memory/inner_enrichment_batch.py#L99) |
+| class | `InnerEnrichmentBatcher` | `` | Bounded, generation-sealed micro-batcher with injected deps. | [src](../../../core/memory/inner_enrichment_batch.py#L149) |
+| method | `InnerEnrichmentBatcher.__init__` | `(self, *, call_llm, sanitize_for_kind, mode_fn, observe, window_seconds, max_items=…, wait_timeout_seconds=…, max_pending_global=…, max_pending_per_partition=…, max_active_jobs=…, max_item_chars=…, max_output_tokens_per_item=…, kinds=…)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L152) |
+| method | `InnerEnrichmentBatcher.enrich` | `(self, kind, system_prompt, user_message, *, partition=…)` | Single call, shadow batch or batch, per flags. Default single. | [src](../../../core/memory/inner_enrichment_batch.py#L191) |
+| method | `InnerEnrichmentBatcher._new_item` | `(self, partition, kind, system, user, mode, deadline, single_result=…)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L248) |
+| method | `InnerEnrichmentBatcher._enqueue` | `(self, item)` | Queue item; seal+dispatch at exactly max_items. False = full. | [src](../../../core/memory/inner_enrichment_batch.py#L264) |
+| method | `InnerEnrichmentBatcher._seal_locked` | `(self, key)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L301) |
+| method | `InnerEnrichmentBatcher._flush` | `(self, key, generation)` | Timer/flush entry: stale generations are no-ops (F04). | [src](../../../core/memory/inner_enrichment_batch.py#L314) |
+| method | `InnerEnrichmentBatcher._dispatch` | `(self, key, generation, items)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L324) |
+| method | `InnerEnrichmentBatcher._run_batch` | `(self, key, generation, items)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L333) |
+| method | `InnerEnrichmentBatcher._run_batch_bounded` | `(self, partition, kind, system_prompt, mode, items)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L338) |
+| method | `InnerEnrichmentBatcher._shadow_agrees` | `(self, kind, item, batch_item_text)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L429) |
+| method | `InnerEnrichmentBatcher._release_pending_locked` | `(self, item)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L444) |
+| method | `InnerEnrichmentBatcher._claim_terminal` | `(self, item, result)` | Atomically become the item's one terminal outcome. | [src](../../../core/memory/inner_enrichment_batch.py#L454) |
+| method | `InnerEnrichmentBatcher._terminate` | `(self, item, result)` | — | [src](../../../core/memory/inner_enrichment_batch.py#L472) |
+| method | `InnerEnrichmentBatcher._fallback_single` | `(self, item)` | Exactly one fallback owner; none after the deadline (F05/F12). | [src](../../../core/memory/inner_enrichment_batch.py#L475) |
+
 ## `core/memory/inner_llm_enrichment.py`
 _Async LLM enrichment for private memory pipeline layers._
 
@@ -24,25 +49,21 @@ _Async LLM enrichment for private memory pipeline layers._
 | function | `_resolve_auth_header` | `(target)` | Build auth headers from provider router target. | [src](../../../core/memory/inner_llm_enrichment.py#L250) |
 | function | `_resolve_cheap_cloud_fallback_targets` | `()` | Return non-Ollama cheap providers from the registry as fallback candidates. | [src](../../../core/memory/inner_llm_enrichment.py#L292) |
 | function | `_response_cache_enabled` | `()` | Er den tabsfri prompt-hash-cache aktiv? Default TRUE (reduceret adfærd). | [src](../../../core/memory/inner_llm_enrichment.py#L333) |
-| function | `_response_cache_key` | `(system_prompt, user_message)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L342) |
-| function | `_response_cache_get` | `(key)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L348) |
-| function | `_response_cache_put` | `(key, text)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L361) |
-| function | `call_cheap_llm` | `(system_prompt, user_message)` | Public alias for _call_cheap_llm so other services can reuse it. | [src](../../../core/memory/inner_llm_enrichment.py#L373) |
-| function | `_call_cheap_llm` | `(system_prompt, user_message, *, max_output_tokens=…)` | Call Groq-first LLM with local Ollama fallback. | [src](../../../core/memory/inner_llm_enrichment.py#L382) |
-| function | `_build_inner_llm_body` | `(*, provider, model, system_prompt, user_message, max_output_tokens=…)` | Build the openai-compat chat-completion body for inner enrichment. | [src](../../../core/memory/inner_llm_enrichment.py#L499) |
-| function | `_call_remote_chat` | `(*, target, system_prompt, user_message, timeout, max_output_tokens=…)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L540) |
-| function | `_call_ollama_chat` | `(*, model, base_url, system_prompt, user_message, timeout, max_output_tokens=…)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L620) |
-| function | `_batch_mode` | `()` | 'on' | 'shadow' | 'off'. Default OFF; self-safe ved enhver flag-fejl. | [src](../../../core/memory/inner_llm_enrichment.py#L769) |
-| function | `_build_batch_prompt` | `(system_prompt, user_messages)` | Byg (system, user) til ét batch-kald med nummererede sektioner. | [src](../../../core/memory/inner_llm_enrichment.py#L783) |
-| function | `_parse_batch_response` | `(text, count)` | Parse JSON-array-svar til {id: tekst}. Kun gyldige, entydige id'er. | [src](../../../core/memory/inner_llm_enrichment.py#L813) |
-| function | `_sanitize_for_kind` | `(kind, text)` | Sanitér et svar med kind'ens egen sanitizer; '' hvis ugyldigt. | [src](../../../core/memory/inner_llm_enrichment.py#L858) |
-| function | `_observe_batch` | `(*, mode, items, fallbacks, agreed)` | Egress-fri puls til Centralen — KUN skalarer, aldrig noteindhold. | [src](../../../core/memory/inner_llm_enrichment.py#L877) |
-| function | `_flush_batch` | `(key)` | Send én kø som ét batch-kald (eller ærlig fallback pr. item). | [src](../../../core/memory/inner_llm_enrichment.py#L897) |
-| function | `_enqueue_batch_item` | `(item)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L976) |
-| function | `_enrich_call` | `(kind, system_prompt, user_message)` | Enkeltkald, shadow-batch eller batch efter flag. Default: enkeltkald. | [src](../../../core/memory/inner_llm_enrichment.py#L996) |
-| function | `_observe_enrichment` | `(*, enriched, reused, failed)` | Egress-fri puls til Centralen (§24.4) — cluster=cognition. KUN antal lag | [src](../../../core/memory/inner_llm_enrichment.py#L1048) |
-| function | `_enrich_worker` | `(*, run_id, inner_note_payload, growth_note_payload, inner_voice_payload, recent_chat_context)` | Sequentially enrich 3 layers via cheap LLM, updating DB in-place. | [src](../../../core/memory/inner_llm_enrichment.py#L1063) |
-| function | `enrich_private_layers_async` | `(*, run_id, inner_note_payload, growth_note_payload, inner_voice_payload, recent_chat_context)` | Fire-and-forget: spawn daemon thread to enrich private layer payloads via LLM. | [src](../../../core/memory/inner_llm_enrichment.py#L1182) |
+| function | `_response_cache_key` | `(system_prompt, user_message, *, cache_scope=…, max_output_tokens=…)` | Cache key bound to the declared scope and output budget (F09). | [src](../../../core/memory/inner_llm_enrichment.py#L342) |
+| function | `_response_cache_get` | `(key)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L362) |
+| function | `_response_cache_put` | `(key, text)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L375) |
+| function | `call_cheap_llm` | `(system_prompt, user_message)` | Public alias for _call_cheap_llm so other services can reuse it. | [src](../../../core/memory/inner_llm_enrichment.py#L387) |
+| function | `_call_cheap_llm` | `(system_prompt, user_message, *, max_output_tokens=…, cache_scope=…, allow_heartbeat_fallback=…)` | Call Groq-first LLM with local Ollama fallback. | [src](../../../core/memory/inner_llm_enrichment.py#L396) |
+| function | `_build_inner_llm_body` | `(*, provider, model, system_prompt, user_message, max_output_tokens=…)` | Build the openai-compat chat-completion body for inner enrichment. | [src](../../../core/memory/inner_llm_enrichment.py#L522) |
+| function | `_call_remote_chat` | `(*, target, system_prompt, user_message, timeout, max_output_tokens=…)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L563) |
+| function | `_call_ollama_chat` | `(*, model, base_url, system_prompt, user_message, timeout, max_output_tokens=…)` | — | [src](../../../core/memory/inner_llm_enrichment.py#L643) |
+| function | `_batch_mode` | `()` | 'on' | 'shadow' | 'off'. Default OFF; self-safe ved enhver flag-fejl. | [src](../../../core/memory/inner_llm_enrichment.py#L761) |
+| function | `_sanitize_for_kind` | `(kind, text)` | Sanitér et svar med kind'ens egen sanitizer; '' hvis ugyldigt. | [src](../../../core/memory/inner_llm_enrichment.py#L775) |
+| function | `_observe_batch` | `(*, mode, items, fallbacks, agreed, rejected=…)` | Egress-fri puls til Centralen — KUN skalarer, aldrig noteindhold. | [src](../../../core/memory/inner_llm_enrichment.py#L790) |
+| function | `_enrich_call` | `(kind, system_prompt, user_message, *, partition=…)` | Enkeltkald, shadow-batch eller batch efter flag. Default: enkeltkald. | [src](../../../core/memory/inner_llm_enrichment.py#L843) |
+| function | `_observe_enrichment` | `(*, enriched, reused, failed)` | Egress-fri puls til Centralen (§24.4) — cluster=cognition. KUN antal lag | [src](../../../core/memory/inner_llm_enrichment.py#L863) |
+| function | `_enrich_worker` | `(*, run_id, inner_note_payload, growth_note_payload, inner_voice_payload, recent_chat_context, partition=…)` | Sequentially enrich 3 layers via cheap LLM, updating DB in-place. | [src](../../../core/memory/inner_llm_enrichment.py#L878) |
+| function | `enrich_private_layers_async` | `(*, run_id, inner_note_payload, growth_note_payload, inner_voice_payload, recent_chat_context, partition=…)` | Fire-and-forget: spawn daemon thread to enrich private layer payloads via LLM. | [src](../../../core/memory/inner_llm_enrichment.py#L1009) |
 
 ## `core/memory/memory_md_writer.py`
 _One writer for MEMORY.md-style section files (memory repair 2026-09-04, R7)._
@@ -150,9 +171,9 @@ _Topic-memory store (spec 2026-07-10 Spec B, selektiv split-variant)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `write_private_terminal_layers` | `(*, run_id, work_id, status, started_at, finished_at, user_message_preview, work_preview, capability_id)` | — | [src](../../../core/memory/private_layer_pipeline.py#L34) |
-| function | `_promotion_has_substance` | `(private_promotion_decision, private_retained_memory_record)` | — | [src](../../../core/memory/private_layer_pipeline.py#L153) |
-| function | `_extract_recent_chat` | `(user_message_preview, work_preview)` | Build bounded chat context string from available previews. | [src](../../../core/memory/private_layer_pipeline.py#L164) |
+| function | `write_private_terminal_layers` | `(*, run_id, work_id, status, started_at, finished_at, user_message_preview, work_preview, capability_id)` | — | [src](../../../core/memory/private_layer_pipeline.py#L41) |
+| function | `_promotion_has_substance` | `(private_promotion_decision, private_retained_memory_record)` | — | [src](../../../core/memory/private_layer_pipeline.py#L161) |
+| function | `_extract_recent_chat` | `(user_message_preview, work_preview)` | Build bounded chat context string from available previews. | [src](../../../core/memory/private_layer_pipeline.py#L172) |
 
 ## `core/memory/private_operational_preference.py`
 

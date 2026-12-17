@@ -30,9 +30,10 @@ import core.services.reboot_awareness_daemon as R  # noqa: E402
 
 def _marker(monkeypatch, tmp_path, **felter):
     import json
-    sti = tmp_path / "reboot_markers.json"
+    sti = tmp_path / "reboot_markers_jarvis-runtime.json"
     sti.write_text(json.dumps(felter), encoding="utf-8")
-    monkeypatch.setattr(R, "_storage_path", lambda: sti)
+    monkeypatch.setattr(R, "_storage_dir", lambda: tmp_path)
+    monkeypatch.setattr(R, "_storage_path", lambda service_id=None: sti)
 
 
 def _nu(minutter_siden: float = 0.0) -> str:
@@ -118,14 +119,17 @@ def _detect(monkeypatch, tmp_path, *, process_start, **marker):
     monkeypatch.setattr(R, "_DETECTION_RUN", False)
     monkeypatch.setattr(R, "_EVENT_RESULT", None)
     monkeypatch.setattr(R, "_process_start_at", lambda: process_start)
+    monkeypatch.setattr(R, "_storage_dir", lambda: tmp_path)
+    monkeypatch.setattr(R, "_install_signal_handlers", lambda: {"installed": True})
     _marker(monkeypatch, tmp_path, **marker)
     result = R.detect_reboot()
     return result, incidents
 
 
-def test_planlagt_genstart_bliver_info_incident_med_faktisk_tid(
+def test_ren_genstart_bliver_info_incident_med_faktisk_tid(
         monkeypatch, tmp_path):
-    """systemctl restart: graceful-markør fra samme pid = planlagt."""
+    """Graceful-markør fra samme pid = ren afslutning, men intentionen er
+    stadig ukendt: SIGTERM beviser ikke "planned" (GPT-review R06)."""
     boot = datetime.now(UTC) - timedelta(minutes=12)
     result, incidents = _detect(
         monkeypatch, tmp_path, process_start=boot,
@@ -135,12 +139,14 @@ def test_planlagt_genstart_bliver_info_incident_med_faktisk_tid(
         last_shutdown_pid=4242,
         last_shutdown_at=(boot - timedelta(seconds=30)).isoformat(),
     )
-    assert result["classification"] == "planned"
+    assert result["classification"] == "clean_shutdown"
+    assert result["intention"] == "unknown"
+    assert result["outcome"] == "clean"
     assert result["kind"] == "reboot.completed"
     # Gabbet måles til procestarten (4 min), ikke til detektionen (16 min).
     assert result["downtime_seconds"] == 240
     assert len(incidents) == 1
-    assert incidents[0]["kind"] == "restart_planned"
+    assert incidents[0]["kind"] == "restart_clean"
     assert incidents[0]["severity"] == "info"
     assert incidents[0]["ts"] == boot.isoformat()
 
@@ -191,5 +197,5 @@ def test_last_boot_at_er_procestarten_ikke_detektionen(
         last_seen_at=(boot - timedelta(minutes=4)).isoformat(),
         last_seen_pid=4242,
     )
-    data = json.loads((tmp_path / "reboot_markers.json").read_text())
+    data = json.loads((tmp_path / "reboot_markers_jarvis-runtime.json").read_text())
     assert data["last_boot_at"] == boot.isoformat()

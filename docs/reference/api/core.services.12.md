@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/decision_enforcement.py`
+_Decision enforcement — close the loop between commitment and behavior._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enforcement_section` | `()` | High-priority awareness: lists active decisions as obligations + asks | [src](../../../core/services/decision_enforcement.py#L39) |
+| function | `_raekkefoelge_blok` | `(blocks)` | Rækkefølgen som prompt-tekst — inkl. markøren når svaret blev skubbet. | [src](../../../core/services/decision_enforcement.py#L114) |
+| function | `_seneste_bruger_besked` | `(limit=…, workspace=…)` | De seneste beskeder fra brugeren — præmissen dommen skal holdes op mod. | [src](../../../core/services/decision_enforcement.py#L139) |
+| function | `_build_breach_prompt` | `(assistant_text, decisions, blocks=…)` | — | [src](../../../core/services/decision_enforcement.py#L179) |
+| function | `_parse_breaches` | `(text)` | — | [src](../../../core/services/decision_enforcement.py#L212) |
+| function | `_blok_tekst` | `(b)` | Blokkens tekst, trimmet. Tom for alt der ikke er en tekstblok. | [src](../../../core/services/decision_enforcement.py#L262) |
+| function | `_blok_kald` | `(b)` | Navnet på det værktøj blokken kalder — tom streng hvis den ikke er et kald. | [src](../../../core/services/decision_enforcement.py#L269) |
+| function | `blok_rekkefoelge` | `(blocks)` | Turens blokke som en kort, ordnet liste — til dommerens prompt. | [src](../../../core/services/decision_enforcement.py#L276) |
+| function | `svar_blev_arbejde` | `(blocks)` | Blev turens svar skubbet ind i «arbejdet»? | [src](../../../core/services/decision_enforcement.py#L301) |
+| function | `detect_breach_in_output` | `(assistant_text, blocks=…)` | Return list of detected breaches. Empty if none. LLM-led. | [src](../../../core/services/decision_enforcement.py#L348) |
+| function | `_blokke_fra_payload` | `(payload, besked)` | Turens blokliste ud af `channel.chat_message_appended`. | [src](../../../core/services/decision_enforcement.py#L421) |
+| function | `_observer_svar_skubbet` | `(blokke)` | Mål mønsteret i Centralen — uafhængigt af dommeren og dens cooldown. | [src](../../../core/services/decision_enforcement.py#L469) |
+| function | `_poll_loop` | `()` | — | [src](../../../core/services/decision_enforcement.py#L498) |
+| function | `subscribe` | `()` | — | [src](../../../core/services/decision_enforcement.py#L551) |
+
 ## `core/services/decision_evidence.py`
 _Ekstern sandhed til adfærds-reviews — hvad der FAKTISK skete i vinduet._
 
@@ -602,23 +622,4 @@ _Owner-stamped journal and fenced file storage for private Discord DMs._
 | function | `delete_session` | `(session_id, owner, *, expected_generation=…)` | — | [src](../../../core/services/discord_dm_attachments.py#L191) |
 | function | `recover` | `()` | Resume interrupted stage/deletion jobs without touching legacy files. | [src](../../../core/services/discord_dm_attachments.py#L218) |
 | function | `purge_owner_and_call` | `(owner, delete_account)` | Fence new DM files while purging this canonical owner's journal. | [src](../../../core/services/discord_dm_attachments.py#L242) |
-
-## `core/services/discord_dm_authority.py`
-_Server-owned identity and random-generation session binding for private DMs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `pilot_enabled` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L18) |
-| class | `DMSession` | `` | — | [src](../../../core/services/discord_dm_authority.py#L29) |
-| function | `_binding_secret` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L40) |
-| function | `_principal_for_author` | `(author_id, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L51) |
-| function | `_tag` | `(bot_id, channel_id, author_id, principal)` | — | [src](../../../core/services/discord_dm_authority.py#L98) |
-| function | `reserve_dm_session` | `(*, bot_id, channel_id, author_id)` | — | [src](../../../core/services/discord_dm_authority.py#L105) |
-| function | `bind` | `(session)` | — | [src](../../../core/services/discord_dm_authority.py#L136) |
-| function | `reset` | `(token)` | — | [src](../../../core/services/discord_dm_authority.py#L140) |
-| function | `bound_session` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L144) |
-| function | `bound_identity` | `()` | Return the server-created binding, not a caller-supplied identity. | [src](../../../core/services/discord_dm_authority.py#L149) |
-| function | `principal` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L154) |
-| function | `validate` | `(value, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L169) |
-| function | `delete_owned_dm_session` | `(session_id, owner)` | Delete one scoped DM only while its canonical owner stamp still matches. | [src](../../../core/services/discord_dm_authority.py#L182) |
 

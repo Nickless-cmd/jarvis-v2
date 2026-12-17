@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12200/21981 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12226/22042 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -25,10 +25,10 @@ Generated from source. 12200/21981 functions/methods documented (55%). The list 
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 27 | 45 | 60% |
 | `core.identity` | 85 | 175 | 48% |
-| `core.memory` | 62 | 150 | 41% |
+| `core.memory` | 68 | 164 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8328 | 15093 | 55% |
+| `core.services` | 8348 | 15140 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12200/21981 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3051)
+## Undocumented public functions (3054)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -419,7 +419,7 @@ Generated from source. 12200/21981 functions/methods documented (55%). The list 
 - `core/memory/private_initiative_tension.py` :: `build_private_initiative_tension` (L28)
 - `core/memory/private_inner_interplay.py` :: `build_private_inner_interplay` (L28)
 - `core/memory/private_inner_note.py` :: `build_private_inner_note_payload` (L24)
-- `core/memory/private_layer_pipeline.py` :: `write_private_terminal_layers` (L34)
+- `core/memory/private_layer_pipeline.py` :: `write_private_terminal_layers` (L41)
 - `core/memory/private_operational_preference.py` :: `build_private_operational_preference` (L27)
 - `core/memory/private_promotion_decision.py` :: `build_private_promotion_decision_payload` (L26)
 - `core/memory/private_reflective_selection.py` :: `build_private_reflective_selection_payload` (L26)
@@ -793,9 +793,9 @@ Generated from source. 12200/21981 functions/methods documented (55%). The list 
 - `core/runtime/session_ledger_crypto.py` :: `protect_event` (L12)
 - `core/runtime/session_ledger_crypto.py` :: `reveal_event` (L80)
 - `core/runtime/session_ledger_safe_reveal.py` :: `reveal_stamped_event` (L8)
-- `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L755)
-- `core/runtime/settings.py` :: `load_settings` (L811)
-- `core/runtime/settings.py` :: `update_visible_execution_settings` (L1292)
+- `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L763)
+- `core/runtime/settings.py` :: `load_settings` (L819)
+- `core/runtime/settings.py` :: `update_visible_execution_settings` (L1306)
 - `core/runtime/work_ref.py` :: `fra_task` (L129)
 - `core/services/absence_daemon.py` :: `build_absence_surface` (L155)
 - `core/services/absence_daemon.py` :: `get_latest_absence` (L151)
@@ -1221,6 +1221,7 @@ Generated from source. 12200/21981 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
+- `core/services/conversation_lookback.py` :: `should_look_back` (L141)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
 - `core/services/conversation_topics.py` :: `list_conversation_topics` (L43)
 - `core/services/conversation_topics.py` :: `record_conversation_topic` (L14)
@@ -1873,13 +1874,13 @@ Generated from source. 12200/21981 functions/methods documented (55%). The list 
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `build_runtime_private_temporal_promotion_signal_surface` (L73)
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `refresh_runtime_private_temporal_promotion_signal_statuses` (L69)
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `track_runtime_private_temporal_promotion_signals_for_visible_turn` (L35)
-- `core/services/proactive_candidates.py` :: `build_proactive_candidates_surface` (L562)
-- `core/services/proactive_candidates.py` :: `counts` (L436)
-- `core/services/proactive_candidates.py` :: `ensure_table` (L235)
-- `core/services/proactive_candidates.py` :: `lexical_coverage` (L224)
-- `core/services/proactive_candidates.py` :: `mark` (L394)
-- `core/services/proactive_candidates.py` :: `normalize_priority` (L274)
-- `core/services/proactive_candidates.py` :: `remember_shown` (L482)
+- `core/services/proactive_candidates.py` :: `build_proactive_candidates_surface` (L565)
+- `core/services/proactive_candidates.py` :: `counts` (L439)
+- `core/services/proactive_candidates.py` :: `ensure_table` (L238)
+- `core/services/proactive_candidates.py` :: `lexical_coverage` (L227)
+- `core/services/proactive_candidates.py` :: `mark` (L397)
+- `core/services/proactive_candidates.py` :: `normalize_priority` (L277)
+- `core/services/proactive_candidates.py` :: `remember_shown` (L485)
 - `core/services/proactive_context_governor.py` :: `list_context_versions` (L301)
 - `core/services/proactive_context_governor.py` :: `recall_context_version` (L316)
 - `core/services/proactive_loop_lifecycle_tracking.py` :: `build_runtime_proactive_loop_lifecycle_surface` (L160)
@@ -1986,8 +1987,8 @@ Generated from source. 12200/21981 functions/methods documented (55%). The list 
 - `core/services/reasoning_continuity.py` :: `ContinuityReport.as_dict` (L149)
 - `core/services/reasoning_escalation.py` :: `build_reasoning_escalation_surface` (L232)
 - `core/services/reasoning_interceptor.py` :: `intercept_round` (L161)
-- `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L354)
-- `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L329)
+- `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L750)
+- `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L732)
 - `core/services/reboot_repository_check.py` :: `check_repository` (L15)
 - `core/services/recall.py` :: `empty_message` (L299)
 - `core/services/recall_observability.py` :: `emit_recall_outcome` (L14)
@@ -2324,6 +2325,8 @@ Generated from source. 12200/21981 functions/methods documented (55%). The list 
 - `core/services/scheduled_job_windows.py` :: `build_scheduled_job_windows_surface` (L204)
 - `core/services/scheduled_job_windows.py` :: `list_windows` (L194)
 - `core/services/scheduled_job_windows.py` :: `set_window_active` (L103)
+- `core/services/scheduled_overview.py` :: `build_overview_text` (L56)
+- `core/services/scheduled_overview.py` :: `current_window` (L48)
 - `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L566)
 - `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L575)
 - `core/services/scoped_recall_policy.py` :: `recall_enabled` (L17)

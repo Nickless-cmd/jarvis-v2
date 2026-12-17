@@ -265,6 +265,12 @@ def create_app() -> FastAPI:
             installer_signalvagt()
         except Exception:
             pass
+        if runtime_services_enabled:
+            try:
+                from core.services.reboot_awareness_daemon import _install_signal_handlers
+                _install_signal_handlers()
+            except Exception:
+                logger.warning("reboot signal handlers kunne ikke installeres", exc_info=True)
         _wired = wire_root_logging()
         logger.info("jarvis api startup begin")
         logger.info("root-logging wired handlers=%s quieted=%s",

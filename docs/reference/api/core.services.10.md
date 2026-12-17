@@ -446,6 +446,27 @@ _Contradiction resolver (spec 2026-07-10)._
 | function | `run_resolver_tick` | `()` | Cadence-indgang. Kaldes gennem central().decide saa Centralen ER aktoeren; gate_enforcement | [src](../../../core/services/contradiction_resolver.py#L200) |
 | function | `build_contradiction_resolver_surface` | `(*, limit=…)` | Side-effect-fri read-surface til Central-CLI (jc raw /central/contradictions). | [src](../../../core/services/contradiction_resolver.py#L226) |
 
+## `core/services/conversation_lookback.py`
+_Tilbageblik efter stilhed — saml løse ender op fra en afsluttet samtale._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Message` | `` | — | [src](../../../core/services/conversation_lookback.py#L63) |
+| class | `OpenLoop` | `` | — | [src](../../../core/services/conversation_lookback.py#L74) |
+| function | `_clean` | `(text)` | — | [src](../../../core/services/conversation_lookback.py#L79) |
+| function | `extract_open_loops` | `(messages)` | Løse ender i én samtale, i samtaleorden, dedupliceret på tekst. | [src](../../../core/services/conversation_lookback.py#L83) |
+| function | `build_candidate_text` | `(loops)` | Én kort kandidat-tekst, eller tom streng når der intet er at samle op. | [src](../../../core/services/conversation_lookback.py#L127) |
+| function | `should_look_back` | `(messages, *, now, quiet_minutes=…, last_seen_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L141) |
+| function | `_marker_key` | `(workspace, user_id, session_id, last_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L165) |
+| function | `_read_marker` | `(key)` | — | [src](../../../core/services/conversation_lookback.py#L171) |
+| function | `_write_marker` | `(key, last_message_id)` | — | [src](../../../core/services/conversation_lookback.py#L182) |
+| function | `_claim` | `(key, last_message_id)` | Atomisk claim: INSERT OR IGNORE, kun én worker vinder. | [src](../../../core/services/conversation_lookback.py#L193) |
+| function | `_release_claim` | `(key, last_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L220) |
+| function | `_flag_enabled` | `()` | — | [src](../../../core/services/conversation_lookback.py#L236) |
+| function | `_load_recent_sessions` | `(limit=…, max_sessions=…)` | De seneste sessioners beskeder fra chat_messages, én liste pr. session. | [src](../../../core/services/conversation_lookback.py#L246) |
+| function | `_enqueue` | `(text, *, session_id, user_id)` | — | [src](../../../core/services/conversation_lookback.py#L296) |
+| function | `tick` | `(_seconds=…, *, now=…, loader=…, enqueue=…, enabled=…, quiet_minutes=…, read_marker=…, write_marker=…, claim=…, release_claim=…)` | Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/conversation_lookback.py#L305) |
+
 ## `core/services/conversation_rhythm.py`
 _Conversation Rhythm — tracks conversation signature patterns._
 
@@ -549,29 +570,4 @@ _Et raad der blev afbrudt af en genstart skal AFREGNE — Fase 8._
 | function | `settle_interrupted_councils` | `()` | Afregn raad hvis proces beviseligt er vaek. Kaster aldrig. | [src](../../../core/services/council_settlement.py#L40) |
 | function | `_luk_medlemmer` | `(council_id)` | Medlemmer der stadig venter paa et doedt raad skal ikke taelle med. | [src](../../../core/services/council_settlement.py#L99) |
 | function | `_nu` | `()` | — | [src](../../../core/services/council_settlement.py#L129) |
-
-## `core/services/counterfactual_engine.py`
-_Counterfactual reflection orchestrator._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `run` | `(*, workspace_id=…, dry_run=…)` | One full pipeline cycle. Always returns a summary dict, never raises. | [src](../../../core/services/counterfactual_engine.py#L41) |
-| function | `_dry_run_placeholder` | `(trigger)` | Phase 1: every unique trigger becomes a TODO counterfactual. | [src](../../../core/services/counterfactual_engine.py#L245) |
-| function | `_failed_generation_placeholder` | `(trigger)` | Phase 2+: when LLM call fails, store with a marker so we can see frequency. | [src](../../../core/services/counterfactual_engine.py#L262) |
-| function | `_dedup_filter` | `(triggers)` | Remove triggers whose cf_key is already stored in the DB. | [src](../../../core/services/counterfactual_engine.py#L279) |
-| function | `_extract_json_from_llm` | `(text)` | Strip markdown fences and trim to outermost JSON object. | [src](../../../core/services/counterfactual_engine.py#L322) |
-| function | `_generate_one_via_llm` | `(trigger)` | Single cheap-lane call to produce structured CF fields for one trigger. | [src](../../../core/services/counterfactual_engine.py#L335) |
-| function | `_generate_counterfactuals_via_llm` | `(triggers)` | Phase 2 (2026-05-14): one cheap-lane LLM call per unique trigger. | [src](../../../core/services/counterfactual_engine.py#L389) |
-| function | `_count_similar_trigger_events` | `(event_kind, *, window_days=…)` | Count eventbus rows of ``event_kind`` in the last ``window_days``. | [src](../../../core/services/counterfactual_engine.py#L439) |
-| function | `_modulate_with_apophenia` | `(counterfactuals)` | Phase 3 (2026-05-14): rate each counterfactual via apophenia_guard. | [src](../../../core/services/counterfactual_engine.py#L461) |
-| function | `_store_counterfactual` | `(*, workspace_id, **cf)` | INSERT OR IGNORE — UNIQUE(cf_key) makes this idempotent. | [src](../../../core/services/counterfactual_engine.py#L514) |
-| function | `_publish_event` | `(*, cf_id, workspace_id, cluster_size, final_confidence, status, caused_by_trigger_id=…)` | Publish counterfactual event. If caused_by_trigger_id is given, | [src](../../../core/services/counterfactual_engine.py#L540) |
-| function | `_publish_cycle_complete` | `(summary)` | — | [src](../../../core/services/counterfactual_engine.py#L571) |
-| function | `classify_event_to_counterfactual` | `(event_kind, payload)` | Classify an event into a specific counterfactual, or None if no match. | [src](../../../core/services/counterfactual_engine.py#L637) |
-| function | `generate_classified_counterfactual` | `(event_kind, payload)` | Convenience: classify event → persist counterfactual if matched. | [src](../../../core/services/counterfactual_engine.py#L699) |
-| function | `generate_counterfactual` | `(*, trigger_type, anchor, source=…, confidence=…, cf_question=…, event_kind=…)` | Generate a counterfactual question from a trigger event. | [src](../../../core/services/counterfactual_engine.py#L719) |
-| function | `generate_dream_counterfactual` | `(*, recent_decisions=…)` | Generate a speculative counterfactual during idle time. | [src](../../../core/services/counterfactual_engine.py#L787) |
-| function | `narrativize_regret` | `(*, trigger_type, anchor, actual_outcome=…, time_cost=…)` | Turn a regret into a felt narrative, not just data. | [src](../../../core/services/counterfactual_engine.py#L810) |
-| function | `narrativize_aspiration` | `(*, trigger_type, anchor, actual_outcome=…, positive_effect=…)` | Turn a success/kept-decision into an aspiration narrative. | [src](../../../core/services/counterfactual_engine.py#L834) |
-| function | `build_counterfactual_surface` | `()` | — | [src](../../../core/services/counterfactual_engine.py#L867) |
 

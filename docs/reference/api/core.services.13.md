@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/discord_dm_authority.py`
+_Server-owned identity and random-generation session binding for private DMs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `pilot_enabled` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L18) |
+| class | `DMSession` | `` | — | [src](../../../core/services/discord_dm_authority.py#L29) |
+| function | `_binding_secret` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L40) |
+| function | `_principal_for_author` | `(author_id, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L51) |
+| function | `_tag` | `(bot_id, channel_id, author_id, principal)` | — | [src](../../../core/services/discord_dm_authority.py#L98) |
+| function | `reserve_dm_session` | `(*, bot_id, channel_id, author_id)` | — | [src](../../../core/services/discord_dm_authority.py#L105) |
+| function | `bind` | `(session)` | — | [src](../../../core/services/discord_dm_authority.py#L136) |
+| function | `reset` | `(token)` | — | [src](../../../core/services/discord_dm_authority.py#L140) |
+| function | `bound_session` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L144) |
+| function | `bound_identity` | `()` | Return the server-created binding, not a caller-supplied identity. | [src](../../../core/services/discord_dm_authority.py#L149) |
+| function | `principal` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L154) |
+| function | `validate` | `(value, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L169) |
+| function | `delete_owned_dm_session` | `(session_id, owner)` | Delete one scoped DM only while its canonical owner stamp still matches. | [src](../../../core/services/discord_dm_authority.py#L182) |
+
 ## `core/services/discord_dm_preflight.py`
 _Read-only inventory; no result attests the required OS writer fence._
 
@@ -671,19 +690,4 @@ _Egress routing — which network egress a (provider, auth_profile) slot uses._
 | function | `resolve_nat64` | `(provider, auth_profile)` | True if this (provider, auth_profile) slot should egress via NAT64 instead | [src](../../../core/services/egress_routing.py#L157) |
 | function | `nat64_synthesize` | `(host)` | Resolve ``host`` to a NAT64 synthetic IPv6 address via a DNS64 server. | [src](../../../core/services/egress_routing.py#L182) |
 | function | `proxy_endpoints` | `()` | Return {egress: url|None}. Reads runtime config override if present, else | [src](../../../core/services/egress_routing.py#L223) |
-
-## `core/services/embodied_presence.py`
-_Embodied Presence — situational grounding in the physical now._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `PresenceSignal` | `` | — | [src](../../../core/services/embodied_presence.py#L36) |
-| function | `_hour_to_temporal_context` | `(hour)` | Map hour (0-23) to temporal context label. | [src](../../../core/services/embodied_presence.py#L43) |
-| function | `_compute_grounding` | `(has_visual, has_audio, has_atmosphere)` | Grounding increases with more sensory channels present. | [src](../../../core/services/embodied_presence.py#L57) |
-| function | `_compute_arousal` | `(visual_activity=…, audio_amplitude=…, atmosphere_energy=…)` | Arousal from ambient sensory energy. | [src](../../../core/services/embodied_presence.py#L68) |
-| function | `_summarize_presence` | `(grounding, arousal, temporal_context)` | Produce a compact presence line for assembly injection. | [src](../../../core/services/embodied_presence.py#L103) |
-| function | `compute_embodied_presence` | `(db_conn=…, now=…)` | Compute embodied presence signal from sensory data + time. | [src](../../../core/services/embodied_presence.py#L130) |
-| function | `get_presence_line` | `(db_conn=…)` | Get just the summary line for assembly injection. | [src](../../../core/services/embodied_presence.py#L236) |
-| function | `build_embodied_presence_surface` | `()` | — | [src](../../../core/services/embodied_presence.py#L249) |
-| function | `_emit_presence_event` | `(state)` | — | [src](../../../core/services/embodied_presence.py#L258) |
 

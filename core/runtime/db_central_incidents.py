@@ -39,6 +39,22 @@ def _ensure_central_incidents_table(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_central_incidents_unresolved "
         "ON central_incidents (resolved, severity, id DESC)"
     )
+    # Stabilt event_id (GPT-review af PR #30, R03): bagudkompatibel
+    # migration. Eksisterende kaldere sender intet event_id og bevarer
+    # distinkte rækker; kaldere med event_id får idempotent replay —
+    # samme event_id returnerer den eksisterende række i stedet for en
+    # dublet. Det er IKKE dedup=True, som ville sammenlægge forskellige
+    # hændelser for samme (cluster, nerve).
+    columns = {row[1] for row in conn.execute(
+        "PRAGMA table_info(central_incidents)")}
+    if "event_id" not in columns:
+        conn.execute(
+            "ALTER TABLE central_incidents "
+            "ADD COLUMN event_id TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_central_incidents_event_id "
+        "ON central_incidents (event_id) WHERE event_id <> ''"
+    )
 
 
 def record_central_incident(
@@ -52,6 +68,7 @@ def record_central_incident(
     session_id: str = "",
     dedup: bool = False,
     ts: datetime | str | None = None,
+    event_id: str = "",
 ) -> int | None:
     """Persistér én incident. Returnerer row-id (eller None ved fejl/dedup). Selv-sikker.
 
@@ -65,7 +82,12 @@ def record_central_incident(
     registreringstiden (fx en genstart, der først opdages ved næste
     heartbeat-tik). Uden ts bruges registreringstiden som hidtil. Et
     ulæseligt ts falder tilbage til registreringstiden frem for at
-    opfinde en tid."""
+    opfinde en tid.
+
+    event_id: stabil identitet for ÉN logisk hændelse. Replay med samme
+    event_id returnerer den eksisterende row-id (at-least-once levering
+    med idempotent effekt), så en kalder kan kvittere sin pending-post
+    efter et crash mellem commit og kvittering uden dublet."""
     try:
         sev = severity if severity in _SEVERITIES else "error"
         event_ts = datetime.now(UTC)
@@ -82,13 +104,21 @@ def record_central_incident(
             return None
         with connect() as conn:
             _ensure_central_incidents_table(conn)
+            clean_event_id = str(event_id or "")
+            if clean_event_id:
+                existing = conn.execute(
+                    "SELECT id FROM central_incidents WHERE event_id = ?",
+                    (clean_event_id,)).fetchone()
+                if existing:
+                    return int(existing[0])
             cur = conn.execute(
                 "INSERT INTO central_incidents "
-                "(ts, cluster, nerve, kind, severity, message, run_id, session_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "(ts, cluster, nerve, kind, severity, message, run_id, "
+                "session_id, event_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (event_ts.isoformat(), str(cluster or ""), str(nerve or ""),
                  str(kind or "error"), sev, str(message or "")[:1000],
-                 str(run_id or ""), str(session_id or "")),
+                 str(run_id or ""), str(session_id or ""), clean_event_id),
             )
             return int(cur.lastrowid)
     except Exception:

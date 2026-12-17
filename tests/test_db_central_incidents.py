@@ -347,3 +347,26 @@ def test_record_central_incident_bad_ts_falls_back(isolated_runtime):
     delta = abs((datetime.now(UTC)
                  - datetime.fromisoformat(row["ts"])).total_seconds())
     assert delta < 60
+
+
+def test_event_id_replay_returnerer_samme_raekke(isolated_runtime):
+    """GPT-review R03/krav 25: crash efter commit før kvittering må ikke
+    give dublet. Replay med samme event_id returnerer eksisterende id,
+    mens forskellige event_id'er forbliver distinkte rækker."""
+    from core.runtime.db_central_incidents import (
+        list_central_incidents, record_central_incident,
+    )
+    a = record_central_incident(cluster="runtime", nerve="reboot",
+                                kind="restart_unexpected", severity="error",
+                                message="genstart", event_id="restart-abc")
+    b = record_central_incident(cluster="runtime", nerve="reboot",
+                                kind="restart_unexpected", severity="error",
+                                message="genstart (replay)", event_id="restart-abc")
+    c = record_central_incident(cluster="runtime", nerve="reboot",
+                                kind="restart_unexpected", severity="error",
+                                message="anden genstart", event_id="restart-def")
+    assert a is not None and b == a
+    assert c is not None and c != a
+    rows = [r for r in list_central_incidents(limit=50)
+            if r["nerve"] == "reboot"]
+    assert len(rows) == 2

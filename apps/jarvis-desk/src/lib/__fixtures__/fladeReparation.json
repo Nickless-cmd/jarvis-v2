@@ -399,15 +399,18 @@
    "type": "text",
    "text": "\nEt 😀.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"A\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nmidt\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"B\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut1.",
    "phase": "commentary",
+   "blok_id": "blk_1",
    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:0",
    "flade_bindinger": [
     {
      "surface_id": "surface-1",
-     "revision": 1
+     "revision": 1,
+     "blok_id": "blk_1"
     },
     {
      "surface_id": "surface-2",
-     "revision": 1
+     "revision": 1,
+     "blok_id": "blk_1"
     }
    ]
   },
@@ -432,11 +435,13 @@
    "type": "text",
    "text": "To.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"C\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut2.",
    "phase": "commentary",
+   "blok_id": "blk_2",
    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:1",
    "flade_bindinger": [
     {
      "surface_id": "surface-3",
-     "revision": 1
+     "revision": 1,
+     "blok_id": "blk_2"
     }
    ]
   },
@@ -461,11 +466,13 @@
    "type": "text",
    "text": "Tre.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"D\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut3.",
    "phase": "final_answer",
+   "blok_id": "blk_3",
    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:2",
    "flade_bindinger": [
     {
      "surface_id": "surface-4",
-     "revision": 1
+     "revision": 1,
+     "blok_id": "blk_3"
     }
    ],
    "delivery": "terminal",

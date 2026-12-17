@@ -77,6 +77,10 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
         ...(b.delivery === 'terminal' ? { delivery: 'terminal' } : {}),
         ...(b.code_answer_start === true ? { code_answer_start: true } : {}),
         ...(b.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
+        // Blokkens identitet fra produktionskæden (`blok_id`, stemplet af serveren ved
+        // fødslen og gemt på blokken). Uden den får en genindlæst blok en nøgle der er
+        // bygget på plads, og en rettelse kan ikke adressere den.
+        ...(typeof b.blok_id === 'string' && b.blok_id ? { blokId: b.blok_id } : {}),
         ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'thinking') {
       // Gemte tanke-blokke hedder `text`, ikke `thinking` (visible_turn_blocks).

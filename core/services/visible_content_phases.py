@@ -7,6 +7,7 @@ Only line-start declarations outside fenced code are protocol. No prose is buffe
 from __future__ import annotations
 
 import re
+import secrets
 
 from core.services.code_answer_boundary import LineQuoting
 from core.services.flade_stream_gate import _DEGRADERET
@@ -114,6 +115,23 @@ class WorkContentProjection:
         #: identitet, eller None for en markør uden. Bindes til blokken den lander i.
         self.flade_koe: list[dict | None] = []
         self._markoerer: dict[int, int] = {}
+        #: Identitet reserveret til den tekstblok der FØDES næste gang (se ``tekst_blok_id``).
+        self._naeste_blok_id: str | None = None
+
+    def tekst_blok_id(self) -> str:
+        """Identiteten på den tekstblok næste tekst lander i.
+
+        Er en tekstblok åben, er det dens id. Ellers reserveres et id som den
+        blok der fødes næste gang får — også når ekko-filteret holder teksten
+        tilbage, så streamen kan stemple det på sin wire-blok FØR blokken findes.
+        """
+        if self.text_index is not None and self.text_index < len(self.blocks):
+            aaben = self.blocks[self.text_index].get('blok_id')
+            if aaben:
+                return str(aaben)
+        if self._naeste_blok_id is None:
+            self._naeste_blok_id = f"blk_{secrets.token_urlsafe(12)}"
+        return self._naeste_blok_id
 
     def _bind_flader(self, index: int) -> None:
         """Bind nyankomne markører til netop denne blok (``nr`` = plads I blokken).
@@ -126,7 +144,10 @@ class WorkContentProjection:
         for nr in range(self._markoerer.get(index, 0), antal):
             flade = self.flade_koe.pop(0) if self.flade_koe else None
             if flade:
-                block.setdefault('flade_bindinger', []).append({**flade, 'nr': nr})
+                # Bindingen bærer sin bloks identitet: reparationen finder blokken
+                # på den, ikke på hvilken liste den tilfældigvis står i.
+                block.setdefault('flade_bindinger', []).append(
+                    {**flade, 'nr': nr, **({'blok_id': block['blok_id']} if block.get('blok_id') else {})})
         self._markoerer[index] = antal
 
     def _stamp(self, block: dict) -> dict:
@@ -169,7 +190,8 @@ class WorkContentProjection:
                 block['text'] += text
             else:
                 self.text_index = len(self.blocks)
-                self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase}))
+                blok_id, self._naeste_blok_id = self._naeste_blok_id or f"blk_{secrets.token_urlsafe(12)}", None
+                self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase, 'blok_id':blok_id}))
             self._bind_flader(self.text_index)
 
     def _graense_sat(self) -> bool:

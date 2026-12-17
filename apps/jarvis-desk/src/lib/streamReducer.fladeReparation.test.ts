@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { render, screen, cleanup } from '@testing-library/react'
 import { getSession } from './api'
+import { foldToolResults } from './foldToolResults'
 import { BlocksRenderer } from '../components/rich/BlocksRenderer'
 import { initialStreamState, liveBlokke, streamReducer, type StreamState } from './streamReducer'
 import type { StreamEvent } from './sseProtocol'
@@ -52,6 +53,18 @@ describe('fladereparation over flere flader, blokke og runder', () => {
     // Samme strøm, men hver blok ligger tre pladser længere fremme.
     const flyttet = indhold.map((f) => ('index' in f ? { ...f, index: f.index + 3 } : f))
     expect(tekster(spil(rettelser, spil(flyttet)))).toEqual(gemt)
+  })
+
+  it('blokidentiteten overlever genindlæsning: en rettelse finder den gemte blok på dens id', () => {
+    const live = spil(indhold)
+    const foer = new Map(live.blocks.flatMap((b) => (b?.type === 'text' && b.blokId ? [[b.blokId, b.text] as const] : [])))
+    // Den gemte tur (fixturen) med den uretttede tekst, som den så ud da serveren gemte den.
+    const persisteret = fixture.gemt.map((b) => (b.type === 'text' ? { ...b, text: foer.get(String(b.blok_id)) } : b))
+    const genindlaest = { ...live, blocks: foldToolResults(persisteret as Array<Record<string, unknown>>) }
+    const ids = genindlaest.blocks.flatMap((b) => (b?.type === 'text' ? [b.blokId] : []))
+    expect(ids).toEqual(fixture.gemt.flatMap((b) => (b.type === 'text' ? [b.blok_id] : [])))
+    expect(ids.every(Boolean)).toBe(true)
+    expect(tekster(spil(rettelser, genindlaest))).toEqual(gemt)
   })
 
   it('en ukendt blokidentitet retter intet', () => {

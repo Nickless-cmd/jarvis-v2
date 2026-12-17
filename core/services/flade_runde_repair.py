@@ -116,23 +116,32 @@ def _certificér(tekst: str, originaler: list[str], run_id: str) -> list[str | N
 
 
 def _indsaet(
-    tekst: str, bindinger: list[dict], erstatninger: dict[str, str],
+    tekst: str, bindinger: list[dict], erstatninger: dict[str, str], blok_id: str | None = None,
 ) -> tuple[str, list[dict]]:
     """Sæt hver reparation ind på den markør dens ``surface_id`` er bundet til.
 
     Returnerer ny tekst og nye bindinger. En repareret flade beholder sin
     identitet på blokken, men har ingen markør (``nr``) længere; de tilbageværende
     markørers ``nr`` rykkes ned. Uden en binding røres intet.
+
+    ``nr`` er kun markørens plads INDEN FOR blokken (markørerne er ens strenge og
+    kan ikke skelnes på anden måde). Hvilken binding der må røre blokken afgøres af
+    identiteten: en binding der bærer en andens ``blok_id`` hører ikke til denne
+    tekst, og dens ``nr`` må hverken udløse en ændring eller tælle med i forskydningen.
     """
+    def min_egen(b: dict) -> bool:
+        return blok_id is None or b.get('blok_id') in (None, blok_id)
+
     dele = tekst.split(_DEGRADERET)
     ved_nr = {b['nr']: erstatninger[b['surface_id']] for b in bindinger
-              if 'nr' in b and b['surface_id'] in erstatninger and b['nr'] < len(dele) - 1}
+              if 'nr' in b and min_egen(b) and b['surface_id'] in erstatninger
+              and b['nr'] < len(dele) - 1}
     samlet = dele[0]
     for nr, del_ in enumerate(dele[1:]):
         samlet += ved_nr.get(nr, _DEGRADERET) + del_
     nye = []
     for b in bindinger:
-        if 'nr' in b:
+        if 'nr' in b and min_egen(b):
             if b['nr'] in ved_nr:
                 b = {k: v for k, v in b.items() if k != 'nr'}
             else:
@@ -226,7 +235,8 @@ async def reparer_degraderede(
             if not _bundne(bindinger) & til_arbejde.keys():
                 continue
             gammel = str(blok.get("text") or "")
-            blok["text"], blok["flade_bindinger"] = _indsaet(gammel, bindinger, til_arbejde)
+            blok["text"], blok["flade_bindinger"] = _indsaet(
+                gammel, bindinger, til_arbejde, blok.get("blok_id"))
             # Deklareret svar: leveringsteksten ER arbejdsblokken (strippet).
             if turn.delivery_source == "declared" and turn.delivery_text == gammel.strip():
                 turn.delivery_text = blok["text"].strip()

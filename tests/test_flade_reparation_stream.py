@@ -148,8 +148,12 @@ def _udsnit(frames: list, besked: dict) -> dict:
         if b["type"] == "tool_result":
             b = {**b, "status": "done", "content": "", "is_error": False}
         if b.get("flade_bindinger"):
-            b = {**b, "flade_bindinger": [{**f, "surface_id": flade(f["surface_id"])}
-                                          for f in b["flade_bindinger"]]}
+            b = {**b, "flade_bindinger": [
+                {**f, "surface_id": flade(f["surface_id"]),
+                 **({"blok_id": blok_id(f["blok_id"])} if f.get("blok_id") else {})}
+                for f in b["flade_bindinger"]]}
+        if b.get("blok_id"):  # samme normalisering som framenes: identiteten er den samme
+            b = {**b, "blok_id": blok_id(b["blok_id"])}
         gemt.append(b)
     # ``gemt`` + ``indhold`` er beskeden præcis som historik-API'et leverer den.
     return {"frames": behold, "indhold": besked["content"], "gemt": gemt}

@@ -237,7 +237,15 @@ async def translate_to_v2(
     async def _open_text_block(*, phase: str | None) -> None:
         idx = _alloc_index()
         _state["text_block_index"] = idx
-        _text_block_ids[idx] = f"blk_{secrets.token_urlsafe(12)}"
+        # Blokkens identitet er produktionskædens, ikke transportens: runtime'ens
+        # akkumulator stempler den på deltaet, og samme id persisteres på den gemte
+        # blok. Kun et ikke-brugt, velformet forslag tages; ellers fødes et nyt.
+        from core.services.projected_sse_output import _er_blok_id
+        _forslag = _state.get("blok_id_forslag")
+        _text_block_ids[idx] = (
+            _forslag if isinstance(_forslag, str) and _er_blok_id(_forslag)
+            and _forslag not in _text_block_ids.values()
+            else f"blk_{secrets.token_urlsafe(12)}")
         await _put_semantic_frame(ContentBlockStart(
             index=idx, block_type="text", phase=phase, round_key=_state["round_key"],
             code_answer_protocol=1,
@@ -926,6 +934,7 @@ async def translate_to_v2(
                             await _close_text_block_if_open()
                         await _emit_terminal_boundary()
                     _source_text = str(payload.get("delta") or "")
+                    _state["blok_id_forslag"] = payload.get("blok_id")
                     _marker_clean = not answer_marker.pending
                     _pieces = answer_marker.feed(_source_text)
                     _marker_clean = (_marker_clean and not answer_marker.pending and len(_pieces) == 1
@@ -957,6 +966,7 @@ async def translate_to_v2(
                             _state["code_answer_pending"] = True
                             _state["code_answer_active"] = True
                             logger.info("code-answer-start: EXPLICIT run=%s", _state["run_id"])
+                    _state["blok_id_forslag"] = None
 
                 elif event_name == "working_step" and payload.get("action") == "thinking" and not payload.get("tool_id"):
                     # Round boundary: flush commentary without changing code-answer intent.

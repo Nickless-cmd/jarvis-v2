@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12194/21975 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12196/21977 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12194/21975 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8322 | 15087 | 55% |
+| `core.services` | 8324 | 15089 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -2638,14 +2638,14 @@ Generated from source. 12194/21975 functions/methods documented (55%). The list 
 - `core/services/veo_job_store.py` :: `get_job_by_idempotency_key` (L205)
 - `core/services/veo_job_store.py` :: `list_jobs` (L286)
 - `core/services/veo_job_store.py` :: `update_job` (L215)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L31)
-- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L74)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L193)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L237)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L206)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L243)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L366)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L197)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L32)
+- `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L75)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L215)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L259)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L228)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L265)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L388)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L219)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
@@ -2684,14 +2684,14 @@ Generated from source. 12194/21975 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L538)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L535)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L545)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7475)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7500)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7538)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7534)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7471)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7433)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7555)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7486)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7482)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7507)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7545)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7541)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7478)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7440)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7562)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7493)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L906)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
@@ -2703,10 +2703,10 @@ Generated from source. 12194/21975 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L229)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L455)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L233)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L237)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L233)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L459)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L237)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L241)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)

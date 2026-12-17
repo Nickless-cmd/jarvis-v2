@@ -258,8 +258,10 @@ function rolleFor(
  * - For `text` og `thinking`: `blokId`, som reduceren stempler ved blokkens
  *   fødsel. Den er den eneste kilde der er uforanderlig gennem hele turen —
  *   teksten vokser under pacing, `phase` kan sættes senere, og positionen
- *   forskubber sig. Persisterede blokke har intet `blokId`; deres liste er
- *   til gengæld frossen, så forekomsten pr. type er stabil.
+ *   forskubber sig. Persisterede `text`-blokke bærer serverens `blok_id` som
+ *   `blokId` (hydreret i `foldToolResults`); ældre persisterede blokke og
+ *   `thinking` har intet, og deres liste er frossen, så forekomsten pr. type
+ *   er stabil.
  *
  * Nøglen er ikke garanteret unik på tværs af ture — det behøver den ikke.
  * Den bruges som React-key inden for én turs segmentliste.

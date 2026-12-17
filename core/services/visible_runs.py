@@ -1519,6 +1519,10 @@ async def _stream_visible_run(
 
     def _surface_fields(surfaces, degradations, text):
         fields = {}
+        # Blokkens identitet følger teksten til streamen, som stempler den på sin
+        # wire-blok; så er den samme blok den der persisteres og senere rettes.
+        if _blok_id := _turn.tekst_blok_id():
+            fields['blok_id'] = _blok_id
         if surfaces:
             from core.services.flade_active_recovery import note_released_surfaces
             note_released_surfaces(str(run.run_id or ''), _turn, text, surfaces)
@@ -2792,10 +2796,13 @@ async def _stream_visible_run(
                     # stemmer med det der persisteres.
                     if _all_followup_parts and not _all_followup_parts[-1].endswith("\n"):
                         _all_followup_parts.append("\n\n")
+                        # Separatoren deler wire-blok med rundens tekst, så den bærer
+                        # identiteten på den blok teksten fødes i.
                         yield _sse("delta", {
                             "type": "delta",
                             "run_id": run.run_id,
                             "delta": "\n\n",
+                            **({"blok_id": _bid} if (_bid := _turn.tekst_blok_id()) else {}),
                         })
                     _a_parts = []
                     _a_tool_calls: list[dict] = []

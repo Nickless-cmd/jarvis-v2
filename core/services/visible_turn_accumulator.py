@@ -140,6 +140,10 @@ class TurnAccumulator:
         self._work_projection.flush_pending()
         return [b for b in self._work_projection.blocks if b.get('type') == 'text']
 
+    def tekst_blok_id(self) -> str:
+        """Identiteten på den tekstblok næste tekst lander i; '' uden content-protokol."""
+        return self._content().tekst_blok_id() if self.content_protocol else ''
+
     def begin_round(self, key: str) -> bool:
         """Fødsel af en runde. Idempotent: en kendt runde returnerer False og flytter intet."""
         if key in self.rounds_begun:

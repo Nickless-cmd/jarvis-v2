@@ -46,7 +46,8 @@ def _feedback_i(trailing: list) -> dict | None:
     return None
 
 
-async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: bool = True):
+async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: str | None = "render_failed",
+                        ack_senere: str | None = None):
     """Driv den faktiske run-generator; klienten kvitterer hver frigivelse fejlet."""
     from core.services import chat_sessions, visible_runs_outcomes
     from core.services import skill_relevance_surface as srs
@@ -94,7 +95,8 @@ async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: bool = True):
                 for item in (data.get("payload") or {}).get("surfaces", []):
                     ticket = connections.offer(conn, item["surface_id"], item["revision"])
                     if ack and ticket is not None:
-                        connections.record(scope, conn, ticket, "render_failed")
+                        outcome = ack if (ack_senere is None or len(runder) < 2) else ack_senere
+                        connections.record(scope, conn, ticket, outcome)
     finally:
         connections.close(conn)
     return frames, runder, trailing
@@ -178,7 +180,7 @@ def test_observeret_meddelt_og_haandteret_er_skilt_ad(monkeypatch):
     # One-shot gælder forsøget — læsning og gentagne kald giver intet nyt forsøg.
     assert rec.begin_render_correction(run, turn) is None
 
-    rec.note_render_correction_outcome(turn, round_text="Beklager — her er teksten.",
+    rec.note_render_correction_outcome(run, turn, round_text="Beklager — her er teksten.",
                                        released={"surf1"})
     assert turn.render_feedback.handled is True
     assert rec.active_render_notice(run, turn) == ""  # ingen forældet fejlmeddelelse
@@ -189,7 +191,7 @@ def test_uafklaret_korrektion_forbliver_ukendt(monkeypatch):
 
     run, turn = _ack(monkeypatch)
     assert rec.begin_render_correction(run, turn) is not None
-    rec.note_render_correction_outcome(turn, round_text="", released={"surf1"})
+    rec.note_render_correction_outcome(run, turn, round_text="", released={"surf1"})
     assert turn.render_feedback.unresolved is True
     assert rec.active_render_notice(run, turn) == rec.ACTIVE_UNKNOWN
 
@@ -229,8 +231,90 @@ async def test_tom_korrektion_giver_ukendt_udfald_ikke_succes(
 async def test_uden_kvittering_ingen_korrektionsrunde_og_intet_fejludsagn(
         isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
     frames, runder, trailing = await _koer_med_ack(
-        monkeypatch, korrektion="ubrugt", ack=False)
+        monkeypatch, korrektion="ubrugt", ack=None)
     assert len(runder) == 1, "manglende kvittering er ukendt, ikke en fejl"
     assert _feedback_i(trailing[0]) is None
+    tekst = _tekst_af(frames)
+    assert "Fladens visning kan ikke bekræftes" not in tekst
+
+
+# ── Ny frigivelse er ikke i sig selv en vellykket korrektion ────────────────
+
+def _kontrol(monkeypatch):
+    from types import SimpleNamespace
+    from core.services import flade_render_ack_state as ack
+    from core.services.flade_ack_connections import AckConnections
+    from core.services.flade_render_ack_state import RunScope
+
+    monkeypatch.setattr(ack, "enabled", lambda: True)
+    monkeypatch.setattr("core.identity.workspace_context.current_workspace_name", lambda: "ws")
+    scope = RunScope("u1", "ws", "s", "r")
+    reg = AckConnections()
+    conn = reg.open(scope)
+    ticket = reg.offer(conn, "surf1", 1)
+    reg.record(scope, conn, ticket, "render_failed")
+    monkeypatch.setattr("core.services.flade_ack_connections.connections", reg)
+    run = SimpleNamespace(user_id="u1", session_id="s", run_id="r")
+    turn = SimpleNamespace(render_surface_ids={"surf1"})
+    return SimpleNamespace(run=run, turn=turn, reg=reg, conn=conn, scope=scope)
+
+
+def test_ny_frigivelse_uden_kvittering_er_ikke_en_vellykket_korrektion(monkeypatch):
+    from core.services import flade_active_recovery as rec
+
+    k = _kontrol(monkeypatch)
+    assert rec.begin_render_correction(k.run, k.turn) is not None
+    k.turn.render_surface_ids.add("surf2")  # modellen frigav en NY flade
+    rec.note_render_correction_outcome(k.run, k.turn, round_text="",
+                                       released={"surf1", "surf2"})
+    assert k.turn.render_feedback.handled is False
+    assert k.turn.render_feedback.unresolved is True
+    assert rec.active_render_notice(k.run, k.turn) == rec.ACTIVE_UNKNOWN
+
+
+def test_ny_frigivelse_med_positiv_kvittering_er_haandteret(monkeypatch):
+    from core.services import flade_active_recovery as rec
+
+    k = _kontrol(monkeypatch)
+    assert rec.begin_render_correction(k.run, k.turn) is not None
+    k.turn.render_surface_ids.add("surf2")
+    ticket = k.reg.offer(k.conn, "surf2", 1)
+    assert k.reg.record(k.scope, k.conn, ticket, "rendered") == "accepted"
+    rec.note_render_correction_outcome(k.run, k.turn, round_text="",
+                                       released={"surf1", "surf2"})
+    assert k.turn.render_feedback.handled is True
+    assert rec.active_render_notice(k.run, k.turn) == ""
+
+
+def test_gentagen_renderfejl_paa_ny_flade_forbliver_ukendt(monkeypatch):
+    from core.services import flade_active_recovery as rec
+
+    k = _kontrol(monkeypatch)
+    assert rec.begin_render_correction(k.run, k.turn) is not None
+    k.turn.render_surface_ids.add("surf2")
+    ticket = k.reg.offer(k.conn, "surf2", 1)
+    assert k.reg.record(k.scope, k.conn, ticket, "render_failed") == "accepted"
+    rec.note_render_correction_outcome(k.run, k.turn, round_text="",
+                                       released={"surf1", "surf2"})
+    assert k.turn.render_feedback.unresolved is True
+    assert rec.begin_render_correction(k.run, k.turn) is None  # one-shot: intet andet forsøg
+    assert rec.active_render_notice(k.run, k.turn) == rec.ACTIVE_UNKNOWN
+
+
+@pytest.mark.asyncio
+async def test_gentagen_renderfejl_giver_ukendt_og_kun_een_korrektionsrunde(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    frames, runder, _ = await _koer_med_ack(monkeypatch, korrektion=_flade("C"))
+    assert len(runder) == 2, "one-shot: højst én korrektionsrunde"
+    tekst = _tekst_af(frames)
+    assert "Fladens visning kan ikke bekræftes" in tekst
+
+
+@pytest.mark.asyncio
+async def test_kvitteret_korrektion_giver_ingen_foraeldet_fejl(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    frames, runder, _ = await _koer_med_ack(
+        monkeypatch, korrektion=_flade("C"), ack_senere="rendered")
+    assert len(runder) == 2
     tekst = _tekst_af(frames)
     assert "Fladens visning kan ikke bekræftes" not in tekst

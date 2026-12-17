@@ -42,16 +42,21 @@ _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den 
 | function | `_defekt_flade` | `()` | Den flade browseren med vilje afviser (ældre renderer). | [src](../../../scripts/flade_intelligent_ui.py#L65) |
 | function | `_korrektion` | `()` | Den rettede flade: samme fakta, en node rendereren accepterer. | [src](../../../scripts/flade_intelligent_ui.py#L71) |
 | function | `_mode_af` | `(tekst)` | — | [src](../../../scripts/flade_intelligent_ui.py#L77) |
-| class | `FalskIntelligentUdbyder` | `` | Ollama-kompatibel udbyder med et fast manuskript pr. forløb. | [src](../../../scripts/flade_intelligent_ui.py#L85) |
-| method | `FalskIntelligentUdbyder.__init__` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L88) |
-| method | `FalskIntelligentUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L128) |
-| method | `FalskIntelligentUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_intelligent_ui.py#L132) |
-| method | `FalskIntelligentUdbyder.antal` | `(self, rolle, mode)` | — | [src](../../../scripts/flade_intelligent_ui.py#L159) |
-| function | `seed_render_ack_pilot` | `(db)` | Tænd render-ack-piloten i den ISOLEREDE db (efter API'et har lavet skemaet). | [src](../../../scripts/flade_intelligent_ui.py#L163) |
-| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L182) |
-| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L204) |
-| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L229) |
-| function | `vurder` | `(maaling, db_tekst, udbyder)` | Ren dom over de fire forløb i begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L239) |
+| class | `FalskIntelligentUdbyder` | `` | Ollama-kompatibel udbyder med et fast manuskript pr. forløb. | [src](../../../scripts/flade_intelligent_ui.py#L89) |
+| method | `FalskIntelligentUdbyder.__init__` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L99) |
+| method | `FalskIntelligentUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L171) |
+| method | `FalskIntelligentUdbyder.er_hjaelper` | `(self, krop)` | Ethvert andet modelnavn end probe-modellen er den lokale hjælpermodel. | [src](../../../scripts/flade_intelligent_ui.py#L175) |
+| method | `FalskIntelligentUdbyder.noter_hjaelper` | `(self, krop)` | — | [src](../../../scripts/flade_intelligent_ui.py#L179) |
+| method | `FalskIntelligentUdbyder.manuskript` | `(self, krop)` | Svar-teksten for hovedmodellen — afgjort udelukkende ud fra beskeden. | [src](../../../scripts/flade_intelligent_ui.py#L192) |
+| method | `FalskIntelligentUdbyder.antal` | `(self, rolle, mode)` | — | [src](../../../scripts/flade_intelligent_ui.py#L218) |
+| method | `FalskIntelligentUdbyder.antal_hjaelper` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L221) |
+| function | `seed_render_ack_pilot` | `(db)` | Tænd render-ack-piloten i den ISOLEREDE db (efter API'et har lavet skemaet). | [src](../../../scripts/flade_intelligent_ui.py#L225) |
+| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L244) |
+| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L266) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L291) |
+| function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L310) |
+| function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L319) |
+| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…)` | Ren dom over de fire forløb i begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L336) |
 
 ## `scripts/forced_tool_choice_report.py`
 _Aflæs sonden: honorerer providerne ``tool_choice="required"``?_

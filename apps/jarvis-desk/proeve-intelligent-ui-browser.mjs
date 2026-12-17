@@ -213,7 +213,12 @@ async function koerFejl(navn, sessionId, erKode) {
   const ack = []
   page.on('pageerror', (e) => fejlLog.push(`pageerror: ${e}`))
   page.on('console', (m) => { if (m.type() === 'error') fejlLog.push(`console: ${m.text()}`) })
-  page.on('response', (r) => { if (r.url().includes('/chat/render-ack')) ack.push(r.status()) })
+  page.on('response', (r) => {
+    if (!r.url().includes('/chat/render-ack')) return
+    let outcome = null
+    try { outcome = JSON.parse(r.request().postData() || '{}').outcome || null } catch { outcome = null }
+    ack.push({ status: r.status(), outcome, ts: Date.now() / 1000 })
+  })
   const out = { fejlLog, ack }
   try {
     await aabn(page, erKode, sessionId)

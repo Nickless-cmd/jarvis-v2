@@ -813,12 +813,16 @@ def _scenarie_intelligent_ui(k: Kontekst) -> None:
             k.sig(int(sse.get("offers") or 0) >= 1,
                   f"ui[{mn}]: klienten modtog flade_ack_offer", str(sse))
         db_tekst = {n: _deg.gemte_svar(k.db, sid) for n, sid in sessioner.items()}
-        for ok, navn, detalje in _iui.vurder(maaling, db_tekst, k.udbyder):
+        run_info = {n: _iui.seneste_run(k.db, sid) for n, sid in sessioner.items()}
+        for ok, navn, detalje in _iui.vurder(maaling, db_tekst, k.udbyder, run_info):
             k.sig(ok, navn, detalje)
     finally:
         _stop(vite)
         (k.artefakt_dir / f"runde-{k.runde}-intelligent-ui-modelkald.json").write_text(
             json.dumps(getattr(k.udbyder, "kald", []), ensure_ascii=False, indent=2), encoding="utf-8")
+        (k.artefakt_dir / f"runde-{k.runde}-intelligent-ui-hjaelperkald.json").write_text(
+            json.dumps(getattr(k.udbyder, "hjaelper_kald", []), ensure_ascii=False, indent=2),
+            encoding="utf-8")
 
 
 # Hvert scenarie har sin EGEN session. Målt 9/12-2026: alle brugte «s1», så

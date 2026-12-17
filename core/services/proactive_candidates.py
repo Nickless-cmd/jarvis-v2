@@ -98,6 +98,9 @@ _TELEMETRI_KINDS = frozenset({"heartbeat_ping"})
 _OWNER_KILDER = frozenset({
     "wakeup_dispatcher", "heartbeat", "run_closure_gate", "autonomous_run",
     "autonomy_budget", "kerne_curator", "development_ritual",
+    # Overblikket er til den der ejer maskinen; uden owner-binding køes det
+    # med tom user_id og leveres aldrig (Codex-fund på PR #38).
+    "scheduled_overview",
 })
 
 #: Bogholderi uden en ejer-mening — vises aldrig. Tom for nu; den findes som

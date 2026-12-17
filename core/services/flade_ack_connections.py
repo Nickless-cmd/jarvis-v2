@@ -146,6 +146,23 @@ class AckConnections:
                     return found
             return None
 
+    def confirmed_render(self, scope: RunScope, surface_ids: set[str]) -> tuple[str, int] | None:
+        """Read explicit positive render evidence without consuming anything.
+
+        Missing, late, or cross-process evidence stays unknown — never success.
+        """
+        if not isinstance(scope, RunScope) or not isinstance(surface_ids, set) or not surface_ids:
+            return None
+        with self._lock:
+            self._prune()
+            for connection, (candidate, state, _) in self._connections.items():
+                if not _same_producer_scope(candidate, scope):
+                    continue
+                found = state.confirmed_offer(candidate, connection, surface_ids)
+                if found:
+                    return found
+            return None
+
     def consume_failure(self, scope: RunScope, surface_ids: set[str], *, final: bool = False) -> str | None:
         """Claim at most one authenticated failure for this active run.
 

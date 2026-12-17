@@ -133,6 +133,16 @@ Mulige felter:
   slutning at bedømme: skriv ingen afbrudt-post ud fra den, citer intet fra
   den, og skriv intet andet ud fra den — pladsholderen er en måling, ikke
   et svar.
+  ⚠️ Det gælder OGSÅ den modsatte slutning, og den er den dyreste: skriv
+  ALDRIG at «der foreligger intet svar», at brugeren «står uden at vide»,
+  eller at et pålæg blev «efterladt ubesvaret». Pladsholderen siger at
+  svaret ikke kunne findes i det preview dommeren fik — ikke at det ikke
+  findes. Den ægte besked ligger i sessionen, og previewet matcher den
+  bare ikke. At gøre manglende match til manglende svar er at opfinde en
+  fejl: målt 15/12-2026 bar 7 af 20 poster i vektoren præcis den form, og
+  den ene var beviseligt falsk — beskeden «Sæt de 3 opgaver igang igen»
+  fik to svar i samme session tre og fem minutter senere. Kan du ikke se
+  svaret, er der ingen post at skrive.
 - retire_mistakes: ["post der er BEVIST forkert"]
   En post må FJERNES, men kun når denne kørsel beviser at den er forkert.
   Skriv posten ordret som den står i vektoren. To tilfælde tæller:

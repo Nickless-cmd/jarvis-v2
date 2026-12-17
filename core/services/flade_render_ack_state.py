@@ -221,6 +221,26 @@ class RenderAckRun:
                     return sid, surface['revision']
             return None
 
+    def confirmed_offer(self, scope: RunScope, connection_id: str,
+                        surface_ids: set[str]) -> tuple[str, int] | None:
+        """Read explicit positive render evidence WITHOUT consuming anything.
+
+        Only a live connection in this process and producer-owned identities
+        count. A missing, late, or cross-process report is unknown, never
+        success.
+        """
+        with self._lock:
+            if not self._enabled or self._closed or scope != self._scope or connection_id in self._disconnected:
+                return None
+            for sid in sorted(self._surfaces):
+                if sid not in surface_ids:
+                    continue
+                surface = self._surfaces.get(sid)
+                offer = surface['offers'].get(connection_id) if surface else None
+                if offer is not None and offer['status'] in ('rendered', 'interactive_ready'):
+                    return sid, surface['revision']
+            return None
+
     def failed_surface(self, scope: RunScope, connection_id: str, surface_ids: set[str]) -> str | None:
         """Evidence only for a live connection and producer-owned identities."""
         found = self.failed_offer(scope, connection_id, surface_ids)

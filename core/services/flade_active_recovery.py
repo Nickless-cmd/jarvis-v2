@@ -110,15 +110,36 @@ def begin_render_correction(run, turn) -> str | None:
     return _feedback_text(surface_id, revision)
 
 
-def note_render_correction_outcome(turn, *, round_text: str, released) -> None:
-    """Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang."""
+def observed_render_confirmation(run, turn) -> tuple[str, int] | None:
+    """Læs positiv renderkvittering (rendered/interactive_ready), ikke-destruktivt."""
+    from core.services.flade_render_ack_state import enabled
+    if not enabled() or not getattr(turn, 'render_surface_ids', None):
+        return None
+    try:
+        from core.services.flade_ack_connections import connections
+        return connections.confirmed_render(_scope(run), turn.render_surface_ids)
+    except Exception:
+        # Fravær af scopet evidens bliver aldrig til en succespåstand.
+        return None
+
+
+def note_render_correction_outcome(run, turn, *, round_text: str, released) -> None:
+    """Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang.
+
+    En ny frigivelse er IKKE i sig selv en vellykket korrektion: uden en faktisk
+    renderkvittering for den nye flade forbliver udfaldet ukendt.
+    """
     state = getattr(turn, 'render_feedback', None)
     if not isinstance(state, RenderFeedback) or not state.attempted:
         return
     if state.handled or state.unresolved:
         return
-    new_surface = any(sid not in state.seen_at_attempt for sid in (released or ()))
-    if new_surface or str(round_text or '').strip():
+    if str(round_text or '').strip():
+        state.handled = True
+        return
+    confirmed = observed_render_confirmation(run, turn)
+    if (confirmed and confirmed[0] in set(released or ())
+            and confirmed[0] not in state.seen_at_attempt):
         state.handled = True
     else:
         state.unresolved = True

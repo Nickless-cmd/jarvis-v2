@@ -4474,6 +4474,7 @@ async def _stream_visible_run(
                                     "renderfejl; én korrektionsrunde", run.run_id)
                                 continue
                             _note_render_outcome(
+                                run,
                                 _turn,
                                 round_text="".join(_a_parts),
                                 released=set(_turn.render_surface_ids),

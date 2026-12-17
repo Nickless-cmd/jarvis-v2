@@ -14,7 +14,7 @@ SESSION = "s-terminal-fail"
 
 @pytest.fixture(autouse=True)
 def _clean(isolated_runtime, monkeypatch):
-    for table in (rel._RUNS, rel._DURABLE_PENDING, rel._ALIASER, rel._ALIASER_OMVENDT):
+    for table in (rel._RUNS, rel._DURABLE_PENDING, rel._UNPERSISTED, rel._ALIASER, rel._ALIASER_OMVENDT):
         table.clear()
     monkeypatch.setattr(rel, "_RETRY_START_S", 0.01)
     monkeypatch.setattr(rel, "_RETRY_MAX_S", 0.02)
@@ -34,14 +34,17 @@ def _release(run_id):
 
 
 class Disk:
-    """Lader release-skrivninger lykkes og terminal-skrivninger fejle."""
+    """Lader release-skrivninger lykkes og terminal-skrivninger fejle.
 
-    def __init__(self, monkeypatch):
+    ``release=True`` får også release-skrivningerne til at fejle.
+    """
+
+    def __init__(self, monkeypatch, release=False):
         self.broken, self.attempts = True, 0
         real = store.record_frame
 
         def record(*args, **kwargs):
-            if kwargs.get("terminal") and self.broken:
+            if (release or kwargs.get("terminal")) and self.broken:
                 self.attempts += 1
                 raise OSError("disk unavailable")
             return real(*args, **kwargs)
@@ -183,3 +186,119 @@ def test_autonomous_relay_does_not_finish_before_terminal_is_durable(monkeypatch
     assert not finisher.is_alive() and ended == [SESSION]
     assert followed[-1] == rel.SYNTHETIC_MESSAGE_STOP
     assert _live(run_id)[1] is True
+
+
+def _detached(monkeypatch, run_id):
+    """Produktionskæden hvor ALLEREDE første record_frame (release) fejler."""
+    import core.services.push_dispatcher as push
+    import core.services.visible_runs as vr
+    import core.services.visible_runs_sse_v2 as v2
+    from core.services.visible_runs_sections.detached_run import start_user_run_detached
+    from core.services.visible_runs_sections.run_finalization import finalize_in_flight
+
+    disk, pushed = Disk(monkeypatch, release=True), []
+    monkeypatch.setattr(push, "on_run_done", pushed.append)
+    monkeypatch.setattr(vr, "start_visible_run", lambda **kw: iter(()))
+
+    def translate(_legacy, **kw):
+        async def frames():
+            yield _release(run_id)
+            finalize_in_flight(run_id=run_id, session_id=SESSION, status="completed")
+            yield rel.SYNTHETIC_MESSAGE_STOP
+        return frames()
+
+    monkeypatch.setattr(v2, "translate_to_v2", translate)
+    ifr.mark_started(run_id=run_id, session_id=SESSION, user_message="x")
+    rel.create(run_id, SESSION)
+    start_user_run_detached(message="x", session_id=SESSION, run_id=run_id)
+    _until(lambda: disk.attempts >= 4)
+    return disk, pushed
+
+
+def test_first_write_failure_blocks_chain_until_release_and_terminal_saved(monkeypatch):
+    run_id = "visible-" + "e" * 32
+    disk, pushed = _detached(monkeypatch, run_id)
+
+    assert _live(run_id) == ("", False) and rel.mark_done(run_id) is False
+    rec = ifr.get_record(run_id)
+    assert rec["status"] == "running" and rec["completion_pending"] is True
+    assert rec["stream_replay"]["release_missing"] is True and not pushed
+
+    disk.broken = False
+    _until(lambda: pushed)
+    text, done = _live(run_id)
+    assert done is True and text.count("event: message_stop") == 1
+    assert text.count('"kind": "flade_surface_release"') == 1
+    assert text.index("flade_surface_release") < text.index("message_stop")
+    rec = ifr.get_record(run_id)
+    assert rec["status"] == "completed" and "release_missing" not in rec["stream_replay"]
+    assert [i for i, _ in rec["stream_replay"]["frames"]] == [0, 1]
+
+
+def test_first_write_failure_restart_replay_never_becomes_success(monkeypatch):
+    run_id = "visible-" + "f" * 32
+    ifr.mark_started(run_id=run_id, session_id=SESSION, user_message="x")
+    rel.create(run_id, SESSION)
+    disk = Disk(monkeypatch, release=True)
+    assert rel.append(run_id, _release(run_id)) is False
+    assert rel.append(run_id, rel.SYNTHETIC_MESSAGE_STOP) is False
+    ifr.settle_terminal(run_id, status="completed")
+
+    rel._RUNS.clear()
+    rel._DURABLE_PENDING.clear()
+    rel._UNPERSISTED.clear()
+    monkeypatch.setattr(ifr, "owner_still_alive", lambda _: False)
+    disk.broken = False
+    ifr.settle_recovering(run_id, reason="boot")
+    ifr.mark_completed(run_id)
+    ifr.settle_terminal(run_id, status="completed")
+
+    assert store.commit_orphaned_terminals() == 0
+    rec = ifr.get_record(run_id)
+    assert rec["status"] == "running" and rec["completion_pending"] is True
+    assert _live(run_id) == ("", False)
+
+
+def test_unwritable_marker_is_written_at_settlement(monkeypatch):
+    run_id = "visible-" + "1" * 32
+    ifr.mark_started(run_id=run_id, session_id=SESSION, user_message="x")
+    rel.create(run_id, SESSION)
+    Disk(monkeypatch, release=True)
+
+    def fail_marker(*args, **kwargs):
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(store, "mark_release_missing", fail_marker)
+    assert rel.append(run_id, _release(run_id)) is False
+    assert "stream_replay" not in ifr.get_record(run_id)
+    ifr.settle_terminal(run_id, status="completed")
+    rec = ifr.get_record(run_id)
+    assert rec["status"] == "running" and rec["stream_replay"]["release_missing"] is True
+
+
+def test_autonomous_relay_follows_nothing_unpersisted(monkeypatch):
+    from core.services import run_follow
+    from core.services.autonomous_frame_relay import AutonomousFrameRelay
+
+    disk = Disk(monkeypatch, release=True)
+    run_id = "autonomous-" + "2" * 32
+    followed, ended = [], []
+    monkeypatch.setattr(run_follow, "publish_follow_frame", lambda _s, f: followed.append(f))
+    monkeypatch.setattr(run_follow, "end_follow", ended.append)
+    monkeypatch.setattr(run_follow, "begin_follow", lambda *_: None)
+    ifr.mark_started(run_id=run_id, session_id=SESSION, user_message="x")
+    relay = AutonomousFrameRelay(run_id, SESSION, legacy_follow=True)
+    relay.register()
+    release = _release(run_id)
+    relay.publish(release)
+    relay.publish(rel.SYNTHETIC_MESSAGE_STOP)
+
+    finisher = threading.Thread(target=relay.finish, daemon=True)
+    finisher.start()
+    _until(lambda: disk.attempts >= 4)
+    assert finisher.is_alive() and not ended and not followed
+
+    disk.broken = False
+    finisher.join(10)
+    assert not finisher.is_alive() and ended == [SESSION]
+    assert followed == [release, rel.SYNTHETIC_MESSAGE_STOP]

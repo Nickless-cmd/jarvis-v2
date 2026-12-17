@@ -6,6 +6,7 @@ import core.services.run_event_log as rel
 def setup_function():
     rel._RUNS.clear()
     rel._DURABLE_PENDING.clear()
+    rel._UNPERSISTED.clear()
     # 3/10-2026: alias-tabellerne blev ikke ryddet — en alias-post fra en
     # tidligere test kunne baere ind i den naeste.
     rel._ALIASER.clear()

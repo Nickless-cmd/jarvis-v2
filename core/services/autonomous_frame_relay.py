@@ -17,7 +17,7 @@ class AutonomousFrameRelay:
     legacy_follow: bool = False
     _registered: bool = field(default=False, init=False)
     _finished: bool = field(default=False, init=False)
-    _withheld: str = field(default="", init=False)
+    _withheld: list[str] = field(default_factory=list, init=False)
 
     def register(self) -> None:
         if self._registered:
@@ -39,7 +39,7 @@ class AutonomousFrameRelay:
         if not run_event_log.append(self.run_id, frame) and run_event_log.terminal_pending(
             self.run_id
         ):
-            self._withheld = frame  # følger først efter gemt terminal (finish)
+            self._withheld.append(frame)  # følger først efter gemt replay (finish)
             return
         if self.legacy_follow:
             from core.services.run_follow import publish_follow_frame
@@ -57,8 +57,8 @@ class AutonomousFrameRelay:
         if self.legacy_follow:
             from core.services.run_follow import end_follow, publish_follow_frame
 
-            if self._withheld:
-                publish_follow_frame(self.session_id, self._withheld)
+            for frame in self._withheld:
+                publish_follow_frame(self.session_id, frame)
 
             end_follow(self.session_id)
         try:

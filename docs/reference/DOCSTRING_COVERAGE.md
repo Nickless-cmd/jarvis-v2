@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12158/21936 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12163/21941 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12158/21936 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8291 | 15053 | 55% |
+| `core.services` | 8296 | 15058 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1527,7 +1527,7 @@ Generated from source. 12158/21936 functions/methods documented (55%). The list 
 - `core/services/identity_mutation_log.py` :: `list_mutations` (L206)
 - `core/services/idle_consolidation.py` :: `build_idle_consolidation_surface` (L312)
 - `core/services/idle_thinking.py` :: `build_idle_thinking_surface` (L83)
-- `core/services/in_flight_runs.py` :: `renew_recovery_lease` (L1139)
+- `core/services/in_flight_runs.py` :: `renew_recovery_lease` (L1150)
 - `core/services/inbox_importance.py` :: `is_round_worthy` (L16)
 - `core/services/inbox_importance.py` :: `normalize_importance` (L11)
 - `core/services/infra_weather_daemon.py` :: `build_infra_weather_surface` (L380)
@@ -2215,14 +2215,14 @@ Generated from source. 12158/21936 functions/methods documented (55%). The list 
 - `core/services/run_autonomy_context.py` :: `set_round_key` (L210)
 - `core/services/run_autonomy_context.py` :: `set_run_identity` (L176)
 - `core/services/run_closure_gate.py` :: `stop_run_closure_gate` (L1066)
-- `core/services/run_event_log.py` :: `active_run_for_session` (L560)
-- `core/services/run_event_log.py` :: `append` (L342)
-- `core/services/run_event_log.py` :: `create` (L204)
-- `core/services/run_event_log.py` :: `is_live` (L571)
-- `core/services/run_event_log.py` :: `live_run_ids` (L613)
-- `core/services/run_event_log.py` :: `session_for_run` (L672)
-- `core/services/run_event_log.py` :: `subscriber_closed` (L710)
-- `core/services/run_event_log.py` :: `subscriber_opened` (L703)
+- `core/services/run_event_log.py` :: `active_run_for_session` (L623)
+- `core/services/run_event_log.py` :: `append` (L393)
+- `core/services/run_event_log.py` :: `create` (L254)
+- `core/services/run_event_log.py` :: `is_live` (L634)
+- `core/services/run_event_log.py` :: `live_run_ids` (L676)
+- `core/services/run_event_log.py` :: `session_for_run` (L735)
+- `core/services/run_event_log.py` :: `subscriber_closed` (L773)
+- `core/services/run_event_log.py` :: `subscriber_opened` (L766)
 - `core/services/run_stream_proxy.py` :: `stream_error` (L19)
 - `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L272)
 - `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L268)

@@ -51,6 +51,8 @@ def _gemt_weather(monkeypatch, tmp_path, route, arguments):
     node = {"type": "tool", "tool": "weather", "arguments": arguments, "label": "x"}
     content = "```jarvis-ui\n" + json.dumps(node) + "\n```"
     monkeypatch.setattr(route, "_source_message_content", lambda *_: content)
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     return content
 
 
@@ -85,8 +87,16 @@ def test_deferred_turn_er_bundet_til_kildebeskeden(monkeypatch, tmp_path) -> Non
     assert result["address"]["contentRevision"] == 1
 
 
-def test_deferred_turn_afviser_en_besked_fra_en_anden_samtale(monkeypatch) -> None:
+def test_deferred_turn_afviser_en_besked_fra_en_anden_samtale(monkeypatch, tmp_path) -> None:
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
+    from core.runtime import db_core
+    monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-route-test-key-' * 3)
+    monkeypatch.setattr(db_core, 'DB_PATH', tmp_path / 'foreign.db')
+    with db_core.connect() as conn:
+        conn.execute('CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)')
+        conn.execute('CREATE TABLE runtime_state_kv (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)')
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
 
     body = route.DeferredToolTurnBody(address={
         "conversationId": "chat-1", "sourceMessageId": "foreign",
@@ -140,9 +150,17 @@ def test_flag_off_keeps_legacy_approval_status(monkeypatch):
     assert result['result']['result'] == 'result'
 
 
-def test_flag_off_does_not_downgrade_inflight_pilot_action(monkeypatch):
+def test_flag_off_does_not_downgrade_inflight_pilot_action(monkeypatch, tmp_path):
     from core.services import flade_action_manifest
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
+    from core.runtime import db_core
+    monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-route-test-key-' * 3)
+    monkeypatch.setattr(db_core, 'DB_PATH', tmp_path / 'inflight.db')
+    with db_core.connect() as conn:
+        conn.execute('CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)')
+        conn.execute('CREATE TABLE runtime_state_kv (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)')
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     monkeypatch.setattr(flade_action_manifest, 'enabled', lambda: False)
     monkeypatch.setattr(route, '_kraev_adgang', lambda _: None)
     monkeypatch.setattr(route, '_source_message_belongs', lambda *_: True)

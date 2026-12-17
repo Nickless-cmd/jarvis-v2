@@ -106,6 +106,8 @@ def test_routine_card_http_through_real_auth_and_chat_tool_gate(isolated_runtime
         mid = chat_sessions.append_chat_message(session_id=sid, role='assistant', content=text)['id']
     finally:
         reset_context(ctx)
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     db_core.set_runtime_state_value('flade_action_manifest_pilot', True)
     db_core.set_runtime_state_value('routine_card_pilot', True)
     app = FastAPI()

@@ -56,6 +56,8 @@ def press(revision, behaviour):
     app = FastAPI()
     app.include_router(route.router)
     client = TestClient(app)
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     manifest = client.post('/chat/flade/action-manifest', json={
         'conversationId': 'c1', 'sourceMessageId': 'm1', 'widgetInstanceId': 'discovery'}).json()
     answer = client.post('/chat/flade/deferred-turn', json={

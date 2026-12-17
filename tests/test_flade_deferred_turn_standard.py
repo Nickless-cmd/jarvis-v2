@@ -33,6 +33,8 @@ def runtime(monkeypatch, tmp_path):
                      'role TEXT, content TEXT, user_id TEXT, workspace_name TEXT)')
         conn.execute("INSERT INTO chat_messages VALUES ('m1', 'c1', 'assistant', ?, 'owner', 'ws')",
                      (content,))
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     monkeypatch.setattr(route, '_current_user_id', lambda: 'owner')
     monkeypatch.setattr(route, '_current_workspace', lambda: 'ws')
     monkeypatch.setattr(route, '_kraev_adgang', lambda _: None)

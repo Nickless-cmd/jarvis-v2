@@ -371,6 +371,12 @@ async def _standard_deferred_turn(
 
 @router.post("/flade/deferred-turn")
 async def flade_deferred_tool_turn(body: DeferredToolTurnBody, request: Request) -> dict[str, Any]:
+    from core.services import flade_action_receipt as receipts
+    if not receipts.migration_verified():
+        raise HTTPException(
+            status_code=503,
+            detail="Kvitteringsvagten er ikke installeret i denne database.",
+        )
     from core.services.flade_action_manifest import enabled
     if not enabled():
         if body.actionId:

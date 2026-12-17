@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12188/21966 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12189/21967 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12188/21966 functions/methods documented (55%). The list 
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8316 | 15078 | 55% |
+| `core.services` | 8317 | 15079 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -117,7 +117,7 @@ Generated from source. 12188/21966 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/connectors.py` :: `post_enabled` (L35)
 - `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L25)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L218)
-- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L467)
+- `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L473)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_turn` (L373)
 - `apps/api/jarvis_api/routes/flade_validation.py` :: `PrivateRevisionRoute.get_route_handler` (L18)
 - `apps/api/jarvis_api/routes/geo.py` :: `geo_reverse` (L27)
@@ -1433,7 +1433,7 @@ Generated from source. 12188/21966 functions/methods documented (55%). The list 
 - `core/services/flade_ack_proxy.py` :: `forward_to_owner` (L9)
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
 - `core/services/flade_action_manifest.py` :: `resolve` (L63)
-- `core/services/flade_action_receipt.py` :: `finish` (L343)
+- `core/services/flade_action_receipt.py` :: `finish` (L361)
 - `core/services/flade_active_recovery.py` :: `active_render_notice` (L11)
 - `core/services/flade_adoption.py` :: `noter_widget` (L182)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)

@@ -362,7 +362,7 @@ _Chat-fladers direkte, adresserede tool-turns._
 | function | `_kort_udfald` | `(kort_id)` | Hvad godkendelseskortet beviser om reservationen. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L242) |
 | function | `_standard_deferred_turn` | `(adresse, body)` | Standardstien: erklæret handling, aktuel revision, højst én udførelse. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L267) |
 | function | `flade_deferred_tool_turn` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L373) |
-| function | `flade_deferred_tool_status` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L467) |
+| function | `flade_deferred_tool_status` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L473) |
 
 ## `apps/api/jarvis_api/routes/flade_log.py`
 _Klientlog ved renderbeslutningen — fire målepunkter, ingen guard._

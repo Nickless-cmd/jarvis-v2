@@ -24,6 +24,8 @@ def route_env(monkeypatch, tmp_path):
         conn.execute('CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)')
     monkeypatch.setattr(route, '_current_user_id', lambda: 'owner')
     monkeypatch.setattr(route, '_current_workspace', lambda: 'workspace', raising=False)
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     monkeypatch.setattr(route, '_kraev_adgang', lambda _: None)
     monkeypatch.setattr(route, '_source_message_belongs', lambda *_: True)
     monkeypatch.setattr(route, '_authorise_manifest', lambda *_: None)
@@ -210,6 +212,8 @@ def test_http_middleware_rejects_legacy_header_and_binds_verified_token(tmp_path
     with db_core.connect() as conn:
         conn.execute("CREATE TABLE runtime_state_kv (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)")
         conn.execute('CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)')
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     monkeypatch.setattr(route, '_kraev_adgang', lambda _: None)
     monkeypatch.setattr(route, '_source_message_belongs', lambda *_: True)
     monkeypatch.setattr(route, '_authorise_manifest', lambda *_: None)
@@ -266,6 +270,7 @@ def test_incompatible_existing_receipt_schema_fails_closed(route_env, monkeypatc
     from core.runtime import db_core
     route = route_env
     with db_core.connect() as conn:
+        conn.execute('DROP TABLE flade_action_receipts')
         conn.execute('CREATE TABLE flade_action_receipts (principal TEXT)')
     monkeypatch.setattr(route, '_execute_chat_tool', lambda *_: pytest.fail('dispatched without valid schema'))
     with pytest.raises(HTTPException) as exc:
@@ -368,3 +373,76 @@ def test_one_hundred_simulated_mutations_remain_at_most_once_on_replay(isolated_
             assert receipts.claim('owner', 'workspace', sid, action, payload)[0] == expected
             assert receipts.claim('owner', 'workspace', sid, action, {'version': -1})[0] == 'conflict'
     assert effects == list(range(100))
+
+
+def _unmigrated_route(monkeypatch, tmp_path):
+    """Route + schema without the migration marker, as before ``migrate()`` ran."""
+    from core.runtime import db_core
+    from apps.api.jarvis_api.routes import flade_deferred_turn as route
+
+    monkeypatch.setattr(db_core, 'DB_PATH', tmp_path / 'unmigrated.db')
+    with db_core.connect() as conn:
+        conn.execute('CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)')
+    monkeypatch.setattr(route, '_current_user_id', lambda: 'owner')
+    monkeypatch.setattr(route, '_current_workspace', lambda: 'workspace', raising=False)
+    monkeypatch.setattr(route, '_kraev_adgang', lambda _: None)
+    monkeypatch.setattr(route, '_source_message_belongs', lambda *_: True)
+    monkeypatch.setattr(route, '_authorise_manifest', lambda *_: None)
+    monkeypatch.setattr(route, '_revalidate_token', lambda *_: None)
+    from core.services import flade_action_manifest
+    monkeypatch.setattr(flade_action_manifest, 'enabled', lambda: True)
+    return route
+
+
+def test_route_refuses_traffic_before_migration_marker_exists(monkeypatch, tmp_path):
+    """A database where migrate() never ran must not admit an effect."""
+    route = _unmigrated_route(monkeypatch, tmp_path)
+    from core.services import flade_action_receipt as receipts
+
+    assert receipts.migration_verified() is False
+    dispatched: list = []
+    monkeypatch.setattr(route, '_execute_chat_tool',
+                        lambda *args: (dispatched.append(args) or {'status': 'ok'}, {'weather'}))
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(invoke(route, request(route)))
+    assert refused.value.status_code == 503
+    assert dispatched == []
+
+
+def test_migration_marker_persists_across_restart(monkeypatch, tmp_path):
+    """The marker is durable: a reloaded module and a new connection still see it."""
+    from core.runtime import db_core
+    from core.services import flade_action_receipt as receipts
+    import importlib
+
+    monkeypatch.setattr(db_core, 'DB_PATH', tmp_path / 'restart.db')
+    with db_core.connect() as conn:
+        conn.execute('CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)')
+    receipts.migrate()
+    assert receipts.migration_verified() is True
+
+    reloaded = importlib.reload(receipts)
+    try:
+        assert reloaded.migration_verified() is True
+        reloaded.migrate()  # a second startup must be a no-op, not a duplicate row
+        with db_core.connect() as conn:
+            rows = conn.execute('SELECT COUNT(*) FROM flade_action_receipt_migration').fetchone()[0]
+        assert rows == 1
+    finally:
+        importlib.reload(receipts)
+
+
+def test_restart_without_marker_still_refuses(monkeypatch, tmp_path):
+    """Restarting an unmigrated database does not silently open the gate."""
+    import importlib
+    from core.services import flade_action_receipt as receipts
+
+    route = _unmigrated_route(monkeypatch, tmp_path)
+    reloaded = importlib.reload(receipts)
+    try:
+        assert reloaded.migration_verified() is False
+        with pytest.raises(HTTPException) as refused:
+            asyncio.run(invoke(route, request(route)))
+        assert refused.value.status_code == 503
+    finally:
+        importlib.reload(receipts)

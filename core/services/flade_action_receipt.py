@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import sqlite3
 from typing import Any
 
 _SETTLED = ('delivered', 'failed', 'approval_required')
@@ -71,6 +72,23 @@ def migrate() -> None:
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         _schema(conn)
+        conn.execute('''CREATE TABLE IF NOT EXISTS flade_action_receipt_migration (
+            id INTEGER PRIMARY KEY CHECK (id = 1), applied_at TEXT NOT NULL
+        )''')
+        conn.execute(
+            "INSERT OR IGNORE INTO flade_action_receipt_migration (id, applied_at) "
+            "VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))")
+
+
+def migration_verified() -> bool:
+    """True only once ``migrate()`` has recorded the guard in this database."""
+    with _connect() as conn:
+        try:
+            row = conn.execute(
+                'SELECT 1 FROM flade_action_receipt_migration WHERE id = 1').fetchone()
+        except sqlite3.OperationalError:  # marker table absent: never migrated
+            return False
+    return row is not None
 
 
 def _secret() -> str:

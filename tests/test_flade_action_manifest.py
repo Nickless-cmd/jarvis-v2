@@ -30,6 +30,8 @@ def setup_manifest(tmp_path, monkeypatch):
         conn.execute('INSERT INTO chat_sessions VALUES (?, ?)', ('c1', 'owner'))
         content = '```jarvis-ui\n' + json.dumps({'type': 'tool', 'tool': 'list_side_tasks', 'arguments': {}, 'label': 'Vis sideopgaver'}) + '\n```'
         conn.execute('INSERT INTO chat_messages (message_id, session_id, role, content, user_id, workspace_name) VALUES (?, ?, ?, ?, ?, ?)', ('m1', 'c1', 'assistant', content, 'owner', 'workspace'))
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     return manifest
 
 
@@ -122,6 +124,8 @@ def test_pilot_http_roundtrip_real_auth_session_gate_and_tool(isolated_runtime, 
         side_tasks.flag(title='FOREIGN_SECRET', prompt='private-prompt', owner_user_id='other')
     finally:
         reset_context(token)
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     db_core.set_runtime_state_value('flade_action_manifest_pilot', True)
     calls = []
     original_list_open = side_tasks.list_open
@@ -272,6 +276,8 @@ def test_receipt_is_retained_with_session_deletion_to_prevent_replay(setup_manif
 def test_pilot_flag_rechecks_db_without_stale_runtime_cache(isolated_runtime):
     from core.runtime import db_core
     from core.services import flade_action_manifest
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     db_core.set_runtime_state_value('flade_action_manifest_pilot', True)
     assert flade_action_manifest.enabled() is True
     with db_core.connect() as conn:
@@ -336,6 +342,8 @@ def test_invalid_flag_state_does_not_activate_legacy_dispatch(isolated_runtime, 
     import asyncio
     from core.runtime import db_core
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     db_core.set_runtime_state_value('flade_action_manifest_pilot', 'invalid')
     monkeypatch.setattr(route, '_execute_chat_tool', lambda *_: pytest.fail('invalid flag downgraded'))
     body = route.DeferredToolTurnBody(address={'conversationId': 'c', 'sourceMessageId': 'm',
@@ -361,6 +369,8 @@ def test_pilot_scopes_side_task_result_before_model_via_real_tool_gate(isolated_
     ctx = set_context(user_id='owner', workspace_name='workspace', role='owner')
     scope = set_tool_scope('chat')
     try:
+        from core.services import flade_action_receipt as _receipts
+        _receipts.migrate()
         db_core.set_runtime_state_value('flade_action_manifest_pilot', True)
         result = execute_tool('list_side_tasks', {})
         assert result['status'] == 'ok'
@@ -369,6 +379,8 @@ def test_pilot_scopes_side_task_result_before_model_via_real_tool_gate(isolated_
         assert 'UNOWNED_SENTINEL' not in str(result)
         monkeypatch.setattr(attachment_authorization, 'current_verified_principal', lambda: '')
         assert execute_tool('list_side_tasks', {})['status'] != 'ok'
+        from core.services import flade_action_receipt as _receipts
+        _receipts.migrate()
         db_core.set_runtime_state_value('flade_action_manifest_pilot', False)
         assert 'FOREIGN_SENTINEL' in str(execute_tool('list_side_tasks', {}))
     finally:
@@ -392,6 +404,8 @@ def test_action_and_routine_flag_matrix_keeps_side_task_gate_consistent(isolated
         {'owner_user_id': 'owner', 'title': 'Egen', 'status': 'pending'},
         {'owner_user_id': 'other', 'title': 'FOREIGN_SENTINEL', 'status': 'pending'},
     ])
+    from core.services import flade_action_receipt as _receipts
+    _receipts.migrate()
     db_core.set_runtime_state_value('flade_action_manifest_pilot', action_enabled)
     db_core.set_runtime_state_value('routine_card_pilot', routine_enabled)
     db_core.set_runtime_state_value('tool_client_projection_pilot', projection_enabled)

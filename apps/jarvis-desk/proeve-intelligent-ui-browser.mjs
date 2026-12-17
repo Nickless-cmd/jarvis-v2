@@ -213,7 +213,12 @@ async function koerFejl(navn, sessionId, erKode) {
   const ack = []
   page.on('pageerror', (e) => fejlLog.push(`pageerror: ${e}`))
   page.on('console', (m) => { if (m.type() === 'error') fejlLog.push(`console: ${m.text()}`) })
-  page.on('response', (r) => { if (r.url().includes('/chat/render-ack')) ack.push(r.status()) })
+  page.on('response', (r) => {
+    if (!r.url().includes('/chat/render-ack')) return
+    let outcome = null
+    try { outcome = JSON.parse(r.request().postData() || '{}').outcome || null } catch { outcome = null }
+    ack.push({ status: r.status(), outcome, ts: Date.now() / 1000 })
+  })
   const out = { fejlLog, ack }
   try {
     await aabn(page, erKode, sessionId)
@@ -221,11 +226,16 @@ async function koerFejl(navn, sessionId, erKode) {
     await ventTekst(page, 'Korrigeret flade')
     await page.waitForTimeout(2000)
     out.live = await maal(page)
+    // window.__probe nulstilles af addInitScript ved HVER navigation. Læs den i
+    // dokumentet der modtog SSE-strømmen, før reload — ellers måler vi det nye
+    // dokument (0 offers/releases) og kalder det «nåede ikke klienten».
+    out.probeLive = await probePage(page).catch(() => null)
     await page.screenshot({ path: `${PROBE_SKAERM}-${navn}-fejl-live.png`, fullPage: true })
     await aabn(page, erKode, sessionId)
     await ventTekst(page, 'Korrigeret flade')
     await page.waitForTimeout(1500)
     out.reload = await maal(page)
+    out.probeReload = await probePage(page).catch(() => null)
     await page.screenshot({ path: `${PROBE_SKAERM}-${navn}-fejl-reload.png`, fullPage: true })
   } catch (fejl) {
     out.fejl = String(fejl)

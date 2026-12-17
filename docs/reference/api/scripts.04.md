@@ -120,9 +120,9 @@ _Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
 | function | `_degradering_tilfaelde` | `(k, noegle, markoer, url)` | — | [src](../../../scripts/run_flade_acceptance.py#L671) |
 | function | `_scenarie_e2e` | `(k)` | Den autentificerede kæde: klient -> API -> modeludbyder -> SSE -> klient. | [src](../../../scripts/run_flade_acceptance.py#L701) |
 | function | `_scenarie_intelligent_ui` | `(k)` | De fire Intelligent UI-forløb gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L751) |
-| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L847) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L989) |
-| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1064) |
+| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L855) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L997) |
+| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1072) |
 
 ## `scripts/run_intelligent_ui_browser_fixture.py`
 _Run synthetic Desk Chat/Code smoke in an isolated user/network namespace._

@@ -1,0 +1,26 @@
+[
+  {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "format": "json",
+    "svar": "NEJ",
+    "uddrag": "UIPROBE kode: vis flade",
+    "ts": 1797545197.7539413
+  },
+  {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "format": "json",
+    "svar": "NEJ",
+    "uddrag": "[fra valgkort] UIPROBE-VALG kode rød",
+    "ts": 1797545203.0642617
+  },
+  {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "format": "json",
+    "svar": "NEJ",
+    "uddrag": "UIPROBE-FEJL kode: vis flade",
+    "ts": 1797545241.646431
+  }
+]

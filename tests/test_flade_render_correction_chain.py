@@ -321,3 +321,68 @@ async def test_kvitteret_korrektion_giver_ingen_foraeldet_fejl(
     assert len(runder) == 2
     tekst = _tekst_af(frames)
     assert "Fladens visning kan ikke bekræftes" not in tekst
+
+async def _koer_uden_vaerktoej(monkeypatch, *, korrektion: str):
+    """Driv den faktiske run-generator med et førstegangssvar UDEN værktøjskald."""
+    from core.services import chat_sessions, visible_runs_outcomes
+    from core.services import skill_relevance_surface as srs
+    from core.services.flade_ack_connections import connections
+    from core.services.flade_render_ack_state import RunScope
+
+    monkeypatch.setattr(vr, "_persist_session_assistant_message",
+                        visible_runs_outcomes._persist_session_assistant_message)
+    monkeypatch.setattr(vr, "append_chat_message", chat_sessions.append_chat_message)
+    session_id = chat_sessions.create_chat_session()["id"]
+    monkeypatch.setattr(srs, "skill_flade_event", lambda _: {})
+
+    run_id = "visible-" + "d" * 32
+    scope = RunScope("u1", "ws", session_id, run_id)
+    conn = connections.open(scope)
+    assert conn is not None
+
+    runder: list[int] = []
+    trailing: list[list] = []
+
+    def first_pass(**kw):
+        yield VisibleModelDelta("Her er noget.\n" + _flade("A"))
+        yield VisibleModelStreamDone(VisibleModelResult("x", 1, 1, 0))
+
+    def followup(**kw):
+        runder.append(1)
+        trailing.append(list(kw.get("trailing_messages") or []))
+        yield FollowupDelta(korrektion)
+        yield FollowupDone(korrektion)
+
+    monkeypatch.setattr(vr, "stream_visible_model", first_pass)
+    monkeypatch.setattr(vf, "stream_visible_followup", followup)
+
+    run = vr.VisibleRun(run_id=run_id, session_id=session_id, lane="primary",
+                        provider="deepseek", model="m", user_message="task", user_id="u1")
+    frames = []
+    try:
+        async for frame in translate_to_v2(vr._stream_visible_run(run),
+                                           run_id=run.run_id, session_id=run.session_id):
+            event, data = parse(frame)
+            frames.append((event, data))
+            if event == "system_event" and data.get("kind") == "flade_surface_release":
+                for item in (data.get("payload") or {}).get("surfaces", []):
+                    ticket = connections.offer(conn, item["surface_id"], item["revision"])
+                    if ticket is not None:
+                        connections.record(scope, conn, ticket, "render_failed")
+    finally:
+        connections.close(conn)
+    return frames, runder, trailing
+
+
+@pytest.mark.asyncio
+async def test_renderfejl_paa_foerstegangssvar_uden_vaerktoej_udloeser_korrektionsrunde(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    frames, runder, trailing = await _koer_uden_vaerktoej(
+        monkeypatch, korrektion="Beklager — fladen kunne ikke tegnes. Her er et tekstalternativ.")
+    assert len(runder) == 1, "førstegangssvar uden værktøjskald skal også få én korrektionsrunde"
+    fundet = _feedback_i(trailing[0])
+    assert fundet is not None, "modellen fik struktureret feedback i korrektionen"
+    assert fundet["payload"]["outcome"] == "render_failed"
+    tekst = _tekst_af(frames)
+    assert "Her er et tekstalternativ" in tekst
+    assert "Fladens visning kan ikke bekræftes" not in tekst

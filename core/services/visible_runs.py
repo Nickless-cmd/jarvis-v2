@@ -4463,7 +4463,13 @@ async def _stream_visible_run(
                                 begin_render_correction as _begin_render_correction,
                                 note_render_correction_outcome as _note_render_outcome,
                             )
+                            logging.getLogger(__name__).info(
+                                'render-ack: checkpoint-entry run=%s ts=%.3f',
+                                run.run_id, time.time())
                             _rf_note = _begin_render_correction(run, _turn)
+                            logging.getLogger(__name__).info(
+                                'render-ack: checkpoint run=%s resultat=%s ts=%.3f',
+                                run.run_id, 'korrektion' if _rf_note else 'intet', time.time())
                             if _rf_note:
                                 _tur_hale.tilfoej_naeste(_rf_note)
                                 _followup_exchanges.append(
@@ -4480,7 +4486,7 @@ async def _stream_visible_run(
                                 released=set(_turn.render_surface_ids),
                             )
                         except Exception:
-                            logger.debug("render-feedback fejlede", exc_info=True)
+                            logger.warning("render-feedback fejlede", exc_info=True)
 
                         # No more tool calls — this round produced the final response.
                         break
@@ -6240,6 +6246,98 @@ async def _stream_visible_run(
                     visible_output_text = _scanned_first_pass
             except Exception:
                 pass
+
+        # ── Render-feedback: samme afgrænsede korrektionsmekanisme som den
+        # agentiske vej. Checkpointet læser evidens uden at forbruge den; kun et
+        # bekræftet render_failed-udfald giver ÉN korrektionsrunde via den
+        # eksisterende followup-strøm. one-shot ligger i flade_active_recovery.
+        if _surface_identity_pilot:
+            try:
+                from core.services.flade_active_recovery import (
+                    begin_render_correction as _begin_render_correction,
+                    note_render_correction_outcome as _note_render_outcome,
+                )
+                logger.info(
+                    'render-ack: checkpoint-faelles run=%s ts=%.3f',
+                    run.run_id, time.time())
+                _rf_note = _begin_render_correction(run, _turn)
+                if _rf_note:
+                    import core.services.visible_followup as _vf_k
+                    from core.services.run_trailing import RundeHale as _RundeHale
+                    _rf_hale = _RundeHale()
+                    _rf_hale.tilfoej_naeste(_rf_note)
+                    # Samme som løkkens runde-start: _naeste rykker ind i
+                    # _runde, saa noten faktisk er i det som_liste() sender.
+                    _rf_hale.ny_runde()
+                    _rf_bm = locals().get("base_messages")
+                    if _rf_bm is None:
+                        _rf_vi = await asyncio.to_thread(
+                            _build_visible_input_with_scope,
+                            tool_scope or "", run.user_message,
+                            session_id=run.session_id, provider=run.provider,
+                            model=run.model, caller_phase="post_tool",
+                        )
+                        from core.services.ollama_visible_prompt import (
+                            serialize_ollama_chat_messages as _ser,
+                        )
+                        _rf_bm = _ser(_rf_vi)
+                    _rf_exch = [_vf_k.ToolExchange(
+                        text=visible_output_text, tool_calls=[], results=[])]
+                    _rf_dele: list[str] = []
+                    _rf_gen = _vf_k.stream_visible_followup(
+                        provider=run.provider, model=run.model,
+                        base_messages=_rf_bm,
+                        trailing_messages=_rf_hale.som_liste(),
+                        exchanges=_rf_exch,
+                        tool_definitions=None,
+                        round_index=0,
+                        thinking_mode=_thinking_for_round(run, _rf_exch),
+                        temperature=None, top_p=None, tool_choice=None,
+                        run_id=run.run_id, session_id=run.session_id,
+                        autonomous=run.autonomous,
+                    )
+                    for _rf_ev in _rf_gen:
+                        if isinstance(_rf_ev, _vf_k.FollowupDelta):
+                            if _rf_ev.delta:
+                                _rf_dele.append(_rf_ev.delta)
+                                _rf_safe, _rf_sur, _rf_deg = _gate_feed(_rf_ev.delta)
+                                if _rf_safe:
+                                    _turn.add_text(_rf_safe, _rf_deg)
+                                    yield _sse("delta", {
+                                        "type": "delta", "run_id": run.run_id,
+                                        "delta": _rf_safe,
+                                        **_surface_fields(_rf_sur, _rf_deg, _rf_safe),
+                                    })
+                        elif isinstance(_rf_ev, _vf_k.FollowupDone):
+                            _rf_rest = "" if _rf_dele else str(_rf_ev.text or "")
+                            if _rf_rest:
+                                _rf_dele.append(_rf_rest)
+                            _rf_rest, _rf_sur, _rf_deg = _gate_afslut(_rf_rest)
+                            if _rf_rest:
+                                _turn.add_text(_rf_rest, _rf_deg)
+                                yield _sse("delta", {
+                                    "type": "delta", "run_id": run.run_id,
+                                    "delta": _rf_rest,
+                                    **_surface_fields(_rf_sur, _rf_deg, _rf_rest),
+                                })
+                    _rf_tekst = "".join(_rf_dele).strip()
+                    if _rf_tekst:
+                        visible_output_text = _rf_tekst
+                    _note_render_outcome(
+                        run, _turn, round_text=_rf_tekst,
+                        released=set(_turn.render_surface_ids),
+                    )
+                    logger.warning(
+                        "render-correction run_id=%s — verificeret renderfejl; "
+                        "én korrektionsrunde (foerstegangssvar uden vaerktoej)",
+                        run.run_id)
+                else:
+                    _note_render_outcome(
+                        run, _turn, round_text=visible_output_text,
+                        released=set(_turn.render_surface_ids),
+                    )
+            except Exception:
+                logger.warning("render-feedback fejlede", exc_info=True)
 
         from core.services.visible_run_cost import bogfoer_koerslens_omkostning
         bogfoer_koerslens_omkostning(

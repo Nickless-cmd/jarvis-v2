@@ -19,12 +19,16 @@ Tre adskilte tilstande for ét aktivt run (17/12-2026):
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 from dataclasses import dataclass, field
 
 #: En fladeblok er ikke et tekstalternativ: gaten forvandler den til en flade,
 #: så det modellen skrev UDEN OM blokkene er det eneste der bærer teksten.
 _FENCE_BLOK = re.compile(r"```jarvis-ui[ \t]*(.*?)```", re.S)
+
+logger = logging.getLogger('uvicorn.error')
 
 NOTICE = '\n\nFladen kunne ikke tegnes i den tilsluttede klient.'
 ACTIVE_UNKNOWN = '\n\nFladens visning kan ikke bekræftes.'
@@ -75,6 +79,8 @@ def observed_render_failure(run, turn) -> tuple[str, int] | None:
     except Exception:
         # Fravær af scopet evidens bliver aldrig til en fejlpåstand.
         return None
+    logging.getLogger(__name__).info('render-ack: observed_failure run=%s fundet=%s ts=%.3f',
+                getattr(run, 'run_id', ''), bool(found), time.time())
     if found:
         state.observed[found[0]] = found[1]
     return found

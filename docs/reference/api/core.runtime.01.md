@@ -42,7 +42,9 @@ _Circadian state — energy level from clock + activity density._
 
 ## `core/runtime/config.py`
 
-_(no top-level classes or functions)_
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_env_path` | `(navn)` | Eksplicit env-styring: en sat variabel vinder, ellers produktionsdefaulten. | [src](../../../core/runtime/config.py#L4) |
 
 ## `core/runtime/db.py`
 _Facade for core.runtime.db submodules._

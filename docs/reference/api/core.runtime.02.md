@@ -87,32 +87,36 @@ _Core infrastructure for core.runtime.db modulet._
 | method | `PooledConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L88) |
 | method | `PooledConnection.close` | `(self)` | — | [src](../../../core/runtime/db_core.py#L96) |
 | function | `_journal_size_limit` | `()` | WAL-filens loft i bytes efter et reset. Kan tunes uden commit. | [src](../../../core/runtime/db_core.py#L108) |
-| function | `_make_connection` | `(_factory)` | Åbn ÉN ny sqlite-forbindelse + sæt PRAGMAs (busy_timeout, WAL-once, synchronous). | [src](../../../core/runtime/db_core.py#L135) |
-| function | `_note_pool_birth` | `()` | Registrér at DENNE tråd netop fik en NY pool-forbindelse. Self-safe. | [src](../../../core/runtime/db_core.py#L186) |
-| function | `_note_pool_death` | `()` | Registrér at DENNE tråds pool-forbindelse blev lukket rigtigt. Self-safe. | [src](../../../core/runtime/db_core.py#L216) |
-| function | `_sweep_orphaned_pool_connections` | `()` | Ryd bogholderiet for døde trådes poster. Self-safe. | [src](../../../core/runtime/db_core.py#L232) |
-| function | `pool_connection_stats` | `()` | Øjebliksbillede: hvilke LEVENDE tråde ejer en pool-forbindelse. | [src](../../../core/runtime/db_core.py#L283) |
-| function | `close_pooled_connection` | `()` | Luk DENNE tråds pooled forbindelse rigtigt (shutdown/tests). Self-safe. | [src](../../../core/runtime/db_core.py#L314) |
-| function | `connect` | `()` | DEL 1 — connection pooling (2026-07-12): genbrug ÉN thread-local forbindelse i | [src](../../../core/runtime/db_core.py#L326) |
-| function | `_rank_for` | `(ranks, value)` | — | [src](../../../core/runtime/db_core.py#L372) |
-| function | `_stronger_ranked_value` | `(current, proposed, ranks)` | — | [src](../../../core/runtime/db_core.py#L376) |
-| function | `_merge_text_fragments` | `(current, proposed, *, limit=…)` | — | [src](../../../core/runtime/db_core.py#L382) |
-| function | `_accumulated_counts` | `(existing, *, support_count, session_count, session_id=…)` | Akkumulér support- og session-tal ved merge — addition, ikke ``max()``. | [src](../../../core/runtime/db_core.py#L397) |
-| function | `_upsert_signal` | `(*, conn, table, id_col, type_col, id_val, type_val, canonical_key, lookup_statuses, overwrite_cols, rank_cols, merge_text_cols, accumulate_cols, created_at, updated_at)` | Generic merge-forward upsert for the runtime_*_signal families. | [src](../../../core/runtime/db_core.py#L444) |
-| function | `_rs_cache_put` | `(key, value)` | — | [src](../../../core/runtime/db_core.py#L632) |
-| function | `clear_runtime_state_cache` | `()` | Ryd hele read-cachen (til tests / tvungen frisk læsning). Self-safe. | [src](../../../core/runtime/db_core.py#L637) |
-| function | `set_runtime_state_value` | `(key, value, *, updated_at=…)` | — | [src](../../../core/runtime/db_core.py#L643) |
-| function | `get_runtime_state_value` | `(key, default=…)` | — | [src](../../../core/runtime/db_core.py#L663) |
-| class | `RuntimeStateUnreadable` | `` | Nøglen findes i ``runtime_state_kv``, men dens værdi kan ikke læses sikkert. | [src](../../../core/runtime/db_core.py#L690) |
-| function | `get_runtime_state_value_strict` | `(key, default=…)` | Som :func:`get_runtime_state_value`, men en korrupt værdi KASTER. | [src](../../../core/runtime/db_core.py#L694) |
-| function | `get_runtime_state_bool` | `(key, default=…)` | Read a runtime-state flag and coerce it to bool ROBUSTLY. | [src](../../../core/runtime/db_core.py#L737) |
-| function | `skriv_med_genforsoeg` | `(skriv, *, forsoeg=…, pause=…)` | Kør `skriv()`; ved «database is locked/busy» prøv igen med voksende pause. | [src](../../../core/runtime/db_core.py#L769) |
-| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_core.py#L788) |
-| function | `fence_effect_guard` | `(conn, run_id, stage, fencing_token)` | Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives. | [src](../../../core/runtime/db_core.py#L793) |
-| function | `_conn_db_id` | `(conn)` | Stable identifier for a sqlite connection's underlying database. | [src](../../../core/runtime/db_core.py#L884) |
-| function | `_install_ensure_once_cache` | `()` | Bagudkompat-shim: wrapper _ensure_*_table funcs på core.runtime.db | [src](../../../core/runtime/db_core.py#L908) |
-| function | `invalidate_ensure_once_cache` | `(table_name=…)` | Force re-run of `_ensure_*_table` on next call. | [src](../../../core/runtime/db_core.py#L918) |
-| function | `_install_ensure_once_cache_for` | `(module_name)` | Wrap _ensure_*_table funcs i target-modul med once-cache. | [src](../../../core/runtime/db_core.py#L936) |
+| function | `_test_guard_active` | `()` | Vægten er aktiv i testprocesser: flaget ELLER pytest's egen markør. | [src](../../../core/runtime/db_core.py#L150) |
+| function | `_test_guard_targets` | `()` | Produktionsbasens sti + WAL/SHM-søskende, eller tomt sæt når vægten er inaktiv. | [src](../../../core/runtime/db_core.py#L164) |
+| function | `_test_guard_check` | `(database)` | Rejs AssertionError hvis `database` er produktionsbasen og vægten er aktiv. | [src](../../../core/runtime/db_core.py#L180) |
+| function | `_install_sqlite_test_guard` | `()` | Gør sqlite3.connect selv fail-closed i testprocesser (arves af børn). | [src](../../../core/runtime/db_core.py#L207) |
+| function | `_make_connection` | `(_factory)` | Åbn ÉN ny sqlite-forbindelse + sæt PRAGMAs (busy_timeout, WAL-once, synchronous). | [src](../../../core/runtime/db_core.py#L226) |
+| function | `_note_pool_birth` | `()` | Registrér at DENNE tråd netop fik en NY pool-forbindelse. Self-safe. | [src](../../../core/runtime/db_core.py#L278) |
+| function | `_note_pool_death` | `()` | Registrér at DENNE tråds pool-forbindelse blev lukket rigtigt. Self-safe. | [src](../../../core/runtime/db_core.py#L308) |
+| function | `_sweep_orphaned_pool_connections` | `()` | Ryd bogholderiet for døde trådes poster. Self-safe. | [src](../../../core/runtime/db_core.py#L324) |
+| function | `pool_connection_stats` | `()` | Øjebliksbillede: hvilke LEVENDE tråde ejer en pool-forbindelse. | [src](../../../core/runtime/db_core.py#L375) |
+| function | `close_pooled_connection` | `()` | Luk DENNE tråds pooled forbindelse rigtigt (shutdown/tests). Self-safe. | [src](../../../core/runtime/db_core.py#L406) |
+| function | `connect` | `()` | DEL 1 — connection pooling (2026-07-12): genbrug ÉN thread-local forbindelse i | [src](../../../core/runtime/db_core.py#L418) |
+| function | `_rank_for` | `(ranks, value)` | — | [src](../../../core/runtime/db_core.py#L464) |
+| function | `_stronger_ranked_value` | `(current, proposed, ranks)` | — | [src](../../../core/runtime/db_core.py#L468) |
+| function | `_merge_text_fragments` | `(current, proposed, *, limit=…)` | — | [src](../../../core/runtime/db_core.py#L474) |
+| function | `_accumulated_counts` | `(existing, *, support_count, session_count, session_id=…)` | Akkumulér support- og session-tal ved merge — addition, ikke ``max()``. | [src](../../../core/runtime/db_core.py#L489) |
+| function | `_upsert_signal` | `(*, conn, table, id_col, type_col, id_val, type_val, canonical_key, lookup_statuses, overwrite_cols, rank_cols, merge_text_cols, accumulate_cols, created_at, updated_at)` | Generic merge-forward upsert for the runtime_*_signal families. | [src](../../../core/runtime/db_core.py#L536) |
+| function | `_rs_cache_put` | `(key, value)` | — | [src](../../../core/runtime/db_core.py#L724) |
+| function | `clear_runtime_state_cache` | `()` | Ryd hele read-cachen (til tests / tvungen frisk læsning). Self-safe. | [src](../../../core/runtime/db_core.py#L729) |
+| function | `set_runtime_state_value` | `(key, value, *, updated_at=…)` | — | [src](../../../core/runtime/db_core.py#L735) |
+| function | `get_runtime_state_value` | `(key, default=…)` | — | [src](../../../core/runtime/db_core.py#L755) |
+| class | `RuntimeStateUnreadable` | `` | Nøglen findes i ``runtime_state_kv``, men dens værdi kan ikke læses sikkert. | [src](../../../core/runtime/db_core.py#L782) |
+| function | `get_runtime_state_value_strict` | `(key, default=…)` | Som :func:`get_runtime_state_value`, men en korrupt værdi KASTER. | [src](../../../core/runtime/db_core.py#L786) |
+| function | `get_runtime_state_bool` | `(key, default=…)` | Read a runtime-state flag and coerce it to bool ROBUSTLY. | [src](../../../core/runtime/db_core.py#L829) |
+| function | `skriv_med_genforsoeg` | `(skriv, *, forsoeg=…, pause=…)` | Kør `skriv()`; ved «database is locked/busy» prøv igen med voksende pause. | [src](../../../core/runtime/db_core.py#L861) |
+| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_core.py#L880) |
+| function | `fence_effect_guard` | `(conn, run_id, stage, fencing_token)` | Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives. | [src](../../../core/runtime/db_core.py#L885) |
+| function | `_conn_db_id` | `(conn)` | Stable identifier for a sqlite connection's underlying database. | [src](../../../core/runtime/db_core.py#L976) |
+| function | `_install_ensure_once_cache` | `()` | Bagudkompat-shim: wrapper _ensure_*_table funcs på core.runtime.db | [src](../../../core/runtime/db_core.py#L1000) |
+| function | `invalidate_ensure_once_cache` | `(table_name=…)` | Force re-run of `_ensure_*_table` on next call. | [src](../../../core/runtime/db_core.py#L1010) |
+| function | `_install_ensure_once_cache_for` | `(module_name)` | Wrap _ensure_*_table funcs i target-modul med once-cache. | [src](../../../core/runtime/db_core.py#L1028) |
 
 ## `core/runtime/db_credit_assignment.py`
 _Credit assignment — schema migration, choice recording, and outcome querying._

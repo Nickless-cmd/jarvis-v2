@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12163/21941 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12188/21966 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12163/21941 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 62 | 150 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1014 | 1789 | 56% |
-| `core.services` | 8296 | 15058 | 55% |
+| `core.runtime` | 1019 | 1794 | 56% |
+| `core.services` | 8316 | 15078 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -545,8 +545,8 @@ Generated from source. 12163/21941 functions/methods documented (55%). The list 
 - `core/runtime/db_concept_baseline.py` :: `upsert_concept_baseline_stat` (L29)
 - `core/runtime/db_core.py` :: `PooledConnection.close` (L96)
 - `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L82)
-- `core/runtime/db_core.py` :: `get_runtime_state_value` (L663)
-- `core/runtime/db_core.py` :: `set_runtime_state_value` (L643)
+- `core/runtime/db_core.py` :: `get_runtime_state_value` (L755)
+- `core/runtime/db_core.py` :: `set_runtime_state_value` (L735)
 - `core/runtime/db_decisions.py` :: `count_decisions` (L472)
 - `core/runtime/db_decisions.py` :: `create_decision` (L140)
 - `core/runtime/db_decisions.py` :: `delete_decision` (L457)
@@ -869,7 +869,7 @@ Generated from source. 12163/21941 functions/methods documented (55%). The list 
 - `core/services/agent_runtime_surfaces.py` :: `enrich_agent_surface` (L63)
 - `core/services/agent_runtime_surfaces.py` :: `enrich_council_surface` (L136)
 - `core/services/agent_sandbox.py` :: `bwrap_path` (L58)
-- `core/services/agent_sandbox.py` :: `pids_limit_disabled` (L136)
+- `core/services/agent_sandbox.py` :: `pids_limit_disabled` (L144)
 - `core/services/agent_sandbox.py` :: `python_prefixes` (L65)
 - `core/services/agent_self_evaluation.py` :: `stale_goals_section` (L644)
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)

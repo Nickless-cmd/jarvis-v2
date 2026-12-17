@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21941 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21966 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -67,12 +67,12 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21941 functions/
 - [`core.services.30`](core.services.30.md) — `runtime_self_model_surfaces` … `self_review_signal_tracking`
 - [`core.services.31`](core.services.31.md) — `self_review_unified` … `share_guard_store`
 - [`core.services.32`](core.services.32.md) — `shared_cache` … `staged_edits`
-- [`core.services.33`](core.services.33.md) — `standing_orders_registry` … `theory_of_mind_engine`
-- [`core.services.34`](core.services.34.md) — `think_language` … `turens_vaerktoejer`
-- [`core.services.35`](core.services.35.md) — `turn_changelog` … `visible_first_pass_pump`
-- [`core.services.36`](core.services.36.md) — `visible_first_pass_results` … `visible_run_segment_settlement`
-- [`core.services.37`](core.services.37.md) — `visible_run_steers` … `wakeup_dispatcher`
-- [`core.services.38`](core.services.38.md) — `wakeup_staleness` … `world_model_signal_tracking`
+- [`core.services.33`](core.services.33.md) — `standing_orders_registry` … `theory_of_mind`
+- [`core.services.34`](core.services.34.md) — `theory_of_mind_engine` … `truth_gate_v2`
+- [`core.services.35`](core.services.35.md) — `turens_vaerktoejer` … `visible_first_pass_output`
+- [`core.services.36`](core.services.36.md) — `visible_first_pass_pump` … `visible_run_segment_exit`
+- [`core.services.37`](core.services.37.md) — `visible_run_segment_settlement` … `wake_gateway`
+- [`core.services.38`](core.services.38.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

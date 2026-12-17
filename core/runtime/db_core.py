@@ -132,9 +132,101 @@ def _journal_size_limit() -> int:
 _JOURNAL_SIZE_LIMIT: int = _journal_size_limit()
 
 
+# ── Test-værn: fail-closed mod den ægte produktionsdatabase ──────────────────
+# Aktivt KUN når tests/conftest.py sætter JARVIS_TEST_GUARD=1. Flaget arves af
+# børn og børnebørn, så vægten gælder hele procestræet — også en underproces
+# der aldrig har loadet conftest. I drift er flaget usat og vægten er inert.
+_TEST_GUARD_ENV = "JARVIS_TEST_GUARD"
+_TEST_PROD_DB_ENV = "JARVIS_TEST_PROD_DB"
+#: real_db-undtagelsen sættes som modul-attribut i DENNE proces (conftest:
+#: monkeypatch.setattr) — ikke i miljøet, så et barneproces ikke arver den.
+#: Målt 17/12-2026: env-varianten gav ALLOW=1 til enhver subprocess startet
+#: under en real_db-test.
+_TEST_ALLOW_ATTR = "_TEST_ALLOW_PROD_DB"
+#: Skemakopien (_prod_db_shield_path) er den ENESTE legitime læsning af prod.
+_TEST_SCHEMA_READ_ATTR = "_TEST_ALLOW_PROD_SCHEMA_READ"
+
+
+def _test_guard_active() -> bool:
+    """Vægten er aktiv i testprocesser: flaget ELLER pytest's egen markør.
+
+    PYTEST_CURRENT_TEST arves af børn og børnebørn (målt), så et barn hvis
+    JARVIS_TEST_GUARD blev filtreret væk, men som arvede pytest-markøren,
+    stadig vogtes. Et helt strippet miljø (env -i) kan flaget ikke se — den
+    grænse er OS-niveau (bwrap i scripts/run_tests_isolated.sh), ikke dette værn.
+    """
+    return (
+        _os_pool.environ.get(_TEST_GUARD_ENV) == "1"
+        or bool(_os_pool.environ.get("PYTEST_CURRENT_TEST"))
+    )
+
+
+def _test_guard_targets() -> set[str]:
+    """Produktionsbasens sti + WAL/SHM-søskende, eller tomt sæt når vægten er inaktiv."""
+    if not _test_guard_active():
+        return set()
+    if globals().get(_TEST_ALLOW_ATTR):
+        return set()
+    raa = _os_pool.environ.get(_TEST_PROD_DB_ENV)
+    if not raa:
+        return set()
+    try:
+        prod = Path(raa).resolve()
+    except OSError:  # uopløselig sti kan ikke være produktionsbasen
+        return set()
+    return {str(prod), f"{prod}-wal", f"{prod}-shm"}
+
+
+def _test_guard_check(database) -> None:
+    """Rejs AssertionError hvis `database` er produktionsbasen og vægten er aktiv."""
+    targets = _test_guard_targets()
+    if not targets:
+        return
+    tekst = str(database)
+    sti_tekst = tekst[len("file:"):].split("?", 1)[0] if tekst.startswith("file:") else tekst
+    try:
+        loest = str(Path(sti_tekst).expanduser().resolve())
+    except OSError:  # uopløselig sti kan ikke være produktionsbasen
+        return
+    if loest not in targets:
+        return
+    if "mode=ro" in tekst:
+        if globals().get(_TEST_SCHEMA_READ_ATTR):
+            return
+        raise AssertionError(
+            "test-vagt: kun skemakopien må læse den ÆGTE produktionsdatabase "
+            f"({tekst}) read-only — en almindelig test skal bruge sin egen tmp-DB."
+        )
+    raise AssertionError(
+        "test-vagt: en testproces forsøgte at åbne den ÆGTE produktionsdatabase "
+        f"({loest}). Sæt JARVIS_HOME til en isoleret mappe, eller markér testen "
+        "@pytest.mark.real_db hvis den bevidst må røre den ægte base."
+    )
+
+
+def _install_sqlite_test_guard() -> None:
+    """Gør sqlite3.connect selv fail-closed i testprocesser (arves af børn)."""
+    if not _test_guard_active():
+        return
+    if getattr(sqlite3.connect, "_jarvis_test_guard", False):
+        return
+    _orig = sqlite3.connect
+
+    def _guarded(database, *args, **kwargs):
+        _test_guard_check(database)
+        return _orig(database, *args, **kwargs)
+
+    _guarded._jarvis_test_guard = True  # type: ignore[attr-defined]
+    sqlite3.connect = _guarded
+
+
+_install_sqlite_test_guard()
+
+
 def _make_connection(_factory) -> sqlite3.Connection:
     """Åbn ÉN ny sqlite-forbindelse + sæt PRAGMAs (busy_timeout, WAL-once, synchronous)."""
     global _DB_WAL_INITIALIZED, _DB_CONNECT_LOGGED
+    _test_guard_check(DB_PATH)
     if not _DB_WAL_INITIALIZED:
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, factory=_factory)
@@ -150,13 +242,13 @@ def _make_connection(_factory) -> sqlite3.Connection:
         # levende frames. Billig per-forbindelse, som synchronous: ingen
         # fillås, ingen header-skrivning (modsat journal_mode=WAL ovenfor).
         conn.execute(f"PRAGMA journal_size_limit = {_JOURNAL_SIZE_LIMIT}")
-    except Exception:
+    except Exception:  # PRAGMA-fejl må ikke vælte en ellers gyldig forbindelse
         pass
     if not _DB_CONNECT_LOGGED:
         try:
             rows = conn.execute("PRAGMA database_list").fetchall()
             _core_logger.info("DB_CONNECT_FIRST: path=%s | db_list=%s", DB_PATH, rows)
-        except Exception:
+        except Exception:  # loglinjen er diagnostik, ikke kritisk
             pass
         _DB_CONNECT_LOGGED = True
     return conn
@@ -317,7 +409,7 @@ def close_pooled_connection() -> None:
     if conn is not None:
         try:
             sqlite3.Connection.close(conn)
-        except Exception:
+        except Exception:  # lukning skal aldrig kaste
             pass
         _conn_pool.conn = None
         _note_pool_death()
@@ -900,7 +992,7 @@ def _conn_db_id(conn: sqlite3.Connection) -> str:
                     return str(path)
                 # In-memory: per-connection identity so tests get fresh ensure
                 return f"memory:{id(conn)}"
-    except Exception:
+    except Exception:  # database_list er diagnostik — fald tilbage til ukendt id
         pass
     return f"unknown:{id(conn)}"
 

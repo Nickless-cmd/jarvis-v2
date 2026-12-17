@@ -1,12 +1,18 @@
 import os
 from pathlib import Path
 
-JARVIS_HOME = Path.home() / ".jarvis-v2"
+def _env_path(navn: str):
+    """Eksplicit env-styring: en sat variabel vinder, ellers produktionsdefaulten."""
+    raa = os.getenv(navn)
+    return Path(raa).expanduser() if raa else None
+
+
+JARVIS_HOME = _env_path("JARVIS_HOME") or (Path.home() / ".jarvis-v2")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = JARVIS_HOME / "config"
 SETTINGS_FILE = CONFIG_DIR / "runtime.json"
 PROVIDER_ROUTER_FILE = CONFIG_DIR / "provider_router.json"
-STATE_DIR = JARVIS_HOME / "state"
+STATE_DIR = _env_path("JARVIS_STATE_DIR") or (JARVIS_HOME / "state")
 LOG_DIR = JARVIS_HOME / "logs"
 CACHE_DIR = JARVIS_HOME / "cache"
 SESSIONS_DIR = JARVIS_HOME / "sessions"

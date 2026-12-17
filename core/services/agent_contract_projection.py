@@ -301,7 +301,7 @@ def _row(g: dict[str, Any], *, facts: dict, leases: dict, routes: dict, outbox: 
     }
 
 
-def _build_rows(owner: str, agent_id: str = "") -> list[dict[str, Any]]:
+def _build_rows(owner: str, agent_id: str = "", *, panel: bool = False, session_id: str = "") -> list[dict[str, Any]]:
     now = datetime.now(UTC)
     refs = feed_db.refs_for_owner(owner)
     kids: dict[str, int] = {}
@@ -310,7 +310,20 @@ def _build_rows(owner: str, agent_id: str = "") -> list[dict[str, Any]]:
         kids[r["parent_agent_id"]] = int(r["n"])
     ctx = dict(facts=_run_facts(owner), leases=_leases(owner), routes=_routes(owner), outbox=_outbox(owner),
                pend=_pending_approvals(owner), msgs=_last_messages(owner), refs=refs, now=now, children=kids)
-    return [_row(g, **ctx) for g in _latest_assignments(owner, agent_id)]
+    selected = []
+    for g in _latest_assignments(owner, agent_id):
+        if session_id and (g.get("origin_session_id") or g.get("owner_session_id") or "") != session_id:
+            continue
+        if panel:
+            aid = g.get("assignment_id") or ""
+            status = g.get("assignment_status") or ""
+            last = ctx["facts"].get(aid, {}).get("last") or {}
+            bucket = classify(status, last.get("status", "")) if aid else "idle"
+            acknowledged = bool(refs.get(("agent", aid), {}).get("acknowledged_at"))
+            if status not in ("queued", "active", "waiting") and not _needs_attention(bucket, acknowledged):
+                continue
+        selected.append(g)
+    return [_row(g, **ctx) for g in selected]
 
 
 # --- overblik (liste + taellere) ---------------------------------------------------------------------
@@ -358,7 +371,7 @@ def overview(owner_user_id: str, *, scope: str = "panel", session_id: str = "") 
     if not owner:
         return {"status": "error", "code": "INVALID_SCOPE", "error": "ejer mangler",
                 "contract_version": CONTRACT_VERSION}
-    rows = _build_rows(owner)
+    rows = _build_rows(owner, panel=scope != "all", session_id=session_id)
     if session_id:
         rows = [r for r in rows if r["origin_session_id"] == session_id]
     if scope != "all":

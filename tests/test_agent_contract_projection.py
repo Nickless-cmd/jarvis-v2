@@ -472,3 +472,19 @@ def test_jarvis_deciding_his_own_childs_approval_also_clears_the_card(cached):
                                                 digest=r["args_digest"])
     assert out["status"] == "ok", out
     assert [c for c in cached.proj_.feed(A)["cards"] if c["ref_kind"] == "approval"] == []
+
+
+def test_panel_and_session_filter_before_expensive_row_projection(pj, monkeypatch):
+    pj.agent("active")
+    pj.agent("completed", run="completed", terminal="completed", summary="done")
+    pj.agent("other-session", session=S2)
+    projected = []
+    original = pj.proj_._row
+
+    def record(row, **kwargs):
+        projected.append(row["agent_id"])
+        return original(row, **kwargs)
+
+    monkeypatch.setattr(pj.proj_, "_row", record)
+    assert [r["agent_id"] for r in pj.proj_.overview(A, session_id=S1)["agents"]] == ["active"]
+    assert projected == ["active"]

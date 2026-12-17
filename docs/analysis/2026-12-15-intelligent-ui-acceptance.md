@@ -29,7 +29,7 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 23 | server schema failure without client | Ikke verificeret | — |
 | 24 | repair failure truthful fallback | Ikke verificeret | — |
 | 25 | offline/headless no deadlock | Ikke verificeret | — |
-| 26 | ack timeout distinct from render success | Ikke verificeret | — |
+| 26 | ack timeout distinct from render success | Delvis, ikke verificeret | Ack-fristen er 2 s (`_MAX_DEADLINE_SECONDS`, flade_render_ack_state.py:18); manglende ack tolkes som ukendt, ikke fejl. `tests/test_flade_render_feedback_path.py` (e9ac586db) låser at en render_failed-ack kun giver den faste ACTIVE_UNKNOWN-tekst i svaret — aldrig en succes. Selve timeout-forløbet (klokke uden ack) er ikke målt ende-til-ende. |
 | 27 | late ack cannot alter newer revision | Ikke verificeret | — |
 | 28 | duplicate ack idempotent | Ikke verificeret | — |
 | 29 | multiple clients distinct ack evidence | Ikke verificeret | — |
@@ -37,8 +37,8 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 31 | hung/reconnecting retains fold | Ikke verificeret | — |
 | 32 | later synthesis no second answer boundary | Ikke verificeret | — |
 | 33 | final prosa preserved byte-for-byte | Ikke verificeret | — |
-| 34 | terminal outcome once | Delvis, ikke verificeret | Én terminal i flere syntetiske Chat-/Code-browserforløb; ikke alle afbrydelses- og lagringsmodes. |
-| 35 | historical replay no duplicate flade | Ikke verificeret | — |
+| 34 | terminal outcome once | Delvis, ikke verificeret | Én terminal i flere syntetiske Chat-/Code-browserforløb; ikke alle afbrydelses- og lagringsmodes. Kædetest (e9ac586db) viser terminalen committet præcis én gang efter genstart i persistensfejl-forløbet: commit_orphaned_terminals 1 → 0, og replayet bærer præcis én message_stop — målt i samme proces og i en frisk python-proces. |
+| 35 | historical replay no duplicate flade | Delvis, ikke verificeret | Kædetest (e9ac586db): replay fra journalen giver release-framen og præcis én message_stop, målt i samme proces og i en frisk python-proces. Klientens replay-vej er ikke dækket. |
 | 36 | smooth transitions, no remount blink. | Ikke verificeret | — |
 | 37 | stable component references | Ikke verificeret | — |
 | 38 | cross-workspace reference denied | Ikke verificeret | — |
@@ -84,7 +84,7 @@ Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4
 | 78 | failure telemetry counts early gates | Ikke verificeret | — |
 | 79 | same-window counters reconciled | Ikke verificeret | — |
 | 80 | no sensitive telemetry | Ikke verificeret | — |
-| 81 | no false improvement from missing ack | Ikke verificeret | Sen positiv ACK efter lukning afvises, men ukendt/afvist status registreres endnu ikke særskilt i scoped servermålinger; klientlog er ikke bevis for ACK. |
+| 81 | no false improvement from missing ack | Ikke verificeret | Sen positiv ACK efter lukning afvises, men ukendt/afvist status registreres endnu ikke særskilt i scoped servermålinger; klientlog er ikke bevis for ACK. Målt 17/12-2026: `flade_ack_observation.retained_cohort_locked` har ingen kaldere i core/ eller apps/ (kun tests) — observationen er ikke koblet til driften. |
 | 82 | adoption negative controls | Ikke verificeret | — |
 | 83 | user feedback scoped | Ikke verificeret | — |
 | 84 | learning cannot change security/mandate | Ikke verificeret | — |

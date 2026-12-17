@@ -19,6 +19,19 @@ _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._
 | function | `vurder` | `(noegle, maaling, db_tekst, reparationer)` | Ren dom over ét tilfælde: (ok, navn, detalje). | [src](../../../scripts/flade_degradering.py#L177) |
 | function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_degradering.py#L208) |
 
+## `scripts/flade_e2e.py`
+_E2E-scenariet ``e2e`` — den autentificerede kæde gennem backend, model, SSE og klient._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `FalskUdbyder` | `` | Ollama-kompatibel udbyder: ét fast, streamet tekstsvar til markøren. | [src](../../../scripts/flade_e2e.py#L29) |
+| method | `FalskUdbyder.__init__` | `(self)` | — | [src](../../../scripts/flade_e2e.py#L32) |
+| method | `FalskUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_e2e.py#L68) |
+| method | `FalskUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_e2e.py#L72) |
+| method | `FalskUdbyder.antal` | `(self)` | Hvor mange markerede modelkald udbyderen fik — én pr. tur. | [src](../../../scripts/flade_e2e.py#L87) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_e2e.py#L92) |
+| function | `vurder` | `(maaling, db_tekst, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_e2e.py#L102) |
+
 ## `scripts/forced_tool_choice_report.py`
 _Aflæs sonden: honorerer providerne ``tool_choice="required"``?_
 
@@ -433,13 +446,4 @@ _Hvor ofte svarer Jarvis VISUELT? — nulpunkt og dagsserie._
 | function | `dagsserie` | `(c, dage)` | Pr. dag: assistent-beskeder, heraf med et tegnebart hegn, og raten. | [src](../../../scripts/maal_visuelle_svar.py#L45) |
 | function | `i_alt` | `(c)` | — | [src](../../../scripts/maal_visuelle_svar.py#L72) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L86) |
-
-## `scripts/measure_manual_continue.py`
-_Manual "continue" messages per day — the owner typing "fortsæt" to restart work that stopped (spec part F, before/after)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_manual_continue` | `(text)` | — | [src](../../../scripts/measure_manual_continue.py#L27) |
-| function | `daily` | `(conn, days, since=…)` | — | [src](../../../scripts/measure_manual_continue.py#L37) |
-| function | `main` | `()` | — | [src](../../../scripts/measure_manual_continue.py#L54) |
 

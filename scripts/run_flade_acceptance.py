@@ -66,6 +66,7 @@ from typing import Any, Callable
 _REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO / "scripts"))
 import flade_degradering as _deg  # noqa: E402
+import flade_e2e as _e2e  # noqa: E402
 _DESK = _REPO / "apps" / "jarvis-desk"
 _TOKEN_TTL_SECONDS = 600
 # Den ægte eksterne afhængighed: produktionens API. Isolationen bevises ved at
@@ -690,6 +691,56 @@ def _degradering_tilfaelde(k: Kontekst, noegle: str, markoer: str, url: str) -> 
         k.sig(ok, f"{pre}: {navn}", detalje)
 
 
+def _scenarie_e2e(k: Kontekst) -> None:
+    """Den autentificerede kæde: klient -> API -> modeludbyder -> SSE -> klient.
+
+    Chat Mode og Code Mode i den rigtige web-app (vite med proxy til den
+    isolerede API), med video og screenshots i artefakt-mappen.
+    """
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start(
+        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+         "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=_DESK,
+        env={**_basis_env(), "PROBE_API": k.api},
+        log=k.artefakt_dir / f"runde-{k.runde}-e2e-vite.log",
+    )
+    try:
+        _vent_paa(url, timeout=120)
+        sessioner: dict[str, str] = {}
+        for navn, krop in (("chat", {"title": "e2e chat"}),
+                           ("kode", {"title": "e2e code", "kind": "code"})):
+            kode_svar, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop=krop)
+            if kode_svar != 200:
+                k.sig(False, f"e2e: {navn}-session oprettet", f"HTTP {kode_svar} {body[:120]}")
+                return
+            svar = json.loads(body)
+            session = svar.get("session", svar)
+            sessioner[navn] = str(session.get("id") or session.get("session_id") or "")
+            if navn == "kode":
+                kode2, _ = _http(f"{k.api}/chat/sessions/{sessioner[navn]}/remote-visible",
+                                 token=k.token, metode="PUT", krop={"visible": True})
+                k.sig(kode2 == 200, "e2e: kode-sessionen gjort synlig for web-klienten", f"HTTP {kode2}")
+        stem = k.artefakt_dir / f"runde-{k.runde}-e2e"
+        env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": _e2e.MODEL,
+               "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
+               "PROBE_CHAT_SESSION": sessioner["chat"], "PROBE_CODE_SESSION": sessioner["kode"],
+               "PROBE_BESKED": f"{_e2e.MARKOER}: svar kort"}
+        try:
+            maaling = _e2e.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+        except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
+            k.sig(False, "e2e: browserforløbet gennemført", str(exc)[:900])
+            return
+        db_tekst = {n: _deg.gemte_svar(k.db, sid) for n, sid in sessioner.items()}
+        for ok, navn, detalje in _e2e.vurder(maaling, db_tekst, k.udbyder.antal()):
+            k.sig(ok, navn, detalje)
+    finally:
+        _stop(vite)
+        (k.artefakt_dir / f"runde-{k.runde}-e2e-modelkald.json").write_text(
+            json.dumps(getattr(k.udbyder, "kald", []), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 # Hvert scenarie har sin EGEN session. Målt 9/12-2026: alle brugte «s1», så
 # desktop-scenariet gemte 55 og mobil-scenariet arvede den historik og fejlede
 # på «10, 70, 40». En accept der deler state med den forrige måler den forrige.
@@ -701,6 +752,7 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "streaming": _scenarie_streaming,
     "replay": _scenarie_replay,
     "degradering": _scenarie_degradering,
+    "e2e": _scenarie_e2e,
 }
 
 # `degradering` er opt-in: det starter både isoleret API, falsk modeludbyder og
@@ -729,6 +781,9 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
             proevefil = base / "tal.txt"
             proevefil.write_text("æbler 41\npærer 17\n", encoding="utf-8")
             udbyder = _deg.FalskUdbyder(str(proevefil))
+            _deg.konfigurer_home(home, udbyder.url)
+        if "e2e" in scenarier:
+            udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
 
         api_port = _ledig_port()

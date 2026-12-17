@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/measure_manual_continue.py`
+_Manual "continue" messages per day — the owner typing "fortsæt" to restart work that stopped (spec part F, before/after)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `is_manual_continue` | `(text)` | — | [src](../../../scripts/measure_manual_continue.py#L27) |
+| function | `daily` | `(conn, days, since=…)` | — | [src](../../../scripts/measure_manual_continue.py#L37) |
+| function | `main` | `()` | — | [src](../../../scripts/measure_manual_continue.py#L54) |
+
 ## `scripts/measure_premise_gate_backwards.py`
 _Bagudrettet maaling: ville en praemis-gate have fanget aftenens tre fejl?_
 
@@ -434,16 +443,4 @@ _Læg en ny mobil-APK op — og behold præcis én version tilbage._
 | function | `_kald` | `(host, kommando, *, dry)` | Kør en kommando lokalt eller på host. Returnerer stdout. | [src](../../../scripts/publish_mobile_apk.py#L108) |
 | function | `apk_version` | `(apk)` | (versionCode, versionName) læst ud af APK'ens EGEN manifest. | [src](../../../scripts/publish_mobile_apk.py#L120) |
 | function | `hovedet` | `(argv=…)` | — | [src](../../../scripts/publish_mobile_apk.py#L147) |
-
-## `scripts/record_integration_recovery.py`
-_Register an owner-authorized recovery for an integration that landed without a record._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/record_integration_recovery.py#L58) |
-| function | `_first_parent` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L64) |
-| function | `_diff_sha256` | `(repo, base, commit)` | sha256 of the commit's own diff against its first parent. | [src](../../../scripts/record_integration_recovery.py#L74) |
-| function | `_is_on_origin_main` | `(repo, commit)` | The deviation this recovers is 'landed on origin/main without a record'. | [src](../../../scripts/record_integration_recovery.py#L94) |
-| function | `_already_recorded` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L104) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/record_integration_recovery.py#L117) |
 

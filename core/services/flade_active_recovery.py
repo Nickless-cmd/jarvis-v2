@@ -152,12 +152,15 @@ def note_render_correction_outcome(run, turn, *, round_text: str, released) -> N
         return
     if state.handled or state.unresolved:
         return
-    if _tekst_uden_flader(round_text):
-        state.handled = True
-        return
+    ny_frigivelse = set(released or ()) - set(state.seen_at_attempt)
     confirmed = observed_render_confirmation(run, turn)
-    if (confirmed and confirmed[0] in set(released or ())
-            and confirmed[0] not in state.seen_at_attempt):
+    if confirmed and confirmed[0] in ny_frigivelse:
+        state.handled = True
+    elif ny_frigivelse:
+        # En ny flade uden bekræftet tegning kan ikke reddes af en tekst, der
+        # blot påstår at den blev rettet.
+        state.unresolved = True
+    elif _tekst_uden_flader(round_text):
         state.handled = True
     else:
         state.unresolved = True

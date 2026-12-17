@@ -322,8 +322,13 @@ async def test_kvitteret_korrektion_giver_ingen_foraeldet_fejl(
     tekst = _tekst_af(frames)
     assert "Fladens visning kan ikke bekræftes" not in tekst
 
-async def _koer_uden_vaerktoej(monkeypatch, *, korrektion: str):
-    """Driv den faktiske run-generator med et førstegangssvar UDEN værktøjskald."""
+async def _koer_uden_vaerktoej(monkeypatch, *, korrektion: str,
+                               ack_korrektion: str | None = "render_failed"):
+    """Driv den faktiske run-generator med et førstegangssvar UDEN værktøjskald.
+
+    Klienten kvitterer første pas' flade som fejlet. Flader frigivet i
+    korrektionen kvitteres med ``ack_korrektion`` (None = ingen kvittering).
+    """
     from core.services import chat_sessions, visible_runs_outcomes
     from core.services import skill_relevance_surface as srs
     from core.services.flade_ack_connections import connections
@@ -342,6 +347,7 @@ async def _koer_uden_vaerktoej(monkeypatch, *, korrektion: str):
 
     runder: list[int] = []
     trailing: list[list] = []
+    frigivet: list[str] = []
 
     def first_pass(**kw):
         yield VisibleModelDelta("Her er noget.\n" + _flade("A"))
@@ -366,18 +372,29 @@ async def _koer_uden_vaerktoej(monkeypatch, *, korrektion: str):
             frames.append((event, data))
             if event == "system_event" and data.get("kind") == "flade_surface_release":
                 for item in (data.get("payload") or {}).get("surfaces", []):
+                    frigivet.append(item["surface_id"])
                     ticket = connections.offer(conn, item["surface_id"], item["revision"])
                     if ticket is not None:
-                        connections.record(scope, conn, ticket, "render_failed")
+                        udfald = "render_failed" if not runder else ack_korrektion
+                        if udfald:
+                            connections.record(scope, conn, ticket, udfald)
     finally:
         connections.close(conn)
-    return frames, runder, trailing
+    return frames, runder, trailing, frigivet, session_id
+
+
+def _round_start_i(frames: list) -> list[int]:
+    ud = []
+    for event, data in frames:
+        if event == "system_event" and data.get("kind") == "round_start":
+            ud.append(int((data.get("payload") or {}).get("round_index", -1)))
+    return ud
 
 
 @pytest.mark.asyncio
 async def test_renderfejl_paa_foerstegangssvar_uden_vaerktoej_udloeser_korrektionsrunde(
         isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
-    frames, runder, trailing = await _koer_uden_vaerktoej(
+    frames, runder, trailing, _, _ = await _koer_uden_vaerktoej(
         monkeypatch, korrektion="Beklager — fladen kunne ikke tegnes. Her er et tekstalternativ.")
     assert len(runder) == 1, "førstegangssvar uden værktøjskald skal også få én korrektionsrunde"
     fundet = _feedback_i(trailing[0])
@@ -386,3 +403,42 @@ async def test_renderfejl_paa_foerstegangssvar_uden_vaerktoej_udloeser_korrektio
     tekst = _tekst_af(frames)
     assert "Her er et tekstalternativ" in tekst
     assert "Fladens visning kan ikke bekræftes" not in tekst
+
+
+_CALLOUT = ('```jarvis-ui\n{"type":"callout","title":"Korrigeret flade",'
+            '"body":"UIPROBE-total: 42","tone":"success"}\n```')
+
+
+@pytest.mark.asyncio
+async def test_korrigeret_flade_faar_egen_rundeidentitet_og_positiv_kvittering(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    import sqlite3
+
+    from core.runtime import db_core
+
+    frames, runder, _, frigivet, session_id = await _koer_uden_vaerktoej(
+        monkeypatch, korrektion="Jeg har rettet fladen.\n" + _CALLOUT,
+        ack_korrektion="rendered")
+    assert len(runder) == 1
+    # Korrektionsrunden har sin egen fødsel: runde 0 (første pas) og runde 1.
+    assert _round_start_i(frames) == [0, 1], "korrektionen arver ikke første pas' rundeidentitet"
+    assert len(frigivet) == 2 and frigivet[0] != frigivet[1], "den korrigerede flade har ny surface_id"
+    tekst = _tekst_af(frames)
+    assert "Fladens visning kan ikke bekræftes" not in tekst
+    with sqlite3.connect(str(db_core.DB_PATH)) as check:
+        raekker = [str(r[0]) for r in check.execute(
+            "SELECT content FROM chat_messages WHERE session_id=? AND role='assistant'",
+            (session_id,)).fetchall()]
+    assert any("Korrigeret flade" in r for r in raekker), "reload viser den korrigerede flade"
+
+
+@pytest.mark.asyncio
+async def test_succespåstand_uden_kvittering_redder_ikke_den_nye_flade(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    frames, runder, _, _, _ = await _koer_uden_vaerktoej(
+        monkeypatch, korrektion="Jeg har rettet fladen.\n" + _CALLOUT,
+        ack_korrektion=None)
+    assert len(runder) == 1
+    tekst = _tekst_af(frames)
+    assert "Fladens visning kan ikke bekræftes" in tekst, (
+        "en tekstpåstand kan ikke gøre en ubevist ny flade håndteret")

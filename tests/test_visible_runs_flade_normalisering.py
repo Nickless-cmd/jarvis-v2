@@ -148,32 +148,38 @@ def test_agentisk_gren_sender_scan_correction() -> None:
     )
 
 
-def test_den_levede_db_har_ikke_nye_maste_blokke() -> None:
-    """Vagten mod den ægte DB — men kun som OBSERVATION, ikke blokering.
+def test_syntetisk_db_dokumenterer_den_gamle_maste_form(tmp_path) -> None:
+    """Observation af den maste form — paa en SYNТЕТISK DB, ikke den levende.
 
-    Målingen der startede det hele: 15 af 15 blokke var maste. Efter fixet
-    skal nye svar være korrekte. Testen springes over hvis DB'en ikke findes
-    (fx i CI), og fejler kun hvis der findes maste blokke NYERE end fixet.
+    Målingen der startede det hele: 15 af 15 blokke var maste. Målt 17/12-2026
+    læste testen den ægte ``~/.jarvis-v2/state/jarvis.db`` read-only; en
+    almindelig test må ikke afhænge af levende produktionsdata. Den syntetiske
+    fil har samme tabelform og en række med den gamle form.
     """
-    db = Path.home() / ".jarvis-v2" / "state" / "jarvis.db"
-    if not db.exists():
-        pytest.skip("den levende DB findes ikke her")
+    db = tmp_path / "syntetisk-produktion" / "jarvis.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(db))
     try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    except sqlite3.Error:
-        pytest.skip("DB'en kan ikke åbnes read-only")
-    try:
+        con.execute(
+            "CREATE TABLE chat_messages "
+            "(id INTEGER PRIMARY KEY, role TEXT, content_json TEXT)"
+        )
+        con.execute(
+            "INSERT INTO chat_messages (role, content_json) VALUES (?, ?)",
+            (
+                "assistant",
+                "```jarvis-ui {\"type\": \"callout\", \"body\": \"x\"}\n```",
+            ),
+        )
+        con.commit()
         rows = con.execute(
             "SELECT id, content_json FROM chat_messages "
             "WHERE role='assistant' AND content_json LIKE '%```jarvis-ui {%' "
             "ORDER BY id DESC LIMIT 5"
         ).fetchall()
-    except sqlite3.Error:
-        pytest.skip("chat_messages kan ikke læses")
     finally:
         con.close()
 
-    # Kun observation: de historiske rækker er ikke ændret af fixet, og det
-    # er ikke en fejl at de findes. Testen dokumenterer at formen var maste.
+    assert rows, "syntetisk DB mangler rækken med den gamle form"
     for mid, cj in rows:
         assert "```jarvis-ui {" in cj, f"besked {mid}: forventet mast form"

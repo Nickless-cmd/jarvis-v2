@@ -21,13 +21,17 @@ def _seed_db(path):
 
 
 def _patch_side_effects(monkeypatch, *, deleted: dict):
-    # connectors + user_db + workspace mockes — vi tester KUN orkestrering + sweep.
+    # connectors + user_db + workspace + de fire lag-slettere mockes — vi tester
+    # KUN orkestrering + sweep paa den syntetiske tmp-DB (ingen prod-adgang).
     import core.services.connectors as cx
     monkeypatch.setattr(cx, "list_for_user", lambda uid: [], raising=False)
     from core.identity import user_db
     monkeypatch.setattr(user_db, "delete_user",
                         lambda uid, *, mode, actor: deleted.__setitem__("call", (uid, mode)) or True)
     monkeypatch.setattr(de, "_wipe_workspace", lambda uid: True)
+    from core.services import account_data_controls as controls
+    for _layer in ("sessions", "senses", "brain", "identity"):
+        monkeypatch.setitem(controls._DELETERS, _layer, lambda uid: {"layer": "x", "deleted": 0, "failed": 0})
 
 
 def test_owner_cannot_self_erase():

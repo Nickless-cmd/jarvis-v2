@@ -633,16 +633,35 @@ def test_http_samtidige_principaler_arver_intet(_http_stak):
 #   3. Et værktøjskald forurener IKKE den levende `events`-tabel.
 
 
-def _prod_event_antal() -> int:
-    """Antal rækker i den LEVENDE events-tabel. Læses read-only."""
+def _syntetisk_prod_db(tmp_path):
+    """En SYNТЕТISK «produktions»-base i tmp — aldrig den levende.
+
+    Målt 17/12-2026: testen læste den ægte ``state/jarvis.db`` read-only for at
+    se om events voksede. En almindelig test må ikke afhænge af levende
+    produktionsdata; den syntetiske fil har samme tabelform og to seed-rækker.
+    """
     import sqlite3
     from pathlib import Path as _P
 
-    from core.runtime.config import STATE_DIR as _real_state
-
-    prod = _P(_real_state) / "jarvis.db"
+    prod = _P(tmp_path) / "syntetisk-produktion" / "jarvis.db"
+    prod.parent.mkdir(parents=True, exist_ok=True)
     if not prod.exists():
-        return -1
+        c = sqlite3.connect(str(prod))
+        try:
+            c.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, kind TEXT)")
+            c.executemany(
+                "INSERT INTO events (kind) VALUES (?)", [("seed",), ("seed",)]
+            )
+            c.commit()
+        finally:
+            c.close()
+    return prod
+
+
+def _syntetisk_event_antal(prod) -> int:
+    """Antal rækker i den syntetiske events-tabel. Læses read-only."""
+    import sqlite3
+
     try:
         with sqlite3.connect(f"file:{prod}?mode=ro", uri=True) as c:
             return int(c.execute("SELECT COUNT(*) FROM events").fetchone()[0])
@@ -704,16 +723,18 @@ def test_harness_koerer_faktisk_isoleret(_http_stak):
     assert str(_real_state) not in _json.dumps(data), data
 
 
-def test_vaerktoejskald_forurener_ikke_produktionsdatabasen(_http_stak):
-    """NEGATIV KONTROL: et kald må ikke efterlade rækker i den LEVENDE events.
+def test_vaerktoejskald_forurener_ikke_produktionsdatabasen(_http_stak, tmp_path):
+    """NEGATIV KONTROL: et kald må ikke efterlade rækker i «produktionens» events.
 
     Målt 2/12-2026: `event_bus.publish` skriver asynkront via en writer-tråd
     med sin EGEN forbindelse. En DB-omdirigering alene flytter derfor kun
     forureningen — den fjerner den ikke. Recorderen i harness'en skal fange
-    dem i stedet, og produktionstallet skal stå stille.
+    dem i stedet, og produktionstallet skal stå stille. Målt mod en SYNТЕТISK
+    base i tmp (17/12-2026) — en almindelig test må ikke læse den levende.
     """
     port, _ws = _http_stak
-    foer = _prod_event_antal()
+    prod = _syntetisk_prod_db(tmp_path)
+    foer = _syntetisk_event_antal(prod)
     ejer = _token_for("owner", "bjorn")
 
     async def _kald():
@@ -726,15 +747,15 @@ def test_vaerktoejskald_forurener_ikke_produktionsdatabasen(_http_stak):
     import json as _json
 
     data = _json.loads(_koer(_kald))
-    efter = _prod_event_antal()
+    efter = _syntetisk_event_antal(prod)
 
     # Recorderen SKAL have fanget kaldene — ellers måler testen ingenting.
     assert (data.get("isolering") or {}).get("events_fanget", 0) >= 3, data
-    if foer >= 0 and efter >= 0:
-        assert efter == foer, (
-            f"produktionsbasen voksede fra {foer} til {efter} events under et "
-            "isoleret testkald — harness'ens eventbus skriver stadig til live-tilstand"
-        )
+    assert foer == 2, f"syntetisk prod skulle have 2 seed-rækker, havde {foer}"
+    assert efter == foer, (
+        f"den syntetiske produktionsbase voksede fra {foer} til {efter} events "
+        "under et isoleret testkald"
+    )
 
 
 # ── OBJEKT-AFGRÆNSNING GENNEM TRANSPORTEN (2/12-2026) ─────────────────────

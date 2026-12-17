@@ -605,7 +605,10 @@ def test_dm_ingestion_rejects_control_filename_and_classifies_actual_bytes(dm_sc
     assert tuple(row) == ('image.png', 'text/plain', '')
 
 
-def test_direct_hard_user_delete_cleans_scoped_files(dm_scope, monkeypatch, tmp_path):
+def test_direct_hard_user_delete_is_blocked_and_preserves_scoped_files(dm_scope, monkeypatch, tmp_path):
+    """Hærdet kontrakt: direkte hard-sletning blokeres mens nøgle-proveniensen er
+    ukendt. Kontoen tombstoned og en blokeret sags-postning oprettes; scoped
+    DM-filer røres IKKE før proveniensen er afklaret."""
     from core.identity.workspace_context import set_context, reset_context
     from core.identity import user_db
     from core.runtime.db_core import connect
@@ -623,9 +626,13 @@ def test_direct_hard_user_delete_cleans_scoped_files(dm_scope, monkeypatch, tmp_
     assert result['status'] == 'ok'
     with connect() as conn:
         path = conn.execute('SELECT local_path FROM channel_attachments WHERE attachment_id=?', (result['attachment_id'],)).fetchone()[0]
-    assert user_db.delete_user(user['user_id'], mode='hard')
+    assert user_db.delete_user(user['user_id'], mode='hard') is False
+    assert user_db.db.get_user_row(user['user_id'])['deleted_at']
+    with connect() as conn:
+        row = conn.execute("SELECT status, reason FROM user_erasure_jobs WHERE user_id=?", (user['user_id'],)).fetchone()
+    assert tuple(row) == ('blocked', 'key_backend_provenance_unknown')
     from pathlib import Path
-    assert not Path(path).exists()
+    assert Path(path).exists()
 
 
 def test_account_session_cleanup_retries_orphaned_dm_job(dm_scope, monkeypatch, tmp_path):
@@ -858,20 +865,19 @@ with discord_dm_attachments._download_slot():
         pass
 
 
-def test_erase_user_preserves_identity_and_retries_failed_dm_cleanup(dm_scope, tmp_path, monkeypatch):
+def test_erase_user_blocks_hard_delete_and_preserves_dm_state_until_provenance(dm_scope, tmp_path, monkeypatch):
+    """Hærdet kontrakt: erase_user(mode='hard') på en konto med ukendt nøgle-
+    proveniens blokerer kontoen og rører IKKE DM-journalen eller filen. Retry er
+    idempotent og blokerer fortsat."""
     from core.identity.workspace_context import set_context, reset_context
     from core.identity import user_db
     from core.runtime.db_core import connect
-    from core.services import (attachment_service, account_data_controls as controls,
-                               connectors, data_erasure, discord_dm_attachments as storage,
+    from core.services import (attachment_service, connectors, data_erasure,
                                discord_dm_authority as authority)
     dm, user = dm_scope
     monkeypatch.setattr(attachment_service, '_UPLOAD_ROOT', tmp_path / 'uploads')
     monkeypatch.setattr(attachment_service, '_http_download_bounded', lambda url, headers: b'private')
     monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
-    monkeypatch.setattr(data_erasure, '_wipe_workspace', lambda uid: True)
-    for layer in ('senses', 'brain', 'identity'):
-        monkeypatch.setitem(controls._DELETERS, layer, lambda uid: {'failed': 0})
     token = set_context(workspace_name=dm.workspace, user_id=dm.principal, user_display_name='A', role=dm.role, session_id=dm.session_id)
     dm_token = authority.bind(dm)
     try:
@@ -880,35 +886,27 @@ def test_erase_user_preserves_identity_and_retries_failed_dm_cleanup(dm_scope, t
         authority.reset(dm_token)
         reset_context(token)
     assert result['status'] == 'ok'
-    from core.services import lifecycle_hooks
-    monkeypatch.setattr(lifecycle_hooks, 'WIRED_EVENTS', {'SessionEnd'})
-    monkeypatch.setattr(lifecycle_hooks, 'hooks_for', lambda event: [object()])
-    hook_calls = []
-    monkeypatch.setattr(lifecycle_hooks, 'fire', lambda event, payload: hook_calls.append(payload['session_id']) or {'action': 'block'})
+    with connect() as conn:
+        path = conn.execute('SELECT local_path FROM channel_attachments WHERE attachment_id=?', (result['attachment_id'],)).fetchone()[0]
     blocked = data_erasure.erase_user(user['user_id'], mode='hard')
-    assert blocked['status'] == 'error' and blocked['error'] == 'cleanup_incomplete'
-    assert user_db.get_user(user['user_id']) is not None
-    assert hook_calls == [dm.session_id]
-    monkeypatch.setattr(lifecycle_hooks, 'fire', lambda event, payload: {'action': 'allow'})
-    original = storage._sync_dir
-    monkeypatch.setattr(storage, '_sync_dir', lambda root: (_ for _ in ()).throw(OSError('synthetic')))
-    first = data_erasure.erase_user(user['user_id'], mode='hard')
-    assert first['status'] == 'error' and first['error'] == 'cleanup_incomplete'
+    assert blocked['status'] == 'error' and blocked['error'] == 'key_backend_provenance_unknown'
     assert user_db.get_user(user['user_id']) is not None
     with connect() as conn:
-        assert conn.execute("SELECT 1 FROM discord_dm_attachment_journal WHERE attachment_id=? AND state='deleting'", (result['attachment_id'],)).fetchone()
-    monkeypatch.setattr(storage, '_sync_dir', original)
-    second = data_erasure.erase_user(user['user_id'], mode='hard')
-    assert second['status'] == 'ok'
-    with connect() as conn:
-        assert conn.execute('SELECT 1 FROM discord_dm_attachment_journal WHERE attachment_id=?', (result['attachment_id'],)).fetchone() is None
+        assert conn.execute("SELECT status FROM user_erasure_jobs WHERE user_id=?", (user['user_id'],)).fetchone()[0] == 'blocked'
+        assert conn.execute('SELECT 1 FROM discord_dm_attachment_journal WHERE attachment_id=?', (result['attachment_id'],)).fetchone()
+    from pathlib import Path
+    assert Path(path).exists()
+    retry = data_erasure.erase_user(user['user_id'], mode='hard')
+    assert retry['error'] == 'key_backend_provenance_unknown'
 
 
-def test_erase_user_workspace_failure_preserves_account_key_and_retries(isolated_runtime, monkeypatch, tmp_path):
+def test_erase_user_blocks_and_preserves_account_key_and_workspace(isolated_runtime, monkeypatch, tmp_path):
+    """Hærdet kontrakt: blokeret hard-sletning bevarer konto, DEK og workspace —
+    og retry blokerer fortsat (idempotent)."""
     from core.identity import user_db
     from core.runtime import workspace_paths
     from core.runtime.db_core import get_runtime_state_value
-    from core.services import account_data_controls as controls, connectors, data_erasure, keyring_store
+    from core.services import connectors, data_erasure, keyring_store
     monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
     user = user_db.create_user(email='erase-owner@example.test', name='A', password='password123')
     uid = user['user_id']
@@ -920,18 +918,12 @@ def test_erase_user_workspace_failure_preserves_account_key_and_retries(isolated
     (workspace / 'private.txt').write_text('private')
     monkeypatch.setattr(workspace_paths, 'workspace_dir', lambda user_id: workspace)
     monkeypatch.setattr(connectors, 'list_for_user', lambda user_id: [])
-    for layer in ('sessions', 'senses', 'brain', 'identity'):
-        monkeypatch.setitem(controls._DELETERS, layer, lambda uid: {'failed': 0})
-    real_remove = data_erasure.shutil.rmtree
-    monkeypatch.setattr(data_erasure.shutil, 'rmtree', lambda *args, **kwargs: (_ for _ in ()).throw(PermissionError('private path')))
     first = data_erasure.erase_user(uid, mode='hard')
-    assert first['status'] == 'error' and first['error'] == 'cleanup_incomplete'
+    assert first['status'] == 'error' and first['error'] == 'key_backend_provenance_unknown'
     assert user_db.get_user(uid) is not None
     assert get_runtime_state_value(key_name, '') == before_key
     assert (workspace / 'private.txt').exists()
-    monkeypatch.setattr(data_erasure.shutil, 'rmtree', real_remove)
     second = data_erasure.erase_user(uid, mode='hard')
-    assert second['status'] == 'ok'
-    assert user_db.get_user(uid) is None
-    assert not get_runtime_state_value(key_name, '')
-    assert not workspace.exists()
+    assert second['error'] == 'key_backend_provenance_unknown'
+    assert user_db.get_user(uid) is not None
+    assert (workspace / 'private.txt').exists()

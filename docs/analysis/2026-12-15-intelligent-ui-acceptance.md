@@ -2,7 +2,7 @@
 
 Sideopgave `side-821e91464a`. Baseline `a9dc14f17767e2c4021659cc5f5f45a628f158c4`. Forventningerne er gengivet fra [specifikationen](../specs/2026-12-15-intelligent-ui-vnext.md). Status er ikke en påstand om at den eksisterende kode fejler: hvert scenarie kræver sin egen efterprøvede evidens før det markeres bestået.
 
-**Gren-binding:** dommen gælder den commit og gren der står i rækkens evidens — primært `codex/deploy-nexus-7630` (`ed27bc147b14`, `c039058a8817`). `integrat/intelligent-ui-kandidat` har identiske produktfiler under `apps/` og bærer de samme testfiler efter overførsel; ingen dom er flyttet mellem grene uden den kontrol.
+**Gren-binding:** dommen gælder den commit og gren der står i rækkens evidens — primært `codex/deploy-nexus-7630` (`ed27bc147b14`, `c039058a8817`). `integrat/intelligent-ui-kandidat` har identiske produktfiler under `apps/` og bærer de samme testfiler efter overførsel; ingen dom er flyttet mellem grene uden den kontrol. **Integreret 18/12-2026:** begge agy-klynger er merget ind på `integrat/intelligent-ui-kandidat` (`9226a04ff`); på det merged træ er 435 pytest og 128 vitest grønne og `tsc --noEmit` exit 0, så testfilerne ligger nu på samme gren som produktkoden.
 
 | Nr. | Forventning | Status | Evidens |
 |---:|---|---|---|

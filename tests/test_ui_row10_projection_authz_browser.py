@@ -95,6 +95,10 @@ def served(isolated_runtime, monkeypatch, tmp_path):
         mid_plain = str(msg2.get("message_id") or msg2.get("id"))
         from core.runtime.db import connect
         with connect() as _c:
+            encrypted = _c.execute(
+                "SELECT content_json FROM chat_messages WHERE message_id=?", (mid,)
+            ).fetchone()[0]
+            assert encrypted.startswith("enc:v2:")
             _c.execute("UPDATE chat_messages SET content_json=?, encrypted=0 WHERE message_id=?",
                        (json.dumps(blocks), mid_plain))
         rid = tool_result_store.save_tool_result(
@@ -153,20 +157,17 @@ def test_row10_authz_and_lazy_expand_in_chromium(served, projection):
     # Autoriseret positiv vej: ejeren faar 200 med offentlig tekst paa historik.
     own = o["owner"]
     assert own["history"]["status"] == 200 and "PUBLIC_MODEL_TEXT" in own["history"]["body"]
-    # MAALT FUND: beskedens lazy-expand-rute laeser content_json raat; raekker skrevet med
-    # chat_crypto_v2_write_pilot ligger som `enc:v2:...` og kan ikke parses -> 404 (fail-closed,
-    # intet laek, men udfold-funktionen virker ikke for krypterede raekker). Pinnes her saa en
-    # senere reparation (200 + projektion) goer testen roed og tvinger en opdatering.
-    assert own["msg"]["status"] == 404, own["msg"]
-    assert SENT not in own["msg"]["body"]
+    assert own["msg"]["status"] == 200, own["msg"]
     assert own["stored"]["status"] == 200, own["stored"]
     assert own["plain"]["status"] == 200, own["plain"]
     if projection:
         assert "ikke vises sikkert" in own["plain"]["body"]
-        for surf in ("plain", "stored", "history"):
+        assert "ikke vises sikkert" in own["msg"]["body"]
+        for surf in ("msg", "plain", "stored", "history"):
             assert SENT not in own[surf]["body"], f"{surf} laekker ved flag ON"
         assert "ikke vises sikkert" in own["stored"]["body"]
     else:
         # Produktionsstandard: legacy-adfaerd bevares uaendret.
         assert SENT + "_STORED" in own["stored"]["body"]
         assert SENT + "_FULL" in own["plain"]["body"]
+        assert SENT + "_FULL" in own["msg"]["body"]

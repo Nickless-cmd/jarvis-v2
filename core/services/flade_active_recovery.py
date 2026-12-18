@@ -1,7 +1,8 @@
 """One bounded, client-reported degradation at an active run checkpoint.
 
-This process-local contact never waits for a client. A missing, late, foreign,
-or cross-process report is unknown, not evidence of failure.
+This process-local contact gives a corrected surface a bounded opportunity to
+be acknowledged. A missing, late, foreign, or cross-process report is unknown,
+not evidence of failure.
 
 Tre adskilte tilstande for ét aktivt run (17/12-2026):
 
@@ -18,6 +19,7 @@ Tre adskilte tilstande for ét aktivt run (17/12-2026):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -121,14 +123,17 @@ def begin_render_correction(run, turn) -> str | None:
     return _feedback_text(surface_id, revision)
 
 
-def observed_render_confirmation(run, turn) -> tuple[str, int] | None:
+def observed_render_confirmation(run, turn, *, surface_ids=None) -> tuple[str, int] | None:
     """Læs positiv renderkvittering (rendered/interactive_ready), ikke-destruktivt."""
     from core.services.flade_render_ack_state import enabled
-    if not enabled() or not getattr(turn, 'render_surface_ids', None):
+    ids = getattr(turn, 'render_surface_ids', None)
+    if surface_ids is not None:
+        ids = set(ids or ()) & surface_ids
+    if not enabled() or not ids:
         return None
     try:
         from core.services.flade_ack_connections import connections
-        return connections.confirmed_render(_scope(run), turn.render_surface_ids)
+        return connections.confirmed_render(_scope(run), ids)
     except Exception:
         # Fravær af scopet evidens bliver aldrig til en succespåstand.
         return None
@@ -153,8 +158,8 @@ def note_render_correction_outcome(run, turn, *, round_text: str, released) -> N
     if state.handled or state.unresolved:
         return
     ny_frigivelse = set(released or ()) - set(state.seen_at_attempt)
-    confirmed = observed_render_confirmation(run, turn)
-    if confirmed and confirmed[0] in ny_frigivelse:
+    confirmed = observed_render_confirmation(run, turn, surface_ids=ny_frigivelse)
+    if confirmed:
         state.handled = True
     elif ny_frigivelse:
         # En ny flade uden bekræftet tegning kan ikke reddes af en tekst, der
@@ -164,6 +169,29 @@ def note_render_correction_outcome(run, turn, *, round_text: str, released) -> N
         state.handled = True
     else:
         state.unresolved = True
+
+
+async def settle_render_correction_outcome(run, turn, *, round_text: str, released) -> None:
+    """Keep the active run alive for the corrected surface's short ACK window.
+
+    The producer can reach this checkpoint immediately after yielding a delta,
+    while the subscriber is still issuing the offer and the client is rendering.
+    Yield to that transport without extending the ticket's own deadline.
+    Only an attempted correction with a new surface incurs a wait.
+    """
+    state = getattr(turn, 'render_feedback', None)
+    if isinstance(state, RenderFeedback) and state.attempted and not (state.handled or state.unresolved):
+        new_surfaces = set(released or ()) - state.seen_at_attempt
+        if new_surfaces:
+            from core.services.flade_render_ack_state import _MAX_DEADLINE_SECONDS
+
+            deadline = time.monotonic() + _MAX_DEADLINE_SECONDS
+            while not observed_render_confirmation(run, turn, surface_ids=new_surfaces):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                await asyncio.sleep(min(0.05, remaining))
+    note_render_correction_outcome(run, turn, round_text=round_text, released=released)
 
 
 def note_render_correction_failed(run, turn) -> None:

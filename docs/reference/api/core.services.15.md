@@ -375,18 +375,19 @@ _One bounded, client-reported degradation at an active run checkpoint._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `RenderFeedback` | `` | De tre tilstande, holdt adskilt for ét aktivt run. | [src](../../../core/services/flade_active_recovery.py#L38) |
-| function | `_feedback` | `(turn)` | — | [src](../../../core/services/flade_active_recovery.py#L49) |
-| function | `_scope` | `(run)` | — | [src](../../../core/services/flade_active_recovery.py#L61) |
-| function | `observed_render_failure` | `(run, turn)` | Læs eksplicit fejlevidens UDEN at forbruge den ene genopretning. | [src](../../../core/services/flade_active_recovery.py#L68) |
-| function | `_feedback_text` | `(surface_id, revision)` | — | [src](../../../core/services/flade_active_recovery.py#L89) |
-| function | `begin_render_correction` | `(run, turn)` | Læs evidensen og byg den ENE begrænsede korrektionsrundes feedback. | [src](../../../core/services/flade_active_recovery.py#L104) |
-| function | `observed_render_confirmation` | `(run, turn)` | Læs positiv renderkvittering (rendered/interactive_ready), ikke-destruktivt. | [src](../../../core/services/flade_active_recovery.py#L124) |
-| function | `_tekst_uden_flader` | `(round_text)` | Det modellen skrev uden om fladeblokke — kun dét er et tekstalternativ. | [src](../../../core/services/flade_active_recovery.py#L137) |
-| function | `note_render_correction_outcome` | `(run, turn, *, round_text, released)` | Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang. | [src](../../../core/services/flade_active_recovery.py#L144) |
-| function | `note_render_correction_failed` | `(run, turn)` | Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt. | [src](../../../core/services/flade_active_recovery.py#L169) |
-| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L184) |
-| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L208) |
+| class | `RenderFeedback` | `` | De tre tilstande, holdt adskilt for ét aktivt run. | [src](../../../core/services/flade_active_recovery.py#L40) |
+| function | `_feedback` | `(turn)` | — | [src](../../../core/services/flade_active_recovery.py#L51) |
+| function | `_scope` | `(run)` | — | [src](../../../core/services/flade_active_recovery.py#L63) |
+| function | `observed_render_failure` | `(run, turn)` | Læs eksplicit fejlevidens UDEN at forbruge den ene genopretning. | [src](../../../core/services/flade_active_recovery.py#L70) |
+| function | `_feedback_text` | `(surface_id, revision)` | — | [src](../../../core/services/flade_active_recovery.py#L91) |
+| function | `begin_render_correction` | `(run, turn)` | Læs evidensen og byg den ENE begrænsede korrektionsrundes feedback. | [src](../../../core/services/flade_active_recovery.py#L106) |
+| function | `observed_render_confirmation` | `(run, turn, *, surface_ids=…)` | Læs positiv renderkvittering (rendered/interactive_ready), ikke-destruktivt. | [src](../../../core/services/flade_active_recovery.py#L126) |
+| function | `_tekst_uden_flader` | `(round_text)` | Det modellen skrev uden om fladeblokke — kun dét er et tekstalternativ. | [src](../../../core/services/flade_active_recovery.py#L142) |
+| function | `note_render_correction_outcome` | `(run, turn, *, round_text, released)` | Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang. | [src](../../../core/services/flade_active_recovery.py#L149) |
+| function | `settle_render_correction_outcome` | `(run, turn, *, round_text, released)` | Keep the active run alive for the corrected surface's short ACK window. | [src](../../../core/services/flade_active_recovery.py#L174) |
+| function | `note_render_correction_failed` | `(run, turn)` | Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt. | [src](../../../core/services/flade_active_recovery.py#L197) |
+| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L212) |
+| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L236) |
 
 ## `core/services/flade_adoption.py`
 _Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._

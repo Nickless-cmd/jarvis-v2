@@ -505,12 +505,14 @@ def get_message_tool_result(message_id: str, tool_use_id: str) -> str | None:
         return None
     with connect() as conn:
         row = conn.execute(
-            "SELECT content_json FROM chat_messages WHERE message_id = ?", (mid,)
+            "SELECT session_id, user_id, workspace_name, content_json "
+            "FROM chat_messages WHERE message_id = ?", (mid,)
         ).fetchone()
-    if row is None or not row["content_json"]:
-        return None
+        if row is None or not row["content_json"]:
+            return None
+        decoded = dekrypter_sessionsraekker([dict(row)], str(row["session_id"]), conn=conn)[0]
     try:
-        blokke = json.loads(str(row["content_json"]))
+        blokke = json.loads(str(decoded["content_json"]))
     except Exception:
         return None
     for b in blokke if isinstance(blokke, list) else []:

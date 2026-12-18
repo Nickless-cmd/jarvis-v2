@@ -85,7 +85,7 @@ async def internal_run_stream(
     session_id = run_event_log.session_for_run(run_id)
     if session_id is None:
         return JSONResponse({"error": "run_not_local"}, status_code=404)
-    from core.services.ui_catalog_version import raw_header_for_request
+    from core.services.ui_catalog_version import raw_header_for_request, response_headers
     catalog = raw_header_for_request(request)
     encoded_scope = request.headers.get('x-jarvis-render-scope', '')
     if encoded_scope:
@@ -122,7 +122,7 @@ async def internal_run_stream(
                 yield frame
         return StreamingResponse(with_private_offers(public_source(), scope, connections, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin), media_type='text/event-stream',
                                  headers={'Cache-Control': 'no-store', 'X-Run-Id': run_id,
-                                          'X-Jarvis-Render-Scoped': 'v1'})
+                                          'X-Jarvis-Render-Scoped': 'v1', **response_headers(request)})
     from core.services.projected_sse_output import project_sse_stream
     # Recheck at each frame: a pilot may be enabled after subscription starts.
     source = project_sse_stream(local_frame_generator(run_id, from_idx),
@@ -130,5 +130,5 @@ async def internal_run_stream(
     return StreamingResponse(
         source,
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Run-Id": run_id},
+        headers={"Cache-Control": "no-cache", "X-Run-Id": run_id, **response_headers(request)},
     )

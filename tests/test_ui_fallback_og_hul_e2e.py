@@ -28,7 +28,8 @@ async def _proxy_med_header(monkeypatch, header):
         set_headers.append(request.headers)
         async def body():
             yield b'event: ping\ndata: {"type":"ping"}\n\n'
-        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body())
+        from core.services.ui_catalog_version import response_headers
+        return httpx.Response(200, headers={"content-type": "text/event-stream", **response_headers(request)}, content=body())
 
     transport = httpx.MockTransport(handler)
     real = httpx.AsyncClient
@@ -42,11 +43,14 @@ async def _proxy_med_header(monkeypatch, header):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("header,forventet", [("99", "99"), ("1", "1")])
+@pytest.mark.parametrize("header,forventet", [("99", "99"), ("1", "1"), ("", ""), (" 1 ", "1")])
 async def test_proxy_videresender_klientens_katalogversion_til_ejeren(monkeypatch, header, forventet):
     resp, set_headers, body = await _proxy_med_header(monkeypatch, header)
     assert resp.status_code == 200
     assert set_headers[0]["x-jarvis-ui-catalog"] == forventet
+    from core.services.ui_catalog_version import MODE_HEADER, SUPPORTED_HEADER, mode_for
+    assert resp.headers[MODE_HEADER] == mode_for(forventet)
+    assert resp.headers[SUPPORTED_HEADER] == "1"
     assert body
 
 
@@ -59,6 +63,7 @@ async def test_proxy_giver_ikke_503_for_ulaeselig_katalogheader(monkeypatch, hea
     assert resp.status_code == 200
     sendt = set_headers[0]["x-jarvis-ui-catalog"]
     assert mode_for(sendt) == "text"
+    assert resp.headers["X-Jarvis-UI-Catalog-Mode"] == "text"
 
 
 @pytest.mark.asyncio

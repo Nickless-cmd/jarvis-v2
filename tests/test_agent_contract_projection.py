@@ -588,6 +588,11 @@ def test_row51_tre_agentopdateringer_gennem_rigtig_sse_endpoint_uden_modelkald(p
     monkeypatch.setattr(cheap, "execute_public_safe_cheap_lane", lambda **k: model.append(k) or {})
     monkeypatch.setattr(workspace_context, "current_user_id", lambda: A)
     monkeypatch.setattr(workspace_context, "current_role", lambda: "owner")
+    # Raekke 47: scope-piloten er et eksplicit, separat flag. Agent-streamen testes her
+    # med flaget udtrykkeligt FRA (urort projektionsvej); adfaerden med flaget TIL
+    # (agents bevidst afvist) er daekket af testen nedenfor.
+    from core.runtime.db import set_runtime_state_value
+    set_runtime_state_value("widget_live_scope_pilot", False)
     live._REV.clear(); live._HASH.clear()
     pj.agent("a1", run="queued")
 
@@ -623,3 +628,48 @@ def test_row51_tre_agentopdateringer_gennem_rigtig_sse_endpoint_uden_modelkald(p
     datas = [f for f in frames if f["type"] == "data"]
     assert [d["data"]["agents"][0]["bucket"] for d in datas] == ["queued", "active", "waiting_for_approval"]
     assert model == [] and netkald == []
+
+
+def test_row51_agents_er_bevidst_afvist_som_live_kilde_under_scope_pilot(pj, monkeypatch):
+    """Raekke 47-beslutning: med `widget_live_scope_pilot=true` er `agents` BEVIDST afvist. Uden
+    verificeret bearer -> 403 «Verified identity required»; selv MED verificeret owner-bearer
+    -> 403 (kun `system` kan bindes uden separat scoped kildebevis). Intet modelkald."""
+    import asyncio
+
+    from fastapi import HTTPException, Request
+
+    from apps.api.jarvis_api.routes import widgets_live as live
+    from core.identity import workspace_context
+    from core.runtime.db import set_runtime_state_value
+    from core.services import cheap_provider_runtime_selection as cheap
+
+    pj.on()
+    model: list = []
+    monkeypatch.setattr(cheap, "execute_public_safe_cheap_lane", lambda **k: model.append(k) or {})
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: A)
+    monkeypatch.setattr(workspace_context, "current_role", lambda: "owner")
+    set_runtime_state_value("widget_live_scope_pilot", True)
+    live._REV.clear(); live._HASH.clear()
+    pj.agent("a1", run="queued")
+
+    def _req(*, verified: bool) -> Request:
+        hdrs = [(b"authorization", b"Bearer test-token")] if verified else []
+        req = Request({"type": "http", "method": "GET", "path": "/", "headers": hdrs})
+        if verified:
+            req.state.jarvis_user_id = A
+            req.state.jarvis_token_metadata = {"status": "verified", "principal": A}
+        return req
+
+    async def call(req):
+        return await live.widgets_live("agents", interval_s=2, instans="flade-1", attachment="att-1", request=req)
+
+    with pytest.raises(HTTPException) as no_bearer:
+        asyncio.run(call(_req(verified=False)))
+    assert no_bearer.value.status_code == 403
+    assert "Verified identity" in str(no_bearer.value.detail)
+
+    with pytest.raises(HTTPException) as with_bearer:
+        asyncio.run(call(_req(verified=True)))
+    assert with_bearer.value.status_code == 403
+    assert "Verified identity" not in str(with_bearer.value.detail)  # afvist af kilde-scope, ikke manglende identitet
+    assert model == []

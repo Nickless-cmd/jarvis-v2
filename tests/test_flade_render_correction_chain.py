@@ -5,6 +5,7 @@ one-shot gælder KORREKTIONSFORSØGET. Feedbacken er runtime-data i halen, ikke
 en ny brugerbesked. En håndteret korrektion efterfølges aldrig af en forældet
 fejlmeddelelse; en uafklaret forbliver ukendt.
 """
+import asyncio
 import json
 
 import pytest
@@ -48,6 +49,13 @@ def _feedback_i(trailing: list) -> dict | None:
 
 _MODELFEJL = object()  # sentinel: korrektionsrundens modelkald kaster
 _SIDSTE_SESSION: list[str] = []  # session-id fra seneste _koer_med_ack (persistensmaaling)
+
+
+async def _rendered_after_client_delay(connections, scope, connection, ticket):
+    # A browser receives the offer, mounts the surface and sends a separate
+    # request. Receiving the SSE release does not acknowledge the surface yet.
+    await asyncio.sleep(0.1)
+    assert connections.record(scope, connection, ticket, 'rendered') == 'accepted'
 
 
 def _gemte_assistentbeskeder(session_id: str) -> list[str]:
@@ -104,6 +112,7 @@ async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: str | None = "rend
     run = vr.VisibleRun(run_id=run_id, session_id=session_id, lane="primary",
                         provider="deepseek", model="m", user_message="task", user_id="u1")
     frames = []
+    pending_acks = []
     try:
         async for frame in translate_to_v2(vr._stream_visible_run(run),
                                            run_id=run.run_id, session_id=run.session_id):
@@ -114,9 +123,18 @@ async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: str | None = "rend
                     ticket = connections.offer(conn, item["surface_id"], item["revision"])
                     if ack and ticket is not None:
                         outcome = ack if (ack_senere is None or len(runder) < 2) else ack_senere
-                        connections.record(scope, conn, ticket, outcome)
+                        if outcome == 'rendered':
+                            pending_acks.append(asyncio.create_task(
+                                _rendered_after_client_delay(connections, scope, conn, ticket)))
+                        else:
+                            connections.record(scope, conn, ticket, outcome)
+            if event == 'message_stop':
+                assert all(task.done() for task in pending_acks)
     finally:
-        connections.close(conn)
+        try:
+            await asyncio.gather(*pending_acks)
+        finally:
+            connections.close(conn)
     return frames, runder, trailing
 
 
@@ -395,6 +413,7 @@ async def _koer_uden_vaerktoej(monkeypatch, *, korrektion: str,
     run = vr.VisibleRun(run_id=run_id, session_id=session_id, lane="primary",
                         provider="deepseek", model="m", user_message="task", user_id="u1")
     frames = []
+    pending_acks = []
     try:
         async for frame in translate_to_v2(vr._stream_visible_run(run),
                                            run_id=run.run_id, session_id=run.session_id):
@@ -406,10 +425,18 @@ async def _koer_uden_vaerktoej(monkeypatch, *, korrektion: str,
                     ticket = connections.offer(conn, item["surface_id"], item["revision"])
                     if ticket is not None:
                         udfald = "render_failed" if not runder else ack_korrektion
-                        if udfald:
+                        if udfald == 'rendered':
+                            pending_acks.append(asyncio.create_task(
+                                _rendered_after_client_delay(connections, scope, conn, ticket)))
+                        elif udfald:
                             connections.record(scope, conn, ticket, udfald)
+            if event == 'message_stop':
+                assert all(task.done() for task in pending_acks)
     finally:
-        connections.close(conn)
+        try:
+            await asyncio.gather(*pending_acks)
+        finally:
+            connections.close(conn)
     return frames, runder, trailing, frigivet, session_id
 
 

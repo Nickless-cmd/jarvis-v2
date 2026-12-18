@@ -117,7 +117,8 @@ async def proxy_owner_stream(
         # En ulaeselig/ikke-ASCII-vaerdi kan httpx ikke sende; den ville give 503 i
         # stedet for tekst-fallback. «ugyldig» er ukendt for ejeren → ren tekst.
         raa = str(client_catalog)
-        headers[HEADER] = raa if raa.isascii() and raa.isprintable() and len(raa) <= 64 else "ugyldig"
+        valid = raa.isascii() and (not raa or raa.isprintable()) and len(raa) <= 64
+        headers[HEADER] = raa.strip() if valid else "ugyldig"
     if render_scope is not None:
         import base64
         import json
@@ -178,11 +179,15 @@ async def proxy_owner_stream(
         location.producer_process,
         max(0, int(from_idx)),
     )
+    from core.services.ui_catalog_version import MODE_HEADER, SUPPORTED_HEADER
+    catalog_headers = {name: upstream.headers[name] for name in (MODE_HEADER, SUPPORTED_HEADER)
+                       if name in upstream.headers}
     return StreamingResponse(
         _bytes(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "X-Run-Id": location.run_id,
+            **catalog_headers,
         },
     )

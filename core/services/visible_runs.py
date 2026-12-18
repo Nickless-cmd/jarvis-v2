@@ -1503,39 +1503,6 @@ async def _stream_visible_run(
     _flade_gate = FladeReleaseGate(run_id=str(run.run_id or ""), fail_closed=True,
                                    identity_enabled=_surface_identity_pilot)
 
-    def _gate_feed(text):
-        result = _flade_gate.feed_structured(text)
-        return result.text, result.surfaces, result.degradations
-
-    def _gate_afslut(text):
-        """Rundeslut: feed + flush som ét stykke, så flushede markører også får identitet."""
-        from dataclasses import replace
-        foer, sidst = _flade_gate.feed_structured(text), _flade_gate.flush_structured()
-        def forskudt(poster):
-            return tuple(replace(p, start=p.start + len(foer.text), end=p.end + len(foer.text))
-                         for p in poster)
-        return (foer.text + sidst.text, foer.surfaces + forskudt(sidst.surfaces),
-                foer.degradations + forskudt(sidst.degradations))
-
-    def _surface_fields(surfaces, degradations, text):
-        fields = {}
-        # Blokkens identitet følger teksten til streamen, som stempler den på sin
-        # wire-blok; så er den samme blok den der persisteres og senere rettes.
-        if _blok_id := _turn.tekst_blok_id():
-            fields['blok_id'] = _blok_id
-        if surfaces:
-            from core.services.flade_active_recovery import note_released_surfaces
-            note_released_surfaces(str(run.run_id or ''), _turn, text, surfaces)
-            fields['flade_release'] = [
-                {'surface_id': s.surface_id, 'revision': s.revision, 'start': s.start, 'end': s.end}
-                for s in surfaces]
-        if degradations:
-            from core.services.flade_surface_release_binding import remember_release
-            if remember_release(str(run.run_id or ''), text, degradations):
-                fields['flade_degradation'] = [
-                    {'surface_id': s.surface_id, 'revision': s.revision, 'start': s.start, 'end': s.end}
-                    for s in degradations]
-        return fields
     _collected_native_tool_calls: list[dict] = []
     # Tur-niveau blok-akkumulatorer (spec: content_json). _a_tool_calls/_a_parts
     # nulstilles pr. runde → holder kun SIDSTE runde. Disse samler HELE turens
@@ -1548,6 +1515,8 @@ async def _stream_visible_run(
     from core.services.visible_turn_accumulator import TurnAccumulator
     _turn = TurnAccumulator(kilder=_turn_kilder, content_protocol=True)
     _flade_gate.fejlsink = _turn.flade_fejl_arbejde
+    from core.services.visible_surface_gate import bind_surface_gate
+    _gate_feed, _gate_afslut, _surface_fields = bind_surface_gate(run, _turn, _flade_gate)
 
     # Akkumuleret first-pass-tekst + degenerations-vagt i ét objekt
     # (core/services/visible_first_pass_text.py).
@@ -4480,7 +4449,7 @@ async def _stream_visible_run(
                         try:
                             from core.services.flade_active_recovery import (
                                 begin_render_correction as _begin_render_correction,
-                                note_render_correction_outcome as _note_render_outcome,
+                                settle_render_correction_outcome as _note_render_outcome,
                             )
                             logging.getLogger(__name__).info(
                                 'render-ack: checkpoint-entry run=%s ts=%.3f',
@@ -4498,7 +4467,7 @@ async def _stream_visible_run(
                                     "render-correction run_id=%s — verificeret "
                                     "renderfejl; én korrektionsrunde", run.run_id)
                                 continue
-                            _note_render_outcome(
+                            await _note_render_outcome(
                                 run,
                                 _turn,
                                 round_text="".join(_a_parts),
@@ -6274,7 +6243,7 @@ async def _stream_visible_run(
             try:
                 from core.services.flade_active_recovery import (
                     begin_render_correction as _begin_render_correction,
-                    note_render_correction_outcome as _note_render_outcome,
+                    settle_render_correction_outcome as _note_render_outcome,
                 )
                 logger.info(
                     'render-ack: checkpoint-faelles run=%s ts=%.3f',
@@ -6351,7 +6320,7 @@ async def _stream_visible_run(
                     _rf_tekst = "".join(_rf_dele).strip()
                     if _rf_tekst:
                         visible_output_text = _rf_tekst
-                    _note_render_outcome(
+                    await _note_render_outcome(
                         run, _turn, round_text=_rf_tekst,
                         released=set(_turn.render_surface_ids),
                     )
@@ -6360,7 +6329,7 @@ async def _stream_visible_run(
                         "én korrektionsrunde (foerstegangssvar uden vaerktoej)",
                         run.run_id)
                 else:
-                    _note_render_outcome(
+                    await _note_render_outcome(
                         run, _turn, round_text=visible_output_text,
                         released=set(_turn.render_surface_ids),
                     )

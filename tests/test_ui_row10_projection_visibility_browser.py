@@ -39,6 +39,14 @@ async function sse(url){ const r = await fetch(url, {headers: H}); return await 
   out.stream = await sse('/t/stream?status=ok');
   out.error = await sse('/t/stream?status=error');
   out.log = await sse('/t/log');
+  if (!sessionStorage.getItem('httpStream')) {
+    const response = await fetch('/chat/stream', {
+      method: 'POST', headers: {...H, 'Content-Type': 'application/json'},
+      body: JSON.stringify({session_id: SID, message: 'Test projection'})
+    });
+    sessionStorage.setItem('httpStream', JSON.stringify({status: response.status, body: await response.text()}));
+  }
+  out.httpStream = JSON.parse(sessionStorage.getItem('httpStream'));
   out.history = await (await fetch('/chat/sessions/' + SID, {headers: H})).text();
   out.export = await (await fetch('/account/export', {headers: H})).text();
   document.getElementById('out').textContent = JSON.stringify(out);
@@ -62,11 +70,11 @@ def served(isolated_runtime, monkeypatch, tmp_path):
     (tmp_path / "tool_results").mkdir()
     from apps.api.jarvis_api.middleware.jarvisx_user_routing import jarvisx_user_routing_middleware
     from apps.api.jarvis_api.routes.account import router as account_router
-    from apps.api.jarvis_api.routes.chat import router as chat_router
+    from apps.api.jarvis_api.routes import chat
     from core.identity import user_db
     from core.identity.workspace_context import reset_context, set_context
     from core.runtime.jarvisx_auth import issue_token
-    from core.services import chat_sessions
+    from core.services import chat_sessions, identity_guard
     from core.services.tool_chip_payload import build_tool_capability_payload
     from core.services.visible_runs import _sse
     from core.services.tool_client_projection import project_visible_trace
@@ -87,10 +95,21 @@ def served(isolated_runtime, monkeypatch, tmp_path):
         reset_context(ctx)
     token = issue_token(user_id=user["user_id"], role="owner")["token"]
 
+    # Real HTTP route and projection boundary, with a deterministic upstream
+    # visible-run source so no external model or tool can execute.
+    async def visible(**kwargs):
+        yield _sse("tool_output_delta", {"chunk": SENT + "_HTTP_OUTPUT"})
+        yield _sse("trace", {"detail": SENT + "_HTTP_TRACE"})
+        yield _sse("error", {"message": SENT + "_HTTP_ERROR"})
+        yield _sse("delta", {"delta": "PUBLIC_HTTP_REPLY"})
+        yield _sse("done", {"status": "completed"})
+
+    monkeypatch.setattr(chat, "start_visible_run", visible)
+    monkeypatch.setattr(identity_guard, "guard_incoming", lambda *args, **kwargs: None)
     app = FastAPI()
     app.middleware("http")(jarvisx_user_routing_middleware)
     app.include_router(account_router)
-    app.include_router(chat_router)
+    app.include_router(chat.router)
 
     @app.get("/")
     def page():
@@ -158,5 +177,10 @@ def test_row10_visibility_in_chromium(served, projection):
         assert REDACTED in first["stream"] and REDACTED in first["error"]
         assert REDACTED in after["history"] or "PUBLIC_MODEL_TEXT" in after["history"]
         assert "PUBLIC_MODEL_TEXT" in after["export"] and "PUBLIC_MODEL_TEXT" in zipped
+    assert first["httpStream"]["status"] == 200
+    wire = first["httpStream"]["body"]
+    assert "PUBLIC_HTTP_REPLY" in wire and "event: done" in wire
+    for marker in ("_HTTP_OUTPUT", "_HTTP_TRACE", "_HTTP_ERROR"):
+        assert (SENT + marker in wire) is not projection
     # reload er stabil: samme historik for og efter reload
     assert first["history"] == after["history"]

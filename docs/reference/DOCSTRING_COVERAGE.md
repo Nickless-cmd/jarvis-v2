@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12303/22159 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12305/22161 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12303/22159 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8395 | 15204 | 55% |
+| `core.services` | 8397 | 15206 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1129,7 +1129,7 @@ Generated from source. 12303/22159 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_session_projection_scope.py` :: `authorized_cache_scope` (L9)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L900)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L902)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)
@@ -1438,7 +1438,7 @@ Generated from source. 12303/22159 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
 - `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
-- `core/services/flade_active_recovery.py` :: `active_render_notice` (L184)
+- `core/services/flade_active_recovery.py` :: `active_render_notice` (L212)
 - `core/services/flade_adoption.py` :: `noter_widget` (L182)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L8)
@@ -2694,14 +2694,14 @@ Generated from source. 12303/22159 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L538)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L535)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L545)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7618)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7643)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7681)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7677)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7614)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7576)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7698)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7629)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7587)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7612)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7650)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7646)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7583)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7545)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7667)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7598)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L911)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

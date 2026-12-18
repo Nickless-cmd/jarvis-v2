@@ -127,12 +127,16 @@ class Message:
     session_id: str = ""
     user_id: str = ""
     workspace: str = ""
-    # Rækkefølge i den FULDE session (chat_messages.id), når loaderen
-    # kender den. 0 = ukendt (direkte konstruerede lister), hvor
-    # liste-naboskab er det eneste, der findes. Loaderen filtrerer, så
-    # liste-naboskab alene ikke beviser, at en besked var den
-    # umiddelbare efterfølger i samtalen.
+    # chat_messages.id og id'et på den forrige besked i SAMME session,
+    # når loaderen kender dem. 0 = ukendt (direkte konstruerede
+    # lister), hvor liste-naboskab er det eneste, der findes. Loaderen
+    # filtrerer, så liste-naboskab alene ikke beviser, at en besked var
+    # den umiddelbare efterfølger i samtalen — og id'er er tabel-
+    # globale, så seq+1-naboskab brydes af beskeder fra andre
+    # sessioner skrevet ind imellem (Codex-review PR #39, fund 4).
+    # Naboskab afgøres derfor på prev_seq, som er sessionslokal.
     seq: int = 0
+    prev_seq: int = 0
 
 
 @dataclass(frozen=True)
@@ -236,7 +240,7 @@ def _question_answered(index: int, msgs: list[Message]) -> bool:
         # liste uden at have gjort det i samtalen — det naboskab må
         # ikke besvare et spørgsmål, den fulde historik lader stå åbent.
         truly_next = (
-            not question.seq or not nxt.seq or nxt.seq == question.seq + 1
+            not question.seq or not nxt.prev_seq or nxt.prev_seq == question.seq
         )
         if truly_next and nxt.role == "assistant" and _clean(nxt.text):
             # Umiddelbart følgende assistentbesked ER svaret på turen —
@@ -740,7 +744,12 @@ def _load_recent_sessions(
         all_rows = []
         for session_id, _last_id, _last_at in session_rows:
             rows = conn.execute(
-                "SELECT id, message_id, session_id, role, content, user_id, created_at, workspace_name "
+                "SELECT id, message_id, session_id, role, content, user_id, created_at, workspace_name, "
+                # Forrige besked i samme session (fuld historik, ikke
+                # den filtrerede liste): sessionslokalt naboskab.
+                "(SELECT MAX(p.id) FROM chat_messages p"
+                " WHERE p.session_id = chat_messages.session_id"
+                "   AND p.id < chat_messages.id) AS prev_id "
                 "FROM chat_messages WHERE session_id = ? AND ("
                 "  id IN (SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?)"
                 f"  OR ({like_clause})"
@@ -764,7 +773,7 @@ def _load_recent_sessions(
     sessions: list[list[Message]] = []
     for rows in all_rows:
         messages: list[Message] = []
-        for seq, message_id, sid, role, content, user_id, created_at, workspace in reversed(rows):
+        for seq, message_id, sid, role, content, user_id, created_at, workspace, prev_seq in reversed(rows):
             try:
                 ts = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
             except ValueError:
@@ -779,7 +788,7 @@ def _load_recent_sessions(
                 role=str(role), text=str(content), created_at=ts,
                 message_id=str(message_id), session_id=str(sid),
                 user_id=str(user_id or ""), workspace=str(workspace or ""),
-                seq=int(seq or 0),
+                seq=int(seq or 0), prev_seq=int(prev_seq or 0),
             ))
         if messages:
             sessions.append(messages)

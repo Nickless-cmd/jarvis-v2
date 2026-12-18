@@ -31,7 +31,7 @@ describe('scenarie 71 — tastatur, rolle, navn og fokus', () => {
     // Tastatur-aktivering sorterer (tal som tal: 9 før 10) og bevarer fokus.
     await user.keyboard('{Enter}')
     expect(sorters[1]).toHaveFocus()
-    const celler = () => within(region).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[1].textContent)
+    const celler = () => within(region).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[1]?.textContent)
     expect(celler()).toEqual(['9', '10'])
     await user.keyboard(' ')
     expect(celler()).toEqual(['10', '9'])

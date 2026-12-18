@@ -47,7 +47,7 @@ type Tilstand = 'chat' | 'code'
 function visFlade(spec: unknown, tilstand: Tilstand = 'chat', send = vi.fn()) {
   return render(
     <FladeKontrolContext.Provider value={tilstand === 'chat'}>
-      <WidgetPrompt.Provider value={tilstand === 'chat' ? send : undefined}>
+      <WidgetPrompt.Provider value={tilstand === 'chat' ? send : null}>
         <NativeRichBlock code={JSON.stringify(spec)} />
       </WidgetPrompt.Provider>
     </FladeKontrolContext.Provider>,

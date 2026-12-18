@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { WidgetBlock, WidgetBlockUnverified } from './WidgetBlock'
 const callbacks = vi.hoisted(() => ({ opened: 0, abort: vi.fn() }))

@@ -732,6 +732,26 @@ def test_loader_filtered_adjacency_is_not_an_immediate_answer(real_db):
     assert loops[0].source_message_id == "q0"
 
 
+def test_loader_interleaved_session_does_not_break_adjacency(real_db):
+    # Codex-review PR #39, fund 4: naboskab blev tjekket på globale
+    # række-id'er. Skriver en anden session en besked ind imellem et
+    # spørgsmål og dets svar, er svaret stadig den umiddelbare
+    # efterfølger INDEN FOR sessionen — ellers genopstår et besvaret
+    # spørgsmål uden identitet som åben løkke.
+    _path, connect = real_db
+    _insert(connect, "q0", "lang", "user", "Hvad med vejret i morgen?", minutes_ago=600)
+    _insert(connect, "x0", "anden", "user", "Noget fra en anden session.", minutes_ago=599)
+    _insert(connect, "a0", "lang", "assistant", "Det bliver solrigt og tørt.", minutes_ago=598)
+    for i in range(80):
+        _insert(connect, f"f{i}", "lang", "assistant",
+                f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
+    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    sessions, _stats = CL._load_recent_sessions(now=NOW)
+    lang = [s for s in sessions if s and s[0].session_id == "lang"]
+    assert len(lang) == 1
+    assert extract_open_loops(lang[0], now=NOW) == []
+
+
 @pytest.mark.parametrize("text", [
     "Husk at sende rapporten i morgen.",
     "Du skal sende rapporten på fredag.",

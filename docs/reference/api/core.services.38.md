@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_work_settlement.py`
+_Reconcile work projections from terminal parent runs in the same transaction._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `settle_terminal_work` | `(conn, *, run_id=…)` | Settle only nonterminal projections; preserve existing completion timestamps. | [src](../../../core/services/visible_work_settlement.py#L5) |
+
 ## `core/services/visible_work_surfaces.py`
 _Visible-work-flader: skrivebeskyttede projektioner af hvad den synlige lane laver._
 

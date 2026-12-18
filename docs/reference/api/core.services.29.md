@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_mutation_generation.py`
+_SQLite generation evidence for future approval-bound Routine mutations._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_normal` | `(sql)` | — | [src](../../../core/services/routine_mutation_generation.py#L31) |
+| function | `verify` | `(conn)` | — | [src](../../../core/services/routine_mutation_generation.py#L35) |
+| function | `install` | `()` | Install exactly once; a damaged existing barrier must never be repaired silently. | [src](../../../core/services/routine_mutation_generation.py#L42) |
+| function | `current` | `(conn, routine_id)` | Read inside the caller's write transaction; validate barrier every time. | [src](../../../core/services/routine_mutation_generation.py#L61) |
+
 ## `core/services/routine_pause_authority_epoch.py`
 _Durable session authority epoch for the opt-in pause/source pilots._
 
@@ -24,19 +34,19 @@ _Transactional, owner-scoped reconciliation of a pause outbox entry._
 | function | `reconcile` | `(approval_id, *, require_source=…)` | Project one committed event and its receipt in the same transaction. | [src](../../../core/services/routine_pause_reconciliation.py#L17) |
 | function | `_project_locked` | `(conn, intent, claims, routine, key, authority_valid)` | — | [src](../../../core/services/routine_pause_reconciliation.py#L35) |
 | function | `reconcile_committed` | `(approval_id)` | Recover a committed source-bound event using current database authority. | [src](../../../core/services/routine_pause_reconciliation.py#L84) |
-| function | `reconcile_batch` | `(after=…, *, limit=…, should_stop=…)` | Advance a bounded cursor even when individual events are invalid. | [src](../../../core/services/routine_pause_reconciliation.py#L117) |
+| function | `reconcile_batch` | `(after=…, *, limit=…, should_stop=…)` | Advance a bounded cursor even when individual events are invalid. | [src](../../../core/services/routine_pause_reconciliation.py#L120) |
 
 ## `core/services/routine_pause_run_scope.py`
 _Capture the authenticated session instance before a pause-producing run._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `RunScope` | `` | — | [src](../../../core/services/routine_pause_run_scope.py#L17) |
-| function | `capture` | `(session_id)` | — | [src](../../../core/services/routine_pause_run_scope.py#L28) |
-| function | `enabled` | `()` | — | [src](../../../core/services/routine_pause_run_scope.py#L38) |
-| function | `capture_if_enabled` | `(session_id)` | Leave legacy runs untouched unless both opt-in flags are explicitly true. | [src](../../../core/services/routine_pause_run_scope.py#L49) |
-| function | `verify` | `(conn, scope, claims, session_id)` | — | [src](../../../core/services/routine_pause_run_scope.py#L57) |
-| function | `wrap` | `(source, scope)` | Carry a captured scope only while the native direct stream is running. | [src](../../../core/services/routine_pause_run_scope.py#L68) |
+| class | `RunScope` | `` | — | [src](../../../core/services/routine_pause_run_scope.py#L20) |
+| function | `capture` | `(session_id)` | — | [src](../../../core/services/routine_pause_run_scope.py#L31) |
+| function | `enabled` | `()` | — | [src](../../../core/services/routine_pause_run_scope.py#L41) |
+| function | `capture_if_enabled` | `(session_id)` | Leave legacy runs untouched unless both opt-in flags are explicitly true. | [src](../../../core/services/routine_pause_run_scope.py#L57) |
+| function | `verify` | `(conn, scope, claims, session_id)` | — | [src](../../../core/services/routine_pause_run_scope.py#L65) |
+| function | `wrap` | `(source, scope)` | Carry a captured scope only while the native direct stream is running. | [src](../../../core/services/routine_pause_run_scope.py#L76) |
 
 ## `core/services/routine_pause_transaction.py`
 _Unexposed, default-OFF SQLite pilot for one immutable pause decision._
@@ -51,20 +61,20 @@ _Unexposed, default-OFF SQLite pilot for one immutable pause decision._
 | function | `install` | `()` | Install the immutable store after the generation migration, with workers stopped. | [src](../../../core/services/routine_pause_transaction.py#L114) |
 | function | `_claims` | `()` | — | [src](../../../core/services/routine_pause_transaction.py#L165) |
 | function | `_authority` | `(conn, claims, session_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L187) |
-| function | `_routine` | `(conn, claims, routine_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L213) |
-| function | `_prepare_locked` | `(conn, claims, session_id, routine_id, epoch)` | — | [src](../../../core/services/routine_pause_transaction.py#L238) |
-| function | `prepare` | `(session_id, routine_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L254) |
-| function | `_source_matches` | `(conn, binding, workspace)` | — | [src](../../../core/services/routine_pause_transaction.py#L264) |
-| function | `_check_bound_source` | `(conn, intent, *, required=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L278) |
-| function | `_event_mac` | `(key, intent, event)` | — | [src](../../../core/services/routine_pause_transaction.py#L286) |
-| function | `verify_event_provenance` | `(conn, intent, event, key)` | — | [src](../../../core/services/routine_pause_transaction.py#L297) |
-| function | `_denial_mac` | `(key, intent)` | — | [src](../../../core/services/routine_pause_transaction.py#L303) |
-| function | `_verify_denial` | `(conn, intent, key)` | — | [src](../../../core/services/routine_pause_transaction.py#L311) |
-| function | `prepare_from_tool` | `(routine_id)` | Create one private intention for an authenticated native tool call. | [src](../../../core/services/routine_pause_transaction.py#L317) |
-| function | `read_surface` | `(surface_id, *, require_source=…)` | Rebuild the fixed approval view from its server-owned immutable row. | [src](../../../core/services/routine_pause_transaction.py#L408) |
-| function | `read_surface_for_message` | `(session_id, message_id)` | Resolve a persisted message only through the server-owned binding. | [src](../../../core/services/routine_pause_transaction.py#L451) |
-| function | `has_live_tool_surface` | `(*, session_id, run_id, call_id)` | Verify a producer binding without releasing its approval identifier. | [src](../../../core/services/routine_pause_transaction.py#L463) |
-| function | `decide` | `(approval_id, *, approved, revision, require_source=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L495) |
+| function | `_routine` | `(conn, claims, routine_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L216) |
+| function | `_prepare_locked` | `(conn, claims, session_id, routine_id, epoch)` | — | [src](../../../core/services/routine_pause_transaction.py#L241) |
+| function | `prepare` | `(session_id, routine_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L257) |
+| function | `_source_matches` | `(conn, binding, workspace)` | — | [src](../../../core/services/routine_pause_transaction.py#L267) |
+| function | `_check_bound_source` | `(conn, intent, *, required=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L281) |
+| function | `_event_mac` | `(key, intent, event)` | — | [src](../../../core/services/routine_pause_transaction.py#L289) |
+| function | `verify_event_provenance` | `(conn, intent, event, key)` | — | [src](../../../core/services/routine_pause_transaction.py#L300) |
+| function | `_denial_mac` | `(key, intent)` | — | [src](../../../core/services/routine_pause_transaction.py#L306) |
+| function | `_verify_denial` | `(conn, intent, key)` | — | [src](../../../core/services/routine_pause_transaction.py#L314) |
+| function | `prepare_from_tool` | `(routine_id)` | Create one private intention for an authenticated native tool call. | [src](../../../core/services/routine_pause_transaction.py#L320) |
+| function | `read_surface` | `(surface_id, *, require_source=…)` | Rebuild the fixed approval view from its server-owned immutable row. | [src](../../../core/services/routine_pause_transaction.py#L411) |
+| function | `read_surface_for_message` | `(session_id, message_id)` | Resolve a persisted message only through the server-owned binding. | [src](../../../core/services/routine_pause_transaction.py#L454) |
+| function | `has_live_tool_surface` | `(*, session_id, run_id, call_id)` | Verify a producer binding without releasing its approval identifier. | [src](../../../core/services/routine_pause_transaction.py#L466) |
+| function | `decide` | `(approval_id, *, approved, revision, require_source=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L500) |
 
 ## `core/services/routine_run_recorder.py`
 _Session-neutral append-only recorder for observable Routine run events._
@@ -689,11 +699,4 @@ _Runtime self-knowledge — a bounded map of what Jarvis can do, what_
 | function | `_build_unavailable_or_inactive` | `()` | Things in the system that are currently not active. | [src](../../../core/services/runtime_self_knowledge.py#L619) |
 | function | `build_self_knowledge_prompt_section` | `()` | Build a compact self-knowledge section suitable for prompt inclusion. | [src](../../../core/services/runtime_self_knowledge.py#L677) |
 | function | `build_runtime_self_knowledge_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/runtime_self_knowledge.py#L732) |
-
-## `core/services/runtime_self_model.py`
-_Bounded runtime self-model._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_self_model_prompt_lines` | `()` | Build compact prompt lines for the visible self-report section. | [src](../../../core/services/runtime_self_model.py#L61) |
 

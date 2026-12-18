@@ -108,3 +108,171 @@ def test_fail_retning_er_konsistent_pr_flagklasse(isolated_runtime, monkeypatch)
     # sikkerhedsflag: ulæseligt = håndhæv (True betyder «beskyt»)
     assert ra.enabled() is True
     assert tcp._enabled() is True
+
+
+def test_samlet_kill_switch_slukker_alle_ui_piloter_og_bevarer_baseline(isolated_runtime):
+    """Ét skift på intelligent_ui_kill_switch slukker samtlige UI-feature-piloter samtidig."""
+    from core.services import (
+        flade_action_manifest as fam,
+        flade_render_ack_state as ack,
+        flade_ui_kill_switch as ks,
+        routine_pause_reconciliation as pause_rec,
+        routine_pause_run_scope as pause_scope,
+    )
+    from core.tools import routine_readonly_tool as rot, routine_rename_tool as rrt
+
+    baseline_tekst, baseline_flader = _produktions_levering()
+    assert baseline_flader == []
+    assert ks.is_active() is False
+
+    # Tænd samtlige UI-feature-piloter (plus projektionsflaget som pause-piloten kræver).
+    _saet("flade_render_ack_pilot", "on")
+    _saet("flade_action_manifest_pilot", True)
+    _saet("routine_card_pilot", True)
+    _saet("routine_pause_approval_pilot", True)
+    _saet("tool_client_projection_pilot", True)
+
+    assert ack.enabled() is True
+    assert fam.enabled() is True
+    assert rot.enabled() is True
+    assert pause_scope.enabled() is True
+    on_tekst, on_flader = _produktions_levering()
+    assert on_flader, "med piloter tændt skal FladeReleaseGate udsende overfladeidentitet"
+
+    # Ét enkelt skift på master kill-switchen — ingen individuelle pilotflag røres.
+    _saet(ks.KEY, True)
+    assert ks.is_active() is True
+    assert ack.enabled() is False
+    assert fam.enabled() is False
+    assert rot.enabled() is False
+    assert pause_scope.enabled() is False
+    assert rot.list_routines({})["status"] == "error"
+    assert rrt.rename_routine({"routine_id": "r1", "name": "Ny"})["status"] == "error"
+    assert pause_rec.reconcile_batch() == ("", 0)
+
+    killed_tekst, killed_flader = _produktions_levering()
+    assert (killed_tekst, killed_flader) == (baseline_tekst, baseline_flader)
+
+    # Reversibel: slukkes kill-switchen igen, vender de individuelle pilotflag tilbage.
+    _saet(ks.KEY, False)
+    assert ks.is_active() is False
+    assert ack.enabled() is True
+    assert fam.enabled() is True
+    assert rot.enabled() is True
+    assert pause_scope.enabled() is True
+
+
+def test_kill_switch_stopper_nye_registrerede_vaerktoejskort(isolated_runtime, monkeypatch):
+    """Når kill-switchen er aktiv må remember_native ikke danne nye kort, selv med projektion ON."""
+    from core.services import flade_ui_kill_switch as ks, registered_tool_cards as rtc
+    from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
+
+    _saet("tool_client_projection_pilot", True)
+    raw = {"status": "ok", "side_tasks": [{"title": "T1", "status": "open"}], "count": 1}
+
+    run_id = "visible-" + "a" * 32
+    monkeypatch.setattr(rtc, "_scope", lambda sid: ("owner", "ws", 1, b"k" * 32))
+    token = set_tool_scope("chat")
+    try:
+        # Positiv kontrol: med kill-switch slukket dannes kortet faktisk (ikke vakuumtest).
+        _saet(ks.KEY, False)
+        monkeypatch.setattr("core.services.tool_execution_trace.current_execution_scope",
+                            lambda: (run_id, "s1", "call-85-on", "list_side_tasks"))
+        rtc.remember_native("list_side_tasks", raw)
+        assert rtc.lookup_native(session_id="s1", run_id=run_id, call_id="call-85-on") is not None
+
+        # Med kill-switch tændt dannes intet nyt kort, selvom projektion er ON.
+        _saet(ks.KEY, True)
+        monkeypatch.setattr("core.services.tool_execution_trace.current_execution_scope",
+                            lambda: (run_id, "s1", "call-85-off", "list_side_tasks"))
+        rtc.remember_native("list_side_tasks", raw)
+        assert rtc.lookup_native(session_id="s1", run_id=run_id, call_id="call-85-off") is None
+    finally:
+        reset_tool_scope(token)
+
+
+def test_kill_switch_svaekker_aldrig_sikkerhedsflag(isolated_runtime):
+    """UI-kill-switchen må aldrig slå sikkerheds-/scope-håndhævelsesflag fra."""
+    from core.services import (
+        flade_revision_authority as ra,
+        flade_ui_kill_switch as ks,
+        routine_classified_producer as rcp,
+        tool_client_projection as tcp,
+        widget_live_authority as wla,
+    )
+
+    _saet("tool_client_projection_pilot", True)
+    _saet("flade_revision_scope_pilot", True)
+    _saet("widget_live_scope_pilot", True)
+    _saet("routine_classified_source_pilot", True)
+    _saet(ks.KEY, True)
+
+    assert ks.is_active() is True
+    assert tcp._enabled() is True
+    assert ra.enabled() is True
+    assert wla.enabled() is True
+    assert rcp._enabled() is True
+
+
+@pytest.mark.parametrize("vaerdi", [None, False, 0, "off", "0", "false", "no", ""])
+def test_kill_switch_inaktive_vaerdier(isolated_runtime, vaerdi):
+    from core.services import flade_ui_kill_switch as ks
+    if vaerdi is not None:
+        _saet(ks.KEY, vaerdi)
+    assert ks.is_active() is False
+    assert ks.is_active_strict() is False
+
+
+@pytest.mark.parametrize("vaerdi", [True, 1, "on", "1", "true", "yes"])
+def test_kill_switch_aktive_vaerdier(isolated_runtime, vaerdi):
+    from core.services import flade_ui_kill_switch as ks
+    _saet(ks.KEY, vaerdi)
+    assert ks.is_active() is True
+    assert ks.is_active_strict() is True
+
+
+@pytest.mark.parametrize("vaerdi", ["garbage", "maaske", 42, ["on"]])
+def test_kill_switch_ugyldig_vaerdi_er_fail_closed(isolated_runtime, vaerdi):
+    """Korrupt kill-switch holder UI-piloter slukkede og giver 503 på streng handlingssti."""
+    from fastapi import HTTPException
+    from core.services import (
+        flade_action_manifest as fam,
+        flade_render_ack_state as ack,
+        flade_ui_kill_switch as ks,
+        routine_pause_run_scope as pause_scope,
+    )
+    from core.tools import routine_readonly_tool as rot
+
+    _saet("flade_render_ack_pilot", "on")
+    _saet("flade_action_manifest_pilot", True)
+    _saet("routine_card_pilot", True)
+    _saet("routine_pause_approval_pilot", True)
+    _saet("tool_client_projection_pilot", True)
+    _saet(ks.KEY, vaerdi)
+
+    assert ks.is_active() is True
+    assert ack.enabled() is False
+    assert rot.enabled() is False
+    assert pause_scope.enabled() is False
+    with pytest.raises(HTTPException) as exc:
+        fam.enabled()
+    assert exc.value.status_code == 503
+
+
+def test_kill_switch_ulaeselig_db_er_fail_closed(isolated_runtime, monkeypatch):
+    from fastapi import HTTPException
+    from core.services import (
+        flade_action_manifest as fam,
+        flade_render_ack_state as ack,
+        flade_ui_kill_switch as ks,
+    )
+    from core.tools import routine_readonly_tool as rot
+
+    monkeypatch.setattr("core.runtime.db_core.connect",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db nede")))
+    assert ks.is_active() is True
+    assert ack.enabled() is False
+    assert rot.enabled() is False
+    with pytest.raises(HTTPException) as exc:
+        fam.enabled()
+    assert exc.value.status_code == 503

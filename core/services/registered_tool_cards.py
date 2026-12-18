@@ -53,6 +53,7 @@ def _encoded(card: dict, scope: tuple) -> bytes:
 
 
 def remember_native(tool: str, raw: object) -> None:
+    from core.services.flade_ui_kill_switch import is_active as _ui_kill_active
     from core.services.tool_execution_trace import current_execution_scope
     from core.services.tool_presentation_registry import REFUSAL, descriptor, is_trivial, project, schema_hash
     from core.services.tool_client_projection import _enabled
@@ -60,7 +61,7 @@ def remember_native(tool: str, raw: object) -> None:
 
     bound = current_execution_scope()
     declared = descriptor(tool)
-    if (not _enabled() or not bound or current_tool_scope() not in {'chat', 'code'}
+    if (not _enabled() or _ui_kill_active() or not bound or current_tool_scope() not in {'chat', 'code'}
             or declared is None or not declared.label):
         return
     run, session_id, call_id, actual_tool = bound

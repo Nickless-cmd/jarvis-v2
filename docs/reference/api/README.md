@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22138 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22143 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -50,29 +50,29 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22138 functions/
 - [`core.services.13`](core.services.13.md) — `discord_dm_authority` … `egress_routing`
 - [`core.services.14`](core.services.14.md) — `embodied_presence` … `experience_substrate`
 - [`core.services.15`](core.services.15.md) — `experienced_time_daemon` … `flade_semantic_fallback`
-- [`core.services.16`](core.services.16.md) — `flade_server_taeller` … `goal_pursuit`
-- [`core.services.17`](core.services.17.md) — `goal_reporter` … `hollow_promise_census`
-- [`core.services.18`](core.services.18.md) — `hollow_promise_guard` … `internal_cadence_central_wiring`
-- [`core.services.19`](core.services.19.md) — `internal_cadence_core` … `live_job_sources`
-- [`core.services.20`](core.services.20.md) — `liveness_registry` … `memory_pruning_daemon`
-- [`core.services.21`](core.services.21.md) — `memory_recall_engine` … `nerve_registry`
-- [`core.services.22`](core.services.22.md) — `network_health` … `nexus_shared_store`
-- [`core.services.23`](core.services.23.md) — `nexus_shared_transfer` … `parallel_selves`
-- [`core.services.24`](core.services.24.md) — `past_context_router` … `proactive_question_gate_tracking`
-- [`core.services.25`](core.services.25.md) — `proactivity_bridge` … `prompt_overhead`
-- [`core.services.26`](core.services.26.md) — `prompt_protected_sections` … `raesonnering_eksperiment`
-- [`core.services.27`](core.services.27.md) — `raw_provider_capture` … `repo_change_coordination`
-- [`core.services.28`](core.services.28.md) — `repo_index` … `routine_mutation_generation`
-- [`core.services.29`](core.services.29.md) — `routine_pause_authority_epoch` … `runtime_self_model`
-- [`core.services.30`](core.services.30.md) — `runtime_self_model_affect` … `self_narrative_continuity_signal_tracking`
-- [`core.services.31`](core.services.31.md) — `self_narrative_self_model_review_bridge` … `session_view`
-- [`core.services.32`](core.services.32.md) — `session_wakeup` … `social_labilizer`
-- [`core.services.33`](core.services.33.md) — `somatic_daemon` … `temporal_rhythm`
-- [`core.services.34`](core.services.34.md) — `temporal_self_continuity` … `tool_router`
-- [`core.services.35`](core.services.35.md) — `tool_router_runtime` … `visible_agentic_toolbox`
-- [`core.services.36`](core.services.36.md) — `visible_autonomous_run` … `visible_run_firstpass`
-- [`core.services.37`](core.services.37.md) — `visible_run_guard_notices` … `visible_work_settlement`
-- [`core.services.38`](core.services.38.md) — `visible_work_surfaces` … `world_model_signal_tracking`
+- [`core.services.16`](core.services.16.md) — `flade_server_taeller` … `gmail_connector`
+- [`core.services.17`](core.services.17.md) — `goal_pursuit` … `hf_connector`
+- [`core.services.18`](core.services.18.md) — `hollow_promise_census` … `internal_cadence`
+- [`core.services.19`](core.services.19.md) — `internal_cadence_central_wiring` … `live_job_events`
+- [`core.services.20`](core.services.20.md) — `live_job_sources` … `memory_md_update_proposal_tracking`
+- [`core.services.21`](core.services.21.md) — `memory_pruning_daemon` … `negotiation_pipeline`
+- [`core.services.22`](core.services.22.md) — `nerve_registry` … `nexus_shared_security`
+- [`core.services.23`](core.services.23.md) — `nexus_shared_store` … `paradoxes_capture`
+- [`core.services.24`](core.services.24.md) — `parallel_selves` … `proactive_presence`
+- [`core.services.25`](core.services.25.md) — `proactive_question_gate_tracking` … `prompt_observer`
+- [`core.services.26`](core.services.26.md) — `prompt_overhead` … `r2_5_haandhaevelse`
+- [`core.services.27`](core.services.27.md) — `raesonnering_eksperiment` … `reply_decision`
+- [`core.services.28`](core.services.28.md) — `repo_change_coordination` … `routine_inbox`
+- [`core.services.29`](core.services.29.md) — `routine_mutation_generation` … `runtime_self_knowledge`
+- [`core.services.30`](core.services.30.md) — `runtime_self_model` … `self_mutation_lineage`
+- [`core.services.31`](core.services.31.md) — `self_narrative_continuity_signal_tracking` … `session_topic_tracker`
+- [`core.services.32`](core.services.32.md) — `session_view` … `smith_noise_veto`
+- [`core.services.33`](core.services.33.md) — `social_labilizer` … `temporal_recurrence_signal_tracking`
+- [`core.services.34`](core.services.34.md) — `temporal_rhythm` … `tool_round_label`
+- [`core.services.35`](core.services.35.md) — `tool_router` … `veto_gate`
+- [`core.services.36`](core.services.36.md) — `visible_agentic_toolbox` … `visible_run_cost`
+- [`core.services.37`](core.services.37.md) — `visible_run_firstpass` … `visible_turn_blocks`
+- [`core.services.38`](core.services.38.md) — `visible_work_settlement` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

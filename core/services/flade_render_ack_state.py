@@ -20,6 +20,9 @@ _OUTCOMES = frozenset({"rendered", "interactive_ready", "render_failed"})
 
 
 def _read_flag() -> object | None:
+    from core.services.flade_ui_kill_switch import is_active
+    if is_active():
+        return False
     from core.runtime.db import get_runtime_state_value
 
     return get_runtime_state_value(_STATE_KEY)

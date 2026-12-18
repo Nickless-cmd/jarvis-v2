@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12295/22138 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12299/22143 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12295/22138 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8388 | 15185 | 55% |
+| `core.services` | 8392 | 15190 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1436,7 +1436,7 @@ Generated from source. 12295/22138 functions/methods documented (55%). The list 
 - `core/services/flade_ack_connections.py` :: `AckConnections.record` (L89)
 - `core/services/flade_ack_proxy.py` :: `forward_to_owner` (L15)
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
-- `core/services/flade_action_manifest.py` :: `resolve` (L63)
+- `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
 - `core/services/flade_active_recovery.py` :: `active_render_notice` (L184)
 - `core/services/flade_adoption.py` :: `noter_widget` (L182)
@@ -1444,11 +1444,11 @@ Generated from source. 12295/22138 functions/methods documented (55%). The list 
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L8)
 - `core/services/flade_late_tickets.py` :: `lookup_locked` (L234)
 - `core/services/flade_projektion.py` :: `projektion` (L21)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L249)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.create_surface` (L88)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.offer` (L125)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.record` (L163)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.revise` (L116)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L252)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.create_surface` (L91)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.offer` (L128)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.record` (L166)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.revise` (L119)
 - `core/services/flade_revision.py` :: `FladeRevision.fra_json` (L122)
 - `core/services/flade_revision.py` :: `FladeRevision.til_json` (L107)
 - `core/services/flade_revision_authority.py` :: `enabled` (L16)
@@ -2026,11 +2026,11 @@ Generated from source. 12295/22138 functions/methods documented (55%). The list 
 - `core/services/reflective_critic_tracking.py` :: `build_runtime_reflective_critic_surface` (L99)
 - `core/services/reflective_critic_tracking.py` :: `refresh_runtime_reflective_critic_statuses` (L69)
 - `core/services/reflective_critic_tracking.py` :: `track_runtime_reflective_critics_for_visible_turn` (L27)
-- `core/services/registered_tool_cards.py` :: `lookup_native` (L94)
+- `core/services/registered_tool_cards.py` :: `lookup_native` (L95)
 - `core/services/registered_tool_cards.py` :: `remember_native` (L55)
-- `core/services/registered_tool_cards.py` :: `seal_delivery` (L126)
-- `core/services/registered_tool_cards.py` :: `verify_card` (L104)
-- `core/services/registered_tool_cards.py` :: `verify_delivery` (L145)
+- `core/services/registered_tool_cards.py` :: `seal_delivery` (L127)
+- `core/services/registered_tool_cards.py` :: `verify_card` (L105)
+- `core/services/registered_tool_cards.py` :: `verify_delivery` (L146)
 - `core/services/regret_engine.py` :: `list_regrets` (L303)
 - `core/services/regret_engine.py` :: `summarize_regrets` (L326)
 - `core/services/regulation_homeostasis_signal_tracking.py` :: `build_runtime_regulation_homeostasis_signal_surface` (L81)
@@ -2131,12 +2131,12 @@ Generated from source. 12295/22138 functions/methods documented (55%). The list 
 - `core/services/routine_pause_authority_epoch.py` :: `install_shared` (L80)
 - `core/services/routine_pause_authority_epoch.py` :: `verify` (L110)
 - `core/services/routine_pause_authority_epoch.py` :: `verify_shared` (L102)
-- `core/services/routine_pause_run_scope.py` :: `capture` (L28)
-- `core/services/routine_pause_run_scope.py` :: `enabled` (L38)
-- `core/services/routine_pause_run_scope.py` :: `verify` (L57)
-- `core/services/routine_pause_transaction.py` :: `decide` (L495)
-- `core/services/routine_pause_transaction.py` :: `prepare` (L254)
-- `core/services/routine_pause_transaction.py` :: `verify_event_provenance` (L297)
+- `core/services/routine_pause_run_scope.py` :: `capture` (L31)
+- `core/services/routine_pause_run_scope.py` :: `enabled` (L41)
+- `core/services/routine_pause_run_scope.py` :: `verify` (L65)
+- `core/services/routine_pause_transaction.py` :: `decide` (L500)
+- `core/services/routine_pause_transaction.py` :: `prepare` (L257)
+- `core/services/routine_pause_transaction.py` :: `verify_event_provenance` (L300)
 - `core/services/routine_reconciler.py` :: `RoutineReconciler.reconcile_once` (L18)
 - `core/services/routine_reconciler.py` :: `RoutineReconciler.sweep_retention` (L54)
 - `core/services/routine_run_recorder.py` :: `RoutineRunRecorder.append` (L10)

@@ -186,7 +186,10 @@ def _claims():
 
 def _authority(conn, claims, session_id):
     from core.identity.user_db import _REVOKED_KEY
+    from core.services.flade_ui_kill_switch import is_active as _ui_kill_active
     uid, role, jti, exp, workspace, generation = claims
+    if _ui_kill_active(conn):
+        raise PermissionError('pause authority unavailable')
     flag = conn.execute("SELECT value_json FROM runtime_state_kv WHERE key='routine_pause_approval_pilot'").fetchone()
     projection_flag = conn.execute("SELECT value_json FROM runtime_state_kv WHERE key='tool_client_projection_pilot'").fetchone()
     revoked = conn.execute('SELECT value_json FROM runtime_state_kv WHERE key=?', (_REVOKED_KEY,)).fetchone()
@@ -488,7 +491,9 @@ def has_live_tool_surface(*, session_id: str, run_id: str, call_id: str) -> bool
             row, _ = _routine(conn, claims, intent['routine_id'])
             return (row['status'] == 'active' and generations.current(conn, intent['routine_id']) == intent['generation']
                     and time.time() < claims[3])
-    except Exception:
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("routine_pause_transaction.has_active_tool_call fail-closed: %s", exc)
         return False
 
 

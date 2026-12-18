@@ -1,4 +1,4 @@
-import ctypes, errno, json, os, sys
+import ctypes, errno, json, os, re, sys
 from urllib.request import Request, urlopen
 sys.path.insert(0, '/repo')
 import socket
@@ -34,6 +34,19 @@ from core.services.visible_model_types import VisibleModelDelta, VisibleModelRes
 from core.services.visible_followup_events import FollowupDelta, FollowupDone
 
 def fake_stream(**kwargs):
+    if os.environ.get('FIXTURE_SELECTED_SURFACE') == '1':
+        message = kwargs['message']
+        if 'ROW54 hvilken flade valgte jeg?' in message:
+            match = re.search(r'^\[valgt flade: id=([A-Za-z0-9_-]{32}) rev=(\d+) run=([^ ]+) blok=\d+ \[\d+,\d+\) sha=[0-9a-f]{12}\]$', message, re.MULTILINE)
+            result = f'ROW54 valgt ID {match[1]}, revision {match[2]}, run {match[3]}' if match else 'ROW54 reference mangler'
+        elif 'ROW54 uden nyt valg' in message:
+            result = 'ROW54 ingen reference' if '[valgt flade:' not in message else 'ROW54 reference blev genbrugt'
+        else:
+            result = None
+        if result is not None:
+            yield VisibleModelDelta(delta=result)
+            yield VisibleModelStreamDone(VisibleModelResult(result, 3, 2, 0))
+            return
     if os.environ.get('FIXTURE_PAUSE_APPROVAL') == '1':
         args = json.dumps({'routine_id': Path('/sandbox/routine-id').read_text()})
         yield VisibleModelToolCalls([{'id': 'fixture-native-call', 'type': 'function',
@@ -102,6 +115,30 @@ if os.environ.get('FIXTURE_RENDER_ACK') == '1':
     broker.record, broker.close = traced_record, traced_close
 
 async def app(scope, receive, send):
+    if (os.environ.get('FIXTURE_CATALOG_UNKNOWN_SERVER') == '1' and scope.get('type') == 'http'
+            and (scope.get('path', '').startswith('/chat/sessions/')
+                 or scope.get('path') == '/chat/stream/v2')):
+        # Scenarie 90: serveren leverer en ukendt katalogversion. Omskrivningen
+        # ligger her og ikke i browseren, saa klienten modtager den aegte version.
+        start, chunks = {}, []
+
+        async def rewritten_send(message):
+            if message['type'] == 'http.response.start':
+                start.update(message)
+                return
+            if message['type'] != 'http.response.body':
+                return await send(message)
+            chunks.append(message.get('body', b''))
+            if message.get('more_body'):
+                return
+            body = b''.join(chunks).replace(b'"catalog_version": 1', b'"catalog_version": 999')
+            headers = [(k, v) for k, v in start.get('headers', []) if k.lower() != b'content-length']
+            headers.append((b'content-length', str(len(body)).encode()))
+            await send({**start, 'headers': headers})
+            await send({'type': 'http.response.body', 'body': body, 'more_body': False})
+
+        await jarvis_app(scope, receive, rewritten_send)
+        return
     # Optional synthetic diagnostics: no headers, body, nonce or identifiers.
     if os.environ.get('FIXTURE_RENDER_ACK') != '1' or scope.get('path') != '/chat/render-ack':
         return await jarvis_app(scope, receive, send)

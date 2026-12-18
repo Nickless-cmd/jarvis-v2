@@ -69,7 +69,27 @@ def run(mode: str) -> dict:
                         try {{ outcome = originalParse(args[1].body).outcome; }} catch {{}}
                         note('ack-request:' + (['rendered','render_failed'].includes(outcome) ? outcome : 'unknown'));
                     }}
+                    const catalogUnknownClient = {json.dumps(os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1')};
+                    const catalogUnknownServer = {json.dumps(os.environ.get('FIXTURE_CATALOG_UNKNOWN_SERVER') == '1')};
+                    if (catalogUnknownClient && (url.includes('/chat/stream/v2') || url.includes('/chat/sessions/'))) {{
+                        const rewritten = [...args];
+                        const init = rewritten[1];
+                        if (init && typeof init === 'object' && init.headers) {{
+                            const headers = new Headers(init.headers);
+                            headers.set('X-Jarvis-UI-Catalog', '999');
+                            rewritten[1] = {{...init, headers}};
+                        }} else if (typeof Request !== 'undefined' && rewritten[0] instanceof Request) {{
+                            const headers = new Headers(rewritten[0].headers);
+                            headers.set('X-Jarvis-UI-Catalog', '999');
+                            rewritten[0] = new Request(rewritten[0], {{headers}});
+                        }} else {{
+                            rewritten[1] = {{...(init || {{}}), headers: {{'X-Jarvis-UI-Catalog': '999'}}}};
+                        }}
+                        args = rewritten;
+                    }}
                     let response = await originalFetch(...args);
+                    // Scenarie 90 (ukendt version fra serveren) omskrives i fixturens
+                    // API-lag, ikke her: klienten skal modtage den aegte version.
                     if ({json.dumps(os.environ.get('FIXTURE_LEGACY_MCP_CLIENT') == '1')}
                         && url.includes('/chat/stream/v2') && response.body) {{
                         // Deliberately model a legacy wire block; it is not an
@@ -122,6 +142,9 @@ def run(mode: str) -> dict:
             }})()""")
             page = context.new_page()
             responses = []
+            stream_requests = []
+            page.on('request', lambda request: stream_requests.append(request)
+                    if request.method == 'POST' and request.url.endswith('/chat/stream/v2') else None)
             ack_statuses = []
             errors = []
             history_statuses = []
@@ -213,6 +236,43 @@ def run(mode: str) -> dict:
             safe_wire = '\n\n'.join(frame for frame in wire.split('\n\n')
                                       if not frame.startswith('event: flade_ack_offer\n'))
             (OUTPUT / f'{mode}-stream.txt').write_text(safe_wire)
+            if os.environ.get('FIXTURE_SELECTED_SURFACE') == '1':
+                assert len(stream_requests) == 1
+                first = stream_requests[0].post_data_json
+                assert 'selected_surface' not in first
+                page.get_by_role('button', name='Vis flade-ID’er', exact=True).first.wait_for(timeout=20000)
+                with page.expect_response(lambda response: response.url.endswith('/surface-identities')) as disclosure:
+                    page.get_by_role('button', name='Vis flade-ID’er', exact=True).first.click()
+                identity_response = disclosure.value
+                assert identity_response.ok, f'identity disclosure returned {identity_response.status}'
+                identities = identity_response.json()['surfaces']
+                assert len(identities) == 1, 'expected exactly one authorized surface'
+                run_id = identity_response.url.split('/')[-2]
+                selected = {'run_id': run_id, **identities[0]}
+                page.get_by_role('button', name='Vælg flade til næste besked', exact=True).click()
+                page.get_by_role('button', name='Valgt til næste besked', exact=True).wait_for()
+                page.wait_for_timeout(500)
+                assert len(stream_requests) == 1, 'local selection triggered a model POST'
+                page.locator('textarea').fill('ROW54 hvilken flade valgte jeg?')
+                page.get_by_role('button', name='Send', exact=True).click()
+                expected = f"ROW54 valgt ID {selected['surface_id']}, revision {selected['revision']}, run {run_id}"
+                page.get_by_text(expected, exact=True).wait_for(timeout=30000)
+                assert len(stream_requests) == 2
+                request = stream_requests[1]
+                assert request.header_value('authorization') == f'Bearer {token}'
+                assert request.post_data_json['session_id'] == first['session_id']
+                assert request.post_data_json['selected_surface'] == selected
+                assert set(selected) == {'run_id', 'surface_id', 'revision'}
+                responses[-1].finished()
+                page.locator('textarea').fill('ROW54 uden nyt valg')
+                page.get_by_role('button', name='Send', exact=True).click()
+                page.get_by_text('ROW54 ingen reference', exact=True).wait_for(timeout=30000)
+                assert len(stream_requests) == 3
+                assert 'selected_surface' not in stream_requests[2].post_data_json
+                assert not errors, errors
+                return {'mode': mode, 'selected_surface': selected, 'selection_posts': 0,
+                        'authenticated': True, 'model_reference': True, 'next_send_cleared': True,
+                        'provider': 'synthetic'}
             if os.environ.get('FIXTURE_MARKDOWN_EXAMPLE') == '1':
                 if os.environ.get('FIXTURE_MARKDOWN_UNMATCHED') == '1':
                     page.get_by_text('Eksempel med `umatchet citat.', exact=False).first.wait_for(timeout=20000)
@@ -310,15 +370,40 @@ def run(mode: str) -> dict:
                 assert page.get_by_role('button', name='Godkend pause').count() == 0
             elif os.environ.get('FIXTURE_REGISTERED_CARD'):
                 expected = 'Fixture sideopgave' if os.environ['FIXTURE_REGISTERED_CARD'] == 'side_tasks' else 'Fixture rutine'
-                assert expected in wire, 'registered card absent from wire'
-                page.get_by_text(expected, exact=False).first.wait_for(timeout=20000)
-                page.set_viewport_size({'width': 390, 'height': 844})
-                page.keyboard.press('Tab')
-                card = page.get_by_role('region', name='Sideopgaver' if os.environ['FIXTURE_REGISTERED_CARD'] == 'side_tasks' else 'Rutiner').first
-                card.wait_for(state='visible', timeout=10000)
-                assert card.evaluate('(el) => el.scrollWidth <= el.clientWidth + 1'), 'card overflows narrow viewport'
-                for secret in ('FIXTURE_TASK_SECRET', 'FIXTURE_ROUTINE_SECRET', 'FIXTURE_FOREIGN_SECRET'):
-                    assert secret not in wire, 'unclassified fixture field reached wire'
+                catalog_unknown = (os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1'
+                                   or os.environ.get('FIXTURE_CATALOG_UNKNOWN_SERVER') == '1')
+                if catalog_unknown:
+                    # Scenario 90: the card itself must NOT be delivered; the verified
+                    # text alternative must be. Wait for the terminal frame, then check
+                    # the stream (not the history response) for the text fallback.
+                    for _ in range(60):
+                        if 'event: message_stop' in wire:
+                            break
+                        page.wait_for_timeout(500)
+                    assert expected in wire, 'text fallback absent from wire'
+                else:
+                    assert expected in wire, 'registered card absent from wire'
+                    page.get_by_text(expected, exact=False).first.wait_for(timeout=20000)
+                card_region_name = 'Sideopgaver' if os.environ['FIXTURE_REGISTERED_CARD'] == 'side_tasks' else 'Rutiner'
+                if os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1':
+                    assert 'registered_tool_card' not in wire, 'card delivered to a client announcing an unknown catalog'
+                    assert 'event: content_block_start' in wire, 'text fallback block missing from wire'
+                if catalog_unknown:
+                    # Scenario 90: an unknown catalog version must fall back to readable
+                    # plain text — never mount a card the client cannot render.
+                    assert page.get_by_role('region', name=card_region_name).count() == 0, 'card mounted despite unknown catalog version'
+                    assert all(item['status'] < 500 for item in history_statuses), f'history returned a server error: {history_statuses}'
+                    for secret in ('FIXTURE_TASK_SECRET', 'FIXTURE_ROUTINE_SECRET', 'FIXTURE_FOREIGN_SECRET'):
+                        assert secret not in wire, 'unclassified fixture field reached wire'
+                else:
+                    page.set_viewport_size({'width': 390, 'height': 844})
+                    page.keyboard.press('Tab')
+                    card = page.get_by_role('region', name=card_region_name)
+                    assert card.count() == 1, f'expected exactly one registered card, got {card.count()}'
+                    card.first.wait_for(state='visible', timeout=10000)
+                    assert card.first.evaluate('(el) => el.scrollWidth <= el.clientWidth + 1'), 'card overflows narrow viewport'
+                    for secret in ('FIXTURE_TASK_SECRET', 'FIXTURE_ROUTINE_SECRET', 'FIXTURE_FOREIGN_SECRET'):
+                        assert secret not in wire, 'unclassified fixture field reached wire'
             if reduced_motion:
                 assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
                 surface = page.locator('.native-rich').first
@@ -375,7 +460,23 @@ def run(mode: str) -> dict:
                 assert page.get_by_role('button', name='Godkend pause').count() == 0
                 assert decisions == ['POST'], f'decision repeated after reload: {decisions}'
             elif os.environ.get('FIXTURE_REGISTERED_CARD'):
-                page.get_by_text(expected, exact=False).first.wait_for(timeout=20000)
+                if os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1' or os.environ.get('FIXTURE_CATALOG_UNKNOWN_SERVER') == '1':
+                    # Tekst-fallbacket viser ikke kortets titel i DOM'en; vent på at
+                    # historikken er hentet og at kort-regionen ikke er mountet.
+                    page.wait_for_timeout(3000)
+                    (OUTPUT / f'{mode}-catalog-rewrite.json').write_text(json.dumps(page.evaluate('window.__catalogRewrite || null')))
+                    regions = page.get_by_role('region', name=card_region_name)
+                    if regions.count():
+                        (OUTPUT / f'{mode}-card-after-reload.json').write_text(json.dumps({
+                            'count': regions.count(),
+                            'html': regions.first.evaluate('(el) => el.outerHTML.slice(0, 4000)'),
+                            'body': page.locator('body').inner_text()[:3000],
+                            'histories': [response.json() for response in history_responses[-2:]],
+                        }))
+                    assert regions.count() == 0, 'card mounted after reload despite unknown catalog version'
+                    assert all(item['status'] < 500 for item in history_statuses), f'history returned a server error after reload: {history_statuses}'
+                else:
+                    page.get_by_text(expected, exact=False).first.wait_for(timeout=20000)
             elif os.environ.get('FIXTURE_RENDER_FAILURE') == '1':
                 page.get_by_text('Fladen kunne ikke tegnes', exact=False).first.wait_for(timeout=20000)
                 page.get_by_text('Fixture total: 42', exact=False).first.wait_for(timeout=20000)

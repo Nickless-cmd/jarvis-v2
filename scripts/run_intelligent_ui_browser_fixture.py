@@ -29,10 +29,15 @@ def main() -> None:
     parser.add_argument('--projection', action='store_true', help='enable synthetic client projection')
     parser.add_argument('--render-failure', action='store_true', help='simulate a client schema failure')
     parser.add_argument('--reduced-motion', action='store_true', help='exercise the rendered fixture with reduced motion')
+    parser.add_argument('--selected-surface', action='store_true', help='exercise row 54: select a released surface and send its reference')
     parser.add_argument('--stats-a11y', action='store_true', help='check the semantic structure of the rendered stats fixture')
     parser.add_argument('--late-render-failure', action='store_true', help='buffer the synthetic stream to exercise a post-terminal mount failure')
     parser.add_argument('--slow-ack', action='store_true', help='delay the late ACK response beyond its offer deadline')
     parser.add_argument('--registered-card', choices=('side_tasks', 'routines'), help='exercise a native registered card')
+    parser.add_argument('--catalog-unknown-client', action='store_true',
+                        help='announce an unknown UI catalog version from the client (scenario 90)')
+    parser.add_argument('--catalog-unknown-server', action='store_true',
+                        help='deliver the registered card with an unknown catalog_version (scenario 90)')
     parser.add_argument('--pause-approval', action='store_true', help='exercise a real synthetic routine pause approval')
     parser.add_argument('--pause-deny', action='store_true', help='deny the synthetic routine pause instead of approving it')
     parser.add_argument('--box', action='store_true', help='use a nested synthetic box for render-failure recovery')
@@ -74,6 +79,10 @@ def main() -> None:
         parser.error('--pause-approval requires --projection and cannot be combined with other fixture modes')
     if args.pause_deny and not args.pause_approval:
         parser.error('--pause-deny requires --pause-approval')
+    if (args.catalog_unknown_client or args.catalog_unknown_server) and not args.registered_card:
+        parser.error('--catalog-unknown-client/--catalog-unknown-server require --registered-card')
+    if args.catalog_unknown_client and args.catalog_unknown_server:
+        parser.error('--catalog-unknown-client and --catalog-unknown-server are separate scenarios')
     if args.box and (not args.render_failure or args.pause_approval or args.registered_card):
         parser.error('--box requires --render-failure and no card/approval mode')
     if args.revision_unavailable and (args.pause_approval or args.registered_card or args.render_ack or args.reduced_motion or args.box):
@@ -105,6 +114,8 @@ def main() -> None:
         '--setenv', 'FIXTURE_RENDER_ACK', '1' if args.render_ack else '0',
         '--setenv', 'FIXTURE_PROJECTION', '1' if args.projection else '0',
         '--setenv', 'FIXTURE_REGISTERED_CARD', args.registered_card or '',
+        '--setenv', 'FIXTURE_CATALOG_UNKNOWN_CLIENT', '1' if args.catalog_unknown_client else '0',
+        '--setenv', 'FIXTURE_CATALOG_UNKNOWN_SERVER', '1' if args.catalog_unknown_server else '0',
         '--setenv', 'FIXTURE_PAUSE_APPROVAL', '1' if args.pause_approval else '0',
         '--setenv', 'FIXTURE_PAUSE_DENY', '1' if args.pause_deny else '0',
         '--setenv', 'FIXTURE_BOX', '1' if args.box else '0',
@@ -116,6 +127,7 @@ def main() -> None:
         '--setenv', 'FIXTURE_MARKDOWN_INLINE', '1' if args.markdown_inline else '0',
         '--setenv', 'FIXTURE_MARKDOWN_UNMATCHED', '1' if args.markdown_unmatched else '0',
         '--setenv', 'FIXTURE_MARKDOWN_INDENTED', '1' if args.markdown_indented else '0',
+        '--setenv', 'FIXTURE_SELECTED_SURFACE', '1' if args.selected_surface else '0',
         '--setenv', 'FIXTURE_STATS_A11Y', '1' if args.stats_a11y else '0',
         '--setenv', 'FIXTURE_RENDER_FAILURE', '1' if args.render_failure else '0',
         '--setenv', 'FIXTURE_REDUCED_MOTION', '1' if args.reduced_motion else '0',

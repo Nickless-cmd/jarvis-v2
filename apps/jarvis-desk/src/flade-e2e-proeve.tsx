@@ -86,7 +86,7 @@ function StreamHarness() {
   }, [mode, scenario])
 
   const effectiveStatus = override ?? state.status
-  const streaming = effectiveStatus === 'working' || effectiveStatus === 'streaming'
+  const streaming = effectiveStatus === 'working'
   const blocks = liveChatBlokke(state)
 
   return (
@@ -100,7 +100,7 @@ function StreamHarness() {
           status={effectiveStatus}
           finalAnswerStarted={state.finalAnswerStarted}
           arbejdeEfterSvar={state.arbejdeEfterSvar}
-          runId={state.runId || 'e2e-run'}
+          runId={state.activeRunId || 'e2e-run'}
           turId={state.turId}
           paceFinalAnswer={false}
           flushFinalAnswer

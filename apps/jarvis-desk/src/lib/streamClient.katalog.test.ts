@@ -13,7 +13,7 @@ describe('UI-katalog-handshake (scenarie 90)', () => {
       { onEvent: () => {}, onComplete: resolve },
     ))
     expect(UI_CATALOG_VERSION).toBe(1)
-    const init = fetchMock.mock.calls[0][1] as RequestInit
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
     expect((init.headers as Record<string, string>)['X-Jarvis-UI-Catalog']).toBe('1')
   })
 })

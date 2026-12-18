@@ -30,7 +30,7 @@ function Klar() {
 
 createRoot(document.getElementById('root')!).render(
   <FladeKontrolContext.Provider value={mode === 'chat'}>
-    <WidgetPrompt.Provider value={mode === 'chat' ? (p: string) => (window as unknown as { __prompts: string[] }).__prompts.push(p) : undefined}>
+    <WidgetPrompt.Provider value={mode === 'chat' ? (p: string) => { (window as unknown as { __prompts: string[] }).__prompts.push(p) } : null}>
       <div style={{ maxWidth: 720, margin: '8px auto' }}>
         {Object.entries(KATALOG).map(([type, spec]) => (
           <section key={type} data-type={type}>

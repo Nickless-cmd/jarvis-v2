@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/memory_recall_provenance.py`
+_Compact source identity for already-authorized same-turn recall results._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `source_label` | `(item)` | Preserve available lineage without inventing timestamps or authorship. | [src](../../../core/services/memory_recall_provenance.py#L4) |
+
 ## `core/services/memory_recall_telemetry.py`
 _Memory recall telemetry — Phase 2 data collection for Lag 11 forgetting._
 
@@ -625,26 +632,4 @@ _core/services/network_health.py_
 | function | `run_network_health_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: fuse netværks-telemetri → ét signal. Bulletproof — kaster ALDRIG. | [src](../../../core/services/network_health.py#L126) |
 | function | `_reset_for_tests` | `()` | Testhjælper — nulstil debounce-state. Ikke til produktionsbrug. | [src](../../../core/services/network_health.py#L202) |
 | function | `register_network_health_producer` | `()` | Registrér netværks-helbred som cadence-producer (~hvert 2 min). Read-only, self-safe. | [src](../../../core/services/network_health.py#L210) |
-
-## `core/services/nexus_attention.py`
-_Broen mellem en indgående Nexus-besked og Jarvis' opmærksomhed._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `importance_for` | `(priority)` | Indbakkens `importance` for en Nexus-prioritet — den gamle kontrakt. | [src](../../../core/services/nexus_attention.py#L112) |
-| function | `er_til_jarvis` | `(record)` | Er Jarvis modtager — direkte ELLER som medlem af et rum beskeden gik til? | [src](../../../core/services/nexus_attention.py#L131) |
-| function | `ulaeste_til_jarvis` | `(data, *, siden=…)` | Beskeder til Jarvis som han endnu ikke har læst, nyeste først. | [src](../../../core/services/nexus_attention.py#L149) |
-| function | `er_opmaerksomhedskraevende` | `(record)` | Fortjener denne besked at vække et run når intet kører? | [src](../../../core/services/nexus_attention.py#L172) |
-| function | `beskrivelse_for` | `(record, *, maks=…)` | Én linje der bærer afsender, type, prioritet og samtalerelation. | [src](../../../core/services/nexus_attention.py#L196) |
-| function | `maa_vaekke` | `(kilde_id)` | Skal en nexus-inbox-post med dette `kilde_id` kunne vække? | [src](../../../core/services/nexus_attention.py#L230) |
-| function | `noter_laest` | `(kilde_id)` | Skriv læsekvittering for en nexus-besked — uden om mandat-laget. | [src](../../../core/services/nexus_attention.py#L253) |
-| function | `noter_behandlet` | `(kilde_id, *, bevis=…, response_ref=…)` | Sæt den TERMINALE behandlings-tilstand for en nexus-besked. | [src](../../../core/services/nexus_attention.py#L324) |
-| function | `_saet_behandlet` | `(record, bevis, *, response_ref=…)` | Sæt felterne der udgør den terminale tilstand (inkl. valgfri `response_ref`). Mutér, gem ikke. | [src](../../../core/services/nexus_attention.py#L367) |
-| function | `_publicer_behandlet` | `(kid, bevis, *, response_ref=…)` | Udgiv kvitteringen. En fejlet udgivelse må ikke vælte bogføringen. | [src](../../../core/services/nexus_attention.py#L383) |
-| function | `_valider_batch_input` | `(kilde_ids, response_ref)` | Validér rå input til `noter_behandlet_batch` før låsen tages. | [src](../../../core/services/nexus_attention.py#L408) |
-| function | `noter_behandlet_batch` | `(kilde_ids, *, response_ref, bevis=…, torr_koersel=…)` | Markér N Nexus-beskeder til Jarvis som `processed` med en fælles `response_ref` — atomisk. | [src](../../../core/services/nexus_attention.py#L476) |
-| function | `luk_ved_jarvis_svar` | `(post_id, svar_id)` | Kvittér posten Jarvis lige har besvaret med `reply_to`. | [src](../../../core/services/nexus_attention.py#L592) |
-| function | `_forpligtelsesfrie_kandidater` | `(data)` | De poster der er min, venter, og hvis type ikke åbner noget. | [src](../../../core/services/nexus_attention.py#L616) |
-| function | `_haandterede_kandidater` | `(data, haandterede)` | Poster et run har BEVIST at have behandlet: mine, `pending`, bevis ikke tomt. | [src](../../../core/services/nexus_attention.py#L637) |
-| function | `afslut_forpligtelsesfrie` | `(*, torr_koersel=…, haandterede=…)` | Luk de nexus-poster der per definition ikke kræver handling. | [src](../../../core/services/nexus_attention.py#L654) |
 

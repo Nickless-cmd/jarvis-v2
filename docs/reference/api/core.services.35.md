@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/tool_usage_store.py`
+_Tools-cluster Phase 2 — persistent forbrugs-statistik (DB-backed, cross-proces)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/tool_usage_store.py#L29) |
+| function | `record_use` | `(tool, *, kind=…, ok=…)` | UPSERT-increment forbrugs-tæller for ét tool-kald. Best-effort, hot-path-sikker. | [src](../../../core/services/tool_usage_store.py#L41) |
+| function | `usage_stats` | `()` | {tool: {count, errors, kind, last_used}} for alle tools der ER blevet kaldt. | [src](../../../core/services/tool_usage_store.py#L67) |
+| function | `_bucket_for` | `(count)` | — | [src](../../../core/services/tool_usage_store.py#L85) |
+| function | `usage_buckets` | `(registered=…)` | Klassificér tools i most/often/sometimes/rare/never. Hvis `registered` gives, indgår | [src](../../../core/services/tool_usage_store.py#L92) |
+| function | `tool_order` | `(registered)` | Ordn registrerede tools efter forbrug: mest-brugte FØRST, aldrig-brugte SIDST. | [src](../../../core/services/tool_usage_store.py#L106) |
+| function | `dead_tools` | `(registered)` | Registrerede tools der ALDRIG er kaldt (count 0). Vises sidst / kandidater til at | [src](../../../core/services/tool_usage_store.py#L116) |
+| function | `observe_stats` | `(registered=…)` | Periodisk (cadence): central.observe forbrugs-summary + flag antal døde tools. | [src](../../../core/services/tool_usage_store.py#L123) |
+| function | `build_tool_usage_store_surface` | `()` | Mission Control-surface: hvad er der faktisk talt i `tool_usage`? | [src](../../../core/services/tool_usage_store.py#L147) |
+
 ## `core/services/tool_world_change.py`
 _Ændrede dette værktøjskald verden? (loop-fix 2026-09-05)_
 
@@ -584,36 +599,4 @@ _Observe chat-response quality without rewriting the user's text._
 | function | `_emoji_heading_signals` | `(prose)` | Mål om overskrifterne bærer emoji — den form Bjørn bad om 25/10-2026. | [src](../../../core/services/visible_chat_quality.py#L45) |
 | function | `analyse_chat_response` | `(text, *, wall_chars=…)` | Return measurable quality signals for a final chat response. | [src](../../../core/services/visible_chat_quality.py#L67) |
 | function | `observe_chat_response` | `(text, **context)` | Emit one metadata-only observation when, and only when, scope is chat. | [src](../../../core/services/visible_chat_quality.py#L117) |
-
-## `core/services/visible_content_phases.py`
-_Incremental content roles shared by every visible provider and persistence._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ContentPhaseStream` | `` | Hold only a possible declaration prefix; emit ordinary text immediately. | [src](../../../core/services/visible_content_phases.py#L21) |
-| method | `ContentPhaseStream.__init__` | `(self)` | — | [src](../../../core/services/visible_content_phases.py#L24) |
-| method | `ContentPhaseStream.feed` | `(self, text)` | — | [src](../../../core/services/visible_content_phases.py#L32) |
-| method | `ContentPhaseStream.flush` | `(self)` | — | [src](../../../core/services/visible_content_phases.py#L75) |
-| function | `project_work_blocks` | `(blocks)` | Persist explicit partials without inferring terminality from their position. | [src](../../../core/services/visible_content_phases.py#L80) |
-| class | `WorkContentProjection` | `` | Canonical source-order work blocks, using the same incremental content parser. | [src](../../../core/services/visible_content_phases.py#L94) |
-| method | `WorkContentProjection.__init__` | `(self)` | — | [src](../../../core/services/visible_content_phases.py#L102) |
-| method | `WorkContentProjection.tekst_blok_id` | `(self)` | Identiteten på den tekstblok næste tekst lander i. | [src](../../../core/services/visible_content_phases.py#L121) |
-| method | `WorkContentProjection._bind_flader` | `(self, index)` | Bind nyankomne markører til netop denne blok (``nr`` = plads I blokken). | [src](../../../core/services/visible_content_phases.py#L136) |
-| method | `WorkContentProjection._stamp` | `(self, block)` | — | [src](../../../core/services/visible_content_phases.py#L153) |
-| method | `WorkContentProjection._append` | `(self, parts)` | — | [src](../../../core/services/visible_content_phases.py#L158) |
-| method | `WorkContentProjection._graense_sat` | `(self)` | Er turens svargrænse allerede etableret? Den første markør vinder. | [src](../../../core/services/visible_content_phases.py#L197) |
-| method | `WorkContentProjection._notér_dublet` | `(self)` | Mål om beskeden nu bærer gentaget tekst. Rører intet. | [src](../../../core/services/visible_content_phases.py#L202) |
-| method | `WorkContentProjection.add_text` | `(self, text)` | — | [src](../../../core/services/visible_content_phases.py#L215) |
-| method | `WorkContentProjection.start_round` | `(self)` | — | [src](../../../core/services/visible_content_phases.py#L219) |
-| method | `WorkContentProjection.announce_tool` | `(self, call)` | — | [src](../../../core/services/visible_content_phases.py#L228) |
-| method | `WorkContentProjection.add_thinking` | `(self, text)` | — | [src](../../../core/services/visible_content_phases.py#L259) |
-| method | `WorkContentProjection.settle_tools` | `(self, calls, results)` | — | [src](../../../core/services/visible_content_phases.py#L265) |
-| method | `WorkContentProjection.mark` | `(self)` | Hvor projektionen står FØR et forsøg på en runde (til C11-kassering ved retry). | [src](../../../core/services/visible_content_phases.py#L282) |
-| method | `WorkContentProjection.discard_since` | `(self, mark)` | Kassér alt et fejlet forsøg har streamet siden ``mark`` — tekst, tænkning og parserstate. | [src](../../../core/services/visible_content_phases.py#L286) |
-| method | `WorkContentProjection.mark_forced_round` | `(self)` | Markér at et værn tvang endnu en runde: tekst indtil her var et afvist løfte. | [src](../../../core/services/visible_content_phases.py#L303) |
-| method | `WorkContentProjection.flush_pending` | `(self)` | Læg det parseren og ekko-filteret endnu holder ind i blokkene. Idempotent. | [src](../../../core/services/visible_content_phases.py#L313) |
-| method | `WorkContentProjection.declared_closing_answer` | `(self)` | Modellens egen deklarerede besvarelse, ellers ''. | [src](../../../core/services/visible_content_phases.py#L318) |
-| method | `WorkContentProjection.toolless_closing_answer` | `(self, reject=…)` | Svaret når modellen lukkede arbejdet med en tekstrunde uden værktøjskald og UDEN markør. | [src](../../../core/services/visible_content_phases.py#L340) |
-| method | `WorkContentProjection.stamp_closing_boundary` | `(self)` | Stempl det bekræftede svar som runtime'ens terminale svargrænse. | [src](../../../core/services/visible_content_phases.py#L374) |
-| method | `WorkContentProjection.snapshot` | `(self)` | — | [src](../../../core/services/visible_content_phases.py#L388) |
 

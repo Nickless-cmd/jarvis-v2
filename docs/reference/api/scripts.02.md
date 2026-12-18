@@ -58,6 +58,13 @@ _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den 
 | function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L319) |
 | function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…)` | Ren dom over de fire forløb i begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L336) |
 
+## `scripts/flade_projektion.py`
+_Headless operatør-CLI: print flade-telemetri som JSON (read-only)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/flade_projektion.py#L13) |
+
 ## `scripts/forced_tool_choice_report.py`
 _Aflæs sonden: honorerer providerne ``tool_choice="required"``?_
 
@@ -448,18 +455,4 @@ _Vaerktoejer pr. agentisk runde — dagsserie._
 |---|---|---|---|---|
 | function | `dagsserie` | `(db, dage)` | Dagsserien, som BAADE denne CLI og monitoren laeser. | [src](../../../scripts/maal_vaerktoejer_pr_runde.py#L69) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_vaerktoejer_pr_runde.py#L83) |
-
-## `scripts/maal_ventende_i_prompten.py`
-_Hvor meget af Jarvis' synlige prompt er VENTENDE TILSTAND?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_label_of` | `(tekst)` | Identisk med `prompt_contract._label_of` — med vilje samme regel. | [src](../../../scripts/maal_ventende_i_prompten.py#L70) |
-| function | `split_system_by_sections` | `(tekst)` | (navn, tegn, tokens) per blok, navngivet som runtimen navngiver sine dele. | [src](../../../scripts/maal_ventende_i_prompten.py#L77) |
-| function | `_er_ventende` | `(navn)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L138) |
-| function | `_del_ved_halen` | `(tekst)` | (stabilt prefix, dynamisk hale). Halen er det EFTER sentinel'en. | [src](../../../scripts/maal_ventende_i_prompten.py#L143) |
-| function | `_byg` | `(provider, model, besked, session_id)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L158) |
-| function | `_maal_en_del` | `(navn, tekst)` | Sektionér én del (prefix eller hale) og del tokens i ventende/andet. | [src](../../../scripts/maal_ventende_i_prompten.py#L166) |
-| function | `_maal_aendring` | `(tekster)` | Hvilke sektioner ændrede sig mellem bygningerne? | [src](../../../scripts/maal_ventende_i_prompten.py#L194) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L252) |
 

@@ -231,3 +231,20 @@ describe('beskrivUdfald', () => {
     for (const x of s) expect(x.length).toBeGreaterThan(0)
   })
 })
+
+describe('række 68: delivered er ikke verificeret', () => {
+  it('en provider der påstår verified/ok/executed på delivered får det strippet', () => {
+    const u = normalisérUdfald({ status: 'delivered', verified: true, outcome: 'verified', ok: true, executed: true })
+    expect(u).toEqual({ status: 'delivered', retryable: false })
+    expect(Object.keys(u).sort()).toEqual(['retryable', 'status'])
+  })
+
+  it('ingen tekst for delivered — og ingen fejltekst påstår udførelse/verifikation', () => {
+    expect(beskrivUdfald({ status: 'delivered', retryable: false })).toBe('')
+    const koder = ['component_unavailable', 'empty_action', 'tool_failed', 'invalid_tool_result', 'stale_revision', 'unknown_outcome', 'outcome_unknown'] as const
+    for (const kode of koder) {
+      const t = beskrivUdfald({ status: 'failed', kode, besked: '', retryable: false })
+      expect(t).not.toMatch(/verificeret|bekræftet|lykkedes/i)
+    }
+  })
+})

@@ -825,6 +825,7 @@ class FladeReleaseGate:
             renset = normalisér(blok, run_id=self._run_id)
         except Exception:  # guarden er fail-open — en fejl må ikke tage svaret med
             logger.debug("flade-gate: kunne ikke validere blokken")
+            self._noter_gate_fejl()
             return self._degrader()
         if renset.startswith(_FENCE_OPEN):
             return renset
@@ -887,6 +888,14 @@ class FladeReleaseGate:
         except Exception:
             logger.debug("flade-gate: kunne ikke certificere blokken")
             return self._degrader(), False
+
+    def _noter_gate_fejl(self) -> None:
+        """Tæl en gate-fejl (guarden kastede) uden at røre fejlsinken eller leveringen."""
+        try:
+            from core.services.flade_server_taeller import noter
+            noter('degraderet', fejl='gate-fejl', run_id=self._run_id)
+        except Exception:
+            pass  # observability never changes delivery
 
     def _degrader(self, *, rapportér: bool = False) -> str:
         self._degraderet += 1

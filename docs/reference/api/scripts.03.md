@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_ventende_i_prompten.py`
+_Hvor meget af Jarvis' synlige prompt er VENTENDE TILSTAND?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_label_of` | `(tekst)` | Identisk med `prompt_contract._label_of` — med vilje samme regel. | [src](../../../scripts/maal_ventende_i_prompten.py#L70) |
+| function | `split_system_by_sections` | `(tekst)` | (navn, tegn, tokens) per blok, navngivet som runtimen navngiver sine dele. | [src](../../../scripts/maal_ventende_i_prompten.py#L77) |
+| function | `_er_ventende` | `(navn)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L138) |
+| function | `_del_ved_halen` | `(tekst)` | (stabilt prefix, dynamisk hale). Halen er det EFTER sentinel'en. | [src](../../../scripts/maal_ventende_i_prompten.py#L143) |
+| function | `_byg` | `(provider, model, besked, session_id)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L158) |
+| function | `_maal_en_del` | `(navn, tekst)` | Sektionér én del (prefix eller hale) og del tokens i ventende/andet. | [src](../../../scripts/maal_ventende_i_prompten.py#L166) |
+| function | `_maal_aendring` | `(tekster)` | Hvilke sektioner ændrede sig mellem bygningerne? | [src](../../../scripts/maal_ventende_i_prompten.py#L194) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L252) |
+
 ## `scripts/maal_visuelle_svar.py`
 _Hvor ofte svarer Jarvis VISUELT? — nulpunkt og dagsserie._
 
@@ -429,15 +443,4 @@ _Læsbar version af et prompt-dump (30/9-2026)._
 | function | `_pct` | `(n, total)` | — | [src](../../../scripts/prompt_dump_readable.py#L93) |
 | function | `build` | `(dump, full=…)` | — | [src](../../../scripts/prompt_dump_readable.py#L97) |
 | function | `main` | `()` | — | [src](../../../scripts/prompt_dump_readable.py#L253) |
-
-## `scripts/prompt_dump_split.py`
-_Splitter et prompt-dump fra /tmp/jarvis-prompt-dumps/latest.json i sektioner._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_chars` | `(obj)` | — | [src](../../../scripts/prompt_dump_split.py#L28) |
-| function | `_role_title` | `(m)` | — | [src](../../../scripts/prompt_dump_split.py#L35) |
-| function | `_msg_body` | `(m)` | Indholdet som tekst — håndterer både streng og strukturerede blokke. | [src](../../../scripts/prompt_dump_split.py#L41) |
-| function | `build_markdown` | `(dump)` | — | [src](../../../scripts/prompt_dump_split.py#L51) |
-| function | `main` | `()` | — | [src](../../../scripts/prompt_dump_split.py#L145) |
 

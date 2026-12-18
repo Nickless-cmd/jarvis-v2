@@ -10,7 +10,11 @@ Kontrakten (8/12-2026, Bjoern) — de syv krav og hvor de bor:
 3. **Ingen direkte netvaerk fra fladen.** Se 1.
 4. **Autorisation og kildevalg.** `_require_owner` kraever en bundet identitet
    og den faelles strenge owner-gate. Kilden er en whitelist, ikke en adresse.
-   Instans-id'et valideres/ekkoes, men er endnu ikke en attachment/workspace-binding.
+   Instans-id'et valideres altid. Er pilot-flaget `widget_live_scope_pilot`
+   slaaet til (`widget_live_authority.enabled()`), er det desuden bundet til
+   attachment + workspace: `authority.authorize` kontrolleres ved aabning og
+   i hvert loop, og lease'en frigives i `_gen`s finally. Uden flaget (default)
+   er der INGEN attachment/workspace-binding og ingen revoke midt i strømmen.
 5. **Revisioner, afmelding, reconnect, foraeldede data.** Revisionen stiger
    kun naar dataene aendrer sig; klienten afmelder ved unmount og genaabner
    med backoff; sandkassen viser foraeldelse naar den ikke har hoert noget.
@@ -259,10 +263,14 @@ async def widgets_live(
             return False
         if pilot:
             try:
-                if not authority.renew(ticket):
-                    return False
+                renewed = authority.renew(ticket)
+            except HTTPException:  # renew afviser naar lease er udloebet eller ukendt
+                return False
+            if not renewed:
+                return False
+            try:
                 authority.authorize(credential, principal, workspace, instans_id, navn, attachment)
-            except HTTPException:
+            except HTTPException:  # authorize afviste — ikke laengere autoriseret, luk stroemmen
                 return False
         return True
 

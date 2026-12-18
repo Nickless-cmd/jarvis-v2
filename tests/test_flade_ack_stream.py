@@ -344,3 +344,45 @@ async def test_stalled_tail_is_bounded_and_never_proves_terminal(isolated_runtim
 
 async def _collect(iterator):
     return [value async for value in iterator]
+
+
+@pytest.mark.asyncio
+async def test_cancel_mid_render_closes_connection_and_rejects_late_record(isolated_runtime, monkeypatch):
+    """Række 30: task.cancel() efter et åbent tilbud lukker brokeren; sen record afvises."""
+    import asyncio
+    from core.services import flade_render_ack_state as ack
+    from core.services.flade_terminal_provenance import origin
+    from core.services.projected_sse_output import project_sse_stream
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-only-test-signing-secret')
+    scope = canonical_scope('cancel-run')
+    surface = {'surface_id': 'cancel-surface', 'revision': 1, 'block_index': 0, 'start': 0, 'end': 4}
+    prove(scope.run, surface)
+    release = frame('flade_surface_release', {'run_id': scope.run, 'surfaces': [surface]})
+    source = origin(scope.run, scope.session, object())
+    subscriber = object()
+    hang = asyncio.Event()
+
+    async def upstream():
+        yield release
+        await hang.wait()  # runnet er midt i render
+    projected = project_sse_stream(upstream(), trusted_run_id=scope.run, trusted_session_id=scope.session,
+                                   terminal_origin=source, terminal_subscriber=subscriber)
+    broker = AckConnections()
+    offers, got = [], asyncio.Event()
+
+    async def consume():
+        async for value in with_private_offers(projected, scope, broker, terminal_subscriber=subscriber, terminal_origin=source):
+            if value.startswith('event: flade_ack_offer'):
+                offers.append(data(value))
+                got.set()
+    task = asyncio.create_task(consume())
+    await asyncio.wait_for(got.wait(), 5)
+    offer = offers[0]
+    ticket = Ticket(offer['surface_id'], offer['revision'], offer['nonce'])
+    assert broker._connections  # tilbuddet er levende
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert broker._connections == {}
+    assert broker.record(scope, offer['connection_id'], ticket, 'rendered') == 'rejected'

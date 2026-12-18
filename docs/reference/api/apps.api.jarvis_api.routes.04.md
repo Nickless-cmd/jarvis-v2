@@ -140,9 +140,10 @@ _Levende ressource-bro for flader: klienten ejer forbindelsen, fladen ser intet.
 | function | `_pilot_system_snapshot` | `()` | Fixed host metrics only; no unscoped tool or user-derived text. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L116) |
 | function | `_visible_runs_snapshot` | `()` | Seneste synlige runs fra runtime-DB'en, inklusive igangvaerende. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L139) |
 | function | `_heartbeat_snapshot` | `()` | Den persistente heartbeat-tilstand uden at udloese et tick. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L149) |
-| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L194) |
-| function | `_pilot_revision_for` | `(principal, workspace, source, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L205) |
-| function | `widgets_live` | `(kilde, interval_s=…, instans=…, attachment=…, epoch=…, siden_revision=…, request=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L221) |
+| function | `_agents_snapshot` | `()` | Ejerens agentstatus fra DB-projektionen. Ren laesning — ingen modelkald. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L159) |
+| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L215) |
+| function | `_pilot_revision_for` | `(principal, workspace, source, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L226) |
+| function | `widgets_live` | `(kilde, interval_s=…, instans=…, attachment=…, epoch=…, siden_revision=…, request=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L242) |
 
 ## `apps/api/jarvis_api/routes/workbench.py`
 _Ruter til de værktøjer der blev bygget 6/9 men aldrig kunne nås fra en app._

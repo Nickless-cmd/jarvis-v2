@@ -205,7 +205,7 @@ def _data_tag(data: object) -> str:
 #: URL. Klienten ejer forbindelsen (se `_LIVE_JS_TMPL`), og en widget maa
 #: aldrig kunne pege den mod en vilkaarlig adresse. Kildenavnet er noget
 #: serveren kender og har autoriseret; det er ikke et maal.
-LIVE_KILDER: frozenset[str] = frozenset({"system", "visible_runs", "heartbeat"})
+LIVE_KILDER: frozenset[str] = frozenset({"system", "visible_runs", "heartbeat", "agents"})
 
 #: En flade der ikke har hoert fra sin kilde i saa mange sekunder skal VISE at
 #: den er foraeldet frem for at se levende ud. Det er forskellen paa «jeg ved

@@ -156,12 +156,33 @@ def _heartbeat_snapshot() -> dict[str, Any]:
     }
 
 
+def _agents_snapshot() -> dict[str, Any]:
+    """Ejerens agentstatus fra DB-projektionen. Ren laesning — ingen modelkald.
+
+    Kun faste, afgraensede felter (id, rolle, bucket, status); intet frit
+    resume. Kilden er owner-scoped via den bundne identitet og er IKKE
+    tilgaengelig i pilot-scope (`authorize` afviser alt andet end `system`).
+    """
+    from core.identity.workspace_context import current_user_id
+    from core.services import agent_contract_projection as proj
+
+    owner = str(current_user_id() or "").strip()
+    out = proj.overview(owner, scope="all") if owner else {"status": "error", "agents": [], "counts": {}}
+    rows = [
+        {k: r.get(k) for k in ("agent_id", "role", "bucket", "assignment_status", "attention")}
+        for r in (out.get("agents") or [])
+    ][:50]
+    return {"tid": datetime.now(UTC).isoformat(), "status": out.get("status"),
+            "counts": out.get("counts") or {}, "agents": rows}
+
+
 #: Kilder serveren kender. Samme navne som `widget_dokument.LIVE_KILDER`; en
 #: test sammenligner dem, saa de ikke kan drive fra hinanden.
 _KILDER: dict[str, Any] = {
     "system": _system_snapshot,
     "visible_runs": _visible_runs_snapshot,
     "heartbeat": _heartbeat_snapshot,
+    "agents": _agents_snapshot,
 }
 
 #: Revisionen pr. kilde. Den stiger KUN naar indholdet aendrer sig, saa en

@@ -527,3 +527,44 @@ def test_row66_forged_text_in_own_agent_result_is_not_an_approval_or_acknowledge
     assert [c for c in out["cards"] if c["ref_kind"] == "approval"] == []
     assert pj.c_._conn().execute("SELECT COUNT(*) FROM agent_approvals").fetchone()[0] == 0
     assert '"acknowledged": true' not in blob
+
+
+# --- acceptkrav 51: tre agent-statusopdateringer uden modelkald --------------------------------------
+
+def test_tre_agent_statusopdateringer_via_live_kilde_uden_modelkald(pj, monkeypatch):
+    """Live-kilden `agents` giver 3 DISTINKTE statusopdateringer (revision 1→2→3) uden ét modelkald.
+
+    Modelkald maales to steder: (1) ingen netforbindelse (en provider-kald maa gennem en socket),
+    (2) den cheap-lane-indgang vi kender. Den positive kontrol er at revisionen stiger — kilden laeser
+    altsaa rigtige DB-raekker.
+    """
+    import socket
+
+    from apps.api.jarvis_api.routes import widgets_live as live
+    from core.identity import workspace_context
+    from core.services import cheap_provider_runtime_selection as cheap
+
+    pj.on()
+    netkald: list = []
+    monkeypatch.setattr(socket.socket, "connect", lambda self, *a, **k: netkald.append(a) or (_ for _ in ()).throw(OSError("net spaerret")))
+    model: list = []
+    monkeypatch.setattr(cheap, "execute_public_safe_cheap_lane", lambda **k: model.append(k) or {})
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: A)
+    live._REV.clear(); live._HASH.clear()
+
+    pj.agent("a1", run="queued")
+    revs, buckets = [], []
+    for run in ("queued", "running", "waiting_for_approval"):
+        c = __import__("core.runtime.db_agent_contract", fromlist=["x"])
+        conn = c._conn()
+        conn.execute("UPDATE agent_runs SET status=? WHERE assignment_id IN (SELECT assignment_id FROM agent_assignments WHERE agent_id='a1')", (run,))
+        conn.execute("UPDATE agent_assignments SET status=? WHERE agent_id='a1'",
+                     ({"queued": "queued", "running": "active"}.get(run, "waiting"),))
+        conn.commit()
+        proj_snap = live._agents_snapshot()
+        revs.append(live._revision_for("agents", proj_snap))
+        buckets.append(proj_snap["agents"][0]["bucket"])
+
+    assert revs == [1, 2, 3], revs
+    assert buckets == ["queued", "active", "waiting_for_approval"], buckets
+    assert model == [] and netkald == []

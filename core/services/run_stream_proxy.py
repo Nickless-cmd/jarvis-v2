@@ -90,7 +90,7 @@ async def local_frame_generator(run_id: str, from_idx: int) -> AsyncIterator[str
 async def proxy_owner_stream(
     location: RunStreamLocation,
     from_idx: int,
-    *, render_scope=None,
+    *, render_scope=None, client_catalog=None,
 ) -> StreamingResponse:
     """Open the owner process before committing a public 200 response."""
     import httpx
@@ -112,6 +112,9 @@ async def proxy_owner_stream(
     )
     client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=2.0))
     headers = {_INTERNAL_TOKEN_HEADER: token}
+    if client_catalog is not None:
+        from core.services.ui_catalog_version import HEADER
+        headers[HEADER] = client_catalog
     if render_scope is not None:
         import base64
         import json

@@ -85,7 +85,7 @@ def test_projected_session_carries_contract_and_cache_scope(monkeypatch):
     monkeypatch.setattr("core.services.chat_session_projection_scope.authorized_cache_scope",
                         lambda sid: "scope1")
     monkeypatch.setattr("core.services.tool_client_projection.project_historical_session",
-                        lambda raw, session_id=None: raw)
+                        lambda raw, session_id=None, client_catalog=None: raw)
     resp = render_session_history(
         "s1", _Request(), Response(),
         access_check=lambda sid: None, remote_check=lambda sid, req: None,

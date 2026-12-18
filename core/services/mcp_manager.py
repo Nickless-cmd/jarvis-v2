@@ -40,11 +40,16 @@ def _server_config(navn: str) -> dict[str, Any] | None:
 def get_client(navn: str, *, connect: bool = True) -> Any | None:
     """Hent (og evt. forbind) klienten for *navn*. None hvis ukendt server."""
     from core.services.mcp_client import MCPClient
+    from core.services.mcp_trust import is_allowlisted
     with _laas:
         klient = _klienter.get(navn)
-        if klient is not None and klient.connected:
-            return klient
         cfg = _server_config(navn)
+        if klient is not None:
+            if (cfg is not None and klient.connected
+                    and klient.config == cfg and is_allowlisted(klient.name)):
+                return klient
+            klient.disconnect()
+            _klienter.pop(navn, None)
         if cfg is None:
             return None
         klient = MCPClient(cfg.get("name") or navn, cfg)
@@ -69,18 +74,19 @@ def status() -> dict[str, Any]:
     """Hvilke servere kendes, hvilke er godkendt, hvilke er forbundet?"""
     from core.services.mcp_registry import list_mcp_servers
     from core.services.mcp_trust import list_trust
+    from core.services.mcp_apps import tool_visible_to
     tillid = list_trust()
     godkendt = set(tillid.get("allowlist") or [])
     ud = []
     for s in list_mcp_servers():
         navn = str(s.get("name") or "")
-        klient = _klienter.get(navn)
+        klient = _klienter.get(navn) if navn in godkendt else None
         ud.append({
             "navn": navn,
             "url": s.get("url"),
             "godkendt": navn in godkendt,
             "forbundet": bool(klient and klient.connected),
-            "vaerktoejer": len(klient.tools) if klient else 0,
+            "vaerktoejer": sum(tool_visible_to(t, "model") for t in klient.tools) if klient else 0,
         })
     return {"status": "ok", "servere": ud, "pins": tillid.get("pins") or {}}
 
@@ -135,7 +141,7 @@ def call_with_app(navn: str, vaerktoej: str,
 
     from core.services.mcp_apps import extract_html, resource_uri
     uri = resource_uri(definition)
-    if not uri or raw.get("status") == "error":
+    if not uri or raw.get("status") == "error" or raw.get("isError") is True:
         return visible, None
     resource = klient.read_resource(uri)
     if resource.get("status") == "error":
@@ -143,7 +149,7 @@ def call_with_app(navn: str, vaerktoej: str,
                        navn, vaerktoej, resource.get("error"))
         return visible, None
     try:
-        html, meta = extract_html(resource)
+        html, meta = extract_html(resource, expected_uri=uri)
     except Exception as exc:
         logger.warning("mcp app %s/%s: ugyldig UI-resource: %s", navn, vaerktoej, exc)
         return visible, None
@@ -152,26 +158,10 @@ def call_with_app(navn: str, vaerktoej: str,
 
 def call_raw(navn: str, vaerktoej: str,
              arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Host-broens app-initierede tool-kald; stadig bag register+tillid."""
-    klient = get_client(navn)
-    if klient is None:
-        return {"status": "error", "error": f"ukendt MCP-server: {navn!r}"}
-    if not klient.connected:
-        return {"status": "error", "error": klient.connect_error or "kunne ikke forbinde"}
-    definition = klient.tool(vaerktoej)
-    if definition is None:
-        return {"status": "error", "error": f"{navn!r} har intet værktøj {vaerktoej!r}"}
-    from core.services.mcp_apps import tool_visible_to
-    if not tool_visible_to(definition, "app"):
-        return {"status": "error", "error": f"{vaerktoej!r} er kun synligt for modellen"}
-    return klient.call_tool_raw(vaerktoej, arguments or {})
+    """Afvis host-kald uden verificeret app-instans, ligesom HTTP-broen."""
+    return {"status": "error", "error": "MCP App-kald kræver verificeret app-scope"}
 
 
 def read_resource(navn: str, uri: str) -> dict[str, Any]:
-    """Host-broens resource-læsning på den allerede godkendte server."""
-    klient = get_client(navn)
-    if klient is None:
-        return {"status": "error", "error": f"ukendt MCP-server: {navn!r}"}
-    if not klient.connected:
-        return {"status": "error", "error": klient.connect_error or "kunne ikke forbinde"}
-    return klient.read_resource(uri)
+    """Afvis ubundne resource-kald. Første app-resource læses via call_with_app."""
+    return {"status": "error", "error": "MCP App-resource kræver verificeret app-scope"}

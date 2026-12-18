@@ -74,9 +74,11 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
                         'content_block': {'type': 'text', 'text': f"{label}: {card['text']}"}}
                 event = 'content_block_start'
             elif label:
+                from core.services.ui_catalog_version import CATALOG_VERSION
                 safe = {'type': event, 'kind': 'registered_tool_card', 'payload': {
                     'index': payload['index'], 'run_id': trusted_run_id, 'id': 'card-' + card['id'],
                     'name': card['tool'], 'label': label, 'result': card['text'],
+                    'catalog_version': CATALOG_VERSION,
                 }}
     elif event == 'system_event' and typed and value.get('kind') == 'routine_pause_available':
         payload = value.get('payload')

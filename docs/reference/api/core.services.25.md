@@ -180,8 +180,8 @@ _Conservative client SSE boundary for live and previously buffered frames._
 |---|---|---|---|---|
 | function | `_reserved_card` | `(frame)` | — | [src](../../../core/services/projected_sse_output.py#L17) |
 | function | `_project` | `(frame, trusted_run_id=…, stream_capability=…, frame_evidence=…, trusted_session_id=…, catalog_mode=…)` | — | [src](../../../core/services/projected_sse_output.py#L27) |
-| function | `_er_blok_id` | `(value)` | — | [src](../../../core/services/projected_sse_output.py#L175) |
-| function | `project_sse_stream` | `(source, *, trusted_run_id=…, stream_capability=…, trusted_session_id=…, terminal_origin=…, terminal_subscriber=…, client_catalog=…)` | Frame arbitrary chunks and re-check policy at every frame boundary. | [src](../../../core/services/projected_sse_output.py#L179) |
+| function | `_er_blok_id` | `(value)` | — | [src](../../../core/services/projected_sse_output.py#L177) |
+| function | `project_sse_stream` | `(source, *, trusted_run_id=…, stream_capability=…, trusted_session_id=…, terminal_origin=…, terminal_subscriber=…, client_catalog=…)` | Frame arbitrary chunks and re-check policy at every frame boundary. | [src](../../../core/services/projected_sse_output.py#L181) |
 
 ## `core/services/projection_chat_messages.py`
 _Kompatibilitets-projektoren — ledger-hændelser → `chat_messages`-rækker._

@@ -141,6 +141,7 @@ async def test_kendt_katalogversion_faar_kortet(card_env):
         ud = await _projekter(frame, card_env, katalog)
         assert '"kind": "registered_tool_card"' in ud
         assert 'content_block_start' not in ud
+        assert json.loads(ud.split('data: ', 1)[1])['payload']['catalog_version'] == ucv.CATALOG_VERSION
 
 
 @pytest.mark.asyncio
@@ -168,3 +169,23 @@ async def test_forfalsket_kort_giver_hverken_kort_eller_tekst_uanset_version(car
     for katalog in ('1', '999'):
         ud = await _projekter(forfalsket, card_env, katalog)
         assert 'Hacker' not in ud and 'registered_tool_card' not in ud.replace('projection_omitted', '')
+
+
+@pytest.mark.asyncio
+async def test_internal_owner_stream_negotiates_catalog(card_env, monkeypatch):
+    from apps.api.jarvis_api.routes import internal_run_stream as route
+    from core.services import run_event_log
+    frame, _ = _sealed_card_frame(card_env)
+
+    async def frames(*_):
+        yield frame
+
+    monkeypatch.setattr(route, 'local_frame_generator', frames)
+    monkeypatch.setattr(route, 'internal_dispatch_token', lambda: 'fixture')
+    monkeypatch.setattr(run_event_log, 'session_for_run', lambda _: card_env)
+    request = SimpleNamespace(client=SimpleNamespace(host='127.0.0.1'), headers={
+        route._INTERNAL_TOKEN_HEADER: 'fixture', ucv.HEADER: '99'})
+    response = await route.internal_run_stream(request, RUN, 0)
+    result = ''.join([p async for p in response.body_iterator])
+    assert 'Morgenrutine — Udført' in result
+    assert 'registered_tool_card' not in result

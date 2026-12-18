@@ -14,7 +14,8 @@ import re
 logger = logging.getLogger(__name__)
 
 _ID = re.compile(r'^[A-Za-z0-9_.:\-]{1,200}$')
-_KEYS = ('run_id', 'surface_id', 'revision', 'block_index', 'start', 'end')
+_KEYS = ('run_id', 'surface_id', 'revision')
+_COORDS = ('block_index', 'start', 'end')
 MAX_REF_CHARS = 400
 
 
@@ -25,7 +26,7 @@ def resolve_selected_surface(selected: object, session_id: str) -> str | None:
     if any(k not in selected for k in _KEYS):
         return None
     run, sid = selected['run_id'], selected['surface_id']
-    nums = {k: selected[k] for k in ('revision', 'block_index', 'start', 'end')}
+    nums = {k: selected[k] for k in ('revision', *_COORDS) if k in selected}
     if (not isinstance(run, str) or not _ID.match(run) or not isinstance(sid, str) or not _ID.match(sid)
             or any(type(v) is not int or v < 0 for v in nums.values()) or nums['revision'] < 1):
         return None
@@ -33,7 +34,10 @@ def resolve_selected_surface(selected: object, session_id: str) -> str | None:
     if locate_run(run).session_id != session_id:  # kun flader fra brugerens egen samtale
         return None
     from core.services.flade_surface_provenance import provenance
-    coords = {'surface_id': sid, **nums}
+    coords = provenance.locate(run, sid, nums['revision'])
+    if not coords or any(coords[k] != v for k, v in nums.items()):
+        return None
+    nums = coords
     if not provenance.verify(run, [coords]):
         return None
     digest = provenance.verified_digest(run, coords)

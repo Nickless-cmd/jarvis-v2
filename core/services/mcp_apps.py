@@ -60,10 +60,12 @@ def tool_visible_to(tool: dict[str, Any] | None, audience: str) -> bool:
     return audience in {str(item) for item in visibility}
 
 
-def extract_html(resource: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def extract_html(resource: dict[str, Any], *, expected_uri: str | None = None) -> tuple[str, dict[str, Any]]:
     """Hent den første HTML-tekstblok fra et `resources/read`-resultat."""
     for item in list(resource.get("contents") or []):
         if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+            continue
+        if expected_uri is not None and item.get("uri") != expected_uri:
             continue
         mime = str(item.get("mimeType") or "").lower()
         if mime and not (mime.startswith("text/html") or "mcp-app" in mime):

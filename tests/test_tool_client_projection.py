@@ -96,6 +96,11 @@ def test_history_card_carries_the_registry_label(isolated_runtime, monkeypatch, 
         assert cards, 'det verificerede kort skal bære igennem historik-projektionen'
         assert cards[0]['label'] == label_expected
         assert cards[0]['name'] == 'list_side_tasks'
+        assert cards[0]['catalog_version'] == 1
+        fallback = tool_client_projection.project_historical_session(session, session_id=sid, client_catalog='99')
+        fallback_blocks = fallback['messages'][0]['content_json']
+        assert not any(b['type'] == 'registered_presentation' for b in fallback_blocks)
+        assert any(b['type'] == 'text' and 'Min opgave' in b['text'] for b in fallback_blocks)
     finally:
         reset_tool_scope(scope)
         workspace_context.reset_context(ctx)

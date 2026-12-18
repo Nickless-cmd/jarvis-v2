@@ -12,7 +12,7 @@ def _get_mcp_server():
 
 def _tool_names():
     mod = _get_mcp_server()
-    tools = asyncio.run(mod.mcp.list_tools())
+    tools = asyncio.run(mod.mcp.list_tools(run_middleware=False))
     return [t.name for t in tools]
 
 

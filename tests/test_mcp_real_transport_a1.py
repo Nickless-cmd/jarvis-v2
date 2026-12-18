@@ -104,11 +104,12 @@ def _koer(coro_fn):
 # ---------------------------------------------------------------------------
 
 
-def test_tool_discovery_viser_alle_vaerktoejer(_isoleret_mcp):
+def test_tool_discovery_viser_alle_vaerktoejer(_isoleret_mcp, monkeypatch):
     """Discovery gennem den ægte transport: hvad ser en klient?"""
     from fastmcp import Client
 
     ms, _rec, _kaldt, _tmp = _isoleret_mcp
+    monkeypatch.setattr(ms, "_principal_fra_request", lambda: ("bjorn", "owner"))
 
     async def _ind():
         async with Client(ms.mcp) as klient:
@@ -123,7 +124,7 @@ def test_tool_discovery_viser_alle_vaerktoejer(_isoleret_mcp):
     assert navne == forventet, f"monteret != deklareret: {set(navne) ^ set(forventet)}"
 
 
-def test_ingen_vaerktoejssignatur_baerer_identitet(_isoleret_mcp):
+def test_ingen_vaerktoejssignatur_baerer_identitet(_isoleret_mcp, monkeypatch):
     """En principal må ALDRIG kunne deklarere sine egne kapabiliteter.
 
     Identiteten kommer fra auth-laget, ikke fra et argument. Hvis et
@@ -132,6 +133,7 @@ def test_ingen_vaerktoejssignatur_baerer_identitet(_isoleret_mcp):
     from fastmcp import Client
 
     ms, _rec, _kaldt, _tmp = _isoleret_mcp
+    monkeypatch.setattr(ms, "_principal_fra_request", lambda: ("bjorn", "owner"))
     identitets_felter = {
         "identity", "claims", "role", "principal", "user", "user_id",
         "token", "capabilities", "scope", "actor",
@@ -241,13 +243,14 @@ def test_to_anonyme_kald_efterlader_intet(_isoleret_mcp):
 # ---------------------------------------------------------------------------
 
 
-def test_registret_daekker_praecis_de_18_vaerktoejer(_isoleret_mcp):
+def test_registret_daekker_praecis_de_18_vaerktoejer(_isoleret_mcp, monkeypatch):
     """Klassifikationen skal være komplet — ellers er et værktøj dødt ved ankomst."""
     from fastmcp import Client
 
     from core.services.mcp_capabilities import TOOL_CAPABILITIES
 
     ms, _rec, _kaldt, _tmp = _isoleret_mcp
+    monkeypatch.setattr(ms, "_principal_fra_request", lambda: ("bjorn", "owner"))
 
     async def _ind():
         async with Client(ms.mcp) as klient:
@@ -306,13 +309,14 @@ def test_praecis_fire_vaerktoejer_muterer(_isoleret_mcp):
     } | forslags_skrivninger, sorted(muterende)
 
 
-def test_resources_har_alle_en_kontrakt(_isoleret_mcp):
+def test_resources_har_alle_en_kontrakt(_isoleret_mcp, monkeypatch):
     """Ingen resource må være læsbar uden en deklareret kapabilitet."""
     from fastmcp import Client
 
     from core.services.mcp_capabilities import required_for_resource
 
     ms, _rec, _kaldt, _tmp = _isoleret_mcp
+    monkeypatch.setattr(ms, "_principal_fra_request", lambda: ("bjorn", "owner"))
 
     async def _ind():
         async with Client(ms.mcp) as klient:
@@ -514,13 +518,12 @@ def test_http_member_afvises_paa_skrivende_vaerktoej(_http_stak):
                 return værktøjer, exc
 
     værktøjer, fejl = _koer(_kald)
-    from core.services.mcp_capabilities import TOOL_CAPABILITIES
+    from core.services.mcp_capabilities import TOOL_CAPABILITIES, authorize_tool
 
-    ægte = [t.name for t in værktøjer if not t.name.startswith("_")]
-    # Kataloget er synligt; det er KALDET der afvises. Talt fra kontrakten.
-    assert sorted(ægte) == sorted(n for n in TOOL_CAPABILITIES if not n.startswith("_")), (
-        "member skal kunne se kataloget — adgangen gælder kaldet"
-    )
+    ægte = {t.name for t in værktøjer if not t.name.startswith("_")}
+    assert ægte == {n for n in TOOL_CAPABILITIES
+                    if not n.startswith("_") and authorize_tool("member", n, "mikkel")[0]}
+    assert "jarvis_memory_write" not in ægte
     assert fejl is not None, "member fik skriveadgang"
     assert "ikke autoriseret" in str(fejl).lower(), str(fejl)[:300]
     assert (ws / "MEMORY.md").read_text(encoding="utf-8") == "harness-hukommelse"

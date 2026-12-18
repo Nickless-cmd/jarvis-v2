@@ -86,3 +86,9 @@ def test_route_wires_reference_only_into_send_path():
     assert src.count('apply_selected_surface') == 2  # import + ét kald i chat_stream_v2
     assert 'selected_surface' not in pathlib.Path('apps/api/jarvis_api/routes/chat_run_streams.py').read_text()
     assert 'selected_surface: dict | None = None' in pathlib.Path('apps/api/jarvis_api/routes/chat.py').read_text()
+
+
+def test_identity_only_selection_resolves_server_coordinates(prov):
+    identity = {key: SEL[key] for key in ('run_id', 'surface_id', 'revision')}
+    assert ssr.resolve_selected_surface(identity, 's1') == ssr.resolve_selected_surface(SEL, 's1')
+    assert ssr.resolve_selected_surface(identity, 'foreign') is None

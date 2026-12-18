@@ -59,10 +59,12 @@ def project_visible_trace(trace: dict) -> dict:
     return {'type': 'trace'} if _unclassified_checkpoint_restricted() else trace
 
 
-def project_historical_session(session: dict, *, session_id: str = '') -> dict:
+def project_historical_session(session: dict, *, session_id: str = '', client_catalog: object = None) -> dict:
     """Project known tool blocks on the HTTP history surface, without mutating storage."""
     # Session metadata, including arbitrary workspace paths and cached last
     # messages, is not automatically a client disclosure contract.
+    from core.services.ui_catalog_version import CATALOG_VERSION, mode_for
+    catalog_mode = mode_for(client_catalog)
     projected = {}
     if isinstance(session.get('title'), str):
         projected['title'] = session['title']  # user/model text, not classified by this pilot
@@ -141,8 +143,12 @@ def project_historical_session(session: dict, *, session_id: str = '') -> dict:
                     from core.services.tool_presentation_registry import label_for
                     label = label_for(card.get('tool')) if isinstance(card, dict) else None
                     if verify_card(card, session_id=session_id) and label:
-                        blocks.append({'type': 'registered_presentation', 'id': 'card-' + card['id'],
-                                       'name': card['tool'], 'label': label, 'result': card['text']})
+                        if catalog_mode == 'text':
+                            blocks.append({'type': 'text', 'text': f"{label}: {card['text']}"})
+                        else:
+                            blocks.append({'type': 'registered_presentation', 'id': 'card-' + card['id'],
+                                           'name': card['tool'], 'label': label, 'result': card['text'],
+                                           'catalog_version': CATALOG_VERSION})
                 except Exception:
                     pass  # unprovable historical content stays omitted
             if (item.get('role') != 'tool' and isinstance(block, dict)

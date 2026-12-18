@@ -134,3 +134,69 @@ def test_modelkatalog_og_fejlforslag_skjuler_app_only(monkeypatch):
     result, app = mcp_manager.call_with_app("vejr", "app_only")
     assert "intet værktøj" in result["error"]
     assert app is None
+
+
+@pytest.mark.parametrize('operation, identifier', [
+    ('read_resource', 'ui://other-app/private'),
+    ('call_raw', 'app_only'),
+])
+def test_ubundet_app_bro_afviser_foer_forbindelse(monkeypatch, operation, identifier):
+    def forbidden(*args, **kwargs):
+        pytest.fail('Ubundet app må ikke nå MCP-serveren')
+
+    monkeypatch.setattr(mcp_manager, 'get_client', forbidden)
+    result = getattr(mcp_manager, operation)('vejr', identifier)
+    assert result['status'] == 'error'
+    assert identifier not in result['error']
+
+
+def test_model_app_resource_afviser_fremmed_uri(monkeypatch):
+    class Client:
+        connected = True
+
+        def tool(self, name):
+            return {'name': name, '_meta': {'ui': {'resourceUri': 'ui://vejr/app'}}}
+
+        def call_tool_raw(self, name, args):
+            return {'content': [{'type': 'text', 'text': 'ok'}]}
+
+        def read_resource(self, uri):
+            assert uri == 'ui://vejr/app'
+            return {'contents': [{'uri': 'ui://other-app/private',
+                                  'mimeType': 'text/html;profile=mcp-app',
+                                  'text': '<html>private sentinel</html>'}]}
+
+    monkeypatch.setattr(mcp_manager, 'get_client', lambda name: Client())
+    result, app = mcp_manager.call_with_app('vejr', 'forecast')
+    assert 'ok' in str(result)
+    assert app is None
+
+
+def test_tilbagekaldt_server_genbruger_ikke_cache(_ren):
+    from core.services.mcp_client import MCPClient
+
+    mcp_trust.allow('vejr')
+    cached = MCPClient('vejr', mcp_manager._server_config('vejr'))
+    cached._connected = True
+    cached.tools = [{'name': 'private'}]
+    mcp_manager._klienter['vejr'] = cached
+    mcp_trust.revoke('vejr')
+    assert mcp_manager.status()['servere'][0]['vaerktoejer'] == 0
+    result = mcp_manager.list_tools('vejr')
+    assert result['status'] == 'error'
+    assert 'private' not in str(result)
+
+
+def test_status_taeller_kun_model_synlige_tools():
+    from core.services.mcp_client import MCPClient
+
+    mcp_trust.allow('vejr')
+    cached = MCPClient('vejr', mcp_manager._server_config('vejr'))
+    cached._connected = True
+    cached.tools = [
+        {'name': 'shared'},
+        {'name': 'private', '_meta': {'ui': {'visibility': ['app']}}},
+    ]
+    mcp_manager._klienter['vejr'] = cached
+    assert mcp_manager.status()['servere'][0]['vaerktoejer'] == 1
+    assert mcp_manager.get_client('vejr') is cached

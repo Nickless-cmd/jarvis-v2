@@ -938,6 +938,12 @@
   opacity: 1;
 }
 
+.rv-widget-projektion {
+  font-size: 0.78rem;
+  opacity: 0.72;
+  margin: 0.25rem 0 0;
+}
+
 /* Late work leaves its own row; answer text never shares its opacity or
    height transition. Collapsing the intervening rows joins the prose. */
 .raekkevisning .rv-sen-runde {

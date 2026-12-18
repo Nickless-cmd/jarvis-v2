@@ -369,8 +369,20 @@ export function WidgetBlockUnverified({ block, config }: {
   const handlingFejl = handlingUdfald ? beskrivUdfald(handlingUdfald) : ''
   const pakketHtml = broToken ? injicerBroBootstrap(html, broToken) : html
   const projektion = live ? (liveStale ? 'stale' : 'live') : 'snapshot'
+  const projektionEtiket = projektion === 'snapshot'
+    ? 'Historisk snapshot'
+    : projektion === 'live'
+      ? 'Live-projektion'
+      : 'Live-projektion (forældet)'
   return (
     <>
+      <p
+        className="rv-widget-projektion"
+        data-testid="widget-projection-label"
+        data-widget-projection={projektion}
+      >
+        {projektionEtiket}
+      </p>
       <iframe
         ref={iframe}
         className="rv-widget"

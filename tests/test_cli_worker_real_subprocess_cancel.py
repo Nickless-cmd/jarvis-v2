@@ -158,3 +158,74 @@ def test_restart_after_real_process_death_does_not_rerun_completed_step(sv, tmp_
     assert sv.executions == [out["run_id"]] and sv.rows("agent_runs") == 1
     replay = sv.d(goal="done step", idempotency_key="real-2")
     assert replay["replayed"] is True and sv.rows("agent_assignments") == 1
+
+
+# --- række 69: ÆGTE proces-restart -------------------------------------------------------------
+# Barneprocessen er en rigtig Python-proces mod den samme fil-DB. Den dispatcher en Task, workeren
+# skriver en effekt og aabner et write-vaerktoejskald, og processen doeder af SIGKILL paa sig selv
+# MIDT i koerslen (leasen er taget af den rigtige kode). Foerst DEREFTER genoptager en ANDEN proces.
+_CHILD = r'''
+import os, signal, sys, logging
+logging.basicConfig(level=logging.WARNING)
+sys.path.insert(0, sys.argv[1])
+effects = sys.argv[2]
+from core.services import agent_contract_service as svc, agent_runtime_spawn as M
+svc.set_capability(True, role="owner")
+import core.services.agent_sandbox as sb
+sb.sandbox_usable = lambda: (True, "")
+pending = []
+svc._run_in_background = lambda fn: pending.append(fn)
+M.agent_tools_enabled = lambda: False
+M._snapshot_tools = lambda agent: []
+def worker(**kw):
+    from core.runtime.db_agent_runtime import create_agent_tool_call
+    open(effects, "a").write(kw["run_id"] + "\n")
+    create_agent_tool_call(tool_call_id="tc-w", run_id=kw["run_id"], agent_id=kw["agent"]["agent_id"],
+                           tool_name="write_file", status="running", started_at="t", finished_at="")
+    os.kill(os.getpid(), signal.SIGKILL)
+import core.services.agent_worker_runner as wr
+wr.run_agent_in_worker = worker
+import core.services.agent_cli_backend as cb
+cb.is_cli_provider = lambda p: False   # kilo er ikke en CLI-backend; tving worker-stien
+print(svc.dispatch_agent(owner_user_id=sys.argv[3], origin_session_id=sys.argv[4], goal="write the file",
+                   parent_run_id=sys.argv[5], idempotency_key="proc-restart-1"), flush=True)
+for fn in pending:
+    fn()
+'''
+
+
+def test_resume_in_a_second_process_after_real_sigkill_midrun_does_not_repeat_effect(sv, tmp_path):
+    import subprocess
+    from datetime import UTC, datetime, timedelta
+
+    from core.runtime import db_agent_lease as lease
+    from tests.test_agent_contract_service import R, S
+
+    sv.on()
+    script = tmp_path / "child.py"
+    script.write_text(_CHILD)
+    effects = tmp_path / "proc-effects.log"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    p = subprocess.run([sys.executable, str(script), repo, str(effects), O, S, R],
+                       env=dict(os.environ), capture_output=True, text=True, timeout=120)
+    assert p.returncode == -9, (p.returncode, p.stdout[-300:], p.stderr[-2500:])       # doede af SIGKILL, ikke exception
+    assert _lines(effects) == 1                                        # effekten blev startet én gang
+    run_id = effects.read_text().strip()
+    assert sv.rows("agent_runs") == 1 and sv.rows("agent_assignments") == 1
+
+    # Den doede proces' lease er reel (taget af den rigtige kode). Kun uret spoles frem forbi udloeb.
+    future = datetime.now(UTC) + timedelta(seconds=lease.LEASE_SECONDS + 5)
+    monkeypatch_now = lambda now=None: now or future  # noqa: E731
+    orig = lease._now
+    lease._now = monkeypatch_now
+    try:
+        resumed = sv.svc_.resume_after_restart()
+        assert [r["action"] for r in resumed] == ["outcome_unknown"], resumed
+        sv.run_all()
+        assert sv.svc_.resume_after_restart() == []                   # idempotent
+    finally:
+        lease._now = orig
+    assert _lines(effects) == 1 and effects.read_text().strip() == run_id
+    assert sv.executions == [] and sv.rows("agent_runs") == 1          # ingen ny eksekvering / nyt run-id
+    replay = sv.d(goal="write the file", idempotency_key="proc-restart-1")
+    assert replay["replayed"] is True and sv.rows("agent_assignments") == 1

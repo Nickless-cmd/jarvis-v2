@@ -88,3 +88,41 @@ export interface ReactionState { reactions: ReactionMap; revisions: Record<strin
 export async function hentReactionState(config: ApiConfig, sessionId: string): Promise<ReactionState> {
   return apiFetch(config, `/chat/sessions/${encodeURIComponent(sessionId)}/reaction-state`)
 }
+
+/**
+ * Tommel op/ned på ÉN flade i et svar (række 83). Scopet til besked + flade;
+ * `user_id` sættes udelukkende server-side og sendes aldrig herfra.
+ */
+export async function sendSurfaceFeedback(
+  config: ApiConfig,
+  messageId: string,
+  surfaceId: string,
+  vote: MessageVote | '',
+  sessionId: string,
+  revision = 0,
+): Promise<{ status: string; surface_id?: string; vote?: MessageVote | '' }> {
+  return apiFetch(
+    config,
+    `/chat/messages/${encodeURIComponent(messageId)}/surface-feedback`,
+    { method: 'POST', body: { surface_id: surfaceId, vote, revision, session_id: sessionId }, retries: 0 },
+  )
+}
+
+/** Brugerens egne flade-stemmer: message_id → surface_id → vote. */
+export async function hentSurfaceFeedback(
+  config: ApiConfig,
+  sessionId: string,
+): Promise<Record<string, Record<string, MessageVote>>> {
+  const res = await apiFetch<{ votes?: Record<string, unknown> }>(
+    config,
+    `/chat/sessions/${encodeURIComponent(sessionId)}/surface-feedback`,
+  )
+  const ud: Record<string, Record<string, MessageVote>> = {}
+  for (const [mid, per] of Object.entries(res?.votes ?? {})) {
+    if (!per || typeof per !== 'object') continue
+    for (const [sid, v] of Object.entries(per as Record<string, unknown>)) {
+      if (v === 'up' || v === 'down') (ud[mid] ??= {})[sid] = v
+    }
+  }
+  return ud
+}

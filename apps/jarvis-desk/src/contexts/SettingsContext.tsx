@@ -4,6 +4,7 @@ import { whoami, type WhoAmI } from '../lib/api'
 import { purgeLocalPastes } from '../lib/pasteScope'
 import { StreamError } from '../lib/streamClient'
 import { clearBrowserConfig, readBrowserConfig, writeBrowserConfig } from '../lib/browserConfig'
+import { stopAllLiveSubscriptions } from '../lib/liveSubscriptions'
 import { onUnauthorized } from '../lib/authEvents'
 import { clearPrivateComposerStorage } from '../lib/composerPrefs'
 
@@ -79,6 +80,7 @@ export function SettingsProvider({
   useEffect(() => {
     if (!browser) return
     return onUnauthorized(() => {
+      stopAllLiveSubscriptions()
       clearBrowserConfig()
       setAuth(null)
       setAuthStatus('idle')
@@ -102,6 +104,7 @@ export function SettingsProvider({
       .catch((err: unknown) => {
         if (!alive || !browser) return
         if (err instanceof StreamError && err.statusCode === 401) {
+          stopAllLiveSubscriptions()
           clearBrowserConfig()
           setSettings((s) => s ? { ...s, authToken: null } : s)
           setAuthStatus('idle')
@@ -114,6 +117,13 @@ export function SettingsProvider({
 
   const update = async (partial: Partial<AppSettings>) => {
     const next = settings ? { ...settings, ...partial } : { ...DEFAULTS, ...readBrowserConfig(), ...partial }
+    // Central logout-hook (acceptraekke 49): logout (token ryddet) eller skift af
+    // server stopper ALLE live-abonnementer foer state aendres. Token-fornyelse
+    // (nyt token, samme bruger) beroeres ikke.
+    if (settings && (('authToken' in partial && !partial.authToken && settings.authToken)
+      || (partial.apiBaseUrl !== undefined && partial.apiBaseUrl !== settings.apiBaseUrl))) {
+      stopAllLiveSubscriptions()
+    }
     setSettings(next)
     // Log ud (tokenet ryddes): lokalt paste-indhold hører til den bruger der var logget ind og
     // må ikke efterlades på en delt maskine. Rydder varigt lager for ALLE konti.

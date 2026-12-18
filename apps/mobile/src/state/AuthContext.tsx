@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { clearAuthConfig, loadAuthConfig, normalizeApiBaseUrl, saveAuthConfig } from '../lib/authStore'
+import { stopAllLiveSubscriptions } from '../lib/liveSubscriptions'
 import { purgeNativePastes } from '../lib/nativePasteDisk'
 import { rydBeskyttedeMedier } from '../lib/protectedMediaCache'
 import { fornyOmNoedvendigt } from '../lib/tokenRenewal'
@@ -131,6 +132,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await cleanupChain.current
         ensureCurrent()
         if (config && (config.apiBaseUrl !== next.apiBaseUrl || config.localUserId !== next.localUserId || config.authToken !== next.authToken)) {
+          // Bruger-/server-skift: ingen abonnement maa overleve den forrige session.
+          if (config.apiBaseUrl !== next.apiBaseUrl || config.localUserId !== next.localUserId) stopAllLiveSubscriptions()
           await trackCleanup((async () => {
             await rydBeskyttedeMedier()
             if (config.apiBaseUrl !== next.apiBaseUrl || config.localUserId !== next.localUserId) await purgeNativePastes(config)
@@ -149,6 +152,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setConfig(saved)
       },
       signOut: async () => {
+        // Central logout-hook (acceptraekke 49): stop alle live-abonnementer foerst.
+        stopAllLiveSubscriptions()
         const generation = ++authGeneration.current
         setConfig(null)
         // Reserve storage order immediately, even when native cleanup is slow.

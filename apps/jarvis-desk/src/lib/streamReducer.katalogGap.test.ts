@@ -58,3 +58,19 @@ describe('snapshot-resync efter tabt patch (44)', () => {
     expect(nyt.fladeRevisioner).toBeUndefined()
   })
 })
+
+describe('snapshot-resync ved relay_gap og projection_omitted (44)', () => {
+  const signal = (kind: string, payload: Record<string, unknown> = {}) =>
+    ({ type: 'system_event', kind, payload }) as unknown as StreamEvent
+  it.each(['relay_gap', 'projection_omitted'] as const)('%s udløser resync, gentagelse tæller op', (kind) => {
+    const a = spil([signal(kind, { resume_idx: 5 })], spil(start))
+    expect(a.snapshotResync).toEqual({ kilde: kind, taeller: 1 })
+    expect(spil([signal(kind)], a).snapshotResync).toEqual({ kilde: kind, taeller: 2 })
+    expect(tekst(a)).toBe('Hej verden, tal 42.')
+  })
+  it('nyt run nulstiller signal-resync', () => {
+    const a = spil([signal('relay_gap')], spil(start))
+    const nyt = spil([{ type: 'message_start', message: { id: 'run-2', model: 'm', provider: 'p', lane: 'l', usage: { input_tokens: 1, output_tokens: 0 } } } as unknown as StreamEvent], a)
+    expect(nyt.snapshotResync).toBeUndefined()
+  })
+})

@@ -10,6 +10,26 @@ export type StreamStatus =
 /** Rundens runtime-tid: fødsel (`round_start`) og værktøjernes mekaniske afslutning (`round_complete`). Skrives én gang. */
 export interface RundeTid { index: number; startet: number; mekaniskFaerdig?: number }
 
+/**
+ * Grund til snapshot-resync (scenarie 44). Tre signaler udløser det ens:
+ * revisionshul (`surfaceId`/`forventet`/`modtaget`), serverens `relay_gap`
+ * (ring-bufferen har mistet rammer) og `projection_omitted` (en ramme blev
+ * udeladt uden bevist proveniens). `taeller` gør gentagelser skelnelige.
+ */
+export type SnapshotResync =
+  | { surfaceId: string; forventet: number; modtaget: number }
+  | { kilde: 'relay_gap' | 'projection_omitted'; taeller: number }
+
+/** Næste resync-markering for et serversignal; tæller op så gentagelser udløser igen. */
+export function resyncFraServersignal(
+  state: { snapshotResync?: SnapshotResync | null },
+  kilde: 'relay_gap' | 'projection_omitted',
+): SnapshotResync {
+  const prev = state.snapshotResync
+  const n = prev && 'taeller' in prev ? prev.taeller : 0
+  return { kilde, taeller: n + 1 }
+}
+
 export interface StreamState {
   /** Private local generation, never supplied by a server event. */
   ackTurn?: string
@@ -45,7 +65,7 @@ export interface StreamState {
    * Sat når et fladepatch ankom med et hul (revision > sidst set + 1). Patchen
    * er IKKE anvendt; forbrugeren skal hente et snapshot (gemt tur) og vise det.
    */
-  snapshotResync?: { surfaceId: string; forventet: number; modtaget: number } | null
+  snapshotResync?: SnapshotResync | null
   provisionalText: string
   provisionalBlockIndex: number | null
   provisionalMissingBlockIndex: number | null
@@ -713,6 +733,9 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       return state
 
     case 'system_event': {
+      if (event.kind === 'relay_gap' || event.kind === 'projection_omitted') {
+        return { ...state, snapshotResync: resyncFraServersignal(state, event.kind) }
+      }
       if (event.kind === 'registered_tool_card') {
         const p = event.payload as { run_id?: unknown; index?: unknown; id?: unknown; name?: unknown; label?: unknown; result?: unknown }
         if (!p || p.run_id !== state.activeRunId || !state.activeRunId

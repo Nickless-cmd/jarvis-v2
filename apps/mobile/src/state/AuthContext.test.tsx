@@ -1,6 +1,7 @@
 import { act, render, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { AuthProvider, useAuth } from './AuthContext'
+import { registerLiveSubscription, activeLiveSubscriptionCount } from '../lib/liveSubscriptions'
 
 const mockLoadAuthConfig = jest.fn()
 const mockSaveAuthConfig = jest.fn()
@@ -447,5 +448,22 @@ it('keeps a validated login usable if native scope activation fails', async () =
   await waitFor(() => expect(screen.getByText('ready')).toBeTruthy())
   await act(async () => { await screen.getByText('sign-in').props.onPress() })
   expect(screen.getByText('https://api.srvlab.dk/|token')).toBeTruthy()
+  listener.mockRestore()
+})
+
+it('signOut aborts every active live subscription (acceptraekke 49)', async () => {
+  const listener = jest.spyOn(require('react-native').AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() })
+  mockLoadAuthConfig.mockResolvedValueOnce({ apiBaseUrl: 'https://api.srvlab.dk/', authToken: 'token' })
+  mockClearAuthConfig.mockResolvedValue(undefined)
+  const screen = await render(<AuthProvider><Probe /></AuthProvider>)
+  await waitFor(() => expect(screen.getByText('https://api.srvlab.dk/|token')).toBeTruthy())
+  const abortA = jest.fn()
+  const abortB = jest.fn()
+  registerLiveSubscription(abortA)
+  registerLiveSubscription(abortB)
+  await act(async () => { await screen.getByText('sign-out').props.onPress() })
+  expect(abortA).toHaveBeenCalledTimes(1)
+  expect(abortB).toHaveBeenCalledTimes(1)
+  expect(activeLiveSubscriptionCount()).toBe(0)
   listener.mockRestore()
 })

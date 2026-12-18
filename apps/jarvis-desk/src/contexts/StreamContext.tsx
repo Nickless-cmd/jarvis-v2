@@ -676,7 +676,9 @@ export function StreamProvider({
   useEffect(() => {
     const gap = state.snapshotResync
     if (!gap) { resyncNoegleRef.current = null; return }
-    const noegle = `${state.activeRunId}:${gap.surfaceId}:${gap.forventet}:${gap.modtaget}`
+    const noegle = 'kilde' in gap
+      ? `${state.activeRunId}:${gap.kilde}:${gap.taeller}`
+      : `${state.activeRunId}:${gap.surfaceId}:${gap.forventet}:${gap.modtaget}`
     if (resyncNoegleRef.current === noegle) return
     resyncNoegleRef.current = noegle
     void sessionContextRef.current?.refreshMessages()

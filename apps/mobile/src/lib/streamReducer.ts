@@ -14,6 +14,13 @@ export interface ResearchUiState {
   quality: string
 }
 
+/**
+ * Grund til snapshot-resync (scenarie 44) — samme form som desk. Mobilen
+ * behandler ikke `scan_correction`, så kun serversignalerne `relay_gap` og
+ * `projection_omitted` udløser det her.
+ */
+export type SnapshotResync = { kilde: 'relay_gap' | 'projection_omitted'; taeller: number }
+
 export interface StreamState {
   status: StreamStatus
   activeRunId: string | null
@@ -21,6 +28,8 @@ export interface StreamState {
   provider: string
   lane: string
   blocks: ContentBlock[]
+  /** Sat når serveren signalerer tabte/udeladte rammer; forbrugeren skal hente den gemte tur. */
+  snapshotResync?: SnapshotResync | null
   /** Løbende tekst, som serveren endnu ikke har klassificeret som syntese/slutsvar. */
   provisionalText: string
   /** Den bekræftede blok holdes skjult, indtil den kan afløse forhåndsvisningen. */
@@ -240,6 +249,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         provisionalMissingBlockIndex: _sammeRun ? state.provisionalMissingBlockIndex : null,
         // En NY kørsel har sin egen skill-flade; samme kørsel beholder sin.
         skillFlade: _sammeRun ? state.skillFlade : undefined,
+        snapshotResync: _sammeRun ? state.snapshotResync : undefined,
         workingStep: null,
         workingAction: null,
         turStart: _nyTur ? Date.now() : state.turStart,
@@ -376,6 +386,9 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
     }
 
     case 'system_event':
+      if (event.kind === 'relay_gap' || event.kind === 'projection_omitted') {
+        return { ...state, snapshotResync: { kilde: event.kind, taeller: (state.snapshotResync?.taeller ?? 0) + 1 } }
+      }
       if (event.kind === 'registered_tool_card') {
         const p = event.payload as { run_id?: unknown; index?: unknown; id?: unknown; name?: unknown; label?: unknown; result?: unknown; catalog_version?: unknown }
         if (!p || p.run_id !== state.activeRunId || !state.activeRunId

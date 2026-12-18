@@ -165,3 +165,24 @@ async def test_to_proces_proxy_kendt_katalog_giver_kort(card_env, monkeypatch):
     assert '"kind": "registered_tool_card"' in body
     assert 'projection_omitted' not in body
     assert 'HEMMELIG' not in body and 'PRIVATE_SENTINEL' not in body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('katalog,kort', [('999', False), ('1', True)])
+async def test_sessions_live_ruten_bærer_katalogheader_gennem_proxy(card_env, monkeypatch, katalog, kort):
+    """/sessions/{id}/live (apiRealtime.followRun) -> proxy -> ejerproces: header + fallback."""
+    frame, _ = _sealed_card_frame(card_env)
+    seen: list = []
+    crs, rsp = _wire_two_process(monkeypatch, frame, card_env, seen)
+    loc = rsp.RunStreamLocation(run_id=RUN, session_id=card_env, lifecycle='running',
+                                producer_process='runtime', local_available=False, journal_status='open')
+    monkeypatch.setattr(crs, 'live_run_for_session', lambda _sid: loc)
+    resp = await crs.chat_session_live(card_env, request=SimpleNamespace(headers=_Headers({ucv.HEADER: katalog})))
+    body = await _body(resp)
+    assert seen[0].get(ucv.HEADER) == katalog
+    if kort:
+        assert '"kind": "registered_tool_card"' in body
+    else:
+        assert 'registered_tool_card' not in body
+        assert 'Morgenrutine — Udført' in body
+        assert 'HEMMELIG' not in body and 'PRIVATE_SENTINEL' not in body

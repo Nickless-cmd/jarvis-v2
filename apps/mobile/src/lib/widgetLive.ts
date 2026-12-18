@@ -9,6 +9,8 @@
  *  ind som STRUKTUREREDE rammer gennem WebView'ens postMessage.
  */
 
+import { registerLiveSubscription } from './liveSubscriptions'
+
 export interface WidgetLiveDeskriptor {
   kilde: string
   /** Server-generated document identity for frame correlation, not an
@@ -191,10 +193,14 @@ export function streamWidgetLive(
     }
   }
   void loekke()
-  return { abort: () => {
+  let afmeld = () => {}
+  const abort = () => {
     stoppet = true
     ctrl.abort()
     clearTimeout(retryTimer)
     wakeRetry?.()
-  } }
+    afmeld()
+  }
+  afmeld = registerLiveSubscription(abort)
+  return { abort }
 }

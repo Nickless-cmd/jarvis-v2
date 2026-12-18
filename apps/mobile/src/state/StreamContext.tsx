@@ -282,6 +282,11 @@ export function StreamProvider({ children }: { children: ReactNode }) {
           setLastError(info.message)
         }
         updateState((prev) => streamReducer(prev, event))
+        // Scenarie 44: tabte/udeladte rammer → hent den gemte tur (sandheden).
+        const resyncSid = sessionId || ejerRef.current
+        if (event.type === 'system_event' && (event.kind === 'relay_gap' || event.kind === 'projection_omitted') && config && resyncSid) {
+          void select(config, resyncSid).catch(() => undefined)
+        }
         if (event.type === 'message_stop') {
           persistAssistantSnapshot('done')
         }
@@ -541,6 +546,9 @@ export function StreamProvider({ children }: { children: ReactNode }) {
               })
             }
             updateState((prev) => streamReducer(prev, event))
+            if (event.type === 'system_event' && (event.kind === 'relay_gap' || event.kind === 'projection_omitted')) {
+              void select(config, sessionId).catch(() => undefined)
+            }
             if (event.type === 'message_stop') persistAssistantSnapshot('done')
           },
           // Follow der lukker uden svar er normalt (intet aktivt run) → tilbage til idle.

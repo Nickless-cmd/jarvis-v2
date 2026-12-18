@@ -376,6 +376,12 @@ ALLOWED_EVENT_FAMILIES = {
     #    IKKE privat: payload er beslutning + aarsag + emne + daekning — telemetri
     #    om ARBEJDE, ikke om hans indre. Derfor kun her, ikke i de to private lister.
     "coordination",  # work_coordination.record_decision — coordination.decision
+    # 18. dec 2026: conversation_lookback (tilbageblik efter stilhed)
+    # publicerer beslutnings-telemetri — udfald, tællere, kandidat-id og
+    # hashet session-ref, ALDRIG beskedtekst eller bruger-id. Familien
+    # registreres samtidig med første publish, så eventet ikke dør tavst
+    # som de elleve foregående. Kun her, ikke i PRIVATE-ruter.
+    "conversation_lookback",  # conversation_lookback.{candidate,tick}
 }
 
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22154 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22159 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -49,30 +49,30 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22154 functions/
 - [`core.services.12`](core.services.12.md) — `decision_enforcement` … `discord_dm_attachments`
 - [`core.services.13`](core.services.13.md) — `discord_dm_authority` … `egress_routing`
 - [`core.services.14`](core.services.14.md) — `embodied_presence` … `experience_substrate`
-- [`core.services.15`](core.services.15.md) — `experienced_time_daemon` … `flade_runde_repair`
-- [`core.services.16`](core.services.16.md) — `flade_semantic_fallback` … `global_workspace`
-- [`core.services.17`](core.services.17.md) — `gmail_connector` … `hentede_vaerktoejer`
-- [`core.services.18`](core.services.18.md) — `hf_connector` … `interlanguage_practice`
-- [`core.services.19`](core.services.19.md) — `internal_cadence` … `lifecycle_hooks`
-- [`core.services.20`](core.services.20.md) — `live_job_events` … `memory_maintenance_daemon`
-- [`core.services.21`](core.services.21.md) — `memory_md_update_proposal_tracking` … `negotiation_engine`
-- [`core.services.22`](core.services.22.md) — `negotiation_pipeline` … `nexus_shared_links`
-- [`core.services.23`](core.services.23.md) — `nexus_shared_security` … `paradox_tracker`
-- [`core.services.24`](core.services.24.md) — `paradoxes_capture` … `proactive_outbound_substrate`
-- [`core.services.25`](core.services.25.md) — `proactive_presence` … `prompt_mutation_loop`
-- [`core.services.26`](core.services.26.md) — `prompt_observer` … `r2_5_blocking_gate`
-- [`core.services.27`](core.services.27.md) — `r2_5_haandhaevelse` … `repetition_guard`
-- [`core.services.28`](core.services.28.md) — `reply_decision` … `routine_identity_migration`
-- [`core.services.29`](core.services.29.md) — `routine_inbox` … `runtime_resource_signal`
-- [`core.services.30`](core.services.30.md) — `runtime_self_knowledge` … `self_monitor`
-- [`core.services.31`](core.services.31.md) — `self_mutation_lineage` … `session_tool_scope`
-- [`core.services.32`](core.services.32.md) — `session_topic_tracker` … `smith_confrontation`
-- [`core.services.33`](core.services.33.md) — `smith_noise_veto` … `temporal_narrative`
-- [`core.services.34`](core.services.34.md) — `temporal_recurrence_signal_tracking` … `tool_result_store`
-- [`core.services.35`](core.services.35.md) — `tool_round_label` … `versioneret_json_svar`
-- [`core.services.36`](core.services.36.md) — `veto_gate` … `visible_run_abandonment`
-- [`core.services.37`](core.services.37.md) — `visible_run_cost` … `visible_turn_accumulator`
-- [`core.services.38`](core.services.38.md) — `visible_turn_blocks` … `world_model_signal_tracking`
+- [`core.services.15`](core.services.15.md) — `experienced_time_daemon` … `flade_revision_db`
+- [`core.services.16`](core.services.16.md) — `flade_runde_repair` … `github_connector`
+- [`core.services.17`](core.services.17.md) — `global_workspace` … `heartbeat_scheduler`
+- [`core.services.18`](core.services.18.md) — `hentede_vaerktoejer` … `integration_recovery`
+- [`core.services.19`](core.services.19.md) — `interlanguage_practice` … `life_projects`
+- [`core.services.20`](core.services.20.md) — `lifecycle_hooks` … `memory_hygiene`
+- [`core.services.21`](core.services.21.md) — `memory_maintenance_daemon` … `narrative_summary_daemon`
+- [`core.services.22`](core.services.22.md) — `negotiation_engine` … `nexus_sender_proof`
+- [`core.services.23`](core.services.23.md) — `nexus_shared_links` … `paid_lane_guard`
+- [`core.services.24`](core.services.24.md) — `paradox_tracker` … `proactive_loop_lifecycle_tracking`
+- [`core.services.25`](core.services.25.md) — `proactive_outbound_substrate` … `prompt_mode_layout`
+- [`core.services.26`](core.services.26.md) — `prompt_mutation_loop` … `quota_store`
+- [`core.services.27`](core.services.27.md) — `r2_5_blocking_gate` … `repeated_requests`
+- [`core.services.28`](core.services.28.md) — `repetition_guard` … `routine_identity`
+- [`core.services.29`](core.services.29.md) — `routine_identity_migration` … `runtime_operational_memory`
+- [`core.services.30`](core.services.30.md) — `runtime_resource_signal` … `self_model_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `self_monitor` … `session_tool_pin`
+- [`core.services.32`](core.services.32.md) — `session_tool_scope` … `skill_security_scanner`
+- [`core.services.33`](core.services.33.md) — `smith_confrontation` … `temporal_depth`
+- [`core.services.34`](core.services.34.md) — `temporal_narrative` … `tool_result_binding_store`
+- [`core.services.35`](core.services.35.md) — `tool_result_store` … `verification_gate_telemetry`
+- [`core.services.36`](core.services.36.md) — `versioneret_json_svar` … `visible_round_identity`
+- [`core.services.37`](core.services.37.md) — `visible_run_abandonment` … `visible_tool_labels`
+- [`core.services.38`](core.services.38.md) — `visible_turn_accumulator` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

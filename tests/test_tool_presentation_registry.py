@@ -55,3 +55,43 @@ def test_project_routines_formats_and_more():
     assert project_routines({"status": "ok", "items": []}) == "Ingen rutiner at vise."
     assert project_routines({"status": "ok", "items": [{"name": "X", "status": "bogus"}]}) == "X — ukendt"
     assert project_routines({"status": "bad"}) == "Resultatet kan ikke vises sikkert."
+
+
+# --- Fælles outcome/verify-model (acceptrækker 01, 03, 04, 12) ---
+from core.services.tool_presentation_registry import (
+    classify_outcome, project_outcome, unclassified_fields,
+)
+
+
+def test_row03_pending_partial_truthful():
+    assert classify_outcome({"status": "ok", "outcome": "pending"})[0] == "pending"
+    assert classify_outcome({"status": "ok", "outcome": "partial"})[0] == "partial"
+    assert "Afventer" in project_outcome({"status": "ok", "outcome": "pending"})
+    assert "Delvist" in project_outcome({"status": "ok", "outcome": "partial"})
+    assert "Udført" not in project_outcome({"status": "ok", "outcome": "pending"})
+
+
+def test_row03_unknown_or_error_is_failed():
+    assert classify_outcome({"status": "ok", "outcome": "great!"})[0] == "failed"
+    assert classify_outcome({"status": "error"})[0] == "failed"
+    assert classify_outcome(None) == ("failed", "reported")
+    assert "Udført" not in project_outcome({"status": "error"})
+
+
+def test_row04_verified_vs_reported():
+    assert classify_outcome({"status": "ok", "verified": True}) == ("ok", "verified")
+    assert classify_outcome({"status": "ok"}) == ("ok", "reported")
+    assert classify_outcome({"status": "ok", "verified": "yes"}) == ("ok", "reported")
+    assert classify_outcome({"status": "ok", "outcome": "partial", "verified": True})[1] == "reported"
+    assert "bekræftet ved aflæsning" in project_outcome({"status": "ok", "verified": True})
+    assert "kun rapporteret" in project_outcome({"status": "ok"})
+
+
+def test_row01_safe_success_line_has_no_raw_fields():
+    out = project_outcome({"status": "ok", "verified": True, "token": "SECRET"}, subject="  Morgen\n rutine ")
+    assert out.startswith("Morgen rutine — Udført") and "SECRET" not in out
+
+
+def test_row12_unclassified_field_detected():
+    assert unclassified_fields(ROUTINES, {"name": "x", "status": "active", "secret": 1}) == ("secret",)
+    assert unclassified_fields(ROUTINES, {"name": "x", "status": "active"}) == ()

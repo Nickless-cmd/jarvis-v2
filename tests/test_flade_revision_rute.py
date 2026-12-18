@@ -222,3 +222,29 @@ def test_fremmed_workspace_afvises(klient, monkeypatch):
         "typ": "control", "state": {"antal": 1}, "workspace": "mikkel", **IDENT,
     })
     assert r.status_code == 403
+
+
+def test_foraeldet_expected_base_revision_giver_revision_konflikt_409(klient):
+    """Matrix 40: stale write -> 409 `revision_konflikt` (ikke flade_id_afvigelse), intet overskrevet."""
+    assert klient.post("/flade/revision", json={"typ": "control", "state": {"antal": 1}, **IDENT}).status_code == 200
+    r2 = klient.post("/flade/revision", json={
+        "typ": "control", "state": {"antal": 2}, "expected_base_revision": 1, **IDENT})
+    assert r2.status_code == 200 and r2.json()["revision"] == 2
+    stale = klient.post("/flade/revision", json={
+        "typ": "control", "state": {"antal": 99}, "expected_base_revision": 1, **IDENT})
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["kode"] == "revision_konflikt"
+    seneste = klient.get("/flade/revision", params={"typ": "control", "binds": "antal", **IDENT}).json()
+    assert seneste["revision"] == 2 and seneste["state"]["antal"] == 2
+
+
+def test_uden_base_revision_er_raekkefoelgen_last_writer_med_fortloebende_numre(klient):
+    """Matrix 41 (maaling): uden base_revision gemmes begge deterministisk i ankomstrækkefølge."""
+    revs = []
+    for v in (1, 2, 3):
+        r = klient.post("/flade/revision", json={"typ": "control", "state": {"antal": v}, **IDENT})
+        assert r.status_code == 200
+        revs.append(r.json()["revision"])
+    assert revs == [1, 2, 3]
+    seneste = klient.get("/flade/revision", params={"typ": "control", "binds": "antal", **IDENT}).json()
+    assert seneste["state"]["antal"] == 3

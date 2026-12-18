@@ -219,7 +219,7 @@ def test_tool_flade_med_navn_argumenter_og_knap_bevares() -> None:
     spec = {
         "type": "tool",
         "title": "Slå vejret op",
-        "tool": "weather",
+        "tool": "get_weather",
         "arguments": {"location": "Svendborg"},
         "label": "Hent vejret",
     }
@@ -231,6 +231,19 @@ def test_tool_flade_med_navn_argumenter_og_knap_bevares() -> None:
 def test_tool_flade_uden_toolnavn_degraderes() -> None:
     spec = {"type": "tool", "label": "Kør", "arguments": {}}
     assert _niveau(spec) == "død"
+
+
+def test_row18_registreret_pilotvaerktoej_afvises_ikke() -> None:
+    spec = {"type": "tool", "label": "Rutiner", "tool": "list_my_routines", "arguments": {}}
+    assert _diagnosticér(spec) == ("ok", [])
+
+
+def test_row18_utilgaengeligt_vaerktoej_afvises_ved_render() -> None:
+    spec = {"type": "tool", "label": "Kør", "tool": "findes_ikke_xyz", "arguments": {}}
+    niveau, fejl = _diagnosticér(spec)
+    assert niveau == "død" and "utilgængeligt værktøj" in fejl[0]
+    tekst = "```jarvis-ui\n" + json.dumps(spec) + "\n```"
+    assert "findes_ikke_xyz" not in normalisér(tekst) or _DEGRADERET in normalisér(tekst)
 
 
 def test_delvist_tab_bevarer_blokken_men_siger_det() -> None:

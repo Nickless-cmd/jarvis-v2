@@ -92,17 +92,18 @@ describe('flade-DOM remountes ikke (37)', () => {
     expect(container.textContent).toContain('Mere.')
   })
 
-  it('KENDT GRÆNSE: en blok indsat FORAN/omordnet INDEN FOR samme besvarelsessegment remounter fladen', () => {
-    // Besvarelsessegmentet nøgles på sin FØRSTE blok (chatFlowModel gruppeId). Streaming er
-    // append-only, så det forekommer ikke i et levende forløb — men det er ikke «stabil
-    // reference under flytning», og må ikke påstås som det (acceptrække 37 forbliver Delvis).
+  it('omordning INDEN FOR samme besvarelsessegment bevarer fladens DOM-reference', () => {
     const a = tekst('b-1', 'En.\n' + FLADE('P'))
     const b = tekst('b-2', 'To.\n' + FLADE('Q'))
     const { container, rerender } = render(<ChatFlowPresentation {...common} blocks={[a, b]} />)
     const p = flade(container, 'P')
+    const q = flade(container, 'Q')
     expect(p).toBeTruthy()
+    expect(q).toBeTruthy()
     rerender(<ChatFlowPresentation {...common} blocks={[b, a]} />)
-    expect(flade(container, 'P')).not.toBe(p)
+    expect(flade(container, 'P')).toBe(p)
+    expect(flade(container, 'Q')).toBe(q)
+    expect(container.textContent!.indexOf('UIPROBE-Q')).toBeLessThan(container.textContent!.indexOf('UIPROBE-P'))
   })
 })
 

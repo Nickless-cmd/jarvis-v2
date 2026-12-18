@@ -206,11 +206,18 @@ export function BlocksRenderer({
   const forloeb = samletTanke ? mergeActiveItem(grupperet) : grupperet
   const rendered = coalesceImages(coalesceProgress(forloeb))
   const lastIdx = rendered.length - 1
+  // Stabil reference (scenarie 37): en tekstblok med entydig `blokId` nøgles på
+  // sin identitet, så omordning flytter DOM-noden i stedet for at remounte den.
+  // Dubletter af blokId (eller blokke uden) falder tilbage til positionen.
+  const taelId = new Map<string, number>()
+  for (const b of rendered) if (b.type === 'text' && b.blokId) taelId.set(b.blokId, (taelId.get(b.blokId) ?? 0) + 1)
+  const noegleFor = (b: (typeof rendered)[number], i: number) =>
+    b.type === 'text' && b.blokId && taelId.get(b.blokId) === 1 ? `id:${b.blokId}` : i
 
   return (
     <>
       {rendered.map((b, i) => (
-        <BlockView key={i} block={b} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
+        <BlockView key={noegleFor(b, i)} block={b} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
       ))}
     </>
   )

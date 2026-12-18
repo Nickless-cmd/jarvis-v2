@@ -26,6 +26,23 @@ from core.services.run_stream_proxy import (
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
+@router.post('/sessions/{session_id}/runs/{run_id}/surface-identities')
+def disclose_surface_identities(session_id: str, run_id: str, request: Request):
+    """Explicit request for technical IDs of proven, released surfaces."""
+    from fastapi import HTTPException
+    from fastapi.responses import JSONResponse
+    from core.services.attachment_authorization import verified_principal, require_session_owner
+    from core.services.flade_surface_provenance import provenance
+    from core.services.run_stream_locator import locate_run
+
+    principal = verified_principal(request)
+    require_session_owner(session_id, principal)
+    if locate_run(run_id).session_id != session_id:
+        raise HTTPException(status_code=403, detail='Access denied')
+    surfaces = provenance.public_identities(run_id)
+    return JSONResponse({'surfaces': surfaces}, headers={'Cache-Control': 'no-store'})
+
+
 # 3/10-2026: loft for hvor laenge et AABENT run maa holde indikatoren taendt.
 _AKTIVE_RUNS_ALDER_LOFT_S = 600.0
 

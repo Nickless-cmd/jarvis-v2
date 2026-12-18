@@ -66,10 +66,11 @@ describe('flade-revisioner i rendereren', () => {
     apiFetch.mockResolvedValueOnce({ flade_id: 'flade:x', revision: 3, state: { antal: 42 }, created_at: 'synthetic' })
     apiFetch.mockRejectedValueOnce({ statusCode: 503 })
     vis(kontrol([slider]))
-    expect(await screen.findByText('Gemt som revision 3')).toBeInTheDocument()
+    expect(await screen.findByText('Gemt')).toBeInTheDocument()
+    expect(screen.queryByText('Gemt som revision 3')).not.toBeInTheDocument()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '55' } })
     expect(await screen.findByText(/Revisionshistorik er midlertidigt utilgængelig/)).toBeInTheDocument()
-    expect(screen.queryByText('Gemt som revision 3')).not.toBeInTheDocument()
+    expect(screen.queryByText('Gemt')).not.toBeInTheDocument()
   })
   it('marker tidlige ændringer som ikke gemt mens historikken hentes', async () => {
     apiFetch.mockReturnValueOnce(new Promise(() => {}))
@@ -88,7 +89,7 @@ describe('flade-revisioner i rendereren', () => {
     await waitFor(() => {
       expect(screen.getByRole('slider')).toHaveValue('42')
     })
-    expect(screen.getByText('Gemt som revision 3')).toBeInTheDocument()
+    expect(screen.getByText('Gemt')).toBeInTheDocument()
     // Identiteten skal med i kaldet — ellers kan serveren ikke afgøre HVILKEN
     // flade der hentes, og to flader med samme struktur ville dele historik.
     const url = String(apiFetch.mock.calls[0]?.[1] ?? '')
@@ -111,7 +112,7 @@ describe('flade-revisioner i rendereren', () => {
       expect(gem).toBeTruthy()
       expect((gem?.[2] as { body: { state: Record<string, unknown> } }).body.state).toEqual({ antal: 55 })
     })
-    await waitFor(() => expect(screen.getByText('Gemt som revision 1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Gemt')).toBeInTheDocument())
   })
 
   it('rører ikke netværket uden config', async () => {

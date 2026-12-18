@@ -659,6 +659,18 @@ export function StreamProvider({
     return msg
   }, [])
 
+  // Snapshot-resync (scenarie 44): reduceren har set et hul i flade-revisionerne
+  // og droppet patchen. Hent den gemte tur, som er sandheden, én gang pr. hul.
+  const resyncNoegleRef = useRef<string | null>(null)
+  useEffect(() => {
+    const gap = state.snapshotResync
+    if (!gap) { resyncNoegleRef.current = null; return }
+    const noegle = `${state.activeRunId}:${gap.surfaceId}:${gap.forventet}:${gap.modtaget}`
+    if (resyncNoegleRef.current === noegle) return
+    resyncNoegleRef.current = noegle
+    void sessionContextRef.current?.refreshMessages()
+  }, [state.snapshotResync, state.activeRunId])
+
   const status: StreamStatus = override ?? state.status
 
   // Elapsed-timer mens status='working'.

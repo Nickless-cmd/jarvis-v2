@@ -528,7 +528,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         </p>
       )}
       {gemtRevision !== null && !revisionsKonflikt && !revisionUtilgaengelig && (
-        <p className="native-control-gemt" aria-live="polite">Gemt som revision {gemtRevision}</p>
+        <p className="native-control-gemt" aria-live="polite">Gemt</p>
       )}
     </section>
   }
@@ -973,7 +973,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         </p>
       )}
       {gemtRevision !== null && !revisionsKonflikt && !revisionUtilgaengelig && (
-        <p className="native-control-gemt" aria-live="polite">Gemt som revision {gemtRevision}</p>
+        <p className="native-control-gemt" aria-live="polite">Gemt</p>
       )}
     </section>
   }

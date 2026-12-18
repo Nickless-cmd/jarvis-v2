@@ -1,4 +1,5 @@
 import type { StreamEvent, ContentBlock } from './sseProtocol'
+import { erKendtKatalogVersion } from './uiKatalog'
 import { aspektFraKald, erMedieVaerktoej, forventetAntal } from './medieVaerktoejer'
 
 const LIVE_TOOL_OUTPUT_MAX_CHARS = 65_536
@@ -38,6 +39,13 @@ export interface StreamState {
    * position».
    */
   blokTaeller: number
+  /** Sidst anvendte revision pr. flade (scan_correction). Bruges til gap-detektion. */
+  fladeRevisioner?: Readonly<Record<string, number>>
+  /**
+   * Sat når et fladepatch ankom med et hul (revision > sidst set + 1). Patchen
+   * er IKKE anvendt; forbrugeren skal hente et snapshot (gemt tur) og vise det.
+   */
+  snapshotResync?: { surfaceId: string; forventet: number; modtaget: number } | null
   provisionalText: string
   provisionalBlockIndex: number | null
   provisionalMissingBlockIndex: number | null
@@ -472,6 +480,8 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // Naar fortsaettelsen faktisk koerer, har det sagt sit — og fejler den
         // ogsaa, kommer der et nyt.
         recoveryNotice: _sameRun ? state.recoveryNotice : undefined,
+        fladeRevisioner: _sameRun ? state.fladeRevisioner : undefined,
+        snapshotResync: _sameRun ? state.snapshotResync : undefined,
         finalAnswerStarted: _bevar ? state.finalAnswerStarted : false,
         // En bruger-runde bevarer låsen; en fremmed tur med origin rydder den.
         svarLaast: _bevar ? state.svarLaast : false,
@@ -713,6 +723,12 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           || p.label.trim() !== p.label || /[<>\u0000-\u001f]/.test(p.label)
           || typeof p.result !== 'string' || p.result.length > 4000 || state.blocks[p.index]) return state
         const blocks = state.blocks.slice()
+        // Ukendt server-kortversion (scenarie 90/5): vis tekstsvaret som ren
+        // tekst i stedet for et kort klienten ikke kan rendere.
+        if (!erKendtKatalogVersion((event.payload as { catalog_version?: unknown }).catalog_version)) {
+          blocks[p.index] = { type: 'text', text: p.result, phase: 'commentary', blokId: `b${state.blokTaeller}` }
+          return { ...state, blocks, blokTaeller: state.blokTaeller + 1 }
+        }
         blocks[p.index] = { type: 'tool_use', id: p.id, name: p.name, input: {}, status: 'done', result: p.result, registeredPresentation: true, presentationLabel: p.label }
         return { ...state, blocks }
       }
@@ -999,6 +1015,14 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           const noegle = `${p.surface_id}:${p.revision}`
           const rettede = current.rettedeFlader ?? []
           if (rettede.some((r) => r.noegle === noegle)) return state
+          // Gap-detektion: revisioner pr. flade er sammenhængende fra 1. Et
+          // hul betyder et tabt patch — vi anvender IKKE det nye (det hviler
+          // på en tilstand vi ikke har) og beder om et snapshot.
+          // (Et genspil af en ældre revision rammer aldrig hullet og genanvendes.)
+          const sidst = state.fladeRevisioner?.[p.surface_id] ?? 0
+          if (p.revision > sidst + 1) {
+            return { ...state, snapshotResync: { surfaceId: p.surface_id, forventet: sidst + 1, modtaget: p.revision } }
+          }
           const skred = rettede.reduce((sum, r) => (r.start < start ? sum + r.delta : sum), 0)
           if (current.text.slice(start + skred, end + skred) !== p.previous) return state
           const blocks = state.blocks.slice()
@@ -1010,6 +1034,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           return {
             ...state,
             blocks,
+            fladeRevisioner: { ...(state.fladeRevisioner ?? {}), [p.surface_id]: Math.max(sidst, p.revision) },
             usage: { ...state.usage, output: estimateOutputTokens(blocks) },
           }
         }

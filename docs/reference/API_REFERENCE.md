@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-18 from app.routes (live) — 776 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-18 from app.routes (live) — 777 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -376,6 +376,7 @@
 | POST | `/chat/sessions/{session_id}/rewind` | dict | chat_rewind |
 | POST | `/chat/sessions/{session_id}/rewind/{rewind_id}/undo` | dict | chat_rewind |
 | GET | `/chat/sessions/{session_id}/routine-updates` |  | chat_run_streams |
+| POST | `/chat/sessions/{session_id}/runs/{run_id}/surface-identities` |  | chat_run_streams |
 | GET | `/chat/sessions/{session_id}/surface-feedback` | dict | chat_feedback |
 | GET | `/chat/sessions/{session_id}/view` | dict | chat_session_view |
 | PUT | `/chat/sessions/{session_id}/view` | dict | chat_session_view |

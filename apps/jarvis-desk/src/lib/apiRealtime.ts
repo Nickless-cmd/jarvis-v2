@@ -1,6 +1,7 @@
 /** Live connections used by the Desk API facade. */
 import type { ApiConfig, CentralFeedItem } from './api'
 import { reportUnauthorized } from './authEvents'
+import { UI_CATALOG_HEADER, UI_CATALOG_VERSION } from './uiKatalog'
 
 const MAX_SSE_BUFFER = 2 * 1024 * 1024
 
@@ -92,7 +93,7 @@ export function followRun(
         ? `/chat/runs/${encodeURIComponent(currentRunId)}/subscribe?from_idx=${offset}`
         : `/chat/sessions/${encodeURIComponent(sessionId)}/live`
       const url = new URL(path, config.apiBaseUrl).toString()
-      const headers: Record<string, string> = { Accept: 'text/event-stream' }
+      const headers: Record<string, string> = { Accept: 'text/event-stream', [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION) }
       if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
       let resp: Response
       try {

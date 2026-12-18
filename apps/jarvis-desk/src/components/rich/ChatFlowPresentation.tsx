@@ -12,6 +12,7 @@ import { Arbejdsforloeb } from './RaekkeTranskript'
 import { hasRuntimeAnswerContract, codeVisibleBlocks, codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
 import { BlocksRenderer } from './BlocksRenderer'
 import { RegisteredPresentations } from './RegisteredPresentations'
+import { SurfaceIdentities } from './SurfaceIdentities'
 import { JarvisRing } from '../shell/JarvisRing'
 import { SynteseLinje } from './LabelSkift'
 import { TitelCrossfade, TurHoved } from './TurHoved'
@@ -777,8 +778,10 @@ export function ChatFlowPresentation({
       {model.segmenter.some(s => s.slags === 'besvarelse' || s.plassering === 'efter') ? (
         <div className="chat-flow-answer chat-flow-answer--ordered">
           {model.segmenter.filter((segment) => segment.slags === 'besvarelse' || segment.plassering === 'efter')
-            .map((segment) => segment.slags === 'besvarelse' ? (
-              <div key={segment.nøgle} className="chat-flow-answer-text" data-segment="besvarelse" data-gruppe={segment.gruppeId} data-content-id={segment.blokke[0]?.type === 'text' ? segment.blokke[0].blokId : undefined}>
+            .map((segment, _pos, alle) => segment.slags === 'besvarelse' ? (
+              // Besvarelsen nøgles på sin plads blandt besvarelser, ikke på første blok:
+              // omordning inden for segmentet skal ikke remounte fladen (scenarie 37).
+              <div key={`besvarelse-${alle.filter((x) => x.slags === 'besvarelse').indexOf(segment)}`} className="chat-flow-answer-text" data-segment="besvarelse" data-gruppe={segment.gruppeId} data-content-id={segment.blokke[0]?.type === 'text' ? segment.blokke[0].blokId : undefined}>
                 {tegnBlokke(segment.blokke, turenKoerer)}
               </div>
             ) : efterSegmenter.includes(segment) ? (
@@ -802,6 +805,8 @@ export function ChatFlowPresentation({
 
       ) : null}
 
+      {config && sessionId && runId && blocks.some(block => block.type === 'text' && block.text.includes('jarvis-ui'))
+        ? <SurfaceIdentities key={`${sessionId}:${runId}`} config={config} sessionId={sessionId} runId={runId} /> : null}
     </div>
     </FladeDeferredTurnContext.Provider>
     </FladePraesentationContext.Provider>

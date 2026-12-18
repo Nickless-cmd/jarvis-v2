@@ -116,6 +116,17 @@ _Private object-identity evidence for an authoritative terminal frame._
 | function | `transfer` | `(frame, source, producer_capability, subscriber_capability, *, destination_run=…)` | Transfer only the intact producer object to one subscriber capability. | [src](../../../core/services/flade_terminal_provenance.py#L84) |
 | function | `delivered` | `(frame, run, session, subscriber_capability)` | — | [src](../../../core/services/flade_terminal_provenance.py#L102) |
 
+## `core/services/flade_ui_kill_switch.py`
+_Samlet master kill-switch for Intelligent UI-feature-piloter (acceptrække 85)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `parse_value` | `(value, *, strict=…)` | Fortolk en dekodet kill-switch-værdi. | [src](../../../core/services/flade_ui_kill_switch.py#L39) |
+| function | `parse_row` | `(row, *, strict=…)` | Fortolk en rå SQL-række ``(value_json,)`` fra ``runtime_state_kv``. | [src](../../../core/services/flade_ui_kill_switch.py#L70) |
+| function | `_read_row` | `(conn=…)` | — | [src](../../../core/services/flade_ui_kill_switch.py#L83) |
+| function | `is_active` | `(conn=…)` | Returnér True når master kill-switchen er aktiv (eller ulæselig/ugyldig). | [src](../../../core/services/flade_ui_kill_switch.py#L98) |
+| function | `is_active_strict` | `(conn=…)` | Som ``is_active``, men kaster ved korrupt værdi eller læsefejl. | [src](../../../core/services/flade_ui_kill_switch.py#L110) |
+
 ## `core/services/flow_state_detection.py`
 _Flow State Detection — when everything clicks._
 
@@ -532,22 +543,4 @@ _Gmail-connector — API-klient + tool-handlers (vertical: search + list)._
 | function | `create_filter` | `(user_id, criteria, action, *, dry_run=…)` | Opret et varigt filter. `dry_run` er default — et kald ændrer intet. | [src](../../../core/services/gmail_connector.py#L534) |
 | function | `delete_filter` | `(user_id, filter_id, *, dry_run=…)` | Slet et filter. Påvirker kun fremtidige mails — ikke dem det alt har flyttet. | [src](../../../core/services/gmail_connector.py#L599) |
 | function | `send_message` | `(user_id, to, subject, body)` | Send en mail på brugerens vegne. KRÆVER approval-flow før den eksponeres som tool. | [src](../../../core/services/gmail_connector.py#L629) |
-
-## `core/services/goal_pursuit.py`
-_Active Pursuit — kæden fra langsigtet mål til arbejdsskridt, evaluering og næste skridt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_parse_iso` | `(ts)` | — | [src](../../../core/services/goal_pursuit.py#L47) |
-| function | `_age_hours` | `(created_at, *, now=…)` | — | [src](../../../core/services/goal_pursuit.py#L60) |
-| function | `_clip` | `(text, limit)` | — | [src](../../../core/services/goal_pursuit.py#L68) |
-| function | `_map_priority` | `(goal_priority)` | — | [src](../../../core/services/goal_pursuit.py#L76) |
-| function | `_extract_weakest_criterion` | `(*texts)` | Find et navngivet svageste/fejlende kriterium (fx fra goal_reporter-noter). | [src](../../../core/services/goal_pursuit.py#L88) |
-| function | `_publish_event` | `(kind, payload)` | — | [src](../../../core/services/goal_pursuit.py#L103) |
-| function | `select_active_goal` | `()` | Vælg ét aktivt mål fra ``long_horizon_goals``. | [src](../../../core/services/goal_pursuit.py#L110) |
-| function | `derive_next_step` | `(goal, *, recent_updates=…, previous_steps=…, attempt_total=…)` | Udled ét konkret, afgrænset og handlingsorienteret arbejdsskridt for målet. | [src](../../../core/services/goal_pursuit.py#L141) |
-| function | `register_pursuit_step` | `(goal, *, step_title, rationale=…)` | Opret skridtet i ``goal_pursuit_steps`` og læg det i ``initiative_queue``. | [src](../../../core/services/goal_pursuit.py#L269) |
-| function | `evaluate_pursuit_step` | `(step_id, *, stale_after_hours=…, force=…, now=…)` | Mål mod DB om et åbent pursuit-skridt flyttede målet, og gem evalueringen. | [src](../../../core/services/goal_pursuit.py#L342) |
-| function | `run_goal_pursuit_cycle` | `(*, goal_id=…, stale_after_hours=…, force_evaluate=…, now=…)` | Kør én fuld Active Pursuit-cyklus. | [src](../../../core/services/goal_pursuit.py#L561) |
-| function | `format_pursuit_for_heartbeat` | `(*, max_goals=…)` | Kompakt én-linjes oversigt til heartbeat-prompten, så næste tur ser både | [src](../../../core/services/goal_pursuit.py#L651) |
 

@@ -21,7 +21,10 @@ PILOT_TOOLS = frozenset({'list_side_tasks', 'list_my_routines'})
 def enabled() -> bool:
     try:
         from core.runtime.db_core import connect
+        from core.services.flade_ui_kill_switch import is_active_strict
         with connect() as conn:
+            if is_active_strict(conn):
+                return False
             row = conn.execute("SELECT value_json FROM runtime_state_kv WHERE key=?",
                                ('flade_action_manifest_pilot',)).fetchone()
         if not row:

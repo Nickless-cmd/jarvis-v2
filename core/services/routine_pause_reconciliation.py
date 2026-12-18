@@ -95,6 +95,9 @@ def reconcile_committed(approval_id: str) -> str:
         intent = conn.execute('SELECT * FROM routine_pause_intents WHERE approval_id=?', (approval_id,)).fetchone()
         if not intent or intent['state'] != 'delivered':
             raise PermissionError('event unavailable')
+        from core.services.flade_ui_kill_switch import is_active as _ui_kill_active
+        if _ui_kill_active(conn):
+            raise PermissionError('event unavailable')
         flags = [conn.execute('SELECT value_json FROM runtime_state_kv WHERE key=?', (name,)).fetchone()
                  for name in ('routine_pause_approval_pilot', 'tool_client_projection_pilot')]
         if any(not flag or json.loads(flag[0]) is not True for flag in flags):
@@ -122,11 +125,16 @@ def reconcile_batch(after: str = '', *, limit: int = 32, should_stop=None) -> tu
         return after, 0
     with closing(pause._connect()) as conn:
         try:
+            from core.services.flade_ui_kill_switch import is_active as _ui_kill_active
+            if _ui_kill_active(conn):
+                return '', 0
             flags = [conn.execute('SELECT value_json FROM runtime_state_kv WHERE key=?', (name,)).fetchone()
                      for name in ('routine_pause_approval_pilot', 'tool_client_projection_pilot')]
             if any(not flag or json.loads(flag[0]) is not True for flag in flags):
                 return '', 0
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as exc:
+            import logging
+            logging.getLogger(__name__).warning("routine_pause_reconciliation.reconcile_batch ugyldigt flag: %s", exc)
             return '', 0
         pause._verify_schema(conn)
         rows = conn.execute('''SELECT e.approval_id FROM routine_pause_events e

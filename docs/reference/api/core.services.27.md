@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/raesonnering_eksperiment.py`
+_A/B: raesonnerer han paa mellem-runderne, eller ikke?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_procent` | `()` | — | [src](../../../core/services/raesonnering_eksperiment.py#L59) |
+| function | `arm_for_run` | `(run_id, *, procent=…)` | "daempet" eller "fuld" — stabilt for et givet run_id, i enhver proces. | [src](../../../core/services/raesonnering_eksperiment.py#L71) |
+| function | `daemp_krop` | `(krop, run_id, *, thinking_mode=…, procent=…)` | Returnerer (krop, blev_daempet) for en FOELGE-runde. | [src](../../../core/services/raesonnering_eksperiment.py#L93) |
+
 ## `core/services/raw_provider_capture.py`
 _core/services/raw_provider_capture.py_
 
@@ -508,10 +517,10 @@ _Owner-scoped native card evidence, bound to the session instance._
 | function | `_scope` | `(session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L25) |
 | function | `_encoded` | `(card, scope)` | — | [src](../../../core/services/registered_tool_cards.py#L48) |
 | function | `remember_native` | `(tool, raw)` | — | [src](../../../core/services/registered_tool_cards.py#L55) |
-| function | `lookup_native` | `(*, session_id, run_id, call_id)` | — | [src](../../../core/services/registered_tool_cards.py#L94) |
-| function | `verify_card` | `(card, *, session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L104) |
-| function | `seal_delivery` | `(card, *, index, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L126) |
-| function | `verify_delivery` | `(value, *, session_id, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L145) |
+| function | `lookup_native` | `(*, session_id, run_id, call_id)` | — | [src](../../../core/services/registered_tool_cards.py#L95) |
+| function | `verify_card` | `(card, *, session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L105) |
+| function | `seal_delivery` | `(card, *, index, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L127) |
+| function | `verify_delivery` | `(value, *, session_id, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L146) |
 
 ## `core/services/regret_engine.py`
 _Regret Engine — systematisk tracking af fortrydelser og læring._
@@ -806,31 +815,4 @@ _Reply decision — Jarvis må vælge IKKE at svare._
 | function | `samle_svar_kontekst` | `(session_id, *, user_id=…, message_id=…)` | Samle sessionens ventende tilstand i ét billigt, afgrænset opslag. | [src](../../../core/services/reply_decision.py#L393) |
 | function | `_sidste_assistent_tur` | `(session_id, *, message_id)` | Den sidste assistent-tur før den indkommende besked: spørgsmål? | [src](../../../core/services/reply_decision.py#L565) |
 | function | `_toolraekke_er_pause_and_ask` | `(indhold)` | Er denne tool-række et pause_and_ask-resultat? | [src](../../../core/services/reply_decision.py#L685) |
-
-## `core/services/repo_change_coordination.py`
-_Koordination af samtidige aendringer i hovedrepoet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RepoBusy` | `` | En anden aktor holder skriveretten til arbejdstraeet. | [src](../../../core/services/repo_change_coordination.py#L63) |
-| method | `RepoBusy.__init__` | `(self, holder)` | — | [src](../../../core/services/repo_change_coordination.py#L66) |
-| class | `StaleBase` | `` | Grenen er baseret paa en HEAD der ikke laengere er den gaeldende. | [src](../../../core/services/repo_change_coordination.py#L75) |
-| method | `StaleBase.__init__` | `(self, *, base_commit, head, ahead, files_changed)` | — | [src](../../../core/services/repo_change_coordination.py#L78) |
-| function | `_now` | `()` | — | [src](../../../core/services/repo_change_coordination.py#L89) |
-| function | `_iso` | `(dt)` | — | [src](../../../core/services/repo_change_coordination.py#L93) |
-| function | `_pid_alive` | `(pid)` | Lever processen? En doed holders lease skal kunne overtages, ellers blokerer | [src](../../../core/services/repo_change_coordination.py#L97) |
-| function | `holder_identity` | `(actor)` | Hvem er «jeg» i denne lease? Aktørnavn + pid, saa en efterladt lease kan | [src](../../../core/services/repo_change_coordination.py#L118) |
-| function | `_read` | `()` | — | [src](../../../core/services/repo_change_coordination.py#L128) |
-| function | `_is_stale` | `(lease, *, now=…)` | Er leasen efterladt? Returnerer (stale, grund) saa afvisningen kan begrundes. | [src](../../../core/services/repo_change_coordination.py#L133) |
-| function | `acquire` | `(*, actor, intent, ttl_s=…, repo=…)` | Tag skriveretten til arbejdstraeet. | [src](../../../core/services/repo_change_coordination.py#L153) |
-| function | `release` | `(lease, *, actor=…)` | Frigiv KUN hvis det stadig er min lease. En aktor der frigiver en andens | [src](../../../core/services/repo_change_coordination.py#L185) |
-| function | `status` | `()` | Hvem holder skriveretten lige nu — eller hvem der efterlod den. | [src](../../../core/services/repo_change_coordination.py#L206) |
-| function | `_git` | `(repo, *args)` | — | [src](../../../core/services/repo_change_coordination.py#L222) |
-| function | `head_of` | `(repo)` | HEAD som sha, eller tom streng naar repoet ikke kan laeses. | [src](../../../core/services/repo_change_coordination.py#L229) |
-| function | `commits_ahead` | `(repo, *, base_commit, head)` | Hvor mange commits HEAD er foran basen. 0 = basen ER HEAD eller nyere. | [src](../../../core/services/repo_change_coordination.py#L238) |
-| function | `files_changed_between` | `(repo, *, base_commit, head)` | — | [src](../../../core/services/repo_change_coordination.py#L247) |
-| function | `check_base_current` | `(repo, *, base_commit)` | Er grenens base stadig den gaeldende HEAD? | [src](../../../core/services/repo_change_coordination.py#L252) |
-| function | `assert_base_current` | `(repo, *, base_commit)` | Som ``check_base_current``, men rejser ``StaleBase`` naar basen er bagud. | [src](../../../core/services/repo_change_coordination.py#L284) |
-| function | `tree_fingerprint` | `(repo)` | HEAD + de aendrede filer lige nu. Sammenlign to fingerprints for at se om | [src](../../../core/services/repo_change_coordination.py#L302) |
-| function | `detect_foreign_mutation` | `(repo, before, *, mine=…)` | Sammenlign to fingerprints og navngiv hvad der aendrede sig uden om ``mine``. | [src](../../../core/services/repo_change_coordination.py#L319) |
 

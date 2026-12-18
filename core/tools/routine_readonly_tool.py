@@ -12,10 +12,15 @@ def enabled() -> bool:
     import json
     try:
         from core.runtime.db_core import connect
+        from core.services.flade_ui_kill_switch import is_active
         with connect() as conn:
+            if is_active(conn):
+                return False
             row = conn.execute('SELECT value_json FROM runtime_state_kv WHERE key=?', ('routine_card_pilot',)).fetchone()
         return bool(row and json.loads(row[0]) is True)
-    except Exception:
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("routine_readonly_tool.enabled fail-closed: %s", exc)
         return False
 
 
@@ -73,5 +78,7 @@ def list_routines(arguments: dict) -> dict:
             # Presentation proof failure cannot change the tool's model result.
             pass
         return result
-    except Exception:
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("routine_readonly_tool.list_routines afvist: %s", exc)
         return denied

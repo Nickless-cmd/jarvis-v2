@@ -453,7 +453,7 @@ _Owner- and workspace-scoped routine list for the opt-in chat pilot._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `enabled` | `()` | — | [src](../../../core/tools/routine_readonly_tool.py#L11) |
-| function | `list_routines` | `(arguments)` | Use server-owned identity and the routine service, never requester arguments. | [src](../../../core/tools/routine_readonly_tool.py#L22) |
+| function | `list_routines` | `(arguments)` | Use server-owned identity and the routine service, never requester arguments. | [src](../../../core/tools/routine_readonly_tool.py#L27) |
 
 ## `core/tools/routine_rename_tool.py`
 _Snævert chat-værktøj: omdøb en af ejerens egne rutiner og vis det native succeskort (acceptrække 01)._

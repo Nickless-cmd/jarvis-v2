@@ -10,7 +10,7 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Any, Callable
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Request
 
 from core.identity import user_db
 from core.identity.workspace_context import current_context_snapshot
@@ -574,27 +574,70 @@ async def account_mcp_revoke(server_name: str) -> dict[str, Any]:
     return await asyncio.to_thread(revoke, server_name)
 
 
-@router.post("/mcp/{server_name}/apps/call")
-async def account_mcp_app_call(server_name: str) -> dict[str, Any]:
-    """MCP App -> dens egen godkendte server.
+_APP_BRIDGE_DENIED = "MCP App-kald kræver verificeret app-scope"
 
-    View'et har ingen token og kan ikke kalde API'et direkte; den sandboxede
-    iframe spørger host-broen, som kalder denne owner-scopede rute. Servernavnet
-    kommer fra den persisterede blok, ikke fra View'ets HTML.
-    """
+
+async def _app_bridge_body(request: Request) -> dict[str, Any]:
+    """Læs kroppen uden nogensinde at ekko den; alt andet end et objekt afvises."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Ugyldigt MCP App-kald")
+    return body
+
+
+def _app_bridge_principal() -> str:
+    """Principal kommer ALTID fra den autentificerede kontekst — aldrig fra kroppen."""
     snap = current_context_snapshot()
-    if _current_role(snap.get("user_id") or "") != "owner":
+    user_id = str(snap.get("user_id") or "")
+    if _current_role(user_id) != "owner":
         raise HTTPException(status_code=403, detail="Kun owner kan bruge MCP Apps")
-    raise HTTPException(status_code=503, detail="MCP App er midlertidigt utilgængelig")
+    return user_id
+
+
+def _app_bridge_result(result: Any) -> dict[str, Any]:
+    if not isinstance(result, dict) or result.get("status") == "error":
+        # Ens svar for ubundet/fremmed/tilbagekaldt: ingen oracle om instansen findes.
+        raise HTTPException(status_code=403, detail=_APP_BRIDGE_DENIED)
+    return result
+
+
+@router.post("/mcp/{server_name}/apps/call")
+async def account_mcp_app_call(server_name: str, request: Request) -> dict[str, Any]:
+    """MCP App -> dens egen godkendte server, kun via verificeret instansbinding.
+
+    Principal udledes af den autentificerede kontekst; app_instance fra kroppen
+    skal være bundet til netop denne principal + server (mcp_apps.verify_app_instance).
+    """
+    principal = _app_bridge_principal()
+    body = await _app_bridge_body(request)
+    tool, instance = body.get("tool"), body.get("app_instance")
+    arguments = body.get("arguments")
+    if not isinstance(tool, str) or not isinstance(instance, str) or not (
+            arguments is None or isinstance(arguments, dict)):
+        raise HTTPException(status_code=400, detail="Ugyldigt MCP App-kald")
+    from core.services import mcp_manager
+    result = await asyncio.to_thread(
+        mcp_manager.call_raw, server_name, tool, arguments,
+        app_instance=instance, principal=principal)
+    return _app_bridge_result(result)
 
 
 @router.post("/mcp/{server_name}/apps/resource")
-async def account_mcp_app_resource(server_name: str) -> dict[str, Any]:
-    """Hold broen lukket, indtil dokumentets identitet kan verificeres."""
-    snap = current_context_snapshot()
-    if _current_role(snap.get("user_id") or "") != "owner":
-        raise HTTPException(status_code=403, detail="Kun owner kan bruge MCP Apps")
-    raise HTTPException(status_code=503, detail="MCP App er midlertidigt utilgængelig")
+async def account_mcp_app_resource(server_name: str, request: Request) -> dict[str, Any]:
+    """Læs instansens egen ui://-resource; fremmed URI/principal afvises."""
+    principal = _app_bridge_principal()
+    body = await _app_bridge_body(request)
+    uri, instance = body.get("uri"), body.get("app_instance")
+    if not isinstance(uri, str) or not isinstance(instance, str):
+        raise HTTPException(status_code=400, detail="Ugyldigt MCP App-kald")
+    from core.services import mcp_manager
+    result = await asyncio.to_thread(
+        mcp_manager.read_resource, server_name, uri,
+        app_instance=instance, principal=principal)
+    return _app_bridge_result(result)
 
 
 @router.get("/quota")

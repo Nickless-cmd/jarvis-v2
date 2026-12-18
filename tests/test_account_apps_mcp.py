@@ -49,5 +49,5 @@ def test_mcp_app_tool_call_er_owner_only(monkeypatch):
     import pytest
     from fastapi import HTTPException
     with pytest.raises(HTTPException) as ei:
-        asyncio.run(acc.account_mcp_app_call("vejr"))
+        asyncio.run(acc.account_mcp_app_call("vejr", None))
     assert ei.value.status_code == 403

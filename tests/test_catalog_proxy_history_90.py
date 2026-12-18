@@ -154,10 +154,6 @@ def test_historik_genindlaesning_katalogfallback(card_env, monkeypatch, katalog,
     assert 'HEMMELIG' not in json.dumps(shown['indhold']()) and 'PRIVATE_SENTINEL' not in json.dumps(shown['indhold']())
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    'Fundet 18/12: kendt katalog + kort via proxy bliver dobbelt-projiceret (ejer: internal_run_stream, '
-    'offentlig: chat_run_streams.py:180); andet pass kan ikke verificere det allerede projicerede kort '
-    'og giver projection_omitted. Ikke et katalogfallback-problem; kendt kort-sti uaendret her.'))
 @pytest.mark.asyncio
 async def test_to_proces_proxy_kendt_katalog_giver_kort(card_env, monkeypatch):
     frame, _ = _sealed_card_frame(card_env)
@@ -165,4 +161,7 @@ async def test_to_proces_proxy_kendt_katalog_giver_kort(card_env, monkeypatch):
     loc = rsp.RunStreamLocation(run_id=RUN, session_id=card_env, lifecycle='running',
                                 producer_process='runtime', local_available=False, journal_status='open')
     resp = await crs.subscribe_authorized(loc, 0, request=SimpleNamespace(headers=_Headers({ucv.HEADER: '1'})))
-    assert '"kind": "registered_tool_card"' in await _body(resp)
+    body = await _body(resp)
+    assert '"kind": "registered_tool_card"' in body
+    assert 'projection_omitted' not in body
+    assert 'HEMMELIG' not in body and 'PRIVATE_SENTINEL' not in body

@@ -177,7 +177,9 @@ async def subscribe_authorized(
         if scope is not None:
             return await proxy_owner_stream(location, from_idx, render_scope=scope, **catalog_args)
         response = await proxy_owner_stream(location, from_idx, **catalog_args)
-        response.body_iterator = offers(project_sse_stream(response.body_iterator, trusted_run_id=location.run_id, trusted_session_id=location.session_id, client_catalog=_katalog(request)))
+        # Ejerprocessen (internal_run_stream) har allerede projiceret med trusted ids og klientkatalog;
+        # et andet pass kan ikke verificere det projicerede kort (-> projection_omitted). Som scope-grenen: ingen re-projektion.
+        response.body_iterator = offers(response.body_iterator)
         return response
     if location.lifecycle == "running":
         raise stream_error(

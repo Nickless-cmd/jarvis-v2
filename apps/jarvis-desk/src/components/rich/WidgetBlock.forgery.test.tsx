@@ -1,4 +1,3 @@
-import { MessageChannel } from 'node:worker_threads'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { WidgetBlock, WidgetPrompt } from './WidgetBlock'

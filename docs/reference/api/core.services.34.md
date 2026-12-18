@@ -2,6 +2,31 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/test_isolation.py`
+_OS-håndhævet testisolation: pytest kører i et bwrap-namespace uden produktions-state._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `prod_state_dirs` | `(environ=…, home=…)` | De state-mapper der kan rumme produktionsdatabasen, ud fra miljøet. | [src](../../../core/services/test_isolation.py#L53) |
+| function | `prod_db_paths` | `(environ=…, home=…)` | Produktionsdatabasens fil pr. kandidat-mappe (inkl. WAL/SHM-søskende). | [src](../../../core/services/test_isolation.py#L79) |
+| function | `prod_db_exists` | `(environ=…, home=…)` | Findes en produktionsdatabase på denne maskine? | [src](../../../core/services/test_isolation.py#L87) |
+| function | `mount_fstype` | `(path)` | Fstype for det mount der dækker `path` (nærmeste mountpunkt), eller None. | [src](../../../core/services/test_isolation.py#L92) |
+| function | `masking_verified` | `(prod_dirs=…)` | Er hver eksisterende produktions-state-mappe dækket af en tmpfs? | [src](../../../core/services/test_isolation.py#L123) |
+| function | `_scope_env` | `(environ=…)` | Miljøet `systemd-run --user` skal bruge. | [src](../../../core/services/test_isolation.py#L137) |
+| function | `scope_prefix` | `(limit=…)` | `systemd-run --user --scope -p TasksMax=N` — den SAMLEDE grænse for testtræet. | [src](../../../core/services/test_isolation.py#L153) |
+| function | `current_pids_max` | `()` | `pids.max` for den cgroup processen står i (numerisk), eller None. | [src](../../../core/services/test_isolation.py#L165) |
+| function | `scope_verified` | `(limit=…)` | Er den samlede grænse sat? `pids.max` ≤ limit betyder en overordnet cgroup | [src](../../../core/services/test_isolation.py#L181) |
+| function | `nproc_fallback_allowed` | `()` | Er RLIMIT_NPROC-fallbacket tilladt i DENNE proces? | [src](../../../core/services/test_isolation.py#L195) |
+| function | `bwrap_launcher` | `(bwrap=…)` | En bwrap-sti uden for AppArmor-profilen `bwrap//&unpriv_bwrap`. | [src](../../../core/services/test_isolation.py#L210) |
+| function | `_worktree_under_shadowed` | `(cwd, dirs)` | Worktree-roden ``<state>/agent-worktrees/<agent>/<assignment>`` hvis ``cwd`` ligger i en. | [src](../../../core/services/test_isolation.py#L236) |
+| function | `build_bwrap_argv` | `(python_exe, pytest_args, *, prod_dirs=…, cwd=…, bwrap=…, pids_limit=…)` | Byg bwrap-argv'en: ro-bind hele roden, tom read-only tmpfs over hver prod-state. | [src](../../../core/services/test_isolation.py#L260) |
+| function | `_restore_original_fds` | `()` | Giv stdout/stderr tilbage til de oprindelige fds før exec. | [src](../../../core/services/test_isolation.py#L314) |
+| function | `_cache_args` | `()` | Send pytest-cachen til /tmp (tmpfs inde i namespace'et, skrivbar). | [src](../../../core/services/test_isolation.py#L342) |
+| function | `ensure_isolated` | `(pytest_args, *, python_exe=…)` | Re-exec pytest under bwrap hvis en produktionsdatabase findes og ikke er maskeret. | [src](../../../core/services/test_isolation.py#L351) |
+| function | `build_acceptance_argv` | `(python_exe, pytest_args, *, prod_dirs=…, cwd=…, pids_limit=…)` | Sikkerhedsvejen: cgroup FØRST, så mount-maskering — UDEN pid-namespace. | [src](../../../core/services/test_isolation.py#L414) |
+| function | `main_acceptance` | `(argv=…)` | Indgang for `scripts/run_pids_acceptance.sh`: sikkerhedsaccepttest af den | [src](../../../core/services/test_isolation.py#L449) |
+| function | `main` | `(argv=…)` | Indgang for `scripts/run_tests_isolated.sh`: kør pytest under bwrap eksplicit. | [src](../../../core/services/test_isolation.py#L465) |
+
 ## `core/services/text_clip.py`
 _core/services/text_clip.py_
 
@@ -445,15 +470,18 @@ _Server-owned, narrow descriptors for registered read-only tool presentations._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `Descriptor` | `` | — | [src](../../../core/services/tool_presentation_registry.py#L34) |
-| function | `_envelope` | `(raw, list_key)` | Konvolut-tjekket alle deskriptorer deler: status ok og en liste under egen nøgle. | [src](../../../core/services/tool_presentation_registry.py#L47) |
-| function | `project_side_tasks` | `(raw, *, principal)` | Semantic fallback for exact-owner side tasks; never expose raw fields. | [src](../../../core/services/tool_presentation_registry.py#L55) |
-| function | `project_routines` | `(raw, *, principal=…)` | Rutinelisten er ikke ejerfiltreret: kilden er allerede brugerens egne rutiner. | [src](../../../core/services/tool_presentation_registry.py#L79) |
-| function | `descriptor` | `(tool)` | Den registrerede kontrakt for et værktøj — None når værktøjet ikke har nogen. | [src](../../../core/services/tool_presentation_registry.py#L106) |
-| function | `label_for` | `(tool)` | Den server-ejede korttitel. None når værktøjet er uregistreret eller uden titel. | [src](../../../core/services/tool_presentation_registry.py#L111) |
-| function | `project` | `(tool, raw, *, principal)` | Én indgang: tjek konvolutten deskriptoren erklærer, og lad dens projektor formatere. | [src](../../../core/services/tool_presentation_registry.py#L117) |
-| function | `classify_outcome` | `(raw)` | (outcome, verification) ud fra en lukket enum — fail-closed. | [src](../../../core/services/tool_presentation_registry.py#L131) |
-| function | `project_outcome` | `(raw, *, subject=…)` | Sandfærdig, enum-styret statuslinje. Viser aldrig rå felter; subject renses og kappes. | [src](../../../core/services/tool_presentation_registry.py#L147) |
-| function | `unclassified_fields` | `(found, item)` | Felter i `item` som deskriptoren ikke har klassificeret (række 12) — deny by default. | [src](../../../core/services/tool_presentation_registry.py#L157) |
+| function | `schema_hash` | `(found)` | Stabil hash af den kontrakt et kort er signeret mod (række 07). | [src](../../../core/services/tool_presentation_registry.py#L52) |
+| function | `_envelope` | `(raw, list_key)` | Konvolut-tjekket alle deskriptorer deler: status ok og en liste under egen nøgle. | [src](../../../core/services/tool_presentation_registry.py#L66) |
+| function | `project_side_tasks` | `(raw, *, principal)` | Semantic fallback for exact-owner side tasks; never expose raw fields. | [src](../../../core/services/tool_presentation_registry.py#L74) |
+| function | `project_routines` | `(raw, *, principal=…)` | Rutinelisten er ikke ejerfiltreret: kilden er allerede brugerens egne rutiner. | [src](../../../core/services/tool_presentation_registry.py#L98) |
+| function | `project_routine_change` | `(raw, *, principal=…)` | Create/edit-succes som enum-styret statuslinje (række 01/03/04); aldrig rå felter. | [src](../../../core/services/tool_presentation_registry.py#L118) |
+| function | `descriptor` | `(tool)` | Den registrerede kontrakt for et værktøj — None når værktøjet ikke har nogen. | [src](../../../core/services/tool_presentation_registry.py#L144) |
+| function | `label_for` | `(tool)` | Den server-ejede korttitel. None når værktøjet er uregistreret eller uden titel. | [src](../../../core/services/tool_presentation_registry.py#L149) |
+| function | `project` | `(tool, raw, *, principal)` | Én indgang: tjek konvolutten deskriptoren erklærer, og lad dens projektor formatere. | [src](../../../core/services/tool_presentation_registry.py#L155) |
+| function | `is_trivial` | `(tool, raw)` | Række 06: et ok-resultat uden noget at vise (tom liste) fortjener intet kort. | [src](../../../core/services/tool_presentation_registry.py#L182) |
+| function | `classify_outcome` | `(raw)` | (outcome, verification) ud fra en lukket enum — fail-closed. | [src](../../../core/services/tool_presentation_registry.py#L191) |
+| function | `project_outcome` | `(raw, *, subject=…)` | Sandfærdig, enum-styret statuslinje. Viser aldrig rå felter; subject renses og kappes. | [src](../../../core/services/tool_presentation_registry.py#L207) |
+| function | `unclassified_fields` | `(found, item)` | Felter i `item` som deskriptoren ikke har klassificeret (række 12) — deny by default. | [src](../../../core/services/tool_presentation_registry.py#L217) |
 
 ## `core/services/tool_result_aging.py`
 _Provider-agnostic tool-result aging for the visible agentic loop._
@@ -583,17 +611,4 @@ _Brugerdefinerbare tool-hooks som shell-kommandoer._
 | function | `ensure_loaded` | `(*, tving=…)` | Læs config én gang pr. proces. Returnerer True hvis hooks er aktive. | [src](../../../core/services/tool_shell_hooks.py#L400) |
 | function | `status` | `()` | Hvad er indlæst, og hvorfor ikke? Måling i stedet for formodning. | [src](../../../core/services/tool_shell_hooks.py#L449) |
 | function | `_nulstil_for_test` | `()` | Kun til tests: glem hvad der er indlæst, så en fixture kan styre det. | [src](../../../core/services/tool_shell_hooks.py#L468) |
-
-## `core/services/tool_tagger.py`
-_Tool tag taxonomy._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load_json` | `(p)` | — | [src](../../../core/services/tool_tagger.py#L39) |
-| function | `_ensure_loaded` | `()` | — | [src](../../../core/services/tool_tagger.py#L49) |
-| function | `get_tags` | `(tool_name)` | Return tags for `tool_name`. Overrides win over auto. Empty if unknown. | [src](../../../core/services/tool_tagger.py#L65) |
-| function | `get_pinned_set` | `()` | — | [src](../../../core/services/tool_tagger.py#L75) |
-| function | `invalidate_cache` | `()` | — | [src](../../../core/services/tool_tagger.py#L80) |
-| function | `bootstrap_tags` | `(*, dry_run=…)` | Use cheap-lane LLM to generate domain tags for every registered tool. | [src](../../../core/services/tool_tagger.py#L85) |
-| function | `build_tool_tagger_surface` | `()` | Mission Control-surface: hvor mange vaerktoejer er tagget, overstyret og pinnet? | [src](../../../core/services/tool_tagger.py#L149) |
 

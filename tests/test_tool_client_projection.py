@@ -105,7 +105,7 @@ def test_history_card_without_a_registered_label_is_omitted(isolated_runtime, mo
     from core.services import tool_client_projection
 
     block = {'type': 'tool_result', 'registered_card': {
-        'type': 'registered_tool_card', 'version': 1, 'id': 'a' * 32, 'session_id': 's1',
+        'type': 'registered_tool_card', 'version': 1, 'schema': 'x', 'id': 'a' * 32, 'session_id': 's1',
         'run_id': 'visible-' + 'b' * 32, 'tool': 'ukendt_værktøj', 'text': 'SKJULT', 'proof': 'c' * 64}}
     session = {'messages': [{'id': 'message-' + 'c' * 32, 'role': 'assistant', 'content': 'x',
                              'content_json': [block]}]}

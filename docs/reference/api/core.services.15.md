@@ -383,8 +383,9 @@ _One bounded, client-reported degradation at an active run checkpoint._
 | function | `observed_render_confirmation` | `(run, turn)` | Læs positiv renderkvittering (rendered/interactive_ready), ikke-destruktivt. | [src](../../../core/services/flade_active_recovery.py#L124) |
 | function | `_tekst_uden_flader` | `(round_text)` | Det modellen skrev uden om fladeblokke — kun dét er et tekstalternativ. | [src](../../../core/services/flade_active_recovery.py#L137) |
 | function | `note_render_correction_outcome` | `(run, turn, *, round_text, released)` | Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang. | [src](../../../core/services/flade_active_recovery.py#L144) |
-| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L169) |
-| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L193) |
+| function | `note_render_correction_failed` | `(run, turn)` | Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt. | [src](../../../core/services/flade_active_recovery.py#L169) |
+| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L184) |
+| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L208) |
 
 ## `core/services/flade_adoption.py`
 _Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._

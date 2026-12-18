@@ -304,6 +304,14 @@ _The single authorization matrix for Routine records._
 | function | `authorize` | `(principal, action, record)` | Evaluate access without decrypting or including record content in reasons. | [src](../../../core/services/routine_authorization.py#L48) |
 | function | `require_authorized` | `(principal, action, record)` | — | [src](../../../core/services/routine_authorization.py#L95) |
 
+## `core/services/routine_change_card.py`
+_Producent for rutine create/edit-succeskort (acceptrække 01/03/04)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_result` | `(view, *, readback=…, read_back_attempted=…)` | Rapporteret udfald → registerets enum-konvolut. Fail-closed: manglende view → status error. | [src](../../../core/services/routine_change_card.py#L16) |
+| function | `present_routine_change` | `(view, *, actor=…)` | Læs tilbage via RoutineService, byg resultat og aflever til kortvejen. Returnerer resultatet. | [src](../../../core/services/routine_change_card.py#L34) |
+
 ## `core/services/routine_classification.py`
 _Klassifikation af en rutine ved oprettelsen — valget, ikke gættet._
 
@@ -485,14 +493,4 @@ _Durable session authority epoch for the opt-in pause/source pilots._
 | function | `verify_shared` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L102) |
 | function | `verify` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L110) |
 | function | `current` | `(conn, session_id)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L117) |
-
-## `core/services/routine_pause_reconciliation.py`
-_Transactional, owner-scoped reconciliation of a pause outbox entry._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `reconcile` | `(approval_id, *, require_source=…)` | Project one committed event and its receipt in the same transaction. | [src](../../../core/services/routine_pause_reconciliation.py#L17) |
-| function | `_project_locked` | `(conn, intent, claims, routine, key, authority_valid)` | — | [src](../../../core/services/routine_pause_reconciliation.py#L35) |
-| function | `reconcile_committed` | `(approval_id)` | Recover a committed source-bound event using current database authority. | [src](../../../core/services/routine_pause_reconciliation.py#L84) |
-| function | `reconcile_batch` | `(after=…, *, limit=…, should_stop=…)` | Advance a bounded cursor even when individual events are invalid. | [src](../../../core/services/routine_pause_reconciliation.py#L117) |
 

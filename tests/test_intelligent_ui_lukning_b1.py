@@ -1,6 +1,6 @@
 """Lukning B1 — acceptscenarie 02, 06, 07, 17, 23 (Intelligent UI vNext).
 
-Kun målinger; ingen produktionskode ændret. Se
+Målinger; 06 er lukket i D1 (xfail fjernet). Se
 docs/audits/data/2026-12-18-intelligent-ui-lukning-b1/resultat.md.
 """
 from __future__ import annotations
@@ -67,7 +67,6 @@ def test_02_failure_result_gives_no_success_card(card_env, raw):
 
 
 # ---------------------------------------------------------------- 06
-@pytest.mark.xfail(strict=True, reason='06 hul: tom liste giver kort "Ingen rutiner at vise." (remember_native undertrykker kun ikke-ok/REFUSAL)')
 def test_06_trivial_empty_list_suppresses_card(card_env):
     """Tom liste = trivielt svar: intet kort i _pending, men registreret tool med data giver kort."""
     uid, sid = card_env

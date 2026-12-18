@@ -839,7 +839,10 @@ class FladeReleaseGate:
         released, certified = self._frigiv_certified(blok)
         if self._fail_closed and not certified:
             if self._degraderet == before:
+                # Tidlig fail-closed-afvisning uden at guarden degraderede (og
+                # dermed tællede) blokken: tæl den her, ellers er den usynlig.
                 self._degraderet += 1
+                self._noter_gate_fejl()
             self._noter_fejl(blok)
             return _DEGRADERET, False
         return released, certified

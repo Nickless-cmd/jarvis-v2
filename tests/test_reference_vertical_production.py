@@ -26,9 +26,15 @@ from core.services import reference_contract as rc
 
 
 @pytest.fixture()
-def prod(monkeypatch, isolated_runtime):
+def prod(monkeypatch, isolated_runtime, tmp_path):
     """Produktionskontekst UDEN harness: kontrakten er fail-closed."""
+    from core.services import tool_result_store
     from core.services.reference_contract import test_harness
+
+    # TOOL_RESULTS_DIR bindes ved import; isolated_runtime flytter kun HOME.
+    # Uden denne skrev testen i den ÆGTE ~/.jarvis-v2/tool_results (række 09:
+    # OSError på read-only FS, og i drift forurening af live-state).
+    monkeypatch.setattr(tool_result_store, "TOOL_RESULTS_DIR", tmp_path / "tool-results")
 
     with test_harness(False):
         yield monkeypatch

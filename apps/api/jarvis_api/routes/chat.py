@@ -1049,6 +1049,19 @@ async def chat_stream(request: ChatStreamRequest, http_request: Request = None) 
     )
 
 
+def _kraev_svarer(uid) -> str | None:
+    """Række 60: en tom principal må ikke springe ejertjekket over. Kræves auth
+    (JARVISX_AUTH_REQUIRED), afvises kald uden verificeret principal med 401; i
+    single-user dev-tilstand (auth slået fra) bevares den gamle None-adfærd."""
+    svarer = str(uid or "").strip()
+    if svarer:
+        return svarer
+    from core.runtime.jarvisx_auth import auth_required
+    if auth_required():
+        raise HTTPException(status_code=401, detail="Verificeret principal kræves for at afgøre en godkendelse")
+    return None
+
+
 @router.post("/approvals/{approval_id}/approve")
 async def chat_approve_tool(approval_id: str) -> dict:
     """Approve a pending tool approval and run it. Resolves in a thread (deadlock-
@@ -1067,7 +1080,7 @@ async def chat_approve_tool(approval_id: str) -> dict:
     # Fase 4: HVEM svarer. Uden den kunne enhver autentificeret kalder godkende
     # et hvilket som helst kort ved at kende dets id.
     from core.identity.workspace_context import current_user_id
-    _svarer = str(current_user_id() or "").strip() or None
+    _svarer = _kraev_svarer(current_user_id())
     result = await asyncio.to_thread(
         lambda: resolve_pending_approval(approval_id, approved=True,
                                          answered_by=_svarer))
@@ -1087,7 +1100,7 @@ async def chat_deny_tool(approval_id: str) -> dict:
     require_decision_contract()
     import asyncio
     from core.identity.workspace_context import current_user_id
-    _svarer = str(current_user_id() or "").strip() or None
+    _svarer = _kraev_svarer(current_user_id())
     result = await asyncio.to_thread(
         lambda: resolve_pending_approval(approval_id, approved=False,
                                          answered_by=_svarer))

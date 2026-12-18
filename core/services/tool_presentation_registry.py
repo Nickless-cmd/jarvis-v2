@@ -42,6 +42,25 @@ class Descriptor:
     label: str = ''
     #: Felter projektoren må vise pr. klasse (række 12). Alt andet er uklassificeret → afvist.
     field_classes: tuple[tuple[str, str], ...] = ()
+    #: 'list' = liste under list_key; 'outcome' = enkelt create/edit-udfald styret af OUTCOMES/VERIFICATIONS (række 01).
+    kind: str = 'list'
+    #: True: element/resultat med uklassificeret felt afvises (række 12). False: kilden er en rå række
+    #: (side_tasks) — uklassificerede felter strippes fra visningen; projektoren læser kun `fields`.
+    strict: bool = True
+
+
+def schema_hash(found: Descriptor) -> str:
+    """Stabil hash af den kontrakt et kort er signeret mod (række 07).
+
+    Dækker værktøj, version, komponent, felter, feltklasser, listenøgle og art. Ændres
+    kontrakten uden versionsbump, ændres hashen alligevel — og gamle kort afvises.
+    """
+    import hashlib
+    import json
+    body = json.dumps([found.tool, found.version, found.component, found.audience, list(found.fields),
+                       [list(pair) for pair in found.field_classes], found.list_key, found.kind, found.strict],
+                      ensure_ascii=False, separators=(',', ':'))
+    return hashlib.sha256(body.encode('utf-8')).hexdigest()[:32]
 
 
 def _envelope(raw: Any, list_key: str) -> list | None:
@@ -96,11 +115,30 @@ def project_routines(raw: Any, *, principal: str = '') -> str:
     return '\n'.join(lines) + ('\nFlere rutiner findes.' if raw.get('more') is True else '')
 
 
+def project_routine_change(raw: Any, *, principal: str = '') -> str:
+    """Create/edit-succes som enum-styret statuslinje (række 01/03/04); aldrig rå felter."""
+    del principal
+    if not isinstance(raw, dict):
+        return REFUSAL
+    if classify_outcome(raw)[0] == 'failed':
+        return REFUSAL
+    name = raw.get('name') if isinstance(raw.get('name'), str) else ''
+    return project_outcome(raw, subject=name)
+
+
 SIDE_TASKS = Descriptor('list_side_tasks', 1, 'native_tool_text.v1', 'owner',
-                        ('title', 'status'), 'side_tasks', project_side_tasks, 'Sideopgaver')
+                        ('title', 'status'), 'side_tasks', project_side_tasks, 'Sideopgaver',
+                        field_classes=(('title', 'text'), ('status', 'enum'), ('owner_user_id', 'scope')),
+                        strict=False)
 ROUTINES = Descriptor('list_my_routines', 1, 'native_tool_text.v1', 'owner',
-                      ('name', 'status'), 'items', project_routines, 'Rutiner')
-REGISTRY = {descriptor.tool: descriptor for descriptor in (SIDE_TASKS, ROUTINES)}
+                      ('name', 'status'), 'items', project_routines, 'Rutiner',
+                      field_classes=(('name', 'text'), ('status', 'enum')))
+#: Rutine create/edit-succes (01). Kun `name` er fritekst; udfald/verifikation er lukkede enums.
+ROUTINE_CHANGE = Descriptor('routine_change', 1, 'native_tool_text.v1', 'owner',
+                            ('name', 'outcome', 'verified'), '', project_routine_change, 'Rutineændring',
+                            field_classes=(('name', 'text'), ('outcome', 'enum'), ('verified', 'bool')),
+                            kind='outcome')
+REGISTRY = {descriptor.tool: descriptor for descriptor in (SIDE_TASKS, ROUTINES, ROUTINE_CHANGE)}
 
 
 def descriptor(tool: object) -> Descriptor | None:
@@ -123,9 +161,31 @@ def project(tool: object, raw: Any, *, principal: str) -> str | None:
     found = descriptor(tool)
     if found is None:
         return None
-    if _envelope(raw, found.list_key) is None:
+    if found.kind == 'outcome':
+        if not isinstance(raw, dict) or raw.get('status') != 'ok' or unclassified_fields(
+                found, {k: v for k, v in raw.items() if k != 'status'}):
+            return REFUSAL
+        return found.projector(raw, principal=principal)
+    items = _envelope(raw, found.list_key)
+    if items is None:
         return REFUSAL
+    # Række 12: et element med et uklassificeret felt afvises (deny by default) — pr. element,
+    # så øvrige klassificerede elementer stadig vises. Er intet tilbage, afvises hele resultatet.
+    clean = [item for item in items if not found.strict or not unclassified_fields(found, item)]
+    if len(clean) != len(items):
+        if not clean:
+            return REFUSAL
+        raw = {**raw, found.list_key: clean}
     return found.projector(raw, principal=principal)
+
+
+def is_trivial(tool: object, raw: Any) -> bool:
+    """Række 06: et ok-resultat uden noget at vise (tom liste) fortjener intet kort."""
+    found = descriptor(tool)
+    if found is None or found.kind != 'list':
+        return False
+    items = _envelope(raw, found.list_key)
+    return items is not None and not any(isinstance(item, dict) for item in items)
 
 
 def classify_outcome(raw: Any) -> tuple[str, str]:

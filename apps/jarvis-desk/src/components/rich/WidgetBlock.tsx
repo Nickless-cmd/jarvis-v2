@@ -114,7 +114,7 @@ export const WidgetPrompt = createContext<
 // No current browser boundary proves the iframe document after navigation.
 function widgetBridgeVerified(): boolean { return false }
 
-function WidgetBlockUnverified({ block, config }: {
+export function WidgetBlockUnverified({ block, config }: {
   block: WidgetBlok
   config: ApiConfig
 }) {

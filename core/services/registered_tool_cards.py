@@ -48,13 +48,13 @@ def _scope(session_id: str):
 def _encoded(card: dict, scope: tuple) -> bytes:
     principal, workspace, epoch, _ = scope
     fields = [principal, workspace, epoch, card['session_id'], card['run_id'], card['id'],
-              card['tool'], card['text']]
+              card['tool'], card['text'], card.get('schema')]
     return json.dumps(fields, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
 
 def remember_native(tool: str, raw: object) -> None:
     from core.services.tool_execution_trace import current_execution_scope
-    from core.services.tool_presentation_registry import REFUSAL, descriptor, project
+    from core.services.tool_presentation_registry import REFUSAL, descriptor, is_trivial, project, schema_hash
     from core.services.tool_client_projection import _enabled
     from core.tools.tool_scoping import current_tool_scope
 
@@ -70,11 +70,13 @@ def remember_native(tool: str, raw: object) -> None:
     scope = _scope(session_id)
     if not scope or not isinstance(raw, dict) or raw.get('status') != 'ok':
         return
+    if is_trivial(tool, raw):
+        return  # række 06: tomt/trivielt resultat → intet kort, tekstsvaret står alene
     text = project(tool, raw, principal=scope[0])
     if text is None or text == REFUSAL:
         return
-    card = {'type': 'registered_tool_card', 'version': declared.version, 'id': uuid.uuid4().hex,
-            'session_id': session_id, 'run_id': run, 'tool': tool, 'text': text}
+    card = {'type': 'registered_tool_card', 'version': declared.version, 'schema': schema_hash(declared),
+            'id': uuid.uuid4().hex, 'session_id': session_id, 'run_id': run, 'tool': tool, 'text': text}
     card['proof'] = hmac.new(scope[3], _encoded(card, scope), hashlib.sha256).hexdigest()
     from core.services.flade_surface_provenance import stream_capability
     capability = stream_capability.get()
@@ -100,12 +102,13 @@ def lookup_native(*, session_id: str, run_id: str, call_id: str) -> dict | None:
 
 
 def verify_card(card: object, *, session_id: str) -> bool:
-    if not isinstance(card, dict) or set(card) != {'type', 'version', 'id', 'session_id', 'run_id', 'tool', 'text', 'proof'}:
+    if not isinstance(card, dict) or set(card) != {'type', 'version', 'schema', 'id', 'session_id', 'run_id', 'tool', 'text', 'proof'}:
         return False
-    from core.services.tool_presentation_registry import descriptor
+    from core.services.tool_presentation_registry import descriptor, schema_hash
 
     declared = descriptor(card['tool'])
     if (card['type'] != 'registered_tool_card' or declared is None
+            or card['schema'] != schema_hash(declared)
             or type(card['version']) is not int or card['version'] != declared.version
             or card['session_id'] != session_id
             or not isinstance(card['id'], str) or not re.fullmatch(r'[0-9a-f]{32}', card['id'])

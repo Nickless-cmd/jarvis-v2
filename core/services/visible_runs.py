@@ -3988,6 +3988,25 @@ async def _stream_visible_run(
                             )
                         except Exception:
                             pass
+                        # Scenarie 24: faldt modelkaldet i SELVE korrektionsrunden,
+                        # er fladens udfald ukendt — den oprindelige flade leveres
+                        # med den faste ærlige notits, aldrig som en succes.
+                        try:
+                            from core.services.flade_active_recovery import (
+                                note_render_correction_failed as _rf_failed,
+                                active_render_notice as _rf_notice_fn,
+                            )
+                            _rf_failed(run, _turn)
+                            _rf_notice = _rf_notice_fn(run, _turn)
+                            if _rf_notice:
+                                _turn.add_text(_rf_notice)
+                                _all_followup_parts.append(_rf_notice)
+                                yield _sse("delta", {
+                                    "type": "delta", "run_id": run.run_id,
+                                    "delta": _rf_notice,
+                                })
+                        except Exception:
+                            logger.warning("render-correction-fejl-notits fejlede", exc_info=True)
                         _outcome_state.mark("interrupted", finalized=False)
                         _outcome_state.set_error(str(_interruption.get("error") or _failure_summary))
                         _agentic_loop_exit_reason = f"interrupted:{_failure_summary}"
@@ -6347,6 +6366,15 @@ async def _stream_visible_run(
                     )
             except Exception:
                 logger.warning("render-feedback fejlede", exc_info=True)
+                # Scenarie 24: en fejl i selve korrektionsrunden efterlader
+                # udfaldet ukendt (notitsen tilføjes ved terminal levering).
+                try:
+                    from core.services.flade_active_recovery import (
+                        note_render_correction_failed as _rf_failed_fp,
+                    )
+                    _rf_failed_fp(run, _turn)
+                except Exception:
+                    pass
 
         from core.services.visible_run_cost import bogfoer_koerslens_omkostning
         bogfoer_koerslens_omkostning(

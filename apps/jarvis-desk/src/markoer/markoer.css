@@ -135,3 +135,13 @@ body,
   background: #eafffb;
   box-shadow: 0 0 6px rgba(63, 199, 180, 0.9);
 }
+
+/* Reduceret bevægelse (acceptscenarie 73): ringen springer ikke i skala — den
+   toner kun ud som prikken. Midten ligger i transformen, som keyframen ellers
+   bærer, så den sættes her. */
+@media (prefers-reduced-motion: reduce) {
+  .markoer-ring {
+    animation-name: markoer-prik-fade;
+    transform: translate(-50%, -50%);
+  }
+}

@@ -28,6 +28,12 @@ const LEVERANCE_ETIKET: Record<'leveret' | 'igang' | 'blokeret' | 'naeste', stri
 }
 
 
+// Tekst kun for hjælpeteknologi: klippet til ét punkt, men stadig i tilgængelighedstræet.
+const SKJULT_TIL_SKAERMLAESER = {
+  position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, overflow: 'hidden',
+  clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
+} as const
+
 function Heading({ title }: { title: string }) { return title ? <h4 className="native-rich-title">{title}</h4> : null }
 
 /** Må `control` og `form` vises her? Chat og Code giver eksplicit tilladelse;
@@ -750,12 +756,30 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     if (!aktiv) return null
     return <section className="native-rich native-tabs" aria-label={spec.title || 'Faner'}>
       <Heading title={spec.title} />
-      <div className="native-tabs-liste" role="tablist">
+      <div className="native-tabs-liste" role="tablist" aria-label={spec.title || 'Faner'}
+        onKeyDown={(e) => {
+          // ARIA tabs-mønstret (acceptscenarie 71): piletaster, Home og End
+          // flytter valget og fokus; kun den valgte fane står i tab-rækkefølgen.
+          const n = spec.tabs.length
+          const naeste = e.key === 'ArrowRight' ? (idx + 1) % n
+            : e.key === 'ArrowLeft' ? (idx - 1 + n) % n
+            : e.key === 'Home' ? 0
+            : e.key === 'End' ? n - 1
+            : -1
+          if (naeste < 0) return
+          e.preventDefault()
+          setValgtFane(naeste)
+          const knapper = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')
+          knapper[naeste]?.focus()
+        }}>
         {spec.tabs.map((t, i) => <button type="button" role="tab" key={`${t.label}-${i}`}
-          aria-selected={i === idx} className={i === idx ? 'native-tab aktiv' : 'native-tab'}
+          id={`${widgetInstanceId}-fane-${i}`} aria-controls={`${widgetInstanceId}-panel`}
+          aria-selected={i === idx} tabIndex={i === idx ? 0 : -1}
+          className={i === idx ? 'native-tab aktiv' : 'native-tab'}
           onClick={() => setValgtFane(i)}>{t.label}</button>)}
       </div>
-      <div className="native-tabs-indhold" role="tabpanel">
+      <div className="native-tabs-indhold" role="tabpanel" id={`${widgetInstanceId}-panel`}
+        aria-labelledby={`${widgetInstanceId}-fane-${idx}`}>
         {aktiv.children.map((c, i) => <FladeNode key={`${idx}-${c.type}-${i}`} spec={c} />)}
       </div>
     </section>
@@ -829,7 +853,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     return <section className="native-rich native-chart" aria-label={spec.title || 'Graf'}>
       <Heading title={spec.title} />
       <svg viewBox={`0 0 ${B} ${H}`} className="native-chart-svg" role="img"
-        aria-label={`${spec.kind === 'bar' ? 'Søjler' : 'Linje'}: ${spec.series.map((s) => s.name).join(', ')}`}>
+        aria-label={`${spec.kind === 'bar' ? 'Søjler' : 'Linje'}: ${spec.series.map((s, si) => `${s.name || `Serie ${si + 1}`} ${s.values.slice(0, 12).map((v, i) => `${spec.labels[i] ? `${spec.labels[i]} ` : ''}${v}`).join(', ')}`).join('; ')}`}>
         {gitter.map((v, gi) => {
           const y = py(v)
           return <g key={`g${gi}`}>
@@ -958,8 +982,9 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       <Heading title={spec.title} />
       <ul className="native-tree-liste">
         {spec.items.map((x, i) => <li key={`${x.name}-${i}`} className={`native-tree-item native-tree-${x.kind}`}
-          style={{ paddingLeft: `${x.depth * 16}px` }}>
+          aria-level={x.depth + 1} style={{ paddingLeft: `${x.depth * 16}px` }}>
           <span className="native-tree-navn">{x.name}</span>
+          <span style={SKJULT_TIL_SKAERMLAESER}>{x.kind === 'dir' ? ' (mappe)' : ' (fil)'}</span>
           {x.note && <small className="native-tree-note">{x.note}</small>}
         </li>)}
       </ul>

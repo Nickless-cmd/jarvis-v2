@@ -186,7 +186,7 @@ def noter_widget(*, titel: str = "") -> None:
 def maal(dage: int = 7, kendte_typer: frozenset[str] | None = None) -> dict[str, Any]:
     """Aggregér adoption og ekspressivitet over de seneste ``dage`` dage."""
     dage = max(1, int(dage or 7))
-    svar = med = widgets = valg_i_alt = kval = bygget = 0
+    svar = med = widgets = valg_i_alt = kval = bygget = neg = neg_bygget = 0
     typer: dict[str, int] = {}
     felter: dict[str, dict[str, int]] = {}
     uparsebare = 0
@@ -242,6 +242,11 @@ def maal(dage: int = 7, kendte_typer: frozenset[str] | None = None) -> dict[str,
                 kval += 1
                 if p.get("bygget"):
                     bygget += 1
+            else:
+                # Live negativ kontrol: valget afgjorde «ingen flade».
+                neg += 1
+                if p.get("bygget"):
+                    neg_bygget += 1  # unødvendigt visuelt trods negativt valg
         elif h == "widget":
             widgets += 1
     if any(count >= _MAKS_PR_DAG for count in poster_pr_dag.values()):
@@ -258,6 +263,9 @@ def maal(dage: int = 7, kendte_typer: frozenset[str] | None = None) -> dict[str,
         "valg_kvalificerende": kval,
         "valg_bygget": bygget,
         "adoption_pct": round(100.0 * bygget / kval, 1) if kval else 0.0,
+        "valg_negative": neg,
+        "valg_negative_med_flade": neg_bygget,
+        "unoedvendige_visuelle_pct": round(100.0 * neg_bygget / neg, 1) if neg else 0.0,
         "widgets": widgets,
         "uparsebare_blokke": uparsebare,
         "typer": dict(sorted(typer.items(), key=lambda kv: -kv[1])),

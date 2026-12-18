@@ -84,3 +84,22 @@ def test_noter_svar_gemmer_ikke_ukontrolleret_run_id(log, monkeypatch):
     fa.noter_svar(BLOK, run_id=run.run_id)
     assert "run_id" not in json.loads(log.read_text().splitlines()[0])
     assert hasattr(o, "_persist_session_assistant_message")
+
+
+def test_live_negative_kontroller_taelles_og_adoption_er_adskilt(log):
+    """Række 82: negative valg (ingen flade) tælles live; bygget trods negativt valg er «unødvendigt visuelt»."""
+    fa.noter_valg(opgave="smalltalk", valg="prosa", bygget=False, flade=None)
+    fa.noter_valg(opgave="smalltalk", valg="prosa", bygget=False, flade=None)
+    fa.noter_valg(opgave="smalltalk", valg="prosa", bygget=True, flade=None)  # afvigelse
+    fa.noter_valg(opgave="sammenlign", valg="comparison", bygget=True, flade="comparison")
+    m = fa.maal()
+    assert (m["valg_negative"], m["valg_negative_med_flade"]) == (3, 1)
+    assert m["unoedvendige_visuelle_pct"] == 33.3
+    # negative valg forurener ikke adoption
+    assert (m["valg_kvalificerende"], m["valg_bygget"], m["adoption_pct"]) == (1, 1, 100.0)
+
+
+def test_ingen_negative_valg_giver_nul_ikke_division(log):
+    fa.noter_valg(opgave="x", valg="comparison", bygget=True, flade="comparison")
+    m = fa.maal()
+    assert (m["valg_negative"], m["unoedvendige_visuelle_pct"]) == (0, 0.0)

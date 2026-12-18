@@ -568,3 +568,58 @@ def test_tre_agent_statusopdateringer_via_live_kilde_uden_modelkald(pj, monkeypa
     assert revs == [1, 2, 3], revs
     assert buckets == ["queued", "active", "waiting_for_approval"], buckets
     assert model == [] and netkald == []
+
+
+def test_row51_tre_agentopdateringer_gennem_rigtig_sse_endpoint_uden_modelkald(pj, monkeypatch):
+    """Række 51 end-to-end: den RIGTIGE `/widgets/live/agents`-stream leverer tre data-rammer (rev 1→2→3)
+    for tre DB-statusskift, og ingen modelkald / netforbindelse sker. Uændret status giver heartbeat, ikke data."""
+    import asyncio
+    import socket
+
+    from apps.api.jarvis_api.routes import widgets_live as live
+    from core.identity import workspace_context
+    from core.services import cheap_provider_runtime_selection as cheap
+
+    pj.on()
+    netkald: list = []
+    monkeypatch.setattr(socket.socket, "connect",
+                        lambda self, *a, **k: netkald.append(a) or (_ for _ in ()).throw(OSError("net spaerret")))
+    model: list = []
+    monkeypatch.setattr(cheap, "execute_public_safe_cheap_lane", lambda **k: model.append(k) or {})
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: A)
+    monkeypatch.setattr(workspace_context, "current_role", lambda: "owner")
+    live._REV.clear(); live._HASH.clear()
+    pj.agent("a1", run="queued")
+
+    real_sleep = asyncio.sleep
+    steps = {"n": 0}
+    transitions = [("running", "active"), ("running", "active"), ("waiting_for_approval", "waiting")]
+
+    async def fast_sleep(_s):
+        # Hvert poll-tick: skift status i DB (andet tick er en uændret status -> heartbeat).
+        run, asg = transitions[steps["n"]]
+        steps["n"] += 1
+        conn = pj.c_._conn()
+        conn.execute("UPDATE agent_runs SET status=? WHERE assignment_id IN "
+                     "(SELECT assignment_id FROM agent_assignments WHERE agent_id='a1')", (run,))
+        conn.execute("UPDATE agent_assignments SET status=? WHERE agent_id='a1'", (asg,))
+        conn.commit()
+        await real_sleep(0)
+
+    async def drive():
+        resp = await live.widgets_live("agents", interval_s=2, instans="flade-1")
+        it = resp.body_iterator
+        frames = []
+        monkeypatch.setattr(live.asyncio, "sleep", fast_sleep)
+        for _ in range(4):
+            raw = await anext(it)
+            frames.append(json.loads(raw.removeprefix("data: ").strip()))
+        await it.aclose()
+        return frames
+
+    frames = asyncio.run(drive())
+    kinds = [(f["type"], f["revision"]) for f in frames]
+    assert kinds == [("data", 1), ("data", 2), ("heartbeat", 2), ("data", 3)], kinds
+    datas = [f for f in frames if f["type"] == "data"]
+    assert [d["data"]["agents"][0]["bucket"] for d in datas] == ["queued", "active", "waiting_for_approval"]
+    assert model == [] and netkald == []

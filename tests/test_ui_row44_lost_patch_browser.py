@@ -21,6 +21,7 @@ def test_lost_patch_resync_in_chromium(isolated_runtime, monkeypatch, vite_url, 
     from apps.api.jarvis_api.routes.chat import router as chat_router
     from core.identity import user_db
     from core.identity.workspace_context import reset_context, set_context
+    from core.runtime import db_core
     from core.runtime.jarvisx_auth import issue_token
     from core.services import chat_sessions, run_event_log, tool_client_projection
     from core.services.projected_sse_output import project_sse_stream
@@ -29,6 +30,7 @@ def test_lost_patch_resync_in_chromium(isolated_runtime, monkeypatch, vite_url, 
     monkeypatch.setenv('JARVISX_AUTH_REQUIRED', '1')
     monkeypatch.setenv('JARVISX_AUTH_SECRET', 'a' * 64)  # pragma: allowlist secret
     monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    db_core.set_runtime_state_value('chat_crypto_v2_write_pilot', True)
     user = user_db.create_user(email='row44@example.test', name='R44', password='password123')  # pragma: allowlist secret
     scope = dict(user_id=user['user_id'], workspace_name=user['workspace'], role='member')
     token = issue_token(user_id=user['user_id'], role='member')['token']
@@ -96,6 +98,8 @@ def test_lost_patch_resync_in_chromium(isolated_runtime, monkeypatch, vite_url, 
     server, thread, api_url = _start_uvicorn(app)
     try:
         page = browser.new_page()
+        pageerrors: list[str] = []
+        page.on('pageerror', lambda err: pageerrors.append(str(err)))
         try:
             query = urlencode(dict(api=api_url, token=token, session=sid))
             page.goto(f'{vite_url}/flade-row44-proeve.html?{query}')
@@ -111,6 +115,7 @@ def test_lost_patch_resync_in_chromium(isolated_runtime, monkeypatch, vite_url, 
             assert 'message_stop' in ''.join(wire)
             if scenario == 'relay_gap':
                 assert '"resume_idx": 1' in ''.join(wire)
+            assert pageerrors == [], f'pageerrors: {pageerrors}'
         finally:
             page.close()
     finally:

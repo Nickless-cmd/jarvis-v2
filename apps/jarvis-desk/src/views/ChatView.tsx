@@ -1428,6 +1428,7 @@ export function ChatView({
                 role="assistant" blocks={withoutPauseAsk(liveChatBlokke(stream))} density="compact" streaming={streaming}
                 finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter}
                 tankeResumeer={stream.tankeResumeer} config={raekkeConfig}
+                sessionId={sessionId}
                 tokens={stream.usage.output}
                 paceFinalAnswer={afslutterSvarPacing}
                 onAnswerPaced={markerSvarPacet} />

@@ -240,7 +240,17 @@ def run(mode: str) -> dict:
                 assert len(stream_requests) == 1
                 first = stream_requests[0].post_data_json
                 assert 'selected_surface' not in first
-                page.get_by_role('button', name='Vis flade-ID’er', exact=True).first.wait_for(timeout=20000)
+                page.reload()  # live row has no run id after the turn; the persisted row does
+                try:
+                        page.get_by_role('button', name='Vis flade-ID’er', exact=True).first.wait_for(timeout=20000)
+                except Exception:
+                    (OUTPUT / 'row54.html').write_text(page.content())
+                    (OUTPUT / 'row54-body.txt').write_text(page.inner_text('body'))
+                    sid = stream_requests[0].post_data_json['session_id']
+                    r = context.request.get(f'{ORIGIN}/chat/sessions/{sid}', headers={'Authorization': f'Bearer {token}', 'X-Jarvis-Klient': 'desk'})
+                    (OUTPUT / 'row54-session.json').write_text(r.text()[:6000])
+                    (OUTPUT / 'row54-buttons.txt').write_text('\n'.join(b.inner_text() for b in page.get_by_role('button').all()))
+                    raise
                 with page.expect_response(lambda response: response.url.endswith('/surface-identities')) as disclosure:
                     page.get_by_role('button', name='Vis flade-ID’er', exact=True).first.click()
                 identity_response = disclosure.value
@@ -372,30 +382,32 @@ def run(mode: str) -> dict:
                 expected = 'Fixture sideopgave' if os.environ['FIXTURE_REGISTERED_CARD'] == 'side_tasks' else 'Fixture rutine'
                 catalog_unknown = (os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1'
                                    or os.environ.get('FIXTURE_CATALOG_UNKNOWN_SERVER') == '1')
-                if catalog_unknown:
-                    # Scenario 90: the card itself must NOT be delivered; the verified
-                    # text alternative must be. Wait for the terminal frame, then check
-                    # the stream (not the history response) for the text fallback.
-                    for _ in range(60):
-                        if 'event: message_stop' in wire:
-                            break
-                        page.wait_for_timeout(500)
-                    assert expected in wire, 'text fallback absent from wire'
-                else:
-                    assert expected in wire, 'registered card absent from wire'
-                    page.get_by_text(expected, exact=False).first.wait_for(timeout=20000)
                 card_region_name = 'Sideopgaver' if os.environ['FIXTURE_REGISTERED_CARD'] == 'side_tasks' else 'Rutiner'
-                if os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1':
-                    assert 'registered_tool_card' not in wire, 'card delivered to a client announcing an unknown catalog'
-                    assert 'event: content_block_start' in wire, 'text fallback block missing from wire'
                 if catalog_unknown:
-                    # Scenario 90: an unknown catalog version must fall back to readable
-                    # plain text — never mount a card the client cannot render.
+                    if os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1':
+                        assert stream_requests[-1].header_value('x-jarvis-ui-catalog') == '999'
+                        assert not any(event.get('kind') == 'registered_tool_card' for event in events)
+                        text_indices = {event['index'] for event in events
+                                        if event.get('type') == 'content_block_start'
+                                        and event.get('content_block', {}).get('type') == 'text'}
+                        assert any(expected in ''.join(event.get('delta', {}).get('text', '')
+                                                       for event in events
+                                                       if event.get('type') == 'content_block_delta'
+                                                       and event.get('index') == index)
+                                   for index in text_indices), 'text fallback absent from wire'
+                    else:
+                        assert any(event.get('kind') == 'registered_tool_card'
+                                   and event.get('payload', {}).get('catalog_version') == 999
+                                   and expected in event.get('payload', {}).get('result', '')
+                                   for event in events), 'unknown server card absent from wire'
+                    page.get_by_text(expected, exact=False).first.wait_for(state='visible', timeout=20000)
                     assert page.get_by_role('region', name=card_region_name).count() == 0, 'card mounted despite unknown catalog version'
                     assert all(item['status'] < 500 for item in history_statuses), f'history returned a server error: {history_statuses}'
                     for secret in ('FIXTURE_TASK_SECRET', 'FIXTURE_ROUTINE_SECRET', 'FIXTURE_FOREIGN_SECRET'):
-                        assert secret not in wire, 'unclassified fixture field reached wire'
+                        assert secret not in wire and secret not in page.locator('body').inner_text(), 'unclassified fixture field reached client'
                 else:
+                    assert expected in wire, 'registered card absent from wire'
+                    page.get_by_text(expected, exact=False).first.wait_for(timeout=20000)
                     page.set_viewport_size({'width': 390, 'height': 844})
                     page.keyboard.press('Tab')
                     card = page.get_by_role('region', name=card_region_name)
@@ -414,6 +426,7 @@ def run(mode: str) -> dict:
                         && style.animationName === 'none';
                 })"""), 'fixture surface still animates with reduced motion'
             page.screenshot(path=str(OUTPUT / f'{mode}-before-reload.png'))
+            history_count_before_reload = len(history_responses)
             page.reload(wait_until='domcontentloaded')
             try:
                 wait_for_ui(page)
@@ -461,20 +474,28 @@ def run(mode: str) -> dict:
                 assert decisions == ['POST'], f'decision repeated after reload: {decisions}'
             elif os.environ.get('FIXTURE_REGISTERED_CARD'):
                 if os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1' or os.environ.get('FIXTURE_CATALOG_UNKNOWN_SERVER') == '1':
-                    # Tekst-fallbacket viser ikke kortets titel i DOM'en; vent på at
-                    # historikken er hentet og at kort-regionen ikke er mountet.
-                    page.wait_for_timeout(3000)
-                    (OUTPUT / f'{mode}-catalog-rewrite.json').write_text(json.dumps(page.evaluate('window.__catalogRewrite || null')))
-                    regions = page.get_by_role('region', name=card_region_name)
-                    if regions.count():
-                        (OUTPUT / f'{mode}-card-after-reload.json').write_text(json.dumps({
-                            'count': regions.count(),
-                            'html': regions.first.evaluate('(el) => el.outerHTML.slice(0, 4000)'),
-                            'body': page.locator('body').inner_text()[:3000],
-                            'histories': [response.json() for response in history_responses[-2:]],
-                        }))
-                    assert regions.count() == 0, 'card mounted after reload despite unknown catalog version'
+                    page.get_by_text(expected, exact=False).first.wait_for(state='visible', timeout=20000)
+                    reloaded = history_responses[history_count_before_reload:]
+                    assert reloaded, 'no successful history response after reload'
+                    blocks = [block for response in reloaded
+                              for message in response.json().get('session', {}).get('messages', [])
+                              if message.get('role') == 'assistant'
+                              for block in (message.get('content_json') or [])]
+                    if os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1':
+                        assert any(response.request.header_value('x-jarvis-ui-catalog') == '999'
+                                   for response in reloaded), 'unknown catalog header absent after reload'
+                        assert any(block.get('type') == 'text' and expected in block.get('text', '')
+                                   for block in blocks), 'history text fallback missing'
+                        assert not any(block.get('type') == 'registered_presentation' for block in blocks)
+                    else:
+                        assert any(block.get('type') == 'registered_presentation'
+                                   and block.get('catalog_version') == 999
+                                   and expected in block.get('result', '')
+                                   for block in blocks), 'unknown server card absent from history'
+                    assert page.get_by_role('region', name=card_region_name).count() == 0, 'card mounted after reload despite unknown catalog version'
                     assert all(item['status'] < 500 for item in history_statuses), f'history returned a server error after reload: {history_statuses}'
+                    for secret in ('FIXTURE_TASK_SECRET', 'FIXTURE_ROUTINE_SECRET', 'FIXTURE_FOREIGN_SECRET'):
+                        assert secret not in json.dumps(blocks) and secret not in page.locator('body').inner_text(), 'unclassified fixture field reached reloaded client'
                 else:
                     page.get_by_text(expected, exact=False).first.wait_for(timeout=20000)
             elif os.environ.get('FIXTURE_RENDER_FAILURE') == '1':

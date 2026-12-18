@@ -116,10 +116,14 @@ if os.environ.get('FIXTURE_RENDER_ACK') == '1':
 
 async def app(scope, receive, send):
     if (os.environ.get('FIXTURE_CATALOG_UNKNOWN_SERVER') == '1' and scope.get('type') == 'http'
-            and (scope.get('path', '').startswith('/chat/sessions/')
+            and (re.fullmatch(r'/chat/sessions/[^/]+', scope.get('path', ''))
                  or scope.get('path') == '/chat/stream/v2')):
         # Scenarie 90: serveren leverer en ukendt katalogversion. Omskrivningen
         # ligger her og ikke i browseren, saa klienten modtager den aegte version.
+        # Historik leveres normalt gzip-komprimeret til Chromium. Bed om JSON
+        # uden kompression, så versionen omskrives i både historik og SSE.
+        scope = {**scope, 'headers': [(k, v) for k, v in scope.get('headers', [])
+                                      if k.lower() != b'accept-encoding']}
         start, chunks = {}, []
 
         async def rewritten_send(message):
@@ -131,7 +135,7 @@ async def app(scope, receive, send):
             chunks.append(message.get('body', b''))
             if message.get('more_body'):
                 return
-            body = b''.join(chunks).replace(b'"catalog_version": 1', b'"catalog_version": 999')
+            body = re.sub(rb'("catalog_version":\s*)1(?=\s*[,}])', rb'\g<1>999', b''.join(chunks))
             headers = [(k, v) for k, v in start.get('headers', []) if k.lower() != b'content-length']
             headers.append((b'content-length', str(len(body)).encode()))
             await send({**start, 'headers': headers})

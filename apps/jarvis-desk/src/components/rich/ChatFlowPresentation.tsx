@@ -805,7 +805,8 @@ export function ChatFlowPresentation({
 
       ) : null}
 
-      {config && sessionId && runId && blocks.some(block => block.type === 'text' && block.text.includes('jarvis-ui'))
+      <i data-dbg={JSON.stringify({c:!!config,s:!!sessionId,r:runId??null,st:!!streaming,b:blocks.map(b=>b.type+':'+(('text' in b&&typeof b.text==='string')?b.text.includes('jarvis-ui'):'-'))})} />
+      {config && sessionId && runId && !streaming && blocks.some(block => block.type === 'text' && block.text.includes('jarvis-ui'))
         ? <SurfaceIdentities key={`${sessionId}:${runId}`} config={config} sessionId={sessionId} runId={runId} /> : null}
     </div>
     </FladeDeferredTurnContext.Provider>

@@ -158,7 +158,7 @@ describe('final prosa byte-for-byte (33)', () => {
     const streamet = DELTAS.join('') // hvad serveren sendte, delta for delta
     for (const chunks of [[ALLE], skær(ALLE, Array.from({ length: ALLE.length }, (_, i) => i))]) {
       const s = reducér((await gennem(chunks)).events)
-      const første = tekster(s)[0]
+      const første = tekster(s)[0] as string
       expect(Buffer.from(enc.encode(første)).equals(Buffer.from(enc.encode(streamet)))).toBe(true)
       // Ingen trimning af haler, ingen normalisering af whitespace eller fences.
       expect(første.endsWith('✓  \n\n')).toBe(true)

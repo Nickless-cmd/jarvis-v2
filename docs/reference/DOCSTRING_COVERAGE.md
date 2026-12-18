@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12275/22113 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12277/22115 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12275/22113 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 827 | 1201 | 68% |
+| `apps.api.jarvis_api.routes` | 828 | 1202 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 12275/22113 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8375 | 15172 | 55% |
+| `core.services` | 8376 | 15173 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -3065,7 +3065,7 @@ Generated from source. 12275/22113 functions/methods documented (55%). The list 
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L376)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L372)
 - `scripts/run_flade_acceptance.py` :: `main` (L997)
-- `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L21)
+- `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)
 - `scripts/score_frozen_predictions.py` :: `main` (L744)
@@ -3075,8 +3075,8 @@ Generated from source. 12275/22113 functions/methods documented (55%). The list 
 - `scripts/silent_chain_verify.py` :: `main` (L88)
 - `scripts/smoke_test_startup.py` :: `main` (L498)
 - `scripts/tag_untagged_skills.py` :: `main` (L155)
-- `scripts/testing/probe_html_sandbox_navigation.py` :: `main` (L77)
-- `scripts/testing/probe_html_sandbox_navigation.py` :: `probe` (L20)
+- `scripts/testing/probe_html_sandbox_navigation.py` :: `main` (L81)
+- `scripts/testing/probe_html_sandbox_navigation.py` :: `probe` (L22)
 - `scripts/testing/protected_media_bridge_fixture.py` :: `FixtureServer.do_GET` (L23)
 - `scripts/testing/protected_media_bridge_fixture.py` :: `FixtureServer.log_message` (L34)
 - `scripts/testing/protected_media_bridge_fixture.py` :: `main` (L38)

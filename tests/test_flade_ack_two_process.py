@@ -26,6 +26,10 @@ def _serve(listener, ready, session, scope_fields):
     scope = RunScope(*scope_fields)
     from core.services.flade_terminal_provenance import origin, register_detached
     register_detached(origin(scope.run, session, object(), producer_run=scope.run))
+    # Siden 92b3828f6 er en release kun synlig hvis den er skrevet durabelt, og
+    # det kræver den in-flight-post som et rigtigt run får ved start.
+    from core.services import in_flight_runs
+    in_flight_runs.mark_started(run_id=scope.run, session_id=session, user_message='synthetic')
     run_event_log.create(scope.run, session)
     run_event_log.create('preoffer', session)
     run_event_log.append('preoffer', 'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"before"}}\n\n')

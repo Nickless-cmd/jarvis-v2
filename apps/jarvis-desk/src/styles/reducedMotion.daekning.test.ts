@@ -14,8 +14,7 @@ const gaa = (d: string): string[] => readdirSync(d, { withFileTypes: true }).fla
 function reduceretBlokke(css: string): string {
   let ud = ''
   const re = /@media[^{]*prefers-reduced-motion\s*:\s*reduce[^{]*\{/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(css))) {
+  while (re.exec(css)) {
     let i = re.lastIndex; let d = 1
     while (d && i < css.length) { if (css[i] === '{') d++; else if (css[i] === '}') d--; i++ }
     ud += css.slice(re.lastIndex, i)

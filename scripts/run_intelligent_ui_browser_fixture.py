@@ -15,6 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tests/fixtures/intelligent_ui_browser'
 PYTHON_ROOT = Path('/opt/conda')
+# /opt/conda/envs/ai may be a symlink to another prefix (e.g. ~/miniconda3/envs/ai);
+# bind the real directory too, or the link dangles inside the sandbox.
+PYTHON_ENV = Path('/opt/conda/envs/ai').resolve()
 BROWSER = Path.home() / '.cache/ms-playwright/chromium-1208'
 
 
@@ -89,6 +92,7 @@ def main() -> None:
         '--unshare-pid', '--cap-drop', 'ALL',
         '--ro-bind', '/usr', '/usr', '--ro-bind', '/lib', '/lib',
         '--ro-bind', '/lib64', '/lib64', '--ro-bind', str(PYTHON_ROOT), str(PYTHON_ROOT),
+        '--ro-bind', str(PYTHON_ENV), str(PYTHON_ENV),
         '--ro-bind', str(ROOT), '/repo', '--ro-bind', str(FIXTURE), '/fixture',
         '--ro-bind', str(args.browser.resolve()), '/browser', '--bind', str(output), '/sandbox',
         '--tmpfs', '/tmp', '--proc', '/proc', '--dev', '/dev', '--dir', '/home',
@@ -114,7 +118,7 @@ def main() -> None:
         '--setenv', 'FIXTURE_REDUCED_MOTION', '1' if args.reduced_motion else '0',
         '--setenv', 'FIXTURE_LATE_RENDER_FAILURE', '1' if args.late_render_failure else '0',
         '--setenv', 'FIXTURE_SLOW_ACK', '1' if args.slow_ack else '0',
-        '--chdir', '/repo', '/opt/conda/envs/ai/bin/python', '/fixture/supervisor.py',
+        '--chdir', '/repo', str(PYTHON_ENV / 'bin/python'), '/fixture/supervisor.py',
     ]
     print(f'Artifacts: {output}', flush=True)
     try:

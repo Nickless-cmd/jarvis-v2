@@ -19,7 +19,7 @@ const stop = (index: number): StreamEvent => ({ type: 'content_block_stop', inde
 
 const kør = (events: StreamEvent[]) => events.reduce<StreamState>(streamReducer, initialStreamState())
 const blokIds = (s: StreamState) =>
-  Object.values(s.blocks as Record<string, { blokId?: string; text?: string }>)
+  Object.values(s.blocks as unknown as Record<string, { blokId?: string; text?: string }>)
     .filter(Boolean).map((b) => b.blokId)
 const segIds = (s: StreamState) =>
   deriveChatFlow({ blocks: s.blocks, finalAnswerStarted: s.finalAnswerStarted, status: s.status })
@@ -43,13 +43,13 @@ describe('blokke med identisk indhold (37)', () => {
 
   it('en tredje identisk blok FORAN (flyttet ind på lavere indeks) rører ikke de to eksisterende', () => {
     const s0 = kør([msgStart('r1'), start(1), delta(1, DUBLET), stop(1), start(2), delta(2, DUBLET), stop(2)])
-    const før = (s0.blocks as Record<string, { blokId?: string }>)
+    const før = (s0.blocks as unknown as Record<string, { blokId?: string }>)
     const id1 = før[1]?.blokId
     const id2 = før[2]?.blokId
     expect(id1).toBeTruthy()
     expect(id1).not.toBe(id2)
     const s1 = [start(0), delta(0, DUBLET), stop(0)].reduce<StreamState>(streamReducer, s0)
-    const efter = s1.blocks as Record<string, { blokId?: string }>
+    const efter = s1.blocks as unknown as Record<string, { blokId?: string }>
     expect(efter[1]?.blokId).toBe(id1)
     expect(efter[2]?.blokId).toBe(id2)
     expect(efter[0]?.blokId).not.toBe(id1)
@@ -64,13 +64,13 @@ describe('blokke med identisk indhold (37)', () => {
       start(0), delta(0, 'A'), stop(0),
       start(1), delta(1, 'B'), stop(1),
     ])
-    const b = s.blocks as Record<string, { blokId?: string; text?: string }>
+    const b = s.blocks as unknown as Record<string, { blokId?: string; text?: string }>
     const idAf = (t: string) => Object.values(b).find((x) => x?.text === t)?.blokId
     const før = { A: idAf('A'), B: idAf('B'), C: idAf('C') }
     expect(new Set(Object.values(før)).size).toBe(3)
     // Mere tekst i alle tre ændrer ingen id.
     const s2 = [delta(0, '!'), delta(1, '!'), delta(2, '!')].reduce<StreamState>(streamReducer, s)
-    const b2 = s2.blocks as Record<string, { blokId?: string; text?: string }>
+    const b2 = s2.blocks as unknown as Record<string, { blokId?: string; text?: string }>
     expect(Object.values(b2).find((x) => x?.text === 'A!')?.blokId).toBe(før.A)
     expect(Object.values(b2).find((x) => x?.text === 'B!')?.blokId).toBe(før.B)
     expect(Object.values(b2).find((x) => x?.text === 'C!')?.blokId).toBe(før.C)

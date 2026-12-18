@@ -47,6 +47,18 @@ def _feedback_i(trailing: list) -> dict | None:
 
 
 _MODELFEJL = object()  # sentinel: korrektionsrundens modelkald kaster
+_SIDSTE_SESSION: list[str] = []  # session-id fra seneste _koer_med_ack (persistensmaaling)
+
+
+def _gemte_assistentbeskeder(session_id: str) -> list[str]:
+    """Det en genindlæsning ser: assistent-rækker i chat_messages (ikke streamen)."""
+    import sqlite3
+
+    from core.runtime import db_core
+    with sqlite3.connect(str(db_core.DB_PATH)) as check:
+        return [str(r[0]) for r in check.execute(
+            "SELECT content FROM chat_messages WHERE session_id=? AND role='assistant' "
+            "ORDER BY rowid", (session_id,)).fetchall()]
 
 
 async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: str | None = "render_failed",
@@ -61,6 +73,7 @@ async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: str | None = "rend
                         visible_runs_outcomes._persist_session_assistant_message)
     monkeypatch.setattr(vr, "append_chat_message", chat_sessions.append_chat_message)
     session_id = chat_sessions.create_chat_session()["id"]
+    _SIDSTE_SESSION[:] = [session_id]
     monkeypatch.setattr(srs, "skill_flade_event", lambda _: {})
 
     run_id = "visible-" + "c" * 32
@@ -470,3 +483,43 @@ async def test_succespåstand_uden_kvittering_redder_ikke_den_nye_flade(
     tekst = _tekst_af(frames)
     assert "Fladens visning kan ikke bekræftes" in tekst, (
         "en tekstpåstand kan ikke gøre en ubevist ny flade håndteret")
+
+
+# ── Scenarie 24, persistens: notitsen overlever genindlæsning ───────────────
+
+_NOTITS = "Fladens visning kan ikke bekræftes"
+
+
+@pytest.mark.asyncio
+async def test_24_notitsen_persisterer_efter_modelfejl_i_korrektion_agentic(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    frames, _, _ = await _koer_med_ack(monkeypatch, korrektion=_MODELFEJL)
+    assert _NOTITS in _tekst_af(frames)
+    gemt = _gemte_assistentbeskeder(_SIDSTE_SESSION[0])
+    assert gemt, "den afbrudte besked blev slet ikke gemt"
+    assert any(_NOTITS in r for r in gemt), f"notits mangler ved genindlæsning: {gemt!r}"
+    assert not any("tekstalternativ" in r for r in gemt)
+
+
+@pytest.mark.asyncio
+async def test_24_notitsen_persisterer_efter_modelfejl_i_korrektion_foerste_pas(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    frames, _, _, _, sid = await _koer_uden_vaerktoej(monkeypatch, korrektion=_MODELFEJL)
+    assert _NOTITS in _tekst_af(frames)
+    gemt = _gemte_assistentbeskeder(sid)
+    assert gemt, "den afbrudte besked blev slet ikke gemt"
+    assert any(_NOTITS in r for r in gemt), f"notits mangler ved genindlæsning: {gemt!r}"
+
+
+@pytest.mark.asyncio
+async def test_24_runnet_staar_ikke_som_succes_naar_korrektionen_fejler(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    """«interrupted» er her SANDT (modelkaldet faldt) og resumerbart — ikke en
+    succesmarkering. Måler både run-registret og at notitsen står i den gemte besked."""
+    from core.services import in_flight_runs
+
+    frames, _, _ = await _koer_med_ack(monkeypatch, korrektion=_MODELFEJL)
+    rec = in_flight_runs.get_record("visible-" + "c" * 32)
+    gemt = _gemte_assistentbeskeder(_SIDSTE_SESSION[0])
+    assert rec is not None and rec.get("status") in ("recovering", "interrupted"), rec
+    assert any(_NOTITS in r for r in gemt)

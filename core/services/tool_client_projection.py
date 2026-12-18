@@ -17,6 +17,10 @@ REDACTED_RESULT = 'Værktøjsresultatet kan ikke vises sikkert.'
 
 
 def _enabled() -> bool:
+    # Retning: True = ET VÆRN ER TÆNDT (klientprojektion/redaktion). Flaget er
+    # derfor ikke en funktionspilot som flade_render_ack_state.enabled(), hvor
+    # «lukket» = False. Her er «lukket» = True: et ulæseligt eller forvansket
+    # flag skal skjule værktøjsresultater, aldrig vise dem. Begge er fail-closed.
     # Read directly so an enabled security flag is not delayed by the runtime
     # state cache in another worker. A missing flag preserves legacy behaviour;
     # an unreadable or malformed state projects conservatively.

@@ -101,7 +101,9 @@ async def test_33_skrubning_af_linjehaler_er_ens_i_stream_og_gemt(runtime, monke
     gemt = _assistent_beskeder(sid)
     assert len(gemt) == 1
     assert str(gemt[0]["content"]).encode() == streamet.encode()
-    assert streamet == "linje med haler\nnæste\n\nslut"
+    # Rettet lukning-d3 række 33: «   \n» (≥2 mellemrum) er markdowns hårde
+    # linjeskift og bevares; tab-/enkeltmellemrums-haler og ydre tomrum skrubbes.
+    assert streamet == "linje med haler   \nnæste\n\nslut"
 
 
 @pytest.mark.asyncio

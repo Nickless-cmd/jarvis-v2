@@ -247,13 +247,13 @@ _Opt-in client projection for tool text, arguments, and known history blocks._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_enabled` | `()` | — | [src](../../../core/services/tool_client_projection.py#L19) |
-| function | `project_tool_result` | `(content, status)` | Return a neutral client value when result fields are unclassified. | [src](../../../core/services/tool_client_projection.py#L38) |
-| function | `project_tool_arguments` | `(arguments)` | Hide unclassified arguments on client-only surfaces. | [src](../../../core/services/tool_client_projection.py#L46) |
-| function | `project_visible_trace` | `(trace)` | Keep trace internals out of client streams until individually classified. | [src](../../../core/services/tool_client_projection.py#L52) |
-| function | `project_historical_session` | `(session, *, session_id=…)` | Project known tool blocks on the HTTP history surface, without mutating storage. | [src](../../../core/services/tool_client_projection.py#L58) |
-| function | `_opaque_history_scope` | `(session_id)` | Read the session generation and key once per projected history. | [src](../../../core/services/tool_client_projection.py#L162) |
-| function | `_opaque_history_id` | `(scope, message_id)` | Bind stored IDs to the current session instance without disclosure. | [src](../../../core/services/tool_client_projection.py#L181) |
-| function | `_is_timestamp` | `(value)` | — | [src](../../../core/services/tool_client_projection.py#L190) |
+| function | `project_tool_result` | `(content, status)` | Return a neutral client value when result fields are unclassified. | [src](../../../core/services/tool_client_projection.py#L42) |
+| function | `project_tool_arguments` | `(arguments)` | Hide unclassified arguments on client-only surfaces. | [src](../../../core/services/tool_client_projection.py#L50) |
+| function | `project_visible_trace` | `(trace)` | Keep trace internals out of client streams until individually classified. | [src](../../../core/services/tool_client_projection.py#L56) |
+| function | `project_historical_session` | `(session, *, session_id=…)` | Project known tool blocks on the HTTP history surface, without mutating storage. | [src](../../../core/services/tool_client_projection.py#L62) |
+| function | `_opaque_history_scope` | `(session_id)` | Read the session generation and key once per projected history. | [src](../../../core/services/tool_client_projection.py#L166) |
+| function | `_opaque_history_id` | `(scope, message_id)` | Bind stored IDs to the current session instance without disclosure. | [src](../../../core/services/tool_client_projection.py#L185) |
+| function | `_is_timestamp` | `(value)` | — | [src](../../../core/services/tool_client_projection.py#L194) |
 
 ## `core/services/tool_concurrency.py`
 _Tool-concurrency policy (harness Part C)._

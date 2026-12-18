@@ -284,7 +284,9 @@ def normalize_priority(importance: str) -> str:
 
 
 def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str = "",
-                  user_id: str | None = None, session_id: str = "") -> dict[str, Any]:
+                  user_id: str | None = None, session_id: str = "",
+                  candidate_id: str | None = None, exact_identity: bool = False,
+                  conn: sqlite3.Connection | None = None) -> dict[str, Any]:
     """Queue a message for a user. Deduped on normalized text within 24 h — pr. user_id (to brugere med samme tekst blokerer ikke hinanden).
 
     `user_id=None` (default) → ejeren afgøres af `_bruger_for`, som også ser på
@@ -292,7 +294,20 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
     beskeden er til; giv `session_id` når kalderen har en session men ingen
     kontekst — fx ved run-slut, hvor `current_user_id()` er tom for owner.
 
+    `exact_identity=True` med et deterministisk `candidate_id` (scheduled_
+    overview-stabiliseringen, F06): generisk tekst-/Jaccard-deduplikering og
+    kind-loftet springes over, fordi tekstlig lighed ikke er bevis for samme
+    snapshot. Kun en eksisterende række med SAMME candidate_id er dublet.
+    Leak-guardet gælder stadig.
+
+    `conn` givet → kalderen ejer transaktionen: der committes, rollbackes
+    eller lukkes ikke her, og `connect()` kaldes ikke (den pooled
+    forbindelse ruller en åben transaktion tilbage ved næste kald). Uden
+    `conn` er adfærden som før: egen forbindelse, commit ved succes.
+
     Returns {"status": "added"|"duplicate"|"skipped", "candidate_id": ...}."""
+    if exact_identity and not str(candidate_id or "").strip():
+        return {"status": "skipped", "reason": "exact-identity-requires-candidate-id"}
     body = " ".join(str(text or "").split()).strip()
     if len(body) < 8:
         return {"status": "skipped", "reason": "empty"}
@@ -317,15 +332,29 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
     norm = _norm_text(body)
     now = _now_iso()
     cutoff = (datetime.now(UTC) - timedelta(hours=_DEDUPE_HOURS)).isoformat()
-    with connect() as conn:
+    own_conn = conn is None
+    if own_conn:
+        conn = connect()
+    try:
         conn.row_factory = sqlite3.Row
         ensure_table(conn)
-        dup = conn.execute(
+        if exact_identity:
+            existing = conn.execute(
+                "SELECT candidate_id FROM proactive_candidates WHERE candidate_id = ?",
+                (str(candidate_id).strip(),),
+            ).fetchone()
+            if existing is not None:
+                if own_conn:
+                    conn.commit()
+                return {"status": "duplicate", "candidate_id": existing[0]}
+        dup = None if exact_identity else conn.execute(
             "SELECT candidate_id FROM proactive_candidates WHERE norm_text = ? AND created_at > ? "
             "AND user_id = ? AND status IN ('pending', 'surfaced', 'mentioned') LIMIT 1",
             (norm, cutoff, uid),
         ).fetchone()
         if dup is not None:
+            if own_conn:
+                conn.commit()
             return {"status": "duplicate", "candidate_id": dup[0]}
         # Samme spørgsmål i NY ordlyd? Skabelonen ændrer sig (tal, ordvalg), så
         # `norm_text` alene fanger den ikke — målt 3/10: «natlig sanseregistrering»
@@ -333,7 +362,7 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
         # Her sammenlignes KÆRNEN (den citerede anmodning) i stedet for hele
         # spørgsmålet, og UDEN 24-timers-vinduet: et åbent forslag blokerer indtil
         # det er afsluttet eller udløbet.
-        aabne = conn.execute(
+        aabne = [] if exact_identity else conn.execute(
             "SELECT candidate_id, text FROM proactive_candidates "
             "WHERE kind = ? AND user_id = ? AND status IN ('pending', 'surfaced', 'mentioned') "
             "ORDER BY created_at DESC LIMIT 200",
@@ -342,13 +371,17 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
         kerne = _kerne(body)
         for row in aabne:
             if _kerne_similarity(kerne, _kerne(str(row[1] or ""))) >= _SAMME_KERNE:
+                if own_conn:
+                    conn.commit()
                 return {"status": "duplicate", "candidate_id": row[0]}
-        if len(aabne) >= _MAX_AABNE_PER_KIND:
+        if not exact_identity and len(aabne) >= _MAX_AABNE_PER_KIND:
             # Sikkerhedsnettet når ord-sammenligningen ikke rækker: dansk↔engelsk
             # deler næsten ingen ord, så «samme rutine, ny formulering» slipper
             # igennem kærne-tjekket. Tre ubesvarede er nok til at han ikke svarer.
+            if own_conn:
+                conn.commit()
             return {"status": "skipped", "reason": "kind-cap"}
-        cid = f"pc-{uuid4().hex[:12]}"
+        cid = str(candidate_id).strip() if exact_identity else f"pc-{uuid4().hex[:12]}"
         conn.execute(
             "INSERT INTO proactive_candidates (candidate_id, source, kind, text, norm_text, priority, "
             "user_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
@@ -365,7 +398,12 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
                 f"UPDATE proactive_candidates SET status='expired', updated_at=? WHERE candidate_id IN "
                 f"({','.join('?' for _ in old)})", [now, *old],
             )
-        conn.commit()
+        if own_conn:
+            conn.commit()
+    except Exception:
+        if own_conn:
+            conn.rollback()
+        raise
     return {"status": "added", "candidate_id": cid}
 
 

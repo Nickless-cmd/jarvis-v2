@@ -91,9 +91,10 @@ def list_tools(navn: str) -> dict[str, Any]:
         return {"status": "error", "error": f"ukendt MCP-server: {navn!r}"}
     if not klient.connected:
         return {"status": "error", "error": klient.connect_error or "kunne ikke forbinde"}
+    from core.services.mcp_apps import tool_visible_to
     return {"status": "ok", "server": navn,
             "vaerktoejer": [{"navn": t.get("name"), "beskrivelse": t.get("description")}
-                            for t in klient.tools]}
+                            for t in klient.tools if tool_visible_to(t, "model")]}
 
 
 def call(navn: str, vaerktoej: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -103,14 +104,12 @@ def call(navn: str, vaerktoej: str, arguments: dict[str, Any] | None = None) -> 
     if not klient.connected:
         return {"status": "error", "error": klient.connect_error or "kunne ikke forbinde"}
     definition = klient.tool(vaerktoej)
-    if definition is None:
-        kendte = {str(t.get("name")) for t in klient.tools}
+    from core.services.mcp_apps import tool_visible_to
+    if definition is None or not tool_visible_to(definition, "model"):
+        kendte = {str(t.get("name")) for t in klient.tools if tool_visible_to(t, "model")}
         return {"status": "error",
                 "error": f"{navn!r} har intet værktøj {vaerktoej!r}",
                 "kendte": sorted(kendte)[:20]}
-    from core.services.mcp_apps import tool_visible_to
-    if not tool_visible_to(definition, "model"):
-        return {"status": "error", "error": f"{vaerktoej!r} er kun synligt for MCP App'en"}
     return klient.call_tool(vaerktoej, arguments or {})
 
 
@@ -123,12 +122,9 @@ def call_with_app(navn: str, vaerktoej: str,
     if not klient.connected:
         return ({"status": "error", "error": klient.connect_error or "kunne ikke forbinde"}, None)
     definition = klient.tool(vaerktoej)
-    if definition is None:
-        return ({"status": "error", "error": f"{navn!r} har intet værktøj {vaerktoej!r}"}, None)
-
     from core.services.mcp_apps import tool_visible_to
-    if not tool_visible_to(definition, "model"):
-        return ({"status": "error", "error": f"{vaerktoej!r} er kun synligt for MCP App'en"}, None)
+    if definition is None or not tool_visible_to(definition, "model"):
+        return ({"status": "error", "error": f"{navn!r} har intet værktøj {vaerktoej!r}"}, None)
 
     raw = klient.call_tool_raw(vaerktoej, arguments or {})
     try:

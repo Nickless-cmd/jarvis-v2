@@ -102,3 +102,35 @@ def test_model_og_app_visibility_haandhaeves(monkeypatch):
     assert app is None
     assert mcp_manager.call_raw("vejr", "model_only", {})["status"] == "error"
     assert kald == []
+
+
+def test_modelkatalog_og_fejlforslag_skjuler_app_only(monkeypatch):
+    from core.tools.mcp_tool import exec_mcp
+
+    class _Klient:
+        connected = True
+        tools = [
+            {"name": "app_only", "description": "synthetic-private-description",
+             "_meta": {"ui": {"visibility": ["app"]}}},
+            {"name": "model_only", "_meta": {"ui": {"visibility": ["model"]}}},
+            {"name": "shared"},
+        ]
+
+        def tool(self, navn):
+            return next((t for t in self.tools if t["name"] == navn), None)
+
+        def call_tool(self, *_args):
+            raise AssertionError("hidden tools must not execute")
+
+        call_tool_raw = call_tool
+
+    monkeypatch.setattr(mcp_manager, "get_client", lambda n, connect=True: _Klient())
+    catalog = exec_mcp({"action": "tools", "server": "vejr"})
+    assert [t["navn"] for t in catalog["vaerktoejer"]] == ["model_only", "shared"]
+    assert mcp_manager.call("vejr", "missing")["kendte"] == ["model_only", "shared"]
+    hidden = mcp_manager.call("vejr", "app_only")
+    assert hidden["kendte"] == ["model_only", "shared"]
+    assert "intet værktøj" in hidden["error"]
+    result, app = mcp_manager.call_with_app("vejr", "app_only")
+    assert "intet værktøj" in result["error"]
+    assert app is None

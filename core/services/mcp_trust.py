@@ -74,6 +74,11 @@ def revoke(name: str) -> dict[str, Any]:
         data["allowlist"].remove(navn)
     data["pins"].pop(navn, None)
     _save(data)
+    try:
+        from core.services.mcp_apps import release_app_instances
+        release_app_instances(server=navn)
+    except Exception:
+        logger.debug("kunne ikke frigive app-instanser", exc_info=True)
     return {"status": "ok", "allowlist": data["allowlist"]}
 
 

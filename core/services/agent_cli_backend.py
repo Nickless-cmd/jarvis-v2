@@ -921,7 +921,10 @@ def _cancelled(agent_id: str) -> bool:
     from core.runtime.db_agent_runtime import get_agent_registry_entry
 
     status = str((get_agent_registry_entry(agent_id) or {}).get("status") or "")
-    return status in {"cancelled", "expired"}
+    if status in {"cancelled", "expired"}:
+        return True
+    from core.runtime.db_agent_wait import agent_parent_stopped
+    return agent_parent_stopped(agent_id)   # workflow-cancel arves af kørende descendants
 
 
 def _stop(proc: subprocess.Popen[str]) -> None:

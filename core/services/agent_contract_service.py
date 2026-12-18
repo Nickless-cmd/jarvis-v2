@@ -991,6 +991,34 @@ def interrupt_agent(*, owner_user_id: str, origin_session_id: str, agent_id: str
             "assignment_id": open_a["assignment_id"], "contract_version": CONTRACT_VERSION}
 
 
+def cancel_active_descendants(run_id: str, *, note: str = "workflow cancelled") -> list[str]:
+    """Workflow-cancel: stop every open descendant (queued/active/waiting, any depth).
+
+    The stop marker already bars new children; this settles the ones already admitted.
+    ``cancel_agent`` flips the registry status, which every worker route polls (sandbox
+    worker, CLI backend, in-process tool loop) and settles the assignment as cancelled.
+    Effects already started stay reconciled by the lease/receipt path.
+    """
+    from core.runtime.db_agent_wait import run_is_stopped
+    from core.services.agent_runtime_spawn import cancel_agent
+
+    if not run_id:
+        return []
+    rows = c._conn().execute(
+        "SELECT DISTINCT agent_id, parent_run_id FROM agent_assignments "
+        "WHERE status IN ('queued','active','waiting') AND parent_run_id!=''").fetchall()
+    stopped: list[str] = []
+    for row in rows:
+        if not run_is_stopped(row["parent_run_id"]):
+            continue
+        try:
+            cancel_agent(row["agent_id"], note=note)
+            stopped.append(row["agent_id"])
+        except Exception:
+            logger.warning("descendant %s kunne ikke stoppes", row["agent_id"], exc_info=True)
+    return stopped
+
+
 def _acknowledge_terminal(*, agent_id: str, owner_user_id: str) -> list[str]:
     """Kvitter agentens TERMINALE assignments. Returnerer dem der faktisk blev kvitteret."""
     from core.runtime.db_agent_feed import acknowledge as feed_acknowledge

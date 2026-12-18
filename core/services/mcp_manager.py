@@ -153,15 +153,52 @@ def call_with_app(navn: str, vaerktoej: str,
     except Exception as exc:
         logger.warning("mcp app %s/%s: ugyldig UI-resource: %s", navn, vaerktoej, exc)
         return visible, None
-    return visible, {"uri": uri, "html": html, "resource_meta": meta, "result": raw}
+    return visible, {"uri": uri, "html": html, "resource_meta": meta, "result": raw,
+                     "server": navn, "tool": vaerktoej}
 
 
-def call_raw(navn: str, vaerktoej: str,
-             arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Afvis host-kald uden verificeret app-instans, ligesom HTTP-broen."""
-    return {"status": "error", "error": "MCP App-kald kræver verificeret app-scope"}
+_APP_DENIED = "MCP App-kald kræver verificeret app-scope"
 
 
-def read_resource(navn: str, uri: str) -> dict[str, Any]:
-    """Afvis ubundne resource-kald. Første app-resource læses via call_with_app."""
-    return {"status": "error", "error": "MCP App-resource kræver verificeret app-scope"}
+def _bound_client(navn: str, app_instance: str | None, principal: str | None):
+    """(klient, binding) hvis instansen er verificeret; ellers (None, fejl)."""
+    from core.services.mcp_apps import verify_app_instance
+    binding = verify_app_instance(app_instance, principal=principal or "", server=navn)
+    if binding is None:
+        return None, {"status": "error", "error": _APP_DENIED}
+    klient = get_client(navn)  # kræver allowlist; tilbagekaldt server -> ingen klient
+    if klient is None or not klient.connected:
+        return None, {"status": "error", "error": _APP_DENIED}
+    return (klient, binding), None
+
+
+def call_raw(navn: str, vaerktoej: str, arguments: dict[str, Any] | None = None, *,
+             app_instance: str | None = None, principal: str | None = None) -> dict[str, Any]:
+    """App->server-værktøjskald. Kræver en verificeret app-instans; værktøjet skal
+    være app-synligt og pege på samme ui://-resource som instansen er bundet til."""
+    if not app_instance:
+        return {"status": "error", "error": _APP_DENIED}
+    bound, fejl = _bound_client(navn, app_instance, principal)
+    if fejl:
+        return fejl
+    klient, binding = bound
+    from core.services.mcp_apps import resource_uri, tool_visible_to
+    definition = klient.tool(vaerktoej)
+    if (definition is None or not tool_visible_to(definition, "app")
+            or resource_uri(definition) != binding["resource"]):
+        return {"status": "error", "error": _APP_DENIED}
+    return klient.call_tool_raw(vaerktoej, arguments or {})
+
+
+def read_resource(navn: str, uri: str, *, app_instance: str | None = None,
+                  principal: str | None = None) -> dict[str, Any]:
+    """App->server resource-læsning. Kun instansens egen ui://-resource."""
+    if not app_instance:
+        return {"status": "error", "error": _APP_DENIED}
+    bound, fejl = _bound_client(navn, app_instance, principal)
+    if fejl:
+        return fejl
+    klient, binding = bound
+    if str(uri or "") != binding["resource"]:
+        return {"status": "error", "error": _APP_DENIED}
+    return klient.read_resource(binding["resource"])

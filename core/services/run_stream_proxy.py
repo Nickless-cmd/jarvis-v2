@@ -114,7 +114,10 @@ async def proxy_owner_stream(
     headers = {_INTERNAL_TOKEN_HEADER: token}
     if client_catalog is not None:
         from core.services.ui_catalog_version import HEADER
-        headers[HEADER] = client_catalog
+        # En ulaeselig/ikke-ASCII-vaerdi kan httpx ikke sende; den ville give 503 i
+        # stedet for tekst-fallback. «ugyldig» er ukendt for ejeren → ren tekst.
+        raa = str(client_catalog)
+        headers[HEADER] = raa if raa.isascii() and raa.isprintable() and len(raa) <= 64 else "ugyldig"
     if render_scope is not None:
         import base64
         import json

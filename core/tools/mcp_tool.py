@@ -43,8 +43,11 @@ def exec_mcp(args: dict[str, Any]) -> dict[str, Any]:
         from core.services.tool_client_projection import _enabled
         if app and not _enabled():
             try:
+                from core.identity.workspace_context import current_context_snapshot
                 from core.services.mcp_apps import publish
                 publish(
+                    principal=str(current_context_snapshot().get("user_id") or ""),
+                    resource=str(app.get("uri") or ""),
                     server=server,
                     tool_name=vaerktoej,
                     arguments=tool_args,

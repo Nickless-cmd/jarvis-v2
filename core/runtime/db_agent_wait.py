@@ -205,6 +205,20 @@ def run_is_stopped(run_id: str, *, conn: sqlite3.Connection | None = None) -> bo
     return _stop_reason(conn if conn is not None else _conn(), run_id) is not None
 
 
+def agent_parent_stopped(agent_id: str) -> bool:
+    """Is the agent's open assignment under a cancelled run lineage? Fail-open to False."""
+    try:
+        conn = _conn()
+        row = conn.execute(
+            "SELECT parent_run_id FROM agent_assignments WHERE agent_id=? AND status IN "
+            "('queued','active','waiting') ORDER BY created_at DESC LIMIT 1", (agent_id,)).fetchone()
+        return bool(row and row["parent_run_id"] and run_is_stopped(row["parent_run_id"], conn=conn))
+    except Exception:
+        logger.warning("kunne ikke laese stopmaerke for agent %s - antages ikke stoppet", agent_id,
+                       exc_info=True)
+        return False
+
+
 def block_wakes_for_run(*, run_id: str, reason: str = "user-cancelled") -> dict[str, int]:
     """Manuelt brugerstop af parentens run: skriv markoeren FOER afbrydelsen,
     spaer registrerede kontrakter og aflys vaekninger der ikke er startet."""

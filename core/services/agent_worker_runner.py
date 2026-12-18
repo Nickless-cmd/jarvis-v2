@@ -239,7 +239,10 @@ class _Broker:
 def _agent_cancelled(agent_id: str) -> bool:
     try:
         from core.runtime.db_agent_runtime import get_agent_registry_entry
-        return str((get_agent_registry_entry(agent_id) or {}).get("status") or "") in {"cancelled", "expired"}
+        from core.runtime.db_agent_wait import agent_parent_stopped
+        if str((get_agent_registry_entry(agent_id) or {}).get("status") or "") in {"cancelled", "expired"}:
+            return True
+        return agent_parent_stopped(agent_id)   # workflow-cancel arves af kørende descendants
     except Exception:
         logger.warning("kunne ikke laese agentstatus for %s - antages ikke annulleret", agent_id, exc_info=True)
         return False

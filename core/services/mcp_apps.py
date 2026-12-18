@@ -101,7 +101,8 @@ def _result_for_block(result: dict[str, Any]) -> dict[str, Any]:
 
 def publish(*, server: str, tool_name: str, arguments: dict[str, Any],
             result: dict[str, Any], html: str, run_id: str,
-            tool_use_id: str) -> dict[str, Any]:
+            tool_use_id: str, principal: str = "",
+            resource: str = "") -> dict[str, Any]:
     """Gem HTML'en og hæft en MCP App-blok på det synlige run."""
     from core.runtime.workspace_paths import shared_dir
     from core.services.attachment_service import register_generated_media
@@ -118,6 +119,11 @@ def publish(*, server: str, tool_name: str, arguments: dict[str, Any],
     if not attachment_id:
         raise RuntimeError("MCP App-resource kunne ikke registreres som attachment")
 
+    instance_id = ""
+    if principal and resource:
+        instance_id = bind_app_instance(principal=principal, server=server,
+                                        tool_name=tool_name, resource=resource, run_id=run_id)
+
     note(
         run_id,
         filename=path.name,
@@ -128,9 +134,70 @@ def publish(*, server: str, tool_name: str, arguments: dict[str, Any],
         metadata={"mcp_app": {
             "server": str(server),
             "tool": str(tool_name),
+            "instance_id": instance_id,
             "arguments": dict(arguments or {}),
             "result": _result_for_block(result),
         }},
     )
-    return {"attachment_id": attachment_id, "path": str(path), "bytes": len(raw)}
+    return {"attachment_id": attachment_id, "path": str(path), "bytes": len(raw),
+            "instance_id": instance_id}
 
+
+
+# ---------------------------------------------------------------------------
+# App-instansbinding: en MCP App-instans er knyttet til (principal, server,
+# tool, ui://-resource) og kun dét scope er synligt for app-kald.
+# ---------------------------------------------------------------------------
+import secrets  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+
+APP_INSTANCE_TTL_S = 3600.0
+_MAX_INSTANCES = 512
+_instances: dict[str, dict[str, Any]] = {}
+_instances_lock = threading.Lock()
+
+
+def bind_app_instance(*, principal: str, server: str, tool_name: str, resource: str,
+                      run_id: str = "", now: float | None = None) -> str:
+    """Opret en ugætbar instans-id bundet til principal+server+tool+resource."""
+    principal, server = str(principal or "").strip(), str(server or "").strip()
+    if not principal or not server or not str(resource or "").startswith("ui://"):
+        raise ValueError("app-instans kræver principal, server og ui://-resource")
+    t = time.monotonic() if now is None else now
+    instance_id = "mcpapp_" + secrets.token_urlsafe(24)
+    with _instances_lock:
+        for key in [k for k, v in _instances.items() if v["expires"] <= t]:
+            _instances.pop(key, None)
+        while len(_instances) >= _MAX_INSTANCES:
+            _instances.pop(next(iter(_instances)))
+        _instances[instance_id] = {
+            "principal": principal, "server": server, "tool": str(tool_name),
+            "resource": str(resource), "run_id": str(run_id), "expires": t + APP_INSTANCE_TTL_S,
+        }
+    return instance_id
+
+
+def verify_app_instance(instance_id: str | None, *, principal: str, server: str,
+                        now: float | None = None) -> dict[str, Any] | None:
+    """Returnér bindingen kun hvis id, principal og server alle passer."""
+    t = time.monotonic() if now is None else now
+    with _instances_lock:
+        binding = _instances.get(str(instance_id or ""))
+        if binding is None:
+            return None
+        if binding["expires"] <= t:
+            _instances.pop(str(instance_id), None)
+            return None
+        if binding["principal"] != str(principal or "") or binding["server"] != str(server or ""):
+            return None
+        return dict(binding)
+
+
+def release_app_instances(*, server: str | None = None) -> int:
+    """Fjern bindinger (fx når en server tilbagekaldes)."""
+    with _instances_lock:
+        keys = [k for k, v in _instances.items() if server is None or v["server"] == server]
+        for k in keys:
+            _instances.pop(k, None)
+        return len(keys)

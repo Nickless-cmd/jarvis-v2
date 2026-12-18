@@ -456,7 +456,8 @@ _Ventekontrakter og brugerstop-spaerre for agent-contract-v1 (B2, §6)._
 | function | `materialize_pending_wakes` | `()` | Skriv vaekke-intentionen for hver `fired` kontrakt uden en. Idempotent og | [src](../../../core/runtime/db_agent_wait.py#L161) |
 | function | `_stop_reason` | `(conn, run_id)` | — | [src](../../../core/runtime/db_agent_wait.py#L189) |
 | function | `run_is_stopped` | `(run_id, *, conn=…)` | Use the durable cancellation marker for child admission as well as wakes. | [src](../../../core/runtime/db_agent_wait.py#L203) |
-| function | `block_wakes_for_run` | `(*, run_id, reason=…)` | Manuelt brugerstop af parentens run: skriv markoeren FOER afbrydelsen, | [src](../../../core/runtime/db_agent_wait.py#L208) |
+| function | `agent_parent_stopped` | `(agent_id)` | Is the agent's open assignment under a cancelled run lineage? Fail-open to False. | [src](../../../core/runtime/db_agent_wait.py#L208) |
+| function | `block_wakes_for_run` | `(*, run_id, reason=…)` | Manuelt brugerstop af parentens run: skriv markoeren FOER afbrydelsen, | [src](../../../core/runtime/db_agent_wait.py#L222) |
 
 ## `core/runtime/db_anomalies.py`
 _Central-anomalier — persistent register over UDEFINEREDE fejl Centralen ikke selv har_

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12285/22127 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12291/22133 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12285/22127 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1020 | 1796 | 56% |
-| `core.services` | 8382 | 15179 | 55% |
+| `core.runtime` | 1021 | 1797 | 56% |
+| `core.services` | 8387 | 15184 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -843,7 +843,7 @@ Generated from source. 12285/22127 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L638)
 - `core/services/agent_contract_projection.py` :: `followup` (L613)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L529)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L1281)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L1309)
 - `core/services/agent_integration_policy.py` :: `capability` (L105)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L827)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L825)
@@ -1638,7 +1638,7 @@ Generated from source. 12285/22127 functions/methods documented (55%). The list 
 - `core/services/mcp_registry.py` :: `list_mcp_servers` (L24)
 - `core/services/mcp_registry.py` :: `remove_mcp_server` (L81)
 - `core/services/mcp_trust.py` :: `is_allowlisted` (L48)
-- `core/services/mcp_trust.py` :: `list_trust` (L80)
+- `core/services/mcp_trust.py` :: `list_trust` (L85)
 - `core/services/meaning_significance_signal_tracking.py` :: `build_runtime_meaning_significance_signal_surface` (L69)
 - `core/services/meaning_significance_signal_tracking.py` :: `refresh_runtime_meaning_significance_signal_statuses` (L65)
 - `core/services/meaning_significance_signal_tracking.py` :: `track_runtime_meaning_significance_signals_for_visible_turn` (L39)

@@ -283,7 +283,10 @@ _MCP Apps host-bro: `ui://` resource -> sikker widget i samtalen._
 | function | `extract_html` | `(resource, *, expected_uri=…)` | Hent den første HTML-tekstblok fra et `resources/read`-resultat. | [src](../../../core/services/mcp_apps.py#L63) |
 | function | `harden_html` | `(html)` | Indsæt en fail-closed CSP uden at omskrive appens dokument. | [src](../../../core/services/mcp_apps.py#L82) |
 | function | `_result_for_block` | `(result)` | Bevar MCP-resultatet til View'et, men aldrig ubegrænset. | [src](../../../core/services/mcp_apps.py#L91) |
-| function | `publish` | `(*, server, tool_name, arguments, result, html, run_id, tool_use_id)` | Gem HTML'en og hæft en MCP App-blok på det synlige run. | [src](../../../core/services/mcp_apps.py#L102) |
+| function | `publish` | `(*, server, tool_name, arguments, result, html, run_id, tool_use_id, principal=…, resource=…)` | Gem HTML'en og hæft en MCP App-blok på det synlige run. | [src](../../../core/services/mcp_apps.py#L102) |
+| function | `bind_app_instance` | `(*, principal, server, tool_name, resource, run_id=…, now=…)` | Opret en ugætbar instans-id bundet til principal+server+tool+resource. | [src](../../../core/services/mcp_apps.py#L161) |
+| function | `verify_app_instance` | `(instance_id, *, principal, server, now=…)` | Returnér bindingen kun hvis id, principal og server alle passer. | [src](../../../core/services/mcp_apps.py#L181) |
+| function | `release_app_instances` | `(*, server=…)` | Fjern bindinger (fx når en server tilbagekaldes). | [src](../../../core/services/mcp_apps.py#L197) |
 
 ## `core/services/mcp_auth.py`
 _OAuth/bearer til remote MCP-servere._
@@ -369,8 +372,9 @@ _MCP-manager — forbinder registerets servere og eksponerer deres værktøjer._
 | function | `list_tools` | `(navn)` | — | [src](../../../core/services/mcp_manager.py#L94) |
 | function | `call` | `(navn, vaerktoej, arguments=…)` | — | [src](../../../core/services/mcp_manager.py#L106) |
 | function | `call_with_app` | `(navn, vaerktoej, arguments=…)` | Modelkald + evt. MCP App-resource, uden at blande de to datastrømme. | [src](../../../core/services/mcp_manager.py#L122) |
-| function | `call_raw` | `(navn, vaerktoej, arguments=…)` | Afvis host-kald uden verificeret app-instans, ligesom HTTP-broen. | [src](../../../core/services/mcp_manager.py#L159) |
-| function | `read_resource` | `(navn, uri)` | Afvis ubundne resource-kald. Første app-resource læses via call_with_app. | [src](../../../core/services/mcp_manager.py#L165) |
+| function | `_bound_client` | `(navn, app_instance, principal)` | (klient, binding) hvis instansen er verificeret; ellers (None, fejl). | [src](../../../core/services/mcp_manager.py#L163) |
+| function | `call_raw` | `(navn, vaerktoej, arguments=…, *, app_instance=…, principal=…)` | App->server-værktøjskald. Kræver en verificeret app-instans; værktøjet skal | [src](../../../core/services/mcp_manager.py#L175) |
+| function | `read_resource` | `(navn, uri, *, app_instance=…, principal=…)` | App->server resource-læsning. Kun instansens egen ui://-resource. | [src](../../../core/services/mcp_manager.py#L193) |
 
 ## `core/services/mcp_registry.py`
 _MCP-server-registry (§4.6) — brugerens konfigurerede MCP-endpoints._
@@ -392,10 +396,10 @@ _MCP-tillid: allowliste + TOFU-pinning._
 | function | `is_allowlisted` | `(name)` | — | [src](../../../core/services/mcp_trust.py#L48) |
 | function | `allow` | `(name)` | Godkend et servernavn. Idempotent. | [src](../../../core/services/mcp_trust.py#L52) |
 | function | `revoke` | `(name)` | Fjern fra allowlisten OG drop pinnen. Idempotent. | [src](../../../core/services/mcp_trust.py#L65) |
-| function | `list_trust` | `()` | — | [src](../../../core/services/mcp_trust.py#L80) |
-| function | `_sha256_file` | `(path)` | — | [src](../../../core/services/mcp_trust.py#L85) |
-| function | `check_pin_stdio` | `(name, command)` | Pin en stdio-servers binær (sti + sha256). Første syn pinner. | [src](../../../core/services/mcp_trust.py#L96) |
-| function | `check_pin_http` | `(name, url)` | Pin en HTTP-servers vaert. Første syn pinner. | [src](../../../core/services/mcp_trust.py#L117) |
+| function | `list_trust` | `()` | — | [src](../../../core/services/mcp_trust.py#L85) |
+| function | `_sha256_file` | `(path)` | — | [src](../../../core/services/mcp_trust.py#L90) |
+| function | `check_pin_stdio` | `(name, command)` | Pin en stdio-servers binær (sti + sha256). Første syn pinner. | [src](../../../core/services/mcp_trust.py#L101) |
+| function | `check_pin_http` | `(name, url)` | Pin en HTTP-servers vaert. Første syn pinner. | [src](../../../core/services/mcp_trust.py#L122) |
 
 ## `core/services/meaning_significance_signal_tracking.py`
 _Meaning/significance signal tracking — migrated onto signal_tracking_framework._

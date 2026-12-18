@@ -118,6 +118,8 @@ def settle_user_stop(*, run_id: str, session_id: str = "", task_id: str = "",
     try:
         from core.runtime.db_agent_wait import block_wakes_for_run
         block_wakes_for_run(run_id=str(run_id), reason=str(reason))
+        from core.services.agent_contract_service import cancel_active_descendants
+        cancel_active_descendants(str(run_id), note=f"parent run stopped: {reason}")
     except Exception:
         logger.warning("kunne ikke spaerre agent-vaekninger ved brugerstop af %s", run_id,
                        exc_info=True)

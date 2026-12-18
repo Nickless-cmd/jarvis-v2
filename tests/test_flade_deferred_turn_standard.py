@@ -48,6 +48,11 @@ def runtime(monkeypatch, tmp_path):
 
     monkeypatch.setattr(route, 'get_tool_definitions',
                         lambda scope=None: [{'function': {'name': 'weather'}}])
+    # Ruten og guarden skal være enige om hvilke værktøjer der findes: ruten
+    # får `weather` fra monkeypatchen ovenfor, men guarden slår op i
+    # TOOL_DEFINITIONS. Uden dette erklærer guarden tool-noden død.
+    from core.services import jarvis_ui_guard as _guard
+    monkeypatch.setattr(_guard, '_kendte_vaerktoejsnavne', lambda: {'weather'})
     monkeypatch.setattr(route, 'execute_tool', execute)
     app = FastAPI()
     app.include_router(route.router)

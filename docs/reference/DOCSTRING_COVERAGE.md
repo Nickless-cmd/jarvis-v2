@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12280/22118 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12282/22120 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12280/22118 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8379 | 15176 | 55% |
+| `core.services` | 8381 | 15178 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1629,7 +1629,7 @@ Generated from source. 12280/22118 functions/methods documented (55%). The list 
 - `core/services/mcp_client.py` :: `MCPClient.call_tool` (L379)
 - `core/services/mcp_client.py` :: `MCPClient.connected` (L191)
 - `core/services/mcp_client.py` :: `MCPClient.disconnect` (L175)
-- `core/services/mcp_manager.py` :: `call` (L99)
+- `core/services/mcp_manager.py` :: `call` (L100)
 - `core/services/mcp_manager.py` :: `disconnect_all` (L58)
 - `core/services/mcp_manager.py` :: `list_tools` (L88)
 - `core/services/mcp_registry.py` :: `list_mcp_servers` (L24)

@@ -498,6 +498,10 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         model_message = project_paste_for_model(effective_message)
     except Exception:
         model_message = effective_message
+    # Valgt flade: kompakt serververificeret reference, kun til modellens besked.
+    if getattr(request, "selected_surface", None):
+        from core.services.selected_surface_ref import apply_selected_surface
+        model_message = apply_selected_surface(model_message, request.selected_surface, session_id)
     # Samtykke-klassifikatoren maa kun se hans EGNE ord — ekspansionen ovenfor
     # sletter markoeren, saa indsat tredjepartstekst ellers blev til en regel.
     try:

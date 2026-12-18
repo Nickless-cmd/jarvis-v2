@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22118 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22120 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -64,15 +64,15 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22118 functions/
 - [`core.services.27`](core.services.27.md) — `raw_provider_capture` … `repo_change_coordination`
 - [`core.services.28`](core.services.28.md) — `repo_index` … `routine_mutation_generation`
 - [`core.services.29`](core.services.29.md) — `routine_pause_authority_epoch` … `runtime_self_model`
-- [`core.services.30`](core.services.30.md) — `runtime_self_model_affect` … `self_narrative_self_model_review_bridge`
-- [`core.services.31`](core.services.31.md) — `self_repair_engine` … `session_wakeup`
-- [`core.services.32`](core.services.32.md) — `settlement_shadow` … `somatic_daemon`
-- [`core.services.33`](core.services.33.md) — `somatic_runtime_body` … `temporal_self_continuity`
-- [`core.services.34`](core.services.34.md) — `terminal_sanitize` … `tool_router_runtime`
-- [`core.services.35`](core.services.35.md) — `tool_shell_hooks` … `visible_autonomous_run`
-- [`core.services.36`](core.services.36.md) — `visible_capability_round` … `visible_run_guard_notices`
-- [`core.services.37`](core.services.37.md) — `visible_run_interruption` … `visible_work_surfaces`
-- [`core.services.38`](core.services.38.md) — `vision_backend` … `world_model_signal_tracking`
+- [`core.services.30`](core.services.30.md) — `runtime_self_model_affect` … `self_narrative_continuity_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `self_narrative_self_model_review_bridge` … `session_view`
+- [`core.services.32`](core.services.32.md) — `session_wakeup` … `social_labilizer`
+- [`core.services.33`](core.services.33.md) — `somatic_daemon` … `temporal_rhythm`
+- [`core.services.34`](core.services.34.md) — `temporal_self_continuity` … `tool_router`
+- [`core.services.35`](core.services.35.md) — `tool_router_runtime` … `visible_agentic_toolbox`
+- [`core.services.36`](core.services.36.md) — `visible_autonomous_run` … `visible_run_firstpass`
+- [`core.services.37`](core.services.37.md) — `visible_run_guard_notices` … `visible_work_settlement`
+- [`core.services.38`](core.services.38.md) — `visible_work_surfaces` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

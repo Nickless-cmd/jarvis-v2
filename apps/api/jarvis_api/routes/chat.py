@@ -789,6 +789,8 @@ class ChatStreamRequest(BaseModel):
     # executed there (via the local_tool_broker) instead of server-side. Default OFF →
     # byte-identical to existing clients.
     local_tool_exec: bool = False
+    # Brugerens aktivt valgte flade (kompakt reference; serververificeres, aldrig DOM).
+    selected_surface: dict | None = None
 
 
 from .chat_provider_routes import (

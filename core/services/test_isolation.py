@@ -230,6 +230,33 @@ def bwrap_launcher(bwrap: str | None = None) -> str:
         return ægte
 
 
+_WORKTREE_MAPPE = "agent-worktrees"
+
+
+def _worktree_under_shadowed(cwd: str | None, dirs: list[Path]) -> Path | None:
+    """Worktree-roden ``<state>/agent-worktrees/<agent>/<assignment>`` hvis ``cwd`` ligger i en.
+
+    Agenternes worktrees lever inde i den state-mappe som maskeringen ellers dækker helt, så
+    ``--chdir`` til dem fejlede med «Can't chdir ... No such file or directory» (målt 18/12-2026:
+    tre agentforsøg døde på det). Returnerer ``None`` for enhver anden sti — også den skyggede
+    mappe selv, som rummer produktionsbasen.
+    """
+    if not cwd:
+        return None
+    try:
+        p = Path(cwd).resolve()
+    except OSError:  # en cwd der ikke kan opløses ligger ikke i en worktree — intet at binde
+        return None
+    for d in dirs:
+        try:
+            rel = p.relative_to(Path(d).resolve())
+        except (ValueError, OSError):  # ikke under denne skyggede mappe (eller uopløselig) — prøv den næste
+            continue
+        if len(rel.parts) >= 3 and rel.parts[0] == _WORKTREE_MAPPE:
+            return Path(d).joinpath(*rel.parts[:3])
+    return None
+
+
 def build_bwrap_argv(
     python_exe: str,
     pytest_args: list[str],
@@ -264,8 +291,15 @@ def build_bwrap_argv(
         "--tmpfs", "/tmp",
     ]
     dirs = list(prod_dirs if prod_dirs is not None else prod_state_dirs())
+    wt = _worktree_under_shadowed(cwd, dirs)
     for d in dirs:
-        argv += ["--tmpfs", str(d), "--remount-ro", str(d)]
+        argv += ["--tmpfs", str(d)]
+    if wt is not None:
+        # Bindet lægges FØR --remount-ro, så mount-punktet kan oprettes i tmpfs'en. Kun
+        # worktree'ets eget træ bindes tilbage; resten af state — inkl. jarvis.db — er skygget.
+        argv += ["--bind", str(wt), str(wt)]
+    for d in dirs:
+        argv += ["--remount-ro", str(d)]
     prod_default = str(Path(dirs[0] if dirs else (Path.home() / ".jarvis-v2" / "state")) / "jarvis.db")
     argv += [
         "--setenv", NS_ENV, "1",

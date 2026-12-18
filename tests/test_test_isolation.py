@@ -59,6 +59,33 @@ def test_build_bwrap_argv_er_readonly_rod_og_maskerer_prod(tmp_path):
     assert "JARVIS_TEST_NS" in argv and "1" in argv
 
 
+def test_agent_worktree_under_skygget_state_bindes_tilbage_mellem_tmpfs_og_remount(tmp_path):
+    """Worktree'et ligger inde i den skyggede state-mappe: uden bindet tilbage dør --chdir."""
+    state = tmp_path / ".jarvis-v2" / "state"
+    wt = state / "agent-worktrees" / "agent-abc" / "asg-1"
+    (wt / "apps").mkdir(parents=True)
+    argv = ti.build_bwrap_argv(
+        sys.executable, ["tests/x.py", "-q"], prod_dirs=[state], cwd=str(wt / "apps")
+    )
+    tmpfs_i = argv.index(str(state))
+    bind_i = argv.index(str(wt))
+    ro_i = argv.index("--remount-ro")
+    assert argv[tmpfs_i - 1] == "--tmpfs"
+    assert argv[bind_i - 1] == "--bind" and argv[bind_i + 1] == str(wt)
+    assert tmpfs_i < bind_i < ro_i, "bindet skal ligge EFTER tmpfs og FØR remount-ro"
+    assert not any(a == "--bind" and argv[j + 2] == str(state) for j, a in enumerate(argv))
+
+
+def test_cwd_i_den_skyggede_mappe_selv_bindes_ikke_tilbage(tmp_path):
+    """Produktions-state selv må aldrig bindes tilbage — kun en agent-worktree under den."""
+    state = tmp_path / ".jarvis-v2" / "state"
+    state.mkdir(parents=True)
+    argv = ti.build_bwrap_argv(
+        sys.executable, ["tests/x.py", "-q"], prod_dirs=[state], cwd=str(state)
+    )
+    assert "--bind" not in argv
+
+
 def test_ensure_isolated_er_fail_closed_naar_marker_sat_men_prod_synlig(tmp_path, monkeypatch):
     hjem = tmp_path / "hjem"
     (hjem / ".jarvis-v2" / "state").mkdir(parents=True)

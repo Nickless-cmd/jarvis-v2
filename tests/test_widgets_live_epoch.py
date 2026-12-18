@@ -209,3 +209,24 @@ async def test_gammelt_epoch_sender_serverens_aktuelle_revision(live, monkeypatc
     assert ramme["type"] == "data"
     assert ramme["revision"] == 2
     assert ramme["data"] == aktuel
+
+
+@pytest.mark.asyncio
+async def test_tabt_patch_med_revisionshul_resynkes_med_fuldt_snapshot(live, monkeypatch):
+    """Acceptrække 44: en klient der missede flere revisioner (tabt frame) får
+    ét FULDT snapshot ved reconnect — aldrig en delta der forudsætter de tabte."""
+    monkeypatch.setattr(live, "_require_owner", lambda: None)
+    live._revision_for("system", {"a": 1, "b": 1})
+    live._revision_for("system", {"a": 2, "b": 1})
+    aktuel = {"a": 3, "b": 9, "c": "ny"}
+    assert live._revision_for("system", aktuel) == 3
+    monkeypatch.setitem(live._KILDER, "system", lambda: aktuel)
+
+    response = await live.widgets_live(
+        "system", instans="flade-tabt", epoch=live._EPOCH, siden_revision=1
+    )
+    ramme = await _foerste_ramme(response)
+
+    assert ramme["type"] == "data"
+    assert ramme["revision"] == 3
+    assert ramme["data"] == aktuel  # hele tilstanden, ikke kun forskellen

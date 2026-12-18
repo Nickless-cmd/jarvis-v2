@@ -671,6 +671,88 @@ def test_loader_preserves_deferred_decision_beyond_window(real_db, text):
     assert loops[0].source_message_id == "d0"
 
 
+# Codex-review PR #39, fund 3: loaderen bevarede spørgsmålet og dets
+# umiddelbare efterfølger uden for 60-beskeders vinduet, men kunne smide
+# et senere identitetsbundet svar væk, når svaret hverken indeholdt en
+# indfrielsesfrase eller et spørgsmålstegn. Et besvaret spørgsmål
+# genopstod som åben løkke.
+def test_loader_later_identity_answer_beyond_window_stays_answered(real_db):
+    _path, connect = real_db
+    _insert(connect, "q0", "lang", "user", "Hvad blev der af PR #34?", minutes_ago=600)
+    _insert(connect, "u0", "lang", "user", "Jeg spørger lige igen senere.", minutes_ago=599)
+    _insert(connect, "a0", "lang", "assistant", "PR #34 er merged.", minutes_ago=598)
+    for i in range(80):
+        _insert(connect, f"f{i}", "lang", "assistant",
+                f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
+    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    sessions, _stats = CL._load_recent_sessions(now=NOW)
+    assert len(sessions) == 1
+    assert extract_open_loops(sessions[0], now=NOW) == []
+
+
+@pytest.mark.parametrize("question,answer", [
+    ("Hvad blev der af PR34?", "PR34 er merged."),
+    ("Hvad blev der af PR 34?", "PR 34 er merged."),
+    ("Hvad blev der af #34?", "#34 er merged."),
+    ("Hvad blev der af «rapporten om taget»?", "«rapporten om taget» er sendt."),
+    ("Hvad blev der af ABC-123?", "ABC-123 er lukket."),
+    ("Hvad blev der af ÆØ-42?", "ÆØ-42 er lukket."),
+])
+def test_loader_identity_answer_variants_beyond_window(real_db, question, answer):
+    # Alle identitetsformer i _ID_PATTERNS skal bevares som svar-evidens
+    # uden for vinduet, ikke kun "PR #34".
+    _path, connect = real_db
+    _insert(connect, "q0", "lang", "user", question, minutes_ago=600)
+    _insert(connect, "u0", "lang", "user", "Jeg spørger lige igen senere.", minutes_ago=599)
+    _insert(connect, "a0", "lang", "assistant", answer, minutes_ago=598)
+    for i in range(80):
+        _insert(connect, f"f{i}", "lang", "assistant",
+                f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
+    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    sessions, _stats = CL._load_recent_sessions(now=NOW)
+    assert extract_open_loops(sessions[0], now=NOW) == []
+
+
+def test_loader_filtered_adjacency_is_not_an_immediate_answer(real_db):
+    # Filtreringen må ikke skabe falsk naboskab: en bevaret
+    # identitetsbesked, der i den fulde historik ikke er den
+    # umiddelbare efterfølger til et spørgsmål uden identitet, er ikke
+    # svaret på det spørgsmål.
+    _path, connect = real_db
+    _insert(connect, "q0", "lang", "user", "Hvad med vejret i morgen?", minutes_ago=600)
+    _insert(connect, "u0", "lang", "user", "Og noget helt andet.", minutes_ago=599)
+    _insert(connect, "a0", "lang", "assistant", "PR #34 er merged.", minutes_ago=598)
+    for i in range(80):
+        _insert(connect, f"f{i}", "lang", "assistant",
+                f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
+    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    sessions, _stats = CL._load_recent_sessions(now=NOW)
+    loops = extract_open_loops(sessions[0], now=NOW)
+    assert [loop.kind for loop in loops] == ["unanswered_question"]
+    assert loops[0].source_message_id == "q0"
+
+
+@pytest.mark.parametrize("text", [
+    "Husk at sende rapporten i morgen.",
+    "Du skal sende rapporten på fredag.",
+    "Husk at sende rapporten 20.12.",
+])
+def test_loader_preserves_deadline_beyond_window(real_db, text):
+    # Samme loader-hul på deadline-stien: en frist med kontekstord og
+    # relativ dag/dato, men uden senest/frist/deadline, blev tabt uden
+    # for vinduet i stedet for bevaret som åben.
+    _path, connect = real_db
+    _insert(connect, "d0", "lang", "assistant", text, minutes_ago=600)
+    for i in range(80):
+        _insert(connect, f"f{i}", "lang", "assistant",
+                f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
+    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    sessions, _stats = CL._load_recent_sessions(now=NOW)
+    loops = extract_open_loops(sessions[0], now=NOW)
+    assert [loop.kind for loop in loops] == ["deadline"]
+    assert loops[0].source_message_id == "d0"
+
+
 def test_prefilter_covers_every_supported_phrase():
     # Hver alternation i løfte-/udskydelses-/indfrielsesmønstrene skal
     # have en prefilter-frase, der er substring af et eksempel på den,

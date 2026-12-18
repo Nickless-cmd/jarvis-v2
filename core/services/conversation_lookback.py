@@ -127,6 +127,12 @@ class Message:
     session_id: str = ""
     user_id: str = ""
     workspace: str = ""
+    # Rækkefølge i den FULDE session (chat_messages.id), når loaderen
+    # kender den. 0 = ukendt (direkte konstruerede lister), hvor
+    # liste-naboskab er det eneste, der findes. Loaderen filtrerer, så
+    # liste-naboskab alene ikke beviser, at en besked var den
+    # umiddelbare efterfølger i samtalen.
+    seq: int = 0
 
 
 @dataclass(frozen=True)
@@ -224,7 +230,15 @@ def _question_answered(index: int, msgs: list[Message]) -> bool:
     later_start = index + 1
     if index + 1 < len(msgs):
         nxt = msgs[index + 1]
-        if nxt.role == "assistant" and _clean(nxt.text):
+        # Kun en virkelig umiddelbar efterfølger tæller som turens svar.
+        # Loaderen bevarer udvalgte gamle beskeder uden for vinduet, så
+        # to beskeder kan stå ved siden af hinanden i den filtrerede
+        # liste uden at have gjort det i samtalen — det naboskab må
+        # ikke besvare et spørgsmål, den fulde historik lader stå åbent.
+        truly_next = (
+            not question.seq or not nxt.seq or nxt.seq == question.seq + 1
+        )
+        if truly_next and nxt.role == "assistant" and _clean(nxt.text):
             # Umiddelbart følgende assistentbesked ER svaret på turen —
             # medmindre den selv udskyder/løfter eller er et modspørgsmål.
             # Et sådant ikke-svar afvises kun som svar-evidens for sig
@@ -626,12 +640,42 @@ _PREFILTER_LIKES = (
     "%står åben%", "%er åben%", "%stadig åben%",
     "%venter på dit%", "%venter på jeres%",
     "%senest%", "%frist%", "%deadline%", "%?%",
+    # Deadline-kilder: relativ dag med frist-kontekst, men uden
+    # senest/frist/deadline, skal også bevares uden for vinduet.
+    "%i morgen%", "%på mandag%", "%på tirsdag%", "%på onsdag%",
+    "%på torsdag%", "%på fredag%", "%på lørdag%", "%på søndag%",
     # Indfrielsesfraser skal med, ellers kan en gammel løkke ikke ses
     # indfriet uden for vinduet.
     "%her er svaret%", "%her er resultatet%", "%her er det%",
     "%svaret er%",
     "%det er gjort%", "%det er klaret%", "%det er færdigt%",
     "%det er fundet%", "%besluttet%", "%afgjort%", "%valgt%",
+)
+# Identitetsbærende assistentbeskeder er svar-evidens uden for vinduet:
+# _question_answered accepterer et senere svar bundet til spørgsmålets
+# eksplicitte identitet, også uden indfrielsesfrase eller spørgsmålstegn
+# ("PR #34 er merged."). Bevares de ikke, genopstår et besvaret
+# spørgsmål som åben løkke (Codex-review PR #39, fund 3). Klausulerne
+# spejler _ID_PATTERNS og må gerne over-bevare: det hårde loft
+# rapporteres, og extract afgør den præcise binding.
+_IDENTITY_CLAUSE = (
+    "role = 'assistant' AND ("
+    "content LIKE '%#%' OR content LIKE '%«%'"
+    " OR content GLOB '*[Pp][Rr] [0-9]*'"
+    " OR content GLOB '*[Pp][Rr][0-9]*'"
+    " OR content GLOB '*[A-Z][A-Z]*[-_][0-9]*'"
+    " OR content GLOB '*[ÆØÅ][A-ZÆØÅ]*[-_][0-9]*'"
+    ")"
+)
+# Deadline-kilde med numerisk dato og frist-kontekst, men uden
+# senest/frist/deadline ("Husk at sende rapporten 20.12."), spejler
+# _DEADLINE_CONTEXT + _DATE_RE.
+_DEADLINE_DATE_CLAUSE = (
+    "content GLOB '*[0-9][./-][0-9]*' AND ("
+    "lower(content) LIKE '%inden%' OR lower(content) LIKE '%husk%'"
+    " OR lower(content) LIKE '%skal%' OR lower(content) LIKE '%aflever%'"
+    " OR lower(content) LIKE '%send%' OR lower(content) LIKE '%svar%'"
+    ")"
 )
 
 
@@ -696,10 +740,12 @@ def _load_recent_sessions(
         all_rows = []
         for session_id, _last_id, _last_at in session_rows:
             rows = conn.execute(
-                "SELECT message_id, session_id, role, content, user_id, created_at, workspace_name "
+                "SELECT id, message_id, session_id, role, content, user_id, created_at, workspace_name "
                 "FROM chat_messages WHERE session_id = ? AND ("
                 "  id IN (SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?)"
                 f"  OR ({like_clause})"
+                f"  OR ({_IDENTITY_CLAUSE})"
+                f"  OR ({_DEADLINE_DATE_CLAUSE})"
                 # Beskeden umiddelbart efter et spørgsmål skal med, også
                 # uden for vinduet: ellers ser et besvaret gammelt
                 # spørgsmål ubesvaret ud, fordi svaret blev filtreret væk.
@@ -718,7 +764,7 @@ def _load_recent_sessions(
     sessions: list[list[Message]] = []
     for rows in all_rows:
         messages: list[Message] = []
-        for message_id, sid, role, content, user_id, created_at, workspace in reversed(rows):
+        for seq, message_id, sid, role, content, user_id, created_at, workspace in reversed(rows):
             try:
                 ts = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
             except ValueError:
@@ -733,6 +779,7 @@ def _load_recent_sessions(
                 role=str(role), text=str(content), created_at=ts,
                 message_id=str(message_id), session_id=str(sid),
                 user_id=str(user_id or ""), workspace=str(workspace or ""),
+                seq=int(seq or 0),
             ))
         if messages:
             sessions.append(messages)

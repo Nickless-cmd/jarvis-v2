@@ -128,8 +128,8 @@ describe('streamafslutning (33 og 37)', () => {
     state = streamReducer(state, { type: 'message_stop' })
     expect(state.status).toBe('done')
     const block = state.blocks[0]
-    expect(block.type).toBe('text')
-    if (block.type !== 'text') throw new Error('Tekstblokken mangler')
+    expect(block?.type).toBe('text')
+    if (!block || block.type !== 'text') throw new Error('Tekstblokken mangler')
     expect(new TextEncoder().encode(block.text)).toEqual(new TextEncoder().encode(samlet))
     view.rerender(<ChatFlowPresentation {...common} blocks={liveBlokke(state)} />)
     expect(prose()).toEqual(before)

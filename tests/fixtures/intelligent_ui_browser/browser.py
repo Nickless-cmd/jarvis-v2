@@ -298,10 +298,13 @@ def run(mode: str) -> dict:
                     text = ''.join(event.get('delta', {}).get('text', '') for event in events
                                    if event.get('type') == 'content_block_delta'
                                    and isinstance(event.get('delta'), dict))
-                    assert 'Fladen kunne ikke tegnes' in text, 'active recovery notice missing from stream'
-                    expected_facts = ('Data fra fladen:\nFixture overblik\n- Fixture total: 42\nInformation\nFixture færdig'
-                                      if os.environ.get('FIXTURE_BOX') == '1' else 'Data fra fladen:\n- Fixture total: 42')
-                    assert expected_facts in text, 'fallback facts missing from stream'
+                    # Same-turn bounded repair: the correction round's text alternative is
+                    # delivered inside the SAME stream; a handled repair must not be
+                    # followed by a stale failure notice.
+                    assert 'Tekstalternativ: ' in text, 'same-turn repair text missing from stream'
+                    assert 'Fixture total: 42' in text.split('Tekstalternativ: ', 1)[1], 'repair facts missing from stream'
+                    assert 'Fladen kunne ikke tegnes' not in text, 'stale failure notice after handled repair'
+                    assert any(event.get('type') == 'message_stop' for event in events), 'turn did not finish'
             if os.environ.get('FIXTURE_PAUSE_APPROVAL') == '1':
                 page.get_by_text(outcome_text, exact=True).wait_for(timeout=20000)
                 assert page.get_by_role('button', name='Godkend pause').count() == 0

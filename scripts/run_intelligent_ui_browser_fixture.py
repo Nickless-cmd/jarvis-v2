@@ -99,6 +99,9 @@ def main() -> None:
         '--clearenv', '--setenv', 'HOME', '/sandbox/home', '--setenv', 'PYTHONPATH', '/repo',
         '--setenv', 'JARVIS_HOME', '/sandbox/home/.jarvis-v2',
         '--setenv', 'JARVIS_DB_NOPOOL', '1', '--setenv', 'PATH', '/usr/bin:/bin',
+        # Background daemons starve the ASGI loop; the 2 s ack offer deadline then expires
+        # before the render_failed ack is recorded, so same-turn repair never sees the failure.
+        '--setenv', 'JARVIS_ENABLE_RUNTIME_SERVICES', '0',
         '--setenv', 'FIXTURE_RENDER_ACK', '1' if args.render_ack else '0',
         '--setenv', 'FIXTURE_PROJECTION', '1' if args.projection else '0',
         '--setenv', 'FIXTURE_REGISTERED_CARD', args.registered_card or '',

@@ -57,6 +57,10 @@ def fake_stream(**kwargs):
 
 def fake_followup(**kwargs):
     result='Fixture answer ready.'
+    if os.environ.get('FIXTURE_RENDER_FAILURE') == '1' and os.environ.get('FIXTURE_LATE_RENDER_FAILURE') != '1':
+        # The bounded same-turn repair round: a text alternative carrying the same facts.
+        result = ('Tekstalternativ: Fixture overblik - Fixture total: 42 - Fixture færdig'
+                  if os.environ.get('FIXTURE_BOX') == '1' else 'Tekstalternativ: Fixture total: 42')
     yield FollowupDelta(delta=result)
     yield FollowupDone(text=result)
 if os.environ.get('FIXTURE_REGISTERED_CARD') == 'side_tasks':

@@ -221,22 +221,31 @@ def _fulfilled_later(source: Message, later: list[Message]) -> bool:
 def _question_answered(index: int, msgs: list[Message]) -> bool:
     """Svar på et spørgsmål kræver binding, ikke bare efterfølgelse."""
     question = msgs[index]
+    later_start = index + 1
     if index + 1 < len(msgs):
         nxt = msgs[index + 1]
         if nxt.role == "assistant" and _clean(nxt.text):
             # Umiddelbart følgende assistentbesked ER svaret på turen —
             # medmindre den selv udskyder/løfter eller er et modspørgsmål.
-            if _pattern_hit_not_negated(nxt.text, _PROMISE_PATTERNS):
-                return False
-            if _pattern_hit_not_negated(nxt.text, _DEFERRED_PATTERNS):
-                return False
-            if nxt.text.strip().endswith("?"):
-                return False
-            return True
+            # Et sådant ikke-svar afvises kun som svar-evidens for sig
+            # selv: et senere identitetsbundet svar tæller stadig, så
+            # spørgsmålet ikke erklæres ubesvaret, efter løftet faktisk
+            # blev indfriet (Codex-review PR #39). Den afviste besked
+            # springes over i det senere tjek, så dens egen nævnelse af
+            # identiteten ("jeg vender tilbage om PR #34") ikke i sig
+            # selv tæller som svaret.
+            if (
+                _pattern_hit_not_negated(nxt.text, _PROMISE_PATTERNS)
+                or _pattern_hit_not_negated(nxt.text, _DEFERRED_PATTERNS)
+                or nxt.text.strip().endswith("?")
+            ):
+                later_start = index + 2
+            else:
+                return True
     # Senere svar tæller kun bundet til spørgsmålets eksplicitte identitet.
     q_ids = _identities(question.text)
     if q_ids:
-        for msg in msgs[index + 1:]:
+        for msg in msgs[later_start:]:
             if msg.role == "assistant" and q_ids & _identities(msg.text):
                 return True
     return False
@@ -602,14 +611,25 @@ def _flag_enabled() -> bool:
 # Mønster-prefilter til SQL: åbne forpligtelser ældre end det seneste
 # vindue skal bevares, så loaderen henter vinduet PLUS alle beskeder, der
 # kan bære en løkke, uanset alder (med et hårdt loft, der rapporteres).
+# Listen SKAL holdes synkroniseret med _PROMISE_PATTERNS,
+# _DEFERRED_PATTERNS og _FULFILLED_PATTERNS: en frase, regexerne kender,
+# men prefilteren ikke gør, genopliver en indfriet forpligtelse (eller
+# taber en åben), så snart den falder ud af det seneste vindue
+# (Codex-review PR #39: "her er det" manglede). Synkroniseringen er
+# dækket af en test, der opregner hver mønster-alternation.
 _PREFILTER_LIKES = (
     "%vender tilbage%", "%kommer tilbage med%", "%tjekker det%",
     "%tjekker den%", "%undersøger%", "%kigger på%", "%senere%",
-    "%står åben%", "%er åben%", "%venter på dit%", "%venter på jeres%",
+    "%tager det i morgen%", "%tager den i morgen%",
+    "%beslutter det i morgen%", "%beslutter den i morgen%",
+    "%afgør det i morgen%", "%afgør den i morgen%",
+    "%står åben%", "%er åben%", "%stadig åben%",
+    "%venter på dit%", "%venter på jeres%",
     "%senest%", "%frist%", "%deadline%", "%?%",
     # Indfrielsesfraser skal med, ellers kan en gammel løkke ikke ses
     # indfriet uden for vinduet.
-    "%her er svaret%", "%her er resultatet%", "%svaret er%",
+    "%her er svaret%", "%her er resultatet%", "%her er det%",
+    "%svaret er%",
     "%det er gjort%", "%det er klaret%", "%det er færdigt%",
     "%det er fundet%", "%besluttet%", "%afgjort%", "%valgt%",
 )

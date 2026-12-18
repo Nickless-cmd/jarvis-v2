@@ -165,6 +165,49 @@ def test_counter_question_does_not_answer_question():
     assert [loop.kind for loop in loops] == ["unanswered_question"]
 
 
+# Codex-review PR #39, fund 1: et umiddelbart ikke-svar (løfte,
+# udskydelse, modspørgsmål) må kun afvises som svar-evidens for sig
+# selv — et senere identitetsbundet svar skal stadig tælle, ellers
+# erklæres et besvaret spørgsmål ubesvaret.
+def test_promise_reply_then_identity_bound_answer_closes_question():
+    loops = extract_open_loops([
+        msg("user", "Hvad blev der af PR #34?", mid="m1"),
+        msg("assistant", "Jeg vender tilbage med svaret om PR #34.", mid="m2"),
+        msg("assistant", "Her er svaret om PR #34: den er merged.", mid="m3"),
+    ])
+    assert loops == []
+
+
+def test_promise_reply_mentioning_identity_is_not_itself_the_answer():
+    # Løftets egen nævnelse af PR #34 tæller ikke som svar; uden et
+    # senere svar står både spørgsmål og løfte åbne.
+    loops = extract_open_loops([
+        msg("user", "Hvad blev der af PR #34?", mid="m1"),
+        msg("assistant", "Jeg vender tilbage med svaret om PR #34.", mid="m2"),
+    ])
+    assert {loop.kind for loop in loops} == {"unanswered_question", "promise"}
+
+
+def test_counter_question_then_identity_bound_answer_closes_question():
+    loops = extract_open_loops([
+        msg("user", "Hvad blev der af PR #34?", mid="m1"),
+        msg("assistant", "Mener du PR #34 fra i går?", mid="m2"),
+        msg("assistant", "PR #34 er merged.", mid="m3"),
+    ])
+    assert loops == []
+
+
+def test_deferred_reply_then_identity_bound_answer_closes_question():
+    loops = extract_open_loops([
+        msg("user", "Hvad blev der af PR #34?", mid="m1"),
+        msg("assistant", "Vi tager den senere.", mid="m2"),
+        msg("assistant", "Her er svaret om PR #34: den er merged.", mid="m3"),
+    ])
+    # Spørgsmålet er besvaret; udskydelsen selv nævner ingen identitet,
+    # så den kan ikke ses indfriet af svaret og står stadig åben.
+    assert [loop.kind for loop in loops] == ["deferred_decision"]
+
+
 # ── Central fejl 2: generiske fraser lukker ingenting ───────────────────
 
 def test_generic_fulfilment_phrase_does_not_close_promise():
@@ -585,6 +628,77 @@ def test_loader_answered_old_question_stays_answered(real_db):
     _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     assert extract_open_loops(sessions[0], now=NOW) == []
+
+
+# Codex-review PR #39, fund 2: SQL-prefilteren manglede indfrielses-
+# frasen "her er det", så et indfriet løfte genopstod som åbent, så
+# snart løfte+indfrielse faldt ud af det seneste 60-beskeders vindue.
+def test_loader_fulfilled_promise_beyond_window_stays_fulfilled(real_db):
+    _path, connect = real_db
+    _insert(connect, "p0", "lang", "assistant",
+            "Jeg vender tilbage med svaret om PR #34.", minutes_ago=600)
+    _insert(connect, "f0", "lang", "assistant",
+            "Her er det om PR #34: ændringen er merged.", minutes_ago=599)
+    for i in range(80):
+        _insert(connect, f"f{i + 1}", "lang", "assistant",
+                f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
+    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    sessions, _stats = CL._load_recent_sessions(now=NOW)
+    assert len(sessions) == 1
+    assert extract_open_loops(sessions[0], now=NOW) == []
+
+
+@pytest.mark.parametrize("text", [
+    "Beslutningen står stadig åben om PR #34.",
+    "Valget er stadig åben om PR #34.",
+    "Vi tager den i morgen.",
+    "Vi beslutter det i morgen.",
+    "Vi afgør den i morgen.",
+])
+def test_loader_preserves_deferred_decision_beyond_window(real_db, text):
+    # Samme synkroniseringshul som fund 2, fundet ved audit af alle
+    # frase-mønstre mod prefilteren: disse udskydelser blev tabt
+    # uden for vinduet i stedet for bevaret som åbne.
+    _path, connect = real_db
+    _insert(connect, "d0", "lang", "assistant", text, minutes_ago=600)
+    for i in range(80):
+        _insert(connect, f"f{i}", "lang", "assistant",
+                f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
+    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    sessions, _stats = CL._load_recent_sessions(now=NOW)
+    loops = extract_open_loops(sessions[0], now=NOW)
+    assert [loop.kind for loop in loops] == ["deferred_decision"]
+    assert loops[0].source_message_id == "d0"
+
+
+def test_prefilter_covers_every_supported_phrase():
+    # Hver alternation i løfte-/udskydelses-/indfrielsesmønstrene skal
+    # have en prefilter-frase, der er substring af et eksempel på den,
+    # ellers driver SQL-prefilteren og regexerne fra hinanden igen.
+    examples = [
+        # _PROMISE_PATTERNS
+        "jeg vender tilbage", "jeg tjekker det", "jeg tjekker den",
+        "jeg tjekker dette", "jeg undersøger det", "jeg undersøger den",
+        "jeg undersøger dette", "jeg kigger på det", "jeg kigger på den",
+        "jeg kigger på dette", "kommer tilbage med",
+        # _DEFERRED_PATTERNS
+        "vi tager det senere", "vi tager den senere",
+        "vi tager det i morgen", "vi tager den i morgen",
+        "vi beslutter det senere", "vi beslutter den senere",
+        "vi beslutter det i morgen", "vi beslutter den i morgen",
+        "vi afgør det senere", "vi afgør den senere",
+        "vi afgør det i morgen", "vi afgør den i morgen",
+        "beslutningen står åben", "beslutning står stadig åben",
+        "valget er åben", "valg er stadig åben",
+        "venter på dit svar", "venter på jeres ja", "venter på dit valg",
+        # _FULFILLED_PATTERNS
+        "her er svaret", "her er resultatet", "her er det", "svaret er",
+        "det er gjort", "det er klaret", "det er færdigt", "det er fundet",
+        "besluttet", "afgjort", "valgt",
+    ]
+    likes = [like.strip("%") for like in CL._PREFILTER_LIKES]
+    missing = [ex for ex in examples if not any(like in ex for like in likes)]
+    assert missing == []
 
 
 def test_claim_lease_expiry_allows_recovery(real_db):

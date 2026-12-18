@@ -135,10 +135,28 @@ def _fjern_markoerer_faerdig(tekst: str) -> str:
     return _ryd_tomrum(klar + hale)
 
 
+_EFTERSTILLET_TOMRUM = re.compile(r"([^\s]?)([ \t]+)\n")
+
+
+def _fjern_efterstillet_tomrum(tekst: str) -> str:
+    """Fjerner mellemrum foran linjeskift, men bevarer markdowns haarde
+    linjeskift («tekst  \\n»: mindst to mellemrum efter et tegn) — de er
+    BETYDNING, ikke tomrum, og at fjerne dem aendrer hvordan svaret renderes."""
+    def _erstat(m: "re.Match[str]") -> str:
+        tegn, tomrum = m.group(1), m.group(2)
+        # Ved bufferens start er tegnet foran sendt i et tidligere delta (halen
+        # starter altid lige efter sidste ikke-tomme tegn) — derfor «er der et».
+        har_tegn = bool(tegn) or m.start() == 0
+        if har_tegn and tomrum.endswith("  ") and "\t" not in tomrum:
+            return m.group(0)
+        return tegn + "\n"
+    return _EFTERSTILLET_TOMRUM.sub(_erstat, tekst)
+
+
 def _ryd_tomrum(tekst: str) -> str:
     """Noten stod i sit eget afsnit. Fjerner man den, står der tre tomme
     linjer tilbage — et hul der ligner en fejl i svaret."""
-    tekst = re.sub(r"[ \t]+\n", "\n", tekst)
+    tekst = _fjern_efterstillet_tomrum(tekst)
     tekst = re.sub(r"\n{3,}", "\n\n", tekst)
     return tekst.strip()
 
@@ -272,7 +290,7 @@ def _klap_tomrum_sammen(tekst: str) -> str:
     sendt — derfor kan et hul der opstaar hen over to deltaer stadig naa at
     lukke sig. Roerer kun tomrum, aldrig tegn.
     """
-    tekst = re.sub(r"[ \t]+\n", "\n", tekst)
+    tekst = _fjern_efterstillet_tomrum(tekst)
     return re.sub(r"\n{3,}", "\n\n", tekst)
 
 

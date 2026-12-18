@@ -3063,7 +3063,7 @@ Generated from source. 12262/22094 functions/methods documented (55%). The list 
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L376)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L372)
 - `scripts/run_flade_acceptance.py` :: `main` (L997)
-- `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L21)
+- `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)
 - `scripts/score_frozen_predictions.py` :: `main` (L744)

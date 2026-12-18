@@ -140,7 +140,7 @@ _Run synthetic Desk Chat/Code smoke in an isolated user/network namespace._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/run_intelligent_ui_browser_fixture.py#L21) |
+| function | `main` | `()` | — | [src](../../../scripts/run_intelligent_ui_browser_fixture.py#L24) |
 
 ## `scripts/run_isolated_api.py`
 _Start the API against a throwaway database — for the standalone live probes._

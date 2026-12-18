@@ -233,6 +233,33 @@ def test_expire_stale_lukker_surfaced_og_mentioned(db):
     assert PC.counts().get("surfaced") is None
 
 
+def test_udloeb_bevarer_leveringshistorik(db):
+    """`expired` dækker både uleveret og vist (Codex-fund på PR #40).
+
+    Historikken er det eneste, der bagefter skelner de to — så `mentioned`
+    skal efterlade spor, også uden run_id, og `expire_stale` må ikke
+    slette sporene for surfaced/mentioned.
+    """
+    vist = PC.add_candidate(source="mail_checker", text="Morgenbriefen om vejret i Svendborg er klar")
+    naevnt = PC.add_candidate(source="mail_checker", text="Tandlaegetiden paa torsdag blev bekraeftet")
+    aldrig = PC.add_candidate(source="mail_checker", text="Pakken fra posthuset venter paa afhentning")
+    PC.mark([vist["candidate_id"]], "surfaced")
+    PC.mark([naevnt["candidate_id"]], "mentioned")  # intet run_id
+    with PC.connect() as conn:
+        conn.execute("UPDATE proactive_candidates SET created_at='2026-08-01T00:00:00+00:00'")
+        conn.commit()
+    assert PC.expire_stale() == 3
+    with PC.connect() as conn:
+        rows = {r[0]: r[1:] for r in conn.execute(
+            "SELECT candidate_id, status, surfaced_at, mentioned_at, mentioned_run_id "
+            "FROM proactive_candidates")}
+    assert rows[vist["candidate_id"]][0] == "expired"
+    assert rows[vist["candidate_id"]][1] != ""  # surfaced_at bevaret
+    assert rows[naevnt["candidate_id"]][0] == "expired"
+    assert rows[naevnt["candidate_id"]][2] != ""  # mentioned_at sat trods tomt run_id
+    assert rows[aldrig["candidate_id"]] == ("expired", "", "", "")
+
+
 # ── bruger-dimensionen (bygget 6/10-2026, Bjørn) ────────────────────────
 #
 # Køen var GLOBAL: 312 rækker, ingen `user_id`-kolonne. Leverings-vejen

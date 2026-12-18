@@ -15,7 +15,11 @@ Now:
   "Siden sidst" line, and it counts as delivered when Jarvis mentions it.
 
 Statuses: pending → surfaced (sent by the bridge) | mentioned (Jarvis said it
-in a reply) | dismissed | expired.
+in a reply) | dismissed | expired. `expired` alene siger ikke, om kandidaten
+blev vist: `expire_stale()` lukker både uleveret `pending` (7 dage) og vist
+`surfaced`/`mentioned` (14 dage). Leveringshistorikken (`surfaced_at`,
+`mentioned_at`, `mentioned_run_id`) bevares ved udløb, så forbrugere kan
+skelne leveret-udløbet fra uleveret-udløbet.
 
 Bruger-dimension (bygget 6/10-2026, Bjørn). Køen var GLOBAL: 312 rækker og
 ingen `user_id`-kolonne overhovedet. Leverings-vejen matchede på TEKST-overlap,
@@ -251,17 +255,21 @@ def ensure_table(conn: sqlite3.Connection) -> None:
             updated_at TEXT NOT NULL,
             surfaced_at TEXT NOT NULL DEFAULT '',
             mentioned_run_id TEXT NOT NULL DEFAULT '',
-            user_id TEXT NOT NULL DEFAULT ''
+            user_id TEXT NOT NULL DEFAULT '',
+            mentioned_at TEXT NOT NULL DEFAULT ''
         )
         """
     )
     # Migrering af DB'er skabt før 6/10-2026. Kolonnen lægges SIDST, så
     # rækkefølgen matcher CREATE'en ovenfor — `_row`s tuple-gren læser efter
     # position, og en forskel mellem ny og migreret DB ville give `user_id`
-    # en anden plads i de to.
+    # en anden plads i de to. Samme regel for `mentioned_at` (18/12-2026):
+    # den lægges efter `user_id`, så ny og migreret DB har samme rækkefølge.
     kolonner = {str(r[1]) for r in conn.execute("PRAGMA table_xinfo(proactive_candidates)")}
     if "user_id" not in kolonner:
         conn.execute("ALTER TABLE proactive_candidates ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
+    if "mentioned_at" not in kolonner:
+        conn.execute("ALTER TABLE proactive_candidates ADD COLUMN mentioned_at TEXT NOT NULL DEFAULT ''")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_proactive_candidates_status ON proactive_candidates(status, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_proactive_candidates_user ON proactive_candidates(user_id, status)")
 
@@ -270,7 +278,8 @@ def _row(r: Any) -> dict[str, Any]:
     if isinstance(r, sqlite3.Row):
         return dict(r)
     cols = ["id", "candidate_id", "source", "kind", "text", "norm_text", "priority", "status",
-            "created_at", "updated_at", "surfaced_at", "mentioned_run_id", "user_id"]
+            "created_at", "updated_at", "surfaced_at", "mentioned_run_id", "user_id",
+            "mentioned_at"]
     return dict(zip(cols, r))
 
 
@@ -441,8 +450,15 @@ def mark(candidate_ids: list[str], status: str, *, run_id: str = "") -> int:
     with connect() as conn:
         ensure_table(conn)
         ph = ",".join("?" for _ in candidate_ids)
-        extra = ", surfaced_at=?" if status == "surfaced" else ""
-        extra_params = [now] if status == "surfaced" else []
+        # Leveringshistorik skrives ALTID ved levering, også når run_id er
+        # tomt: ellers er en mentioned-kandidat efter udløb umulig at skelne
+        # fra en, der aldrig blev vist (Codex-fund på PR #40).
+        extra = ""
+        extra_params: list[str] = []
+        if status == "surfaced":
+            extra, extra_params = ", surfaced_at=?", [now]
+        elif status == "mentioned":
+            extra, extra_params = ", mentioned_at=?", [now]
         cur = conn.execute(
             f"UPDATE proactive_candidates SET status=?, updated_at=?{extra}, "
             f"mentioned_run_id=CASE WHEN ? != '' THEN ? ELSE mentioned_run_id END "
@@ -455,7 +471,10 @@ def mark(candidate_ids: list[str], status: str, *, run_id: str = "") -> int:
 
 def expire_stale(*, days: int = _EXPIRE_DAYS, aabne_days: int = _STILLET_EXPIRE_DAYS) -> int:
     """Luk forældede kandidater. `pending` efter `days`; `surfaced`/`mentioned`
-    efter `aabne_days` — de er allerede VIST, men blev aldrig afsluttet."""
+    efter `aabne_days` — de er allerede VIST, men blev aldrig afsluttet.
+    Begge veje ender i `expired`, så leveringshistorikken (`surfaced_at`,
+    `mentioned_at`, `mentioned_run_id`) røres ikke her: den er det eneste,
+    der bagefter skelner leveret-udløbet fra uleveret-udløbet."""
     now = _now_iso()
     with connect() as conn:
         ensure_table(conn)

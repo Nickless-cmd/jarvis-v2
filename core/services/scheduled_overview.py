@@ -62,7 +62,12 @@ Stabilisering efter review af PR #38 (2026-12-18). De bærende valg:
   → `surfaced`/`mentioned` (bridge/Jarvis har vist den) eller
   `expired`/`dismissed`/`suppressed`. tick() rapporterer aldrig
   "sendt"; en kandidat, der udløber uleveret, undertrykker ikke næste
-  vindues overblik over uændret indhold.
+  vindues overblik over uændret indhold. Men `expired` alene beviser
+  ikke "aldrig vist": køens `expire_stale()` lukker også vist
+  `surfaced`/`mentioned` efter 14 dage, så leveringshistorikken
+  (`surfaced_at`/`mentioned_at`/`mentioned_run_id`) afgør, om et
+  udløbet overblik var leveret (`expired_delivered`, undertrykker
+  uændret indhold) eller uleveret (næste vindue må prøve igen).
 
 Prioriteringspolitik (deterministisk, dokumenteret): tidskritiske
 forpligtelser først — (0) planlagte handlinger, hvis tid er passeret,
@@ -401,14 +406,26 @@ def _write_state(conn: sqlite3.Connection, key: str, value: dict[str, Any], now_
     )
 
 
-def _candidate_status(conn: sqlite3.Connection, candidate_id: str) -> str:
+def _candidate_delivery_state(conn: sqlite3.Connection, candidate_id: str) -> str:
+    """Kandidatens effektive leveringstilstand. Rå status, undtagen
+    `expired` med leveringshistorik → `expired_delivered`: køens
+    `expire_stale()` udløber både uleveret `pending` (7 dage) og vist
+    `surfaced`/`mentioned` (14 dage) til samme `expired`, så status
+    alene ikke beviser "aldrig vist" (Codex-fund på PR #40).
+    Manglende kandidat → ""."""
     if not candidate_id:
         return ""
     row = conn.execute(
-        "SELECT status FROM proactive_candidates WHERE candidate_id = ?",
+        "SELECT status, surfaced_at, mentioned_at, mentioned_run_id "
+        "FROM proactive_candidates WHERE candidate_id = ?",
         (candidate_id,),
     ).fetchone()
-    return str(row[0]) if row else ""
+    if not row:
+        return ""
+    status = str(row[0])
+    if status == "expired" and any(str(v or "").strip() for v in row[1:]):
+        return "expired_delivered"
+    return status
 
 
 def _prune_markers(conn: sqlite3.Connection, owner: str, today_iso: str) -> None:
@@ -441,9 +458,12 @@ def _default_add_candidate(conn: Any, **kwargs: Any) -> dict[str, Any]:
 
 
 # Leveringstilstande, hvor en accepteret kandidat stadig undertrykker et
-# nyt overblik over samme indhold. expired/manglende gør ikke (F13):
-# den blev aldrig vist, så næste vindue må prøve igen.
-_SUPPRESSING_CANDIDATE_STATUSES = frozenset({"pending", "surfaced", "mentioned", "dismissed"})
+# nyt overblik over samme indhold. Uleveret expired/manglende gør ikke
+# (F13): den blev aldrig vist, så næste vindue må prøve igen. Leveret-
+# udløbet (`expired_delivered`) gør: indholdet ER vist, også selv om
+# kandidaten siden er ældet ud af køen.
+_SUPPRESSING_CANDIDATE_STATUSES = frozenset(
+    {"pending", "surfaced", "mentioned", "dismissed", "expired_delivered"})
 
 
 def tick(
@@ -514,15 +534,16 @@ def tick(
 
         # Vinduet er allerede afgjort?
         if window_state.get("state") == "accepted":
-            cand_status = _candidate_status(conn, str(window_state.get("candidate_id") or ""))
+            cand_status = _candidate_delivery_state(conn, str(window_state.get("candidate_id") or ""))
             if cand_status in _SUPPRESSING_CANDIDATE_STATUSES:
                 return finish({
                     "status": "already_accepted_in_window", "window": window,
                     "candidate_id": window_state.get("candidate_id", ""),
                     "delivery_state": cand_status,
                 })
-            # expired/manglende: accepteret, men aldrig vist — vinduet må
-            # prøve igen med et nyt forsøg (nyt candidate_id).
+            # Uleveret expired/manglende: accepteret, men aldrig vist —
+            # vinduet må prøve igen med et nyt forsøg (nyt candidate_id).
+            # expired_delivered lander ikke her: det ER vist.
         if (window_state.get("state") == "suppressed"
                 and window_state.get("snapshot_hash") == digest):
             return finish({"status": "suppressed_unchanged", "window": window,
@@ -537,9 +558,10 @@ def tick(
             return finish({"status": "nothing_open", "window": window, "items": 0})
 
         # Uændret på tværs af vinduer — kun hvis den forrige kandidat
-        # stadig undertrykker (pending/surfaced/mentioned/dismissed).
+        # stadig undertrykker (pending/surfaced/mentioned/dismissed/
+        # expired_delivered — ikke uleveret expired).
         if last_state.get("snapshot_hash") == digest and last_state.get("state") == "accepted":
-            cand_status = _candidate_status(conn, str(last_state.get("candidate_id") or ""))
+            cand_status = _candidate_delivery_state(conn, str(last_state.get("candidate_id") or ""))
             if cand_status in _SUPPRESSING_CANDIDATE_STATUSES:
                 return finish({
                     "status": "unchanged_across_windows", "window": window,
@@ -567,7 +589,7 @@ def tick(
             _write_state(conn, last_key, record, now_iso)
             # Ved exact-duplicate (fx korrupt/prunet markør) er kandidatens
             # faktiske tilstand sandheden, ikke antaget 'pending'.
-            delivery = _candidate_status(conn, candidate_id) or "pending"
+            delivery = _candidate_delivery_state(conn, candidate_id) or "pending"
             return finish({
                 "status": "candidate_accepted", "window": window,
                 "items": len(items),
@@ -620,7 +642,7 @@ def build_scheduled_overview_surface() -> dict[str, Any]:
         last = _read_state(conn, [last_key]).get(last_key, {})
         delivery = ""
         if last.get("candidate_id"):
-            delivery = _candidate_status(conn, str(last["candidate_id"]))
+            delivery = _candidate_delivery_state(conn, str(last["candidate_id"]))
         conn.rollback()  # read-only: efterlad ingen åben transaktion på poolen
         return {
             "active": bool(last),

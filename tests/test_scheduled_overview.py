@@ -223,6 +223,53 @@ def test_expired_undelivered_candidate_does_not_suppress_next_window(db):
     assert len(candidates(path)) == 2
 
 
+@pytest.mark.parametrize("history", [
+    {"surfaced_at": "2026-12-16T07:05:00+00:00"},
+    {"mentioned_run_id": "run-1"},
+    {"mentioned_at": "2026-12-16T07:05:00+00:00"},
+])
+def test_expired_delivered_candidate_suppresses_unchanged(db, history):
+    # Codex-fund på PR #40: expire_stale() udløber OGSÅ surfaced/mentioned
+    # (efter 14 dage), så `expired` alene beviser ikke "aldrig vist".
+    # Leveringshistorikken afgør: var overblikket vist, må uændret indhold
+    # ikke køes igen, når kandidaten ældes ud.
+    path, factory = db
+    items = [item("PR-merge gennemgang")]
+    first = run_tick(factory, items, hour=7)
+    assignments = ", ".join(f"{col}=?" for col in history)
+    conn = sqlite3.connect(path)
+    conn.execute(
+        f"UPDATE proactive_candidates SET status='expired', {assignments} "
+        "WHERE candidate_id=?",
+        (*history.values(), first["candidate_id"]),
+    )
+    conn.commit()
+    conn.close()
+    again = run_tick(factory, items, hour=13)
+    assert again["status"] == "unchanged_across_windows"
+    assert again["delivery_state"] == "expired_delivered"
+    assert len(candidates(path)) == 1
+
+
+def test_expired_delivered_candidate_keeps_window_closed(db):
+    # Samme skelnen i samme vindue: et leveret-og-udløbet overblik åbner
+    # ikke vinduet for et nyt forsøg med ændret indhold.
+    path, factory = db
+    first = run_tick(factory, [item("PR-merge gennemgang")], hour=7)
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "UPDATE proactive_candidates SET status='expired', "
+        "surfaced_at='2026-12-16T07:05:00+00:00' WHERE candidate_id=?",
+        (first["candidate_id"],),
+    )
+    conn.commit()
+    conn.close()
+    again = run_tick(factory, [item("helt anden opgave nu")], hour=8)
+    assert again["status"] == "already_accepted_in_window"
+    assert again["delivery_state"] == "expired_delivered"
+    assert len(candidates(path)) == 1
+
+
 def test_surfaced_candidate_suppresses_unchanged(db):
     path, factory = db
     items = [item("PR-merge gennemgang")]

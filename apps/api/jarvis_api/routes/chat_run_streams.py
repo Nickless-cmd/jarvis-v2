@@ -172,9 +172,11 @@ async def subscribe_authorized(
                     scope = _verified_render_scope(request, location.session_id, location.run_id)
                 except HTTPException:  # ikke-verificeret render-ack-scope falder tilbage til standard-proxy uden offers
                     pass
+        catalog = _katalog(request)
+        catalog_args = {"client_catalog": catalog} if catalog is not None else {}
         if scope is not None:
-            return await proxy_owner_stream(location, from_idx, render_scope=scope)
-        response = await proxy_owner_stream(location, from_idx)
+            return await proxy_owner_stream(location, from_idx, render_scope=scope, **catalog_args)
+        response = await proxy_owner_stream(location, from_idx, **catalog_args)
         response.body_iterator = offers(project_sse_stream(response.body_iterator, trusted_run_id=location.run_id, trusted_session_id=location.session_id, client_catalog=_katalog(request)))
         return response
     if location.lifecycle == "running":

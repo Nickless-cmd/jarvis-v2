@@ -97,3 +97,9 @@ it('accepts a pause approval only from the projected server contract', () => {
   expect(messageToBlocks(message, true)).toEqual([{ type: 'routine_pause_approval', approvalId: approval.approval_id, revision: 1, name: 'Daglig plan' }])
   expect(messageToBlocks({ content: '', content_json: [{ ...approval, revision: 2 }] }, true)).toEqual([])
 })
+
+
+it('degrades a trusted historical card with unknown catalog version', () => {
+  const card = { type: 'registered_presentation', id: 'card-' + 'a'.repeat(32), name: 'list_side_tasks', label: 'Sideopgaver', result: 'Mine data', catalog_version: 99 }
+  expect(messageToBlocks({ content: '', content_json: [card] }, true)).toEqual([{ type: 'text', text: 'Mine data' }])
+})

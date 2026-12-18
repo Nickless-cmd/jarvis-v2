@@ -8,6 +8,7 @@
  *   - Auto-retry på transient fejl (network/5xx) op til 2x
  */
 import { StreamError } from './streamClient'
+import { UI_CATALOG_HEADER, UI_CATALOG_VERSION } from './uiKatalog'
 import type { ApiConfig, ChatMessage, ChatSession, CompactionStats, WhoAmI } from './apiTypes'
 export type { ApiConfig, ChatMessage, ChatSession, CompactionStats, WhoAmI } from './apiTypes'
 import { messageToBlocks } from './normalizeMessage'
@@ -349,7 +350,8 @@ export async function getSession(
       // cachede krop. Det sparer netværk, men JavaScript parser stadig hele
       // transcriptet. Manuel revalidering lader 304 nå helt frem til React.
       cache: 'no-store',
-      headers: options?.ifNoneMatch ? { 'If-None-Match': options.ifNoneMatch } : undefined,
+      headers: { [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION),
+        ...(options?.ifNoneMatch ? { 'If-None-Match': options.ifNoneMatch } : {}) },
       acceptedStatuses: [304],
       responseHandler: async (response) => {
         if (response.status === 304) return null

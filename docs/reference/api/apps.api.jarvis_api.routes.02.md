@@ -140,10 +140,10 @@ _Active-run discovery and replayable SSE follow routes._
 | function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L74) |
 | function | `_katalog` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L138) |
 | function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L143) |
-| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L193) |
-| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L199) |
-| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L211) |
-| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L255) |
+| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L195) |
+| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L201) |
+| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L213) |
+| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L257) |
 
 ## `apps/api/jarvis_api/routes/chat_session_routes.py`
 _Session endpoints; chat.py retains the router and monkeypatch facade._

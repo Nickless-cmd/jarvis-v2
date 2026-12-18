@@ -180,11 +180,18 @@ const MAX_BODY_BYTES = 50 * 1024 * 1024 // 50MB hard cap på enkelt-event payloa
 
 // ─── Hovedklassen ──────────────────────────────────────────────────────
 
+export interface SelectedSurface {
+  run_id: string
+  surface_id: string
+  revision: number
+}
+
 export interface StreamRequest {
   apiBaseUrl: string
   authToken: string | null
   sessionId: string
   message: string
+  selectedSurface?: SelectedSurface
   approvalMode?: 'ask' | 'trust'
   thinkingMode?: 'think' | 'fast' | 'deep'
   attachmentIds?: string[]
@@ -526,6 +533,7 @@ export function startStream(
         body: JSON.stringify({
           session_id: request.sessionId,
           message: request.message,
+          selected_surface: request.selectedSurface,
           attachment_ids: request.attachmentIds ?? [],
           file_refs: request.fileRefs ?? [],
           project_id: request.projectId ?? null,

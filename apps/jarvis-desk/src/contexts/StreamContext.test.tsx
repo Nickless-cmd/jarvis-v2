@@ -487,3 +487,21 @@ it('does not refresh old pause history after session or credential switch', asyn
   expect(refreshMessages).not.toHaveBeenCalled()
   unmount()
 })
+
+
+it('sends a selected surface only once and only to its session', () => {
+  const requests: unknown[] = []
+  startStreamImpl.current = (request) => { requests.push(request); return { abort: vi.fn() } }
+  try {
+    const { result } = renderHook(() => useStream(), { wrapper })
+    const surface = { run_id: 'r', surface_id: 'surface', revision: 1 }
+    act(() => result.current.selectSurface('s', surface))
+    act(() => result.current.send('which surface?', { sessionId: 's' }))
+    expect(requests[0]).toMatchObject({ selectedSurface: surface })
+    act(() => result.current.send('next', { sessionId: 's' }))
+    expect(requests[1]).toMatchObject({ selectedSurface: undefined })
+    act(() => result.current.selectSurface('s', surface))
+    act(() => result.current.send('foreign', { sessionId: 'other' }))
+    expect(requests[2]).toMatchObject({ selectedSurface: undefined })
+  } finally { startStreamImpl.current = null }
+})

@@ -50,7 +50,7 @@ async def internal_render_ack(request: Request):
                 or not run_event_log.is_open(scope.run)):
             raise ValueError('run unavailable')
         ticket = Ticket(body.surface_id, body.revision, body.nonce)
-    except Exception:
+    except Exception:  # ugyldig ack-krop afvises som 404 — samme svar som et ukendt run
         return Response(status_code=404, headers={'Cache-Control': 'no-store'})
     result = await asyncio.to_thread(record_scoped, request.headers.get('authorization', ''), scope,
                                      body.connection_id, ticket, body.outcome, connections)
@@ -85,6 +85,8 @@ async def internal_run_stream(
     session_id = run_event_log.session_for_run(run_id)
     if session_id is None:
         return JSONResponse({"error": "run_not_local"}, status_code=404)
+    from core.services.ui_catalog_version import raw_header_for_request
+    catalog = raw_header_for_request(request)
     encoded_scope = request.headers.get('x-jarvis-render-scope', '')
     if encoded_scope:
         from core.services.flade_render_ack_state import RunScope, enabled
@@ -100,7 +102,7 @@ async def internal_run_stream(
             scope = RunScope(*values)
             if scope.run != run_id or scope.session != session_id:
                 raise ValueError('scope mismatch')
-        except (ValueError, TypeError, UnicodeError):
+        except (ValueError, TypeError, UnicodeError):  # forfalsket eller ugyldigt scope afvises som 404
             return JSONResponse({'error': 'stream_unavailable'}, status_code=404)
         from core.services.projected_sse_output import project_sse_stream
         from core.services.flade_ack_connections import connections
@@ -113,7 +115,7 @@ async def internal_run_stream(
             # Frame first: the replay source may split or combine SSE events.
             # Only the per-subscriber wrapper may emit this private event.
             source = project_sse_stream(local_frame_generator(run_id, from_idx), trusted_run_id=run_id, trusted_session_id=session_id,
-                                        terminal_origin=terminal_origin, terminal_subscriber=terminal_subscriber)
+                                        terminal_origin=terminal_origin, terminal_subscriber=terminal_subscriber, client_catalog=catalog)
             async for frame in source:
                 if re.search(r'^event\s*:\s*flade_ack_offer\s*$', frame, re.MULTILINE):
                     continue
@@ -124,7 +126,7 @@ async def internal_run_stream(
     from core.services.projected_sse_output import project_sse_stream
     # Recheck at each frame: a pilot may be enabled after subscription starts.
     source = project_sse_stream(local_frame_generator(run_id, from_idx),
-                                trusted_run_id=run_id, trusted_session_id=session_id)
+                                trusted_run_id=run_id, trusted_session_id=session_id, client_catalog=catalog)
     return StreamingResponse(
         source,
         media_type="text/event-stream",

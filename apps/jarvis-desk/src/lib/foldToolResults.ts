@@ -1,3 +1,4 @@
+import { erKendtKatalogVersion } from './uiKatalog'
 import type { ContentBlock } from './sseProtocol'
 
 /** Folder kanoniske tool_result-blokke ind på deres tool_use (via tool_use_id) og
@@ -22,8 +23,12 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
       && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 60
       && b.label.trim() === b.label && !/[<>\u0000-\u001f]/.test(b.label)
       && typeof b.result === 'string' && b.result.length <= 4000) {
-      out.push({ type: 'tool_use', id: b.id, name: b.name, input: {}, status: 'done',
-        result: b.result, registeredPresentation: true, presentationLabel: b.label })
+      if (!erKendtKatalogVersion(b.catalog_version)) {
+        out.push({ type: 'text', text: b.result })
+      } else {
+        out.push({ type: 'tool_use', id: b.id, name: b.name, input: {}, status: 'done',
+          result: b.result, registeredPresentation: true, presentationLabel: b.label })
+      }
     } else if (b.type === 'tool_use') {
       idxById.set(String(b.id), out.length)
       out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running', ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })

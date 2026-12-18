@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { lavVaerdiLager, type VaerdiLager } from '../lib/vaerdiLager'
 import { useRammeReducer } from '../lib/useRammeReducer'
-import { startStream, type StreamControl, type StreamError } from '../lib/streamClient'
+import { startStream, type StreamControl, type StreamError, type SelectedSurface } from '../lib/streamClient'
 import { cancelRun, approveTool, denyTool, followRun, getActiveRunSessions, getSession, hentVentendeGodkendelseOveralt } from '../lib/api'
 import { afgoerAgentApproval, hentVentendeAgentGodkendelse } from '../lib/agentContractApi'
 import { streamReducer, initialStreamState, type StreamStatus } from '../lib/streamReducer'
@@ -168,6 +168,8 @@ export interface PendingAppAction {
 }
 
 export interface StreamContextValue {
+  selectSurface: (sessionId: string, surface: SelectedSurface) => void
+  selectedSurface: { sessionId: string; surface: SelectedSurface } | null
   status: StreamStatus
   /** Model/provider/lane det aktive/seneste run faktisk brugte (til footer). */
   activeModel: string
@@ -277,12 +279,17 @@ export function StreamProvider({
   const [error, setError] = useState<Error | null>(null)
   const [streamError, setStreamError] = useState<StreamErrorInfo | null>(null)
   const canonical = useCanonicalError()  // Fase 2: canonical fejl-lag (parallelt m. streamError)
+  const [selectedSurface, setSelectedSurface] = useState<{ sessionId: string; surface: SelectedSurface } | null>(null)
+  const selectSurface = useCallback((sessionId: string, surface: SelectedSurface) => {
+    setSelectedSurface({ sessionId, surface })
+  }, [])
   const controlRef = useRef<StreamControl | null>(null)
   const ackRef = useRef<RenderAckCoordinator | null>(null)
   const ackConfigRef = useRef({ baseUrl: config.apiBaseUrl, token: config.authToken })
   useLayoutEffect(() => {
     const previous = ackConfigRef.current
     if (previous.baseUrl !== config.apiBaseUrl || previous.token !== config.authToken) {
+      setSelectedSurface(null)
       ackRef.current?.close()
       ackRef.current = null
       setAckCoordinator(null)
@@ -292,6 +299,7 @@ export function StreamProvider({
   const sessionContext = useContext(SessionContext)
   const sessionContextRef = useRef(sessionContext)
   sessionContextRef.current = sessionContext
+  useEffect(() => { setSelectedSurface(null) }, [sessionContext?.activeId])
   const [ackCoordinator, setAckCoordinator] = useState<RenderAckCoordinator | null>(null)
   useEffect(() => () => { ackRef.current?.close(); ackRef.current = null }, [])
   const runIdRef = useRef<string | null>(null)
@@ -466,12 +474,15 @@ export function StreamProvider({
     const koerslenErAktuel = () => controlGenRef.current === minKoersel
     let segmentRecovering = false
     let pauseHistoryRequested = false
+    const selection = selectedSurface
+    setSelectedSurface(null)
     controlRef.current = startStream(
       {
         apiBaseUrl: config.apiBaseUrl,
         authToken: config.authToken,
         sessionId: opts.sessionId,
         message,
+        selectedSurface: selection?.sessionId === opts.sessionId ? selection.surface : undefined,
         approvalMode: opts.approvalMode,
         thinkingMode: opts.thinkingMode,
         attachmentIds: opts.attachmentIds,
@@ -598,7 +609,7 @@ export function StreamProvider({
         },
       },
     )
-  }, [config, reattach, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
+  }, [config, selectedSurface, reattach, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
 
   const abort = useCallback(async () => {
     ackRef.current?.close()
@@ -858,6 +869,8 @@ export function StreamProvider({
       canonicalError: canonical.current,
       clearError,
       needsAttention,
+      selectSurface,
+      selectedSurface,
       send,
       abort,
       continueFromPartial,
@@ -873,7 +886,7 @@ export function StreamProvider({
       rydGenoptagelsesVarsel,
       liveReaktioner: state.liveReaktioner,
     }),
-    [status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
+    [selectSurface, selectedSurface, status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
   )
   // Lageret oprettes én gang med den første værdi og opdateres efter hver
   // commit. Konteksten selv ændrer sig aldrig (lib/vaerdiLager).

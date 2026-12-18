@@ -70,9 +70,12 @@ _Jarvis MCP server — exposes memory, identity, state, and chat via Streamable 
 | function | `_afvis` | `(grund)` | Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1054) |
 | function | `_publicer_afvisning` | `(slags, maal, grund, stage=…)` | Registrér en AFVIST handling i audit — den skal bære aktøren. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1064) |
 | class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1100) |
-| method | `CapabilityGate._aktor` | `(uid, rolle, navn, slags, tilstand)` | Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1114) |
-| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1139) |
-| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1159) |
+| method | `CapabilityGate.on_list_tools` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1113) |
+| method | `CapabilityGate.on_list_resources` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1120) |
+| method | `CapabilityGate.on_list_resource_templates` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1127) |
+| method | `CapabilityGate._aktor` | `(uid, rolle, navn, slags, tilstand)` | Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1136) |
+| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1161) |
+| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1181) |
 
 ## `apps/api/jarvis_api/mcp_slash_rewrite.py`
 _Rewrite the bare `/mcp` path to `/mcp/` before routing._

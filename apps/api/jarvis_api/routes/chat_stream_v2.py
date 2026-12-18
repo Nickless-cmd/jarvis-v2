@@ -501,7 +501,13 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     # Valgt flade: kompakt serververificeret reference, kun til modellens besked.
     if getattr(request, "selected_surface", None):
         from core.services.selected_surface_ref import apply_selected_surface
-        model_message = apply_selected_surface(model_message, request.selected_surface, session_id)
+        from core.services.attachment_authorization import verified_principal, require_session_owner
+        try:
+            require_session_owner(session_id, verified_principal(http_request))
+        except HTTPException:
+            pass  # Unverified or foreign selections never become model context.
+        else:
+            model_message = apply_selected_surface(model_message, request.selected_surface, session_id)
     # Samtykke-klassifikatoren maa kun se hans EGNE ord — ekspansionen ovenfor
     # sletter markoeren, saa indsat tredjepartstekst ellers blev til en regel.
     try:

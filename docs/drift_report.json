@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T15:11:05.825492+00:00",
+  "generated_at": "2026-12-18T14:38:13.354100+00:00",
   "hard": [],
   "soft": [
     {
@@ -49,23 +49,11 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "CoreFoundation"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "PIL"
     },
     {
       "kind": "requirement_missing",
       "module": "PyQt5"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "Quartz"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "TestMac"
     },
     {
       "kind": "requirement_missing",
@@ -85,15 +73,7 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "badge"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "binance"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "biplist"
     },
     {
       "kind": "requirement_missing",
@@ -102,10 +82,6 @@
     {
       "kind": "requirement_missing",
       "module": "central_cli"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "colors"
     },
     {
       "kind": "requirement_missing",
@@ -133,10 +109,6 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "ds_store"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "edge_tts"
     },
     {
@@ -149,6 +121,14 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "flade_e2e"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "flade_intelligent_ui"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "google"
     },
     {
@@ -158,10 +138,6 @@
     {
       "kind": "requirement_missing",
       "module": "googleapiclient"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "gyp"
     },
     {
       "kind": "requirement_missing",
@@ -185,10 +161,6 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "mac_alias"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "matplotlib"
     },
     {
@@ -201,19 +173,7 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "parse_tfm"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "pkg_resources"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "pptx"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "pretty_vcproj"
     },
     {
       "kind": "requirement_missing",
@@ -245,10 +205,6 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "urlparse"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "watchdog"
     },
     {
@@ -258,6 +214,6 @@
   ],
   "counts": {
     "hard": 0,
-    "soft": 61
+    "soft": 50
   }
 }

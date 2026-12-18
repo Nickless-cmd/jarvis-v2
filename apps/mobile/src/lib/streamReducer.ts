@@ -1,3 +1,4 @@
+import { erKendtKatalogVersion } from './uiKatalog'
 import type { ContentBlock, StreamEvent } from './sseProtocol'
 
 export type StreamStatus = 'idle' | 'working' | 'interrupted' | 'hung' | 'error' | 'done'
@@ -376,7 +377,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
 
     case 'system_event':
       if (event.kind === 'registered_tool_card') {
-        const p = event.payload as { run_id?: unknown; index?: unknown; id?: unknown; name?: unknown; label?: unknown; result?: unknown }
+        const p = event.payload as { run_id?: unknown; index?: unknown; id?: unknown; name?: unknown; label?: unknown; result?: unknown; catalog_version?: unknown }
         if (!p || p.run_id !== state.activeRunId || !state.activeRunId
           || typeof p.index !== 'number' || !Number.isInteger(p.index) || p.index < 0 || p.index >= 10000
           || typeof p.id !== 'string' || !/^card-[0-9a-f]{32}$/.test(p.id)
@@ -385,6 +386,10 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           || p.label.trim() !== p.label || /[<>\u0000-\u001f]/.test(p.label)
           || typeof p.result !== 'string' || p.result.length > 4000 || state.blocks[p.index]) return state
         const blocks = state.blocks.slice()
+        if (!erKendtKatalogVersion(p.catalog_version)) {
+          blocks[p.index] = { type: 'text', text: p.result, phase: 'commentary' }
+          return { ...state, blocks }
+        }
         blocks[p.index] = { type: 'tool_use', id: p.id, name: p.name, input: {}, status: 'done', result: p.result, registeredPresentation: true, presentationLabel: p.label }
         return { ...state, blocks }
       }

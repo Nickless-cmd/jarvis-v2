@@ -9,12 +9,13 @@ describe('UI-katalog-handshake (scenarie 90)', () => {
     } }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     await new Promise<void>((resolve) => startStream(
-      { apiBaseUrl: 'http://t', authToken: null, sessionId: 's', message: 'hi' },
+      { apiBaseUrl: 'http://t', authToken: null, sessionId: 's', message: 'hi', selectedSurface: { run_id: 'r', surface_id: 'surface', revision: 1 } },
       { onEvent: () => {}, onComplete: resolve },
     ))
     expect(UI_CATALOG_VERSION).toBe(1)
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit
     expect((init.headers as Record<string, string>)['X-Jarvis-UI-Catalog']).toBe('1')
+    expect(JSON.parse(String(init.body)).selected_surface).toEqual({ run_id: 'r', surface_id: 'surface', revision: 1 })
   })
 
   it('annoncerer også versionen på genoptagelsen (GET subscribe)', async () => {

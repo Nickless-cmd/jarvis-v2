@@ -58,7 +58,7 @@ def render_session_history(session_id: str, request: Request, response: Response
                 workspace_name=current_workspace_name() or "bjorn",
                 tool_scope="chat",
             )
-    except Exception:
+    except Exception:  # prewarm er best-effort: en fejl her maa ikke vaelte historik-svaret
         pass
 
     from core.services.central_projection_cache import cached_by_version
@@ -74,7 +74,8 @@ def render_session_history(session_id: str, request: Request, response: Response
             f"chat:session:{session_id}{cache_scope}", version, lambda: get_session(session_id))
         if raw is None:
             raise HTTPException(status_code=404, detail="Chat session not found")
-        session = project_historical_session(raw, session_id=session_id)
+        from core.services.ui_catalog_version import raw_header_for_request
+        session = project_historical_session(raw, session_id=session_id, client_catalog=raw_header_for_request(request))
         fingerprint = hashlib.sha256(json.dumps(session, sort_keys=True, ensure_ascii=False,
                                                  separators=(',', ':')).encode()).hexdigest()
         cache_version = f'{version}:{fingerprint}'

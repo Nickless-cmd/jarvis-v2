@@ -63,6 +63,7 @@ class SurfaceFeedbackRequest(BaseModel):
     vote: str = ""
     revision: int = Field(default=0, ge=0)
     session_id: str = Field(default="", max_length=200)
+    surface_type: str = Field(default="", max_length=64)
 
 
 @router.post("/messages/{message_id}/surface-feedback")
@@ -90,6 +91,7 @@ def chat_surface_feedback(message_id: str, req: SurfaceFeedbackRequest) -> dict:
     ud = sæt_flade_stemme(
         message_id=message_id, session_id=session_id, surface_id=req.surface_id,
         user_id=user_id, vote=req.vote or "", revision=req.revision,
+        surface_type=req.surface_type,
     )
     if ud.get("status") == "error":
         raise HTTPException(status_code=400, detail=ud.get("error") or "ugyldig stemme")
@@ -106,6 +108,17 @@ def chat_session_surface_feedback(session_id: str) -> dict:
     if not user_id:
         raise HTTPException(status_code=401, detail="Login kræves")
     return {"votes": flade_stemmer_for_session(session_id=session_id, user_id=user_id)}
+
+
+@router.get("/surface-preferences")
+def chat_surface_preferences() -> dict:
+    """Brugerens egne afledte flade-præferencer fra ``surface_feedback``."""
+    from core.identity.workspace_context import current_user_id
+    from core.services.message_feedback import flade_praeferencer_for_bruger
+    user_id = current_user_id() or ""
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Login kræves")
+    return flade_praeferencer_for_bruger(user_id=user_id)
 
 
 @router.get("/sessions/{session_id}/feedback")

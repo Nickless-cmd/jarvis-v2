@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12293/22136 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12295/22138 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12293/22136 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 82 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 831 | 1206 | 68% |
+| `apps.api.jarvis_api.routes` | 832 | 1207 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 12293/22136 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8387 | 15184 | 55% |
+| `core.services` | 8388 | 15185 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1670,7 +1670,7 @@ Generated from source. 12293/22136 functions/methods documented (55%). The list 
 - `core/services/memory_write_policy.py` :: `list_pending_reviews` (L176)
 - `core/services/memory_write_policy.py` :: `reject_review` (L194)
 - `core/services/mermaid_render.py` :: `find_mermaid` (L86)
-- `core/services/message_feedback.py` :: `markér_gennemgået` (L437)
+- `core/services/message_feedback.py` :: `markér_gennemgået` (L438)
 - `core/services/meta_learning_hypotheses.py` :: `list_active_hypotheses` (L217)
 - `core/services/meta_learning_retrospective.py` :: `fetch_memo_by_id` (L266)
 - `core/services/meta_learning_retrospective.py` :: `list_recent_memos` (L282)

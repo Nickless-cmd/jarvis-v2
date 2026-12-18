@@ -26,6 +26,17 @@ describe('surface feedback API (række 83)', () => {
     expect(apiFetch.mock.calls[0]![1]).toBe('/chat/sessions/sess/surface-feedback')
   })
 
+  it('sender surface_type med når angivet, stadig uden user_id', async () => {
+    apiFetch.mockResolvedValue({ status: 'ok', surface_id: 's-2', vote: 'down' })
+    await sendSurfaceFeedback(config, 'm2', 's-2', 'down', 'sess', 1, 'comparison')
+    const [, url, opts] = apiFetch.mock.calls[0]!
+    expect(url).toBe('/chat/messages/m2/surface-feedback')
+    expect(opts.body).toEqual({
+      surface_id: 's-2', vote: 'down', revision: 1, session_id: 'sess', surface_type: 'comparison',
+    })
+    expect(opts.body).not.toHaveProperty('user_id')
+  })
+
   it('tomt svar giver tomt kort', async () => {
     apiFetch.mockResolvedValue(undefined)
     expect(await hentSurfaceFeedback(config, 'sess')).toEqual({})

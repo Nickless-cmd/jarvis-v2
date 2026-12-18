@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-18 from app.routes (live) — 777 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-18 from app.routes (live) — 778 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -384,6 +384,7 @@
 | POST | `/chat/sessions/{session_id}/workspace` | dict | chat |
 | POST | `/chat/stream` |  | chat |
 | POST | `/chat/stream/v2` |  | chat_stream_v2 |
+| GET | `/chat/surface-preferences` | dict | chat_feedback |
 | POST | `/chat/terminal/run` | dict | chat_terminal_routes |
 | POST | `/chat/tool_results` | dict | chat_stream_v2 |
 | GET | `/chat/tree` | dict | chat_git_routes |

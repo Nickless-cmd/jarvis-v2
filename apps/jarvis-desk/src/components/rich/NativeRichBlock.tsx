@@ -12,6 +12,7 @@ import { HtmlFlade } from './NativeHtmlFlade'
 import { logFlade } from '../../lib/fladeLog'
 import { WidgetPrompt } from './WidgetBlock'
 import type { ApiConfig } from '../../lib/api'
+import type { MessageVote, SurfaceVoteMap } from '../../lib/feedbackApi'
 import { gemFladeRevision, hentFladeRevision } from '../../lib/fladeRevision'
 import { DiffView } from './DiffView'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald, nodeNoegle } from '../../lib/fladeHandling'
@@ -90,6 +91,24 @@ export type FladeRollbackHandtag = (
 export const FladeRollbackContext = createContext<
   { current: FladeRollbackHandtag | null } | undefined
 >(undefined)
+
+/**
+ * Flade-scopet stemmekanal (række 83): ejes af samtalevisningen (én GET pr.
+ * session via `useFladeStemmer`), aldrig af den enkelte flade. Default er
+ * `undefined` (fail-closed) så isolerede flade-tests uden session ikke får
+ * ekstra knapper eller netværkskald ved mount.
+ */
+export interface FladeStemmerKanal {
+  votes: SurfaceVoteMap
+  stem: (
+    messageId: string,
+    surfaceId: string,
+    vote: MessageVote,
+    revision?: number,
+    surfaceType?: string,
+  ) => Promise<boolean>
+}
+export const FladeStemmerContext = createContext<FladeStemmerKanal | undefined>(undefined)
 
 export function NativeRichBlock({
   code,

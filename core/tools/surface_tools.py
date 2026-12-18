@@ -366,6 +366,45 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         dom = {**dom, "flade": None, "vaerktoej": None, "navn": "prosa",
                "reason": "HTML-fladen er midlertidigt utilgængelig",
                "next": "beskriv indholdet som almindelig tekst"}
+    praeference_tilpasning: dict[str, Any] | None = None
+    valgt_flade = dom.get("flade")
+    if valgt_flade:
+        try:
+            from core.identity.workspace_context import current_user_id
+            from core.services.message_feedback import flade_praeferencer_for_bruger
+
+            uid = (current_user_id() or "").strip()
+            if uid:
+                prefs = flade_praeferencer_for_bruger(user_id=uid)
+                flade_navn = str(valgt_flade).strip().lower()
+                stat = prefs["pr_type"].get(flade_navn)
+                if flade_navn in prefs["fravalgte"] and stat:
+                    dom = {
+                        **dom,
+                        "flade": None,
+                        "vaerktoej": None,
+                        "navn": "prosa",
+                        "reason": (
+                            f"Brugerens tidligere flade-feedback fravælger '{flade_navn}' "
+                            f"({stat['up']} op / {stat['down']} ned)"
+                        ),
+                        "next": "skriv svaret som enkel, velstruktureret prosa i stedet for denne flade",
+                    }
+                    praeference_tilpasning = {
+                        "surface_type": flade_navn,
+                        "handling": "fravalgt_til_prosa",
+                        "up": stat["up"],
+                        "down": stat["down"],
+                    }
+                elif flade_navn in prefs["foretrukne"] and stat:
+                    praeference_tilpasning = {
+                        "surface_type": flade_navn,
+                        "handling": "foretrukket",
+                        "up": stat["up"],
+                        "down": stat["down"],
+                    }
+        except Exception:  # noqa: BLE001 — præferenceopslag må aldrig vælte fladevalget
+            logger.debug("vaelg_flade: kunne ikke læse brugerens flade-præferencer", exc_info=True)
     valg = dom.get("flade") or dom.get("vaerktoej") or "prosa"
     indhold = args.get("indhold")
     blok: str | None = None
@@ -379,6 +418,8 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         "flade": dom.get("flade"),
         "vaerktoej": dom.get("vaerktoej"),
     }
+    if praeference_tilpasning is not None:
+        ud["tilpasset_af_praeference"] = praeference_tilpasning
     try:
         from core.services.flade_adoption import noter_valg as _noter_valg
         _noter_valg(opgave=opgave, valg=str(valg), bygget=bool(blok),

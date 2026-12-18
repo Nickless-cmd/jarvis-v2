@@ -59,6 +59,8 @@ import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
 import { useBeskedStemmer } from '../hooks/useBeskedStemmer'
+import { useFladeStemmer } from '../hooks/useFladeStemmer'
+import { FladeStemmerContext } from '../components/rich/NativeRichBlock'
 import { useBeskedReaktioner } from '../hooks/useBeskedReaktioner'
 import { useChatFlow } from '../hooks/useChatFlow'
 import { GreetingHero } from '../components/chat/GreetingHero'
@@ -1107,6 +1109,11 @@ export function CodeView({
   const fastgjorte = useFastgjorte(sessionId)
   const stemmer = useBeskedStemmer(config, sessionId)
   const stemStabil = useSenesteFn(stemmer.stem)
+  const fladeStemmer = useFladeStemmer(config, sessionId)
+  const fladeStemmerKanal = useMemo(
+    () => ({ votes: fladeStemmer.votes, stem: fladeStemmer.stem }),
+    [fladeStemmer.votes, fladeStemmer.stem],
+  )
   const reaktioner = useBeskedReaktioner(config, sessionId, runLever, stream.liveReaktioner)
   const reaktionStabil = useSenesteFn(reaktioner.setReaction)
   // Reaktionen fra `react_to_message` bærer serverens `message-…`-id, men
@@ -1551,6 +1558,7 @@ export function CodeView({
           <VisningVaelger visning={visning} onVisning={(v) => void skiftVisning(v)} />
         </div>
         <WidgetPrompt.Provider value={widgetPrompt}>
+        <FladeStemmerContext.Provider value={fladeStemmerKanal}>
         <MessageRail
           containerRef={transcriptRef}
           anchors={railAnchors}
@@ -1585,6 +1593,7 @@ export function CodeView({
           {/* Keep the existing single scroll anchor. */}
           <div className="bund-anker" aria-hidden="true" />
         </div>
+        </FladeStemmerContext.Provider>
         </WidgetPrompt.Provider>
         </div>
         <div className="composer-area">

@@ -284,7 +284,20 @@ _LIVE_JS_TMPL = """
     if (ep && ep !== EPOCH) { EPOCH = ep; sidsteRev = -1; }
     // HEARTBEAT: forbindelsen lever, data er uaendrede. Nulstil uret — men
     // kald ALDRIG abonnenterne: der er ingen ny data at give dem.
-    if (d.ramme === 'heartbeat') { arm(); return; }
+    if (d.ramme === 'heartbeat') {
+      // Et heartbeat der bekraefter NETOP den revision vi viser, er et bevis
+      // for at kilden stadig staar bag disse data: en flade der var meldt
+      // foraeldet er frisk igen. En anden revision (vi har misset data) goer
+      // den IKKE — saa ville gamle data se friske ud.
+      if (document.documentElement.hasAttribute('data-jarvis-stale')
+          && sidsteRev >= 0 && Number(d.revision) === sidsteRev) {
+        document.documentElement.removeAttribute('data-jarvis-stale');
+        for (var j = 0; j < subs.length; j++) {
+          try { subs[j]({ stale: false, revision: sidsteRev, data: sidsteData, kilde: KILDE }); } catch (e) {}
+        }
+      }
+      arm(); return;
+    }
     var rev = Number(d.revision);
     if (!isFinite(rev) || rev <= sidsteRev) return;
     var data = d.data;

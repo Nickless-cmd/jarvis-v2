@@ -7,8 +7,8 @@ _Reproduce the HTML iframe navigation gap in an isolated network namespace._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `probe` | `()` | — | [src](../../../scripts/testing/probe_html_sandbox_navigation.py#L20) |
-| function | `main` | `()` | — | [src](../../../scripts/testing/probe_html_sandbox_navigation.py#L77) |
+| function | `probe` | `(host_csp=…)` | — | [src](../../../scripts/testing/probe_html_sandbox_navigation.py#L22) |
+| function | `main` | `()` | — | [src](../../../scripts/testing/probe_html_sandbox_navigation.py#L81) |
 
 ## `scripts/testing/protected_media_bridge_fixture.py`
 _Exercise the isolated test-only RN app on a dedicated Android emulator._

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12255/22087 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12261/22093 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12255/22087 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8362 | 15156 | 55% |
+| `core.services` | 8368 | 15162 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1435,7 +1435,7 @@ Generated from source. 12255/22087 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
 - `core/services/flade_action_manifest.py` :: `resolve` (L63)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
-- `core/services/flade_active_recovery.py` :: `active_render_notice` (L169)
+- `core/services/flade_active_recovery.py` :: `active_render_notice` (L184)
 - `core/services/flade_adoption.py` :: `noter_widget` (L182)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L8)
@@ -2023,11 +2023,11 @@ Generated from source. 12255/22087 functions/methods documented (55%). The list 
 - `core/services/reflective_critic_tracking.py` :: `build_runtime_reflective_critic_surface` (L99)
 - `core/services/reflective_critic_tracking.py` :: `refresh_runtime_reflective_critic_statuses` (L69)
 - `core/services/reflective_critic_tracking.py` :: `track_runtime_reflective_critics_for_visible_turn` (L27)
-- `core/services/registered_tool_cards.py` :: `lookup_native` (L92)
+- `core/services/registered_tool_cards.py` :: `lookup_native` (L94)
 - `core/services/registered_tool_cards.py` :: `remember_native` (L55)
-- `core/services/registered_tool_cards.py` :: `seal_delivery` (L123)
-- `core/services/registered_tool_cards.py` :: `verify_card` (L102)
-- `core/services/registered_tool_cards.py` :: `verify_delivery` (L142)
+- `core/services/registered_tool_cards.py` :: `seal_delivery` (L126)
+- `core/services/registered_tool_cards.py` :: `verify_card` (L104)
+- `core/services/registered_tool_cards.py` :: `verify_delivery` (L145)
 - `core/services/regret_engine.py` :: `list_regrets` (L303)
 - `core/services/regret_engine.py` :: `summarize_regrets` (L326)
 - `core/services/regulation_homeostasis_signal_tracking.py` :: `build_runtime_regulation_homeostasis_signal_surface` (L81)
@@ -2688,14 +2688,14 @@ Generated from source. 12255/22087 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L538)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L535)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L545)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7590)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7615)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7653)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7649)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7586)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7548)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7670)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7601)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7618)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7643)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7681)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7677)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7614)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7576)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7698)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7629)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L906)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

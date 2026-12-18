@@ -10,7 +10,7 @@ from core.services.registered_tool_cards import verify_card
 
 
 def _card(**over):
-    card = {'type': 'registered_tool_card', 'version': 1, 'id': 'a' * 32, 'session_id': 's1',
+    card = {'type': 'registered_tool_card', 'version': 1, 'schema': reg.schema_hash(reg.SIDE_TASKS), 'id': 'a' * 32, 'session_id': 's1',
             'run_id': 'visible-' + 'b' * 32, 'tool': 'list_side_tasks', 'text': 'T — pending',
             'proof': 'c' * 64}
     card.update(over)
@@ -68,7 +68,7 @@ def test_every_registered_descriptor_declares_what_the_card_needs(tool):
     d = reg.REGISTRY[tool]
     assert d.tool == tool and isinstance(d.version, int) and d.version >= 1
     assert d.component and d.audience == 'owner'
-    assert d.fields and d.list_key and callable(d.projector)
+    assert d.fields and (d.list_key or d.kind == 'outcome') and callable(d.projector)
 
 
 def test_a_third_tool_gets_its_label_without_touching_the_card_module(monkeypatch):

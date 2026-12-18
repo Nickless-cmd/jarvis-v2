@@ -943,6 +943,12 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
 
 
 def _validér(tekst: str) -> tuple[bool, str]:
+    # Størrelsesloft (række 77): den levende stream-gate degraderer en blok over
+    # `KONTROL_MAX_TEGN`, men persistens-vejen (`normalisér`) kendte intet loft og
+    # gemte en 2 MB-blok som «ok». Samme loft begge steder, ellers er det
+    # skærmen viser ikke det der gemmes.
+    if len(tekst) > KONTROL_MAX_TEGN:
+        return False, f"blokken er for stor ({len(tekst)} tegn, højst {KONTROL_MAX_TEGN})"
     try:
         data = json.loads(tekst)
     except Exception as fejl:  # ugyldig JSON er et svar til kalderen, ikke en fejl at skjule: grunden returneres

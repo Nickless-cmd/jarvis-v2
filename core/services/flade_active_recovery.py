@@ -166,6 +166,21 @@ def note_render_correction_outcome(run, turn, *, round_text: str, released) -> N
         state.unresolved = True
 
 
+def note_render_correction_failed(run, turn) -> None:
+    """Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt.
+
+    Aldrig en succespåstand: en korrektion der aldrig leverede noget kan ikke
+    have rettet fladen. Idempotent og rører kun et forsøg der faktisk blev
+    påbegyndt og endnu ikke er afgjort.
+    """
+    state = getattr(turn, 'render_feedback', None)
+    if not isinstance(state, RenderFeedback) or not state.attempted:
+        return
+    if state.handled or state.unresolved:
+        return
+    state.unresolved = True
+
+
 def active_render_notice(run, turn) -> str:
     from core.services.flade_render_ack_state import enabled
     if not enabled() or not getattr(turn, 'render_surface_ids', None):

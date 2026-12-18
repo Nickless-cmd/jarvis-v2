@@ -426,13 +426,17 @@ def pak(html: str, *, titel: str = "", luft: bool = True, data: object = None,
 _SEND_PROMPT_JS_TMPL = """
 (function () {
   var MAERKE = %s;
+  var portSend = typeof window.__jarvisPortSend === 'function' ? window.__jarvisPortSend : null;
+  try { delete window.__jarvisPortSend; } catch (e) {}
   function send(tekst) {
     if (typeof tekst !== 'string') return false;
     var t = tekst.trim();
     if (!t) return false;
     var pakke = { type: 'jarvis-widget-prompt', tekst: t, maerke: MAERKE };
     try {
-      if (window.ReactNativeWebView) {
+      if (portSend) {
+        return portSend(pakke) !== false;
+      } else if (window.ReactNativeWebView) {
         window.ReactNativeWebView.postMessage(JSON.stringify(pakke));
       } else {
         parent.postMessage(pakke, '*');

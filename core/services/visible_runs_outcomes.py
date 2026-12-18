@@ -95,7 +95,12 @@ def _persist_session_assistant_message(
         return
     from core.services.code_answer_boundary import strip_answer_markers
 
-    normalized = strip_answer_markers(str(text or "")).strip()
+    raw_text = str(text or "")
+    normalized = strip_answer_markers(raw_text)
+    if normalized != raw_text:
+        normalized = normalized.strip()
+    elif not normalized.strip():
+        normalized = ""
     # ── FLADE-VÆRN PÅ DEN FÆLLES UDGANG (2/12-2026) ────────────────────────
     # Målt i drift: en brudt `jarvis-ui`-blok (manglede `]` i et `values`-
     # array) blev skrevet direkte af modellen og stod RÅ i

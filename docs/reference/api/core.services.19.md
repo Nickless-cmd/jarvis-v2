@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/internal_cadence_maintenance.py`
+_Maintenance / health cadence producers (split from internal_cadence.py)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `register_maintenance_producers` | `(register_producer)` | Register the maintenance / health producers (unchanged order/timing). | [src](../../../core/services/internal_cadence_maintenance.py#L33) |
+
 ## `core/services/internal_cadence_matrix.py`
 _Matrix-themed cadence producers (split from internal_cadence.py)._
 
@@ -243,13 +250,15 @@ _Normaliserer og validerer ``jarvis-ui``-blokke FØR de når chatten._
 | function | `_bind_indhold` | `(tekst, *, tool_results, run_id)` | Lag 1 (``{ref:…}``) og derefter lag 2 (``{#each}``/``{#if}``). | [src](../../../core/services/jarvis_ui_guard.py#L167) |
 | function | `_liste` | `(vaerdi, maks)` | Spejl rendererens ``list()``: kun objekter, afkortet til ``maks``. | [src](../../../core/services/jarvis_ui_guard.py#L183) |
 | function | `_er_pakket_dokument` | `(html)` | Er dette allerede et komplet dokument fra ``widget_dokument.pak``? | [src](../../../core/services/jarvis_ui_guard.py#L190) |
-| function | `_diagnosticér` | `(data, dybde=…)` | Afgør om rendereren viser blokken. Returnerer (niveau, fejl). | [src](../../../core/services/jarvis_ui_guard.py#L210) |
-| function | `_validér` | `(tekst)` | — | [src](../../../core/services/jarvis_ui_guard.py#L924) |
-| function | `_opdater_json_dybde` | `(linje, dybde, i_streng)` | Tæl ueskaperede ``{`` og ``}`` uden for JSON-strenge på én linje. | [src](../../../core/services/jarvis_ui_guard.py#L947) |
-| function | `_ligner_json_fortsaettelse` | `(linje)` | True hvis linjen kan være næste linje i en flerlinje-JSON-blok. | [src](../../../core/services/jarvis_ui_guard.py#L968) |
-| function | `_find_bar_blok_slut` | `(linjer, start_idx, foerste_json)` | Returnér eksklusivt slutindeks for en bar ``jarvis-ui``-blok. | [src](../../../core/services/jarvis_ui_guard.py#L978) |
-| function | `normalisér` | `(text, *, run_id=…, tool_results=…)` | Normalisér alle ``jarvis-ui``-blokke i teksten. Returnerer ny tekst. | [src](../../../core/services/jarvis_ui_guard.py#L990) |
-| function | `_normalisér_indre` | `(text, *, run_id, tool_results)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1018) |
+| function | `_kendte_vaerktoejsnavne` | `()` | Navnene på de definerede værktøjer. Registrerede pilot-værktøjer bor uden for de statiske definitioner. | [src](../../../core/services/jarvis_ui_guard.py#L210) |
+| function | `_tool_findes` | `(navn)` | True/False når værktøjsnavnet kan afgøres mod de definerede værktøjer, None ved opslagsfejl. | [src](../../../core/services/jarvis_ui_guard.py#L218) |
+| function | `_diagnosticér` | `(data, dybde=…)` | Afgør om rendereren viser blokken. Returnerer (niveau, fejl). | [src](../../../core/services/jarvis_ui_guard.py#L227) |
+| function | `_validér` | `(tekst)` | — | [src](../../../core/services/jarvis_ui_guard.py#L945) |
+| function | `_opdater_json_dybde` | `(linje, dybde, i_streng)` | Tæl ueskaperede ``{`` og ``}`` uden for JSON-strenge på én linje. | [src](../../../core/services/jarvis_ui_guard.py#L968) |
+| function | `_ligner_json_fortsaettelse` | `(linje)` | True hvis linjen kan være næste linje i en flerlinje-JSON-blok. | [src](../../../core/services/jarvis_ui_guard.py#L989) |
+| function | `_find_bar_blok_slut` | `(linjer, start_idx, foerste_json)` | Returnér eksklusivt slutindeks for en bar ``jarvis-ui``-blok. | [src](../../../core/services/jarvis_ui_guard.py#L999) |
+| function | `normalisér` | `(text, *, run_id=…, tool_results=…)` | Normalisér alle ``jarvis-ui``-blokke i teksten. Returnerer ny tekst. | [src](../../../core/services/jarvis_ui_guard.py#L1011) |
+| function | `_normalisér_indre` | `(text, *, run_id, tool_results)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1039) |
 
 ## `core/services/jarvis_ui_scene.py`
 _Bounds and evaluation helpers for native geometry surfaces._
@@ -637,15 +646,4 @@ _Living Executive — Jarvis' active impulse/choice/action loop._
 | function | `start_listener` | `()` | — | [src](../../../core/services/living_executive.py#L1029) |
 | function | `stop_listener` | `()` | — | [src](../../../core/services/living_executive.py#L1050) |
 | function | `_listener_loop` | `(q)` | — | [src](../../../core/services/living_executive.py#L1059) |
-
-## `core/services/living_heartbeat_cycle.py`
-_Living Heartbeat Cycle — Jarvis' inner life rhythm._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `determine_life_phase` | `(*, hour=…)` | Determine current life phase based on time of day. | [src](../../../core/services/living_heartbeat_cycle.py#L110) |
-| function | `_should_enter_play_mode` | `()` | Return True when internal state calls for unstructured exploration. | [src](../../../core/services/living_heartbeat_cycle.py#L155) |
-| function | `format_life_phase_for_prompt` | `(phase)` | Format life phase info for heartbeat prompt injection. | [src](../../../core/services/living_heartbeat_cycle.py#L175) |
-| function | `build_living_heartbeat_cycle_surface` | `()` | MC surface for living heartbeat cycle. | [src](../../../core/services/living_heartbeat_cycle.py#L192) |
-| function | `_emit_living_heartbeat_cycle_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/living_heartbeat_cycle.py#L203) |
 

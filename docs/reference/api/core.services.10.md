@@ -463,9 +463,9 @@ _Tilbageblik efter stilhed — saml løse ender op fra en afsluttet samtale._
 | function | `_claim` | `(key, last_message_id)` | Atomisk claim: INSERT OR IGNORE, kun én worker vinder. | [src](../../../core/services/conversation_lookback.py#L193) |
 | function | `_release_claim` | `(key, last_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L220) |
 | function | `_flag_enabled` | `()` | — | [src](../../../core/services/conversation_lookback.py#L236) |
-| function | `_load_recent_sessions` | `(limit=…, max_sessions=…)` | De seneste sessioners beskeder fra chat_messages, én liste pr. session. | [src](../../../core/services/conversation_lookback.py#L246) |
-| function | `_enqueue` | `(text, *, session_id, user_id)` | — | [src](../../../core/services/conversation_lookback.py#L296) |
-| function | `tick` | `(_seconds=…, *, now=…, loader=…, enqueue=…, enabled=…, quiet_minutes=…, read_marker=…, write_marker=…, claim=…, release_claim=…)` | Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/conversation_lookback.py#L305) |
+| function | `_load_recent_sessions` | `(limit=…, max_sessions=…)` | Ejerstemplede menneskesamtaler i ejerens registrerede workspace. | [src](../../../core/services/conversation_lookback.py#L246) |
+| function | `_enqueue` | `(text, *, session_id, user_id)` | — | [src](../../../core/services/conversation_lookback.py#L307) |
+| function | `tick` | `(_seconds=…, *, now=…, loader=…, enqueue=…, enabled=…, quiet_minutes=…, read_marker=…, write_marker=…, claim=…, release_claim=…)` | Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/conversation_lookback.py#L316) |
 
 ## `core/services/conversation_rhythm.py`
 _Conversation Rhythm — tracks conversation signature patterns._

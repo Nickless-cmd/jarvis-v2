@@ -247,7 +247,7 @@ def _koerte_sql(traeet: ast.Module) -> list[str]:
 def _bruger_tabellen(sql: str, tabel: str) -> bool:
     """Er ``tabel`` — hele navnet — målet for en SQL-operation?"""
     operation = (r"\b(?:FROM|JOIN|INTO|UPDATE(?:\s+OR\s+\w+)?|"
-                 r"(?:CREATE(?:\s+TEMP(?:ORARY)?)?|ALTER|DROP)\s+TABLE"
+                 r"(?:CREATE(?:\s+TEMP(?:ORARY)?)?|ALTER)\s+TABLE"
                  r"(?:\s+IF(?:\s+NOT)?\s+EXISTS)?)")
     navn = re.escape(tabel)
     maal = rf'(?:"{navn}"|`{navn}`|\[{navn}\]|{navn}(?![\w$.\x00]))'

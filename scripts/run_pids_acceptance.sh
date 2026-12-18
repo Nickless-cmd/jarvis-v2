@@ -15,4 +15,4 @@
 # scripts/run_pids_acceptance.sh -q
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec python -m core.services.test_isolation acceptance tests/test_agent_sandbox_pids_acceptance.py -q "$@"
+exec python -m core.services.test_isolation acceptance tests/test_agent_sandbox_pids_acceptance.py "$@"

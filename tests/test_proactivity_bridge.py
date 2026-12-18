@@ -125,7 +125,8 @@ def test_beskeden_lander_i_hans_sidst_aktive_samtale(monkeypatch):
     import core.services.proactivity_bridge as B
 
     skrevet: list = []
-    monkeypatch.setattr(B, "_sidst_aktive_samtale", lambda: "chat-abc")
+    monkeypatch.setattr(B, "_owner_uid", lambda: "u1")
+    monkeypatch.setattr(B, "_sidst_aktive_samtale", lambda *_: "chat-abc")
     monkeypatch.setattr(
         "core.services.chat_sessions.append_chat_message",
         lambda **kw: skrevet.append(kw) or {"id": "m1"},
@@ -151,7 +152,8 @@ def test_uden_en_frisk_ejerstemplet_samtale_skriver_den_intet(monkeypatch):
     han for længst har lukket."""
     import core.services.proactivity_bridge as B
 
-    monkeypatch.setattr(B, "_sidst_aktive_samtale", lambda: "")
+    monkeypatch.setattr(B, "_owner_uid", lambda: "u1")
+    monkeypatch.setattr(B, "_sidst_aktive_samtale", lambda *_: "")
     skrevet = []
     monkeypatch.setattr(
         "core.services.notification_bridge.send_session_notification",

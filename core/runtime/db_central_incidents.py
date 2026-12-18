@@ -15,7 +15,7 @@ from typing import Any
 
 from core.runtime.db_core import connect
 
-_SEVERITIES = ("info", "error", "severe")
+_SEVERITIES = ("info", "warning", "error", "severe")
 
 
 def _ensure_central_incidents_table(conn: sqlite3.Connection) -> None:
@@ -187,6 +187,8 @@ def list_central_incidents(
             clauses.append("severity = 'severe'")
         elif min_severity == "error":
             clauses.append("severity IN ('error', 'severe')")
+        elif min_severity == "warning":
+            clauses.append("severity IN ('warning', 'error', 'severe')")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with connect() as conn:
             _ensure_central_incidents_table(conn)
@@ -402,6 +404,8 @@ def count_unresolved(*, min_severity: str | None = None,
             clause += " AND severity = 'severe'"
         elif min_severity == "error":
             clause += " AND severity IN ('error', 'severe')"
+        elif min_severity == "warning":
+            clause += " AND severity IN ('warning', 'error', 'severe')"
         if exclude_nerve:
             clause += " AND nerve <> ?"
             params.append(str(exclude_nerve))

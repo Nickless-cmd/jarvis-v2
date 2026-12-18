@@ -46,3 +46,28 @@ def test_bind_refs_rejects_non_scalar():
     tekst = json.dumps({"type": "text", "text": "{ref:tool.x}"})
     bundet, fejl = jub._bind_refs(tekst, tool_results={"tool": {"x": {"a": 1}}}, run_id="r1")
     assert fejl and "ikke en skalar" in fejl[0]
+
+
+def test_ref_til_andet_runs_tool_id_er_haard_fejl_gennem_normalisér():
+    """Matrix 14: run-b's tool_id kan ikke læses fra run-a (via store, ikke tool_results)."""
+    from core.services import tool_result_binding_store as store
+    from core.services.jarvis_ui_guard import _DEGRADERET, fejl_i_flader, normalisér
+
+    blok = (
+        '```jarvis-ui\n{"type":"progress","items":[{"label":"Pris",'
+        '"value":"{ref:call-x.data.price}"}]}\n```'
+    )
+    store.registrer("run-b", "call-x", {"data": {"price": 6.91}})
+    try:
+        # Positiv kontrol: samme run opløser referencen (testen er ikke grøn af andre grunde).
+        assert fejl_i_flader(blok, run_id="run-b") == []
+        assert "6.91" in normalisér(blok, run_id="run-b")
+        # Andet run: samme tool_id findes kun under run-b -> hård fejl.
+        fejl = fejl_i_flader(blok, run_id="run-a")
+        ud = normalisér(blok, run_id="run-a")
+    finally:
+        store._resultater.pop("run-b", None)
+    assert fejl and "findes ikke i samme tur" in fejl[0]
+    assert "reference={ref:call-x.data.price}" in fejl[0]
+    assert _DEGRADERET in ud
+    assert "6.91" not in ud

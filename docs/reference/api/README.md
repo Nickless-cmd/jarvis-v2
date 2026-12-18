@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22069 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22083 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -52,27 +52,27 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22069 functions/
 - [`core.services.15`](core.services.15.md) — `experienced_time_daemon` … `flade_stream_gate`
 - [`core.services.16`](core.services.16.md) — `flade_surface_provenance` … `goal_signal_synthesizer`
 - [`core.services.17`](core.services.17.md) — `goal_signal_tracking` … `hollow_promise_round`
-- [`core.services.18`](core.services.18.md) — `identity_canon` … `internal_cadence_maintenance`
-- [`core.services.19`](core.services.19.md) — `internal_cadence_matrix` … `living_heartbeat_cycle`
-- [`core.services.20`](core.services.20.md) — `llm_json` … `memory_recall_telemetry`
-- [`core.services.21`](core.services.21.md) — `memory_resurfacing` … `nexus_brain_readonly`
-- [`core.services.22`](core.services.22.md) — `nexus_central_gateway` … `non_visible_fallback`
-- [`core.services.23`](core.services.23.md) — `non_visible_lane_execution` … `pattern_counterfactual_daemon`
-- [`core.services.24`](core.services.24.md) — `pdf_connector` … `procedure_bank_pipeline`
-- [`core.services.25`](core.services.25.md) — `process_identity` … `prompt_relevance_backend`
-- [`core.services.26`](core.services.26.md) — `prompt_request_capture` … `read_before_write_guard`
-- [`core.services.27`](core.services.27.md) — `reasoning_classifier` … `research_contract`
-- [`core.services.28`](core.services.28.md) — `research_evidence_collector` … `routine_pause_transaction`
-- [`core.services.29`](core.services.29.md) — `routine_run_recorder` … `runtime_self_model_identity`
-- [`core.services.30`](core.services.30.md) — `runtime_self_model_state` … `self_review_record_tracking`
-- [`core.services.31`](core.services.31.md) — `self_review_run_tracking` … `shadow_ledger_writer`
-- [`core.services.32`](core.services.32.md) — `shadow_scan_daemon` … `spatial_entity_ledger`
-- [`core.services.33`](core.services.33.md) — `spild` … `text_resonance`
-- [`core.services.34`](core.services.34.md) — `theater_audit` … `tool_world_change`
-- [`core.services.35`](core.services.35.md) — `totp_verifier` … `visible_delivery`
-- [`core.services.36`](core.services.36.md) — `visible_delivery_adapters` … `visible_run_recovery_coordinator`
-- [`core.services.37`](core.services.37.md) — `visible_run_recovery_dispatcher` … `voice_curator`
-- [`core.services.38`](core.services.38.md) — `voice_daemon` … `world_model_signal_tracking`
+- [`core.services.18`](core.services.18.md) — `identity_canon` … `internal_cadence_inner_life`
+- [`core.services.19`](core.services.19.md) — `internal_cadence_maintenance` … `living_executive`
+- [`core.services.20`](core.services.20.md) — `living_heartbeat_cycle` … `memory_recall_provenance`
+- [`core.services.21`](core.services.21.md) — `memory_recall_telemetry` … `nexus_attention`
+- [`core.services.22`](core.services.22.md) — `nexus_brain_readonly` … `nexus_task_comment_store`
+- [`core.services.23`](core.services.23.md) — `non_visible_fallback` … `paste_store`
+- [`core.services.24`](core.services.24.md) — `pattern_counterfactual_daemon` … `procedure_bank`
+- [`core.services.25`](core.services.25.md) — `procedure_bank_pipeline` … `prompt_quick_facts`
+- [`core.services.26`](core.services.26.md) — `prompt_relevance_backend` … `reaction_review`
+- [`core.services.27`](core.services.27.md) — `read_before_write_guard` … `report_claim_guard`
+- [`core.services.28`](core.services.28.md) — `research_contract` … `routine_pause_run_scope`
+- [`core.services.29`](core.services.29.md) — `routine_pause_transaction` … `runtime_self_model_builder`
+- [`core.services.30`](core.services.30.md) — `runtime_self_model_identity` … `self_review_outcome_tracking`
+- [`core.services.31`](core.services.31.md) — `self_review_record_tracking` … `shadow_experiment_registry`
+- [`core.services.32`](core.services.32.md) — `shadow_ledger_writer` … `spaced_repetition`
+- [`core.services.33`](core.services.33.md) — `spatial_entity_ledger` … `text_clip`
+- [`core.services.34`](core.services.34.md) — `text_resonance` … `tool_usage_store`
+- [`core.services.35`](core.services.35.md) — `tool_world_change` … `visible_content_phases`
+- [`core.services.36`](core.services.36.md) — `visible_delivery` … `visible_run_presentation_invariants`
+- [`core.services.37`](core.services.37.md) — `visible_run_recovery_coordinator` … `voice_anchor`
+- [`core.services.38`](core.services.38.md) — `voice_curator` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

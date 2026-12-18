@@ -26,7 +26,7 @@ SECURITY & GOVERNANCE INVARIANTS
      - An automatic reply (``auto_reply=True``) can NEVER trigger another automatic reply (``MAX_AUTO_REPLY_HOPS = 1``)
        and suppresses outgoing webhook wake notifications so cascades cannot form.
      - Rapid unflagged ping-pong reply chains or alternating thread exchanges are caught server-side
-       (``MAX_PING_PONG_TURNS`` within ``LOOP_WINDOW_SECONDS`` and ``MAX_REPLY_CHAIN_DEPTH``) with
+       (``MAX_PING_PONG_TURNS`` within ``LOOP_WINDOW_SECONDS``) with
        ``code="reply_loop_blocked"``.
 5. Explicit room membership & anti-probing: non-members receive ``not_found`` identical to nonexistent rooms,
    and posting to a room checks ``may_address`` against every other member of the room.
@@ -57,8 +57,9 @@ CAP_ROOM_MANAGE = "nexus.room.manage"
 #: Reply-loop guard ceilings.
 MAX_AUTO_REPLY_HOPS = 1
 MAX_PING_PONG_TURNS = 6
-MAX_REPLY_CHAIN_DEPTH = 12
 LOOP_WINDOW_SECONDS = 300
+# Cap the amount of ancestry inspected, not the length of a conversation.
+MAX_REPLY_ANCESTRY_SCAN = 256
 
 #: Unforgeable module-private sentinel: only ``post_system_message`` may author ``system:central`` rows.
 _SYSTEM_ORIGIN_TOKEN = object()
@@ -273,7 +274,7 @@ def _check_reply_loop(
         visited: set[str] = set()
         cursor: dict[str, Any] | None = parent
         recent_chain_hops = 0
-        while cursor is not None:
+        while cursor is not None and reply_depth < MAX_REPLY_ANCESTRY_SCAN:
             cid = str(cursor.get("message_id") or "")
             if not cid or cid in visited:
                 break
@@ -305,22 +306,13 @@ def _check_reply_loop(
                 ),
             }
 
-        if reply_depth >= MAX_REPLY_CHAIN_DEPTH:
-            nexus_inbox._publish(
-                "nexus.reply_loop_blocked",
-                {
-                    "principal_id": sender,
-                    "thread_id": thread_id,
-                    "reply_to": str(parent.get("message_id") or ""),
-                    "reason": "max_reply_chain_depth",
-                    "reply_depth": reply_depth,
-                },
-            )
-            return 0, 0, {
-                "status": "error",
-                "code": "reply_loop_blocked",
-                "error": f"reply loop guard: maximum reply chain depth ({MAX_REPLY_CHAIN_DEPTH}) reached",
-            }
+        # A long-lived thread is not a loop. Keep the stored depth useful
+        # when the ancestry scan is capped; never delete or rewrite history.
+        if cursor is not None:
+            try:
+                reply_depth = max(reply_depth, int(parent.get("reply_depth") or 0) + 1)
+            except (TypeError, ValueError):
+                pass  # malformed legacy depth: the bounded scan is still valid
 
     # Also guard unflagged rapid alternating turns on the same thread even without reply_to.
     if thread_id:

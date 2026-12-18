@@ -80,6 +80,9 @@ def _shell_needs_approval(arguments: dict[str, Any] | None) -> tuple[bool, str]:
 def requires_approval(tool_name: str, arguments: dict[str, Any] | None = None) -> tuple[bool, str]:
     """(kraever, risikoklasse). Fail-CLOSED for de faste navne; ukendt metadata -> ingen krav for resten."""
     name = str(tool_name or "")
+    if name == "home_assistant":
+        action = str((arguments or {}).get("action") or "").strip().lower()
+        return (False, "") if action in {"list_entities", "get_state"} else (True, "destructive")
     if name in ALWAYS_APPROVE:
         return True, "write"
     if name in _SHELL_TOOLS:
@@ -145,6 +148,8 @@ def _requested_children(name: str, arguments: dict[str, Any]) -> int:
 
 
 def _effect_class(name: str, arguments: dict[str, Any]) -> str:
+    if name == "home_assistant" and not requires_approval(name, arguments)[0]:
+        return "read"
     if name in {"wt_bash", "wt_write_file"}:
         return "worktree-write"
     if name in _KNOWN_READ_TOOLS:

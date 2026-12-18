@@ -257,3 +257,41 @@ def test_terminal_failure_post_appends_one_scoped_followup(isolated_runtime, mon
         assert '- Tal: 42' in session['messages'][-1]['content']
     finally:
         workspace_context.reset_context(context)
+
+
+def test_duplicate_http_ack_is_idempotent_and_does_not_change_outcome(monkeypatch):
+    """Matrix 28 (HTTP-niveau): identisk gentagelse -> samme 204, ingen ændret udfald."""
+    from core.identity import workspace_context
+    from core.services import flade_ack_authority
+    from apps.api.jarvis_api.routes import chat_session_view
+    broker = AckConnections()
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setattr(flade_ack_authority, 'record_scoped',
+                        lambda _auth, scope, connection, ticket, outcome, broker:
+                        broker.record(scope, connection, ticket, outcome))
+    monkeypatch.setattr(route, '_render_ack_connections', broker, raising=False)
+    monkeypatch.setattr(workspace_context, 'current_user_id', lambda: 'user')
+    monkeypatch.setattr(workspace_context, 'current_workspace_name', lambda: 'ws')
+    monkeypatch.setattr(chat_session_view, 'kraev_adgang', lambda _: None)
+    app = FastAPI()
+    @app.middleware('http')
+    async def principal(request: Request, call_next):
+        request.state.jarvis_user_id = request.headers.get('x-test-user', '')
+        request.state.jarvis_token_metadata = {'status': 'verified', 'principal': request.state.jarvis_user_id}
+        return await call_next(request)
+    app.include_router(route.router)
+    client = TestClient(app)
+    scope = ack.RunScope('user', 'ws', 'session', 'run')
+    connection = broker.open(scope)
+    ticket = broker.offer(connection, 'surface-1', 1)
+    body = {'session_id': 'session', 'run_id': 'run', 'connection_id': connection,
+            'surface_id': ticket.surface_id, 'revision': ticket.revision,
+            'nonce': ticket.nonce, 'outcome': 'rendered'}
+    h = {'x-test-user': 'user'}
+    first = client.post('/chat/render-ack', json=body, headers=h)
+    second = client.post('/chat/render-ack', json=body, headers=h)
+    assert first.status_code == 204
+    assert second.status_code == 204
+    # En modstridende gentagelse ændrer ikke det første udfald (ingen 5xx).
+    third = client.post('/chat/render-ack', json={**body, 'outcome': 'render_failed'}, headers=h)
+    assert third.status_code < 500

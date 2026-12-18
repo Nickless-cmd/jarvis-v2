@@ -19,6 +19,48 @@ def msg(role, text, minutes_ago=60, mid="m1", session="s1"):
     )
 
 
+def test_loader_uses_session_owner_and_workspace_not_message_authors(isolated_runtime):
+    from core.identity import users
+    from core.runtime.db import connect
+    from core.services import conversation_lookback as lookback
+
+    users.add_user(discord_id='lookback-owner', name='Owner', role='owner', workspace='owner-ws')
+    with connect() as conn:
+        for sid, owner in [('chat-own', 'lookback-owner'), ('chat-member', 'member'),
+                           ('chat-legacy', ''), ('auto-heartbeat-probe', 'lookback-owner')]:
+            conn.execute('INSERT INTO chat_sessions(session_id,title,created_at,updated_at,owner_user_id) VALUES(?,?,?,?,?)',
+                         (sid, 'test', NOW.isoformat(), NOW.isoformat(), owner))
+        rows = [
+            ('chat-own', 'user', 'OWN_QUESTION?', 'lookback-owner', 'owner-ws'),
+            ('chat-own', 'assistant', 'Jeg vender tilbage med OWN_PROMISE.', 'runtime', 'owner-ws'),
+            ('chat-own', 'tool', 'FOREIGN_TOOL', 'lookback-owner', 'owner-ws'),
+            ('chat-own', 'user', 'FOREIGN_WORKSPACE?', 'lookback-owner', 'member-ws'),
+            ('chat-member', 'user', 'FOREIGN_SESSION?', 'lookback-owner', 'owner-ws'),
+            ('chat-legacy', 'user', 'OWNERLESS_SESSION?', 'lookback-owner', 'owner-ws'),
+            ('auto-heartbeat-probe', 'user', 'AUTONOMOUS_PROMPT?', 'lookback-owner', 'owner-ws'),
+        ]
+        for i, (sid, role, content, uid, ws) in enumerate(rows):
+            conn.execute('INSERT INTO chat_messages(message_id,session_id,role,content,user_id,workspace_name,created_at) VALUES(?,?,?,?,?,?,?)',
+                         (f'scope-{i}', sid, role, content, uid, ws, NOW.isoformat()))
+    sessions = lookback._load_recent_sessions()
+    assert [[m.text for m in session] for session in sessions] == [
+        ['OWN_QUESTION?', 'Jeg vender tilbage med OWN_PROMISE.']]
+    assert all(m.user_id == 'lookback-owner' and m.workspace == 'owner-ws'
+               for session in sessions for m in session)
+
+
+def test_loader_without_authoritative_owner_reads_nothing(isolated_runtime):
+    from core.runtime.db import connect
+    from core.services import conversation_lookback as lookback
+
+    with connect() as conn:
+        conn.execute('INSERT INTO chat_sessions(session_id,title,created_at,updated_at,owner_user_id) VALUES(?,?,?,?,?)',
+                     ('chat-unknown', 'test', NOW.isoformat(), NOW.isoformat(), 'unknown'))
+        conn.execute('INSERT INTO chat_messages(message_id,session_id,role,content,user_id,workspace_name,created_at) VALUES(?,?,?,?,?,?,?)',
+                     ('unknown-message', 'chat-unknown', 'user', 'Must not be read?', 'unknown', 'unknown-ws', NOW.isoformat()))
+    assert lookback._load_recent_sessions() == []
+
+
 def test_unanswered_question_is_open_loop():
     loops = extract_open_loops([msg("user", "Hvad blev der af PR #34?")])
     assert [loop.kind for loop in loops] == ["unanswered_question"]

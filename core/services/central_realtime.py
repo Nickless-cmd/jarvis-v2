@@ -279,7 +279,7 @@ def _cluster_grid(feed: list, incidents: list, open_breakers: list,
         c = str(i.get("cluster") or "")
         if str(i.get("severity")) == "severe" or str(i.get("kind")) == "fail_open":
             red_clusters.add(c)
-        elif str(i.get("severity")) in ("error",):
+        elif str(i.get("severity")) in ("warning", "error"):
             yellow_clusters.add(c)
     for d in degrading:
         yellow_clusters.add(str(d.get("cluster") or ""))

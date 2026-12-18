@@ -207,6 +207,23 @@ def _er_pakket_dokument(html: str) -> bool:
     return er_vores_pakning(html)
 
 
+def _kendte_vaerktoejsnavne() -> set[str]:
+    """Navnene på de definerede værktøjer. Registrerede pilot-værktøjer bor uden for de statiske definitioner."""
+    from core.tools.simple_tools_definitions import TOOL_DEFINITIONS
+    from core.services.tool_presentation_registry import REGISTRY
+    kendte = {d.get("function", {}).get("name") for d in TOOL_DEFINITIONS if isinstance(d, dict)}
+    return kendte | set(REGISTRY)
+
+
+def _tool_findes(navn: str) -> bool | None:
+    """True/False når værktøjsnavnet kan afgøres mod de definerede værktøjer, None ved opslagsfejl."""
+    try:
+        kendte = _kendte_vaerktoejsnavne()
+    except Exception:  # noqa: BLE001 — opslagsfejl betyder «kan ikke afgøres»; None lader guarden bevare blokken
+        return None
+    return navn in kendte
+
+
 def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
     """Afgør om rendereren viser blokken. Returnerer (niveau, fejl).
 
@@ -316,6 +333,10 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             return "død", ["tool-flade mangler label"]
         if not isinstance(data.get("arguments"), dict):
             return "død", ["tool-flade arguments er ikke et objekt"]
+        # Render-tid-afvisning (acceptscenarie 18): en knap til et værktøj der
+        # ikke findes er opfundet UI. Opslagsfejl afviser ikke (kan ikke afgøres).
+        if _tool_findes(_tekst(data.get("tool"))) is False:
+            return "død", [f"tool-flade peger på utilgængeligt værktøj: {_tekst(data.get('tool'))[:60]}"]
         return "ok", fejl
 
     if typ == "control":

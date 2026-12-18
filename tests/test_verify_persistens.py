@@ -75,6 +75,9 @@ def test_en_tabel_i_en_koert_sql_operation_er_i_brug(tmp_path, monkeypatch, kode
 
 
 @pytest.mark.parametrize("kode", [
+    'c.execute("DROP TABLE IF EXISTS flade_late_tickets")\n',
+    'c.execute("DROP TABLE main.flade_late_tickets")\n',
+    'c.execute("DROP INDEX IF EXISTS flade_late_tickets")\n',
     '# SELECT 1 FROM flade_late_tickets\nx = 1\n',
     '"""DELETE FROM flade_late_tickets"""\n',
     'def f():\n    """SELECT 1 FROM flade_late_tickets"""\n',

@@ -15,6 +15,20 @@ from typing import Any
 
 REFUSAL = 'Resultatet kan ikke vises sikkert.'
 
+#: Lukkede enums (række 03/04). Kun serveren sætter dem — aldrig data-kilden som fritekst.
+OUTCOMES = ('ok', 'pending', 'partial', 'failed')
+VERIFICATIONS = ('verified', 'reported')
+_OUTCOME_TEXT = {
+    'ok': 'Udført',
+    'pending': 'Afventer — endnu ikke gennemført',
+    'partial': 'Delvist gennemført',
+    'failed': 'Mislykkedes',
+}
+_VERIFICATION_TEXT = {
+    'verified': 'bekræftet ved aflæsning',
+    'reported': 'kun rapporteret af værktøjet, ikke aflæst',
+}
+
 
 @dataclass(frozen=True, slots=True)
 class Descriptor:
@@ -26,6 +40,8 @@ class Descriptor:
     list_key: str
     projector: Callable[..., str]
     label: str = ''
+    #: Felter projektoren må vise pr. klasse (række 12). Alt andet er uklassificeret → afvist.
+    field_classes: tuple[tuple[str, str], ...] = ()
 
 
 def _envelope(raw: Any, list_key: str) -> list | None:
@@ -110,3 +126,37 @@ def project(tool: object, raw: Any, *, principal: str) -> str | None:
     if _envelope(raw, found.list_key) is None:
         return REFUSAL
     return found.projector(raw, principal=principal)
+
+
+def classify_outcome(raw: Any) -> tuple[str, str]:
+    """(outcome, verification) ud fra en lukket enum — fail-closed.
+
+    outcome: ukendt/fejlformet → 'failed'. 'ok' kræver status == 'ok'; 'pending'/'partial'
+    kræver at kilden eksplicit siger det i feltet `outcome` (kun enum-værdier accepteres).
+    verification: 'verified' KUN når kilden har sat `verified` til True (aflæsning);
+    alt andet er 'reported'. Et 'failed' udfald kan aldrig være 'verified'.
+    """
+    if not isinstance(raw, dict) or raw.get('status') != 'ok':
+        return 'failed', 'reported'
+    declared = raw.get('outcome', 'ok')
+    outcome = declared if declared in OUTCOMES and declared != 'failed' else 'failed'
+    verified = raw.get('verified') is True and outcome == 'ok'
+    return outcome, 'verified' if verified else 'reported'
+
+
+def project_outcome(raw: Any, *, subject: str = '') -> str:
+    """Sandfærdig, enum-styret statuslinje. Viser aldrig rå felter; subject renses og kappes."""
+    outcome, verification = classify_outcome(raw)
+    line = _OUTCOME_TEXT[outcome]
+    if outcome != 'failed':
+        line += f' ({_VERIFICATION_TEXT[verification]})'
+    name = ' '.join(subject.split())[:160] if isinstance(subject, str) else ''
+    return f'{name} — {line}' if name else line
+
+
+def unclassified_fields(found: Descriptor, item: Any) -> tuple[str, ...]:
+    """Felter i `item` som deskriptoren ikke har klassificeret (række 12) — deny by default."""
+    if not isinstance(item, dict):
+        return ()
+    known = {name for name, _ in found.field_classes} | set(found.fields)
+    return tuple(sorted(k for k in item if k not in known))

@@ -1,4 +1,4 @@
-"""Tests for flade_revision_authority — pilot OFF by default, ON unavailable."""
+"""Tests for flade_revision_authority — pilot OFF by default, ON requires source authority."""
 from __future__ import annotations
 
 import pytest

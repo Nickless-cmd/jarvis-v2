@@ -406,17 +406,17 @@ _G5 lag 2: HTTP-fladen for durable flade-revisioner._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_owner_id` | `()` | Den autentificerede ejer. Samme kilde som `agent_pool_control._owner_id`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L53) |
-| class | `RevisionGem` | `` | En redigeret flades state, sendt fra klienten. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L83) |
-| class | `RevisionSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L111) |
-| function | `_kraev_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L119) |
-| function | `_kraev_workspace` | `(navn)` | Det AUTORISEREDE workspace for denne request — ikke et felt fra kroppen. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L126) |
-| function | `_afvis_fremmed_kilde` | `(session_id, besked_id, workspace, owner)` | Afvis kendte fremmede session-/beskedreferencer på tværs af workspace/ejer. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L152) |
-| function | `_flade_identitet` | `(typ, binds, *, session_id, besked_id, instans)` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L186) |
-| function | `_rate_graense` | `(owner)` | 429 når en ejer overskrider `_RATE_MAX_PR_VINDUE` skrivninger pr. `_RATE_VINDUE_S`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L203) |
-| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L222) |
-| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L283) |
-| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L330) |
+| function | `_owner_id` | `()` | Den autentificerede ejer. Samme kilde som `agent_pool_control._owner_id`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L54) |
+| class | `RevisionGem` | `` | En redigeret flades state, sendt fra klienten. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L84) |
+| class | `RevisionSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L112) |
+| function | `_kraev_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L120) |
+| function | `_kraev_workspace` | `(navn)` | Det AUTORISEREDE workspace for denne request — ikke et felt fra kroppen. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L127) |
+| function | `_afvis_fremmed_kilde` | `(session_id, besked_id, workspace, owner)` | Afvis kendte fremmede session-/beskedreferencer på tværs af workspace/ejer. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L153) |
+| function | `_flade_identitet` | `(typ, binds, *, session_id, besked_id, instans)` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L187) |
+| function | `_rate_graense` | `(owner)` | 429 når en ejer overskrider `_RATE_MAX_PR_VINDUE` skrivninger pr. `_RATE_VINDUE_S`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L204) |
+| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L223) |
+| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L291) |
+| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L342) |
 
 ## `apps/api/jarvis_api/routes/flade_validation.py`
 _Bound input and private validation failures for surface requests._

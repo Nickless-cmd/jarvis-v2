@@ -163,27 +163,31 @@ export function WidgetBlockUnverified({ block, config }: {
   }
 
   const id = String(block.attachment_id || '').trim()
-  const scope = JSON.stringify([config.apiBaseUrl, config.authToken ?? '', id])
+  const apiBaseUrl = config.apiBaseUrl
+  const authToken = config.authToken ?? null
+  const scope = JSON.stringify([apiBaseUrl, authToken ?? '', id])
 
   useEffect(() => {
     if (!id) { setFejl('widget uden reference'); return }
-    if (!config.authToken && htmlToken) {
+    if (!authToken && htmlToken) {
       aktivStop.current?.abort()
       aktivStop.current = null
       lukBroPort()
       afventendeBroToken.current = ''
       senesteLive.current = null
+      setBroToken('')
       setHtml(null)
       setLiveRevoked(true)
       return
     }
     setFejl(null)
     let levende = true
+    const aktivConfig: ApiConfig = { apiBaseUrl, authToken }
     // Noncen hentes SAMMEN med dokumentet, saa `srcdoc` saettes praecis én
     // gang. Kom den bagefter, ville iframen blive genindlaest — og widget'ens
     // egen tilstand (et felt nogen havde skrevet i) nulstillet.
     Promise.all([
-      fetchBlobWithAuth(config, `/attachments/media/${encodeURIComponent(id)}`),
+      fetchBlobWithAuth(aktivConfig, `/attachments/media/${encodeURIComponent(id)}`),
       hentWidgetNonce(),
     ])
       .then(async ([blob, n]) => {
@@ -193,6 +197,7 @@ export function WidgetBlockUnverified({ block, config }: {
         if (widgetBridgeVerified() && !erServerPakketWidgetHtml(t)) {
           lukBroPort()
           afventendeBroToken.current = ''
+          setBroToken('')
           setHtml(null)
           setFejl('widget mangler serverens sikkerhedspolitik')
           return
@@ -204,13 +209,13 @@ export function WidgetBlockUnverified({ block, config }: {
         setBroToken(nyToken)
         setNonce(n)
         setHtml(t)
-        setHtmlToken(config.authToken ?? '')
+        setHtmlToken(authToken ?? '')
         setHtmlScope(scope)
         setLiveRevoked(false)
       })
       .catch((e) => { if (levende) setFejl(String(e?.message || e)) })
     return () => { levende = false }
-  }, [id, config])
+  }, [id, apiBaseUrl, authToken, scope])
 
   // Paletten ind i dokumentet efter load og ved accent-/temaskift.
   useWidgetPalet(iframe, `${html == null ? 0 : 1}:${nonce}`)
@@ -243,7 +248,8 @@ export function WidgetBlockUnverified({ block, config }: {
         /* porten er lukket — intet at sende til */
       }
     }
-    const stop = streamWidgetLive(config, live.kilde, live.instans, (r) => {
+    const aktivConfig: ApiConfig = { apiBaseUrl, authToken }
+    const stop = streamWidgetLive(aktivConfig, live.kilde, live.instans, (r) => {
       freshness.touch()
       senesteLive.current = r
       sendRamme()
@@ -252,6 +258,7 @@ export function WidgetBlockUnverified({ block, config }: {
         senesteLive.current = null
         lukBroPort()
         afventendeBroToken.current = ''
+        setBroToken('')
         setHtml(null)
         setLiveRevoked(true)
       } else {
@@ -265,7 +272,7 @@ export function WidgetBlockUnverified({ block, config }: {
       aktivStop.current = null
       stop.abort()
     }
-  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, config, id])
+  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, apiBaseUrl, authToken, id])
 
   // Højden og det engangs-autentificerede MessageChannel-håndtryk kommer FRA
   // widget'en. Prompts accepteres ALDRIG på `window` — kun på den bundne

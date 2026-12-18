@@ -1,8 +1,4 @@
-"""Revision scope pilot: legacy OFF; ON stays unavailable pending source binding.
-
-OFF preserves the historical file-backed route and does not establish a
-server-issued surface identity or atomic revocation with the file write.
-"""
+"""Revision scope pilot: verify the current principal and assistant source."""
 from __future__ import annotations
 
 import logging
@@ -29,10 +25,10 @@ def enabled() -> bool:
         return True
 
 
-def require_source(session_id: str, message_id: str, workspace: str, owner: str) -> None:
+def require_source(session_id: str, message_id: str, workspace: str, owner: str) -> bool:
     """Require current verified principal, stamped session and assistant message."""
     if not enabled():
-        return
+        return False
     from core.identity.workspace_context import current_workspace_name
     from core.services.attachment_authorization import current_verified_principal, require_session_owner
     subject = current_verified_principal()
@@ -48,11 +44,7 @@ def require_source(session_id: str, message_id: str, workspace: str, owner: str)
                 (session_id, message_id),
             ).fetchone()
         if row and row[0] == "assistant" and str(row[1] or "") == workspace:
-            # A scoped message is not proof that this surface and revision
-            # occur in it. The file write also cannot share the DB authority
-            # transaction. Keep the opt-in pilot unavailable until both are
-            # bound; never imply that the message check authenticates a surface.
-            raise HTTPException(status_code=503, detail="Fladerevision er midlertidigt utilgængelig")
+            return True
     except HTTPException:
         raise
     except Exception:

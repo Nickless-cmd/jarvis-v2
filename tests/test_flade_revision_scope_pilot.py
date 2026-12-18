@@ -106,3 +106,37 @@ def test_pilot_rejects_missing_authoritative_workspace(scoped_client, monkeypatc
     body = {"typ": "control", "state": {"x": 1}, "session_id": sid,
             "besked_id": mid, "workspace": workspace}
     assert client.post("/flade/revision", json=body, headers=auth).status_code == 403
+
+
+def test_pilot_persists_revision_for_db_bound_surface(scoped_client):
+    import json
+    from core.runtime.db_core import connect
+    from core.services.chat_sessions import append_chat_message
+    from core.runtime.jarvisx_auth import verify_token
+
+    client, sid, _, workspace, auth = scoped_client
+    owner = verify_token(auth['Authorization'])['sub']
+    source = {'type': 'control', 'fields': [{'kind': 'slider', 'bind': 'x',
+              'label': 'X', 'min': 0, 'max': 10}]}
+    content = '```jarvis-ui\n' + json.dumps(source) + '\n```'
+    message = append_chat_message(session_id=sid, role='assistant', content=content,
+                                  content_json=json.dumps([{'type': 'text', 'text': content,
+                                                            'blok_id': 'owned-block'}]),
+                                  user_id=owner, workspace_name=workspace)
+    body = {'typ': 'control', 'state': {'x': 3}, 'session_id': sid,
+            'besked_id': str(message['id']), 'workspace': workspace, 'instans': 'owned-block#L1',
+            'expected_base_revision': 0}
+    query = {k: v for k, v in body.items() if k not in ('state', 'expected_base_revision')}
+    query['binds'] = 'x'
+    assert client.get('/flade/revision', params=query, headers=auth).json() is None
+    saved = client.post('/flade/revision', json=body, headers=auth)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()['revision'] == 1
+    assert client.get('/flade/revision', params=query, headers=auth).json() == saved.json()
+    assert client.get('/flade/revisioner', params=query, headers=auth).json()['revisioner'][0]['state'] == {'x': 3}
+    assert client.post('/flade/revision', json=body, headers=auth).status_code == 409
+    assert client.post('/flade/revision', json={**body, 'instans': 'owned-block#L2'}, headers=auth).status_code in (403, 503)
+    with connect() as conn:
+        conn.execute("UPDATE chat_sessions SET owner_user_id='other-owner' WHERE session_id=?", (sid,))
+    assert client.get('/flade/revision', params=query, headers=auth).status_code == 403
+    assert client.post('/flade/revision', json=body, headers=auth).status_code == 403

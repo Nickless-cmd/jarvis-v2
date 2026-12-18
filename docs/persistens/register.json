@@ -578,6 +578,11 @@
     }
   },
   "sqlite_formater": {
+    "flade_scoped_revisions": {
+      "ejer": "core/services/flade_revision_db.py",
+      "beskrivelse": "Pilotens revisioner, bundet til owner/workspace/session/besked/flade og kildehash. Payload krypteres med brugerens DEK. Højst 200 revisioner pr. flade; slettes sammen med kildebesked eller session via triggers. Legacy-filhistorik ligger fortsat i sit eget format, uden automatisk import.",
+      "registreret": "2026-12-18"
+    },
     "chat_sessions.discord_dm_binding": {
       "ejer": "core/services/discord_dm_authority.py",
       "beskrivelse": "HMAC-afledt binding af bot, privat DM-kanal, platformafsender og canonical ejer; intet råt platform-ID. Gemmes på sessionsrækken og slettes med den; ny session får tilfældigt ID. Rotation af autentifikationsnøglen afbryder bindingen og giver ny session. Eksisterende legacy-sessioner opgraderes ikke.",

@@ -246,3 +246,21 @@ def test_row77_revision_write_budget_is_bounded_per_flade(to_brugere):
     alle = fr.liste_revisioner(_flade_id(), owner=uid, workspace=ws, limit=10_000)
     assert len(alle) == fr._MAX_REVISIONER_PR_FLADE
     assert alle[0].revision == fr._MAX_REVISIONER_PR_FLADE + 5      # de ÆLDSTE klippes, nummeret fortsætter
+
+
+def test_row77_revision_route_has_time_based_rate_limit(to_brugere, monkeypatch):
+    from apps.api.jarvis_api.routes import flade_revision_rute as rute
+    klient, ((uid, ws, h), (uid2, ws2, h2)) = to_brugere
+    t = [1000.0]
+    monkeypatch.setattr(rute, "_clock", lambda: t[0])
+    monkeypatch.setattr(rute, "_rate_log", type(rute._rate_log)(rute._rate_log.default_factory))
+    monkeypatch.setattr(rute, "_RATE_MAX_PR_VINDUE", 3)
+    krop = {"typ": "control", "workspace": ws, **IDENT, "state": {"a": 1}}
+    assert [klient.post("/flade/revision", headers=h, json=krop).status_code for _ in range(3)] == [200] * 3
+    svar = klient.post("/flade/revision", headers=h, json=krop)
+    assert svar.status_code == 429 and int(svar.headers["Retry-After"]) >= 1
+    # en anden ejer påvirkes ikke; læsning er ikke begrænset
+    assert klient.post("/flade/revision", headers=h2, json={**krop, "workspace": ws2}).status_code == 200
+    assert klient.get("/flade/revisioner", headers=h).status_code != 429
+    t[0] += rute._RATE_VINDUE_S + 1                     # vinduet glider
+    assert klient.post("/flade/revision", headers=h, json=krop).status_code == 200

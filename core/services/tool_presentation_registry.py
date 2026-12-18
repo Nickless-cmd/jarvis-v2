@@ -44,8 +44,8 @@ class Descriptor:
     field_classes: tuple[tuple[str, str], ...] = ()
     #: 'list' = liste under list_key; 'outcome' = enkelt create/edit-udfald styret af OUTCOMES/VERIFICATIONS (række 01).
     kind: str = 'list'
-    #: True: element/resultat med uklassificeret felt afvises (række 12). False: kilden er en rå række
-    #: (side_tasks) — uklassificerede felter strippes fra visningen; projektoren læser kun `fields`.
+    #: True (standard for alle registrerede deskriptorer): element/resultat med uklassificeret felt
+    #: afvises (række 12, deny by default). False kun til isoleret test/nedarvning.
     strict: bool = True
 
 
@@ -126,10 +126,28 @@ def project_routine_change(raw: Any, *, principal: str = '') -> str:
     return project_outcome(raw, subject=name)
 
 
+#: Kendte kilderækkefelter (side_tasks.py/side_task_lifecycle.py/task_continuation.py) der er
+#: klassificeret `internal`: de erkendes, men vises aldrig. Alt uden for denne liste afvises (række 12).
+SIDE_TASK_INTERNAL_FIELDS = (
+    'agent_doed', 'agent_id', 'arbejds_run_id', 'arbejds_session', 'assignment_id', 'authorization',
+    'authorization_history', 'authorized_at', 'autonomy_attempts', 'autonomy_exhausted_reported_at',
+    'autonomy_last_blocked_reason', 'autonomy_lease_owner', 'autonomy_lease_until', 'autonomy_mode',
+    'autonomy_previous_status', 'autonomy_retry_after', 'autonomy_started_at', 'bevis', 'booket',
+    'content_hash', 'continuation', 'created_at', 'current_step', 'dismiss_reason', 'evidence',
+    'finding_key', 'forrige_assignment_id', 'fortsaettelse', 'handover_key', 'inbox', 'intake',
+    'last_progress_at', 'lukket_af', 'mandate_required', 'max_minutes', 'max_tool_calls', 'next_step',
+    'not_before', 'origin_session_id', 'parent_id', 'parent_run_id', 'priority', 'prompt', 'prompt_chars',
+    'redigeret_at', 'redigeringer', 'resolved_at', 'session_id', 'side_task_id', 'skjult_i_chat',
+    'snooze_reason', 'snoozed_at', 'source_run_id', 'stale_at', 'stale_reason', 'state_reason',
+    'tilbage_til_venter', 'tldr', 'transition_history', 'updated_at', 'vaagnet', 'vaagnet_at',
+    'vaagnet_reason', 'vaekning_id',
+)
+
 SIDE_TASKS = Descriptor('list_side_tasks', 1, 'native_tool_text.v1', 'owner',
                         ('title', 'status'), 'side_tasks', project_side_tasks, 'Sideopgaver',
-                        field_classes=(('title', 'text'), ('status', 'enum'), ('owner_user_id', 'scope')),
-                        strict=False)
+                        field_classes=(('title', 'text'), ('status', 'enum'), ('owner_user_id', 'scope'))
+                        + tuple((name, 'internal') for name in SIDE_TASK_INTERNAL_FIELDS),
+                        strict=True)
 ROUTINES = Descriptor('list_my_routines', 1, 'native_tool_text.v1', 'owner',
                       ('name', 'status'), 'items', project_routines, 'Rutiner',
                       field_classes=(('name', 'text'), ('status', 'enum')))

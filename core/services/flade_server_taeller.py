@@ -48,6 +48,10 @@ logger = logging.getLogger(__name__)
 
 _LOG_PATH: Path = STATE_DIR / "flade_server_log.jsonl"
 
+#: Lukket vokabular. `ack_afvist`/`ack_ukendt` er render-kvitteringer serveren afviste eller ikke
+#: kunne placere (række 78/81). De er fejltællinger: manglende/afvist kvittering er aldrig succes.
+_UDFALD = frozenset({"degraderet", "repareret", "ack_afvist", "ack_ukendt"})
+
 #: Samme loft som klientloggen. En observabilitets-fil der vokser uden grænse
 #: bliver selv et problem, og 2000 linjer pr. dag er rigeligt til at se en andel.
 _MAKS_PR_DAG = 2000
@@ -129,8 +133,8 @@ def noter(udfald: str, *, fejl: str = "", run_id: str = "", blok: str = "") -> N
         _rotér_hvis_stor()
         post: dict[str, Any] = {
             "tid": datetime.now(UTC).isoformat(),
-            "udfald": udfald if udfald in {"degraderet", "repareret"} else "ukendt",
-            "fejl": (udfald if udfald in {"degraderet", "repareret"} else "ukendt") if fejl else "",
+            "udfald": udfald if udfald in _UDFALD else "ukendt",
+            "fejl": (udfald if udfald in _UDFALD else "ukendt") if fejl else "",
         }
         _LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with _LOG_PATH.open("a", encoding="utf-8") as fh:
@@ -207,7 +211,7 @@ def taelling(dage: int = 7) -> dict[str, Any]:
             continue
         i_alt += 1
         raadt_udfald = post.get("udfald")
-        udfald = raadt_udfald if raadt_udfald in ("degraderet", "repareret") else "ukendt"
+        udfald = raadt_udfald if raadt_udfald in _UDFALD else "ukendt"
         pr_dag.setdefault(dag, {})
         pr_dag[dag][udfald] = pr_dag[dag].get(udfald, 0) + 1
         if post.get("fejl"):
@@ -227,6 +231,8 @@ def taelling(dage: int = 7) -> dict[str, Any]:
         "i_alt": i_alt,
         "pr_dag": {d: pr_dag[d] for d in valgte},
         "fejl": dict(sorted(fejl.items(), key=lambda kv: -kv[1])[:20]),
+        # Afvist/ukendt kvittering tælles for sig; de indgår i `i_alt` men aldrig som forbedring.
+        "ack": {k: sum(c.get(k, 0) for c in pr_dag.values()) for k in ("ack_afvist", "ack_ukendt")},
     }
 
 

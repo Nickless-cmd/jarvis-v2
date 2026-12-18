@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/chat_documents.py`
+_Chat-artefakter: dokumenter med version og et delbart link._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OpretDokumentBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L45) |
+| class | `OpdaterDokumentBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L51) |
+| class | `PublicerBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L58) |
+| function | `_doc_ud` | `(dokument)` | Service-form → Desk-kontrakt. Felterne er dem klienten læser. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L64) |
+| function | `_kraev_dokument` | `(document_id, uid)` | Dokumentet skal findes OG tilhøre kalderen. Ellers 404 i begge tilfælde. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L78) |
+| function | `_sikkert_filnavn` | `(oenske, titel)` | Et filnavn uden sti. Et navn med ``/`` eller ``..`` ville skrive uden | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L87) |
+| function | `list_dokumenter` | `(session_id)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L104) |
+| function | `opret_dokument` | `(session_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L111) |
+| function | `laes_dokument` | `(document_id)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L124) |
+| function | `opdater_dokument` | `(document_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L130) |
+| function | `foreslaa_fortsaettelse` | `(document_id)` | Et tilbud på den næste sætning — ikke en afbrydelse. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L150) |
+| function | `publicer_dokument` | `(document_id, body)` | Skriv dokumentet til kalderens filmappe og udsted et kortlivet link. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L193) |
+
 ## `apps/api/jarvis_api/routes/chat_feedback.py`
 _Authenticated message feedback routes; target identity comes from stored messages._
 
@@ -381,16 +399,17 @@ _G5 lag 2: HTTP-fladen for durable flade-revisioner._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_owner_id` | `()` | Den autentificerede ejer. Samme kilde som `agent_pool_control._owner_id`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L50) |
-| class | `RevisionGem` | `` | En redigeret flades state, sendt fra klienten. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L80) |
-| class | `RevisionSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L108) |
-| function | `_kraev_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L116) |
-| function | `_kraev_workspace` | `(navn)` | Det AUTORISEREDE workspace for denne request — ikke et felt fra kroppen. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L123) |
-| function | `_afvis_fremmed_kilde` | `(session_id, besked_id, workspace, owner)` | Afvis kendte fremmede session-/beskedreferencer på tværs af workspace/ejer. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L149) |
-| function | `_flade_identitet` | `(typ, binds, *, session_id, besked_id, instans)` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L183) |
-| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L193) |
-| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L253) |
-| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L300) |
+| function | `_owner_id` | `()` | Den autentificerede ejer. Samme kilde som `agent_pool_control._owner_id`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L53) |
+| class | `RevisionGem` | `` | En redigeret flades state, sendt fra klienten. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L83) |
+| class | `RevisionSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L111) |
+| function | `_kraev_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L119) |
+| function | `_kraev_workspace` | `(navn)` | Det AUTORISEREDE workspace for denne request — ikke et felt fra kroppen. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L126) |
+| function | `_afvis_fremmed_kilde` | `(session_id, besked_id, workspace, owner)` | Afvis kendte fremmede session-/beskedreferencer på tværs af workspace/ejer. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L152) |
+| function | `_flade_identitet` | `(typ, binds, *, session_id, besked_id, instans)` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L186) |
+| function | `_rate_graense` | `(owner)` | 429 når en ejer overskrider `_RATE_MAX_PR_VINDUE` skrivninger pr. `_RATE_VINDUE_S`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L203) |
+| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L222) |
+| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L283) |
+| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L330) |
 
 ## `apps/api/jarvis_api/routes/flade_validation.py`
 _Bound input and private validation failures for surface requests._
@@ -552,12 +571,4 @@ _JarvisX bearer-token issuance + verification route group._
 | function | `renew_auth_token` | `(authorization=…)` | Veksl DET MEDSENDTE bearer-token til et friskt et. PUBLIC. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L51) |
 | function | `issue_auth_token` | `(payload, request=…)` | Mint a signed bearer token for a user. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L80) |
 | function | `whoami_token` | `(authorization=…)` | Inspect the bearer token attached to this request. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L110) |
-
-## `apps/api/jarvis_api/routes/jarvisx_bridge.py`
-_WebSocket endpoint for JarvisX tool-bridge._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `internal_dispatch` | `(request)` | Intern cross-process dispatch (runtime-proces → api-proces). | [src](../../../apps/api/jarvis_api/routes/jarvisx_bridge.py#L35) |
-| function | `jarvisx_bridge_ws` | `(ws)` | Accept WS from JarvisX-app, route messages between bridge and runtime. | [src](../../../apps/api/jarvis_api/routes/jarvisx_bridge.py#L163) |
 

@@ -42,8 +42,8 @@ _Flade-frigivelsesgate — én autoritativ præsentationskontrakt på udgangen._
 | method | `FladeReleaseGate._release_block` | `(self, blok, *, certify)` | — | [src](../../../core/services/flade_stream_gate.py#L835) |
 | method | `FladeReleaseGate._noter_fejl` | `(self, blok)` | — | [src](../../../core/services/flade_stream_gate.py#L850) |
 | method | `FladeReleaseGate._frigiv_certified` | `(self, blok)` | Preserve legacy output while failing closed on uncertain validation. | [src](../../../core/services/flade_stream_gate.py#L863) |
-| method | `FladeReleaseGate._noter_gate_fejl` | `(self)` | Tæl en gate-fejl (guarden kastede) uden at røre fejlsinken eller leveringen. | [src](../../../core/services/flade_stream_gate.py#L895) |
-| method | `FladeReleaseGate._degrader` | `(self, *, rapportér=…)` | — | [src](../../../core/services/flade_stream_gate.py#L903) |
+| method | `FladeReleaseGate._noter_gate_fejl` | `(self)` | Tæl en gate-fejl (guarden kastede) uden at røre fejlsinken eller leveringen. | [src](../../../core/services/flade_stream_gate.py#L896) |
+| method | `FladeReleaseGate._degrader` | `(self, *, rapportér=…)` | — | [src](../../../core/services/flade_stream_gate.py#L904) |
 
 ## `core/services/flade_surface_provenance.py`
 _Bounded process-local proof from producer gate to exact public v2 release._

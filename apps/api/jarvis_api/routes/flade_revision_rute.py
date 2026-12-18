@@ -29,6 +29,9 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+import time
+from collections import defaultdict, deque
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -189,6 +192,32 @@ def _flade_identitet(typ: str, binds: Any, *, session_id: str, besked_id: str, i
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+#: Tidsbaseret skrivegrænse (række 77): glidende vindue pr. ejer. Gælder kun POST; læsning er uberørt.
+_RATE_VINDUE_S = 60.0
+_RATE_MAX_PR_VINDUE = 120
+_rate_lock = threading.Lock()
+_rate_log: dict[str, deque[float]] = defaultdict(deque)
+_clock = time.monotonic
+
+
+def _rate_graense(owner: str) -> None:
+    """429 når en ejer overskrider `_RATE_MAX_PR_VINDUE` skrivninger pr. `_RATE_VINDUE_S`."""
+    nu = _clock()
+    with _rate_lock:
+        if len(_rate_log) > 256:
+            udloebne = [k for k, dq in _rate_log.items() if not dq or nu - dq[-1] >= _RATE_VINDUE_S]
+            for k in udloebne:
+                del _rate_log[k]
+        q = _rate_log[owner]
+        while q and nu - q[0] >= _RATE_VINDUE_S:
+            q.popleft()
+        if len(q) >= _RATE_MAX_PR_VINDUE:
+            retry = max(1, int(_RATE_VINDUE_S - (nu - q[0])) + 1)
+            raise HTTPException(status_code=429, detail="For mange revisioner — vent lidt",
+                                headers={"Retry-After": str(retry)})
+        q.append(nu)
+
+
 @router.post("/flade/revision")
 async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
     """Gem en ny revision af fladens state.
@@ -197,6 +226,7 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
     giver — en revision må ikke lande på en anden flade end den blev redigeret.
     """
     owner = _kraev_owner()
+    _rate_graense(owner)
     workspace = _kraev_workspace(krop.workspace)
     require_source(krop.session_id, krop.besked_id, workspace, owner)
     _afvis_fremmed_kilde(krop.session_id, krop.besked_id, workspace, owner)

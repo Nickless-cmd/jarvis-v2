@@ -3,6 +3,12 @@
 No endpoint exposes this helper: callers must independently authorize the
 scope under the same SQLite snapshot. Missing tickets and deleted/expired
 rows make the total number of offers unknowable.
+
+Bevidst ukoblet fra driften (række 81, beslutning 18/12-2026): ingen tæller, projektion eller
+rapport afleder noget «forbedringstal» af manglende kvitteringer. `retained_cohort_locked` har
+derfor ingen produktionskaldere; den må kun kaldes af en kaldende, der selv har autoriseret
+scope under samme SQLite-snapshot. Afvist/ukendt kvittering registreres i stedet særskilt som
+fejl i servertælleren (`flade_ack_authority.record_scoped` -> `ack_afvist`/`ack_ukendt`).
 """
 from __future__ import annotations
 

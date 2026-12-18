@@ -46,12 +46,12 @@ _Self-profile-route for cowork command center (spec §4.1 Account)._
 | function | `account_mcp_app_resource` | `(server_name)` | Hold broen lukket, indtil dokumentets identitet kan verificeres. | [src](../../../apps/api/jarvis_api/routes/account.py#L592) |
 | function | `account_quota` | `()` | Self-scope kvote-overblik for den aktuelle bruger: tier + forbrug pr. type | [src](../../../apps/api/jarvis_api/routes/account.py#L601) |
 | function | `build_data_export` | `(user_id, *, get_user, get_tier)` | GDPR-dataportabilitet (Art. 20): saml brugerens EGNE data i ét bundt. | [src](../../../apps/api/jarvis_api/routes/account.py#L609) |
-| function | `account_export` | `()` | Hent ALLE dine egne data som JSON (GDPR-portabilitet). Self-scoped. | [src](../../../apps/api/jarvis_api/routes/account.py#L663) |
-| function | `build_export_zip` | `(bundle, *, now=…)` | Pak eksport-bundtet som et ZIP-arkiv i hukommelsen. | [src](../../../apps/api/jarvis_api/routes/account.py#L711) |
-| function | `account_export_zip` | `()` | Samme bundt som /export, pakket som ZIP og streamet. Self-scoped. | [src](../../../apps/api/jarvis_api/routes/account.py#L738) |
-| function | `account_erase` | `(payload=…)` | GDPR Art. 17: slet dine EGNE data. Self-scoped + email-bekræftelse påkrævet. | [src](../../../apps/api/jarvis_api/routes/account.py#L763) |
-| function | `account_data_overview` | `()` | Hvad har vi om dig, lag for lag. Rene tal — intet indhold. | [src](../../../apps/api/jarvis_api/routes/account.py#L829) |
-| function | `account_delete_layer` | `(layer)` | Slet ét lag: sessions | senses | brain | identity — eller `all`. | [src](../../../apps/api/jarvis_api/routes/account.py#L842) |
+| function | `account_export` | `()` | Hent ALLE dine egne data som JSON (GDPR-portabilitet). Self-scoped. | [src](../../../apps/api/jarvis_api/routes/account.py#L665) |
+| function | `build_export_zip` | `(bundle, *, now=…)` | Pak eksport-bundtet som et ZIP-arkiv i hukommelsen. | [src](../../../apps/api/jarvis_api/routes/account.py#L713) |
+| function | `account_export_zip` | `()` | Samme bundt som /export, pakket som ZIP og streamet. Self-scoped. | [src](../../../apps/api/jarvis_api/routes/account.py#L740) |
+| function | `account_erase` | `(payload=…)` | GDPR Art. 17: slet dine EGNE data. Self-scoped + email-bekræftelse påkrævet. | [src](../../../apps/api/jarvis_api/routes/account.py#L765) |
+| function | `account_data_overview` | `()` | Hvad har vi om dig, lag for lag. Rene tal — intet indhold. | [src](../../../apps/api/jarvis_api/routes/account.py#L831) |
+| function | `account_delete_layer` | `(layer)` | Slet ét lag: sessions | senses | brain | identity — eller `all`. | [src](../../../apps/api/jarvis_api/routes/account.py#L844) |
 
 ## `apps/api/jarvis_api/routes/agent_approvals.py`
 _Agent-approvals: list og afgoer (agent-contract-v1 F4c, spec 8.2)._
@@ -399,6 +399,14 @@ _Central 'feel' route — surfaces Jarvis' somatic/inner-life snapshot to the OW
 | function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/central_feel.py#L17) |
 | function | `get_feel` | `()` | Jarvis' current somatic snapshot (owner-only, read-only, self-safe). | [src](../../../apps/api/jarvis_api/routes/central_feel.py#L23) |
 
+## `apps/api/jarvis_api/routes/central_flade.py`
+_Central 'flade-projektion' route — read-only operatørprojektion af flade-telemetri (række 76/81)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_require_owner_strict` | `()` | — | [src](../../../apps/api/jarvis_api/routes/central_flade.py#L16) |
+| function | `get_flade_projektion` | `(dage=…)` | Read-only operatørprojektion af flade-tællere, dækning, adoption og ack-status. Kun owner. | [src](../../../apps/api/jarvis_api/routes/central_flade.py#L22) |
+
 ## `apps/api/jarvis_api/routes/central_governance.py`
 
 | Kind | Name | Signature | Summary | Source |
@@ -605,22 +613,4 @@ _Kontekstforbrug og komprimeringsstatus til Desk._
 | function | `_system_overhead_tokens` | `(provider, model, session_id)` | Tokens i den STABILE system-prefix — nu et kald til den DELTE kilde. | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L138) |
 | class | `_CompactNowBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L152) |
 | function | `chat_compact_now` | `(body)` | Manuel compaction (som Claude Codes /compact). Udløser den SAMME baggrunds-motor som | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L158) |
-
-## `apps/api/jarvis_api/routes/chat_documents.py`
-_Chat-artefakter: dokumenter med version og et delbart link._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `OpretDokumentBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L45) |
-| class | `OpdaterDokumentBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L51) |
-| class | `PublicerBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L58) |
-| function | `_doc_ud` | `(dokument)` | Service-form → Desk-kontrakt. Felterne er dem klienten læser. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L64) |
-| function | `_kraev_dokument` | `(document_id, uid)` | Dokumentet skal findes OG tilhøre kalderen. Ellers 404 i begge tilfælde. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L78) |
-| function | `_sikkert_filnavn` | `(oenske, titel)` | Et filnavn uden sti. Et navn med ``/`` eller ``..`` ville skrive uden | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L87) |
-| function | `list_dokumenter` | `(session_id)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L104) |
-| function | `opret_dokument` | `(session_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L111) |
-| function | `laes_dokument` | `(document_id)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L124) |
-| function | `opdater_dokument` | `(document_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L130) |
-| function | `foreslaa_fortsaettelse` | `(document_id)` | Et tilbud på den næste sætning — ikke en afbrydelse. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L150) |
-| function | `publicer_dokument` | `(document_id, body)` | Skriv dokumentet til kalderens filmappe og udsted et kortlivet link. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L193) |
 

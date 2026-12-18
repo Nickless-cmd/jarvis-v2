@@ -14,6 +14,23 @@ logger = logging.getLogger(__name__)
 
 
 def record_scoped(authorization, scope, connection, ticket, outcome, broker) -> str:
+    """Som `_record_scoped_inner`, men tæller afvist/ukendt status særskilt (række 78/81).
+
+    Kun faste kategorier skrives (`flade_server_taeller.noter`): hverken run-, session-,
+    bruger- eller ticket-id. Accepteret/duplikat er ikke en fejl og tælles ikke. En tæller
+    der fejler må aldrig ændre svaret.
+    """
+    result = _record_scoped_inner(authorization, scope, connection, ticket, outcome, broker)
+    if result not in ('accepted', 'duplicate'):
+        try:
+            from core.services import flade_server_taeller
+            flade_server_taeller.noter('ack_afvist' if result == 'rejected' else 'ack_ukendt')
+        except Exception:  # noqa: BLE001
+            logger.debug('render-ack: kunne ikke tælle afvist/ukendt status')
+    return result
+
+
+def _record_scoped_inner(authorization, scope, connection, ticket, outcome, broker) -> str:
     """Linearize fresh SQLite authority checks and the bounded in-memory record.
 
     Signature verification happens before opening an independent SQLite

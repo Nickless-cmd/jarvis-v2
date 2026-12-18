@@ -34,3 +34,16 @@ def test_81_projektion_taeller_aldrig_manglende_ack_som_succes():
     ack = projektion(1)["ack_observation"]
     assert ack["status"] == "not_projected" and ack["coverage"] == "none"
     assert "rendered" not in ack and "client_reports" not in ack
+
+
+def test_76_projektion_normaliserer_dage_ens_paa_alle_aggregatorer(monkeypatch):
+    from core.services import flade_adoption, flade_projektion
+    kald = {}
+    monkeypatch.setattr(taeller, "taelling", lambda d: kald.setdefault("t", d) and {"dage": d})
+    monkeypatch.setattr(taeller, "daekning", lambda d: kald.setdefault("d", d) and {"dage": d})
+    monkeypatch.setattr(flade_adoption, "maal", lambda d: kald.setdefault("a", d) and {"dage": d})
+    p = flade_projektion.projektion(0)
+    assert p["dage"] == 7 and kald == {"t": 7, "d": 7, "a": 7}
+    kald.clear()
+    p2 = flade_projektion.projektion(500)
+    assert p2["dage"] == 90 and kald == {"t": 90, "d": 90, "a": 90}

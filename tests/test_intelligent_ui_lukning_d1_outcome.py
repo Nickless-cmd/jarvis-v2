@@ -260,8 +260,28 @@ def test_12_all_unclassified_or_outcome_with_extra_field_gives_no_card(card_env)
     rtc = _remember('routine_change', {'status': 'ok', 'name': 'R', 'outcome': 'ok', 'secret': 'S'},
                     sid, 'c12b', run)
     assert _card(rtc, sid, run, 'c12b') is None
-    # side_tasks er en rå kilderække: uklassificerede felter strippes (vises aldrig), kortet består
+    # side_tasks er nu strict: et uklassificeret felt afviser rækken (deny by default)
     rtc = _remember('list_side_tasks', {'status': 'ok', 'side_tasks': [
         {'title': 'T', 'status': 'pending', 'owner_user_id': uid, 'notes': 'PRIVATE_NOTE'}]}, sid, 'c12c', run)
-    card = _card(rtc, sid, run, 'c12c')
-    assert card and 'PRIVATE_NOTE' not in card['text'] and 'T — pending' in card['text']
+    assert _card(rtc, sid, run, 'c12c') is None
+    # en ægte kilderække (alle kendte interne felter) afvises ikke og lækker ikke interne felter
+    from core.services import tool_presentation_registry as reg
+    row = {k: 'PRIVATE_INTERNAL' for k in reg.SIDE_TASK_INTERNAL_FIELDS}
+    row.update({'title': 'T', 'status': 'pending', 'owner_user_id': uid})
+    rtc = _remember('list_side_tasks', {'status': 'ok', 'side_tasks': [row]}, sid, 'c12d', run)
+    card = _card(rtc, sid, run, 'c12d')
+    assert card and 'PRIVATE_INTERNAL' not in card['text'] and 'T — pending' in card['text']
+
+
+def test_12_ægte_flag_række_har_ingen_uklassificerede_felter(monkeypatch):
+    """Drift-vagt: rækker fra produktionens `side_tasks.flag` (også intake/udsat) er fuldt klassificeret."""
+    from core.services import side_tasks, tool_presentation_registry as reg
+    state = []
+    monkeypatch.setattr(side_tasks, 'load_json', lambda _k, _d: list(state))
+    monkeypatch.setattr(side_tasks, 'save_json', lambda _k, items: state.__setitem__(slice(None), items))
+    monkeypatch.setattr(side_tasks, '_book_vaekning', lambda *_a, **_k: None, raising=False)
+    side_tasks.flag(title='A', prompt='p', owner_user_id='u1', autonomy_mode='inspect',
+                    origin_session_id='s', parent_run_id='r', evidence='e', finding_key='k', source_run_id='sr')
+    assert state and reg.unclassified_fields(reg.SIDE_TASKS, state[0]) == ()
+    assert reg.unclassified_fields(reg.SIDE_TASKS, {'title': 'a', 'x_nyt': 1}) == ('x_nyt',)
+    assert all(d.strict is True for d in reg.REGISTRY.values())

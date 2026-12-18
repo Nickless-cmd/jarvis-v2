@@ -655,6 +655,8 @@ def build_data_export(
         "brain": data.get("brain"),
         "identity": data.get("identity"),
         "exported_at": data.get("exported_at"),
+        # README lover at feltet findes: redaktørens tællere skal ud i selve bundtet.
+        "redaction": data.get("redaction"),
         "note": "Connector-tokens er bevidst udeladt af eksporten.",
     }
 

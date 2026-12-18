@@ -76,6 +76,10 @@ def test_row10_export_http_json_and_zip_hide_tool_rows_and_content_json(isolated
         for body in (js.text, zipped):
             assert SENTINEL not in body
             assert 'Synligt svar' in body
+        # README lover et `redaction`-felt: det skal faktisk ligge i både JSON- og ZIP-bundtet
+        for body in (js.text, zipped):
+            red = json.loads(body)['redaction']
+            assert red['applied'] is True and red['tool_results_omitted'] is True
         # Lagringen er urørt: modelstien kan stadig se rækkerne.
         assert SENTINEL in str(chat_sessions.recent_chat_session_messages(sid))
     finally:
@@ -146,6 +150,38 @@ def test_row10_log_records_do_not_carry_classified_result(isolated_runtime, monk
         workspace_context.reset_context(ctx)
 
 
+def test_row10_trace_arguments_and_routines_log_hide_classified_sentinel(isolated_runtime, monkeypatch, caplog):
+    """Log- og trace-veje: både `list_my_routines` i caplog og klientens trace-/argument-/resultatprojektion skjuler sentinel."""
+    import logging
+    from core.identity import workspace_context
+    from core.runtime import db_core
+    from core.services import chat_sessions, tool_client_projection
+    from core.services.tool_execution_trace import bind_execution
+    from core.tools import routine_readonly_tool, simple_tools
+    from core.tools.tool_scoping import set_tool_scope, reset_tool_scope
+
+    user, ctx = _bruger(monkeypatch, 'd7-log-routines@example.test')
+    scope = set_tool_scope('chat')
+    try:
+        db_core.set_runtime_state_value('tool_client_projection_pilot', True)
+        db_core.set_runtime_state_value('routine_card_pilot', True)
+        monkeypatch.setattr(routine_readonly_tool, 'list_routines',
+                            lambda args=None: {'status': 'ok', 'items': [{'name': 'Daglig tjek', 'status': 'active'}]})
+        monkeypatch.setitem(simple_tools._TOOL_HANDLERS, 'list_my_routines', routine_readonly_tool.list_routines)
+        sid = chat_sessions.create_chat_session()['id']
+        with caplog.at_level(logging.DEBUG):
+            with bind_execution('call-log-r', None, run_id='visible-' + 'd' * 32, session_id=sid, tool_name='list_my_routines'):
+                raw = simple_tools.execute_tool('list_my_routines', {'_secret_arg': SENTINEL})
+        assert raw['status'] == 'ok'
+        assert SENTINEL not in caplog.text
+        assert SENTINEL not in tool_client_projection.project_tool_result(SENTINEL, 'ok')
+        assert SENTINEL not in json.dumps(tool_client_projection.project_tool_arguments({'q': SENTINEL}))
+        assert SENTINEL not in json.dumps(tool_client_projection.project_visible_trace({'type': 'trace', 'detail': SENTINEL}))
+    finally:
+        reset_tool_scope(scope)
+        workspace_context.reset_context(ctx)
+
+
 # ------------------------------------------------------------------ række 87
 @pytest.mark.parametrize('tool,key,rec,visible', [
     ('list_side_tasks', 'side_tasks', {'title': 'Min opgave', 'status': 'queued'}, 'Min opgave'),
@@ -175,9 +211,9 @@ async def test_row87_card_through_every_production_path(isolated_runtime, monkey
         run = 'visible-' + uuid.uuid4().hex
         set_run_identity(run, '')
         # list_my_routines' producent sender kun name/status (routine_readonly_tool.py:61); et
-        # uklassificeret felt på den række afvises af række 12. list_side_tasks er en rå kilderække,
-        # hvor uklassificerede felter strippes fra visningen.
-        ekstra = ({'owner_user_id': uid, 'prompt': SENTINEL, 'instruction': SENTINEL}
+        # uklassificeret felt på den række afvises af række 12 — det gælder nu også list_side_tasks;
+        # rækken bærer kun kendte (klassificerede) interne felter, som aldrig vises.
+        ekstra = ({'owner_user_id': uid, 'prompt': SENTINEL, 'tldr': SENTINEL}
                   if tool == 'list_side_tasks' else {})
         item = {**rec, **ekstra}
         raw = {'status': 'ok', key: [item]}

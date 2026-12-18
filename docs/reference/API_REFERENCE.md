@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-17 from app.routes (live) — 773 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-18 from app.routes (live) — 774 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -231,6 +231,7 @@
 | POST | `/central/exile/exchange` | dict | central_matrix |
 | GET | `/central/experiments` | dict | central_absorb_routes |
 | GET | `/central/feel` | dict | central_feel |
+| GET | `/central/flade-projektion` | dict | central_flade |
 | GET | `/central/ghost` | dict | central_matrix |
 | GET | `/central/glitch` | dict | central_matrix |
 | GET | `/central/governance` | dict | central_governance |

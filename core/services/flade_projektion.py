@@ -21,11 +21,12 @@ def _sikkert(navn: str, fn, *args) -> dict[str, Any]:
 def projektion(dage: int = 7) -> dict[str, Any]:
     from core.services import flade_adoption, flade_server_taeller
 
+    vindue = max(1, min(90, int(dage or 7)))
     return {
-        "dage": max(1, int(dage or 7)),
-        "taelling": _sikkert("taelling", flade_server_taeller.taelling, dage),
-        "daekning": _sikkert("daekning", flade_server_taeller.daekning, dage),
-        "adoption": _sikkert("adoption", flade_adoption.maal, dage),
+        "dage": vindue,
+        "taelling": _sikkert("taelling", flade_server_taeller.taelling, vindue),
+        "daekning": _sikkert("daekning", flade_server_taeller.daekning, vindue),
+        "adoption": _sikkert("adoption", flade_adoption.maal, vindue),
         "ack_observation": {
             "status": "not_projected",
             "coverage": "none",

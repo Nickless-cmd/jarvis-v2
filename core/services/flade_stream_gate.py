@@ -890,6 +890,7 @@ class FladeReleaseGate:
             return renset, False
         except Exception:
             logger.debug("flade-gate: kunne ikke certificere blokken")
+            self._noter_gate_fejl()
             return self._degrader(), False
 
     def _noter_gate_fejl(self) -> None:

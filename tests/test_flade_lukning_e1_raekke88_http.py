@@ -128,7 +128,7 @@ def test_row88_100_stream_runs_reconnect_from_idx_and_mutation_zero_duplicate_ex
                 run_id = 'visible-' + uuid.uuid4().hex
                 call_id = f'call-r88-{i:03d}'
                 set_run_identity(run_id, '')
-                raw = {'status': 'ok', 'side_tasks': [{'id': f'st-{i}', 'title': f'Opgave {i}', 'status': 'active'}]}
+                raw = {'status': 'ok', 'side_tasks': [{'side_task_id': f'st-{i}', 'title': f'Opgave {i}', 'status': 'active'}]}
                 executions += 1
                 with bind_execution(call_id, None, run_id=run_id, session_id=sid, tool_name='list_side_tasks'):
                     rtc.remember_native('list_side_tasks', raw)

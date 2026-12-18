@@ -630,33 +630,33 @@ _Worktrees til skrivende kodeagenter (agent-contract-v1 C5a, spec 8.1 og 12.3)._
 | function | `_parse` | `(value)` | — | [src](../../../core/services/agent_worktrees.py#L103) |
 | function | `_estimate_bytes` | `(repo, commit)` | — | [src](../../../core/services/agent_worktrees.py#L107) |
 | function | `_free_floor` | `(path)` | — | [src](../../../core/services/agent_worktrees.py#L117) |
-| function | `_holding_bytes` | `(conn, target)` | — | [src](../../../core/services/agent_worktrees.py#L122) |
-| function | `_quota` | `(conn, target)` | Taellingerne paa en GIVEN forbindelse. VIGTIGT: ``connect()`` ruller en aaben transaktion tilbage | [src](../../../core/services/agent_worktrees.py#L128) |
-| function | `quota_status` | `(*, target=…)` | — | [src](../../../core/services/agent_worktrees.py#L140) |
-| function | `_heal_before_capacity_refusal` | `(target)` | Kør den idempotente ``sweep`` FØR en afvisning, hvis antal-loftet ser fuldt ud. | [src](../../../core/services/agent_worktrees.py#L144) |
-| function | `reserve` | `(*, owner_user_id, assignment_id, repo_path, base_ref=…, target=…)` | Reserver plads og en plads i kvoten ATOMISK. Intet er oprettet paa disk endnu. | [src](../../../core/services/agent_worktrees.py#L162) |
-| function | `get` | `(*, worktree_id)` | — | [src](../../../core/services/agent_worktrees.py#L213) |
-| function | `get_for_assignment` | `(*, owner_user_id, assignment_id)` | — | [src](../../../core/services/agent_worktrees.py#L217) |
-| function | `repo_path_for_agent` | `(*, owner_user_id, agent_id)` | Repo-stien agenten allerede arbejder i — kilden naar et NYT assignment skal have sit eget worktree. | [src](../../../core/services/agent_worktrees.py#L222) |
-| function | `get_for_run` | `(*, run_id)` | Worktree'et for det run der kører lige nu — ``None`` hvis agenten ikke har ét. | [src](../../../core/services/agent_worktrees.py#L240) |
-| function | `_set` | `(worktree_id, **fields)` | — | [src](../../../core/services/agent_worktrees.py#L262) |
-| function | `materialize` | `(*, worktree_id)` | Opret selve git-worktree'et. Alt-eller-intet: ved fejl ryddes det halve, og reservationen frigives. | [src](../../../core/services/agent_worktrees.py#L270) |
-| function | `_prune_empty_parent` | `(path)` | Fjern den nu tomme foraelder (``agent-<hash>/``) efter et worktree er revet ned. | [src](../../../core/services/agent_worktrees.py#L319) |
-| function | `_discard_partial` | `(wt)` | — | [src](../../../core/services/agent_worktrees.py#L339) |
-| function | `provision` | `(*, owner_user_id, assignment_id, repo_path, base_ref=…, target=…)` | reserve + materialize som ét skridt; ved fejl er intet efterladt og reservationen frigivet. | [src](../../../core/services/agent_worktrees.py#L349) |
-| function | `writes_allowed` | `(*, worktree_id)` | — | [src](../../../core/services/agent_worktrees.py#L359) |
-| function | `check_growth` | `(*, worktree_id)` | Maal diskforbruget. Over kvoten (eller for lidt ledig plads) stopper NYE skrivninger og bevarer | [src](../../../core/services/agent_worktrees.py#L364) |
-| function | `snapshot_for_assignment` | `(*, assignment_id)` | Ved terminalt udfald: gem diff, aendrede filer og commits som artefakter, og bevar worktree'et | [src](../../../core/services/agent_worktrees.py#L380) |
-| function | `decide` | `(*, owner_user_id, worktree_id, decision)` | Registrer ejerens/approverens beslutning om det bevarede arbejde. Selve integrationen i hovedgrenen | [src](../../../core/services/agent_worktrees.py#L438) |
-| function | `_verified_remove` | `(wt)` | Fjern et worktree - KUN hvis posten, ejeren og stien hænger sammen. Returnerer om det lykkedes. | [src](../../../core/services/agent_worktrees.py#L461) |
-| function | `_archive` | `(wt)` | Pak diff + commits (bundle) i checksumverificerede artefakter foer fysisk oprydning. | [src](../../../core/services/agent_worktrees.py#L484) |
-| function | `_ghost_work_safe` | `(wt)` | Er der INTET unikt arbejde tilbage uden for den manglende mappe? Sandt kun naar agentens | [src](../../../core/services/agent_worktrees.py#L507) |
-| function | `_release_ghost` | `(wt, t)` | Luk en post hvis mappe er væk, efter verificeret sti/ejer og at intet unikt arbejde gaar tabt. | [src](../../../core/services/agent_worktrees.py#L531) |
-| function | `drift_report` | `()` | Skrivebeskyttet vagt: poster der holder kvote (HOLDING) men hvis sti ikke findes paa disken. | [src](../../../core/services/agent_worktrees.py#L546) |
-| function | `sweep` | `(*, now=…)` | Retentionrunde. Afgjort + 7 dage -> fjernes. Ubehandlet: opmaerksomhed efter 14 dage, arkiveres | [src](../../../core/services/agent_worktrees.py#L557) |
-| function | `_mergede_grene` | `(repo, cache)` | Grennavne der er fuldt merget i ``main`` — ét git-kald pr. repo, ikke pr. raekke. | [src](../../../core/services/agent_worktrees.py#L620) |
-| function | `pending_decisions` | `(*, min_age=…)` | Bevarede worktrees der venter paa en beslutning - altsaa arbejde nogen skal tage stilling til. | [src](../../../core/services/agent_worktrees.py#L645) |
-| function | `reconcile` | `()` | Markér aktive/bevarede poster hvis worktree er forsvundet fra disken som ``unknown`` (ikke 'removed'). | [src](../../../core/services/agent_worktrees.py#L686) |
+| function | `_holding_bytes` | `(conn, target)` | Diskforbruget i kvoten. ``reserved_bytes`` er reservationens estimat og skrives kun ved | [src](../../../core/services/agent_worktrees.py#L122) |
+| function | `_quota` | `(conn, target)` | Taellingerne paa en GIVEN forbindelse. VIGTIGT: ``connect()`` ruller en aaben transaktion tilbage | [src](../../../core/services/agent_worktrees.py#L137) |
+| function | `quota_status` | `(*, target=…)` | — | [src](../../../core/services/agent_worktrees.py#L149) |
+| function | `_heal_before_capacity_refusal` | `(target)` | Kør den idempotente ``sweep`` FØR en afvisning, hvis antal-loftet ser fuldt ud. | [src](../../../core/services/agent_worktrees.py#L153) |
+| function | `reserve` | `(*, owner_user_id, assignment_id, repo_path, base_ref=…, target=…)` | Reserver plads og en plads i kvoten ATOMISK. Intet er oprettet paa disk endnu. | [src](../../../core/services/agent_worktrees.py#L171) |
+| function | `get` | `(*, worktree_id)` | — | [src](../../../core/services/agent_worktrees.py#L222) |
+| function | `get_for_assignment` | `(*, owner_user_id, assignment_id)` | — | [src](../../../core/services/agent_worktrees.py#L226) |
+| function | `repo_path_for_agent` | `(*, owner_user_id, agent_id)` | Repo-stien agenten allerede arbejder i — kilden naar et NYT assignment skal have sit eget worktree. | [src](../../../core/services/agent_worktrees.py#L231) |
+| function | `get_for_run` | `(*, run_id)` | Worktree'et for det run der kører lige nu — ``None`` hvis agenten ikke har ét. | [src](../../../core/services/agent_worktrees.py#L249) |
+| function | `_set` | `(worktree_id, **fields)` | — | [src](../../../core/services/agent_worktrees.py#L271) |
+| function | `materialize` | `(*, worktree_id)` | Opret selve git-worktree'et. Alt-eller-intet: ved fejl ryddes det halve, og reservationen frigives. | [src](../../../core/services/agent_worktrees.py#L279) |
+| function | `_prune_empty_parent` | `(path)` | Fjern den nu tomme foraelder (``agent-<hash>/``) efter et worktree er revet ned. | [src](../../../core/services/agent_worktrees.py#L328) |
+| function | `_discard_partial` | `(wt)` | — | [src](../../../core/services/agent_worktrees.py#L348) |
+| function | `provision` | `(*, owner_user_id, assignment_id, repo_path, base_ref=…, target=…)` | reserve + materialize som ét skridt; ved fejl er intet efterladt og reservationen frigivet. | [src](../../../core/services/agent_worktrees.py#L358) |
+| function | `writes_allowed` | `(*, worktree_id)` | — | [src](../../../core/services/agent_worktrees.py#L368) |
+| function | `check_growth` | `(*, worktree_id)` | Maal diskforbruget. Over kvoten (eller for lidt ledig plads) stopper NYE skrivninger og bevarer | [src](../../../core/services/agent_worktrees.py#L373) |
+| function | `snapshot_for_assignment` | `(*, assignment_id)` | Ved terminalt udfald: gem diff, aendrede filer og commits som artefakter, og bevar worktree'et | [src](../../../core/services/agent_worktrees.py#L389) |
+| function | `decide` | `(*, owner_user_id, worktree_id, decision)` | Registrer ejerens/approverens beslutning om det bevarede arbejde. Selve integrationen i hovedgrenen | [src](../../../core/services/agent_worktrees.py#L447) |
+| function | `_verified_remove` | `(wt)` | Fjern et worktree - KUN hvis posten, ejeren og stien hænger sammen. Returnerer om det lykkedes. | [src](../../../core/services/agent_worktrees.py#L470) |
+| function | `_archive` | `(wt)` | Pak diff + commits (bundle) i checksumverificerede artefakter foer fysisk oprydning. | [src](../../../core/services/agent_worktrees.py#L493) |
+| function | `_ghost_work_safe` | `(wt)` | Er der INTET unikt arbejde tilbage uden for den manglende mappe? Sandt kun naar agentens | [src](../../../core/services/agent_worktrees.py#L516) |
+| function | `_release_ghost` | `(wt, t)` | Luk en post hvis mappe er væk, efter verificeret sti/ejer og at intet unikt arbejde gaar tabt. | [src](../../../core/services/agent_worktrees.py#L540) |
+| function | `drift_report` | `()` | Skrivebeskyttet vagt: poster der holder kvote (HOLDING) men hvis sti ikke findes paa disken. | [src](../../../core/services/agent_worktrees.py#L555) |
+| function | `sweep` | `(*, now=…)` | Retentionrunde. Afgjort + 7 dage -> fjernes. Ubehandlet: opmaerksomhed efter 14 dage, arkiveres | [src](../../../core/services/agent_worktrees.py#L566) |
+| function | `_mergede_grene` | `(repo, cache)` | Grennavne der er fuldt merget i ``main`` — ét git-kald pr. repo, ikke pr. raekke. | [src](../../../core/services/agent_worktrees.py#L629) |
+| function | `pending_decisions` | `(*, min_age=…)` | Bevarede worktrees der venter paa en beslutning - altsaa arbejde nogen skal tage stilling til. | [src](../../../core/services/agent_worktrees.py#L654) |
+| function | `reconcile` | `()` | Markér aktive/bevarede poster hvis worktree er forsvundet fra disken som ``unknown`` (ikke 'removed'). | [src](../../../core/services/agent_worktrees.py#L695) |
 
 ## `core/services/agentic_checkpoints.py`
 _Durable checkpoints for visible agentic loops._

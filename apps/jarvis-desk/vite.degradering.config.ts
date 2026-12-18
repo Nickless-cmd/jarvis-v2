@@ -9,6 +9,19 @@ import { join, resolve } from 'node:path'
 import base from './vite.config'
 
 export default defineConfig((env) => mergeConfig((base as (e: ConfigEnv) => UserConfig)(env), {
+  plugins: [{
+    // `/sw.js` bygges kun af produktions-bundlen. Under vite-dev ender
+    // registreringen ellers i proxyet og giver 404 i konsollen (målt 18/12-2026:
+    // «A bad HTTP response code (404) was received when fetching the script»).
+    name: 'degradering-sw-stub',
+    configureServer(server) {
+      server.middlewares.use('/sw.js', (_req, res) => {
+        res.setHeader('Content-Type', 'text/javascript')
+        res.setHeader('Cache-Control', 'no-store')
+        res.end('// accept-scenarie: ingen service worker under vite-dev\n')
+      })
+    },
+  }],
   server: {
     proxy: {
       // Alt der ikke er en fil hos vite går til API'et.

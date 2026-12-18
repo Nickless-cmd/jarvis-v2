@@ -221,6 +221,8 @@ export interface StreamHandlers {
   onEvent: (event: StreamEvent) => void
   /** Private, connection-local offer; consumers must validate before use. */
   onRenderOffer?: (offer: unknown) => void
+  /** Serverens handshake-svar: 'cards' = understoettet, 'text' = fallback til ren tekst. */
+  onCatalogHandshake?: (svar: { mode: 'cards' | 'text'; supported: number[] }) => void
   /** R3: aktivt run_id fra message_start — bruges til server-cancel. */
   onRunId?: (runId: string) => void
   /** R2: watchdog 90s uden event — UI viser HangPrompt (genoptag/afbryd). */
@@ -570,6 +572,14 @@ export function startStream(
       )
     }
 
+    if (response.ok) {
+      const mode = response.headers.get('X-Jarvis-UI-Catalog-Mode')
+      if (mode === 'cards' || mode === 'text') {
+        const supported = (response.headers.get('X-Jarvis-UI-Catalog-Supported') ?? '')
+          .split(',').map((v) => Number(v)).filter((v) => Number.isInteger(v) && v > 0)
+        try { handlers.onCatalogHandshake?.({ mode, supported }) } catch { /* handshake er kun informativ */ }
+      }
+    }
     // HTTP status-klassificering.
     // 404 paa en genoptagelse: runnet blev FAERDIGT og ryddet server-side mens
     // vi var vaek. Det er ikke en fejl — svaret ligger i sessionen, og UI'et

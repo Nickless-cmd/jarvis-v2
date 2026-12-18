@@ -189,3 +189,15 @@ async def test_internal_owner_stream_negotiates_catalog(card_env, monkeypatch):
     result = ''.join([p async for p in response.body_iterator])
     assert 'Morgenrutine — Udført' in result
     assert 'registered_tool_card' not in result
+
+
+def test_response_headers_handshake_svar():
+    """Server -> klient: understøttet = cards, ukendt/ulæselig = text, ingen header = cards."""
+    from types import SimpleNamespace as NS
+    mk = lambda v: NS(headers={} if v is None else {ucv.HEADER: v})
+    ok = ucv.response_headers(mk('1'))
+    assert ok == {ucv.MODE_HEADER: 'cards', ucv.SUPPORTED_HEADER: '1'}
+    assert ucv.response_headers(mk('999'))[ucv.MODE_HEADER] == 'text'
+    assert ucv.response_headers(mk('abc'))[ucv.MODE_HEADER] == 'text'
+    assert ucv.response_headers(mk(None))[ucv.MODE_HEADER] == 'cards'
+    assert ucv.response_headers(object())[ucv.MODE_HEADER] == 'cards'

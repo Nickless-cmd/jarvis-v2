@@ -207,6 +207,7 @@ _Klient-/katalogversion-handshake for UI-protokollen (acceptscenarie 90)._
 | function | `mode_for` | `(raw)` | Afgør leveringsform ud fra den annoncerede klientversion. | [src](../../../core/services/ui_catalog_version.py#L24) |
 | function | `raw_header_for_request` | `(request)` | Læs rå ``X-Jarvis-UI-Catalog``-værdi fra et request-lignende objekt. | [src](../../../core/services/ui_catalog_version.py#L36) |
 | function | `mode_for_request` | `(request)` | — | [src](../../../core/services/ui_catalog_version.py#L49) |
+| function | `response_headers` | `(request)` | Server -> klient-halvdelen af handshaken. | [src](../../../core/services/ui_catalog_version.py#L57) |
 
 ## `core/services/ui_panel_store.py`
 _Pending UI-panel-kald (spec §8.2, Fase 6 #3, opdateret 2026-06-16 med scope)._

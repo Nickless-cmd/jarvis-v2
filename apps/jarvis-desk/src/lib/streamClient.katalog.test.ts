@@ -52,3 +52,29 @@ describe('UI-katalog-handshake (scenarie 90)', () => {
     expect((init.headers as Record<string, string>)['X-Jarvis-UI-Catalog']).toBe('1')
   })
 })
+
+describe('UI-katalog-handshake: server -> klient', () => {
+  const kør = async (hdr: Record<string, string>) => {
+    const svar: Array<{ mode: string; supported: number[] }> = []
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({ start(c) {
+      c.enqueue(new TextEncoder().encode('event: message_stop\ndata: {"type":"message_stop"}\n\n'))
+      c.close()
+    } }), { status: 200, headers: hdr })))
+    await new Promise<void>((resolve) => startStream(
+      { apiBaseUrl: 'http://t', authToken: null, sessionId: 's', message: 'hi' },
+      { onEvent: () => {}, onComplete: resolve, onCatalogHandshake: (s) => svar.push(s) },
+    ))
+    return svar
+  }
+  it('modtager understoettet (cards) fra serveren', async () => {
+    expect(await kør({ 'X-Jarvis-UI-Catalog-Mode': 'cards', 'X-Jarvis-UI-Catalog-Supported': '1' }))
+      .toEqual([{ mode: 'cards', supported: [1] }])
+  })
+  it('modtager fallback (text) fra serveren', async () => {
+    expect(await kør({ 'X-Jarvis-UI-Catalog-Mode': 'text', 'X-Jarvis-UI-Catalog-Supported': '1' }))
+      .toEqual([{ mode: 'text', supported: [1] }])
+  })
+  it('aeldre server uden svar-header: ingen callback', async () => {
+    expect(await kør({})).toEqual([])
+  })
+})

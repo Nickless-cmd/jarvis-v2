@@ -23,6 +23,10 @@ from core.services.run_stream_proxy import (
     stream_error,
 )
 
+def _katalog_svar(request) -> dict:
+    from core.services.ui_catalog_version import response_headers
+    return response_headers(request)
+
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
@@ -157,7 +161,7 @@ async def subscribe_authorized(
         return StreamingResponse(
             offers(project_sse_stream(local_frame_generator(location.run_id, from_idx), trusted_run_id=location.run_id, trusted_session_id=location.session_id, client_catalog=_katalog(request))),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Run-Id": location.run_id},
+            headers={"Cache-Control": "no-cache", "X-Run-Id": location.run_id, **_katalog_svar(request)},
         )
     if location.lifecycle == "running" and location.producer_process in {
         "api",

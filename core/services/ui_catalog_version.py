@@ -48,3 +48,20 @@ def raw_header_for_request(request: object) -> str | None:
 
 def mode_for_request(request: object) -> Mode:
     return mode_for(raw_header_for_request(request))
+
+
+MODE_HEADER = "X-Jarvis-UI-Catalog-Mode"
+SUPPORTED_HEADER = "X-Jarvis-UI-Catalog-Supported"
+
+
+def response_headers(request: object) -> dict[str, str]:
+    """Server -> klient-halvdelen af handshaken.
+
+    ``X-Jarvis-UI-Catalog-Mode``: ``cards`` (klientversionen er understøttet)
+    eller ``text`` (fallback: kort leveres som ren tekst).
+    ``X-Jarvis-UI-Catalog-Supported``: de versioner serveren kan levere.
+    """
+    return {
+        MODE_HEADER: mode_for_request(request),
+        SUPPORTED_HEADER: ",".join(str(v) for v in sorted(SUPPORTED)),
+    }

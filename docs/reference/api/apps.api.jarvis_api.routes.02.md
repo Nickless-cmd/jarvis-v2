@@ -136,15 +136,16 @@ _Active-run discovery and replayable SSE follow routes._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `disclose_surface_identities` | `(session_id, run_id, request)` | Explicit request for technical IDs of proven, released surfaces. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L30) |
-| function | `_journal_sessions` | `()` | Sessioner med et levende run i den delte journal. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L53) |
-| function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L74) |
-| function | `_katalog` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L138) |
-| function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L143) |
-| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L197) |
-| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L203) |
-| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L215) |
-| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L259) |
+| function | `_katalog_svar` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L26) |
+| function | `disclose_surface_identities` | `(session_id, run_id, request)` | Explicit request for technical IDs of proven, released surfaces. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L34) |
+| function | `_journal_sessions` | `()` | Sessioner med et levende run i den delte journal. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L57) |
+| function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L78) |
+| function | `_katalog` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L142) |
+| function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L147) |
+| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L201) |
+| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L207) |
+| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L219) |
+| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L263) |
 
 ## `apps/api/jarvis_api/routes/chat_session_routes.py`
 _Session endpoints; chat.py retains the router and monkeypatch facade._
@@ -199,7 +200,8 @@ _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 | function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L322) |
 | function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L354) |
 | function | `_klient_katalog` | `(http_request)` | Klientens annoncerede UI-katalogversion (None = ingen handshake). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L401) |
-| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L408) |
+| function | `_katalog_svar` | `(http_request)` | Handshake-svar til klienten (cards|text + understøttede versioner). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L407) |
+| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L414) |
 
 ## `apps/api/jarvis_api/routes/chat_terminal_routes.py`
 _Chat terminal route._

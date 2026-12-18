@@ -404,6 +404,12 @@ def _klient_katalog(http_request) -> str | None:
     return raw_header_for_request(http_request)
 
 
+def _katalog_svar(http_request) -> dict[str, str]:
+    """Handshake-svar til klienten (cards|text + understøttede versioner)."""
+    from core.services.ui_catalog_version import response_headers
+    return response_headers(http_request)
+
+
 @router.post("/stream/v2")
 async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = None) -> StreamingResponse:
     """Anthropic-style streaming alternative til /chat/stream.
@@ -1135,5 +1141,6 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Stream-Protocol": "v2-anthropic",
+            **_katalog_svar(http_request),
         },
     )

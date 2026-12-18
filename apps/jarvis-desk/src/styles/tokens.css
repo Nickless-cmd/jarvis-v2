@@ -336,3 +336,16 @@ html, body, #root {
 }
 
 button { font-family: inherit; }
+
+/* Acceptscenarie 73: nulstil bevægelses-tokens globalt under reduced-motion så alle
+   token-drevne transitions står stille uden at hver selektor skal duplikere reglen. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-snap: 0ms;
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-sheet: 0ms;
+    --dur-slow: 0ms;
+    --dur-fold: 0ms;
+  }
+}

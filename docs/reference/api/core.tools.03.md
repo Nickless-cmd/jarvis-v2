@@ -455,6 +455,13 @@ _Owner- and workspace-scoped routine list for the opt-in chat pilot._
 | function | `enabled` | `()` | — | [src](../../../core/tools/routine_readonly_tool.py#L11) |
 | function | `list_routines` | `(arguments)` | Use server-owned identity and the routine service, never requester arguments. | [src](../../../core/tools/routine_readonly_tool.py#L22) |
 
+## `core/tools/routine_rename_tool.py`
+_Snævert chat-værktøj: omdøb en af ejerens egne rutiner og vis det native succeskort (acceptrække 01)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `rename_routine` | `(arguments)` | — | [src](../../../core/tools/routine_rename_tool.py#L25) |
+
 ## `core/tools/runtime_argumenter.py`
 _`_runtime_`-navnerummet i værktøjsargumenter tilhører runtime, ikke afsenderen._
 
@@ -507,12 +514,4 @@ _Semantic code search — natural language queries over the Jarvis codebase._
 | function | `_score_with_llm` | `(query, candidates, top_k)` | Use LLM to rank candidates by semantic relevance to query. | [src](../../../core/tools/semantic_search_tools.py#L62) |
 | function | `_read_context` | `(file, line, context=…)` | — | [src](../../../core/tools/semantic_search_tools.py#L92) |
 | function | `_exec_semantic_search_code` | `(args)` | — | [src](../../../core/tools/semantic_search_tools.py#L103) |
-
-## `core/tools/sensory_tools.py`
-_Sensory archive tools — record and recall sensory experiences._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_record_sensory_memory` | `(args)` | — | [src](../../../core/tools/sensory_tools.py#L19) |
-| function | `_exec_recall_sensory_memories` | `(args)` | — | [src](../../../core/tools/sensory_tools.py#L98) |
 

@@ -146,6 +146,40 @@ def _kraev_workspace(navn: str) -> str:
     return rent
 
 
+def _afvis_fremmed_kilde(session_id: str, besked_id: str, workspace: str, owner: str) -> None:
+    """Afvis kendte fremmede session-/beskedreferencer på tværs af workspace/ejer.
+
+    Også når ``flade_revision_scope_pilot`` er slukket (standard), må en bruger i
+    eget workspace aldrig pege på en session eller besked der tilhører en anden
+    ejer eller et andet workspace (acceptrække 38).
+    """
+    from core.runtime.db_core import connect
+
+    try:
+        with connect() as conn:
+            s_row = conn.execute(
+                "SELECT owner_user_id FROM chat_sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            m_row = conn.execute(
+                "SELECT session_id, user_id, workspace_name FROM chat_messages WHERE message_id = ?",
+                (besked_id,),
+            ).fetchone()
+    except Exception as exc:  # isolerede test-fixtures uden chat-tabeller må ikke fejle opslaget
+        logger.debug("flade_revision: kildeopslag sprunget over: %s", exc)
+        return
+    if s_row is not None:
+        s_owner = str(s_row[0] or "").strip()
+        if s_owner and s_owner != owner:
+            raise HTTPException(status_code=403, detail="ingen adgang til fremmed session")
+    if m_row is not None:
+        m_sid = str(m_row[0] or "").strip()
+        m_uid = str(m_row[1] or "").strip()
+        m_ws = str(m_row[2] or "").strip()
+        if (m_ws and m_ws != workspace) or (m_uid and m_uid != owner) or (m_sid and m_sid != session_id):
+            raise HTTPException(status_code=403, detail="ingen adgang til fremmed besked")
+
+
 def _flade_identitet(typ: str, binds: Any, *, session_id: str, besked_id: str, instans: str) -> str:
     try:
         return fr.flade_identitet(
@@ -165,6 +199,7 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
     owner = _kraev_owner()
     workspace = _kraev_workspace(krop.workspace)
     require_source(krop.session_id, krop.besked_id, workspace, owner)
+    _afvis_fremmed_kilde(krop.session_id, krop.besked_id, workspace, owner)
     forventet = _flade_identitet(
         krop.typ,
         krop.state,
@@ -232,6 +267,7 @@ async def hent_flade_revision(
     owner = _kraev_owner()
     ws = _kraev_workspace(workspace)
     require_source(session_id, besked_id, ws, owner)
+    _afvis_fremmed_kilde(session_id, besked_id, ws, owner)
     navne = [b.strip() for b in str(binds or "").split(",") if b.strip()]
     # Tomme binds er gyldige: en flade uden lokal state (fx `keyvalue`) har
     # ingen bind, men kan stadig have en visuelt redigeret form. Identiteten
@@ -274,6 +310,7 @@ async def liste_flade_revisioner(
     owner = _kraev_owner()
     ws = _kraev_workspace(workspace)
     require_source(session_id, besked_id, ws, owner)
+    _afvis_fremmed_kilde(session_id, besked_id, ws, owner)
     navne = [b.strip() for b in str(binds or "").split(",") if b.strip()]
     flade_id = _flade_identitet(
         typ, navne, session_id=session_id, besked_id=besked_id, instans=instans

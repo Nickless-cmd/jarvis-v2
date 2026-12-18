@@ -2186,6 +2186,8 @@ from core.tools.routine_readonly_tool import list_routines as _list_my_routines 
 _TOOL_HANDLERS.setdefault("list_my_routines", _list_my_routines)
 from core.tools.routine_pause_producer import prepare_pause as _prepare_routine_pause  # noqa: E402
 _TOOL_HANDLERS.setdefault("prepare_routine_pause", _prepare_routine_pause)
+from core.tools.routine_rename_tool import rename_routine as _routine_change  # noqa: E402
+_TOOL_HANDLERS.setdefault("routine_change", _routine_change)
 
 
 # Resultatformatering: udskilt til core/tools/tool_result_format.py (Boy Scout,

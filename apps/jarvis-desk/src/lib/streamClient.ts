@@ -636,6 +636,11 @@ export function startStream(
         return
       } catch (e) {
         stopPingWatchdog()
+        if (userAborted || (e instanceof Error && e.name === 'AbortError')) {
+          // Bruger aborted midt i strømmen (reader.read() kaster AbortError i Chromium) — exit clean.
+          handlers.onComplete?.()
+          return
+        }
         const err =
           e instanceof StreamError
             ? e

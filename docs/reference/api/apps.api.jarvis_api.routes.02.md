@@ -386,10 +386,11 @@ _G5 lag 2: HTTP-fladen for durable flade-revisioner._
 | class | `RevisionSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L108) |
 | function | `_kraev_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L116) |
 | function | `_kraev_workspace` | `(navn)` | Det AUTORISEREDE workspace for denne request — ikke et felt fra kroppen. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L123) |
-| function | `_flade_identitet` | `(typ, binds, *, session_id, besked_id, instans)` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L149) |
-| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L159) |
-| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L218) |
-| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L264) |
+| function | `_afvis_fremmed_kilde` | `(session_id, besked_id, workspace, owner)` | Afvis kendte fremmede session-/beskedreferencer på tværs af workspace/ejer. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L149) |
+| function | `_flade_identitet` | `(typ, binds, *, session_id, besked_id, instans)` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L183) |
+| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L193) |
+| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L253) |
+| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L300) |
 
 ## `apps/api/jarvis_api/routes/flade_validation.py`
 _Bound input and private validation failures for surface requests._

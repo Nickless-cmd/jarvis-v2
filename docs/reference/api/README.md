@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22094 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22096 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -85,9 +85,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22094 functions/
 - [`core.skills.voice`](core.skills.voice.md)
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `desk_browser_tools`
 - [`core.tools.02`](core.tools.02.md) — `desk_view_tools` … `nano_banana_tools`
-- [`core.tools.03`](core.tools.03.md) — `native_tool_gate` … `sensory_tools`
-- [`core.tools.04`](core.tools.04.md) — `session_search` … `verify_tools`
-- [`core.tools.05`](core.tools.05.md) — `visual_memory_tool` … `world_model_tools`
+- [`core.tools.03`](core.tools.03.md) — `native_tool_gate` … `semantic_search_tools`
+- [`core.tools.04`](core.tools.04.md) — `sensory_tools` … `veo_video_tools`
+- [`core.tools.05`](core.tools.05.md) — `verify_tools` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

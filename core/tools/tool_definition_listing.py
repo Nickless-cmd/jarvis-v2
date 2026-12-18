@@ -51,6 +51,9 @@ def get_tool_definitions(
         from core.tools.routine_pause_producer import DEFINITION as PAUSE_DEFINITION
         if pause_enabled():
             definitions = [*definitions, PAUSE_DEFINITION]
+    if effective_role == 'owner' and effective_scope == 'chat' and routine_pilot_enabled():
+        from core.tools.routine_rename_tool import DEFINITION as RENAME_DEFINITION
+        definitions = [*definitions, RENAME_DEFINITION]
     if effective_role == 'owner' and routine_pilot_enabled():
         from core.services.tool_client_projection import _enabled as projection_enabled
         if effective_scope == 'chat' or (effective_scope == 'code' and projection_enabled()):

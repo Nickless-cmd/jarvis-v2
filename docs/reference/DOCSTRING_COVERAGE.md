@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12262/22094 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12263/22096 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12262/22094 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 821 | 1193 | 68% |
+| `apps.api.jarvis_api.routes` | 822 | 1194 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -36,7 +36,7 @@ Generated from source. 12262/22094 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 723 | 1370 | 52% |
+| `core.tools` | 723 | 1371 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -47,7 +47,7 @@ Generated from source. 12262/22094 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3064)
+## Undocumented public functions (3065)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -2810,13 +2810,14 @@ Generated from source. 12262/22094 functions/methods documented (55%). The list 
 - `core/tools/operator_tools.py` :: `operator_wakeup_async` (L1229)
 - `core/tools/routine_pause_producer.py` :: `prepare_pause` (L13)
 - `core/tools/routine_readonly_tool.py` :: `enabled` (L11)
+- `core/tools/routine_rename_tool.py` :: `rename_routine` (L25)
 - `core/tools/security_predicates.py` :: `all_predicates` (L169)
 - `core/tools/session_search.py` :: `exec_search_sessions` (L406)
 - `core/tools/streaming_subprocess.py` :: `run_streaming` (L28)
 - `core/tools/tool_definition_v2.py` :: `ToolDefinitionV2.annonceret_uden_executor` (L86)
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L240)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
-- `core/tools/tool_schema_contract.py` :: `haarde` (L179)
+- `core/tools/tool_schema_contract.py` :: `haarde` (L180)
 - `core/tools/tool_scoping.py` :: `reset_local_exec` (L744)
 - `core/tools/tool_scoping.py` :: `reset_tool_scope` (L722)
 - `core/tools/tool_scoping.py` :: `set_local_exec` (L740)

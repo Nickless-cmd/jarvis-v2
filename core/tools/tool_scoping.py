@@ -957,6 +957,12 @@ def allowed_tool_names(
                 from core.tools.simple_tools import _TOOL_HANDLERS
                 if routine_pilot_enabled() and _TOOL_HANDLERS.get("list_my_routines") is list_routines:
                     result.add("list_my_routines")
+            if role == "owner" and "routine_change" in names:
+                from core.tools.routine_readonly_tool import enabled as routine_pilot_enabled
+                from core.tools.routine_rename_tool import rename_routine
+                from core.tools.simple_tools import _TOOL_HANDLERS
+                if routine_pilot_enabled() and _TOOL_HANDLERS.get("routine_change") is rename_routine:
+                    result.add("routine_change")
             # Chat Mode B+ (4/12-2026): den tidligere desk-bro-undtagelse (2026-07-01),
             # der gav hele CODE_MODE_TOOLS_BASE — inkl. operator_* shell — i owner-chat
             # naar en bro var parret, er FJERNET. Modellens Chat-scope har ikke shell,

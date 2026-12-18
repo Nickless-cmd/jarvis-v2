@@ -105,3 +105,34 @@ describe('flade-DOM remountes ikke (37)', () => {
     expect(flade(container, 'P')).not.toBe(p)
   })
 })
+
+describe('streamafslutning (33 og 37)', () => {
+  it('bevarer UTF-8-prosa, fladens DOM-reference og fokus ved message_stop', async () => {
+    const { initialStreamState, streamReducer, liveBlokke } = await import('../../lib/streamReducer')
+    const prosa = 'Før: æøå 🙂.  \n\n\nEfter:\t日本.  '
+    const kort = '```jarvis-ui\n' + JSON.stringify({ type: 'control', title: 'Tid', fields: [{ kind: 'slider', bind: 'timer', label: 'Timer', min: 1, max: 24, step: 1, value: 8 }] }) + '\n```'
+    const samlet = prosa + '\n\n' + kort
+    let state = streamReducer(initialStreamState(), { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '', phase: 'final_answer' } })
+    for (const text of [prosa.slice(0, 7), prosa.slice(7), '\n\n', kort]) {
+      state = streamReducer(state, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
+    }
+    const view = render(<ChatFlowPresentation {...common} streaming status="working" blocks={liveBlokke(state)} />)
+    const slider = await view.findByRole('slider', { name: /Timer/ }, { timeout: 4000 })
+    slider.focus()
+    expect(slider).toHaveFocus()
+    const prose = () => Array.from(view.container.querySelectorAll('.chat-flow-answer p')).map(p => p.textContent)
+    const before = prose()
+    expect(before.join('')).toContain('Før: æøå 🙂.')
+    state = streamReducer(state, { type: 'content_block_stop', index: 0 })
+    state = streamReducer(state, { type: 'message_stop' })
+    expect(state.status).toBe('done')
+    const block = state.blocks[0]
+    expect(block.type).toBe('text')
+    if (block.type !== 'text') throw new Error('Tekstblokken mangler')
+    expect(new TextEncoder().encode(block.text)).toEqual(new TextEncoder().encode(samlet))
+    view.rerender(<ChatFlowPresentation {...common} blocks={liveBlokke(state)} />)
+    expect(prose()).toEqual(before)
+    expect(view.getByRole('slider', { name: /Timer/ })).toBe(slider)
+    expect(slider).toHaveFocus()
+  })
+})

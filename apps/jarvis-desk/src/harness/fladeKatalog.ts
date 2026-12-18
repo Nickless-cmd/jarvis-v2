@@ -20,3 +20,10 @@ export const KATALOG: Record<string, unknown> = {
   'leverance-status': { type: 'leverance-status', title: 'Leverance', items: [{ label: 'Rapport', status: 'leveret', bevis: 'fil:1' }] },
   location: { type: 'location', title: 'Her', address: 'København', latitude: 55.6, longitude: 12.5 },
 }
+
+export const HELE_KATALOG: Record<string, unknown> = {
+  ...KATALOG,
+  tool: { type: 'tool', title: 'Kør rapport', label: 'Kør', tool: 'rapport.koer', arguments: {} },
+  html: { type: 'html', title: 'Rapport', html: '<p>x</p>' },
+  scene: { type: 'scene', title: 'Energi', fields: [{ kind: 'slider', bind: 'e', label: 'Effekt', min: 0, max: 100, step: 5, value: 40 }], elements: [{ kind: 'rect', x: 10, y: 60, w: '{e * 0.8}', h: '{e / 2}', hue: 200, opacity: 0.5 }] },
+}

@@ -263,3 +263,11 @@ def test_33_haardt_linjeskift_ved_siden_af_fjernet_note(n):
 def test_33_blanke_efterstillede_tomrum_efter_note_ryddes_stadig():
     tekst = "A.\n\n[decision-signal: x (y: z)]  \n\nB."
     assert fjern_interne_markoerer(tekst) == "A.\n\nB."
+
+
+def test_33_markoerfri_slutprosa_bevarer_alle_utf8_bytes():
+    tekst = "  Før: æøå 🙂.  \n\n\nEfter:\t日本. \nSidste\t\n  "
+    ventet = tekst.encode('utf-8')
+    assert fjern_interne_markoerer(tekst).encode('utf-8') == ventet
+    for n in range(1, len(tekst) + 1):
+        assert _stroem(tekst, n).encode('utf-8') == ventet, f'chunk={n}'

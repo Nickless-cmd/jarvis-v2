@@ -118,6 +118,11 @@ def chat_active_runs() -> dict:
     return {"session_ids": session_ids, "sessions": sessions, **(degraded or {})}
 
 
+def _katalog(request) -> str | None:
+    from core.services.ui_catalog_version import raw_header_for_request
+    return raw_header_for_request(request)
+
+
 async def subscribe_authorized(
     location: RunStreamLocation,
     from_idx: int,
@@ -133,7 +138,7 @@ async def subscribe_authorized(
         return _render_offer_stream(source, request, location.session_id, location.run_id)
     if location.local_available:
         return StreamingResponse(
-            offers(project_sse_stream(local_frame_generator(location.run_id, from_idx), trusted_run_id=location.run_id, trusted_session_id=location.session_id)),
+            offers(project_sse_stream(local_frame_generator(location.run_id, from_idx), trusted_run_id=location.run_id, trusted_session_id=location.session_id, client_catalog=_katalog(request))),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Run-Id": location.run_id},
         )
@@ -148,12 +153,12 @@ async def subscribe_authorized(
                 from apps.api.jarvis_api.routes.chat_stream_v2 import _verified_render_scope
                 try:
                     scope = _verified_render_scope(request, location.session_id, location.run_id)
-                except HTTPException:
+                except HTTPException:  # ikke-verificeret render-ack-scope falder tilbage til standard-proxy uden offers
                     pass
         if scope is not None:
             return await proxy_owner_stream(location, from_idx, render_scope=scope)
         response = await proxy_owner_stream(location, from_idx)
-        response.body_iterator = offers(project_sse_stream(response.body_iterator, trusted_run_id=location.run_id, trusted_session_id=location.session_id))
+        response.body_iterator = offers(project_sse_stream(response.body_iterator, trusted_run_id=location.run_id, trusted_session_id=location.session_id, client_catalog=_katalog(request)))
         return response
     if location.lifecycle == "running":
         raise stream_error(

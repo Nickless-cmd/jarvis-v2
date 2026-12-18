@@ -2,6 +2,29 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/repo_index.py`
+_Separat søgeindeks over repoets DOKUMENTATION — ikke kildekoden._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_repo_root` | `()` | Repoets rod. Kan overstyres med JARVIS_REPO_ROOT (tests, worktrees). | [src](../../../core/services/repo_index.py#L97) |
+| function | `_index_path` | `()` | Global sti — dokumentationen er den samme for alle brugere. | [src](../../../core/services/repo_index.py#L105) |
+| function | `_is_excluded` | `(rel)` | — | [src](../../../core/services/repo_index.py#L110) |
+| function | `repo_files` | `(root=…)` | Alle dokumentationsfiler der skal indekseres, sorteret. | [src](../../../core/services/repo_index.py#L117) |
+| function | `_file_mtime` | `(path)` | — | [src](../../../core/services/repo_index.py#L143) |
+| function | `_chunk_files` | `(files, root)` | Læs + chunk. Kun fil-I/O — ingen embedding. | [src](../../../core/services/repo_index.py#L150) |
+| function | `_load_cached_vectors` | `(path)` | chunk-tekst → vektor fra eksisterende cache, til inkrementel reindeksering. | [src](../../../core/services/repo_index.py#L167) |
+| function | `build_index` | `(*, root=…, force=…)` | Byg indekset og skriv cachen. Blokerer indtil embeddings er færdige. | [src](../../../core/services/repo_index.py#L185) |
+| function | `_schedule_background_build` | `()` | Byg i baggrunden (fire-and-forget, kun én ad gangen). | [src](../../../core/services/repo_index.py#L261) |
+| function | `_load_or_build` | `()` | (chunks, embeddings, mtimes). Blokerer aldrig på en fuld embedding. | [src](../../../core/services/repo_index.py#L282) |
+| function | `_path_matches` | `(source, path_prefix)` | — | [src](../../../core/services/repo_index.py#L313) |
+| function | `_area_weight` | `(source)` | Vægt for en chunk-kilde. Første match vinder, mest specifikke først. | [src](../../../core/services/repo_index.py#L352) |
+| function | `_lexical_score` | `(query_terms, chunk)` | Andel af query-termer der optræder i chunk, sektion eller sti. | [src](../../../core/services/repo_index.py#L378) |
+| function | `search_repo` | `(query, *, limit=…, path_prefix=…)` | Semantisk søgning i repoets dokumentation. | [src](../../../core/services/repo_index.py#L386) |
+| function | `get_stats` | `()` | Indeksets tilstand uden at bygge noget. | [src](../../../core/services/repo_index.py#L456) |
+| function | `invalidate` | `()` | Slet cachen, så næste søgning genopbygger. | [src](../../../core/services/repo_index.py#L494) |
+| function | `_main` | `(argv=…)` | — | [src](../../../core/services/repo_index.py#L504) |
+
 ## `core/services/report_claim_guard.py`
 _Efterproev det et barn PAASTAAR — Fase 6._
 
@@ -479,18 +502,4 @@ _SQLite generation evidence for future approval-bound Routine mutations._
 | function | `verify` | `(conn)` | — | [src](../../../core/services/routine_mutation_generation.py#L35) |
 | function | `install` | `()` | Install exactly once; a damaged existing barrier must never be repaired silently. | [src](../../../core/services/routine_mutation_generation.py#L42) |
 | function | `current` | `(conn, routine_id)` | Read inside the caller's write transaction; validate barrier every time. | [src](../../../core/services/routine_mutation_generation.py#L61) |
-
-## `core/services/routine_pause_authority_epoch.py`
-_Durable session authority epoch for the opt-in pause/source pilots._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `migrate_late_triggers` | `(conn)` | Atomically replace known duplicate epoch triggers, preserving ticket cleanup. | [src](../../../core/services/routine_pause_authority_epoch.py#L37) |
-| function | `_install_triggers` | `(conn, marker, triggers)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L56) |
-| function | `_verify_triggers` | `(conn, marker, triggers)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L70) |
-| function | `install_shared` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L80) |
-| function | `install` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L97) |
-| function | `verify_shared` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L102) |
-| function | `verify` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L110) |
-| function | `current` | `(conn, session_id)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L117) |
 

@@ -25,7 +25,8 @@ def _reserved_card(frame: str) -> bool:
 
 
 def _project(frame: str, trusted_run_id: str = '', stream_capability: object = None,
-             frame_evidence: object = None, trusted_session_id: str = '') -> str:
+             frame_evidence: object = None, trusted_session_id: str = '',
+             catalog_mode: str = 'cards') -> str:
     lines = frame.splitlines()
     event = next((line[6:].strip() for line in lines if line.startswith('event:')), '')
     data = '\n'.join(line[5:].lstrip() for line in lines if line.startswith('data:'))
@@ -66,7 +67,13 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
             card = payload['card']
             from core.services.tool_presentation_registry import label_for
             label = label_for(card['tool'])
-            if label:
+            if label and catalog_mode == 'text':
+                # Ukendt klient-/katalogversion: det verificerede korts tekst
+                # leveres som en almindelig tekstblok på kortets plads.
+                safe = {'type': 'content_block_start', 'index': payload['index'],
+                        'content_block': {'type': 'text', 'text': f"{label}: {card['text']}"}}
+                event = 'content_block_start'
+            elif label:
                 safe = {'type': event, 'kind': 'registered_tool_card', 'payload': {
                     'index': payload['index'], 'run_id': trusted_run_id, 'id': 'card-' + card['id'],
                     'name': card['tool'], 'label': label, 'result': card['text'],
@@ -171,8 +178,15 @@ def _er_blok_id(value: object) -> bool:
 
 async def project_sse_stream(source: AsyncIterator[str | bytes], *, trusted_run_id: str = '',
                              stream_capability: object = None, trusted_session_id: str = '',
-                             terminal_origin: object = None, terminal_subscriber: object = None) -> AsyncIterator[str]:
-    """Frame arbitrary chunks and re-check policy at every frame boundary."""
+                             terminal_origin: object = None, terminal_subscriber: object = None,
+                             client_catalog: object = None) -> AsyncIterator[str]:
+    """Frame arbitrary chunks and re-check policy at every frame boundary.
+
+    ``client_catalog`` er værdien af ``X-Jarvis-UI-Catalog`` (se
+    ``ui_catalog_version``); en ukendt version giver tekst i stedet for kort.
+    """
+    from core.services.ui_catalog_version import mode_for
+    catalog_mode = mode_for(client_catalog)
     from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
     decoder = codecs.getincrementaldecoder('utf-8')('replace')
     pending = ''
@@ -196,7 +210,7 @@ async def project_sse_stream(source: AsyncIterator[str | bytes], *, trusted_run_
                 full, pending = pending[:delimiter.end()], pending[delimiter.end():]
                 evidence = part if not old_pending and not pending and isinstance(part, str) and full == part else None
                 if _unclassified_checkpoint_restricted():
-                    out = _project(full, trusted_run_id, stream_capability, evidence, trusted_session_id)
+                    out = _project(full, trusted_run_id, stream_capability, evidence, trusted_session_id, catalog_mode)
                 else:
                     from core.services.projected_frame_provenance import verify_frame
                     verify_frame(evidence, run_id=trusted_run_id, capability=stream_capability)

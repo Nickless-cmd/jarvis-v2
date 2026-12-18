@@ -28,12 +28,15 @@ _Authenticated message feedback routes; target identity comes from stored messag
 | class | `MessageFeedbackRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L8) |
 | class | `MessageReactionRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L15) |
 | function | `chat_message_feedback` | `(message_id, req)` | Tommel op/ned på ét svar. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L23) |
-| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L61) |
-| function | `chat_message_reaction` | `(message_id, req)` | Set, replace or remove the current user's emoji reaction to a reply. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L74) |
-| function | `chat_session_reactions` | `(session_id)` | Read the authenticated user's current reactions for one session. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L110) |
-| function | `chat_session_assistant_reactions` | `(session_id)` | Read Jarvis expressions separately from human learning evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L123) |
-| function | `chat_session_reaction_state` | `(session_id)` | Authenticated tombstones for optimistic concurrency; no message text. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L135) |
-| function | `chat_session_reaction_reviews` | `(session_id)` | Private tentative review provenance, revalidated against live evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L147) |
+| class | `SurfaceFeedbackRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L60) |
+| function | `chat_surface_feedback` | `(message_id, req)` | Tommel op/ned på ÉN flade i et svar — scopet til besked, flade og bruger. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L69) |
+| function | `chat_session_surface_feedback` | `(session_id)` | Brugerens egne flade-stemmer i en samtale. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L100) |
+| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L112) |
+| function | `chat_message_reaction` | `(message_id, req)` | Set, replace or remove the current user's emoji reaction to a reply. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L125) |
+| function | `chat_session_reactions` | `(session_id)` | Read the authenticated user's current reactions for one session. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L161) |
+| function | `chat_session_assistant_reactions` | `(session_id)` | Read Jarvis expressions separately from human learning evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L174) |
+| function | `chat_session_reaction_state` | `(session_id)` | Authenticated tombstones for optimistic concurrency; no message text. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L186) |
+| function | `chat_session_reaction_reviews` | `(session_id)` | Private tentative review provenance, revalidated against live evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L198) |
 
 ## `apps/api/jarvis_api/routes/chat_flow_preferences.py`
 _Self-scoped API for Desk Chat Flow presentation preferences._
@@ -134,11 +137,12 @@ _Active-run discovery and replayable SSE follow routes._
 |---|---|---|---|---|
 | function | `_journal_sessions` | `()` | Sessioner med et levende run i den delte journal. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L36) |
 | function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L57) |
-| function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L121) |
-| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L171) |
-| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L177) |
-| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L189) |
-| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L233) |
+| function | `_katalog` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L121) |
+| function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L126) |
+| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L176) |
+| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L182) |
+| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L194) |
+| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L238) |
 
 ## `apps/api/jarvis_api/routes/chat_session_routes.py`
 _Session endpoints; chat.py retains the router and monkeypatch facade._
@@ -192,7 +196,8 @@ _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 | function | `maybe_handle_override` | `(text, session_id)` | Owner-override (§6.3) i webchat/desk-kanalen: `!override <TOTP>` / | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L302) |
 | function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L322) |
 | function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L354) |
-| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L402) |
+| function | `_klient_katalog` | `(http_request)` | Klientens annoncerede UI-katalogversion (None = ingen handshake). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L401) |
+| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L408) |
 
 ## `apps/api/jarvis_api/routes/chat_terminal_routes.py`
 _Chat terminal route._

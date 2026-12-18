@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-18 from app.routes (live) — 774 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-18 from app.routes (live) — 776 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -334,6 +334,7 @@
 | POST | `/chat/messages/{message_id}/feedback` | dict | chat_feedback |
 | POST | `/chat/messages/{message_id}/reaction` | dict | chat_feedback |
 | GET | `/chat/messages/{message_id}/reasoning` | dict | chat |
+| POST | `/chat/messages/{message_id}/surface-feedback` | dict | chat_feedback |
 | GET | `/chat/messages/{message_id}/tool-result/{tool_use_id}` | dict | chat |
 | GET | `/chat/model-context` | dict | chat |
 | GET | `/chat/ollama-models` | dict | chat_provider_routes |
@@ -375,6 +376,7 @@
 | POST | `/chat/sessions/{session_id}/rewind` | dict | chat_rewind |
 | POST | `/chat/sessions/{session_id}/rewind/{rewind_id}/undo` | dict | chat_rewind |
 | GET | `/chat/sessions/{session_id}/routine-updates` |  | chat_run_streams |
+| GET | `/chat/sessions/{session_id}/surface-feedback` | dict | chat_feedback |
 | GET | `/chat/sessions/{session_id}/view` | dict | chat_session_view |
 | PUT | `/chat/sessions/{session_id}/view` | dict | chat_session_view |
 | DELETE | `/chat/sessions/{session_id}/workspace` | dict | chat |

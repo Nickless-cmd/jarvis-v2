@@ -535,3 +535,97 @@ def _nu() -> str:
 def _nulstil_for_tests() -> None:
     global _sidste_tick
     _sidste_tick = None
+
+
+# ── Flade-scopet feedback (acceptscenarie 83, 18/12-2026) ───────────────────
+# Besked-feedback (`message_feedback`) er pr. besked+bruger. En besked kan bære
+# flere flader; en stemme på én flade må ikke tælle for en anden. Derfor en
+# egen tabel nøglet på (message_id, surface_id, user_id). Revisionen gemmes som
+# bevis for hvilken udgave brugeren så, men indgår ikke i nøglen: en ny
+# revision af SAMME flade erstatter stemmen.
+_SURFACE_ID_MAKS = 200
+
+
+def _sikr_flade_tabel(conn) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS surface_feedback (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_id  TEXT NOT NULL,
+            session_id  TEXT NOT NULL,
+            surface_id  TEXT NOT NULL,
+            user_id     TEXT NOT NULL,
+            vote        TEXT NOT NULL,
+            revision    INTEGER NOT NULL DEFAULT 0,
+            created_at  TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_surface_feedback_unik "
+        "ON surface_feedback(message_id, surface_id, user_id)"
+    )
+
+
+def sæt_flade_stemme(
+    *, message_id: str, session_id: str, surface_id: str, user_id: str,
+    vote: str, revision: int = 0,
+) -> dict[str, Any]:
+    """Gem/fjern en stemme på ÉN flade i en besked. ``vote=''`` fortryder."""
+    from core.runtime.db import connect
+    mid = str(message_id or "").strip()
+    sid = str(surface_id or "").strip()
+    uid = str(user_id or "").strip()
+    if not mid or not uid:
+        return {"status": "error", "error": "message_id og bruger kræves"}
+    if not sid or len(sid) > _SURFACE_ID_MAKS:
+        return {"status": "error", "error": "surface_id mangler eller er for langt"}
+    v = str(vote or "").strip().lower()
+    if v not in ("up", "down", ""):
+        return {"status": "error", "error": "vote skal være up, down eller tom"}
+    try:
+        rev = int(revision or 0)
+    except (TypeError, ValueError):  # ikke-numerisk revision afvises eksplicit som valideringsfejl
+        return {"status": "error", "error": "revision skal være et heltal"}
+    if rev < 0:
+        return {"status": "error", "error": "revision skal være >= 0"}
+    with connect() as conn:
+        _sikr_flade_tabel(conn)
+        if not v:
+            conn.execute(
+                "DELETE FROM surface_feedback WHERE message_id = ? AND surface_id = ? "
+                "AND user_id = ?", (mid, sid, uid),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO surface_feedback
+                    (message_id, session_id, surface_id, user_id, vote, revision, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(message_id, surface_id, user_id) DO UPDATE SET
+                    vote = excluded.vote, revision = excluded.revision,
+                    created_at = excluded.created_at
+                """,
+                (mid, str(session_id or ""), sid, uid, v, rev, _nu()),
+            )
+        conn.commit()
+    return {"status": "ok", "surface_id": sid, "vote": v}
+
+
+def flade_stemmer_for_session(*, session_id: str, user_id: str) -> dict[str, dict[str, str]]:
+    """``{message_id: {surface_id: 'up'|'down'}}`` for brugerens egne stemmer."""
+    from core.runtime.db import connect
+    sid = str(session_id or "").strip()
+    uid = str(user_id or "").strip()
+    if not sid or not uid:
+        return {}
+    with connect() as conn:
+        _sikr_flade_tabel(conn)
+        rows = conn.execute(
+            "SELECT message_id, surface_id, vote FROM surface_feedback "
+            "WHERE session_id = ? AND user_id = ?", (sid, uid),
+        ).fetchall()
+    ud: dict[str, dict[str, str]] = {}
+    for r in rows:
+        ud.setdefault(str(r["message_id"]), {})[str(r["surface_id"])] = str(r["vote"])
+    return ud

@@ -33,6 +33,9 @@
 // Udtrukket til sseProtocol.ts (delt med rich-rendering). Re-eksporteres her
 // for bagudkompatibilitet med eksisterende imports.
 
+/** UI-katalogversion denne klient forstår (serverens `ui_catalog_version.SUPPORTED`). */
+export const UI_CATALOG_VERSION = 1
+
 export type {
   MessageStartEvent,
   ContentBlockStartEvent,
@@ -491,6 +494,9 @@ export function startStream(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
       'Cache-Control': 'no-cache',
+      // Handshake: hvilken UI-katalogversion denne klient kan rendere. Ukendt
+      // version → serveren leverer ren tekst i stedet for kort (scenarie 90).
+      'X-Jarvis-UI-Catalog': String(UI_CATALOG_VERSION),
     }
     if (request.authToken) {
       headers.Authorization = `Bearer ${request.authToken}`

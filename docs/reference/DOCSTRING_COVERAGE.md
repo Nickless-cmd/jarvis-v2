@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12266/22100 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12275/22113 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12266/22100 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 824 | 1197 | 68% |
+| `apps.api.jarvis_api.routes` | 827 | 1201 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 12266/22100 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8369 | 15163 | 55% |
+| `core.services` | 8375 | 15172 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12266/22100 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3065)
+## Undocumented public functions (3066)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -2621,6 +2621,7 @@ Generated from source. 12266/22100 functions/methods documented (55%). The list 
 - `core/services/turn_changelog.py` :: `build_turn_changelog` (L67)
 - `core/services/turn_tail_timing.py` :: `start` (L47)
 - `core/services/turn_trace.py` :: `active` (L36)
+- `core/services/ui_catalog_version.py` :: `mode_for_request` (L49)
 - `core/services/upload_sandbox.py` :: `ExtractResult.as_dict` (L55)
 - `core/services/user_erasure_jobs.py` :: `block_for_unknown_keys` (L5)
 - `core/services/user_hensyn.py` :: `Hensyn.from_dict` (L189)

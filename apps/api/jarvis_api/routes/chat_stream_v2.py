@@ -112,7 +112,7 @@ def _render_offer_stream(source, request: Request | None, session_id: str, run_i
         return source
     try:
         scope = _verified_render_scope(request, session_id, run_id)
-    except HTTPException:
+    except HTTPException:  # ikke-verificeret render-ack-scope falder tilbage til standardstrøm uden offers
         return source
     from apps.api.jarvis_api.routes.flade_ack_stream import with_private_offers
     return with_private_offers(source, scope, _render_ack_connections, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin)
@@ -124,7 +124,7 @@ def _deferred_render_offer_stream(source, request: Request | None, session_id: s
         return source
     try:
         scope = _verified_render_scope(request, session_id, 'pending')
-    except HTTPException:
+    except HTTPException:  # ikke-verificeret render-ack-scope falder tilbage til standardstrøm uden offers
         return source
     from apps.api.jarvis_api.routes.flade_ack_stream import with_deferred_private_offers
     return with_deferred_private_offers(source, scope, _render_ack_connections, stream_capability=stream_capability)
@@ -396,6 +396,12 @@ def _skipped_v2_response(
             "X-Run-Id": "skipped",
         },
     )
+
+
+def _klient_katalog(http_request) -> str | None:
+    """Klientens annoncerede UI-katalogversion (None = ingen handshake)."""
+    from core.services.ui_catalog_version import raw_header_for_request
+    return raw_header_for_request(http_request)
 
 
 @router.post("/stream/v2")
@@ -980,7 +986,8 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
             _render_offer_stream(project_sse_stream(_subscribe(), trusted_run_id=run_id,
                                                    trusted_session_id=session_id,
                                                    terminal_origin=terminal_origin,
-                                                   terminal_subscriber=terminal_subscriber),
+                                                   terminal_subscriber=terminal_subscriber,
+                                                   client_catalog=_klient_katalog(http_request)),
                                  http_request, session_id, run_id, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin),
             media_type="text/event-stream",
             headers={
@@ -1105,7 +1112,8 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     stream_capability = object()
     projected = project_sse_stream(_broadcast_tee(), trusted_run_id=trusted_direct_run,
                                    stream_capability=stream_capability, trusted_session_id=session_id,
-                                   terminal_origin=terminal_origin, terminal_subscriber=terminal_subscriber)
+                                   terminal_origin=terminal_origin, terminal_subscriber=terminal_subscriber,
+                                   client_catalog=_klient_katalog(http_request))
     offered = (_render_offer_stream(projected, http_request, session_id, trusted_direct_run,
                                     terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin)
                if trusted_direct_run else _deferred_render_offer_stream(

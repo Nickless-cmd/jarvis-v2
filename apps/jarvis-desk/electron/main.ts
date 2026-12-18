@@ -1355,7 +1355,7 @@ app.on('web-contents-created', (_event, contents) => {
     if (!erTilladtSubframeNavigation({
       isMainFrame: details.isMainFrame,
       url: details.url,
-      initiator: details.initiator ?? null,
+      initiator: details.initiator?.origin ?? null,
     })) {
       details.preventDefault()
     }

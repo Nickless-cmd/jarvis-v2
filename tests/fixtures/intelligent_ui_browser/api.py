@@ -36,11 +36,14 @@ from core.services.visible_followup_events import FollowupDelta, FollowupDone
 def fake_stream(**kwargs):
     if os.environ.get('FIXTURE_SELECTED_SURFACE') == '1':
         message = kwargs['message']
+        # Synthetic model boundary: record every invocation, not only the HTTP sends.
+        with open('/sandbox/row54-model-calls.jsonl', 'a') as log:
+            log.write(json.dumps({'kind': 'stream', 'message': message}) + '\n')
         if 'ROW54 hvilken flade valgte jeg?' in message:
-            match = re.search(r'^\[valgt flade: id=([A-Za-z0-9_-]{32}) rev=(\d+) run=([^ ]+) blok=\d+ \[\d+,\d+\) sha=[0-9a-f]{12}\]$', message, re.MULTILINE)
+            match = re.fullmatch(r'\[valgt flade: id=([A-Za-z0-9_-]{32}) rev=(\d+) run=([^ \n]+) blok=\d+ \[\d+,\d+\) sha=[0-9a-f]{12}\]\nROW54 hvilken flade valgte jeg\?', message)
             result = f'ROW54 valgt ID {match[1]}, revision {match[2]}, run {match[3]}' if match else 'ROW54 reference mangler'
         elif 'ROW54 uden nyt valg' in message:
-            result = 'ROW54 ingen reference' if '[valgt flade:' not in message else 'ROW54 reference blev genbrugt'
+            result = 'ROW54 ingen reference' if message == 'ROW54 uden nyt valg' else 'ROW54 reference blev genbrugt'
         else:
             result = None
         if result is not None:
@@ -69,6 +72,9 @@ def fake_stream(**kwargs):
     yield VisibleModelStreamDone(result=VisibleModelResult(text=''.join(parts),input_tokens=3,output_tokens=2,cost_usd=0))
 
 def fake_followup(**kwargs):
+    if os.environ.get('FIXTURE_SELECTED_SURFACE') == '1':
+        with open('/sandbox/row54-model-calls.jsonl', 'a') as log:
+            log.write(json.dumps({'kind': 'followup'}) + '\n')
     result='Fixture answer ready.'
     if os.environ.get('FIXTURE_RENDER_FAILURE') == '1' and os.environ.get('FIXTURE_LATE_RENDER_FAILURE') != '1':
         # The bounded same-turn repair round: a text alternative carrying the same facts.

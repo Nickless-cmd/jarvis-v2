@@ -277,6 +277,9 @@ def run(mode: str) -> dict:
                 assert identities[0]['surface_id'] not in denied['body'], 'ID leaked to foreign owner'
                 row11 = {'mount_visible': False, 'click_visible': True, 'foreign_status': denied['status']}
                 selected = {'run_id': run_id, **identities[0]}
+                model_calls_path = OUTPUT / 'row54-model-calls.jsonl'
+                calls_before_selection = model_calls_path.read_text().splitlines()
+                assert calls_before_selection, 'missing initial model invocation'
                 try:
                     page.get_by_role('button', name='Vælg flade til næste besked', exact=True).click(timeout=8000)
                 except Exception:
@@ -285,6 +288,7 @@ def run(mode: str) -> dict:
                 page.get_by_role('button', name='Valgt til næste besked', exact=True).wait_for()
                 page.wait_for_timeout(500)
                 assert len(stream_requests) == 1, 'local selection triggered a model POST'
+                assert model_calls_path.read_text().splitlines() == calls_before_selection, 'local selection triggered a model invocation'
                 page.locator('textarea').fill('ROW54 hvilken flade valgte jeg?')
                 page.get_by_role('button', name='Send', exact=True).click()
                 expected = f"ROW54 valgt ID {selected['surface_id']}, revision {selected['revision']}, run {run_id}"
@@ -294,16 +298,25 @@ def run(mode: str) -> dict:
                 assert request.header_value('authorization') == f'Bearer {token}'
                 assert request.post_data_json['session_id'] == first['session_id']
                 assert request.post_data_json['selected_surface'] == selected
+                assert request.post_data_json['message'] == 'ROW54 hvilken flade valgte jeg?'
+                assert request.post_data_json['attachment_ids'] == []
+                assert request.post_data_json['file_refs'] == []
                 assert set(selected) == {'run_id', 'surface_id', 'revision'}
                 responses[-1].finished()
+                calls_after_send = model_calls_path.read_text().splitlines()
+                assert len(calls_after_send) == len(calls_before_selection) + 1
+                assert json.loads(calls_after_send[-1])['kind'] == 'stream'
                 page.locator('textarea').fill('ROW54 uden nyt valg')
                 page.get_by_role('button', name='Send', exact=True).click()
                 page.get_by_text('ROW54 ingen reference', exact=True).wait_for(timeout=30000)
                 assert len(stream_requests) == 3
                 assert 'selected_surface' not in stream_requests[2].post_data_json
+                responses[-1].finished()
+                assert len(model_calls_path.read_text().splitlines()) == len(calls_after_send) + 1
                 assert not errors, errors
                 return {'mode': mode, 'row11': row11, 'selected_surface': selected, 'selection_posts': 0,
                         'authenticated': True, 'model_reference': True, 'next_send_cleared': True,
+                        'selection_model_calls': 0, 'model_calls_on_send': 1,
                         'provider': 'synthetic'}
             if os.environ.get('FIXTURE_MARKDOWN_EXAMPLE') == '1':
                 if os.environ.get('FIXTURE_MARKDOWN_UNMATCHED') == '1':

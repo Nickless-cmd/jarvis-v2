@@ -46,6 +46,9 @@ def _feedback_i(trailing: list) -> dict | None:
     return None
 
 
+_MODELFEJL = object()  # sentinel: korrektionsrundens modelkald kaster
+
+
 async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: str | None = "render_failed",
                         ack_senere: str | None = None):
     """Driv den faktiske run-generator; klienten kvitterer hver frigivelse fejlet."""
@@ -76,6 +79,8 @@ async def _koer_med_ack(monkeypatch, *, korrektion: str, ack: str | None = "rend
     def followup(**kw):
         runder.append(1)
         trailing.append(list(kw.get("trailing_messages") or []))
+        if len(runder) > 1 and korrektion is _MODELFEJL:
+            raise RuntimeError("modelkald fejlede under korrektionen")
         tekst = "Svaret.\n" + _flade("B") if len(runder) == 1 else korrektion
         yield FollowupDelta(tekst)
         yield FollowupDone(tekst)
@@ -225,6 +230,20 @@ async def test_tom_korrektion_giver_ukendt_udfald_ikke_succes(
     assert len(runder) == 2
     tekst = _tekst_af(frames)
     assert "Fladens visning kan ikke bekræftes" in tekst
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "MÅLT HUL (scenarie 24): når korrektionsrundens modelkald kaster, leveres "
+    "den oprindelige flade UDEN den faste ACTIVE_UNKNOWN-tekst — ikke succes-påstand, "
+    "men heller ingen ærlig fallback. Fjern xfail når produktionsstien tilføjer notitsen."))
+@pytest.mark.asyncio
+async def test_modelkald_fejl_under_korrektion_giver_ukendt_udfald_ikke_succes(
+        isolated_runtime, runtime, pilot, monkeypatch):  # noqa: F811
+    frames, runder, _ = await _koer_med_ack(monkeypatch, korrektion=_MODELFEJL)
+    assert len(runder) == 2, "korrektionsrunden blev forsøgt og modelkaldet fejlede"
+    tekst = _tekst_af(frames)
+    assert "Fladens visning kan ikke bekræftes" in tekst
+    assert "tekstalternativ" not in tekst
 
 
 @pytest.mark.asyncio

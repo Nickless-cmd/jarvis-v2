@@ -697,6 +697,10 @@
   animation: chat-flow-enter 180ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-preview--living span { animation: none; }
+}
+
 .chat-flow-example-label {
   color: var(--text-tertiary, #707985);
   font-size: 0.7rem;

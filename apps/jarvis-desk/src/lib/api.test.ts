@@ -243,10 +243,11 @@ describe('createSession unwraps { session: {...} }', () => {
 
 describe('getSession normalizes string content to blocks', () => {
   it('wraps assistant string content in a text block', async () => {
-    const payload = { session: { id: 's', title: 't', updated_at: 'x', messages: [{ id: 'm1', role: 'assistant', content: '**hi**', created_at: 'x' }] } }
+    const payload = { session: { id: 's', title: 't', updated_at: 'x', messages: [{ id: 'm1', role: 'assistant', content: '**hi**', created_at: 'x', run_id: 'visible-history-run' }] } }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } })))
     const { messages } = await getSession(cfg, 's')
     expect(messages[0]?.content).toEqual([{ type: 'text', text: '**hi**' }])
+    expect(messages[0]?.run_id).toBe('visible-history-run')
   })
 
   it('revaliderer med ETag og returnerer null ved et uændret transcript', async () => {

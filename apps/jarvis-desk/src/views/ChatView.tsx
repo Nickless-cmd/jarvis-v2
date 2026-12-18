@@ -351,6 +351,8 @@ export function ChatView({
       sessions.reconcile({
         id: `a-${stream.activeRunId ?? Date.now()}`,
         role: 'assistant',
+        // Broen skal bære run-id'et, ellers forsvinder «Vis flade-ID'er» ved overdragelsen (række 11).
+        run_id: stream.activeRunId ?? undefined,
         content: stream.blocks,
         created_at: new Date().toISOString(),
         parent_id: null,
@@ -1427,8 +1429,7 @@ export function ChatView({
                 onWorkExpanded={markerArbejdeUdvidet}
                 role="assistant" blocks={withoutPauseAsk(liveChatBlokke(stream))} density="compact" streaming={streaming}
                 finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter}
-                tankeResumeer={stream.tankeResumeer} config={raekkeConfig}
-                sessionId={sessionId}
+                tankeResumeer={stream.tankeResumeer} config={raekkeConfig} sessionId={sessionId}
                 tokens={stream.usage.output}
                 paceFinalAnswer={afslutterSvarPacing}
                 onAnswerPaced={markerSvarPacet} />

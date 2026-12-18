@@ -12,7 +12,6 @@ import { Arbejdsforloeb } from './RaekkeTranskript'
 import { hasRuntimeAnswerContract, codeVisibleBlocks, codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
 import { BlocksRenderer } from './BlocksRenderer'
 import { RegisteredPresentations } from './RegisteredPresentations'
-import { SurfaceIdentities } from './SurfaceIdentities'
 import { JarvisRing } from '../shell/JarvisRing'
 import { SynteseLinje } from './LabelSkift'
 import { TitelCrossfade, TurHoved } from './TurHoved'
@@ -805,9 +804,6 @@ export function ChatFlowPresentation({
 
       ) : null}
 
-      <i data-dbg={JSON.stringify({c:!!config,s:!!sessionId,r:runId??null,st:!!streaming,b:blocks.map(b=>b.type+':'+(('text' in b&&typeof b.text==='string')?b.text.includes('jarvis-ui'):'-'))})} />
-      {config && sessionId && runId && !streaming && blocks.some(block => block.type === 'text' && block.text.includes('jarvis-ui'))
-        ? <SurfaceIdentities key={`${sessionId}:${runId}`} config={config} sessionId={sessionId} runId={runId} /> : null}
     </div>
     </FladeDeferredTurnContext.Provider>
     </FladePraesentationContext.Provider>

@@ -54,6 +54,16 @@ if os.environ.get('FIXTURE_PAUSE_APPROVAL') == '1':
 from core.runtime.jarvisx_auth import issue_token
 Path('/sandbox/token').write_text(issue_token(user_id='probe-owner',role='owner',ttl_seconds=600,
                                              canonical_generation=account_generation)['token'])
+if os.environ.get('FIXTURE_SELECTED_SURFACE') == '1':
+    # Raekke 11: en autentificeret, men fremmed bruger til autorisationsafvisning.
+    with connect() as conn:
+        conn.execute("INSERT INTO users (user_id,email_hash,email_enc,name,role,workspace,created_at,updated_at) "
+                     "VALUES (?,?,?,?,?,?,?,?)",
+                     ('foreign-owner', 'synthetic-foreign', b'', 'Foreign', 'member', 'foreign',
+                      '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z'))
+        foreign_generation = conn.execute('SELECT id FROM users WHERE user_id=?', ('foreign-owner',)).fetchone()[0]
+    Path('/sandbox/token-foreign').write_text(issue_token(user_id='foreign-owner',role='member',ttl_seconds=600,
+                                                          canonical_generation=foreign_generation)['token'])
 logs=[]; processes=[]
 def start(args, path):
     log=open(path,'w'); logs.append(log)
@@ -74,7 +84,7 @@ try:
     if result.returncode: raise SystemExit(result.returncode)
     with connect() as conn:
         owners = conn.execute('SELECT owner_user_id FROM chat_sessions').fetchall()
-        if len(owners) < (1 if os.environ.get('FIXTURE_PAUSE_APPROVAL') == '1' else 2) or any(row[0] != 'probe-owner' for row in owners):
+        if len(owners) < (1 if os.environ.get('FIXTURE_PAUSE_APPROVAL') == '1' or os.environ.get('FIXTURE_SELECTED_SURFACE') == '1' else 2) or any(row[0] != 'probe-owner' for row in owners):
             raise RuntimeError('synthetic chat sessions have unexpected ownership')
         if os.environ.get('FIXTURE_PAUSE_APPROVAL') == '1':
             from core.runtime.db_routines import get_routine
@@ -91,4 +101,5 @@ finally:
         except subprocess.TimeoutExpired:p.kill()
     for f in logs:f.close()
     Path('/sandbox/token').unlink(missing_ok=True)
+    Path('/sandbox/token-foreign').unlink(missing_ok=True)
     Path('/sandbox/routine-id').unlink(missing_ok=True)

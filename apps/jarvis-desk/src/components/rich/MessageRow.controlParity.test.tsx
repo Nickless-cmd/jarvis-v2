@@ -8,6 +8,21 @@ vi.mock('../../lib/api', async (original) => ({ ...(await original<typeof import
 
 afterEach(() => { localStorage.removeItem(RAEKKE_KEY); apiFetch.mockReset() })
 
+describe('Persisted surface identity disclosure', () => {
+  it.each(['chat', 'code'] as const)('uses the historical run in %s', async (presentation) => {
+    apiFetch.mockResolvedValue({ surfaces: [{ surface_id: 'synthetic-surface', revision: 1 }] })
+    const text = '```jarvis-ui\n{"type":"stats","items":[{"label":"Fixture total","value":"42"}]}\n```'
+    render(<MessageRow presentation={presentation} role="assistant" density="compact" streaming={false}
+      blocks={[{ type: 'text', text }]} sessionId="synthetic-session" runId="visible-history-run"
+      config={{ apiBaseUrl: 'http://synthetic', authToken: 'synthetic' }} />) // noqa: literal-credential
+    expect(apiFetch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Vis flade-ID’er' }))
+    expect(await screen.findByText('synthetic-surface')).toBeInTheDocument()
+    expect(apiFetch).toHaveBeenCalledWith(expect.anything(),
+      '/chat/sessions/synthetic-session/runs/visible-history-run/surface-identities', { method: 'POST' })
+  })
+})
+
 describe('Code control parity', () => {
   it.each(['0', '1'])('keeps distinct surface instances across text blocks in layout %s', async (layout) => {
     localStorage.setItem(RAEKKE_KEY, layout)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import socket
 import subprocess
 import threading
@@ -25,6 +26,9 @@ from playwright.async_api import async_playwright
 RUNDS = 3
 INSTANCE = "shared-block#L1"
 SURFACE = "same-surface-id"
+_PLAYWRIGHT_BROWSERS_PATH = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(
+    Path.home() / ".cache" / "ms-playwright"
+)
 
 
 def _seed_users():
@@ -225,6 +229,7 @@ def test_two_simultaneous_authenticated_browsers_pilot_on(isolated_runtime, monk
     from core.runtime.db_core import connect
     from core.services.message_feedback import flade_stemmer_for_session
 
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", _PLAYWRIGHT_BROWSERS_PATH)
     monkeypatch.setenv("JARVISX_AUTH_REQUIRED", "1")
     set_runtime_state_value("flade_revision_scope_pilot", True)
     users = _seed_users()

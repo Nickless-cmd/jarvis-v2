@@ -141,6 +141,7 @@ def main() -> None:
     finally:
         # A token is only used inside this isolated fixture and is never an artifact.
         (output / 'token').unlink(missing_ok=True)
+        (output / 'token-foreign').unlink(missing_ok=True)
     if result.returncode:
         raise SystemExit(result.returncode)
 

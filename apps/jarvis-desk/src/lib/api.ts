@@ -339,7 +339,7 @@ export async function getSession(
   type RawSession = {
     presentation_contract?: string
     session: ChatSession & {
-      messages?: Array<{ id: string; role: ChatMessage['role']; content: string; content_json?: unknown; created_at: string; parent_id?: string | null }>
+      messages?: Array<{ id: string; role: ChatMessage['role']; content: string; content_json?: unknown; created_at: string; parent_id?: string | null; run_id?: string }>
     }
   }
   const result = await apiFetch<{ raw: RawSession; etag: string | null } | null>(
@@ -370,6 +370,8 @@ export async function getSession(
     role: m.role,
     created_at: m.created_at,
     parent_id: m.parent_id ?? null,
+    // Serverens run-binding (kun når kendt). Uden den kan «Vis flade-ID'er» (række 11) ikke vises efter overdragelsen.
+    ...(m.run_id ? { run_id: m.run_id } : {}),
     content: messageToBlocks(m, raw.presentation_contract === 'registered_cards_v1'),
     // Ra formen med videre. Uden den kan en `approval_request`-raekke ikke
     // vise sin egen status, og fallbacken kan ikke se at raekken findes.

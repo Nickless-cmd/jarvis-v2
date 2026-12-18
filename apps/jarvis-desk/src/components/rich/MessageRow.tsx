@@ -24,6 +24,7 @@ import { usePacedBlocksH80 } from '../../lib/usePacedBlocksH80'
 import { useChatPacedBlocks } from '../../lib/useChatPacedBlocks'
 import { usePaceMode } from '../../lib/streamPacing'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
+import { SurfaceIdentities } from './SurfaceIdentities'
 import type { StreamStatus } from '../../lib/streamReducer'
 import type { ActiveChatFlowMode } from '../../lib/chatFlowApi'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
@@ -450,6 +451,8 @@ function MessageRowImpl({
                   rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer} raekker={raekker}
                   runId={runId} workingStep={workingStep} workingStepRunde={workingStepRunde} rateUd={paceRef}
                   elapsedMs={elapsedMs} tokens={tokens} varighedSekunder={varighedSekunder} /></>}
+            {config && sessionId && runId && !streaming && blocks.some(block => block.type === 'text' && block.text.includes('jarvis-ui'))
+              ? <SurfaceIdentities key={`${sessionId}:${runId}`} config={config} sessionId={sessionId} runId={runId} /> : null}
             {/* 25/10-2026 (Bjørn): «Åbn visible_runs.py» stod under hvert svar i
                 chat mode. Detektionen er rigtig — artifacts.ts regel 3 bygger
                 file-artifacts af FAKTISKE tool_use-kald — men i en samtale står

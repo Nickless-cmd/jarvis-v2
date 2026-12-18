@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/reaction_review.py`
+_Scoped, retractable reaction review on the existing self-review cadence/store._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `collect_evidence` | `(user_id, session_id)` | Resolve consent and exact ownership before reading bounded conversation. | [src](../../../core/services/reaction_review.py#L20) |
+| function | `candidate` | `()` | At most one eligible scope replaces the ordinary scheduled review call. | [src](../../../core/services/reaction_review.py#L75) |
+| function | `review_prompt` | `(evidence)` | Contextual interpretation without treating emojis as reward/authority. | [src](../../../core/services/reaction_review.py#L96) |
+| function | `run_review` | `(evidence, *, min_hours_between=…)` | Reuse one scheduled review budget; revalidate before encrypted persistence. | [src](../../../core/services/reaction_review.py#L114) |
+| function | `read_reviews` | `(user_id, session_id)` | No stale/opted-out/deleted evidence reaches a consumer, even after restart. | [src](../../../core/services/reaction_review.py#L157) |
+| function | `prompt_section` | `(user_id, session_id)` | Read live feedback and private review without inference or cached consent. | [src](../../../core/services/reaction_review.py#L189) |
+
 ## `core/services/read_before_write_guard.py`
 _Read-before-write guard — prevents overwrite of existing files without prior read._
 
@@ -827,12 +839,4 @@ _Separat søgeindeks over repoets DOKUMENTATION — ikke kildekoden._
 | function | `get_stats` | `()` | Indeksets tilstand uden at bygge noget. | [src](../../../core/services/repo_index.py#L456) |
 | function | `invalidate` | `()` | Slet cachen, så næste søgning genopbygger. | [src](../../../core/services/repo_index.py#L494) |
 | function | `_main` | `(argv=…)` | — | [src](../../../core/services/repo_index.py#L504) |
-
-## `core/services/report_claim_guard.py`
-_Efterproev det et barn PAASTAAR — Fase 6._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_opsloegere` | `(context)` | Vaelg den maskine paastanden skal efterproeves PAA. | [src](../../../core/services/report_claim_guard.py#L40) |
-| function | `tjek_rapport` | `(text, *, agent_id=…, role=…, run_id=…, context=…)` | Efterproev en barne-rapports filstier og linjenumre. Kaster ALDRIG. | [src](../../../core/services/report_claim_guard.py#L83) |
 

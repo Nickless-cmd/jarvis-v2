@@ -135,14 +135,14 @@ _Levende ressource-bro for flader: klienten ejer forbindelsen, fladen ser intet.
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L43) |
-| function | `_system_snapshot` | `()` | Én laesning af systemets tilstand. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L55) |
-| function | `_pilot_system_snapshot` | `()` | Fixed host metrics only; no unscoped tool or user-derived text. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L112) |
-| function | `_visible_runs_snapshot` | `()` | Seneste synlige runs fra runtime-DB'en, inklusive igangvaerende. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L135) |
-| function | `_heartbeat_snapshot` | `()` | Den persistente heartbeat-tilstand uden at udloese et tick. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L145) |
-| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L190) |
-| function | `_pilot_revision_for` | `(principal, workspace, source, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L201) |
-| function | `widgets_live` | `(kilde, interval_s=…, instans=…, attachment=…, epoch=…, siden_revision=…, request=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L217) |
+| function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L47) |
+| function | `_system_snapshot` | `()` | Én laesning af systemets tilstand. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L59) |
+| function | `_pilot_system_snapshot` | `()` | Fixed host metrics only; no unscoped tool or user-derived text. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L116) |
+| function | `_visible_runs_snapshot` | `()` | Seneste synlige runs fra runtime-DB'en, inklusive igangvaerende. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L139) |
+| function | `_heartbeat_snapshot` | `()` | Den persistente heartbeat-tilstand uden at udloese et tick. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L149) |
+| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L194) |
+| function | `_pilot_revision_for` | `(principal, workspace, source, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L205) |
+| function | `widgets_live` | `(kilde, interval_s=…, instans=…, attachment=…, epoch=…, siden_revision=…, request=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L221) |
 
 ## `apps/api/jarvis_api/routes/workbench.py`
 _Ruter til de værktøjer der blev bygget 6/9 men aldrig kunne nås fra en app._

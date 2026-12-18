@@ -276,9 +276,23 @@ class TurnAccumulator:
         try:
             new_calls: list[dict] = []
             new_results: list[dict] = []
+            # Kort-niveau-dedup (acceptrække 16): samme (runde, tool_use_id) må
+            # kun blive ét kort, uanset retry/genforbindelse/ydre+indre batch.
+            # Første skrivning vinder — som `saet_disposition`. Tomme id'er
+            # dedupliceres aldrig (de kan ikke identificeres).
+            _set_kald = {(c.get("round_key"), c.get("id")) for c in self.tool_calls if c.get("id")}
+            _set_res = {
+                (r.get("round_key"), r.get("tool_use_id"))
+                for r in self.tool_results if r.get("tool_use_id")
+            }
             for tc in (tool_calls or []):
                 fn = (tc.get("function") or {}) if isinstance(tc, dict) else {}
                 _tid = str((tc.get("id") if isinstance(tc, dict) else "") or "")
+                if _tid:
+                    _nk = (self.round_key or None, _tid)
+                    if _nk in _set_kald:
+                        continue
+                    _set_kald.add(_nk)
                 from core.services.tool_client_projection import project_tool_arguments
                 call_entry = {
                     **({"round_key": self.round_key} if self.round_key else {}),
@@ -305,6 +319,12 @@ class TurnAccumulator:
             from core.services.visible_followup_events import er_fejlstatus
             _navne = {c["id"]: c["name"] for c in self.tool_calls if c.get("id")}
             for r in (results or []):
+                _rid = str(getattr(r, "tool_call_id", "") or "")
+                if _rid:
+                    _rk2 = (self.round_key or None, _rid)
+                    if _rk2 in _set_res:
+                        continue
+                    _set_res.add(_rk2)
                 fejl = er_fejlstatus(getattr(r, "status", ""))
                 from core.services.tool_client_projection import project_tool_result
                 res_entry = {

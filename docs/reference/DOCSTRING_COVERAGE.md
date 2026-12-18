@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12254/22083 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12255/22087 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12254/22083 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8361 | 15153 | 55% |
+| `core.services` | 8362 | 15156 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12254/22083 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 446 | 891 | 50% |
+| `scripts` | 446 | 892 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3062)
+## Undocumented public functions (3064)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -1440,6 +1440,7 @@ Generated from source. 12254/22083 functions/methods documented (55%). The list 
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L8)
 - `core/services/flade_late_tickets.py` :: `lookup_locked` (L234)
+- `core/services/flade_projektion.py` :: `projektion` (L21)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L249)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.create_surface` (L88)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.offer` (L125)
@@ -2707,7 +2708,7 @@ Generated from source. 12254/22083 functions/methods documented (55%). The list 
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L233)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L459)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L479)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L237)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L241)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
@@ -2900,6 +2901,7 @@ Generated from source. 12254/22083 functions/methods documented (55%). The list 
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.luk` (L171)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.noter_hjaelper` (L179)
 - `scripts/flade_intelligent_ui.py` :: `koer_browser` (L291)
+- `scripts/flade_projektion.py` :: `main` (L13)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
 - `scripts/generate_puls_icons.py` :: `render` (L79)

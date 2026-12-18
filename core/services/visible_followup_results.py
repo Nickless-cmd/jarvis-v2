@@ -57,10 +57,19 @@ def to_followup_results(
     *, source_run_id: str = '', source_session_id: str = '',
 ) -> list[_vf.ToolResult]:
     out: list[_vf.ToolResult] = []
+    # Entydig kald→resultat-mapping (acceptrække 15): `run_tool_batch` leverer ét
+    # resultat pr. UNIKT call_id, mens `tool_calls` kan indeholde dubletter. Er
+    # begge sider id-bærende, mappes der på id — ellers på position (uændret).
+    _res_pr_cid: dict[str, int] = {}
+    for _ri, _r in enumerate(round_results):
+        _c = str((_r or {}).get("call_id") or "")
+        if _c and _c not in _res_pr_cid:
+            _res_pr_cid[_c] = _ri
     for idx, tc in enumerate(tool_calls):
-        sr = round_results[idx] if idx < len(round_results) else {}
+        _ridx = _res_pr_cid.get(str(tc.get("id") or ""), idx)
+        sr = round_results[_ridx] if _ridx < len(round_results) else {}
         sr = sr or {}
-        content = str(resolved_texts.get(idx, sr.get("result_text", "")) or "").strip()
+        content = str(resolved_texts.get(_ridx, sr.get("result_text", "")) or "").strip()
         tc_name = str(
             sr.get("tool_name")
             or ((tc.get("function") or {}).get("name") or tc.get("name") or "tool")
@@ -84,7 +93,7 @@ def to_followup_results(
                     sr.get("result"),
                 )
         if not content:
-            if idx >= len(round_results):
+            if _ridx >= len(round_results):
                 content = (
                     f"[{tc_name}]: Tool call was not executed in this round "
                     "(bounded tool-execution limit reached)."

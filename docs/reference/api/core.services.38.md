@@ -225,7 +225,7 @@ _Pak model-skrevet HTML med en restriktiv CSP til en klient-sandkasse._
 | function | `_data_tag` | `(data)` | Autoritative data som DATA — ikke som tekst i eksekverbar HTML. | [src](../../../core/services/widget_dokument.py#L169) |
 | function | `_live_js` | `(kilde, stale_efter_ms, instans=…)` | — | [src](../../../core/services/widget_dokument.py#L216) |
 | function | `_live_tag` | `(live)` | Deskriptoren klienten laeser for at aabne den autoriserede forbindelse. | [src](../../../core/services/widget_dokument.py#L220) |
-| function | `pak` | `(html, *, titel=…, luft=…, data=…, live=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L324) |
+| function | `pak` | `(html, *, titel=…, luft=…, data=…, live=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L337) |
 
 ## `core/services/widget_live_authority.py`
 _Server-owned widget/live binding for the opt-in owner-only pilot._

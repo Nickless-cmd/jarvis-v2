@@ -29,14 +29,15 @@ _Authenticated message feedback routes; target identity comes from stored messag
 | class | `MessageReactionRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L15) |
 | function | `chat_message_feedback` | `(message_id, req)` | Tommel op/ned på ét svar. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L23) |
 | class | `SurfaceFeedbackRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L60) |
-| function | `chat_surface_feedback` | `(message_id, req)` | Tommel op/ned på ÉN flade i et svar — scopet til besked, flade og bruger. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L69) |
-| function | `chat_session_surface_feedback` | `(session_id)` | Brugerens egne flade-stemmer i en samtale. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L100) |
-| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L112) |
-| function | `chat_message_reaction` | `(message_id, req)` | Set, replace or remove the current user's emoji reaction to a reply. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L125) |
-| function | `chat_session_reactions` | `(session_id)` | Read the authenticated user's current reactions for one session. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L161) |
-| function | `chat_session_assistant_reactions` | `(session_id)` | Read Jarvis expressions separately from human learning evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L174) |
-| function | `chat_session_reaction_state` | `(session_id)` | Authenticated tombstones for optimistic concurrency; no message text. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L186) |
-| function | `chat_session_reaction_reviews` | `(session_id)` | Private tentative review provenance, revalidated against live evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L198) |
+| function | `chat_surface_feedback` | `(message_id, req)` | Tommel op/ned på ÉN flade i et svar — scopet til besked, flade og bruger. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L70) |
+| function | `chat_session_surface_feedback` | `(session_id)` | Brugerens egne flade-stemmer i en samtale. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L102) |
+| function | `chat_surface_preferences` | `()` | Brugerens egne afledte flade-præferencer fra ``surface_feedback``. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L114) |
+| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L125) |
+| function | `chat_message_reaction` | `(message_id, req)` | Set, replace or remove the current user's emoji reaction to a reply. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L138) |
+| function | `chat_session_reactions` | `(session_id)` | Read the authenticated user's current reactions for one session. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L174) |
+| function | `chat_session_assistant_reactions` | `(session_id)` | Read Jarvis expressions separately from human learning evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L187) |
+| function | `chat_session_reaction_state` | `(session_id)` | Authenticated tombstones for optimistic concurrency; no message text. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L199) |
+| function | `chat_session_reaction_reviews` | `(session_id)` | Private tentative review provenance, revalidated against live evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L211) |
 
 ## `apps/api/jarvis_api/routes/chat_flow_preferences.py`
 _Self-scoped API for Desk Chat Flow presentation preferences._

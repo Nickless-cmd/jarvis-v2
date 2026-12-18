@@ -89,6 +89,8 @@ export async function hentReactionState(config: ApiConfig, sessionId: string): P
   return apiFetch(config, `/chat/sessions/${encodeURIComponent(sessionId)}/reaction-state`)
 }
 
+export type SurfaceVoteMap = Record<string, Record<string, MessageVote>>
+
 /**
  * Tommel op/ned på ÉN flade i et svar (række 83). Scopet til besked + flade;
  * `user_id` sættes udelukkende server-side og sendes aldrig herfra.
@@ -100,11 +102,19 @@ export async function sendSurfaceFeedback(
   vote: MessageVote | '',
   sessionId: string,
   revision = 0,
+  surfaceType = '',
 ): Promise<{ status: string; surface_id?: string; vote?: MessageVote | '' }> {
+  const body: Record<string, unknown> = {
+    surface_id: surfaceId,
+    vote,
+    revision,
+    session_id: sessionId,
+  }
+  if (surfaceType) body.surface_type = surfaceType
   return apiFetch(
     config,
     `/chat/messages/${encodeURIComponent(messageId)}/surface-feedback`,
-    { method: 'POST', body: { surface_id: surfaceId, vote, revision, session_id: sessionId }, retries: 0 },
+    { method: 'POST', body, retries: 0 },
   )
 }
 
@@ -112,7 +122,7 @@ export async function sendSurfaceFeedback(
 export async function hentSurfaceFeedback(
   config: ApiConfig,
   sessionId: string,
-): Promise<Record<string, Record<string, MessageVote>>> {
+): Promise<SurfaceVoteMap> {
   const res = await apiFetch<{ votes?: Record<string, unknown> }>(
     config,
     `/chat/sessions/${encodeURIComponent(sessionId)}/surface-feedback`,

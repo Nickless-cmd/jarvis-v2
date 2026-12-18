@@ -217,7 +217,7 @@ export function BlocksRenderer({
   return (
     <>
       {rendered.map((b, i) => (
-        <BlockView key={noegleFor(b, i)} block={b} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
+        <BlockView key={noegleFor(b, i)} block={b} blokIndeks={i} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
       ))}
     </>
   )
@@ -225,6 +225,7 @@ export function BlocksRenderer({
 
 function BlockView({
   block,
+  blokIndeks,
   density,
   streaming,
   hale,
@@ -238,6 +239,7 @@ function BlockView({
   bevarBlokke = false,
 }: {
   block: VisibleBlock
+  blokIndeks: number
   density: 'compact' | 'full'
   streaming: boolean
   hale?: boolean
@@ -274,7 +276,7 @@ function BlockView({
     case 'routine_pause_approval':
       return <RoutinePauseApproval config={config} approvalId={block.approvalId} revision={block.revision} name={block.name} />
     case 'text':
-      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} ackTurn={block.ackTurn} streamIndex={block.streamIndex} />
+      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId ?? (beskedId ? `b${blokIndeks}` : undefined)} ackTurn={block.ackTurn} streamIndex={block.streamIndex} />
     case 'tool_group':
       {
         // Etiketten daekker HELE runden, saa det foerste kald der har en, er

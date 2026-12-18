@@ -123,3 +123,79 @@ def test_exhausted_weekly_window_blocks_even_when_five_hour_is_disabled(monkeypa
     labels = [w["label"] for w in pre["windows"]]
     assert labels == ["Antigravitys ugentlige vindue (Gemini)"], "det slåede-fra vindue må ikke optræde som 0 %"
     assert "5-timers" not in pre["reason"]
+
+
+# ── To kvotefamilier: en Claude-model maa ikke blokeres af Gemini-vinduet ───
+# (18/12-2026) Maalt: Gemini-familiens 5-timers-vindue stod paa 0 % tilbage
+# (100 % brugt) mens Claude/GPT-familien var urørt. Preflighten maalte kun
+# Gemini — ogsaa for en dispatch med --model claude-sonnet-5-5-high, som
+# slet ikke rører Gemini-budgettet. Den blev afvist paa et vindue den ikke
+# bruger. Familien skal derfor foelge modellen.
+
+USAGE_TO_FAMILIER = (
+    "Gemini Models\tWeekly Limit Remaining\t49%\t2026-12-20T00:25:27Z\n"
+    "Gemini Models\tFive Hour Limit Remaining\t0%\t2026-12-18T14:23:04Z\n"
+    "Claude and GPT models\tWeekly Limit Remaining\t100%\t\n"
+    "Claude and GPT models\tFive Hour Limit Remaining\t100%\t\n"
+)
+
+
+def _mock_usage(monkeypatch, out):
+    from core.services import dispatch_quota as q
+
+    monkeypatch.setattr("core.services.dispatch_quota_agy.subprocess.run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, out, ""))
+    monkeypatch.setattr("core.services.dispatch_quota_agy._executable", lambda: "/bin/agy")
+    q.reset_cache()
+
+
+def test_gemini_model_blocks_when_gemini_window_is_exhausted(monkeypatch):
+    from core.services import dispatch_quota as q
+
+    _mock_usage(monkeypatch, USAGE_TO_FAMILIER)
+    pre = q.quota_preflight("agy", "gemini-4-neon-high")
+    assert (pre["allow"], pre["severity"]) == (False, "block")
+    assert "Gemini" in pre["reason"]
+
+
+def test_claude_model_passes_when_only_gemini_window_is_exhausted(monkeypatch):
+    from core.services import dispatch_quota as q
+
+    _mock_usage(monkeypatch, USAGE_TO_FAMILIER)
+    pre = q.quota_preflight("agy", "claude-sonnet-5-5-high")
+    assert (pre["allow"], pre["severity"]) == (True, "ok")
+    assert "Claude/GPT" in pre["reason"]
+    assert "Gemini" not in pre["reason"]
+
+
+def test_no_model_keeps_the_gemini_default(monkeypatch):
+    from core.services import dispatch_quota as q
+
+    _mock_usage(monkeypatch, USAGE_TO_FAMILIER)
+    pre = q.quota_preflight("agy")
+    assert (pre["allow"], pre["severity"]) == (False, "block")
+    assert "Gemini" in pre["reason"]
+
+
+def test_claude_family_exhausted_blocks_a_claude_model(monkeypatch):
+    from core.services import dispatch_quota as q
+
+    out = ("Gemini Models\tWeekly Limit Remaining\t99%\t2026-12-20T00:25:27Z\n"
+           "Gemini Models\tFive Hour Limit Remaining\t99%\t2026-12-18T14:23:04Z\n"
+           "Claude and GPT models\tWeekly Limit Remaining\t0%\t\n"
+           "Claude and GPT models\tFive Hour Limit Remaining\t0%\t\n")
+    _mock_usage(monkeypatch, out)
+    pre = q.quota_preflight("agy", "claude-sonnet-5-5-high")
+    assert (pre["allow"], pre["severity"]) == (False, "block")
+    assert "Claude/GPT" in pre["reason"]
+
+
+def test_admission_reason_passes_the_model_to_the_preflight(monkeypatch):
+    import core.services.agent_cli_backend as b
+
+    seen: list[tuple] = []
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/agy")
+    monkeypatch.setattr("core.services.dispatch_quota.quota_preflight",
+                        lambda backend, model="": seen.append((backend, model)) or {"allow": True, "reason": ""})
+    assert b.admission_reason("agy-cli", "claude-sonnet-5-5-high") == ""
+    assert seen == [("agy", "claude-sonnet-5-5-high")]

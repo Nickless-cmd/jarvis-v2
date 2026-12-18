@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import uuid
 from typing import Any
 
@@ -38,7 +39,30 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "integrate_worktree"
 PREVIEW_FILES = 30
-TARGET_REF = "refs/heads/main"
+DEFAULT_TARGET_REF = "refs/heads/main"
+TARGET_REF_KEY = "integration_target_ref"
+TARGET_REF_ENV = "JARVIS_INTEGRATION_TARGET_REF"
+
+
+def target_ref() -> str:
+    """Grenen integrationen flettes ovenpaa. ``integration_target_ref`` i runtime.json (eller
+    ``JARVIS_INTEGRATION_TARGET_REF``) styrer den; uden noeglen er det hovedgrenen.
+
+    Laeses ved hvert kald, ikke ved import: en aendret target skal gaelde uden genstart.
+    En ugyldig runtime.json propagerer som fejl — et tavst fald til hovedgrenen ville sende
+    arbejdet det forkerte sted hen.
+    """
+    env = os.environ.get(TARGET_REF_ENV, "").strip()
+    if env:
+        return env
+    from core.runtime.config import SETTINGS_FILE
+
+    try:
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:  # ingen runtime.json endnu — standardmålet (hovedgrenen) gælder
+        return DEFAULT_TARGET_REF
+    value = str(data.get(TARGET_REF_KEY) or "").strip()
+    return value or DEFAULT_TARGET_REF
 
 # Genererede reference-dokumenter er build-artefakter: deres indhold er en funktion af kilden
 # (scripts/api_docs_gen.py, api_reference_gen.py, capabilities_gen.py, docs_drift_check.py), ikke
@@ -86,9 +110,10 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
     wt = _retained_worktree(owner_user_id, assignment_id)
     try:
         snap = _snapshot(wt)
+        ref = target_ref()
         snap.update(
-            target_ref=TARGET_REF,
-            target_commit=g.resolve_commit(wt["repo_path"], TARGET_REF),
+            target_ref=ref,
+            target_commit=g.resolve_commit(wt["repo_path"], ref),
         )
     except g.GitError as exc:
         raise ContractError("INVALID_SCOPE", f"aendringerne kunne ikke laeses: {exc.detail}") from exc

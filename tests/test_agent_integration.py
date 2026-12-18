@@ -93,6 +93,19 @@ def test_a_request_binds_the_exact_diff_and_only_jarvis_asked(ig):
     assert ig.ask(acc)["approval_id"] == r["approval_id"]                      # idempotent for samme diff
 
 
+def test_the_integration_target_can_be_pointed_at_another_branch(ig):
+    """integration_target_ref i runtime.json styrer hvilken gren arbejdet flettes ovenpaa."""
+    from core.runtime.config import SETTINGS_FILE
+
+    sh("git", "branch", "kandidat", cwd=ig.repo_)
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps({"integration_target_ref": "refs/heads/kandidat"}), encoding="utf-8")
+    acc, _ = ig.finished()
+    args = json.loads(ig.ask(acc)["arguments_json"])
+    assert args["target_ref"] == "refs/heads/kandidat"
+    assert args["target_commit"] == sh("git", "rev-parse", "kandidat", cwd=ig.repo_).strip()
+
+
 def test_changing_the_work_changes_the_digest_so_an_old_approval_cannot_cover_it(ig):
     acc, wt = ig.finished()
     first = ig.ask(acc)

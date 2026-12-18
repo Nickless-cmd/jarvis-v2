@@ -73,6 +73,12 @@ def _satisfied(conn: sqlite3.Connection, ids: list[str], condition: str) -> bool
 
 
 def _fire_if_satisfied(conn: sqlite3.Connection, c: sqlite3.Row) -> bool:
+    stopped = _stop_reason(conn, c["parent_run_id"])
+    if stopped is not None:
+        conn.execute("UPDATE agent_wait_contracts SET status='stopped', stop_reason=?, updated_at=? "
+                     "WHERE contract_id=? AND status='registered'",
+                     (stopped["reason"], _now_iso(), c["contract_id"]))
+        return False
     ids = json.loads(c["assignment_ids_json"])
     if not _satisfied(conn, ids, c["condition"]):
         return False
@@ -126,8 +132,7 @@ def register_wait(*, owner_user_id: str, origin_session_id: str, parent_run_id: 
             if existing is not None:
                 conn.commit()
                 return get_contract(existing["contract_id"]) or {}
-        stopped = parent_run_id and conn.execute(
-            "SELECT reason FROM agent_run_stops WHERE run_id=?", (parent_run_id,)).fetchone()
+        stopped = _stop_reason(conn, parent_run_id)
         status = "stopped" if stopped else "registered"
         conn.execute(
             "INSERT INTO agent_wait_contracts (contract_id, owner_user_id, origin_session_id, "
@@ -179,6 +184,25 @@ def materialize_pending_wakes() -> list[str]:
         conn.commit()
         done.append(c["contract_id"])
     return done
+
+
+def _stop_reason(conn: sqlite3.Connection, run_id: str) -> sqlite3.Row | None:
+    if not run_id:
+        return None
+    # The assignment lineage is durable, including attempts after a restart.
+    # UNION handles a malformed cycle without an unbounded traversal.
+    return conn.execute(
+        "WITH RECURSIVE ancestors(run_id) AS (SELECT ? UNION "
+        "SELECT a.parent_run_id FROM ancestors p JOIN agent_runs r ON r.run_id=p.run_id "
+        "JOIN agent_assignments a ON a.assignment_id=r.assignment_id WHERE a.parent_run_id!='') "
+        "SELECT s.reason FROM ancestors p JOIN agent_run_stops s ON s.run_id=p.run_id LIMIT 1",
+        (run_id,),
+    ).fetchone()
+
+
+def run_is_stopped(run_id: str, *, conn: sqlite3.Connection | None = None) -> bool:
+    """Use the durable cancellation marker for child admission as well as wakes."""
+    return _stop_reason(conn if conn is not None else _conn(), run_id) is not None
 
 
 def block_wakes_for_run(*, run_id: str, reason: str = "user-cancelled") -> dict[str, int]:

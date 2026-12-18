@@ -8,10 +8,12 @@ from core.services.visible_followup_results import to_followup_results
 from core.services.visible_turn_accumulator import TurnAccumulator
 
 
+@pytest.mark.parametrize('projection', [False, True])
 @pytest.mark.parametrize('status', ['ok', 'error'])
 @pytest.mark.parametrize('content_protocol', [False, True])
-def test_pilot_projects_live_and_replay_but_preserves_model_result(isolated_runtime, status, content_protocol):
-    db_core.set_runtime_state_value('tool_client_projection_pilot', True)
+def test_pilot_projects_live_and_replay_but_preserves_model_result(isolated_runtime, status, content_protocol, projection):
+    db_core.set_runtime_state_value('tool_client_projection_pilot', projection)
+    db_core.set_runtime_state_value('routine_classified_source_pilot', False)
     secret = '{"data": {"internal_sentinel": "SENTINEL_PRIVATE"}}'
     calls = [{'id': 'call_1', 'function': {'name': 'demo', 'arguments': '{}'}}]
     results = to_followup_results(calls, [{'status': status, 'result_text': secret}], {})
@@ -20,8 +22,8 @@ def test_pilot_projects_live_and_replay_but_preserves_model_result(isolated_runt
     accumulator = TurnAccumulator(content_protocol=content_protocol)
     accumulator.add_tools(calls, results)
     blocks = accumulator.build_blocks('')
-    assert 'SENTINEL_PRIVATE' not in json.dumps(live)
-    assert 'SENTINEL_PRIVATE' not in json.dumps(blocks)
+    assert ('SENTINEL_PRIVATE' in json.dumps(live)) is (not projection)
+    assert ('SENTINEL_PRIVATE' in json.dumps(blocks)) is (not projection)
     assert accumulator.tool_results[0]['content'] == live['result_text']
     assert 'SENTINEL_PRIVATE' in results[0].content
 
@@ -37,10 +39,12 @@ def test_default_off_preserves_existing_result(isolated_runtime):
     assert accumulator.tool_results[0]['content'] == raw
 
 
-def test_projected_blocks_survive_chat_persistence_and_replay(isolated_runtime):
+@pytest.mark.parametrize('projection', [False, True])
+def test_projected_blocks_survive_chat_persistence_and_replay(isolated_runtime, projection):
     from core.services import chat_sessions
 
-    db_core.set_runtime_state_value('tool_client_projection_pilot', True)
+    db_core.set_runtime_state_value('tool_client_projection_pilot', projection)
+    db_core.set_runtime_state_value('routine_classified_source_pilot', False)
     calls = [{'id': 'one', 'function': {'name': 'demo', 'arguments': '{}'}}]
     results = to_followup_results(calls, [{'status': 'error', 'result_text': 'SENTINEL_EXCEPTION'}], {})
     accumulator = TurnAccumulator(content_protocol=True)
@@ -49,8 +53,8 @@ def test_projected_blocks_survive_chat_persistence_and_replay(isolated_runtime):
     session_id = chat_sessions.create_chat_session()['id']
     chat_sessions.append_chat_message(session_id=session_id, role='assistant', content='Done', content_json=json.dumps(blocks))
     replay = chat_sessions.get_chat_session(session_id)
-    assert 'SENTINEL_EXCEPTION' not in json.dumps(replay)
-    assert 'Værktøjsresultatet kan ikke vises sikkert.' in json.dumps(replay, ensure_ascii=False)
+    assert ('SENTINEL_EXCEPTION' in json.dumps(replay)) is (not projection)
+    assert ('Værktøjsresultatet kan ikke vises sikkert.' in json.dumps(replay, ensure_ascii=False)) is projection
 
 
 @pytest.mark.asyncio

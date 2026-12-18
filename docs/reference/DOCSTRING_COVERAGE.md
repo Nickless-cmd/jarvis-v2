@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12283/22121 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12285/22124 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12283/22121 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1019 | 1794 | 56% |
-| `core.services` | 8381 | 15178 | 55% |
+| `core.runtime` | 1020 | 1796 | 56% |
+| `core.services` | 8382 | 15179 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -456,7 +456,7 @@ Generated from source. 12283/22121 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
 - `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L36)
 - `core/runtime/db_agent_capacity.py` :: `is_external_owner` (L32)
-- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1603)
+- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1606)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
 - `core/runtime/db_agent_council.py` :: `find_by_key` (L120)
@@ -485,7 +485,7 @@ Generated from source. 12283/22121 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_route.py` :: `ensure_route_tables` (L28)
 - `core/runtime/db_agent_route.py` :: `record_decision` (L50)
 - `core/runtime/db_agent_wait.py` :: `ensure_wait_tables` (L30)
-- `core/runtime/db_agent_wait.py` :: `get_contract` (L151)
+- `core/runtime/db_agent_wait.py` :: `get_contract` (L156)
 - `core/runtime/db_approval_bridge.py` :: `state` (L381)
 - `core/runtime/db_autonomy.py` :: `create_autonomy_proposal` (L82)
 - `core/runtime/db_autonomy.py` :: `get_autonomy_proposal` (L152)
@@ -840,7 +840,7 @@ Generated from source. 12283/22121 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L638)
 - `core/services/agent_contract_projection.py` :: `followup` (L613)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L529)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L1259)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L1281)
 - `core/services/agent_integration_policy.py` :: `capability` (L105)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L827)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L825)
@@ -1449,10 +1449,10 @@ Generated from source. 12283/22121 functions/methods documented (55%). The list 
 - `core/services/flade_revision.py` :: `FladeRevision.fra_json` (L122)
 - `core/services/flade_revision.py` :: `FladeRevision.til_json` (L107)
 - `core/services/flade_revision_authority.py` :: `enabled` (L16)
-- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.bind` (L57)
-- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.remember` (L38)
-- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.verify` (L96)
-- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.verify_stream` (L149)
+- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.bind` (L58)
+- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.remember` (L39)
+- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.verify` (L97)
+- `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.verify_stream` (L160)
 - `core/services/flade_surface_wire.py` :: `map_terminal_release` (L12)
 - `core/services/flade_terminal_provenance.py` :: `delivered` (L102)
 - `core/services/flade_terminal_provenance.py` :: `origin` (L43)

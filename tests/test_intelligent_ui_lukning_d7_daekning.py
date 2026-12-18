@@ -32,20 +32,23 @@ def _tool_result_lager_i_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(tool_result_store, 'TOOL_RESULTS_DIR', tmp_path / 'tool_results')
 
 
-def _bruger(monkeypatch, email):
+def _bruger(monkeypatch, email, projection=True):
     from core.identity import user_db, workspace_context
-    from core.services import attachment_authorization, keyring_store, tool_client_projection
+    from core.services import attachment_authorization, keyring_store
+    from core.runtime import db_core
     user = user_db.create_user(email=email, name='A', password='password123', role='owner')
     uid = user['user_id']
     monkeypatch.setattr(attachment_authorization, 'current_verified_principal', lambda: uid)
     monkeypatch.setattr(keyring_store, 'read_existing_headless_user_key', lambda *a, **k: b'k' * 32)
-    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    db_core.set_runtime_state_value('tool_client_projection_pilot', projection)
+    db_core.set_runtime_state_value('routine_classified_source_pilot', False)
     ctx = workspace_context.set_context(workspace_name=user['workspace'], user_id=uid, role='owner')
     return user, ctx
 
 
 # ------------------------------------------------------------------ række 10
-def test_row10_export_http_json_and_zip_hide_tool_rows_and_content_json(isolated_runtime):
+@pytest.mark.parametrize('projection', [False, True])
+def test_row10_export_http_json_and_zip_hide_tool_rows_and_content_json(isolated_runtime, projection):
     """Share/export: de rigtige /account/export + /export.zip-ruter over en rigtig gemt session."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -64,7 +67,8 @@ def test_row10_export_http_json_and_zip_hide_tool_rows_and_content_json(isolated
         chat_sessions.append_chat_message(
             session_id=sid, role='assistant', content='Synligt svar',
             content_json=json.dumps([{'type': 'tool_use', 'id': 't1', 'name': 'x', 'input': {'a': SENTINEL + '-BLOCK'}}]))
-        db_core.set_runtime_state_value('tool_client_projection_pilot', True)
+        db_core.set_runtime_state_value('tool_client_projection_pilot', projection)
+        db_core.set_runtime_state_value('routine_classified_source_pilot', False)
         app = FastAPI()
         app.include_router(account.router)
         client = TestClient(app)
@@ -74,24 +78,28 @@ def test_row10_export_http_json_and_zip_hide_tool_rows_and_content_json(isolated
         with zipfile.ZipFile(io.BytesIO(zp.content)) as archive:
             zipped = archive.read('data.json').decode()
         for body in (js.text, zipped):
-            assert SENTINEL not in body
+            # OFF preserves legacy export; only ON guarantees omission of unclassified payloads.
+            assert (SENTINEL in body) is (not projection)
             assert 'Synligt svar' in body
         # README lover et `redaction`-felt: det skal faktisk ligge i både JSON- og ZIP-bundtet
         for body in (js.text, zipped):
             red = json.loads(body)['redaction']
-            assert red['applied'] is True and red['tool_results_omitted'] is True
+            assert red['applied'] is True
+            assert red.get('tool_results_omitted', False) is projection
         # Lagringen er urørt: modelstien kan stadig se rækkerne.
         assert SENTINEL in str(chat_sessions.recent_chat_session_messages(sid))
     finally:
         reset_context(ctx)
 
 
+@pytest.mark.parametrize('projection', [False, True])
 @pytest.mark.asyncio
-async def test_row10_error_and_unknown_frames_never_carry_payload_to_client(monkeypatch):
+async def test_row10_error_and_unknown_frames_never_carry_payload_to_client(isolated_runtime, projection):
     """Error-vejen: fejl-/ukendte rammer fra et værktøj når aldrig klienten med nyttelast."""
-    from core.services import tool_client_projection
+    from core.runtime import db_core
     from core.services.projected_sse_output import project_sse_stream
-    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    db_core.set_runtime_state_value('tool_client_projection_pilot', projection)
+    db_core.set_runtime_state_value('routine_classified_source_pilot', False)
 
     async def source():
         yield 'event: error\ndata: ' + json.dumps({'type': 'error', 'message': SENTINEL, 'detail': {'x': SENTINEL}}) + '\n\n'
@@ -99,16 +107,19 @@ async def test_row10_error_and_unknown_frames_never_carry_payload_to_client(monk
         yield 'event: system_event\ndata: ' + json.dumps({'type': 'system_event', 'kind': 'ukendt', 'payload': {'v': SENTINEL}}) + '\n\n'
         yield 'event: done\ndata: ' + json.dumps({'type': 'done', 'status': 'completed', 'reason': SENTINEL}) + '\n\n'
     out = ''.join([f async for f in project_sse_stream(source(), trusted_run_id='visible-' + 'a' * 32)])
-    assert SENTINEL not in out
-    assert out.count('projection_omitted') == 3 and '"status": "completed"' in out.replace('":"', '": "').replace('","', '", "')
+    assert (SENTINEL in out) is (not projection)
+    assert out.count('projection_omitted') == (3 if projection else 0) and '"status": "completed"' in out.replace('":"', '": "').replace('","', '", "')
 
 
+@pytest.mark.parametrize('projection', [False, True])
 @pytest.mark.asyncio
-async def test_row10_replay_log_buffer_is_projected_on_reconnect(isolated_runtime, monkeypatch):
+async def test_row10_replay_log_buffer_is_projected_on_reconnect(isolated_runtime, projection):
     """Log-vejen: run_event_log (replay-bufferen) gemmer rå rammer; klienten ser dem kun projiceret."""
-    from core.services import run_event_log, tool_client_projection
+    from core.runtime import db_core
+    from core.services import run_event_log
     from core.services.projected_sse_output import project_sse_stream
-    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    db_core.set_runtime_state_value('tool_client_projection_pilot', projection)
+    db_core.set_runtime_state_value('routine_classified_source_pilot', False)
     run = 'visible-' + 'b' * 32
     run_event_log.create(run, 'sess-d7')
     raa = 'event: tool_call\ndata: ' + json.dumps({'type': 'tool_call', 'arguments': {'v': SENTINEL}}) + '\n\n'
@@ -121,10 +132,13 @@ async def test_row10_replay_log_buffer_is_projected_on_reconnect(isolated_runtim
         for f in frames:
             yield f
     out = ''.join([f async for f in project_sse_stream(replay(), trusted_run_id=run)])
-    assert SENTINEL not in out and 'projection_omitted' in out and '"delta"' in out
+    assert (SENTINEL in out) is (not projection)
+    assert ('projection_omitted' in out) is projection
+    assert '"delta"' in out
 
 
-def test_row10_log_records_do_not_carry_classified_result(isolated_runtime, monkeypatch, caplog):
+@pytest.mark.parametrize('projection', [False, True])
+def test_row10_log_records_do_not_carry_classified_result(isolated_runtime, monkeypatch, caplog, projection):
     """Log-vejen (logging): et klassificeret listeresultat via rigtig tool-dispatch logger ikke indholdet."""
     import logging
     from core.services import side_tasks
@@ -133,7 +147,7 @@ def test_row10_log_records_do_not_carry_classified_result(isolated_runtime, monk
     from core.tools.tool_scoping import set_tool_scope, reset_tool_scope
     from core.services import chat_sessions
     from core.identity import workspace_context
-    user, ctx = _bruger(monkeypatch, 'd7-log@example.test')
+    user, ctx = _bruger(monkeypatch, 'd7-log@example.test', projection)
     uid = user['user_id']
     monkeypatch.setattr(side_tasks, 'list_open', lambda: [
         {'owner_user_id': uid, 'title': 'Egen opgave', 'status': 'queued', 'prompt': SENTINEL}])

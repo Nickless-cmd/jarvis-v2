@@ -6,6 +6,7 @@ It stores hashes and positions, never the source text or connection nonces.
 from __future__ import annotations
 
 import hashlib
+import re
 from contextvars import ContextVar
 import threading
 import time
@@ -145,6 +146,16 @@ class SurfaceProvenance:
             _, block_index, start, end = entry[1]
             return {'surface_id': surface_id, 'revision': revision,
                     'block_index': block_index, 'start': start, 'end': end}
+
+    def public_identities(self, wire_run: str) -> list[dict]:
+        """Return only previously bound identities for an authorized run."""
+        with self._lock:
+            self._prune()
+            return [
+                {'surface_id': sid, 'revision': values[0]}
+                for (run, sid), (_, values) in self._wire.items()
+                if run == wire_run and re.fullmatch(r'[A-Za-z0-9_-]{32}', sid)
+            ]
 
     def verify_stream(self, wire_run: str, surfaces: object, capability: object) -> bool:
         if capability is None or not self.verify(wire_run, surfaces):

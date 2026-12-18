@@ -311,3 +311,55 @@ def test_legacy_confirmed_forbruges_konservativt_og_blokerer_replay(
         run_id, round_key, "target-2", operation_key="target-op",
         effect_class="non_idempotent_write", operation_scope=scope,
     ) is False
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_workflow_checkpoint_reconciles_effect_before_next_step(isolated_runtime, monkeypatch, cancelled):
+    from core.runtime.db_agent_wait import block_wakes_for_run, run_is_stopped
+    from core.services import agentic_checkpoints as checkpoints
+    from importlib import reload
+
+    run_id = f"workflow-{uuid.uuid4().hex[:8]}"
+    session_id = f"session-{run_id}"
+    scope = dict(owner="bjorn", workspace="main", target="server:ptc",
+                 session_id=session_id, mandate="workflow-mandate")
+    args = {"target": "first"}
+    op_key, operation_scope = eb.byg_operationsnoegle("receipt_mutation", args, **scope)
+    effects = []
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+
+    def dispatcher(round_key, parent, execute):
+        eb.aabn_runde(run_id, round_key, bestilt=10)
+        ctx = pd.for_run(run_id=run_id, round_key=round_key, role="owner",
+                         parent_call_id=parent, allow_mutations=True, **scope)
+        return pd.build_dispatch(ctx, execute=execute, er_afbrudt=lambda: run_is_stopped(run_id))
+
+    def lost(_name, arguments):
+        effects.append(arguments["target"])
+        raise RuntimeError("effect applied, response lost")
+
+    first_round = f"{run_id}:round:0"
+    first = dispatcher(first_round, "first", lost)
+    with pytest.raises(RuntimeError):
+        first(Call(1, "receipt_mutation", args))
+    assert effects == ["first"]
+    checkpoints.save_checkpoint(run_id=run_id, session_id=session_id, user_message="workflow",
+        provider="mock", model="mock", round_index=0, phase="interrupted", exchanges=[],
+        partial_text="first dispatched", evidence={"operation_key": op_key})
+    if cancelled:
+        block_wakes_for_run(run_id=run_id)
+    assert reload(checkpoints).latest_for_session(session_id)["evidence"]["operation_key"] == op_key
+    receipt = _add_verifier(run_id, first_round, operation_scope, run_id,
+        target_call="first-1", target_operation=op_key, conclusion="confirmed_applied")
+    _reconcile(run_id, "first-1", op_key, receipt, "confirmed_applied")
+    assert _row(run_id, "first-1")[:3] == (1, "confirmed_applied", 1)
+
+    def apply(_name, arguments):
+        effects.append(arguments["target"])
+        return {"status": "ok"}
+
+    resumed = dispatcher(f"{run_id}:round:1", "resumed", apply)
+    assert not resumed(Call(1, "receipt_mutation", args)).ok
+    next_step = resumed(Call(2, "receipt_mutation", {"target": "second"}))
+    assert next_step.ok is (not cancelled)
+    assert effects == (["first"] if cancelled else ["first", "second"])

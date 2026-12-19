@@ -12,6 +12,9 @@ bærer vokabularet og de strukturelle krav, men ikke hver enkelt props-nøgle fo
 hver af de 47 elementer. Det der står nedenfor er målt; det er markeret hvor det
 er udledt.
 
+*(19/12-2026: den del der kan måles — props læst via `getPropertyValue` — er
+udtrukket til `docs/DIL_EGENSKABSTABEL.md`.)*
+
 ---
 
 ## 1. Envelope — DIL v2-roden

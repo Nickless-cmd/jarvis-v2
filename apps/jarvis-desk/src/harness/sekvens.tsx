@@ -161,7 +161,6 @@ function Harness() {
         <RaekkeTranskript
           blocks={trin.blocks}
           streaming={trin.streaming}
-          finalAnswerStarted={trin.finalAnswerStarted}
           arbejdeEfterSvar={trin.arbejdeEfterSvar}
           beskedId="harness-besked"
           runId="harness-run"

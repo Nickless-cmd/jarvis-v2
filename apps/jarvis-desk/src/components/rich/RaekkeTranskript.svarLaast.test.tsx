@@ -19,7 +19,8 @@ const kald: ContentBlock = {
   type: 'tool_use', id: 't1', name: 'read_file', input: { path: '/x' }, status: 'done',
 }
 
-const svar: ContentBlock = { type: 'text', text: 'Svaret.' }
+// Runtime stempler svaret ved fødslen (reduceren: phase=final_answer efter final_answer_start).
+const svar: ContentBlock = { type: 'text', text: 'Svaret.', phase: 'final_answer' }
 
 function vis(props: { finalAnswerStarted?: boolean; arbejdeEfterSvar?: boolean }, blokke: ContentBlock[] = [kald, svar]) {
   return render(

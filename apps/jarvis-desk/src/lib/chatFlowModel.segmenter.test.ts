@@ -116,14 +116,14 @@ describe('INVARIANT 2 — placeringen er stabil', () => {
     expect(model.segmenter.map((s) => s.slags)).toEqual(['runde'])
   })
 
-  it('DOCUMENTERET BEGRÆNSNING: en blok UDEN phase følger stadig placeringen', () => {
-    // Det er den åbne grænse fra DEVLOG: umærkede persisterede blokke har
-    // ingen autoritativ semantik, så `final_answer_start` flytter dem.
+  it('transportflaget alene flytter aldrig en umærket blok — kun blokkens egen runtime-metadata afgør', () => {
+    // Klienten opfinder ikke en levering: `final_answer_start` er et transportsignal, og reduceren
+    // stempler de blokke der fødes efter det. En umærket blok ændrer ikke rolle af at flaget skifter.
     const foer = svar([kald('k1'), tekst('umærket')], { finalAnswerStarted: false })
-    expect(foer.segmenter.at(-1)!.slags).toBe('runde')
-
     const efter = svar([kald('k1'), tekst('umærket')], { finalAnswerStarted: true })
-    expect(efter.segmenter.at(-1)!.slags).toBe('besvarelse')
+    expect(efter.segmenter.map((s) => s.slags)).toEqual(foer.segmenter.map((s) => s.slags))
+    const stemplet = svar([kald('k1'), tekst('stemplet', 'final_answer')], { finalAnswerStarted: true })
+    expect(stemplet.segmenter.at(-1)!.slags).toBe('besvarelse')
   })
 })
 

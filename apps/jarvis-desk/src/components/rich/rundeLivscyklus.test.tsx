@@ -34,7 +34,7 @@ function raekkefoelge(c: HTMLElement): string[] {
 
 describe('Code mode: sene runder bevarer deres plads', () => {
   beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-  const tegn = () => render(<RaekkeTranskript blocks={TUR} streaming={false} svarRuller={false} finalAnswerStarted />)
+  const tegn = () => render(<RaekkeTranskript blocks={TUR} streaming={false} svarRuller={false} />)
 
   it('lukket hoved: runderne er samlet (inert), åbent hoved: de er synlige på deres egen plads', () => {
     const { container } = tegn()
@@ -57,7 +57,7 @@ describe('Code mode: sene runder bevarer deres plads', () => {
 
   it('hovedet kan foldes ud selv når ALT arbejde ligger efter svaret', () => {
     const kunSene = [text('SYNTESE-A', true), tool('R1'), text('SYNTESE-B')]
-    const { container } = render(<RaekkeTranskript blocks={kunSene} streaming={false} svarRuller={false} finalAnswerStarted />)
+    const { container } = render(<RaekkeTranskript blocks={kunSene} streaming={false} svarRuller={false} />)
     expect(container.querySelector('.rv-tur')).not.toBeNull()
     fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelector('.rv-sen-runde')!.getAttribute('data-samles')).toBe('false')

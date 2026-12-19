@@ -62,7 +62,6 @@ function vis(props: {
       <RaekkeTranskript
         blocks={props.blocks ?? []}
         streaming={props.streaming ?? true}
-        finalAnswerStarted={props.finalAnswerStarted}
         arbejdeEfterSvar={props.arbejdeEfterSvar}
         workingStep={props.workingStep}
       />

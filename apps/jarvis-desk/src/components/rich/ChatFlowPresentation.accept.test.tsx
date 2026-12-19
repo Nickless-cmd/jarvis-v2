@@ -279,11 +279,14 @@ describe('accepttest — én tur gennem hele forløbet', () => {
     // findes først når runden foldes ud. Den gamle måling talte 0 og fejlede
     // på en adfærd der var rigtig — den målte rendererens interne valg, ikke
     // ejerskabet. Kontrakten er den samme: præcis ÉN beholder ejer arbejdet.
+    // Det åbne/foldede hoved kan nu bære de TIDLIGE runder (delt projektion), så vi tæller den SENE
+    // runde: den findes præcis én gang, i hale-containeren, og aldrig også i hovedets detaljer.
     const runder = view.container.querySelectorAll('.rv-arbejdsrunde')
-    expect(runder.length).toBe(1)
-    expect(
-      runder[0]!.closest('[data-segment="runde"][data-plassering="efter"]'),
-    ).not.toBeNull()
+    const iHale = view.container.querySelectorAll('[data-segment="runde"][data-plassering="efter"] .rv-arbejdsrunde')
+    expect(iHale.length).toBe(1)
+    const iHoved = view.container.querySelectorAll('.chat-flow-work-details .rv-arbejdsrunde')
+    expect(runder.length).toBe(iHale.length + iHoved.length)
+    expect([...iHoved].some((e) => e.closest('[data-segment="runde"][data-plassering="efter"]'))).toBe(false)
     // Og hale-containeren ER den der ejer den.
     expect(view.container.querySelector('[data-segment="runde"][data-plassering="efter"]')).not.toBeNull()
     expect(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { initialStreamState, streamReducer } from './streamReducer'
 import type { StreamEvent } from './sseProtocol'
-import { terminalContentVisible } from './terminalDelivery'
+import { projectRounds } from './roundPresentation'
 
 const event = (kind: string, payload: Record<string, unknown>): StreamEvent =>
   ({ type: 'system_event', kind, payload: { run_id: 'r1', ...payload } })
@@ -14,13 +14,14 @@ describe('independent content, round and terminal delivery boundaries', () => {
   it('creates the terminal content slot before any following frame can paint', () => {
     let state = streamReducer(initialStreamState(), start)
     state = streamReducer(state, { type: 'content_block_start', index: 0,
-      content_block: { type: 'text', text: 'An earlier partial answer', phase: 'final_answer' } })
+      // Runtime-prosa bærer sin runde; en heuristisk final_answer-fase på den er ikke en levering.
+      content_block: { type: 'text', text: 'An earlier partial answer', phase: 'final_answer', round_key: 'r1:round:0' } })
     state = streamReducer(state, event('final_answer_start', { content_index: 1 }))
     expect(state.finalAnswerStarted).toBe(true)
-    expect(terminalContentVisible(state.blocks, state.finalAnswerStarted)).toBe(false)
+    expect(projectRounds({ blocks: state.blocks, phase: 'working' }).answerStarted).toBe(false)
     state = streamReducer(state, { type: 'content_block_start', index: 1,
-      content_block: { type: 'text', text: 'F', phase: 'final_answer', delivery: 'terminal' } })
-    expect(terminalContentVisible(state.blocks, state.finalAnswerStarted)).toBe(true)
+      content_block: { type: 'text', text: 'F', phase: 'final_answer', delivery: 'terminal', round_key: 'r1:round:1' } })
+    expect(projectRounds({ blocks: state.blocks, phase: 'working' }).answerStarted).toBe(true)
   })
   it('streams explicit answer segments without declaring terminal delivery', () => {
     let state = streamReducer(initialStreamState(), start)

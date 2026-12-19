@@ -225,31 +225,92 @@ describe('roundPresentation — normalisering af gammelt input', () => {
   })
 })
 
-describe('roundPresentation — answerDeclared-normalizer', () => {
-  const blocks = [
-    { type: 'tool_use', id: 't', name: 'read_file', input: {}, status: 'done' },
-    { type: 'text', text: 'Svar' },
-  ] as ContentBlock[]
-  it('runtime-fase uden blokstempel: grænse efter sidste kald, men kun synligt tegn folder', () => {
-    const hidden = projectRounds({ blocks, visibleBlocks: [blocks[0]!, { type: 'text', text: '' }] as ContentBlock[], phase: 'working', answerDeclared: true })
-    expect(hidden.boundaryIndex).toBe(1)
-    expect(hidden.answerStarted).toBe(false)
-    expect(hidden.headOpen).toBe(true)
-    const shown = projectRounds({ blocks, phase: 'working', answerDeclared: true })
-    expect(shown.answerStarted).toBe(true)
-    expect(shown.headOpen).toBe(false)
-  })
-  it('ignoreres når blokkene selv bærer grænsen', () => {
-    const stamped = [blocks[0]!, { type: 'text', text: 'A', delivery: 'terminal' }, { type: 'text', text: 'B' }] as ContentBlock[]
-    expect(projectRounds({ blocks: stamped, phase: 'working', answerDeclared: true }).boundaryIndex).toBe(1)
-  })
-})
-
 describe('roundPresentation — type-guard', () => {
   it('projektion er et RoundPresentation', () => {
     const p: RoundPresentation = projectRounds({ blocks: [], phase: 'working' })
     // UF-V01: hovedet er synligt fra start mens turen arbejder, uden runde endnu.
     expect(p.nodes.map(n => n.kind)).toEqual(['head'])
     expect(p.activeRoundKey).toBeNull()
+  })
+})
+
+describe('roundPresentation — leveringskontrakten for flader', () => {
+  const work = tool(0)
+  const answer = text('Svaret', { code_answer_start: true, blokId: 'A' })
+  const surface = (extra: Record<string, unknown> = {}): ContentBlock => ({ type: 'image', url: 'c.png', ...extra }) as unknown as ContentBlock
+  const surfaceOf = (p: RoundPresentation) => p.nodes.filter(n => n.kind === 'surface')[0] as Extract<PresentationNode, { kind: 'surface' }>
+
+  it('1. produceret men ikke leveret: arbejdsartefakt i arbejdsrunden, selv når den ankommer efter sidste kald', () => {
+    const s = surfaceOf(projectRounds({ blocks: [work, surface(), answer], phase: 'settled' }))
+    expect(s.delivered).toBe(false)
+    expect(s.artifactStatus).toBe('produced')
+    expect(s.slotVisible).toBe(false)
+  })
+
+  it('2. autoritativt leveret før første svartekst: del af svaret, og folden udløses når den er synlig', () => {
+    const blocks = [work, surface({ delivery: 'terminal' }), answer]
+    const p = projectRounds({ blocks, phase: 'working' })
+    expect(surfaceOf(p).delivered).toBe(true)
+    expect(surfaceOf(p).slotVisible).toBe(true)
+    expect(p.boundaryIndex).toBe(1)
+    expect(p.answerStarted).toBe(true)
+    expect(p.headOpen).toBe(false)
+    // Ikke synlig endnu (pacerens frontier) → ingen fold.
+    const hidden = projectRounds({ blocks, visibleBlocks: [work], phase: 'working' })
+    expect(hidden.answerStarted).toBe(false)
+    expect(hidden.headOpen).toBe(true)
+  })
+
+  it('2b. leveret flade bevares på serverens placering efter svaret, også i en afsluttet tur', () => {
+    const p = projectRounds({ blocks: [work, answer, surface()], phase: 'settled' })
+    expect(surfaceOf(p).delivered).toBe(true)
+  })
+
+  it('3. afbrudt/fejlet før levering: arbejdsartefakt med korrekt status, aldrig en falsk leverance', () => {
+    const cancelled = surfaceOf(projectRounds({ blocks: [work, surface()], phase: 'cancelled' }))
+    const failed = surfaceOf(projectRounds({ blocks: [work, surface()], phase: 'failed' }))
+    expect([cancelled.delivered, cancelled.artifactStatus]).toEqual([false, 'interrupted'])
+    expect([failed.delivered, failed.artifactStatus]).toEqual([false, 'failed'])
+  })
+
+  it('identiske metadata giver identisk placering uanset om fladen står før eller efter første tekst', () => {
+    const before = surfaceOf(projectRounds({ blocks: [work, surface(), answer], phase: 'settled' }))
+    const after = surfaceOf(projectRounds({ blocks: [work, surface(), tool(1), answer], phase: 'settled' }))
+    expect(before.delivered).toBe(after.delivered)
+  })
+
+  it('en tur uden arbejde: en flade hører til det direkte svar', () => {
+    const p = projectRounds({ blocks: [surface(), text('Her', { phase: 'final_answer' })], phase: 'settled' })
+    expect(surfaceOf(p).delivered).toBe(true)
+  })
+})
+
+describe('roundPresentation — blokkens semantik kommer fra runtime, ikke fra placeringen', () => {
+  const kald = (id: string): ContentBlock => ({ type: 'tool_use', id, name: 'bash', input: {} }) as ContentBlock
+  const tekst = (t: string, phase?: 'commentary' | 'final_answer'): ContentBlock =>
+    (phase ? { type: 'text', text: t, phase } : { type: 'text', text: t }) as ContentBlock
+  const roller = (blocks: ContentBlock[], phase: 'working' | 'settled' = 'settled') =>
+    projectRounds({ blocks, phase }).nodes.filter(n => n.kind === 'answer' || n.kind === 'synthesis').map(n => n.kind)
+
+  it('et slutsvar med phase=final_answer bliver aldrig arbejde, heller ikke når en ny runde kommer efter', () => {
+    const foer = [kald('t1'), tekst('Svaret', 'final_answer')]
+    expect(roller(foer)).toEqual(['answer'])
+    expect(roller([...foer, kald('t2')])).toEqual(['answer'])
+  })
+  it('phase=commentary er arbejde uanset hvor den står', () => {
+    expect(roller([kald('t1'), tekst('Jeg tjekker det.', 'commentary')], 'working')).toEqual(['synthesis'])
+  })
+  it('før grænsen er commentary arbejde; efter den deklarerede grænse er al tekst svar (grænsen flytter sig aldrig)', () => {
+    expect(roller([kald('t1'), tekst('a', 'commentary'), kald('t2'), tekst('S', 'final_answer'), kald('t3'), tekst('m', 'commentary')]))
+      .toEqual(['synthesis', 'answer', 'answer'])
+  })
+  it('en kaldfri tur uden stempel er rent svar, også live', () => {
+    expect(roller([tekst('Hej')], 'working')).toEqual(['answer'])
+  })
+  it('en afsluttet tur helt uden stempel får grænsen fra sin afslutning', () => {
+    expect(roller([kald('t1'), tekst('Svaret')])).toEqual(['answer'])
+  })
+  it('en live tur uden stempel gætter ikke et svar', () => {
+    expect(roller([kald('t1'), tekst('Måske')], 'working')).toEqual(['synthesis'])
   })
 })

@@ -167,7 +167,6 @@ function Maaleflade() {
         <RaekkeTranskript
           blocks={t.blokke}
           streaming={t.streaming}
-          finalAnswerStarted={t.finalAnswerStarted}
           beskedId="maaling-1"
           runId="maaling-run"
         />

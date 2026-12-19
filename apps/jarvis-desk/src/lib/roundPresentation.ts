@@ -16,7 +16,7 @@
  * felter med hver sin betydning — de må aldrig slås sammen.
  */
 import type { ContentBlock } from './sseProtocol'
-import { answerBoundaryIndex, finishedAnswerIndex } from './codeTurnPresentation'
+import { answerBoundaryIndex, finishedAnswerIndex, hasRuntimeAnswerContract } from './codeTurnPresentation'
 
 /** Runtime-leveringsfase for turen. Kun 'working' er live; resten er terminalt. */
 export type RoundRuntimePhase = 'working' | 'settled' | 'failed' | 'cancelled'
@@ -29,12 +29,6 @@ export interface RoundPresentationInput {
   phase: RoundRuntimePhase
   /** Brugerens manuelle disclosure; null/undefined = automatisk. */
   manualOpen?: boolean | null
-  /**
-   * Kompatibilitets-normalizer: runtime-fasen siger at svaret er begyndt, men blokkene
-   * bærer intet svarstempel (ældre relay / persisteret input). Grænsen bliver da første
-   * tekst/leverance efter sidste værktøjskald. Aldrig brugt når blokkene selv har grænsen.
-   */
-  answerDeclared?: boolean
 }
 
 export type RoundSlot = 'early' | 'late'
@@ -65,8 +59,10 @@ export interface AnswerNode extends NodeBase { kind: 'answer'; blockIndex: numbe
 export interface SurfaceNode extends NodeBase {
   kind: 'surface'
   blockIndex: number
-  /** false = arbejdsartefakt før svargrænsen. */
+  /** true = autoritativt leveret af runtime (del af svaret). false = arbejdsartefakt. */
   delivered: boolean
+  /** Kun når `delivered` er false: hvordan artefaktet endte (ikke en falsk leverance). */
+  artifactStatus?: SurfaceArtifactStatus
 }
 export type PresentationNode = HeadNode | RoundNode | SynthesisNode | AnswerNode | SurfaceNode
 
@@ -84,6 +80,20 @@ export interface RoundPresentation {
 }
 
 const SURFACE_TYPES = new Set(['image', 'image_generation_call', 'video', 'file'])
+
+/**
+ * Leveringskontrakten for flader (ejerens kontrakt). En flades placering afgøres ALDRIG af
+ * om den ankommer før eller efter svarets første tekst, men af runtimes leveringsmetadata:
+ *  1. produceret, ikke leveret      → arbejdsartefakt i arbejdsrunden
+ *  2. autoritativt leveret          → besvarelse, bevaret på serverens placering
+ *  3. afbrudt/fejlet før levering   → arbejdsartefakt med korrekt status
+ * Klienten opfinder ingen levering og tilbagefører ingen leveret flade til folden.
+ */
+function surfaceStamped(b: ContentBlock | undefined): boolean {
+  return !!b && SURFACE_TYPES.has(b.type) && (b as { delivery?: string }).delivery === 'terminal'
+}
+
+export type SurfaceArtifactStatus = 'produced' | 'interrupted' | 'failed'
 
 function textVisible(visible: readonly ContentBlock[], i: number): boolean {
   const b = visible[i]
@@ -114,11 +124,26 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
   const explicitBoundary = boundary >= 0
   if (boundary < 0 && !working) boundary = finishedAnswerIndex(blocks)
   const hasTools = blocks.some(b => b?.type === 'tool_use')
-  if (boundary < 0 && input.answerDeclared) {
+  const runtimeContract = hasRuntimeAnswerContract(blocks)
+  // Persisteret tur helt uden runtime-stempel (hverken fase, roundKey eller terminal): den afsluttede
+  // tur bærer selv sin grænse — første ikke-tomme prosa efter sidste værktøjskald (afledt af turens
+  // terminale fase, ikke af nogen adapter).
+  let legacyBoundary = false
+  if (boundary < 0 && !working && hasTools && !runtimeContract) {
     let lastTool = -1
     blocks.forEach((b, i) => { if (b?.type === 'tool_use') lastTool = i })
-    boundary = blocks.findIndex((b, i) => i > lastTool && (b?.type === 'text' ? b.text.trim().length > 0 : !!b && SURFACE_TYPES.has(b.type)))
+    legacyBoundary = true
+    boundary = blocks.findIndex((b, i) => i > lastTool && b?.type === 'text' && b.phase !== 'commentary' && b.text.trim().length > 0)
   }
+  // En almindelig flerblokssvar uden arbejde har ingen arbejdsgrænse der kan skjule tidligere prosa:
+  // hele beskeden er svar.
+  if (!hasTools && !runtimeContract && boundary >= 0 && !blocks.some(b => b?.type === 'text' && b.delivery === 'terminal')) {
+    const first = blocks.findIndex(b => b?.type === 'text')
+    if (first >= 0 && first < boundary) boundary = first
+  }
+  // En flade runtime udtrykkeligt har stemplet som leveret ER svarets begyndelse, også før første tekst.
+  const stampedSurface = blocks.findIndex(surfaceStamped)
+  if (stampedSurface >= 0 && (boundary < 0 || stampedSurface < boundary)) boundary = stampedSurface
 
   // ── Opdel i arbejdsstrækninger (runder) og enkeltnoder.
   type Draft =
@@ -155,7 +180,9 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
     }
   }
 
-  const headOpen = input.manualOpen ?? (working && !answerStarted)
+  // Åbent mens turen arbejder, og mens et deklareret svar endnu ikke er synligt (pacerens hale efter
+  // transportens slutning): hovedet folder først når det leverede indhold faktisk bliver synligt.
+  const headOpen = input.manualOpen ?? ((working || boundary >= 0) && !answerStarted)
 
   // ── Aktiv runde: kun den sidste, kun mens turen arbejder, og kun hvis intet
   // senere indhold er blevet synligt (aktiv-linjen viger for første synlige tegn).
@@ -175,7 +202,7 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
   const earlyRoundKeys: string[] = []
   for (const d of drafts) {
     if (d.t === 'round') {
-      const slot: RoundSlot = boundary >= 0 && d.first > boundary ? 'late' : 'early'
+      const slot: RoundSlot = boundary >= 0 && !legacyBoundary && d.first > boundary ? 'late' : 'early'
       const active = d.roundKey === activeRoundKey
       if (slot === 'early') earlyRoundKeys.push(d.roundKey)
       nodes.push({
@@ -187,16 +214,19 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
     } else if (d.t === 'text') {
       const b = blocks[d.i]!
       const key = `text:${blockId(b) ?? blockRoundKey(b) ?? 'i'}:${blockId(b) ? '' : d.i}`
-      const isAnswer = boundary >= 0 ? d.i >= boundary : !hasTools
+      const isAnswer = boundary >= 0 ? d.i >= boundary : (!hasTools && !runtimeContract)
       if (isAnswer) nodes.push({ kind: 'answer', key, blockIndex: d.i, slotVisible: true })
       else if (standaloneAllowed && (b as { phase?: string }).phase === 'commentary') nodes.push({ kind: 'synthesis', key, blockIndex: d.i, owner: 'standalone', slotVisible: true })
       else nodes.push({ kind: 'synthesis', key, blockIndex: d.i, owner: 'head', slotVisible: headOpen })
     } else {
       const b = blocks[d.i]!
-      const delivered = boundary >= 0 && d.i > boundary
+      // Leveret = runtimes eget stempel, eller placeret af serveren i svarområdet efter den
+      // deklarerede grænse, eller en tur uden arbejde (intet arbejde fladen kan tilhøre).
+      const delivered = surfaceStamped(b) || (boundary >= 0 && d.i > boundary) || !hasTools
+      const artifactStatus: SurfaceArtifactStatus = phase === 'failed' ? 'failed' : phase === 'cancelled' ? 'interrupted' : 'produced'
       nodes.push({
         kind: 'surface', key: `surface:${blockId(b) ?? `i${d.i}`}`, blockIndex: d.i,
-        delivered, slotVisible: delivered || headOpen,
+        delivered, ...(delivered ? {} : { artifactStatus }), slotVisible: delivered || headOpen,
       })
     }
   }

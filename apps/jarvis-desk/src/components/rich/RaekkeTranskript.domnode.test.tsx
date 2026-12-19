@@ -45,13 +45,13 @@ describe('RaekkeTranskript — DOM-node over fase-skiftet', () => {
     const svar = 'Det er svaret.'
     const blocks = tur(svar)
 
-    const view = render(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted={false} />)
+    const view = render(<RaekkeTranskript blocks={blocks} streaming />)
     const foer = nodeMedTekst(view.container, svar)
     const foerForaelder = foer?.parentElement?.className ?? '(ingen)'
     const foerIArbejde = !!foer?.closest('.rv-gruppe')
     const foerISvar = !!foer?.closest('.rv-svar')
 
-    view.rerender(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted />)
+    view.rerender(<RaekkeTranskript blocks={blocks} streaming />)
     const efter = nodeMedTekst(view.container, svar)
     const efterForaelder = efter?.parentElement?.className ?? '(ingen)'
     const efterIArbejde = !!efter?.closest('.rv-gruppe')
@@ -73,10 +73,10 @@ describe('RaekkeTranskript — DOM-node over fase-skiftet', () => {
   it('MAALER: hvor mange tekst-noder indeholder svaret foer vs efter?', () => {
     const svar = 'Det er svaret.'
     const blocks = tur(svar)
-    const view = render(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted={false} />)
+    const view = render(<RaekkeTranskript blocks={blocks} streaming />)
     const foerAntal = view.container.querySelectorAll('.rv-svar').length
     const foerArbejdeAntal = view.container.querySelectorAll('.rv-gruppe').length
-    view.rerender(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted />)
+    view.rerender(<RaekkeTranskript blocks={blocks} streaming />)
     const efterAntal = view.container.querySelectorAll('.rv-svar').length
     const efterArbejdeAntal = view.container.querySelectorAll('.rv-gruppe').length
 

@@ -114,6 +114,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
       // fra tråden efter reload.
       out.push({
         type: 'image',
+        ...(b.delivery === 'terminal' ? { delivery: 'terminal' as const } : {}),
         ...(trustedCards && typeof b.attachment_id === 'string' ? { scopedReference: true as const } : {}),
         src: b.src != null ? String(b.src) : undefined,
         alt: b.alt != null ? String(b.alt) : undefined,
@@ -129,6 +130,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
       // `VideoBlock` kan hente den med token ved visning.
       out.push({
         type: 'video',
+        ...(b.delivery === 'terminal' ? { delivery: 'terminal' as const } : {}),
         src: b.src != null ? String(b.src) : undefined,
         alt: b.alt != null ? String(b.alt) : undefined,
         attachment_id: b.attachment_id != null ? String(b.attachment_id) : undefined,
@@ -144,6 +146,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
       // den, og filen Jarvis lagde ud nåede aldrig skærmen (målt 15/9-2026).
       out.push({
         type: 'file',
+        ...(b.delivery === 'terminal' ? { delivery: 'terminal' as const } : {}),
         filename: String(b.filename ?? 'fil'),
         url: b.url != null ? String(b.url) : undefined,
         attachment_id: b.attachment_id != null ? String(b.attachment_id) : undefined,

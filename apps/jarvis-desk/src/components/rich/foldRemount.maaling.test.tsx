@@ -133,7 +133,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
   it('code mode: manuel udfoldning overlever rerender, men IKKE remount', () => {
     const a = render(
       <RaekkeTranskript
-        blocks={ARBEJDE} streaming={false} finalAnswerStarted={false}
+        blocks={ARBEJDE} streaming={false}
       />,
     )
     expect(foldTilstand(a.container)).toBe('false')
@@ -143,7 +143,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
 
     a.rerender(
       <RaekkeTranskript
-        blocks={ARBEJDE} streaming={false} finalAnswerStarted={false}
+        blocks={ARBEJDE} streaming={false}
         tokens={4711}
       />,
     )
@@ -153,7 +153,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
     cleanup()
     const b = render(
       <RaekkeTranskript
-        blocks={ARBEJDE} streaming={false} finalAnswerStarted={false}
+        blocks={ARBEJDE} streaming={false}
       />,
     )
     const efterRemount = foldTilstand(b.container)
@@ -183,7 +183,8 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
     // VENDT 14/11-2026: der er intet hoved at folde mens turen kører, så
     // brugeren kan ikke folde sammen midt i den. Arbejdsdetaljerne vises
     // først når turen er slut og hovedet findes.
-    expect(live.container.querySelector('.chat-flow-work-details')).toBeNull()
+    // (Delt projektion: hovedet er åbent mens arbejdet kører, så detaljerne står i det.)
+    expect(live.container.querySelector('.chat-flow-work-details')).not.toBeNull()
 
     // Streamen slutter. ChatView afmonterer den levende række og monterer den
     // persisterede besked fra historikken (nyt element, `key={m.id}`).
@@ -280,7 +281,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
 
   it('code mode: manuel udfoldning overlever remount når nøglen er sat', () => {
     const a = render(
-      <RaekkeTranskript blocks={ARBEJDE} streaming={false} finalAnswerStarted={false} runId="visible-abc123" />,
+      <RaekkeTranskript blocks={ARBEJDE} streaming={false} runId="visible-abc123" />,
     )
     expect(foldTilstand(a.container)).toBe('false')
     klikFold(a.container)
@@ -288,7 +289,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
 
     cleanup()
     const b = render(
-      <RaekkeTranskript blocks={ARBEJDE} streaming={false} finalAnswerStarted={false} runId="visible-abc123" />,
+      <RaekkeTranskript blocks={ARBEJDE} streaming={false} runId="visible-abc123" />,
     )
     const efter = foldTilstand(b.container)
     console.log(`[MED NØGLE code] remount=${efter} → ${efter === 'true' ? 'OVERLEVER' : 'NULSTILLES'}`)

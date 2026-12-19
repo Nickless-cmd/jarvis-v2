@@ -14,12 +14,12 @@ const blocks: ContentBlock[] = [
 ]
 describe('late round exit preserves the answer', () => {
   it('waits for pacing, then collapses only work and keeps each text container', () => {
-    const view = render(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted svarRuller />)
+    const view = render(<RaekkeTranskript blocks={blocks} streaming svarRuller />)
     const texts = [...view.container.querySelectorAll('.rv-svar-tekst')]
     expect(texts.map(x => x.textContent)).toEqual(['Original answer', 'Synthesis A', 'Synthesis B'])
-    view.rerender(<RaekkeTranskript blocks={blocks} streaming={false} finalAnswerStarted svarRuller />)
+    view.rerender(<RaekkeTranskript blocks={blocks} streaming={false} svarRuller />)
     expect([...view.container.querySelectorAll('.rv-sen-runde')].every(x => x.getAttribute('data-samles') === 'false')).toBe(true)
-    view.rerender(<RaekkeTranskript blocks={blocks} streaming={false} finalAnswerStarted svarRuller={false} />)
+    view.rerender(<RaekkeTranskript blocks={blocks} streaming={false} svarRuller={false} />)
     expect([...view.container.querySelectorAll('.rv-sen-runde')].every(x => x.getAttribute('data-samles') === 'true')).toBe(true)
     expect([...view.container.querySelectorAll('.rv-svar-tekst')]).toEqual(texts)
     expect(texts.map(x => x.textContent)).toEqual(['Original answer', 'Synthesis A', 'Synthesis B'])

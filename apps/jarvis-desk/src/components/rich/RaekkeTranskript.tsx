@@ -27,7 +27,6 @@ import { FoldPil, TitelCrossfade, TurHoved } from './TurHoved'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
 import { projectRounds } from '../../lib/roundPresentation'
-import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
 import { laesTitelVariant } from '../../lib/titelVariant'
 import { efterfoelgerSynlig, rundeTilstande, samlRunder, type RundeTilstand } from '../../lib/rundeModel'
@@ -45,7 +44,6 @@ import { useFoldHukommelse } from '../../lib/foldHukommelse'
 import { BilledArbejdeAnimation, levendeBilledArbejde } from './ImageGeneration'
 import { JarvisRing } from '../shell/JarvisRing'
 import { RullendeCifre, RullendeTokens, RullendeUr } from '../feedback/RullendeTal'
-import { terminalContentVisible } from '../../lib/terminalDelivery'
 import { useCodeCollapsePresence } from './useCodeCollapsePresence'
 
 /** Første linje af en tanke — resten ligger i kroppen. */
@@ -751,7 +749,7 @@ function noegleForRunde(elementer: ArbejdsElement[], codeLifecycle = false): str
 }
 
 function RaekkeTranskriptImpl({
-  blocks, streaming, finalAnswerStarted = false, svarRuller, arbejdeEfterSvar = false, beskedId, runId, turId, config, rundeEtiketter,
+  blocks, streaming, svarRuller, arbejdeEfterSvar = false, beskedId, runId, turId, config, rundeEtiketter,
   elapsedMs = 0, tokens = 0, varighedSekunder = null,
   skjulAktivRunde = false, workingStep, workingStepRunde, runtimeBlokke,
 }: {
@@ -764,7 +762,6 @@ function RaekkeTranskriptImpl({
   workingStepRunde?: string | null
   blocks: ContentBlock[]
   streaming: boolean
-  finalAnswerStarted?: boolean
   /** Ruller svaret stadig? Sand til det sidste tegn er vist — ogsaa efter
    *  `message_stop`, hvor paceren indhenter resten. Sene runder venter her. */
   svarRuller?: boolean
@@ -789,8 +786,6 @@ function RaekkeTranskriptImpl({
   const transcriptBlocks = inlineQuestions.length > 0
     ? blocks.filter((blok) => blok.type !== 'routine_pause_approval' && !(blok.type === 'tool_use' && blok.name === 'pause_and_ask'))
     : blocks
-  const declaredProtocol = transcriptBlocks.some((b) => b.type === 'text' && b.code_answer_protocol === 1)
-  const effectiveAnswerStarted = declaredProtocol ? codeAnswerStarted(transcriptBlocks) : finalAnswerStarted
   // Kald uden svar bærer `status: 'running'` videre fra `foldToolResults`, og
   // `arbejdsTrin` gør dem til «afbrudt» når runden ikke længere er aktiv.
   // `afslutForladteKald` må IKKE bruges her: den stempler et kald som «done» så
@@ -800,7 +795,7 @@ function RaekkeTranskriptImpl({
   // `effectiveAnswerStarted` sendes ogsaa som SVAR-LAAS: naar serveren har
   // bekræftet at svaret er begyndt, maa et senere vaerktoejskald ikke flytte
   // skillelinjen og goere slutteksten til arbejde (målt 21/11-2026).
-  const { arbejde: oprindeligtArbejde, svarSektioner, kald } = opdel(transcriptBlocks, streaming && !effectiveAnswerStarted, effectiveAnswerStarted, true, !streaming && !(svarRuller ?? false))
+  const { arbejde: oprindeligtArbejde, svarSektioner, kald } = opdel(transcriptBlocks, streaming, false, true, !streaming && !(svarRuller ?? false))
   const svarSamles = !streaming && !(svarRuller ?? false)
   // ── Skriver en syntese sig lige nu? (målt 27/11-2026) ───────────────────
   //
@@ -888,13 +883,13 @@ function RaekkeTranskriptImpl({
   // nøgle: den levende række har `activeRunId`, den persisterede besked bærer
   // samme id i `run_id`. Uden nøgle opfører den sig som før (rent lokal state).
   const [aabenManuelt, setAabenManuelt] = useFoldHukommelse(runId ?? beskedId, turId)
-  // LEVERINGSLOEFTET ER DEN PRAECISE GATE (28/11-2026). `effectiveAnswerStarted`
-// svarer paa om serveren HAR erklaeret et svar; `terminalContentVisible` svarer
-// paa om den terminale levering faktisk ER synlig. Forskellen er vinduet hvor
-// `final_answer_start` er faldet, men den terminale blok endnu er tom i pacet
-// output — der maa arbejdet ikke rives vaek, for der er intet svar at folde om.
-const terminalVisible = terminalContentVisible(blocks, finalAnswerStarted)
-const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejdeEfterSvar))
+  // Foldbeslutningen ejes af den delte projektion (Unified Round) — ingen lokal gate.
+  const runde = projectRounds({
+    blocks: runtimeBlokke ?? blocks, visibleBlocks: blocks,
+    phase: streaming || arbejdeEfterSvar ? 'working' : 'settled', manualOpen: aabenManuelt,
+  })
+  // Svaret er «synligt» når projektionen siger det — ikke når et lokalt flag gør.
+  const svarRullerAktiv = svarRuller ?? (streaming && (!runde.answerStarted || arbejdeEfterSvar))
   const arbejdeKoerer = arbejdeEfterSvar || svarRullerAktiv
   // Ordhalen skal leve mens TEKSTEN ruller — ikke mens SSE-socket'en er aaben.
   // MÅLT 20/11-2026 (Bjørn: «Kan det passe farven forsvinder fra ord
@@ -923,11 +918,6 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
   // besvarelse maa ikke lukke hovedet mens den nye terminale blok stadig er tom
   // — praecis den fejl `delivery` blev indfoert for at forhindre. Er der ingen
   // terminal-slot (aeldre relay), gaelder den gamle regel uaendret.
-  // Foldbeslutningen ejes af den delte projektion (Unified Round, trin 3) — ingen lokal gate.
-  const runde = projectRounds({
-    blocks: runtimeBlokke ?? blocks, visibleBlocks: blocks,
-    phase: streaming || arbejdeKoerer ? 'working' : 'settled', manualOpen: aabenManuelt, answerDeclared: effectiveAnswerStarted,
-  })
   const aaben = runde.headOpen
   const svarBegyndt = runde.answerStarted
   // Code Mode keeps content through the actual CSS transition, including
@@ -943,7 +933,7 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
   // skjult OG hovedet vaek — det var den tomme flade.
   // Before the first model content, the animated mark carries liveness.
   // It is not a work round and must not duplicate the first real round.
-  const venterPaaModel = streaming && !effectiveAnswerStarted && !arbejdeEfterSvar
+  const venterPaaModel = streaming && !runde.answerStarted && !arbejdeEfterSvar
     && !transcriptBlocks.some((block) =>
     block.type === 'text' ? block.text.trim().length > 0
       : block.type === 'thinking' ? block.thinking.trim().length > 0

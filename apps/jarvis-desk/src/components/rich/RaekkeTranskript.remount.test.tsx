@@ -62,11 +62,11 @@ describe('RaekkeTranskript — remount ved fase-skiftet', () => {
     const blocks = tur('Det er svaret.')
 
     // Foer grænsen: teksten ligger i arbejdet, svar-containeren er tom.
-    const foer = render(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted={false} />)
+    const foer = render(<RaekkeTranskript blocks={blocks} streaming />)
     const mountsFoer = mounts.length
 
     // Graensen flyttes: samme blokke, samme tekst — kun flaget er nyt.
-    foer.rerender(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted />)
+    foer.rerender(<RaekkeTranskript blocks={blocks} streaming />)
     const mountsEfter = mounts.length
 
     // Tallet er det vi kom for. Er det 0, er der intet remount og intet at
@@ -79,9 +79,9 @@ describe('RaekkeTranskript — remount ved fase-skiftet', () => {
 
   it('MAALER: teksten staar i arbejdsomraadet foer graensen og i svar-containeren efter', () => {
     const blocks = tur('Det er svaret.')
-    const view = render(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted={false} />)
+    const view = render(<RaekkeTranskript blocks={blocks} streaming />)
     const foerTekst = view.container.textContent ?? ''
-    view.rerender(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted />)
+    view.rerender(<RaekkeTranskript blocks={blocks} streaming />)
     const efterTekst = view.container.textContent ?? ''
 
     // Maalt 19/10-2026: teksten er SYNLIG begge steder — foer graensen som

@@ -9,7 +9,7 @@ import { useTurSekunder } from '../../lib/turTid'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import '../../styles/chat-flow.css'
 import { Arbejdsforloeb } from './RaekkeTranskript'
-import { hasRuntimeAnswerContract, codeVisibleBlocks, codeAnswerStarted } from '../../lib/codeTurnPresentation'
+import { codeVisibleBlocks } from '../../lib/codeTurnPresentation'
 import { projectRounds } from '../../lib/roundPresentation'
 import { BlocksRenderer } from './BlocksRenderer'
 import { RegisteredPresentations } from './RegisteredPresentations'
@@ -155,28 +155,17 @@ export function ChatFlowPresentation({
     // der falder vi tilbage på `runId`, som er stabilt for en gemt besked.
     runId: turId ?? (turStart != null ? `tur-${turStart}` : runId),
   })
-  const explicitProtocol = hasRuntimeAnswerContract(blocks)
   const pacedBlocks = codeVisibleBlocks(blocks, paced)
   const targetSvar = blocks.flatMap((block) => block && block.type === 'text' ? [block.text] : []).join('')
   const vistSvar = pacedBlocks.flatMap((block) => block && block.type === 'text' ? [block.text] : []).join('')
   const svarFaerdigPacet = targetSvar.length > 0 && targetSvar === vistSvar
   const runKey = turId ?? runId ?? '__historical-message__'
-  // Old messages lack a wire answer anchor. Remember its source position once
-  // observed, never text equality. Explicit protocol remains authoritative.
-  const legacyAnchor = useRef<{ key: string; index: number }>({ key: '', index: -1 })
-  if (legacyAnchor.current.key !== runKey) legacyAnchor.current = { key: runKey, index: -1 }
-  const rawModel = deriveChatFlow({ blocks, workingStep, rundeEtiketter, tankeResumeer,
-    finalAnswerStarted, status, arbejdeEfterSvar })
-  if (!explicitProtocol && legacyAnchor.current.index < 0 && finalAnswerStarted) {
-    legacyAnchor.current.index = blocks.findIndex(b => b.type === 'text' && rawModel.finalBlocks.includes(b))
-  }
-  const anchor = explicitProtocol || blocks.some(b => b?.type === 'text' && b.phase === 'final_answer')
-    ? -1 : legacyAnchor.current.index
-  const anchorBlocks = (items: ContentBlock[]) => items.map((b, i) =>
-    i === anchor && b.type === 'text' ? { ...b, phase: 'final_answer' as const } : b)
-  const presentationSource = anchorBlocks(blocks)
-  const presentationBlocks = anchorBlocks(pacedBlocks)
-  const shownAnswerStarted = codeAnswerStarted(presentationBlocks)
+  // Transportens fase; klassificering, grænse og fold afgøres alene af den delte projektion.
+  const transportFase = streaming || arbejdeEfterSvar ? 'working' : 'settled'
+  const presentationSource = blocks
+  const presentationBlocks = pacedBlocks
+  const shownAnswerStarted = projectRounds({ blocks: presentationSource, visibleBlocks: presentationBlocks, phase: transportFase }).answerStarted
+  const kildeGraense = projectRounds({ blocks: presentationSource, phase: transportFase }).boundaryIndex
   const model = deriveChatFlow({ blocks: presentationBlocks, workingStep,
     rundeEtiketter, tankeResumeer, finalAnswerStarted: shownAnswerStarted, status, arbejdeEfterSvar })
   const targetModel = deriveChatFlow({ blocks: presentationSource, workingStep,
@@ -405,7 +394,7 @@ export function ChatFlowPresentation({
     // blokke, blev HELE den modtagne tekst tegnet i folden i første frame
     // (målt: 290 tegn) og faldt så til 2 i næste: et dump i folden efterfulgt
     // af en nulstilling. Rå tekst må aldrig komme uden om paceren.
-    if (explicitProtocol || !finalAnswerStarted) return null
+    if (kildeGraense >= 0 || !finalAnswerStarted) return null
     for (let i = targetModel.workBlocks.length - 1; i >= 0; i--) {
       const blok = targetModel.workBlocks[i]
       if (blok && blok.type === 'text' && blok.text.trim()) {
@@ -541,12 +530,14 @@ export function ChatFlowPresentation({
   const arbejdeKoerer = streaming || arbejdeEfterSvar
   // One disclosure controls early work and the original slots of late rounds.
   // Foldbeslutningen ejes af den delte projektion (Unified Round, trin 3) — ingen lokal gate.
-  // Kompatibilitet: transporten er slut og turen har en umærket besvarelse → svaret er erklæret.
-  const harBesvarelse = model.segmenter.some((segment) => segment.slags === 'besvarelse')
-  const aaben = projectRounds({
+  const projektion = projectRounds({
     blocks: presentationSource, visibleBlocks: presentationBlocks,
-    phase: turenKoerer ? 'working' : 'settled', manualOpen: aabenManuelt, answerDeclared: finalAnswerStarted || (!streaming && harBesvarelse),
-  }).headOpen
+    phase: transportFase, manualOpen: aabenManuelt,
+  })
+  const aaben = projektion.headOpen
+  // Den levende linje er projektionens AKTIVE runde (eller venteren før første runde) —
+  // ikke en lokal fold-gate. Den står frem uanset om hovedet er åbent.
+  const liveLinje = turenKoerer && (projektion.activeRoundKey !== null || !projektion.answerStarted)
   // Arbejdsdetaljerne under rundelinjen. Mens der arbejdes er de foldet
   // sammen som udgangspunkt — den levende linje er nok — men Bjørn kan folde
   // dem ud UNDER streaming (17/10-2026: «runde linjen under streaming bør
@@ -564,11 +555,10 @@ export function ChatFlowPresentation({
   // Nu bærer folden kun sin egen `data-aaben`, og svaret ligger under gruppen
   // i layoutet og glider op i samme bevægelse som folden kollapser. Pacing og
   // fold er uafhængige, præcis som de skal være. Ingen state, intet ur.
-  const arbejdeAabent = aktiv ? aabenManuelt === true : aaben
   // Once revealed, retain the details through the outer fold's transition.
   const detailsRunRef = useRef<string | null>(null)
-  if (arbejdeAabent) detailsRunRef.current = runKey
-  const detailsMounted = arbejdeAabent || !turenKoerer || detailsRunRef.current === runKey
+  if (aaben) detailsRunRef.current = runKey
+  const detailsMounted = aaben || !turenKoerer || detailsRunRef.current === runKey
 
   const lastPresentedSegment = [...model.segmenter].reverse().find(segment =>
     segment.blokke.some(b => b.type !== 'text' || b.text.trim().length > 0))
@@ -625,7 +615,7 @@ export function ChatFlowPresentation({
     <div className="chat-flow" data-chat-flow-mode={mode}>
       {visTurhoved ? (
           <TurHoved
-          skjult={!shownAnswerStarted && aaben && (streaming || (explicitProtocol && !svarFaerdigPacet))}
+          skjult={!shownAnswerStarted && aaben && (streaming || (kildeGraense >= 0 && !svarFaerdigPacet))}
             aaben={aaben}
             foldbar={harArbejde || harUafsluttetArbejde}
             koerer={arbejdeKoerer}
@@ -681,7 +671,7 @@ export function ChatFlowPresentation({
                 Nu styrer `visArbejdsgruppe` om indholdet FINDES, og `aaben`
                 styrer kun om det er SYNLIGT (via rammens rækkehøjde og
                 `aria-hidden`). Så glider det ud i stedet for at forsvinde. */}
-            {!arbejdeAabent && (harArbejde || turenKoerer || levendeSyntese || model.arbejdsTilstand === 'placeholder') ? (
+            {(!aaben || liveLinje) && (harArbejde || turenKoerer || levendeSyntese || model.arbejdsTilstand === 'placeholder') ? (
               <div className={`chat-flow-activity chat-flow-activity--${mode} chat-flow-activity--motion-safe`}
                 data-testid="chat-flow-activity" role="status" aria-live="polite" aria-atomic="true"
                 aria-label={[activeSynthesis, rundeTekst].filter(Boolean).join('. ')}>
@@ -694,7 +684,7 @@ export function ChatFlowPresentation({
                     monteret i samme frame som folden lukkede og bragte hele syntesens
                     højde (målt 15/12-2026: 727→1423 px i én frame) ind i rammen der
                     netop skulle glide til 0fr. */}
-                {!arbejdeAabent && levendeSyntese && turenKoerer ? (
+                {(!aaben || liveLinje) && levendeSyntese && turenKoerer ? (
                   <div className="chat-flow-live-synthesis" data-testid="chat-flow-live-synthesis"
                     aria-hidden="true">
                     <SynteseLinje tekst={levendeSyntese.tekst} noegle={levendeSyntese.noegle}
@@ -702,7 +692,7 @@ export function ChatFlowPresentation({
                       streamIndex={'streamIndex' in levendeSyntese ? levendeSyntese.streamIndex : undefined} />
                   </div>
                 ) : null}
-                {!arbejdeAabent && (rundeTekst || turenKoerer || model.arbejdsTilstand === 'placeholder') ? (
+                {(!aaben || liveLinje) && (rundeTekst || turenKoerer || model.arbejdsTilstand === 'placeholder') ? (
                   <div className="chat-flow-round" data-testid="chat-flow-round"
                     data-pacing-skjult={skjulAktivRunde ? '' : undefined}>
                     <div className="chat-flow-round-line" data-testid="chat-flow-round-line"
@@ -756,11 +746,11 @@ export function ChatFlowPresentation({
                 Prisen i de to første tilfælde holdes nede af rammen: den
                 lukkede gruppe er `display: none`, så browseren springer layout
                 og maling af undertræet over. */}
-            {foldWork.length > 0 && detailsMounted ? (
+            {foldWork.length > 0 && detailsMounted && (!turenKoerer || harRunder) ? (
               <div className="chat-flow-work-details raekkevisning">
                 <Arbejdsforloeb blocks={foldWork} streaming={streaming}
                   rundeEtiketter={rundeEtiketter} beskedId={beskedId} config={config}
-                  aktivLinje={arbejdeAabent} workingStep={workingStep} />
+                  aktivLinje={aaben} workingStep={workingStep} />
               </div>
             ) : null}
             </div>

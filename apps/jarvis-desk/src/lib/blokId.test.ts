@@ -26,6 +26,11 @@ const blokStart = (index: number, phase?: 'commentary' | 'final_answer'): Stream
   content_block: { type: 'text', text: '', ...(phase ? { phase } : {}) },
 } as StreamEvent)
 
+const kaldStart = (index: number, id: string): StreamEvent => ({
+  type: 'content_block_start', index,
+  content_block: { type: 'tool_use', id, name: 'bash', input: {} },
+} as StreamEvent)
+
 const delta = (index: number, text: string): StreamEvent => ({
   type: 'content_block_delta', index,
   delta: { type: 'text_delta', text },
@@ -126,8 +131,8 @@ describe('identiteten overlever at listen forskubber sig', () => {
     expect(foer).toHaveLength(1)
 
     // Nu udfyldes hullet på indeks 0 — et tidligere blokløb ankommer.
-    s = streamReducer(s, blokStart(0, 'commentary'))
-    s = streamReducer(s, delta(0, 'foerste blok'))
+    // (Et kald, ikke en umærket tekst: i en tur UDEN arbejde er al tekst svar, så roller ville ikke adskille.)
+    s = streamReducer(s, kaldStart(0, 'k0'))
 
     const efter = segmentIds(s)
     // To segmenter, fordi rollerne er forskellige: runde, så besvarelse.

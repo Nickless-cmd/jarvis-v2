@@ -146,8 +146,9 @@ describe('ChatFlowPresentation', () => {
     const onWorkExpanded = vi.fn()
     const blocks: ContentBlock[] = [
       { type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' },
-      { type: 'image', src: 'data:image/png;base64,AA', alt: 'Rapport' },
-      { type: 'text', text: 'Her er resultatet.' },
+      // Leveringen er runtimes stempel på fladen — ikke dens placering før svarteksten.
+      { type: 'image', src: 'data:image/png;base64,AA', alt: 'Rapport', delivery: 'terminal' },
+      { type: 'text', text: 'Her er resultatet.', phase: 'final_answer' },
     ]
     render(<ChatFlowPresentation {...common} mode="living" blocks={blocks}
       finalAnswerStarted status="working" onWorkExpanded={onWorkExpanded} />)
@@ -179,13 +180,13 @@ describe('ChatFlowPresentation', () => {
 
   it('keeps confirmed answer text visible if the run returns to tool work', () => {
     const firstTool: ContentBlock = { type: 'tool_use', id: 't1', name: 'search', input: {}, status: 'done' }
-    const firstAnswer: ContentBlock = { type: 'text', text: 'Første bekræftede svar.' }
+    const firstAnswer: ContentBlock = { type: 'text', text: 'Første bekræftede svar.', phase: 'final_answer' }
     const view = render(<ChatFlowPresentation {...common} mode="living"
       blocks={[firstTool, firstAnswer]} finalAnswerStarted />)
     expect(view.container.querySelector('.chat-flow-answer')).toHaveTextContent('Første bekræftede svar.')
 
     const secondTool: ContentBlock = { type: 'tool_use', id: 't2', name: 'read_file', input: {}, status: 'done' }
-    const secondAnswer: ContentBlock = { type: 'text', text: 'Supplerende svar.' }
+    const secondAnswer: ContentBlock = { type: 'text', text: 'Supplerende svar.', phase: 'final_answer' }
     view.rerender(<ChatFlowPresentation {...common} mode="living"
       blocks={[firstTool, firstAnswer, secondTool, secondAnswer]} finalAnswerStarted />)
 
@@ -235,8 +236,9 @@ describe('ChatFlowPresentation', () => {
     const synteser = within(gruppe).getAllByTestId('chat-flow-round-label')
     expect(synteser).toHaveLength(1)
     expect(synteser[0]).toHaveTextContent('Læste filen')
-    expect(within(gruppe).queryByText('Fandt kilden')).not.toBeInTheDocument()
-    expect(gruppe.querySelector('.chat-flow-work-details')).toBeNull()
+    // Foldbeslutningen ejes af den delte projektion: mens turen arbejder og intet svar er synligt er
+    // hovedet åbent, så detaljerne står i det — i Chat som i Code Mode (ingen Chat-særregel).
+    expect(gruppe.querySelector('.chat-flow-work-details')).not.toBeNull()
   })
 
   it('viser både den levende syntese og rundelinjen under turhovedet', () => {
@@ -344,8 +346,8 @@ describe('ChatFlowPresentation', () => {
     expect(screen.queryByTestId('chat-flow-round-fold')).not.toBeInTheDocument()
     expect(container.querySelector('.chat-flow-round-fold')).toBeNull()
     expect(container.querySelector('.chat-flow-activity button')).toBeNull()
-    // Og intet arbejde er foldet ud under turen.
-    expect(document.querySelector('.chat-flow-work-details')).toBeNull()
+    // Detaljerne står i det åbne hoved (delt projektion) — rundelinjen er stadig status uden affordances.
+    expect(document.querySelector('.chat-flow-work-details')).not.toBeNull()
   })
   it('holder den forrige syntese stående mens den næste blok er tom — intet glip', () => {
     // Bjørn 17/10-2026: «når syntese linjen forsvinder den første og et glip

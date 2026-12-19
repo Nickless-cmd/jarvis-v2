@@ -60,13 +60,13 @@ describe('synlighed gennem en tur (maaling)', () => {
 
     // Fase 2: slutbeskeden begynder — `finalAnswerStarted` bliver sand.
     view.rerender(
-      <RaekkeTranskript blocks={MED_SVAR} streaming finalAnswerStarted svarRuller />,
+      <RaekkeTranskript blocks={MED_SVAR} streaming svarRuller />,
     )
     noter(view, '2 slutbesked begyndt')
 
     // Fase 3: paceren er færdig — `svarRuller` bliver falsk, folden lukker.
     view.rerender(
-      <RaekkeTranskript blocks={MED_SVAR} streaming={false} finalAnswerStarted svarRuller={false} />,
+      <RaekkeTranskript blocks={MED_SVAR} streaming={false} svarRuller={false} />,
     )
     noter(view, '3 pacing faerdig')
 

@@ -28,7 +28,7 @@ import { SurfaceIdentities } from './SurfaceIdentities'
 import type { StreamStatus } from '../../lib/streamReducer'
 import type { ActiveChatFlowMode } from '../../lib/chatFlowApi'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
-import { codeVisibleBlocks, codeAnswerStarted } from '../../lib/codeTurnPresentation'
+import { codeVisibleBlocks } from '../../lib/codeTurnPresentation'
 import { fadeMsForRate, delayMsForFade } from '../../lib/paceFade'
 import type { MessageVote } from '../../lib/feedbackApi'
 import { FladeApiContext, FladeKontrolContext, FladePraesentationContext } from './NativeRichBlock'
@@ -93,7 +93,6 @@ function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnsw
   const codePaced = usePacedBlocksH80(blocks, streaming && !jaevn, rateUd)
   const paced = jaevn ? chatPaced : codePaced
   const visible = codeVisibleBlocks(blocks, paced)
-  const shownAnswerStarted = codeAnswerStarted(visible)
   // ── Hvornår er pacingen FÆRDIG? (målt 20/10-2026) ────────────────────────
   //
   // Code mode holdt før kun den levende række på skærmen mens `status` var
@@ -197,7 +196,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnsw
     <FladeApiContext.Provider value={config}>
       <FladePraesentationContext.Provider value={{ sessionId: sessionId ?? '', beskedId: beskedId ?? '', instans: '' }}>
   {raekker
-    ? <RaekkeTranskript blocks={visible} runtimeBlokke={blocks} streaming={presentationStreaming} finalAnswerStarted={shownAnswerStarted}
+    ? <RaekkeTranskript blocks={visible} runtimeBlokke={blocks} streaming={presentationStreaming}
         svarRuller={svarRuller}
         arbejdeEfterSvar={arbejdeEfterSvar}
         beskedId={beskedId} runId={runId} turId={turId} config={config} rundeEtiketter={rundeEtiketter}

@@ -87,7 +87,8 @@ describe('deriveChatFlow', () => {
   // svar der skrives nu og vises derfor mens det kommer.
   it('viser tekst efter det seneste arbejde som svar efter final_answer_start', () => {
     const work: ContentBlock = { type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' }
-    const text = { type: 'text' as const, text: 'Svaret skrives nu.' }
+    // Svaret bærer runtimes eget stempel — transportflaget alene afgør intet.
+    const text = { type: 'text' as const, text: 'Svaret skrives nu.', phase: 'final_answer' as const }
     const model = deriveChatFlow({ ...base, blocks: [work, text], finalAnswerStarted: true })
     expect(model.finalBlocks).toEqual([text])
     expect(model.workBlocks).toEqual([work])
@@ -136,7 +137,7 @@ describe('deriveChatFlow', () => {
   it('lader tekst før det seneste arbejde blive i arbejds-detaljerne', () => {
     const mellemregning = { type: 'text' as const, text: 'Mellemregning.' }
     const work: ContentBlock = { type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' }
-    const svar = { type: 'text' as const, text: 'Svaret.' }
+    const svar = { type: 'text' as const, text: 'Svaret.', phase: 'final_answer' as const }
     const model = deriveChatFlow({ ...base, blocks: [mellemregning, work, svar], finalAnswerStarted: true })
     expect(model.finalBlocks).toEqual([svar])
     expect(model.workBlocks).toEqual([mellemregning, work])
@@ -178,14 +179,33 @@ describe('deriveChatFlow', () => {
     expect(model.hasObservableWork).toBe(false)
   })
 
-  it('uses the final transition as authoritative and retains work details and deliveries', () => {
+  it('a surface the runtime stamped as delivered is part of the answer, even before the first answer text', () => {
     const work: ContentBlock = { type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' }
-    const image: ContentBlock = { type: 'image', src: 'data:image/png;base64,AA', alt: 'Resultat' }
-    const answer: ContentBlock = { type: 'text', text: 'Her er svaret.' }
+    const image: ContentBlock = { type: 'image', src: 'data:image/png;base64,AA', alt: 'Resultat', delivery: 'terminal' }
+    const answer: ContentBlock = { type: 'text', text: 'Her er svaret.', phase: 'final_answer' }
     const model = deriveChatFlow({ ...base, blocks: [work, image, answer], finalAnswerStarted: true })
     expect(model.workBlocks).toEqual([work])
     expect(model.finalBlocks).toEqual([image, answer])
     expect(model.hasObservableWork).toBe(true)
+  })
+
+  it('an unstamped surface produced during work stays a work artifact — arriving before the answer text does not deliver it', () => {
+    const work: ContentBlock = { type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' }
+    const image: ContentBlock = { type: 'image', src: 'data:image/png;base64,AA', alt: 'Resultat' }
+    const answer: ContentBlock = { type: 'text', text: 'Her er svaret.', phase: 'final_answer' }
+    const model = deriveChatFlow({ ...base, blocks: [work, image, answer], finalAnswerStarted: true })
+    expect(model.workBlocks).toEqual([work, image])
+    expect(model.finalBlocks).toEqual([answer])
+  })
+
+  it('an interrupted or failed turn never turns a produced surface into a delivery', () => {
+    const work: ContentBlock = { type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' }
+    const image: ContentBlock = { type: 'image', src: 'data:image/png;base64,AA', alt: 'Resultat' }
+    for (const status of ['interrupted', 'error'] as const) {
+      const model = deriveChatFlow({ ...base, blocks: [work, image], finalAnswerStarted: false, status })
+      expect(model.workBlocks).toEqual([work, image])
+      expect(model.finalBlocks).toEqual([])
+    }
   })
 
   it('does not create an empty work summary for a direct answer', () => {

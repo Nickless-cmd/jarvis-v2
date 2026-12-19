@@ -28,7 +28,7 @@ const kald = (navn: string): ContentBlock => ({
 /** Arbejde FØR svaret — så hovedet har noget at folde ud. */
 const TUR: ContentBlock[] = [
   kald('bash'),
-  { type: 'text', text: 'Svaret er rullet ud og læst færdigt.' },
+  { type: 'text', text: 'Svaret er rullet ud og læst færdigt.', phase: 'final_answer' },
 ]
 
 beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
@@ -42,7 +42,7 @@ const hoved = (c: HTMLElement) => c.querySelector('.rv-tur')
 describe('et nyt run efter slutbeskeden', () => {
   it('aabner IKKE folden igen — svaret er allerede laest', () => {
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming finalAnswerStarted svarRuller={false} />,
+      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
     )
     // Udgangspunktet: svaret er rullet ud, hovedet staar foldet sammen.
     expect(gruppeSkjult(view.container)).toBe(true)
@@ -51,7 +51,7 @@ describe('et nyt run efter slutbeskeden', () => {
     // Så starter et nyt run — serveren melder arbejde efter svaret.
     view.rerender(
       <RaekkeTranskript
-        blocks={TUR} streaming finalAnswerStarted svarRuller={false} arbejdeEfterSvar
+        blocks={TUR} streaming svarRuller={false} arbejdeEfterSvar
       />,
     )
 
@@ -61,13 +61,13 @@ describe('et nyt run efter slutbeskeden', () => {
 
   it('beholder hovedet som livstegn naar folden bliver lukket', () => {
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming finalAnswerStarted svarRuller={false} />,
+      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
     )
     expect(hoved(view.container)).not.toBeNull()
 
     view.rerender(
       <RaekkeTranskript
-        blocks={TUR} streaming finalAnswerStarted svarRuller={false} arbejdeEfterSvar
+        blocks={TUR} streaming svarRuller={false} arbejdeEfterSvar
       />,
     )
 
@@ -77,7 +77,7 @@ describe('et nyt run efter slutbeskeden', () => {
 
   it('holder brugerens sammenfoldning naar runden starter', () => {
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming finalAnswerStarted svarRuller={false} />,
+      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
     )
     const knap = hoved(view.container)
     expect(knap).toBeTruthy()
@@ -89,7 +89,7 @@ describe('et nyt run efter slutbeskeden', () => {
 
     view.rerender(
       <RaekkeTranskript
-        blocks={TUR} streaming finalAnswerStarted svarRuller={false} arbejdeEfterSvar
+        blocks={TUR} streaming svarRuller={false} arbejdeEfterSvar
       />,
     )
 
@@ -101,7 +101,7 @@ describe('et nyt run efter slutbeskeden', () => {
   it('lukker folden igen naar det nye run er slut', () => {
     const view = render(
       <RaekkeTranskript
-        blocks={TUR} streaming finalAnswerStarted svarRuller={false} arbejdeEfterSvar
+        blocks={TUR} streaming svarRuller={false} arbejdeEfterSvar
       />,
     )
     expect(gruppeSkjult(view.container)).toBe(true)
@@ -109,7 +109,7 @@ describe('et nyt run efter slutbeskeden', () => {
 
     // Runden er slut: hovedet bliver, folden bliver lukket.
     view.rerender(
-      <RaekkeTranskript blocks={TUR} streaming={false} finalAnswerStarted svarRuller={false} />,
+      <RaekkeTranskript blocks={TUR} streaming={false} svarRuller={false} />,
     )
 
     expect(gruppeSkjult(view.container)).toBe(true)
@@ -121,7 +121,7 @@ describe('et nyt run efter slutbeskeden', () => {
   // forsvandt hovedet netop i det vindue, fordi `arbejdeKoerer` var sand.
   it('beholder hovedet ogsaa naar det nye run streamer med folden lukket', () => {
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming finalAnswerStarted svarRuller={false} />,
+      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
     )
     const knap = hoved(view.container)
     expect(knap).toBeTruthy()
@@ -134,7 +134,7 @@ describe('et nyt run efter slutbeskeden', () => {
     // staar stadig. Folden skal blive lukket, og hovedet skal blive.
     view.rerender(
       <RaekkeTranskript
-        blocks={TUR} streaming finalAnswerStarted svarRuller arbejdeEfterSvar
+        blocks={TUR} streaming svarRuller arbejdeEfterSvar
       />,
     )
 

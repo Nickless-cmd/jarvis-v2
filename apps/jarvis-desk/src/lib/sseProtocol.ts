@@ -274,6 +274,8 @@ export type ContentBlock =
       // ud af `foldToolResults` og forsvandt fra tråden efter reload, selv om
       // det lå i beskeden hele tiden.
       type: 'image'
+      /** Runtime-leveringsstempel: fladen er autoritativt leveret som en del af svaret. */
+      delivery?: 'terminal'
       scopedReference?: true
       src?: string
       alt?: string
@@ -343,6 +345,7 @@ export type ContentBlock =
       // Uden typen HER ville den falde ud af `foldToolResults` efter reload —
       // præcis den fejl billederne havde indtil 15/9.
       type: 'video'
+      delivery?: 'terminal'
       src?: string
       alt?: string
       attachment_id?: string
@@ -362,6 +365,7 @@ export type ContentBlock =
       // `kilde: "published"`, men `foldToolResults` kendte ikke typen og
       // droppede den — så filen nåede aldrig skærmen.
       type: 'file'
+      delivery?: 'terminal'
       filename: string
       url?: string
       attachment_id?: string

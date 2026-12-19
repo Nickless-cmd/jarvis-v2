@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { initialStreamState, streamReducer, type StreamState } from './streamReducer'
-import { codeAnswerStarted, codeHasLateWork } from './codeTurnPresentation'
+import { projectRounds } from './roundPresentation'
 import { opdel } from './raekkeModel'
 import type { ContentBlock } from './sseProtocol'
+
+// Projektionen er den eneste kilde: «svaret er begyndt» og «sent arbejde» læses af `projectRounds`.
+const codeAnswerStarted = (blocks: readonly ContentBlock[]) => projectRounds({ blocks, phase: 'working' }).answerStarted
+const codeHasLateWork = (blocks: readonly ContentBlock[]) =>
+  projectRounds({ blocks, phase: 'working' }).nodes.some(n => n.kind === 'round' && n.slot === 'late')
+
 
 describe('explicit code protocol supersedes legacy length classification', () => {
   it('keeps pre-answer prose in work even when no tool call precedes the declaration', () => {
@@ -19,7 +25,7 @@ describe('explicit code protocol supersedes legacy length classification', () =>
     expect(codeAnswerStarted(work)).toBe(false)
     expect(opdel(work, true, true).svar).toEqual([])
     // Server stop can precede the reader reaching the declared boundary.
-    expect(opdel(work, false, false).svar).toEqual([])
+    expect(opdel(work, false, false, false, false).svar).toEqual([])
     const all: ContentBlock[] = [...work,
       { type: 'text', text: '\nOK', phase: 'commentary', code_answer_protocol: 1, code_answer_start: true },
       { type: 'tool_use', id: 'late', name: 'bash', input: {} },

@@ -88,7 +88,7 @@ describe('ChatFlowPresentation — fold uden at dumpe svaret', () => {
   })
 
   it('bevarer bekræftet tekst når turen vender tilbage til værktøjsarbejde', () => {
-    const foerste: ContentBlock[] = [arbejde, { type: 'text', text: 'Første svar.' }]
+    const foerste: ContentBlock[] = [arbejde, { type: 'text', text: 'Første svar.', phase: 'final_answer' }]
     const view = render(
       <ChatFlowPresentation blocks={foerste} mode="living" density="compact"
         streaming status="working" finalAnswerStarted runId="run-retur" />,
@@ -99,7 +99,7 @@ describe('ChatFlowPresentation — fold uden at dumpe svaret', () => {
     const anden: ContentBlock[] = [
       ...foerste,
       { type: 'tool_use', id: 't2', name: 'search', input: {}, status: 'done' },
-      { type: 'text', text: 'Supplerende svar.' },
+      { type: 'text', text: 'Supplerende svar.', phase: 'final_answer' },
     ]
     view.rerender(
       <ChatFlowPresentation blocks={anden} mode="living" density="compact"
@@ -162,7 +162,7 @@ describe('ChatFlowPresentation — rå tekst må ikke dumpe i svar-lanen', () =>
     const anden: ContentBlock[] = [
       ...foerste,
       { type: 'tool_use', id: 't2', name: 'search', input: {}, status: 'done' },
-      { type: 'text', text: 'Supplerende svar.' },
+      { type: 'text', text: 'Supplerende svar.', phase: 'final_answer' },
     ]
     view.rerender(
       <ChatFlowPresentation blocks={anden} mode="living" density="compact"
@@ -214,7 +214,7 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     // slutsvaret og kan derfor ikke bruges som syntese her (målt 22/10-2026).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const syntese: ContentBlock = { type: 'text', text: 'Læser koden', phase: 'commentary' } as ContentBlock
-    const blokke: ContentBlock[] = [arbejde, syntese, { type: 'text', text: LANG }]
+    const blokke: ContentBlock[] = [arbejde, syntese, { type: 'text', text: LANG, phase: 'final_answer' }]
     const view = render(
       <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
         streaming status="working" finalAnswerStarted runId="run-vindue" />,

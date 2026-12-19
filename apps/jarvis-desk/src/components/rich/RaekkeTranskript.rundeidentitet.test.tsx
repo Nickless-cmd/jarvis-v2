@@ -311,7 +311,7 @@ describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den akti
   const sene = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-sen-runde .rv-arbejdsrunde'))
   it('runder uden tekst imellem er én linje også efter svaret er begyndt; uden et step fortæller den kaldets egen beskrivelse (ikke «Tænker») mens næste runde tænker', () => {
     const b = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), kald('c2', R(2), { status: 'done', roundComplete: true }), tænk(R(3))]
-    const { container } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming finalAnswerStarted />)
+    const { container } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming />)
     expect(sene(container)).toHaveLength(1)                                  // R1 og R2 er én strækning; ingen «Tænker»-linje
     const sidste = sene(container)[0]!
     expect(sidste).toHaveAttribute('data-aktiv-runde')
@@ -320,10 +320,10 @@ describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den akti
   })
   it('når den næste rundes kald kommer, står den samme linje videre med det nye kalds titel', () => {
     const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]
-    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming finalAnswerStarted />)
+    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming />)
     const foerste = sene(container)[0]!
     const b = [...a, kald('c2', R(2), { status: 'running' })]
-    rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming finalAnswerStarted workingStep="Læser side-opgaven" workingStepRunde={R(2)} />)
+    rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Læser side-opgaven" workingStepRunde={R(2)} />)
     expect(sene(container)).toHaveLength(1)
     expect(sene(container)[0]).toBe(foerste)
     expect(foerste).toHaveAttribute('data-aktiv-runde')
@@ -331,7 +331,7 @@ describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den akti
   })
   it('tekst imellem lukker strækningen: den forrige linje står efterladt og en ny begynder', async () => {
     const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tekst(R(2), 'Syntese'), kald('c2', R(2), { status: 'running' })]
-    const { container } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming finalAnswerStarted workingStep="Kører bash 2" workingStepRunde={R(2)} />)
+    const { container } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming workingStep="Kører bash 2" workingStepRunde={R(2)} />)
     expect(sene(container)).toHaveLength(2)
     expect(sene(container)[1]).toHaveAttribute('data-aktiv-runde')
     expect(sene(container)[1]!.textContent).toContain('Kører bash 2')

@@ -56,7 +56,7 @@ describe('code-modens fold lukker naar svaret findes', () => {
     // Praecis den tilstand GPT folder i: svaret er begyndt, men der er stadig
     // tekst tilbage at rulle. Hovedet er turens ansigt fra nu af.
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming finalAnswerStarted svarRuller />,
+      <RaekkeTranskript blocks={TUR} streaming svarRuller />,
     )
 
     expect(gruppeSkjult(view.container)).toBe(true)
@@ -69,13 +69,13 @@ describe('code-modens fold lukker naar svaret findes', () => {
     // Det er hele pointen: fasen «ruller» og fasen «faerdig» skal se ens ud.
     // Foer flyttede arbejdet sig vaek praecis her, og det var hoppet Bjørn saa.
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming finalAnswerStarted svarRuller />,
+      <RaekkeTranskript blocks={TUR} streaming svarRuller />,
     )
     const foerSkjult = gruppeSkjult(view.container)
     const foerHoved = view.container.querySelector('.rv-tur')?.getAttribute('aria-expanded')
 
     view.rerender(
-      <RaekkeTranskript blocks={TUR} streaming finalAnswerStarted svarRuller={false} />,
+      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
     )
 
     expect(gruppeSkjult(view.container)).toBe(foerSkjult)
@@ -87,7 +87,7 @@ describe('code-modens fold lukker naar svaret findes', () => {
     // `streaming` er falsk efter `message_stop`, men der er stadig efterslæb.
     // Folden er ligeglad med begge dele — svaret findes.
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming={false} finalAnswerStarted svarRuller />,
+      <RaekkeTranskript blocks={TUR} streaming={false} svarRuller />,
     )
     expect(gruppeSkjult(view.container)).toBe(true)
     expect(view.container.querySelector('.rv-tur')).not.toBeNull()

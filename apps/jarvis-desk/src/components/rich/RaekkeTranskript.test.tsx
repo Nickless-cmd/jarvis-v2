@@ -415,15 +415,15 @@ describe('RaekkeTranskript', () => {
     // `MessageRow` giver videre fra `usePacingWorkLine`. Uden det signal står
     // runden korrekt som AKTIV — og så må beskrivelsen ikke være i datid.
     rerender(<RaekkeTranskript blocks={[
-      statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.'),
-    ]} streaming finalAnswerStarted rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
+      statusKald('read_file', { path: 'app.ts' }, 'done'), { type: 'text', text: 'Svar.', phase: 'final_answer' },
+    ]} streaming rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
     // Stadig aktiv, stadig nutid.
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Fandt fejlen i filen')
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
     // Nu kommer overdragelsen — pacerens signal om at syntesen skriver sig.
     rerender(<RaekkeTranskript blocks={[
-      statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.'),
-    ]} streaming finalAnswerStarted skjulAktivRunde rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
+      statusKald('read_file', { path: 'app.ts' }, 'done'), { type: 'text', text: 'Svar.', phase: 'final_answer' },
+    ]} streaming skjulAktivRunde rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Fandt fejlen i filen')
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Læser app.ts')
@@ -435,7 +435,7 @@ describe('RaekkeTranskript', () => {
       statusKald('read_file', { path: 'app.ts' }, 'done'),
     ]
     const { container, rerender } = render(
-      <RaekkeTranskript blocks={arbejde} streaming finalAnswerStarted={false} />,
+      <RaekkeTranskript blocks={arbejde} streaming />,
     )
     expect(container.querySelector('.rv-tur')).toBeNull()
     expect(container.querySelector('.rv-gruppe')).toHaveTextContent('God idé — jeg undersøger det.')
@@ -443,7 +443,7 @@ describe('RaekkeTranskript', () => {
     rerender(<RaekkeTranskript blocks={[
       ...arbejde,
       { type: 'text', text: 'Her er resultatet.', phase: 'final_answer' },
-    ]} streaming finalAnswerStarted />)
+    ]} streaming />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
     expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
     expect(container.querySelector('.rv-svar')).toHaveTextContent('Her er resultatet.')
@@ -471,9 +471,9 @@ describe('RaekkeTranskript', () => {
     const blocks = [
       statusKald('read_file', { path: 'a.ts' }, 'done'), tekst('Svar.'),
     ]
-    const { container, rerender } = render(<RaekkeTranskript blocks={blocks} streaming finalAnswerStarted />)
+    const { container, rerender } = render(<RaekkeTranskript blocks={blocks} streaming />)
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
-    rerender(<RaekkeTranskript blocks={blocks} streaming={false} finalAnswerStarted />)
+    rerender(<RaekkeTranskript blocks={blocks} streaming={false} />)
     expect(container.querySelector('.rv-arbejdsknap')).not.toHaveAttribute('data-koerer')
   })
 
@@ -607,10 +607,10 @@ describe('RaekkeTranskript', () => {
   it('folder ved det bekræftede slutsvar før svarteksten er færdig med at streame', () => {
     const { container, rerender } = rtlRender(<RaekkeTranskript blocks={TUR_UNDER_ARBEJDE} streaming />)
     expect(container.querySelector('.rv-tur')).toBeNull()
-    rerender(<RaekkeTranskript blocks={[...TUR_UNDER_ARBEJDE, tekst('Første del')]} streaming finalAnswerStarted />)
+    rerender(<RaekkeTranskript blocks={[...TUR_UNDER_ARBEJDE, { type: 'text', text: 'Første del', phase: 'final_answer' }]} streaming />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
     expect(container.querySelector('.rv-svar')).toHaveTextContent('Første del')
-    rerender(<RaekkeTranskript blocks={[...TUR_UNDER_ARBEJDE, tekst('Første del og resten')]} streaming finalAnswerStarted />)
+    rerender(<RaekkeTranskript blocks={[...TUR_UNDER_ARBEJDE, { type: 'text', text: 'Første del og resten', phase: 'final_answer' }]} streaming />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
     expect(container.querySelector('.rv-svar')).toHaveTextContent('Første del og resten')
   })

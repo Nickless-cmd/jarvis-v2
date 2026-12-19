@@ -82,7 +82,7 @@ describe('round lifecycle before paced synthesis', () => {
     expect(sen!.previousElementSibling).toHaveTextContent('Answer A')
     expect(sen!.nextElementSibling).toHaveTextContent('Answer B')
 
-    rerender(<RaekkeTranskript blocks={blocks} streaming={false} finalAnswerStarted />)
+    rerender(<RaekkeTranskript blocks={blocks} streaming={false} />)
     // Samme node efter turen er slut — pladsen og identiteten er bevaret.
     expect(container.querySelector('.rv-sen-runde')).toBe(sen)
   })

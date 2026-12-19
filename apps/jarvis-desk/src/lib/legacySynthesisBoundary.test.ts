@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock } from './sseProtocol'
-import { answerBoundaryIndex, codeAnswerStarted, codeHasLateWork } from './codeTurnPresentation'
+import { answerBoundaryIndex } from './codeTurnPresentation'
 import { projectRounds } from './roundPresentation'
 import { deriveChatFlow } from './chatFlowModel'
 import { opdel } from './raekkeModel'
 import { messageToBlocks } from './normalizeMessage'
+
+// Projektionen er den eneste kilde: «svaret er begyndt» og «sent arbejde» læses af `projectRounds`.
+const codeAnswerStarted = (blocks: readonly ContentBlock[]) => projectRounds({ blocks, phase: 'working' }).answerStarted
+const codeHasLateWork = (blocks: readonly ContentBlock[]) =>
+  projectRounds({ blocks, phase: 'working' }).nodes.some(n => n.kind === 'round' && n.slot === 'late')
+
 
 // Sanitized production shape: opening marked final_answer, 12 work rounds,
 // an uncommitted completion, and then the actual terminal delivery.

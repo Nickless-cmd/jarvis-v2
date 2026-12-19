@@ -17,7 +17,7 @@ describe.each(['Chat', 'Code'])('%s answer boundary timing', mode => {
   const answerSelector = mode === 'Chat' ? '.chat-flow-answer' : '.rv-svar'
   const view = (source: ContentBlock[], signal: boolean) => mode === 'Chat'
     ? <ChatFlowPresentation mode="living" density="compact" blocks={source} streaming status="working" finalAnswerStarted={signal} />
-    : <RaekkeTranskript blocks={codeVisibleBlocks(source, shown)} runtimeBlokke={source} streaming finalAnswerStarted={signal} />
+    : <RaekkeTranskript blocks={codeVisibleBlocks(source, shown)} runtimeBlokke={source} streaming />
   it.each([false, true])('folds at the first visible answer glyph, never at the frontier or a terminal signal (%s)', signal => {
     const source = [work, tool, answer]
     shown = [{ ...work, text: 'C' }, tool, { ...answer, text: '' }]

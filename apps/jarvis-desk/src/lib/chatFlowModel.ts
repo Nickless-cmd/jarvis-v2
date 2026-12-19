@@ -1,5 +1,5 @@
 import type { ContentBlock } from './sseProtocol'
-import { answerBoundaryIndex, finishedAnswerIndex, hasRuntimeAnswerContract } from './codeTurnPresentation'
+import { projectRounds, type RoundRuntimePhase } from './roundPresentation'
 import type { StreamStatus } from './streamReducer'
 
 export interface ChatFlowInput {
@@ -125,20 +125,6 @@ export interface AdaptiveSnapshot {
   calmOverrides: number
 }
 
-// `progress` er en projektion af værktøjskaldet, og ved persistens bliver de
-// blokke samlet sidst i content_json — også efter det egentlige slutsvar. De
-// er arbejde i folden, men kan derfor ikke bruges som svargrænse. De øvrige
-// typer følger turens kronologiske rækkefølge og markerer sidste arbejdsrunde.
-const ANSWER_BOUNDARY_TYPES = new Set<ContentBlock['type']>([
-  'thinking', 'skill_surface', 'tool_use_summary', 'tool_use',
-  // 18/11-2026: et medie-kald er ikke længere en `tool_use` (det blev sin
-  // egen part, se `image_generation_call`), men det er stadig et STYKKE
-  // ARBEJDE der skiller commentary fra slutsvaret. Uden den her ville tekst
-  // skrevet efter et billedkald blive læst som slutsvar — og så forsvandt
-  // Jarvis' mellemregning ned i svaret.
-  'image_generation_call',
-])
-
 function normalizeLine(value: string | null | undefined): string {
   return (value ?? '').replace(/\s+/g, ' ').trim()
 }
@@ -210,33 +196,6 @@ function hovedTekst(tilstand: HovedTilstand, harArbejde: boolean): string {
     case 'formidlet':
       return harArbejde ? 'Arbejdet' : 'Tænkte'
   }
-}
-
-/**
- * Blokkens SEMANTISKE rolle — ikke dens placering.
- *
- * Serverens `phase` er autoritativ når den findes (målt 26/11-2026:
- * `sse_v2_events.py` sætter den, `sseProtocol.ts` bærer den). Placeringen er
- * kun fallback for persisterede blokke uden fase — og den fallback er den
- * dokumenterede åbne begrænsning: en umærket tekstblok kan stadig skifte
- * rolle når `final_answer_start` ankommer. Blokke MED fase kan ikke.
- */
-function rolleFor(
-  block: ContentBlock,
-  index: number,
-  lastWorkIndex: number,
-  finalAnswerStarted: boolean,
-  terminalFallback: boolean,
-): SegmentRolle {
-  if (isDelivery(block)) return 'besvarelse'
-  if (block.type !== 'text') return 'runde'
-  if (block.phase === 'final_answer') return 'besvarelse'
-  if (block.phase === 'commentary') return 'runde'
-  // Fallback for persisterede blokke uden fase: efter det seneste kald, når
-  // slutsvaret er begyndt (eller turen er terminal), er teksten besvarelsen.
-  const efterKald = lastWorkIndex < 0
-    || (index > lastWorkIndex && (finalAnswerStarted || terminalFallback))
-  return efterKald ? 'besvarelse' : 'runde'
 }
 
 /**
@@ -393,23 +352,17 @@ function gruppeNoegle(block: ContentBlock): string | undefined {
  */
 function byggSegmenter(
   blokke: readonly ContentBlock[],
-  lastWorkIndex: number,
-  finalAnswerStarted: boolean,
-  terminalFallback: boolean,
-  finished = false,
+  phase: RoundRuntimePhase,
 ): FlowSegment[] {
   const ud: FlowSegment[] = []
   const sette = new Map<string, number>()
   let foersteBesvarelse = -1
-  const explicitProtocol = hasRuntimeAnswerContract(blokke)
-  let answerIndex = answerBoundaryIndex(blokke)
-  if (finished && answerIndex < 0) answerIndex = finishedAnswerIndex(blokke)
+  // Rollen er projektionens afgørelse (Unified Round) — ingen lokal grænse-, fold- eller leveringsregel.
+  const rolleAt = rolleFraProjektion(blokke, phase)
   for (let index = 0; index < blokke.length; index += 1) {
     const block = blokke[index]
     if (!block) continue
-    const rolle = block.type === 'text' && (explicitProtocol || answerIndex >= 0)
-      ? (answerIndex >= 0 && index >= answerIndex ? 'besvarelse' : 'runde')
-      : rolleFor(block, index, lastWorkIndex, finalAnswerStarted, terminalFallback)
+    const rolle: SegmentRolle = rolleAt.get(index) ?? 'runde'
     const basis = kildeNoegle(block, 0).replace(/:\d+$/, '')
     const forekomst = sette.get(basis) ?? 0
     sette.set(basis, forekomst + 1)
@@ -447,8 +400,16 @@ function byggSegmenter(
   return ud
 }
 
-function isDelivery(block: ContentBlock): boolean {
-  return block.type === 'image' || block.type === 'video' || block.type === 'file'
+/** Segmentrollen pr. blokindeks, udledt af den ENE projektion. */
+function rolleFraProjektion(blokke: readonly ContentBlock[], phase: RoundRuntimePhase): Map<number, SegmentRolle> {
+  const rolle = new Map<number, SegmentRolle>()
+  for (const node of projectRounds({ blocks: blokke, phase }).nodes) {
+    if (node.kind === 'round') node.blockIndexes.forEach((i) => rolle.set(i, 'runde'))
+    else if (node.kind === 'synthesis') rolle.set(node.blockIndex, 'runde')
+    else if (node.kind === 'answer') rolle.set(node.blockIndex, 'besvarelse')
+    else if (node.kind === 'surface') rolle.set(node.blockIndex, node.delivered ? 'besvarelse' : 'runde')
+  }
+  return rolle
 }
 
 /**
@@ -540,15 +501,8 @@ export function deriveChatFlow(input: ChatFlowInput): ChatFlowModel {
   // Den ENE «kører»-definition. `arbejdeEfterSvar` dækker vinduet mellem to
   // streams, hvor `status` allerede er `done` men et nyt run er i gang.
   const koerer = input.status === 'working' || !!input.arbejdeEfterSvar
-  const terminalFallback = end.terminalState !== 'active' && !input.finalAnswerStarted
 
-  let lastWorkIndex = -1
-  for (let index = 0; index < input.blocks.length; index += 1) {
-    const block = input.blocks[index]
-    if (block && ANSWER_BOUNDARY_TYPES.has(block.type)) lastWorkIndex = index
-  }
-
-  const segmenter = byggSegmenter(input.blocks, lastWorkIndex, input.finalAnswerStarted, terminalFallback, end.terminalState === 'completed' && !koerer)
+  const segmenter = byggSegmenter(input.blocks, koerer ? 'working' : end.terminalState === 'failed' ? 'failed' : end.terminalState === 'interrupted' ? 'cancelled' : 'settled')
   // De to bunker er AFledt af segmenterne — samme indhold og samme rækkefølge
   // som før, så hver eksisterende læser (pacing, `harSlutblok`,
   // `transcriptFilter`) er uændret. Forskellen er at rækkefølgen nu FINDES

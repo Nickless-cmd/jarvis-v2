@@ -108,7 +108,7 @@ describe('opdel', () => {
     // (efter sit eget værktøj, før de senere kald) og faldt derfor i arbejdet —
     // hvor rækkevisningen folder det væk bag turens hoved. Det samme billede
     // stod frit i mobilen. En leverance skal ses; den hører i svaret.
-    const billede: ContentBlock = { type: 'image', filename: 'x.png', attachment_id: 'a1' }
+    const billede: ContentBlock = { type: 'image', filename: 'x.png', attachment_id: 'a1', delivery: 'terminal' }
     const { arbejde, svar } = opdel([
       kald('openrouter_image'), billede, kald('analyze_image'), tekst('Færdig.'),
     ])
@@ -117,7 +117,7 @@ describe('opdel', () => {
   })
 
   it('gør det samme for en udgivet fil', () => {
-    const fil: ContentBlock = { type: 'file', filename: 'rapport.csv', url: '/files/rapport.csv' }
+    const fil: ContentBlock = { type: 'file', filename: 'rapport.csv', url: '/files/rapport.csv', delivery: 'terminal' }
     const { arbejde, svar } = opdel([kald('publish_file'), fil, kald('bash'), tekst('Klar.')])
     expect(arbejde.map((e) => e.slags)).toEqual(['blok', 'blok'])
     expect(svar).toEqual([fil, tekst('Klar.')])
@@ -451,6 +451,9 @@ describe('forløbet Bjørn bad om (27/9-2026)', () => {
   const kald = (status: 'running' | 'done'): ContentBlock =>
     ({ type: 'tool_use', id: 'tu-1', name: 'openrouter_image', input: {}, status } as ContentBlock)
   const billede: ContentBlock =
+    { type: 'image', src: 'data:image/png;base64,AAA', tool_use_id: 'tu-1', delivery: 'terminal' } as ContentBlock
+  // Leveringen er runtimes eget stempel — ikke billedets plads i rækkefølgen (leveringskontrakten).
+  const producereret: ContentBlock =
     { type: 'image', src: 'data:image/png;base64,AAA', tool_use_id: 'tu-1' } as ContentBlock
 
   it('1) mens værktøjet kører: intet billede endnu, kaldet er arbejde', () => {
@@ -478,6 +481,14 @@ describe('forløbet Bjørn bad om (27/9-2026)', () => {
     const senere = { type: 'tool_use', id: 'tu-2', name: 'remember_this', input: {}, status: 'done' } as ContentBlock
     const { svar } = opdel([kald('done'), billede, senere, tekst])
     expect(svar).toEqual([billede, tekst])
+  })
+
+  it('5) et produceret men ikke leveret billede er et arbejdsartefakt — uanset hvor det står', () => {
+    const senere = { type: 'tool_use', id: 'tu-2', name: 'remember_this', input: {}, status: 'done' } as ContentBlock
+    const tekst = { type: 'text', text: 'Her er billedet.' } as ContentBlock
+    const { arbejde, svar } = opdel([kald('done'), producereret, senere, tekst])
+    expect(svar).toEqual([tekst])
+    expect(arbejde.some((e) => e.slags === 'blok' && e.blok.type === 'image')).toBe(true)
   })
 
   it('alle tre billedværktøjer udløser animationen — ikke kun genereringen', () => {

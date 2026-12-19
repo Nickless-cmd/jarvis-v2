@@ -73,7 +73,8 @@ describe('flyttede blokke (37)', () => {
     let s = kør([msgStart('r1'), start(2, 'B', 'final_answer'), delta(2, SAMME)])
     const idB = ids(s)[2]
     const nøgleB = segmentIds(s)
-    s = kør([start(0, 'A', 'commentary'), delta(0, SAMME)], s)
+    // Et kald foran (i en tur UDEN arbejde er al tekst svar, så en tekstblok ville ikke adskille rollerne).
+    s = kør([{ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'k0', name: 'bash', input: {} } } as StreamEvent], s)
     expect(ids(s)[2]).toBe(idB)
     expect(segmentIds(s).at(-1)).toBe(nøgleB[0])
   })

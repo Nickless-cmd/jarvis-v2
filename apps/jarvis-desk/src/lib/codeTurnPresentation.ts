@@ -39,13 +39,3 @@ export function finishedAnswerIndex(blocks: readonly ContentBlock[]): number {
   if (lastTool < 0) return -1
   return blocks.findIndex((b, i) => i > lastTool && b?.type === 'text' && b.text.trim().length > 0)
 }
-
-export function codeAnswerStarted(blocks: readonly ContentBlock[]): boolean {
-  const index = answerBoundaryIndex(blocks)
-  return index >= 0 && blocks.slice(index).some(b => b?.type === 'text' && b.text.trim().length > 0)
-}
-
-export function codeHasLateWork(blocks: readonly ContentBlock[]): boolean {
-  const index = answerBoundaryIndex(blocks)
-  return index >= 0 && blocks.slice(index + 1).some(b => b?.type === 'tool_use')
-}

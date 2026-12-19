@@ -25,7 +25,7 @@ const kald = (navn: string): ContentBlock => ({
 
 const TUR: ContentBlock[] = [
   kald('bash'),
-  { type: 'text', text: 'Svaret begynder her og fortsætter et stykke endnu.' },
+  { type: 'text', text: 'Svaret begynder her og fortsætter et stykke endnu.', phase: 'final_answer' },
 ]
 
 beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
@@ -40,7 +40,6 @@ describe('ordhalen overlever at hovedet folder', () => {
       <RaekkeTranskript
         blocks={TUR}
         streaming={false}
-        finalAnswerStarted
         svarRuller
       />,
     )
@@ -52,7 +51,6 @@ describe('ordhalen overlever at hovedet folder', () => {
       <RaekkeTranskript
         blocks={TUR}
         streaming={false}
-        finalAnswerStarted
         svarRuller={false}
       />,
     )

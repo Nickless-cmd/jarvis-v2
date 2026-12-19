@@ -142,10 +142,10 @@ _Active-run discovery and replayable SSE follow routes._
 | function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L78) |
 | function | `_katalog` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L142) |
 | function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L147) |
-| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L201) |
-| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L207) |
-| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L219) |
-| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L263) |
+| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L204) |
+| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L210) |
+| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L222) |
+| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L266) |
 
 ## `apps/api/jarvis_api/routes/chat_session_routes.py`
 _Session endpoints; chat.py retains the router and monkeypatch facade._
@@ -537,8 +537,9 @@ _Loopback-only endpoint serving the current process' run frame log._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `internal_render_ack` | `(request)` | Record only an authenticated owner's live, per-subscriber ticket. | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L24) |
-| function | `internal_run_stream` | `(request, run_id, from_idx=…)` | — | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L62) |
+| function | `_bind_owner_context` | `(source, request, session_id)` | Giv ejerprocessens projektion samme bruger-/workspace-kontekst som en lokal abonnent. | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L23) |
+| function | `internal_render_ack` | `(request)` | Record only an authenticated owner's live, per-subscriber ticket. | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L61) |
+| function | `internal_run_stream` | `(request, run_id, from_idx=…)` | — | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L99) |
 
 ## `apps/api/jarvis_api/routes/internal_runtime_surface.py`
 _Internal runtime-surface endpoint — proxy-mål for Centralens self/mind-flader._

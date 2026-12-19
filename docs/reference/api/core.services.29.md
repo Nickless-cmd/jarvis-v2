@@ -434,7 +434,7 @@ _Local replay and authenticated cross-process proxying for run streams._
 |---|---|---|---|---|
 | function | `stream_error` | `(status, code, retry_after=…, *, run_id=…)` | — | [src](../../../core/services/run_stream_proxy.py#L19) |
 | function | `local_frame_generator` | `(run_id, from_idx)` | Replay and follow one process-local authoritative frame log. | [src](../../../core/services/run_stream_proxy.py#L34) |
-| function | `proxy_owner_stream` | `(location, from_idx, *, render_scope=…, client_catalog=…)` | Open the owner process before committing a public 200 response. | [src](../../../core/services/run_stream_proxy.py#L90) |
+| function | `proxy_owner_stream` | `(location, from_idx, *, render_scope=…, client_catalog=…, authorization=…)` | Open the owner process before committing a public 200 response. | [src](../../../core/services/run_stream_proxy.py#L90) |
 
 ## `core/services/run_stream_replay_store.py`
 _Bounded terminal surface frames stored in the existing run journal._

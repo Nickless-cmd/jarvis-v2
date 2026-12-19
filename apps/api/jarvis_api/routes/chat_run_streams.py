@@ -178,6 +178,9 @@ async def subscribe_authorized(
                     pass
         catalog = _katalog(request)
         catalog_args = {"client_catalog": catalog} if catalog is not None else {}
+        bearer = request.headers.get('authorization', '') if request is not None else ''
+        if bearer and bearer.isascii() and bearer.isprintable() and len(bearer) <= 4096:
+            catalog_args["authorization"] = bearer
         if scope is not None:
             return await proxy_owner_stream(location, from_idx, render_scope=scope, **catalog_args)
         response = await proxy_owner_stream(location, from_idx, **catalog_args)

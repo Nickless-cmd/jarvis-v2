@@ -20,6 +20,43 @@ logger = logging.getLogger(__name__)
 _LOCALHOST_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
 
+def _bind_owner_context(source, request: Request, session_id: str):
+    """Giv ejerprocessens projektion samme bruger-/workspace-kontekst som en lokal abonnent.
+
+    /api/internal er undtaget fra brugerrouting-middlewaren, så uden dette ser
+    `verify_delivery` en tom principal og kasserer ethvert kort som
+    `projection_omitted`. Kontekst bindes kun når den verificerede principal
+    (forwarded bearer) er sessionens stemplede ejer; ellers forbliver den tom.
+    """
+    from core.identity.workspace_context import reset_context, set_context
+    from core.services.attachment_authorization import (
+        bind_verified_principal, current_verified_principal, reset_verified_principal)
+
+    async def bound():
+        principal_token = bind_verified_principal(request.headers.get('authorization', ''))
+        context_token = None
+        try:
+            try:
+                from core.identity import user_db
+                from core.services.chat_sessions import get_session_owner
+                principal = current_verified_principal()
+                user = user_db.get_user(principal) if principal else None
+                if principal and user and get_session_owner(session_id) == principal:
+                    context_token = set_context(workspace_name=str(user.get('workspace') or ''), user_id=principal)
+            except Exception:  # fail-closed: uden verificeret ejer forbliver konteksten tom
+                logger.warning("internal-run-stream owner context unavailable", exc_info=True)
+            async for frame in source:
+                yield frame
+        finally:
+            for token, reset in ((context_token, reset_context), (principal_token, reset_verified_principal)):
+                if token is not None:
+                    try:
+                        reset(token)
+                    except ValueError:  # token fra anden kontekst ved afbrudt strøm
+                        pass
+    return bound()
+
+
 @router.post('/api/internal/run-render-ack')
 async def internal_render_ack(request: Request):
     """Record only an authenticated owner's live, per-subscriber ticket."""
@@ -120,7 +157,7 @@ async def internal_run_stream(
                 if re.search(r'^event\s*:\s*flade_ack_offer\s*$', frame, re.MULTILINE):
                     continue
                 yield frame
-        return StreamingResponse(with_private_offers(public_source(), scope, connections, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin), media_type='text/event-stream',
+        return StreamingResponse(_bind_owner_context(with_private_offers(public_source(), scope, connections, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin), request, session_id), media_type='text/event-stream',
                                  headers={'Cache-Control': 'no-store', 'X-Run-Id': run_id,
                                           'X-Jarvis-Render-Scoped': 'v1', **response_headers(request)})
     from core.services.projected_sse_output import project_sse_stream
@@ -128,7 +165,7 @@ async def internal_run_stream(
     source = project_sse_stream(local_frame_generator(run_id, from_idx),
                                 trusted_run_id=run_id, trusted_session_id=session_id, client_catalog=catalog)
     return StreamingResponse(
-        source,
+        _bind_owner_context(source, request, session_id),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Run-Id": run_id, **response_headers(request)},
     )

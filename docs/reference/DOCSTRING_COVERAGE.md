@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12305/22161 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12306/22162 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12305/22161 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 82 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 833 | 1209 | 68% |
+| `apps.api.jarvis_api.routes` | 834 | 1210 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -139,7 +139,7 @@ Generated from source. 12305/22161 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `progress` (L222)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `serve_ui` (L269)
 - `apps/api/jarvis_api/routes/internal_discord.py` :: `dispatch` (L36)
-- `apps/api/jarvis_api/routes/internal_run_stream.py` :: `internal_run_stream` (L62)
+- `apps/api/jarvis_api/routes/internal_run_stream.py` :: `internal_run_stream` (L99)
 - `apps/api/jarvis_api/routes/jarvisx_sessions.py` :: `preferences_set` (L57)
 - `apps/api/jarvis_api/routes/jarvisx_sessions.py` :: `todos_status` (L141)
 - `apps/api/jarvis_api/routes/live.py` :: `websocket_stream` (L21)

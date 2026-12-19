@@ -37,14 +37,14 @@ _E2E-scenariet ``fold`` — Unified Round, Synthesis and Fold gennem den ægte k
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_stykker` | `(tekst)` | — | [src](../../../scripts/flade_fold.py#L37) |
-| class | `FalskFoldUdbyder` | `` | Ollama-kompatibel udbyder: seks runder med værktøjskald og synteser. | [src](../../../scripts/flade_fold.py#L41) |
-| method | `FalskFoldUdbyder.__init__` | `(self, vaerktoejssti)` | — | [src](../../../scripts/flade_fold.py#L52) |
-| method | `FalskFoldUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_fold.py#L98) |
-| method | `FalskFoldUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_fold.py#L102) |
-| method | `FalskFoldUdbyder.antal` | `(self, rolle=…)` | Antal modelkald — samlet, eller kun for én rolle. | [src](../../../scripts/flade_fold.py#L158) |
-| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_fold.py#L163) |
-| function | `vurder` | `(maaling, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_fold.py#L173) |
+| function | `_stykker` | `(tekst)` | — | [src](../../../scripts/flade_fold.py#L42) |
+| class | `FalskFoldUdbyder` | `` | Ollama-kompatibel udbyder: seks runder med værktøjskald og synteser. | [src](../../../scripts/flade_fold.py#L46) |
+| method | `FalskFoldUdbyder.__init__` | `(self, vaerktoejssti, billedsti=…, videosti=…)` | — | [src](../../../scripts/flade_fold.py#L55) |
+| method | `FalskFoldUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_fold.py#L106) |
+| method | `FalskFoldUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_fold.py#L110) |
+| method | `FalskFoldUdbyder.antal` | `(self, rolle=…)` | Antal modelkald — samlet, eller kun for én rolle. | [src](../../../scripts/flade_fold.py#L182) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_fold.py#L187) |
+| function | `vurder` | `(maaling, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_fold.py#L197) |
 
 ## `scripts/flade_intelligent_ui.py`
 _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den ægte kæde._

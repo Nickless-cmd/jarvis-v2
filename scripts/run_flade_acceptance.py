@@ -228,7 +228,8 @@ def _skriv_home(home: Path) -> str:
     secret = os.urandom(48).hex()  # 96 hex-tegn; separat fra produktion
     (cfg / "runtime.json").write_text(
         json.dumps(
-            {"jarvisx_auth_required": True, "jarvisx_auth_secret": secret},
+            {"jarvisx_auth_required": True, "jarvisx_auth_secret": secret,
+             "my_projects_enabled": False},
             indent=2,
         ),
         encoding="utf-8",
@@ -255,7 +256,62 @@ def _skriv_home(home: Path) -> str:
     return secret
 
 
-def _udsted_token(home: Path) -> str:
+def _konfigurer_real_fold(home: Path) -> None:
+    """Configure a real model only inside this disposable test home."""
+    # Do not bootstrap the repository's personal identity templates into a
+    # probe that calls an external provider.  Every workspace file is local to
+    # this throwaway home; the actual chat, model and tools remain real.
+    workspace = home / '.jarvis-v2' / 'workspaces' / 'bjorn'
+    workspace.mkdir(parents=True, exist_ok=True)
+    for template in (_REPO / 'workspace' / 'templates').glob('*.md'):
+        (workspace / template.name).write_text('# Isolated acceptance test\n', encoding='utf-8')
+    # The six-round scenario starts with publication; make that real tool
+    # discoverable from the start in this disposable profile so discovery is
+    # not an unintended seventh model round. Preserve the normal pinned set.
+    pinned = json.loads((_REPO / 'state' / 'tool_tags.pinned.json').read_text(encoding='utf-8'))
+    pinned['pinned'] = list(dict.fromkeys([*pinned.get('pinned', []), 'publish_file']))
+    state_dir = home / '.jarvis-v2' / 'state'
+    state_dir.mkdir(parents=True, exist_ok=True)
+    (state_dir / 'tool_tags.pinned.json').write_text(json.dumps(pinned), encoding='utf-8')
+    provider = os.environ.get('FOLD_REAL_PROVIDER', 'github-copilot')
+    model = os.environ.get('FOLD_REAL_MODEL', 'gpt-4o-2024-11-20')
+    if provider == 'ollama':
+        _deg.konfigurer_home(home, 'http://127.0.0.1:11434')
+        runtime_path = home / '.jarvis-v2' / 'config' / 'runtime.json'
+        runtime = json.loads(runtime_path.read_text(encoding='utf-8'))
+        runtime['visible_model_name'] = model
+        runtime_path.write_text(json.dumps(runtime), encoding='utf-8')
+        return
+    if provider != 'github-copilot':
+        raise ValueError('Kun Copilot eller den lokale Ollama understøttes af den isolerede prøve')
+    source = Path.home() / '.jarvis-v2'
+    source_dir = source / 'auth' / 'profiles' / 'copilot' / 'providers' / provider
+    state = json.loads((source_dir / 'state.json').read_text(encoding='utf-8'))
+    credential = Path(str(state.get('credentials_path') or ''))
+    if not credential.is_file() or state.get('status') != 'active':
+        raise RuntimeError('Den eksisterende Copilot-forbindelse er ikke aktiv')
+    target_dir = home / '.jarvis-v2' / 'auth' / 'profiles' / 'copilot' / 'providers' / provider
+    target_dir.mkdir(parents=True, mode=0o700)
+    target_credential = target_dir / 'credentials.json'
+    shutil.copyfile(credential, target_credential)
+    target_credential.chmod(0o600)
+    state['credentials_path'] = str(target_credential)
+    (target_dir / 'state.json').write_text(json.dumps(state), encoding='utf-8')
+    (target_dir.parent.parent / 'profile.json').write_text(json.dumps({'profile': 'copilot'}), encoding='utf-8')
+    cfg = home / '.jarvis-v2' / 'config'
+    runtime_path = cfg / 'runtime.json'
+    runtime = json.loads(runtime_path.read_text(encoding='utf-8'))
+    runtime.update(visible_model_provider=provider, visible_model_name=model, visible_auth_profile='copilot')
+    runtime_path.write_text(json.dumps(runtime), encoding='utf-8')
+    router = json.loads((source / 'config' / 'provider_router.json').read_text(encoding='utf-8'))
+    filtered = {key: [item for item in router.get(key, []) if item.get('provider') == provider]
+                for key in ('providers', 'models')}
+    if not any(item.get('model') == model for item in filtered['models']):
+        filtered['models'].append({'enabled': True, 'lane': 'coding', 'model': model, 'provider': provider})
+    (cfg / 'provider_router.json').write_text(json.dumps(filtered), encoding='utf-8')
+
+
+def _udsted_token(home: Path, *, betroet_desk: bool = False) -> str:
     """Udsted et kortlivet token med testhemmeligheden (HOME=temp).
 
     Generationen læses fra den kanoniske konto-række med samme autoritative
@@ -264,8 +320,14 @@ def _udsted_token(home: Path) -> str:
     kode = (
         "from core.runtime.jarvisx_auth import issue_token\n"
         "from core.services.canonical_token_authority import active_generation\n"
+        + ("from core.runtime.db_devices import registrer_computer\n"
+           "registrer_computer('probe-owner', 'fold-probe-desk', navn='Isoleret foldtest')\n"
+           if betroet_desk else "")
+        +
         "print(issue_token(user_id='probe-owner', role='owner', "
         f"ttl_seconds={_TOKEN_TTL_SECONDS}, "
+        + ("app_id='fold-probe-desk', " if betroet_desk else "")
+        +
         "canonical_generation=active_generation('probe-owner'))['token'])\n"
     )
     env = {**_basis_env(), "HOME": str(home)}
@@ -380,14 +442,18 @@ class Kontekst:
 
 def _verificer_isolation(k: Kontekst, secret: str) -> None:
     """Bevis at miljøet er adskilt — ikke bare at det har et andet navn."""
-    forbudte = _forbudte_i(k.proces_env)
+    # This one value is supplied by the harness itself, never inherited, and
+    # explicitly disables the production runtime services.
+    forbudte = [name for name in _forbudte_i(k.proces_env)
+                if not (name == 'JARVIS_ENABLE_RUNTIME_SERVICES' and k.proces_env[name] == '0')]
     k.sig(
         not forbudte,
         "intet produktionsnavn følger med i procesmiljøet",
         ", ".join(forbudte) or "ingen",
     )
     # Allowlisten skal også faktisk have SKÅRET noget væk, ellers er den pynt.
-    arvet_fra_shell = {kk for kk in os.environ if any(kk.startswith(p) for p in _ENV_FORBUDT)}
+    arvet_fra_shell = {kk for kk in os.environ if any(kk.startswith(p) for p in _ENV_FORBUDT)
+                       and kk != 'JARVIS_ENABLE_RUNTIME_SERVICES'}
     k.sig(
         not (arvet_fra_shell & set(k.proces_env)),
         "allowlisten skærer shell'ens produktionsnavne væk",
@@ -749,7 +815,7 @@ def _scenarie_e2e(k: Kontekst) -> None:
             json.dumps(getattr(k.udbyder, "kald", []), ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _scenarie_fold(k: Kontekst) -> None:
+def _scenarie_fold(k: Kontekst, *, desk: bool = False, pwa: bool = False, real: bool = False) -> None:
     """Unified Round, Synthesis and Fold gennem den autentificerede kæde.
 
     Seks runder med værktøjskald og synteser: arbejdsrunderne før svaret,
@@ -758,8 +824,14 @@ def _scenarie_fold(k: Kontekst) -> None:
     """
     port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
     url = f"http://127.0.0.1:{port}/"
+    # Published files use the isolated proxy origin and retain the client's
+    # same-origin authorization guard.
+    runtime_sti = k.home / '.jarvis-v2' / 'config' / 'runtime.json'
+    runtime = json.loads(runtime_sti.read_text(encoding='utf-8'))
+    runtime['public_base_url'] = (k.api if desk else url).rstrip('/')
+    runtime_sti.write_text(json.dumps(runtime, indent=2), encoding='utf-8')
     vite = _start(
-        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+        [str(_DESK / "node_modules" / ".bin" / "vite"), *(["preview"] if pwa else []), "--config", "vite.degradering.config.ts",
          "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
         cwd=_DESK,
         env={**_basis_env(), "PROBE_API": k.api},
@@ -781,17 +853,74 @@ def _scenarie_fold(k: Kontekst) -> None:
                 kode2, _ = _http(f"{k.api}/chat/sessions/{sessioner[navn]}/remote-visible",
                                  token=k.token, metode="PUT", krop={"visible": True})
                 k.sig(kode2 == 200, f"fold: {navn}-sessionen gjort synlig for web-klienten", f"HTTP {kode2}")
-        stem = k.artefakt_dir / f"runde-{k.runde}-fold"
+        stem = k.artefakt_dir / f"runde-{k.runde}-fold{'-desk' if desk else '-pwa' if pwa else ''}"
         env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": _fold.MODEL,
                "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
                "PROBE_CHAT_SESSION": sessioner["chat"], "PROBE_CODE_SESSION": sessioner["kode"],
                "PROBE_BESKED": f"{_fold.MARKOER}: arbejd og svar"}
+        if real:
+            env.update(PROBE_PROVIDER=os.environ.get('FOLD_REAL_PROVIDER', 'github-copilot'),
+                       PROBE_MODEL=os.environ.get('FOLD_REAL_MODEL', 'gpt-4o-2024-11-20'))
+            env['PROBE_BESKED'] = (
+                'Dette er en isoleret UI-test med kunstige testfiler. Udfør kun de angivne '
+                'værktøjskald; redigér ikke filer og brug ikke netværket. Kør præcis seks '
+                'sekventielle arbejdsrunder og skriv linjerne ordret i den angivne rækkefølge. '
+                'Filstierne nedenfor er kendte; brug ikke find_files. Hvis publish_file '
+                'allerede er på værktøjslisten, kald det direkte uden load_more_tools. '
+                'I hver runde skal dit model-svar indeholde både den angivne tekst og det '
+                'tilhørende værktøjskald, før værktøjsresultatet modtages. Skriv ikke '
+                'alle linjerne til sidst og udfør ikke et værktøjskald uden rundens tekst. '
+                'Efter hver ordret linje skal du tilføje en kort forklaring på mindst '
+                '100 tegn om testens fremdrift, inden du kalder værktøjet. '
+                'Start runde 1 og 2 med protokolmarkøren [[jarvis:commentary]] på en egen linje; '
+                'de er arbejde og må ikke starte et svar. Først i runde 3 skal du bruge '
+                '[[jarvis:answer]] på en egen linje umiddelbart før svarlinjen. '
+                f"Runde 1: skriv '{_fold.SYNTESE_1}' og publicér både "
+                f"{k.base / 'fold-proeve.png'} som fold-probe-1.png og {k.base / 'fold-proeve.mp4'} "
+                "som fold-probe-video.mp4 med publish_file. Runde 2: skriv "
+                f"'{_fold.SYNTESE_2}' og publicér {k.base / 'fold-proeve.png'} som fold-probe-2.png. "
+                f"Runde 3: skriv '[[jarvis:answer]]{_fold.SVAR}' og læs {k.base / 'fold-proeve.txt'} med read_file. "
+                f"Runde 4: skriv '{_fold.SEN_RUNDE} [[jarvis:answer]]{_fold.SVAR_B}' og læs {k.base / 'fold-proeve-4.txt'} med read_file. "
+                f"Runde 5: skriv '{_fold.SEN_SYNTESE} [[jarvis:answer]]{_fold.SVAR_C}' og læs {k.base / 'fold-proeve-5.txt'} med read_file. "
+                f"Runde 6: skriv '{_fold.SEN_SYNTESE_5} [[jarvis:answer]]{_fold.SVAR_D}' og læs {k.base / 'fold-proeve-6.txt'} med read_file. "
+                f"Afslut med '{_fold.SEN_SYNTESE_6} [[jarvis:answer]]{_fold.SEN_SVAR}'. "
+                'Hver runde skal have sit eget værktøjskald før næste runde; slå ikke runderne sammen.'
+            )
+        if desk:
+            env.update({"PROBE_ELECTRON": "1", "PROBE_BACKEND": k.api,
+                        "HOME": str(k.home), "XDG_CONFIG_HOME": str(k.home / '.config')})
+            for name in ("DISPLAY", "XAUTHORITY"):
+                if name in os.environ:
+                    env[name] = os.environ[name]
+        if pwa:
+            env["PROBE_BUILT_PWA"] = "1"
         try:
             maaling = _fold.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
         except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
             k.sig(False, "fold: browserforløbet gennemført", str(exc)[:900])
             return
-        for ok, navn, detalje in _fold.vurder(maaling, k.udbyder.antal()):
+        if real:
+            import sqlite3
+            con = sqlite3.connect(str(k.db))
+            try:
+                kald = 0
+                for mode, sid in sessioner.items():
+                    keys: set[str] = set()
+                    for (content,) in con.execute("SELECT content_json FROM chat_messages WHERE session_id=? AND role='assistant'", (sid,)):
+                        try:
+                            blocks = json.loads(content or '[]')
+                        except (ValueError, TypeError):  # Ignore malformed synthetic rows; the round-count check remains authoritative.
+                            continue
+                        if isinstance(blocks, list):
+                            keys.update(str(b['round_key']) for b in blocks
+                                        if isinstance(b, dict) and b.get('type') == 'tool_use' and b.get('round_key'))
+                    k.sig(len(keys) == 6, f'fold[{mode}]: præcis seks rigtige værktøjsrunder', str(len(keys)))
+                    kald += len(keys)
+            finally:
+                con.close()
+        else:
+            kald = k.udbyder.antal()
+        for ok, navn, detalje in _fold.vurder(maaling, kald):
             k.sig(ok, navn, detalje)
     finally:
         _stop(vite)
@@ -894,6 +1023,10 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "e2e": _scenarie_e2e,
     "intelligent_ui": _scenarie_intelligent_ui,
     "fold": _scenarie_fold,
+    "fold-desk": lambda k: _scenarie_fold(k, desk=True),
+    "fold-pwa": lambda k: _scenarie_fold(k, pwa=True),
+    "fold-real-pwa": lambda k: _scenarie_fold(k, pwa=True, real=True),
+    "fold-real-desk": lambda k: _scenarie_fold(k, desk=True, real=True),
 }
 
 # `degradering` er opt-in: det starter både isoleret API, falsk modeludbyder og
@@ -929,17 +1062,37 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         if "intelligent_ui" in scenarier:
             udbyder = _iui.FalskIntelligentUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
-        if "fold" in scenarier:
+        if any(s in scenarier for s in ("fold", "fold-desk", "fold-pwa", "fold-real-pwa", "fold-real-desk")):
+            from PIL import Image, ImageDraw
             proevefil = base / "fold-proeve.txt"
             proevefil.write_text("æbler 41\npærer 17\n", encoding="utf-8")
-            udbyder = _fold.FalskFoldUdbyder(str(proevefil))
-            _deg.konfigurer_home(home, udbyder.url)
+            for file_number in (4, 5, 6):
+                (base / f"fold-proeve-{file_number}.txt").write_text(
+                    f"runde {file_number}: æbler 41\npærer 17\n", encoding="utf-8")
+            billedfil = base / "fold-proeve.png"
+            billede = Image.new('RGB', (240, 120), '#153f43')
+            tegner = ImageDraw.Draw(billede)
+            tegner.ellipse((18, 18, 102, 102), fill='#47c3b4')
+            tegner.text((119, 48), 'FOLD TEST', fill='white')
+            billede.save(billedfil)
+            videofil = base / 'fold-proeve.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                            'color=c=teal:s=160x90:r=1', '-t', '1', '-c:v', 'libopenh264',
+                            '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(videofil)],
+                           check=True, capture_output=True, timeout=30)
+            if any(s in scenarier for s in ("fold-real-pwa", "fold-real-desk")):
+                _konfigurer_real_fold(home)
+            else:
+                udbyder = _fold.FalskFoldUdbyder(str(proevefil), str(billedfil), str(videofil))
+                _deg.konfigurer_home(home, udbyder.url)
 
         api_port = _ledig_port()
         vite_port = _ledig_port(undgaa=api_port)
         api_url = f"http://127.0.0.1:{api_port}"
 
-        api_env = {**_basis_env(), "HOME": str(home)}
+        # A browser probe needs the API and visible-run path, not Jarvis' live
+        # schedulers, local project processes, gateways or curriculum jobs.
+        api_env = {**_basis_env(), "HOME": str(home), "JARVIS_ENABLE_RUNTIME_SERVICES": "0"}
         if "intelligent_ui" in scenarier:
             # Måle-krog: API'et skriver hver stream-requests header-tilstedeværelse.
             api_env["HEADER_PROBE_FILE"] = str(artefakt_dir / f"runde-{n}-headers.jsonl")
@@ -960,7 +1113,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         # Konto-rækken skal findes før tokenet: generationen ER users.id, og
         # issue_token verificerer den mod samme række.
         _iui.seed_probe_account(db)
-        token = _udsted_token(home)
+        token = _udsted_token(home, betroet_desk=any(s in scenarier for s in ('fold-desk', 'fold-real-desk')))
         # Hver session der skal bruges verificeres FØR nogen browser starter.
         for _s in sorted({_SCENARIE_SESSION[x] for x in scenarier if x in _SCENARIE_SESSION}):
             _kendt_starttilstand(api_url, token, _s)
@@ -1073,6 +1226,10 @@ def main(argv: list[str] | None = None) -> int:
     ukendte = [s for s in scenarier if s not in SCENARIER]
     if ukendte or not scenarier:
         parser.error(f"ukendte scenarier: {ukendte or 'ingen'}; gyldige: {', '.join(SCENARIER)}")
+    if any(s.startswith('fold-real-') for s in scenarier) and any(
+        s in scenarier for s in ('fold', 'fold-pwa', 'fold-desk', 'degradering', 'e2e', 'intelligent_ui')
+    ):
+        parser.error('Ægte model og testudbyder skal køres i hver sin isolerede runde.')
 
     artefakt_dir = Path(args.artefakt_dir) if args.artefakt_dir else Path(
         tempfile.mkdtemp(prefix="flade-accept-artefakter-"))

@@ -32,6 +32,11 @@ SVAR = "FOLDPROBE-svar: her er resultatet af arbejdet."
 SEN_RUNDE = "FOLDPROBE-sen-runde: jeg tjekker lige én ting mere."
 SEN_SYNTESE = "FOLDPROBE-sen-syntese: det holdt."
 SEN_SVAR = "FOLDPROBE-sen-svar: og det var alt."
+SVAR_B = "FOLDPROBE-svar-b: den næste del er klar."
+SVAR_C = "FOLDPROBE-svar-c: kontrollen er gennemført."
+SVAR_D = "FOLDPROBE-svar-d: endnu en del er klar."
+SEN_SYNTESE_5 = "FOLDPROBE-syntese-fem: kontrollen er klar."
+SEN_SYNTESE_6 = "FOLDPROBE-syntese-seks: arbejdet er afsluttet."
 
 
 def _stykker(tekst: str) -> list[str]:
@@ -43,14 +48,14 @@ class FalskFoldUdbyder:
 
     Runde 1: syntese + værktøjskald (read_file)
     Runde 2: syntese + værktøjskald (read_file)
-    Runde 3: det leverede svar (hovedfoldningen)
-    Runde 4: sen runde — syntese + værktøjskald EFTER hovedfoldningen
-    Runde 5: sen syntese + værktøjskald
-    Runde 6: sen afsluttende svar
+    Runde 3–6: svar A–D og fire sene værktøjskald med synteser.
+    Efter den sjette runde følger syntese og afsluttende svar E.
     """
 
-    def __init__(self, vaerktoejssti: str) -> None:
+    def __init__(self, vaerktoejssti: str, billedsti: str | None = None, videosti: str | None = None) -> None:
         self.vaerktoejssti = vaerktoejssti
+        self.billedsti = billedsti
+        self.videosti = videosti
         self.kald: list[dict[str, Any]] = []
         self._laas = threading.Lock()
         udbyder = self
@@ -66,7 +71,7 @@ class FalskFoldUdbyder:
                 for obj in linjer:
                     self.wfile.write((json.dumps(obj, ensure_ascii=False) + "\n").encode())
                     self.wfile.flush()
-                    time.sleep(0.02)
+                    time.sleep(0.06)
 
             def do_GET(self) -> None:
                 self._send("application/json", [{"models": [{"name": MODEL, "model": MODEL}]}])
@@ -87,6 +92,9 @@ class FalskFoldUdbyder:
                     self.end_headers()
                     return
                 try:
+                    # Keep each real tool round visible while the next model
+                    # response begins; the local read itself finishes in ms.
+                    time.sleep(0.35)
                     self._send("application/x-ndjson", udbyder.manuskript(json.loads(raa)))
                 except (BrokenPipeError, ConnectionResetError):  # klienten lukkede selv
                     pass
@@ -106,39 +114,55 @@ class FalskFoldUdbyder:
         sidste = brugere[-1] if brugere else ""
         har_svar = any(m.get("role") == "tool" for m in beskeder)
         antal_svar = sum(1 for m in beskeder if m.get("role") == "tool")
+        # Første arbejdsrunde udgiver to flader i ét værktøjsbatch.
+        runde = max(0, antal_svar - 1) if self.videosti and antal_svar else antal_svar
 
         rolle, stykker, vaerktoej = "baggrund", ["ok"], None
         if MARKOER in alt:
-            if antal_svar == 0:
+            if runde == 0:
                 rolle = "runde-1"
                 stykker = _stykker(SYNTESE_1)
                 vaerktoej = [{"function": {"name": "read_file",
                                            "arguments": {"path": self.vaerktoejssti}}}]
-            elif antal_svar == 1:
+                if self.billedsti:
+                    vaerktoej = [{"function": {"name": "publish_file", "arguments": {
+                        "filename": "fold-probe-1.png", "source_path": self.billedsti}}}]
+                    if self.videosti:
+                        vaerktoej.append({"function": {"name": "publish_file", "arguments": {
+                            "filename": "fold-probe-video.mp4", "source_path": self.videosti}}})
+            elif runde == 1:
                 rolle = "runde-2"
                 stykker = _stykker(SYNTESE_2)
                 vaerktoej = [{"function": {"name": "read_file",
                                            "arguments": {"path": self.vaerktoejssti}}}]
-            elif antal_svar == 2:
+                if self.billedsti:
+                    vaerktoej = [{"function": {"name": "publish_file", "arguments": {
+                        "filename": "fold-probe-2.png", "source_path": self.billedsti}}}]
+            elif runde == 2:
                 rolle = "svar"
-                stykker = _stykker(SVAR)
+                stykker = _stykker("[[jarvis:answer]]" + SVAR)
                 # Svaret leveres MED et værktøjskald: ellers slutter turen her og de
                 # sene runder (4-6) kan aldrig nås i samme tur.
                 vaerktoej = [{"function": {"name": "read_file",
                                            "arguments": {"path": self.vaerktoejssti}}}]
-            elif antal_svar == 3:
+            elif runde == 3:
                 rolle = "sen-runde-1"
-                stykker = _stykker(SEN_RUNDE)
+                stykker = _stykker(SEN_RUNDE + "\n[[jarvis:answer]]" + SVAR_B)
                 vaerktoej = [{"function": {"name": "read_file",
                                            "arguments": {"path": self.vaerktoejssti}}}]
-            elif antal_svar == 4:
+            elif runde == 4:
                 rolle = "sen-runde-2"
-                stykker = _stykker(SEN_SYNTESE)
+                stykker = _stykker(SEN_SYNTESE + "\n[[jarvis:answer]]" + SVAR_C)
+                vaerktoej = [{"function": {"name": "read_file",
+                                           "arguments": {"path": self.vaerktoejssti}}}]
+            elif runde == 5:
+                rolle = "sen-runde-3"
+                stykker = _stykker(SEN_SYNTESE_5 + "\n[[jarvis:answer]]" + SVAR_D)
                 vaerktoej = [{"function": {"name": "read_file",
                                            "arguments": {"path": self.vaerktoejssti}}}]
             else:
                 rolle = "sen-svar"
-                stykker = _stykker(SEN_SVAR)
+                stykker = _stykker(SEN_SYNTESE_6 + "\n[[jarvis:answer]]" + SEN_SVAR)
 
         with self._laas:
             self.kald.append({"rolle": rolle, "uddrag": sidste[-200:],
@@ -175,31 +199,127 @@ def vurder(maaling: dict[str, Any], kald: int) -> list[tuple[bool, str, str]]:
     ud: list[tuple[bool, str, str]] = []
     for navn in ("chat", "kode"):
         fase = maaling.get(navn) or {}
+        if fase.get("byggetPwa"):
+            sw = fase.get("serviceWorker") or {}
+            ud.append((bool(sw.get("aktiv") and sw.get("kontrollerer")),
+                       f"fold[{navn}]: bygget PWA styres af sin service worker", str(sw)))
         live = fase.get("live") or {}
         tekst = str(live.get("tekst") or "")
+        tidslinje = fase.get("timeline") or []
+        mounts = fase.get("mounts") or []
+        wire = fase.get("wire") or []
+        svar_start = next((i for i, event in enumerate(wire)
+                           if event.get("type") == "content_block_start"
+                           and (event.get("content_block") or {}).get("code_answer_start")), None)
+        forudgaaende_runder = {
+            (event.get("content_block") or {}).get("round_key")
+            for event in wire[:svar_start] if event.get("type") == "content_block_start"
+            and (event.get("content_block") or {}).get("type") == "tool_use"
+            and (event.get("content_block") or {}).get("round_key")
+        } if svar_start is not None else set()
+        ud.append((len(forudgaaende_runder) >= 2,
+                   f"fold[{navn}]: to arbejdsrunder før autoritativt svar",
+                   f"{len(forudgaaende_runder)} runder før svarmarkør"))
+        foerste_svar = next((i for i, frame in enumerate(tidslinje)
+                             if "FOLDPROBE-svar:" in str(frame.get("tekst") or "")), None)
         ud.append((SVAR in tekst, f"fold[{navn}]: det leverede svar står på skærmen", tekst[-160:]))
         ud.append((SEN_SVAR in tekst, f"fold[{navn}]: den sene runde er også på skærmen", tekst[-160:]))
-        ud.append((SYNTESE_1 in tekst or SYNTESE_2 in tekst,
-                   f"fold[{navn}]: syntesen er synlig i arbejdsgruppen", tekst[-160:]))
+        ud.append((any(SYNTESE_1 in str(frame.get("tekst") or "") or SYNTESE_2 in str(frame.get("tekst") or "")
+                       for frame in tidslinje),
+                   f"fold[{navn}]: syntesen er synlig under arbejdet", str(len(tidslinje))))
         ud.append((int(live.get("foldGrupper") or 0) >= 1,
                    f"fold[{navn}]: der findes en foldet arbejdsgruppe", str(live.get("foldGrupper"))))
         ud.append((live.get("foldet") is True,
                    f"fold[{navn}]: hovedfoldningen er sket (data-aaben=false)", str(live.get("foldet"))))
-        ud.append((int(live.get("aabneGrupper") or 0) >= 1,
-                   f"fold[{navn}]: den sene runde står åben efter hovedfoldningen",
-                   str(live.get("aabneGrupper"))))
+        ud.append((foerste_svar is not None and any(frame.get("aktive", 0) == 1
+                   for frame in tidslinje[foerste_svar:]),
+                   f"fold[{navn}]: en sen arbejdsrunde er aktiv efter svaret", str(foerste_svar)))
+        ud.append((bool(tidslinje) and all(frame.get("aktive", 0) <= 1 for frame in tidslinje),
+                   f"fold[{navn}]: højst én aktiv arbejdsrunde", str(max((f.get("aktive", 0) for f in tidslinje), default=-1))))
+        ud.append((foerste_svar is not None and all(frame.get("foldet") for frame in tidslinje[foerste_svar:]),
+                   f"fold[{navn}]: hovedet folder ved svaret og forbliver foldet", str(foerste_svar)))
+        ud.append((foerste_svar is not None and all(not frame.get("hovedSynligt")
+                   for frame in tidslinje[:foerste_svar] if not frame.get("foldet"))
+                   and all(frame.get("hovedSynligt") for frame in tidslinje[foerste_svar:]),
+                   f"fold[{navn}]: hovedet vises efter foldning", str(foerste_svar)))
+        ud.append((bool(tidslinje) and all(not any(str(slot.get('type') or '').startswith('fold-probe-')
+                   for slot in (frame.get('dom') or {}).get('slots') or [])
+                   for frame in tidslinje if not frame.get('foldet')),
+                   f"fold[{navn}]: publicerede flader vises først efter foldning", ""))
+        for mark in (SVAR_B, SVAR_C, SVAR_D):
+            ud.append((mark in tekst, f"fold[{navn}]: {mark.split(':')[0]} er synligt", tekst[-200:]))
+        foer_slots = ((fase.get('efterSvar') or {}).get('dom') or {}).get('slots') or []
+        live_slots = (live.get('dom') or {}).get('slots') or []
+        foer_rail = ((fase.get('foerTerminal') or {}).get('dom') or {}).get('railNodeId')
+        live_rail = (live.get('dom') or {}).get('railNodeId')
+        ud_rail = ((fase.get('udfold') or {}).get('dom') or {}).get('railNodeId')
+        ud.append((foer_rail is not None and foer_rail == live_rail == ud_rail,
+                   f"fold[{navn}]: samme turnode før lagring, efter lagring og ved udfoldning",
+                   f"{foer_rail} → {live_rail} → {ud_rail}"))
+        foerste_svar_node = next((s for s in foer_slots if s.get('type') == 'answer'
+                                   and SVAR in str(s.get('text') or '')), None)
+        gemt_svar_node = next((s for s in live_slots if s.get('type') == 'answer'
+                               and SVAR in str(s.get('text') or '')), None)
+        ud.append((bool(foerste_svar_node and gemt_svar_node
+                        and foerste_svar_node.get('id') == gemt_svar_node.get('id')),
+                   f"fold[{navn}]: første svar beholder DOM-identitet ved lagring",
+                   f"{foerste_svar_node} → {gemt_svar_node}"))
+        for mark in (SVAR_B, SVAR_C, SVAR_D, SEN_SVAR):
+            synlig_node = next((slot for frame in tidslinje
+                                for slot in ((frame.get('dom') or {}).get('slots') or [])
+                                if slot.get('type') == 'answer' and mark in str(slot.get('text') or '')), None)
+            gemt_node = next((slot for slot in live_slots
+                                if slot.get('type') == 'answer' and mark in str(slot.get('text') or '')), None)
+            ud.append((bool(synlig_node and gemt_node and synlig_node.get('id') == gemt_node.get('id')),
+                       f"fold[{navn}]: {mark.split(':')[0]} beholder DOM-identitet ved lagring",
+                       f"{synlig_node} → {gemt_node}"))
+        for billednavn in ("fold-probe-1.png", "fold-probe-2.png", "fold-probe-video.mp4"):
+            billeder = [m for m in mounts if m.get("alt") == billednavn]
+            mounts_af_billede = [m for m in billeder if m.get("kind") == "mount"]
+            ud.append((len(mounts_af_billede) == 1 and not any(m.get("kind") == "unmount" for m in billeder),
+                       f"fold[{navn}]: {billednavn} bevarer DOM-identitet", str(billeder)))
+            slots = (live.get("dom") or {}).get("slots") or []
+            placering = next((i for i, slot in enumerate(slots) if slot.get("type") == billednavn), -1)
+            svarplacering = next((i for i, slot in enumerate(slots)
+                                 if slot.get("type") == "answer" and "FOLDPROBE-svar:" in str(slot.get("text") or "")), -1)
+            ud.append((placering >= 0 and svarplacering > placering,
+                       f"fold[{navn}]: {billednavn} forbliver før svaret", str(slots)))
         ud.append((not fase.get("fejl") and not fase.get("fejlLog"),
                    f"fold[{navn}]: ingen side-/konsolfejl",
                    str(fase.get("fejl") or fase.get("fejlLog"))[:200]))
         udfold = fase.get("udfold") or {}
         ud.append((udfold.get("aabenEfter") is True,
                    f"fold[{navn}]: manuel udfoldning åbner gruppen", str(udfold.get("aabenEfter"))))
+        ud.append((int(udfold.get("runder") or 0) >= 6,
+                   f"fold[{navn}]: alle seks arbejdsrunder kan ses", str(udfold.get("runder"))))
+        udfold_slots = (udfold.get('dom') or {}).get('slots') or []
+        for marker in ('fold-probe-1.png', 'fold-probe-2.png', 'fold-probe-video.mp4', SVAR):
+            def match_slot(slot):
+                return (slot.get('type') == marker if marker != SVAR else
+                        slot.get('type') == 'answer' and marker in str(slot.get('text') or ''))
+            foer = next((slot for slot in live_slots if match_slot(slot)), None)
+            efter = next((slot for slot in udfold_slots if match_slot(slot)), None)
+            ud.append((bool(foer and efter and foer.get('id') == efter.get('id')),
+                       f"fold[{navn}]: {marker.split(':')[0]} beholder DOM-identitet ved udfoldning",
+                       f"{foer} → {efter}"))
+        for mark in (SYNTESE_1, SYNTESE_2, SEN_RUNDE, SEN_SYNTESE, SEN_SYNTESE_5, SEN_SYNTESE_6):
+            ud.append((mark in str(udfold.get("tekst") or ""),
+                       f"fold[{navn}]: udfoldning viser {mark.split(':')[0]}", ""))
         reload_ = fase.get("reload") or {}
+        reload_slots = (reload_.get("dom") or {}).get("slots") or []
+        reload_svar = next((i for i, slot in enumerate(reload_slots)
+                            if slot.get("type") == "answer" and "FOLDPROBE-svar:" in str(slot.get("text") or "")), -1)
+        for billednavn in ("fold-probe-1.png", "fold-probe-2.png", "fold-probe-video.mp4"):
+            plads = next((i for i, slot in enumerate(reload_slots) if slot.get("type") == billednavn), -1)
+            ud.append((plads >= 0 and reload_svar > plads,
+                       f"fold[{navn}]: {billednavn} bevarer sin plads efter reload", str(reload_slots)))
         ud.append((SVAR in str(reload_.get("tekst") or ""),
                    f"fold[{navn}]: svaret står der efter genindlæsning",
                    str(reload_.get("tekst") or "")[-160:]))
         ud.append((SEN_SVAR in str(reload_.get("tekst") or ""),
                    f"fold[{navn}]: den sene runde står der efter genindlæsning",
                    str(reload_.get("tekst") or "")[-160:]))
+        ud.append((int(reload_.get("aabneGrupper") or 0) >= 1,
+                   f"fold[{navn}]: manuel udfoldning bevares efter reload", str(reload_.get("aabneGrupper"))))
     ud.append((kald >= 12, "fold: udbyderen fik seks runder pr. mode", f"{kald} kald"))
     return ud

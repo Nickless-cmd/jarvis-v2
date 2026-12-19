@@ -102,6 +102,14 @@ def main(argv: list[str] | None = None) -> int:
 
     init_db()
 
+    # A fresh probe database can receive two feedback reads concurrently on
+    # the first page load. Prepare the existing lazy schema before serving so
+    # its first-use migration is not raced by the two requests.
+    from core.runtime.db import connect
+    from core.services.message_feedback import _sikr_tabel
+    with connect() as conn:
+        _sikr_tabel(conn)
+
     # Fail closed on a port someone else already owns: a probe must never
     # measure a foreign process that happens to answer on the same port.
     import socket

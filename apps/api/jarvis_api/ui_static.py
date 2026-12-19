@@ -43,5 +43,5 @@ class DeskUiFiles(StaticFiles):
         if media_type.startswith("text/html") or path.endswith(".html") or path in ("", "nexus-client", "nexus-client/"):
             # Bloker baade ekstern og same-origin iframe-selvnavigation paa
             # web/PWA-vaerten (bevarer srcdoc og FilPreview's blob:-iframes).
-            response.headers.setdefault("Content-Security-Policy", "frame-src blob:")
+            response.headers.setdefault("Content-Security-Policy", "frame-src blob: https://www.youtube-nocookie.com")
         return response

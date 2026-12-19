@@ -62,7 +62,7 @@ describe('renderer CSP', () => {
     // så direktivet skal stå her — ikke kun på iframe'ens egen respons.
     for (const development of [false, true]) {
       const directives = rendererCsp({ development, connectOrigins })
-      expect(directives).toContain("frame-src 'self' blob:")
+      expect(directives).toContain("frame-src 'self' blob: https://www.youtube-nocookie.com")
       expect(directives).toContain("media-src 'self' blob:")
     }
   })

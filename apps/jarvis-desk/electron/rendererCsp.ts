@@ -28,7 +28,7 @@ export function rendererCsp({ development, connectOrigins, widgetNonce }: {
     // blob:-<video>. Uden frame-src/media-src falder begge tilbage til
     // default-src, og en blob:-URL er ikke 'self' — indholdet blokeres
     // tavst (blank rude, ingen fejlbesked). Samme regel i begge grene.
-    "frame-src 'self' blob:",
+    "frame-src 'self' blob: https://www.youtube-nocookie.com",
     "media-src 'self' blob:",
     `${connect} http://localhost:5174 ws://localhost:5174`,
   ]
@@ -54,7 +54,7 @@ export function rendererCsp({ development, connectOrigins, widgetNonce }: {
     // blokeret og panelet stod blankt (maalt: Bjørn saa en hvid rude,
     // ingen fejlbesked). En blob:-iframe ARVER forælderens policy, så
     // direktivet skal stå HER, ikke kun på iframe'ens egen respons.
-    "frame-src 'self' blob:",
+    "frame-src 'self' blob: https://www.youtube-nocookie.com",
     "media-src 'self' blob:",
     connect,
   ]
@@ -76,5 +76,9 @@ export function erTilladtSubframeNavigation(details: {
   if (url === 'about:srcdoc') return true
   const initiator = (details.initiator || '').trim().toLowerCase()
   if (url.startsWith('blob:') && initiator !== '' && initiator !== 'null') return true
+  // YouTube-embed (syvende boelge): kun den ene origin og det ene sti-praefiks,
+  // og aldrig fra en sandboxet widget (initiator 'null') — samme regel som
+  // blob:-grenen ovenfor.
+  if (url.startsWith('https://www.youtube-nocookie.com/embed/') && initiator !== '' && initiator !== 'null') return true
   return false
 }

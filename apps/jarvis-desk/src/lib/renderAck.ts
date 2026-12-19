@@ -1,0 +1,182 @@
+/** Ephemeral, connection-scoped client claims. Never persisted or logged. */
+export interface RenderOffer {
+  type: 'flade_ack_offer'
+  session_id: string
+  run_id: string
+  connection_id: string
+  surface_id: string
+  revision: number
+  nonce: string
+  block_index: number
+  start: number
+  end: number
+}
+
+type Pending = { offer: RenderOffer; expires: number }
+
+export class RenderAckCoordinator {
+  private readonly pending: Pending[] = []
+  private readonly listeners = new Set<() => void>()
+  private readonly abortController = new AbortController()
+  private run = ''
+  private connection = ''
+  private live = true
+  private finished = false
+  private expiryTimer: ReturnType<typeof setTimeout> | undefined
+  private responseTimer: ReturnType<typeof setTimeout> | undefined
+  private retryDeadlineReached = false
+  private readonly failures = new Map<string, { body: string; key: string; waiting: boolean; timer?: ReturnType<typeof setTimeout> }>()
+  private readonly unavailable = new Set<string>()
+  private version = 0
+
+  constructor(private readonly baseUrl: string, private readonly token: string,
+              private readonly session: string, private readonly send: typeof fetch = fetch,
+              private readonly clock: () => number = () => performance.now(),
+              private readonly turn = '', private readonly onLateFailureAccepted?: (session: string) => void) {}
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  snapshot = (): number => this.version
+  unavailableFor(blockIndex: number, start: number, end: number, turn: string): boolean {
+    return turn === this.turn && this.unavailable.has(`${blockIndex}:${start}:${end}`)
+  }
+
+  offer(input: unknown): void {
+    if (!this.live || this.finished || !this.token || !input || typeof input !== 'object') return
+    const x = input as Partial<RenderOffer>
+    const identifier = (s: unknown): s is string => typeof s === 'string' && s.length > 0 && s.length <= 200
+    if (x.type !== 'flade_ack_offer' || x.session_id !== this.session || !identifier(x.run_id)
+        || !identifier(x.connection_id) || !identifier(x.surface_id) || !identifier(x.nonce)
+        || !Number.isSafeInteger(x.revision) || x.revision !== 1
+        || !Number.isSafeInteger(x.block_index) || x.block_index! < 0
+        || !Number.isSafeInteger(x.start) || x.start! < 0 || !Number.isSafeInteger(x.end) || x.end! <= x.start!) return
+    if ((this.run && this.run !== x.run_id) || (this.connection && this.connection !== x.connection_id)) return
+    if (this.pending.length >= 32 || this.pending.some(p => p.offer.surface_id === x.surface_id)) return
+    this.run = x.run_id
+    this.connection = x.connection_id
+    this.pending.push({ offer: x as RenderOffer, expires: this.clock() + 2000 })
+    this.version++
+    for (const listener of this.listeners) listener()
+  }
+
+  mounted(blockIndex: number, start: number, end: number, turn = ''): void {
+    this.report(blockIndex, start, end, turn, 'rendered')
+  }
+
+  failed(blockIndex: number, start: number, end: number, turn = ''): void {
+    this.report(blockIndex, start, end, turn, 'render_failed')
+  }
+
+  private report(blockIndex: number, start: number, end: number, turn: string, outcome: 'rendered' | 'render_failed'): void {
+    if (!this.live || turn !== this.turn || (this.finished && outcome !== 'render_failed')) return
+    const candidates = this.pending.filter(p => p.offer.block_index === blockIndex
+      && p.offer.start === start && p.offer.end === end && this.clock() < p.expires)
+    if (candidates.length !== 1) return
+    const { offer } = candidates[0]!
+    this.pending.splice(this.pending.indexOf(candidates[0]!), 1)
+    const body = { session_id: offer.session_id, run_id: offer.run_id, connection_id: offer.connection_id,
+      surface_id: offer.surface_id, revision: offer.revision, nonce: offer.nonce, outcome }
+    if (outcome === 'render_failed') {
+      const failure = { body: JSON.stringify(body), key: `${blockIndex}:${start}:${end}`, waiting: false, timer: undefined as ReturnType<typeof setTimeout> | undefined }
+      this.failures.set(offer.nonce, failure)
+      failure.timer = setTimeout(() => this.failures.delete(offer.nonce), 120000)
+      this.sendFailure(offer.nonce)
+      return
+    }
+    try {
+      void this.send(new URL('/chat/render-ack', this.baseUrl).toString(), {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
+        body: JSON.stringify(body), cache: 'no-store', signal: this.abortController.signal,
+      }).catch(() => { /* loss is unknown; never infer render failure */ })
+    } catch { /* loss is unknown */ }
+  }
+
+  private sendFailure(nonce: string): void {
+    const failure = this.failures.get(nonce)
+    if (!this.live || !failure) return
+    const discard = () => {
+      if (failure.timer !== undefined) clearTimeout(failure.timer)
+      if (this.failures.get(nonce) === failure) this.failures.delete(nonce)
+      if (this.finished && this.retryDeadlineReached && this.failures.size === 0) this.close(false)
+    }
+    const retry = () => {
+      if (!this.live || this.failures.get(nonce) !== failure) return
+      if (this.retryDeadlineReached) { discard(); return }
+      failure.waiting = true
+      if (this.finished) {
+        if (failure.timer !== undefined) clearTimeout(failure.timer)
+        failure.timer = setTimeout(() => this.sendFailure(nonce), 100)
+      }
+    }
+    failure.waiting = false
+    try {
+      void this.send(new URL('/chat/render-ack', this.baseUrl).toString(), {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
+        body: failure.body, cache: 'no-store', signal: this.abortController.signal,
+      }).then(response => {
+        if (!this.live || this.failures.get(nonce) !== failure) return
+        if (response.status === 503 && !this.unavailable.has(failure.key)) {
+          this.unavailable.add(failure.key)
+          this.version++
+          for (const listener of this.listeners) listener()
+        }
+        if (response.status === 425 || response.status >= 500) {
+          retry()
+        } else {
+          if (response.status === 204 && this.unavailable.delete(failure.key)) {
+            this.version++
+            for (const listener of this.listeners) listener()
+          }
+          if (response.status === 204 && this.finished) this.onLateFailureAccepted?.(this.session)
+          discard()
+        }
+      }).catch(retry)
+    } catch { retry() }
+  }
+
+  reconnect(): void {
+    if (!this.live || this.finished) return
+    this.pending.length = 0
+    this.connection = ''
+  }
+
+  finish(): void {
+    if (!this.live || this.finished) return
+    this.finished = true
+    const remaining = Math.max(this.failures.size ? 2000 : 0, ...this.pending.map(p => p.expires - this.clock()))
+    if (remaining === 0) { this.close(false); return }
+    this.expiryTimer = setTimeout(() => {
+      this.retryDeadlineReached = true
+      this.pending.length = 0
+      for (const [nonce, failure] of this.failures) {
+        if (failure.waiting) {
+          if (failure.timer !== undefined) clearTimeout(failure.timer)
+          this.failures.delete(nonce)
+        }
+      }
+      if (this.failures.size === 0) this.close(false)
+      else this.responseTimer = setTimeout(() => this.close(), 10000)
+    }, remaining)
+    for (const [nonce, failure] of this.failures) {
+      if (failure.waiting) {
+        if (failure.timer !== undefined) clearTimeout(failure.timer)
+        this.sendFailure(nonce)
+      }
+    }
+  }
+
+  close(abortPending = true): void {
+    this.live = false
+    if (abortPending) this.abortController.abort()
+    if (this.expiryTimer !== undefined) clearTimeout(this.expiryTimer)
+    if (this.responseTimer !== undefined) clearTimeout(this.responseTimer)
+    this.expiryTimer = undefined
+    this.responseTimer = undefined
+    for (const failure of this.failures.values()) if (failure.timer !== undefined) clearTimeout(failure.timer)
+    this.failures.clear()
+    this.pending.length = 0
+    this.listeners.clear()
+  }
+}

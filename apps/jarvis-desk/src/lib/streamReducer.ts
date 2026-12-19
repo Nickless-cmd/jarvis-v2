@@ -1,4 +1,5 @@
 import type { StreamEvent, ContentBlock } from './sseProtocol'
+import { erKendtKatalogVersion } from './uiKatalog'
 import { aspektFraKald, erMedieVaerktoej, forventetAntal } from './medieVaerktoejer'
 
 const LIVE_TOOL_OUTPUT_MAX_CHARS = 65_536
@@ -9,7 +10,29 @@ export type StreamStatus =
 /** Rundens runtime-tid: fødsel (`round_start`) og værktøjernes mekaniske afslutning (`round_complete`). Skrives én gang. */
 export interface RundeTid { index: number; startet: number; mekaniskFaerdig?: number }
 
+/**
+ * Grund til snapshot-resync (scenarie 44). Tre signaler udløser det ens:
+ * revisionshul (`surfaceId`/`forventet`/`modtaget`), serverens `relay_gap`
+ * (ring-bufferen har mistet rammer) og `projection_omitted` (en ramme blev
+ * udeladt uden bevist proveniens). `taeller` gør gentagelser skelnelige.
+ */
+export type SnapshotResync =
+  | { surfaceId: string; forventet: number; modtaget: number }
+  | { kilde: 'relay_gap' | 'projection_omitted'; taeller: number }
+
+/** Næste resync-markering for et serversignal; tæller op så gentagelser udløser igen. */
+export function resyncFraServersignal(
+  state: { snapshotResync?: SnapshotResync | null },
+  kilde: 'relay_gap' | 'projection_omitted',
+): SnapshotResync {
+  const prev = state.snapshotResync
+  const n = prev && 'taeller' in prev ? prev.taeller : 0
+  return { kilde, taeller: n + 1 }
+}
+
 export interface StreamState {
+  /** Private local generation, never supplied by a server event. */
+  ackTurn?: string
   /** Runder kendt fra `round_start` (autoritativ identitet), nøglet på `roundKey`. Replay overskriver aldrig. */
   runder?: Record<string, RundeTid>
   /** Den seneste runde runtime har født. */
@@ -36,6 +59,13 @@ export interface StreamState {
    * position».
    */
   blokTaeller: number
+  /** Sidst anvendte revision pr. flade (scan_correction). Bruges til gap-detektion. */
+  fladeRevisioner?: Readonly<Record<string, number>>
+  /**
+   * Sat når et fladepatch ankom med et hul (revision > sidst set + 1). Patchen
+   * er IKKE anvendt; forbrugeren skal hente et snapshot (gemt tur) og vise det.
+   */
+  snapshotResync?: SnapshotResync | null
   provisionalText: string
   provisionalBlockIndex: number | null
   provisionalMissingBlockIndex: number | null
@@ -452,6 +482,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         provider: event.message.provider || state.provider,
         lane: event.message.lane || state.lane,
         blocks: _bevar ? state.blocks : [],
+        ackTurn: _bevar ? state.ackTurn : undefined,
         provisionalText: _bevar ? state.provisionalText : '',
         provisionalBlockIndex: _bevar ? state.provisionalBlockIndex : null,
         provisionalMissingBlockIndex: _bevar ? state.provisionalMissingBlockIndex : null,
@@ -469,6 +500,8 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // Naar fortsaettelsen faktisk koerer, har det sagt sit — og fejler den
         // ogsaa, kommer der et nyt.
         recoveryNotice: _sameRun ? state.recoveryNotice : undefined,
+        fladeRevisioner: _sameRun ? state.fladeRevisioner : undefined,
+        snapshotResync: _sameRun ? state.snapshotResync : undefined,
         finalAnswerStarted: _bevar ? state.finalAnswerStarted : false,
         // En bruger-runde bevarer låsen; en fremmed tur med origin rydder den.
         svarLaast: _bevar ? state.svarLaast : false,
@@ -526,10 +559,14 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // runde blokken blev født i, også hvis framen skulle bære en anden.
       const rundeNoegle = (forrige && 'roundKey' in forrige && forrige.roundKey) || ('round_key' in cb ? cb.round_key : undefined)
       const arvetBlokId = forrige && 'blokId' in forrige && forrige.blokId ? forrige.blokId : null
-      const blokId = arvetBlokId ?? `b${state.blokTaeller}`
-      const blokTaeller = arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
+      // Serverens `blok_id` er blokkens identitet når den findes: en
+      // fladerettelse slår blokken op på den, ikke på dens plads.
+      const serverBlokId = cb.type === 'text' ? cb.blok_id : undefined
+      const blokId = serverBlokId ?? arvetBlokId ?? `b${state.blokTaeller}`
+      const blokTaeller = serverBlokId || arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
       if (cb.type === 'text') blocks[event.index] = {
         type: 'text', text: cb.text ?? '', blokId, ...(cb.phase ? { phase: cb.phase } : {}),
+        ...(state.ackTurn ? { ackTurn: state.ackTurn, streamIndex: event.index } : {}),
         ...(cb.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
         ...(cb.code_answer_start ? { code_answer_start: true } : {}),
         ...(cb.delivery ? { delivery: cb.delivery } : {}),
@@ -696,6 +733,30 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       return state
 
     case 'system_event': {
+      if (event.kind === 'relay_gap' || event.kind === 'projection_omitted') {
+        return { ...state, snapshotResync: resyncFraServersignal(state, event.kind) }
+      }
+      if (event.kind === 'registered_tool_card') {
+        const p = event.payload as { run_id?: unknown; index?: unknown; id?: unknown; name?: unknown; label?: unknown; result?: unknown }
+        if (!p || p.run_id !== state.activeRunId || !state.activeRunId
+          || typeof p.index !== 'number' || !Number.isInteger(p.index) || p.index < 0 || p.index >= 10000
+          || typeof p.id !== 'string' || !/^card-[0-9a-f]{32}$/.test(p.id)
+          || typeof p.name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(p.name)
+          || typeof p.label !== 'string' || p.label.length === 0 || p.label.length > 60
+          // Kontroltegnene er hele pointen: etiketten maa ikke baere dem.
+          // eslint-disable-next-line no-control-regex
+          || p.label.trim() !== p.label || /[<>\u0000-\u001f]/.test(p.label)
+          || typeof p.result !== 'string' || p.result.length > 4000 || state.blocks[p.index]) return state
+        const blocks = state.blocks.slice()
+        // Ukendt server-kortversion (scenarie 90/5): vis tekstsvaret som ren
+        // tekst i stedet for et kort klienten ikke kan rendere.
+        if (!erKendtKatalogVersion((event.payload as { catalog_version?: unknown }).catalog_version)) {
+          blocks[p.index] = { type: 'text', text: p.result, phase: 'commentary', blokId: `b${state.blokTaeller}` }
+          return { ...state, blocks, blokTaeller: state.blokTaeller + 1 }
+        }
+        blocks[p.index] = { type: 'tool_use', id: p.id, name: p.name, input: {}, status: 'done', result: p.result, registeredPresentation: true, presentationLabel: p.label }
+        return { ...state, blocks }
+      }
       // ── FØLG-ABONNEMENT ER BUNDET TIL ÉT RUN (Bjørn 16/11-2026) ───────────
       // «Cross-device streaming blander ny tur med tidligere besked.» En passiv
       // klients `followState` overlever mellem runs. Var forrige svar låst og
@@ -726,6 +787,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // stod i den nye tur indtil første nye tool-event landede.
         return {
           ...initialStreamState(),
+          ackTurn: typeof event.payload.ackTurn === 'string' ? event.payload.ackTurn : undefined,
           status: 'working',
           model: state.model,
           provider: state.provider,
@@ -940,15 +1002,67 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // gemte svar i DB'en havde korrekte hegn. Backend og frontend var enige
       // om teksten — kun skærmen var uenig, fordi eventen blev kastet væk her.
       //
-      // `corrected` er HELE svaret, ikke en delta. Vi erstatter derfor den
-      // sidste text-blok — det er den brugeren læser som svaret. Blokke før
-      // den (commentary, værktøj) står urørt.
+      // En fladereparation adresserer én flade (surface_id + revision + plads)
+      // og rører intet andet. Uden fladeadresse er `corrected` HELE svaret og
+      // erstatter den sidste tekstblok.
       if (event.kind === 'scan_correction') {
-        const raa = (event.payload as { corrected?: unknown })?.corrected
+        const p = (event.payload ?? {}) as {
+          run_id?: unknown; surface_id?: unknown; revision?: unknown
+          block_id?: unknown; start?: unknown; end?: unknown
+          previous?: unknown; corrected?: unknown; reason?: unknown
+        }
+        const raa = p.corrected
         // Kun en ægte streng er en korrektion. Et tal (`42`) blev tidligere
         // kastet til `"42"` og overskrev hele svaret — målt i test 25/10.
         if (typeof raa !== 'string' || !raa) return state
         const corrected = raa
+        // Surface-bound corrections address one proven UTF-16 span inside one
+        // identified block. Identity, revision, and span must all be present; the old bytes must still
+        // match, otherwise this is stale/replayed and cannot mutate the view.
+        if (p.surface_id != null || p.block_id != null) {
+          const blokId = p.block_id
+          const start = p.start
+          const end = p.end
+          if (typeof p.surface_id !== 'string' || !p.surface_id
+            || typeof p.revision !== 'number' || !Number.isSafeInteger(p.revision) || p.revision < 1
+            || typeof blokId !== 'string' || !blokId
+            || typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0
+            || typeof end !== 'number' || !Number.isSafeInteger(end) || end <= start
+            || typeof p.previous !== 'string' || !p.previous
+            || (p.run_id && p.run_id !== state.activeRunId)) return state
+          const index = state.blocks.findIndex((b) => b?.type === 'text' && b.blokId === blokId)
+          const current = state.blocks[index]
+          if (!current || current.type !== 'text') return state
+          // `start`/`end` gælder blokken som den blev STREAMET. Tidligere
+          // rettelser i samme blok har flyttet teksten, og et genspillet event
+          // må ikke ramme igen — derfor huskes hver flade på blokken. En replay
+          // af `content_block_start` føder blokken på ny og glemmer listen.
+          const noegle = `${p.surface_id}:${p.revision}`
+          const rettede = current.rettedeFlader ?? []
+          if (rettede.some((r) => r.noegle === noegle)) return state
+          // Gap-detektion: revisioner pr. flade er sammenhængende fra 1. Et
+          // hul betyder et tabt patch — vi anvender IKKE det nye (det hviler
+          // på en tilstand vi ikke har) og beder om et snapshot.
+          // (Et genspil af en ældre revision rammer aldrig hullet og genanvendes.)
+          const sidst = state.fladeRevisioner?.[p.surface_id] ?? 0
+          if (p.revision > sidst + 1) {
+            return { ...state, snapshotResync: { surfaceId: p.surface_id, forventet: sidst + 1, modtaget: p.revision } }
+          }
+          const skred = rettede.reduce((sum, r) => (r.start < start ? sum + r.delta : sum), 0)
+          if (current.text.slice(start + skred, end + skred) !== p.previous) return state
+          const blocks = state.blocks.slice()
+          blocks[index] = {
+            ...current,
+            text: current.text.slice(0, start + skred) + corrected + current.text.slice(end + skred),
+            rettedeFlader: [...rettede, { noegle, start, delta: corrected.length - (end - start) }],
+          }
+          return {
+            ...state,
+            blocks,
+            fladeRevisioner: { ...(state.fladeRevisioner ?? {}), [p.surface_id]: Math.max(sidst, p.revision) },
+            usage: { ...state.usage, output: estimateOutputTokens(blocks) },
+          }
+        }
         let sidste = -1
         for (let i = state.blocks.length - 1; i >= 0; i -= 1) {
           const b = state.blocks[i]

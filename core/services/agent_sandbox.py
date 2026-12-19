@@ -92,12 +92,17 @@ def build_bwrap_argv(command: list[str], *, pass_fds: tuple[int, ...] = (),
                      extra_env: dict[str, str] | None = None,
                      worker_files: dict[str, str] | None = None,
                      rw_binds: dict[str, str] | None = None, chdir: str = "/tmp",
-                     mounts: list[tuple[str, str, str]] | None = None) -> list[str]:
+                     mounts: list[tuple[str, str, str]] | None = None,
+                     nproc_limit: int | None = None) -> list[str]:
     """Byg ``bwrap``-kommandolinjen for ``command`` (som koeres INDE i sandboxen).
 
     ``mounts`` er en ORDNET liste af ``(art, kilde, maal)`` hvor art er ``ro`` (skrivebeskyttet bind),
     ``rw`` (skrivbar bind) eller ``tmpfs`` (kilde ignoreres). Rækkefølgen bevares: en ``tmpfs`` skal
     staa foer de binds der lægges ind i den.
+
+    ``nproc_limit`` saetter RLIMIT_NPROC INDE i sandboxen (den tredje vej, se ``nproc_limit``):
+    graensen taelles pr. user-namespace, saa den skal saettes EFTER ``--unshare-all`` — en
+    ``prlimit`` foer bwrap ville ramme brugerens egne processer paa vaerten straks.
 
     ``command`` omsaettes til sandboxens egne stier (se ``sandbox_path``): Python-prefixet ligger
     neutralt uden for /home, saa kommandoen der returneres peger paa hvad der FAKTISK findes derinde.
@@ -130,6 +135,9 @@ def build_bwrap_argv(command: list[str], *, pass_fds: tuple[int, ...] = (),
         else:
             raise ValueError(f"ukendt mount-art {kind!r}")
     argv += ["--chdir", chdir, "--"]
+    if nproc_limit is not None:
+        prlimit = shutil.which("prlimit") or "/usr/bin/prlimit"
+        return argv + [prlimit, f"--nproc={int(nproc_limit)}", "--"] + [sandbox_path(c) for c in command]
     return argv + [sandbox_path(c) for c in command]
 
 
@@ -174,16 +182,60 @@ def cgroup_pids_available(*, force: bool = False) -> tuple[bool, str]:
         return result
 
 
+def nproc_fallback_allowed() -> bool:
+    """Maa RLIMIT_NPROC-vejen bruges her? KUN i det VERIFICEREDE isolerede testmiljoe.
+
+    Autorisationen er maalt, ikke et flag og ikke et pid-namespace: produktions-
+    state skal vaere daekket af tmpfs (mountinfo) OG en overordnet cgroup skal
+    håndhæve ``pids.max <= testgraensen``. Uden for det er kontrakten fail-closed.
+
+    PID-namespace alene er IKKE nok (maalt 17/12-2026): RLIMIT_NPROC taelles pr.
+    user-namespace, og en agent kan lave et NESTET user-namespace (``unshare -U``
+    rc=0 inde i sandboxen) og dermed faa en frisk ucounts-taelling. Cgroup er den
+    autoritative graense; RLIMIT_NPROC er kun et testmiljoe-surrogat naar den
+    overordnede cgroup allerede håndhæver testgraensen.
+    """
+    from core.services import test_isolation
+
+    return bool(test_isolation.nproc_fallback_allowed())
+
+
 def pids_prefix(limit: int | None) -> list[str]:
     """``systemd-run --user --scope -p TasksMax=N`` foer bwrap, eller ``[]`` hvis graensen er fravalgt.
     Kan cgroup-graensen ikke haandhaeves, koerer agenten IKKE (fail-closed som resten af sandboxen) -
-    medmindre ejeren eksplicit har sat ``JARVIS_AGENT_PIDS_LIMIT=off``."""
+    medmindre ejeren eksplicit har sat ``JARVIS_AGENT_PIDS_LIMIT=off``, eller vi er i det
+    verificerede isolerede testmiljoe hvor ``nproc_limit`` tager over."""
     if limit is None or pids_limit_disabled():
         return []
     ok, why = cgroup_pids_available()
     if not ok:
-        raise SandboxUnavailable(f"pids-graense kan ikke haandhaeves (cgroup): {why}")
+        if not nproc_fallback_allowed():
+            raise SandboxUnavailable(f"pids-graense kan ikke haandhaeves (cgroup): {why}")
+        return []
     return _scope_argv(limit)
+
+
+def nproc_limit(limit: int | None) -> int | None:
+    """Den tredje vej: RLIMIT_NPROC inde i sandboxens EGET user-namespace.
+
+    Maalt 17/12/2026: RLIMIT_NPROC taelles pr. user-namespace (15 processer kunne
+    starte med ``ulimit -u 20`` inde i et nyt user-ns; uden user-ns blev foerste
+    fork afvist, fordi brugeren havde 366). Inde i sandboxen — som altid er
+    ``--unshare-all``, dvs. eget user-ns — er graensen derfor isoleret til
+    sandboxen. Den bruges KUN naar cgroup-scope ikke kan oprettes OG vi er i det
+    verificerede isolerede testmiljoe (se ``nproc_fallback_allowed``); ellers er
+    kontrakten fail-closed som foer.
+
+    Graensen er svagere end cgroup: agenten kan lave et NESTET user-namespace
+    (maalt 17/12/2026: ``unshare -U`` rc=0 inde i sandboxen) og dermed faa en
+    frisk ucounts-taelling. Cgroup er den autoritative graense.
+    """
+    if limit is None or pids_limit_disabled():
+        return None
+    ok, _ = cgroup_pids_available()
+    if ok:
+        return None
+    return int(limit) if nproc_fallback_allowed() else None
 
 
 def resource_prefix(*, address_space: int, cpu_seconds: int, open_files: int = 256,
@@ -208,10 +260,11 @@ def spawn_in_sandbox(command: list[str], *, pass_fds: tuple[int, ...] = (), stdo
                      pids_limit: int | None = PIDS_WORKER) -> subprocess.Popen:
     """Start ``command`` i sandboxen under en cgroup-scope med ``TasksMax=pids_limit`` (fork-bombe-vaern).
     Egen processgruppe, saa den kan draebes samlet."""
+    nproc = nproc_limit(pids_limit)
     argv = resource_prefix(address_space=address_space, cpu_seconds=cpu_seconds, file_size=file_size
                            ) + pids_prefix(pids_limit) + build_bwrap_argv(
         command, pass_fds=pass_fds, extra_env=extra_env, worker_files=worker_files,
-        rw_binds=rw_binds, chdir=chdir, mounts=mounts)
+        rw_binds=rw_binds, chdir=chdir, mounts=mounts, nproc_limit=nproc)
     return subprocess.Popen(argv, pass_fds=pass_fds, env=scope_env() if pids_limit is not None else None,
                             stdin=stdin if stdin is not None else subprocess.DEVNULL, stdout=stdout,
                             stderr=stderr, start_new_session=True, close_fds=True)

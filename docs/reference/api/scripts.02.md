@@ -2,6 +2,87 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/flade_degradering.py`
+_E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tabel` | `(titel, *, med_type)` | — | [src](../../../scripts/flade_degradering.py#L39) |
+| function | `_svar` | `(titel, *, med_type)` | — | [src](../../../scripts/flade_degradering.py#L48) |
+| class | `FalskUdbyder` | `` | Ollama-kompatibel udbyder med et fast manuskript pr. tilfælde. | [src](../../../scripts/flade_degradering.py#L52) |
+| method | `FalskUdbyder.__init__` | `(self, vaerktoejssti)` | — | [src](../../../scripts/flade_degradering.py#L55) |
+| method | `FalskUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_degradering.py#L93) |
+| method | `FalskUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_degradering.py#L97) |
+| method | `FalskUdbyder.antal` | `(self, sag, rolle)` | — | [src](../../../scripts/flade_degradering.py#L141) |
+| function | `konfigurer_home` | `(home, udbyder_url)` | Peg den ISOLEREDE runtime på den falske udbyder. | [src](../../../scripts/flade_degradering.py#L145) |
+| function | `gemte_svar` | `(db, session_id)` | Assistent-beskederne (tekst og tekstblokke) direkte fra den isolerede db. | [src](../../../scripts/flade_degradering.py#L159) |
+| function | `vurder` | `(noegle, maaling, db_tekst, reparationer)` | Ren dom over ét tilfælde: (ok, navn, detalje). | [src](../../../scripts/flade_degradering.py#L177) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_degradering.py#L208) |
+
+## `scripts/flade_e2e.py`
+_E2E-scenariet ``e2e`` — den autentificerede kæde gennem backend, model, SSE og klient._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `FalskUdbyder` | `` | Ollama-kompatibel udbyder: ét fast, streamet tekstsvar til markøren. | [src](../../../scripts/flade_e2e.py#L29) |
+| method | `FalskUdbyder.__init__` | `(self)` | — | [src](../../../scripts/flade_e2e.py#L32) |
+| method | `FalskUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_e2e.py#L68) |
+| method | `FalskUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_e2e.py#L72) |
+| method | `FalskUdbyder.antal` | `(self)` | Hvor mange markerede modelkald udbyderen fik — én pr. tur. | [src](../../../scripts/flade_e2e.py#L87) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_e2e.py#L92) |
+| function | `vurder` | `(maaling, db_tekst, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_e2e.py#L102) |
+
+## `scripts/flade_intelligent_ui.py`
+_E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den ægte kæde._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hegn` | `(node)` | — | [src](../../../scripts/flade_intelligent_ui.py#L47) |
+| function | `_flade` | `(mode)` | Interaktiv flade: data (stats) + handling (choices). | [src](../../../scripts/flade_intelligent_ui.py#L51) |
+| function | `_defekt_flade` | `()` | Den flade browseren med vilje afviser (ældre renderer). | [src](../../../scripts/flade_intelligent_ui.py#L65) |
+| function | `_korrektion` | `()` | Den rettede flade: samme fakta, en node rendereren accepterer. | [src](../../../scripts/flade_intelligent_ui.py#L71) |
+| function | `_mode_af` | `(tekst)` | — | [src](../../../scripts/flade_intelligent_ui.py#L77) |
+| class | `FalskIntelligentUdbyder` | `` | Ollama-kompatibel udbyder med et fast manuskript pr. forløb. | [src](../../../scripts/flade_intelligent_ui.py#L89) |
+| method | `FalskIntelligentUdbyder.__init__` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L99) |
+| method | `FalskIntelligentUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L171) |
+| method | `FalskIntelligentUdbyder.er_hjaelper` | `(self, krop)` | Ethvert andet modelnavn end probe-modellen er den lokale hjælpermodel. | [src](../../../scripts/flade_intelligent_ui.py#L175) |
+| method | `FalskIntelligentUdbyder.noter_hjaelper` | `(self, krop)` | — | [src](../../../scripts/flade_intelligent_ui.py#L179) |
+| method | `FalskIntelligentUdbyder.manuskript` | `(self, krop)` | Svar-teksten for hovedmodellen — afgjort udelukkende ud fra beskeden. | [src](../../../scripts/flade_intelligent_ui.py#L192) |
+| method | `FalskIntelligentUdbyder.antal` | `(self, rolle, mode)` | — | [src](../../../scripts/flade_intelligent_ui.py#L218) |
+| method | `FalskIntelligentUdbyder.antal_hjaelper` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L221) |
+| function | `seed_render_ack_pilot` | `(db)` | Tænd render-ack-piloten i den ISOLEREDE db (efter API'et har lavet skemaet). | [src](../../../scripts/flade_intelligent_ui.py#L225) |
+| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L244) |
+| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L266) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L291) |
+| function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L310) |
+| function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L319) |
+| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…)` | Ren dom over de fire forløb i begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L336) |
+
+## `scripts/flade_projektion.py`
+_Headless operatør-CLI: print flade-telemetri som JSON (read-only)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/flade_projektion.py#L13) |
+
+## `scripts/forced_tool_choice_report.py`
+_Aflæs sonden: honorerer providerne ``tool_choice="required"``?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_rows` | `()` | — | [src](../../../scripts/forced_tool_choice_report.py#L42) |
+| function | `main` | `()` | — | [src](../../../scripts/forced_tool_choice_report.py#L65) |
+
+## `scripts/generate_puls_icons.py`
+_Render Jarvis Puls assets. Requires rsvg-convert and Pillow; run from any cwd._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `svg` | `(*, background=…, scale=…, phase=…, attention=…, rounded=…, radius=…)` | — | [src](../../../scripts/generate_puls_icons.py#L29) |
+| function | `notifikations_vektor` | `()` | Puls som Android-notifikationsikon — en monokrom silhuet. | [src](../../../scripts/generate_puls_icons.py#L46) |
+| function | `render` | `(dest, size, source)` | — | [src](../../../scripts/generate_puls_icons.py#L79) |
+| function | `main` | `()` | — | [src](../../../scripts/generate_puls_icons.py#L90) |
+
 ## `scripts/generer_stream_fixture.py`
 _Genererer en deterministisk SSE-fixture fra den AEGTE server-emitter._
 
@@ -374,68 +455,4 @@ _Vaerktoejer pr. agentisk runde — dagsserie._
 |---|---|---|---|---|
 | function | `dagsserie` | `(db, dage)` | Dagsserien, som BAADE denne CLI og monitoren laeser. | [src](../../../scripts/maal_vaerktoejer_pr_runde.py#L69) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_vaerktoejer_pr_runde.py#L83) |
-
-## `scripts/maal_ventende_i_prompten.py`
-_Hvor meget af Jarvis' synlige prompt er VENTENDE TILSTAND?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_label_of` | `(tekst)` | Identisk med `prompt_contract._label_of` — med vilje samme regel. | [src](../../../scripts/maal_ventende_i_prompten.py#L70) |
-| function | `split_system_by_sections` | `(tekst)` | (navn, tegn, tokens) per blok, navngivet som runtimen navngiver sine dele. | [src](../../../scripts/maal_ventende_i_prompten.py#L77) |
-| function | `_er_ventende` | `(navn)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L138) |
-| function | `_del_ved_halen` | `(tekst)` | (stabilt prefix, dynamisk hale). Halen er det EFTER sentinel'en. | [src](../../../scripts/maal_ventende_i_prompten.py#L143) |
-| function | `_byg` | `(provider, model, besked, session_id)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L158) |
-| function | `_maal_en_del` | `(navn, tekst)` | Sektionér én del (prefix eller hale) og del tokens i ventende/andet. | [src](../../../scripts/maal_ventende_i_prompten.py#L166) |
-| function | `_maal_aendring` | `(tekster)` | Hvilke sektioner ændrede sig mellem bygningerne? | [src](../../../scripts/maal_ventende_i_prompten.py#L194) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L252) |
-
-## `scripts/maal_visuelle_svar.py`
-_Hvor ofte svarer Jarvis VISUELT? — nulpunkt og dagsserie._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_conn` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L38) |
-| function | `dagsserie` | `(c, dage)` | Pr. dag: assistent-beskeder, heraf med et tegnebart hegn, og raten. | [src](../../../scripts/maal_visuelle_svar.py#L45) |
-| function | `i_alt` | `(c)` | — | [src](../../../scripts/maal_visuelle_svar.py#L72) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L86) |
-
-## `scripts/measure_manual_continue.py`
-_Manual "continue" messages per day — the owner typing "fortsæt" to restart work that stopped (spec part F, before/after)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_manual_continue` | `(text)` | — | [src](../../../scripts/measure_manual_continue.py#L27) |
-| function | `daily` | `(conn, days, since=…)` | — | [src](../../../scripts/measure_manual_continue.py#L37) |
-| function | `main` | `()` | — | [src](../../../scripts/measure_manual_continue.py#L54) |
-
-## `scripts/measure_premise_gate_backwards.py`
-_Bagudrettet maaling: ville en praemis-gate have fanget aftenens tre fejl?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_git` | `(*args)` | — | [src](../../../scripts/measure_premise_gate_backwards.py#L80) |
-| function | `maal_commit` | `(sha, label)` | Koer praemis-reglen mod én commit og svar om den ville have fyret. | [src](../../../scripts/measure_premise_gate_backwards.py#L86) |
-| function | `main` | `()` | — | [src](../../../scripts/measure_premise_gate_backwards.py#L108) |
-
-## `scripts/measure_prompt_payload.py`
-_Measure where Jarvis's visible-chat prompt tokens come from._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `count_tokens` | `(text)` | Count tokens with tiktoken if available; else chars/4 estimate. | [src](../../../scripts/measure_prompt_payload.py#L35) |
-| function | `split_system_by_sections` | `(text)` | Split a system prompt into (header, char_count, token_count) tuples. | [src](../../../scripts/measure_prompt_payload.py#L57) |
-| function | `main` | `()` | — | [src](../../../scripts/measure_prompt_payload.py#L80) |
-
-## `scripts/measure_turn_latency.py`
-_Mål Jarvis' svartid — fra send til svar._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_token` | `()` | — | [src](../../../scripts/measure_turn_latency.py#L37) |
-| function | `_parse` | `(ts)` | — | [src](../../../scripts/measure_turn_latency.py#L42) |
-| function | `_turns` | `(session_id, limit=…)` | Par bruger-besked med det følgende assistent-svar. | [src](../../../scripts/measure_turn_latency.py#L52) |
-| function | `_provider_for` | `(asked_at, answered_at)` | Hvilken provider betjente turen. | [src](../../../scripts/measure_turn_latency.py#L76) |
-| function | `watch` | `(session_id)` | — | [src](../../../scripts/measure_turn_latency.py#L101) |
-| function | `_api` | `(path, payload=…, stream=…)` | — | [src](../../../scripts/measure_turn_latency.py#L123) |
-| function | `probe` | `(rounds, message)` | — | [src](../../../scripts/measure_turn_latency.py#L134) |
 

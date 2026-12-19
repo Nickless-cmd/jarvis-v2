@@ -1,0 +1,26 @@
+[
+  {
+    "t_s": 5.5,
+    "scene": "CHAT MODE - UI indlaest"
+  },
+  {
+    "t_s": 9.3,
+    "scene": "CHAT MODE - bruger skriver og sender"
+  },
+  {
+    "t_s": 12.3,
+    "scene": "CHAT MODE - svar streamer fra stub (ca. 0,6 s) -> flade-frigivelse"
+  },
+  {
+    "t_s": 25.8,
+    "scene": "CHAT MODE - flade/fallback synlig efter stream"
+  },
+  {
+    "t_s": 31.3,
+    "scene": "CHAT MODE - RELOAD om 1 s"
+  },
+  {
+    "t_s": 43.6,
+    "scene": "CHAT MODE - efter reload: indhold bevaret (hentet fra historik)"
+  }
+]

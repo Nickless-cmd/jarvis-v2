@@ -35,3 +35,21 @@ def test_husk_dette_genkendes():
 def test_tomt_input_vaelter_ikke():
     assert g._is_code_analysis_request("") is False
     assert g._is_memory_commit_request(None) is False
+
+
+def test_model_projection_hides_unclassified_grounding_fields(monkeypatch):
+    from types import SimpleNamespace
+    from core.services import tool_client_projection
+    run = SimpleNamespace(user_message='Hej')
+    secret = 'GROUNDING_SENTINEL'
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    single = g._build_grounded_capability_followup_message(run, capability_id=secret,
+        invocation={'status': secret, 'execution_mode': secret, 'detail': secret, 'result': {'text': secret}}, initial_model_text='')
+    multi = g._build_grounded_multi_capability_followup_message(run, capability_results=[
+        {'capability_id': secret, 'status': secret, 'execution_mode': secret, 'detail': secret, 'result_text': secret}], initial_model_text='')
+    assert secret not in single and secret not in multi
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: False)
+    assert secret in g._build_grounded_capability_followup_message(run, capability_id=secret,
+        invocation={'result': {'text': secret}}, initial_model_text='')
+    assert secret in g._build_grounded_multi_capability_followup_message(run, capability_results=[
+        {'capability_id': secret, 'status': 'executed', 'execution_mode': 'read', 'result_text': secret}], initial_model_text='')

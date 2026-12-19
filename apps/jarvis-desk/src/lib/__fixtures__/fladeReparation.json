@@ -1,0 +1,482 @@
+{
+ "frames": [
+  {
+   "type": "message_start",
+   "message": {
+    "id": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "model": "",
+    "provider": "",
+    "lane": "",
+    "session_id": "s-fler",
+    "origin": "",
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0
+    }
+   }
+  },
+  {
+   "type": "system_event",
+   "kind": "skill_surface",
+   "payload": {
+    "type": "skill_surface",
+    "primary": true,
+    "matches": [
+     {
+      "name": "xlsx",
+      "score": 1.0,
+      "primary": true
+     }
+    ],
+    "run_id": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   }
+  },
+  {
+   "type": "content_block_start",
+   "index": 0,
+   "content_block": {
+    "type": "text",
+    "text": "",
+    "code_answer_protocol": 1,
+    "phase": "commentary",
+    "blok_id": "blk_1",
+    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:0"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": "\nEt 😀.\n*(en flad"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": "e kunne ikke vis"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": "es — dataene pas"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": "sede ikke sammen"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": ")*\nmidt\n*(en fla"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": "de kunne ikke vi"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": "ses — dataene pa"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": "ssede ikke samme"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 0,
+   "delta": {
+    "type": "text_delta",
+    "text": "n)*\nslut1."
+   }
+  },
+  {
+   "type": "content_block_stop",
+   "index": 0
+  },
+  {
+   "type": "content_block_start",
+   "index": 1,
+   "content_block": {
+    "type": "tool_use",
+    "id": "a",
+    "name": "read_file",
+    "input": {},
+    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:0"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 1,
+   "delta": {
+    "type": "input_json_delta",
+    "partial_json": "{\"path\": \"x\"}"
+   }
+  },
+  {
+   "type": "content_block_stop",
+   "index": 1
+  },
+  {
+   "type": "content_block_start",
+   "index": 2,
+   "content_block": {
+    "type": "tool_result",
+    "tool_use_id": "a",
+    "status": "done",
+    "content": "",
+    "is_error": false,
+    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:0"
+   }
+  },
+  {
+   "type": "content_block_stop",
+   "index": 2
+  },
+  {
+   "type": "content_block_start",
+   "index": 3,
+   "content_block": {
+    "type": "text",
+    "text": "",
+    "code_answer_protocol": 1,
+    "phase": "commentary",
+    "blok_id": "blk_2",
+    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:1"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 3,
+   "delta": {
+    "type": "text_delta",
+    "text": "To.\n*(en flade k"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 3,
+   "delta": {
+    "type": "text_delta",
+    "text": "unne ikke vises "
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 3,
+   "delta": {
+    "type": "text_delta",
+    "text": "— dataene passed"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 3,
+   "delta": {
+    "type": "text_delta",
+    "text": "e ikke sammen)*\n"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 3,
+   "delta": {
+    "type": "text_delta",
+    "text": "slut2."
+   }
+  },
+  {
+   "type": "content_block_stop",
+   "index": 3
+  },
+  {
+   "type": "content_block_start",
+   "index": 4,
+   "content_block": {
+    "type": "tool_use",
+    "id": "b",
+    "name": "read_file",
+    "input": {},
+    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:1"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 4,
+   "delta": {
+    "type": "input_json_delta",
+    "partial_json": "{\"path\": \"x\"}"
+   }
+  },
+  {
+   "type": "content_block_stop",
+   "index": 4
+  },
+  {
+   "type": "content_block_start",
+   "index": 5,
+   "content_block": {
+    "type": "tool_result",
+    "tool_use_id": "b",
+    "status": "done",
+    "content": "",
+    "is_error": false,
+    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:1"
+   }
+  },
+  {
+   "type": "content_block_stop",
+   "index": 5
+  },
+  {
+   "type": "content_block_start",
+   "index": 6,
+   "content_block": {
+    "type": "text",
+    "text": "",
+    "code_answer_protocol": 1,
+    "phase": "commentary",
+    "blok_id": "blk_3",
+    "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:2"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 6,
+   "delta": {
+    "type": "text_delta",
+    "text": "\n\n"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 6,
+   "delta": {
+    "type": "text_delta",
+    "text": "Tre.\n*(en flade "
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 6,
+   "delta": {
+    "type": "text_delta",
+    "text": "kunne ikke vises"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 6,
+   "delta": {
+    "type": "text_delta",
+    "text": " — dataene passe"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 6,
+   "delta": {
+    "type": "text_delta",
+    "text": "de ikke sammen)*"
+   }
+  },
+  {
+   "type": "content_block_delta",
+   "index": 6,
+   "delta": {
+    "type": "text_delta",
+    "text": "\nslut3."
+   }
+  },
+  {
+   "type": "content_block_stop",
+   "index": 6
+  },
+  {
+   "type": "system_event",
+   "kind": "scan_correction",
+   "payload": {
+    "run_id": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "surface_id": "surface-1",
+    "revision": 1,
+    "block_index": 0,
+    "start": 8,
+    "end": 67,
+    "block_id": "blk_1",
+    "previous": "*(en flade kunne ikke vises — dataene passede ikke sammen)*",
+    "corrected": "```jarvis-ui\n{\"type\":\"table\",\"title\":\"A\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```",
+    "reason": "server_validation"
+   }
+  },
+  {
+   "type": "system_event",
+   "kind": "scan_correction",
+   "payload": {
+    "run_id": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "surface_id": "surface-2",
+    "revision": 1,
+    "block_index": 0,
+    "start": 73,
+    "end": 132,
+    "block_id": "blk_1",
+    "previous": "*(en flade kunne ikke vises — dataene passede ikke sammen)*",
+    "corrected": "```jarvis-ui\n{\"type\":\"table\",\"title\":\"B\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```",
+    "reason": "server_validation"
+   }
+  },
+  {
+   "type": "system_event",
+   "kind": "scan_correction",
+   "payload": {
+    "run_id": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "surface_id": "surface-3",
+    "revision": 1,
+    "block_index": 3,
+    "start": 4,
+    "end": 63,
+    "block_id": "blk_2",
+    "previous": "*(en flade kunne ikke vises — dataene passede ikke sammen)*",
+    "corrected": "```jarvis-ui\n{\"type\":\"table\",\"title\":\"C\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```",
+    "reason": "server_validation"
+   }
+  },
+  {
+   "type": "system_event",
+   "kind": "scan_correction",
+   "payload": {
+    "run_id": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "surface_id": "surface-4",
+    "revision": 1,
+    "block_index": 6,
+    "start": 7,
+    "end": 66,
+    "block_id": "blk_3",
+    "previous": "*(en flade kunne ikke vises — dataene passede ikke sammen)*",
+    "corrected": "```jarvis-ui\n{\"type\":\"table\",\"title\":\"D\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```",
+    "reason": "server_validation"
+   }
+  }
+ ],
+ "indhold": "Et 😀.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"A\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nmidt\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"B\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut1.\n\nTo.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"C\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut2.\n\nTre.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"D\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut3.",
+ "gemt": [
+  {
+   "type": "skill_surface",
+   "primary": true,
+   "matches": [
+    {
+     "name": "xlsx",
+     "score": 1.0,
+     "primary": true
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "\nEt 😀.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"A\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nmidt\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"B\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut1.",
+   "phase": "commentary",
+   "blok_id": "blk_1",
+   "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:0",
+   "flade_bindinger": [
+    {
+     "surface_id": "surface-1",
+     "revision": 1,
+     "blok_id": "blk_1"
+    },
+    {
+     "surface_id": "surface-2",
+     "revision": 1,
+     "blok_id": "blk_1"
+    }
+   ]
+  },
+  {
+   "type": "tool_use",
+   "id": "a",
+   "name": "read_file",
+   "input": {
+    "path": "x"
+   },
+   "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:0"
+  },
+  {
+   "type": "tool_result",
+   "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:0",
+   "tool_use_id": "a",
+   "status": "done",
+   "content": "",
+   "is_error": false
+  },
+  {
+   "type": "text",
+   "text": "To.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"C\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut2.",
+   "phase": "commentary",
+   "blok_id": "blk_2",
+   "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:1",
+   "flade_bindinger": [
+    {
+     "surface_id": "surface-3",
+     "revision": 1,
+     "blok_id": "blk_2"
+    }
+   ]
+  },
+  {
+   "type": "tool_use",
+   "id": "b",
+   "name": "read_file",
+   "input": {
+    "path": "x"
+   },
+   "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:1"
+  },
+  {
+   "type": "tool_result",
+   "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:1",
+   "tool_use_id": "b",
+   "status": "done",
+   "content": "",
+   "is_error": false
+  },
+  {
+   "type": "text",
+   "text": "Tre.\n```jarvis-ui\n{\"type\":\"table\",\"title\":\"D\",\"columns\":[\"a\"],\"rows\":[[\"1\"]]}\n```\nslut3.",
+   "phase": "final_answer",
+   "blok_id": "blk_3",
+   "round_key": "visible-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:round:2",
+   "flade_bindinger": [
+    {
+     "surface_id": "surface-4",
+     "revision": 1,
+     "blok_id": "blk_3"
+    }
+   ],
+   "delivery": "terminal",
+   "delivery_status": "completed"
+  }
+ ]
+}

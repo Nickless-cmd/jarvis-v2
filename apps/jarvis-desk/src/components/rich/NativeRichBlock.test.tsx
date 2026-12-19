@@ -37,7 +37,7 @@ describe('NativeRichBlock', () => {
     expect(send).toHaveBeenCalledWith('[fra valgkort] gør det')
   })
 
-  it('tool-fladen får resultatet ind i sig selv og reviderer adressen', async () => {
+  it('tool-fladen får legacy-resultatet ind i sig selv og reviderer adressen', async () => {
     const run = vi.fn(async (request) => ({
       status: 'delivered' as const, retryable: false as const,
       result: { temperature: 12 },
@@ -54,6 +54,21 @@ describe('NativeRichBlock', () => {
     expect(run.mock.calls[0]?.[0].address).toMatchObject({
       conversationId: 'chat-1', sourceMessageId: 'msg-1', contentRevision: 0,
     })
+  })
+
+  it('viser det registrerede rutineresultat som læsbar tekst i kortet', async () => {
+    const run = vi.fn(async (request) => ({
+      status: 'delivered' as const, retryable: false as const,
+      result: 'Daglig plan — active', address: request.address,
+    }))
+    render(<FladeKontrolContext.Provider value><FladeDeferredTurnContext.Provider value={{
+      accountId: 'owner-1', conversationId: 'chat-1', sourceMessageId: 'msg-1', run,
+    }}><NativeRichBlock code={JSON.stringify({
+      type: 'tool', title: 'Rutiner', tool: 'list_my_routines', arguments: {}, label: 'Vis rutiner',
+    })} /></FladeDeferredTurnContext.Provider></FladeKontrolContext.Provider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Vis rutiner' }))
+    expect(await screen.findByText('Daglig plan — active')).toBeInTheDocument()
+    expect(run.mock.calls[0]?.[0].tool).toBe('list_my_routines')
   })
 
   it('retryable tool-fejl viser en aktiv Prøv igen-knap', async () => {
@@ -280,5 +295,28 @@ describe('NativeRichBlock', () => {
     const el = container.querySelector('.native-rich')
     expect(el).toBeInTheDocument()
     expect(el!.classList.contains('native-card')).toBe(boxed)
+  })
+
+  // Scenarie 46 i acceptmatrixen: sortering på en tabel sker lokalt i
+  // browseren og koster intet modelkald. Klikket rører kun denne visning.
+  it('scenarie 46: tabel-sortering er lokal og laver intet modelkald', () => {
+    const hent = vi.fn()
+    const oprindelig = globalThis.fetch
+    globalThis.fetch = hent as unknown as typeof fetch
+    try {
+      render(<NativeRichBlock code={JSON.stringify({
+        type: 'table', title: 'Tal', columns: ['Navn', 'Tal'],
+        rows: [['b', '10'], ['a', '9']],
+      })} />)
+      const foersteRaekke = () => screen.getAllByRole('row')[1]!.textContent
+      expect(foersteRaekke()).toContain('b')
+      fireEvent.click(screen.getByRole('button', { name: 'Tal' }))
+      // 9 før 10: tal sorteres som tal, ikke som tekst.
+      expect(foersteRaekke()).toContain('a')
+      expect(foersteRaekke()).toContain('9')
+      expect(hent).not.toHaveBeenCalled()
+    } finally {
+      globalThis.fetch = oprindelig
+    }
   })
 })

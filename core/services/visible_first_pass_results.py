@@ -245,6 +245,27 @@ async def publish_first_pass_results(
 
         resolved[idx] = sr["result_text"]
         surface_tool_result(sr)
+        if sr.get('status') in {'ok', 'completed', 'approval_pending'}:
+            if sr.get('tool_name') == 'prepare_routine_pause':
+                try:
+                    from core.services.routine_pause_transaction import has_live_tool_surface
+                    if has_live_tool_surface(session_id=str(run.session_id or ''), run_id=str(run.run_id or ''),
+                                             call_id=str(sr.get('call_id') or '')):
+                        from core.services.projected_frame_provenance import remember_frame
+                        yield remember_frame(_vr._sse('routine_pause_available', {}), run_id=str(run.run_id or ''))
+                except Exception:
+                    pass
+            try:
+                from core.services.tool_client_projection import _enabled
+                from core.services.registered_tool_cards import lookup_native
+                card = lookup_native(session_id=str(run.session_id or ''), run_id=str(run.run_id or ''),
+                                     call_id=str(sr.get('call_id') or '')) if _enabled() else None
+                if card and card.get('tool') == sr['tool_name']:
+                    sr['_registered_card'] = card
+                    from core.services.projected_frame_provenance import remember_frame
+                    yield remember_frame(_vr._sse('registered_tool_card', {'card': card}), run_id=str(run.run_id or ''))
+            except Exception:
+                logger.debug('registered card unavailable', exc_info=True)
         yield _vr._sse("capability", build_tool_capability_payload(
             tool=sr["tool_name"],
             status=sr["status"],

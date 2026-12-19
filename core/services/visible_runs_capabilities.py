@@ -167,13 +167,21 @@ def _execute_visible_capability_entries(
             },
         )
 
-        capability_result = invoke_workspace_capability(
-            cap_id,
-            run_id=run.run_id,
-            target_path=resolved_target_path,
-            command_text=resolved_command_text,
-            write_content=resolved_write_content,
-        )
+        # XML capability batches bypass the normal tool gateway, so recheck
+        # the bound DM authority immediately before each individual dispatch.
+        from core.tools.tool_execution_gateway import _dm_denial
+
+        denied = _dm_denial(f'capability:{cap_id}')
+        if denied is not None:
+            capability_result = {"status": "blocked", "detail": denied["error"], "result": {}}
+        else:
+            capability_result = invoke_workspace_capability(
+                cap_id,
+                run_id=run.run_id,
+                target_path=resolved_target_path,
+                command_text=resolved_command_text,
+                write_content=resolved_write_content,
+            )
 
         cap_status = str(capability_result.get("status") or "")
         cap_exec_mode = str(capability_result.get("execution_mode") or "")
@@ -494,6 +502,12 @@ def _extract_exec_command_from_user_message(user_message: str) -> str | None:
 
 
 def _capability_visible_text(*, capability_id: str, invocation: dict) -> str:
+    # This text is also the persisted/streamed fallback when the grounded
+    # model pass fails. Raw capability output is not a client classification.
+    from core.services.tool_client_projection import REDACTED_RESULT
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    if _unclassified_checkpoint_restricted():
+        return REDACTED_RESULT
     status = str(invocation.get("status") or "unknown")
     execution_mode = str(invocation.get("execution_mode") or "unknown")
     result = invocation.get("result") or {}

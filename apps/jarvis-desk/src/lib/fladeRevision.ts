@@ -62,7 +62,7 @@ export interface FladeIdentitet {
 }
 
 function _identitetOk(id: FladeIdentitet | undefined): id is FladeIdentitet {
-  return !!id && !!id.sessionId.trim() && !!id.beskedId.trim()
+  return !!id && !!id.sessionId.trim() && !!id.beskedId.trim() && !!id.instans.trim()
 }
 
 /**
@@ -83,9 +83,14 @@ export async function gemFladeRevision(
     expectedBaseRevision?: number | null
     /** Kaldes når serveren afviser fordi grundlaget er forældet (409). */
     onKonflikt?: () => void
+    onUtilgaengelig?: () => void
   } = {},
 ): Promise<FladeRevision | null> {
-  if (!config || !_identitetOk(opts.identitet)) return null
+  if (!config) return null
+  if (!_identitetOk(opts.identitet)) {
+    opts.onUtilgaengelig?.()
+    return null
+  }
   try {
     return await apiFetch<FladeRevision>(config, '/flade/revision', {
       method: 'POST',
@@ -116,8 +121,7 @@ export async function gemFladeRevision(
       opts.onKonflikt?.()
       return null
     }
-    // Bevidst tavs ellers: en manglende revision er ikke en fejl brugeren kan
-    // handle på midt i en interaktion. Fladen beholder sin lokale state.
+    opts.onUtilgaengelig?.()
     return null
   }
 }
@@ -127,9 +131,13 @@ export async function hentFladeRevision(
   config: ApiConfig | undefined,
   typ: string,
   binds: string,
-  opts: { workspace?: string; identitet?: FladeIdentitet } = {},
+  opts: { workspace?: string; identitet?: FladeIdentitet; onUtilgaengelig?: () => void } = {},
 ): Promise<FladeRevision | null> {
-  if (!config || !_identitetOk(opts.identitet)) return null
+  if (!config) return null
+  if (!_identitetOk(opts.identitet)) {
+    opts.onUtilgaengelig?.()
+    return null
+  }
   try {
     const q = new URLSearchParams({
       typ,
@@ -141,6 +149,7 @@ export async function hentFladeRevision(
     }).toString()
     return await apiFetch<FladeRevision | null>(config, `/flade/revision?${q}`)
   } catch {
+    opts.onUtilgaengelig?.()
     return null
   }
 }

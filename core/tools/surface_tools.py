@@ -273,10 +273,6 @@ def _fejlgrund(raa: str) -> str:
     return ""
 
 
-#: Fladetyper der aldrig må slippe uvalideret ud (kørbar kode eller interaktive `bind`-felter).
-_FLADER_UDEN_FAIL_OPEN = frozenset({"html", "control", "form", "scene"})
-
-
 def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
     """Byg den færdige `jarvis-ui`-blok af fladens type og modellens data.
 
@@ -304,17 +300,16 @@ def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
     # (`pak()` afviser `<!doctype>`), så 2.769 tegn blev til 86. Rettelsen er
     # `_er_pakket_dokument` i guarden — den gør normaliseringen idempotent.
     try:
-        from core.services.jarvis_ui_guard import normalisér
+        # The public normalisér wrapper deliberately swallows guard errors and
+        # returns its input. A tool must not mistake that raw input for a
+        # validated surface, even when the surface contains only data.
+        from core.services.jarvis_ui_guard import _normalisér_indre
+        from core.services.run_autonomy_context import current_run_id
 
-        renset = normalisér(blok)
+        renset = _normalisér_indre(blok, run_id=current_run_id() or "", tool_results=None)
     except Exception:
-        logger.debug("vaelg_flade: kunne ikke validere blokken", exc_info=True)
-        if flade in _FLADER_UDEN_FAIL_OPEN:
-            # html bærer kørbar kode (CSP kommer fra guardens pakning); control/form/scene
-            # bærer interaktive felter med `bind` — en uvalideret blok kan rendere felter
-            # uden binding. Ingen af dem må ud ved en guardfejl.
-            return None, "fladen kunne ikke valideres og pakkes; prøv igen"
-        return blok, ""  # øvrige typer er ren data: præsentationsfallback er acceptabel
+        logger.debug("vaelg_flade: kunne ikke validere blokken")
+        return None, "fladen kunne ikke valideres og pakkes; prøv igen"
     if not renset.startswith("```jarvis-ui"):
         try:
             grund = _fejlgrund(raa)
@@ -365,6 +360,51 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
             "error": f"kunne ikke afgøre fladen: {str(exc)[:120]}",
         }
 
+    if dom.get("flade") == "html":
+        # CSP does not prevent iframe self-navigation. Keep the tool's
+        # presentation contract honest while the server delivery is disabled.
+        dom = {**dom, "flade": None, "vaerktoej": None, "navn": "prosa",
+               "reason": "HTML-fladen er midlertidigt utilgængelig",
+               "next": "beskriv indholdet som almindelig tekst"}
+    praeference_tilpasning: dict[str, Any] | None = None
+    valgt_flade = dom.get("flade")
+    if valgt_flade:
+        try:
+            from core.identity.workspace_context import current_user_id
+            from core.services.message_feedback import flade_praeferencer_for_bruger
+
+            uid = (current_user_id() or "").strip()
+            if uid:
+                prefs = flade_praeferencer_for_bruger(user_id=uid)
+                flade_navn = str(valgt_flade).strip().lower()
+                stat = prefs["pr_type"].get(flade_navn)
+                if flade_navn in prefs["fravalgte"] and stat:
+                    dom = {
+                        **dom,
+                        "flade": None,
+                        "vaerktoej": None,
+                        "navn": "prosa",
+                        "reason": (
+                            f"Brugerens tidligere flade-feedback fravælger '{flade_navn}' "
+                            f"({stat['up']} op / {stat['down']} ned)"
+                        ),
+                        "next": "skriv svaret som enkel, velstruktureret prosa i stedet for denne flade",
+                    }
+                    praeference_tilpasning = {
+                        "surface_type": flade_navn,
+                        "handling": "fravalgt_til_prosa",
+                        "up": stat["up"],
+                        "down": stat["down"],
+                    }
+                elif flade_navn in prefs["foretrukne"] and stat:
+                    praeference_tilpasning = {
+                        "surface_type": flade_navn,
+                        "handling": "foretrukket",
+                        "up": stat["up"],
+                        "down": stat["down"],
+                    }
+        except Exception:  # noqa: BLE001 — præferenceopslag må aldrig vælte fladevalget
+            logger.debug("vaelg_flade: kunne ikke læse brugerens flade-præferencer", exc_info=True)
     valg = dom.get("flade") or dom.get("vaerktoej") or "prosa"
     indhold = args.get("indhold")
     blok: str | None = None
@@ -378,6 +418,8 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         "flade": dom.get("flade"),
         "vaerktoej": dom.get("vaerktoej"),
     }
+    if praeference_tilpasning is not None:
+        ud["tilpasset_af_praeference"] = praeference_tilpasning
     try:
         from core.services.flade_adoption import noter_valg as _noter_valg
         _noter_valg(opgave=opgave, valg=str(valg), bygget=bool(blok),

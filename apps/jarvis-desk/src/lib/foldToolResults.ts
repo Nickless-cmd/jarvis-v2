@@ -1,3 +1,4 @@
+import { erKendtKatalogVersion } from './uiKatalog'
 import type { ContentBlock } from './sseProtocol'
 
 /** Folder kanoniske tool_result-blokke ind på deres tool_use (via tool_use_id) og
@@ -8,11 +9,29 @@ import type { ContentBlock } from './sseProtocol'
  *  stille, og så var der ingen måde at se at noget i beskeden ikke hang
  *  sammen. Nu bliver det sin egen blok, markeret `anomali: 'uden-kald'`, og
  *  står alene i tråden. */
-export function foldToolResults(blocks: Array<Record<string, unknown>>): ContentBlock[] {
+export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedCards = false): ContentBlock[] {
   const out: ContentBlock[] = []
   const idxById = new Map<string, number>()
   for (const b of blocks || []) {
-    if (b.type === 'tool_use') {
+    if (b.type === 'routine_pause_approval' && trustedCards
+      && typeof b.approval_id === 'string' && /^rpa-[0-9a-f]{32}$/.test(b.approval_id)
+      && b.revision === 1 && typeof b.name === 'string' && b.name.length > 0 && b.name.length <= 160) {
+      out.push({ type: 'routine_pause_approval', approvalId: b.approval_id, revision: 1, name: b.name })
+    } else if (b.type === 'registered_presentation' && trustedCards
+      && typeof b.id === 'string' && /^card-[0-9a-f]{32}$/.test(b.id)
+      && typeof b.name === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(b.name)
+      && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 60
+      // Kontroltegnene er hele pointen: etiketten maa ikke baere dem.
+      // eslint-disable-next-line no-control-regex
+      && b.label.trim() === b.label && !/[<>\u0000-\u001f]/.test(b.label)
+      && typeof b.result === 'string' && b.result.length <= 4000) {
+      if (!erKendtKatalogVersion(b.catalog_version)) {
+        out.push({ type: 'text', text: b.result })
+      } else {
+        out.push({ type: 'tool_use', id: b.id, name: b.name, input: {}, status: 'done',
+          result: b.result, registeredPresentation: true, presentationLabel: b.label })
+      }
+    } else if (b.type === 'tool_use') {
       idxById.set(String(b.id), out.length)
       out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running', ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'tool_result') {
@@ -54,10 +73,21 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
     } else if (b.type === 'text') {
       const phase = b.phase === 'commentary' || b.phase === 'final_answer'
         ? b.phase : undefined
+      // Fladernes identitet følger blokken gennem genindlæsning.
+      const fladeBindinger = Array.isArray(b.flade_bindinger)
+        ? (b.flade_bindinger as Array<{ surface_id?: unknown; revision?: unknown }>).flatMap((f) =>
+          typeof f?.surface_id === 'string' && typeof f.revision === 'number'
+            ? [{ surfaceId: f.surface_id, revision: f.revision }] : [])
+        : []
       out.push({ type: 'text', text: String(b.text ?? ''), ...(phase ? { phase } : {}),
+        ...(fladeBindinger.length ? { fladeBindinger } : {}),
         ...(b.delivery === 'terminal' ? { delivery: 'terminal' } : {}),
         ...(b.code_answer_start === true ? { code_answer_start: true } : {}),
         ...(b.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
+        // Blokkens identitet fra produktionskæden (`blok_id`, stemplet af serveren ved
+        // fødslen og gemt på blokken). Uden den får en genindlæst blok en nøgle der er
+        // bygget på plads, og en rettelse kan ikke adressere den.
+        ...(typeof b.blok_id === 'string' && b.blok_id ? { blokId: b.blok_id } : {}),
         ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'thinking') {
       // Gemte tanke-blokke hedder `text`, ikke `thinking` (visible_turn_blocks).
@@ -84,6 +114,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
       // fra tråden efter reload.
       out.push({
         type: 'image',
+        ...(trustedCards && typeof b.attachment_id === 'string' ? { scopedReference: true as const } : {}),
         src: b.src != null ? String(b.src) : undefined,
         alt: b.alt != null ? String(b.alt) : undefined,
         attachment_id: b.attachment_id != null ? String(b.attachment_id) : undefined,

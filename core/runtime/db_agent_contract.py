@@ -314,6 +314,9 @@ def accept_assignment(
                 return {"agent_id": hit["agent_id"], "assignment_id": hit["assignment_id"],
                         "run_id": run["run_id"] if run else "", "status": hit["status"],
                         "replayed": True, "contract_version": CONTRACT_VERSION}
+        from core.runtime.db_agent_wait import run_is_stopped
+        if run_is_stopped(parent_run_id, conn=conn):
+            raise ContractError("POLICY_DENIED", "parent run is cancelled")
         agent = conn.execute(
             "SELECT owner_user_id, lifecycle_status FROM agent_registry WHERE agent_id=?",
             (agent_id,),

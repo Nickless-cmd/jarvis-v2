@@ -47,7 +47,7 @@ _Detached (request-uafhængig) bruger-run → server-autoritativt via run_event_
 | function | `_hold_recovery_lease` | `(task_id, generation, owner, stop)` | Hold et langt levende run claimet, indtil det selv afregner opgaven. | [src](../../../core/services/visible_runs_sections/detached_run.py#L100) |
 | function | `_foedselsvagt` | `(*, run_id, sid, task_id, generation, owner, birth, stop)` | Luk et run der blev ANONNCERET men aldrig født. | [src](../../../core/services/visible_runs_sections/detached_run.py#L190) |
 | function | `start_user_run_detached` | `(*, message, original_message=…, session_id, approval_mode=…, thinking_mode=…, force_user_id=…, tool_scope=…, provider_override=…, model_override=…, eff_model=…, eff_provider=…, lane=…, run_id=…, local_tool_exec=…, research_mode=…, plan_mode=…, recovery_task_id=…, recovery_generation=…, recovery_attempt=…, surface=…, origin=…, consent_text=…)` | Start et server-autoritativt run. Returnerer run_id (klienten abonnerer | [src](../../../core/services/visible_runs_sections/detached_run.py#L262) |
-| function | `start_or_attach_user_run` | `(*, message, session_id, nudge_enabled=…, **kw)` | Single-flight pr. session for server-autoritative runs. | [src](../../../core/services/visible_runs_sections/detached_run.py#L608) |
+| function | `start_or_attach_user_run` | `(*, message, session_id, nudge_enabled=…, **kw)` | Single-flight pr. session for server-autoritative runs. | [src](../../../core/services/visible_runs_sections/detached_run.py#L623) |
 
 ## `core/services/visible_runs_sections/run_control_state.py`
 _Visible-run control state — udskilt fra visible_runs.py (Boy Scout)._
@@ -87,7 +87,7 @@ _Hvad der skal ske NÅR et visible run er slut — samlet ét sted._
 | function | `svar_for_run` | `(run_id)` | Kørslens svar — den tekst assistenten skrev — eller "". | [src](../../../core/services/visible_runs_sections/run_finalization.py#L130) |
 | function | `finalize_run` | `(session_id, *, status)` | Kaldes fra run-afslutningens finally — uanset hvordan runnet endte. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L185) |
 | function | `finalize_in_flight` | `(*, run_id, session_id, status, error=…)` | Resolve durable recovery state without erasing resumable work. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L196) |
-| function | `_ejer_og_titel` | `(session_id)` | (ejer, samtale-titel). | [src](../../../core/services/visible_runs_sections/run_finalization.py#L226) |
+| function | `_ejer_og_titel` | `(session_id)` | (ejer, samtale-titel). | [src](../../../core/services/visible_runs_sections/run_finalization.py#L228) |
 
 ## `core/services/visible_runs_sections/run_liveness.py`
 _Stuck-run liveness and cross-process activity checks for visible runs._

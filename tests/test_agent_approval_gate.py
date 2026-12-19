@@ -58,6 +58,27 @@ def test_which_tools_need_approval(name, expected):
     assert G.requires_approval(name)[0] is expected
 
 
+@pytest.mark.parametrize("action", ["list_entities", "get_state", " GET_STATE "])
+def test_home_assistant_reads_are_read_only(action):
+    args = {"action": action}
+    assert G.requires_approval("home_assistant", args) == (False, "")
+    assert G._effect_class("home_assistant", args) == "read"
+
+
+@pytest.mark.parametrize("args", [{"action": "call_service"}, {}, {"action": "unknown"},
+                                  {"action": None}, {"action": ["get_state"]}])
+def test_home_assistant_writes_and_unknown_actions_require_approval(args):
+    assert G.requires_approval("home_assistant", args) == (True, "destructive")
+    assert G._effect_class("home_assistant", args) == "destructive"
+
+
+def test_home_assistant_write_creates_approval_but_read_does_not(gt):
+    agent = gt.agent("home-assistant")
+    assert G.gate(agent=agent, run_id="r", tc=tc(name="home_assistant", action="get_state")) is None
+    with pytest.raises(ApprovalPending):
+        G.gate(agent=agent, run_id="r", tc=tc(name="home_assistant", action="call_service"))
+
+
 def test_a_shell_tool_is_judged_by_its_command_not_by_its_name():
     """8/10-2026: ``bash`` stod paa den faste liste, saa ENHVER shell-kommando blev sendt til Bjørn —
     ogsaa ``sed -n`` og ``cat``. Maalt den dag: han fik et godkendelses-kort for at laese tre filer."""

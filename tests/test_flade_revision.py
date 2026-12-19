@@ -5,6 +5,9 @@ kan overskrives — og at ugyldig state afvises FØR den når disken.
 """
 from __future__ import annotations
 
+import multiprocessing
+import json
+
 import pytest
 
 from core.runtime import state_store
@@ -48,6 +51,39 @@ def _fid(typ="control", binds=("antal",), *, session_id="s1", besked_id="m1", in
     )
 
 
+def _concurrent_revision(value, barrier, results):
+    barrier.wait(timeout=10)
+    try:
+        result = fr.gem_revision(
+            "control", {"antal": value}, owner="bjorn", workspace="bjorn",
+            mandate="run-1", session_id="s1", besked_id="m1",
+            expected_base_revision=1,
+        )
+    except fr.RevisionKonflikt:
+        results.put(("conflict", value))
+    else:
+        results.put(("saved", result.state["antal"]))
+
+
+def test_samtidige_processer_med_samme_grundlag_giver_en_gemning(iso):
+    _gem({"antal": 0})
+    context = multiprocessing.get_context("fork")
+    barrier = context.Barrier(2)
+    results = context.Queue()
+    processes = [context.Process(target=_concurrent_revision, args=(value, barrier, results))
+                 for value in (1, 2)]
+    for process in processes:
+        process.start()
+    for process in processes:
+        process.join(timeout=15)
+        assert process.exitcode == 0
+    outcomes = [results.get(timeout=2) for _ in processes]
+    assert sorted(status for status, _ in outcomes) == ["conflict", "saved"]
+    latest = fr.hent_seneste(_fid(), owner="bjorn", workspace="bjorn")
+    assert latest is not None and latest.revision == 2
+    assert latest.state["antal"] == next(value for status, value in outcomes if status == "saved")
+
+
 def test_gem_revision_giver_revision_1(iso):
     r = _gem()
     assert r.revision == 1
@@ -56,6 +92,28 @@ def test_gem_revision_giver_revision_1(iso):
     assert r.typ == "control"
     assert r.owner == "bjorn"
     assert r.created_at
+
+
+def test_revisioner_gemmes_i_privat_fil(iso):
+    _gem({"tekst": "privat"})
+    assert (iso / "flade_revisioner.json").stat().st_mode & 0o077 == 0
+
+
+def test_gammel_revisionsfil_sikres_foer_laesning(iso):
+    _gem({"tekst": "privat"})
+    path = iso / "flade_revisioner.json"
+    path.chmod(0o644)
+    result = fr.hent_seneste(_fid(), owner="bjorn", workspace="bjorn")
+    assert result is not None and result.state == {"tekst": "privat"}
+    assert path.stat().st_mode & 0o077 == 0
+
+
+def test_revisionslaeser_foelger_ikke_symbolsk_link(iso):
+    target = iso / "target.json"
+    target.write_text("{}", encoding="utf-8")
+    (iso / "flade_revisioner.json").symlink_to(target)
+    with pytest.raises(fr.RevisionFejl):
+        fr.hent_seneste(_fid(), owner="bjorn", workspace="bjorn")
 
 
 def test_anden_gemning_giver_revision_2_med_foraelder(iso):
@@ -113,11 +171,65 @@ def test_nested_vaerdi_afvises(iso):
         _gem({"objekt": {"a": 1}})
 
 
+def test_ikke_endeligt_tal_afvises_foer_gemning(iso):
+    with pytest.raises(fr.RevisionFejl):
+        _gem({"antal": float("nan")})
+    assert fr.hent_seneste(_fid(), owner="bjorn", workspace="bjorn") is None
+
+
+def test_overdrevent_dybt_spec_afvises_foer_gemning(iso):
+    spec = {"type": "text"}
+    for _ in range(40):
+        spec = {"child": spec}
+    with pytest.raises(fr.RevisionFejl):
+        fr.gem_revision(
+            "control", {}, owner="bjorn", workspace="bjorn", mandate="run-1",
+            session_id="s1", besked_id="m1", spec=spec,
+        )
+    assert not (iso / "flade_revisioner.json").exists()
+
+
+def test_ugyldig_unicode_i_spec_afvises_foer_gemning(iso):
+    with pytest.raises(fr.RevisionFejl):
+        fr.gem_revision(
+            "control", {}, owner="bjorn", workspace="bjorn", mandate="run-1",
+            session_id="s1", besked_id="m1", spec={"text": "\ud800"},
+        )
+    assert not (iso / "flade_revisioner.json").exists()
+
+
+def test_ugyldig_unicode_i_state_afvises_foer_gemning(iso):
+    with pytest.raises(fr.RevisionFejl):
+        _gem({"tekst": "\ud800"})
+    assert not (iso / "flade_revisioner.json").exists()
+
+
+def test_ulaesbar_historik_kan_ikke_overskrives(iso, monkeypatch):
+    _gem({"antal": 1})
+    original = (iso / "flade_revisioner.json").read_bytes()
+    def deny(*_args):
+        raise PermissionError("read denied")
+    monkeypatch.setattr(fr, "load_json_private_strict", deny)
+    with pytest.raises(fr.RevisionFejl):
+        _gem({"antal": 2})
+    assert (iso / "flade_revisioner.json").read_bytes() == original
+
+
 def test_forskellig_typ_giver_forskellig_flade(iso):
     a = _gem({"antal": 1}, typ="control")
     b = _gem({"antal": 1}, typ="scene")
     assert a.flade_id != b.flade_id
     assert a.revision == 1 and b.revision == 1
+
+
+def test_separator_i_praesentationsidentitet_afvises(iso):
+    # Uden afvisning giver session/besked-parrene ("a|b", "c") og
+    # ("a", "b|c") samme input til hashen og deler derfor state.
+    with pytest.raises(fr.RevisionFejl):
+        _gem(session_id="a|b", besked_id="c")
+    with pytest.raises(fr.RevisionFejl):
+        _gem(session_id="a", besked_id="b|c")
+    assert not (iso / "flade_revisioner.json").exists()
 
 
 def test_ejer_isolation(iso):
@@ -194,6 +306,46 @@ def test_korrupt_fil_naegtes_overskrevet(iso):
     (iso / "flade_revisioner.json").write_text("{ikke json", encoding="utf-8")
     with pytest.raises(fr.RevisionFejl):
         _gem({"antal": 1})
+
+
+@pytest.mark.parametrize("post", [None, [], {"typ": "control", "revisioner": None},
+                                  {"typ": "control", "revisioner": ["lost"]},
+                                  {"typ": "control", "revisioner": [{"revision": "bad"}]},
+                                  {"typ": "control", "revisioner": [{"revision": 1, "state": None}]},
+                                  {"typ": "control", "revisioner": [{"revision": 1, "state": {}},
+                                                                      {"revision": 1, "state": {}}]}])
+def test_korrupt_historik_hverken_vises_tom_eller_overskrives(iso, post):
+    path = iso / "flade_revisioner.json"
+    original = json.dumps({_fid(): post})
+    path.write_text(original, encoding="utf-8")
+    with pytest.raises(fr.RevisionUtilgaengelig):
+        fr.hent_seneste(_fid(), owner="bjorn", workspace="bjorn")
+    with pytest.raises(fr.RevisionUtilgaengelig):
+        _gem({"antal": 1})
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_dublerede_json_noegler_maa_ikke_fjerne_eksisterende_historik(iso):
+    path = iso / "flade_revisioner.json"
+    key = _fid()
+    original = json.dumps({key: {"typ": "control", "revisioner": []}})[:-1] + ', "' + key + '": {"typ":"control","revisioner":[]}}'
+    path.write_text(original, encoding="utf-8")
+    with pytest.raises(fr.RevisionUtilgaengelig):
+        _gem({"antal": 1})
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_ikke_json_tal_i_gemt_historik_afvises_uden_overskrivning(iso):
+    path = iso / "flade_revisioner.json"
+    original = json.dumps({_fid(): {"typ": "control", "revisioner": [
+        {"revision": 1, "state": {"antal": float("nan")}, "owner": "bjorn", "workspace": "bjorn"}
+    ]}})
+    path.write_text(original, encoding="utf-8")
+    with pytest.raises(fr.RevisionUtilgaengelig):
+        fr.hent_seneste(_fid(), owner="bjorn", workspace="bjorn")
+    with pytest.raises(fr.RevisionUtilgaengelig):
+        _gem({"antal": 1})
+    assert path.read_text(encoding="utf-8") == original
 
 
 def test_bool_og_float_bevares_som_skalarer(iso):

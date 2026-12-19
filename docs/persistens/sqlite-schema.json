@@ -8812,11 +8812,19 @@
       ]
     },
     "central_incidents": {
-      "digest": "f5:bb:0b:5f:b7:30:05:44:0a:27:88:94:df:59:96:28:df:bf:72:f1:9a:83:85:cc:17:57:06:03:4c:e2:d2:25",
+      "digest": "59:d1:a1:17:dc:29:e8:81:e7:b5:1a:80:06:2a:ed:1f:97:45:c1:6d:0a:4f:38:e0:d4:78:e8:fa:50:ff:63:07",
       "schema": {
         "columns": [
           {
             "name": "cluster",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "event_id",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -8897,6 +8905,25 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_central_incidents_event_id",
+            "unique": true,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "event_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE UNIQUE INDEX idx_central_incidents_event_id ON central_incidents (event_id) WHERE event_id <> ''"
+          },
           {
             "name": "idx_central_incidents_unresolved",
             "unique": false,
@@ -11108,7 +11135,7 @@
       ]
     },
     "chat_sessions": {
-      "digest": "96:66:f9:53:4d:fd:21:53:52:f1:e2:73:47:dd:58:27:44:81:df:ca:d1:94:ac:95:d8:3c:b1:bd:fc:6c:06:63",
+      "digest": "3b:f6:5d:4a:f7:0a:c6:88:ab:29:d3:c7:a9:b6:1b:ff:fe:3c:bf:b0:71:11:f3:ed:f2:7c:19:5d:11:61:66:62",
       "schema": {
         "columns": [
           {
@@ -11132,6 +11159,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "flade_authority_epoch",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
             "pk": 0,
             "hidden": 0
           },
@@ -11409,7 +11444,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {
@@ -22801,6 +22836,216 @@
               },
               {
                 "column": "action_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
+    },
+    "flade_late_tickets": {
+      "digest": "c3:bb:33:9d:20:04:3c:33:0c:0d:51:c1:fd:2a:aa:98:de:a2:b8:08:e4:0f:aa:83:28:b2:1e:0a:9c:48:02:ce",
+      "schema": {
+        "columns": [
+          {
+            "name": "authority_epoch",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "connection_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "expires",
+            "type": "REAL",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "followup_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "nonce_hash",
+            "type": "BLOB",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "observation",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'unknown'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "principal",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "producer_run",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revision",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "pk": 3,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "session_generation",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "surface_hash",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "surface_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "terminal",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "workspace",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_flade_late_expiry",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "expires",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_flade_late_expiry ON flade_late_tickets(expires)"
+          },
+          {
+            "name": "idx_flade_late_session_pending",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "followup_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_flade_late_session_pending ON flade_late_tickets(session_id, followup_id)"
+          },
+          {
+            "name": "sqlite_autoindex_flade_late_tickets_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "connection_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "surface_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "revision",
                 "descending": false,
                 "key": true
               },
@@ -51508,6 +51753,40 @@
       },
       "created_at_formats": []
     },
+    "shared_authority_epoch_installation": {
+      "digest": "f3:fa:00:3c:d6:4d:71:cd:f8:64:ec:e4:0f:f7:55:5a:c6:02:b7:3c:a1:c1:ee:14:aa:30:2f:17:86:fd:81:36",
+      "schema": {
+        "columns": [
+          {
+            "name": "installed",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": []
+      },
+      "created_at_formats": []
+    },
+    "shared_authority_no_replace_installation": {
+      "digest": "f3:fa:00:3c:d6:4d:71:cd:f8:64:ec:e4:0f:f7:55:5a:c6:02:b7:3c:a1:c1:ee:14:aa:30:2f:17:86:fd:81:36",
+      "schema": {
+        "columns": [
+          {
+            "name": "installed",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": []
+      },
+      "created_at_formats": []
+    },
     "shared_cache": {
       "digest": "30:bf:93:f4:8a:25:50:b9:41:b4:a5:3d:01:bf:45:ee:41:90:15:8e:a3:d1:50:a3:61:b3:e4:20:23:3e:ed:cd",
       "schema": {
@@ -51982,6 +52261,119 @@
       },
       "created_at_formats": [
         "iso_utc_offset"
+      ]
+    },
+    "surface_feedback": {
+      "digest": "0f:8b:23:26:c6:7a:25:24:9d:df:91:51:b0:a6:b5:17:9c:e5:8c:d9:6b:d7:dd:c2:5f:3e:06:af:02:a7:09:86",
+      "schema": {
+        "columns": [
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "id",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "message_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revision",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "surface_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "surface_type",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "user_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "vote",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_surface_feedback_unik",
+            "unique": true,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "message_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "surface_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "user_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE UNIQUE INDEX idx_surface_feedback_unik ON surface_feedback(message_id, surface_id, user_id)"
+          }
+        ]
+      },
+      "created_at_formats": [
+        "unobserved"
       ]
     },
     "svar_tempo_maalinger": {

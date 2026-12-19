@@ -16,6 +16,9 @@ def _approx_tokens(text: str) -> int:
 
 def build_jarvis_brain_section(*, token_budget: int = 350) -> str:
     """Returnerer summary som markdown-sektion, eller "" hvis intet at vise."""
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
+        return ""
     from core.services import jarvis_brain
 
     p = jarvis_brain._state_root() / "jarvis_brain_summary.md"

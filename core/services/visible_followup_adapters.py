@@ -20,6 +20,7 @@ from urllib import error as urllib_error
 from urllib import request as urllib_request
 
 from core.services import spild as _spild
+from core.services.routine_classified_provider_scope import private_provider_call
 from core.services.stream_failure_kind import (
     FailureKind,
     MalformedStreamPayload,
@@ -50,86 +51,7 @@ _OLLAMA_MAX_TOOL_RESULT_CHARS = 8000
 # ── Ollama adapter (preserves existing /api/chat NDJSON behavior) ────────────
 
 
-def _billed_besked(tr) -> dict | None:
-    """Pixels som en user-besked — eller None naar resultatet ikke bar et billede.
-
-    Et `tool`-resultat kan ikke selv baere et billede i OpenAI-protokollen,
-    saa billedet foelger som en user-besked (2026-09-06). Kun `read_attachment`
-    paa en model der SELV kan se saetter feltet.
-    """
-    url = str(getattr(tr, "image_data_url", "") or "")
-    if not url:
-        return None
-    return {
-        "role": "user",
-        "content": [
-            {"type": "text", "text": "[vedhæftet billede — se selv]"},
-            {"type": "image_url", "image_url": {"url": url}},
-        ],
-    }
-
-
-def _billeder_efter_tool_svarene(messages: list[dict], billeder: list[dict]) -> None:
-    """Laeg billederne EFTER alle tool-svarene i runden, ikke mellem dem.
-
-    ## Hvad der var galt (29/9-2026)
-
-    Billedet blev appendet lige efter DET tool-resultat der bar det. Havde
-    runden flere vaerktoejskald, havnede user-beskeden midt imellem
-    tool-svarene:
-
-        assistant (2 tool_calls)
-        tool  c1      <- read_attachment
-        user          <- billedet
-        tool  c2      <- bash
-
-    OpenAI-protokollen kraever at ALLE tool-svar foelger umiddelbart efter
-    assistent-beskeden. DeepSeek afviser med HTTP 400: «An assistant message
-    with 'tool_calls' must be followed by tool messages responding to each
-    'tool_call_id'.»
-
-    Maalt paa CT105: 28 afbrudte ture over to doegn, foerste gang 28/9 kl.
-    12:50 — da billederne begyndte at naa modellen. Betingelserne skal vaere
-    opfyldt samtidig: han laeser et billede OG kalder mindst ét vaerktoej mere
-    i samme runde. Derfor ramte den kun nogle gange, og derfor lignede den et
-    udbyder-udfald.
-
-    Modellen ser stadig pixels — de staar bare efter svarene i stedet for
-    inde i dem. Baerer ingen resultater billeder, er listen uroert.
-    """
-    messages.extend(billeder)
-
-
-
-def _dt_ind(session_id: str, tekst: str) -> None:
-    """Notér én delta i delta-sporets punkt «ind» — fra UDBYDEREN.
-
-    ## Hvorfor den er her og ikke kun i `visible_model_adapters`
-
-    Første udgave af sporet sad kun på første pas. Målt 3/10-2026 gav to
-    rigtige ture NUL «ind»-linjer mod to «ud» — fordi det meste af teksten i
-    en synlig tur kommer fra de AGENTISKE RUNDER, og de yielder `FollowupDelta`
-    herfra, ikke `VisibleModelDelta` derovre. Instrumenteringen sad på den vej
-    der producerer mindst.
-
-    Nøglen er sessionen, ikke run-id'et: run-id'et lever i en ContextVar der
-    ikke følger med ind i arbejdstråden (målt samme dag, egen commit).
-
-    IKKE DÆKKET: ollama-adapterens `stream_followup` (samme fil, det andet
-    `FollowupDelta`-sted). Den har intet `session_id` i sin signatur, og et
-    kontekst-opslag ville være netop den fejl der gjorde den første måling
-    ubrugelig. Den betjener de autonome ture på ollama — ikke Bjørns synlige
-    bane, som kører `deepseek/deepseek-v4-flash`. Skal den dækkes, skal
-    session-id'et trådes eksplicit igennem.
-    """
-    try:
-        from core.services import delta_trace as _dt
-        if not _dt.taendt():
-            return
-        _dt.noter("ind", str(session_id or ""), len(tekst))
-    except Exception:  # et spor maa aldrig vaelte en runde; alternativet er
-        # at miste svaret, og det er altid vaerre end en manglende maaling.
-        pass
+from core.services.visible_followup_adapter_utils import _billed_besked, _billeder_efter_tool_svarene, _dt_ind
 
 
 class OllamaFollowupAdapter:
@@ -699,39 +621,8 @@ class OpenAICompatFollowupAdapter:
         self.provider_id = provider_id
 
     def _normalize_assistant_tool_calls(self, tool_calls: list[dict]) -> list[dict]:
-        """Normalize assistant tool_calls to match the OpenAI chat-completions
-        wire spec.
-
-        Per spec, ``function.arguments`` must be a JSON-encoded string —
-        not an object. Several providers (GitHub Copilot, OpenCode/MiniMax)
-        reject requests where arguments is a dict with HTTP 400. We parse
-        incoming tool_call args to dict in visible_runs; here we re-encode
-        them on the way back out so every openai-compat provider is happy.
-        """
-        normalized: list[dict] = []
-        for raw in tool_calls:
-            tc = dict(raw or {})
-            # CUTOFF-ROD (2026-06-30, verificeret): DeepSeek (og openai-spec)
-            # KRÆVER type:"function" på HVERT tool_call. Manglede det i den
-            # agentiske exchange → HTTP 400 "messages[N]: missing field `type`"
-            # → HVER deepseek-followup-runde fejlede → tomt svar → cutoff-fallback
-            # (Bjørns "dør hver gang han kalder et tool"). Sæt det altid.
-            tc["type"] = "function"
-            fn = dict(tc.get("function") or {})
-            # Nogle modeller lægger name/arguments FLADT i stedet for i 'function'.
-            if not fn and (tc.get("name") or tc.get("arguments") is not None):
-                fn = {"name": tc.get("name") or "", "arguments": tc.get("arguments")}
-                tc.pop("name", None)
-                tc.pop("arguments", None)
-            if fn:
-                args = fn.get("arguments")
-                if isinstance(args, dict):
-                    fn["arguments"] = json.dumps(args, ensure_ascii=False)
-                elif args is None:
-                    fn["arguments"] = "{}"
-                tc["function"] = fn
-            normalized.append(tc)
-        return normalized
+        from core.services.visible_followup_adapter_utils import normalize_assistant_tool_calls
+        return normalize_assistant_tool_calls(tool_calls)
 
     def _build_request(self, **kwargs):
         from core.services.visible_followup_request import build_request
@@ -905,6 +796,9 @@ class OpenAICompatFollowupAdapter:
                 spor=_spor,
             )
         except Exception as e:
+            if private_provider_call.get():
+                yield FollowupFailed(round_index=round_index, error="provider unavailable", summary="provider unavailable", failure_kind=FailureKind.INVALID_REQUEST, http_status=None)
+                return
             _log.error(
                 "%s followup round %d request-build failed: %s",
                 self.provider_id,
@@ -973,7 +867,8 @@ class OpenAICompatFollowupAdapter:
                         )
                         if safe:
                             parts.append(safe)
-                            _dt_ind(session_id, safe)
+                            if not private_provider_call.get():
+                                _dt_ind(session_id, safe)
                             yield FollowupDelta(delta=safe)
                     reasoning_delta = _extract_chat_completion_reasoning(event)
                     if reasoning_delta:
@@ -1008,6 +903,9 @@ class OpenAICompatFollowupAdapter:
                     if _terminal_seen and _usage is not None:
                         break
         except urllib_error.HTTPError as exc:
+            if private_provider_call.get():
+                yield FollowupFailed(round_index=round_index, error="provider unavailable", summary="provider unavailable", failure_kind=FailureKind.INVALID_REQUEST, http_status=None)
+                return
             body = ""
             try:
                 body = exc.read().decode("utf-8", errors="replace")
@@ -1031,6 +929,9 @@ class OpenAICompatFollowupAdapter:
             )
             return
         except Exception as exc:
+            if private_provider_call.get():
+                yield FollowupFailed(round_index=round_index, error="provider unavailable", summary="provider unavailable", failure_kind=FailureKind.INVALID_REQUEST, http_status=None)
+                return
             summary = f"followup-round-{round_index + 1}-provider-error: {exc or 'unknown'}"
             if "timed out" in str(exc).lower():
                 summary = f"followup-round-{round_index + 1}-timeout"
@@ -1091,7 +992,7 @@ class OpenAICompatFollowupAdapter:
         # så vi kan verificere RUNDE FOR RUNDE at [system,tools]-prefixet er
         # stabilt (tool_choice-fixet) og at cachen holder. Self-safe.
         try:
-            if self.provider_id == "deepseek":
+            if self.provider_id == "deepseek" and not private_provider_call.get():
                 from core.services.cache_telemetry import (
                     component_signatures, prefix_signature, record_visible_cache,
                 )
@@ -1176,7 +1077,10 @@ class OpenAICompatFollowupAdapter:
                     purpose="agentic_round",
                 )
         except Exception as _cost_exc:
-            _log.debug("followup round-omkostning ikke bogfoert: %s", _cost_exc)
+            if private_provider_call.get():
+                _log.debug("classified followup cost unavailable")
+            else:
+                _log.debug("followup round-omkostning ikke bogfoert: %s", _cost_exc)
         # ── DSML-TAIL-FLUSH (Bjørn 4. jul — cutoff-spøgelset) ──────────────────
         # _strip_dsml_leak holder en HALE tilbage der KUNNE være starten på DSML-
         # openeren "<｜｜DSML…" — inkl. et BART "<" (den starter med "<"). Ved
@@ -1189,7 +1093,8 @@ class OpenAICompatFollowupAdapter:
         # — en tilbageholdt prefix der aldrig blev en rigtig opener er legitim brugertekst.
         if _dsml_buffer and not _dsml_in_block:
             parts.append(_dsml_buffer)
-            _dt_ind(session_id, _dsml_buffer)
+            if not private_provider_call.get():
+                _dt_ind(session_id, _dsml_buffer)
             yield FollowupDelta(delta=_dsml_buffer)
             _dsml_buffer = ""
         elif _dsml_buffer and _dsml_in_block:
@@ -1216,7 +1121,7 @@ class OpenAICompatFollowupAdapter:
                 reasoning_exhausted, supports_nonthinking_retry,
             )
             _do_retry = (
-                not _length_retry
+                not _length_retry and not private_provider_call.get()
                 and reasoning_exhausted(
                     finish_reason=_finish_reason, text="".join(parts), tool_calls=tool_calls)
                 and supports_nonthinking_retry(self.provider_id, model)
@@ -1280,135 +1185,4 @@ class OpenAICompatFollowupAdapter:
 # ── Codex (OpenAI Responses API) adapter ─────────────────────────────────────
 
 
-class CodexFollowupAdapter:
-    """Follow-up via the OpenAI Codex Responses API (chatgpt.com/backend-api).
-
-    Codex does NOT use chat-completions messages — it uses the Responses API
-    ``input`` array of typed items. Prior tool rounds replay as ``function_call``
-    + ``function_call_output`` items keyed by ``call_id`` (the model's own id for
-    the call). Mirrors :class:`OpenAICompatFollowupAdapter` but in Responses-
-    native shape. Without this adapter the agentic loop skips openai-codex
-    ("provider-not-supported") and ABORTS the run on any tool-calling turn
-    (gpt-5.4-mini empty/aborted-tool bug, 2026-06-15).
-    """
-
-    provider_id = "openai-codex"
-
-    def _build_input(self, base_messages: list[dict], exchanges: list[ToolExchange],
-                     *, trailing_messages: list[dict] | None = None) -> list[dict]:
-        items: list[dict] = []
-        for m in base_messages:
-            role = str(m.get("role") or "user")
-            text = str(m.get("content") or "")
-            if not text:
-                continue
-            if role == "assistant":
-                items.append({"role": "assistant", "content": [{"type": "output_text", "text": text}]})
-            else:  # user / system → input_text
-                items.append({"role": role, "content": [{"type": "input_text", "text": text}]})
-        for exch in exchanges:
-            if exch.text:
-                items.append({"role": "assistant", "content": [{"type": "output_text", "text": exch.text}]})
-            for tc in exch.tool_calls:
-                fn = tc.get("function") or {}
-                args = fn.get("arguments")
-                if isinstance(args, (dict, list)):
-                    args = json.dumps(args, ensure_ascii=False)
-                items.append({
-                    "type": "function_call",
-                    "call_id": str(tc.get("id") or ""),
-                    "name": str(fn.get("name") or ""),
-                    "arguments": str(args if args is not None else "{}"),
-                })
-            for tr in exch.results:
-                items.append({
-                    "type": "function_call_output",
-                    "call_id": str(tr.tool_call_id or ""),
-                    "output": str(tr.content or ""),
-                })
-        # Halen SIDST — samme grund som i de to andre adaptere. Uden den her
-        # ville den samme runde se forskellig ud alt efter udbyder.
-        for m in (trailing_messages or []):
-            text = str(m.get("content") or "")
-            if not text:
-                continue
-            items.append({"role": str(m.get("role") or "user"),
-                          "content": [{"type": "input_text", "text": text}]})
-        return items
-
-    def stream_followup(
-        self,
-        *,
-        model: str,
-        base_messages: list[dict],
-        exchanges: list[ToolExchange],
-        tool_definitions: list[dict] | None = None,
-        round_index: int = 0,
-        thinking_mode: str = "think",
-        trailing_messages: list[dict] | None = None,
-    ) -> Iterator[FollowupEvent]:
-        from core.services.cheap_provider_runtime import (
-            _iter_openai_codex_chat_events,
-            CheapProviderError,
-        )
-        from core.services.visible_model import _provider_router_config
-
-        cfg = _provider_router_config(provider="openai-codex")
-        profile = str(cfg.get("auth_profile") or "").strip() or "codex"
-        base_url = str(cfg.get("base_url") or "").strip()
-
-        from core.services import provider_adapter as _pa
-        _profile = _pa.resolve_profile(self.provider_id, model)
-        _base_adapted = _pa.adapt_messages_for_profile(
-            base_messages, target_profile=_profile,
-            has_tools=bool(tool_definitions), strict=False,
-        )
-        if _base_adapted.unresolved_capabilities:
-            _log.warning(
-                "codex followup round=%d model=%s uafklarede capabilities: %s",
-                round_index, model, ", ".join(_base_adapted.unresolved_capabilities),
-            )
-        input_items = self._build_input(
-            _base_adapted.messages, exchanges, trailing_messages=trailing_messages)
-        collected_tool_calls: list[dict] = []
-        try:
-            for ev in _iter_openai_codex_chat_events(
-                model=model, auth_profile=profile, base_url=base_url,
-                message="", tools=tool_definitions or None, input_items=input_items,
-            ):
-                kind = ev.get("kind")
-                if kind == "delta":
-                    d = str(ev.get("text") or "")
-                    if d:
-                        yield FollowupDelta(delta=d)
-                elif kind == "tool_call":
-                    collected_tool_calls.append({
-                        "id": str(ev.get("id") or ""),
-                        "type": "function",
-                        "function": {
-                            "name": str(ev.get("name") or ""),
-                            "arguments": str(ev.get("arguments") or ""),
-                        },
-                    })
-                elif kind == "done":
-                    if collected_tool_calls:
-                        yield FollowupToolCalls(tool_calls=collected_tool_calls)
-                    yield FollowupDone(
-                        text=str(ev.get("full_text") or ""),
-                        reasoning_content="",
-                        finish_reason=str(ev.get("finish_reason") or "").strip(),
-                    )
-        except CheapProviderError as exc:
-            _kind, _ = classify_failure(http_status=None, error_text=str(exc))
-            yield FollowupFailed(
-                round_index=round_index, error=str(exc),
-                summary=f"followup-round-{round_index + 1}-codex-error:{exc}",
-                failure_kind=_kind, http_status=None,
-            )
-        except Exception as exc:  # noqa: BLE001 — surface as clean failure
-            _kind, _ = classify_failure(http_status=None, error_text=str(exc))
-            yield FollowupFailed(
-                round_index=round_index, error=str(exc),
-                summary=f"followup-round-{round_index + 1}-codex-error:{exc}",
-                failure_kind=_kind, http_status=None,
-            )
+from core.services.visible_followup_codex_adapter import CodexFollowupAdapter

@@ -26,6 +26,7 @@ påmindelse. Tikket skriver kun en wakeup når der faktisk ligger noget.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -535,3 +536,159 @@ def _nu() -> str:
 def _nulstil_for_tests() -> None:
     global _sidste_tick
     _sidste_tick = None
+
+
+# ── Flade-scopet feedback (acceptscenarie 83, 18/12-2026) ───────────────────
+# Besked-feedback (`message_feedback`) er pr. besked+bruger. En besked kan bære
+# flere flader; en stemme på én flade må ikke tælle for en anden. Derfor en
+# egen tabel nøglet på (message_id, surface_id, user_id). Revisionen gemmes som
+# bevis for hvilken udgave brugeren så, men indgår ikke i nøglen: en ny
+# revision af SAMME flade erstatter stemmen.
+_SURFACE_ID_MAKS = 200
+_SURFACE_TYPE_MAKS = 64
+_SURFACE_TYPE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+def _sikr_flade_tabel(conn) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS surface_feedback (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_id    TEXT NOT NULL,
+            session_id    TEXT NOT NULL,
+            surface_id    TEXT NOT NULL,
+            user_id       TEXT NOT NULL,
+            vote          TEXT NOT NULL,
+            revision      INTEGER NOT NULL DEFAULT 0,
+            surface_type  TEXT NOT NULL DEFAULT '',
+            created_at    TEXT NOT NULL
+        )
+        """
+    )
+    kolonner = {str(r["name"]) for r in conn.execute("PRAGMA table_info(surface_feedback)").fetchall()}
+    if "surface_type" not in kolonner:
+        conn.execute("ALTER TABLE surface_feedback ADD COLUMN surface_type TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_surface_feedback_unik "
+        "ON surface_feedback(message_id, surface_id, user_id)"
+    )
+
+
+def sæt_flade_stemme(
+    *, message_id: str, session_id: str, surface_id: str, user_id: str,
+    vote: str, revision: int = 0, surface_type: str = "",
+) -> dict[str, Any]:
+    """Gem/fjern en stemme på ÉN flade i en besked. ``vote=''`` fortryder."""
+    from core.runtime.db import connect
+    mid = str(message_id or "").strip()
+    sid = str(surface_id or "").strip()
+    uid = str(user_id or "").strip()
+    if not mid or not uid:
+        return {"status": "error", "error": "message_id og bruger kræves"}
+    if not sid or len(sid) > _SURFACE_ID_MAKS:
+        return {"status": "error", "error": "surface_id mangler eller er for langt"}
+    v = str(vote or "").strip().lower()
+    if v not in ("up", "down", ""):
+        return {"status": "error", "error": "vote skal være up, down eller tom"}
+    st = str(surface_type or "").strip().lower()
+    if st and (len(st) > _SURFACE_TYPE_MAKS or not _SURFACE_TYPE_RE.match(st)):
+        return {"status": "error", "error": "ugyldig surface_type"}
+    try:
+        rev = int(revision or 0)
+    except (TypeError, ValueError):  # ikke-numerisk revision afvises eksplicit som valideringsfejl
+        return {"status": "error", "error": "revision skal være et heltal"}
+    if rev < 0:
+        return {"status": "error", "error": "revision skal være >= 0"}
+    with connect() as conn:
+        _sikr_flade_tabel(conn)
+        if not v:
+            conn.execute(
+                "DELETE FROM surface_feedback WHERE message_id = ? AND surface_id = ? "
+                "AND user_id = ?", (mid, sid, uid),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO surface_feedback
+                    (message_id, session_id, surface_id, user_id, vote, revision, surface_type, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(message_id, surface_id, user_id) DO UPDATE SET
+                    vote = excluded.vote, revision = excluded.revision,
+                    surface_type = CASE
+                        WHEN excluded.surface_type != '' THEN excluded.surface_type
+                        ELSE surface_feedback.surface_type
+                    END,
+                    created_at = excluded.created_at
+                """,
+                (mid, str(session_id or ""), sid, uid, v, rev, st, _nu()),
+            )
+        conn.commit()
+    return {"status": "ok", "surface_id": sid, "vote": v}
+
+
+def flade_stemmer_for_session(*, session_id: str, user_id: str) -> dict[str, dict[str, str]]:
+    """``{message_id: {surface_id: 'up'|'down'}}`` for brugerens egne stemmer."""
+    from core.runtime.db import connect
+    sid = str(session_id or "").strip()
+    uid = str(user_id or "").strip()
+    if not sid or not uid:
+        return {}
+    with connect() as conn:
+        _sikr_flade_tabel(conn)
+        rows = conn.execute(
+            "SELECT message_id, surface_id, vote FROM surface_feedback "
+            "WHERE session_id = ? AND user_id = ?", (sid, uid),
+        ).fetchall()
+    ud: dict[str, dict[str, str]] = {}
+    for r in rows:
+        ud.setdefault(str(r["message_id"]), {})[str(r["surface_id"])] = str(r["vote"])
+    return ud
+
+
+def flade_praeferencer_for_bruger(
+    *, user_id: str, min_netto: int = 2,
+) -> dict[str, Any]:
+    """Read-only, bruger-scopet flade-præference udledt af ``surface_feedback``.
+
+    Læser udelukkende den angivne brugers egne stemmer med kendt ``surface_type``.
+    Skriver aldrig til databasen og ændrer hverken prompt, mandat eller politik;
+    kræver mindst ``min_netto`` i nettoscore for at undgå at én enkelt stemme
+    vælter præsentationen.
+    """
+    from core.runtime.db import connect
+    uid = str(user_id or "").strip()
+    terskel = max(1, int(min_netto))
+    if not uid:
+        return {"pr_type": {}, "foretrukne": [], "fravalgte": [], "min_netto": terskel}
+    with connect() as conn:
+        _sikr_flade_tabel(conn)
+        rows = conn.execute(
+            "SELECT surface_type, vote, COUNT(*) AS antal FROM surface_feedback "
+            "WHERE user_id = ? AND surface_type != '' "
+            "GROUP BY surface_type, vote",
+            (uid,),
+        ).fetchall()
+    pr_type: dict[str, dict[str, int]] = {}
+    for r in rows:
+        st = str(r["surface_type"] or "").strip().lower()
+        v = str(r["vote"] or "").strip().lower()
+        if not st or v not in ("up", "down"):
+            continue
+        post = pr_type.setdefault(st, {"up": 0, "down": 0, "netto": 0})
+        post[v] += int(r["antal"] or 0)
+    for post in pr_type.values():
+        post["netto"] = post["up"] - post["down"]
+    foretrukne = sorted(
+        (st for st, p in pr_type.items() if p["netto"] >= terskel),
+        key=lambda st: (-pr_type[st]["netto"], st),
+    )
+    fravalgte = sorted(
+        (st for st, p in pr_type.items() if p["netto"] <= -terskel),
+        key=lambda st: (pr_type[st]["netto"], st),
+    )
+    return {
+        "pr_type": pr_type,
+        "foretrukne": foretrukne,
+        "fravalgte": fravalgte,
+        "min_netto": terskel,
+    }

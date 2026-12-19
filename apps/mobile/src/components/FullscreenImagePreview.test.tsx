@@ -1,3 +1,4 @@
+import { NativeModules, Platform } from 'react-native'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { act, fireEvent, render } from '@testing-library/react-native'
@@ -35,18 +36,11 @@ const vis = (over: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
   jest.clearAllMocks()
+  jest.replaceProperty(Platform, 'OS', 'android')
+  NativeModules.ProtectedMediaTransport = { download: filsystem().createDownloadResumable }
   galleri().requestPermissionsAsync.mockResolvedValue({ granted: true })
   galleri().saveToLibraryAsync.mockResolvedValue(undefined)
-  // Deterministisk pr. test. `AuthImage` henter SELV billedet naar den
-  // monteres, saa en `mockReturnValueOnce` ville blive spist af DEN hentning
-  // foer knappen overhovedet blev trykket.
-  //
-  // `downloadAsync` returnerer den sti den blev BEDT om — ikke en fast streng.
-  // Den rigtige API gør det samme, og uden det kunne testen nedenfor ikke se
-  // om filnavnet faktisk bar sin endelse hele vejen til galleriet.
-  filsystem().createDownloadResumable.mockImplementation((_url: string, dest: string) => ({
-    downloadAsync: jest.fn(async () => ({ uri: dest })),
-  }))
+  filsystem().createDownloadResumable.mockImplementation(async (_base: string, _url: string, _token: string, _max: number, ext: string) => `file:///cache/protected${ext}`)
 })
 
 it('gemmer billedet i galleriet og siger det', async () => {
@@ -68,7 +62,7 @@ it('filen der gemmes baerer en ENDELSE — uden den afviser galleriet den', asyn
     fireEvent.press(screen.getByTestId('attachment-download'))
   })
 
-  const dests = filsystem().createDownloadResumable.mock.calls.map((c) => String(c[1]))
+  const dests = filsystem().createDownloadResumable.mock.calls.map((c) => `file:///cache/protected${String(c[4])}`)
   const dest = dests.find((d) => d.endsWith('.jpg'))
   expect(dest).toBeDefined()
   expect(galleri().saveToLibraryAsync.mock.calls.at(-1)?.[0]).toBe(dest)
@@ -85,9 +79,7 @@ it('siger det RENT naar brugeren har afvist galleriet', async () => {
 })
 
 it('melder fejl naar hentningen ikke gav en fil', async () => {
-  filsystem().createDownloadResumable.mockImplementation(() => ({
-    downloadAsync: jest.fn(async () => ({ uri: null })),
-  }))
+  filsystem().createDownloadResumable.mockRejectedValue(new Error('download failed'))
   const screen = await vis()
   await act(async () => {
     fireEvent.press(screen.getByTestId('attachment-download'))

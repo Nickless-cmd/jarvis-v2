@@ -1,3 +1,4 @@
+import { NativeModules, Platform } from 'react-native'
 import { render, waitFor } from '@testing-library/react-native'
 import { MessageList } from './MessageList'
 import { billedArbejdeFor, billedKilde, billedSti } from '../lib/billedArbejde'
@@ -8,19 +9,24 @@ import { initialStreamState, streamReducer } from '../lib/streamReducer'
  * Målepunktet ligger ved NETVÆRKET, ikke på `hentTilCache`.
  *
  * En mock på `hentTilCache` ville skjule præcis den fejl der var: at url'en
- * er relativ og derfor ikke kan hentes. Her erstattes `expo-file-system`s
- * download, så testen ser den adresse der faktisk ville gå ud.
+ * er relativ og derfor ikke kan hentes. Her erstattes native-broens download,
+ * så testen ser den adresse der ville blive sendt til transporten.
  */
 const filsystem = jest.requireMock('expo-file-system/legacy') as {
   createDownloadResumable: jest.Mock
   getInfoAsync: jest.Mock
 }
-const hent = jest.fn((url: string, dest: string) => ({
-  downloadAsync: jest.fn(async () => ({ uri: dest })),
-}))
+const hent = jest.fn(async (_base: string, _url: string) => 'file:///cache/protected.bin')
+jest.mock('expo-crypto', () => {
+  const crypto = jest.requireActual('crypto')
+  return { CryptoDigestAlgorithm: { SHA256: 'sha256' },
+    digestStringAsync: async (_: string, value: string) => crypto.createHash('sha256').update(value).digest('hex') }
+})
 beforeEach(() => {
   hent.mockClear()
-  filsystem.createDownloadResumable.mockImplementation(hent)
+  jest.replaceProperty(Platform, 'OS', 'android')
+  NativeModules.ProtectedMediaTransport = { download: hent }
+  hent.mockImplementation(async () => 'file:///cache/protected.bin')
   filsystem.getInfoAsync.mockResolvedValue({ exists: false, size: 0 })
 })
 
@@ -168,33 +174,26 @@ describe('kortet i strømmen', () => {
     expect(s.getByText('Der står «Hej» på billedet.')).toBeTruthy()
   })
 
-  /**
-   * Adressen skal være ABSOLUT — målt HELT nede ved netværket.
-   *
-   * Den her test pinnede før en fejl i stedet for at fange den: den mockede
-   * `hentTilCache` og krævede præcis den RELATIVE sti `/visning/billede?sti=…`.
-   * Men `createDownloadResumable` kender ingen base, så en relativ sti henter
-   * ingenting — tavst, fordi fejlen sluges og billedet bare udebliver. En mock
-   * oven på den brækkede søm kan aldrig se det.
-   *
-   * Nu måles der på `expo-file-system` selv, altså på den url der FAKTISK
-   * ville gå på nettet. Målt på telefonen 28/9-2026: rammen stod tom, også
-   * for en upload der ellers må vises.
-   */
+  /** Den native bro skal modtage en absolut adresse på API-origin. */
   it('henter billedet på en ABSOLUT adresse og lægger det under scanneren', async () => {
     hent.mockClear()
     const s = await render(<MessageList messages={[]} blocks={[analyse({ image_path: '/home/bs/skaerm.png' })]} working />)
     await waitFor(() => expect(s.getByTestId('image-analysis-billede')).toBeTruthy())
 
     expect(hent).toHaveBeenCalledTimes(1)
-    const [url, dest] = hent.mock.calls[0]!
+    const [base, url] = hent.mock.calls[0]!
+    expect(base).toBe('https://api.srvlab.dk/')
     expect(url).toBe(
       `https://api.srvlab.dk/visning/billede?sti=${encodeURIComponent('/home/bs/skaerm.png')}`)
     // Eksplicit, så en relativ sti ikke kan snige sig ind igen.
     expect(String(url).startsWith('https://')).toBe(true)
-    // Cache-navnet er den fulde sti, så to filer med samme basnavn i hver sin
-    // mappe ikke deler kopi.
-    expect(String(dest)).toContain('_home_bs_skaerm.png')
+    expect(url).not.toContain('file:///')
+  })
+
+  it('viser fallback når forhåndsvisningen afvises', async () => {
+    hent.mockRejectedValue(new Error('revoked'))
+    const s = await render(<MessageList messages={[]} blocks={[analyse({ image_path: '/tmp/private.png' })]} working />)
+    await waitFor(() => expect(s.getByText('Forhåndsvisning er ikke tilgængelig.')).toBeTruthy())
   })
 
   it('henter intet for en Windows-sti — ruten ville afvise den', async () => {

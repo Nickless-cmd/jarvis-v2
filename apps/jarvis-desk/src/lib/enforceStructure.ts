@@ -179,6 +179,8 @@ function reflowCrammedTables(text: string): string {
  */
 function unfoldJarvisUiFence(text: string): string {
   if (!text.includes('jarvis-ui')) return text
+  const protectedFences = scanFences(text)
+  let protectedIndex = 0
   // Lukke-fencen SKAL sluges med i samme greb når den står på næste linje.
   // Målt 25/10-2026: uden det blev der to lukke-fences, og alt prosaen efter
   // blokken blev spist ind i en kodeblok — en reparation der ødelagde mere end
@@ -194,8 +196,12 @@ function unfoldJarvisUiFence(text: string): string {
   // at tillade en valgfri lukke-fence som hale på samme linje.
   return text.replace(
     /^([ \t]{0,3})(`{3,}|~{3,})jarvis-ui[ \t]+(\{.*?\})[ \t]*(`{3,}|~{3,})?[ \t]*(?:\n[ \t]*(`{3,}|~{3,})[ \t]*)?$/gm,
-    (_m, indent: string, fence: string, json: string, hale?: string, naeste?: string) =>
-      `${indent}${fence}jarvis-ui\n${json}\n${indent}${hale ?? naeste ?? fence}`,
+    (match, indent: string, fence: string, json: string, hale: string | undefined, naeste: string | undefined, offset: number) => {
+      while (protectedIndex < protectedFences.length && protectedFences[protectedIndex]!.end <= offset) protectedIndex++
+      const current = protectedFences[protectedIndex]
+      if (current && current.start < offset && offset < current.end) return match
+      return `${indent}${fence}jarvis-ui\n${json}\n${indent}${hale ?? naeste ?? fence}`
+    },
   )
 }
 

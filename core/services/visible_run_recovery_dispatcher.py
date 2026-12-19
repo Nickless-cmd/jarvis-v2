@@ -199,6 +199,11 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
     except Exception:
         logger.warning("recovery-dispatcher: agent-supervisor fejlede", exc_info=True)
     try:
+        from core.services.run_stream_replay_store import commit_orphaned_terminals
+        commit_orphaned_terminals()
+    except Exception:
+        logger.warning("recovery-dispatcher: terminal-retry fejlede", exc_info=True)
+    try:
         krav = in_flight_runs.claim_due_recovery(owner=ejer, lease_seconds=LEASE_SECONDS)
     except Exception:
         logger.warning("recovery-dispatcher: kunne ikke tage et krav", exc_info=True)

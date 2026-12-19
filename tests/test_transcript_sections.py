@@ -248,3 +248,21 @@ def test_kort_par_foer_tool_svar_taeller_med():
     tekst = "\n".join(str(m.get("content") or "") for m in ud)
     assert "Godkendt: bash" in tekst
     assert "Godkendelse afventer" not in tekst
+
+
+def test_projection_pilot_hides_historical_tool_content_in_both_prompt_paths(monkeypatch):
+    from core.services import tool_client_projection
+    history = [
+        {'id': 1, 'role': 'user', 'content': 'Question'},
+        {'id': 2, 'role': 'tool', 'content': 'PRIVATE_HISTORY_SENTINEL'},
+    ]
+    monkeypatch.setattr(ts, 'chat_session_messages_since_last_compact', lambda *args, **kwargs: history)
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    structured = ts._build_structured_transcript_messages('session', limit=10, include=True, bivirkninger=False)
+    flat = ts._recent_transcript_section('session', limit=10, include=True)
+    assert 'PRIVATE_HISTORY_SENTINEL' not in repr(structured)
+    assert 'PRIVATE_HISTORY_SENTINEL' not in flat
+    assert 'Question' in repr(structured) and 'Question' in flat
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: False)
+    assert 'PRIVATE_HISTORY_SENTINEL' in repr(ts._build_structured_transcript_messages('session', limit=10, include=True, bivirkninger=False))
+    assert 'PRIVATE_HISTORY_SENTINEL' in ts._recent_transcript_section('session', limit=10, include=True)

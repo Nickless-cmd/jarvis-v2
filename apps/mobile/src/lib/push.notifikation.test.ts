@@ -41,6 +41,9 @@ it('ChatScreen rydder den ved opstart, ikke kun ved retur', () => {
   const kilde = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'screens', 'ChatScreen.tsx'),
     'utf-8') as string
-  expect(kilde).toContain('useEffect(() => { void clearRunInProgressNotification() }, [])')
-  expect(kilde).not.toContain('showRunInProgressNotification')
+  expect(kilde).toMatch(/useChatLifecycle\(\{[\s\S]*?sessions, stream, routeIntent/)
+  const lifecycle = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'screens', 'useChatLifecycle.ts'), 'utf-8') as string
+  expect(lifecycle).toContain('useEffect(() => { void clearRunInProgressNotification() }, [])')
+  expect(kilde + lifecycle).not.toContain('showRunInProgressNotification')
 })

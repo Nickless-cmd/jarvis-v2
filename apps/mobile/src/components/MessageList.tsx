@@ -1201,6 +1201,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         return (
           <MessageBubble
             message={item.message}
+            sessionId={sessionId}
             reaction={egen ? reaktioner.reactions[serverId] : undefined}
             onReaction={egen && sessionId && !serverId.startsWith('stream-')
               ? (value) => reaktioner.setReaction(serverId, value) : undefined}

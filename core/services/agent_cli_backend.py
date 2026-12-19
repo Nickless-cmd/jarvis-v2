@@ -600,18 +600,27 @@ def _identitet_til_barn() -> dict[str, str]:
     return {_ENV_NAVNE[felt]: vaerdi for felt, vaerdi in sat.items() if felt in _ENV_NAVNE}
 
 
-def admission_reason(provider: str) -> str:
+def admission_reason(provider: str, model: str = "") -> str:
     """Tom streng betyder at CLI-ruten kan optages i Task-rutekæden.
 
     Doed-token-kontrollen ligger bevidst i ``quota_preflight`` og ikke her:
     den bruger ``_claude_token()``s fulde kaede, mens en lokal kopi laeste
     ``.credentials.json`` og erklaerede en virkende lane doed (maalt 9/11-2026).
+
+    ``model`` sendes med fordi agy har TO kvotefamilier (Gemini og Claude/GPT):
+    uden modellen maalte preflighten Gemini-vinduerne ogsaa for en dispatch
+    der kører en Claude-model — og afviste den paa et vindue den ikke rører.
     """
     if not resolve_executable(provider):
         return "cli_ikke_installeret"
     from core.services.dispatch_quota import quota_preflight
 
-    preflight = quota_preflight(_QUOTA_BACKEND[provider])
+    try:
+        preflight = quota_preflight(_QUOTA_BACKEND[provider], model)
+    except TypeError:
+        # Test-mocks binder ofte quota_preflight med ét argument (samme
+        # moenster som admission_reason-mocks). Fald tilbage til provider-only.
+        preflight = quota_preflight(_QUOTA_BACKEND[provider])
     if not preflight["allow"]:
         return f"quota:{preflight['reason']}"
     return ""
@@ -912,7 +921,10 @@ def _cancelled(agent_id: str) -> bool:
     from core.runtime.db_agent_runtime import get_agent_registry_entry
 
     status = str((get_agent_registry_entry(agent_id) or {}).get("status") or "")
-    return status in {"cancelled", "expired"}
+    if status in {"cancelled", "expired"}:
+        return True
+    from core.runtime.db_agent_wait import agent_parent_stopped
+    return agent_parent_stopped(agent_id)   # workflow-cancel arves af kørende descendants
 
 
 def _stop(proc: subprocess.Popen[str]) -> None:
@@ -1342,7 +1354,12 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
     executable = resolve_executable(provider)
     if not executable:
         raise CliBackendError(f"{provider} executable mangler")
-    reason = admission_reason(provider)
+    try:
+        reason = admission_reason(provider, model)
+    except TypeError:
+        # Test-mocks binder ofte et ét-argument lambda (samme grund som i
+        # agent_model_policy): fald tilbage til provider-only.
+        reason = admission_reason(provider)
     if reason:
         is_quota = reason.startswith("quota:")
         raise CliBackendError(

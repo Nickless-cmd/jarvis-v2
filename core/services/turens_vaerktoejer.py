@@ -156,7 +156,15 @@ def vaerktoejer_for_turen(
         )
         kandidater = (list(valg.selected_names) if not valg.fallback_used
                       else [_navn(d) for d in eget])
-        navne, _kilde = _pin_resolve(str(session_id), kandidater)
+        # Flag-gatede pilot-vaerktoejer vinder aldrig routerens valg: kernen er
+        # frekvens-drevet, saa et vaerktoej med nul kald kommer aldrig ind — og
+        # en laast session ser det aldrig. De flettes ind i LAASEN (samme vej
+        # som skills), filtreret paa scopets eget katalog, saa arrayet staar
+        # stille fra naeste tur af.
+        from core.tools.copilot_tool_pruning import flag_gated_pilot_names
+        fra_katalog = {_navn(d) for d in alle}
+        ekstra = tuple(sorted(flag_gated_pilot_names() & fra_katalog))
+        navne, _kilde = _pin_resolve(str(session_id), kandidater, extra_required=ekstra)
         saet = set(navne)
         # `call_loaded_tool` har ingen definition i katalogets liste; pruneren
         # injicerer den. Tag den med herfra, ellers tabes dispatcheren.

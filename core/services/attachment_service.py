@@ -72,6 +72,40 @@ def _http_download(url: str, headers: dict[str, str] | None) -> bytes:
         return resp.read()
 
 
+def _http_download_bounded(url: str, headers: dict[str, str] | None) -> bytes:
+    """Fetch only Discord CDN HTTPS URLs, without redirects or unbounded reads."""
+    from urllib.parse import urlsplit
+    import time
+    parsed = urlsplit(str(url or ''))
+    if (parsed.scheme != 'https' or parsed.hostname not in {'cdn.discordapp.com', 'media.discordapp.net'}
+            or parsed.username or parsed.password or parsed.port not in (None, 443)
+            or not parsed.path.startswith('/attachments/')):
+        raise ValueError('unsupported attachment source')
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, response_headers, newurl):
+            return None
+    merged = dict(_DEFAULT_DOWNLOAD_HEADERS)
+    if headers:
+        merged.update(headers)
+    req = urllib.request.Request(url, headers=merged)
+    deadline = time.monotonic() + 30.0
+    parts = []
+    total = 0
+    with urllib.request.build_opener(NoRedirect).open(req, timeout=5) as resp:
+        while True:
+            if time.monotonic() >= deadline:
+                raise TimeoutError('attachment download deadline')
+            part = resp.read1(min(65536, MAX_SIZE_BYTES + 1 - total))
+            if time.monotonic() >= deadline:
+                raise TimeoutError('attachment download deadline')
+            if not part:
+                return b''.join(parts)
+            total += len(part)
+            if total > MAX_SIZE_BYTES:
+                raise ValueError('attachment too large')
+            parts.append(part)
+
+
 def _db_store(
     *,
     attachment_id: str,
@@ -208,6 +242,11 @@ def _send_generated_to_channel(session_id: str, local_path: str) -> None:
     generering der lykkedes.
     """
     try:
+        from core.services.discord_scoped_output import is_scoped_session
+        from core.services.discord_dm_authority import bound_session
+        if bound_session() or is_scoped_session(session_id):
+            logger.info('generated Discord attachment withheld pending scoped release')
+            return
         # Doven import: discord_gateway importerer attachment_service (via
         # validate_send_path), så en top-level import ville lukke en cirkel.
         from core.services.discord_gateway import (
@@ -420,6 +459,13 @@ def download_and_store(
     Returns {"status": "ok", "attachment_id": str, "local_path": str}
          or {"status": "error", "reason": str}
     """
+    from core.services.discord_dm_authority import bound_identity
+    dm = bound_identity()
+    if dm is not None:
+        from core.services.discord_dm_attachments import ingest
+        return ingest(dm, url=url, filename=filename, mime_type=mime_type,
+                      size_bytes=size_bytes, session_id=session_id,
+                      channel_type=channel_type, headers=http_headers)
     if size_bytes > MAX_SIZE_BYTES:
         return {"status": "error", "reason": "too_large", "size_bytes": size_bytes}
 

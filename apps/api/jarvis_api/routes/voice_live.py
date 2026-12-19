@@ -94,11 +94,14 @@ def aabn_samtale(body: SamtaleRequest, request: Request) -> dict:
     # Agentens Jarvis-billet: samme ejer, samme app-binding (ellers beder
     # override-reglen om TOTP), kort levetid, og mærket med rummet så en
     # billet i loggen kan spores til sin samtale.
-    jarvis = issue_token(
-        user_id=bruger, role="owner", ttl_seconds=_BILLET_SEKUNDER,
-        app_id=str(krav.get("app_id") or ""),
-        extra_claims={"voice_room": rum},
-    )["token"]
+    args = {'user_id': bruger, 'role': 'owner', 'ttl_seconds': _BILLET_SEKUNDER,
+            'app_id': str(krav.get('app_id') or ''), 'extra_claims': {'voice_room': rum}}
+    if 'canonical_generation' in krav:
+        args['canonical_generation'] = krav['canonical_generation']
+    try:
+        jarvis = issue_token(**args)['token']
+    except ValueError:
+        raise HTTPException(status_code=503, detail='Stemme er midlertidigt ikke tilgængelig') from None
     _send_agent(api_key, api_secret, rum, {
         "session_id": (body.session_id or "").strip(),
         "jarvis_token": jarvis,

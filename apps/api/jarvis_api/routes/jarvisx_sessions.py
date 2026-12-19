@@ -291,6 +291,9 @@ def get_tool_result(result_id: str) -> dict[str, Any]:
     data = _hent(safe_id, user_id=spoerger)
     if data is None:
         raise HTTPException(status_code=404, detail="result not found")
+    from core.services.tool_client_projection import _enabled, REDACTED_RESULT
+    if _enabled():
+        return {"result": REDACTED_RESULT, "summary": REDACTED_RESULT, "complete": False}
     return data
 
 

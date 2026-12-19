@@ -4,6 +4,8 @@ apply plugin: "com.facebook.react"
 apply plugin: "com.google.gms.google-services"
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
+// Explicit test-only app and JS entry; never part of a normal build.
+def protectedBridgeFixture = (findProperty('jarvis.protectedBridgeFixture') ?: 'false') == 'true'
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -11,6 +13,7 @@ def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
  */
 react {
     entryFile = file(["node", "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute"].execute(null, rootDir).text.trim())
+    if (protectedBridgeFixture) entryFile = file('../../test-fixtures/ProtectedMediaBridgeApp.tsx')
     reactNativeDir = new File(["node", "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
     hermesCommand = new File(["node", "--print", "require.resolve('hermes-compiler/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim()).getParentFile().getAbsolutePath() + "/hermesc/%OS-BIN%/hermesc"
     codegenDir = new File(["node", "--print", "require.resolve('@react-native/codegen/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
@@ -102,6 +105,7 @@ android {
     namespace 'dk.srvlab.jarvis.mobile'
     defaultConfig {
         applicationId 'dk.srvlab.jarvis.mobile'
+        if (protectedBridgeFixture) applicationIdSuffix '.bridgefixture'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 313
@@ -117,6 +121,7 @@ android {
         // til et ægte to-finger-knib paa enheden.
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
+    if (protectedBridgeFixture) sourceSets.release.manifest.srcFile '../../test-fixtures/AndroidManifest.xml'
     signingConfigs {
         debug {
             storeFile file('debug.keystore')
@@ -251,4 +256,5 @@ dependencies {
     androidTestImplementation "androidx.test:rules:1.6.1"
     androidTestImplementation "androidx.test.uiautomator:uiautomator:2.3.0"
     androidTestImplementation "androidx.test.ext:junit:1.2.1"
+    androidTestImplementation "com.squareup.okhttp3:okhttp-tls:4.12.0"
 }

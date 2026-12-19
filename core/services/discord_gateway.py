@@ -12,7 +12,6 @@ import json
 import logging
 import os
 import queue
-import re
 import threading
 import time
 import urllib.error
@@ -302,6 +301,10 @@ def send_discord_message(channel_id: int, text: str) -> None:
     Runs locally if this process owns the gateway; otherwise dispatches
     to the runtime process via internal HTTP.
     """
+    from core.services.discord_dm_authority import bound_session
+    if bound_session():
+        logger.info('direct Discord send withheld pending scoped release')
+        return
     # Communication guard — backstop: scrub hård afslutnings-fraser
     # (godnat/sov godt) før de når Bjørn. Bløde fraser røres ikke.
     try:
@@ -377,24 +380,10 @@ def _build_attachment_prefix(attachments: list, session_id: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _validate_send_path(path: str) -> tuple[bool, str]:
-    from core.services.attachment_service import validate_send_path
-    return validate_send_path(path)
-
-
-def _normaliser_stier(file_path: str | list[str] | tuple[str, ...] | None) -> list[str]:
-    """Én sti eller en liste af stier → altid en liste. Tom liste = ingen fil.
-
-    Findes fordi Discord tillader op til 10 vedhæftninger i ÉN besked, mens
-    kaldestederne historisk bar én streng. Normaliseringen ligger ét sted, så
-    `file_path` (streng) og `file_paths` (liste) kan leve side om side uden
-    at hver indgang skal huske reglen.
-    """
-    if not file_path:
-        return []
-    if isinstance(file_path, (list, tuple)):
-        return [str(p).strip() for p in file_path if str(p).strip()]
-    return [str(file_path).strip()]
+from core.services.discord_direct_message import (
+    _validate_send_path, _normaliser_stier, _open_dm_and_send,
+    send_dm_to_owner, send_dm_to_user,
+)
 
 
 def send_discord_file(
@@ -415,6 +404,9 @@ def send_discord_file(
     svar i stedet for «queued». Uden den meldte `_open_dm_and_send` «sent» om
     en besked der kun var lagt i kø — et udfald vi ikke havde verificeret.
     """
+    from core.services.discord_dm_authority import bound_session
+    if bound_session():
+        return {'status': 'error', 'reason': 'scoped-output-unavailable'}
     stier = _normaliser_stier(file_path)
     if not stier:
         return {"status": "error", "reason": "no-file-path"}
@@ -456,796 +448,33 @@ def send_discord_file(
     )
 
 
-def _open_dm_and_send(
-    recipient_discord_id: int,
-    text: str,
-    timeout: float,
-    max_retries: int = 3,
-    retry_delay: float = 5.0,
-    file_path: str = "",
-) -> dict[str, object]:
-    """Open DM channel with a Discord user and queue a message. Gateway-process only.
+from core.services.discord_sessions import _get_or_create_discord_session
 
-    Retries up to `max_retries` times with `retry_delay` seconds between attempts.
-    Transient Discord API errors (rate-limit, network blip, timeout) are retried;
-    permanent errors (not-connected, unknown user) are NOT retried.
-    """
-    first_attempt_ts = time.monotonic()
 
-    for attempt in range(1, max_retries + 1):
-        # ── Connection check (not retried — if gateway is down, waiting won't help) ──
-        if not _status["connected"] or _client is None or _loop is None:
-            if attempt == 1:
-                return {"status": "error", "reason": "discord-not-connected"}
-            # Subsequent attempts: gateway may have reconnected, so retry once
-            time.sleep(retry_delay)
-            continue
+from core.services.discord_text import (
+    _FENCE_LINE_RE, _THEMATIC_BREAK_RE, _ATX_DEEP_RE, _DISCORD_RULE,
+    _is_table_row, _is_table_separator, _wrap_tables_for_discord,
+    _downgrade_unsupported_for_discord, _split_message, _extract_text_deltas,
+    _tail_window, _strip_fenced, _stabilize_stream_preview,
+)
 
-        # ── Remaining timeout for this attempt ──
-        elapsed = time.monotonic() - first_attempt_ts
-        remaining_timeout = max(timeout - elapsed, timeout / 2)
 
-        async def _open() -> int:
-            user = await _client.fetch_user(recipient_discord_id)
-            dm_channel = await user.create_dm()
-            return dm_channel.id
-
-        try:
-            future = asyncio.run_coroutine_threadsafe(_open(), _loop)
-            channel_id = future.result(timeout=remaining_timeout)
-            if file_path:
-                # DM med fil(er): stierne valideres af send_discord_file —
-                # samme graense som kanal-afsendelsen — og laegges i samme
-                # outbound-koe. channel.send(files=...) virker paa en DM-kanal
-                # praecis som paa en guild-kanal; mekanikken fandtes, det var
-                # kun vejen hertil der manglede (maalt 27/9-2026).
-                #
-                # wait=True: vi venter til Discord HAR taget imod, saa «sent»
-                # betyder leveret. Foer ventede vi ikke, og kaldet kunne melde
-                # succes om en besked der aldrig naaede frem (maalt 28/9-2026).
-                res = send_discord_file(channel_id, text, file_path, wait=True)
-                if res.get("status") != "sent":
-                    return {
-                        "status": "error",
-                        "reason": f"file-send-rejected: {res.get('reason')}",
-                    }
-                logger.info(
-                    "discord_gateway: DM med fil til %d sendt (channel=%d)",
-                    recipient_discord_id, channel_id,
-                )
-                return {
-                    "status": "sent",
-                    "channel_id": channel_id,
-                    "with_file": True,
-                    "files": int(res.get("files") or len(_normaliser_stier(file_path))),
-                }
-            send_discord_message(channel_id, text)
-            if attempt > 1:
-                logger.info(
-                    "discord_gateway: DM to %d succeeded on attempt %d",
-                    recipient_discord_id, attempt,
-                )
-            return {"status": "sent", "channel_id": channel_id}
-        except Exception as exc:
-            reason = str(exc)
-            # ── Distinguish permanent from transient errors ──
-            exc_lower = reason.lower()
-            is_transient = any(
-                marker in exc_lower
-                for marker in [
-                    "timeout", "rate limit", "rate_limit",
-                    "429", "500", "502", "503", "504",
-                    "temporary", "try again", "connection",
-                    "reset", "refused", "broken pipe",
-                    "http exception", "gateway timeout",
-                    "unknown error",
-                ]
-            )
-            if not is_transient:
-                # Permanent error: don't retry
-                return {"status": "error", "reason": reason}
-
-            if attempt < max_retries:
-                delay = retry_delay * attempt  # linear backoff: 5s, 10s, 15s
-                logger.warning(
-                    "discord_gateway: DM to %d attempt %d/%d failed (%s) — retrying in %.0fs",
-                    recipient_discord_id, attempt, max_retries, reason, delay,
-                )
-                time.sleep(delay)
-            else:
-                logger.error(
-                    "discord_gateway: DM to %d failed after %d attempts: %s",
-                    recipient_discord_id, max_retries, reason,
-                )
-                return {"status": "error", "reason": f"DM failed after {max_retries} attempts: {reason}"}
-
-    return {"status": "error", "reason": "DM failed — unexpected retry exhaustion"}
-
-
-def send_dm_to_owner(
-    text: str,
-    timeout: float = 10.0,
-    file_path: str | list[str] = "",
-) -> dict[str, object]:
-    """Send a DM directly to the owner via owner_discord_id.
-
-    ## Testmiljøet må ALDRIG nå hans telefon
-
-    Bjørn fik to alarmer 12/9-2026 kl. 22:36 og 22:45: «⚠️ Self-repair failed:
-    X — Action: control_daemon → test failure». Ingen af delene var ægte.
-    `tests/test_self_repair_integration.py` opretter et mønster med `name="X"`,
-    og fejl-stien kalder `_notify_owner_async` → hertil. Der stod ingen
-    tilsvarende række i `self_repair_attempts` overhovedet; beskeden kom fra en
-    testkørsel.
-
-    Vagten sidder HER og ikke hos den enkelte kalder, fordi der er fem af dem
-    (self_repair_engine, process_watcher, restart_self_tools,
-    simple_tools_native, og gatewayen selv). En vagt pr. kalder ville skulle
-    huskes hver gang der kommer en sjette. Denne skal huskes én gang.
-
-    Samme markør som `central_timeseries` allerede bruger.
-    """
-    import os
-    if "PYTEST_CURRENT_TEST" in os.environ:
-        logger.info("discord: DM til ejeren DROPPET (testmiljø): %s", str(text)[:80])
-        return {"status": "skipped", "reason": "pytest"}
-    if not _is_gateway_owner():
-        return _dispatch_to_runtime(
-            "send_dm_to_owner",
-            {
-                "text": str(text),
-                "timeout": float(timeout),
-                # Altid en liste over ledningen — `str(file_path)` ville gøre
-                # en liste til teksten "['a', 'b']" og tabe begge filer.
-                "file_paths": _normaliser_stier(file_path),
-            },
-        )
-    from core.services.discord_config import load_discord_config
-    cfg = load_discord_config()
-    if not cfg:
-        return {"status": "error", "reason": "discord-not-configured"}
-    return _open_dm_and_send(
-        int(cfg["owner_discord_id"]), text, timeout, file_path=file_path,
-    )
-
-
-def send_dm_to_user(
-    recipient_discord_id: str,
-    text: str,
-    timeout: float = 10.0,
-    file_path: str | list[str] = "",
-) -> dict[str, object]:
-    """DM a known Discord user by ID.
-
-    Recipient must be registered in users.json (privacy boundary — Jarvis
-    must not be able to DM arbitrary Discord users he somehow learns the
-    ID of). Returns {status:'sent', channel_id, recipient_name} on success.
-    """
-    if not _is_gateway_owner():
-        return _dispatch_to_runtime(
-            "send_dm_to_user",
-            {
-                "recipient_discord_id": str(recipient_discord_id),
-                "text": str(text),
-                "timeout": float(timeout),
-                # Liste over ledningen — se send_dm_to_owner.
-                "file_paths": _normaliser_stier(file_path),
-            },
-        )
-
-    from core.identity.users import load_users
-    users = load_users()
-    recipient = next(
-        (u for u in users if str(u.discord_id) == str(recipient_discord_id)),
-        None,
-    )
-    if recipient is None:
-        return {
-            "status": "error",
-            "reason": (
-                f"unknown-recipient: discord_id {recipient_discord_id} is not "
-                f"in users.json — refusing to DM unknown user"
-            ),
-        }
-
-    result = _open_dm_and_send(
-        int(recipient_discord_id), text, timeout, file_path=file_path,
-    )
-    if result.get("status") == "sent":
-        result["recipient_name"] = recipient.name
-    return result
-
-
-def _get_or_create_discord_session(
-    channel_id: int,
-    is_dm: bool,
-    owner_discord_id: str,
-    author_id: str = "",
-) -> str:
-    """Return session_id for this Discord channel. Creates session if needed.
-
-    DM sessions: ONE per author_id — så Bjørn og Michelle ikke deler DM-historie.
-    Public channel sessions: one per channel_id (multi-user by design).
-    """
-    from core.services.chat_sessions import (
-        create_chat_session,
-        list_chat_sessions,
-    )
-
-    if is_dm:
-        # DM: one dedicated session PER user — crucial for multi-user isolation.
-        # Backwards-compat: gammel "Discord DM"-session uden user-suffix bliver
-        # automatisk forladet (ny title-struktur); eksisterende chat-history
-        # ligger under den gamle session.
-        target_title = (
-            f"Discord DM — {author_id}" if author_id
-            else "Discord DM"
-        )
-        for s in list_chat_sessions():
-            if s.get("title") == target_title:
-                return str(s["id"])
-        return str(create_chat_session(title=target_title)["id"])
-    else:
-        # Public channel: one session per channel (flere brugere kan dele)
-        target_title = f"Discord #{channel_id}"
-        for s in list_chat_sessions():
-            if s.get("title") == target_title:
-                return str(s["id"])
-        return str(create_chat_session(title=target_title)["id"])
-
-
-# Kode-fence-linje (``` eller ~~~), evt. med sprog-tag. Bruges til at holde
-# styr på om en chunk slutter inde i en kodeblok.
-_FENCE_LINE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
-
-
-def _is_table_row(line: str) -> bool:
-    """En tabel-række: starter med `|` og har mindst to pipe-tegn (`| a | b |`)."""
-    s = line.strip()
-    return s.startswith("|") and s.count("|") >= 2
-
-
-def _is_table_separator(line: str) -> bool:
-    """True for GFM-separatorrækken (`| --- | :--: |`) der skelner header fra data."""
-    s = line.strip()
-    if not s.startswith("|"):
-        return False
-    cells = [c.strip() for c in s.strip("|").split("|")]
-    return bool(cells) and all(re.fullmatch(r":?-{1,}:?", c) for c in cells)
-
-
-def _wrap_tables_for_discord(text: str) -> str:
-    """Pak GFM-tabeller i kode-fences — Discord tegner dem ikke ellers.
-
-    Normalizeren (`markdown_structure.normalize_markdown_structure`) kører for
-    ALLE kanaler og producerer rigtige GFM-tabeller. Discord har ingen
-    tabel-renderer: rækkerne står som rå `| a | b |`-tegn. Indholdet i en
-    ```-blok tegnes monospace og på linje, så tabellen bliver læsbar igen.
-    Rører ikke tabeller der allerede står inde i en fence."""
-    if "|" not in text:
-        return text
-    lines = text.split("\n")
-    out: list[str] = []
-    fence: str | None = None
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        m = _FENCE_LINE_RE.match(line)
-        if m:
-            fence = None if fence else m.group(1)
-            out.append(line)
-            i += 1
-            continue
-        if (
-            fence is None
-            and _is_table_row(line)
-            and i + 1 < len(lines)
-            and _is_table_separator(lines[i + 1])
-        ):
-            j = i
-            while j < len(lines) and _is_table_row(lines[j]):
-                j += 1
-            out.append("```")
-            out.extend(lines[i:j])
-            out.append("```")
-            i = j
-            continue
-        out.append(line)
-        i += 1
-    return "\n".join(out)
-
-
-# CommonMark thematic break (`---`, `***`, `___`) på sin egen linje. Discord
-# tegner den ikke — den står som rå tekst.
-_THEMATIC_BREAK_RE = re.compile(r"^\s*([-*_])(?:\s*\1){2,}\s*$")
-
-# ATX-header med 4+ hashes. Discord har kun #/##/### — dybere står som rå tekst.
-_ATX_DEEP_RE = re.compile(r"^(\s{0,3})(#{4,})(\s+)")
-
-_DISCORD_RULE = "─" * 30
-
-
-def _downgrade_unsupported_for_discord(text: str) -> str:
-    """Nedgrader markdown Discord ikke tegner, så det ikke står som rå tegn.
-
-    - `---` (thematic break) → en box-drawing-linje der læses som skillelinje.
-    - `####`+ overskrift → `###` (Discords dybeste). Samme visuelle vægt som
-      desk' mindste overskrift — nærmeste match.
-    Kode-fences lades i fred (samme fence-sporing som tabel-wrapperen)."""
-    if not text:
-        return text
-    lines = text.split("\n")
-    out: list[str] = []
-    fence: str | None = None
-    for line in lines:
-        m = _FENCE_LINE_RE.match(line)
-        if m:
-            fence = None if fence else m.group(1)
-            out.append(line)
-            continue
-        if fence is None:
-            if _THEMATIC_BREAK_RE.match(line):
-                out.append(_DISCORD_RULE)
-                continue
-            dm = _ATX_DEEP_RE.match(line)
-            if dm:
-                out.append(f"{dm.group(1)}###{dm.group(3)}{line[dm.end():]}")
-                continue
-        out.append(line)
-    return "\n".join(out)
-
-
-def _split_message(text: str, limit: int) -> list[str]:
-    """Split text into chunks of at most `limit` characters.
-
-    Linjebevidst: bryder ved linjeskift frem for midt i en linje, og holder
-    styr på åbne kode-fences — en fence der krydser grænsen lukkes ved
-    chunk-slut og genåbnes ved næste chunks start, så Discord ikke viser
-    halve kodeblokke. En enkelt linje længere end `limit` hard-splittes."""
-    if len(text) <= limit:
-        return [text]
-    chunks: list[str] = []
-    cur: list[str] = []
-    cur_len = 0
-    fence: str | None = None
-
-    for line in text.split("\n"):
-        add = len(line) + (1 if cur else 0)
-        # En åben fence koster en ekstra lukke-linje ved chunk-slut — hold
-        # plads til den, så ingen chunk overskrider loftet.
-        budget = limit - (len(fence) + 1 if fence else 0)
-        if cur and cur_len + add > budget:
-            # Luk en åben fence i den chunk vi forlader, og genåbn i næste —
-            # ellers står resten af koden som løs tekst hos Discord.
-            body = "\n".join(cur)
-            if fence:
-                body = body + "\n" + fence
-            chunks.append(body)
-            cur = []
-            cur_len = 0
-            if fence:
-                cur.append(fence)
-                cur_len = len(fence)
-                add = len(line) + 1
-        if not cur and len(line) > limit:
-            # Enkelt linje større end hele loftet: hard-split (kan ikke brydes
-            # ved linjeskift). Fence-linjer er korte og rammer aldrig her.
-            for k in range(0, len(line), limit):
-                chunks.append(line[k:k + limit])
-            continue
-        cur.append(line)
-        cur_len += add
-        m = _FENCE_LINE_RE.match(line)
-        if m:
-            fence = None if fence else m.group(1)
-    if cur:
-        chunks.append("\n".join(cur))
-    return chunks
-
-
-async def _typing_loop(channel_id: int) -> None:
-    """Keep showing 'typing...' indicator until the outbound message is sent."""
-    tick = 0
-    while True:
-        with _typing_lock:
-            if channel_id not in _typing_channels:
-                break
-        try:
-            if _client:
-                await _client.http.send_typing(channel_id)
-                if tick == 0:
-                    try:
-                        from core.eventbus.bus import event_bus as _ebus_t
-                        _ebus_t.publish("discord.typing_started", {"channel_id": str(channel_id)})
-                    except Exception:
-                        pass
-        except Exception as e:
-            try:
-                from core.eventbus.bus import event_bus as _ebus_t
-                _ebus_t.publish("discord.typing_error", {"channel_id": str(channel_id), "error": str(e)})
-            except Exception:
-                pass
-        tick += 1
-        await asyncio.sleep(8)
-
-
-def _extract_text_deltas(frames: list[str]) -> str:
-    """Træk svarteksten ud af v2-SSE-frames.
-
-    Kun ``content_block_delta`` med ``delta.type == "text_delta"`` tælles med —
-    ``thinking_delta`` (reasoning) springes over, så preview'en viser svaret og
-    ikke tankerne bag det.
-    """
-    out: list[str] = []
-    for frame in frames:
-        if "content_block_delta" not in frame:
-            continue
-        for line in frame.split("\n"):
-            if not line.startswith("data:"):
-                continue
-            try:
-                payload = json.loads(line[5:].strip())
-            except (ValueError, TypeError):  # ikke-JSON-linje i frame → spring over
-                continue
-            delta = payload.get("delta")
-            if not isinstance(delta, dict):
-                continue
-            if delta.get("type") == "text_delta" and delta.get("text"):
-                out.append(str(delta["text"]))
-    return "".join(out)
-
-
-def _tail_window(text: str, limit: int) -> str:
-    """Vis HALEN af teksten når den overstiger Discord-loftet.
-
-    Den første version viste de FØRSTE ``limit`` tegn (``acc[:limit]``). Når
-    svaret passerede loftet frøs preview'en derfor på begyndelsen, og kanalen
-    så ud som om jeg var gået i stå midt i et svar der stadig kørte. Vi klipper
-    ved et linjeskift, så halen ikke starter midt i en linje, og markerer
-    afkortningen med et «…». Starter halen inde i en kodeblok, tages
-    fence-markøren med, så resten af koden ikke tegnes som brødtekst.
-    """
-    if len(text) <= limit:
-        return text
-    cut = len(text) - (limit - 2)          # plads til "…\n"
-    nl = text.find("\n", cut)
-    # Brug kun linjeskiftet hvis halen ikke bliver skåret for kort: en meget
-    # lang sidste linje ville ellers give en næsten tom preview (målt: 27 tegn
-    # af et 1900-loft). Under halvdelen af vinduet → klip rå i stedet.
-    start = nl + 1 if (nl != -1 and (len(text) - (nl + 1)) >= (limit - 2) // 2) else cut
-    head, tail = text[:start], text[start:]
-    prefix = "…\n"
-    fences = sum(1 for ln in head.split("\n") if _FENCE_LINE_RE.match(ln))
-    if fences % 2 == 1:
-        prefix += "```\n"
-    return prefix + tail
-
-
-def _strip_fenced(text: str) -> str:
-    """Fjern kodeblok-indhold — bruges når vi tæller inline-markører."""
-    out: list[str] = []
-    fence: str | None = None
-    for ln in text.split("\n"):
-        m = _FENCE_LINE_RE.match(ln)
-        if m:
-            fence = None if fence else m.group(1)
-            continue
-        if fence is None:
-            out.append(ln)
-    return "\n".join(out)
-
-
-def _stabilize_stream_preview(text: str) -> str:
-    """Luk uafsluttede markdown-markører i en STREAMENDE preview.
-
-    Preview'en tegnes midt i skrivningen. Et ``**`` der endnu ikke er lukket
-    skifter mellem rå tegn og fed fra den ene redigering til den næste — det
-    er flimren. Vi lukker markørerne for preview'en, så billedet står stille
-    mens teksten vokser. Den ENDELIGE tekst er urørt: den ejes af finalize.
-    """
-    if not text:
-        return text
-    lines = text.split("\n")
-    if sum(1 for ln in lines if _FENCE_LINE_RE.match(ln)) % 2 == 1:
-        return text + "\n```"      # åben kodeblok → luk den
-    bare = _strip_fenced(text)
-    for marker in ("**", "~~", "`"):
-        if bare.count(marker) % 2 == 1:
-            text += marker
-    return text
-
-
-async def _stream_run_to_discord(channel_id: int, session_id: str) -> None:
-    """Send beskeden ved første tekst og redigér den mens runnet streamer.
-
-    Ingen «…»-placeholder: indtil den første tekst lander bærer typing-
-    indikatoren livstegnet. Live-teksten læses fra run_follow-bufferen (samme
-    proces). Den ENDELIGE tekst ejes af _eventbus_subscriber_loop: streameren
-    laver kun preview, så en halv formateret sluttekst aldrig står i kanalen.
-    """
-    if not _client:
-        return
-    state: dict[str, Any] = {
-        "message": None,
-        "accumulated": "",
-        "last_edit": 0.0,
-        "last_edit_len": 0,
-        "last_rendered": "",
-        "finished": False,
-        "stopped": False,
-        "stopped_at": 0.0,
-        "run_done": False,
-        "channel_id": int(channel_id),
-    }
-    with _stream_lock:
-        _stream_state[session_id] = state
-    try:
-        from core.services.run_follow import snapshot_from
-
-        channel = _client.get_channel(channel_id)
-        if channel is None:
-            channel = await _client.fetch_channel(channel_id)
-        if channel is None:
-            return
-        idx = 0
-        started = time.monotonic()
-        while True:
-            with _stream_lock:
-                if state["finished"]:
-                    break
-            frames, done, idx = snapshot_from(session_id, idx)
-            chunk = _extract_text_deltas(frames)
-            if chunk:
-                state["accumulated"] += chunk
-            now = time.monotonic()
-            acc = state["accumulated"]
-            if acc:
-                preview = _wrap_tables_for_discord(_tail_window(acc, _STREAM_MAX_CHARS))
-                preview = _downgrade_unsupported_for_discord(preview)
-                preview = _stabilize_stream_preview(preview)
-                if preview != state["last_rendered"]:
-                    if state["message"] is None:
-                        # Første rigtige tekst: send beskeden nu. Indtil da bar
-                        # typing-indikatoren livstegnet — ingen «…»-besked.
-                        try:
-                            state["message"] = await channel.send(preview)
-                            state["last_rendered"] = preview
-                            state["last_edit"] = now
-                            state["last_edit_len"] = len(acc)
-                            with _typing_lock:
-                                _typing_channels.discard(channel_id)
-                        except Exception:
-                            logger.debug("discord stream: first send failed", exc_info=True)
-                    # Redigér kun når teksten er VOKSET meningsfuldt siden
-                    # sidst. Hele beskeden gensendes ved hver edit, så mange
-                    # små hop koster både rate-limit-budget og læserens
-                    # tålmodighed — færre og større hop læses glattere.
-                    elif (
-                        (now - state["last_edit"]) >= _STREAM_EDIT_INTERVAL_S
-                        and (len(acc) - state["last_edit_len"]) >= _STREAM_MIN_GROWTH_CHARS
-                    ):
-                        try:
-                            await state["message"].edit(content=preview)
-                            state["last_rendered"] = preview
-                            state["last_edit"] = now
-                            state["last_edit_len"] = len(acc)
-                        except Exception:
-                            logger.debug("discord stream: edit failed (rate-limit?)", exc_info=True)
-            if done or (now - started) > _STREAM_MAX_S:
-                # done = runnet er afsluttet → finalize-kaldet er lige på vej.
-                state["run_done"] = bool(done)
-                break
-            await asyncio.sleep(_STREAM_POLL_S)
-    except Exception:
-        logger.debug("discord stream: preview aborted", exc_info=True)
-    finally:
-        state["stopped"] = True
-        state["stopped_at"] = time.monotonic()
-        # Ryd kun når ingen kan tage over. `finished` = finalize har overtaget.
-        # `run_done` = end_follow skete FØR completed-eventet (visible_runs
-        # kalder end_follow først), så finalize kommer lige efter — lod vi
-        # staten ryge her, ville finalize sende svaret som en DUBLET i stedet
-        # for at redigere beskeden. Efterladte states ryges af _sweep.
-        if not state["finished"] and not state["run_done"]:
-            with _stream_lock:
-                _stream_state.pop(session_id, None)
-
-
-def _sweep_stale_streams() -> None:
-    """Ryd streamer-states der blev efterladt uden et finalize-kald.
-
-    Streameren lader sin state stå ved run-slut, så finalize kan redigere
-    beskeden i stedet for at sende en dublet. Kommer finalize aldrig (run dør
-    uden completed-event), rydder vi her. Kaldes fra _send_outbound_loop.
-    """
-    now = time.monotonic()
-    with _stream_lock:
-        stale = [
-            sid
-            for sid, st in _stream_state.items()
-            if st.get("stopped") and (now - float(st.get("stopped_at") or now)) > _STREAM_STATE_TTL_S
-        ]
-        for sid in stale:
-            _stream_state.pop(sid, None)
-
-
-async def _apply_edit_intent(item: dict) -> None:
-    """Redigér streamerens besked til den ENDELIGE tekst.
-
-    Kaldes fra _send_outbound_loop (asyncio-loop'en). Ingen besked at redigere
-    → fald tilbage til normal send, så et svar aldrig tabes.
-    """
-    session_id = str(item.get("edit_session") or "")
-    channel_id = int(item.get("channel_id") or 0)
-    text = str(item.get("text") or "")
-    with _stream_lock:
-        st = _stream_state.pop(session_id, None)
-    msg = (st or {}).get("message")
-    if msg is None:
-        if text:
-            send_discord_message(channel_id, text)
-        return
-    text = _wrap_tables_for_discord(text)
-    text = _downgrade_unsupported_for_discord(text)
-    with _typing_lock:
-        _typing_channels.discard(channel_id)
-    logger.info("discord_outbound: edit final channel=%s len=%d", channel_id, len(text))
-    try:
-        chunks = _split_message(text, 1900)
-        await msg.edit(content=chunks[0])
-        for chunk in chunks[1:]:
-            await msg.channel.send(chunk)
-        _status["message_count"] += 1
-        _status["last_message_at"] = datetime.now(UTC).isoformat()
-        _persist_status()
-        from core.eventbus.bus import event_bus
-        event_bus.publish("discord.message_sent", {
-            "channel_id": str(channel_id),
-            "length": len(text),
-        })
-    except Exception as exc:
-        logger.warning("discord_gateway: edit failed channel=%s: %s", channel_id, exc)
-
-
-def _finalize_stream_or_send(session_id: str, channel_id: int, content: str) -> None:
-    """Ved run-slut: redigér streamerens besked til den endelige tekst, eller
-    send en ny besked hvis streameren aldrig fik tekst at vise.
-
-    Kaldes fra _eventbus_subscriber_loop (egen tråd). Streameren stoppes først
-    (finished + vent på stopped), så et sent første-send eller en sen edit ikke
-    kan dublere eller overskrive slutteksten.
-    """
-    with _stream_lock:
-        st = _stream_state.get(session_id)
-    if st is not None:
-        st["finished"] = True
-        deadline = time.monotonic() + 3.0
-        while not st.get("stopped") and time.monotonic() < deadline:
-            time.sleep(0.05)
-        if st.get("message") is not None:
-            logger.info("discord_sub: finalizing stream channel=%s len=%d", channel_id, len(content))
-            _outbound_queue.put_nowait({
-                "edit_session": session_id,
-                "channel_id": int(channel_id),
-                "text": content,
-            })
-            return
-        # Streameren fik aldrig tekst at vise (kort run / fejl) → normal send.
-        with _stream_lock:
-            _stream_state.pop(session_id, None)
-        logger.info("discord_sub: streamer had no text — flushing channel=%s len=%d", channel_id, len(content))
-        send_discord_message(channel_id, content)
-        return
-    with _stream_lock:
-        _stream_state.pop(session_id, None)
-    logger.info("discord_sub: flushing to channel=%s len=%d", channel_id, len(content))
-    send_discord_message(channel_id, content)
-
-
-async def _send_outbound_loop() -> None:
-    """Asyncio coroutine that drains the outbound queue and sends to Discord."""
-    while _thread_running:
-        try:
-            item = _outbound_queue.get_nowait()
-        except queue.Empty:
-            _sweep_stale_streams()
-            await asyncio.sleep(0.2)
-            continue
-
-        # Support both old tuple format (channel_id, text) and new dict format
-        if isinstance(item, tuple):
-            channel_id, text = item
-            stier: list[str] = []
-            ack = None
-            svar = None
-        else:
-            channel_id = item["channel_id"]
-            text = item.get("text", "")
-            # file_paths (liste, ny form) eller file_path (streng, ældre
-            # kø-element). Begge bæres, så en besked der blev lagt i køen før
-            # denne ændring ikke taber sin vedhæftning undervejs.
-            stier = item.get("file_paths") or _normaliser_stier(item.get("file_path"))
-            ack = item.get("ack")
-            svar = item.get("svar")
-
-        # Typing-intent: tænd «skriver…» uden at sende en besked. Bruges ved
-        # run-start i stedet for de gamle tekst-linjer, der fyldte kanalen.
-        # Lægges i køen frem for at kalde _typing_loop direkte, fordi kaldet
-        # kommer fra en anden tråd end gatewayens event-loop.
-        if not isinstance(item, tuple) and item.get("typing"):
-            with _typing_lock:
-                if channel_id not in _typing_channels:
-                    _typing_channels.add(channel_id)
-                    asyncio.ensure_future(_typing_loop(channel_id))
-            continue
-
-        # Edit-intent: streameren har sendt beskeden — redigér den til den
-        # ENDELIGE tekst (ejet af _eventbus_subscriber_loop) i stedet for at
-        # sende en ny besked.
-        if not isinstance(item, tuple) and item.get("edit_session"):
-            await _apply_edit_intent(item)
-            continue
-
-        # Discord tegner ikke GFM-tabeller — pak dem i kode-fences. Kun
-        # Discord; normalizeren og desk/webchat er urørt.
-        if text:
-            text = _wrap_tables_for_discord(text)
-            text = _downgrade_unsupported_for_discord(text)
-
-        # Stop typing indicator before sending
-        with _typing_lock:
-            _typing_channels.discard(channel_id)
-        logger.info("discord_outbound: dequeued channel=%s len=%d files=%d", channel_id, len(text), len(stier))
-        try:
-            if _client:
-                channel = _client.get_channel(channel_id)
-                logger.info("discord_outbound: get_channel=%s", channel)
-                if channel is None:
-                    channel = await _client.fetch_channel(channel_id)
-                    logger.info("discord_outbound: fetch_channel=%s", channel)
-                if stier:
-                    import discord as _discord_lib
-                    # Én besked, op til 10 filer — Discord's eget loft. Tre
-                    # billeder følger med samme besked i stedet for tre.
-                    filer = [_discord_lib.File(p) for p in stier]
-                    await channel.send(content=text or None, files=filer)
-                else:
-                    for chunk in _split_message(text, 1900):
-                        await channel.send(chunk)
-                logger.info("discord_outbound: sent ok to channel=%s", channel_id)
-                if svar is not None:
-                    svar.update({
-                        "status": "sent",
-                        "channel_id": channel_id,
-                        "files": len(stier),
-                    })
-                _status["message_count"] += 1
-                _status["last_message_at"] = datetime.now(UTC).isoformat()
-                _persist_status()
-                from core.eventbus.bus import event_bus
-                event_bus.publish("discord.message_sent", {
-                    "channel_id": str(channel_id),
-                    "length": len(text),
-                })
-            else:
-                logger.warning("discord_outbound: _client is None, dropping message")
-                if svar is not None:
-                    svar.update({"status": "error", "reason": "discord-not-connected"})
-        except Exception as exc:
-            logger.warning("discord_gateway: failed to send to channel %s: %s", channel_id, exc)
-            if svar is not None:
-                svar.update({"status": "error", "reason": f"send-failed: {exc}"})
-        finally:
-            # Ack SKAL sættes uanset vej. Ellers hænger et `wait=True`-kald til
-            # dets timeout og melder fejl om en besked der faktisk kom af sted
-            # — eller værre: en tavs drop bliver aldrig rapporteret.
-            if ack is not None:
-                ack.set()
+from core.services.discord_output_transport import (
+    _typing_loop, _stream_run_to_discord, _sweep_stale_streams,
+    _apply_edit_intent, _finalize_stream_or_send, _send_outbound_loop,
+)
 
 
 async def _run_client(config: dict) -> None:
     """Main coroutine: set up discord client and run until stopped."""
     import discord
+
+    try:
+        from core.services.discord_dm_attachments import recover
+        if not await asyncio.to_thread(recover):
+            logger.warning('discord DM attachment recovery incomplete')
+    except Exception:
+        logger.warning('discord DM attachment recovery unavailable')
 
     global _client
 
@@ -1365,9 +594,29 @@ async def _run_client(config: dict) -> None:
             if is_dm and not is_owner_id_match and registered_user is None:
                 return
 
-            is_owner = is_owner_id_match or (
+            scoped_dm = None
+            from core.services.attachment_authorization import pilot_enabled as _attachment_pilot_enabled
+            from core.services.discord_dm_authority import pilot_enabled as _discord_dm_pilot_enabled
+            if is_dm and _attachment_pilot_enabled() and _discord_dm_pilot_enabled():
+                try:
+                    from core.services.discord_dm_authority import reserve_dm_session
+                    recipient = getattr(message.channel, 'recipient', None)
+                    if str(getattr(recipient, 'id', '')) != author_id_str:
+                        raise ValueError('DM recipient does not match sender')
+                    if message.attachments:
+                        # Ingestion needs an ownership fence at the eventual DB
+                        # write, after the potentially slow remote download.
+                        send_discord_message(message.channel.id, 'Vedhæftninger kan endnu ikke bruges sikkert i denne samtale.')
+                        return
+                    scoped_dm = reserve_dm_session(bot_id=str(_client.user.id), channel_id=str(message.channel.id), author_id=author_id_str)
+                except Exception:
+                    logger.warning('discord on_message: DM identity cannot be verified')
+                    send_discord_message(message.channel.id, 'Denne samtale kan ikke verificeres sikkert.')
+                    return
+
+            is_owner = (scoped_dm.role == 'owner') if scoped_dm else (is_owner_id_match or (
                 registered_user is not None and registered_user.role == "owner"
-            )
+            ))
 
             # Rate limit non-owner users
             if not is_owner:
@@ -1381,7 +630,7 @@ async def _run_client(config: dict) -> None:
             attachment_prefix = ""
             try:
                 if message.attachments:
-                    _att_session = _get_or_create_discord_session(
+                    _att_session = scoped_dm.session_id if scoped_dm else _get_or_create_discord_session(
                         message.channel.id, is_dm, owner_discord_id, author_id=author_id_str,
                     )
                     attachment_prefix = _build_attachment_prefix(
@@ -1405,7 +654,7 @@ async def _run_client(config: dict) -> None:
 
             channel_id = message.channel.id
             logger.info("discord on_message: handling message from %s (owner=%s) in channel %s", message.author.id, is_owner, channel_id)
-            session_id = _get_or_create_discord_session(
+            session_id = scoped_dm.session_id if scoped_dm else _get_or_create_discord_session(
                 channel_id, is_dm, owner_discord_id, author_id=author_id_str,
             )
 
@@ -1464,7 +713,18 @@ async def _run_client(config: dict) -> None:
                 workspace_name = "public"
                 user_display = str(getattr(message.author, "name", author_id_str))
 
+            if scoped_dm:
+                # The verified canonical snapshot, not the legacy owner ID or
+                # an earlier registry lookup, determines effective scope.
+                user_role = scoped_dm.role
+                workspace_name = scoped_dm.workspace
+
             # Persist user message with explicit speaker identity
+            if scoped_dm:
+                from core.services.discord_dm_authority import validate as _validate_dm
+                if not _validate_dm(scoped_dm):
+                    send_discord_message(channel_id, 'Denne samtale kan ikke verificeres sikkert.')
+                    return
             from core.services.chat_sessions import append_chat_message
             _user_msg = append_chat_message(
                 session_id=session_id,
@@ -1557,9 +817,12 @@ async def _run_client(config: dict) -> None:
             # workspace_name + user_display already resolved above before persist
 
             # Trigger autonomous run with workspace context bound
+            from core.services import discord_scoped_output as _scoped_output
+            _output_ticket = _scoped_output.begin(scoped_dm) if scoped_dm else None
+
             def _run_in_context(
                 _content: str, _session_id: str, _user_id: str,
-                _workspace: str, _display: str, _role: str,
+                _workspace: str, _display: str, _role: str, _dm: Any,
             ) -> None:
                 from core.identity.workspace_context import set_context, reset_context
                 from core.services.visible_runs import start_autonomous_run
@@ -1570,9 +833,23 @@ async def _run_client(config: dict) -> None:
                     role=_role,
                     session_id=_session_id,  # → effective_role kan slå override op
                 )
+                _dm_token = None
                 try:
-                    start_autonomous_run(_content, session_id=_session_id, follow=True)
+                    if _dm:
+                        from core.services import discord_dm_authority as _dm_authority
+                        from core.services.attachment_authorization import current_verified_principal
+                        _dm_token = _dm_authority.bind(_dm)
+                        if current_verified_principal() != _dm.principal:
+                            return
+                        def _on_started(*, visible_run_id: str, session_id: str) -> None:
+                            if session_id != _session_id or not _scoped_output.start(_output_ticket, visible_run_id):
+                                return
+                        start_autonomous_run(_content, session_id=_session_id, follow=True, force_user_id=_dm.principal, started_callback=_on_started)
+                    else:
+                        start_autonomous_run(_content, session_id=_session_id, follow=True)
                 finally:
+                    if _dm_token is not None:
+                        _dm_authority.reset(_dm_token)
                     reset_context(token)
 
             # Nulstil follow-buffer FØR tråden og streameren startes.
@@ -1583,12 +860,13 @@ async def _run_client(config: dict) -> None:
             # første snapshot_from(idx=0).
             try:
                 from core.services.run_follow import begin_follow
-                begin_follow(session_id, "")
+                if not scoped_dm:
+                    begin_follow(session_id, "")
             except Exception:
                 logger.debug("discord on_message: begin_follow pre-flush failed", exc_info=True)
             threading.Thread(
                 target=_run_in_context,
-                args=(content, session_id, author_id_str, workspace_name, user_display, user_role),
+                args=(content, session_id, author_id_str, workspace_name, user_display, user_role, scoped_dm),
                 daemon=True,
                 name=f"discord-run-{session_id[-8:]}",
             ).start()
@@ -1597,7 +875,8 @@ async def _run_client(config: dict) -> None:
             # redigerer den mens svaret vokser — i stedet for tre prikker og
             # ingenting.
             try:
-                asyncio.ensure_future(_stream_run_to_discord(channel_id, session_id))
+                if not scoped_dm:
+                    asyncio.ensure_future(_stream_run_to_discord(channel_id, session_id))
             except Exception:
                 logger.debug("discord on_message: stream start failed", exc_info=True)
             logger.info(
@@ -1681,8 +960,8 @@ def _eventbus_subscriber_loop() -> None:
     """
     from core.eventbus.bus import event_bus
     sub = event_bus.subscribe()
-    # session_id → (channel_id, content) — latest buffered assistant message
-    _pending: dict[str, tuple[int, str]] = {}
+    # Separate run IDs prevent an older completion flushing a newer result.
+    _pending: dict[tuple[str, str], tuple[int, str, Any]] = {}
     try:
         while _sub_running:
             try:
@@ -1703,8 +982,21 @@ def _eventbus_subscriber_loop() -> None:
                     channel_id = _discord_sessions.get(session_id)
                 if channel_id is None:
                     continue
+                from core.services import discord_scoped_output
+                run_id = str(payload.get('run_id') or '')
+                scoped = None
+                if discord_scoped_output.is_scoped_session(session_id):
+                    scoped = discord_scoped_output.current(session_id, run_id)
+                    if scoped is None or str(channel_id) != scoped.dm.channel_id or not discord_scoped_output.valid(scoped):
+                        continue
                 source = str(payload.get("source") or "")
+                if scoped and source != 'visible-run':
+                    continue
                 if source and source != "visible-run":
+                    continue
+                if scoped is not None:
+                    # Completion itself triggers the neutral terminal; do not
+                    # buffer unclassified content or stale superseded runs.
                     continue
                 msg = payload.get("message") or {}
                 if str(msg.get("role") or "") != "assistant":
@@ -1712,19 +1004,35 @@ def _eventbus_subscriber_loop() -> None:
                 content = str(msg.get("content") or "").strip()
                 if content:
                     logger.info("discord_sub: buffering reply session=%s channel=%s len=%d", session_id[:12], channel_id, len(content))
-                    _pending[session_id] = (channel_id, content)
+                    _pending[(session_id, run_id if scoped else '')] = (channel_id, content, scoped)
 
             # Flush buffer when run is fully complete (before memory postprocess)
             elif kind in (
                 "runtime.autonomous_run_completed",
                 "runtime.autonomous_run_interrupted",
+                "runtime.autonomous_run_failed",
                 "memory.visible_run_postprocess_completed",
             ):
                 session_id = str(payload.get("session_id") or "")
-                pending = _pending.pop(session_id, None)
+                from core.services import discord_scoped_output
+                run_id = str(payload.get('run_id') or '')
+                scoped_session = discord_scoped_output.is_scoped_session(session_id)
+                if kind == 'runtime.autonomous_run_failed' and not scoped_session:
+                    continue
+                pending = _pending.pop((session_id, run_id if scoped_session else ''), None)
+                if scoped_session:
+                    ticket = discord_scoped_output.current(session_id, run_id)
+                    if ticket is None or not discord_scoped_output.valid(ticket):
+                        continue
+                    with _discord_sessions_lock:
+                        channel_id = _discord_sessions.get(session_id)
+                    if str(channel_id or '') != ticket.dm.channel_id or not discord_scoped_output.claim_terminal(ticket):
+                        continue
+                    _finalize_stream_or_send(session_id, int(channel_id), discord_scoped_output.UNAVAILABLE, ticket)
+                    continue
                 if pending:
-                    channel_id, content = pending
-                    _finalize_stream_or_send(session_id, int(channel_id), content)
+                    channel_id, content, scoped = pending
+                    _finalize_stream_or_send(session_id, int(channel_id), content, scoped)
                 else:
                     logger.debug("discord_sub: %s sid=%s — no pending", kind.split(".")[-1], session_id[:12])
 

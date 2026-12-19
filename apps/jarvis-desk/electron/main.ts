@@ -36,7 +36,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import * as geo from './geo'
 import { brugbarPlads, husk } from './vinduesplads'
 import * as jb from './jarvisBrowser'
-import { rendererCsp } from './rendererCsp'
+import { erTilladtSubframeNavigation, rendererCsp } from './rendererCsp'
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -1351,6 +1351,15 @@ app.on('activate', () => {
 
 // Forbyd opførsel der svækker isolation.
 app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-frame-navigate', (details) => {
+    if (!erTilladtSubframeNavigation({
+      isMainFrame: details.isMainFrame,
+      url: details.url,
+      initiator: details.initiator?.origin ?? null,
+    })) {
+      details.preventDefault()
+    }
+  })
   contents.on('will-navigate', (event, navigationUrl) => {
     const parsed = new URL(navigationUrl)
     // Tillad kun navigation til vores egen renderer + Vite dev-server.

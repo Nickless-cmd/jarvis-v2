@@ -219,7 +219,7 @@ def test_tool_flade_med_navn_argumenter_og_knap_bevares() -> None:
     spec = {
         "type": "tool",
         "title": "Slå vejret op",
-        "tool": "weather",
+        "tool": "get_weather",
         "arguments": {"location": "Svendborg"},
         "label": "Hent vejret",
     }
@@ -231,6 +231,19 @@ def test_tool_flade_med_navn_argumenter_og_knap_bevares() -> None:
 def test_tool_flade_uden_toolnavn_degraderes() -> None:
     spec = {"type": "tool", "label": "Kør", "arguments": {}}
     assert _niveau(spec) == "død"
+
+
+def test_row18_registreret_pilotvaerktoej_afvises_ikke() -> None:
+    spec = {"type": "tool", "label": "Rutiner", "tool": "list_my_routines", "arguments": {}}
+    assert _diagnosticér(spec) == ("ok", [])
+
+
+def test_row18_utilgaengeligt_vaerktoej_afvises_ved_render() -> None:
+    spec = {"type": "tool", "label": "Kør", "tool": "findes_ikke_xyz", "arguments": {}}
+    niveau, fejl = _diagnosticér(spec)
+    assert niveau == "død" and "utilgængeligt værktøj" in fejl[0]
+    tekst = "```jarvis-ui\n" + json.dumps(spec) + "\n```"
+    assert "findes_ikke_xyz" not in normalisér(tekst) or _DEGRADERET in normalisér(tekst)
 
 
 def test_delvist_tab_bevarer_blokken_men_siger_det() -> None:
@@ -457,21 +470,17 @@ def test_stille_reparationer_rapporteres_til_korrektionsrunden() -> None:
 
 # --- html-typen (2/12-2026, Bjørn: «Giv DIL en html-type som widget kan») ---
 
-def test_html_pakkes_med_csp_paa_serveren():
-    """Dokumentet skal være pakket FØR klienten ser det.
-
-    En CSP glemt i én klient ville være et hul kun på den flade, så pakningen
-    ligger på serveren og begge klienter får samme bytes.
-    """
+def test_html_er_utilgaengelig_ogsaa_for_aeldre_klienter():
+    """CSP forhindrer ikke iframe-navigation; send derfor ikke HTML til klienter."""
     from core.services.jarvis_ui_guard import normalisér
 
     blok = {"type": "html", "title": "Test", "html": "<div>hej</div>"}
     tekst = "```jarvis-ui\n" + json.dumps(blok) + "\n```"
     ud = normalisér(tekst, run_id="test-html-pak")
 
-    assert "default-src 'none'" in ud, "CSP mangler i det pakkede dokument"
-    assert "<!doctype html>" in ud.lower(), "dokumentet er ikke pakket"
-    assert "hej" in ud, "fragmentet forsvandt under pakningen"
+    assert 'hej' not in ud
+    assert '<div>' not in ud
+    assert 'jarvis-ui' not in ud
 
 
 def test_html_uden_indhold_er_doed():

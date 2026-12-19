@@ -95,6 +95,9 @@ def build_brain_facts_section(
     Bumper IKKE salience (2026-09-04) — se kommentar nederst.
     Fail-soft: any exception → return "" (recall must never block prompt).
     """
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
+        return ""
     # #3 runde 3: indholdsløs hilsen → ingen brain-sektion (intet at være relevant til).
     if _is_contentless_greeting(user_message):
         return ""

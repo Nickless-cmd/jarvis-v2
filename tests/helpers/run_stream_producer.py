@@ -35,7 +35,7 @@ def build_app(args: argparse.Namespace) -> FastAPI:
             )
             run_event_log.append(
                 args.run_id,
-                'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"alpha"}}\n\n',
+                'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"alpha"}}\n\n',
             )
             Path(args.phase_one).write_text("ready\n", encoding="utf-8")
             for _ in range(200):
@@ -44,7 +44,7 @@ def build_app(args: argparse.Namespace) -> FastAPI:
                 await asyncio.sleep(0.05)
             run_event_log.append(
                 args.run_id,
-                'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"beta"}}\n\n',
+                'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"beta"}}\n\n',
             )
             await asyncio.sleep(0.1)
             run_event_log.append(

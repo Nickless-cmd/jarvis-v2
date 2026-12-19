@@ -34,6 +34,10 @@ def sv(isolated_runtime, monkeypatch):
 
     h = H()
     h.started = []
+    h.executions = []
+    # The service fixture already supplies a fake model. Keep the process boundary
+    # deterministic while preserving contract, lease and delivery settlement.
+    monkeypatch.setattr("core.services.agent_sandbox.sandbox_usable", lambda: (True, ""))
     monkeypatch.setattr(svc, "_run_in_background", lambda fn: h.started.append(fn))
 
     class _F:
@@ -44,6 +48,12 @@ def sv(isolated_runtime, monkeypatch):
     monkeypatch.setattr(M, "agent_tools_enabled", lambda: False)
     monkeypatch.setattr(M, "_snapshot_tools", lambda agent: [])
     monkeypatch.setattr(M, "_facade", lambda: _F())
+
+    def fake_worker(**kw):
+        h.executions.append(kw["run_id"])
+        return M._facade().execute_with_role_or_fallback(**kw)
+
+    monkeypatch.setattr("core.services.agent_worker_runner.run_agent_in_worker", fake_worker)
     from core.services import agent_runtime_base as base
     monkeypatch.setattr(base, "_facade", lambda: M._facade())
     from core.services import in_flight_runs as ifr
@@ -534,17 +544,108 @@ def test_det_terminale_udfald_fyrer_kontrakten_og_skriver_vaekningen(sv):
     assert row["wake_task_id"], "vaekningen blev ikke skrevet — foraelderen ville aldrig vaagne"
 
 
-def test_et_brugerstop_spaerrer_vaekningen_fra_en_dispatch(sv):
-    """Spaerren skal ogsaa gaelde dispatch-vejen, ikke kun `wait_agents`."""
+def test_workflow_cancel_stops_new_steps_and_reconciles_started_child(sv):
     sv.on()
-    from core.runtime.db_agent_wait import block_wakes_for_run
-    block_wakes_for_run(run_id=R, reason="user-cancelled")
-    out = sv.d(goal="find X")
+    from core.services import in_flight_runs as ifr
+    from core.services.visible_run_segment_settlement import settle_user_stop
+
+    ifr.mark_started(run_id=R, session_id=S, user_message="workflow")
+    out = sv.d(goal="first step", idempotency_key="step-1")
+    stopped = settle_user_stop(run_id=R, session_id=S)
+    assert stopped.decision.state.value == "cancelled"
+    assert stopped.record["status"] == "cancelled"
+    assert stopped.dispatch_due is False
+    from core.runtime.db_agent_wait import run_is_stopped
+    assert run_is_stopped(out["run_id"]), "child runs inherit cancellation from the parent"
+    nested = sv.d(goal="grandchild", parent_run_id=out["run_id"], parent_agent_id=out["agent_id"])
+    assert (nested["status"], nested["code"]) == ("error", "POLICY_DENIED")
+    # The already accepted child is stopped by the cancel; a late completion cannot overwrite
+    # the terminal status or wake the parent.
     sv.k.commit_terminal_outcome(assignment_id=out["assignment_id"], status="completed")
     row = sv.k._conn().execute(
         "SELECT * FROM agent_wait_contracts WHERE origin_session_id=?", (S,)).fetchone()
-    assert row["status"] == "stopped", row["status"]
+    assert row["status"] == "stopped"
     assert row["wake_task_id"] == ""
+    assert sv.k.get_assignment(assignment_id=out["assignment_id"], owner_user_id=O)["status"] == "cancelled"
+    assert sv.d(goal="second step", idempotency_key="step-2")["status"] == "error"
+    assert sv.svc_.followup_agent(owner_user_id=O, origin_session_id=S,
+        agent_id=out["agent_id"], goal="second step", parent_run_id=R)["status"] == "error"
+    assert sv.rows("agent_assignments") == 1
+    assert sv.rows("agent_runs") == 1
+
+
+def test_workflow_cancel_before_worker_start_skips_the_child(sv):
+    from core.runtime.db_agent_wait import block_wakes_for_run
+
+    sv.on()
+    children = [sv.d(goal=f"step {i}", idempotency_key=f"queued-step-{i}") for i in range(7)]
+    assert all(child["status"] == "accepted" for child in children)
+    assert len(sv.started) == 6
+    assert children[-1]["assignment_status"] == "queued"
+    block_wakes_for_run(run_id=R)
+    sv.run_all()
+    assert sv.executions == []
+    assert sv.started == []
+    for child in children:
+        assignment = sv.k.get_assignment(assignment_id=child["assignment_id"], owner_user_id=O)
+        assert assignment["status"] == "cancelled"
+
+
+def test_workflow_cancel_between_admission_and_assignment_commit(sv, monkeypatch):
+    from core.runtime.db_agent_wait import block_wakes_for_run
+    from core.services import agent_runtime_spawn
+
+    sv.on()
+    spawn = agent_runtime_spawn.spawn_agent_task
+
+    def stop_then_spawn(**kw):
+        block_wakes_for_run(run_id=R)
+        return spawn(**kw)
+
+    monkeypatch.setattr(agent_runtime_spawn, "spawn_agent_task", stop_then_spawn)
+    out = sv.d(goal="cancelled before admission commit", idempotency_key="racing-step")
+    assert (out["status"], out["code"]) == ("error", "POLICY_DENIED")
+    assert sv.rows("agent_assignments") == 0
+    assert sv.rows("agent_runs") == 0
+    assert sv.rows("agent_registry") == 0
+    assert sv.started == []
+
+
+def test_workflow_resume_replays_completed_child_without_repeating_dispatch(sv, monkeypatch):
+    from core.services import agentic_checkpoints as checkpoints
+    from core.services import agent_budget, agent_task_facade
+    from importlib import reload
+
+    sv.on()
+    agent_budget.authorize_run_budget(R, allocated_tokens=100000, authorized_by="runtime:test")
+    monkeypatch.setattr(agent_task_facade, "_session_scope", lambda *_: ("container", ""))
+
+    def step(goal):
+        return agent_task_facade.execute(owner_user_id=O, origin_session_id=S,
+            parent_run_id=R, parent_agent_id="jarvis", description=goal, prompt=goal,
+            subagent_type="researcher", model="", run_in_background=True)
+
+    first = step("first step")
+    assert first["status"] == "accepted", first
+    sv.run_all()
+    assert sv.executions == [first["run_id"]]
+    checkpoints.save_checkpoint(run_id=R, session_id=S, user_message="workflow",
+        provider="mock", model="mock", round_index=1, phase="round-complete",
+        exchanges=[], partial_text=first["assignment_id"])
+    checkpoint = reload(checkpoints).latest_for_session(S)
+    assert checkpoint is not None
+    assert first["assignment_id"] in str(checkpoint)
+    replay = step("first step")
+    assert replay["replayed"] is True
+    assert replay["assignment_id"] == first["assignment_id"]
+    assert replay["assignment_status"] == "completed"
+    assert sv.started == []
+    assert sv.executions == [first["run_id"]]
+    assert sv.rows("agent_assignments") == 1
+    assert sv.rows("agent_runs") == 1
+    second = step("second step")
+    assert second["status"] == "accepted"
+    assert sv.rows("agent_assignments") == 2
 
 
 def test_dispatch_exposes_and_persists_adjusted_budget_and_actual_route(sv, monkeypatch):
@@ -582,3 +683,114 @@ def test_direct_orchestrator_budget_is_not_clamped_to_task_role_default(sv):
                               (out["assignment_id"],)).fetchone()
     assert json.loads(row["budget_json"])["tokens"] == 60000
     assert len(sv.started) == 1
+
+
+# --- rows 69/70: restart resume with a new run-id, cancel of active descendants -----------
+
+def _crash_midrun(sv, out, *, open_write):
+    """Simulate a process that died mid-run: run active, lease held and (optionally) a write call open."""
+    from datetime import UTC, datetime
+    from core.runtime import db_agent_lease as lease
+    from core.runtime.db_agent_runtime import create_agent_tool_call
+
+    cn = sv.k._conn()
+    cn.execute("UPDATE agent_runs SET status='running', started_at='t' WHERE run_id=?", (out["run_id"],))
+    cn.execute("UPDATE agent_assignments SET status='active' WHERE assignment_id=?", (out["assignment_id"],))
+    cn.commit()
+    lease.acquire(assignment_id=out["assignment_id"], holder="dead-worker",
+                  now=datetime(2026, 10, 7, tzinfo=UTC))
+    if open_write:
+        create_agent_tool_call(tool_call_id="tc-w", run_id=out["run_id"], agent_id=out["agent_id"],
+                               tool_name="write_file", status="running", started_at="t", finished_at="")
+    sv.started.clear()
+
+
+def test_restart_after_started_effect_does_not_repeat_it_under_a_new_run(sv):
+    sv.on()
+    out = sv.d(goal="write the file", idempotency_key="wf-1")
+    _crash_midrun(sv, out, open_write=True)
+    resumed = sv.svc_.resume_after_restart()
+    assert [r["action"] for r in resumed] == ["outcome_unknown"]
+    sv.run_all()
+    assert sv.executions == [] and sv.started == []
+    assert sv.rows("agent_runs") == 1, "no new run-id may be created for an unreconciled effect"
+    assert sv.k.get_assignment(assignment_id=out["assignment_id"], owner_user_id=O)["status"] == "waiting"
+    # a second restart sweep is idempotent too
+    assert sv.svc_.resume_after_restart() == []
+    sv.run_all()
+    assert sv.executions == [] and sv.rows("agent_runs") == 1
+
+
+def test_restart_without_started_effect_retries_once_with_a_new_run_id(sv):
+    sv.on()
+    out = sv.d(goal="read only", idempotency_key="wf-2")
+    _crash_midrun(sv, out, open_write=False)
+    resumed = sv.svc_.resume_after_restart()
+    assert [r["action"] for r in resumed] == ["retry"]
+    sv.run_all()
+    assert len(sv.executions) == 1 and sv.executions[0] != out["run_id"]
+    assert sv.rows("agent_runs") == 2
+    assert sv.k.get_assignment(assignment_id=out["assignment_id"], owner_user_id=O)["status"] == "completed"
+    # the checkpointed step is now done: another restart and a replayed dispatch repeat nothing
+    assert sv.svc_.resume_after_restart() == []
+    sv.run_all()
+    assert len(sv.executions) == 1
+    replay = sv.d(goal="read only", idempotency_key="wf-2")
+    assert replay["replayed"] is True and replay["assignment_id"] == out["assignment_id"]
+    assert sv.rows("agent_runs") == 2 and sv.rows("agent_assignments") == 1
+
+
+def test_restart_does_not_rerun_a_completed_step(sv):
+    sv.on()
+    out = sv.d(goal="done step", idempotency_key="wf-3")
+    sv.run_all()
+    assert sv.executions == [out["run_id"]]
+    assert sv.svc_.resume_after_restart() == []
+    sv.run_all()
+    assert sv.executions == [out["run_id"]] and sv.rows("agent_runs") == 1
+
+
+def test_cancel_stops_active_and_nested_descendants_and_is_idempotent(sv):
+    from core.services import in_flight_runs as ifr
+    from core.services.visible_run_segment_settlement import settle_user_stop
+    from core.runtime.db_agent_wait import agent_parent_stopped
+
+    sv.on()
+    ifr.mark_started(run_id=R, session_id=S, user_message="workflow")
+    child = sv.d(goal="active child", idempotency_key="c-1")
+    # child is mid-run (started) and has itself admitted a grandchild before the cancel
+    cn = sv.k._conn()
+    cn.execute("UPDATE agent_runs SET status='running', started_at='t' WHERE run_id=?", (child["run_id"],))
+    cn.execute("UPDATE agent_assignments SET status='active' WHERE assignment_id=?", (child["assignment_id"],))
+    cn.commit()
+    grand = sv.d(goal="grandchild", parent_run_id=child["run_id"], parent_agent_id=child["agent_id"],
+                 idempotency_key="g-1")
+    assert grand["status"] == "accepted", grand
+    assert agent_parent_stopped(child["agent_id"]) is False
+    settle_user_stop(run_id=R, session_id=S)
+    for out in (child, grand):
+        assert sv.k.get_assignment(assignment_id=out["assignment_id"], owner_user_id=O)["status"] == "cancelled"
+    # worker routes poll these: registry status and the lineage marker
+    from core.runtime.db_agent_runtime import get_agent_registry_entry
+    from core.services.agent_worker_runner import _agent_cancelled
+    from core.services.agent_cli_backend import _cancelled
+    for out in (child, grand):
+        assert get_agent_registry_entry(out["agent_id"])["status"] == "cancelled"
+        assert _agent_cancelled(out["agent_id"]) and _cancelled(out["agent_id"])
+    # idempotent, and nothing is started afterwards
+    assert sv.svc_.cancel_active_descendants(R) == []
+    sv.run_all()
+    assert sv.executions == []
+
+
+def test_worker_routes_stop_a_running_descendant_through_the_lineage_marker(sv):
+    """Even if the registry status was never flipped, the poll in both worker routes sees the cancel."""
+    from core.runtime.db_agent_wait import block_wakes_for_run
+    from core.services.agent_worker_runner import _agent_cancelled
+    from core.services.agent_cli_backend import _cancelled
+
+    sv.on()
+    child = sv.d(goal="running", idempotency_key="r-1")
+    assert not _agent_cancelled(child["agent_id"]) and not _cancelled(child["agent_id"])
+    block_wakes_for_run(run_id=R)          # marker only, no cascade
+    assert _agent_cancelled(child["agent_id"]) and _cancelled(child["agent_id"])

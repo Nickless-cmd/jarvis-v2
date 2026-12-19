@@ -42,12 +42,15 @@
  * ingen værktøjslinje end en der skriver historik det forkerte sted.
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { ThumbsDown, ThumbsUp } from 'lucide-react'
 import {
   FladeApiContext,
   FladePraesentationContext,
   FladeRollbackContext,
+  FladeStemmerContext,
   type NativeSpec,
 } from './NativeRichBlock'
+import type { MessageVote } from '../../lib/feedbackApi'
 import { eksportérSomHtml, eksportérSomJson, eksportérSomMarkdown } from '../../lib/fladeEksport'
 import { opretSkabelon } from '../../lib/fladeSkabeloner'
 import {
@@ -93,10 +96,20 @@ export function FladeVaerktoejer({
   const config = useContext(FladeApiContext)
   const praesentation = useContext(FladePraesentationContext)
   const rollback = useContext(FladeRollbackContext)
+  const fladeStemmer = useContext(FladeStemmerContext)
   const binds = bindsFor(spec)
   const identitet = praesentation
     ? { sessionId: praesentation.sessionId, beskedId: praesentation.beskedId, instans: praesentation.instans }
     : undefined
+  // Stemmen er ikke en revision: den må hvile på blokkens position i en frossen
+  // besked (række 83), mens revisioner kræver et ægte blokId.
+  const stemmeInstans = praesentation?.stemmeInstans ?? praesentation?.instans ?? ''
+  const kanStemme = Boolean(
+    fladeStemmer && identitet?.sessionId && identitet?.beskedId && stemmeInstans,
+  )
+  const aktuelStemme: MessageVote | null = kanStemme && identitet
+    ? (fladeStemmer?.votes[identitet.beskedId]?.[stemmeInstans] ?? null)
+    : null
 
   const [historik, setHistorik] = useState<FladeRevisionPost[]>([])
   const [aaben, setAaben] = useState(false)
@@ -213,6 +226,14 @@ export function FladeVaerktoejer({
     if (gemt) await hentHistorik()
   }
 
+  const stemFlade = async (ny: MessageVote) => {
+    if (!fladeStemmer || !identitet?.beskedId || !stemmeInstans) return
+    setKonflikt(null)
+    const rev = historik[0]?.revision ?? 0
+    const ok = await fladeStemmer.stem(identitet.beskedId, stemmeInstans, ny, rev, spec.type)
+    if (!ok) setKonflikt('Kunne ikke gemme flade-stemme.')
+  }
+
   const knap = 'flade-vaerktoej-knap'
   return (
     <div className="flade-vaerktoejer" role="group" aria-label="Fladens værktøjer">
@@ -227,6 +248,28 @@ export function FladeVaerktoejer({
             aria-expanded={redigerer}
             onClick={() => setRedigerer((v) => !v)}
           >Redigér</button>
+        )}
+        {kanStemme && (
+          <>
+            <button
+              type="button"
+              className={`${knap} ${knap}--ikon${aktuelStemme === 'up' ? ` ${knap}--primaer` : ''}`}
+              title={aktuelStemme === 'up' ? 'Fortryd nyttig flade' : 'Nyttig flade'}
+              aria-label={aktuelStemme === 'up' ? 'Fortryd nyttig flade' : 'Nyttig flade'}
+              aria-pressed={aktuelStemme === 'up'}
+              data-surface-feedback-vote="up"
+              onClick={() => void stemFlade('up')}
+            ><ThumbsUp size={13} aria-hidden="true" /></button>
+            <button
+              type="button"
+              className={`${knap} ${knap}--ikon${aktuelStemme === 'down' ? ` ${knap}--primaer` : ''}`}
+              title={aktuelStemme === 'down' ? 'Fortryd mindre nyttig flade' : 'Mindre nyttig flade'}
+              aria-label={aktuelStemme === 'down' ? 'Fortryd mindre nyttig flade' : 'Mindre nyttig flade'}
+              aria-pressed={aktuelStemme === 'down'}
+              data-surface-feedback-vote="down"
+              onClick={() => void stemFlade('down')}
+            ><ThumbsDown size={13} aria-hidden="true" /></button>
+          </>
         )}
         <div className="flade-vaerktoej-menu-holder">
           <button

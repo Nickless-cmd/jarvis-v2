@@ -1,5 +1,5 @@
 import type { ContentBlock } from './sseProtocol'
-import { answerBoundaryIndex, hasRuntimeAnswerContract } from './codeTurnPresentation'
+import { answerBoundaryIndex, finishedAnswerIndex, hasRuntimeAnswerContract } from './codeTurnPresentation'
 import type { StreamStatus } from './streamReducer'
 
 export interface ChatFlowInput {
@@ -258,8 +258,10 @@ function rolleFor(
  * - For `text` og `thinking`: `blokId`, som reduceren stempler ved blokkens
  *   fødsel. Den er den eneste kilde der er uforanderlig gennem hele turen —
  *   teksten vokser under pacing, `phase` kan sættes senere, og positionen
- *   forskubber sig. Persisterede blokke har intet `blokId`; deres liste er
- *   til gengæld frossen, så forekomsten pr. type er stabil.
+ *   forskubber sig. Persisterede `text`-blokke bærer serverens `blok_id` som
+ *   `blokId` (hydreret i `foldToolResults`); ældre persisterede blokke og
+ *   `thinking` har intet, og deres liste er frossen, så forekomsten pr. type
+ *   er stabil.
  *
  * Nøglen er ikke garanteret unik på tværs af ture — det behøver den ikke.
  * Den bruges som React-key inden for én turs segmentliste.
@@ -394,12 +396,14 @@ function byggSegmenter(
   lastWorkIndex: number,
   finalAnswerStarted: boolean,
   terminalFallback: boolean,
+  finished = false,
 ): FlowSegment[] {
   const ud: FlowSegment[] = []
   const sette = new Map<string, number>()
   let foersteBesvarelse = -1
   const explicitProtocol = hasRuntimeAnswerContract(blokke)
-  const answerIndex = answerBoundaryIndex(blokke)
+  let answerIndex = answerBoundaryIndex(blokke)
+  if (finished && answerIndex < 0) answerIndex = finishedAnswerIndex(blokke)
   for (let index = 0; index < blokke.length; index += 1) {
     const block = blokke[index]
     if (!block) continue
@@ -544,7 +548,7 @@ export function deriveChatFlow(input: ChatFlowInput): ChatFlowModel {
     if (block && ANSWER_BOUNDARY_TYPES.has(block.type)) lastWorkIndex = index
   }
 
-  const segmenter = byggSegmenter(input.blocks, lastWorkIndex, input.finalAnswerStarted, terminalFallback)
+  const segmenter = byggSegmenter(input.blocks, lastWorkIndex, input.finalAnswerStarted, terminalFallback, end.terminalState === 'completed' && !koerer)
   // De to bunker er AFledt af segmenterne — samme indhold og samme rækkefølge
   // som før, så hver eksisterende læser (pacing, `harSlutblok`,
   // `transcriptFilter`) er uændret. Forskellen er at rækkefølgen nu FINDES

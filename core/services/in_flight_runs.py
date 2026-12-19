@@ -215,6 +215,63 @@ def _record_key(records: dict[str, dict[str, Any]], identity: str) -> str | None
     return None
 
 
+def _family(records: dict[str, dict[str, Any]], key: str) -> list[str]:
+    """``key`` og de poster der deler dens task_id eller run_id."""
+    def ids(rec):
+        return {str(rec.get("task_id") or ""), str(rec.get("run_id") or "")} - {""}
+
+    mine = ids(records[key])
+    return [key] + [k for k, r in records.items() if k != key and mine & ids(r)]
+
+
+def _replay_uncommitted(rec: dict[str, Any]) -> bool:
+    """Har posten gemt replay-evidens, hvis terminal endnu ikke er committet?"""
+    replay = rec.get("stream_replay")
+    return isinstance(replay, dict) and replay.get("terminal") is not True
+
+
+def _defer_completion(records: dict[str, dict[str, Any]], key: str) -> bool:
+    """Udskyd «completed», hvis et led i opgaven mangler sin gemte terminal."""
+    open_keys = [
+        k for k in _family(records, key)
+        if str(records[k].get("status") or "") not in _TERMINAL_STATUSES
+    ]
+    from core.services.run_event_log import unpersisted_release
+
+    missing = unpersisted_release({
+        str(value) for k in open_keys
+        for value in (k, records[k].get("task_id"), records[k].get("run_id")) if value
+    })
+    if missing and open_keys:
+        from core.services.run_stream_replay_store import flag_release_missing
+
+        # Markøren kan have fejlet ved release-tidspunktet: skriv den nu.
+        flag_release_missing(records[key], *missing)
+    if not any(_replay_uncommitted(records[k]) for k in open_keys):
+        return False
+    for k in open_keys:
+        rec = records[k]
+        rec["completion_pending"] = True
+        # «running» uden recovery_owner: hverken dispatcher eller oprydning
+        # tager den, så evidensen bliver liggende.
+        rec["status"] = "running"
+        rec["recovery_owner"] = ""
+        rec["recovery_lease_until"] = ""
+        rec["next_attempt_at"] = ""
+    return True
+
+
+def _promote_pending_completion(records: dict[str, dict[str, Any]], key: str) -> None:
+    """Terminalen er gemt: frigiv den udskudte «completed» (inde i ``_mutate``)."""
+    for k in _family(records, key):
+        rec = records[k]
+        if rec.pop("completion_pending", False):
+            rec["status"] = "completed"
+            rec["exit_reason"] = "completed"
+            rec["settled_at"] = _iso()
+            rec["notice_pending"] = False
+
+
 def _iso(value: datetime | None = None) -> str:
     return (value or datetime.now(UTC)).isoformat()
 
@@ -762,7 +819,7 @@ def mark_completed(run_id: str) -> None:
         return
     def change(records):
         key = _record_key(records, run_id)
-        if key is not None:
+        if key is not None and not _defer_completion(records, key):
             records.pop(key, None)
     _mutate(change)
 
@@ -773,7 +830,7 @@ def mark_interrupted(run_id: str, *, reason: str = "", summary: str = "") -> Non
         return
     def change(records):
         key = _record_key(records, run_id)
-        if key is None:
+        if key is None or records[key].get("completion_pending"):
             return
         rec = records[key]
         rec["status"] = "interrupted"
@@ -807,7 +864,7 @@ def settle_recovering(
             expected_generation=expected_generation,
             expected_owner=expected_owner,
         )
-        if str(rec.get("status") or "") in _TERMINAL_STATUSES:
+        if str(rec.get("status") or "") in _TERMINAL_STATUSES or rec.get("completion_pending"):
             return dict(rec)
         now = _iso()
         rec.setdefault("task_id", str(rec.get("run_id") or key))
@@ -884,6 +941,11 @@ def settle_terminal(
             expected_owner=expected_owner,
         )
         rec.setdefault("task_id", str(rec.get("run_id") or key))
+        if normalized == "completed" and _defer_completion(records, key):
+            logger.warning("in_flight_runs: completed udskudt for %s — terminal "
+                           "replay er ikke gemt", key[:24])
+            return dict(rec)
+        rec.pop("completion_pending", None)
         rec["status"] = normalized
         rec["exit_reason"] = str(reason or normalized)[:160]
         rec["settled_at"] = _iso()
@@ -926,6 +988,7 @@ def settle_terminal(
                               str(soester.get("run_id") or "")}):
                 continue
             soester.setdefault("task_id", str(soester.get("run_id") or soester_noegle))
+            soester.pop("completion_pending", None)
             soester["status"] = normalized
             soester["exit_reason"] = (
                 f"soeskende lukket med {key[:24]}: {str(reason or normalized)[:90]}"

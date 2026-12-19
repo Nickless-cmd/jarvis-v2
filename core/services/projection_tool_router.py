@@ -164,26 +164,50 @@ def _migrer(conn) -> None:
         logger.warning("projection_tool_router: kunne ikke oprette unikt indeks", exc_info=True)
 
 
-def _skriv(raekke: dict[str, Any]) -> None:
+def _skriv(raekke: dict[str, Any], *, event: dict[str, Any] | None = None) -> None:
+    proof = None
+    if event is not None and event.get('session_generation') is not None:
+        from core.services.session_projection_scope import prepare_current_event
+        proof, verified_event = prepare_current_event(event)
+        if raekke != _raekke(str(verified_event['session_id']), verified_event):
+            raise RuntimeError('session event changed')
     from core.runtime.db import connect
     sat = ", ".join(f"{k} = excluded.{k}" for k in _KOLONNER)
     with connect() as conn:
+        if event is not None and event.get('session_generation') is not None:
+            conn.execute('BEGIN IMMEDIATE')
+            from core.services.session_projection_scope import require_current_event
+            require_current_event(conn, event, proof)
         _migrer(conn)
+        for column, kind in (('session_generation', 'INTEGER'), ('session_owner', 'TEXT')):
+            try:
+                conn.execute(f'ALTER TABLE tool_router_decisions ADD COLUMN {column} {kind}')
+            except Exception:
+                pass  # kolonnen findes allerede
+        generation = event.get('session_generation') if event is not None else None
+        owner = event.get('session_owner') if generation is not None else None
+        existing = conn.execute('SELECT session_id,session_generation,session_owner FROM tool_router_decisions WHERE decision_id=?', (raekke['decision_id'],)).fetchone()
+        if existing and (str(existing[0] or '') != raekke['session_id'] or
+                         (generation is not None and (existing[1] != generation or existing[2] != owner))):
+            raise RuntimeError('projection identity collision')
         conn.execute(
             "INSERT INTO tool_router_decisions "
             "(decision_id, run_id, session_id, lane, user_message_preview, "
             " selected_names_json, always_core_names_json, embedding_picks_json, "
             " confidence, threshold, fallback_used, fallback_reason, "
-            " elapsed_ms, tokens_saved_estimate, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            f"ON CONFLICT(decision_id) DO UPDATE SET {sat}",
+            " elapsed_ms, tokens_saved_estimate, created_at, session_generation, session_owner) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            f"ON CONFLICT(decision_id) DO UPDATE SET {sat} "
+            "WHERE tool_router_decisions.session_id=excluded.session_id AND "
+            "tool_router_decisions.session_generation IS excluded.session_generation AND "
+            "tool_router_decisions.session_owner IS excluded.session_owner",
             (raekke["decision_id"], raekke["run_id"], raekke["session_id"],
              raekke["lane"], raekke["user_message_preview"],
              raekke["selected_names_json"], raekke["always_core_names_json"],
              raekke["embedding_picks_json"], raekke["confidence"],
              raekke["threshold"], raekke["fallback_used"],
              raekke["fallback_reason"], raekke["elapsed_ms"],
-             raekke["tokens_saved_estimate"], raekke["created_at"]),
+             raekke["tokens_saved_estimate"], raekke["created_at"], generation, owner),
         )
 
 
@@ -204,7 +228,7 @@ def fold(state: dict[str, Any], e: dict[str, Any]) -> dict[str, Any]:
         logger.warning("projection_tool_router: afviste %s: %s", e.get("event_id"), grund)
         return state
 
-    _skriv(_raekke(str(e["session_id"]), e))
+    _skriv(_raekke(str(e["session_id"]), e), event=e)
     state["skrevet"] += 1
     return state
 

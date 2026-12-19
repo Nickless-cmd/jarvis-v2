@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { approveTool, cancelRun, denyTool, getSession, type ApiConfig, type ChatMessage, type ChatSession } from '../../lib/api'
 import { startStream, type StreamControl } from '../../lib/streamClient'
@@ -6,7 +6,9 @@ import type { StreamEvent } from '../../lib/sseProtocol'
 import { initialStreamState, liveBlokke, streamReducer } from '../../lib/streamReducer'
 import { useRammeReducer } from '../../lib/useRammeReducer'
 import { MessageRow } from '../rich/MessageRow'
+import { FladeStemmerContext } from '../rich/NativeRichBlock'
 import { useBeskedStemmer } from '../../hooks/useBeskedStemmer'
+import { useFladeStemmer } from '../../hooks/useFladeStemmer'
 import { useSenesteFn } from '../../lib/stabileHandlinger'
 import { Composer, type ComposerSendOpts } from './Composer'
 import { PermissionProvider } from '../../contexts/PermissionContext'
@@ -32,6 +34,11 @@ export function NotifikationSessionPanel({ config, sessionId, isOwner, onClose, 
   const bottom = useRef<HTMLDivElement | null>(null)
   const stemmer = useBeskedStemmer(config, sessionId)
   const stemStabil = useSenesteFn(stemmer.stem)
+  const fladeStemmer = useFladeStemmer(config, sessionId)
+  const fladeStemmerKanal = useMemo(
+    () => ({ votes: fladeStemmer.votes, stem: fladeStemmer.stem }),
+    [fladeStemmer.votes, fladeStemmer.stem],
+  )
 
   const refresh = useCallback(async () => {
     try {
@@ -124,6 +131,7 @@ export function NotifikationSessionPanel({ config, sessionId, isOwner, onClose, 
         <button type="button" className="icon-btn" onClick={() => onOpenFull(session?.workspace_kind ? 'code' : 'chat')} aria-label="Åbn hele samtalen" title="Åbn hele samtalen"><ExternalLink size={15} /></button>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Luk samtalepanel"><X size={16} /></button>
       </header>
+      <FladeStemmerContext.Provider value={fladeStemmerKanal}>
       <div className="notif-session-messages">
         {loading && <p className="notif-session-hint">Henter samtalen…</p>}
         {error && <p className="notif-session-error" role="alert">{error}</p>}
@@ -140,6 +148,7 @@ export function NotifikationSessionPanel({ config, sessionId, isOwner, onClose, 
           rundeEtiketter={live.rundeEtiketter} tankeResumeer={live.tankeResumeer} />}
         <div ref={bottom} />
       </div>
+      </FladeStemmerContext.Provider>
       {approvalId && <div className="notif-session-approval">
         <p>{approvalText || 'Jarvis beder om tilladelse.'}</p>
         <button type="button" onClick={() => void answerApproval(false)}>Afvis</button>

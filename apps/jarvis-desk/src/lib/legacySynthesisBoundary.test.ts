@@ -54,3 +54,20 @@ it('preserves the terminal boundary through persisted history decoding', () => {
   expect(opdel(decoded, false, false, true, true).svar).toEqual([terminal])
   expect(deriveChatFlow({ blocks: decoded, finalAnswerStarted: false, status: 'done' }).finalBlocks).toEqual([terminal])
 })
+
+describe('finished turn without answer stamps (message 391973 shape)', () => {
+  const blocks: ContentBlock[] = [
+    ...work,
+    { type: 'text', text: 'Closing prose', phase: 'commentary', roundKey: 'run:round:12' } as ContentBlock,
+  ]
+  it('code mode: closing prose is the answer when finished, work while live', () => {
+    const closing = blocks[blocks.length - 1]
+    expect(opdel(blocks, false, false, true, true).svar).toEqual([closing])
+    expect(opdel(blocks, true, false, true, false).svar).toEqual([])
+  })
+  it('chat mode: closing prose becomes finalBlocks only when done', () => {
+    const closing = blocks[blocks.length - 1]
+    expect(deriveChatFlow({ blocks, finalAnswerStarted: false, status: 'done' }).finalBlocks).toEqual([closing])
+    expect(deriveChatFlow({ blocks, finalAnswerStarted: false, status: 'working' }).finalBlocks).toEqual([])
+  })
+})

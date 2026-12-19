@@ -48,24 +48,45 @@ def _index_add(user_id: str, h: str) -> None:
     set_(key, json.dumps(hashes))
 
 
-def issue_refresh_token(user_id: str) -> str:
+def issue_refresh_token(user_id: str, *, canonical_generation: int | None = None) -> str:
     """Udsted en ny refresh-token til brugeren. Returnerer den RÅ token (vises kun
     her); kun hash'en lagres."""
     uid = str(user_id or "").strip()
     if not uid:
         raise ValueError("user_id påkrævet")
+    try:
+        from core.services.user_erasure_jobs import account_blocked
+        if account_blocked(uid):
+            raise ValueError('user removed')
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError('account state unavailable') from None
+    try:
+        from core.services.canonical_token_authority import active_generation, require_generation, writer_enabled
+        pilot = writer_enabled()
+        if canonical_generation is None and pilot:
+            canonical_generation = active_generation(uid)
+        if canonical_generation is not None:
+            require_generation(uid, canonical_generation)
+        if writer_enabled() != pilot:
+            raise ValueError('token pilot state changed')
+    except Exception:
+        raise ValueError('account generation unavailable') from None
     token = secrets.token_urlsafe(32)
     h = _hash(token)
     _, set_ = _kv()
-    set_(_DB_PREFIX + h, json.dumps({
+    record = {
         "user_id": uid, "expires_at": _now() + _REFRESH_TTL_SECONDS, "active": True,
-    }))
+    }
+    if canonical_generation is not None:
+        record['canonical_generation'] = canonical_generation
+    set_(_DB_PREFIX + h, json.dumps(record))
     _index_add(uid, h)
     return token
 
 
-def verify_refresh_token(token: str) -> str | None:
-    """Returnér user_id hvis refresh-token er gyldig (aktiv + ikke udløbet), ellers None."""
+def _verified_refresh_record(token: str) -> dict | None:
     get, _ = _kv()
     try:
         rec = json.loads(get(_DB_PREFIX + _hash(token), "") or "{}")
@@ -75,7 +96,26 @@ def verify_refresh_token(token: str) -> str | None:
         return None
     if float(rec.get("expires_at") or 0) < _now():
         return None
-    return str(rec.get("user_id") or "") or None
+    uid = str(rec.get("user_id") or "")
+    if not uid:
+        return None
+    try:
+        from core.services.user_erasure_jobs import account_blocked
+        if account_blocked(uid):
+            return None
+        from core.services.canonical_token_authority import validate_claim, writer_enabled
+        if 'canonical_generation' not in rec and writer_enabled():
+            return None
+        validate_claim(uid, rec)
+        return rec
+    except Exception:
+        return None
+
+
+def verify_refresh_token(token: str) -> str | None:
+    """Returnér user_id hvis refresh-token er gyldig (aktiv + ikke udløbet), ellers None."""
+    rec = _verified_refresh_record(token)
+    return str(rec['user_id']) if rec else None
 
 
 def _deactivate(h: str) -> None:
@@ -93,11 +133,16 @@ def rotate_refresh_token(token: str, *, app_id: str = "") -> dict:
     """Veksl en refresh-token til et nyt access+refresh-par. Den gamle refresh-token
     invalideres (rotation, §22.6). Returnerer {ok, access_token, refresh_token} eller
     {ok: False, reason}."""
-    uid = verify_refresh_token(token)
-    if uid is None:
+    rec = _verified_refresh_record(token)
+    if rec is None:
         return {"ok": False, "reason": "invalid_or_expired"}
+    uid = str(rec['user_id'])
     _deactivate(_hash(token))                     # rotation: gammel ugyldiggøres
-    new_refresh = issue_refresh_token(uid)
+    try:
+        new_refresh = (issue_refresh_token(uid, canonical_generation=rec['canonical_generation'])
+                       if 'canonical_generation' in rec else issue_refresh_token(uid))
+    except ValueError:
+        return {"ok": False, "reason": "invalid_or_expired"}
     # Rollen følger brugeren (issue_token defaulter member); ukendt → member.
     role = "member"
     try:
@@ -108,7 +153,14 @@ def rotate_refresh_token(token: str, *, app_id: str = "") -> dict:
     except Exception:
         pass
     from core.runtime.jarvisx_auth import issue_token
-    access = issue_token(user_id=uid, role=role, ttl_seconds=_ACCESS_TTL_SECONDS, app_id=app_id)
+    try:
+        args = {'user_id': uid, 'role': role, 'ttl_seconds': _ACCESS_TTL_SECONDS, 'app_id': app_id}
+        if 'canonical_generation' in rec:
+            args['canonical_generation'] = rec['canonical_generation']
+        access = issue_token(**args)
+    except ValueError:
+        _deactivate(_hash(new_refresh))
+        return {"ok": False, "reason": "invalid_or_expired"}
     return {"ok": True, "access_token": access.get("token", ""), "refresh_token": new_refresh}
 
 

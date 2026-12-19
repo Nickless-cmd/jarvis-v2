@@ -84,6 +84,8 @@ def build_member_prompt(*, user_id: str, session_id: str, user_message: str = ""
     # ejer-fakta ude: (1) assistent-ture fra før isolerings-fixet droppes —
     # ukendt tidsstempel droppes også (fail closed); (2) alt indhold maskeres
     # gennem secret_redaction, samme værn workspace-filerne får.
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    restricted = _classified_source_restricted()
     transcript: list[dict[str, str]] = []
     for item in history:
         role = str(item.get("role") or "")
@@ -91,6 +93,8 @@ def build_member_prompt(*, user_id: str, session_id: str, user_message: str = ""
         if not content or role not in ("user", "assistant"):
             continue
         if role == "assistant":
+            if restricted:
+                content = "Et tidligere svar kan ikke verificeres."
             created = _iso_dt(item.get("created_at"))
             if created is None or created < _MEMBER_TRANSCRIPT_CUTOFF:
                 continue

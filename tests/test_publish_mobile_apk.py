@@ -91,3 +91,173 @@ def test_tillader_samme_signatur_som_installeret_app(monkeypatch, tmp_path):
         a[0], 0, f"Signer #1 certificate SHA-256 digest: {pma.MOBILE_INSTALL_SIGNER_SHA256}\n", ""
     ))
     pma.kontroller_apk_signatur(tmp_path / "ny.apk")
+
+
+def test_local_publish_manifest_binds_exact_apk_sha256(monkeypatch, tmp_path):
+    import hashlib
+    import json
+    import zipfile
+
+    apk = tmp_path / 'fixture.apk'
+    with zipfile.ZipFile(apk, 'w') as archive:
+        archive.writestr('lib/arm64-v8a/libfixture.so', b'synthetic fixture')
+    published = tmp_path / 'published'
+    published.mkdir()
+    monkeypatch.setattr(pma, 'kontroller_apk_signatur', lambda _apk: None)
+    monkeypatch.setattr(pma, 'apk_version', lambda _apk: (7, '1.0'))
+    assert pma.hovedet(['--apk', str(apk), '--version', '1.0', '--version-code', '7', '--notes', 'fixture', '--dir', str(published)]) == 0
+    manifest = json.loads((published / 'latest.json').read_text())
+    assert manifest['sha256'] == hashlib.sha256(apk.read_bytes()).hexdigest()
+    assert (published / manifest['filename']).read_bytes() == apk.read_bytes()
+
+
+def test_republish_same_version_with_different_bytes_preserves_current_release(monkeypatch, tmp_path):
+    import json
+    import zipfile
+
+    apk = tmp_path / 'fixture.apk'
+    with zipfile.ZipFile(apk, 'w') as archive:
+        archive.writestr('lib/arm64-v8a/libfixture.so', b'new bytes')
+    published = tmp_path / 'published'
+    published.mkdir()
+    current = published / 'jarvis-mobile-7.apk'
+    current.write_bytes(b'old release')
+    original_manifest = json.dumps({'version': '1.0', 'version_code': 7, 'filename': current.name})
+    (published / 'latest.json').write_text(original_manifest)
+    monkeypatch.setattr(pma, 'kontroller_apk_signatur', lambda _apk: None)
+    monkeypatch.setattr(pma, 'apk_version', lambda _apk: (7, '1.0'))
+    with pytest.raises(SystemExit):
+        pma.hovedet(['--apk', str(apk), '--version', '1.0', '--version-code', '7', '--notes', 'fixture', '--dir', str(published)])
+    assert current.read_bytes() == b'old release'
+    assert (published / 'latest.json').read_text() == original_manifest
+
+
+def test_failed_upload_removes_partial_staging_without_changing_manifest(monkeypatch, tmp_path):
+    import zipfile
+    apk = tmp_path / 'fixture.apk'
+    with zipfile.ZipFile(apk, 'w') as archive:
+        archive.writestr('lib/arm64-v8a/libfixture.so', b'synthetic fixture')
+    published = tmp_path / 'published'
+    published.mkdir()
+    (published / 'latest.json').write_text('{"filename":"old.apk"}')
+    monkeypatch.setattr(pma, 'kontroller_apk_signatur', lambda _apk: None)
+    monkeypatch.setattr(pma, 'apk_version', lambda _apk: (7, '1.0'))
+    original_run = subprocess.run
+    def fail_copy(argv, *args, **kwargs):
+        if argv[0] == 'cp':
+            Path(argv[-1]).write_bytes(b'partial')
+            return subprocess.CompletedProcess(argv, 1, '', 'fixture failure')
+        return original_run(argv, *args, **kwargs)
+    monkeypatch.setattr(pma.subprocess, 'run', fail_copy)
+    with pytest.raises(SystemExit):
+        pma.hovedet(['--apk', str(apk), '--version', '1.0', '--version-code', '7', '--notes', 'fixture', '--dir', str(published)])
+    assert (published / 'latest.json').read_text() == '{"filename":"old.apk"}'
+    assert list(published.glob('.jarvis-upload-*.tmp')) == []
+
+
+def test_concurrent_publish_is_refused_before_touching_release(monkeypatch, tmp_path):
+    import threading
+    import zipfile
+    apk = tmp_path / 'fixture.apk'
+    with zipfile.ZipFile(apk, 'w') as archive:
+        archive.writestr('lib/arm64-v8a/libfixture.so', b'synthetic fixture')
+    published = tmp_path / 'published'
+    published.mkdir()
+    monkeypatch.setattr(pma, 'kontroller_apk_signatur', lambda _apk: None)
+    monkeypatch.setattr(pma, 'apk_version', lambda _apk: (7, '1.0'))
+    original = pma._kald
+    entered, release = threading.Event(), threading.Event()
+    def blocking(host, cmd, *, dry):
+        if 'sha256sum' in cmd and '.jarvis-upload-' in cmd and not entered.is_set():
+            entered.set()
+            assert release.wait(5)
+        return original(host, cmd, dry=dry)
+    monkeypatch.setattr(pma, '_kald', blocking)
+    args = ['--apk', str(apk), '--version', '1.0', '--version-code', '7', '--notes', 'fixture', '--dir', str(published)]
+    errors = []
+    def first():
+        try: pma.hovedet(args)
+        except BaseException as e: errors.append(e)
+    worker = threading.Thread(target=first)
+    worker.start()
+    assert entered.wait(5)
+    try:
+        with pytest.raises(SystemExit):
+            pma.hovedet(args)
+    finally:
+        release.set()
+        worker.join(5)
+    assert not worker.is_alive()
+    assert errors == []
+    assert not (published / '.publish.lock').exists()
+
+
+def test_crashed_publisher_leaves_fail_closed_lock(monkeypatch, tmp_path):
+    import sys
+    import zipfile
+    apk = tmp_path / 'fixture.apk'
+    with zipfile.ZipFile(apk, 'w') as archive:
+        archive.writestr('lib/arm64-v8a/libfixture.so', b'synthetic fixture')
+    published = tmp_path / 'published'
+    published.mkdir()
+    started = tmp_path / 'started'
+    worker_code = '''
+import importlib.util, pathlib, sys, time
+spec = importlib.util.spec_from_file_location('fixture_publisher', sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.kontroller_apk_signatur = lambda _: None
+m.apk_version = lambda _: (7, '1.0')
+original = m._kald
+def blocking(host, cmd, *, dry):
+    if 'sha256sum' in cmd and '.jarvis-upload-' in cmd:
+        pathlib.Path(sys.argv[4]).write_text('started')
+        time.sleep(60)
+    return original(host, cmd, dry=dry)
+m._kald = blocking
+m.hovedet(['--apk', sys.argv[2], '--version', '1.0', '--version-code', '7', '--notes', 'fixture', '--dir', sys.argv[3]])
+'''
+    proc = subprocess.Popen([sys.executable, '-c', worker_code, str(_sti), str(apk), str(published), str(started)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        import time
+        deadline = time.monotonic() + 10
+        while not started.exists() and time.monotonic() < deadline:
+            time.sleep(.02)
+        assert started.exists()
+        proc.kill()
+        proc.wait(timeout=5)
+        assert (published / '.publish.lock').is_dir()
+        monkeypatch.setattr(pma, 'kontroller_apk_signatur', lambda _apk: None)
+        monkeypatch.setattr(pma, 'apk_version', lambda _apk: (7, '1.0'))
+        with pytest.raises(SystemExit):
+            pma.hovedet(['--apk', str(apk), '--version', '1.0', '--version-code', '7', '--notes', 'fixture', '--dir', str(published)])
+        assert not (published / 'latest.json').exists()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
+def test_manifest_write_failure_preserves_previous_manifest(monkeypatch, tmp_path):
+    import zipfile
+    apk = tmp_path / 'fixture.apk'
+    with zipfile.ZipFile(apk, 'w') as archive:
+        archive.writestr('lib/arm64-v8a/libfixture.so', b'synthetic fixture')
+    published = tmp_path / 'published'
+    published.mkdir()
+    old = '{"version_code":6,"filename":"old.apk"}'
+    (published / 'latest.json').write_text(old)
+    monkeypatch.setattr(pma, 'kontroller_apk_signatur', lambda _apk: None)
+    monkeypatch.setattr(pma, 'apk_version', lambda _apk: (7, '1.0'))
+    original = pma._kald
+    def fail_manifest(host, command, *, dry):
+        if command.startswith('cat > '):
+            # Interrupt after partially writing the actual manifest destination.
+            import shlex
+            destination = shlex.split(command.splitlines()[0])[2]
+            Path(destination).write_text('{')
+            raise SystemExit('fixture interruption')
+        return original(host, command, dry=dry)
+    monkeypatch.setattr(pma, '_kald', fail_manifest)
+    with pytest.raises(SystemExit):
+        pma.hovedet(['--apk', str(apk), '--version', '1.0', '--version-code', '7', '--notes', 'fixture', '--dir', str(published)])
+    assert (published / 'latest.json').read_text() == old

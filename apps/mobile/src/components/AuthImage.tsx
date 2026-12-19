@@ -11,7 +11,8 @@ import {
   type ViewStyle,
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import * as FileSystem from 'expo-file-system/legacy'
+import { hentBeskyttetMedie } from '../lib/protectedMediaCache'
+import { useProtectedMedia } from '../lib/useProtectedMedia'
 import type { ApiConfig } from '../lib/types'
 import { useReducedMotion } from '../lib/useReducedMotion'
 import { useTheme } from '../theme/ThemeContext'
@@ -46,18 +47,7 @@ export function AuthImage({
   resizeMode?: ImageResizeMode
   testID?: string
 }) {
-  const [lokal, setLokal] = useState<string | null>(null)
-
-  useEffect(() => {
-    let levende = true
-    void hentTilCache(config, url, navn)
-      .then((sti) => { if (levende) setLokal(sti) })
-      // Tavs: et billede der ikke kan hentes bliver et tomt felt, ikke et
-      // braekket skaermbillede. Pladsen staar der stadig, saa gitteret ikke
-      // hopper naar resten lander.
-      .catch(() => { if (levende) setLokal(null) })
-    return () => { levende = false }
-  }, [config.apiBaseUrl, config.authToken, url, navn])
+  const { local: lokal } = useProtectedMedia(config, url, navn, hentTilCache)
 
   if (!lokal) return <BilledePlads stil={style} testID={testID} />
   return <Image source={{ uri: lokal }} style={style} resizeMode={resizeMode} testID={testID} />
@@ -164,26 +154,5 @@ const stilPlads = StyleSheet.create({
 export async function hentTilCache(
   config: ApiConfig, url: string, navn: string, praefiks = 'img-',
 ): Promise<string> {
-  // ABSOLUT adresse, her og ikke hos kalderen. `createDownloadResumable`
-  // kender ingen base, saa en relativ sti henter ingenting — tavst, fordi
-  // fejlen bliver slugt og billedet bare udebliver. Desks tvilling
-  // (`fetchBlobWithAuth`) har altid gjort det samme ét sted; mobilen gav
-  // url'en uroert videre, og ImageAnalysisCard sendte en relativ sti.
-  // Maalt paa telefonen 28/9-2026: rammen stod tom, ogsaa for uploads der
-  // ellers maa vises.
-  const adresse = new URL(url, config.apiBaseUrl).toString()
-  const rent = String(navn || 'b').replace(/[^A-Za-z0-9._-]/g, '_')
-  // Praefikset holder medietyperne fra hinanden i cachen. Uden det ville en
-  // video ligge som «img-…» — og et navn der lyver om sit indhold er praecis
-  // den slags der koster en time naeste gang nogen debugger cachen.
-  const dest = `${FileSystem.cacheDirectory}${praefiks}${rent}`
-  const info = await FileSystem.getInfoAsync(dest)
-  if (info.exists && (info.size ?? 0) > 0) return dest
-  const opg = FileSystem.createDownloadResumable(
-    adresse, dest,
-    { headers: config.authToken ? { Authorization: `Bearer ${config.authToken}` } : {} },
-  )
-  const res = await opg.downloadAsync()
-  if (!res?.uri) throw new Error('hentningen gav ingen fil')
-  return res.uri
+  return hentBeskyttetMedie(config, url, navn, praefiks)
 }

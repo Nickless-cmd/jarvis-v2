@@ -596,3 +596,13 @@ class TestApplyEditIntent:
 
         assert sent == [(7, "hej")]
 
+
+
+def test_direct_message_dispatch_uses_gateway_overrides(monkeypatch):
+    from core.services import discord_gateway as gateway
+    calls = []
+    monkeypatch.setattr(gateway, '_is_gateway_owner', lambda: False)
+    monkeypatch.setattr(gateway, '_dispatch_to_runtime', lambda action, args: calls.append((action, args)) or {'status': 'fixture'})
+    result = gateway.send_dm_to_user('123', 'fixture', file_path=['/one', '/two'])
+    assert result == {'status': 'fixture'}
+    assert calls == [('send_dm_to_user', {'recipient_discord_id': '123', 'text': 'fixture', 'timeout': 10.0, 'file_paths': ['/one', '/two']})]

@@ -238,3 +238,36 @@ def test_de_STREAMEDE_synteser_bruger_stroem_skrubberen():
                  and ".skyl()" in ast.unparse(x.finalbody)]
     assert _finallys, ("skylningen staar ikke i et `finally` — en afbrudt "
                        "stroem ville tabe sin hale")
+
+
+# --- lukning-d3 række 33: model→stream, ikke kun stream↔gemt -----------------
+HAARD = "Første linje  \nAnden linje  \nTredje.\n\n- punkt  \n  fortsat\n\nSlut."
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 5, 7, 64])
+def test_33_haarde_linjeskift_overlever_model_til_stream(n):
+    """Markdowns «  \\n» er betydning. Modeloutput == leveret prosa for tekst
+    uden noter, uanset hvor strømmen knækker (også midt i de to mellemrum)."""
+    assert fjern_interne_markoerer(HAARD) == HAARD
+    assert _stroem(HAARD, n) == HAARD
+
+
+@pytest.mark.parametrize("n", [1, 3, 8, 64])
+def test_33_haardt_linjeskift_ved_siden_af_fjernet_note(n):
+    tekst = "Linje a  \nLinje b.\n\n[decision-signal: x (y: z)]\n\nLinje c  \nd."
+    ventet = "Linje a  \nLinje b.\n\nLinje c  \nd."
+    assert fjern_interne_markoerer(tekst) == ventet
+    assert _stroem(tekst, n) == ventet
+
+
+def test_33_blanke_efterstillede_tomrum_efter_note_ryddes_stadig():
+    tekst = "A.\n\n[decision-signal: x (y: z)]  \n\nB."
+    assert fjern_interne_markoerer(tekst) == "A.\n\nB."
+
+
+def test_33_markoerfri_slutprosa_bevarer_alle_utf8_bytes():
+    tekst = "  Før: æøå 🙂.  \n\n\nEfter:\t日本. \nSidste\t\n  "
+    ventet = tekst.encode('utf-8')
+    assert fjern_interne_markoerer(tekst).encode('utf-8') == ventet
+    for n in range(1, len(tekst) + 1):
+        assert _stroem(tekst, n).encode('utf-8') == ventet, f'chunk={n}'

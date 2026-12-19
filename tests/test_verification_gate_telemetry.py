@@ -688,6 +688,63 @@ def _verify_row(
 
 
 class TestMeasureOutcomeAxis:
+    def test_relative_warning_is_heeded_by_absolute_readback(self, _fake_state_store):
+        from core.runtime.config import PROJECT_ROOT
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({"at": (now - timedelta(minutes=10)).isoformat(),
+                                   "targets": ["tests/test_x.py"]})], "reactions": []}
+        record_verify_event(tool="read_file", status="ok", at=now, verify_kind="light",
+                            target=str(PROJECT_ROOT / "tests/test_x.py"))
+        assert _fake_state_store[vgt._TELEMETRY_KEY]["surfaces"][0]["heeded_kind"] == "light"
+
+    def test_relative_warning_matches_absolute_repo_verification(self, _fake_state_store, monkeypatch):
+        from core.runtime.config import PROJECT_ROOT
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({"at": (now - timedelta(minutes=10)).isoformat(),
+                                   "targets": ["tests/test_x.py"]})], "reactions": []}
+        _patch_events(monkeypatch, [_verify_row("verify_file_contains", now - timedelta(minutes=5),
+                                                target=str(PROJECT_ROOT / "tests/test_x.py"))])
+        assert vgt.measure_outcome_axis()["verified"] == 1
+
+    def test_successful_shell_file_read_has_separate_coverage(self, _fake_state_store, monkeypatch):
+        import json
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({"at": (now - timedelta(minutes=10)).isoformat()})], "reactions": []}
+        payload = {"tool": "bash", "status": "ok", "exit_code": 0, "command": "cat /repo/a.py"}
+        _patch_events(monkeypatch, [(json.dumps(payload), (now - timedelta(minutes=5)).isoformat())])
+        result = vgt.measure_outcome_axis()
+        assert result["shell_read_matches"] == 1
+        assert result["verified"] == 0  # a read is not a strict verification
+
+    def test_one_shell_read_covers_at_most_one_warning(self, _fake_state_store, monkeypatch):
+        import json
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({"at": (now - timedelta(minutes=m)).isoformat()}) for m in (12, 10)],
+            "reactions": []}
+        payload = {"tool": "bash", "status": "ok", "exit_code": 0, "command": "cat /repo/a.py"}
+        _patch_events(monkeypatch, [(json.dumps(payload), (now - timedelta(minutes=5)).isoformat())])
+        assert vgt.measure_outcome_axis()["shell_read_matches"] == 1
+
+    @pytest.mark.parametrize("command,exit_code", [
+        ("echo /repo/a.py", 0), ("cat /repo/a.py", 1),
+        ("cat /repo/a.py > /tmp/out", 0), ("cat relative/a.py", 0),
+        ("cat /repo/a.py; rm /repo/a.py", 0),
+    ])
+    def test_ambiguous_or_failed_shell_commands_do_not_claim_coverage(
+        self, _fake_state_store, monkeypatch, command, exit_code
+    ):
+        import json
+        now = datetime.now(UTC)
+        _fake_state_store[vgt._TELEMETRY_KEY] = {
+            "surfaces": [_surface({"at": (now - timedelta(minutes=10)).isoformat()})], "reactions": []}
+        payload = {"tool": "bash", "status": "ok", "exit_code": exit_code, "command": command}
+        _patch_events(monkeypatch, [(json.dumps(payload), (now - timedelta(minutes=5)).isoformat())])
+        assert vgt.measure_outcome_axis()["shell_read_matches"] == 0
+
     def test_no_surfaces_returns_empty(self):
         """Ingen advarsler → ingen rate, ingen DB-forespørgsel."""
         r = vgt.measure_outcome_axis(hours=24)

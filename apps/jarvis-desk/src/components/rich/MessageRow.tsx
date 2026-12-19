@@ -1,3 +1,4 @@
+import { RegisteredPresentations } from './RegisteredPresentations'
 import { memo, useEffect, useRef } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { BlocksRenderer } from './BlocksRenderer'
@@ -23,14 +24,16 @@ import { usePacedBlocksH80 } from '../../lib/usePacedBlocksH80'
 import { useChatPacedBlocks } from '../../lib/useChatPacedBlocks'
 import { usePaceMode } from '../../lib/streamPacing'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
+import { SurfaceIdentities } from './SurfaceIdentities'
 import type { StreamStatus } from '../../lib/streamReducer'
 import type { ActiveChatFlowMode } from '../../lib/chatFlowApi'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import { codeVisibleBlocks, codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { fadeMsForRate, delayMsForFade } from '../../lib/paceFade'
 import type { MessageVote } from '../../lib/feedbackApi'
+import { FladeApiContext, FladeKontrolContext, FladePraesentationContext } from './NativeRichBlock'
 
-function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnswerStarted, arbejdeEfterSvar, beskedId, config,
+function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnswerStarted, arbejdeEfterSvar, beskedId, sessionId, config,
   rundeEtiketter, tankeResumeer, raekker, elapsedMs, tokens, varighedSekunder, runId, turId, onPaced, workingStep, workingStepRunde, rateUd }: {
   workingStep?: string | null
   workingStepRunde?: string | null
@@ -44,6 +47,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnsw
   /** Der er kommet arbejde efter svar-låsen; runderne vises uden for hovedet. */
   arbejdeEfterSvar?: boolean
   beskedId?: string
+  sessionId?: string | null
   config?: ApiConfig
   rundeEtiketter?: Record<string, string>
   tankeResumeer?: Record<string, string>
@@ -189,7 +193,10 @@ function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnsw
     if (presentationStreaming || !pacingFaerdig) return
     onPacedRef.current?.()
   }, [presentationStreaming, streaming, pacingFaerdig])
-  return raekker
+  return <FladeKontrolContext.Provider value>
+    <FladeApiContext.Provider value={config}>
+      <FladePraesentationContext.Provider value={{ sessionId: sessionId ?? '', beskedId: beskedId ?? '', instans: '' }}>
+  {raekker
     ? <RaekkeTranskript blocks={visible} runtimeBlokke={blocks} streaming={presentationStreaming} finalAnswerStarted={shownAnswerStarted}
         svarRuller={svarRuller}
         arbejdeEfterSvar={arbejdeEfterSvar}
@@ -198,7 +205,10 @@ function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnsw
         skjulAktivRunde={skjulAktivRunde} workingStep={workingStep} workingStepRunde={workingStepRunde} />
     : <BlocksRenderer blocks={paced} density={density} streaming={presentationStreaming} hale={svarRuller} bevarBlokke
         rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
-        beskedId={beskedId} config={config} />
+        beskedId={beskedId} config={config} />}
+      </FladePraesentationContext.Provider>
+    </FladeApiContext.Provider>
+  </FladeKontrolContext.Provider>
 }
 
 /** Besked-række med locked boble-layout: bruger højre (boble), Jarvis venstre
@@ -435,12 +445,14 @@ function MessageRowImpl({
                   sessionId={sessionId}
                   paceFinalAnswer={paceFinalAnswer} flushFinalAnswer={flushFinalAnswer}
                   onAnswerPaced={onAnswerPaced} />
-              : <CodeAssistantTranscript key={turId ?? runId ?? beskedId} turId={turId} blocks={blocks} density={density} streaming={streaming}
+              : <><RegisteredPresentations blocks={blocks} /><CodeAssistantTranscript key={turId ?? runId ?? beskedId} turId={turId} blocks={blocks.filter((b) => !(b.type === 'tool_use' && b.registeredPresentation))} density={density} streaming={streaming}
                   status={status ?? (streaming ? 'working' : 'done')} onPaced={onAnswerPaced}
-                  finalAnswerStarted={finalAnswerStarted} arbejdeEfterSvar={arbejdeEfterSvar} beskedId={beskedId} config={config}
+                  finalAnswerStarted={finalAnswerStarted} arbejdeEfterSvar={arbejdeEfterSvar} beskedId={beskedId} sessionId={sessionId} config={config}
                   rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer} raekker={raekker}
                   runId={runId} workingStep={workingStep} workingStepRunde={workingStepRunde} rateUd={paceRef}
-                  elapsedMs={elapsedMs} tokens={tokens} varighedSekunder={varighedSekunder} />}
+                  elapsedMs={elapsedMs} tokens={tokens} varighedSekunder={varighedSekunder} /></>}
+            {config && sessionId && runId && !streaming && blocks.some(block => block.type === 'text' && block.text.includes('jarvis-ui'))
+              ? <SurfaceIdentities key={`${sessionId}:${runId}`} config={config} sessionId={sessionId} runId={runId} /> : null}
             {/* 25/10-2026 (Bjørn): «Åbn visible_runs.py» stod under hvert svar i
                 chat mode. Detektionen er rigtig — artifacts.ts regel 3 bygger
                 file-artifacts af FAKTISKE tool_use-kald — men i en samtale står

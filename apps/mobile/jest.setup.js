@@ -45,11 +45,21 @@ jest.mock('expo-file-system/legacy', () => ({
   // kastede den i hver eneste test der rendrede et billede — og fejlen blev
   // slugt af AuthImage, så testene var grønne af den forkerte grund.
   getInfoAsync: jest.fn(async () => ({ exists: false, size: 0 })),
+  makeDirectoryAsync: jest.fn(async () => undefined),
+  readDirectoryAsync: jest.fn(async () => []),
+  readAsStringAsync: jest.fn(async () => ''),
+  deleteAsync: jest.fn(async () => undefined),
   createDownloadResumable: jest.fn(() => ({
-    downloadAsync: jest.fn(async () => ({ uri: 'file:///doc/app.apk' })),
+    downloadAsync: jest.fn(async () => ({ uri: 'file:///doc/app.apk', status: 200 })),
   })),
   getContentUriAsync: jest.fn(async () => 'content://app.apk'),
 }))
+
+jest.mock('expo-crypto', () => {
+  const crypto = require('crypto')
+  return { randomUUID: () => '00000000-0000-4000-8000-000000000000', CryptoDigestAlgorithm: { SHA256: 'sha256' },
+    digestStringAsync: async (_algorithm, value) => crypto.createHash('sha256').update(value).digest('hex') }
+})
 
 // Video-afspilleren. Native modul — uden en mock kaster enhver test der
 // rendrer en video-blok. Spilleren er et tomt objekt: testene måler at

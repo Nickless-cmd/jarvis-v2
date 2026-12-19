@@ -2,6 +2,100 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/profile_enforcement.py`
+_ANMODET vs FAKTISK — Fase 9, exit-kriterium 7._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Skygge` | `` | Håndhæveren findes, men er slået fra. Hverken «mangler» eller «fejlet». | [src](../../../core/runtime/profile_enforcement.py#L52) |
+| function | `_maal_sandkasse` | `()` | Sandkassen har en ægte håndhæver — samme kilde som exec-stien. | [src](../../../core/runtime/profile_enforcement.py#L65) |
+| function | `_maal_kryds_session` | `()` | Findes der en gate på kontekst fra andre sessioner? | [src](../../../core/runtime/profile_enforcement.py#L94) |
+| function | `_maal_telemetri` | `()` | Findes der en gate på udgående telemetri? | [src](../../../core/runtime/profile_enforcement.py#L111) |
+| function | `maal` | `(anmodet=…)` | Anmodet vs faktisk for hver af de tre akser. | [src](../../../core/runtime/profile_enforcement.py#L132) |
+| function | `afvigelser` | `(maalt)` | Hvor holder virkeligheden ikke hvad profilen lover? | [src](../../../core/runtime/profile_enforcement.py#L170) |
+
+## `core/runtime/profiles.py`
+_De navngivne profiler — Fase 9 i DeepSeek-harness-spec'en._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `byg` | `(navn, *, overstyring=…)` | Den effektive profil for `navn`, eventuelt med en kørselsspecifik | [src](../../../core/runtime/profiles.py#L105) |
+| function | `kendte` | `()` | — | [src](../../../core/runtime/profiles.py#L122) |
+
+## `core/runtime/provider_router.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `load_provider_router_registry` | `()` | — | [src](../../../core/runtime/provider_router.py#L21) |
+| function | `configure_provider_router_entry` | `(*, provider, model, auth_mode, auth_profile, base_url, api_key, lane, set_visible)` | — | [src](../../../core/runtime/provider_router.py#L33) |
+| function | `provider_router_summary` | `()` | — | [src](../../../core/runtime/provider_router.py#L128) |
+| function | `main_agent_target` | `()` | — | [src](../../../core/runtime/provider_router.py#L165) |
+| function | `main_agent_selection` | `()` | — | [src](../../../core/runtime/provider_router.py#L186) |
+| function | `select_main_agent_target` | `(*, provider, model, auth_profile=…)` | — | [src](../../../core/runtime/provider_router.py#L203) |
+| function | `resolve_provider_router_target` | `(*, lane)` | — | [src](../../../core/runtime/provider_router.py#L265) |
+| function | `provider_router_lane_targets` | `()` | — | [src](../../../core/runtime/provider_router.py#L331) |
+| function | `list_provider_router_targets` | `(*, lane)` | — | [src](../../../core/runtime/provider_router.py#L336) |
+| function | `_provider_surface` | `(item)` | — | [src](../../../core/runtime/provider_router.py#L371) |
+| function | `_model_surface` | `(item)` | — | [src](../../../core/runtime/provider_router.py#L389) |
+| function | `_latest_model_for_lane` | `(*, registry, lane)` | — | [src](../../../core/runtime/provider_router.py#L399) |
+| function | `_configured_main_agent_targets` | `(*, registry)` | — | [src](../../../core/runtime/provider_router.py#L416) |
+| function | `_configured_target_match` | `(*, registry, provider, model)` | — | [src](../../../core/runtime/provider_router.py#L458) |
+| function | `_readiness_hint` | `(*, provider, auth_mode, auth_profile)` | — | [src](../../../core/runtime/provider_router.py#L470) |
+| function | `_provider_entry` | `(*, registry, provider)` | — | [src](../../../core/runtime/provider_router.py#L483) |
+| function | `_provider_auth_mode` | `(*, provider, registry)` | — | [src](../../../core/runtime/provider_router.py#L494) |
+| function | `_provider_base_url` | `(*, provider, registry)` | — | [src](../../../core/runtime/provider_router.py#L501) |
+| function | `_credentials_ready` | `(*, provider, auth_profile)` | — | [src](../../../core/runtime/provider_router.py#L508) |
+| function | `_upsert_provider` | `(items, entry)` | — | [src](../../../core/runtime/provider_router.py#L525) |
+| function | `_upsert_model` | `(items, entry)` | — | [src](../../../core/runtime/provider_router.py#L534) |
+| function | `_default_registry` | `()` | — | [src](../../../core/runtime/provider_router.py#L547) |
+| function | `_normalize_simple_id` | `(value, *, label)` | — | [src](../../../core/runtime/provider_router.py#L554) |
+| function | `_normalize_auth_mode` | `(value)` | — | [src](../../../core/runtime/provider_router.py#L561) |
+| function | `_ollama_model_exists` | `(*, registry, model)` | Er *model* tilgængelig i den kørende Ollama? | [src](../../../core/runtime/provider_router.py#L568) |
+| function | `_normalize_profile` | `(value)` | — | [src](../../../core/runtime/provider_router.py#L590) |
+| function | `_normalize_lane` | `(value)` | — | [src](../../../core/runtime/provider_router.py#L597) |
+| function | `_now` | `()` | — | [src](../../../core/runtime/provider_router.py#L604) |
+
+## `core/runtime/refresh_tokens.py`
+_Refresh-token-rotation (spec §22.6)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hash` | `(token)` | — | [src](../../../core/runtime/refresh_tokens.py#L26) |
+| function | `_now` | `()` | — | [src](../../../core/runtime/refresh_tokens.py#L30) |
+| function | `_kv` | `()` | — | [src](../../../core/runtime/refresh_tokens.py#L34) |
+| function | `_index_add` | `(user_id, h)` | — | [src](../../../core/runtime/refresh_tokens.py#L39) |
+| function | `issue_refresh_token` | `(user_id, *, canonical_generation=…)` | Udsted en ny refresh-token til brugeren. Returnerer den RÅ token (vises kun | [src](../../../core/runtime/refresh_tokens.py#L51) |
+| function | `_verified_refresh_record` | `(token)` | — | [src](../../../core/runtime/refresh_tokens.py#L89) |
+| function | `verify_refresh_token` | `(token)` | Returnér user_id hvis refresh-token er gyldig (aktiv + ikke udløbet), ellers None. | [src](../../../core/runtime/refresh_tokens.py#L115) |
+| function | `_deactivate` | `(h)` | — | [src](../../../core/runtime/refresh_tokens.py#L121) |
+| function | `rotate_refresh_token` | `(token, *, app_id=…)` | Veksl en refresh-token til et nyt access+refresh-par. Den gamle refresh-token | [src](../../../core/runtime/refresh_tokens.py#L132) |
+| function | `revoke_all` | `(user_id)` | Invalidér ALLE brugerens refresh-tokens (§22.6 + !revoke-override). Returnerer | [src](../../../core/runtime/refresh_tokens.py#L167) |
+
+## `core/runtime/revision_guard.py`
+_Kontrakt-revisionsvagt mod blandede revisioner i sikkerhedslaget._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MixedRevisionError` | `` | Rejses når sikkerhedslagets filer på disk ikke matcher en samlet revision. | [src](../../../core/runtime/revision_guard.py#L55) |
+| method | `MixedRevisionError.__init__` | `(self, violations)` | — | [src](../../../core/runtime/revision_guard.py#L58) |
+| class | `FileStamp` | `` | Målt tilstand (mtime + sha256) for én kontrakt-bærende fil på disk. | [src](../../../core/runtime/revision_guard.py#L65) |
+| class | `RevisionSnapshot` | `` | Fastfrosset boot-øjebliksbillede af sikkerhedslagets kontrakt-filer. | [src](../../../core/runtime/revision_guard.py#L74) |
+| function | `_sha256_file` | `(path)` | Beregn SHA-256 hex-digest af en fil uden skjulte sideeffekter. | [src](../../../core/runtime/revision_guard.py#L83) |
+| function | `_git_head_sha` | `(repo_root)` | Returnér HEAD-SHA hvis `repo_root` er et git-repo, ellers None. | [src](../../../core/runtime/revision_guard.py#L92) |
+| function | `_git_dirty_paths` | `(repo_root, rel_paths)` | Returnér de stier blandt `rel_paths` der afviger fra git HEAD (inkl. untracked). | [src](../../../core/runtime/revision_guard.py#L109) |
+| function | `snapshot_contract_files` | `(repo_root, files=…, *, process_start_epoch=…)` | Læs mtime og SHA-256 for de angivne kontrakt-filer uden at afvise. | [src](../../../core/runtime/revision_guard.py#L140) |
+| function | `assert_boot_revision_consistent` | `(repo_root, files=…, *, process_start_epoch=…, require_clean_head=…)` | Boot-vagt: nægt start hvis en kontrakt-bærende fil er nyere end processtart. | [src](../../../core/runtime/revision_guard.py#L172) |
+| function | `assert_runtime_unchanged` | `(snapshot)` | Runtime-vagt: afvis hvis en kontrakt-fil er ændret på disk efter boot. | [src](../../../core/runtime/revision_guard.py#L207) |
+
+## `core/runtime/run_profile.py`
+_Hvilken profil koerer en given koersel under — Fase 9._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `profil_navn_for` | `(run, *, research=…)` | Profilnavnet for en koersel. Falder altid ud i noget kendt. | [src](../../../core/runtime/run_profile.py#L30) |
+| function | `_synlig_profil` | `(run)` | Ejeren eller et husstandsmedlem? | [src](../../../core/runtime/run_profile.py#L45) |
+| function | `profil_for` | `(run, *, research=…, overstyring=…)` | Den effektive profil for en koersel — klar til at gemmes paa raekken. | [src](../../../core/runtime/run_profile.py#L83) |
+
 ## `core/runtime/runtime_json_io.py`
 _Safe read/merge/write helpers for runtime.json._
 
@@ -24,6 +118,32 @@ _Safe read/merge/write helpers for runtime.json._
 | function | `read_runtime_key` | `(key, env_override=…, *, as_int=…)` | Read a top-level key from ~/.jarvis-v2/config/runtime.json. | [src](../../../core/runtime/secrets.py#L68) |
 | function | `mail_config` | `()` | — | [src](../../../core/runtime/secrets.py#L103) |
 
+## `core/runtime/session_generation_live_fence.py`
+_Experimental scoped SQL capability; no production trigger is installed here._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `pilot_enabled` | `()` | — | [src](../../../core/runtime/session_generation_live_fence.py#L12) |
+| function | `reset` | `(conn)` | — | [src](../../../core/runtime/session_generation_live_fence.py#L17) |
+| function | `authorize` | `(conn, *, table, operation, session_id, generation, owner, workspace)` | — | [src](../../../core/runtime/session_generation_live_fence.py#L24) |
+| function | `event_insert_transaction` | `(conn, *, session_id, generation, owner, workspace, lease_owner, lease_token)` | Lock and verify the current session and lease before granting one table capability. | [src](../../../core/runtime/session_generation_live_fence.py#L51) |
+
+## `core/runtime/session_generation_live_schema.py`
+_Experimental event-table fence. It is never installed automatically._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `install_event_fence` | `(conn)` | — | [src](../../../core/runtime/session_generation_live_schema.py#L9) |
+
+## `core/runtime/session_generation_stop.py`
+_Explicit database stop for a future session-generation migration._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_require_transaction` | `(conn)` | — | [src](../../../core/runtime/session_generation_stop.py#L14) |
+| function | `engage` | `(conn)` | Stop writes on the listed tables, including writes from old workers. | [src](../../../core/runtime/session_generation_stop.py#L19) |
+| function | `release` | `(conn)` | Refuse to reopen until a persistent live generation fence exists. | [src](../../../core/runtime/session_generation_stop.py#L37) |
+
 ## `core/runtime/session_handle.py`
 _`SessionHandle` — én ejer, én lease, én sekvens._
 
@@ -39,27 +159,38 @@ _`SessionHandle` — én ejer, én lease, én sekvens._
 | function | `read_header` | `(session_id)` | — | [src](../../../core/runtime/session_handle.py#L119) |
 | function | `classify_format` | `(session_id)` | Fire udfald der kan skelnes. En session uden header er `current`: | [src](../../../core/runtime/session_handle.py#L142) |
 | class | `SessionHandle` | `` | Ejerskabet gjort til noget man holder. Brug som context manager. | [src](../../../core/runtime/session_handle.py#L159) |
-| method | `SessionHandle.__init__` | `(self, session_id, *, owner, token, header, format_verdict)` | — | [src](../../../core/runtime/session_handle.py#L162) |
-| method | `SessionHandle.writable` | `(self)` | — | [src](../../../core/runtime/session_handle.py#L174) |
-| method | `SessionHandle.token` | `(self)` | — | [src](../../../core/runtime/session_handle.py#L178) |
-| method | `SessionHandle.seq` | `(self)` | — | [src](../../../core/runtime/session_handle.py#L181) |
-| method | `SessionHandle.append` | `(self, event)` | Læg i kø. Intet rører databasen før `flush()` eller `close()`. | [src](../../../core/runtime/session_handle.py#L186) |
-| method | `SessionHandle.flush` | `(self)` | Skriv køen som ÉN batch. Returnerer antal skrevne hændelser. | [src](../../../core/runtime/session_handle.py#L202) |
-| method | `SessionHandle._projicer` | `(self)` | Kør projektionerne EFTER commit — kun for en kanonisk session. | [src](../../../core/runtime/session_handle.py#L222) |
-| method | `SessionHandle.close` | `(self)` | Flush og GIV LEASE'N FRA DIG. Uden det venter næste proces på | [src](../../../core/runtime/session_handle.py#L251) |
-| method | `SessionHandle.__enter__` | `(self)` | — | [src](../../../core/runtime/session_handle.py#L270) |
-| method | `SessionHandle.__exit__` | `(self, *exc)` | — | [src](../../../core/runtime/session_handle.py#L273) |
-| function | `_bedoem` | `(session_id)` | — | [src](../../../core/runtime/session_handle.py#L277) |
-| function | `open_readonly` | `(session_id)` | Kig uden at tage noget. Skriver intet — heller ikke en lease-række. | [src](../../../core/runtime/session_handle.py#L289) |
-| function | `open_for_write` | `(session_id, *, owner, ttl_s=…)` | Tag skriveretten. Returnerer et skrivebeskyttet håndtag hvis en anden | [src](../../../core/runtime/session_handle.py#L296) |
+| method | `SessionHandle.__init__` | `(self, session_id, *, owner, token, header, format_verdict, session_generation=…, session_owner=…, session_workspace=…)` | — | [src](../../../core/runtime/session_handle.py#L162) |
+| method | `SessionHandle.writable` | `(self)` | — | [src](../../../core/runtime/session_handle.py#L179) |
+| method | `SessionHandle.token` | `(self)` | — | [src](../../../core/runtime/session_handle.py#L183) |
+| method | `SessionHandle.session_generation` | `(self)` | The session row captured at open; 0 means no row existed. | [src](../../../core/runtime/session_handle.py#L187) |
+| method | `SessionHandle.session_owner` | `(self)` | The owner captured with the session generation at open. | [src](../../../core/runtime/session_handle.py#L192) |
+| method | `SessionHandle.session_workspace` | `(self)` | The canonical owner's workspace, or None when provenance is unknown. | [src](../../../core/runtime/session_handle.py#L197) |
+| method | `SessionHandle.seq` | `(self)` | — | [src](../../../core/runtime/session_handle.py#L201) |
+| method | `SessionHandle.append` | `(self, event)` | Læg i kø. Intet rører databasen før `flush()` eller `close()`. | [src](../../../core/runtime/session_handle.py#L206) |
+| method | `SessionHandle.flush` | `(self)` | Skriv køen som ÉN batch. Returnerer antal skrevne hændelser. | [src](../../../core/runtime/session_handle.py#L222) |
+| method | `SessionHandle._projicer` | `(self)` | Kør projektionerne EFTER commit — kun for en kanonisk session. | [src](../../../core/runtime/session_handle.py#L245) |
+| method | `SessionHandle.close` | `(self)` | Flush og GIV LEASE'N FRA DIG. Uden det venter næste proces på | [src](../../../core/runtime/session_handle.py#L274) |
+| method | `SessionHandle.__enter__` | `(self)` | — | [src](../../../core/runtime/session_handle.py#L293) |
+| method | `SessionHandle.__exit__` | `(self, *exc)` | — | [src](../../../core/runtime/session_handle.py#L296) |
+| function | `_bedoem` | `(session_id)` | — | [src](../../../core/runtime/session_handle.py#L300) |
+| function | `open_readonly` | `(session_id)` | Kig uden at tage noget. Skriver intet — heller ikke en lease-række. | [src](../../../core/runtime/session_handle.py#L312) |
+| function | `open_for_write` | `(session_id, *, owner, ttl_s=…)` | Tag skriveretten. Returnerer et skrivebeskyttet håndtag hvis en anden | [src](../../../core/runtime/session_handle.py#L319) |
 
 ## `core/runtime/session_ledger_crypto.py`
 _Protect private message payloads at the durable ledger boundary._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `protect_event` | `(session_id, event, *, conn=…)` | — | [src](../../../core/runtime/session_ledger_crypto.py#L12) |
-| function | `reveal_event` | `(session_id, event, *, conn=…)` | — | [src](../../../core/runtime/session_ledger_crypto.py#L34) |
+| function | `protect_event` | `(session_id, event, *, conn=…, prepared_keys=…, expected_member=…)` | — | [src](../../../core/runtime/session_ledger_crypto.py#L12) |
+| function | `prepare_event_keys` | `(session_id, events, *, expected_member_owner=…, existing_headless_only=…)` | Resolve keys before entering a transaction; encryption rechecks the member. | [src](../../../core/runtime/session_ledger_crypto.py#L42) |
+| function | `reveal_event` | `(session_id, event, *, conn=…)` | — | [src](../../../core/runtime/session_ledger_crypto.py#L80) |
+
+## `core/runtime/session_ledger_safe_reveal.py`
+_Read scoped ledger ciphertext without creating replacement keys._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `reveal_stamped_event` | `(session_id, event)` | — | [src](../../../core/runtime/session_ledger_safe_reveal.py#L8) |
 
 ## `core/runtime/settings.py`
 
@@ -77,17 +208,18 @@ _Tiny JSON-file state store for module-globals that must survive restart._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_path` | `(name)` | — | [src](../../../core/runtime/state_store.py#L34) |
-| function | `_meld_fejl` | `(name, handling, exc)` | Gør en state-fejl SYNLIG: WARNING + anomali-kanal. Self-safe. | [src](../../../core/runtime/state_store.py#L38) |
-| function | `load_json` | `(name, default)` | Read ``state/<name>.json``; return ``default`` if missing/corrupt. | [src](../../../core/runtime/state_store.py#L63) |
-| function | `er_ulaesbar` | `(name)` | True naar filen findes, har indhold, men ikke kan parses som JSON. | [src](../../../core/runtime/state_store.py#L80) |
-| function | `save_json` | `(name, data)` | Atomically persist ``data`` to ``state/<name>.json``. | [src](../../../core/runtime/state_store.py#L110) |
-| function | `save_json_strict` | `(name, data)` | Atomically persist JSON and propagate failures to authoritative callers. | [src](../../../core/runtime/state_store.py#L126) |
-| class | `PrivateStoreError` | `` | A private state file could not be written or is not private. Never carries the content. | [src](../../../core/runtime/state_store.py#L152) |
-| function | `save_json_private` | `(name, data)` | Atomically persist JSON that must never be readable by anyone but the owner. FAILS CLOSED. | [src](../../../core/runtime/state_store.py#L156) |
-| function | `load_json_private` | `(name, default)` | Read a private store, refusing to trust one that is not private: a file readable by group or others is | [src](../../../core/runtime/state_store.py#L193) |
-| function | `med_laas` | `(name)` | Serialisér read-modify-write paa én state-fil paa tvaers af processer. | [src](../../../core/runtime/state_store.py#L211) |
-| function | `aendret_ns` | `(name)` | Filens mtime i nanosekunder, eller 0 naar den ikke findes. | [src](../../../core/runtime/state_store.py#L233) |
+| function | `_path` | `(name)` | — | [src](../../../core/runtime/state_store.py#L37) |
+| function | `_meld_fejl` | `(name, handling, exc)` | Gør en state-fejl SYNLIG: WARNING + anomali-kanal. Self-safe. | [src](../../../core/runtime/state_store.py#L41) |
+| function | `load_json` | `(name, default)` | Read ``state/<name>.json``; return ``default`` if missing/corrupt. | [src](../../../core/runtime/state_store.py#L66) |
+| function | `load_json_private_strict` | `(name, default)` | Strictly load an owner-only file, tightening legacy modes before reading. | [src](../../../core/runtime/state_store.py#L83) |
+| function | `er_ulaesbar` | `(name)` | True naar filen findes, har indhold, men ikke kan parses som JSON. | [src](../../../core/runtime/state_store.py#L120) |
+| function | `save_json` | `(name, data)` | Atomically persist ``data`` to ``state/<name>.json``. | [src](../../../core/runtime/state_store.py#L150) |
+| function | `save_json_strict` | `(name, data)` | Atomically persist JSON and propagate failures to authoritative callers. | [src](../../../core/runtime/state_store.py#L166) |
+| class | `PrivateStoreError` | `` | A private state file could not be written or is not private. Never carries the content. | [src](../../../core/runtime/state_store.py#L192) |
+| function | `save_json_private` | `(name, data)` | Atomically persist JSON that must never be readable by anyone but the owner. FAILS CLOSED. | [src](../../../core/runtime/state_store.py#L196) |
+| function | `load_json_private` | `(name, default)` | Read a private store, refusing to trust one that is not private: a file readable by group or others is | [src](../../../core/runtime/state_store.py#L233) |
+| function | `med_laas` | `(name)` | Serialisér read-modify-write paa én state-fil paa tvaers af processer. | [src](../../../core/runtime/state_store.py#L251) |
+| function | `aendret_ns` | `(name)` | Filens mtime i nanosekunder, eller 0 naar den ikke findes. | [src](../../../core/runtime/state_store.py#L273) |
 
 ## `core/runtime/token_renewal.py`
 _Fornyelse af bearer-tokens — så en klient ikke låses ude af tiden alene._
@@ -101,7 +233,7 @@ _Fornyelse af bearer-tokens — så en klient ikke låses ude af tiden alene._
 | function | `_husk_jti` | `(user_id, jti)` | Skriv jti'en i brugerens liste, så den kan sortlistes senere. | [src](../../../core/runtime/token_renewal.py#L145) |
 | function | `udloebs_alder_dage` | `(raw_token)` | Hvor mange dage er tokenet udløbet? Kun til LOGNING. | [src](../../../core/runtime/token_renewal.py#L163) |
 | function | `renew` | `(raw_token, *, now=…)` | Veksl et bearer-token til et friskt et. | [src](../../../core/runtime/token_renewal.py#L189) |
-| function | `revoke_user_tokens` | `(user_id)` | Sortlist alle fornyede tokens for én bruger. Returnerer antallet. | [src](../../../core/runtime/token_renewal.py#L274) |
+| function | `revoke_user_tokens` | `(user_id)` | Sortlist alle fornyede tokens for én bruger. Returnerer antallet. | [src](../../../core/runtime/token_renewal.py#L301) |
 
 ## `core/runtime/work_ref.py`
 _Én præfikset reference til et stykke arbejde — og ét sted at opløse den._

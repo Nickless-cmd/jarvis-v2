@@ -89,6 +89,49 @@ class FakeStore:
 
 # ── Udtræk: grundlæggende ───────────────────────────────────────────────
 
+
+def test_loader_uses_session_owner_and_workspace_not_message_authors(isolated_runtime):
+    from core.identity import users
+    from core.runtime.db import connect
+    from core.services import conversation_lookback as lookback
+
+    users.add_user(discord_id='lookback-owner', name='Owner', role='owner', workspace='owner-ws')
+    with connect() as conn:
+        for sid, owner in [('chat-own', 'lookback-owner'), ('chat-member', 'member'),
+                           ('chat-legacy', ''), ('auto-heartbeat-probe', 'lookback-owner')]:
+            conn.execute('INSERT INTO chat_sessions(session_id,title,created_at,updated_at,owner_user_id) VALUES(?,?,?,?,?)',
+                         (sid, 'test', NOW.isoformat(), NOW.isoformat(), owner))
+        rows = [
+            ('chat-own', 'user', 'OWN_QUESTION?', 'lookback-owner', 'owner-ws'),
+            ('chat-own', 'assistant', 'Jeg vender tilbage med OWN_PROMISE.', 'runtime', 'owner-ws'),
+            ('chat-own', 'tool', 'FOREIGN_TOOL', 'lookback-owner', 'owner-ws'),
+            ('chat-own', 'user', 'FOREIGN_WORKSPACE?', 'lookback-owner', 'member-ws'),
+            ('chat-member', 'user', 'FOREIGN_SESSION?', 'lookback-owner', 'owner-ws'),
+            ('chat-legacy', 'user', 'OWNERLESS_SESSION?', 'lookback-owner', 'owner-ws'),
+            ('auto-heartbeat-probe', 'user', 'AUTONOMOUS_PROMPT?', 'lookback-owner', 'owner-ws'),
+        ]
+        for i, (sid, role, content, uid, ws) in enumerate(rows):
+            conn.execute('INSERT INTO chat_messages(message_id,session_id,role,content,user_id,workspace_name,created_at) VALUES(?,?,?,?,?,?,?)',
+                         (f'scope-{i}', sid, role, content, uid, ws, NOW.isoformat()))
+    sessions, _stats = lookback._load_recent_sessions()
+    assert [[m.text for m in session] for session in sessions] == [
+        ['OWN_QUESTION?', 'Jeg vender tilbage med OWN_PROMISE.']]
+    assert all(m.user_id == 'lookback-owner' and m.workspace == 'owner-ws'
+               for session in sessions for m in session)
+
+
+def test_loader_without_authoritative_owner_reads_nothing(isolated_runtime):
+    from core.runtime.db import connect
+    from core.services import conversation_lookback as lookback
+
+    with connect() as conn:
+        conn.execute('INSERT INTO chat_sessions(session_id,title,created_at,updated_at,owner_user_id) VALUES(?,?,?,?,?)',
+                     ('chat-unknown', 'test', NOW.isoformat(), NOW.isoformat(), 'unknown'))
+        conn.execute('INSERT INTO chat_messages(message_id,session_id,role,content,user_id,workspace_name,created_at) VALUES(?,?,?,?,?,?,?)',
+                     ('unknown-message', 'chat-unknown', 'user', 'Must not be read?', 'unknown', 'unknown-ws', NOW.isoformat()))
+    assert lookback._load_recent_sessions()[0] == []
+
+
 def test_unanswered_question_is_open_loop():
     loops = extract_open_loops([msg("user", "Hvad blev der af PR #34?")])
     assert [loop.kind for loop in loops] == ["unanswered_question"]
@@ -546,6 +589,11 @@ def real_db(tmp_path, monkeypatch):
 
     with connect() as conn:
         conn.execute(
+            "CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', "
+            "created_at TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', "
+            "owner_user_id TEXT NOT NULL DEFAULT '')"
+        )
+        conn.execute(
             "CREATE TABLE chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, "
             "message_id TEXT NOT NULL UNIQUE, session_id TEXT NOT NULL, role TEXT NOT NULL, "
             "content TEXT NOT NULL, user_id TEXT NOT NULL DEFAULT '', "
@@ -557,11 +605,17 @@ def real_db(tmp_path, monkeypatch):
         )
         conn.commit()
     monkeypatch.setattr(CL, "_connect", connect)
+    monkeypatch.setattr(CL, "_owner_scope", lambda: ("bjorn", "w1"))
     return path, connect
 
 
 def _insert(connect, mid, session, role, content, minutes_ago, user="bjorn", workspace="w1"):
     with connect() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO chat_sessions (session_id, title, created_at, updated_at, "
+            "owner_user_id) VALUES (?, ?, ?, ?, ?)",
+            (session, "test", NOW.isoformat(), NOW.isoformat(), "bjorn"),
+        )
         conn.execute(
             "INSERT INTO chat_messages (message_id, session_id, role, content, user_id, "
             "workspace_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -575,29 +629,29 @@ def test_loader_eligibility_before_limit_no_starvation(real_db):
     _path, connect = real_db
     # Fem nyere AKTIVE sessioner må ikke sulte den gamle stille.
     for i in range(5):
-        _insert(connect, f"a{i}", f"aktiv{i}", "user", "hej", minutes_ago=1)
-    _insert(connect, "q1", "stille", "user", "Hvad blev der af PR #34?", minutes_ago=300)
+        _insert(connect, f"a{i}", f"chat-aktiv{i}", "user", "hej", minutes_ago=1)
+    _insert(connect, "q1", "chat-stille", "user", "Hvad blev der af PR #34?", minutes_ago=300)
     sessions, stats = CL._load_recent_sessions(now=NOW, max_sessions=5)
-    assert [s[-1].session_id for s in sessions] == ["stille"]
+    assert [s[-1].session_id for s in sessions] == ["chat-stille"]
     assert stats["eligible_total"] == 1
 
 
 def test_loader_oldest_quiet_first_and_done_excluded(real_db):
     _path, connect = real_db
-    _insert(connect, "n1", "nyere-stille", "user", "Hvad med PR #37?", minutes_ago=120)
-    _insert(connect, "o1", "aeldste-stille", "user", "Hvad med PR #34?", minutes_ago=600)
-    _insert(connect, "d1", "faerdig", "user", "Hvad med PR #38?", minutes_ago=900)
-    key = CL._marker_key("w1", "bjorn", "faerdig", "d1")
+    _insert(connect, "n1", "chat-nyere-stille", "user", "Hvad med PR #37?", minutes_ago=120)
+    _insert(connect, "o1", "chat-aeldste-stille", "user", "Hvad med PR #34?", minutes_ago=600)
+    _insert(connect, "d1", "chat-faerdig", "user", "Hvad med PR #38?", minutes_ago=900)
+    key = CL._marker_key("w1", "bjorn", "chat-faerdig", "d1")
     assert CL._write_done(key, "d1", NOW, outcome="no_loops")
     sessions, stats = CL._load_recent_sessions(now=NOW, max_sessions=1)
-    assert [s[-1].session_id for s in sessions] == ["aeldste-stille"]
+    assert [s[-1].session_id for s in sessions] == ["chat-aeldste-stille"]
     assert stats["eligible_total"] == 2
 
 
 def test_loader_mixed_principal_session_not_eligible(real_db):
     _path, connect = real_db
-    _insert(connect, "a", "blandet", "user", "Hvad med PR #34?", 300, user="bjorn")
-    _insert(connect, "b", "blandet", "user", "Hvad med PR #37?", 299, user="michelle")
+    _insert(connect, "a", "chat-blandet", "user", "Hvad med PR #34?", 300, user="bjorn")
+    _insert(connect, "b", "chat-blandet", "user", "Hvad med PR #37?", 299, user="michelle")
     sessions, stats = CL._load_recent_sessions(now=NOW)
     assert sessions == []
     assert stats["eligible_total"] == 0
@@ -605,12 +659,12 @@ def test_loader_mixed_principal_session_not_eligible(real_db):
 
 def test_loader_preserves_open_promise_beyond_60_message_window(real_db):
     _path, connect = real_db
-    _insert(connect, "p0", "lang", "assistant",
+    _insert(connect, "p0", "chat-lang", "assistant",
             "Jeg vender tilbage med svaret om PR #34.", minutes_ago=600)
     for i in range(80):
-        _insert(connect, f"f{i}", "lang", "assistant", f"Statusopdatering nummer {i}.",
+        _insert(connect, f"f{i}", "chat-lang", "assistant", f"Statusopdatering nummer {i}.",
                 minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     assert len(sessions) == 1
     loops = extract_open_loops(sessions[0], now=NOW)
@@ -620,12 +674,12 @@ def test_loader_preserves_open_promise_beyond_60_message_window(real_db):
 
 def test_loader_answered_old_question_stays_answered(real_db):
     _path, connect = real_db
-    _insert(connect, "q0", "lang", "user", "Hvad blev der af PR #34?", minutes_ago=600)
-    _insert(connect, "a0", "lang", "assistant", "Den venter på merge.", minutes_ago=599)
+    _insert(connect, "q0", "chat-lang", "user", "Hvad blev der af PR #34?", minutes_ago=600)
+    _insert(connect, "a0", "chat-lang", "assistant", "Den venter på merge.", minutes_ago=599)
     for i in range(80):
-        _insert(connect, f"f{i}", "lang", "assistant", f"Statusopdatering nummer {i}.",
+        _insert(connect, f"f{i}", "chat-lang", "assistant", f"Statusopdatering nummer {i}.",
                 minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     assert extract_open_loops(sessions[0], now=NOW) == []
 
@@ -635,14 +689,14 @@ def test_loader_answered_old_question_stays_answered(real_db):
 # snart løfte+indfrielse faldt ud af det seneste 60-beskeders vindue.
 def test_loader_fulfilled_promise_beyond_window_stays_fulfilled(real_db):
     _path, connect = real_db
-    _insert(connect, "p0", "lang", "assistant",
+    _insert(connect, "p0", "chat-lang", "assistant",
             "Jeg vender tilbage med svaret om PR #34.", minutes_ago=600)
-    _insert(connect, "f0", "lang", "assistant",
+    _insert(connect, "f0", "chat-lang", "assistant",
             "Her er det om PR #34: ændringen er merged.", minutes_ago=599)
     for i in range(80):
-        _insert(connect, f"f{i + 1}", "lang", "assistant",
+        _insert(connect, f"f{i + 1}", "chat-lang", "assistant",
                 f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     assert len(sessions) == 1
     assert extract_open_loops(sessions[0], now=NOW) == []
@@ -660,11 +714,11 @@ def test_loader_preserves_deferred_decision_beyond_window(real_db, text):
     # frase-mønstre mod prefilteren: disse udskydelser blev tabt
     # uden for vinduet i stedet for bevaret som åbne.
     _path, connect = real_db
-    _insert(connect, "d0", "lang", "assistant", text, minutes_ago=600)
+    _insert(connect, "d0", "chat-lang", "assistant", text, minutes_ago=600)
     for i in range(80):
-        _insert(connect, f"f{i}", "lang", "assistant",
+        _insert(connect, f"f{i}", "chat-lang", "assistant",
                 f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     loops = extract_open_loops(sessions[0], now=NOW)
     assert [loop.kind for loop in loops] == ["deferred_decision"]
@@ -678,13 +732,13 @@ def test_loader_preserves_deferred_decision_beyond_window(real_db, text):
 # genopstod som åben løkke.
 def test_loader_later_identity_answer_beyond_window_stays_answered(real_db):
     _path, connect = real_db
-    _insert(connect, "q0", "lang", "user", "Hvad blev der af PR #34?", minutes_ago=600)
-    _insert(connect, "u0", "lang", "user", "Jeg spørger lige igen senere.", minutes_ago=599)
-    _insert(connect, "a0", "lang", "assistant", "PR #34 er merged.", minutes_ago=598)
+    _insert(connect, "q0", "chat-lang", "user", "Hvad blev der af PR #34?", minutes_ago=600)
+    _insert(connect, "u0", "chat-lang", "user", "Jeg spørger lige igen senere.", minutes_ago=599)
+    _insert(connect, "a0", "chat-lang", "assistant", "PR #34 er merged.", minutes_ago=598)
     for i in range(80):
-        _insert(connect, f"f{i}", "lang", "assistant",
+        _insert(connect, f"f{i}", "chat-lang", "assistant",
                 f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     assert len(sessions) == 1
     assert extract_open_loops(sessions[0], now=NOW) == []
@@ -702,13 +756,13 @@ def test_loader_identity_answer_variants_beyond_window(real_db, question, answer
     # Alle identitetsformer i _ID_PATTERNS skal bevares som svar-evidens
     # uden for vinduet, ikke kun "PR #34".
     _path, connect = real_db
-    _insert(connect, "q0", "lang", "user", question, minutes_ago=600)
-    _insert(connect, "u0", "lang", "user", "Jeg spørger lige igen senere.", minutes_ago=599)
-    _insert(connect, "a0", "lang", "assistant", answer, minutes_ago=598)
+    _insert(connect, "q0", "chat-lang", "user", question, minutes_ago=600)
+    _insert(connect, "u0", "chat-lang", "user", "Jeg spørger lige igen senere.", minutes_ago=599)
+    _insert(connect, "a0", "chat-lang", "assistant", answer, minutes_ago=598)
     for i in range(80):
-        _insert(connect, f"f{i}", "lang", "assistant",
+        _insert(connect, f"f{i}", "chat-lang", "assistant",
                 f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     assert extract_open_loops(sessions[0], now=NOW) == []
 
@@ -719,13 +773,13 @@ def test_loader_filtered_adjacency_is_not_an_immediate_answer(real_db):
     # umiddelbare efterfølger til et spørgsmål uden identitet, er ikke
     # svaret på det spørgsmål.
     _path, connect = real_db
-    _insert(connect, "q0", "lang", "user", "Hvad med vejret i morgen?", minutes_ago=600)
-    _insert(connect, "u0", "lang", "user", "Og noget helt andet.", minutes_ago=599)
-    _insert(connect, "a0", "lang", "assistant", "PR #34 er merged.", minutes_ago=598)
+    _insert(connect, "q0", "chat-lang", "user", "Hvad med vejret i morgen?", minutes_ago=600)
+    _insert(connect, "u0", "chat-lang", "user", "Og noget helt andet.", minutes_ago=599)
+    _insert(connect, "a0", "chat-lang", "assistant", "PR #34 er merged.", minutes_ago=598)
     for i in range(80):
-        _insert(connect, f"f{i}", "lang", "assistant",
+        _insert(connect, f"f{i}", "chat-lang", "assistant",
                 f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     loops = extract_open_loops(sessions[0], now=NOW)
     assert [loop.kind for loop in loops] == ["unanswered_question"]
@@ -739,15 +793,15 @@ def test_loader_interleaved_session_does_not_break_adjacency(real_db):
     # efterfølger INDEN FOR sessionen — ellers genopstår et besvaret
     # spørgsmål uden identitet som åben løkke.
     _path, connect = real_db
-    _insert(connect, "q0", "lang", "user", "Hvad med vejret i morgen?", minutes_ago=600)
-    _insert(connect, "x0", "anden", "user", "Noget fra en anden session.", minutes_ago=599)
-    _insert(connect, "a0", "lang", "assistant", "Det bliver solrigt og tørt.", minutes_ago=598)
+    _insert(connect, "q0", "chat-lang", "user", "Hvad med vejret i morgen?", minutes_ago=600)
+    _insert(connect, "x0", "chat-anden", "user", "Noget fra en anden session.", minutes_ago=599)
+    _insert(connect, "a0", "chat-lang", "assistant", "Det bliver solrigt og tørt.", minutes_ago=598)
     for i in range(80):
-        _insert(connect, f"f{i}", "lang", "assistant",
+        _insert(connect, f"f{i}", "chat-lang", "assistant",
                 f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
-    lang = [s for s in sessions if s and s[0].session_id == "lang"]
+    lang = [s for s in sessions if s and s[0].session_id == "chat-lang"]
     assert len(lang) == 1
     assert extract_open_loops(lang[0], now=NOW) == []
 
@@ -762,11 +816,11 @@ def test_loader_preserves_deadline_beyond_window(real_db, text):
     # relativ dag/dato, men uden senest/frist/deadline, blev tabt uden
     # for vinduet i stedet for bevaret som åben.
     _path, connect = real_db
-    _insert(connect, "d0", "lang", "assistant", text, minutes_ago=600)
+    _insert(connect, "d0", "chat-lang", "assistant", text, minutes_ago=600)
     for i in range(80):
-        _insert(connect, f"f{i}", "lang", "assistant",
+        _insert(connect, f"f{i}", "chat-lang", "assistant",
                 f"Statusopdatering nummer {i}.", minutes_ago=590 - i)
-    _insert(connect, "last", "lang", "user", "tak for i dag", minutes_ago=120)
+    _insert(connect, "last", "chat-lang", "user", "tak for i dag", minutes_ago=120)
     sessions, _stats = CL._load_recent_sessions(now=NOW)
     loops = extract_open_loops(sessions[0], now=NOW)
     assert [loop.kind for loop in loops] == ["deadline"]
@@ -877,7 +931,7 @@ def test_tick_end_to_end_real_db_and_real_queue(real_db, monkeypatch):
 
     _path, connect = real_db
     monkeypatch.setattr(PC, "connect", connect)
-    _insert(connect, "q1", "stille", "user", "Hvad blev der af PR #34?", minutes_ago=300)
+    _insert(connect, "q1", "chat-stille", "user", "Hvad blev der af PR #34?", minutes_ago=300)
     published = []
     result = tick(now=NOW, enabled=True,
                   publish=lambda kind, payload: published.append((kind, payload)))

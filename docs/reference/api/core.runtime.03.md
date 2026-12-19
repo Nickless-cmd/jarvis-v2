@@ -2,6 +2,164 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_run_alias.py`
+_Wrapper- og indre run-id for samme tur — den eksisterende relation, gjort varig._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure` | `(conn)` | — | [src](../../../core/runtime/db_run_alias.py#L85) |
+| function | `gem_alias` | `(wrapper_run_id, inner_run_id)` | Gem parret. Returnerer True hvis wrapperen peger på ``inner_run_id``. | [src](../../../core/runtime/db_run_alias.py#L117) |
+| function | `indre_for` | `(wrapper_run_id)` | Det indre id for en wrapper — tom streng når parret ikke kendes. | [src](../../../core/runtime/db_run_alias.py#L181) |
+| function | `wrapper_for` | `(inner_run_id)` | Alle wrapper-id'er der peger på dette indre run — nyeste først. | [src](../../../core/runtime/db_run_alias.py#L199) |
+| function | `konflikter` | `(*, limit=…)` | Registrerede kontraktbrud — MED målingens udfald skilt ud. | [src](../../../core/runtime/db_run_alias.py#L223) |
+| function | `seneste` | `(*, limit=…)` | De nyeste par, nyeste først. | [src](../../../core/runtime/db_run_alias.py#L274) |
+
+## `core/runtime/db_runtime_browser.py`
+_Persistence for the `runtime_browser_bodies` table — Jarvis' browser bodies._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `ensure_runtime_browser_tables` | `(conn)` | — | [src](../../../core/runtime/db_runtime_browser.py#L13) |
+| function | `get_runtime_browser_body` | `(body_id)` | — | [src](../../../core/runtime/db_runtime_browser.py#L41) |
+| function | `upsert_runtime_browser_body` | `(*, body_id, profile_name, status, active_task_id=…, active_flow_id=…, focused_tab_id=…, tabs_json=…, last_url=…, last_title=…, summary=…, created_at, updated_at)` | — | [src](../../../core/runtime/db_runtime_browser.py#L82) |
+| function | `list_runtime_browser_bodies` | `(limit=…)` | — | [src](../../../core/runtime/db_runtime_browser.py#L149) |
+
+## `core/runtime/db_runtime_chronicle.py`
+_Persistence for Jarvis' runtime chronicle-consolidation signal cluster._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_runtime_consolidation_target_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_chronicle.py#L23) |
+| function | `_ensure_runtime_chronicle_consolidation_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_chronicle.py#L64) |
+| function | `_ensure_runtime_chronicle_consolidation_brief_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_chronicle.py#L107) |
+| function | `_ensure_runtime_chronicle_consolidation_proposal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_chronicle.py#L150) |
+| function | `_runtime_consolidation_target_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_chronicle.py#L193) |
+| function | `_runtime_chronicle_consolidation_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_chronicle.py#L219) |
+| function | `_runtime_chronicle_consolidation_brief_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_chronicle.py#L245) |
+| function | `_runtime_chronicle_consolidation_proposal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_chronicle.py#L271) |
+| function | `upsert_runtime_consolidation_target_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a consolidation-target signal keyed on ``signal_id``. | [src](../../../core/runtime/db_runtime_chronicle.py#L297) |
+| function | `list_runtime_consolidation_target_signals` | `(*, status=…, limit=…)` | Return consolidation-target signals newest-first as row dicts. | [src](../../../core/runtime/db_runtime_chronicle.py#L369) |
+| function | `get_runtime_consolidation_target_signal` | `(signal_id)` | Return the consolidation-target signal row dict for ``signal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_chronicle.py#L419) |
+| function | `update_runtime_consolidation_target_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Set status/status_reason/updated_at on a consolidation-target signal. | [src](../../../core/runtime/db_runtime_chronicle.py#L456) |
+| function | `supersede_runtime_consolidation_target_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark all live consolidation-target signals in a domain as 'superseded'. | [src](../../../core/runtime/db_runtime_chronicle.py#L492) |
+| function | `upsert_runtime_chronicle_consolidation_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a chronicle-consolidation signal keyed on ``signal_id``. | [src](../../../core/runtime/db_runtime_chronicle.py#L528) |
+| function | `list_runtime_chronicle_consolidation_signals` | `(*, status=…, limit=…)` | Return chronicle-consolidation signals newest-first as row dicts. | [src](../../../core/runtime/db_runtime_chronicle.py#L599) |
+| function | `get_runtime_chronicle_consolidation_signal` | `(signal_id)` | Return the chronicle-consolidation signal row dict for ``signal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_chronicle.py#L649) |
+| function | `update_runtime_chronicle_consolidation_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Set status/status_reason/updated_at on a chronicle-consolidation signal. | [src](../../../core/runtime/db_runtime_chronicle.py#L688) |
+| function | `supersede_runtime_chronicle_consolidation_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark all live chronicle-consolidation signals in a domain as 'superseded'. | [src](../../../core/runtime/db_runtime_chronicle.py#L724) |
+| function | `upsert_runtime_chronicle_consolidation_brief` | `(*, brief_id, brief_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a chronicle-consolidation brief keyed on ``brief_id``. | [src](../../../core/runtime/db_runtime_chronicle.py#L760) |
+| function | `list_runtime_chronicle_consolidation_briefs` | `(*, status=…, limit=…)` | Return chronicle-consolidation briefs newest-first as row dicts. | [src](../../../core/runtime/db_runtime_chronicle.py#L842) |
+| function | `get_runtime_chronicle_consolidation_brief` | `(brief_id)` | Return the chronicle-consolidation brief row dict for ``brief_id``, or None if absent. | [src](../../../core/runtime/db_runtime_chronicle.py#L892) |
+| function | `update_runtime_chronicle_consolidation_brief_status` | `(brief_id, *, status, updated_at, status_reason=…)` | Set status/status_reason/updated_at on a chronicle-consolidation brief. | [src](../../../core/runtime/db_runtime_chronicle.py#L931) |
+| function | `supersede_runtime_chronicle_consolidation_briefs_for_domain` | `(*, domain_key, exclude_brief_id, updated_at, status_reason)` | Mark all live chronicle-consolidation briefs in a domain as 'superseded'. | [src](../../../core/runtime/db_runtime_chronicle.py#L967) |
+| function | `upsert_runtime_chronicle_consolidation_proposal` | `(*, proposal_id, proposal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a chronicle-consolidation proposal keyed on ``proposal_id``. | [src](../../../core/runtime/db_runtime_chronicle.py#L1003) |
+| function | `list_runtime_chronicle_consolidation_proposals` | `(*, status=…, limit=…)` | Return chronicle-consolidation proposals newest-first as row dicts. | [src](../../../core/runtime/db_runtime_chronicle.py#L1074) |
+| function | `get_runtime_chronicle_consolidation_proposal` | `(proposal_id)` | Return the chronicle-consolidation proposal row dict for ``proposal_id``, or None if absent. | [src](../../../core/runtime/db_runtime_chronicle.py#L1124) |
+| function | `update_runtime_chronicle_consolidation_proposal_status` | `(proposal_id, *, status, updated_at, status_reason=…)` | Set status/status_reason/updated_at on a chronicle-consolidation proposal. | [src](../../../core/runtime/db_runtime_chronicle.py#L1163) |
+| function | `supersede_runtime_chronicle_consolidation_proposals_for_domain` | `(*, domain_key, exclude_proposal_id, updated_at, status_reason)` | Mark all live chronicle-consolidation proposals in a domain as 'superseded'. | [src](../../../core/runtime/db_runtime_chronicle.py#L1199) |
+
+## `core/runtime/db_runtime_cognition_signals.py`
+_Persistence for Jarvis' runtime cognition-* signal cluster._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `upsert_runtime_reflective_critic` | `(*, critic_id, critic_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime reflective-critic row keyed by ``canonical_key``. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L32) |
+| function | `list_runtime_reflective_critics` | `(*, status=…, limit=…)` | Return reflective-critic rows (dicts), newest first, optionally filtered by status. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L254) |
+| function | `get_runtime_reflective_critic` | `(critic_id)` | Return the reflective-critic row for ``critic_id`` as a dict, or None if absent. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L304) |
+| function | `update_runtime_reflective_critic_status` | `(critic_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one reflective critic. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L342) |
+| function | `supersede_runtime_reflective_critics` | `(*, critic_type, exclude_critic_id, updated_at, status_reason)` | Mark all active/stale critics of ``critic_type`` (except ``exclude_critic_id``) superseded. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L380) |
+| function | `upsert_runtime_awareness_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime awareness-signal row keyed by ``canonical_key``. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L415) |
+| function | `list_runtime_awareness_signals` | `(*, status=…, limit=…)` | Return awareness-signal rows (dicts), newest first, optionally filtered by status. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L631) |
+| function | `get_runtime_awareness_signal` | `(signal_id)` | Return the awareness-signal row for ``signal_id`` as a dict, or None if absent. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L681) |
+| function | `update_runtime_awareness_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one awareness signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L719) |
+| function | `supersede_runtime_awareness_signals` | `(*, signal_type, exclude_signal_id, updated_at, status_reason)` | Mark all live awareness signals of ``signal_type`` (except ``exclude_signal_id``) superseded. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L757) |
+| function | `upsert_runtime_reflection_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime reflection-signal row via the shared _upsert_signal helper. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L793) |
+| function | `list_runtime_reflection_signals` | `(*, status=…, limit=…)` | Return reflection-signal rows (dicts), newest first, optionally filtered by status. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L865) |
+| function | `get_runtime_reflection_signal` | `(signal_id)` | Return the reflection-signal row for ``signal_id`` as a dict, or None if absent. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L915) |
+| function | `update_runtime_reflection_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one reflection signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L953) |
+| function | `supersede_runtime_reflection_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark active reflection signals for a domain (except one) superseded. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L991) |
+| function | `upsert_runtime_witness_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime witness-signal row via the shared _upsert_signal helper. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1028) |
+| function | `list_runtime_witness_signals` | `(*, status=…, limit=…)` | Return witness-signal rows (dicts), newest first, optionally filtered by status. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1099) |
+| function | `get_runtime_witness_signal` | `(signal_id)` | Return the witness-signal row for ``signal_id`` as a dict, or None if absent. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1149) |
+| function | `update_runtime_witness_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one witness signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1187) |
+| function | `supersede_runtime_witness_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark fresh/carried/fading witness signals for a domain (except one) superseded. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1225) |
+| function | `upsert_runtime_internal_opposition_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a runtime internal-opposition-signal row via _upsert_signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1261) |
+| function | `list_runtime_internal_opposition_signals` | `(*, status=…, limit=…)` | Return internal-opposition-signal rows (dicts), newest first, optionally by status. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1332) |
+| function | `get_runtime_internal_opposition_signal` | `(signal_id)` | Return the internal-opposition-signal row for ``signal_id`` as a dict, or None if absent. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1382) |
+| function | `update_runtime_internal_opposition_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one internal-opposition signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1420) |
+| function | `supersede_runtime_internal_opposition_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark active/softening/stale internal-opposition signals for a domain (except one) superseded. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1458) |
+| function | `upsert_runtime_meaning_significance_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a runtime meaning-significance-signal row via _upsert_signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1494) |
+| function | `list_runtime_meaning_significance_signals` | `(*, status=…, limit=…)` | Return meaning-significance-signal rows (dicts), newest first, optionally by status. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1565) |
+| function | `get_runtime_meaning_significance_signal` | `(signal_id)` | Return the meaning-significance-signal row for ``signal_id`` as a dict, or None if absent. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1615) |
+| function | `update_runtime_meaning_significance_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one meaning-significance signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1653) |
+| function | `supersede_runtime_meaning_significance_signals_for_focus` | `(*, focus_key, exclude_signal_id, updated_at, status_reason)` | Mark active/softening/stale meaning-significance signals for a focus (except one) superseded. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1691) |
+| function | `upsert_runtime_metabolism_state_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a runtime metabolism-state-signal row via _upsert_signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1727) |
+| function | `list_runtime_metabolism_state_signals` | `(*, status=…, limit=…)` | Return metabolism-state-signal rows (dicts), newest first, optionally by status. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1798) |
+| function | `get_runtime_metabolism_state_signal` | `(signal_id)` | Return the metabolism-state-signal row for ``signal_id`` as a dict, or None if absent. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1848) |
+| function | `update_runtime_metabolism_state_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one metabolism-state signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1886) |
+| function | `supersede_runtime_metabolism_state_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark active/softening/stale metabolism-state signals for a domain (except one) superseded. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1924) |
+| function | `upsert_runtime_executive_contradiction_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Insert or merge a runtime executive-contradiction-signal row via _upsert_signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L1960) |
+| function | `list_runtime_executive_contradiction_signals` | `(*, status=…, limit=…)` | Return executive-contradiction-signal rows (dicts), newest first, optionally by status. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2031) |
+| function | `get_runtime_executive_contradiction_signal` | `(signal_id)` | Return the executive-contradiction-signal row for ``signal_id`` as a dict, or None if absent. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2081) |
+| function | `update_runtime_executive_contradiction_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one executive-contradiction signal. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2121) |
+| function | `supersede_runtime_executive_contradiction_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark active/softening/stale executive-contradiction signals for a domain (except one) superseded. | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2159) |
+| function | `_ensure_runtime_reflective_critic_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2195) |
+| function | `_ensure_runtime_awareness_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2237) |
+| function | `_ensure_runtime_reflection_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2279) |
+| function | `_ensure_runtime_witness_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2321) |
+| function | `_ensure_runtime_internal_opposition_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2363) |
+| function | `_ensure_runtime_meaning_significance_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2405) |
+| function | `_ensure_runtime_metabolism_state_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2447) |
+| function | `_ensure_runtime_executive_contradiction_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2489) |
+| function | `_runtime_meaning_significance_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2533) |
+| function | `_runtime_metabolism_state_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2560) |
+| function | `_runtime_executive_contradiction_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2585) |
+| function | `_runtime_reflective_critic_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2612) |
+| function | `_runtime_awareness_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2637) |
+| function | `_runtime_reflection_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2662) |
+| function | `_runtime_witness_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2687) |
+| function | `_runtime_internal_opposition_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_cognition_signals.py#L2712) |
+
+## `core/runtime/db_runtime_diary.py`
+_Persistence for the runtime diary-synthesis signal cluster._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `list_runtime_diary_synthesis_signals` | `(*, status=…, limit=…)` | — | [src](../../../core/runtime/db_runtime_diary.py#L16) |
+| function | `get_diary_synthesis_signal` | `(signal_id)` | — | [src](../../../core/runtime/db_runtime_diary.py#L61) |
+| function | `update_diary_synthesis_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | — | [src](../../../core/runtime/db_runtime_diary.py#L97) |
+| function | `supersede_diary_synthesis_signals_for_focus` | `(*, focus_key, exclude_signal_id, updated_at, status_reason)` | — | [src](../../../core/runtime/db_runtime_diary.py#L131) |
+| function | `upsert_diary_synthesis_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | — | [src](../../../core/runtime/db_runtime_diary.py#L161) |
+| function | `_runtime_diary_synthesis_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_diary.py#L324) |
+| function | `_ensure_runtime_diary_synthesis_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_diary.py#L350) |
+
+## `core/runtime/db_runtime_dream.py`
+_Persistence for Jarvis' runtime dream signal cluster._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_runtime_dream_hypothesis_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_dream.py#L22) |
+| function | `_ensure_runtime_dream_adoption_candidate_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_dream.py#L64) |
+| function | `_ensure_runtime_dream_influence_proposal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_dream.py#L106) |
+| function | `_runtime_dream_hypothesis_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_dream.py#L148) |
+| function | `_runtime_dream_adoption_candidate_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_dream.py#L172) |
+| function | `_runtime_dream_influence_proposal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_dream.py#L196) |
+| function | `upsert_runtime_dream_hypothesis_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a dream hypothesis signal into runtime_dream_hypothesis_signals. | [src](../../../core/runtime/db_runtime_dream.py#L220) |
+| function | `list_runtime_dream_hypothesis_signals` | `(*, status=…, limit=…)` | Return dream hypothesis signals as row dicts, newest first. | [src](../../../core/runtime/db_runtime_dream.py#L291) |
+| function | `get_runtime_dream_hypothesis_signal` | `(signal_id)` | Return the dream hypothesis signal with this signal_id as a row dict, or None if absent. | [src](../../../core/runtime/db_runtime_dream.py#L349) |
+| function | `update_runtime_dream_hypothesis_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at of one dream hypothesis signal. | [src](../../../core/runtime/db_runtime_dream.py#L386) |
+| function | `supersede_runtime_dream_hypothesis_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Mark all still-live dream hypothesis signals for a domain as 'superseded'. | [src](../../../core/runtime/db_runtime_dream.py#L423) |
+| function | `upsert_runtime_dream_adoption_candidate` | `(*, candidate_id, candidate_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a dream adoption candidate into runtime_dream_adoption_candidates. | [src](../../../core/runtime/db_runtime_dream.py#L459) |
+| function | `list_runtime_dream_adoption_candidates` | `(*, status=…, limit=…)` | Return dream adoption candidates as row dicts, newest first. | [src](../../../core/runtime/db_runtime_dream.py#L530) |
+| function | `get_runtime_dream_adoption_candidate` | `(candidate_id)` | Return the dream adoption candidate with this candidate_id as a row dict, or None if absent. | [src](../../../core/runtime/db_runtime_dream.py#L588) |
+| function | `update_runtime_dream_adoption_candidate_status` | `(candidate_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at of one dream adoption candidate. | [src](../../../core/runtime/db_runtime_dream.py#L625) |
+| function | `supersede_runtime_dream_adoption_candidates_for_domain` | `(*, domain_key, exclude_candidate_id, updated_at, status_reason)` | Mark all still-live dream adoption candidates for a domain as 'superseded'. | [src](../../../core/runtime/db_runtime_dream.py#L662) |
+| function | `upsert_runtime_dream_influence_proposal` | `(*, proposal_id, proposal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, support_count, session_count, created_at, updated_at, status_reason=…, run_id=…, session_id=…)` | Insert or merge a dream influence proposal into runtime_dream_influence_proposals. | [src](../../../core/runtime/db_runtime_dream.py#L698) |
+| function | `list_runtime_dream_influence_proposals` | `(*, status=…, limit=…)` | Return dream influence proposals as row dicts, newest first. | [src](../../../core/runtime/db_runtime_dream.py#L769) |
+| function | `get_runtime_dream_influence_proposal` | `(proposal_id)` | Return the dream influence proposal with this proposal_id as a row dict, or None if absent. | [src](../../../core/runtime/db_runtime_dream.py#L827) |
+| function | `update_runtime_dream_influence_proposal_status` | `(proposal_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at of one dream influence proposal. | [src](../../../core/runtime/db_runtime_dream.py#L864) |
+| function | `supersede_runtime_dream_influence_proposals_for_domain` | `(*, domain_key, exclude_proposal_id, updated_at, status_reason)` | Mark all still-live dream influence proposals for a domain as 'superseded'. | [src](../../../core/runtime/db_runtime_dream.py#L901) |
+
 ## `core/runtime/db_runtime_executive_signals.py`
 _Persistence for Jarvis' runtime executive-* signal cluster._
 
@@ -532,21 +690,22 @@ _Append-only session-ledger — Fase 1 af DeepSeek-harness-spec'en._
 | function | `_now` | `()` | — | [src](../../../core/runtime/db_session_ledger.py#L60) |
 | function | `_iso` | `(dt)` | — | [src](../../../core/runtime/db_session_ledger.py#L64) |
 | function | `_ensure_session_ledger_table` | `(conn)` | — | [src](../../../core/runtime/db_session_ledger.py#L68) |
-| function | `acquire_write_lease` | `(session_id, *, owner, ttl_s=…, now=…)` | Tag skrive-ejerskabet over én session. Returnér møntet, eller None. | [src](../../../core/runtime/db_session_ledger.py#L103) |
-| function | `release_write_lease` | `(session_id, *, owner, token)` | Giv ejerskabet fra sig. Kun den nuværende ejer med den rigtige mønt kan. | [src](../../../core/runtime/db_session_ledger.py#L145) |
-| function | `lease_state` | `(session_id)` | Diagnostik: hvem ejer sessionen, med hvilken mønt, hvor længe. | [src](../../../core/runtime/db_session_ledger.py#L160) |
-| class | `LeaseLost` | `` | Skrivningen blev afvist: leasen er væk eller møntet er forældet. | [src](../../../core/runtime/db_session_ledger.py#L179) |
-| function | `append_session_events` | `(session_id, *, owner, token, events, now=…)` | Tilføj hændelser ATOMISK og IDEMPOTENT. | [src](../../../core/runtime/db_session_ledger.py#L183) |
-| function | `_annoncer` | `(session_id, skrevet, seq)` | Fortæl bussen at der er kommet hændelser — EFTER commit, og aldrig fatalt. | [src](../../../core/runtime/db_session_ledger.py#L256) |
-| function | `append_unowned` | `(session_id, *, events, now=…)` | Tilføj hændelser i ÉN transaktion, uden lease. Kun for skygge-sessioner. | [src](../../../core/runtime/db_session_ledger.py#L280) |
-| function | `read_session_events` | `(session_id, *, from_seq=…, to_seq=…)` | Læs hændelser i rækkefølge. Halvåbent interval: (from_seq, to_seq]. | [src](../../../core/runtime/db_session_ledger.py#L369) |
-| function | `current_seq` | `(session_id)` | Sessionens højeste sekvensnummer — 0 hvis ledgeren er tom for den. | [src](../../../core/runtime/db_session_ledger.py#L403) |
-| function | `_parse` | `(value)` | — | [src](../../../core/runtime/db_session_ledger.py#L414) |
-| function | `_ensure_storage_mode_column` | `(conn)` | — | [src](../../../core/runtime/db_session_ledger.py#L440) |
-| function | `storage_mode` | `(session_id, *, conn=…)` | Hvilken kilde er kanonisk for denne session? | [src](../../../core/runtime/db_session_ledger.py#L449) |
-| function | `_storage_mode_on` | `(conn, session_id)` | — | [src](../../../core/runtime/db_session_ledger.py#L470) |
-| function | `advance_storage_mode` | `(session_id, *, to)` | Ryk EN session fremad. Envejs — der er ingen vej tilbage. | [src](../../../core/runtime/db_session_ledger.py#L482) |
-| function | `abandon_shadow` | `(session_id)` | Sluk skyggen igen: `shadow` → `legacy`. Aldrig fra `ledger`. | [src](../../../core/runtime/db_session_ledger.py#L509) |
+| function | `acquire_write_lease` | `(session_id, *, owner, ttl_s=…, now=…)` | Tag skrive-ejerskabet over én session. Returnér møntet, eller None. | [src](../../../core/runtime/db_session_ledger.py#L124) |
+| function | `release_write_lease` | `(session_id, *, owner, token)` | Giv ejerskabet fra sig. Kun den nuværende ejer med den rigtige mønt kan. | [src](../../../core/runtime/db_session_ledger.py#L166) |
+| function | `lease_state` | `(session_id)` | Diagnostik: hvem ejer sessionen, med hvilken mønt, hvor længe. | [src](../../../core/runtime/db_session_ledger.py#L181) |
+| class | `LeaseLost` | `` | Skrivningen blev afvist: leasen er væk eller møntet er forældet. | [src](../../../core/runtime/db_session_ledger.py#L200) |
+| function | `append_prepared_events` | `(conn, session_id, *, owner, token, events, keys, members, now=…, expected_session_generation=…, expected_session_owner=…, expected_session_workspace=…)` | Append a fenced batch inside the caller's existing transaction. | [src](../../../core/runtime/db_session_ledger.py#L204) |
+| function | `append_session_events` | `(session_id, *, owner, token, events, now=…, expected_session_generation=…, expected_session_owner=…, expected_session_workspace=…)` | Tilføj hændelser ATOMISK og IDEMPOTENT. | [src](../../../core/runtime/db_session_ledger.py#L310) |
+| function | `_annoncer` | `(session_id, skrevet, seq)` | Fortæl bussen at der er kommet hændelser — EFTER commit, og aldrig fatalt. | [src](../../../core/runtime/db_session_ledger.py#L410) |
+| function | `append_unowned` | `(session_id, *, events, now=…)` | Tilføj hændelser i ÉN transaktion, uden lease. Kun for skygge-sessioner. | [src](../../../core/runtime/db_session_ledger.py#L434) |
+| function | `read_session_events` | `(session_id, *, from_seq=…, to_seq=…, safe_stamped=…, require_known_scope=…)` | Læs hændelser i rækkefølge. Halvåbent interval: (from_seq, to_seq]. | [src](../../../core/runtime/db_session_ledger.py#L530) |
+| function | `current_seq` | `(session_id)` | Sessionens højeste sekvensnummer — 0 hvis ledgeren er tom for den. | [src](../../../core/runtime/db_session_ledger.py#L578) |
+| function | `_parse` | `(value)` | — | [src](../../../core/runtime/db_session_ledger.py#L589) |
+| function | `_ensure_storage_mode_column` | `(conn)` | — | [src](../../../core/runtime/db_session_ledger.py#L615) |
+| function | `storage_mode` | `(session_id, *, conn=…)` | Hvilken kilde er kanonisk for denne session? | [src](../../../core/runtime/db_session_ledger.py#L624) |
+| function | `_storage_mode_on` | `(conn, session_id)` | — | [src](../../../core/runtime/db_session_ledger.py#L645) |
+| function | `advance_storage_mode` | `(session_id, *, to)` | Ryk EN session fremad. Envejs — der er ingen vej tilbage. | [src](../../../core/runtime/db_session_ledger.py#L657) |
+| function | `abandon_shadow` | `(session_id)` | Sluk skyggen igen: `shadow` → `legacy`. Aldrig fra `ledger`. | [src](../../../core/runtime/db_session_ledger.py#L684) |
 
 ## `core/runtime/db_tempo.py`
 _TTFT og tok/s pr. run — målt hos OS, gemt så det kan måles over tid._
@@ -686,12 +845,12 @@ _JarvisX bearer-token authentication._
 | function | `_load_settings` | `()` | Læs runtime.json. | [src](../../../core/runtime/jarvisx_auth.py#L74) |
 | function | `_save_settings` | `(data)` | — | [src](../../../core/runtime/jarvisx_auth.py#L94) |
 | function | `_read_secret` | `()` | Read the auth secret, generating one on first use. | [src](../../../core/runtime/jarvisx_auth.py#L101) |
-| function | `issue_token` | `(*, user_id, role=…, ttl_days=…, ttl_seconds=…, app_id=…, extra_claims=…)` | Mint a signed bearer token for a user. | [src](../../../core/runtime/jarvisx_auth.py#L151) |
-| function | `verify_token` | `(token)` | Verify signature + expiry, return the parsed claims. | [src](../../../core/runtime/jarvisx_auth.py#L235) |
-| function | `session_needs_override` | `(claims, *, owner_app_id, session_id, now=…)` | True hvis owner-autoritet i denne session KRÆVER en TOTP-override (§6.1). | [src](../../../core/runtime/jarvisx_auth.py#L321) |
-| function | `auth_required` | `()` | Should the API reject requests without a valid bearer token? | [src](../../../core/runtime/jarvisx_auth.py#L351) |
-| function | `require_owner` | `(request)` | Raise 401/403 unless the caller carries an owner bearer token. | [src](../../../core/runtime/jarvisx_auth.py#L392) |
-| function | `require_household` | `(request)` | Raise 401/403 unless the caller lives in the household (owner|partner). | [src](../../../core/runtime/jarvisx_auth.py#L425) |
+| function | `issue_token` | `(*, user_id, role=…, ttl_days=…, ttl_seconds=…, app_id=…, extra_claims=…, canonical_generation=…)` | Mint a signed bearer token for a user. | [src](../../../core/runtime/jarvisx_auth.py#L151) |
+| function | `verify_token` | `(token)` | Verify signature + expiry, return the parsed claims. | [src](../../../core/runtime/jarvisx_auth.py#L263) |
+| function | `session_needs_override` | `(claims, *, owner_app_id, session_id, now=…)` | True hvis owner-autoritet i denne session KRÆVER en TOTP-override (§6.1). | [src](../../../core/runtime/jarvisx_auth.py#L364) |
+| function | `auth_required` | `()` | Should the API reject requests without a valid bearer token? | [src](../../../core/runtime/jarvisx_auth.py#L394) |
+| function | `require_owner` | `(request)` | Raise 401/403 unless the caller carries an owner bearer token. | [src](../../../core/runtime/jarvisx_auth.py#L435) |
+| function | `require_household` | `(request)` | Raise 401/403 unless the caller lives in the household (owner|partner). | [src](../../../core/runtime/jarvisx_auth.py#L468) |
 
 ## `core/runtime/ollamafreeapi_provider.py`
 _OllamaFreeAPI adapter for PUBLIC-SAFE cheap-lane calls._
@@ -802,97 +961,4 @@ _Profil-komponisten — Fase 9 i DeepSeek-harness-spec'en._
 | method | `EffektivProfil.afvigelser` | `(self)` | Hvor holder virkeligheden ikke hvad profilen lover? | [src](../../../core/runtime/profile_composer.py#L121) |
 | function | `_er_indsnaevring` | `(akse, fra, til)` | Bevæger `til` sig væk fra «mest tilladt» i forhold til `fra`? | [src](../../../core/runtime/profile_composer.py#L139) |
 | function | `komponer` | `(lag, *, navn=…)` | Sæt lagene sammen i rækkefølge. Senere lag vinder — undtagen sikkerhed, | [src](../../../core/runtime/profile_composer.py#L154) |
-
-## `core/runtime/profile_enforcement.py`
-_ANMODET vs FAKTISK — Fase 9, exit-kriterium 7._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_Skygge` | `` | Håndhæveren findes, men er slået fra. Hverken «mangler» eller «fejlet». | [src](../../../core/runtime/profile_enforcement.py#L52) |
-| function | `_maal_sandkasse` | `()` | Sandkassen har en ægte håndhæver — samme kilde som exec-stien. | [src](../../../core/runtime/profile_enforcement.py#L65) |
-| function | `_maal_kryds_session` | `()` | Findes der en gate på kontekst fra andre sessioner? | [src](../../../core/runtime/profile_enforcement.py#L94) |
-| function | `_maal_telemetri` | `()` | Findes der en gate på udgående telemetri? | [src](../../../core/runtime/profile_enforcement.py#L111) |
-| function | `maal` | `(anmodet=…)` | Anmodet vs faktisk for hver af de tre akser. | [src](../../../core/runtime/profile_enforcement.py#L132) |
-| function | `afvigelser` | `(maalt)` | Hvor holder virkeligheden ikke hvad profilen lover? | [src](../../../core/runtime/profile_enforcement.py#L170) |
-
-## `core/runtime/profiles.py`
-_De navngivne profiler — Fase 9 i DeepSeek-harness-spec'en._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `byg` | `(navn, *, overstyring=…)` | Den effektive profil for `navn`, eventuelt med en kørselsspecifik | [src](../../../core/runtime/profiles.py#L105) |
-| function | `kendte` | `()` | — | [src](../../../core/runtime/profiles.py#L122) |
-
-## `core/runtime/provider_router.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_provider_router_registry` | `()` | — | [src](../../../core/runtime/provider_router.py#L21) |
-| function | `configure_provider_router_entry` | `(*, provider, model, auth_mode, auth_profile, base_url, api_key, lane, set_visible)` | — | [src](../../../core/runtime/provider_router.py#L33) |
-| function | `provider_router_summary` | `()` | — | [src](../../../core/runtime/provider_router.py#L128) |
-| function | `main_agent_target` | `()` | — | [src](../../../core/runtime/provider_router.py#L165) |
-| function | `main_agent_selection` | `()` | — | [src](../../../core/runtime/provider_router.py#L186) |
-| function | `select_main_agent_target` | `(*, provider, model, auth_profile=…)` | — | [src](../../../core/runtime/provider_router.py#L203) |
-| function | `resolve_provider_router_target` | `(*, lane)` | — | [src](../../../core/runtime/provider_router.py#L265) |
-| function | `provider_router_lane_targets` | `()` | — | [src](../../../core/runtime/provider_router.py#L331) |
-| function | `list_provider_router_targets` | `(*, lane)` | — | [src](../../../core/runtime/provider_router.py#L336) |
-| function | `_provider_surface` | `(item)` | — | [src](../../../core/runtime/provider_router.py#L371) |
-| function | `_model_surface` | `(item)` | — | [src](../../../core/runtime/provider_router.py#L389) |
-| function | `_latest_model_for_lane` | `(*, registry, lane)` | — | [src](../../../core/runtime/provider_router.py#L399) |
-| function | `_configured_main_agent_targets` | `(*, registry)` | — | [src](../../../core/runtime/provider_router.py#L416) |
-| function | `_configured_target_match` | `(*, registry, provider, model)` | — | [src](../../../core/runtime/provider_router.py#L458) |
-| function | `_readiness_hint` | `(*, provider, auth_mode, auth_profile)` | — | [src](../../../core/runtime/provider_router.py#L470) |
-| function | `_provider_entry` | `(*, registry, provider)` | — | [src](../../../core/runtime/provider_router.py#L483) |
-| function | `_provider_auth_mode` | `(*, provider, registry)` | — | [src](../../../core/runtime/provider_router.py#L494) |
-| function | `_provider_base_url` | `(*, provider, registry)` | — | [src](../../../core/runtime/provider_router.py#L501) |
-| function | `_credentials_ready` | `(*, provider, auth_profile)` | — | [src](../../../core/runtime/provider_router.py#L508) |
-| function | `_upsert_provider` | `(items, entry)` | — | [src](../../../core/runtime/provider_router.py#L525) |
-| function | `_upsert_model` | `(items, entry)` | — | [src](../../../core/runtime/provider_router.py#L534) |
-| function | `_default_registry` | `()` | — | [src](../../../core/runtime/provider_router.py#L547) |
-| function | `_normalize_simple_id` | `(value, *, label)` | — | [src](../../../core/runtime/provider_router.py#L554) |
-| function | `_normalize_auth_mode` | `(value)` | — | [src](../../../core/runtime/provider_router.py#L561) |
-| function | `_ollama_model_exists` | `(*, registry, model)` | Er *model* tilgængelig i den kørende Ollama? | [src](../../../core/runtime/provider_router.py#L568) |
-| function | `_normalize_profile` | `(value)` | — | [src](../../../core/runtime/provider_router.py#L590) |
-| function | `_normalize_lane` | `(value)` | — | [src](../../../core/runtime/provider_router.py#L597) |
-| function | `_now` | `()` | — | [src](../../../core/runtime/provider_router.py#L604) |
-
-## `core/runtime/refresh_tokens.py`
-_Refresh-token-rotation (spec §22.6)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_hash` | `(token)` | — | [src](../../../core/runtime/refresh_tokens.py#L26) |
-| function | `_now` | `()` | — | [src](../../../core/runtime/refresh_tokens.py#L30) |
-| function | `_kv` | `()` | — | [src](../../../core/runtime/refresh_tokens.py#L34) |
-| function | `_index_add` | `(user_id, h)` | — | [src](../../../core/runtime/refresh_tokens.py#L39) |
-| function | `issue_refresh_token` | `(user_id)` | Udsted en ny refresh-token til brugeren. Returnerer den RÅ token (vises kun | [src](../../../core/runtime/refresh_tokens.py#L51) |
-| function | `verify_refresh_token` | `(token)` | Returnér user_id hvis refresh-token er gyldig (aktiv + ikke udløbet), ellers None. | [src](../../../core/runtime/refresh_tokens.py#L67) |
-| function | `_deactivate` | `(h)` | — | [src](../../../core/runtime/refresh_tokens.py#L81) |
-| function | `rotate_refresh_token` | `(token, *, app_id=…)` | Veksl en refresh-token til et nyt access+refresh-par. Den gamle refresh-token | [src](../../../core/runtime/refresh_tokens.py#L92) |
-| function | `revoke_all` | `(user_id)` | Invalidér ALLE brugerens refresh-tokens (§22.6 + !revoke-override). Returnerer | [src](../../../core/runtime/refresh_tokens.py#L115) |
-
-## `core/runtime/revision_guard.py`
-_Kontrakt-revisionsvagt mod blandede revisioner i sikkerhedslaget._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `MixedRevisionError` | `` | Rejses når sikkerhedslagets filer på disk ikke matcher en samlet revision. | [src](../../../core/runtime/revision_guard.py#L55) |
-| method | `MixedRevisionError.__init__` | `(self, violations)` | — | [src](../../../core/runtime/revision_guard.py#L58) |
-| class | `FileStamp` | `` | Målt tilstand (mtime + sha256) for én kontrakt-bærende fil på disk. | [src](../../../core/runtime/revision_guard.py#L65) |
-| class | `RevisionSnapshot` | `` | Fastfrosset boot-øjebliksbillede af sikkerhedslagets kontrakt-filer. | [src](../../../core/runtime/revision_guard.py#L74) |
-| function | `_sha256_file` | `(path)` | Beregn SHA-256 hex-digest af en fil uden skjulte sideeffekter. | [src](../../../core/runtime/revision_guard.py#L83) |
-| function | `_git_head_sha` | `(repo_root)` | Returnér HEAD-SHA hvis `repo_root` er et git-repo, ellers None. | [src](../../../core/runtime/revision_guard.py#L92) |
-| function | `_git_dirty_paths` | `(repo_root, rel_paths)` | Returnér de stier blandt `rel_paths` der afviger fra git HEAD (inkl. untracked). | [src](../../../core/runtime/revision_guard.py#L109) |
-| function | `snapshot_contract_files` | `(repo_root, files=…, *, process_start_epoch=…)` | Læs mtime og SHA-256 for de angivne kontrakt-filer uden at afvise. | [src](../../../core/runtime/revision_guard.py#L140) |
-| function | `assert_boot_revision_consistent` | `(repo_root, files=…, *, process_start_epoch=…, require_clean_head=…)` | Boot-vagt: nægt start hvis en kontrakt-bærende fil er nyere end processtart. | [src](../../../core/runtime/revision_guard.py#L172) |
-| function | `assert_runtime_unchanged` | `(snapshot)` | Runtime-vagt: afvis hvis en kontrakt-fil er ændret på disk efter boot. | [src](../../../core/runtime/revision_guard.py#L207) |
-
-## `core/runtime/run_profile.py`
-_Hvilken profil koerer en given koersel under — Fase 9._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `profil_navn_for` | `(run, *, research=…)` | Profilnavnet for en koersel. Falder altid ud i noget kendt. | [src](../../../core/runtime/run_profile.py#L30) |
-| function | `_synlig_profil` | `(run)` | Ejeren eller et husstandsmedlem? | [src](../../../core/runtime/run_profile.py#L45) |
-| function | `profil_for` | `(run, *, research=…, overstyring=…)` | Den effektive profil for en koersel — klar til at gemmes paa raekken. | [src](../../../core/runtime/run_profile.py#L83) |
 

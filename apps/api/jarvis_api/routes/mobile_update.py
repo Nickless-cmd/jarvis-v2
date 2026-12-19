@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -42,7 +43,7 @@ async def mobile_latest() -> dict:
 
 
 @router.get("/mobile/download")
-async def mobile_download() -> FileResponse:
+async def mobile_download(version_code: int | None = None, sha256: str | None = None) -> FileResponse:
     if not _current_user():
         raise HTTPException(status_code=401, detail="auth required")
     manifest = _mobile_dir() / "latest.json"
@@ -51,6 +52,11 @@ async def mobile_download() -> FileResponse:
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
         filename = Path(str(data.get("filename") or "")).name
+        if version_code is not None or sha256 is not None:
+            if version_code is None or version_code <= 0 or not sha256 or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+                raise HTTPException(status_code=400, detail="invalid release pin")
+            if data.get("version_code") != version_code or data.get("sha256") != sha256:
+                raise HTTPException(status_code=409, detail="release changed")
     except (ValueError, OSError):
         raise HTTPException(status_code=404, detail="bad manifest")
     if not filename:

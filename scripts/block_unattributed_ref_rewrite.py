@@ -424,6 +424,7 @@ def main(
 
     updates = input_text if input_text is not None else sys.stdin.read()
     used: list[tuple[str, str, str, str]] = []
+    rewrites: list[tuple[str, str, str]] = []
     for line in updates.splitlines():
         fields = line.split()
         if len(fields) != 3:
@@ -472,6 +473,8 @@ def main(
                 file=sys.stderr,
             )
             return 1
+        if escape and old != ZERO_OID and not _is_ancestor(old, new):
+            rewrites.append((ref, old, new))
         if escape or old == ZERO_OID:
             continue
         if not _is_ancestor(old, new):
@@ -488,6 +491,9 @@ def main(
         except Exception as exc:  # fail closed
             print(f"integration authorization: gate error: {exc}", file=sys.stderr)
             return 1
+    for ref, old, new in rewrites:
+        print(f"commit attribution: attributed rewrite permitted in prepared transaction: "
+              f"{ref} {old} -> {new}", file=sys.stderr)
     return 0
 
 

@@ -54,12 +54,22 @@ def to_followup_results(
     tool_calls: list[dict],
     round_results: list[dict[str, object]],
     resolved_texts: dict[int, str],
+    *, source_run_id: str = '', source_session_id: str = '',
 ) -> list[_vf.ToolResult]:
     out: list[_vf.ToolResult] = []
+    # Entydig kald→resultat-mapping (acceptrække 15): `run_tool_batch` leverer ét
+    # resultat pr. UNIKT call_id, mens `tool_calls` kan indeholde dubletter. Er
+    # begge sider id-bærende, mappes der på id — ellers på position (uændret).
+    _res_pr_cid: dict[str, int] = {}
+    for _ri, _r in enumerate(round_results):
+        _c = str((_r or {}).get("call_id") or "")
+        if _c and _c not in _res_pr_cid:
+            _res_pr_cid[_c] = _ri
     for idx, tc in enumerate(tool_calls):
-        sr = round_results[idx] if idx < len(round_results) else {}
+        _ridx = _res_pr_cid.get(str(tc.get("id") or ""), idx)
+        sr = round_results[_ridx] if _ridx < len(round_results) else {}
         sr = sr or {}
-        content = str(resolved_texts.get(idx, sr.get("result_text", "")) or "").strip()
+        content = str(resolved_texts.get(_ridx, sr.get("result_text", "")) or "").strip()
         tc_name = str(
             sr.get("tool_name")
             or ((tc.get("function") or {}).get("name") or tc.get("name") or "tool")
@@ -83,7 +93,7 @@ def to_followup_results(
                     sr.get("result"),
                 )
         if not content:
-            if idx >= len(round_results):
+            if _ridx >= len(round_results):
                 content = (
                     f"[{tc_name}]: Tool call was not executed in this round "
                     "(bounded tool-execution limit reached)."
@@ -93,6 +103,14 @@ def to_followup_results(
                 status = status or "error"
             else:
                 content = f"[{tc_name}]: Tool call completed with no output."
+        source_ref = None
+        if source_run_id and source_session_id and tc_name == 'list_my_routines':
+            try:
+                from core.services.routine_classified_producer import take_source
+                source_ref = take_source(session_id=source_session_id, run_id=source_run_id,
+                                         call_id=str(tc.get('id') or ''), result=sr.get('result'))
+            except Exception:
+                pass  # Source evidence is optional; the prompt remains neutral.
         out.append(
             _vf.ToolResult(
                 tool_call_id=str(tc.get("id") or ""),
@@ -100,9 +118,33 @@ def to_followup_results(
                 content=content,
                 image_data_url=_billede(sr.get("result")),
                 status=status,
+                client_card=sr.get("_registered_card"),
+                source_ref=source_ref,
             )
         )
     return out
+
+
+def _model_projection(result: _vf.ToolResult) -> str:
+    """Modelkanalen ved klassificeret eller ukendt kilde: ALTID afvisning.
+
+    Fail-closed, fordi der endnu ikke findes en verificeret adapter fra den
+    klassificerede producent til den synlige model:
+
+    - ``source_ref`` er ikke proveniens i kraft af sin form. Et råt dict — også
+      værktøjets eget native resultat — kan enhver bygge eller kopiere, så det
+      må aldrig nå en projektor herfra.
+    - Den ægte producent (``routine_classified_producer.take_source``) leverer
+      et opakt engangsobjekt. Det forbruges IKKE her.
+    - Afledt prosa kan ikke genautoriseres bagefter: når grant eller kilde
+      ændres, kan det modellen allerede har skrevet ikke trækkes tilbage.
+      Derfor afvises der, før teksten når modellen.
+
+    En adapter til den synlige model er en særskilt beslutning. Indtil den
+    findes, må denne funktion ikke læse ``content`` eller ``source_ref``.
+    """
+    del result
+    return 'Resultatet kan ikke bruges i et synligt svar.'
 
 
 def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
@@ -122,13 +164,26 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
     """
     if not results:
         return results
-    last = results[-1]
     ud = list(results)
+    # This is the model-only copy shared by native first-pass and agentic
+    # followups. A hidden tool field can otherwise be paraphrased by the model
+    # and escape every client-side result filter. Keep the original result for
+    # the runtime. Even classified card values are withheld from the visible
+    # model: derived prose cannot yet be reauthorized when the card's grant
+    # changes. Other execution paths need their own boundary.
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
+        for index, result in enumerate(ud):
+            content = _model_projection(result)
+            ud[index] = _vf.ToolResult(tool_call_id=result.tool_call_id,
+                tool_name=result.tool_name, content=content, status=result.status, source_ref=result.source_ref)
+    last = ud[-1]
     ud[-1] = _vf.ToolResult(
         tool_call_id=last.tool_call_id,
         tool_name=last.tool_name,
         image_data_url=last.image_data_url,
         status=last.status,
+        source_ref=last.source_ref,
         content=last.content.rstrip() + _nudge(),
     )
     return ud

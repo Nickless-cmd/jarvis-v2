@@ -200,6 +200,12 @@ def as_blocks(poster: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not navn:
             continue
         mime = str(p.get("mime_type") or "")
+        metadata = p.get("metadata")
+        from core.services.mcp_app_legacy_redaction import is_mcp_profile
+        if ((isinstance(metadata, dict) and isinstance(metadata.get("mcp_app"), dict))
+                or is_mcp_profile(mime)):
+            ud.append({"type": "text", "text": "MCP App er midlertidigt utilgængelig."})
+            continue
         blok: dict[str, Any] = {
             "type": _bloktype(mime),
             "filename": navn,
@@ -217,12 +223,5 @@ def as_blocks(poster: list[dict[str, Any]]) -> list[dict[str, Any]]:
         stoerrelse = p.get("size_bytes")
         if isinstance(stoerrelse, int) and stoerrelse > 0:
             blok["size_bytes"] = stoerrelse
-        metadata = p.get("metadata")
-        if isinstance(metadata, dict):
-            # Kun kendte, navngivne renderer-kontrakter må løftes ud. En
-            # vilkårlig metadata-dict fra et tool må ikke kunne opfinde type,
-            # URL eller attachment-reference i blokken.
-            if isinstance(metadata.get("mcp_app"), dict):
-                blok["mcp_app"] = dict(metadata["mcp_app"])
         ud.append(blok)
     return ud

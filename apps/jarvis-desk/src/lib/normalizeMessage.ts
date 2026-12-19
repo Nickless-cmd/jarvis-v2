@@ -23,9 +23,9 @@ export function stringToBlocks(content: string): ContentBlock[] {
  *  mens 376 assistent-beskeder alle havde en text-blok. Reglen rammer derfor
  *  kun uploads. Er der ALLEREDE en text-blok, røres intet, så en server der
  *  senere selv lægger teksten ind ikke dublerer den. */
-export function messageToBlocks(m: { content: string; content_json?: unknown }): ContentBlock[] {
+export function messageToBlocks(m: { content: string; content_json?: unknown }, trustedCards = false): ContentBlock[] {
   if (Array.isArray(m.content_json) && m.content_json.length > 0) {
-    const blocks = foldToolResults(m.content_json as Array<Record<string, unknown>>)
+    const blocks = foldToolResults(m.content_json as Array<Record<string, unknown>>, trustedCards)
     if (typeof m.content === 'string' && m.content.trim() && !blocks.some((b) => b.type === 'text')) {
       return [{ type: 'text', text: m.content }, ...blocks]
     }

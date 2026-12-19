@@ -171,6 +171,12 @@ export interface JarvisDeskBridge {
    *  sendt. Findes broen ikke (web, mobil, test), er feltet fravaerende, og
    *  kalderen falder tilbage til tom — dér er `'unsafe-inline'` stadig aktiv. */
   widgetNonce: () => Promise<string>
+  /** Attestation fra Electron main-processen om at både `rendererCsp` (`frame-src`)
+   *  og `will-frame-navigate`-spærren er aktive under browser-grænsen. */
+  widgetContainment: Readonly<{
+    hostFrameSrc: boolean
+    subframeNavigationBlocked: boolean
+  }>
 }
 
 const bridge: JarvisDeskBridge = {
@@ -265,6 +271,10 @@ const bridge: JarvisDeskBridge = {
   // electron/tsconfig.json` afviste bygget med TS2741, mens en `tsc` uden `-p`
   // (kun src/) gik igennem og skjulte det. Kør den KONFIGURATION CI'en kører.
   widgetNonce: () => ipcRenderer.invoke('widget:nonce'),
+  widgetContainment: Object.freeze({
+    hostFrameSrc: true,
+    subframeNavigationBlocked: true,
+  }),
   figur: {
     traekStart: (mx: number, my: number) => ipcRenderer.invoke('figur:traekStart', mx, my),
     traek: (mx: number, my: number) => ipcRenderer.invoke('figur:traek', mx, my),

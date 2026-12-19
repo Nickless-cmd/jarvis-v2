@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react-native'
+import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { AlertTriangle, Book, CheckCircle2, CircleAlert, Clock, File, Flag, Folder, Heart, Info, Link, Mail, MapPin, Shield, Star, User, Zap } from 'lucide-react-native'
 import Svg, { Circle, G, Line, Polygon, Polyline, Rect as SvgRect, Text as SvgText } from 'react-native-svg'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { WidgetFlade, WidgetPrompt } from './WidgetFlade'
@@ -96,6 +96,14 @@ export type NativeSpec =
   | { type: 'followup'; title: string; items: Array<{ label: string; prompt: string }> }
   | { type: 'agenda'; title: string; items: Array<{ time: string; title: string; detail: string }> }
   | { type: 'mapview'; title: string; points: Array<{ label: string; latitude: number; longitude: number; address: string }>; route: string[] }
+  | { type: 'image'; title: string; src: string; alt: string; caption: string }
+  | { type: 'carousel'; title: string; items: Array<{ label: string; detail: string; src: string }> }
+  | { type: 'icon'; title: string; name: string; label: string }
+  | { type: 'badge'; title: string; items: Array<{ label: string; tone: 'info' | 'success' | 'warning' | 'danger' }> }
+  | { type: 'list'; title: string; ordered: boolean; items: Array<{ label: string; detail: string }> }
+  | { type: 'flashcard'; title: string; front: string; back: string }
+  | { type: 'tooltip'; title: string; label: string; text: string }
+  | { type: 'popover'; title: string; label: string; body: string }
 
 const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
 const tal = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null
@@ -131,6 +139,10 @@ const SPARKLINE_MAX_ITEMS = 6
 const SPARKLINE_MAX_PUNKTER = 30
 const STATDELTA_MAX_ITEMS = 8
 const CITATION_MAX_ITEMS = 12
+const IMAGE_MAX_SRC = 2000
+const CAROUSEL_MAX_ITEMS = 12
+const BADGE_MAX_ITEMS = 8
+const LIST_MAX_ITEMS = 24
 const FOLLOWUP_MAX_ITEMS = 6
 const AGENDA_MAX_ITEMS = 12
 const MAPVIEW_MAX_PUNKTER = 8
@@ -359,6 +371,55 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
     const route = (Array.isArray(raw.route) ? raw.route : []).map((r) => text(r, 120))
       .filter((r) => kendte.has(r)).slice(0, MAPVIEW_MAX_RUTE)
     return { type, title, points, route }
+  }
+  if (type === 'image') {
+    const src = text(raw.src, IMAGE_MAX_SRC)
+    if (!src) return null
+    const lav = src.toLowerCase()
+    if (lav.startsWith('http://') || lav.startsWith('file:') || lav.startsWith('blob:') || lav.startsWith('javascript:') || lav.startsWith('data:image/svg')) return null
+    return { type, title, src, alt: text(raw.alt, 200), caption: text(raw.caption, 300) }
+  }
+  if (type === 'carousel') {
+    const items = list(raw.items, CAROUSEL_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 120)
+      return label ? { label, detail: text(x.detail, 300), src: text(x.src, IMAGE_MAX_SRC) } : null
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'icon') {
+    const name = text(raw.name, 30)
+    return name ? { type, title, name, label: text(raw.label, 120) } : null
+  }
+  if (type === 'badge') {
+    const items = list(raw.items, BADGE_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 60)
+      if (!label) return null
+      const tone = ['info', 'success', 'warning', 'danger'].includes(String(x.tone)) ? String(x.tone) as 'info' | 'success' | 'warning' | 'danger' : 'info'
+      return { label, tone }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'list') {
+    const items = list(raw.items, LIST_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 200)
+      return label ? { label, detail: text(x.detail, 400) } : null
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, ordered: raw.ordered === true, items } : null
+  }
+  if (type === 'flashcard') {
+    const front = text(raw.front, 600)
+    const back = text(raw.back, 1200)
+    return front && back ? { type, title, front, back } : null
+  }
+  if (type === 'tooltip') {
+    const label = text(raw.label, 120)
+    const body = text(raw.text, 600)
+    return label && body ? { type, title, label, text: body } : null
+  }
+  if (type === 'popover') {
+    const label = text(raw.label, 120)
+    const body = text(raw.body, 1200)
+    return label && body ? { type, title, label, body } : null
   }
   if (type === 'quote') {
     const body = text(raw.text, 2000)
@@ -886,6 +947,101 @@ function KildeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'citation' }> 
   </View>
 }
 
+const IKONER: Record<string, typeof Info> = {
+  check: CheckCircle2, alert: AlertTriangle, info: Info, star: Star, flag: Flag,
+  clock: Clock, user: User, folder: Folder, file: File, link: Link, pin: MapPin,
+  heart: Heart, bolt: Zap, shield: Shield, book: Book, mail: Mail,
+}
+
+function BilledeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'image' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || spec.alt || 'Billede'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <Image source={{ uri: spec.src }} accessibilityLabel={spec.alt || spec.title || 'Billede'} style={styles.billede} resizeMode="contain" />
+    {spec.caption ? <Text style={styles.muted}>{spec.caption}</Text> : null}
+  </View>
+}
+
+function GalleriFlade({ spec }: { spec: Extract<NativeSpec, { type: 'carousel' }> }) {
+  const styles = useStyles(makeStyles)
+  const [aktiv, setAktiv] = useState(0)
+  const i = Math.min(aktiv, spec.items.length - 1)
+  const x = spec.items[i] ?? spec.items[0]!
+  return <View accessibilityLabel={spec.title || 'Galleri'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <View style={styles.galleriKort}>
+      {x.src ? <Image source={{ uri: x.src }} accessibilityLabel={x.label} style={styles.billede} resizeMode="contain" /> : null}
+      <Text style={styles.strong}>{x.label}</Text>
+      {x.detail ? <Text style={styles.muted}>{x.detail}</Text> : null}
+    </View>
+    <View style={styles.galleriStyring}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Forrige" onPress={() => setAktiv((n) => (n - 1 + spec.items.length) % spec.items.length)} style={styles.pill}><Text style={styles.buttonText}>‹</Text></Pressable>
+      <Text style={styles.muted}>{i + 1} / {spec.items.length}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Næste" onPress={() => setAktiv((n) => (n + 1) % spec.items.length)} style={styles.pill}><Text style={styles.buttonText}>›</Text></Pressable>
+    </View>
+  </View>
+}
+
+function IkonFlade({ spec }: { spec: Extract<NativeSpec, { type: 'icon' }> }) {
+  const styles = useStyles(makeStyles)
+  const theme = useTheme()
+  const Ikon = IKONER[spec.name] ?? Info
+  return <View accessibilityLabel={spec.title || spec.label || spec.name} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <View style={styles.ikonRack}><Ikon size={20} color={theme.color.fg2} />{spec.label ? <Text style={styles.body}>{spec.label}</Text> : null}</View>
+  </View>
+}
+
+function MaerkatFlade({ spec }: { spec: Extract<NativeSpec, { type: 'badge' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || 'Mærkater'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <View style={styles.badgeRack}>{spec.items.map((x, i) => <View key={`${x.label}-${i}`} style={styles.badgePill}><Text style={styles.badgeTekst}>{x.label}</Text></View>)}</View>
+  </View>
+}
+
+function ListeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'list' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || 'Liste'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    {spec.items.map((x, i) => <View key={`${x.label}-${i}`} style={styles.listPunkt}>
+      <Text style={styles.strong}>{spec.ordered ? `${i + 1}. ` : '• '}{x.label}</Text>
+      {x.detail ? <Text style={styles.muted}>{x.detail}</Text> : null}
+    </View>)}
+  </View>
+}
+
+function VendekortFlade({ spec }: { spec: Extract<NativeSpec, { type: 'flashcard' }> }) {
+  const styles = useStyles(makeStyles)
+  const [vendt, setVendt] = useState(false)
+  return <View accessibilityLabel={spec.title || 'Vendekort'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: vendt }} onPress={() => setVendt((v) => !v)} style={styles.vendekort}>
+      <Text style={styles.body}>{vendt ? spec.back : spec.front}</Text>
+      <Text style={styles.muted}>{vendt ? 'Tryk for forsiden' : 'Tryk for bagsiden'}</Text>
+    </Pressable>
+  </View>
+}
+
+function TipFlade({ spec }: { spec: Extract<NativeSpec, { type: 'tooltip' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || 'Tip'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <Text style={styles.strong}>{spec.label}</Text>
+    <Text style={styles.muted}>{spec.text}</Text>
+  </View>
+}
+
+function PopoverFlade({ spec }: { spec: Extract<NativeSpec, { type: 'popover' }> }) {
+  const styles = useStyles(makeStyles)
+  const [aaben, setAaben] = useState(false)
+  return <View accessibilityLabel={spec.title || 'Popover'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: aaben }} onPress={() => setAaben((v) => !v)} style={styles.pill}><Text style={styles.buttonText}>{spec.label}</Text></Pressable>
+    {aaben ? <Text style={styles.body}>{spec.body}</Text> : null}
+  </View>
+}
+
 function DagsordenFlade({ spec }: { spec: Extract<NativeSpec, { type: 'agenda' }> }) {
   const styles = useStyles(makeStyles)
   return <View accessibilityLabel={spec.title || 'Dagsorden'} style={styles.card}>
@@ -1048,6 +1204,14 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   if (spec.type === 'citation') return <KildeFlade spec={spec} />
   if (spec.type === 'agenda') return <DagsordenFlade spec={spec} />
   if (spec.type === 'mapview') return <KortvisningFlade spec={spec} />
+  if (spec.type === 'image') return <BilledeFlade spec={spec} />
+  if (spec.type === 'carousel') return <GalleriFlade spec={spec} />
+  if (spec.type === 'icon') return <IkonFlade spec={spec} />
+  if (spec.type === 'badge') return <MaerkatFlade spec={spec} />
+  if (spec.type === 'list') return <ListeFlade spec={spec} />
+  if (spec.type === 'flashcard') return <VendekortFlade spec={spec} />
+  if (spec.type === 'tooltip') return <TipFlade spec={spec} />
+  if (spec.type === 'popover') return <PopoverFlade spec={spec} />
   if (spec.type === 'followup') {
     const tryk = (prompt: string) => {
       let ud: FladeUdfald
@@ -1554,6 +1718,16 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
+  billede: { width: '100%', height: 220, borderRadius: t.radius.lg, backgroundColor: t.color.bg2 },
+  galleriKort: { gap: 6, marginBottom: 8 },
+  galleriStyring: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  ikonRack: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  badgeRack: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  badgePill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: t.color.bg2, borderWidth: 1, borderColor: t.color.line },
+  badgeTekst: { color: t.color.fg1, fontSize: 12, fontWeight: '600' },
+  listPunkt: { marginBottom: 6 },
+  vendekort: { padding: 12, borderRadius: t.radius.lg, borderWidth: 1, borderColor: t.color.line, backgroundColor: t.color.bg2, gap: 6 },
+  popoverPanel: { marginTop: 6, padding: 10, borderRadius: t.radius.lg, borderWidth: 1, borderColor: t.color.line, backgroundColor: t.color.bg2 },
   // `card` er kun luft og mellemrum — data (comparison/timeline/stats) skal
   // ligge i tekstens materiale. `cardBox` er for objekter der skal skille sig
   // ud (callout/choices/location). Målt 24/10-2026 mod DSH's tabel.

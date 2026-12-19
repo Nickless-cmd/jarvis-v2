@@ -150,6 +150,17 @@ _AGENDA_MAX_ITEMS = 12
 _MAPVIEW_MAX_PUNKTER = 8
 _MAPVIEW_MAX_RUTE = 8
 
+_IMAGE_MAX_SRC = 2000
+_CAROUSEL_MAX_ITEMS = 12
+_BADGE_MAX_ITEMS = 8
+_LIST_MAX_ITEMS = 24
+# Lukket ikon-vokabular — samme 16 navne i desk og mobil. Et frit navn ville
+# vaere et navn rendereren ikke kender, og saa tegnes intet.
+_ICON_NAVNE = frozenset({
+    "check", "alert", "info", "star", "flag", "clock", "user", "folder",
+    "file", "link", "pin", "heart", "bolt", "shield", "book", "mail",
+})
+
 
 from core.services.jarvis_ui_format import (  # compatibility re-exports
     _normaliser_form, _reparer_json, _ret_laengder,
@@ -1057,6 +1068,108 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             if _tekst(navn) not in navne:
                 fejl.append(f"mapview rute {i} peger på ukendt punkt")
         return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "image":
+        # `src` er en KILDE, ikke en sti: samme tilladte protokoller som
+        # klientens `safeImageSrc` (relativ, https, raster-data-URL). En
+        # file:- eller javascript:-streng er ikke et billede.
+        src = _tekst(data.get("src"))
+        if not src:
+            return "død", ["image mangler src"]
+        lav = src.lower()
+        if lav.startswith(("http://", "file:", "blob:", "javascript:", "data:image/svg")):
+            return "død", ["image src har en ikke-tilladt protokol"]
+        if len(src) > _IMAGE_MAX_SRC:
+            fejl.append(f"image src er {len(src)} tegn, kun {_IMAGE_MAX_SRC} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "carousel":
+        items = data.get("items") if isinstance(data.get("items"), list) else []
+        if not items:
+            return "død", ["carousel mangler items"]
+        brugbare = 0
+        for i, x in enumerate(items):
+            if not isinstance(x, dict):
+                fejl.append(f"carousel item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("label")):
+                fejl.append(f"carousel item {i} mangler label")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["carousel har ingen brugbare kort"]
+        if len(items) > _CAROUSEL_MAX_ITEMS:
+            fejl.append(f"carousel har {len(items)} items, kun {_CAROUSEL_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "icon":
+        navn = _tekst(data.get("name"))
+        if not navn:
+            return "død", ["icon mangler name"]
+        if navn not in _ICON_NAVNE:
+            return "død", [f"icon har ukendt navn: {navn}"]
+        return "ok", []
+
+    if typ == "badge":
+        items = data.get("items") if isinstance(data.get("items"), list) else []
+        if not items:
+            return "død", ["badge mangler items"]
+        brugbare = 0
+        for i, x in enumerate(items):
+            if not isinstance(x, dict):
+                fejl.append(f"badge item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("label")):
+                fejl.append(f"badge item {i} mangler label")
+            else:
+                brugbare += 1
+            if x.get("tone") not in (None, "", "info", "success", "warning", "danger"):
+                fejl.append(f"badge item {i} har ukendt tone")
+        if not brugbare:
+            return "død", fejl or ["badge har ingen brugbare mærkater"]
+        if len(items) > _BADGE_MAX_ITEMS:
+            fejl.append(f"badge har {len(items)} items, kun {_BADGE_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "list":
+        items = data.get("items") if isinstance(data.get("items"), list) else []
+        if not items:
+            return "død", ["list mangler items"]
+        brugbare = 0
+        for i, x in enumerate(items):
+            if not isinstance(x, dict):
+                fejl.append(f"list item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("label")):
+                fejl.append(f"list item {i} mangler label")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["list har ingen brugbare punkter"]
+        if len(items) > _LIST_MAX_ITEMS:
+            fejl.append(f"list har {len(items)} items, kun {_LIST_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "flashcard":
+        if not _tekst(data.get("front")):
+            return "død", ["flashcard mangler front"]
+        if not _tekst(data.get("back")):
+            return "død", ["flashcard mangler back"]
+        return "ok", []
+
+    if typ == "tooltip":
+        if not _tekst(data.get("label")):
+            return "død", ["tooltip mangler label"]
+        if not _tekst(data.get("text")):
+            return "død", ["tooltip mangler text"]
+        return "ok", []
+
+    if typ == "popover":
+        if not _tekst(data.get("label")):
+            return "død", ["popover mangler label"]
+        if not _tekst(data.get("body")):
+            return "død", ["popover mangler body"]
+        return "ok", []
 
     if typ == "chart":
         # En graf UDEN værktøjskald. `vis_graf` tegner et billede og koster et

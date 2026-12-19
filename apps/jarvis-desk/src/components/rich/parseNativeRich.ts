@@ -112,6 +112,15 @@ export type NativeSpec =
   | { type: 'followup'; title: string; items: Array<{ label: string; prompt: string }> }
   | { type: 'agenda'; title: string; items: Array<{ time: string; title: string; detail: string }> }
   | { type: 'mapview'; title: string; points: Array<{ label: string; latitude: number; longitude: number; address: string }>; route: string[] }
+  // Sjette bølge (19/12-2026): DIL's medie- og interaktions-widgets.
+  | { type: 'image'; title: string; src: string; alt: string; caption: string }
+  | { type: 'carousel'; title: string; items: Array<{ label: string; detail: string; src: string }> }
+  | { type: 'icon'; title: string; name: string; label: string }
+  | { type: 'badge'; title: string; items: Array<{ label: string; tone: 'info' | 'success' | 'warning' | 'danger' }> }
+  | { type: 'list'; title: string; ordered: boolean; items: Array<{ label: string; detail: string }> }
+  | { type: 'flashcard'; title: string; front: string; back: string }
+  | { type: 'tooltip'; title: string; label: string; text: string }
+  | { type: 'popover'; title: string; label: string; body: string }
   // Navngivne skabeloner (14/11-2026): `fil-diff`, `maaling-over-tid` og
   // `beslutningsvalg` er genveje over de primitive typer, så jeg kan vælge et
   // færdigt produkt ved navn i stedet for at komponere. De har bevidst INGEN
@@ -155,6 +164,10 @@ const FOLLOWUP_MAX_ITEMS = 6
 const AGENDA_MAX_ITEMS = 12
 const MAPVIEW_MAX_PUNKTER = 8
 const MAPVIEW_MAX_RUTE = 8
+const IMAGE_MAX_SRC = 2000
+const CAROUSEL_MAX_ITEMS = 12
+const BADGE_MAX_ITEMS = 8
+const LIST_MAX_ITEMS = 24
 
 
 const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
@@ -378,6 +391,55 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
     const route = (Array.isArray(raw.route) ? raw.route : []).map((r) => text(r, 120))
       .filter((r) => kendte.has(r)).slice(0, MAPVIEW_MAX_RUTE)
     return { type, title, points, route }
+  }
+  if (type === 'image') {
+    const src = text(raw.src, IMAGE_MAX_SRC)
+    if (!src) return null
+    const lav = src.toLowerCase()
+    if (lav.startsWith('http://') || lav.startsWith('file:') || lav.startsWith('blob:') || lav.startsWith('javascript:') || lav.startsWith('data:image/svg')) return null
+    return { type, title, src, alt: text(raw.alt, 200), caption: text(raw.caption, 300) }
+  }
+  if (type === 'carousel') {
+    const items = list(raw.items, CAROUSEL_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 120)
+      return label ? { label, detail: text(x.detail, 300), src: text(x.src, IMAGE_MAX_SRC) } : null
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'icon') {
+    const name = text(raw.name, 30)
+    return name ? { type, title, name, label: text(raw.label, 120) } : null
+  }
+  if (type === 'badge') {
+    const items = list(raw.items, BADGE_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 60)
+      if (!label) return null
+      const tone = ['info', 'success', 'warning', 'danger'].includes(String(x.tone)) ? String(x.tone) as 'info' | 'success' | 'warning' | 'danger' : 'info'
+      return { label, tone }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'list') {
+    const items = list(raw.items, LIST_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 200)
+      return label ? { label, detail: text(x.detail, 400) } : null
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, ordered: raw.ordered === true, items } : null
+  }
+  if (type === 'flashcard') {
+    const front = text(raw.front, 600)
+    const back = text(raw.back, 1200)
+    return front && back ? { type, title, front, back } : null
+  }
+  if (type === 'tooltip') {
+    const label = text(raw.label, 120)
+    const body = text(raw.text, 600)
+    return label && body ? { type, title, label, text: body } : null
+  }
+  if (type === 'popover') {
+    const label = text(raw.label, 120)
+    const body = text(raw.body, 1200)
+    return label && body ? { type, title, label, body } : null
   }
   if (type === 'quote') {
     const body = text(raw.text, 2000)

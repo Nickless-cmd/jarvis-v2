@@ -264,6 +264,62 @@ _UDVIDEDE_OPGAVER: dict[str, _UdvidetFladeRegel] = {
         grund_ok="{antal} punkter med position — og eventuelt en rute",
         grund_prosa="kortvisning kræver mindst to punkter; her er {antal}",
     ),
+    "image": _UdvidetFladeRegel(
+        flade="image",
+        navn="billede",
+        min_antal=1,
+        grund_ok="et billede med kilde og tekst",
+        grund_prosa="billedflade kræver en billedkilde",
+    ),
+    "carousel": _UdvidetFladeRegel(
+        flade="carousel",
+        navn="galleri",
+        min_antal=1,
+        grund_ok="{antal} kort i et galleri",
+        grund_prosa="galleri kræver mindst ét kort; her er {antal}",
+    ),
+    "icon": _UdvidetFladeRegel(
+        flade="icon",
+        navn="ikon",
+        min_antal=1,
+        grund_ok="et ikon med et kendt navn",
+        grund_prosa="ikonflade kræver et ikonnavn",
+    ),
+    "badge": _UdvidetFladeRegel(
+        flade="badge",
+        navn="mærkater",
+        min_antal=1,
+        grund_ok="{antal} mærkater",
+        grund_prosa="mærkatflade kræver mindst én mærkat; her er {antal}",
+    ),
+    "list": _UdvidetFladeRegel(
+        flade="list",
+        navn="liste",
+        min_antal=2,
+        grund_ok="{antal} punkter i en liste",
+        grund_prosa="listeflade kræver mindst to punkter; her er {antal}",
+    ),
+    "flashcard": _UdvidetFladeRegel(
+        flade="flashcard",
+        navn="vendekort",
+        min_antal=1,
+        grund_ok="et kort med for- og bagside",
+        grund_prosa="vendekort kræver både for- og bagside",
+    ),
+    "tooltip": _UdvidetFladeRegel(
+        flade="tooltip",
+        navn="tip",
+        min_antal=1,
+        grund_ok="et tip med etiket og tekst",
+        grund_prosa="tipflade kræver en etiket og en tekst",
+    ),
+    "popover": _UdvidetFladeRegel(
+        flade="popover",
+        navn="popover",
+        min_antal=1,
+        grund_ok="et panel der åbnes ved klik",
+        grund_prosa="popoverflade kræver en etiket og et indhold",
+    ),
 }
 
 # Alle 18 bladtyper der kan nås gennem `vaelg_flade` (8 i `decide_surface` + 10 her).
@@ -326,6 +382,24 @@ def _udled_antal_fra_indhold(opgave: str, indhold: Any) -> int:
     if opgave == "mapview":
         points = indhold.get("points")
         return len(points) if isinstance(points, list) else 0
+    if opgave in {"carousel", "badge", "list"}:
+        items = indhold.get("items")
+        return len(items) if isinstance(items, list) else 0
+    if opgave == "image":
+        src = indhold.get("src")
+        return 1 if isinstance(src, str) and src.strip() else 0
+    if opgave == "icon":
+        navn = indhold.get("name")
+        return 1 if isinstance(navn, str) and navn.strip() else 0
+    if opgave == "flashcard":
+        f, b = indhold.get("front"), indhold.get("back")
+        return 1 if all(isinstance(v, str) and v.strip() for v in (f, b)) else 0
+    if opgave == "tooltip":
+        l, t = indhold.get("label"), indhold.get("text")
+        return 1 if all(isinstance(v, str) and v.strip() for v in (l, t)) else 0
+    if opgave == "popover":
+        l, b = indhold.get("label"), indhold.get("body")
+        return 1 if all(isinstance(v, str) and v.strip() for v in (l, b)) else 0
     if opgave == "quote":
         txt = indhold.get("text")
         return 1 if isinstance(txt, str) and txt.strip() else 0
@@ -626,6 +700,14 @@ _INDHOLD_BESKRIVELSE = (
     "followup {title?, items: [{label, prompt}]} (max 6, label+prompt required); "
     "agenda {title?, items: [{time, title, detail?}]} (max 12, time+title required); "
     "mapview {title?, points: [{label, latitude, longitude, address?}], route?: [label]} (max 8 points, valid coordinates required, route entries must match point labels); "
+    "image {title?, src, alt?, caption?} (src must be a relative path, https, or a raster data URL); "
+    "carousel {title?, items: [{label, detail?, src?}]} (max 12, label required); "
+    "icon {title?, name, label?} (name is one of: check, alert, info, star, flag, clock, user, folder, file, link, pin, heart, bolt, shield, book, mail); "
+    "badge {title?, items: [{label, tone?: info|success|warning|danger}]} (max 8, label required); "
+    "list {title?, items: [{label, detail?}], ordered?: bool} (max 24, label required); "
+    "flashcard {title?, front, back} (both required); "
+    "tooltip {title?, label, text} (both required); "
+    "popover {title?, label, body} (both required); "
     "control {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | {kind: \"text\", text}]} "
     "(max 8, >=1 slider with min < max; chat view on desk, always on mobile); "
     "form {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | "
@@ -703,6 +785,14 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "followup",
                             "agenda",
                             "mapview",
+                            "image",
+                            "carousel",
+                            "icon",
+                            "badge",
+                            "list",
+                            "flashcard",
+                            "tooltip",
+                            "popover",
                             "numbers",
                             "flow",
                             "interactive",
@@ -742,6 +832,14 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "followup = 2-6 clickable next steps (followup). "
                             "agenda = schedule with clock times (agenda). "
                             "mapview = positioned points and an optional route (mapview). "
+                            "image = a picture with a source and a caption (image). "
+                            "carousel = 1-12 cards the reader steps through (carousel). "
+                            "icon = one icon from the closed name list (icon). "
+                            "badge = 1-8 short status tags (badge). "
+                            "list = 2-24 points with optional detail (list). "
+                            "flashcard = one card the reader flips to see the back (flashcard). "
+                            "tooltip = a short explanation behind a label (tooltip). "
+                            "popover = a panel opened by a label (popover). "
                             "numbers = complex chart needing matplotlib drawing tool (vis_graf). "
                             "flow = architecture/process diagram needing Mermaid tool (render_mermaid). "
                             "adjust = a FIGURE whose shape, size or colour is driven by a slider the reader moves "

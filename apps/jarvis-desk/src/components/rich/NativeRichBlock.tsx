@@ -2,8 +2,9 @@ import { FladeVaerktoejer } from './FladeVaerktoejer'
 import { FladeTale, FladeTaleTekst, useErTaleVaert } from './fladeTale'
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { RenderAckContext } from '../../lib/renderAckContext'
-import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react'
+import { AlertTriangle, Book, CheckCircle2, CircleAlert, Clock, File, Flag, Folder, Heart, Info, Link, Mail, MapPin, Shield, Star, User, Zap } from 'lucide-react'
 import { openExternalUrl } from '../../lib/host'
+import { safeImageSrc } from '../../lib/sanitize'
 import { interpolérUdtryk } from '../../lib/udtryk'
 import { validerFelt } from '../../lib/formValidering'
 import { parseNativeRichProgram, type NativeSpec } from './parseNativeRich'
@@ -437,6 +438,99 @@ function KildeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'citation' }> 
         : <span className="native-citation-kilde">{x.source}</span>}
       {x.quote && <q className="native-citation-citat">{x.quote}</q>}
     </li>)}</ol>
+  </section>
+}
+
+const IKONER: Record<string, typeof Info> = {
+  check: CheckCircle2, alert: AlertTriangle, info: Info, star: Star, flag: Flag,
+  clock: Clock, user: User, folder: Folder, file: File, link: Link, pin: MapPin,
+  heart: Heart, bolt: Zap, shield: Shield, book: Book, mail: Mail,
+}
+
+function BilledeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'image' }> }) {
+  const sikker = safeImageSrc(spec.src)
+  return <figure className="native-rich native-image" aria-label={spec.title || spec.alt || 'Billede'}>
+    <Heading title={spec.title} />
+    {sikker
+      ? <img src={sikker} alt={spec.alt} loading="lazy" />
+      : <p className="native-image-afvist">Billedkilden er ikke tilladt</p>}
+    {spec.caption && <figcaption>{spec.caption}</figcaption>}
+  </figure>
+}
+
+function GalleriFlade({ spec }: { spec: Extract<NativeSpec, { type: 'carousel' }> }) {
+  const [aktiv, setAktiv] = useState(0)
+  const i = Math.min(aktiv, spec.items.length - 1)
+  const x = spec.items[i] ?? spec.items[0]!
+  const billede = x.src ? safeImageSrc(x.src) : null
+  return <section className="native-rich native-carousel" aria-label={spec.title || 'Galleri'}>
+    <Heading title={spec.title} />
+    <div className="native-carousel-kort">
+      {billede && <img src={billede} alt={x.label} loading="lazy" />}
+      <strong>{x.label}</strong>
+      {x.detail && <p>{x.detail}</p>}
+    </div>
+    <div className="native-carousel-styring">
+      <button type="button" aria-label="Forrige" onClick={() => setAktiv((n) => (n - 1 + spec.items.length) % spec.items.length)}>‹</button>
+      <span aria-live="polite">{i + 1} / {spec.items.length}</span>
+      <button type="button" aria-label="Næste" onClick={() => setAktiv((n) => (n + 1) % spec.items.length)}>›</button>
+    </div>
+  </section>
+}
+
+function IkonFlade({ spec }: { spec: Extract<NativeSpec, { type: 'icon' }> }) {
+  const Ikon = IKONER[spec.name] ?? Info
+  return <section className="native-rich native-icon" aria-label={spec.title || spec.label || spec.name}>
+    <Heading title={spec.title} />
+    <p className="native-icon-rack"><Ikon size={20} aria-hidden="true" />{spec.label && <span>{spec.label}</span>}</p>
+  </section>
+}
+
+function MaerkatFlade({ spec }: { spec: Extract<NativeSpec, { type: 'badge' }> }) {
+  return <section className="native-rich native-badge" aria-label={spec.title || 'Mærkater'}>
+    <Heading title={spec.title} />
+    <p className="native-badge-rack">{spec.items.map((x, i) => <span key={`${x.label}-${i}`} className={`native-badge-pill native-badge-pill--${x.tone}`}>{x.label}</span>)}</p>
+  </section>
+}
+
+function ListeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'list' }> }) {
+  const Liste = spec.ordered ? 'ol' : 'ul'
+  return <section className="native-rich native-list" aria-label={spec.title || 'Liste'}>
+    <Heading title={spec.title} />
+    <Liste className="native-list-punkter">{spec.items.map((x, i) => <li key={`${x.label}-${i}`}>
+      <strong>{x.label}</strong>{x.detail && <p>{x.detail}</p>}
+    </li>)}</Liste>
+  </section>
+}
+
+function VendekortFlade({ spec }: { spec: Extract<NativeSpec, { type: 'flashcard' }> }) {
+  const [vendt, setVendt] = useState(false)
+  return <section className="native-rich native-flashcard" aria-label={spec.title || 'Vendekort'}>
+    <Heading title={spec.title} />
+    <button type="button" className="native-flashcard-kort" onClick={() => setVendt((v) => !v)} aria-pressed={vendt}>
+      <span className="native-flashcard-side">{vendt ? spec.back : spec.front}</span>
+      <span className="native-flashcard-hjaelp">{vendt ? 'Klik for forsiden' : 'Klik for bagsiden'}</span>
+    </button>
+  </section>
+}
+
+function TipFlade({ spec }: { spec: Extract<NativeSpec, { type: 'tooltip' }> }) {
+  const id = useId()
+  return <section className="native-rich native-tooltip" aria-label={spec.title || 'Tip'}>
+    <Heading title={spec.title} />
+    <p className="native-tooltip-rack">
+      <span className="native-tooltip-etiket" tabIndex={0} aria-describedby={id}>{spec.label}</span>
+      <span id={id} className="native-tooltip-tekst" role="tooltip">{spec.text}</span>
+    </p>
+  </section>
+}
+
+function PopoverFlade({ spec }: { spec: Extract<NativeSpec, { type: 'popover' }> }) {
+  const [aaben, setAaben] = useState(false)
+  return <section className="native-rich native-popover" aria-label={spec.title || 'Popover'}>
+    <Heading title={spec.title} />
+    <button type="button" className="native-popover-knap" aria-expanded={aaben} onClick={() => setAaben((v) => !v)}>{spec.label}</button>
+    {aaben && <div className="native-popover-panel" role="region" aria-label={spec.label}><p>{spec.body}</p></div>}
   </section>
 }
 
@@ -1057,6 +1151,14 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   if (spec.type === 'citation') return <KildeFlade spec={spec} />
   if (spec.type === 'agenda') return <DagsordenFlade spec={spec} />
   if (spec.type === 'mapview') return <KortvisningFlade spec={spec} />
+  if (spec.type === 'image') return <BilledeFlade spec={spec} />
+  if (spec.type === 'carousel') return <GalleriFlade spec={spec} />
+  if (spec.type === 'icon') return <IkonFlade spec={spec} />
+  if (spec.type === 'badge') return <MaerkatFlade spec={spec} />
+  if (spec.type === 'list') return <ListeFlade spec={spec} />
+  if (spec.type === 'flashcard') return <VendekortFlade spec={spec} />
+  if (spec.type === 'tooltip') return <TipFlade spec={spec} />
+  if (spec.type === 'popover') return <PopoverFlade spec={spec} />
   if (spec.type === 'followup') {
     const tryk = (prompt: string) => {
       let ud: FladeUdfald

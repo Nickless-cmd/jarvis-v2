@@ -34,6 +34,14 @@ export const KATALOG: Record<string, unknown> = {
   followup: { type: 'followup', title: 'Næste', items: [{ label: 'Kør testen', prompt: 'Kør testen' }] },
   agenda: { type: 'agenda', title: 'Dag', items: [{ time: '09:30', title: 'Møde', detail: 'Med Mikkel' }] },
   mapview: { type: 'mapview', title: 'Rute', points: [{ label: 'Her', latitude: 55.6, longitude: 12.5, address: 'København' }, { label: 'Der', latitude: 56.15, longitude: 10.2 }], route: ['Her', 'Der'] },
+  image: { type: 'image', title: 'Billede', src: '/x.png', alt: 'Et billede', caption: 'Tekst' },
+  carousel: { type: 'carousel', title: 'Galleri', items: [{ label: 'Et', detail: 'Første' }, { label: 'To', detail: 'Anden' }] },
+  icon: { type: 'icon', title: 'Ikon', name: 'check', label: 'Klar' },
+  badge: { type: 'badge', title: 'Mærker', items: [{ label: 'OK', tone: 'success' }] },
+  list: { type: 'list', title: 'Liste', items: [{ label: 'Et', detail: 'Første' }, { label: 'To' }] },
+  flashcard: { type: 'flashcard', title: 'Kort', front: 'Spørgsmål', back: 'Svar' },
+  tooltip: { type: 'tooltip', title: 'Tip', label: 'Hvad?', text: 'Forklaring' },
+  popover: { type: 'popover', title: 'Panel', label: 'Åbn', body: 'Indhold' },
 }
 
 export const HELE_KATALOG: Record<string, unknown> = {

@@ -284,13 +284,20 @@ def normalize_priority(importance: str) -> str:
 
 
 def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str = "",
-                  user_id: str | None = None, session_id: str = "") -> dict[str, Any]:
+                  user_id: str | None = None, session_id: str = "",
+                  candidate_id: str = "") -> dict[str, Any]:
     """Queue a message for a user. Deduped on normalized text within 24 h — pr. user_id (to brugere med samme tekst blokerer ikke hinanden).
 
     `user_id=None` (default) → ejeren afgøres af `_bruger_for`, som også ser på
     `session_id`. Giv `user_id` eksplicit når kalderen allerede VED hvem
     beskeden er til; giv `session_id` når kalderen har en session men ingen
     kontekst — fx ved run-slut, hvor `current_user_id()` er tom for owner.
+
+    `candidate_id` (valgfri): stabil identitet fra producenten. Findes den
+    allerede, returneres den eksisterende række som "duplicate" med SAMME
+    id — uanset tekst — så crash-recovery/genforsøg genkendes på identitet
+    i stedet for tekstlighed. En anden brugers række med samme id lækkes
+    ikke: den rapporteres som skipped/identity-conflict uden indhold.
 
     Returns {"status": "added"|"duplicate"|"skipped", "candidate_id": ...}."""
     body = " ".join(str(text or "").split()).strip()
@@ -317,9 +324,20 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
     norm = _norm_text(body)
     now = _now_iso()
     cutoff = (datetime.now(UTC) - timedelta(hours=_DEDUPE_HOURS)).isoformat()
+    stable_id = str(candidate_id or "").strip()[:80]
     with connect() as conn:
         conn.row_factory = sqlite3.Row
         ensure_table(conn)
+        if stable_id:
+            existing = conn.execute(
+                "SELECT candidate_id, user_id FROM proactive_candidates "
+                "WHERE candidate_id = ? LIMIT 1",
+                (stable_id,),
+            ).fetchone()
+            if existing is not None:
+                if str(existing[1] or "") != uid:
+                    return {"status": "skipped", "reason": "identity-conflict"}
+                return {"status": "duplicate", "candidate_id": existing[0]}
         dup = conn.execute(
             "SELECT candidate_id FROM proactive_candidates WHERE norm_text = ? AND created_at > ? "
             "AND user_id = ? AND status IN ('pending', 'surfaced', 'mentioned') LIMIT 1",
@@ -348,13 +366,28 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
             # deler næsten ingen ord, så «samme rutine, ny formulering» slipper
             # igennem kærne-tjekket. Tre ubesvarede er nok til at han ikke svarer.
             return {"status": "skipped", "reason": "kind-cap"}
-        cid = f"pc-{uuid4().hex[:12]}"
-        conn.execute(
-            "INSERT INTO proactive_candidates (candidate_id, source, kind, text, norm_text, priority, "
-            "user_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-            (cid, str(source or "unknown")[:80], str(kind or "")[:50], body[:1000], norm,
-             normalize_priority(priority), uid, now, now),
-        )
+        cid = stable_id or f"pc-{uuid4().hex[:12]}"
+        try:
+            conn.execute(
+                "INSERT INTO proactive_candidates (candidate_id, source, kind, text, norm_text, priority, "
+                "user_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+                (cid, str(source or "unknown")[:80], str(kind or "")[:50], body[:1000], norm,
+                 normalize_priority(priority), uid, now, now),
+            )
+        except sqlite3.IntegrityError:
+            # Samtidig producent nåede at indsætte samme stabile id
+            # mellem opslag og insert: det er en dublet, ikke en fejl.
+            if not stable_id:
+                raise
+            conn.rollback()
+            existing = conn.execute(
+                "SELECT candidate_id, user_id FROM proactive_candidates "
+                "WHERE candidate_id = ? LIMIT 1",
+                (stable_id,),
+            ).fetchone()
+            if existing is not None and str(existing[1] or "") == uid:
+                return {"status": "duplicate", "candidate_id": existing[0]}
+            return {"status": "skipped", "reason": "identity-conflict"}
         # cap: the oldest pending beyond the limit expire
         rows = conn.execute(
             "SELECT candidate_id FROM proactive_candidates WHERE status='pending' ORDER BY created_at DESC"

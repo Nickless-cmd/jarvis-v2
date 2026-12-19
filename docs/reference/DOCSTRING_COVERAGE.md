@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12340/22205 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12352/22223 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12340/22205 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8422 | 15233 | 55% |
+| `core.services` | 8434 | 15251 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -373,10 +373,10 @@ Generated from source. 12340/22205 functions/methods documented (55%). The list 
 - `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L389)
 - `core/eventbus/bus.py` :: `EventBus.subscribe` (L411)
 - `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L419)
-- `core/eventbus/events.py` :: `Event.create` (L393)
-- `core/eventbus/events.py` :: `Event.family` (L389)
-- `core/eventbus/events.py` :: `Event.from_record` (L399)
-- `core/eventbus/events.py` :: `Event.validate` (L410)
+- `core/eventbus/events.py` :: `Event.create` (L399)
+- `core/eventbus/events.py` :: `Event.family` (L395)
+- `core/eventbus/events.py` :: `Event.from_record` (L405)
+- `core/eventbus/events.py` :: `Event.validate` (L416)
 - `core/identity/candidate_workflow.py` :: `apply_approved_runtime_contract_candidates` (L343)
 - `core/identity/candidate_workflow.py` :: `apply_runtime_contract_candidate` (L118)
 - `core/identity/candidate_workflow.py` :: `approve_runtime_contract_candidate` (L50)
@@ -1225,7 +1225,7 @@ Generated from source. 12340/22205 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
-- `core/services/conversation_lookback.py` :: `should_look_back` (L141)
+- `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
 - `core/services/conversation_topics.py` :: `list_conversation_topics` (L43)
 - `core/services/conversation_topics.py` :: `record_conversation_topic` (L14)
@@ -1881,13 +1881,13 @@ Generated from source. 12340/22205 functions/methods documented (55%). The list 
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `build_runtime_private_temporal_promotion_signal_surface` (L73)
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `refresh_runtime_private_temporal_promotion_signal_statuses` (L69)
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `track_runtime_private_temporal_promotion_signals_for_visible_turn` (L35)
-- `core/services/proactive_candidates.py` :: `build_proactive_candidates_surface` (L565)
-- `core/services/proactive_candidates.py` :: `counts` (L439)
+- `core/services/proactive_candidates.py` :: `build_proactive_candidates_surface` (L598)
+- `core/services/proactive_candidates.py` :: `counts` (L472)
 - `core/services/proactive_candidates.py` :: `ensure_table` (L238)
 - `core/services/proactive_candidates.py` :: `lexical_coverage` (L227)
-- `core/services/proactive_candidates.py` :: `mark` (L397)
+- `core/services/proactive_candidates.py` :: `mark` (L430)
 - `core/services/proactive_candidates.py` :: `normalize_priority` (L277)
-- `core/services/proactive_candidates.py` :: `remember_shown` (L485)
+- `core/services/proactive_candidates.py` :: `remember_shown` (L518)
 - `core/services/proactive_context_governor.py` :: `list_context_versions` (L301)
 - `core/services/proactive_context_governor.py` :: `recall_context_version` (L316)
 - `core/services/proactive_loop_lifecycle_tracking.py` :: `build_runtime_proactive_loop_lifecycle_surface` (L160)

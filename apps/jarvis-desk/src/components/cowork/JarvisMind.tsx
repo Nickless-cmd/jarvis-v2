@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Code2 } from 'lucide-react'
 import type { ApiConfig, MindIndexEntry, CentralFeedItem } from '../../lib/api'
 import { actOnDecision, getMindIndex, getMindSection } from '../../lib/api'
-import { subscribeCentralStream } from '../../lib/centralStream'
+import { useVisibleCentralStream } from '../../hooks/useVisibleCentralStream'
 import { usePollWhenVisible } from '../../hooks/usePollWhenVisible'
 import { PresenceDot } from '../shell/PresenceDot'
 import { ConnectionPill } from '../shell/ConnectionPill'
@@ -22,7 +22,7 @@ const POLL_MS = 20_000
 
 export function JarvisMind({ config, advanced }: { config?: ApiConfig; advanced?: boolean }) {
   const { data: idx } = usePollWhenVisible(
-    () => getMindIndex(config!), 60_000, !!config,
+    () => getMindIndex(config!), 60_000, !!config, JSON.stringify([config?.apiBaseUrl, config?.authToken]),
   )
   const sections: MindIndexEntry[] = idx?.index ?? FALLBACK_TABS
   const [tab, setTab] = useState<string>('mind')
@@ -101,16 +101,12 @@ export function JarvisMind({ config, advanced }: { config?: ApiConfig; advanced?
 function LivePulseLine({ config, onLive }: { config?: ApiConfig; onLive: (v: boolean) => void }) {
   const [items, setItems] = useState<CentralFeedItem[]>([])
   const [live, setLive] = useState(false)
-  useEffect(() => {
-    if (!config) return
-    setLive(true); onLive(true)
-    const unsub = subscribeCentralStream(
-      config,
-      (it) => setItems((prev) => [it, ...prev].slice(0, 6)),
-      () => { setLive(false); onLive(false) },
-    )
-    return () => { unsub(); setLive(false); onLive(false) }
-  }, [config, onLive])
+  useVisibleCentralStream(config,
+    (it) => { setItems((prev) => [it, ...prev].slice(0, 6)); setLive(true); onLive(true) },
+    () => { setLive(false); onLive(false) },
+    undefined,
+    () => { setLive(true); onLive(true) },
+  )
   const latest = items[0]
   return (
     <div className="jm-pulse" aria-live="off">
@@ -137,7 +133,7 @@ function Section({ config, section, tab, ready, advanced: controlledAdvanced }: 
   const [localAdvanced, setAdvanced] = useState(false)
   const advanced = controlledAdvanced ?? localAdvanced
   const { data, loading, error, refresh } = usePollWhenVisible(
-    () => getMindSection(config!, section, tab), POLL_MS, !!config && ready,
+    () => getMindSection(config!, section, tab), POLL_MS, !!config && ready, JSON.stringify([config?.apiBaseUrl, config?.authToken]),
   )
   if (!ready) return <Placeholder section={section} />
   if (error) return <div className="jm-section jm-error">Kunne ikke hente: {error}</div>

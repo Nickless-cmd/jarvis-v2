@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { subscribeWorkRefresh } from '../../../lib/workEvents'
 import type { ApiConfig } from '../../../lib/api'
 import {
   getPoolListe, getPoolOpsummering, getPoolArbejde,
@@ -29,7 +30,7 @@ import {
  */
 type Fane = 'oversigt' | 'styring' | 'agenter' | 'arbejde'
 
-const LIVE_INTERVAL_MS = 5000
+const LIVE_INTERVAL_MS = 15_000
 
 const FANER: { id: Fane; label: string }[] = [
   { id: 'oversigt', label: 'Oversigt' },
@@ -92,32 +93,57 @@ export function AgentPoolPanel({ config }: { config?: ApiConfig }) {
   const [followOpgave, setFollowOpgave] = useState('')
 
   const LOFT = 50
+  const key = JSON.stringify([config?.apiBaseUrl, config?.authToken, status, soeg, side])
+  const currentKey = useRef(key); currentKey.current = key
+  const flight = useRef<{ key: string; pending: boolean } | null>(null)
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
   const hent = useCallback(async () => {
     if (!config) return
+    if (flight.current?.key === key) { flight.current.pending = true; return }
+    const request = { key, pending: false }; flight.current = request
     setHenter(true)
-    const [l, o, a] = await Promise.allSettled([
-      getPoolListe(config, { status, soeg, limit: LOFT, offset: side * LOFT }),
-      getPoolOpsummering(config, 24),
-      getPoolArbejde(config, 30),
-    ])
-    if (l.status === 'fulfilled') setListe(l.value)
-    if (o.status === 'fulfilled') setOpsum(o.value)
-    if (a.status === 'fulfilled') setArbejde(a.value.koersler ?? [])
-    const døde = [l, o, a].filter((x) => x.status === 'rejected').length
-    setBesked(døde ? `${døde} af 3 kilder svarede ikke` : '')
-    setHenter(false)
-  }, [config, status, soeg, side])
+    try {
+      const [l, o, a] = await Promise.allSettled([
+        getPoolListe(config, { status, soeg, limit: LOFT, offset: side * LOFT }),
+        getPoolOpsummering(config, 24),
+        getPoolArbejde(config, 30),
+      ])
+      if (!alive.current || currentKey.current !== key || flight.current !== request) return
+      if (l.status === 'fulfilled') setListe(l.value)
+      if (o.status === 'fulfilled') setOpsum(o.value)
+      if (a.status === 'fulfilled') setArbejde(a.value.koersler ?? [])
+      const døde = [l, o, a].filter((x) => x.status === 'rejected').length
+      setBesked(døde ? `${døde} af 3 kilder svarede ikke` : '')
+      setHenter(false)
+    } finally {
+      if (flight.current === request) {
+        flight.current = null
+        if (request.pending && alive.current && currentKey.current === key && document.visibilityState !== 'hidden') void hent()
+      }
+    }
+  }, [config, status, soeg, side, key])
 
-  useEffect(() => { void hent() }, [hent])
+  useEffect(() => {
+    const visible = () => { if (document.visibilityState !== 'hidden') void hent() }
+    visible()
+    document.addEventListener('visibilitychange', visible)
+    return () => document.removeEventListener('visibilitychange', visible)
+  }, [hent])
 
-  // Live: mens der er aktive agenter, genhentes listen. Ingen aktive = ingen polling.
+  // Aktivt arbejde opdateres hurtigere; ellers kun et langsomt sikkerhedsnet.
   const harAktive = (liste?.agenter ?? []).some((a) => a.er_aktiv)
   useEffect(() => {
-    if (!harAktive || fane === 'oversigt') return
-    const t = setInterval(() => { void hent() }, LIVE_INTERVAL_MS)
+    const interval = harAktive && fane !== 'oversigt' ? LIVE_INTERVAL_MS : 30_000
+    const t = setInterval(() => { if (document.visibilityState !== 'hidden') void hent() }, interval)
     return () => clearInterval(t)
   }, [harAktive, fane, hent])
+
+  useEffect(() => {
+    if (!config || !harAktive) return
+    return subscribeWorkRefresh(config, () => { if (document.visibilityState !== 'hidden') void hent() }, ['agent', 'runtime'], 10_000)
+  }, [config, hent, harAktive])
 
   // Ruter hentes først når startfanen åbnes (backend ejer listen og ejer-begrænsningen).
   useEffect(() => {

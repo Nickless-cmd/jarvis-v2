@@ -1,41 +1,43 @@
 import { useEffect, useState } from 'react'
 import type { ApiConfig } from '../../../lib/api'
-import { openEventSocket } from '../../../lib/api'
+import { subscribeWorkRefresh } from '../../../lib/workEvents'
 import { getMcEvents, type McEvent } from '../../../lib/missionControlApi'
 
 const FAMILIES = ['alle', 'runtime', 'tool', 'approvals', 'cost', 'channel', 'incident'] as const
 type Family = typeof FAMILIES[number]
 
-/** Live hændelsesfeed (projektion fra eventbus). Filtrerbar pr. familie. Poller 4s +
- *  nudges via /ws (samme WS som resten af MC). Read-only observabilitet. */
+/** Live hændelsesfeed (projektion fra eventbus). Filtrerbar pr. familie. Opdateres ved relevante hændelser med periodisk fallback. Read-only observabilitet. */
 export function EventStream({ config }: { config: ApiConfig | undefined }) {
   const [family, setFamily] = useState<Family>('alle')
   const [events, setEvents] = useState<McEvent[]>([])
 
   // EN ENKELT fejlet poll er ikke en fejl (21/9-2026). Strømmen henter hvert
-  // fjerde sekund, og at blanke visningen ved første hikke ville gøre panelet
+  // periodisk, og at blanke visningen ved første hikke ville gøre panelet
   // urolig at se på. Men en VEDVARENDE fejl skal frem — ellers står der bare
-  // gamle hændelser og ser friske ud. Tre i træk er tolv sekunders tavshed;
+  // gamle hændelser og ser friske ud. Tre i træk er vedvarende fejl;
   // det er en afbrydelse, ikke et hikke.
   const [fejlIStrib, setFejlIStrib] = useState(0)
 
   useEffect(() => {
     if (!config) return
     let alive = true
+    let inFlight = false
+    let pending = false
     const load = () => {
+      if (inFlight) { pending = true; return }
+      inFlight = true
       getMcEvents(config, 60, family === 'alle' ? undefined : family)
         .then((e) => { if (alive) { setEvents(e); setFejlIStrib(0) } })
         .catch(() => { if (alive) setFejlIStrib((n) => n + 1) })
+        .finally(() => { inFlight = false; if (pending && alive && document.visibilityState !== 'hidden') { pending = false; load() } })
     }
-    load()
-    const id = setInterval(load, 4000)
-    let ws: WebSocket | null = null
-    try {
-      ws = openEventSocket(config)
-      ws.onmessage = load
-      ws.onerror = () => { /* polling dækker */ }
-    } catch { /* polling dækker */ }
-    return () => { alive = false; clearInterval(id); try { ws?.close() } catch { /* noop */ } }
+    const visibleLoad = () => { if (document.visibilityState !== 'hidden') load() }
+    visibleLoad()
+    const id = setInterval(visibleLoad, 30_000)
+    document.addEventListener('visibilitychange', visibleLoad)
+    const off = subscribeWorkRefresh(config, visibleLoad,
+      family === 'alle' ? ['*'] : [family], 3000)
+    return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', visibleLoad); off() }
   }, [config, family])
 
   return (

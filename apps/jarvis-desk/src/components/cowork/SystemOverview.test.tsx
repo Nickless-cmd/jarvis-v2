@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { SystemOverview } from './SystemOverview'
 import { getCentralRealtime } from '../../lib/api'
 vi.mock('../../lib/api', () => ({ getCentralRealtime: vi.fn() }))
+vi.mock('../../lib/centralStream', () => ({ subscribeCentralStream: vi.fn(() => () => {}) }))
 
 describe('systemoverblik', () => {
   it('viser ukendt ved fejl og hændelser når Central svarer', async () => {

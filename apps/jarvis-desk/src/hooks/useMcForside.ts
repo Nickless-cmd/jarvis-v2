@@ -4,8 +4,9 @@ import { getMcRuns, type McRun } from '../lib/missionControlApi'
 import { listRoutines, type Routine } from '../lib/routinesApi'
 import { getAlleSideTasks, type SideTask } from '../lib/sideTasksApi'
 import { nyKilde, kildeSvar, kildeFejl, type Kilde } from '../lib/kilde'
+import { subscribeWorkRefresh } from '../lib/workEvents'
 
-const POLL_MS = 10_000
+const POLL_MS = 20_000
 export const RUNS_LOFT = 200
 
 export interface AktivKoersel { id: string; navn: string; detalje: string; startet?: string }
@@ -73,7 +74,11 @@ export function useMcForside(config: ApiConfig | undefined, isOwner: boolean): M
     setData(tom())
     void hent()
     const id = setInterval(() => void hent(), POLL_MS)
-    return () => { generation.current += 1; clearInterval(id) }
+    const visible = () => { if (document.visibilityState !== 'hidden') void hent() }
+    document.addEventListener('visibilitychange', visible)
+    const off = config ? subscribeWorkRefresh(config, () => { void hent() },
+      ['runtime', 'agent', 'approval', 'approvals', 'task', 'routine', 'session'], 5000) : () => {}
+    return () => { generation.current += 1; clearInterval(id); document.removeEventListener('visibilitychange', visible); off() }
   }, [hent, config?.apiBaseUrl, config?.authToken])
 
   return data

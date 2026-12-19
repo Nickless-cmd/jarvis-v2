@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { getCurrentZone, normalizeZone, onZone, emitZone, type Zone } from '../lib/coworkZone'
 import { openSettingsModal } from '../lib/settingsModal'
 import { useSettings } from '../hooks/useSettings'
@@ -34,7 +34,7 @@ export function CoworkView({
 }) {
   const { settings } = useSettings()
   const isOwner = role === 'owner'
-  const config = settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined
+  const config = useMemo(() => settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined, [settings?.apiBaseUrl, settings?.authToken])
   const [activeZone, setActiveZone] = useState(getCurrentZone)
   useEffect(() => onZone(setActiveZone), [])
   const { queue, plans, todos, channels, shareGuard, agents, kilder, resolve, resolveShare, refresh } = useCoworkData(config, isOwner, normalizeZone(activeZone) === 'mc')

@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiConfig } from '../lib/api'
-import { openEventSocket } from '../lib/api'
-import { lavTrailingThrottle, WS_GENHENT_MS } from '../lib/trailingThrottle'
+import { subscribeWorkRefresh } from '../lib/workEvents'
 import {
   getMcRuns, getMcAgents, getMcScheduledTasks, getMcOverviewSafe,
   type McRun, type McAgent, type McScheduledTask, type McOverview,
 } from '../lib/missionControlApi'
 
-const POLL_MS = 6000
+const POLL_MS = 15_000
 
-/** Mission Control-datalag: poller runs/agenter/planlagt/overblik hver 6s + live-nudge
+/** Mission Control-datalag: henter runs/agenter/planlagt/overblik og relevante live-hændelser
  *  via /ws (polling-fallback hvis nede). Samme robusthed som useCoworkData. Godkendelser
  *  hentes separat via useCoworkData (actionable queue) i MC-containeren. */
 export function useMissionControl(config: ApiConfig | undefined, isOwner: boolean) {
@@ -33,11 +32,17 @@ export function useMissionControl(config: ApiConfig | undefined, isOwner: boolea
     aliveRef.current = true
     return () => { aliveRef.current = false }
   }, [])
-  const ifAlive = <T,>(fn: (v: T) => void) => (v: T) => { if (aliveRef.current) fn(v) }
-
+  const generation = useRef(0)
+  const inFlight = useRef<number | null>(null)
+  const pending = useRef<number | null>(null)
   const refresh = useCallback(async () => {
     const cfg = cfgRef.current
+    const gen = generation.current
     if (!cfg) return
+    if (inFlight.current === gen) { pending.current = gen; return }
+    inFlight.current = gen
+    const ifAlive = <T,>(fn: (v: T) => void) => (v: T) => { if (aliveRef.current && generation.current === gen) fn(v) }
+    try {
     const KILDER = ['kørslerne', 'agenterne', 'de planlagte opgaver']
     const svar = await Promise.allSettled([
       getMcRuns(cfg, 30).then(ifAlive((r) => {
@@ -49,30 +54,41 @@ export function useMissionControl(config: ApiConfig | undefined, isOwner: boolea
       getMcScheduledTasks(cfg).then(ifAlive(setScheduled)),
       getMcOverviewSafe(cfg).then(ifAlive(setOverview)).catch(() => { /* overblik er blødt */ }),
     ])
-    if (aliveRef.current) {
+    if (aliveRef.current && generation.current === gen) {
       setUdfald(KILDER.filter((_, i) => svar[i]?.status === 'rejected'))
+    }
+    } finally {
+      if (inFlight.current === gen) {
+        inFlight.current = null
+        if (pending.current === gen) {
+          pending.current = null
+          if (aliveRef.current && generation.current === gen && document.visibilityState !== 'hidden') void refresh()
+        }
+      }
     }
   }, [isOwner])
 
   useEffect(() => {
-    void refresh()
-    const id = setInterval(() => void refresh(), POLL_MS)
-    return () => clearInterval(id)
+    generation.current += 1
+    pending.current = null
+    setRuns([]); setActiveRun(null); setFailedCount(0); setAgents([]); setScheduled([]); setOverview(null)
+    setUdfald(['kørslerne', ...(isOwner ? ['agenterne'] : []), 'de planlagte opgaver'])
+  }, [isOwner, config?.apiBaseUrl, config?.authToken])
+
+  useEffect(() => {
+    const visibleRefresh = () => { if (document.visibilityState !== 'hidden') void refresh() }
+    visibleRefresh()
+    const id = setInterval(visibleRefresh, POLL_MS)
+    document.addEventListener('visibilitychange', visibleRefresh)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', visibleRefresh) }
   }, [refresh, config?.apiBaseUrl, config?.authToken])
 
   useEffect(() => {
     const cfg = cfgRef.current
     if (!cfg) return
-    let ws: WebSocket | null = null
-    // Throttlet (12/11-2026) — se `useCoworkData`: hver WS-besked udløste en fuld genhentning.
-    const genhent = lavTrailingThrottle(() => void refresh(), WS_GENHENT_MS)
-    try {
-      ws = openEventSocket(cfg)
-      ws.onmessage = () => genhent.kald()
-      ws.onerror = () => { /* polling-fallback dækker */ }
-    } catch { /* polling-fallback dækker */ }
-    return () => { genhent.annuller(); try { ws?.close() } catch { /* noop */ } }
-  }, [refresh, config?.apiBaseUrl])
+    return subscribeWorkRefresh(cfg, () => { if (document.visibilityState !== 'hidden') void refresh() },
+      ['runtime', 'agent', 'approval', 'approvals', 'task', 'cost'], 10_000)
+  }, [refresh, config?.apiBaseUrl, config?.authToken])
 
   return { runs, activeRun, failedCount, agents, scheduled, overview, udfald, refresh }
 }

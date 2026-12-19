@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AgentPoolPanel } from './AgentPoolPanel'
 import * as api from '../../../lib/agentPoolApi'
 import * as kontrakt from '../../../lib/agentContractApi'
+import * as workEvents from '../../../lib/workEvents'
 
 /**
  * De tre ting der kan gå galt uden at nogen ser det:
@@ -48,6 +49,14 @@ beforeEach(() => {
 })
 
 describe('AgentPoolPanel', () => {
+  it('venter med at hente i en skjult fane og henter straks når den vises', async () => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    render(<AgentPoolPanel config={config} />)
+    expect(api.getPoolListe).not.toHaveBeenCalled()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(api.getPoolListe).toHaveBeenCalledTimes(1))
+  })
   it('bruger Arbejde-grammatikkens fanestile i stedet for browserens standardknapper', async () => {
     render(<AgentPoolPanel config={config} />)
     await waitFor(() => expect(screen.getByText('306')).toBeInTheDocument())
@@ -55,6 +64,20 @@ describe('AgentPoolPanel', () => {
     // så fanerne ser ens ud på tværs af zonerne.
     expect(screen.getByRole('tab', { name: 'Oversigt' })).toHaveClass('arbejde-fane')
     expect(screen.getByRole('tab', { name: 'Oversigt' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('starter ikke overlappende agentlæsninger ved gentagne synlighedshændelser', async () => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    const subscription = vi.spyOn(workEvents, 'subscribeWorkRefresh').mockReturnValue(() => {})
+    const spy = vi.mocked(api.getPoolListe)
+    let finish!: (value: Awaited<ReturnType<typeof api.getPoolListe>>) => void
+    const pending = new Promise<Awaited<ReturnType<typeof api.getPoolListe>>>((resolve) => { finish = resolve })
+    render(<AgentPoolPanel config={config} />)
+    await waitFor(() => expect(subscription).toHaveBeenCalled())
+    spy.mockReturnValueOnce(pending)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); document.dispatchEvent(new Event('visibilitychange')) })
+    expect(spy).toHaveBeenCalledTimes(2)
+    await act(async () => { finish({agenter:[agent],vist:1,i_alt:306,offset:0,limit:50}); await pending })
   })
 
   it('oversigten viser puljen og grænserne', async () => {

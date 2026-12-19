@@ -11,6 +11,7 @@ export function streamCentral(
   config: ApiConfig,
   onItem: (item: CentralFeedItem) => void,
   onError?: () => void,
+  onOpen?: () => void,
 ): { abort: () => void } {
   const ctrl = new AbortController()
   const run = async () => {
@@ -20,6 +21,8 @@ export function streamCentral(
     let resp: Response
     try { resp = await fetch(url, { headers, signal: ctrl.signal }) } catch { onError?.(); return }
     if (!resp.ok || !resp.body) { onError?.(); return }
+    if (ctrl.signal.aborted) return
+    onOpen?.()
     const reader = resp.body.getReader()
     const dec = new TextDecoder()
     let buf = ''

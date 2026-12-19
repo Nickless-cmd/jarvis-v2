@@ -66,26 +66,16 @@ describe('lavTrailingThrottle', () => {
   })
 })
 
-// ── Koblingen: ingen hook må kalde refresh() direkte fra ws.onmessage ─────────
+// Hooks skal bruge den fælles, filtrerede og throttlede hændelsesforbindelse.
+// Adfærden (byger, ping og afmelding) dækkes af workEvents.test.ts.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import ts from 'typescript'
-
-describe('WebSocket-genhentningen er throttlet i begge hooks', () => {
+describe('WebSocket-genhentningen bruger fælles throttle', () => {
   for (const fil of ['hooks/useCoworkData.ts', 'hooks/useMissionControl.ts']) {
-    it(`${fil}: ws.onmessage går gennem throttlen, ikke direkte til refresh()`, () => {
-      const sti = resolve(__dirname, '..', fil)
-      const sf = ts.createSourceFile(sti, readFileSync(sti, 'utf-8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-      let handler = ''
-      const gaa = (n: ts.Node) => {
-        if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
-          && n.left.getText().endsWith('.onmessage')) handler = n.right.getText()
-        ts.forEachChild(n, gaa)
-      }
-      gaa(sf)
-      expect(handler, 'ws.onmessage blev ikke fundet').not.toBe('')
-      expect(handler, 'en WS-besked udløser en fuld genhentning pr. besked (429-storm)').not.toMatch(/refresh\s*\(/)
-      expect(handler).toContain('.kald(')
+    it(`${fil} bruger subscribeWorkRefresh`, () => {
+      const source = readFileSync(resolve(__dirname, '..', fil), 'utf-8')
+      expect(source).toContain('subscribeWorkRefresh(')
+      expect(source).not.toContain('openEventSocket(')
     })
   }
 })

@@ -33,6 +33,10 @@ export function finishedAnswerIndex(blocks: readonly ContentBlock[]): number {
   if (answerBoundaryIndex(blocks) >= 0 || !hasRuntimeAnswerContract(blocks)) return -1
   let lastTool = -1
   blocks.forEach((b, i) => { if (b?.type === 'tool_use') lastTool = i })
+  // Uden værktøjskald er der ingen arbejdsgruppe at trække teksten ud af: en tur
+  // der stoppede før noget som helst, beholder sin åbning i folden
+  // (ChatFlowPresentation.protocol.test.tsx, målt 19/12-2026).
+  if (lastTool < 0) return -1
   return blocks.findIndex((b, i) => i > lastTool && b?.type === 'text' && b.text.trim().length > 0)
 }
 

@@ -6,7 +6,6 @@ import type { StreamStatus } from '../../lib/streamReducer'
 import { useChatPacedBlocks } from '../../lib/useChatPacedBlocks'
 import { useFoldHukommelse } from '../../lib/foldHukommelse'
 import { useTurSekunder } from '../../lib/turTid'
-import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import '../../styles/chat-flow.css'
 import { Arbejdsforloeb } from './Arbejdsforloeb'
 import { useFoldPosition } from './useFoldPosition'
@@ -16,7 +15,6 @@ import { BlocksRenderer, afslutForladteKald, etiketterFraBlokke } from './Blocks
 import { BilledArbejdeAnimation, levendeBilledArbejde } from './ImageGeneration'
 import { RegisteredPresentations } from './RegisteredPresentations'
 import { JarvisRing } from '../shell/JarvisRing'
-import { SynteseLinje } from './LabelSkift'
 import { TitelCrossfade, TurHoved } from './TurHoved'
 import { FladeApiContext, FladeKontrolContext, FladePraesentationContext } from './NativeRichBlock'
 import { FladeDeferredTurnContext } from '../../lib/fladeDeferredTurn'
@@ -182,12 +180,9 @@ export function ChatFlowPresentation({
   const rundensWorkingStep = !workingStepRunde || workingStepRunde === synligProjektion.activeRoundKey
     ? workingStep : null
   const shownAnswerStarted = synligProjektion.answerStarted
-  const kildeGraense = projectRounds({ blocks: presentationSource, phase: transportFase }).boundaryIndex
   const model = deriveChatFlow({ blocks: presentationBlocks, workingStep,
     rundeEtiketter, tankeResumeer, finalAnswerStarted: shownAnswerStarted,
     status: transportFase === 'working' ? 'working' : status, arbejdeEfterSvar })
-  const targetModel = deriveChatFlow({ blocks: presentationSource, workingStep,
-    rundeEtiketter, tankeResumeer, finalAnswerStarted, status, arbejdeEfterSvar })
   // «Runder» er værktøjskald og arbejdsrapporter — ikke tekst.
   //
   // Bjørn 14/11-2026: «hvis ingen runder er kørt i turen bør turhoved forsvinde
@@ -347,89 +342,6 @@ export function ChatFlowPresentation({
     if (!paceFinalAnswer || !svarFaerdigPacet || streaming || arbejdeEfterSvar || uafklaretTransport) return
     onAnswerPacedRef.current?.()
   }, [paceFinalAnswer, svarFaerdigPacet, streaming, arbejdeEfterSvar, uafklaretTransport, efterSegmenter.length])
-  // «Aktiv» er arbejdsfasen: Jarvis kører og har ikke begyndt at svare endnu.
-  // Uden for den er turen enten afsluttet eller svaret er begyndt — og så
-  // klapper hovedet sammen og arbejdet lægger sig som detaljer.
-  // «Aktiv» betyder «turen kører og rundelinjen er dens ansigt». Den må ikke
-  // kræve `!finalAnswerStarted`: med «gem turhoved til det foldes» (14/11-2026)
-  // findes hovedet ikke før turen er slut, så rundelinjen skal blive stående
-  // gennem slutsvaret. Målt: uden denne gren faldt `arbejdeAabent` tilbage på
-  // `aaben` = true, og arbejdsdetaljerne overtog pladsen mens turen kørte.
-  const aktiv = streaming || arbejdeEfterSvar || uafklaretTransport
-  // KUN rundelinjen fader — synteselinjen bliver stående. Første udgave satte
-  // attributten på den fælles wrapper `chat-flow-activity`, så både syntese og
-  // runde forsvandt i samme fade og skærmen blev tom (Bjørn 22/10-2026: «det
-  // var kun runde linjen.. ikk syntese linjen»). Rundelinjen bliver i DOM'en
-  // mens pacen ruller, så Jarvis-markørens animation og layoutet ikke hopper,
-  // og fader ind igen når pacen er forbi. Korte synteser når ikke tærsklen
-  // (420 ms) og blinker derfor aldrig.
-  // ── Samme livscyklus som code mode (målt 28/11-2026) ───────────────────
-  //
-  // Her stod `aktiv && targetSvar.length > 0 && !svarFaerdigPacet` — altså
-  // pacerens cursor. Det er samme fejl som code mode havde: «paceren har
-  // indhentet det modtagne» er ikke «syntesen er færdig». Chat mode deler
-  // `usePacingWorkLine`, så den arver den nye kontrakt: linjen viger mens en
-  // syntese skrives, og vender tilbage når den er færdigpræsenteret.
-  //
-  // Signalet er den VISTE tekst, ikke kilden (Bjørn 9/12-2026).
-  //
-  // Her læste gaten `blocks` — de rå blokke. Den var derfor sand i samme frame
-  // som serveren leverede syntesen, længe før et eneste tegn var malet.
-  // Bjørns kontrakt er den modsatte: «den aktive rundelinje afleveres ved
-  // første faktisk synlige syntesetegn — ikke ved modtagelse af svaret».
-  //
-  // `vistSvar` er pacerens cursor projiceret gennem `codeVisibleBlocks`, altså
-  // det der faktisk står på skærmen. Er den tom, er der intet synligt tegn, og
-  // linjen bliver stående uanset hvor meget kilden er foran.
-  const sidsteBlokChat = pacedBlocks[pacedBlocks.length - 1]
-  const sidsteErTekstChat = sidsteBlokChat?.type === 'text' && sidsteBlokChat.text.trim().length > 0
-  const synteseSkrivesChat = (aktiv || paceFinalAnswer) && sidsteErTekstChat
-  const skjulAktivRunde = usePacingWorkLine(synteseSkrivesChat)
-  const activeLine = model.visibleSynthesis.at(-1)
-  // Den levende syntese er den seneste tekstblok i arbejdet — men kun hvis
-  // den HAR indhold. En ny tekstblok starter tom, og det tidligere
-  // `…?.text.trim() || null` rev linjen ned i netop det øjeblik: den gamle
-  // forsvandt, der blev et glip, og den næste kom streamende bagefter
-  // (Bjørn 17/10-2026). Vi springer tomme blokke over, så den forrige tekst
-  // står stille indtil den nye har noget at vise.
-  //
-  // `noegle` er blokkens indeks i arbejdet. Det skifter KUN når syntesen
-  // erstattes — ikke mens teksten vokser — så visningen kan opdatere på
-  // stedet i stedet for at krydsfade ved hvert tegn.
-  const levendeSyntese = (() => {
-    for (let i = model.workBlocks.length - 1; i >= 0; i--) {
-      const blok = model.workBlocks[i]
-      if (blok && blok.type === 'text' && blok.text.trim()) {
-        const tekst = blok.text.trim()
-        // Removing trailing whitespace leaves every retained UTF-16 offset
-        // unchanged; removing a prefix would invalidate the server offsets.
-        const sammePraefiks = tekst === blok.text.trimEnd()
-        return { tekst, noegle: i, ackTurn: sammePraefiks ? blok.ackTurn : undefined,
-          streamIndex: sammePraefiks ? blok.streamIndex : undefined }
-      }
-    }
-    // Femte gate, målt 22/10-2026: `model.workBlocks` er PACET. Når slutsvaret
-    // begynder, er de pacede arbejdsblokke tømt — så synteselinjen forsvandt
-    // mens rundelinjen blev. Syntesen skal blive stående gennem
-    // pacing-vinduet, så vi falder tilbage til de RÅ blokke. Kun teksten
-    // bruges til visning; paceren rører ikke denne vej.
-    //
-    // KUN når slutsvaret er begyndt (side-f9ab36ac9d, fejl 2). Før da er de
-    // pacede arbejdsblokke ikke «tømt» — cursoren står bare på nul, fordi
-    // paceren endnu ikke har sat første tegn. Faldt vi dér tilbage til de rå
-    // blokke, blev HELE den modtagne tekst tegnet i folden i første frame
-    // (målt: 290 tegn) og faldt så til 2 i næste: et dump i folden efterfulgt
-    // af en nulstilling. Rå tekst må aldrig komme uden om paceren.
-    if (kildeGraense >= 0 || !finalAnswerStarted) return null
-    for (let i = targetModel.workBlocks.length - 1; i >= 0; i--) {
-      const blok = targetModel.workBlocks[i]
-      if (blok && blok.type === 'text' && blok.text.trim()) {
-        return { tekst: blok.text.trim(), noegle: i }
-      }
-    }
-    return null
-  })()
-  const activeSynthesis = levendeSyntese?.tekst ?? null
   // Hovedet skal stå fra FØRSTE ord — også i det vindue hvor turen lige er
   // startet og der endnu ikke er rapporteret arbejde eller synteser.
   // (Bjørn 17/10-2026: «lige som i code mode skal turhoved vises hele tiden
@@ -497,31 +409,6 @@ export function ChatFlowPresentation({
   // skulle overlevere til (målt 14/11-2026: `.rv-tur` var barn af samme gren,
   // og hele fragmentet var betinget af `visTurhoved`).
   const visArbejdsgruppe = turenKoerer || harRunder || harUafsluttetArbejde || synligProjektion.onlyThinking
-  // Rundelinjen må aldrig vise et internt tool-navn. Modellen filtrerer de
-  // rå working_step-værdier; indtil den menneskelige etiket er klar, står en
-  // rolig fallback i samme stabile celle UNDER syntesen — ikke i turhovedet.
-  //
-  // Turhovedet ejer allerede den overordnede tilstand «Arbejder». Backendens
-  // generiske working_step med samme ord er derfor ikke en ny oplysning i
-  // rundelinjen. Mellem de konkrete forklaringer («Læser filen», «Tester …»)
-  // viser den i stedet den aktuelle indre fase: «Tænker».
-  const generiskArbejde = /^arbejder(?:\s*(?:…|\.\.\.))?$/i.test(activeLine?.trim() ?? '')
-  // Placeholder-tilstanden (turen er startet, intet arbejde, intet svar endnu)
-  // bærer INGEN rundetekst: turhovedet siger allerede «Tænker», og to ens ord
-  // lige under hinanden er ikke en oplysning men støj. Tilstanden viser i
-  // stedet kun tilstedeværelses-ringen — se gaten nedenfor.
-  // OVERLEVERINGEN: mens hovedet venter, ER rundelinjen turens ansigt — så
-  // den skal sige hvad hovedet ville have sagt. Uden denne gren stod der
-  // kun en puls uden ord i det vindue hvor turen lige var startet, og den
-  // tekst brugeren mistede var præcis den hovedet bærer (`model.hovedTekst`:
-  // «Tænker» / «Arbejder»). Målt 14/11-2026: `getByText('Tænker')` fandtes
-  // ikke længere i calm mode efter splittet.
-  const rundeTekst = harArbejde
-    ? (!activeLine || generiskArbejde ? 'Tænker' : activeLine)
-    : turenKoerer
-      ? model.hovedTekst
-      : null
-
   // ÉN gate — samme form som code mode (`RaekkeTranskript.tsx:434/449/469`).
   //
   // Bjørn 22/10-2026, fjerde runde: «ja gør som i code mode.. det virker». Jeg
@@ -712,62 +599,20 @@ export function ChatFlowPresentation({
                 Nu styrer `visArbejdsgruppe` om indholdet FINDES, og `aaben`
                 styrer kun om det er SYNLIGT (via rammens rækkehøjde og
                 `aria-hidden`). Så glider det ud i stedet for at forsvinde. */}
-            {(!aaben || liveLinje) && (harArbejde || turenKoerer || levendeSyntese || model.arbejdsTilstand === 'placeholder') ? (
+            {liveLinje ? (
               <div className="chat-flow-activity chat-flow-activity--living chat-flow-activity--motion-safe"
                 data-testid="chat-flow-activity" role="status" aria-live="polite" aria-atomic="true"
-                aria-label={[activeSynthesis, rundeTekst].filter(Boolean).join('. ')}>
-                {/* MÅLT 14/11-2026: hele denne blok var betinget af
-                    `!arbejdeAabent`, så fold-pilen forsvandt i samme frame som
-                    man foldede ud — der var ingen vej tilbage. Syntesen og
-                    rundelinjen skal stadig vige for den udfoldede kronologi,
-                    men FOLD-KNAPPEN må ikke forsvinde med dem. */}
-                {/* Den levende syntese hører til en tur der kører. Efter turen blev den
-                    monteret i samme frame som folden lukkede og bragte hele syntesens
-                    højde (målt 15/12-2026: 727→1423 px i én frame) ind i rammen der
-                    netop skulle glide til 0fr. */}
-                {(!aaben || liveLinje) && levendeSyntese && turenKoerer ? (
-                  <div className="chat-flow-live-synthesis" data-testid="chat-flow-live-synthesis"
-                    aria-hidden="true">
-                    <SynteseLinje tekst={levendeSyntese.tekst} noegle={levendeSyntese.noegle}
-                      ackTurn={'ackTurn' in levendeSyntese ? levendeSyntese.ackTurn : undefined}
-                      streamIndex={'streamIndex' in levendeSyntese ? levendeSyntese.streamIndex : undefined} />
+                aria-label={model.hovedTekst}>
+                <div className="chat-flow-round" data-testid="chat-flow-round">
+                  <div className="chat-flow-round-line" data-testid="chat-flow-round-line" aria-hidden="true">
+                    <span className="chat-flow-presence" data-testid="chat-flow-presence">
+                      <JarvisRing size={15} spinning tone="working" />
+                    </span>
+                    <span className="chat-flow-round-label" data-testid="chat-flow-round-label">
+                      <TitelCrossfade tekst={model.hovedTekst} aktiv className="linje-titel shimmer" />
+                    </span>
                   </div>
-                ) : null}
-                {(!aaben || liveLinje) && (rundeTekst || turenKoerer || model.arbejdsTilstand === 'placeholder') ? (
-                  <div className="chat-flow-round" data-testid="chat-flow-round"
-                    data-pacing-skjult={skjulAktivRunde ? '' : undefined}>
-                    <div className="chat-flow-round-line" data-testid="chat-flow-round-line"
-                      aria-hidden="true">
-                      <span className="chat-flow-presence" data-testid="chat-flow-presence">
-                        <JarvisRing size={15} spinning tone="working" />
-                      </span>
-                      {rundeTekst ? (
-                        <span className="chat-flow-round-label" data-testid="chat-flow-round-label">
-                          <TitelCrossfade tekst={rundeTekst} aktiv className="linje-titel shimmer" />
-                        </span>
-                      ) : null}
-                      {/* Uret og token-tallet bor i HOVEDET, ikke her.
-                          Bjørn 14/11-2026: «du har blandet turhoved ind i
-                          rundelinjen i stedet for at lade dem være adskilt».
-                          De blev flyttet herned for at dække et vindue hvor
-                          hovedet ikke findes — men det gjorde rundelinjen
-                          til en kopi af hovedet. De to linjer har hver sin
-                          opgave: rundelinjen siger HVAD der sker nu, hovedet
-                          siger HVAD turen kostede. Tallet hører i resultatet. */}
-                    </div>
-                  </div>
-                ) : null}
-                {/* Ingen fold-pil her (Bjørn 14/11-2026: «den skal væk»).
-                    Den stod som en selvstændig `>` UNDER rundelinjen, fordi
-                    aktivitetsgruppen er `display: block` — så den faldt på sin
-                    egen linje og læste som en tredje, løsrevet ting i stedet
-                    for som en del af runden.
-
-                    Opdelingen er også den rigtige: rundelinjen er STATUS og
-                    bærer ingen affordances; hovedet er RESULTATET og har
-                    fold-pilen. Under turen er der intet at folde ud — den
-                    levende linje ER visningen. Efter turen folder man via
-                    `button.rv-tur`. */}
+                </div>
               </div>
             ) : null}
 

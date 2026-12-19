@@ -10,7 +10,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LabelSkift, SynteseLinje, formatTid } from './LabelSkift'
+import { LabelSkift, formatTid } from './LabelSkift'
 import { ToolGroupCard } from './ToolGroupCard'
 
 afterEach(() => { vi.useRealTimers() })
@@ -149,81 +149,6 @@ describe('shimmeret overlever skiftet', () => {
   })
 })
 
-describe('syntese-linjen (chat mode)', () => {
-  it('voksende tekst opdateres på stedet — ingen krydsfade pr. tegn', () => {
-    const { container, rerender } = render(<SynteseLinje tekst="Jeg læser" noegle={1} />)
-    const node = container.querySelector('.linje-titel')
-    rerender(<SynteseLinje tekst="Jeg læser videre" noegle={1} />)
-    expect(container.querySelector('[data-testid="syntese-gammel"]')).toBeNull()
-    expect(container.querySelector('.linje-titel')).toBe(node)
-    expect(node).toHaveTextContent('Jeg læser videre')
-  })
-
-  it('en NY syntese krydsfader: den gamle fader ud oveni den nye', () => {
-    const { container, rerender } = render(<SynteseLinje tekst="Fandt kilden" noegle={1} />)
-    rerender(<SynteseLinje tekst="Læste filen" noegle={2} />)
-    const gammel = container.querySelector('[data-testid="syntese-gammel"]')
-    expect(gammel).toHaveTextContent('Fandt kilden')
-    expect(gammel).toHaveClass('ls-ud')
-    expect(container.querySelector('.linje-titel')).toHaveTextContent('Læste filen')
-    expect(container.querySelector('.ls-tekst')).toHaveClass('ls-ind')
-  })
-
-  it('syntesen bærer INTET shimmer — og noden er stadig stabil gennem skiftet', () => {
-    // Bjørn 17/10-2026: «der ska ikk være shimmer i synteses linjen og den
-    // tekst bør være hvid — runde linjen ska have shimmer». `.shimmer` maler
-    // gradient ind i teksten via `-webkit-text-fill-color: transparent`, så
-    // det var dét der gjorde syntesen grå i stedet for hvid.
-    const { container, rerender } = render(<SynteseLinje tekst="Fandt kilden" noegle={1} />)
-    const node = container.querySelector('.linje-titel')
-    expect(node).not.toHaveClass('shimmer')
-    rerender(<SynteseLinje tekst="Læste filen" noegle={2} />)
-    expect(container.querySelector('.linje-titel')).toBe(node)
-    expect(node).not.toHaveClass('shimmer')
-  })
-
-  it('første tegning animerer intet', () => {
-    const { container } = render(<SynteseLinje tekst="Første syntese" noegle={0} />)
-    expect(container.querySelector('.ls-tekst')!.className).not.toMatch(/ls-ind/)
-  })
-})
-
-// 14/11-2026 (Bjørn): «teksten/systemerne er bare blokke og ikk læsbar
-// formatering». Syntesen blev skrevet RÅ ind i et `<span>`, så `\n\n`
-// kollapsede til ét mellemrum: afsnit, lister og fed forsvandt, og fladen blev
-// én mur af tekst. Testen krydser den vej der FAKTISK tegner — `SynteseLinje`
-// — og ikke `MarkdownRenderer` isoleret, for det var netop divergensen mellem
-// de to der var fejlen.
-describe('syntesen er markdown, ikke rå tekst', () => {
-  it('tomlinje bliver til to afsnit — ikke én sammenhængende mur', () => {
-    const { container } = render(
-      <SynteseLinje tekst={'Første pointe.\n\nAnden pointe.'} noegle={0} />,
-    )
-    const afsnit = container.querySelectorAll('.ls-tekst p')
-    expect(afsnit).toHaveLength(2)
-    expect(afsnit[0]).toHaveTextContent('Første pointe.')
-    expect(afsnit[1]).toHaveTextContent('Anden pointe.')
-  })
-
-  it('fed og kode renderes — de rå tegn står ikke i teksten', () => {
-    const { container } = render(
-      <SynteseLinje tekst={'**Afgørende:** jeg målte `_command()`.'} noegle={0} />,
-    )
-    expect(container.querySelector('.ls-tekst strong')).toHaveTextContent('Afgørende:')
-    expect(container.querySelector('.ls-tekst code')).toHaveTextContent('_command()')
-    expect(container.querySelector('.ls-tekst')).not.toHaveTextContent('**')
-    expect(container.querySelector('.ls-tekst')).not.toHaveTextContent('`')
-  })
-
-  it('punktopstilling bliver en liste, ikke bindestreger i prosa', () => {
-    const { container } = render(
-      <SynteseLinje tekst={'Tre ting:\n\n- første\n- anden\n- tredje'} noegle={0} />,
-    )
-    expect(container.querySelectorAll('.ls-tekst li')).toHaveLength(3)
-  })
-})
-
-// Kildens tal, pinnet mod den CSS der faktisk leveres.
 describe('værdierne i app.css er Claude Desktops', () => {
   const css = readFileSync(join(__dirname, '../../styles/app.css'), 'utf8')
   // Token-definitionerne. Flyttet herind 9/11-2026, da varigheder og kurver

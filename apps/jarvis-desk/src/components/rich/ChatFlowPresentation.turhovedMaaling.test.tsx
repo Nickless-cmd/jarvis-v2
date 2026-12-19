@@ -121,7 +121,7 @@ describe('MÅLING — turhovedets lukning mod pacens ur', () => {
     // er begyndt, så turen tænker ikke længere. Pointen her er at elementet
     // STÅR — ordet skifter med tilstanden, ikke med elementets eksistens.
     expect(view.container.querySelector('.rv-tur')).toHaveTextContent('Tænkte')
-    expect(view.container.querySelector('[data-testid="chat-flow-round-line"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-testid="chat-flow-round-line"]')).toBeNull()
     const vist = vistTekst(view.container).length
     expect(vist).toBeGreaterThan(0)
     expect(vist).toBeLessThan(LANG.length)
@@ -162,7 +162,7 @@ describe('MÅLING — turhovedets lukning mod pacens ur', () => {
     // måler den afsluttede tur er B.
     expect(hovedStaar(view.container)).toBe(true)
     expect(view.container.querySelector('.rv-tur')).toHaveTextContent('Arbejdet')
-    expect(view.container.querySelector('[data-testid="chat-flow-round-line"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-testid="chat-flow-round-line"]')).toBeNull()
   })
 
   it('B: status done + pace — hovedet BLIVER STÅENDE mens svaret rulles ud', () => {

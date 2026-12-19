@@ -162,6 +162,32 @@ it.each(['chat', 'code'] as const)('bevarer en lang syntese mens den næste endn
   expect(node).toHaveTextContent(synthesis.text.trim())
 })
 
+it.each(['chat', 'code'] as const)('tegner en syntese kun én gang når arbejdet foldes i %s', presentation => {
+  const tool: ContentBlock = { type: 'tool_use', id: 'one-synthesis-tool', name: 'read_file', input: {}, status: 'done' }
+  const synthesis: ContentBlock = { type: 'text', text: 'Den unikke syntese', phase: 'commentary', blokId: 'one-synthesis' }
+  const answer: ContentBlock = { type: 'text', text: 'Svar', phase: 'final_answer', code_answer_start: true, blokId: 'one-answer' }
+  const props = { role: 'assistant' as const, presentation, density: 'compact' as const,
+    streaming: true, status: 'working' as const, runId: `one-synthesis-${presentation}` }
+  pacing.shown = [tool, synthesis]
+  const { container, rerender } = render(<MessageRow {...props} blocks={pacing.shown} />)
+  const node = container.querySelector('.chat-flow-work-details .rv-mellem')
+  pacing.shown = [tool, synthesis, answer]
+  rerender(<MessageRow {...props} blocks={pacing.shown} />)
+  expect(container.textContent?.match(/Den unikke syntese/g)).toHaveLength(1)
+  expect(container.querySelector('.chat-flow-work-details .rv-mellem')).toBe(node)
+})
+
+it.each(['chat', 'code'] as const)('bevarer markdown og afsnit i arbejdsrundens syntese i %s', presentation => {
+  const tool: ContentBlock = { type: 'tool_use', id: 'markdown-tool', name: 'read_file', input: {}, status: 'done' }
+  const synthesis: ContentBlock = { type: 'text', text: '**Vigtigt:** kontrolleret.\n\n- første\n- anden', phase: 'commentary', blokId: 'markdown-synthesis' }
+  pacing.shown = [tool, synthesis]
+  const { container } = render(<MessageRow role="assistant" presentation={presentation} density="compact"
+    streaming status="working" blocks={pacing.shown} runId={`markdown-synthesis-${presentation}`} />)
+  const block = container.querySelector('.rv-mellem')!
+  expect(block.querySelector('strong')).toHaveTextContent('Vigtigt:')
+  expect([...block.querySelectorAll('li')].map(item => item.textContent)).toEqual(['første', 'anden'])
+})
+
 it.each([
   ['chat', false], ['chat', true], ['code', false], ['code', true],
 ] as const)('overdrager arbejdsrunden ved syntesens første synlige tegn i %s (sent arbejde: %s)', (presentation, late) => {

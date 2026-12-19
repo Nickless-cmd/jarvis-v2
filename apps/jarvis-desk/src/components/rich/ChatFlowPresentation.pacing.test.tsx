@@ -212,9 +212,8 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     expect(ydre).toHaveAttribute('data-aaben', 'true')
     for (let i = 0; i < 300; i++) frame()
     expect(ydre).toHaveAttribute('data-aaben', 'false')
-    // Rundelinjen ER monteret her — det er hele pointen i den nye regel:
-    // slutsvaret er begyndt, men turen løber, så rundelinjen bærer den.
-    expect(view.container.querySelector('[data-testid="chat-flow-activity"]')).not.toBeNull()
+    // Arbejdsrunderne bliver i DOM'en gennem foldens overgang.
+    expect(view.container.querySelector('.chat-flow-work-details')).not.toBeNull()
   })
 })
 

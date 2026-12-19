@@ -69,7 +69,6 @@ describe('scenarie 73 — reduced-motion i hele CSS-træet', () => {
     expect(af('styles/liveness.css')).toMatch(/\.liveness-dot\s*\{[^}]*animation:\s*none/)
     expect(af('styles/app.css')).toMatch(/\.shimmer\s*\{[^}]*animation:\s*none/)
     expect(af('styles/app.css')).toMatch(/\.toolgroup\.er-koerende\s*\{\s*animation:\s*none/)
-    expect(af('styles/chat-flow.css')).toMatch(/\.chat-flow-preview--living span\s*\{\s*animation:\s*none/)
     expect(af('markoer/markoer.css')).toMatch(/\.markoer-ring\s*\{[^}]*animation-name:\s*markoer-prik-fade/)
   })
 

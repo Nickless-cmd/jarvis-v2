@@ -382,23 +382,11 @@
 .raekkevisning .rv-arbejdsrunde[data-fejl] .rv-arbejdsmeta { color: var(--error-fg); }
 
 /* Den aktive slot bliver stående, så tur-uret fortsætter og teksten ovenover
-   ikke hopper. Under reel syntese-pacing forsvinder hele linjen visuelt —
-   så længe syntesen er i arbejde (se `usePacingWorkLine`: livscyklus, ikke et
-   ur). */
+   ikke hopper. Den fælles projektion afgør, hvilken runde der er aktiv. */
 .raekkevisning .rv-arbejdsrunde[data-aktiv-runde] {
   opacity: 1;
   transform: translateY(0);
   transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
-}
-.raekkevisning .rv-arbejdsrunde[data-pacing-skjult] {
-  opacity: 0;
-  transform: translateY(3px);
-  pointer-events: none;
-  /* Faden ARVER foldens varighed og kurve (26/11-2026). Her stod 160 ms
-     `ease-in` mod foldens 379 ms `ease-fold` — runden var væk ved 42 % af
-     foldets rejse, og resten lukkede en tom boks sammen. */
-  transition-duration: var(--fold-varighed);
-  transition-timing-function: var(--fold-kurve);
 }
 @media (prefers-reduced-motion: reduce) {
   .raekkevisning .rv-arbejdsrunde[data-aktiv-runde] { transition: none; transform: none; }

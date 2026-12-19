@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12363/22241 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12364/22241 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,13 +41,13 @@ Generated from source. 12363/22241 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 448 | 903 | 49% |
+| `scripts` | 449 | 903 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3076)
+## Undocumented public functions (3075)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -2904,10 +2904,9 @@ Generated from source. 12363/22241 functions/methods documented (55%). The list 
 - `scripts/flade_e2e.py` :: `FalskUdbyder.luk` (L68)
 - `scripts/flade_e2e.py` :: `FalskUdbyder.manuskript` (L72)
 - `scripts/flade_e2e.py` :: `koer_browser` (L92)
-- `scripts/flade_fold.py` :: `FalskFoldUdbyder.antal` (L145)
-- `scripts/flade_fold.py` :: `FalskFoldUdbyder.luk` (L89)
-- `scripts/flade_fold.py` :: `FalskFoldUdbyder.manuskript` (L93)
-- `scripts/flade_fold.py` :: `koer_browser` (L149)
+- `scripts/flade_fold.py` :: `FalskFoldUdbyder.luk` (L98)
+- `scripts/flade_fold.py` :: `FalskFoldUdbyder.manuskript` (L102)
+- `scripts/flade_fold.py` :: `koer_browser` (L163)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.antal` (L218)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.antal_hjaelper` (L221)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.luk` (L171)

@@ -73,6 +73,15 @@ class FalskFoldUdbyder:
 
             def do_POST(self) -> None:
                 raa = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if self.path in ("/api/embeddings", "/api/embed"):
+                    # Adapteren varmer værktøjs-embeddings op; uden svar 404'er den.
+                    raa_j = json.dumps({"embedding": [0.0] * 8, "embeddings": [[0.0] * 8]}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raa_j)))
+                    self.end_headers()
+                    self.wfile.write(raa_j)
+                    return
                 if self.path != "/api/chat":
                     self.send_response(404)
                     self.end_headers()
@@ -113,6 +122,10 @@ class FalskFoldUdbyder:
             elif antal_svar == 2:
                 rolle = "svar"
                 stykker = _stykker(SVAR)
+                # Svaret leveres MED et værktøjskald: ellers slutter turen her og de
+                # sene runder (4-6) kan aldrig nås i samme tur.
+                vaerktoej = [{"function": {"name": "read_file",
+                                           "arguments": {"path": self.vaerktoejssti}}}]
             elif antal_svar == 3:
                 rolle = "sen-runde-1"
                 stykker = _stykker(SEN_RUNDE)
@@ -142,8 +155,9 @@ class FalskFoldUdbyder:
                        "prompt_eval_count": 10, "eval_count": 10})
         return linjer
 
-    def antal(self, rolle: str) -> int:
-        return sum(1 for k in self.kald if k["rolle"] == rolle)
+    def antal(self, rolle: str | None = None) -> int:
+        """Antal modelkald — samlet, eller kun for én rolle."""
+        return sum(1 for k in self.kald if rolle is None or k["rolle"] == rolle)
 
 
 def koer_browser(desk: Path, env: dict[str, str], log: Path) -> dict[str, Any]:

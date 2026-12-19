@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import LottieView from 'lottie-react-native'
 import { AlertTriangle, Book, CheckCircle2, CircleAlert, Clock, File, Flag, Folder, Heart, Info, Link, Mail, MapPin, Shield, Star, User, Zap } from 'lucide-react-native'
 import Svg, { Circle, G, Line, Polygon, Polyline, Rect as SvgRect, Text as SvgText } from 'react-native-svg'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
@@ -97,6 +98,8 @@ export type NativeSpec =
   | { type: 'agenda'; title: string; items: Array<{ time: string; title: string; detail: string }> }
   | { type: 'mapview'; title: string; points: Array<{ label: string; latitude: number; longitude: number; address: string }>; route: string[] }
   | { type: 'image'; title: string; src: string; alt: string; caption: string }
+  | { type: 'lottie'; title: string; src: string; loop: boolean }
+  | { type: 'youtube'; title: string; videoId: string; caption: string }
   | { type: 'carousel'; title: string; items: Array<{ label: string; detail: string; src: string }> }
   | { type: 'icon'; title: string; name: string; label: string }
   | { type: 'badge'; title: string; items: Array<{ label: string; tone: 'info' | 'success' | 'warning' | 'danger' }> }
@@ -140,6 +143,7 @@ const SPARKLINE_MAX_PUNKTER = 30
 const STATDELTA_MAX_ITEMS = 8
 const CITATION_MAX_ITEMS = 12
 const IMAGE_MAX_SRC = 2000
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/
 const CAROUSEL_MAX_ITEMS = 12
 const BADGE_MAX_ITEMS = 8
 const LIST_MAX_ITEMS = 24
@@ -378,6 +382,18 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
     const lav = src.toLowerCase()
     if (lav.startsWith('http://') || lav.startsWith('file:') || lav.startsWith('blob:') || lav.startsWith('javascript:') || lav.startsWith('data:image/svg')) return null
     return { type, title, src, alt: text(raw.alt, 200), caption: text(raw.caption, 300) }
+  }
+  if (type === 'lottie') {
+    const src = text(raw.src, IMAGE_MAX_SRC)
+    if (!src) return null
+    const lav = src.toLowerCase()
+    if (lav.startsWith('http://') || lav.startsWith('file:') || lav.startsWith('blob:') || lav.startsWith('javascript:') || lav.startsWith('data:image/svg')) return null
+    return { type, title, src, loop: raw.loop !== false }
+  }
+  if (type === 'youtube') {
+    const videoId = text(raw.video_id, 11)
+    if (!YOUTUBE_ID_RE.test(videoId)) return null
+    return { type, title, videoId, caption: text(raw.caption, 300) }
   }
   if (type === 'carousel') {
     const items = list(raw.items, CAROUSEL_MAX_ITEMS).map((x) => {
@@ -962,6 +978,29 @@ function BilledeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'image' }> }
   </View>
 }
 
+function LottieFlade({ spec }: { spec: Extract<NativeSpec, { type: 'lottie' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || 'Animation'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <LottieView source={{ uri: spec.src }} autoPlay loop={spec.loop} style={styles.lottie} />
+  </View>
+}
+
+function YoutubeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'youtube' }> }) {
+  const styles = useStyles(makeStyles)
+  // Mobil har ingen WebView-grænse der er bevist for tredjeparts-indhold
+  // (WidgetFlade er fail-closed). Vi viser en knap der åbner videoen i
+  // YouTube-appen/browseren — nul netværk i klienten.
+  const åbn = () => { void Linking.openURL(`https://www.youtube-nocookie.com/embed/${spec.videoId}`) }
+  return <View accessibilityLabel={spec.title || 'Video'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <Pressable accessibilityRole="button" accessibilityLabel="Åbn video" onPress={åbn} style={styles.pill}>
+      <Text style={styles.buttonText}>▶ Åbn video</Text>
+    </Pressable>
+    {spec.caption ? <Text style={styles.muted}>{spec.caption}</Text> : null}
+  </View>
+}
+
 function GalleriFlade({ spec }: { spec: Extract<NativeSpec, { type: 'carousel' }> }) {
   const styles = useStyles(makeStyles)
   const [aktiv, setAktiv] = useState(0)
@@ -1205,6 +1244,8 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   if (spec.type === 'agenda') return <DagsordenFlade spec={spec} />
   if (spec.type === 'mapview') return <KortvisningFlade spec={spec} />
   if (spec.type === 'image') return <BilledeFlade spec={spec} />
+  if (spec.type === 'lottie') return <LottieFlade spec={spec} />
+  if (spec.type === 'youtube') return <YoutubeFlade spec={spec} />
   if (spec.type === 'carousel') return <GalleriFlade spec={spec} />
   if (spec.type === 'icon') return <IkonFlade spec={spec} />
   if (spec.type === 'badge') return <MaerkatFlade spec={spec} />
@@ -1719,6 +1760,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   billede: { width: '100%', height: 220, borderRadius: t.radius.lg, backgroundColor: t.color.bg2 },
+  lottie: { width: '100%', height: 220 },
   galleriKort: { gap: 6, marginBottom: 8 },
   galleriStyring: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   ikonRack: { flexDirection: 'row', alignItems: 'center', gap: 8 },

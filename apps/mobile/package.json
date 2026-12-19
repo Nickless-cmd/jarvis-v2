@@ -34,6 +34,7 @@
     "expo-task-manager": "~56.0.27",
     "expo-video": "~56.0.0",
     "livekit-client": "2.22.3",
+    "lottie-react-native": "^7.5.2",
     "lucide-react-native": "^1.39.0",
     "react": "19.2.3",
     "react-native": "0.85.3",

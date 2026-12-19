@@ -46,7 +46,7 @@ _KENDTE_TYPER = frozenset({
     "gauge", "heatmap", "board",
     "checklist", "searchtable", "calendar", "network", "map",
     "sparkline", "statdelta", "emptystate", "citation", "followup", "agenda", "mapview",
-    "image", "carousel", "icon", "badge", "list", "flashcard", "tooltip", "popover",
+    "image", "lottie", "youtube", "carousel", "icon", "badge", "list", "flashcard", "tooltip", "popover",
 })
 _KENDTE_FELTER = frozenset({
     "title", "body", "tone", "children", "items", "label", "value", "description", "text",

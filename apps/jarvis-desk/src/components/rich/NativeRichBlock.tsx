@@ -458,6 +458,62 @@ function BilledeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'image' }> }
   </figure>
 }
 
+function LottieFlade({ spec }: { spec: Extract<NativeSpec, { type: 'lottie' }> }) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [fejl, setFejl] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let anim: import('lottie-web').AnimationItem | null = null
+    let afbrudt = false
+    // Dynamisk import: lottie-web rører canvas ved import, og jsdom (test)
+    // har intet canvas. Den statiske import væltede 94 testfiler.
+    void import('lottie-web').then(({ default: lottie }) => {
+      if (afbrudt) return
+      try {
+        anim = lottie.loadAnimation({
+          container: el,
+          renderer: 'svg',
+          loop: spec.loop,
+          autoplay: true,
+          path: spec.src,
+        })
+        anim.addEventListener('data_failed', () => setFejl(true))
+      } catch {
+        setFejl(true)
+      }
+    }).catch(() => setFejl(true))
+    return () => { afbrudt = true; anim?.destroy() }
+  }, [spec.src, spec.loop])
+  return <figure className="native-rich native-lottie" aria-label={spec.title || 'Animation'}>
+    <Heading title={spec.title} />
+    {fejl
+      ? <p className="native-image-afvist">Animationen kunne ikke indlæses</p>
+      : <div ref={ref} className="native-lottie-ramme" />}
+  </figure>
+}
+
+function YoutubeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'youtube' }> }) {
+  // STRAM ALLOWLIST: id'et er allerede valideret til 11 tegn i parseren, og
+  // origin'en er låst til youtube-nocookie.com. Ingen fri URL når herind.
+  const src = `https://www.youtube-nocookie.com/embed/${spec.videoId}?rel=0`
+  return <figure className="native-rich native-youtube" aria-label={spec.title || 'Video'}>
+    <Heading title={spec.title} />
+    <div className="native-youtube-ramme">
+      <iframe
+        src={src}
+        title={spec.title || 'YouTube-video'}
+        sandbox="allow-scripts allow-same-origin allow-presentation"
+        referrerPolicy="no-referrer"
+        allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+        loading="lazy"
+      />
+    </div>
+    {spec.caption && <figcaption>{spec.caption}</figcaption>}
+  </figure>
+}
+
 function GalleriFlade({ spec }: { spec: Extract<NativeSpec, { type: 'carousel' }> }) {
   const [aktiv, setAktiv] = useState(0)
   const i = Math.min(aktiv, spec.items.length - 1)
@@ -1152,6 +1208,8 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   if (spec.type === 'agenda') return <DagsordenFlade spec={spec} />
   if (spec.type === 'mapview') return <KortvisningFlade spec={spec} />
   if (spec.type === 'image') return <BilledeFlade spec={spec} />
+  if (spec.type === 'lottie') return <LottieFlade spec={spec} />
+  if (spec.type === 'youtube') return <YoutubeFlade spec={spec} />
   if (spec.type === 'carousel') return <GalleriFlade spec={spec} />
   if (spec.type === 'icon') return <IkonFlade spec={spec} />
   if (spec.type === 'badge') return <MaerkatFlade spec={spec} />

@@ -1171,6 +1171,30 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             return "død", ["popover mangler body"]
         return "ok", []
 
+    if typ == "lottie":
+        # En Lottie-animation er en JSON-fil, ikke et billede: samme
+        # protokol-regel som `image`, men kilden skal pege på JSON.
+        src = _tekst(data.get("src"))
+        if not src:
+            return "død", ["lottie mangler src"]
+        lav = src.lower()
+        if lav.startswith(("http://", "file:", "blob:", "javascript:", "data:image/svg")):
+            return "død", ["lottie src har en ikke-tilladt protokol"]
+        if len(src) > _IMAGE_MAX_SRC:
+            fejl.append(f"lottie src er {len(src)} tegn, kun {_IMAGE_MAX_SRC} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "youtube":
+        # STRAM ALLOWLIST: kun et 11-tegns video-id, aldrig en fri URL.
+        # Id'et valideres mod YouTube's eget format og bygges til
+        # youtube-nocookie.com/embed/<id> — én origin, ét id-format.
+        vid = _tekst(data.get("video_id"))
+        if not vid:
+            return "død", ["youtube mangler video_id"]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
+            return "død", ["youtube video_id er ikke 11 gyldige tegn"]
+        return "ok", []
+
     if typ == "chart":
         # En graf UDEN værktøjskald. `vis_graf` tegner et billede og koster et
         # run; denne type tegner inline fra data modellen allerede har. Det er

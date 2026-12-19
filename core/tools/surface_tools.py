@@ -271,6 +271,20 @@ _UDVIDEDE_OPGAVER: dict[str, _UdvidetFladeRegel] = {
         grund_ok="et billede med kilde og tekst",
         grund_prosa="billedflade kræver en billedkilde",
     ),
+    "lottie": _UdvidetFladeRegel(
+        flade="lottie",
+        navn="animation",
+        min_antal=1,
+        grund_ok="en Lottie-animation med kilde",
+        grund_prosa="lottie-flade kræver en animationskilde",
+    ),
+    "youtube": _UdvidetFladeRegel(
+        flade="youtube",
+        navn="video",
+        min_antal=1,
+        grund_ok="en YouTube-video med video-id",
+        grund_prosa="youtube-flade kræver et video-id",
+    ),
     "carousel": _UdvidetFladeRegel(
         flade="carousel",
         navn="galleri",
@@ -388,6 +402,12 @@ def _udled_antal_fra_indhold(opgave: str, indhold: Any) -> int:
     if opgave == "image":
         src = indhold.get("src")
         return 1 if isinstance(src, str) and src.strip() else 0
+    if opgave == "lottie":
+        src = indhold.get("src")
+        return 1 if isinstance(src, str) and src.strip() else 0
+    if opgave == "youtube":
+        vid = indhold.get("video_id")
+        return 1 if isinstance(vid, str) and vid.strip() else 0
     if opgave == "icon":
         navn = indhold.get("name")
         return 1 if isinstance(navn, str) and navn.strip() else 0
@@ -701,6 +721,8 @@ _INDHOLD_BESKRIVELSE = (
     "agenda {title?, items: [{time, title, detail?}]} (max 12, time+title required); "
     "mapview {title?, points: [{label, latitude, longitude, address?}], route?: [label]} (max 8 points, valid coordinates required, route entries must match point labels); "
     "image {title?, src, alt?, caption?} (src must be a relative path, https, or a raster data URL); "
+    "lottie {title?, src, loop?} (src must be a relative path or https to a Lottie JSON); "
+    "youtube {title?, video_id, caption?} (video_id is exactly 11 chars, never a URL); "
     "carousel {title?, items: [{label, detail?, src?}]} (max 12, label required); "
     "icon {title?, name, label?} (name is one of: check, alert, info, star, flag, clock, user, folder, file, link, pin, heart, bolt, shield, book, mail); "
     "badge {title?, items: [{label, tone?: info|success|warning|danger}]} (max 8, label required); "
@@ -786,6 +808,8 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "agenda",
                             "mapview",
                             "image",
+                            "lottie",
+                            "youtube",
                             "carousel",
                             "icon",
                             "badge",

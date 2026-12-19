@@ -1141,6 +1141,12 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-image img { display: block; max-width: 100%; height: auto; border-radius: var(--radius-md); }
 .native-image figcaption { margin-top: 6px; color: var(--fg-3); font-size: 0.9em; }
 .native-image-afvist { color: var(--fg-3); font-size: 0.9em; }
+.native-lottie { margin: 0; }
+.native-lottie-ramme { width: 100%; max-width: 320px; aspect-ratio: 1; }
+.native-youtube { margin: 0; }
+.native-youtube-ramme { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: var(--bg-2); }
+.native-youtube-ramme iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.native-youtube figcaption { margin-top: 6px; color: var(--fg-3); font-size: 0.9em; }
 .native-carousel-kort { display: flex; flex-direction: column; gap: 6px; }
 .native-carousel-kort img { max-width: 100%; height: auto; border-radius: var(--radius-md); }
 .native-carousel-styring { display: flex; align-items: center; gap: 8px; margin-top: 8px; }

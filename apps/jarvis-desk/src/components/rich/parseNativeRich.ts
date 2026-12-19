@@ -114,6 +114,8 @@ export type NativeSpec =
   | { type: 'mapview'; title: string; points: Array<{ label: string; latitude: number; longitude: number; address: string }>; route: string[] }
   // Sjette bølge (19/12-2026): DIL's medie- og interaktions-widgets.
   | { type: 'image'; title: string; src: string; alt: string; caption: string }
+  | { type: 'lottie'; title: string; src: string; loop: boolean }
+  | { type: 'youtube'; title: string; videoId: string; caption: string }
   | { type: 'carousel'; title: string; items: Array<{ label: string; detail: string; src: string }> }
   | { type: 'icon'; title: string; name: string; label: string }
   | { type: 'badge'; title: string; items: Array<{ label: string; tone: 'info' | 'success' | 'warning' | 'danger' }> }
@@ -165,6 +167,7 @@ const AGENDA_MAX_ITEMS = 12
 const MAPVIEW_MAX_PUNKTER = 8
 const MAPVIEW_MAX_RUTE = 8
 const IMAGE_MAX_SRC = 2000
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/
 const CAROUSEL_MAX_ITEMS = 12
 const BADGE_MAX_ITEMS = 8
 const LIST_MAX_ITEMS = 24
@@ -398,6 +401,18 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
     const lav = src.toLowerCase()
     if (lav.startsWith('http://') || lav.startsWith('file:') || lav.startsWith('blob:') || lav.startsWith('javascript:') || lav.startsWith('data:image/svg')) return null
     return { type, title, src, alt: text(raw.alt, 200), caption: text(raw.caption, 300) }
+  }
+  if (type === 'lottie') {
+    const src = text(raw.src, IMAGE_MAX_SRC)
+    if (!src) return null
+    const lav = src.toLowerCase()
+    if (lav.startsWith('http://') || lav.startsWith('file:') || lav.startsWith('blob:') || lav.startsWith('javascript:') || lav.startsWith('data:image/svg')) return null
+    return { type, title, src, loop: raw.loop !== false }
+  }
+  if (type === 'youtube') {
+    const videoId = text(raw.video_id, 11)
+    if (!YOUTUBE_ID_RE.test(videoId)) return null
+    return { type, title, videoId, caption: text(raw.caption, 300) }
   }
   if (type === 'carousel') {
     const items = list(raw.items, CAROUSEL_MAX_ITEMS).map((x) => {

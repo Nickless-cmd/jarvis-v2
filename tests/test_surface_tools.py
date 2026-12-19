@@ -188,6 +188,8 @@ ALLE_BLADTYPER = frozenset(
         "agenda",
         "mapview",
         "image",
+        "lottie",
+        "youtube",
         "carousel",
         "icon",
         "badge",
@@ -448,6 +450,8 @@ NYE_FLADE_CASES: list[tuple[str, str, dict]] = [
         },
     ),
     ("image", "image", {"title": "Billede", "src": "/x.png", "alt": "Et billede", "caption": "Tekst"}),
+    ("lottie", "lottie", {"title": "Animation", "src": "/x.json", "loop": True}),
+    ("youtube", "youtube", {"title": "Video", "video_id": "dQw4w9WgXcQ", "caption": "Tekst"}),
     ("carousel", "carousel", {"title": "Galleri", "items": [{"label": "Et", "detail": "Første"}]}),
     ("icon", "icon", {"title": "Ikon", "name": "check", "label": "Klar"}),
     ("badge", "badge", {"title": "Mærker", "items": [{"label": "OK", "tone": "success"}]}),
@@ -486,7 +490,7 @@ def _extract_json_from_blok(blok: str) -> dict:
 def test_alle_bladtyper_er_enten_valgbare_eller_dokumenteret_udeladt():
     assert VALGBARE_FLADER | set(UDELADTE_FLADER) == ALLE_BLADTYPER
     assert VALGBARE_FLADER.isdisjoint(UDELADTE_FLADER)
-    assert len(VALGBARE_FLADER) == 41
+    assert len(VALGBARE_FLADER) == 43
     assert set(UDELADTE_FLADER) == {"box", "tabs", "tool"}
     for flade, grund in UDELADTE_FLADER.items():
         assert grund.strip(), f"mangler begrundelse for udeladt flade: {flade}"

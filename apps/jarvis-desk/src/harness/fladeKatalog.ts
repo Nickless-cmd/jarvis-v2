@@ -35,6 +35,8 @@ export const KATALOG: Record<string, unknown> = {
   agenda: { type: 'agenda', title: 'Dag', items: [{ time: '09:30', title: 'Møde', detail: 'Med Mikkel' }] },
   mapview: { type: 'mapview', title: 'Rute', points: [{ label: 'Her', latitude: 55.6, longitude: 12.5, address: 'København' }, { label: 'Der', latitude: 56.15, longitude: 10.2 }], route: ['Her', 'Der'] },
   image: { type: 'image', title: 'Billede', src: '/x.png', alt: 'Et billede', caption: 'Tekst' },
+  lottie: { type: 'lottie', title: 'Animation', src: '/x.json', loop: true },
+  youtube: { type: 'youtube', title: 'Video', video_id: 'dQw4w9WgXcQ', caption: 'Tekst' },
   carousel: { type: 'carousel', title: 'Galleri', items: [{ label: 'Et', detail: 'Første' }, { label: 'To', detail: 'Anden' }] },
   icon: { type: 'icon', title: 'Ikon', name: 'check', label: 'Klar' },
   badge: { type: 'badge', title: 'Mærker', items: [{ label: 'OK', tone: 'success' }] },

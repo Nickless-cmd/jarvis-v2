@@ -32,6 +32,20 @@ _E2E-scenariet ``e2e`` — den autentificerede kæde gennem backend, model, SSE 
 | function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_e2e.py#L92) |
 | function | `vurder` | `(maaling, db_tekst, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_e2e.py#L102) |
 
+## `scripts/flade_fold.py`
+_E2E-scenariet ``fold`` — Unified Round, Synthesis and Fold gennem den ægte kæde._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_stykker` | `(tekst)` | — | [src](../../../scripts/flade_fold.py#L37) |
+| class | `FalskFoldUdbyder` | `` | Ollama-kompatibel udbyder: seks runder med værktøjskald og synteser. | [src](../../../scripts/flade_fold.py#L41) |
+| method | `FalskFoldUdbyder.__init__` | `(self, vaerktoejssti)` | — | [src](../../../scripts/flade_fold.py#L52) |
+| method | `FalskFoldUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_fold.py#L89) |
+| method | `FalskFoldUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_fold.py#L93) |
+| method | `FalskFoldUdbyder.antal` | `(self, rolle)` | — | [src](../../../scripts/flade_fold.py#L145) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_fold.py#L149) |
+| function | `vurder` | `(maaling, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_fold.py#L159) |
+
 ## `scripts/flade_intelligent_ui.py`
 _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den ægte kæde._
 
@@ -447,12 +461,4 @@ _Mål formen på mellemregningerne — referat eller beslutning._
 | function | `_mellemregninger` | `(limit, siden)` | Tekstblokke der ligger FØR et værktøjskald — samme definition som Desk. | [src](../../../scripts/maal_synteser.py#L117) |
 | function | `maal` | `(tekster)` | — | [src](../../../scripts/maal_synteser.py#L148) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_synteser.py#L163) |
-
-## `scripts/maal_vaerktoejer_pr_runde.py`
-_Vaerktoejer pr. agentisk runde — dagsserie._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `dagsserie` | `(db, dage)` | Dagsserien, som BAADE denne CLI og monitoren laeser. | [src](../../../scripts/maal_vaerktoejer_pr_runde.py#L69) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_vaerktoejer_pr_runde.py#L83) |
 

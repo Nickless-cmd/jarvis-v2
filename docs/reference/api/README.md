@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22233 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22241 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -93,9 +93,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22233 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `find_tidsbomber`
-- [`scripts.02`](scripts.02.md) — `flade_degradering` … `maal_vaerktoejer_pr_runde`
-- [`scripts.03`](scripts.03.md) — `maal_ventende_i_prompten` … `prompt_dump_readable`
-- [`scripts.04`](scripts.04.md) — `prompt_dump_split` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `flade_degradering` … `maal_synteser`
+- [`scripts.03`](scripts.03.md) — `maal_vaerktoejer_pr_runde` … `primary_cache_warmer`
+- [`scripts.04`](scripts.04.md) — `prompt_dump_readable` … `verify_vaert_evner`
+- [`scripts.05`](scripts.05.md) — `verify_vagt_graenser` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

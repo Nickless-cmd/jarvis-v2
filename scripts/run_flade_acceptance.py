@@ -67,6 +67,7 @@ _REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO / "scripts"))
 import flade_degradering as _deg  # noqa: E402
 import flade_e2e as _e2e  # noqa: E402
+import flade_fold as _fold  # noqa: E402
 import flade_intelligent_ui as _iui  # noqa: E402
 _DESK = _REPO / "apps" / "jarvis-desk"
 _TOKEN_TTL_SECONDS = 600
@@ -748,6 +749,56 @@ def _scenarie_e2e(k: Kontekst) -> None:
             json.dumps(getattr(k.udbyder, "kald", []), ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _scenarie_fold(k: Kontekst) -> None:
+    """Unified Round, Synthesis and Fold gennem den autentificerede kæde.
+
+    Seks runder med værktøjskald og synteser: arbejdsrunderne før svaret,
+    hovedfoldningen når svaret leveres, de sene runder efter hovedfoldningen,
+    manuel udfoldning og genindlæsning — i Chat Mode og Code Mode.
+    """
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start(
+        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+         "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=_DESK,
+        env={**_basis_env(), "PROBE_API": k.api},
+        log=k.artefakt_dir / f"runde-{k.runde}-fold-vite.log",
+    )
+    try:
+        _vent_paa(url, timeout=120)
+        sessioner: dict[str, str] = {}
+        for navn, krop in (("chat", {"title": "fold chat"}),
+                           ("kode", {"title": "fold code", "kind": "code"})):
+            kode_svar, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop=krop)
+            if kode_svar != 200:
+                k.sig(False, f"fold: {navn}-session oprettet", f"HTTP {kode_svar} {body[:120]}")
+                return
+            svar = json.loads(body)
+            session = svar.get("session", svar)
+            sessioner[navn] = str(session.get("id") or session.get("session_id") or "")
+            if krop.get("kind") == "code":
+                kode2, _ = _http(f"{k.api}/chat/sessions/{sessioner[navn]}/remote-visible",
+                                 token=k.token, metode="PUT", krop={"visible": True})
+                k.sig(kode2 == 200, f"fold: {navn}-sessionen gjort synlig for web-klienten", f"HTTP {kode2}")
+        stem = k.artefakt_dir / f"runde-{k.runde}-fold"
+        env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": _fold.MODEL,
+               "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
+               "PROBE_CHAT_SESSION": sessioner["chat"], "PROBE_CODE_SESSION": sessioner["kode"],
+               "PROBE_BESKED": f"{_fold.MARKOER}: arbejd og svar"}
+        try:
+            maaling = _fold.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+        except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
+            k.sig(False, "fold: browserforløbet gennemført", str(exc)[:900])
+            return
+        for ok, navn, detalje in _fold.vurder(maaling, k.udbyder.antal()):
+            k.sig(ok, navn, detalje)
+    finally:
+        _stop(vite)
+        (k.artefakt_dir / f"runde-{k.runde}-fold-modelkald.json").write_text(
+            json.dumps(getattr(k.udbyder, "kald", []), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def _scenarie_intelligent_ui(k: Kontekst) -> None:
     """De fire Intelligent UI-forløb gennem den autentificerede kæde.
 
@@ -842,6 +893,7 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "degradering": _scenarie_degradering,
     "e2e": _scenarie_e2e,
     "intelligent_ui": _scenarie_intelligent_ui,
+    "fold": _scenarie_fold,
 }
 
 # `degradering` er opt-in: det starter både isoleret API, falsk modeludbyder og
@@ -876,6 +928,11 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
             _deg.konfigurer_home(home, udbyder.url)
         if "intelligent_ui" in scenarier:
             udbyder = _iui.FalskIntelligentUdbyder()
+            _deg.konfigurer_home(home, udbyder.url)
+        if "fold" in scenarier:
+            proevefil = base / "fold-proeve.txt"
+            proevefil.write_text("æbler 41\npærer 17\n", encoding="utf-8")
+            udbyder = _fold.FalskFoldUdbyder(str(proevefil))
             _deg.konfigurer_home(home, udbyder.url)
 
         api_port = _ledig_port()

@@ -2,6 +2,70 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_ventende_i_prompten.py`
+_Hvor meget af Jarvis' synlige prompt er VENTENDE TILSTAND?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_label_of` | `(tekst)` | Identisk med `prompt_contract._label_of` — med vilje samme regel. | [src](../../../scripts/maal_ventende_i_prompten.py#L70) |
+| function | `split_system_by_sections` | `(tekst)` | (navn, tegn, tokens) per blok, navngivet som runtimen navngiver sine dele. | [src](../../../scripts/maal_ventende_i_prompten.py#L77) |
+| function | `_er_ventende` | `(navn)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L138) |
+| function | `_del_ved_halen` | `(tekst)` | (stabilt prefix, dynamisk hale). Halen er det EFTER sentinel'en. | [src](../../../scripts/maal_ventende_i_prompten.py#L143) |
+| function | `_byg` | `(provider, model, besked, session_id)` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L158) |
+| function | `_maal_en_del` | `(navn, tekst)` | Sektionér én del (prefix eller hale) og del tokens i ventende/andet. | [src](../../../scripts/maal_ventende_i_prompten.py#L166) |
+| function | `_maal_aendring` | `(tekster)` | Hvilke sektioner ændrede sig mellem bygningerne? | [src](../../../scripts/maal_ventende_i_prompten.py#L194) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_ventende_i_prompten.py#L252) |
+
+## `scripts/maal_visuelle_svar.py`
+_Hvor ofte svarer Jarvis VISUELT? — nulpunkt og dagsserie._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_conn` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L38) |
+| function | `dagsserie` | `(c, dage)` | Pr. dag: assistent-beskeder, heraf med et tegnebart hegn, og raten. | [src](../../../scripts/maal_visuelle_svar.py#L45) |
+| function | `i_alt` | `(c)` | — | [src](../../../scripts/maal_visuelle_svar.py#L72) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L86) |
+
+## `scripts/measure_manual_continue.py`
+_Manual "continue" messages per day — the owner typing "fortsæt" to restart work that stopped (spec part F, before/after)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `is_manual_continue` | `(text)` | — | [src](../../../scripts/measure_manual_continue.py#L27) |
+| function | `daily` | `(conn, days, since=…)` | — | [src](../../../scripts/measure_manual_continue.py#L37) |
+| function | `main` | `()` | — | [src](../../../scripts/measure_manual_continue.py#L54) |
+
+## `scripts/measure_premise_gate_backwards.py`
+_Bagudrettet maaling: ville en praemis-gate have fanget aftenens tre fejl?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_git` | `(*args)` | — | [src](../../../scripts/measure_premise_gate_backwards.py#L80) |
+| function | `maal_commit` | `(sha, label)` | Koer praemis-reglen mod én commit og svar om den ville have fyret. | [src](../../../scripts/measure_premise_gate_backwards.py#L86) |
+| function | `main` | `()` | — | [src](../../../scripts/measure_premise_gate_backwards.py#L108) |
+
+## `scripts/measure_prompt_payload.py`
+_Measure where Jarvis's visible-chat prompt tokens come from._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `count_tokens` | `(text)` | Count tokens with tiktoken if available; else chars/4 estimate. | [src](../../../scripts/measure_prompt_payload.py#L35) |
+| function | `split_system_by_sections` | `(text)` | Split a system prompt into (header, char_count, token_count) tuples. | [src](../../../scripts/measure_prompt_payload.py#L57) |
+| function | `main` | `()` | — | [src](../../../scripts/measure_prompt_payload.py#L80) |
+
+## `scripts/measure_turn_latency.py`
+_Mål Jarvis' svartid — fra send til svar._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_token` | `()` | — | [src](../../../scripts/measure_turn_latency.py#L37) |
+| function | `_parse` | `(ts)` | — | [src](../../../scripts/measure_turn_latency.py#L42) |
+| function | `_turns` | `(session_id, limit=…)` | Par bruger-besked med det følgende assistent-svar. | [src](../../../scripts/measure_turn_latency.py#L52) |
+| function | `_provider_for` | `(asked_at, answered_at)` | Hvilken provider betjente turen. | [src](../../../scripts/measure_turn_latency.py#L76) |
+| function | `watch` | `(session_id)` | — | [src](../../../scripts/measure_turn_latency.py#L101) |
+| function | `_api` | `(path, payload=…, stream=…)` | — | [src](../../../scripts/measure_turn_latency.py#L123) |
+| function | `probe` | `(rounds, message)` | — | [src](../../../scripts/measure_turn_latency.py#L134) |
+
 ## `scripts/memory_md_dedupe_headings.py`
 _Merge duplicate `## ` headings in a MEMORY.md (memory repair 2026-09-04, R7)._
 
@@ -331,6 +395,13 @@ _phone_home_auto — hold phone_adb_address i runtime.json opdateret._
 | function | `_scan_lan` | `()` | Fyld ARP-tabellen via parallel ping-scan af 10.0.0.0/24, returnér IP. | [src](../../../scripts/phone_home_auto.py#L246) |
 | function | `main` | `()` | — | [src](../../../scripts/phone_home_auto.py#L280) |
 
+## `scripts/plan_chat_crypto_rekey.py`
+_Read-only feasibility check for the limited SQLite chat rekey prototype._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/plan_chat_crypto_rekey.py#L15) |
+
 ## `scripts/primary_cache_warmer.py`
 _Primary lane cache warmer._
 
@@ -372,77 +443,4 @@ _Læsbar version af et prompt-dump (30/9-2026)._
 | function | `_pct` | `(n, total)` | — | [src](../../../scripts/prompt_dump_readable.py#L93) |
 | function | `build` | `(dump, full=…)` | — | [src](../../../scripts/prompt_dump_readable.py#L97) |
 | function | `main` | `()` | — | [src](../../../scripts/prompt_dump_readable.py#L253) |
-
-## `scripts/prompt_dump_split.py`
-_Splitter et prompt-dump fra /tmp/jarvis-prompt-dumps/latest.json i sektioner._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_chars` | `(obj)` | — | [src](../../../scripts/prompt_dump_split.py#L28) |
-| function | `_role_title` | `(m)` | — | [src](../../../scripts/prompt_dump_split.py#L35) |
-| function | `_msg_body` | `(m)` | Indholdet som tekst — håndterer både streng og strukturerede blokke. | [src](../../../scripts/prompt_dump_split.py#L41) |
-| function | `build_markdown` | `(dump)` | — | [src](../../../scripts/prompt_dump_split.py#L51) |
-| function | `main` | `()` | — | [src](../../../scripts/prompt_dump_split.py#L145) |
-
-## `scripts/publish_mobile_apk.py`
-_Læg en ny mobil-APK op — og behold præcis én version tilbage._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `apk_navn` | `(version_code)` | — | [src](../../../scripts/publish_mobile_apk.py#L47) |
-| function | `find_apksigner` | `()` | — | [src](../../../scripts/publish_mobile_apk.py#L51) |
-| function | `kontroller_apk_signatur` | `(apk)` | — | [src](../../../scripts/publish_mobile_apk.py#L56) |
-| function | `vaelg_hvad_der_slettes` | `(filer, ny, forrige)` | Hvilke APK'er beholdes, og hvilke ryger? | [src](../../../scripts/publish_mobile_apk.py#L78) |
-| function | `_kald` | `(host, kommando, *, dry)` | Kør en kommando lokalt eller på host. Returnerer stdout. | [src](../../../scripts/publish_mobile_apk.py#L106) |
-| function | `apk_version` | `(apk)` | (versionCode, versionName) læst ud af APK'ens EGEN manifest. | [src](../../../scripts/publish_mobile_apk.py#L118) |
-| function | `hovedet` | `(argv=…)` | — | [src](../../../scripts/publish_mobile_apk.py#L145) |
-
-## `scripts/record_integration_recovery.py`
-_Register an owner-authorized recovery for an integration that landed without a record._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/record_integration_recovery.py#L58) |
-| function | `_first_parent` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L64) |
-| function | `_diff_sha256` | `(repo, base, commit)` | sha256 of the commit's own diff against its first parent. | [src](../../../scripts/record_integration_recovery.py#L74) |
-| function | `_is_on_origin_main` | `(repo, commit)` | The deviation this recovers is 'landed on origin/main without a record'. | [src](../../../scripts/record_integration_recovery.py#L94) |
-| function | `_already_recorded` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L104) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/record_integration_recovery.py#L117) |
-
-## `scripts/regenerate_tier1.py`
-_Regenerate TIER_1_PRIORITY in copilot_tool_pruning.py from 30-day usage data._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_usage` | `()` | Count tool.invoked events per tool over the last WINDOW_DAYS from the runtime DB. | [src](../../../scripts/regenerate_tier1.py#L50) |
-| function | `load_registered_tools` | `()` | Return the set of tool names from the live TOOL_DEFINITIONS catalog. | [src](../../../scripts/regenerate_tier1.py#L71) |
-| function | `compute_new_tier1` | `(usage, registered)` | Build the new Tier-1 set: tools used >= USAGE_THRESHOLD unioned with | [src](../../../scripts/regenerate_tier1.py#L88) |
-| function | `render_literal` | `(names)` | Render the tool names as the source text of a TIER_1_PRIORITY frozenset | [src](../../../scripts/regenerate_tier1.py#L96) |
-| function | `replace_literal_in_file` | `(new_literal)` | Rewrite the TIER_1_PRIORITY literal in copilot_tool_pruning.py in place. | [src](../../../scripts/regenerate_tier1.py#L108) |
-| function | `main` | `()` | CLI entry point: compute the new Tier-1 set and print the diff vs current. | [src](../../../scripts/regenerate_tier1.py#L129) |
-
-## `scripts/repro_streaming_fault.py`
-_Manuel repro af de tre streaming-fejl-former (Fase 0-harness)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_install_hermetic_mocks` | `(persisted, nerves)` | — | [src](../../../scripts/repro_streaming_fault.py#L50) |
-| function | `main` | `()` | — | [src](../../../scripts/repro_streaming_fault.py#L77) |
-
-## `scripts/requirements_gen.py`
-_Scan core/+apps/+scripts for THIRD-PARTY top-level imports (filter stdlib + first-party)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `top_level_imports` | `(tree)` | Root module names of ABSOLUTE imports in one parsed file (relative imports ignored). | [src](../../../scripts/requirements_gen.py#L15) |
-| function | `scan` | `(repo=…)` | — | [src](../../../scripts/requirements_gen.py#L29) |
-| function | `third_party` | `(mods)` | — | [src](../../../scripts/requirements_gen.py#L40) |
-| function | `main` | `()` | — | [src](../../../scripts/requirements_gen.py#L46) |
-
-## `scripts/reset_heartbeat_state.py`
-_Reset heartbeat scheduler state when it gets stuck._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/reset_heartbeat_state.py#L36) |
 

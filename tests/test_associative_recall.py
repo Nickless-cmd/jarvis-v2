@@ -488,15 +488,32 @@ def test_observe_assoc_recall_empty(monkeypatch):
 # Isolation fra produktionen (17/10-2026)
 # ---------------------------------------------------------------------------
 
-def _aegte_prod_db():
-    """Den ægte produktions-DB — udledt af HOME, ikke af config-modulet.
+def _syntetisk_prod_db(tmp_path):
+    """En SYNТЕТISK «produktions»-base i tmp — aldrig den levende.
 
-    `core.runtime.config.STATE_DIR` bliver reloadet til tmp af `isolated_runtime`,
-    så den kan ikke bruges som sandhed om hvad der er produktion.
+    Målt 17/12-2026: testene læste den ægte ``~/.jarvis-v2/state/jarvis.db``
+    read-only for at se om skrivningen lækkede dertil. En almindelig test må
+    ikke afhænge af levende produktionsdata; filen her har samme tabelform.
     """
+    import sqlite3
     from pathlib import Path
 
-    return Path.home() / ".jarvis-v2" / "state" / "jarvis.db"
+    syn = Path(tmp_path) / "syntetisk-produktion" / "jarvis.db"
+    syn.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(syn))
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS recall_active_memories "
+            "(memory_id TEXT, score REAL)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_recall_active_memories_score "
+            "ON recall_active_memories(score)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return syn
 
 
 def _tael_raekker(db_sti, memory_id):
@@ -554,7 +571,9 @@ def test_skrivning_lander_i_tmp_og_ikke_i_produktion(tmp_path):
     assert _tael_raekker(tmp_path / "jarvis.db", probe) == 1, (
         "skrivningen landede ikke i denne tests tmp-DB"
     )
-    assert _tael_raekker(_aegte_prod_db(), probe) == 0, "skrivningen lækkede til produktionen"
+    assert _tael_raekker(_syntetisk_prod_db(tmp_path), probe) == 0, (
+        "skrivningen lækkede til den syntetiske produktion"
+    )
 
 
 def test_wipe_skriver_til_den_givne_sti_ikke_til_db_path(tmp_path, monkeypatch):
@@ -569,7 +588,7 @@ def test_wipe_skriver_til_den_givne_sti_ikke_til_db_path(tmp_path, monkeypatch):
 
     import core.runtime.db_core as db_core
 
-    produktion = _aegte_prod_db()
+    produktion = _syntetisk_prod_db(tmp_path)
 
     def index_sql():
         conn = sqlite3.connect(f"file:{produktion}?mode=ro", uri=True)

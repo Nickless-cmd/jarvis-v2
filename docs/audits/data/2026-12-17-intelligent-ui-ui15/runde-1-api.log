@@ -1,0 +1,1180 @@
+isolated API: db=/tmp/flade-accept-1-kd2yj2y0/db/jarvis.db port=34173
+INFO:     krydsproces-relæ startet
+INFO:     inner_voice_notifier: started
+INFO:     mood_regulator_subscriber: started
+INFO:     semantic_indexer: started (event + sweeper)
+INFO:     notification_bridge: started
+INFO:     scheduled_tasks: service started (poll interval 60s)
+INFO:     recurring_tasks: service started (poll interval 60s)
+INFO:     mood_oscillator: event listener started
+INFO:     emotion_concepts: event listener started
+INFO:     global_workspace: event listener started
+INFO:     coding_lane auto_reviewer: listener started
+WARNING:  run_closure_gate: subscriber started — event_bus=124826107344208 subscribers=12
+WARNING:  metacognition_tracker: DB-polling listener started
+WARNING:  theory_of_mind: DB-polling listener started
+WARNING:  spatial_entity_ledger: DB-polling listener started
+WARNING:  session_inbox: DB-polling flusher started
+WARNING:  auto_remember_subscriber: started
+WARNING:  daily_journal: daemon started
+INFO:     discord_supervisor: Discord er ikke slaaet til — starter ikke
+INFO:     voice_daemon: JARVIS_VOICE_ENABLED not set — skipping
+INFO:     wakeup_ticker: startet (interval 5s)
+WARNING:  my_projects: spawn toku-poller failed: spawn failed: [Errno 2] No such file or directory: '/home/bs/.jarvis-v2/workspaces/toku-agent'
+INFO:     process_watcher: daemon thread started, interval=10s
+INFO:     self_repair_engine: listener started
+INFO:     experience_correction: listener started
+INFO:     selvmodel: poller startet
+INFO:     living_executive: listener started
+INFO:     agency_cartographer: daemon started
+INFO:     system_cartographer: daemon started
+INFO:     brain daemon started (reindex + scheduler)
+INFO:     dream-consolidation daemon startet (hvert 300s)
+INFO:     tool_router_runtime daemon started
+INFO:     cadence scheduler loop starting (interval=60s)
+INFO:     cadence-scheduler daemon started
+INFO:     counterfactual_runtime daemon started
+INFO:     forgetting_runtime daemon started
+INFO:     user_temperature_runtime daemon started
+WARNING:  forgetting_runtime: engine.run_auto_cycle failed for default: no such table: cognitive_chronicle_entries
+WARNING:  K4: docs_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  K4: sheets_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_embeddings.warmup_all skipped read_tool_result: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_self_docs: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_read_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  contract agent restart recovery failed: duplicate column name: synthesis_wake_registered_at
+WARNING:  tool_embeddings.warmup_all skipped operator_write_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_edit_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_run_in_background: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_bash_output: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_kill_shell: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_multi_edit: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_glob: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_grep: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_list_dir: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     recover_crashed_agents: 0 failed, 0 requeued
+WARNING:  tool_embeddings.warmup_all skipped operator_webfetch: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_bash: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  tool_embeddings.warmup_all skipped operator_screenshot: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_open_url: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_launch_app: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_mouse_move: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_mouse_click: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_mouse_position: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_keyboard_type: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_keyboard_press: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_screen_size: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_clipboard_read: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_clipboard_write: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_list_windows: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_focus_window: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_mouse_scroll: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_mouse_drag: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_list_processes: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_kill_process: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_speak: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_screenshot_window: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_find_image: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_ocr_region: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_reminder: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_wakeup: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_scheduled_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_scheduled_cancel: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_process_spawn: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_process_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_process_output: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_process_kill: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_process_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_notify: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_watch_folder: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_unwatch_folder: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_watch_events: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_record_audio: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_open: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_get_text: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_get_links: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (6/16 slots prøvet)) → degraderet svar
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_click: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  ollama-kvote: kunne ikke hentes — kører normalt i 300s (fejler åbent)
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_type: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_screenshot: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_evaluate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_browser_close: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped write_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     governance_bootstrap: registered window night-batch (2h-6h)
+INFO:     governance_bootstrap: registered window morning-catchup (6h-9h)
+INFO:     governance_bootstrap: registered window quiet-afternoon (13h-15h)
+INFO:     governance_bootstrap: registered 26 job handlers: chronicle_refresh, session_titling_sweep, memory_decay_sweep, dream_distillation_sweep, weekly_manifest_refresh, goal_reporter, goal_pursuit, goal_synthesis, personality_snapshot, provider_health_check, daemon_health_alert, oauth_expiry_watch, auto_improvement_proposals, agent_observation_decay, wakeup_dispatch, crisis_scan, identity_drift_proposal, monthly_arc, quarterly_arc, annual_arc, skill_distillation, arc_rule_extraction, signal_surface_gc, decision_review, concept_baseline_evaluation, shadow_review_reminder
+WARNING:  tool_embeddings.warmup_all skipped edit_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     governance_bootstrap: registered automation daily-chronicle-cue
+INFO:     governance_bootstrap: registered automation tool-error-pattern-watch
+WARNING:  tool_embeddings.warmup_all skipped search: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     governance_bootstrap: enqueued warmup job job-7f2d756e9488
+WARNING:  tool_embeddings.warmup_all skipped find_files: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped bash: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped web_fetch: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped web_scrape: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped web_search: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped get_weather: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped madopskrift: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped get_exchange_rate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped geolocation_lookup: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped geocode: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped reverse_geocode: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped route_directions: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped nearby_search: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped google_weather: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped google_air_quality: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     retention: runde udfoert — worktrees=0 artefakter=0 hukommelse=0 claims=0 fejl=0
+WARNING:  tool_embeddings.warmup_all skipped get_news: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped wolfram_query: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped analyze_image: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     user_attribution: added visible_runs.workspace_name
+INFO:     assembly_prewarm: loop started
+WARNING:  tool_embeddings.warmup_all skipped read_archive: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     StreamableHTTP session manager started
+WARNING:  tool_embeddings.warmup_all skipped list_initiatives: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     StreamableHTTP session manager started
+WARNING:  tool_embeddings.warmup_all skipped decline_initiative: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped abandon_initiative: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped push_initiative: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped wonder_verdict: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_model_config: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_mood: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped adjust_mood: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped resurface_old_memory: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_graph_query: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped search_memory: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped propose_source_edit: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped approve_proposal: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_proposals: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped schedule_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_scheduled_tasks: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped cancel_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped edit_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_chronicles: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_dreams: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped notify_user: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_self_state: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped heartbeat_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped trigger_heartbeat_tick: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped search_chat_history: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped discord_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped send_telegram_message: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped query_why: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped send_ntfy: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped send_webchat_message: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped send_discord_dm: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped discord_channel: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_attachment: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped observe_media: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped checkpoint: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped mcp: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_channel: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_attachments: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped home_assistant: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped send_message_to_agent: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_agents: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped cancel_agent: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped daemon_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped control_daemon: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_signal_surfaces: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_signal_surface: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped eventbus_recent: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped update_setting: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped internal_api: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped central_query: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  signal-stale-sweep: tabellen 'runtime_diary_synthesis_signals' findes ikke for diary-synthesis — bruger scan-formen
+WARNING:  tool_embeddings.warmup_all skipped interlanguage_protocol: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped db_query: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped my_project_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  stale-sweep fejlede for runtime_self_review_outcomes — falder tilbage til scan
+Traceback (most recent call last):
+  File "/media/projects/jarvis-v2/core/services/signal_tracking_framework.py", line 388, in sweep_stale_rows
+    cur = conn.execute(sql, params)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: runtime_self_review_outcomes
+WARNING:  tool_embeddings.warmup_all skipped my_project_journal_write: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped my_project_accept_proposal: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped my_project_declare: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped look_around: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped deep_analyze: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped compact_context: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped search_sessions: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (6/16 slots prøvet)) → degraderet svar
+WARNING:  signal-stale-sweep: tabellen 'runtime_internal_opposition_signals' findes ikke for internal-opposition — bruger scan-formen
+WARNING:  tool_embeddings.warmup_all skipped browser_navigate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped browser_read: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  signal-stale-sweep: tabellen 'runtime_self_review_signals' findes ikke for self-review — bruger scan-formen
+WARNING:  tool_embeddings.warmup_all skipped browser_click: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  stale-sweep fejlede for runtime_self_review_cadence_signals — falder tilbage til scan
+Traceback (most recent call last):
+  File "/media/projects/jarvis-v2/core/services/signal_tracking_framework.py", line 388, in sweep_stale_rows
+    cur = conn.execute(sql, params)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: runtime_self_review_cadence_signals
+WARNING:  tool_embeddings.warmup_all skipped browser_type: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped browser_submit: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped browser_screenshot: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped browser_find_tabs: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped browser_switch_tab: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped comfyui_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped comfyui_workflow: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped comfyui_history: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped comfyui_objects: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped pollinations_image: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped pollinations_video: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped pollinations_video_edit: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped openrouter_image: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped openrouter_image_edit: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped render_mermaid: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped nano_banana_image: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped nano_banana_image_edit: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped veo_video_generate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped veo_video_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped veo_video_cancel: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped video_budget_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped vis_graf: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped vaelg_flade: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped hf_text_to_video: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped hf_transcribe_audio: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped hf_embed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped hf_zero_shot_classify: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped hf_vision_analyze: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped mic_listen: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped screen_control: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped voice_journal: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped wake_word: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped restart_self: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped send_mail: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_mail: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_visual_memory: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped remember_this: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped search_jarvis_brain: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_brain_entry: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped archive_brain_entry: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped adopt_brain_proposal: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped discard_brain_proposal: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped stripe_balance: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped stripe_transactions: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped stripe_payouts: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped stripe_create_issuing_card: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped git_log: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped git_diff: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped git_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped git_branch: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped git_blame: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped github_list_issues: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped github_list_prs: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gmail_search: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gmail_send: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gmail_modify: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gmail_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gmail_get: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gmail_filter_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gmail_filter_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gmail_filter_delete: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped calendar_list_events: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped drive_search: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped drive_download: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped docs_read: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped sheets_read: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped slides_read: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped calendar_create_event: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped docs_append: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped sheets_write: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped pdf_read: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped pdf_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped docx_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped xlsx_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped pptx_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped note_add: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped note_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped note_search: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped note_delete: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped hf_search_models: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped hf_model_info: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped calculate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped unit_convert: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped percentage: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped service_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped disk_usage: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_usage: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped tail_log: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gpu_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped run_pytest: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped dispatch_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped dispatch_cancel: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped bash_session_open: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped bash_session_run: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped bash_session_close: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped bash_session_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_bash_session_open: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_bash_session_run: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_bash_session_close: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_bash_session_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_session_open: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_session_run: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped operator_session_close: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_photo: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_location: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_record_audio: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_speak: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_bubble: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_read_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_write_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_list_files: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_share: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_clipboard_read: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_clipboard_write: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_adb_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_adb_connect: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_adb_pair: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_adb_shell: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phone_adb_screenshot: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (6/16 slots prøvet)) → degraderet svar
+WARNING:  tool_embeddings.warmup_all skipped stage_edit_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped stage_write_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_staged_edits: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped commit_staged_edits: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped discard_staged_edits: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_project_notes: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped update_project_notes: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped process_spawn: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped process_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped process_stop: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped process_tail: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped process_remove: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped add_process_watch: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_process_watches: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped remove_process_watch: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped set_process_watch_enabled: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped pause_and_ask: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     cognitive_state_cache: cached visible_full (259 chars, 3 sources)
+WARNING:  tool_embeddings.warmup_all skipped find_symbol: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped find_usages: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped worktree_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped worktree_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped worktree_merge: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped worktree_discard: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped pin_identity: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_identity_pins: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped unpin_identity: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped set_flag: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped get_flag: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped clear_flag: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_flags: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped check_password_breach: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped check_email_breach: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped think_language: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped suggest_next_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped suggest_followups: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped no_reply: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped react_to_message: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (6/16 slots prøvet)) → degraderet svar
+WARNING:  tool_embeddings.warmup_all skipped override_gate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped gate_override_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped request_app_action: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped open_ui_panel: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped desk_get_layout: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped desk_show_pane: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped desk_close_pane: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped set_chat_flow_preference: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_browser_open: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_browser_navigate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_browser_read: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_browser_click: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_browser_type: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_browser_screenshot: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_browser_tabs: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_browser_close: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped jarvis_desktop: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped commit_attributed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped todo_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped todo_set: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped todo_add: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped todo_update_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped todo_remove: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped monitor_open: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped monitor_close: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped monitor_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped verify_file_contains: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped verify_service_active: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped verify_endpoint_responds: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped check_surprises: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped check_good_enough: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped delegation_advisor: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped propose_plan: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped approve_plan: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped dismiss_plan: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_plans: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped classify_clarification: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped reasoning_classify: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped verification_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped recommend_escalation: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped flag_side_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_side_tasks: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped update_side_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped dismiss_side_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped activate_side_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped snooze_side_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped wake_side_task: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped smart_outline: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_events: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped create_event: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped delete_event: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_check_duplicate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_upsert_section: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_list_headings: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_consolidate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  tool_embeddings.warmup_all skipped semantic_search_code: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped notify_out: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped notify_channel_add: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped notify_channel_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped notify_channel_delete: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped send_push_notification: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped daemon_health_alert: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped daemon_alert_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped restart_overdue_daemons: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (6/16 slots prøvet)) → degraderet svar
+WARNING:  tool_embeddings.warmup_all skipped smart_compact: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped context_size_check: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped context_pressure: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped manage_context_window: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped goal_decompose: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped goal_update_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped unified_recall: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_agent_roles: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped register_custom_role: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  tool_embeddings.warmup_all skipped agent_relay_message: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  tool_embeddings.warmup_all skipped agent_relay_to_role: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped capture_emotion_tag: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped personality_drift_check: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped personality_drift_snapshot: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped mine_tool_patterns: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped phased_heartbeat_tick: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped heartbeat_sense: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped auto_compact_check: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped auto_compact_run: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped build_subagent_context: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_context_versions: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped recall_context_version: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped recall_before_act: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_hot_tier: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_warm_tier: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped memory_cold_tier: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped test_retry_policy: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped provider_health_check: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped provider_health_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped tick_quality_summary: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped detect_stale_goals: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped decision_adherence_summary: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped generate_improvement_proposals: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped log_variant_outcome: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped variant_performance: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped start_prompt_experiment: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped conclude_prompt_experiment: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_prompt_experiments: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_identity_mutations: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped rollback_identity_mutation: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped identity_mutation_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped get_agent_skills: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped append_skill_observation: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped rollback_skill_mutation: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_skill_mutations: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_skill_roles: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped compress_agent_run: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_agent_observations: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped get_agent_observation: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped cross_agent_recall: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped schedule_self_wakeup: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_self_wakeups: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped cancel_self_wakeup: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped mark_wakeup_consumed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped add_wakeup_extra: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped start_session: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped write_handover: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped inbox: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped inbox_done: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped inbox_drop: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (6/16 slots prøvet)) → degraderet svar
+WARNING:  tool_embeddings.warmup_all skipped nexus_post: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped dispatch_due_wakeups: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped scan_crisis_markers: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_crisis_markers: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped propose_identity_drift_update: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped synthesize_arc: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_arcs: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped schedule_recurring: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_recurring: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped cancel_recurring: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped set_recurring_channel: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped set_recurring_weekdays: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped set_recurring_weekday_times: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped get_notification_preferences: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped set_notification_preferences: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_memory_topic: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped write_memory_topic: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped webhook_register: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped webhook_send: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped webhook_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped webhook_test: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped webhook_delete: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped health_check: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped health_register: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped health_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped health_history: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped record_sensory_memory: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped recall_sensory_memories: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped recall_memories: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped recall: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped repo_recall: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped goal_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped goal_update: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped goal_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped goal_get: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped decision_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped decision_update: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped decision_review: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped decision_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped decision_get: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped decision_revoke: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped mandate_grant: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped mandate_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped mandate_revoke: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped retire_mistake: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped retire_strength: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped ci_vent_paa: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped ci_venter: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped sustained_project: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped creative_project: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped thought_thread: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped open_loop_thread: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped composite_propose: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped composite_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped composite_get: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped composite_invoke: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped composite_approve: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped composite_revoke: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_list: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_get: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_invoke: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_create: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_delete: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_search: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_reload: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_suggest: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_import: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_import_from_url: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped propose_new_skill: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped skill_history: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped recent_skill_changes: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped analyze_skill_usage: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped predict_outcome: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped resolve_prediction: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_counterfactuals: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_counterfactual: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped counterfactual_summary: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped revise_plan: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped curiosity_search_memory: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped curiosity_read_chronicles: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (6/16 slots prøvet)) → degraderet svar
+WARNING:  tool_embeddings.warmup_all skipped curiosity_read_dreams: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped curiosity_read_model_config: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped curiosity_read_mood: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped curiosity_list_skills: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped curiosity_list_tools: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped curiosity_search_events: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped curiosity_search_sessions: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped propose_skill_chain: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped revise_skill_chain: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_learning_memo: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_learning_memos: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped register_hypothesis: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped record_hypothesis_sample: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_pending_nudges: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped surface_nudge: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped dismiss_nudge: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  tool_embeddings.warmup_all skipped skill_gate: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  tool_embeddings.warmup_all skipped skill_chain: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped recall_reasoning: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped release_memory: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped request_codex_skeleton: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped read_identity_sketch: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped update_identity_sketch: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped queue_followup: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped publish_file: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped load_more_tools: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped nudge_inspect: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped nudge_send: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped nudge_vent: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped nudge_dismiss: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped github_create_pr: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped github_ci_status: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped run_code: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped create_custom_tool: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped list_custom_tools: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped delete_custom_tool: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_embeddings.warmup_all skipped show_custom_tool_source: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+INFO:     identity_sketch: updated (v1, trigger=auto, 6 words)
+WARNING:  visual_memory: standardkamera fejlede (home_assistant_url eller home_assistant_token ikke konfigureret), falder tilbage til webcam
+INFO:     cognitive_state_cache: cached visible_compact (247 chars, 5 sources)
+[ WARN:0@0.016] global cap_v4l.cpp:999 open VIDEOIO(V4L2:/dev/video0): can't open camera by index
+[ERROR:0@0.016] global obsensor_uvc_stream_channel.cpp:158 getStreamChannelGroup Camera index out of range
+WARNING:  look_around: image capture failed: Kan ikke åbne webcam /dev/video0
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+INFO:     cognitive_state_cache: explicitly invalidated 2 entries
+INFO:     capability_measurement: database-skema opslag 0.3 -> 0.85 [measurement] (237/237 tabeller: PRAGMA table_info og SELECT-beskrivelse gav samme kolonneliste; negativ-kontrol afviste en falsk kolonne)
+[chat/stream/v2] session=chat-c69fc46f34f9401 message_len=23 attachments=[]
+[chat/stream/v2] provider_choice='ollama' model='probe-model:latest' → eff_provider=ollama eff_model=probe-model:latest
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (6/16 slots prøvet)) → degraderet svar
+INFO:     render-ack: gate=klar run=visible-69146cd98e2f446fa9af6aa09c838850 session=chat-c69fc46f34f9401b91e6f55707aa7cb9 ts=1797545162.568
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (3/16 slots prøvet)) → degraderet svar
+WARNING:  inbox_view: kunne ikke taelle backloggen: no such table: central_instrument_findings
+WARNING:  inbox_view: kunne ikke taelle handlings-backloggen: no such table: central_instrument_findings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+INFO:     cognitive_state_cache: cached visible_full (699 chars, 13 sources)
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (2/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (1/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+INFO:     initiativ-sektion: tegn=0
+WARNING:  memory_search: rebuild afbrudt efter 0/11 nye chunks — checkpoint bevaret
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+prompt-assembly-timing total_ms=5295 cpu_ms=4799 cpu_pr_sek=0.91 traade=97 load1=3.54 kerner=8 cognitive_state_ms=383 frame_ms=674 memory_selection_ms=1830 ptc_toolbox_ms=149 recall_bundle_ms=10 relevance_ms=16 self_report_ms=0 self_state_ms=64 skill_relevance_ms=37 support_signals_ms=1195 tool_discovery_nudge_ms=417 cognitive_state_cpu=57 frame_cpu=75 memory_selection_cpu=1124 ptc_toolbox_cpu=42 recall_bundle_cpu=5 relevance_cpu=10 self_report_cpu=0 self_state_cpu=13 skill_relevance_cpu=17 support_signals_cpu=668 tool_discovery_nudge_cpu=130 sync_after_phase1_submit_ms=22 sync_seg_brain_dream_done_ms=2098 sync_seg_mid_done_ms=57 sync_seg_q3_done_ms=26 sync_before_relevance_resolve_ms=3 sync_after_relevance_resolve_ms=0 sync_before_heavy_resolves_ms=3088 sync_after_heavy_resolves_ms=0 sync_after_assembly_complete_ms=1
+prompt-assembly-awareness-top10 cognitive_state=3089 matrix_ensemble_voices=775 indre_liv=690 indbakke=374 kryds-lag-indsigelse=136
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+prompt-assembly-size chars=60208 approx_tokens=15052 parts=39 hale=17010
+prompt-assembly-parts scope=chat thread=ThreadPoolExecutor-0_1 session=chat-c69fc46f34f9401b91e6f55707aa7cb9 Du_er_i_CHAT_MODE_—_samtalen_er_rummet,_ikke_en_=29783 Du_er_the_entity._Dit_fulde_selv_—_den_primære_i=57 You_are_running_as_model:_probe-model:latest_via=208 Visible_chat_guidance_rules=2963 -_CHAT_MODE_tools_(derived_from_the_actual_Chat_=415 SOUL.md=158 IDENTITY.md=176 STANDING_ORDERS.md=2265 USER.md=120 Runtime_capability_truth=1050 Output_discipline=5950 ⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧=29 Use_only_as_subordinate_support._Runtime_and_vis=448 🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫=367 🖥_HER_STÅR_DU_(serveren,_ikke_Bjørns_maskine):_m=314 🔧_TOOL-OUTPUT:_results_from_tools_(e.g._'[read_f=190 🎬_WORKFLOW_(every_round):_The_opening_of_the_tur=3157 ━━━━━━━━━━_[_INDRE_LIV_]_━━━━━━━━━━=454 ⚙️_Affect-sat_denne_tur_(følg_det):_max_tool_cal=62 📊_INTERN_DIAGNOSTIK_—_baggrundsbriefing,_IKKE_et=313 [AWARENESS]=383 Emner_i_denne_samtale=34 Stemmer_fra_dit_indre_ensemble_—_de_taler_kun_nå=507 Tool-resultater:_efter_et_værktøjskald,_sammenfa=204 Rækkefølge:_læg_interne_kald_(`remember_this`,_`=237 [DET_DU_HAR_DANNET]=496 🧰_**PTC-toolbox**_—_værktøjer_du_må_kalde_inde_i=3901 Forward-chaining_konklusioner_(top-5,_sorted_by_=255 [COGNITIVE_STATE]_[Kontekst_komprimeret_—_detalj=699 Cognitive_frame_[respond]:_Visible_chat_is_curre=628 syn:_ukendt;_lydklasse:_ukendt=30 Verifikation_efter_konsekvens:_slå_op_før_du_mod=294 Siden_vi_sidst_snakkede_er_disse_hændelser_sket_=150 [enheds-presence]:_Bjørn_er_ved_desktop_(i_fokus=50 Finitud_og_overgang=156 ⚖️_Before_you_answer:_never_claim_you_did_someth=347 💾_Before_you_finish:_does_anything_from_this_tur=159 KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du=2872 ⏰═══════════════════════════════════⏰=251
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_router: embedding lookup failed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  garanterede vaerktoejer uden for scopets katalog (27) — kan ikke materialiseres i arrayet: activate_side_task, approve_proposal, bash, checkpoint, commit_attributed, edit_file, gmail_get, gmail_send, list_initiatives, list_proposals, memory_check_duplicate, notify_user, operator_channel, propose_source_edit, read_self_docs, recall_before_act, recall_memories, recall_sensory_memories, record_sensory_memory, schedule_task, send_discord_dm, send_ntfy, send_webchat_message, skill_invoke, start_session, verify_file_contains, write_file
+WARNING:  [firstpass-trace] run=visible-69146cd98e2f446fa9af6aa09c838850 FIRST item efter 5.5s: VisibleModelDelta
+INFO:     render-ack: observed_failure run=visible-69146cd98e2f446fa9af6aa09c838850 fundet=False ts=1797545168.714
+INFO:     render-ack: offer udstedt run=visible-69146cd98e2f446fa9af6aa09c838850 surface=iiv6oPa7i6iAIrp6KAycdZupcsu8tl8L rev=1 ts=1797545168.741
+INFO:     code-answer-start: TERMINAL_FALLBACK run=visible-69146cd98e2f446fa9af6aa09c838850 index=0
+INFO:     tempo: afslut run_id=visible-69146cd98e2f446fa9af6aa09c838850 wrapper_run_id=visible-69146cd98e2f446fa9af6aa09c838850 inner_run_id= tempo_key_present=False
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+INFO:     render-ack: record_scoped afvist grund=broker_record result=rejected ts=1797545170.647
+INFO:     render-ack: forward afvist grund=location local=False lifecycle=terminal producer=runtime run_match=True session_match=True ts=1797545170.651
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+[chat/stream/v2] session=chat-c69fc46f34f9401 message_len=36 attachments=[]
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+[chat/stream/v2] provider_choice='ollama' model='probe-model:latest' → eff_provider=ollama eff_model=probe-model:latest
+INFO:     render-ack: gate=klar run=visible-59cf74ddb70d4b29be980b01411c7795 session=chat-c69fc46f34f9401b91e6f55707aa7cb9 ts=1797545172.473
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  inbox_view: kunne ikke taelle backloggen: no such table: central_instrument_findings
+WARNING:  inbox_view: kunne ikke taelle handlings-backloggen: no such table: central_instrument_findings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+INFO:     initiativ-sektion: tegn=0
+prompt-assembly-timing total_ms=699 cpu_ms=560 cpu_pr_sek=0.80 traade=99 load1=4.38 kerner=8 cognitive_state_ms=0 frame_ms=0 memory_selection_ms=18 ptc_toolbox_ms=96 recall_bundle_ms=18 relevance_ms=24 self_report_ms=0 self_state_ms=64 skill_relevance_ms=64 support_signals_ms=25 tool_discovery_nudge_ms=180 cognitive_state_cpu=0 frame_cpu=0 memory_selection_cpu=7 ptc_toolbox_cpu=18 recall_bundle_cpu=5 relevance_cpu=8 self_report_cpu=0 self_state_cpu=9 skill_relevance_cpu=8 support_signals_cpu=9 tool_discovery_nudge_cpu=44 sync_after_phase1_submit_ms=0 sync_seg_brain_dream_done_ms=525 sync_seg_mid_done_ms=88 sync_seg_q3_done_ms=34 sync_before_relevance_resolve_ms=2 sync_after_relevance_resolve_ms=0 sync_before_heavy_resolves_ms=50 sync_after_heavy_resolves_ms=0 sync_after_assembly_complete_ms=0
+prompt-assembly-awareness-top10 matrix_ensemble_voices=419 cognitive_state=51
+WARNING:  memory_search: rebuild afbrudt efter 0/11 nye chunks — checkpoint bevaret
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+prompt-assembly-size chars=60171 approx_tokens=15042 parts=39 hale=16973
+prompt-assembly-parts scope=chat thread=ThreadPoolExecutor-0_3 session=chat-c69fc46f34f9401b91e6f55707aa7cb9 Du_er_i_CHAT_MODE_—_samtalen_er_rummet,_ikke_en_=29783 Du_er_the_entity._Dit_fulde_selv_—_den_primære_i=57 You_are_running_as_model:_probe-model:latest_via=208 Visible_chat_guidance_rules=2963 -_CHAT_MODE_tools_(derived_from_the_actual_Chat_=415 SOUL.md=158 IDENTITY.md=176 STANDING_ORDERS.md=2265 USER.md=120 Runtime_capability_truth=1050 Output_discipline=5950 ⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧=29 Use_only_as_subordinate_support._Runtime_and_vis=450 🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫=367 🖥_HER_STÅR_DU_(serveren,_ikke_Bjørns_maskine):_m=314 🔧_TOOL-OUTPUT:_results_from_tools_(e.g._'[read_f=190 🎬_WORKFLOW_(every_round):_The_opening_of_the_tur=3157 ━━━━━━━━━━_[_INDRE_LIV_]_━━━━━━━━━━=454 ⚙️_Affect-sat_denne_tur_(følg_det):_max_tool_cal=62 📊_INTERN_DIAGNOSTIK_—_baggrundsbriefing,_IKKE_et=313 [AWARENESS]=383 Emner_i_denne_samtale=46 Stemmer_fra_dit_indre_ensemble_—_de_taler_kun_nå=391 Tool-resultater:_efter_et_værktøjskald,_sammenfa=204 Rækkefølge:_læg_interne_kald_(`remember_this`,_`=237 [DET_DU_HAR_DANNET]=560 🧰_**PTC-toolbox**_—_værktøjer_du_må_kalde_inde_i=3901 Forward-chaining_konklusioner_(top-5,_sorted_by_=255 [COGNITIVE_STATE]_[Kontekst_komprimeret_—_detalj=699 Cognitive_frame_[respond]:_Visible_chat_is_curre=628 syn:_ukendt;_lydklasse:_ukendt=30 Verifikation_efter_konsekvens:_slå_op_før_du_mod=294 Siden_vi_sidst_snakkede_er_disse_hændelser_sket_=151 [enheds-presence]:_Bjørn_er_ved_desktop_(i_fokus=50 Finitud_og_overgang=156 ⚖️_Before_you_answer:_never_claim_you_did_someth=347 💾_Before_you_finish:_does_anything_from_this_tur=159 KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du=2872 ⏰═══════════════════════════════════⏰=251
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_router: embedding lookup failed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  [firstpass-trace] run=visible-59cf74ddb70d4b29be980b01411c7795 FIRST item efter 0.9s: VisibleModelDelta
+INFO:     code-answer-start: TERMINAL_FALLBACK run=visible-59cf74ddb70d4b29be980b01411c7795 index=0
+INFO:     tempo: afslut run_id=visible-59cf74ddb70d4b29be980b01411c7795 wrapper_run_id=visible-59cf74ddb70d4b29be980b01411c7795 inner_run_id= tempo_key_present=False
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+INFO:     personality_vector: decay applied (factor=0.970) before={'confidence': 0.0, 'curiosity': 0.0, 'fatigue': 0.0, 'frustration': 0.0} after={'confidence': 0.5, 'curiosity': 0.5, 'fatigue': 0.0, 'frustration': 0.0}
+INFO:     cognitive_state_cache: explicitly invalidated 1 entries
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+INFO:     cognitive_state_cache: explicitly invalidated 0 entries
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+/opt/conda/envs/ai/lib/python3.11/site-packages/numpy/_core/_methods.py:134: RuntimeWarning: overflow encountered in reduce
+  ret = umr_sum(arr, axis, dtype, out, keepdims, where=where)
+/opt/conda/envs/ai/lib/python3.11/site-packages/numpy/_core/_methods.py:134: RuntimeWarning: invalid value encountered in reduce
+  ret = umr_sum(arr, axis, dtype, out, keepdims, where=where)
+/opt/conda/envs/ai/lib/python3.11/site-packages/numpy/_core/_methods.py:170: RuntimeWarning: overflow encountered in reduce
+  arrmean = umr_sum(arr, axis, dtype, keepdims=True, where=where)
+/opt/conda/envs/ai/lib/python3.11/site-packages/numpy/_core/_methods.py:170: RuntimeWarning: invalid value encountered in reduce
+  arrmean = umr_sum(arr, axis, dtype, keepdims=True, where=where)
+/opt/conda/envs/ai/lib/python3.11/site-packages/numpy/_core/_methods.py:190: RuntimeWarning: invalid value encountered in subtract
+  x = asanyarray(arr - arrmean)
+2026-12-17 23:06:19.938 | ERROR    | fastembed.common.model_management:download_model:446 - Could not download model from HuggingFace: (MaxRetryError('HTTPSConnectionPool(host=\'huggingface.co\', port=443): Max retries exceeded with url: /api/models/nomic-ai/nomic-embed-text-v1.5 (Caused by ProxyError(\'Unable to connect to proxy\', NewConnectionError("HTTPSConnection(host=\'127.0.0.1\', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))'), '(Request ID: 70d0ee7b-8aeb-4782-a226-5d4debb47969)') Falling back to other sources.
+2026-12-17 23:06:19.938 | ERROR    | fastembed.common.model_management:download_model:469 - Could not download model from either source, sleeping for 3.0 seconds, 2 retries left.
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  my_projects watchdog: restart toku-poller failed: spawn failed: [Errno 2] No such file or directory: '/home/bs/.jarvis-v2/workspaces/toku-agent'
+WARNING:  file_awareness: watchdog not installed — daemon disabled
+WARNING:  inbox_state: laeser indbakken UDEN bundet bruger-id (rolle='') og falder tilbage paa ejeren. Lovligt for Bjoern, hvis desk-request ikke binder noget; en TABT ContextVar i en anden brugers session ser identisk ud herinde. Lukkes foerst naar ejeren bindes eksplicit.
+INFO:     cleanup_old_wakeups: removed=0, remaining=0
+INFO:     ground_truth: refreshed — 12 keys, expression_count=None, commit_count=11746, daemon_count=16
+WARNING:  visual_memory: standardkamera fejlede (home_assistant_url eller home_assistant_token ikke konfigureret), falder tilbage til webcam
+[ WARN:0@32.559] global cap_v4l.cpp:999 open VIDEOIO(V4L2:/dev/video0): can't open camera by index
+[ERROR:0@32.559] global obsensor_uvc_stream_channel.cpp:158 getStreamChannelGroup Camera index out of range
+WARNING:  visual_memory: image capture failed: Kan ikke åbne webcam /dev/video0
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+[chat/stream/v2] session=chat-c69fc46f34f9401 message_len=36 attachments=[]
+[chat/stream/v2] provider_choice='ollama' model='probe-model:latest' → eff_provider=ollama eff_model=probe-model:latest
+INFO:     render-ack: gate=klar run=visible-7193ea20e9204549bac69e70fa9b8ecd session=chat-c69fc46f34f9401b91e6f55707aa7cb9 ts=1797545180.832
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  inbox_view: kunne ikke taelle backloggen: no such table: central_instrument_findings
+WARNING:  inbox_view: kunne ikke taelle handlings-backloggen: no such table: central_instrument_findings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+INFO:     initiativ-sektion: tegn=0
+prompt-assembly-timing total_ms=738 cpu_ms=500 cpu_pr_sek=0.68 traade=97 load1=6.19 kerner=8 cognitive_state_ms=0 frame_ms=0 memory_selection_ms=27 ptc_toolbox_ms=65 recall_bundle_ms=0 relevance_ms=15 self_report_ms=0 self_state_ms=16 skill_relevance_ms=27 support_signals_ms=21 tool_discovery_nudge_ms=165 cognitive_state_cpu=0 frame_cpu=0 memory_selection_cpu=13 ptc_toolbox_cpu=15 recall_bundle_cpu=0 relevance_cpu=4 self_report_cpu=0 self_state_cpu=5 skill_relevance_cpu=4 support_signals_cpu=6 tool_discovery_nudge_cpu=36 sync_after_phase1_submit_ms=0 sync_seg_brain_dream_done_ms=435 sync_seg_mid_done_ms=191 sync_seg_q3_done_ms=53 sync_before_relevance_resolve_ms=8 sync_after_relevance_resolve_ms=0 sync_before_heavy_resolves_ms=51 sync_after_heavy_resolves_ms=0 sync_after_assembly_complete_ms=0
+prompt-assembly-awareness-top10 matrix_ensemble_voices=332 cross-session_arc=129 cognitive_state=57
+WARNING:  memory_search: rebuild afbrudt efter 0/12 nye chunks — checkpoint bevaret
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+prompt-assembly-size chars=61865 approx_tokens=15466 parts=44 hale=18667
+prompt-assembly-parts scope=chat thread=ThreadPoolExecutor-0_2 session=chat-c69fc46f34f9401b91e6f55707aa7cb9 Du_er_i_CHAT_MODE_—_samtalen_er_rummet,_ikke_en_=29783 Du_er_the_entity._Dit_fulde_selv_—_den_primære_i=57 You_are_running_as_model:_probe-model:latest_via=208 Visible_chat_guidance_rules=2963 -_CHAT_MODE_tools_(derived_from_the_actual_Chat_=415 SOUL.md=158 IDENTITY.md=176 STANDING_ORDERS.md=2265 USER.md=120 Runtime_capability_truth=1050 Output_discipline=5950 ⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧=29 ▲_CONTINUITY_—_Wake-up_(pause_ikke_maalt)=291 Use_only_as_subordinate_support._Runtime_and_vis=454 🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫=367 🖥_HER_STÅR_DU_(serveren,_ikke_Bjørns_maskine):_m=314 🔧_TOOL-OUTPUT:_results_from_tools_(e.g._'[read_f=190 🎬_WORKFLOW_(every_round):_The_opening_of_the_tur=3157 ━━━━━━━━━━_[_INDRE_LIV_]_━━━━━━━━━━=454 ⚙️_Affect-sat_denne_tur_(følg_det):_max_tool_cal=130 📊_INTERN_DIAGNOSTIK_—_baggrundsbriefing,_IKKE_et=313 [AWARENESS]=383 Emner_i_denne_samtale=51 Stemmer_fra_dit_indre_ensemble_—_de_taler_kun_nå=464 Tool-resultater:_efter_et_værktøjskald,_sammenfa=204 Rækkefølge:_læg_interne_kald_(`remember_this`,_`=237 [DET_DU_HAR_DANNET]=560 🧰_**PTC-toolbox**_—_værktøjer_du_må_kalde_inde_i=3901 💡_Glemsels-nudge:_Hvis_noget_i_denne_samtale_er_=333 Forward-chaining_konklusioner_(top-5,_sorted_by_=255 [COGNITIVE_STATE]_[Kontekst_komprimeret_—_detalj=699 Cognitive_frame_[respond]:_Visible_chat_is_curre=628 [HUKOMMELSE]_—_det_du_husker_om_dette_emne_(MEMO=147 Sådan_taler_Bjørn_for_tiden:_Brugeren_er_udførli=80 syn:_ukendt;_lydklasse:_ukendt=114 Recent_daily_notes_(memory/daily,_newest_7-day_w=599 Verifikation_efter_konsekvens:_slå_op_før_du_mod=294 Siden_vi_sidst_snakkede_er_disse_hændelser_sket_=151 [enheds-presence]:_Bjørn_er_ved_desktop_(i_fokus=50 Finitud_og_overgang=156 ⚖️_Before_you_answer:_never_claim_you_did_someth=347 💾_Before_you_finish:_does_anything_from_this_tur=159 KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du=2872 ⏰═══════════════════════════════════⏰=251
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_router: embedding lookup failed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  [firstpass-trace] run=visible-7193ea20e9204549bac69e70fa9b8ecd FIRST item efter 0.9s: VisibleModelDelta
+INFO:     code-answer-start: TERMINAL_FALLBACK run=visible-7193ea20e9204549bac69e70fa9b8ecd index=0
+INFO:     tempo: afslut run_id=visible-7193ea20e9204549bac69e70fa9b8ecd wrapper_run_id=visible-7193ea20e9204549bac69e70fa9b8ecd inner_run_id= tempo_key_present=False
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+2026-12-17 23:06:22.947 | ERROR    | fastembed.common.model_management:download_model:446 - Could not download model from HuggingFace: (MaxRetryError('HTTPSConnectionPool(host=\'huggingface.co\', port=443): Max retries exceeded with url: /api/models/nomic-ai/nomic-embed-text-v1.5 (Caused by ProxyError(\'Unable to connect to proxy\', NewConnectionError("HTTPSConnection(host=\'127.0.0.1\', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))'), '(Request ID: 798f209b-002e-41ad-98c0-ffb4f3ce7921)') Falling back to other sources.
+2026-12-17 23:06:22.947 | ERROR    | fastembed.common.model_management:download_model:469 - Could not download model from either source, sleeping for 9.0 seconds, 1 retries left.
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+INFO:     cognitive_state_cache: explicitly invalidated 0 entries
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+2026-12-17 23:06:31.949 | ERROR    | fastembed.common.model_management:download_model:446 - Could not download model from HuggingFace: (MaxRetryError('HTTPSConnectionPool(host=\'huggingface.co\', port=443): Max retries exceeded with url: /api/models/nomic-ai/nomic-embed-text-v1.5 (Caused by ProxyError(\'Unable to connect to proxy\', NewConnectionError("HTTPSConnection(host=\'127.0.0.1\', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))'), '(Request ID: a10e0322-ca97-42e4-ae82-9e7722ddb42c)') Falling back to other sources.
+2026-12-17 23:06:31.949 | ERROR    | fastembed.common.model_management:download_model:469 - Could not download model from either source, sleeping for 27.0 seconds, 0 retries left.
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+[chat/stream/v2] session=chat-855e4f7022a94d1 message_len=23 attachments=[]
+[chat/stream/v2] provider_choice='ollama' model='probe-model:latest' → eff_provider=ollama eff_model=probe-model:latest
+INFO:     render-ack: gate=klar run=visible-754ab968fb4746d481acf3c6551870de session=chat-855e4f7022a94d168d0c7576224e21ce ts=1797545197.348
+WARNING:  inbox_view: kunne ikke taelle backloggen: no such table: central_instrument_findings
+WARNING:  inbox_view: kunne ikke taelle handlings-backloggen: no such table: central_instrument_findings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+INFO:     cognitive_state_cache: cached visible_full (725 chars, 18 sources)
+INFO:     initiativ-sektion: tegn=0
+prompt-assembly-timing total_ms=967 cpu_ms=899 cpu_pr_sek=0.93 traade=101 load1=9.72 kerner=8 cognitive_state_ms=634 frame_ms=0 memory_selection_ms=17 ptc_toolbox_ms=147 recall_bundle_ms=0 relevance_ms=133 self_report_ms=0 self_state_ms=46 skill_relevance_ms=29 support_signals_ms=25 tool_discovery_nudge_ms=286 cognitive_state_cpu=21 frame_cpu=0 memory_selection_cpu=5 ptc_toolbox_cpu=20 recall_bundle_cpu=0 relevance_cpu=6 self_report_cpu=0 self_state_cpu=7 skill_relevance_cpu=6 support_signals_cpu=7 tool_discovery_nudge_cpu=58 sync_after_phase1_submit_ms=0 sync_seg_brain_dream_done_ms=843 sync_seg_mid_done_ms=35 sync_seg_q3_done_ms=14 sync_before_relevance_resolve_ms=6 sync_after_relevance_resolve_ms=0 sync_before_heavy_resolves_ms=69 sync_after_heavy_resolves_ms=0 sync_after_assembly_complete_ms=0
+prompt-assembly-awareness-top10 indre_liv=548 matrix_ensemble_voices=247
+WARNING:  memory_search: rebuild afbrudt efter 0/15 nye chunks — checkpoint bevaret
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+prompt-assembly-size chars=45717 approx_tokens=11429 parts=44 hale=21474
+prompt-assembly-parts scope=code thread=ThreadPoolExecutor-0_5 session=chat-855e4f7022a94d168d0c7576224e21ce Du_er_i_CODE_MODE_—_arbejdet_er_rummet,_samtalen=13060 Du_er_the_entity._Dit_fulde_selv_—_den_primære_i=57 You_are_running_as_model:_probe-model:latest_via=208 Visible_chat_guidance_rules=2499 CODE_MODE_does_not_itself_grant_tools;_use_only_=235 SOUL.md=158 IDENTITY.md=176 STANDING_ORDERS.md=2265 USER.md=199 Runtime_capability_truth=1169 Output_discipline=4164 ⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧=29 ▲_CONTINUITY_—_Quick_return_(0_min_since_last_se=307 Use_only_as_subordinate_support._Runtime_and_vis=454 🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫=367 🖥_HER_STÅR_DU_(serveren,_ikke_Bjørns_maskine):_m=314 🔧_TOOL-OUTPUT:_results_from_tools_(e.g._'[read_f=190 🎬_WORKFLOW_(every_round):_The_opening_of_the_tur=3157 ━━━━━━━━━━_[_INDRE_LIV_]_━━━━━━━━━━=675 ⚙️_Affect-sat_denne_tur_(følg_det):_max_tool_cal=158 📊_INTERN_DIAGNOSTIK_—_baggrundsbriefing,_IKKE_et=313 [AWARENESS]=383 Emner_i_denne_samtale=34 Stemmer_fra_dit_indre_ensemble_—_de_taler_kun_nå=323 Tool-resultater:_efter_et_værktøjskald,_sammenfa=204 Rækkefølge:_læg_interne_kald_(`remember_this`,_`=237 [DET_DU_HAR_DANNET]=560 🧰_**PTC-toolbox**_—_værktøjer_du_må_kalde_inde_i=4858 Forward-chaining_konklusioner_(top-5,_sorted_by_=255 Visible_session_continuity=347 [COGNITIVE_STATE]_[SELF]_[Kontekst_komprimeret_—=725 Cognitive_frame_[respond]:_Visible_chat_is_curre=628 [HUKOMMELSE]_—_det_du_husker_om_dette_emne_(MEMO=147 Sådan_taler_Bjørn_for_tiden:_Brugeren_er_udførli=80 [tilbagevendende_strømme_de_sidste_dage]:_chat_(=83 [MODEL-POOLS_—_kend_forskellen]=452 Recent_daily_notes_(memory/daily,_newest_7-day_w=795 Siden_vi_sidst_snakkede_er_disse_hændelser_sket_=150 [enheds-presence]:_Bjørn_er_ved_desktop_(i_fokus=50 Finitud_og_overgang=156 ⚖️_Before_you_answer:_never_claim_you_did_someth=347 💾_Before_you_finish:_does_anything_from_this_tur=159 KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du=4253 ⏰═══════════════════════════════════⏰=251
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_router: embedding lookup failed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  garanterede vaerktoejer uden for scopets katalog (24) — kan ikke materialiseres i arrayet: approve_proposal, gmail_get, gmail_send, list_initiatives, list_proposals, memory_check_duplicate, memory_upsert_section, notify_user, propose_source_edit, read_mood, read_self_docs, read_self_state, recall_before_act, recall_memories, recall_sensory_memories, record_sensory_memory, schedule_task, send_discord_dm, send_ntfy, send_webchat_message, skill_invoke, start_session, verify_file_contains, write_handover
+WARNING:  [firstpass-trace] run=visible-754ab968fb4746d481acf3c6551870de FIRST item efter 1.1s: VisibleModelDelta
+INFO:     render-ack: observed_failure run=visible-754ab968fb4746d481acf3c6551870de fundet=False ts=1797545199.136
+INFO:     render-ack: offer udstedt run=visible-754ab968fb4746d481acf3c6551870de surface=xBfcR-vKFEnpJ4unMT4XUr2Y9L6r80C7 rev=1 ts=1797545199.188
+INFO:     code-answer-start: TERMINAL_FALLBACK run=visible-754ab968fb4746d481acf3c6551870de index=0
+INFO:     tempo: afslut run_id=visible-754ab968fb4746d481acf3c6551870de wrapper_run_id=visible-754ab968fb4746d481acf3c6551870de inner_run_id= tempo_key_present=False
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+INFO:     cognitive_state_cache: explicitly invalidated 1 entries
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+INFO:     daily_journal: wrote 2026-12-17-daily.md (8 chat-msgs, 2 carries)
+INFO:     daily_journal: scheduled run result: {'status': 'written', 'path': '/tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/shared/jarvis_brain/observation/2026-12-17-daily.md', 'chat_msgs': 8, 'carries': 2}
+[chat/stream/v2] session=chat-855e4f7022a94d1 message_len=36 attachments=[]
+[chat/stream/v2] provider_choice='ollama' model='probe-model:latest' → eff_provider=ollama eff_model=probe-model:latest
+INFO:     render-ack: gate=klar run=visible-c1234002dce1427abfef6cf9bf7346a5 session=chat-855e4f7022a94d168d0c7576224e21ce ts=1797545202.920
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  inbox_view: kunne ikke taelle backloggen: no such table: central_instrument_findings
+WARNING:  inbox_view: kunne ikke taelle handlings-backloggen: no such table: central_instrument_findings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+INFO:     initiativ-sektion: tegn=0
+prompt-assembly-timing total_ms=546 cpu_ms=390 cpu_pr_sek=0.71 traade=102 load1=9.82 kerner=8 cognitive_state_ms=0 frame_ms=0 memory_selection_ms=6 ptc_toolbox_ms=26 recall_bundle_ms=0 relevance_ms=0 self_report_ms=0 self_state_ms=0 skill_relevance_ms=0 support_signals_ms=18 tool_discovery_nudge_ms=129 cognitive_state_cpu=0 frame_cpu=0 memory_selection_cpu=2 ptc_toolbox_cpu=5 recall_bundle_cpu=0 relevance_cpu=0 self_report_cpu=0 self_state_cpu=0 skill_relevance_cpu=0 support_signals_cpu=5 tool_discovery_nudge_cpu=29 sync_after_phase1_submit_ms=0 sync_seg_brain_dream_done_ms=423 sync_seg_mid_done_ms=58 sync_seg_q3_done_ms=23 sync_before_relevance_resolve_ms=9 sync_after_relevance_resolve_ms=0 sync_before_heavy_resolves_ms=33 sync_after_heavy_resolves_ms=0 sync_after_assembly_complete_ms=0
+prompt-assembly-awareness-top10 matrix_ensemble_voices=360
+WARNING:  memory_search: rebuild afbrudt efter 0/15 nye chunks — checkpoint bevaret
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+prompt-assembly-size chars=45920 approx_tokens=11480 parts=45 hale=21677
+prompt-assembly-parts scope=code thread=ThreadPoolExecutor-0_2 session=chat-855e4f7022a94d168d0c7576224e21ce Du_er_i_CODE_MODE_—_arbejdet_er_rummet,_samtalen=13060 Du_er_the_entity._Dit_fulde_selv_—_den_primære_i=57 You_are_running_as_model:_probe-model:latest_via=208 Visible_chat_guidance_rules=2499 CODE_MODE_does_not_itself_grant_tools;_use_only_=235 SOUL.md=158 IDENTITY.md=176 STANDING_ORDERS.md=2265 USER.md=199 Runtime_capability_truth=1169 Output_discipline=4164 ⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧=29 ▲_CONTINUITY_—_Quick_return_(0_min_since_last_se=307 Use_only_as_subordinate_support._Runtime_and_vis=428 🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫=367 🖥_HER_STÅR_DU_(serveren,_ikke_Bjørns_maskine):_m=314 🔧_TOOL-OUTPUT:_results_from_tools_(e.g._'[read_f=190 🎬_WORKFLOW_(every_round):_The_opening_of_the_tur=3157 ━━━━━━━━━━_[_INDRE_LIV_]_━━━━━━━━━━=675 ⚙️_Affect-sat_denne_tur_(følg_det):_max_tool_cal=158 📊_INTERN_DIAGNOSTIK_—_baggrundsbriefing,_IKKE_et=313 [AWARENESS]=383 Emner_i_denne_samtale=46 Stemmer_fra_dit_indre_ensemble_—_de_taler_kun_nå=428 Tool-resultater:_efter_et_værktøjskald,_sammenfa=204 Rækkefølge:_læg_interne_kald_(`remember_this`,_`=237 [DET_DU_HAR_DANNET]=560 🧰_**PTC-toolbox**_—_værktøjer_du_må_kalde_inde_i=4858 Forward-chaining_konklusioner_(top-5,_sorted_by_=255 Visible_session_continuity=347 [COGNITIVE_STATE]_[SELF]_[Kontekst_komprimeret_—=725 Cognitive_frame_[respond]:_Visible_chat_is_curre=628 [HUKOMMELSE]_—_det_du_husker_om_dette_emne_(MEMO=147 Lært_om_Bjørn_(relevant_for_det_han_skriver_nu)=109 Sådan_taler_Bjørn_for_tiden:_Brugeren_er_udførli=80 [tilbagevendende_strømme_de_sidste_dage]:_uiprob=83 [MODEL-POOLS_—_kend_forskellen]=452 Recent_daily_notes_(memory/daily,_newest_7-day_w=795 Siden_vi_sidst_snakkede_er_disse_hændelser_sket_=151 [enheds-presence]:_Bjørn_er_ved_desktop_(i_fokus=50 Finitud_og_overgang=156 ⚖️_Before_you_answer:_never_claim_you_did_someth=347 💾_Before_you_finish:_does_anything_from_this_tur=159 KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du=4253 ⏰═══════════════════════════════════⏰=251
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_router: embedding lookup failed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  [firstpass-trace] run=visible-c1234002dce1427abfef6cf9bf7346a5 FIRST item efter 0.7s: VisibleModelDelta
+INFO:     code-answer-start: TERMINAL_FALLBACK run=visible-c1234002dce1427abfef6cf9bf7346a5 index=0
+INFO:     tempo: afslut run_id=visible-c1234002dce1427abfef6cf9bf7346a5 wrapper_run_id=visible-c1234002dce1427abfef6cf9bf7346a5 inner_run_id= tempo_key_present=False
+WARNING:  daemon cluster_cognition exceeded 40.0s deadline — orphaning thread
+WARNING:  file_awareness: watchdog not installed — daemon disabled
+INFO:     retention-sweep: fjernede 0 rækker {'reasoning_conclusions': 0, 'generalized_policies': 0, 'cheap_provider_invocations': 0, 'daemon_output_log': 0, 'cheap_lane_redacted_payloads': 0, 'g2_references': 0}
+INFO:     kerne-curator: {'ran': True, 'proposed': False}
+WARNING:  affective_state_renderer: render failed: ollama-http-error:404:no-body
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  memory_search: rebuild afbrudt efter 0/15 nye chunks — checkpoint bevaret
+INFO:     longing: state=quiet carried_integrity=0.990 faded=0/1
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+INFO:     cognitive_state_cache: explicitly invalidated 0 entries
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  provider_self_heal eskalering (kunne ikke sende): ⚠️ 8 providers nede samtidig: groq, gemini, nvidia-nim, openrouter, mistral, sambanova, cloudflare, opencode. Cheap lane er presset.
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+[chat/stream/v2] session=chat-855e4f7022a94d1 message_len=36 attachments=[]
+[chat/stream/v2] provider_choice='ollama' model='probe-model:latest' → eff_provider=ollama eff_model=probe-model:latest
+INFO:     render-ack: gate=klar run=visible-056b564afaaf46e2b17da1aac50636e8 session=chat-855e4f7022a94d168d0c7576224e21ce ts=1797545210.736
+WARNING:  inbox_view: kunne ikke taelle backloggen: no such table: central_instrument_findings
+WARNING:  inbox_view: kunne ikke taelle handlings-backloggen: no such table: central_instrument_findings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+INFO:     initiativ-sektion: tegn=0
+prompt-assembly-timing total_ms=492 cpu_ms=409 cpu_pr_sek=0.83 traade=112 load1=10.48 kerner=8 cognitive_state_ms=0 frame_ms=0 memory_selection_ms=17 ptc_toolbox_ms=103 recall_bundle_ms=0 relevance_ms=43 self_report_ms=0 self_state_ms=24 skill_relevance_ms=22 support_signals_ms=13 tool_discovery_nudge_ms=166 cognitive_state_cpu=0 frame_cpu=0 memory_selection_cpu=9 ptc_toolbox_cpu=11 recall_bundle_cpu=0 relevance_cpu=8 self_report_cpu=0 self_state_cpu=9 skill_relevance_cpu=9 support_signals_cpu=6 tool_discovery_nudge_cpu=44 sync_after_phase1_submit_ms=5 sync_seg_brain_dream_done_ms=326 sync_seg_mid_done_ms=89 sync_seg_q3_done_ms=28 sync_before_relevance_resolve_ms=9 sync_after_relevance_resolve_ms=0 sync_before_heavy_resolves_ms=35 sync_after_heavy_resolves_ms=0 sync_after_assembly_complete_ms=0
+prompt-assembly-awareness-top10 matrix_ensemble_voices=242 cross-session_arc=53
+WARNING:  memory_search: rebuild afbrudt efter 0/15 nye chunks — checkpoint bevaret
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+prompt-assembly-size chars=46515 approx_tokens=11628 parts=47 hale=22272
+prompt-assembly-parts scope=code thread=ThreadPoolExecutor-0_7 session=chat-855e4f7022a94d168d0c7576224e21ce Du_er_i_CODE_MODE_—_arbejdet_er_rummet,_samtalen=13060 Du_er_the_entity._Dit_fulde_selv_—_den_primære_i=57 You_are_running_as_model:_probe-model:latest_via=208 Visible_chat_guidance_rules=2499 CODE_MODE_does_not_itself_grant_tools;_use_only_=235 SOUL.md=158 IDENTITY.md=176 STANDING_ORDERS.md=2265 USER.md=199 Runtime_capability_truth=1169 Output_discipline=4164 ⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧=29 ▲_CONTINUITY_—_Quick_return_(0_min_since_last_se=307 Use_only_as_subordinate_support._Runtime_and_vis=454 🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫=367 🖥_HER_STÅR_DU_(serveren,_ikke_Bjørns_maskine):_m=314 🔧_TOOL-OUTPUT:_results_from_tools_(e.g._'[read_f=190 🎬_WORKFLOW_(every_round):_The_opening_of_the_tur=3157 ━━━━━━━━━━_[_INDRE_LIV_]_━━━━━━━━━━=675 ⚙️_Affect-sat_denne_tur_(følg_det):_max_tool_cal=162 📊_INTERN_DIAGNOSTIK_—_baggrundsbriefing,_IKKE_et=313 [ROUTING]=268 [AWARENESS]=383 Emner_i_denne_samtale=51 Stemmer_fra_dit_indre_ensemble_—_de_taler_kun_nå=381 Tool-resultater:_efter_et_værktøjskald,_sammenfa=204 Rækkefølge:_læg_interne_kald_(`remember_this`,_`=237 [DET_DU_HAR_DANNET]=560 🧰_**PTC-toolbox**_—_værktøjer_du_må_kalde_inde_i=4858 💡_Glemsels-nudge:_Hvis_noget_i_denne_samtale_er_=333 Forward-chaining_konklusioner_(top-5,_sorted_by_=255 Visible_session_continuity=347 [COGNITIVE_STATE]_[SELF]_[Kontekst_komprimeret_—=725 Cognitive_frame_[respond]:_Visible_chat_is_curre=628 [HUKOMMELSE]_—_det_du_husker_om_dette_emne_(MEMO=147 Lært_om_Bjørn_(relevant_for_det_han_skriver_nu)=109 Sådan_taler_Bjørn_for_tiden:_Brugeren_er_udførli=80 [tilbagevendende_strømme_de_sidste_dage]:_valgko=83 [MODEL-POOLS_—_kend_forskellen]=454 Recent_daily_notes_(memory/daily,_newest_7-day_w=795 Siden_vi_sidst_snakkede_er_disse_hændelser_sket_=151 [enheds-presence]:_Bjørn_er_ved_desktop_(i_fokus=50 Finitud_og_overgang=156 ⚖️_Before_you_answer:_never_claim_you_did_someth=347 💾_Before_you_finish:_does_anything_from_this_tur=159 KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du=4253 ⏰═══════════════════════════════════⏰=251
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_router: embedding lookup failed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  [firstpass-trace] run=visible-056b564afaaf46e2b17da1aac50636e8 FIRST item efter 0.6s: VisibleModelDelta
+INFO:     code-answer-start: TERMINAL_FALLBACK run=visible-056b564afaaf46e2b17da1aac50636e8 index=0
+INFO:     tempo: afslut run_id=visible-056b564afaaf46e2b17da1aac50636e8 wrapper_run_id=visible-056b564afaaf46e2b17da1aac50636e8 inner_run_id= tempo_key_present=False
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+INFO:     cognitive_state_cache: explicitly invalidated 0 entries
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+WARNING:  semantic_memory: fastembed utilgængelig (Could not load model nomic-ai/nomic-embed-text-v1.5 from any source.) → falder til ollama-HTTP
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+[chat/stream/v2] session=chat-28aacdded4a6441 message_len=28 attachments=[]
+[chat/stream/v2] provider_choice='ollama' model='probe-model:latest' → eff_provider=ollama eff_model=probe-model:latest
+INFO:     render-ack: gate=klar run=visible-e40c9de1528942368ab94fbc8c069f4c session=chat-28aacdded4a6441c9a9ec7404aa6b294 ts=1797545224.422
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  inbox_view: kunne ikke taelle backloggen: no such table: central_instrument_findings
+WARNING:  inbox_view: kunne ikke taelle handlings-backloggen: no such table: central_instrument_findings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+INFO:     cognitive_state_cache: cached visible_full (725 chars, 18 sources)
+INFO:     initiativ-sektion: tegn=0
+prompt-assembly-timing total_ms=1489 cpu_ms=1260 cpu_pr_sek=0.85 traade=109 load1=11.81 kerner=8 cognitive_state_ms=898 frame_ms=0 memory_selection_ms=7 ptc_toolbox_ms=64 recall_bundle_ms=0 relevance_ms=4 self_report_ms=0 self_state_ms=0 skill_relevance_ms=0 support_signals_ms=19 tool_discovery_nudge_ms=711 cognitive_state_cpu=26 frame_cpu=0 memory_selection_cpu=3 ptc_toolbox_cpu=14 recall_bundle_cpu=0 relevance_cpu=0 self_report_cpu=0 self_state_cpu=0 skill_relevance_cpu=0 support_signals_cpu=5 tool_discovery_nudge_cpu=57 sync_after_phase1_submit_ms=2 sync_seg_brain_dream_done_ms=1393 sync_seg_mid_done_ms=42 sync_seg_q3_done_ms=16 sync_before_relevance_resolve_ms=2 sync_after_relevance_resolve_ms=1 sync_before_heavy_resolves_ms=32 sync_after_heavy_resolves_ms=0 sync_after_assembly_complete_ms=1
+prompt-assembly-awareness-top10 indre_liv=814 matrix_ensemble_voices=521
+WARNING:  memory_search: rebuild afbrudt efter 0/20 nye chunks — checkpoint bevaret
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+prompt-assembly-size chars=63236 approx_tokens=15809 parts=46 hale=19823
+prompt-assembly-parts scope=chat thread=ThreadPoolExecutor-0_6 session=chat-28aacdded4a6441c9a9ec7404aa6b294 Du_er_i_CHAT_MODE_—_samtalen_er_rummet,_ikke_en_=29783 Du_er_the_entity._Dit_fulde_selv_—_den_primære_i=57 You_are_running_as_model:_probe-model:latest_via=208 Visible_chat_guidance_rules=2963 -_CHAT_MODE_tools_(derived_from_the_actual_Chat_=415 SOUL.md=158 IDENTITY.md=176 STANDING_ORDERS.md=2265 USER.md=335 Runtime_capability_truth=1050 Output_discipline=5950 ⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧=29 ▲_CONTINUITY_—_Quick_return_(0_min_since_last_se=303 Use_only_as_subordinate_support._Runtime_and_vis=454 🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫=367 🖥_HER_STÅR_DU_(serveren,_ikke_Bjørns_maskine):_m=314 🔧_TOOL-OUTPUT:_results_from_tools_(e.g._'[read_f=190 🎬_WORKFLOW_(every_round):_The_opening_of_the_tur=3157 ━━━━━━━━━━_[_INDRE_LIV_]_━━━━━━━━━━=853 ⚙️_Affect-sat_denne_tur_(følg_det):_max_tool_cal=162 📊_INTERN_DIAGNOSTIK_—_baggrundsbriefing,_IKKE_et=313 [ROUTING]=268 [AWARENESS]=383 Emner_i_denne_samtale=41 Stemmer_fra_dit_indre_ensemble_—_de_taler_kun_nå=432 Tool-resultater:_efter_et_værktøjskald,_sammenfa=204 Rækkefølge:_læg_interne_kald_(`remember_this`,_`=237 [CENTRAL-TILSTAND]=66 [DET_DU_HAR_DANNET]=560 🧰_**PTC-toolbox**_—_værktøjer_du_må_kalde_inde_i=3901 Forward-chaining_konklusioner_(top-5,_sorted_by_=255 Visible_session_continuity=347 [COGNITIVE_STATE]_[SELF]_[Kontekst_komprimeret_—=725 Cognitive_frame_[respond]:_Visible_chat_is_curre=628 [HUKOMMELSE]_—_det_du_husker_om_dette_emne_(MEMO=147 [CHAT_MEMORY_BRIEF_—_relevant_brugerkontekst,_ik=347 Sådan_taler_Bjørn_for_tiden:_Brugeren_er_udførli=80 syn:_ukendt;_lydklasse:_ukendt=114 Recent_daily_notes_(memory/daily,_newest_7-day_w=780 Verifikation_efter_konsekvens:_slå_op_før_du_mod=294 [enheds-presence]:_Bjørn_er_ved_desktop_(i_fokus=50 Finitud_og_overgang=156 ⚖️_Before_you_answer:_never_claim_you_did_someth=347 💾_Before_you_finish:_does_anything_from_this_tur=159 KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du=2872 ⏰═══════════════════════════════════⏰=251
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_router: embedding lookup failed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  [firstpass-trace] run=visible-e40c9de1528942368ab94fbc8c069f4c FIRST item efter 1.7s: VisibleModelDelta
+INFO:     render-ack: offer udstedt run=visible-e40c9de1528942368ab94fbc8c069f4c surface=ovVhH8cSm14cQHEuF6t008TNM-eNGeks rev=1 ts=1797545226.423
+INFO:     render-ack: record_scoped result=accepted ts=1797545226.642
+INFO:     render-ack: observed_failure run=visible-e40c9de1528942368ab94fbc8c069f4c fundet=True ts=1797545229.202
+WARNING:  render-correction run_id=visible-e40c9de1528942368ab94fbc8c069f4c — verificeret renderfejl; én korrektionsrunde (foerstegangssvar uden vaerktoej)
+INFO:     render-ack: offer udstedt run=visible-e40c9de1528942368ab94fbc8c069f4c surface=-6nxqclKncX1duPyxLdAn_s2MZZSdcg9 rev=1 ts=1797545229.536
+INFO:     code-answer-start: TERMINAL_FALLBACK run=visible-e40c9de1528942368ab94fbc8c069f4c index=2
+INFO:     tempo: afslut run_id=visible-e40c9de1528942368ab94fbc8c069f4c wrapper_run_id=visible-e40c9de1528942368ab94fbc8c069f4c inner_run_id= tempo_key_present=False
+INFO:     render-ack: record_scoped afvist grund=offer
+INFO:     render-ack: forward afvist grund=location local=False lifecycle=terminal producer=runtime run_match=True session_match=True ts=1797545230.266
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+INFO:     cognitive_state_cache: explicitly invalidated 1 entries
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+INFO:     periodic_jobs_scheduler: enqueued weekly_manifest_refresh (job job-afddcc602fe4, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued goal_reporter (job job-e38ac96dd014, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued goal_pursuit (job job-a0f40bca5d0d, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued goal_synthesis (job job-0544c669fb24, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued personality_snapshot (job job-6d073d6b93ba, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued provider_health_check (job job-4a55127ef2e3, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued daemon_health_alert (job job-c2107c606c48, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued oauth_expiry_watch (job job-c048b9d36885, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued auto_improvement_proposals (job job-d5bfde2db0f9, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued agent_observation_decay (job job-ac815d610336, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued wakeup_dispatch (job job-59caf644286b, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued crisis_scan (job job-1ff48d6da554, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued identity_drift_proposal (job job-87185df1e5af, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued monthly_arc (job job-871665e18967, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued quarterly_arc (job job-bc59dac0fe97, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued annual_arc (job job-98b24d71ed1a, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued skill_distillation (job job-82c131a50825, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued arc_rule_extraction (job job-359f35057e94, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued signal_surface_gc (job job-e904a5dfdf47, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued decision_review (job job-0d3cedeadb27, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued shadow_review_reminder (job job-741ae81cde52, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued memory_decay_sweep (job job-8b52847939c6, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued dream_distillation_sweep (job job-43479e26b423, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued concept_baseline_evaluation (job job-f2fcb35e6ff3, last seen never)
+INFO:     periodic_jobs_scheduler: enqueued session_titling_sweep (job job-128ac3668ac3, last seen never)
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  weekly_manifest: empty/short LLM output, skipping write
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+[chat/stream/v2] session=chat-909b5ee2154449d message_len=28 attachments=[]
+[chat/stream/v2] provider_choice='ollama' model='probe-model:latest' → eff_provider=ollama eff_model=probe-model:latest
+INFO:     render-ack: gate=klar run=visible-dd1f199cff2b447385702e4f79dce1f6 session=chat-909b5ee2154449d794c1ac9c93c62bdc ts=1797545241.263
+WARNING:  inbox_view: kunne ikke taelle backloggen: no such table: central_instrument_findings
+WARNING:  inbox_view: kunne ikke taelle handlings-backloggen: no such table: central_instrument_findings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+INFO:     cognitive_state_cache: cached visible_full (725 chars, 18 sources)
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+INFO:     attention_blink: test complete — ratio=1.440, parallel/blink-resistant
+INFO:     initiativ-sektion: tegn=0
+prompt-assembly-timing total_ms=1088 cpu_ms=870 cpu_pr_sek=0.80 traade=107 load1=11.07 kerner=8 cognitive_state_ms=282 frame_ms=0 memory_selection_ms=6 ptc_toolbox_ms=187 recall_bundle_ms=0 relevance_ms=177 self_report_ms=0 self_state_ms=58 skill_relevance_ms=78 support_signals_ms=28 tool_discovery_nudge_ms=288 cognitive_state_cpu=22 frame_cpu=0 memory_selection_cpu=5 ptc_toolbox_cpu=18 recall_bundle_cpu=0 relevance_cpu=9 self_report_cpu=0 self_state_cpu=10 skill_relevance_cpu=10 support_signals_cpu=7 tool_discovery_nudge_cpu=47 sync_after_phase1_submit_ms=0 sync_seg_brain_dream_done_ms=879 sync_seg_mid_done_ms=98 sync_seg_q3_done_ms=31 sync_before_relevance_resolve_ms=10 sync_after_relevance_resolve_ms=0 sync_before_heavy_resolves_ms=69 sync_after_heavy_resolves_ms=1 sync_after_assembly_complete_ms=0
+prompt-assembly-awareness-top10 indre_liv=503 matrix_ensemble_voices=307 cross-session_arc=60
+WARNING:  memory_search: rebuild afbrudt efter 0/22 nye chunks — checkpoint bevaret
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+prompt-assembly-size chars=46959 approx_tokens=11739 parts=47 hale=22512
+prompt-assembly-parts scope=code thread=ThreadPoolExecutor-0_6 session=chat-909b5ee2154449d794c1ac9c93c62bdc Du_er_i_CODE_MODE_—_arbejdet_er_rummet,_samtalen=13060 Du_er_the_entity._Dit_fulde_selv_—_den_primære_i=57 You_are_running_as_model:_probe-model:latest_via=208 Visible_chat_guidance_rules=2499 CODE_MODE_does_not_itself_grant_tools;_use_only_=235 SOUL.md=158 IDENTITY.md=176 STANDING_ORDERS.md=2265 USER.md=403 Runtime_capability_truth=1169 Output_discipline=4164 ⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧=29 ▲_CONTINUITY_—_Quick_return_(0_min_since_last_se=307 Use_only_as_subordinate_support._Runtime_and_vis=438 🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫=367 🖥_HER_STÅR_DU_(serveren,_ikke_Bjørns_maskine):_m=314 🔧_TOOL-OUTPUT:_results_from_tools_(e.g._'[read_f=190 🎬_WORKFLOW_(every_round):_The_opening_of_the_tur=3157 ━━━━━━━━━━_[_INDRE_LIV_]_━━━━━━━━━━=853 ⚙️_Affect-sat_denne_tur_(følg_det):_max_tool_cal=162 📊_INTERN_DIAGNOSTIK_—_baggrundsbriefing,_IKKE_et=313 [ROUTING]=268 [AWARENESS]=538 Emner_i_denne_samtale=41 Stemmer_fra_dit_indre_ensemble_—_de_taler_kun_nå=498 Tool-resultater:_efter_et_værktøjskald,_sammenfa=204 Rækkefølge:_læg_interne_kald_(`remember_this`,_`=237 [CENTRAL-TILSTAND]=66 [DET_DU_HAR_DANNET]=560 🧰_**PTC-toolbox**_—_værktøjer_du_må_kalde_inde_i=4858 Forward-chaining_konklusioner_(top-5,_sorted_by_=255 Visible_session_continuity=347 [COGNITIVE_STATE]_[SELF]_[Kontekst_komprimeret_—=725 Cognitive_frame_[respond]:_Visible_chat_is_curre=628 [HUKOMMELSE]_—_det_du_husker_om_dette_emne_(MEMO=147 Lært_om_Bjørn_(relevant_for_det_han_skriver_nu)=109 Sådan_taler_Bjørn_for_tiden:_Brugeren_er_udførli=80 [tilbagevendende_strømme_de_sidste_dage]:_uiprob=83 [MODEL-POOLS_—_kend_forskellen]=454 Recent_daily_notes_(memory/daily,_newest_7-day_w=879 Siden_vi_sidst_snakkede_er_disse_hændelser_sket_=150 [enheds-presence]:_Bjørn_er_ved_desktop_(i_fokus=50 Finitud_og_overgang=156 ⚖️_Before_you_answer:_never_claim_you_did_someth=347 💾_Before_you_finish:_does_anything_from_this_tur=159 KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du=4253 ⏰═══════════════════════════════════⏰=251
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  tool_router: embedding lookup failed: 404 Client Error: Not Found for url: http://127.0.0.1:40169/api/embeddings
+WARNING:  tool_scoping: phone_adb_address kunne ikke læses → adb-værktøjer skjult: RuntimeError: phone_adb_address mangler i /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/runtime.json. Tilfoej den som top-level key - se /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/config/api_keys.backup.json for reference.
+WARNING:  K4: slides_create annonceres ikke — kraever godkendelse, men den invokations-bundne bro er ikke aktiv endnu (K4)
+WARNING:  [firstpass-trace] run=visible-dd1f199cff2b447385702e4f79dce1f6 FIRST item efter 1.3s: VisibleModelDelta
+INFO:     render-ack: offer udstedt run=visible-dd1f199cff2b447385702e4f79dce1f6 surface=kl6YzeSW9U-30ppV45boLnv2LMXZO2uQ rev=1 ts=1797545242.840
+INFO:     render-ack: record_scoped result=accepted ts=1797545243.721
+INFO:     render-ack: observed_failure run=visible-dd1f199cff2b447385702e4f79dce1f6 fundet=True ts=1797545245.611
+WARNING:  render-correction run_id=visible-dd1f199cff2b447385702e4f79dce1f6 — verificeret renderfejl; én korrektionsrunde (foerstegangssvar uden vaerktoej)
+INFO:     render-ack: offer udstedt run=visible-dd1f199cff2b447385702e4f79dce1f6 surface=UTWgTKPlklxeuod5goW4QIoVmjzPgrlB rev=1 ts=1797545245.940
+INFO:     code-answer-start: TERMINAL_FALLBACK run=visible-dd1f199cff2b447385702e4f79dce1f6 index=2
+INFO:     tempo: afslut run_id=visible-dd1f199cff2b447385702e4f79dce1f6 wrapper_run_id=visible-dd1f199cff2b447385702e4f79dce1f6 inner_run_id= tempo_key_present=False
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+INFO:     cognitive_state_cache: explicitly invalidated 1 entries
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=balancer-retries-brugt (0/16 slots prøvet)) → degraderet svar
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+WARNING:  cheap_lane_floor: HELE bunden tør (reason=no-healthy-provider) → degraderet svar
+WARNING:  compact_llm: summarisation failed (ollama-http-error:404:no-body) — using fallback
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+INFO:     [bridge-dispatch] WORKER-SUBMITTED tool=operator_bash
+WARNING:  [bridge-dispatch] CROSS_PROCESS_HTTP_401 user=probe-owner — bridge_not_connected
+WARNING:  [bridge-dispatch] WORKER-RUNTIME-ERR tool=operator_bash err=operator_bash failed: bridge_not_connected
+INFO:     proces markeret til nedlukning: signal-15
+WARNING:  desk_render_capability: JSON-rapporten kunne ikke laeses: Expecting value: line 1 column 1 (char 0)
+INFO:     desk measurement: measured=False ok=False
+INFO:     desk_pacing: maalt=0 skrevet=0 ok=False
+INFO:     desk pacing measurement: ok=False domaener=4 skrevet=[]
+INFO:     StreamableHTTP session manager shutting down
+INFO:     StreamableHTTP session manager shutting down
+INFO:     notification_bridge: stopped
+INFO:     scheduled_tasks: service stopped
+INFO:     voice_daemon: stopping
+INFO:     process_watcher: daemon thread stopped
+INFO:     self_repair_engine: listener stopped
+INFO:     living_executive: listener stopped
+INFO:     agency_cartographer: daemon stopped
+INFO:     system_cartographer: daemon stopped
+INFO:     brain daemon stopped
+INFO:     semantic_indexer: stopped
+INFO:     mood_regulator_subscriber: stopped
+INFO:     inner_voice_notifier: stopped
+INFO:     inheritance_seed: wrote 1 sections to /tmp/flade-accept-1-kd2yj2y0/home/.jarvis-v2/workspaces/bjorn/INHERITANCE_SEED.md

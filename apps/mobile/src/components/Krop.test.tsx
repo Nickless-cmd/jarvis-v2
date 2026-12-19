@@ -1,4 +1,5 @@
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { hentTilCache } from './AuthImage'
 import {
   TerminalKrop, FilKrop, ListeKrop, Krop, MAX_LINJER, MAX_PUNKTER,
   MindeKrop, WebKrop, SpoergsmaalKrop, OpgaveKrop, SkrivKrop, FejlKrop,
@@ -270,6 +271,11 @@ describe('SkrivKrop og FejlKrop', () => {
 })
 
 describe('BilledeKrop', () => {
+  it('viser sikker fallback når billedet afvises', async () => {
+    ;(hentTilCache as jest.Mock).mockRejectedValueOnce(new Error('403'))
+    const s = await render(<BilledeKrop sti="/tmp/private.png" navn="Billede" meta="" spoergsmaal="" tekst="" />)
+    await waitFor(() => expect(s.getByText('Forhåndsvisning er ikke tilgængelig.')).toBeTruthy())
+  })
   it('viser navn, maal og analysen — og henter gennem ruten', async () => {
     const s = await render(<BilledeKrop
       sti="/tmp/skaerm.png" navn="skaerm.png" meta="800 × 600"

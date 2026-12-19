@@ -509,67 +509,7 @@ from core.services.visible_runs_sections.run_liveness import (  # noqa: E402,F40
 )
 
 
-@dataclass(slots=True)
-class VisibleRun:
-    run_id: str
-    lane: str
-    provider: str
-    model: str
-    user_message: str
-    session_id: str | None = None
-    autonomous: bool = False  # True = heartbeat-triggered, no user present
-    # Brugerens egne ord UDEN indsat tredjepartstekst. `user_message` er allerede
-    # ekspanderet (paste-markoeren er vaek), saa samtykke-klassifikatoren kan ikke
-    # selv se forskel. None = ingen paste → hele user_message er hans egen.
-    consent_text: str | None = None
-    trust_all: bool = False   # True = auto-approve all tool calls without prompting
-    thinking_mode: str = "think"  # "fast" | "think" | "deep" — for reasoning models
-    # True naar tilstanden blev VALGT af resolve_thinking_mode ud fra beskedens
-    # ordlyd, ikke af Bjoern i composeren. Klassifikatoren ser kun brugerens
-    # tekst: et "1" der saetter 11 runders filkirurgi i gang laeses som samtale
-    # og giver "fast" — og siden 4/9 betyder fast reelt INGEN taenkning paa
-    # DeepSeek. Et eksplicit valg respekteres altid; et gaet maa gerne rettes
-    # naar turen viser sig at vaere arbejde (se _thinking_for_round).
-    thinking_adaptive: bool = False
-    local_tool_exec: bool = False  # Path B: emit tool_call to client + wait on broker
-                                   # instead of running tools server-side (default OFF).
-    # Hvem koerslen tilhoerer. ROLLEN kan ikke slaas op i den detached traad —
-    # `effective_role()` laeser en ContextVar der ikke foelger med derind, saa
-    # Bjoerns egne ture blev bogfoert som `visible-member` (maalt 13/9 kl.
-    # 13:44 paa hans «Forsæt»). Brugeren fanges derfor HER, hvor konteksten
-    # stadig gaelder, og foelger med koerslen.
-    user_id: str = ""
-    # HVEM startede turen. Vokabularet er `autonomous_sessions.ORIGINS`
-    # (dream, council, work, outreach, recurring, heartbeat, scheduled,
-    # wakeup, autonomous) — tom for en almindelig brugertur.
-    #
-    # Vaerdien BLEV allerede beregnet (`normalize_origin`) og brugt til at
-    # route sessionen, men landede aldrig paa koerslen. Veto-gaten maatte
-    # derfor bruge `autonomous`-flaget som stedfortraeder, og det virker kun
-    # saa laenge ENHVER system-startet tur gaar gennem `start_autonomous_run`.
-    # Den dag én ikke goer, vender kategorifejlen tilbage: 105 blokerede
-    # raekker hvor «brugerens besked» var «Du er i en droemmetilstand…».
-    origin: str = ""
-    # HVOR FRA turen blev skrevet: "desk", "mobil", "discord", "telegram" —
-    # tom når klienten ikke siger det. `origin` ovenfor siger HVEM der startede
-    # (dream, council, heartbeat …); den her siger hvilken FLADE Bjørn sad ved.
-    #
-    # Findes fordi et godkendelses-kort ellers ikke kan finde vej hjem. Bjørn
-    # 20/9-2026: «jeg sidder og laver noget med ham i desk og så står han bare
-    # og hænger, indtil jeg kigger på min telefon og så ligger der et approval
-    # card». Routeren valgte enhed efter en rangliste; nu kan den i stedet
-    # følge turen tilbage til den flade den kom fra.
-    surface: str = ""
-    # Hvilket tool-scope turen kørte med: "chat", "code" eller "" (klient uden
-    # mode-signal). Feltet findes fordi scopet indtil 14/11-2026 KUN var en
-    # parameter gennem `start_visible_run` og aldrig landede på rækken — så
-    # efter kørslen var det usynligt hvilken prompt-variant turen havde brugt.
-    # Hver eneste cache-diagnose det døgn (min, Claudes, Codex') gættede sig
-    # frem ud fra `system_len` i telemetrien, fordi den direkte kilde ikke
-    # fandtes. Scopet skifter promptens FØRSTE tegn, så to varianter deler
-    # intet cache-prefix; uden feltet kan man ikke afgøre om et koldt prefix
-    # skyldes et reelt scope-skift eller noget andet.
-    tool_scope: str = ""
+from core.services.visible_run_types import VisibleRun  # compatibility re-export
 
 
 @dataclass(slots=True)
@@ -1557,8 +1497,12 @@ async def _stream_visible_run(
     # ikke i modul-toppen: visible_runs importeres af sin egen outcome-modul, og
     # et top-level import ville lukke cirklen.
     from core.services.flade_stream_gate import FladeReleaseGate
+    from core.services.flade_render_ack_state import enabled as _surface_identity_enabled
 
-    _flade_gate = FladeReleaseGate(run_id=str(run.run_id or ""))
+    _surface_identity_pilot = _surface_identity_enabled()
+    _flade_gate = FladeReleaseGate(run_id=str(run.run_id or ""), fail_closed=True,
+                                   identity_enabled=_surface_identity_pilot)
+
     _collected_native_tool_calls: list[dict] = []
     # Tur-niveau blok-akkumulatorer (spec: content_json). _a_tool_calls/_a_parts
     # nulstilles pr. runde → holder kun SIDSTE runde. Disse samler HELE turens
@@ -1570,6 +1514,9 @@ async def _stream_visible_run(
     # Scout-reglen — fem loese variabler og fire lukninger blev ét objekt.
     from core.services.visible_turn_accumulator import TurnAccumulator
     _turn = TurnAccumulator(kilder=_turn_kilder, content_protocol=True)
+    _flade_gate.fejlsink = _turn.flade_fejl_arbejde
+    from core.services.visible_surface_gate import bind_surface_gate
+    _gate_feed, _gate_afslut, _surface_fields = bind_surface_gate(run, _turn, _flade_gate)
 
     # Akkumuleret first-pass-tekst + degenerations-vagt i ét objekt
     # (core/services/visible_first_pass_text.py).
@@ -1761,10 +1708,10 @@ async def _stream_visible_run(
                             run.run_id, _deg_why)
                         _degenerated_reason = _deg_why
                         break
-                    safe_text = _flade_gate.feed(markup_buffer.feed(item.delta))
+                    safe_text, _surfaces, _degradations = _gate_feed(markup_buffer.feed(item.delta))
                     if safe_text:
                         _turn.note_text()
-                        _turn.add_text(safe_text)
+                        _turn.add_text(safe_text, _degradations)
                         _set_orb_phase("speak")
                         yield _sse(
                             "delta",
@@ -1772,6 +1719,7 @@ async def _stream_visible_run(
                                 "type": "delta",
                                 "run_id": run.run_id,
                                 "delta": safe_text,
+                                **_surface_fields(_surfaces, _degradations, safe_text),
                             },
                         )
                     continue
@@ -1804,19 +1752,19 @@ async def _stream_visible_run(
                     continue
                 if isinstance(item, VisibleModelStreamDone):
                     result = item.result
-                    remaining = _flade_gate.feed(markup_buffer.flush())
-                    remaining += _flade_gate.flush()
+                    remaining, _surfaces, _degradations = _gate_afslut(markup_buffer.flush())
                     # 2/11-2026: fundene blev samlet i kontrakten og kastet
                     # vaek her. Nu foelger de med turen videre til tracet.
                     _turn.registrer_citationer(markup_buffer.fundet)
                     if remaining:
-                        _turn.add_text(remaining)
+                        _turn.add_text(remaining, _degradations)
                         yield _sse(
                             "delta",
                             {
                                 "type": "delta",
                                 "run_id": run.run_id,
                                 "delta": remaining,
+                                **_surface_fields(_surfaces, _degradations, remaining),
                             },
                         )
                     _update_visible_execution_trace(
@@ -2447,6 +2395,7 @@ async def _stream_visible_run(
                     _collected_native_tool_calls,
                     simple_results,
                     _resolved_result_texts,
+                    source_run_id=str(run.run_id or ''), source_session_id=str(run.session_id or ''),
                 )
                 # Tur-akkumulering (first-pass native tools) — genbruger SAMME
                 # tool_calls + results som ToolExchange'en; side-effekt-frit.
@@ -2816,10 +2765,13 @@ async def _stream_visible_run(
                     # stemmer med det der persisteres.
                     if _all_followup_parts and not _all_followup_parts[-1].endswith("\n"):
                         _all_followup_parts.append("\n\n")
+                        # Separatoren deler wire-blok med rundens tekst, så den bærer
+                        # identiteten på den blok teksten fødes i.
                         yield _sse("delta", {
                             "type": "delta",
                             "run_id": run.run_id,
                             "delta": "\n\n",
+                            **({"blok_id": _bid} if (_bid := _turn.tekst_blok_id()) else {}),
                         })
                     _a_parts = []
                     _a_tool_calls: list[dict] = []
@@ -3410,13 +3362,15 @@ async def _stream_visible_run(
                                     # first-pass. Uden den gik followup-deltaer rå
                                     # til SSE mens persistensen normaliserede — to
                                     # projektioner af samme svar.
-                                    _safe = _flade_gate.feed(_ren) if _ren else ""
+                                    _safe, _surfaces, _degradations = (
+                                        _gate_feed(_ren) if _ren else ("", (), ()))
                                     if _safe:
-                                        _turn.add_text(_safe)
+                                        _turn.add_text(_safe, _degradations)
                                         yield _sse("delta", {
                                             "type": "delta",
                                             "run_id": run.run_id,
                                             "delta": _safe,
+                                            **_surface_fields(_surfaces, _degradations, _safe),
                                         })
                                 continue
                             if isinstance(_a_item, _vf.FollowupReasoningDelta):
@@ -3487,19 +3441,18 @@ async def _stream_visible_run(
                                 # uafsluttet fence stå og vente på et delta der
                                 # aldrig kommer. Følgen er bevidst: en flade kan
                                 # IKKE bygges over to followup-runder.
-                                _rest = _skrub.skyl()
-                                if _rest:
-                                    _rest = _flade_gate.feed(_rest)
+                                _rest = _skrub.skyl() or ""
                                 if _a_item.text and not _a_parts:
                                     _a_parts.append(_a_item.text)
                                     _all_followup_parts.append(_a_item.text)
-                                    _rest += _flade_gate.feed(_a_item.text)
-                                _rest += _flade_gate.flush()
+                                    _rest += _a_item.text
+                                _rest, _surfaces, _degradations = _gate_afslut(_rest)
                                 if _rest:
-                                    _turn.add_text(_rest)
+                                    _turn.add_text(_rest, _degradations)
                                     yield _sse("delta", {
                                         "type": "delta", "run_id": run.run_id,
                                         "delta": _rest,
+                                        **_surface_fields(_surfaces, _degradations, _rest),
                                     })
                                 # Stash reasoning so the ToolExchange built below
                                 # carries it forward to the next followup round.
@@ -4004,6 +3957,25 @@ async def _stream_visible_run(
                             )
                         except Exception:
                             pass
+                        # Scenarie 24: faldt modelkaldet i SELVE korrektionsrunden,
+                        # er fladens udfald ukendt — den oprindelige flade leveres
+                        # med den faste ærlige notits, aldrig som en succes.
+                        try:
+                            from core.services.flade_active_recovery import (
+                                note_render_correction_failed as _rf_failed,
+                                active_render_notice as _rf_notice_fn,
+                            )
+                            _rf_failed(run, _turn)
+                            _rf_notice = _rf_notice_fn(run, _turn)
+                            if _rf_notice:
+                                _turn.add_text(_rf_notice)
+                                _all_followup_parts.append(_rf_notice)
+                                yield _sse("delta", {
+                                    "type": "delta", "run_id": run.run_id,
+                                    "delta": _rf_notice,
+                                })
+                        except Exception:
+                            logger.warning("render-correction-fejl-notits fejlede", exc_info=True)
                         _outcome_state.mark("interrupted", finalized=False)
                         _outcome_state.set_error(str(_interruption.get("error") or _failure_summary))
                         _agentic_loop_exit_reason = f"interrupted:{_failure_summary}"
@@ -4467,6 +4439,42 @@ async def _stream_visible_run(
                                     continue
                             except Exception:
                                 pass  # fail-open → normal break nedenfor
+
+                        # ── Render-feedback: én begrænset korrektionsrunde ──────
+                        # Læseren er ikke-destruktiv: terminal-leveringen skal
+                        # fortsat kunne læse det samme udfald bagefter. One-shot
+                        # gælder KORREKTIONSFORSØGET, ikke læsningen. Noten er
+                        # runtime-data i halen (system-ramme), ikke en ny
+                        # brugerbesked og ikke en instruktion fra klienten.
+                        try:
+                            from core.services.flade_active_recovery import (
+                                begin_render_correction as _begin_render_correction,
+                                settle_render_correction_outcome as _note_render_outcome,
+                            )
+                            logging.getLogger(__name__).info(
+                                'render-ack: checkpoint-entry run=%s ts=%.3f',
+                                run.run_id, time.time())
+                            _rf_note = _begin_render_correction(run, _turn)
+                            logging.getLogger(__name__).info(
+                                'render-ack: checkpoint run=%s resultat=%s ts=%.3f',
+                                run.run_id, 'korrektion' if _rf_note else 'intet', time.time())
+                            if _rf_note:
+                                _tur_hale.tilfoej_naeste(_rf_note)
+                                _followup_exchanges.append(
+                                    _vf.ToolExchange(text=_exchange_text(),
+                                                     tool_calls=[], results=[]))
+                                logger.warning(
+                                    "render-correction run_id=%s — verificeret "
+                                    "renderfejl; én korrektionsrunde", run.run_id)
+                                continue
+                            await _note_render_outcome(
+                                run,
+                                _turn,
+                                round_text="".join(_a_parts),
+                                released=set(_turn.render_surface_ids),
+                            )
+                        except Exception:
+                            logger.warning("render-feedback fejlede", exc_info=True)
 
                         # No more tool calls — this round produced the final response.
                         break
@@ -5127,6 +5135,7 @@ async def _stream_visible_run(
                         _a_tool_calls,
                         _a_results,
                         _a_resolved,
+                        source_run_id=str(run.run_id or ''), source_session_id=str(run.session_id or ''),
                     )
                     # Tur-akkumulering (agentisk runde) — samme calls + results
                     # som ToolExchange'en; side-effekt-frit.
@@ -5621,6 +5630,15 @@ async def _stream_visible_run(
                     model=str(locals().get("_active_model") or run.model),
                 ):
                     yield _deliv_frame
+                if _turn.delivery_status == 'completed' and _surface_identity_pilot:
+                    from core.services.flade_active_recovery import active_render_notice
+                    _notice = active_render_notice(run, _turn)
+                    if _notice:
+                        if _turn.delivery_source == 'declared':
+                            _turn.add_text(_notice)
+                        _turn.delivery_text += _notice
+                        yield _sse('delta', {'type': 'delta', 'run_id': run.run_id,
+                                           'phase': 'final_answer', 'delivery': 'terminal', 'delta': _notice})
                 if _was_completed_ag and _outcome_state.status in ("failed", "cancelled"):
                     # R10 (review 7/12-2026): returnerer FØR den almindelige
                     # bogføring længere nede — arbejdets tokens skal skrives først.
@@ -5637,6 +5655,21 @@ async def _stream_visible_run(
                     return
                 if _turn.delivery_status == "completed" and _turn.delivery_text:
                     followup_text = _turn.delivery_text
+                # Ét afgrænset reparationskald for blokke gaten degraderede.
+                # Før persist, så historikken får fladen og ikke markøren.
+                if _outcome_state.status == "completed":
+                    from core.services.flade_runde_repair import reparer_degraderede
+                    async for _rep_frame in reparer_degraderede(
+                        run,
+                        turn=_turn,
+                        controller=controller,
+                        base_messages=locals().get("base_messages") or [],
+                        provider=str(locals().get("_active_provider") or run.provider),
+                        model=str(locals().get("_active_model") or run.model),
+                    ):
+                        yield _rep_frame
+                    if _turn.delivery_status == "completed" and _turn.delivery_text:
+                        followup_text = _turn.delivery_text
                 visible_output_text = followup_text
                 try:
                     from core.services.prompt_section_impact import observe_last_prompt_answer_impact
@@ -5972,29 +6005,12 @@ async def _stream_visible_run(
 
         all_capabilities = capability_plan.get("all_capabilities") or []
         if all_capabilities:
-            for planned_step in _planned_visible_capability_steps(
-                run,
-                all_capabilities=all_capabilities,
-                step_offset=100,
-            ):
-                yield _sse("working_step", planned_step)
-            capability_results, any_executed, capability_events = _execute_visible_capability_entries(
-                run,
-                all_capabilities=all_capabilities,
-            )
-            for event in capability_events:
-                yield _sse("capability", event)
-
-            _update_visible_execution_trace(
-                run,
-                {
-                    "invoke_status": "executed" if any_executed else "not-executed",
-                    "capabilities_executed": sum(
-                        1 for r in capability_results if r["status"] == "executed"
-                    ),
-                    "capabilities_total": len(capability_results),
-                },
-            )
+            from core.services.visible_capability_round import stream_legacy_capability_round
+            _legacy_capability_out = {}
+            for frame in stream_legacy_capability_round(run, entries=all_capabilities, out=_legacy_capability_out):
+                yield frame
+            capability_results = _legacy_capability_out['results']
+            any_executed = _legacy_capability_out['executed']
 
             # Build visible output from all results
             visible_output_text = "\n\n".join(
@@ -6005,7 +6021,8 @@ async def _stream_visible_run(
                 for r in capability_results
             )
 
-            yield _sse("trace", _visible_trace_payload(run))
+            from core.services.tool_client_projection import project_visible_trace
+            yield _sse("trace", project_visible_trace(_visible_trace_payload(run)))
 
             # --- Second pass grounded in ALL results ---
             if any_executed:
@@ -6218,6 +6235,116 @@ async def _stream_visible_run(
             except Exception:
                 pass
 
+        # ── Render-feedback: samme afgrænsede korrektionsmekanisme som den
+        # agentiske vej. Checkpointet læser evidens uden at forbruge den; kun et
+        # bekræftet render_failed-udfald giver ÉN korrektionsrunde via den
+        # eksisterende followup-strøm. one-shot ligger i flade_active_recovery.
+        if _surface_identity_pilot:
+            try:
+                from core.services.flade_active_recovery import (
+                    begin_render_correction as _begin_render_correction,
+                    settle_render_correction_outcome as _note_render_outcome,
+                )
+                logger.info(
+                    'render-ack: checkpoint-faelles run=%s ts=%.3f',
+                    run.run_id, time.time())
+                _rf_note = _begin_render_correction(run, _turn)
+                if _rf_note:
+                    # Samme runde-fødsel som den agentiske vej: uden den arver
+                    # korrektionen første pas' tekstsegment og round_key, og to
+                    # flader bliver liggende i ét segment uden blokgrænse.
+                    from core.services.visible_round_identity import (
+                        begin_round as _begin_round,
+                    )
+                    _rf_start = _begin_round(run.run_id, _turn, 1)
+                    if _rf_start:
+                        yield _rf_start
+                    import core.services.visible_followup as _vf_k
+                    from core.services.run_trailing import RundeHale as _RundeHale
+                    _rf_hale = _RundeHale()
+                    _rf_hale.tilfoej_naeste(_rf_note)
+                    # Samme som løkkens runde-start: _naeste rykker ind i
+                    # _runde, saa noten faktisk er i det som_liste() sender.
+                    _rf_hale.ny_runde()
+                    _rf_bm = locals().get("base_messages")
+                    if _rf_bm is None:
+                        _rf_vi = await asyncio.to_thread(
+                            _build_visible_input_with_scope,
+                            tool_scope or "", run.user_message,
+                            session_id=run.session_id, provider=run.provider,
+                            model=run.model, caller_phase="post_tool",
+                        )
+                        from core.services.ollama_visible_prompt import (
+                            serialize_ollama_chat_messages as _ser,
+                        )
+                        _rf_bm = _ser(_rf_vi)
+                    _rf_exch = [_vf_k.ToolExchange(
+                        text=visible_output_text, tool_calls=[], results=[])]
+                    _rf_dele: list[str] = []
+                    _rf_gen = _vf_k.stream_visible_followup(
+                        provider=run.provider, model=run.model,
+                        base_messages=_rf_bm,
+                        trailing_messages=_rf_hale.som_liste(),
+                        exchanges=_rf_exch,
+                        tool_definitions=None,
+                        round_index=0,
+                        thinking_mode=_thinking_for_round(run, _rf_exch),
+                        temperature=None, top_p=None, tool_choice=None,
+                        run_id=run.run_id, session_id=run.session_id,
+                        autonomous=run.autonomous,
+                    )
+                    for _rf_ev in _rf_gen:
+                        if isinstance(_rf_ev, _vf_k.FollowupDelta):
+                            if _rf_ev.delta:
+                                _rf_dele.append(_rf_ev.delta)
+                                _rf_safe, _rf_sur, _rf_deg = _gate_feed(_rf_ev.delta)
+                                if _rf_safe:
+                                    _turn.add_text(_rf_safe, _rf_deg)
+                                    yield _sse("delta", {
+                                        "type": "delta", "run_id": run.run_id,
+                                        "delta": _rf_safe,
+                                        **_surface_fields(_rf_sur, _rf_deg, _rf_safe),
+                                    })
+                        elif isinstance(_rf_ev, _vf_k.FollowupDone):
+                            _rf_rest = "" if _rf_dele else str(_rf_ev.text or "")
+                            if _rf_rest:
+                                _rf_dele.append(_rf_rest)
+                            _rf_rest, _rf_sur, _rf_deg = _gate_afslut(_rf_rest)
+                            if _rf_rest:
+                                _turn.add_text(_rf_rest, _rf_deg)
+                                yield _sse("delta", {
+                                    "type": "delta", "run_id": run.run_id,
+                                    "delta": _rf_rest,
+                                    **_surface_fields(_rf_sur, _rf_deg, _rf_rest),
+                                })
+                    _rf_tekst = "".join(_rf_dele).strip()
+                    if _rf_tekst:
+                        visible_output_text = _rf_tekst
+                    await _note_render_outcome(
+                        run, _turn, round_text=_rf_tekst,
+                        released=set(_turn.render_surface_ids),
+                    )
+                    logger.warning(
+                        "render-correction run_id=%s — verificeret renderfejl; "
+                        "én korrektionsrunde (foerstegangssvar uden vaerktoej)",
+                        run.run_id)
+                else:
+                    await _note_render_outcome(
+                        run, _turn, round_text=visible_output_text,
+                        released=set(_turn.render_surface_ids),
+                    )
+            except Exception:
+                logger.warning("render-feedback fejlede", exc_info=True)
+                # Scenarie 24: en fejl i selve korrektionsrunden efterlader
+                # udfaldet ukendt (notitsen tilføjes ved terminal levering).
+                try:
+                    from core.services.flade_active_recovery import (
+                        note_render_correction_failed as _rf_failed_fp,
+                    )
+                    _rf_failed_fp(run, _turn)
+                except Exception:
+                    pass
+
         from core.services.visible_run_cost import bogfoer_koerslens_omkostning
         bogfoer_koerslens_omkostning(
             run,
@@ -6260,6 +6387,15 @@ async def _stream_visible_run(
             tool_scope=tool_scope,
         ):
             yield _deliv_frame
+        if _turn.delivery_status == 'completed' and _surface_identity_pilot:
+            from core.services.flade_active_recovery import active_render_notice
+            _notice = active_render_notice(run, _turn)
+            if _notice:
+                if _turn.delivery_source == 'declared':
+                    _turn.add_text(_notice)
+                _turn.delivery_text += _notice
+                yield _sse('delta', {'type': 'delta', 'run_id': run.run_id,
+                                   'phase': 'final_answer', 'delivery': 'terminal', 'delta': _notice})
         if _was_completed_np and _outcome_state.status in ("failed", "cancelled"):
             return
         if _turn.delivery_status == "completed" and _turn.delivery_text:
@@ -6289,7 +6425,8 @@ async def _stream_visible_run(
                 "final_status": _outcome_state.status,
             },
         )
-        yield _sse("trace", _visible_trace_payload(run))
+        from core.services.tool_client_projection import project_visible_trace
+        yield _sse("trace", project_visible_trace(_visible_trace_payload(run)))
         yield _sse(
             "working_step",
             {
@@ -7366,7 +7503,8 @@ def _complete_visible_run_from_fallback(
         text_preview=_vpc.preview_til_skrivning(text, lambda t: t[:140]),
     )
     _set_orb_phase("idle")
-    yield _sse("trace", _visible_trace_payload(run))
+    from core.services.tool_client_projection import project_visible_trace
+    yield _sse("trace", project_visible_trace(_visible_trace_payload(run)))
     if text:
         yield _sse(
             "delta",

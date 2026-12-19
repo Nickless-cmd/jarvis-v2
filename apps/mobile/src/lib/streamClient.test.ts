@@ -366,7 +366,8 @@ it('omits the authorization header when auth token is empty', () => {
     expect.objectContaining({
       headers: {
         Accept: 'text/event-stream',
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'X-Jarvis-UI-Catalog': '1'
       }
     })
   )

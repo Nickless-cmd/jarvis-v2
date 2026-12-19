@@ -36,7 +36,7 @@
  * til tekstens plads.
  */
 import type { ContentBlock } from './sseProtocol'
-import { answerBoundaryIndex, hasRuntimeAnswerContract } from './codeTurnPresentation'
+import { answerBoundaryIndex, finishedAnswerIndex, hasRuntimeAnswerContract } from './codeTurnPresentation'
 
 /** Et element i arbejdsområdet: enten en række eller et kort mellemsvar. */
 export type ArbejdsElement =
@@ -271,6 +271,8 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, sva
     // A plain multi-block reply has no work boundary to hide earlier prose.
     foersteSvar = blokke.findIndex((b) => b?.type === 'text')
   }
+  // Afsluttet tur uden svarstempel: slutteksten efter sidste kald er svaret.
+  if (faerdig && foersteSvar < 0) foersteSvar = finishedAnswerIndex(blokke)
   if (foersteSvar >= 0) {
     sidsteKald = -1
     for (let i = 0; i < foersteSvar; i++) {

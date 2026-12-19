@@ -15,6 +15,7 @@ import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, Style
 import { CodeBlock } from './CodeBlock'
 import { FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
 import { MessageAttachments } from './MessageAttachments'
+import { SurfaceIdentities } from './SurfaceIdentities'
 import type { ChatMessage } from '../lib/types'
 import type { PersistedBlock } from '../lib/persistedBlocks'
 import { kilderFraBlokke, kilderPrDomaene, type Kilde, type KildeBlok } from '../lib/kilder'
@@ -132,6 +133,7 @@ export function sourceDomains(text: string): string[] {
 
 export const MessageBubble = memo(function MessageBubble({
   message,
+  sessionId,
   kildeBlokke,
   vedhaeftninger,
   onResend,
@@ -146,6 +148,7 @@ export const MessageBubble = memo(function MessageBubble({
   jarvisReaction,
 }: {
   message: ChatMessage
+  sessionId?: string | null
   /** Turens strukturerede blokke, så kilderne kan læses af det han faktisk
    *  slog op i stedet for af hvad der tilfældigvis står i svarteksten. */
   kildeBlokke?: KildeBlok[] | null
@@ -338,6 +341,10 @@ export const MessageBubble = memo(function MessageBubble({
           </View>
         </Pressable>
       )}
+
+      {!isUser && config && sessionId && message.run_id && message.content.includes('jarvis-ui') ? (
+        <SurfaceIdentities key={`${sessionId}:${message.run_id}`} config={config} sessionId={sessionId} runId={message.run_id} />
+      ) : null}
 
       {isUser && jarvisReaction ? (
         <View style={styles.reactionRow}>

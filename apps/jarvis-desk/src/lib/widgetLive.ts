@@ -8,6 +8,8 @@
  *  stale-regel. Serveren ejer baade deskriptoren og revisionen.
  */
 
+import { registerLiveSubscription } from './liveSubscriptions'
+
 export interface WidgetLiveDeskriptor {
   kilde: string
   /** Server-generated document identity for frame correlation, not an
@@ -24,7 +26,7 @@ export interface WidgetLiveRamme {
   /** Servergenerationen. Skifter ved genstart, saa revisionen kan starte forfra. */
   epoch?: string
   /** 'data' = ny revision. 'heartbeat' = forbindelsen lever, data uændrede. */
-  type?: 'data' | 'heartbeat'
+  type?: 'data' | 'heartbeat' | 'revoked'
 }
 
 /** Kuverten der sendes IND i sandkassen (9/12-2026, GPT-review).
@@ -98,16 +100,27 @@ export function streamWidgetLive(
   kilde: string,
   instans: string,
   onRamme: (r: WidgetLiveRamme) => void,
-  onStatus?: (s: 'forbundet' | 'afbrudt') => void,
+  onStatus?: (s: 'forbundet' | 'afbrudt' | 'revoked') => void,
+  attachmentId?: string,
 ): { abort: () => void } {
   const ctrl = new AbortController()
   let stoppet = false
   let backoff = 1000
+  // Cursor belongs to the subscription, including all reconnects.
+  let sidsteRev = -1
+  let sidsteEpoch: string | undefined
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let wakeRetry: (() => void) | undefined
 
   const soeg = async (): Promise<void> => {
     const url = new URL(`/widgets/live/${encodeURIComponent(kilde)}`, config.apiBaseUrl)
     url.searchParams.set('interval_s', '5')
     url.searchParams.set('instans', instans)
+    if (attachmentId) url.searchParams.set('attachment', attachmentId)
+    if (sidsteEpoch) {
+      url.searchParams.set('epoch', sidsteEpoch)
+      url.searchParams.set('siden_revision', String(sidsteRev))
+    }
     const headers: Record<string, string> = { Accept: 'text/event-stream' }
     if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
     let resp: Response
@@ -116,40 +129,50 @@ export function streamWidgetLive(
     } catch {
       return
     }
+    if (stoppet) { void resp.body?.cancel().catch(() => {}); return }
+    if (resp.status === 401 || resp.status === 403) { stoppet = true; onStatus?.('revoked'); return }
+    if (resp.status === 429) {
+      const retry = Number(resp.headers.get('Retry-After'))
+      backoff = Math.max(backoff, Number.isFinite(retry) && retry > 0 ? Math.min(retry * 1000, 30_000) : 5000)
+      return
+    }
     if (!resp.ok || !resp.body) return
     onStatus?.('forbundet')
     backoff = 1000
     const reader = resp.body.getReader()
     const dec = new TextDecoder()
     let buf = ''
-    let sidsteRev = -1
-    let sidsteEpoch: string | undefined
     try {
       for (;;) {
         const { value, done } = await reader.read()
-        if (done) break
+        if (done || stoppet) break
         buf += dec.decode(value, { stream: true })
         let i: number
         while ((i = buf.indexOf('\n\n')) !== -1) {
           const blok = buf.slice(0, i)
           buf = buf.slice(i + 2)
           for (const linje of blok.split('\n')) {
+            if (stoppet) return
             if (!linje.startsWith('data:')) continue
             try {
               const r = JSON.parse(linje.slice(5).trim()) as WidgetLiveRamme
               if (!r || typeof r !== 'object') continue
               // Reject foreign frames before they can reset epoch/revision or freshness.
               if (r.kilde !== kilde || r.instans !== instans) continue
-              // Ny servergeneration: revisionen starter forfra, saa den
-              // gamle taelling maa ikke afvise friske rammer.
+              if (r.type === 'revoked') { stoppet = true; onStatus?.('revoked'); ctrl.abort(); return }
+              if (!Number.isSafeInteger(r.revision) || r.revision < 0) continue
+              // Only a heartbeat for the current snapshot can prove freshness.
+              if (r.type === 'heartbeat') {
+                if (r.epoch === sidsteEpoch && r.revision === sidsteRev) onRamme(r)
+                continue
+              }
+              if (r.type !== undefined && r.type !== 'data') continue
+              // A new server generation must begin with a complete data frame.
               if (r.epoch && r.epoch !== sidsteEpoch) {
                 sidsteEpoch = r.epoch
                 sidsteRev = -1
               }
-              // Heartbeat er ikke data — den skal videre til sandkassen (saa
-              // uret nulstilles) men aldrig gennem revisionsfilteret.
-              if (r.type === 'heartbeat') { onRamme(r); continue }
-              if (typeof r.revision !== 'number' || r.revision <= sidsteRev) continue
+              if (r.epoch !== sidsteEpoch || r.revision <= sidsteRev) continue
               sidsteRev = r.revision
               onRamme(r)
             } catch {
@@ -170,10 +193,25 @@ export function streamWidgetLive(
       await soeg()
       if (stoppet) break
       onStatus?.('afbrudt')
-      await new Promise((res) => setTimeout(res, backoff))
+      if (stoppet) break
+      await new Promise<void>((resolve) => {
+        wakeRetry = resolve
+        retryTimer = setTimeout(resolve, backoff)
+      })
+      retryTimer = undefined
+      wakeRetry = undefined
       backoff = Math.min(backoff * 2, 30_000)
     }
   }
   void loekke()
-  return { abort: () => { stoppet = true; ctrl.abort() } }
+  let afmeld = () => {}
+  const abort = () => {
+    stoppet = true
+    ctrl.abort()
+    clearTimeout(retryTimer)
+    wakeRetry?.()
+    afmeld()
+  }
+  afmeld = registerLiveSubscription(abort)
+  return { abort }
 }

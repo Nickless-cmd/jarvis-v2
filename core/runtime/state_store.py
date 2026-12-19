@@ -30,6 +30,9 @@ logger = logging.getLogger(__name__)
 # isoleret koersel.
 _STATE_DIR = Path(os.getenv("JARVIS_STATE_DIR") or (Path.home() / ".jarvis-v2" / "state"))
 
+# Private strict readers must not allocate an unbounded file supplied on disk.
+PRIVATE_STATE_MAX_BYTES = 64 * 1024 * 1024
+
 
 def _path(name: str) -> Path:
     return _STATE_DIR / f"{name}.json"
@@ -75,6 +78,43 @@ def load_json(name: str, default: Any) -> Any:
     except Exception as exc:
         _meld_fejl(name, "læse", exc)
         return default
+
+
+def load_json_private_strict(name: str, default: Any) -> Any:
+    """Strictly load an owner-only file, tightening legacy modes before reading."""
+    import stat
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key in private state")
+            result[key] = value
+        return result
+
+    def invalid_constant(_value):
+        raise ValueError("non-finite number in private state")
+
+    try:
+        # A FIFO at this path must not block before fstat can reject it.
+        # O_NONBLOCK has no effect on ordinary file reads.
+        fd = os.open(_path(name), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                     | getattr(os, "O_NONBLOCK", 0))
+    except FileNotFoundError:
+        return default
+    with os.fdopen(fd, "rb") as handle:
+        mode = os.fstat(handle.fileno()).st_mode
+        if not stat.S_ISREG(mode):
+            raise OSError("private state is not a regular file")
+        if mode & 0o077:
+            os.fchmod(handle.fileno(), 0o600)
+        raw = handle.read(PRIVATE_STATE_MAX_BYTES + 1)
+        if len(raw) > PRIVATE_STATE_MAX_BYTES:
+            raise OSError("private state exceeds size limit")
+        try:
+            return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
+        except RecursionError as exc:
+            raise ValueError("private state is too deeply nested") from exc
 
 
 def er_ulaesbar(name: str) -> bool:

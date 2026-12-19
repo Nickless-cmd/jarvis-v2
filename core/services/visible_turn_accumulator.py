@@ -26,6 +26,19 @@ import json
 from dataclasses import dataclass, field
 
 
+def _markoer_flader(chunk: str, degradations) -> list[dict | None]:
+    """Én post pr. degraderingsmarkør i ``chunk``: gatens identitet ved den plads."""
+    from core.services.flade_stream_gate import _DEGRADERET
+
+    ved = {d.start: {'surface_id': d.surface_id, 'revision': d.revision} for d in degradations}
+    ud: list[dict | None] = []
+    pos = chunk.find(_DEGRADERET)
+    while pos >= 0:
+        ud.append(ved.get(pos))
+        pos = chunk.find(_DEGRADERET, pos + len(_DEGRADERET))
+    return ud
+
+
 def _ny_kilder():
     """Én tom `Kilder` — importeret lokalt saa modulet ikke laaser sig fast."""
     from core.services.citation_markorer import Kilder
@@ -99,7 +112,37 @@ class TurnAccumulator:
     #: 'runtime' = terminal levering genereret af runtime; 'declared' = modellens egen deklarerede
     #: besvarelse bekræftet uden nyt modelkald (teksten ligger allerede som arbejdsblok).
     delivery_source: str = 'runtime'
+    # Producer-owned identities only; never reconstructed from client input.
+    render_surface_ids: set[str] = field(default_factory=set, repr=False)
+    render_surface_fallbacks: dict[str, str] = field(default_factory=dict, repr=False)
     _work_projection: object = field(default=None, repr=False)
+    #: ``FladeFejl`` pr. udsendt markør: i arbejdsblokkene og i terminal levering.
+    #: Holdes adskilt, så nummeret på en markør peger i den rigtige tekst.
+    flade_fejl_arbejde: list = field(default_factory=list, repr=False)
+    flade_fejl_levering: list = field(default_factory=list, repr=False)
+    #: ``surface_id`` → markørens plads i ``delivery_text`` (arbejdsblokke bærer deres egne).
+    flade_bindinger_levering: list = field(default_factory=list, repr=False)
+
+    def add_delivery_text(self, chunk: str, degradations=()) -> None:
+        """Føj til terminal levering og bind dens eventuelle markører."""
+        from core.services.flade_stream_gate import _DEGRADERET
+
+        foer = self.delivery_text.count(_DEGRADERET)
+        for nr, flade in enumerate(_markoer_flader(chunk, degradations), foer):
+            if flade:
+                self.flade_bindinger_levering.append({**flade, 'nr': nr})
+        self.delivery_text += chunk
+
+    def arbejds_tekstblokke(self) -> list[dict]:
+        """De levende arbejds-tekstblokke (content-protokol), til reparation på stedet."""
+        if not self.content_protocol or self._work_projection is None:
+            return []
+        self._work_projection.flush_pending()
+        return [b for b in self._work_projection.blocks if b.get('type') == 'text']
+
+    def tekst_blok_id(self) -> str:
+        """Identiteten på den tekstblok næste tekst lander i; '' uden content-protokol."""
+        return self._content().tekst_blok_id() if self.content_protocol else ''
 
     def begin_round(self, key: str) -> bool:
         """Fødsel af en runde. Idempotent: en kendt runde returnerer False og flytter intet."""
@@ -123,7 +166,7 @@ class TurnAccumulator:
         return self._work_projection
 
     # ── tekst ────────────────────────────────────────────────────────────
-    def add_text(self, chunk: str) -> None:
+    def add_text(self, chunk: str, degradations=()) -> None:
         """Læg tekst i det ÅBNE segment, eller åbn et nyt.
 
         Et segment lukkes af et værktøjskald — det er dét der gør at to
@@ -132,7 +175,9 @@ class TurnAccumulator:
         if not chunk:
             return
         if self.content_protocol:
-            self._content().add_text(chunk)
+            projektion = self._content()
+            projektion.flade_koe.extend(_markoer_flader(chunk, degradations))
+            projektion.add_text(chunk)
         if self._segment_open and self.text_segments:
             self.text_segments[-1] += chunk
         else:
@@ -156,6 +201,7 @@ class TurnAccumulator:
             len(self.text_segments), len(self.text_segment_keys), len(self.thinking_segments),
             len(self.thinking_segment_keys), self._segment_open,
             self._work_projection.mark() if self._work_projection is not None else None,
+            len(self.flade_fejl_arbejde),
         )
 
     def discard_round_partial(self) -> None:
@@ -163,7 +209,8 @@ class TurnAccumulator:
         mark = getattr(self, '_partial_mark', None)
         if mark is None:
             return
-        segs, keys, thinks, think_keys, was_open, proj = mark
+        segs, keys, thinks, think_keys, was_open, proj, fejl = mark
+        del self.flade_fejl_arbejde[fejl:]  # kasserede markører tæller ikke med
         del self.text_segments[segs:], self.text_segment_keys[keys:]
         del self.thinking_segments[thinks:], self.thinking_segment_keys[think_keys:]
         self._segment_open = was_open
@@ -229,9 +276,24 @@ class TurnAccumulator:
         try:
             new_calls: list[dict] = []
             new_results: list[dict] = []
+            # Kort-niveau-dedup (acceptrække 16): samme (runde, tool_use_id) må
+            # kun blive ét kort, uanset retry/genforbindelse/ydre+indre batch.
+            # Første skrivning vinder — som `saet_disposition`. Tomme id'er
+            # dedupliceres aldrig (de kan ikke identificeres).
+            _set_kald = {(c.get("round_key"), c.get("id")) for c in self.tool_calls if c.get("id")}
+            _set_res = {
+                (r.get("round_key"), r.get("tool_use_id"))
+                for r in self.tool_results if r.get("tool_use_id")
+            }
             for tc in (tool_calls or []):
                 fn = (tc.get("function") or {}) if isinstance(tc, dict) else {}
                 _tid = str((tc.get("id") if isinstance(tc, dict) else "") or "")
+                if _tid:
+                    _nk = (self.round_key or None, _tid)
+                    if _nk in _set_kald:
+                        continue
+                    _set_kald.add(_nk)
+                from core.services.tool_client_projection import project_tool_arguments
                 call_entry = {
                     **({"round_key": self.round_key} if self.round_key else {}),
                     "id": _tid,
@@ -240,11 +302,11 @@ class TurnAccumulator:
                         or (tc.get("name") if isinstance(tc, dict) else None)
                         or "tool"
                     ),
-                    "input": coerce_tool_input(
+                    "input": project_tool_arguments(coerce_tool_input(
                         fn.get("arguments")
                         if fn.get("arguments") is not None
                         else (tc.get("input") if isinstance(tc, dict) else None)
-                    ),
+                    )),
                 }
                 self.tool_calls.append(call_entry)
                 new_calls.append(call_entry)
@@ -257,14 +319,34 @@ class TurnAccumulator:
             from core.services.visible_followup_events import er_fejlstatus
             _navne = {c["id"]: c["name"] for c in self.tool_calls if c.get("id")}
             for r in (results or []):
+                _rid = str(getattr(r, "tool_call_id", "") or "")
+                if _rid:
+                    _rk2 = (self.round_key or None, _rid)
+                    if _rk2 in _set_res:
+                        continue
+                    _set_res.add(_rk2)
                 fejl = er_fejlstatus(getattr(r, "status", ""))
+                from core.services.tool_client_projection import project_tool_result
                 res_entry = {
                     **({"round_key": self.round_key} if self.round_key else {}),
                     "tool_use_id": str(getattr(r, "tool_call_id", "") or ""),
                     "status": "error" if fejl else "done",
-                    "content": str(getattr(r, "content", "") or ""),
+                    "content": project_tool_result(
+                        str(getattr(r, "content", "") or ""),
+                        str(getattr(r, "status", "") or ""),
+                    ),
                     "is_error": fejl,
                 }
+                from core.services.tool_client_projection import _enabled as projection_enabled
+                if not fejl and projection_enabled():
+                    try:
+                        from core.services.registered_tool_cards import verify_card
+                        card = getattr(r, 'client_card', None)
+                        if (isinstance(card, dict) and card.get('tool') == getattr(r, 'tool_name', '')
+                                and verify_card(card, session_id=card.get('session_id', ''))):
+                            res_entry['registered_card'] = card
+                    except Exception:
+                        pass  # unprovable cards never change the model/tool result
                 self.tool_results.append(res_entry)
                 new_results.append(res_entry)
                 # Kilden registreres hvor resultatet passerer, saa begge
@@ -462,6 +544,8 @@ class TurnAccumulator:
                 }
                 if self.round_key:
                     terminal_block["round_key"] = self.round_key
+                if self.flade_bindinger_levering:
+                    terminal_block["flade_bindinger"] = list(self.flade_bindinger_levering)
                 krop.append(terminal_block)
             elif not krop and text:
                 from core.services.visible_content_phases import project_work_blocks
@@ -524,6 +608,11 @@ class TurnAccumulator:
         # Målt 26/10-2026: formen «svar skrevet, så tvunget kald» gav
         # ``phase=commentary`` på det der var turens eneste svar.
         krop = _mark_text_phases(krop)
+        cards = {r['tool_use_id']: r['registered_card'] for r in self.tool_results
+                 if r.get('registered_card') and r.get('tool_use_id')}
+        for block in krop:
+            if block.get('type') == 'tool_result' and block.get('tool_use_id') in cards:
+                block['registered_card'] = cards[block['tool_use_id']]
         if self.skill_surface:
             return [dict(self.skill_surface), *krop]
         return krop

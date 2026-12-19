@@ -16,10 +16,10 @@ INDHOLD = {
 def guard_fejler(monkeypatch):
     import core.services.jarvis_ui_guard as g
 
-    def _boom(_blok):
+    def _boom(_blok, **_kwargs):
         raise RuntimeError("guard nede")
 
-    monkeypatch.setattr(g, "normalisér", _boom)
+    monkeypatch.setattr(g, "_normalisér_indre", _boom)
 
 
 @pytest.mark.parametrize("flade", ["control", "form", "scene", "html"])
@@ -29,6 +29,6 @@ def test_interaktive_flader_afvises_naar_guard_fejler(guard_fejler, flade):
     assert "kunne ikke valideres" in fejl
 
 
-def test_ren_data_flade_har_stadig_praesentationsfallback(guard_fejler):
+def test_ren_data_flade_afvises_ogsaa_naar_guard_fejler(guard_fejler):
     blok, fejl = st._byg_flade_blok("callout", INDHOLD["callout"])
-    assert blok and fejl == ""
+    assert blok is None and "kunne ikke valideres" in fejl

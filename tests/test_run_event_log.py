@@ -1,9 +1,12 @@
 import time
+import json
 import core.services.run_event_log as rel
 
 
 def setup_function():
     rel._RUNS.clear()
+    rel._DURABLE_PENDING.clear()
+    rel._UNPERSISTED.clear()
     # 3/10-2026: alias-tabellerne blev ikke ryddet — en alias-post fra en
     # tidligere test kunne baere ind i den naeste.
     rel._ALIASER.clear()
@@ -21,6 +24,62 @@ def test_append_read_offset_and_done():
     rel.mark_done("r1")
     _, done = rel.read("r1", 2)
     assert done is True
+
+
+def test_surface_release_is_not_success_when_durable_write_fails(
+    isolated_runtime, monkeypatch,
+):
+    from core.services import in_flight_runs as ifr
+    from core.services import run_stream_replay_store as replay_store
+    from core.services.flade_surface_provenance import provenance
+
+    run_id, session_id, surface_id = "persist-failure", "s-persist", "surface-persist"
+    item = {"surface_id": surface_id, "revision": 1, "block_index": 0, "start": 0, "end": 4}
+    assert provenance.remember(run_id, surface_id, "abcd")
+    assert provenance.bind(
+        run_id, run_id, "abcd",
+        [{"surface_id": surface_id, "revision": 1, "start": 0, "end": 4}],
+        [item],
+    )
+    ifr.mark_started(run_id=run_id, session_id=session_id, user_message="x")
+    rel.create(run_id, session_id)
+    release = "event: system_event\ndata: " + json.dumps({
+        "type": "system_event", "kind": "flade_surface_release",
+        "payload": {"run_id": run_id, "surfaces": [item]},
+    }) + "\n\n"
+    def fail_write(*args, **kwargs):
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(replay_store, "record_frame", fail_write)
+
+    assert rel.append(run_id, release) is False
+    assert rel.read(run_id, 0) == ([], False)
+
+
+def test_terminal_append_reports_failed_durable_commit(isolated_runtime, monkeypatch):
+    from core.services import in_flight_runs as ifr
+    from core.services import run_stream_replay_store as replay_store
+    from core.services.flade_surface_provenance import provenance
+
+    run_id, session_id, surface_id = "terminal-persist-failure", "s-terminal", "surface-terminal"
+    item = {"surface_id": surface_id, "revision": 1, "block_index": 0, "start": 0, "end": 4}
+    assert provenance.remember(run_id, surface_id, "abcd")
+    assert provenance.bind(
+        run_id, run_id, "abcd",
+        [{"surface_id": surface_id, "revision": 1, "start": 0, "end": 4}],
+        [item],
+    )
+    ifr.mark_started(run_id=run_id, session_id=session_id, user_message="x")
+    rel.create(run_id, session_id)
+    release = "event: system_event\ndata: " + json.dumps({
+        "type": "system_event", "kind": "flade_surface_release",
+        "payload": {"run_id": run_id, "surfaces": [item]},
+    }) + "\n\n"
+    outcomes = iter((True, False))
+    monkeypatch.setattr(replay_store, "record_frame", lambda *args, **kwargs: next(outcomes))
+
+    assert rel.append(run_id, release) is True
+    assert rel.append(run_id, rel.SYNTHETIC_MESSAGE_STOP) is False
 
 
 def test_read_unknown_run():

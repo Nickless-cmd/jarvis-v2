@@ -1,4 +1,5 @@
-import { render, waitFor } from '@testing-library/react-native'
+import { NativeModules, Platform } from 'react-native'
+import { act, render, waitFor } from '@testing-library/react-native'
 import { AuthImage } from './AuthImage'
 import type { ApiConfig } from '../lib/types'
 
@@ -16,6 +17,8 @@ jest.mock('expo-file-system/legacy', () => ({
   documentDirectory: 'file:///doc/',
   cacheDirectory: 'file:///cache/',
   getInfoAsync: jest.fn(async () => ({ exists: false, size: 0 })),
+  makeDirectoryAsync: jest.fn(async () => undefined),
+  deleteAsync: jest.fn(async () => undefined),
   createDownloadResumable: jest.fn(),
 }))
 
@@ -36,6 +39,8 @@ const vis = () => (
 )
 
 beforeEach(() => {
+  jest.replaceProperty(Platform, 'OS', 'android')
+  NativeModules.ProtectedMediaTransport = { download: fsMock.createDownloadResumable }
   fsMock.createDownloadResumable.mockReset()
 })
 
@@ -47,18 +52,28 @@ beforeEach(() => {
  * ANIMERER pladsen mens billedet laves.
  */
 it('viser en plads mens billedet hentes', async () => {
-  fsMock.createDownloadResumable.mockReturnValue({
-    downloadAsync: () => new Promise(() => {}),
-  })
+  fsMock.createDownloadResumable.mockImplementation(() => new Promise(() => {}))
   const s = await render(vis())
   expect(s.getByLabelText('Henter billede')).toBeTruthy()
 })
 
 it('pladsen forsvinder når billedet er hentet', async () => {
-  fsMock.createDownloadResumable.mockReturnValue({
-    downloadAsync: jest.fn(async () => ({ uri: 'file:///cache/img-x' })),
-  })
+  fsMock.createDownloadResumable.mockResolvedValue('file:///cache/img-x')
   const s = await render(vis())
   await waitFor(() => expect(s.queryByLabelText('Henter billede')).toBeNull())
   expect(s.getByTestId('billede')).toBeTruthy()
+})
+
+it('skjuler et vist billede efter 403 selv når en gammel cachefil findes', async () => {
+  jest.useFakeTimers()
+  const fs = jest.requireMock('expo-file-system/legacy') as { getInfoAsync: jest.Mock }
+  fs.getInfoAsync.mockResolvedValue({ exists: true, size: 40 })
+  let requests = 0
+  fsMock.createDownloadResumable.mockImplementation(async () => { if (++requests > 1) throw new Error('revoked'); return 'file:///cache/img-x' })
+  const s = await render(vis())
+  await waitFor(() => expect(s.queryByLabelText('Henter billede')).toBeNull())
+  await act(async () => { jest.advanceTimersByTime(5000); await Promise.resolve() })
+  await waitFor(() => expect(s.getByLabelText('Henter billede')).toBeTruthy())
+  expect(requests).toBe(2)
+  jest.useRealTimers()
 })

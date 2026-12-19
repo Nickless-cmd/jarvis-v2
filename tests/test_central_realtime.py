@@ -38,6 +38,11 @@ def test_status_green_when_clean():
     assert st == "green"
 
 
+def test_cluster_grid_shows_warning_as_yellow():
+    grid = cr._cluster_grid([], [{"cluster": "system", "severity": "warning"}], [], [])
+    assert next(row for row in grid if row["cluster"] == "system")["status"] == "yellow"
+
+
 def test_status_red_on_foreign_process_breaker():
     # en åben breaker i RUNTIME-processen (ikke api) skal hæve status til rød
     procs = [{"process": "runtime", "open_breakers": ["loop/runaway"], "degraded": True}]

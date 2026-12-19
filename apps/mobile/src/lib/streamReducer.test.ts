@@ -860,3 +860,12 @@ describe('mediekald når en slutning', () => {
     expect((s.blocks[0] as { status?: string }).status).toBe('error')
   })
 })
+
+describe('snapshot-resync ved relay_gap og projection_omitted (44)', () => {
+  it.each(['relay_gap', 'projection_omitted'] as const)('%s markerer resync og tæller op', (kind) => {
+    const ev = { type: 'system_event', kind, payload: {} } as never
+    const a = streamReducer(initialStreamState(), ev)
+    expect(a.snapshotResync).toEqual({ kilde: kind, taeller: 1 })
+    expect(streamReducer(a, ev).snapshotResync).toEqual({ kilde: kind, taeller: 2 })
+  })
+})

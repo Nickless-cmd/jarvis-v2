@@ -48,3 +48,30 @@ describe('blokUrl', () => {
       .toBe('https://api.example.dk/attachments/media/a%20b%2Fc')
   })
 })
+
+it('never sends a bearer to an external file URL', async () => {
+  const FileSystem = require('expo-file-system/legacy')
+  const { aabnUdgivetFil } = require('./aabnFil')
+  FileSystem.createDownloadResumable.mockClear()
+  await expect(aabnUdgivetFil({ apiBaseUrl: 'https://api.example.dk/', authToken: 'secret' }, 'https://evil.example/steal', 'x.txt')).rejects.toThrow()
+  expect(FileSystem.createDownloadResumable).not.toHaveBeenCalled()
+})
+
+it('does not open a file finishing after logout', async () => {
+  const { NativeModules, Platform } = require('react-native')
+  const fs = require('expo-file-system/legacy')
+  const intent = require('expo-intent-launcher')
+  const { aabnUdgivetFil } = require('./aabnFil')
+  const { rydBeskyttedeMedier } = require('./protectedMediaCache')
+  jest.replaceProperty(Platform, 'OS', 'android')
+  let release!: (path: string) => void
+  NativeModules.ProtectedMediaTransport = { download: jest.fn(() => new Promise((resolve) => { release = resolve })) }
+  intent.startActivityAsync.mockClear()
+  fs.deleteAsync.mockClear()
+  const pending = aabnUdgivetFil({ apiBaseUrl: 'https://api.example.dk/', authToken: 'fixture' }, '/files/x', 'x.txt')  // noqa: literal-credential
+  await rydBeskyttedeMedier()
+  release('file:///cache/late')
+  await expect(pending).rejects.toThrow()
+  expect(intent.startActivityAsync).not.toHaveBeenCalled()
+  expect(fs.deleteAsync).toHaveBeenCalledWith('file:///cache/late', { idempotent: true })
+})

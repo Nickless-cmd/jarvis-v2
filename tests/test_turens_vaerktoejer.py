@@ -240,3 +240,54 @@ def test_garanterede_uden_for_scopets_katalog_tabes_ikke_lydloest(monkeypatch, c
                 assert "load_more_tools" in ud | meldt
         finally:
             clear(sid)
+
+
+def test_flag_gatede_pilot_vaerktoejer_flettes_ind_i_laasen(monkeypatch):
+    """Flaget aabner katalog-porten — men routeren vaelger aldrig et vaerktoej
+    med nul kald, og en allerede laast session ser det aldrig.
+
+    Maalt 19/12-2026: `list_my_routines` stod i code-kataloget efter
+    `routine_card_pilot=true`, men 0 af 691 pins indeholdt det, og routerens
+    embedding-udvalg pegede paa andre. Kortet kunne ikke naa frem i nogen
+    eksisterende session.
+
+    Invarianten: navnet skal staa i LAASEN efter turen — ikke kun i arrayet
+    for denne tur, for saa forsvinder det igen ved naeste tur.
+    """
+    import core.tools.copilot_tool_pruning as _ctp
+
+    katalog = [
+        {"type": "function", "function": {"name": "recall", "parameters": {}}},
+        {"type": "function", "function": {"name": "pilotkort", "parameters": {}}},
+    ]
+    monkeypatch.setattr(_ctp, "flag_gated_pilot_names",
+                        lambda: frozenset({"pilotkort"}))
+    clear("tv-pilot")
+    try:
+        ud = vaerktoejer_for_turen(katalog, user_message="vis mine rutiner",
+                                   session_id="tv-pilot")
+        assert "pilotkort" in _navne(ud), "pilot-vaerktoejet kom ikke med i arrayet"
+        assert "pilotkort" in get_pinned("tv-pilot"), (
+            "pilot-vaerktoejet blev ikke laast — saa forsvinder det ved naeste tur")
+    finally:
+        clear("tv-pilot")
+
+
+def test_pilot_vaerktoejer_uden_for_scopets_katalog_kommer_ikke_i_laasen(monkeypatch):
+    """Scope er politik. Et flag-aaabent navn der ikke findes i scopets eget
+    katalog maa ikke snige sig ind i laasen — ellers ville code-scope baere et
+    chat-only vaerktoej som intet array kan materialisere."""
+    import core.tools.copilot_tool_pruning as _ctp
+
+    katalog = [
+        {"type": "function", "function": {"name": "recall", "parameters": {}}},
+    ]
+    monkeypatch.setattr(_ctp, "flag_gated_pilot_names",
+                        lambda: frozenset({"prepare_routine_pause"}))
+    clear("tv-pilot-scope")
+    try:
+        vaerktoejer_for_turen(katalog, user_message="hej",
+                              session_id="tv-pilot-scope")
+        assert "prepare_routine_pause" not in get_pinned("tv-pilot-scope")
+    finally:
+        clear("tv-pilot-scope")

@@ -31,14 +31,23 @@ def _gc(now: float) -> None:
         _REDEEMED.pop(k, None)
 
 
-def create_pairing(user_id: str, role: str = "member", *, now: float | None = None) -> dict:
+def create_pairing(user_id: str, role: str = "member", *, now: float | None = None,
+                   canonical_generation: int | None = None) -> dict:
     """Opret en pairing-kode for en (autentificeret) bruger. Returnerer {code, expires_in}."""
     t = now if now is not None else time.time()
     _gc(t)
     if not user_id:
         return {"status": "error", "error": "no_user"}
+    if canonical_generation is not None:
+        try:
+            from core.services.canonical_token_authority import require_generation
+            require_generation(user_id, canonical_generation)
+        except Exception:
+            return {"status": "error", "error": "no_user"}
     code = secrets.token_urlsafe(9)  # kort nok til QR, lang nok mod gæt
     _CODES[code] = {"user_id": user_id, "role": role or "member", "exp": t + _TTL}
+    if canonical_generation is not None:
+        _CODES[code]['canonical_generation'] = canonical_generation
     return {"status": "ok", "code": code, "expires_in": int(_TTL)}
 
 
@@ -58,11 +67,22 @@ def redeem(code: str, *, navn: str = "", platform: str = "", now: float | None =
     import uuid
     from core.runtime.db_devices import registrer_telefon
     from core.runtime.jarvisx_auth import issue_token
+    generation = rec.get('canonical_generation')
+    if generation is not None:
+        try:
+            from core.services.canonical_token_authority import require_generation
+            require_generation(rec['user_id'], generation)
+        except Exception:
+            return None
     enhed = registrer_telefon(rec["user_id"], navn=navn, platform=platform)
-    tok = issue_token(
-        user_id=rec["user_id"], role=rec.get("role", "member"),
-        extra_claims={"jti": uuid.uuid4().hex, "enhed": enhed["id"]},
-    )
+    args = {"user_id": rec["user_id"], "role": rec.get("role", "member"),
+            "extra_claims": {"jti": uuid.uuid4().hex, "enhed": enhed["id"]}}
+    if generation is not None:
+        args['canonical_generation'] = generation
+    try:
+        tok = issue_token(**args)
+    except ValueError:
+        return None
     _REDEEMED[code] = {"at": t, "user_id": rec["user_id"], "navn": enhed["navn"]}
     return {"status": "ok", "token": tok["token"], "user_id": rec["user_id"],
             "role": rec.get("role", "member"), "enhed": enhed["id"]}

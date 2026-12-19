@@ -145,47 +145,59 @@ class TestVersionsCache:
 
 
 class TestEndpoint:
-    def _krop(self):
-        """Handlerens kode UDEN docstring — ellers matcher '304' i prosaen og
-        rækkefølge-tests bliver meningsløse."""
-        import ast
-        import inspect
+    @pytest.mark.parametrize("projection", [False, True])
+    def test_real_http_revalidates_and_prewarms_on_both_paths(self, isolated_runtime, monkeypatch, projection):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from apps.api.jarvis_api.middleware.jarvisx_user_routing import jarvisx_user_routing_middleware
         from apps.api.jarvis_api.routes import chat
-        fn = ast.parse(inspect.getsource(chat.chat_session)).body[0]
-        body = fn.body
-        if (body and isinstance(body[0], ast.Expr)
-                and isinstance(body[0].value, ast.Constant)):
-            body = body[1:]
-        return "\n".join(ast.unparse(n) for n in body)
+        from core.identity import user_db, workspace_context
+        from core.runtime import db_core
+        from core.runtime.jarvisx_auth import issue_token
+        from core.services import chat_sessions, keyring_store, session_prewarm
 
-    def test_svarer_304_uden_at_bygge_payloadet(self):
-        """Hele pointen: 304 skal koste en versions-query, ikke 23ms + 1,75 MB."""
-        krop = self._krop()
-        i304 = krop.index("status_code=304")
-        assert "get_chat_session" not in krop[:i304], (
-            "payloadet bygges før 304-tjekket — så sparer 304 ingenting")
-
-    def test_etag_og_no_cache_saettes(self):
-        src = self._krop()
-        assert "ETag" in src
-        assert "no-cache" in src, (
-            "uden Cache-Control: no-cache revaliderer browseren ikke, "
-            "og så sender den aldrig If-None-Match")
-        assert "no-store" not in src, "no-store ville slå revalidering helt fra"
+        monkeypatch.setenv('JARVISX_AUTH_REQUIRED', '1')
+        monkeypatch.setenv('JARVISX_AUTH_SECRET', 'a' * 64)
+        monkeypatch.setattr(keyring_store, 'get_user_key', lambda owner: (owner.encode() + b'x' * 32)[:32])
+        db_core.set_runtime_state_value('chat_crypto_v2_write_pilot', True)
+        user = user_db.create_user(email=f'etag-{projection}@example.test', name='A', password='password123')
+        context = workspace_context.set_context(user_id=user['user_id'], workspace_name=user['workspace'], role='owner')
+        try:
+            sid = chat_sessions.create_chat_session()['id']
+            chat_sessions.append_chat_message(session_id=sid, role='user', content='Original')
+        finally:
+            workspace_context.reset_context(context)
+        db_core.set_runtime_state_value('tool_client_projection_pilot', projection)
+        cpc.invalidate()
+        builds, warmups = [], []
+        get_session = chat.get_chat_session
+        def counted(session):
+            builds.append(session)
+            return get_session(session)
+        monkeypatch.setattr(chat, 'get_chat_session', counted)
+        monkeypatch.setattr(session_prewarm, 'warm_session_prefix_async', lambda *args, **kwargs: warmups.append(args))
+        app = FastAPI()
+        app.middleware('http')(jarvisx_user_routing_middleware)
+        app.include_router(chat.router)
+        headers = {'Authorization': 'Bearer ' + issue_token(user_id=user['user_id'], role='owner')['token']}
+        with TestClient(app) as client:
+            first = client.get(f'/chat/sessions/{sid}', headers=headers)
+            assert first.status_code == 200 and 'Original' in first.text
+            assert first.headers['cache-control'] == 'no-cache'
+            assert first.headers.get('etag')
+            second = client.get(f'/chat/sessions/{sid}', headers={**headers, 'If-None-Match': first.headers['etag']})
+            assert second.status_code == 304 and second.headers['cache-control'] == 'no-cache'
+            assert len(builds) == 1 and len(warmups) == 2
+            context = workspace_context.set_context(user_id=user['user_id'], workspace_name=user['workspace'], role='owner')
+            try:
+                chat_sessions.append_chat_message(session_id=sid, role='assistant', content='Changed')
+            finally:
+                workspace_context.reset_context(context)
+            changed = client.get(f'/chat/sessions/{sid}', headers={**headers, 'If-None-Match': first.headers['etag']})
+            assert changed.status_code == 200 and 'Changed' in changed.text
+            assert changed.headers['etag'] != first.headers['etag'] and len(builds) == 2
 
     def test_handler_blokerer_ikke_event_loopet(self):
-        """Samme mønster som de 75 central-handlers: synkront DB-arbejde i en
-        `async def` fryser loopet."""
         import inspect
         from apps.api.jarvis_api.routes import chat
         assert not inspect.iscoroutinefunction(chat.chat_session)
-
-    def test_prewarm_fyrer_paa_BEGGE_stier(self):
-        """Prewarm lå oprindeligt efter session-hentningen. Havner den efter
-        304-returnen, holder den op med at fyre ved poll — en adfærdsændring
-        smuglet ind under en performance-fix."""
-        import inspect
-        from apps.api.jarvis_api.routes import chat
-        krop = self._krop()
-        assert krop.index("warm_session_prefix_async") < krop.index("status_code=304"), \
-            "prewarm fyrer ikke længere når svaret er 304"

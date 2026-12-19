@@ -70,7 +70,7 @@ BAR_FLERLINJE_BRUDT = (
 )
 
 
-def _persist_og_laes(monkeypatch, tekst: str) -> str:
+def _persist_og_laes(monkeypatch, tekst: str, *, blocks=None, return_row=False):
     visible_runs = importlib.import_module("core.services.visible_runs")
 
     appended: list[dict] = []
@@ -89,12 +89,67 @@ def _persist_og_laes(monkeypatch, tekst: str) -> str:
         user_message="hej",
         session_id="chat-test-session-bar-blok",
     )
-    visible_runs._persist_session_assistant_message(run, tekst)
+    visible_runs._persist_session_assistant_message(run, tekst, blocks=blocks)
     assert len(appended) == 1
+    if return_row:
+        return appended[0]
     return str(appended[0]["content"])
 
 
 # ── 1. Guard (normalisér) ────────────────────────────────────────────────────
+
+def test_persist_degrades_internal_guard_failure_without_payload_in_logs(monkeypatch, caplog):
+    from core.services import jarvis_ui_guard
+    sentinel = 'SYNTHETIC_PRIVATE_SENTINEL'
+    text = 'Før.\n\n```jarvis-ui\n{"type":"stats","title":"' + sentinel + '","items":[]}\n```\n\nEfter.'
+    def fail(*args, **kwargs):
+        raise RuntimeError(sentinel)
+    monkeypatch.setattr(jarvis_ui_guard, '_normalisér_indre', fail)
+    with caplog.at_level('DEBUG'):
+        persisted = _persist_og_laes(monkeypatch, text)
+    assert 'Før.' in persisted and 'Efter.' in persisted
+    assert sentinel not in persisted and '```jarvis-ui' not in persisted
+    assert sentinel not in caplog.text
+
+
+def test_fail_closed_bare_flush_returns_text_without_identity():
+    gate = FladeReleaseGate(fail_closed=True)
+    output = gate.feed(BAR_GYLDIG) + gate.flush()
+    assert '```jarvis-ui\n' in output
+
+
+def test_persist_split_blocks_cannot_restore_raw_invalid_surface(monkeypatch):
+    from core.services import jarvis_ui_guard, structured_content_flag
+    monkeypatch.setattr(structured_content_flag, 'structured_content_v2_enabled', lambda: True)
+    def fail(*args, **kwargs):
+        raise RuntimeError('SYNTHETIC_PRIVATE_SENTINEL')
+    monkeypatch.setattr(jarvis_ui_guard, '_normalisér_indre', fail)
+    blocks = [{'type': 'text', 'text': 'Før.\n\n```jar'},
+              {'type': 'text', 'text': 'vis-ui\n{"type":"stats","title":"SYNTHETIC_PRIVATE_SENTINEL"}\n```\n\nEfter.'}]
+    row = _persist_og_laes(monkeypatch, ''.join(b['text'] for b in blocks), blocks=blocks, return_row=True)
+    for output in (row['content'], row['content_json']):
+        assert 'SYNTHETIC_PRIVATE_SENTINEL' not in output and '```jarvis-ui' not in output
+
+
+def test_persist_does_not_move_surface_across_nontext_blocks(monkeypatch):
+    from core.services import structured_content_flag
+    monkeypatch.setattr(structured_content_flag, 'structured_content_v2_enabled', lambda: True)
+    blocks = [{'type': 'text', 'text': 'Før.\n\n```jar'},
+              {'type': 'image', 'attachment_id': 'synthetic'},
+              {'type': 'text', 'text': 'vis-ui\n{"type":"stats","items":[{"label":"Tal","value":"42"}]}\n```\n\nEfter.'}]
+    row = _persist_og_laes(monkeypatch, blocks[0]['text'] + blocks[2]['text'], blocks=blocks, return_row=True)
+    assert row['content_json'] is None
+    assert 'Før.' in row['content'] and 'Efter.' in row['content']
+
+
+def test_persist_keeps_nontext_block_order_without_pending_surface(monkeypatch):
+    import json
+    from core.services import structured_content_flag
+    monkeypatch.setattr(structured_content_flag, 'structured_content_v2_enabled', lambda: True)
+    blocks = [{'type': 'text', 'text': 'Før.'}, {'type': 'image', 'attachment_id': 'synthetic'},
+              {'type': 'text', 'text': 'Efter.'}]
+    row = _persist_og_laes(monkeypatch, 'Før. Efter.', blocks=blocks, return_row=True)
+    assert [block['type'] for block in json.loads(row['content_json'])] == ['text', 'image', 'text']
 
 def test_bar_blok_med_ugyldig_json_degraderes_ikke_raa() -> None:
     """Regressionstest: en bar jarvis-ui med ugyldig JSON må aldrig slippe rå ud."""
@@ -252,10 +307,9 @@ def test_bar_blok_runaway_rammer_loft_i_stream_gate() -> None:
     assert gate.degraderet == 1
 
 
-def test_bar_html_blok_pakkes_med_csp() -> None:
+def test_bar_html_blok_er_midlertidigt_utilgaengelig() -> None:
     tekst = 'jarvis-ui {"type":"html","title":"T","html":"<div>hej</div>"}'
     ud = normalisér(tekst, run_id="test-bar-html")
-    assert "```jarvis-ui\n" in ud
-    assert "default-src 'none'" in ud
-    assert "hej" in ud
+    assert 'hej' not in ud and '<div>' not in ud
+    assert '```jarvis-ui' not in ud
 

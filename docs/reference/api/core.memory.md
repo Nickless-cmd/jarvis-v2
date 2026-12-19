@@ -6,6 +6,13 @@
 
 _(no top-level classes or functions)_
 
+## `core/memory/enrichment_scope.py`
+_Authoritative admission scope for private-layer micro-batches._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `partition_for_run` | `(run_id)` | Bind batching to persisted principal, workspace, session and lane. | [src](../../../core/memory/enrichment_scope.py#L11) |
+
 ## `core/memory/inner_enrichment_batch.py`
 _Same-template micro-batching for inner_enrichment (slice B, hardened)._
 
@@ -171,9 +178,9 @@ _Topic-memory store (spec 2026-07-10 Spec B, selektiv split-variant)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `write_private_terminal_layers` | `(*, run_id, work_id, status, started_at, finished_at, user_message_preview, work_preview, capability_id)` | — | [src](../../../core/memory/private_layer_pipeline.py#L41) |
-| function | `_promotion_has_substance` | `(private_promotion_decision, private_retained_memory_record)` | — | [src](../../../core/memory/private_layer_pipeline.py#L161) |
-| function | `_extract_recent_chat` | `(user_message_preview, work_preview)` | Build bounded chat context string from available previews. | [src](../../../core/memory/private_layer_pipeline.py#L172) |
+| function | `write_private_terminal_layers` | `(*, run_id, work_id, status, started_at, finished_at, user_message_preview, work_preview, capability_id)` | — | [src](../../../core/memory/private_layer_pipeline.py#L36) |
+| function | `_promotion_has_substance` | `(private_promotion_decision, private_retained_memory_record)` | — | [src](../../../core/memory/private_layer_pipeline.py#L156) |
+| function | `_extract_recent_chat` | `(user_message_preview, work_preview)` | Build bounded chat context string from available previews. | [src](../../../core/memory/private_layer_pipeline.py#L167) |
 
 ## `core/memory/private_operational_preference.py`
 

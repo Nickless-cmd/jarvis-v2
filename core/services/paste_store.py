@@ -104,7 +104,10 @@ def get_paste(paste_id: str, *, user_id: str = "") -> dict[str, object] | None:
         return None
     from core.services import chat_crypto
     owner = str(data.get("user_id") or "")
-    if owner and owner != str(user_id or ""):
+    if owner.startswith(chat_crypto._CANONICAL_KEY):
+        if chat_crypto._verified_canonical_member(str(user_id or "")) != owner:
+            return None
+    elif owner and owner != str(user_id or ""):
         return None
     if not owner and chat_crypto.medlem_for_raekke(user_id=user_id):
         return None

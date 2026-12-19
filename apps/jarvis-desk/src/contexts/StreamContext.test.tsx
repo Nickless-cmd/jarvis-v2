@@ -441,3 +441,67 @@ describe('StreamContext · opsamling af ventende godkendelse', () => {
     expect(hentVentendeGodkendelse).not.toHaveBeenCalled()
   })
 })
+
+it('refreshes matching active history once for the current pause signal', async () => {
+  const { SessionContext } = await import('./SessionContext')
+  const refreshMessages = vi.fn().mockResolvedValue(undefined)
+  const session = { activeId: 's', refreshMessages } as unknown as import('./SessionContext').SessionContextValue
+  const wrap = ({ children }: { children: ReactNode }) => (
+    <SessionContext.Provider value={session}><StreamProvider config={cfg}>{children}</StreamProvider></SessionContext.Provider>
+  )
+  const { result, unmount } = renderHook(() => useStream(), { wrapper: wrap })
+  act(() => result.current.send('hej', { sessionId: 's' }))
+  act(() => {
+    handlersRef.current!.onRunId('visible-1')
+    handlersRef.current!.onEvent({ type: 'system_event', kind: 'routine_pause_available', payload: { run_id: 'other' } })
+  })
+  expect(refreshMessages).not.toHaveBeenCalled()
+  act(() => {
+    handlersRef.current!.onEvent({ type: 'system_event', kind: 'routine_pause_available', payload: { run_id: 'visible-1' } })
+    handlersRef.current!.onEvent({ type: 'system_event', kind: 'routine_pause_available', payload: { run_id: 'visible-1' } })
+  })
+  expect(refreshMessages).toHaveBeenCalledTimes(1)
+  unmount()
+})
+
+it('does not refresh old pause history after session or credential switch', async () => {
+  const { SessionContext } = await import('./SessionContext')
+  const refreshMessages = vi.fn().mockResolvedValue(undefined)
+  let activeId = 's'
+  let token = 't'
+  const wrap = ({ children }: { children: ReactNode }) => (
+    <SessionContext.Provider value={{ activeId, refreshMessages } as unknown as import('./SessionContext').SessionContextValue}>
+      <StreamProvider config={{ apiBaseUrl: 'http://t', authToken: token }}>{children}</StreamProvider>
+    </SessionContext.Provider>
+  )
+  const { result, rerender, unmount } = renderHook(() => useStream(), { wrapper: wrap })
+  act(() => { result.current.send('hej', { sessionId: 's' }); handlersRef.current!.onRunId('visible-1') })
+  const old = handlersRef.current!
+  activeId = 'other'
+  rerender()
+  act(() => old.onEvent({ type: 'system_event', kind: 'routine_pause_available', payload: { run_id: 'visible-1' } }))
+  activeId = 's'
+  token = 'different-account'
+  rerender()
+  act(() => old.onEvent({ type: 'system_event', kind: 'routine_pause_available', payload: { run_id: 'visible-1' } }))
+  expect(refreshMessages).not.toHaveBeenCalled()
+  unmount()
+})
+
+
+it('sends a selected surface only once and only to its session', () => {
+  const requests: unknown[] = []
+  startStreamImpl.current = (request) => { requests.push(request); return { abort: vi.fn() } }
+  try {
+    const { result } = renderHook(() => useStream(), { wrapper })
+    const surface = { run_id: 'r', surface_id: 'surface', revision: 1 }
+    act(() => result.current.selectSurface('s', surface))
+    act(() => result.current.send('which surface?', { sessionId: 's' }))
+    expect(requests[0]).toMatchObject({ selectedSurface: surface })
+    act(() => result.current.send('next', { sessionId: 's' }))
+    expect(requests[1]).toMatchObject({ selectedSurface: undefined })
+    act(() => result.current.selectSurface('s', surface))
+    act(() => result.current.send('foreign', { sessionId: 'other' }))
+    expect(requests[2]).toMatchObject({ selectedSurface: undefined })
+  } finally { startStreamImpl.current = null }
+})

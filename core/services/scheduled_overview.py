@@ -191,11 +191,12 @@ def _load_items() -> list[OverviewItem]:
     return items
 
 
-def _enqueue(text: str) -> dict[str, Any]:
+def _enqueue(text: str, *, user_id: str) -> dict[str, Any]:
     from core.services.proactive_candidates import add_candidate
 
     return add_candidate(
         source="scheduled_overview", text=text, priority="medium", kind="overview",
+        user_id=user_id,
     )
 
 
@@ -242,7 +243,7 @@ def tick(
             return {"status": "already_sent_in_window"}
         text = build_overview_text(window, items)
         try:
-            result = (enqueue or _enqueue)(text)
+            result = enqueue(text) if enqueue else _enqueue(text, user_id=owner)
         except Exception:
             (release_claim or _release_claim)(key)
             raise

@@ -77,6 +77,8 @@ class ContentBlockStart:
     phase: str | None = None  # kun text: "commentary" | "final_answer"
     #: Autoritativ rundeidentitet (`visible_round_identity`), stemplet ved blokkens fødsel.
     round_key: str | None = None
+    #: Kun text: blokkens stabile identitet. En rettelse adresserer blokken med den, ikke med ``index``.
+    blok_id: str | None = None
 
     def to_sse_line(self) -> str:
         """Returnér content_block_start SSE-blokken; content_block afhænger af block_type."""
@@ -98,6 +100,8 @@ class ContentBlockStart:
                 content_block["code_answer_start"] = True
             if self.phase in ("commentary", "final_answer"):
                 content_block["phase"] = self.phase
+            if self.blok_id:
+                content_block["blok_id"] = self.blok_id
         if self.round_key:
             content_block["round_key"] = self.round_key
         return _sse_format("content_block_start", {

@@ -2,13 +2,127 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/sensory.py`
+_Sansernes Arkiv HTTP endpoints._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SensoryRecordPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L23) |
+| function | `list_memories` | `(modality=…, limit=…, offset=…, since=…)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L31) |
+| function | `search_memories` | `(q=…, modality=…, limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L44) |
+| function | `summary` | `()` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L54) |
+| function | `get_memory` | `(memory_id)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L59) |
+| function | `record_memory` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L67) |
+
+## `apps/api/jarvis_api/routes/status.py`
+_Status-endpoints til forsiden — én rig og én offentlig._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_format_uptime` | `(seconds)` | — | [src](../../../apps/api/jarvis_api/routes/status.py#L36) |
+| function | `_running_commit` | `()` | Commit-SHA læst én gang (første kald). Kun til den rige /status. | [src](../../../apps/api/jarvis_api/routes/status.py#L51) |
+| function | `_daemon_count` | `()` | — | [src](../../../apps/api/jarvis_api/routes/status.py#L59) |
+| function | `_visible_model_label` | `()` | — | [src](../../../apps/api/jarvis_api/routes/status.py#L67) |
+| function | `status` | `()` | Den RIGE status. Kræver token — bærer model og daemons. | [src](../../../apps/api/jarvis_api/routes/status.py#L77) |
+| function | `status_public` | `()` | Den OFFENTLIGE status: online + uptime, intet andet. | [src](../../../apps/api/jarvis_api/routes/status.py#L92) |
+
+## `apps/api/jarvis_api/routes/system_health.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `system_health` | `()` | — | [src](../../../apps/api/jarvis_api/routes/system_health.py#L19) |
+| function | `system_git` | `()` | Return current git branch and diff stats (insertions/deletions since HEAD). | [src](../../../apps/api/jarvis_api/routes/system_health.py#L39) |
+| class | `CommitRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/system_health.py#L85) |
+| function | `system_git_commit` | `(body)` | Stage tracked changes and commit with the given message. | [src](../../../apps/api/jarvis_api/routes/system_health.py#L90) |
+
+## `apps/api/jarvis_api/routes/tool_hooks.py`
+_Owner-facing read/reload surface for configured shell hooks and their JSONL log._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_log_metadata` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L17) |
+| function | `_timestamp` | `(entry)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L33) |
+| function | `_confinement` | `(entry)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L46) |
+| function | `_normalise_entry` | `(entry)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L58) |
+| function | `_coverage` | `(entries)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L75) |
+| function | `_read_entries` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L91) |
+| function | `get_tool_hooks` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L114) |
+| function | `reload_tool_hooks` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L120) |
+| function | `get_tool_hook_log` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L126) |
+| function | `get_tool_hook_config` | `()` | Det rå dokument redigeringen arbejder på — med kommandoerne. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L138) |
+| function | `_kraev_ejer` | `()` | En hook-regel er en shell-kommando på hvert tool-kald — kun ejeren rører den. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L144) |
+| class | `HookRule` | `` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L158) |
+| class | `HooksConfigBody` | `` | Body for gem og tør-kørsel. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L167) |
+| function | `put_tool_hooks` | `(body)` | Erstat hook-konfigurationen. Validering sker før filen røres. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L185) |
+| function | `validate_tool_hooks` | `(body)` | Tør kørsel: svarer hvad der ville fejle, uden at skrive noget. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L202) |
+
+## `apps/api/jarvis_api/routes/tool_router.py`
+_MC observability for tool_router._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_bucket_count` | `(values, n_buckets=…)` | — | [src](../../../apps/api/jarvis_api/routes/tool_router.py#L14) |
+| function | `get_state` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_router.py#L25) |
+
+## `apps/api/jarvis_api/routes/totp.py`
+_TOTP-setup — hver bruger sætter sin EGEN anden faktor._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_bruger_eller_403` | `()` | Returnér den indloggede bruger. Ubundet (no-auth) → owner. | [src](../../../apps/api/jarvis_api/routes/totp.py#L43) |
+| function | `totp_status` | `()` | — | [src](../../../apps/api/jarvis_api/routes/totp.py#L62) |
+| function | `_do_setup` | `()` | — | [src](../../../apps/api/jarvis_api/routes/totp.py#L67) |
+| function | `totp_setup` | `()` | Generér + gem en ny TOTP-seed for den indloggede bruger. Returnér secret | [src](../../../apps/api/jarvis_api/routes/totp.py#L84) |
+| function | `totp_revoke` | `()` | Fjern kalderens EGEN TOTP-seed (deaktivér til ny setup, §9 kompromittering). | [src](../../../apps/api/jarvis_api/routes/totp.py#L92) |
+
+## `apps/api/jarvis_api/routes/transcribe.py`
+_POST /transcribe — diktering-transskription til jarvis-desk's mic-knap._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `transcribe` | `(file, language=…)` | — | [src](../../../apps/api/jarvis_api/routes/transcribe.py#L22) |
+
+## `apps/api/jarvis_api/routes/tts.py`
+_TTS synthesis route — ElevenLabs primær (Jarvis' egen stemme, Mads),_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_elevenlabs_voice_id` | `()` | Jarvis' stemme-id — ÉT sted, nemlig i voice-skillen. | [src](../../../apps/api/jarvis_api/routes/tts.py#L26) |
+| class | `TTSRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/tts.py#L44) |
+| function | `_elevenlabs_preferred` | `()` | Runtime-flag så credits kan spares uden kode-ændring. Default True (ElevenLabs primær). | [src](../../../apps/api/jarvis_api/routes/tts.py#L68) |
+| function | `_synthesize_elevenlabs_bytes` | `(text)` | Jarvis' egen ElevenLabs-stemme → MP3-bytes. Genbruger nøgle+voice_id fra voice-skillen | [src](../../../apps/api/jarvis_api/routes/tts.py#L80) |
+| function | `synthesize` | `(req)` | Synthesize text → MP3 bytes via edge-tts. | [src](../../../apps/api/jarvis_api/routes/tts.py#L97) |
+| function | `list_voices` | `(lang=…)` | List available Edge-TTS voices, optionally filtered by language tag. | [src](../../../apps/api/jarvis_api/routes/tts.py#L167) |
+
+## `apps/api/jarvis_api/routes/ui_view_requests.py`
+_`GET /ui/view-requests/pending` og `POST /ui/view-requests/{id}/svar`._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ViewSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/ui_view_requests.py#L22) |
+| function | `_ventende` | `()` | — | [src](../../../apps/api/jarvis_api/routes/ui_view_requests.py#L26) |
+| function | `view_requests_pending` | `()` | Ubesvarede visnings-forespørgsler for samtaler brugeren må røre. | [src](../../../apps/api/jarvis_api/routes/ui_view_requests.py#L36) |
+| function | `view_request_svar` | `(request_id, body)` | Desk's svar. Kun det første svar tæller. | [src](../../../apps/api/jarvis_api/routes/ui_view_requests.py#L42) |
+
+## `apps/api/jarvis_api/routes/users.py`
+_Owner-only user-administration (spec 2026-06-15 §4/§6). CRUD + GDPR-erasure._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PatchUserReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L20) |
+| class | `DeleteUserReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L30) |
+| function | `list_all` | `(claims=…)` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L35) |
+| function | `get_one` | `(user_id, claims=…)` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L40) |
+| function | `patch_one` | `(user_id, req, claims=…)` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L48) |
+| function | `delete_one` | `(user_id, req, claims=…)` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L94) |
+
 ## `apps/api/jarvis_api/routes/visning.py`
 _Visning — serverer et lokalt billede til desk' rækkevisning._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_gammelt_analysebillede` | `(sti, besked_id, tool_use_id)` | Allow one old temp image only when the stored tool call names that path. | [src](../../../apps/api/jarvis_api/routes/visning.py#L66) |
-| function | `vis_billede` | `(sti, besked_id=…, tool_use_id=…)` | — | [src](../../../apps/api/jarvis_api/routes/visning.py#L104) |
+| function | `vis_billede` | `(request, sti=…, besked_id=…, tool_use_id=…, attachment_id=…, session_id=…)` | — | [src](../../../apps/api/jarvis_api/routes/visning.py#L104) |
 
 ## `apps/api/jarvis_api/routes/voice_live.py`
 _POST /voice/samtale — åbn en ægte stemme-samtale med Jarvis (LiveKit/WebRTC)._
@@ -21,17 +135,27 @@ _POST /voice/samtale — åbn en ægte stemme-samtale med Jarvis (LiveKit/WebRTC
 | function | `_send_agent` | `(api_key, api_secret, rum, metadata)` | Bed LiveKit sende voice-agenten ind i rummet med sin hemmelige metadata. | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L70) |
 | function | `aabn_samtale` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L86) |
 
+## `apps/api/jarvis_api/routes/widget_delivery_guard.py`
+_Temporary block for documented generated HTML widgets._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `blocked_widget` | `(channel_type, mime_type)` | — | [src](../../../apps/api/jarvis_api/routes/widget_delivery_guard.py#L6) |
+
 ## `apps/api/jarvis_api/routes/widgets_live.py`
 _Levende ressource-bro for flader: klienten ejer forbindelsen, fladen ser intet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L42) |
-| function | `_system_snapshot` | `()` | Én laesning af systemets tilstand. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L54) |
-| function | `_visible_runs_snapshot` | `()` | Seneste synlige runs fra runtime-DB'en, inklusive igangvaerende. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L111) |
-| function | `_heartbeat_snapshot` | `()` | Den persistente heartbeat-tilstand uden at udloese et tick. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L121) |
-| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L161) |
-| function | `widgets_live` | `(kilde, interval_s=…, instans=…, epoch=…, siden_revision=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L173) |
+| function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L47) |
+| function | `_system_snapshot` | `()` | Én laesning af systemets tilstand. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L59) |
+| function | `_pilot_system_snapshot` | `()` | Fixed host metrics only; no unscoped tool or user-derived text. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L116) |
+| function | `_visible_runs_snapshot` | `()` | Seneste synlige runs fra runtime-DB'en, inklusive igangvaerende. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L139) |
+| function | `_heartbeat_snapshot` | `()` | Den persistente heartbeat-tilstand uden at udloese et tick. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L149) |
+| function | `_agents_snapshot` | `()` | Ejerens agentstatus fra DB-projektionen. Ren laesning — ingen modelkald. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L159) |
+| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L215) |
+| function | `_pilot_revision_for` | `(principal, workspace, source, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L226) |
+| function | `widgets_live` | `(kilde, interval_s=…, instans=…, attachment=…, epoch=…, siden_revision=…, request=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L242) |
 
 ## `apps/api/jarvis_api/routes/workbench.py`
 _Ruter til de værktøjer der blev bygget 6/9 men aldrig kunne nås fra en app._

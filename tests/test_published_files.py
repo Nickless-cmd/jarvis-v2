@@ -83,9 +83,7 @@ def test_mcp_app_metadata_foelger_html_blokken_men_kan_ikke_overskrive_reference
             "type": "image", "attachment_id": "angreb",
         }},
     }])[0]
-    assert blok["type"] == "file"
-    assert blok["attachment_id"] == "a1"
-    assert blok["mcp_app"]["server"] == "vejr"
+    assert blok == {"type": "text", "text": "MCP App er midlertidigt utilgængelig."}
 
 
 def test_persisteringen_haefter_dem_bagest(monkeypatch):

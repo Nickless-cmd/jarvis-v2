@@ -7,9 +7,9 @@
 fire diagnoser i træk pege forkert: fejlen var usynlig præcis dér hvor
 beslutningen blev truffet.
 
-Ruten bærer et ØJEBLIKSBILLEDE. Den retter intet, blokerer intet og afviser
-intet — den skriver hvad browseren så, så spørgsmålet kan besvares med data i
-stedet for gæt.
+Ruten accepterer fortsat ældre klienters snapshotformat, men gemmer kun
+udfaldskategorien og tidspunktet. Fritekst og klientleverede identifikatorer
+kan indeholde samtaleindhold og må ikke persisteres som telemetri.
 
 ## Hvorfor ikke `POST /internal-errors/report`
 
@@ -21,9 +21,7 @@ observabilitets-behov; derfor en smal rute med samme auth som resten.
 
 ## Fire målepunkter
 
-`foer` og `efter` er teksten før og efter `stabilizeStreamingMarkdown`.
-`blok` er den konkrete markdown-blok ReactMarkdown modtog. `className`, `lang`
-og `kode` er hvad `pre`-grenen så. `udfald` er én af:
+Den gemte `udfald` er én af:
 
   - `native`       — blokken blev en flade
   - `native-delvis` — en flade tegnet af en HALV blok under streaming (afvist af
@@ -48,10 +46,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from core.runtime.config import STATE_DIR
+from apps.api.jarvis_api.routes.flade_validation import PrivateFladeLogRoute
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(route_class=PrivateFladeLogRoute)
 
 #: Filen er append-only JSONL. Den ligger i `state/` og er registreret i
 #: `docs/persistens/register.json` — husets regel: et varigt format skal stå
@@ -167,12 +166,12 @@ def _rotér_hvis_stor() -> None:
             return
         _LOG_PATH.replace(_LOG_PATH.with_suffix(".jsonl.1"))
     except Exception:
-        logger.debug("flade-log: kunne ikke rotere", exc_info=True)
+        logger.debug("flade-log: kunne ikke rotere")
 
 
 @router.post("/flade-log")
 async def flade_log(snapshot: FladeSnapshot) -> JSONResponse:
-    """Modtag ét snapshot og skriv det. Svarer altid 202.
+    """Modtag ét snapshot og skriv kun den tilladte kategori. Svarer altid 202.
 
     Fail-open med vilje: en observabilitets-rute der kan fejle for brugeren
     ville gøre den til et nyt problem i stedet for et svar på det gamle.
@@ -185,7 +184,7 @@ async def flade_log(snapshot: FladeSnapshot) -> JSONResponse:
 
     post: dict[str, Any] = {
         "tid": datetime.now(UTC).isoformat(),
-        **snapshot.model_dump(),
+        "udfald": snapshot.udfald,
     }
     try:
         _LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -194,7 +193,7 @@ async def flade_log(snapshot: FladeSnapshot) -> JSONResponse:
         _noter_skrivning()
     except Exception:
         # fail-open: en manglende log-linje må aldrig koste klienten noget
-        logger.debug("flade-log: kunne ikke skrive", exc_info=True)
+        logger.debug("flade-log: kunne ikke skrive")
         return JSONResponse({"status": "accepted", "skrevet": False}, status_code=202)
 
     return JSONResponse({"status": "accepted", "skrevet": True}, status_code=202)

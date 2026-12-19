@@ -241,7 +241,8 @@ def is_owner_app_session(session_id: str | None) -> bool:
         title = str(row[0] or "").strip()
         if not title:
             return False
-        if title.startswith("enc:v1:"):
+        from core.services.chat_crypto import er_krypteret
+        if er_krypteret(title):
             return False
         from core.services.autonomous_sessions import is_system_session
         if is_system_session(sid):

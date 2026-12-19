@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import socket
+import sqlite3
 from pathlib import Path
 
 import jwt
@@ -60,9 +61,26 @@ def test_two_runs_get_different_secrets(tmp_path: Path) -> None:
     assert sa != sb
 
 
+def _skriv_konto_db(home: Path) -> None:
+    """Den isolerede state-db med probe-owner-rækken.
+
+    `_udsted_token` signerer generationen fra den kanoniske konto-række
+    (`active_generation`), så uden rækken findes ingen generation at bære.
+    """
+    state = home / ".jarvis-v2" / "state"
+    state.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(state / "jarvis.db")
+    conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, user_id TEXT, deleted_at TEXT)")
+    conn.execute("CREATE TABLE runtime_state_kv (key TEXT, value_json TEXT)")
+    conn.execute("INSERT INTO users (id, user_id, deleted_at) VALUES (1, 'probe-owner', NULL)")
+    conn.commit()
+    conn.close()
+
+
 def test_token_verifies_with_its_own_secret_only(tmp_path: Path) -> None:
     home = tmp_path / "home"
     _skriv_home(home)
+    _skriv_konto_db(home)
     secret = json.loads((home / ".jarvis-v2" / "config" / "runtime.json").read_text())[
         "jarvisx_auth_secret"
     ]

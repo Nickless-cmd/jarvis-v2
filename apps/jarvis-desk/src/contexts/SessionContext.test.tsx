@@ -730,3 +730,80 @@ describe('403 paa en fremmed samtale', () => {
     await waitFor(() => expect(result.current.messages).toHaveLength(1))
   })
 })
+
+it('discards an old in-flight history refresh after switching sessions', async () => {
+  localStorage.clear()
+  const session = vi.mocked(getSession)
+  session.mockReset().mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: 'x' }, messages: [] } as never)
+  const { result, unmount } = renderHook(() => useSessions(), { wrapper })
+  await act(async () => { result.current.select('s1') })
+  let finish!: (value: never) => void
+  session.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  let pending!: Promise<void>
+  act(() => { pending = result.current.refreshMessages() })
+  await act(async () => { result.current.select('s2') })
+  await act(async () => {
+    finish({ session: { id: 's1' }, messages: [asstMsg('old', 'private')] } as never)
+    await pending
+  })
+  expect(result.current.activeId).toBe('s2')
+  expect(result.current.messages.some(m => m.id === 'old')).toBe(false)
+  unmount()
+})
+
+it('discards an old in-flight history refresh after credential change', async () => {
+  localStorage.clear()
+  const session = vi.mocked(getSession)
+  session.mockReset().mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: 'x' }, messages: [] } as never)
+  let token = 'first'  // noqa: literal-credential
+  const wrap = ({ children }: { children: ReactNode }) => <SessionProvider config={{ apiBaseUrl: 'http://t', authToken: token }}>{children}</SessionProvider>
+  const { result, rerender, unmount } = renderHook(() => useSessions(), { wrapper: wrap })
+  await act(async () => { result.current.select('s1') })
+  let finish!: (value: never) => void
+  session.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  let pending!: Promise<void>
+  act(() => { pending = result.current.refreshMessages() })
+  token = 'second'  // noqa: literal-credential
+  rerender()
+  await act(async () => {
+    finish({ session: { id: 's1' }, messages: [asstMsg('old', 'private')] } as never)
+    await pending
+  })
+  expect(result.current.messages.some(m => m.id === 'old')).toBe(false)
+  unmount()
+})
+
+it('clears loaded history and rejects a pending select on credential change', async () => {
+  localStorage.clear()
+  const session = vi.mocked(getSession)
+  session.mockReset().mockResolvedValueOnce({ session: { id: 's1' }, messages: [asstMsg('first', 'private')] } as never)
+  let finish!: (value: never) => void
+  session.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  let token = 'first'  // noqa: literal-credential
+  const wrap = ({ children }: { children: ReactNode }) => <SessionProvider config={{ apiBaseUrl: 'http://t', authToken: token }}>{children}</SessionProvider>
+  const { result, rerender, unmount } = renderHook(() => useSessions(), { wrapper: wrap })
+  await act(async () => { result.current.select('s1') })
+  expect(result.current.messages.some(m => m.id === 'first')).toBe(true)
+  act(() => result.current.select('s2'))
+  token = 'second'  // noqa: literal-credential
+  rerender()
+  await act(async () => { finish({ session: { id: 's2' }, messages: [asstMsg('old', 'private')] } as never) })
+  expect(result.current.messages.some(m => m.id === 'old' || m.id === 'first')).toBe(false)
+  unmount()
+})
+
+it('discards a pending select after choosing another session', async () => {
+  localStorage.clear()
+  const session = vi.mocked(getSession)
+  session.mockReset()
+  let finish!: (value: never) => void
+  session.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  session.mockResolvedValue({ session: { id: 's2' }, messages: [asstMsg('new', 'new')] } as never)
+  const { result, unmount } = renderHook(() => useSessions(), { wrapper })
+  act(() => result.current.select('s1'))
+  await act(async () => { result.current.select('s2') })
+  await act(async () => { finish({ session: { id: 's1' }, messages: [asstMsg('old', 'private')] } as never) })
+  expect(result.current.activeId).toBe('s2')
+  expect(result.current.messages.some(m => m.id === 'old')).toBe(false)
+  unmount()
+})

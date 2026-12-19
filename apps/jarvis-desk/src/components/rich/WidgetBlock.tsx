@@ -4,6 +4,12 @@ import { useWidgetPalet } from '../../lib/widgetPalet'
 import { laesLiveDeskriptor, streamWidgetLive, tilSandkasseRamme, type WidgetLiveRamme } from '../../lib/widgetLive'
 import { fetchBlobWithAuth, type ApiConfig } from '../../lib/api'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fladeHandling'
+import {
+  erServerPakketWidgetHtml,
+  nytBroToken,
+  injicerBroBootstrap,
+  widgetBridgeVerified,
+} from '../../lib/widgetBridgeGate'
 
 /**
  * En widget: model-skrevet HTML renderet i en SANDKASSE.
@@ -14,7 +20,8 @@ import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fl
  * fordi der er TO uafhængige lag, og ingen af dem er en saniteringsliste:
  *
  *  1. SERVEREN (`core/services/widget_dokument.py`) har pakket fragmentet i et
- *     dokument med `default-src 'none'` — ingen netværk ind eller ud. Samme
+ *     dokument med `default-src 'none'`, der begrænser ressourcekald. En
+ *     iframe kan stadig navigere sig selv; fuld netværksisolation mangler. Samme
  *     dokument går til mobilen, så de to flader ikke kan drive fra hinanden.
  *  2. HER: `sandbox="allow-scripts"` UDEN `allow-same-origin`. Det giver
  *     iframen en uigennemsigtig origin, så den ikke kan nå desks DOM, hans
@@ -110,7 +117,7 @@ export const WidgetPrompt = createContext<
   ((markeretTekst: string) => FladeUdfald | void) | null
 >(null)
 
-export function WidgetBlock({ block, config }: {
+export function WidgetBlockUnverified({ block, config }: {
   block: WidgetBlok
   config: ApiConfig
 }) {
@@ -118,6 +125,10 @@ export function WidgetBlock({ block, config }: {
   // den er og maa ikke lave sit eget maerke.
   const onPrompt = useContext(WidgetPrompt)
   const [html, setHtml] = useState<string | null>(null)
+  const [broToken, setBroToken] = useState('')
+  const [htmlToken, setHtmlToken] = useState(config.authToken ?? '')
+  const [htmlScope, setHtmlScope] = useState('')
+  const [liveRevoked, setLiveRevoked] = useState(false)
   const [fejl, setFejl] = useState<string | null>(null)
   // Udfaldet af den seneste handling widget'en selv satte i gang (14/11-2026).
   // Adskilt fra `fejl`: `fejl` betyder «widget'en kunne ikke vises», dette
@@ -132,27 +143,79 @@ export function WidgetBlock({ block, config }: {
   /** Takt-tilstand pr. widget-instans. En ref og ikke state: en ændring her
    *  må ikke gentegne iframen (det ville nulstille widget'ens egen tilstand). */
   const sendte = useRef({ antal: 0, sidst: 0 })
+  /** Dokument-bundet MessagePort + engangs-håndtrykstoken + load-tæller.
+   *  En `WindowProxy` overlever selvnavigation, men en MessagePort dør når
+   *  det oprindelige `srcdoc`-dokument forlades — og en 2. `load` lukker broen. */
+  const broPort = useRef<MessagePort | null>(null)
+  const afventendeBroToken = useRef('')
+  const loadAntal = useRef(0)
+  const aktivStop = useRef<{ abort: () => void } | null>(null)
+  const onPromptRef = useRef(onPrompt)
+  onPromptRef.current = onPrompt
+
+  const lukBroPort = () => {
+    const p = broPort.current
+    broPort.current = null
+    if (p) {
+      p.onmessage = null
+      try { p.close() } catch { /* allerede lukket */ }
+    }
+  }
 
   const id = String(block.attachment_id || '').trim()
+  const apiBaseUrl = config.apiBaseUrl
+  const authToken = config.authToken ?? null
+  const scope = JSON.stringify([apiBaseUrl, authToken ?? '', id])
 
   useEffect(() => {
     if (!id) { setFejl('widget uden reference'); return }
+    if (!authToken && htmlToken) {
+      aktivStop.current?.abort()
+      aktivStop.current = null
+      lukBroPort()
+      afventendeBroToken.current = ''
+      senesteLive.current = null
+      setBroToken('')
+      setHtml(null)
+      setLiveRevoked(true)
+      return
+    }
+    setFejl(null)
     let levende = true
+    const aktivConfig: ApiConfig = { apiBaseUrl, authToken }
     // Noncen hentes SAMMEN med dokumentet, saa `srcdoc` saettes praecis én
     // gang. Kom den bagefter, ville iframen blive genindlaest — og widget'ens
     // egen tilstand (et felt nogen havde skrevet i) nulstillet.
     Promise.all([
-      fetchBlobWithAuth(config, `/attachments/media/${encodeURIComponent(id)}`),
+      fetchBlobWithAuth(aktivConfig, `/attachments/media/${encodeURIComponent(id)}`),
       hentWidgetNonce(),
     ])
       .then(async ([blob, n]) => {
         if (blob.size > MAX_BYTES) throw new Error(`for stor (${blob.size} B)`)
         const t = await blob.text()
-        if (levende) { setNonce(n); setHtml(t) }
+        if (!levende) return
+        if (widgetBridgeVerified() && !erServerPakketWidgetHtml(t)) {
+          lukBroPort()
+          afventendeBroToken.current = ''
+          setBroToken('')
+          setHtml(null)
+          setFejl('widget mangler serverens sikkerhedspolitik')
+          return
+        }
+        lukBroPort()
+        loadAntal.current = 0
+        const nyToken = widgetBridgeVerified() ? nytBroToken() : ''
+        afventendeBroToken.current = nyToken
+        setBroToken(nyToken)
+        setNonce(n)
+        setHtml(t)
+        setHtmlToken(authToken ?? '')
+        setHtmlScope(scope)
+        setLiveRevoked(false)
       })
       .catch((e) => { if (levende) setFejl(String(e?.message || e)) })
     return () => { levende = false }
-  }, [id, config])
+  }, [id, apiBaseUrl, authToken, scope])
 
   // Paletten ind i dokumentet efter load og ved accent-/temaskift.
   useWidgetPalet(iframe, `${html == null ? 0 : 1}:${nonce}`)
@@ -161,51 +224,116 @@ export function WidgetBlock({ block, config }: {
   // netvaerksadgang, saa det er HER den aabnes og data postes ind som
   // strukturerede rammer. Deskriptoren ligger i dokumentet serveren pakkede —
   // uden den er fladen ikke levende, og det er en gyldig tilstand.
-  const live = html ? laesLiveDeskriptor(html) : null
+  const live = html && htmlScope === scope ? laesLiveDeskriptor(html) : null
   const senesteLive = useRef<WidgetLiveRamme | null>(null)
   const [liveStale, setLiveStale] = useState(false)
   useEffect(() => {
+    // Sikkerhedsport: uden dokumenteret værts-navigationsspærre (host frame-src
+    // eller Electron will-frame-navigate) og serverpakket dokument forbliver
+    // broen lukket.
+    if (!widgetBridgeVerified()) { setLiveStale(!!live); return }
     if (!live) { setLiveStale(false); return }
+    if (!html || !erServerPakketWidgetHtml(html)) { setLiveStale(true); return }
     const freshness = observeWidgetFreshness(live.stale_efter_s, setLiveStale)
-    const el = iframe.current
     const sendRamme = () => {
-      const win = el?.contentWindow
-      if (!win || !senesteLive.current) return
+      const port = broPort.current
+      if (!port || !senesteLive.current || loadAntal.current > 1) return
       const r = senesteLive.current
       try {
-        // Kuverten bygges ét sted (`tilSandkasseRamme`), saa desk og mobil ikke
-        // kan sende hver sin form. Den baerer transporttypen, rammens art og
-        // servergenerationen — uden `epoch` kan sandkassen ikke se en genstart,
-        // og uden `ramme` kan den ikke skelne data fra heartbeat.
-        win.postMessage(tilSandkasseRamme(r), '*')
+        // Kuverten sendes UDELUKKENDE over den dokument-bundne MessagePort —
+        // aldrig `contentWindow.postMessage(..., '*')`, fordi en WindowProxy
+        // overlever selvnavigation.
+        port.postMessage(tilSandkasseRamme(r))
       } catch {
-        /* iframen er væk — intet at sende til */
+        /* porten er lukket — intet at sende til */
       }
     }
-    // En ramme der kom foer dokumentet loadede skal ikke gaa tabt: vi sender
-    // den seneste igen paa `load`, hvor sandkassen lytter.
-    el?.addEventListener('load', sendRamme)
-    const stop = streamWidgetLive(config, live.kilde, live.instans, (r) => {
+    const aktivConfig: ApiConfig = { apiBaseUrl, authToken }
+    const stop = streamWidgetLive(aktivConfig, live.kilde, live.instans, (r) => {
       freshness.touch()
       senesteLive.current = r
       sendRamme()
-    }, freshness.status)
+    }, (status) => {
+      if (status === 'revoked') {
+        senesteLive.current = null
+        lukBroPort()
+        afventendeBroToken.current = ''
+        setBroToken('')
+        setHtml(null)
+        setLiveRevoked(true)
+      } else {
+        freshness.status(status)
+      }
+    }, id)
+    aktivStop.current = stop
     return () => {
-      el?.removeEventListener('load', sendRamme)
       freshness.stop()
+      senesteLive.current = null
+      aktivStop.current = null
       stop.abort()
     }
-  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, config])
+  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, apiBaseUrl, authToken, id])
 
-  // Højden kommer FRA widget'en: en iframe har ingen indholds-højde udefra, og
-  // en fast højde ville give en rude med rullepanel midt i tråden. Vi tjekker
-  // at beskeden kom fra netop VORES egen iframe — et andet vindue må ikke kunne
-  // ændre højden eller sende noget i samtalen.
+  // Højden og det engangs-autentificerede MessageChannel-håndtryk kommer FRA
+  // widget'en. Prompts accepteres ALDRIG på `window` — kun på den bundne
+  // MessagePort efter godkendt håndtryk.
   useEffect(() => {
+    function haandterPrompt(d: Record<string, unknown>) {
+      if (!widgetBridgeVerified() || loadAntal.current > 1) return
+      // Widget'en kører MODEL-SKREVET javascript. Uden takt- og antals-
+      // grænser kunne en løkke fylde samtalen, og hver besked koster et run.
+      const nu = Date.now()
+      if (sendte.current.antal >= MAX_PROMPTS) return
+      if (nu - sendte.current.sidst < MIN_MS_MELLEM) return
+
+      const tekst = typeof d.tekst === 'string' ? d.tekst.trim() : ''
+      if (!tekst || tekst.length > MAX_PROMPT_TEGN) return
+
+      // MÆRKET kommer fra serveren og bages ind i dokumentet, så desk og
+      // mobil ikke kan have hver sit format. Mangler det, sender vi ikke:
+      // en umærket besked ville læses som Bjørns egne ord.
+      const maerke = typeof d.maerke === 'string' ? d.maerke.trim() : ''
+      if (!maerke.startsWith('[fra widget')) return
+
+      sendte.current = { antal: sendte.current.antal + 1, sidst: nu }
+      // (14/11-2026) Widget'en får et UDFALD, ikke tavshed. Den kan ikke
+      // vide om turen lykkedes — den kører i sin egen stream — men den kan
+      // vide om afleveringen blev afvist. Samme grænse som `choices`-fladen.
+      let ud: FladeUdfald
+      try {
+        ud = normalisérUdfald(onPromptRef.current?.(`${maerke} ${tekst}`))
+      } catch (e) {
+        ud = { status: 'failed', kode: 'tool_failed', besked: String((e as Error)?.message || e), retryable: true }
+      }
+      setHandlingUdfald(ud.status === 'failed' ? ud : null)
+    }
+
     function paaBesked(e: MessageEvent) {
       if (!iframe.current || e.source !== iframe.current.contentWindow) return
+      if (loadAntal.current > 1) return
       const d = e.data
       if (!d || typeof d !== 'object') return
+
+      if (d.type === 'jarvis-bridge-init') {
+        if (!widgetBridgeVerified()) return
+        const forventet = afventendeBroToken.current
+        const port = e.ports?.[0]
+        if (!forventet || broPort.current || !port || d.token !== forventet) return
+        // Engangstoken forbruges øjeblikkeligt: et senere/navigeret dokument
+        // kan aldrig gentage håndtrykket.
+        afventendeBroToken.current = ''
+        broPort.current = port
+        port.onmessage = (pe: MessageEvent) => {
+          const pd = pe.data
+          if (!pd || typeof pd !== 'object') return
+          if (pd.type === 'jarvis-widget-prompt') haandterPrompt(pd as Record<string, unknown>)
+        }
+        // En live-ramme der ankom før håndtrykket må ikke gå tabt.
+        if (senesteLive.current) {
+          try { port.postMessage(tilSandkasseRamme(senesteLive.current)) } catch { /* noop */ }
+        }
+        return
+      }
 
       if (d.type === 'jarvis-widget-hoejde') {
         const h = Number(d.hoejde)
@@ -219,40 +347,19 @@ export function WidgetBlock({ block, config }: {
         setHoejde(Math.min(Math.round(h), MAX_WIDGET_HOEJDE))
         return
       }
-
-      if (d.type === 'jarvis-widget-prompt') {
-        // Widget'en kører MODEL-SKREVET javascript. Uden takt- og antals-
-        // grænser kunne en løkke fylde samtalen, og hver besked koster et run.
-        const nu = Date.now()
-        if (sendte.current.antal >= MAX_PROMPTS) return
-        if (nu - sendte.current.sidst < MIN_MS_MELLEM) return
-
-        const tekst = typeof d.tekst === 'string' ? d.tekst.trim() : ''
-        if (!tekst || tekst.length > MAX_PROMPT_TEGN) return
-
-        // MÆRKET kommer fra serveren og bages ind i dokumentet, så desk og
-        // mobil ikke kan have hver sit format. Mangler det, sender vi ikke:
-        // en umærket besked ville læses som Bjørns egne ord.
-        const maerke = typeof d.maerke === 'string' ? d.maerke.trim() : ''
-        if (!maerke.startsWith('[fra widget')) return
-
-        sendte.current = { antal: sendte.current.antal + 1, sidst: nu }
-        // (14/11-2026) Widget'en får et UDFALD, ikke tavshed. Den kan ikke
-        // vide om turen lykkedes — den kører i sin egen stream — men den kan
-        // vide om afleveringen blev afvist. Samme grænse som `choices`-fladen.
-        let ud: FladeUdfald
-        try {
-          ud = normalisérUdfald(onPrompt?.(`${maerke} ${tekst}`))
-        } catch (e) {
-          ud = { status: 'failed', kode: 'tool_failed', besked: String((e as Error)?.message || e), retryable: true }
-        }
-        setHandlingUdfald(ud.status === 'failed' ? ud : null)
-      }
+      // `jarvis-widget-prompt` over `window` afvises altid: prompts skal
+      // komme over den dokument-bundne MessagePort efter godkendt håndtryk.
     }
     window.addEventListener('message', paaBesked)
-    return () => window.removeEventListener('message', paaBesked)
-  }, [onPrompt])
+    return () => {
+      window.removeEventListener('message', paaBesked)
+      lukBroPort()
+    }
+  }, [])
 
+  if (liveRevoked || htmlToken !== (config.authToken ?? '') || (html !== null && htmlScope !== scope)) {
+    return <div className="rv-kort rv-widget-fejl" role="status">Live-fladen er ikke længere tilgængelig.</div>
+  }
   if (fejl) {
     return <div className="rv-kort rv-widget-fejl">Widget kunne ikke vises: {fejl}</div>
   }
@@ -260,12 +367,27 @@ export function WidgetBlock({ block, config }: {
     return <div className="rv-kort rv-widget-venter">Widget hentes…</div>
   }
   const handlingFejl = handlingUdfald ? beskrivUdfald(handlingUdfald) : ''
+  const pakketHtml = broToken ? injicerBroBootstrap(html, broToken) : html
+  const projektion = live ? (liveStale ? 'stale' : 'live') : 'snapshot'
+  const projektionEtiket = projektion === 'snapshot'
+    ? 'Historisk snapshot'
+    : projektion === 'live'
+      ? 'Live-projektion'
+      : 'Live-projektion (forældet)'
   return (
     <>
+      <p
+        className="rv-widget-projektion"
+        data-testid="widget-projection-label"
+        data-widget-projection={projektion}
+      >
+        {projektionEtiket}
+      </p>
       <iframe
         ref={iframe}
         className="rv-widget"
         title={block.filename || 'widget'}
+        data-widget-projection={projektion}
         // UDEN allow-same-origin. Se komponentens docstring.
         sandbox="allow-scripts"
         // `referrerPolicy` og `loading` er ikke sikkerhed, men de fjerner to
@@ -273,7 +395,20 @@ export function WidgetBlock({ block, config }: {
         // en flade der ikke er rullet frem endnu.
         referrerPolicy="no-referrer"
         loading="lazy"
-        srcDoc={medNonce(html + HOEJDE_SCRIPT, nonce)}
+        onLoad={() => {
+          loadAntal.current += 1
+          if (loadAntal.current > 1) {
+            // Iframen navigerede efter initial srcdoc-load: luk broen straks.
+            aktivStop.current?.abort()
+            aktivStop.current = null
+            lukBroPort()
+            afventendeBroToken.current = ''
+            senesteLive.current = null
+            setHtml(null)
+            setLiveRevoked(true)
+          }
+        }}
+        srcDoc={medNonce(pakketHtml + HOEJDE_SCRIPT, nonce)}
         style={{ width: '100%', height: hoejde, border: 0, display: 'block' }}
       />
       {liveStale && <p role="status" data-testid="widget-live-stale" style={{ fontSize: "0.85em", margin: "0.5em 0" }}>Data kan være forældede</p>}
@@ -282,6 +417,14 @@ export function WidgetBlock({ block, config }: {
       {handlingFejl && <p className="rv-widget-handling-fejl" role="note">{handlingFejl}</p>}
     </>
   )
+}
+
+export function WidgetBlock(props: Parameters<typeof WidgetBlockUnverified>[0]) {
+  // Fail-closed uden bevist værts-navigationsspærre (række 21).
+  if (!widgetBridgeVerified()) {
+    return <div className="rv-kort rv-widget-fejl" role="status">Widget er midlertidigt utilgængelig.</div>
+  }
+  return <WidgetBlockUnverified {...props} />
 }
 
 /** Måler sit eget indhold og siger højden til forælderen. Ligger HER og ikke i

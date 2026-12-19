@@ -478,7 +478,7 @@ def _parse_state(raw: str | None) -> dict[str, Any] | None:
         return None
     try:
         value = json.loads(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # korrupt/legacy markør uden gyldig JSON = allerede behandlet
         return {"state": "done", "legacy": True}
     if not isinstance(value, dict):
         return {"state": "done", "legacy": True}
@@ -683,6 +683,28 @@ _DEADLINE_DATE_CLAUSE = (
 )
 
 
+def _owner_scope() -> tuple[str, str]:
+    """Autoritativ ejer + workspace fra identitetslaget.
+
+    Uden en registreret ejer med role='owner' og et workspace læses intet:
+    legacy uden stempel, autonome sessioner og fremmede workspaces må
+    aldrig være kilder til en besked til maskinens ejer.
+    """
+    try:
+        from core.identity.owner_resolver import owner_user_id
+        from core.identity.users import find_user_by_discord_id
+
+        owner = str(owner_user_id() or "").strip()
+        registered = find_user_by_discord_id(owner) if owner else None
+        workspace = str(getattr(registered, "workspace", "") or "").strip()
+        if not owner or not workspace or getattr(registered, "role", "") != "owner":
+            return "", ""
+        return owner, workspace
+    except Exception:
+        logger.warning("conversation_lookback: ejer kunne ikke slås op", exc_info=True)
+        return "", ""
+
+
 def _load_recent_sessions(
     limit: int = 60,
     max_sessions: int = 5,
@@ -690,29 +712,43 @@ def _load_recent_sessions(
     now: datetime | None = None,
     quiet_minutes: int = QUIET_MINUTES_DEFAULT,
 ) -> tuple[list[list[Message]], dict[str, Any]]:
-    """Berettigede stille sessioner — eligibility FØR limit.
+    """Berettigede stille sessioner — eligibility FØR limit, scopet til ejeren.
 
-    SQL afgør: sidste besked ældre end quiet-grænsen, præcis én
-    principal, højst ét workspace, og ingen done/aktiv-claim/ikke-
-    forfalden-retry markør for netop den sidste besked. Ældste stille
-    session først, så ingen sulter bag nyere aktivitet. Kaster ved
-    DB-fejl, så 'fejl' ikke ligner 'ingen beskeder'.
+    SQL afgør: sessionen er ejerens (chat_sessions.owner_user_id + chat-%
+    id), beskederne ligger i ejerens workspace, sidste besked er ældre end
+    quiet-grænsen, præcis én principal, højst ét workspace, og ingen
+    done/aktiv-claim/ikke-forfalden-retry markør for netop den sidste
+    besked. Ældste stille session først, så ingen sulter bag nyere
+    aktivitet. Kaster ved DB-fejl, så 'fejl' ikke ligner 'ingen beskeder'.
     """
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(minutes=quiet_minutes)).isoformat()
     now_iso = now.isoformat()
     stats: dict[str, Any] = {"eligible_total": 0, "returned": 0, "truncated_sessions": 0}
+    owner, workspace = _owner_scope()
+    if not owner:
+        return [], stats
     with _connect() as conn:
         eligible_sql = """
-            WITH per_session AS (
+            WITH scoped AS (
+                SELECT m.id AS id, m.session_id AS session_id,
+                       m.message_id AS message_id, m.role AS role,
+                       m.user_id AS user_id, m.workspace_name AS workspace_name,
+                       m.created_at AS created_at
+                FROM chat_messages m
+                JOIN chat_sessions s ON s.session_id = m.session_id
+                WHERE s.owner_user_id = ? AND s.session_id LIKE 'chat-%'
+                  AND m.workspace_name = ?
+            ),
+            per_session AS (
                 SELECT session_id, MAX(id) AS last_id,
-                       COUNT(DISTINCT CASE WHEN user_id <> '' THEN user_id END) AS principals,
+                       COUNT(DISTINCT CASE WHEN role = 'user' AND user_id <> '' THEN user_id END) AS principals,
                        COUNT(DISTINCT CASE WHEN workspace_name <> '' THEN workspace_name END) AS workspaces
-                FROM chat_messages GROUP BY session_id
+                FROM scoped GROUP BY session_id
             )
             SELECT p.session_id, last.message_id, last.created_at
             FROM per_session p
-            JOIN chat_messages last ON last.id = p.last_id
+            JOIN scoped last ON last.id = p.last_id
             WHERE p.principals = 1 AND p.workspaces <= 1
               AND replace(last.created_at, 'Z', '+00:00') <= ?
               AND NOT EXISTS (
@@ -732,7 +768,7 @@ def _load_recent_sessions(
                   )
             ORDER BY replace(last.created_at, 'Z', '+00:00') ASC, p.session_id ASC
         """
-        params = (cutoff, len(_MARKER_PREFIX), _MARKER_PREFIX, now_iso, now_iso)
+        params = (owner, workspace, cutoff, len(_MARKER_PREFIX), _MARKER_PREFIX, now_iso, now_iso)
         total = conn.execute(
             f"SELECT COUNT(*) FROM ({eligible_sql})", params
         ).fetchone()
@@ -744,27 +780,33 @@ def _load_recent_sessions(
         all_rows = []
         for session_id, _last_id, _last_at in session_rows:
             rows = conn.execute(
-                "SELECT id, message_id, session_id, role, content, user_id, created_at, workspace_name, "
+                "SELECT m.id, m.message_id, m.session_id, m.role, m.content, ? AS user_id, "
+                "m.created_at, m.workspace_name, "
                 # Forrige besked i samme session (fuld historik, ikke
                 # den filtrerede liste): sessionslokalt naboskab.
                 "(SELECT MAX(p.id) FROM chat_messages p"
-                " WHERE p.session_id = chat_messages.session_id"
-                "   AND p.id < chat_messages.id) AS prev_id "
-                "FROM chat_messages WHERE session_id = ? AND ("
-                "  id IN (SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?)"
+                " WHERE p.session_id = m.session_id"
+                "   AND p.id < m.id) AS prev_id "
+                "FROM chat_messages m WHERE m.session_id = ?"
+                "  AND m.workspace_name = ?"
+                "  AND (m.role = 'assistant' OR (m.role = 'user' AND m.user_id = ?))"
+                "  AND m.session_id IN (SELECT session_id FROM chat_sessions"
+                "                        WHERE owner_user_id = ? AND session_id LIKE 'chat-%')"
+                "  AND ("
+                "  m.id IN (SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?)"
                 f"  OR ({like_clause})"
                 f"  OR ({_IDENTITY_CLAUSE})"
                 f"  OR ({_DEADLINE_DATE_CLAUSE})"
                 # Beskeden umiddelbart efter et spørgsmål skal med, også
                 # uden for vinduet: ellers ser et besvaret gammelt
                 # spørgsmål ubesvaret ud, fordi svaret blev filtreret væk.
-                "  OR id IN (SELECT (SELECT MIN(n.id) FROM chat_messages n"
+                "  OR m.id IN (SELECT (SELECT MIN(n.id) FROM chat_messages n"
                 "                    WHERE n.session_id = q.session_id AND n.id > q.id)"
                 "            FROM chat_messages q"
                 "            WHERE q.session_id = ? AND q.content LIKE '%?%')"
-                ") ORDER BY id DESC LIMIT ?",
-                (session_id, session_id, int(limit), *_PREFILTER_LIKES,
-                 session_id, _MAX_MESSAGES_PER_SESSION + 1),
+                ") ORDER BY m.id DESC LIMIT ?",
+                (owner, session_id, workspace, owner, owner, session_id, int(limit),
+                 *_PREFILTER_LIKES, session_id, _MAX_MESSAGES_PER_SESSION + 1),
             ).fetchall()
             if len(rows) > _MAX_MESSAGES_PER_SESSION:
                 stats["truncated_sessions"] += 1

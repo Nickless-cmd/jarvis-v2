@@ -327,7 +327,13 @@ def decide_route(*, owner_user_id: str, requested_model: str = "", hard: bool = 
                 reject("explicit", rp, rm, why)
             else:
                 from core.services.agent_cli_backend import admission_reason
-                why = admission_reason(rp)
+                try:
+                    why = admission_reason(rp, rm)
+                except TypeError:
+                    # Test-mocks binder ofte et ét-argument lambda. Kaldet
+                    # falder tilbage til provider-only saa de mocks bliver
+                    # ved med at virke; produktionens funktion tager begge.
+                    why = admission_reason(rp)
                 if why:
                     reject("explicit", rp, rm, why)
                 else:

@@ -336,9 +336,12 @@ def _normalize_segment(text: str) -> str:
             line = _ensure_blank_before_lists(_INLINE_BULLET_RE.sub("\n- ", line))
         return line
 
+    foer_linjer = text
     text = "\n".join(_normalize_plain_line(line) for line in text.split("\n"))
-    # 3) kollaps overskydende blanklinjer
-    text = _MULTI_NL_RE.sub("\n\n", text)
+    # 3) kollaps overskydende blanklinjer KUN hvis normaliseringen indsatte nye
+    #    linjeskift — almindelig prosa med bevidste blanklinjer bevares (krav 33).
+    if text != foer_linjer:
+        text = _MULTI_NL_RE.sub("\n\n", text)
     # 4) sætnings-split i lange prosa-linjer (1/10-2026) — se
     #    `markdown_split_lange_linjer` i settings for hvorfor den er slukket.
     if _split_slaaet_til():

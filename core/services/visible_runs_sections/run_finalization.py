@@ -204,7 +204,9 @@ def finalize_in_flight(
         settle_recovering(run_id, reason=reason, summary=reason)
     else:
         terminal = status if status in {"completed", "cancelled", "failed_terminal"} else "failed_terminal"
-        settle_terminal(run_id, status=terminal, reason=error or terminal)
+        settled = settle_terminal(run_id, status=terminal, reason=error or terminal)
+        if isinstance(settled, dict) and settled.get("completion_pending"):
+            return  # ingen «færdig»-besked for en terminal der ikke er gemt
 
     # Feeden (spec 2026-09-21). Fejler den, skal koerslen stadig afsluttes:
     # afslutningen er den vigtige del.

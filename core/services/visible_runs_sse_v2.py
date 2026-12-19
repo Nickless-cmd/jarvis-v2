@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import secrets
 from typing import Any, AsyncIterator
 
 from apps.api.jarvis_api.sse_v2_events import (
@@ -96,6 +97,7 @@ async def translate_to_v2(
     session_id: str | None = None,
     origin: str = "",
     ping_interval_s: float = 5.0,
+    terminal_origin: object = None,
 ) -> AsyncIterator[str]:
     """Konverter legacy SSE-stream til Anthropic-style v2 protokol.
 
@@ -196,6 +198,15 @@ async def translate_to_v2(
     #: Antal tegn sendt pr. tekstblok. Uden det kan `done` ikke afgøre hvilken
     #: blok der er turens svar — kun hvilken der kom sidst.
     _text_block_lengths: dict[int, int] = {}
+    from core.services.flade_render_ack_state import enabled as _surface_identity_enabled
+    _surface_identity_pilot = _surface_identity_enabled()
+    _text_block_utf16_lengths: dict[int, int] = {}
+    _text_block_ids: dict[int, str] = {}
+
+    def _count_text(index: int, text: str) -> None:
+        _text_block_lengths[index] = _text_block_lengths.get(index, 0) + len(text)
+        units = len(text.encode('utf-16-le', errors='surrogatepass')) // 2
+        _text_block_utf16_lengths[index] = _text_block_utf16_lengths.get(index, 0) + units
 
     # Legacy chat heuristic. Code-mode consumers require explicit metadata.
     from core.services.code_answer_boundary import ANSWER_START_CHARS
@@ -213,13 +224,33 @@ async def translate_to_v2(
         _state["next_index"] = idx + 1
         return idx
 
+    async def _put_semantic_frame(frame: str) -> None:
+        # Evidence is optional and applies only to frames constructed here.
+        # A registry failure must never interrupt the ordinary output stream.
+        try:
+            from core.services.projected_frame_provenance import remember_frame
+            frame = remember_frame(frame, run_id=str(_state['run_id'] or ''))
+        except Exception:
+            pass
+        await queue.put(frame)
+
     async def _open_text_block(*, phase: str | None) -> None:
         idx = _alloc_index()
         _state["text_block_index"] = idx
-        await queue.put(ContentBlockStart(
+        # Blokkens identitet er produktionskædens, ikke transportens: runtime'ens
+        # akkumulator stempler den på deltaet, og samme id persisteres på den gemte
+        # blok. Kun et ikke-brugt, velformet forslag tages; ellers fødes et nyt.
+        from core.services.projected_sse_output import _er_blok_id
+        _forslag = _state.get("blok_id_forslag")
+        _text_block_ids[idx] = (
+            _forslag if isinstance(_forslag, str) and _er_blok_id(_forslag)
+            and _forslag not in _text_block_ids.values()
+            else f"blk_{secrets.token_urlsafe(12)}")
+        await _put_semantic_frame(ContentBlockStart(
             index=idx, block_type="text", phase=phase, round_key=_state["round_key"],
             code_answer_protocol=1,
             code_answer_start=bool(_state["code_answer_pending"]),
+            blok_id=_text_block_ids[idx],
         ).to_sse_line())
         _state["code_answer_pending"] = False
         _text_block_phases[idx] = phase
@@ -230,7 +261,7 @@ async def translate_to_v2(
 
     async def _emit_model_text(
         raw_text: str, *, phase: str | None = None, delivery: str | None = None,
-    ) -> None:
+    ):
         """Lever tekst i den fase runtime gav den.
 
         ``delivery='terminal'`` er runtime's eksplicitte loefte om at dette ER
@@ -243,7 +274,9 @@ async def translate_to_v2(
         livscyklus-opgaven. Uden et loefte bliver teksten ventende og afgoeres
         ved ``done``: den governed fallback, ikke et midt-i-turen-fold.
         """
+        echo_clean = not echo_filter._held and not echo_filter._dropping
         text = echo_filter.feed(raw_text)
+        echo_clean = echo_clean and not echo_filter._held and not echo_filter._dropping and text == raw_text
         if not text:
             return
         if delivery == "terminal" or _state["svar_stroemmer"] or _state["code_answer_active"]:
@@ -263,6 +296,7 @@ async def translate_to_v2(
             await _close_text_block_if_open()
         await _ensure_text_block_open(phase=_maal)
         _blok = int(_state["text_block_index"])
+        _start_utf16 = _text_block_utf16_lengths.get(_blok, 0)
         # Pacing er hastighed, ikke klassificering: en lang bid rulles i mindre
         # dele saa den ikke lander som et dump. Kort tekst (typisk token-for-
         # token fra provideren) gaar uaendret videre — den stroemmer i forvejen.
@@ -281,7 +315,7 @@ async def translate_to_v2(
             _size = max(16, (len(text) + 29) // 30)
             _bids = [text[i:i + _size] for i in range(0, len(text), _size)]
         for _nr, _bid in enumerate(_bids):
-            _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(_bid)
+            _count_text(_blok, _bid)
             await queue.put(ContentBlockDelta(
                 index=_blok,
                 delta_type="text_delta",
@@ -289,6 +323,7 @@ async def translate_to_v2(
             ).to_sse_line())
             if len(_bids) > 1 and _nr + 1 < len(_bids):
                 await asyncio.sleep(0.03)
+        return _blok, _start_utf16, text, echo_clean
 
     async def _emit_message_start_if_needed() -> None:
         if _state["message_started"]:
@@ -334,7 +369,7 @@ async def translate_to_v2(
             return False
         _state["final_answer_started"] = True
         _state["svar_stroemmer"] = True
-        await queue.put(SystemEvent(
+        await _put_semantic_frame(SystemEvent(
             kind="final_answer_start",
             payload={"run_id": str(_state["run_id"] or "")},
         ).to_sse_line())
@@ -355,7 +390,7 @@ async def translate_to_v2(
                 await _emit_terminal_boundary()
         for index in sorted(_unresolved_text_indexes):
             _text_block_phases[index] = phase
-            await queue.put(SystemEvent(
+            await _put_semantic_frame(SystemEvent(
                 kind="text_phase_update",
                 payload={
                     "run_id": str(_state["run_id"] or ""),
@@ -412,7 +447,7 @@ async def translate_to_v2(
         if kandidat is None:
             return None
         _text_block_phases[kandidat] = "final_answer"
-        await queue.put(SystemEvent(
+        await _put_semantic_frame(SystemEvent(
             kind="text_phase_update",
             payload={
                 "run_id": str(_state["run_id"] or ""),
@@ -461,7 +496,7 @@ async def translate_to_v2(
         index = max(_text_block_phases)
         _text_block_phases[index] = "final_answer"
         _state["final_answer_started"] = True
-        await queue.put(SystemEvent(
+        await _put_semantic_frame(SystemEvent(
             kind="text_phase_update",
             payload={
                 "run_id": str(_state["run_id"] or ""),
@@ -474,7 +509,7 @@ async def translate_to_v2(
     async def _open_thinking_block() -> None:
         idx = _alloc_index()
         _state["thinking_block_index"] = idx
-        await queue.put(ContentBlockStart(index=idx, block_type="thinking", round_key=_state["round_key"]).to_sse_line())
+        await _put_semantic_frame(ContentBlockStart(index=idx, block_type="thinking", round_key=_state["round_key"]).to_sse_line())
         _state["thinking_block_open"] = True
         # Varigheden måles HER, hvor tænkningen faktisk begynder, og læses ved
         # persistering. Ræsonneringens tekst blev allerede gemt; tallet manglede,
@@ -505,7 +540,7 @@ async def translate_to_v2(
             tail = echo_filter.flush()
             if tail:
                 _blok = int(_state["text_block_index"])
-                _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(tail)
+                _count_text(_blok, tail)
                 await queue.put(ContentBlockDelta(
                     index=_blok,
                     delta_type="text_delta",
@@ -533,7 +568,7 @@ async def translate_to_v2(
         if not _state["text_block_open"]:
             await _ensure_text_block_open(phase="final_answer" if final else None)
         _blok = int(_state["text_block_index"])
-        _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(tail)
+        _count_text(_blok, tail)
         await queue.put(ContentBlockDelta(
             index=_blok,
             delta_type="text_delta",
@@ -795,6 +830,23 @@ async def translate_to_v2(
                     continue
                 event_name, payload = parsed
 
+                # The legacy stream is not a classified client boundary. In
+                # projection mode suppress tool calls, output, and arbitrary
+                # events altogether, including their untrusted identifiers.
+                # Local client-side tool execution is consequently unavailable.
+                from core.services.tool_client_projection import _enabled as _projection_enabled
+                # Model text is intentionally outside this projection; do not
+                # read SQLite for each streamed token.
+                if event_name not in {"delta", "reasoning_delta", "answer_start", "heartbeat"} and _projection_enabled():
+                    if event_name not in {"delta", "reasoning_delta", "answer_start", "delivery_committed", "done", "heartbeat", "registered_tool_card", "routine_pause_available"}:
+                        if event_name in {"tool_call", "capability", "working_step"}:
+                            _state["has_tool"] = True
+                        continue
+                    if event_name == "delivery_committed":
+                        payload = {}
+                    elif event_name == "done":
+                        payload = {"status": "completed" if payload.get("status") == "completed" else "interrupted"}
+
                 # TTFT maales HER og kun her (4/10-2026). Det er den ene soem
                 # hvor hver opstroems-haendelse passerer praecis én gang,
                 # allerede parset — en markering ved hvert `queue.put` ville
@@ -881,9 +933,32 @@ async def translate_to_v2(
                             await _flush_pending_text()
                             await _close_text_block_if_open()
                         await _emit_terminal_boundary()
-                    for kind, value in answer_marker.feed(str(payload.get("delta") or "")):
+                    _source_text = str(payload.get("delta") or "")
+                    _state["blok_id_forslag"] = payload.get("blok_id")
+                    _marker_clean = not answer_marker.pending
+                    _pieces = answer_marker.feed(_source_text)
+                    _marker_clean = (_marker_clean and not answer_marker.pending and len(_pieces) == 1
+                                     and _pieces[0] == ("text", _source_text))
+                    for kind, value in _pieces:
                         if kind == "text":
-                            await _emit_model_text(value, phase=_fas, delivery=_lev)
+                            _emitted = await _emit_model_text(value, phase=_fas, delivery=_lev)
+                            if _marker_clean and _emitted and _emitted[3]:
+                                from core.services.flade_surface_release_binding import bind_release
+                                _mapped = bind_release(
+                                    str(payload.get('run_id') or ''), str(_state['run_id'] or ''),
+                                    _source_text, payload.get('flade_release'),
+                                    block_index=_emitted[0], start=_emitted[1],
+                                    text=_emitted[2]) if _surface_identity_pilot else []
+                                if _mapped:
+                                    await queue.put(SystemEvent(kind="flade_surface_release", payload={
+                                        "run_id": _state["run_id"], "surfaces": _mapped,
+                                    }).to_sse_line())
+                                # A degraded marker is bound for a later targeted
+                                # correction, but is never advertised as renderable.
+                                bind_release(
+                                    str(payload.get('run_id') or ''), str(_state['run_id'] or ''),
+                                    _source_text, payload.get('flade_degradation'),
+                                    block_index=_emitted[0], start=_emitted[1], text=_emitted[2])
                         elif not _state["code_answer_started"]:
                             await _flush_pending_text()
                             await _close_text_block_if_open()
@@ -891,6 +966,7 @@ async def translate_to_v2(
                             _state["code_answer_pending"] = True
                             _state["code_answer_active"] = True
                             logger.info("code-answer-start: EXPLICIT run=%s", _state["run_id"])
+                    _state["blok_id_forslag"] = None
 
                 elif event_name == "working_step" and payload.get("action") == "thinking" and not payload.get("tool_id"):
                     # Round boundary: flush commentary without changing code-answer intent.
@@ -1034,7 +1110,7 @@ async def translate_to_v2(
                     if _completed and not _state["code_answer_started"] and _text_block_phases:
                         code_index = max(_text_block_phases)
                         logger.info("code-answer-start: TERMINAL_FALLBACK run=%s index=%d", _state["run_id"], code_index)
-                        await queue.put(SystemEvent(kind="code_answer_boundary", payload={
+                        await _put_semantic_frame(SystemEvent(kind="code_answer_boundary", payload={
                             "run_id": str(_state["run_id"] or ""), "index": code_index,
                         }).to_sse_line())
                     await _close_text_block_if_open()
@@ -1052,7 +1128,16 @@ async def translate_to_v2(
                         ttft_ms=_tempo.get("ttft_ms"),
                         tok_per_sek=_tempo.get("tok_per_sek"),
                     ).to_sse_line())
-                    await queue.put(MessageStop().to_sse_line())
+                    _terminal_frame = MessageStop().to_sse_line()
+                    if (terminal_origin is not None and _completed
+                            and getattr(terminal_origin, 'run', None) == str(_state['run_id'] or '')
+                            and getattr(terminal_origin, 'session', None) == str(session_id or '')):
+                        try:
+                            from core.services.flade_terminal_provenance import producer_terminal
+                            _terminal_frame = producer_terminal(_terminal_frame, terminal_origin, outcome='completed')
+                        except Exception:
+                            pass  # Missing proof is unknown, never a stream failure.
+                    await queue.put(_terminal_frame)
                     _state["message_stopped"] = True
                     try:
                         from core.services import stream_sentinel
@@ -1067,9 +1152,58 @@ async def translate_to_v2(
                         kind="tool_output_delta", payload=payload,
                     ).to_sse_line())
 
+                elif event_name == "routine_pause_available":
+                    from core.services.projected_frame_provenance import verify_frame
+                    from core.services.flade_surface_provenance import stream_capability
+                    if verify_frame(raw, run_id=str(_state['run_id'] or ''), capability=stream_capability.get()):
+                        await _emit_message_start_if_needed()
+                        await _put_semantic_frame(SystemEvent(kind='routine_pause_available', payload={
+                            'run_id': str(_state['run_id'] or ''),
+                        }).to_sse_line())
+
+                elif event_name == "registered_tool_card":
+                    # The payload is untrusted until the native handler's
+                    # session-bound signature and this exact index are sealed.
+                    from core.services.registered_tool_cards import seal_delivery, verify_card
+                    from core.services.projected_frame_provenance import verify_frame
+                    from core.services.flade_surface_provenance import stream_capability
+                    try:
+                        card = payload.get('card')
+                        valid = (verify_frame(raw, run_id=str(_state['run_id'] or ''),
+                                              capability=stream_capability.get())
+                                 and isinstance(card, dict) and card.get('run_id') == _state['run_id']
+                                 and verify_card(card, session_id=str(_state.get('session_id') or '')))
+                    except Exception:
+                        valid = False
+                    if valid:
+                        await _emit_message_start_if_needed()
+                        await _flush_pending_text()
+                        await _close_text_block_if_open()
+                        index = _alloc_index()
+                        sealed = seal_delivery(card, index=index, run_id=str(_state['run_id'] or ''))
+                        if sealed:
+                            await queue.put(SystemEvent(kind='registered_tool_card', payload=sealed).to_sse_line())
+
                 elif event_name == "heartbeat":
                     # v2 har sin egen ping — skip legacy heartbeats
                     continue
+
+                elif event_name == "scan_correction" and payload.get("surface_id"):
+                    from core.services.flade_surface_release_binding import correction_target
+                    _target = correction_target(
+                        str(_state['run_id'] or ''), str(payload.get('surface_id') or ''),
+                        payload.get('revision'))
+                    _corrected = payload.get('corrected')
+                    _block_id = _text_block_ids.get(_target['block_index']) if _target else None
+                    if (_block_id and isinstance(_corrected, str) and 0 < len(_corrected) <= 20000
+                            and payload.get('previous') == '*(en flade kunne ikke vises — dataene passede ikke sammen)*'):
+                        await _emit_message_start_if_needed()
+                        await _put_semantic_frame(SystemEvent(kind='scan_correction', payload={
+                            'run_id': str(_state['run_id'] or ''), **_target, 'block_id': _block_id,
+                            'previous': payload['previous'], 'corrected': _corrected,
+                            'reason': ('client_render' if payload.get('reason') == 'client_render'
+                                       else 'server_validation'),
+                        }).to_sse_line())
 
                 elif event_name == "tool_call":
                     # Path B (local_tool_exec): serveren ejer transcript'et men

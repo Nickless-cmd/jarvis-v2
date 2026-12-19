@@ -40,6 +40,9 @@
   animation: liveness-pulse 1.4s ease-in-out infinite;
 }
 @keyframes liveness-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .liveness-dot { animation: none; opacity: 1; }
+}
 
 /* ── Rullende tal (4/10-2026) ──────────────────────────────────────────
    Bjørn: «sådan som tallende ruller nede fra og op … osse token tællerne i

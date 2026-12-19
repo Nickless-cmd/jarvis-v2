@@ -22,6 +22,25 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+# ── OS-håndhævet testisolation (bwrap) ──────────────────────────────────────
+# Findes en produktionsdatabase på maskinen, re-exec'er vi pytest under et
+# bwrap-namespace hvor produktions-state er tomme tmpfs. Det gør den almindelige
+# pytest-kørsel — agenternes såvel som min egen — til den isolerede vej; et
+# frivilligt shell-script ville ikke være nok. Se core/services/test_isolation.py.
+from core.services.test_isolation import ensure_isolated as _ensure_isolated
+
+_ensure_isolated(sys.argv[1:])
+
+
+# ── Fail-closed DB-værn for hele procestræet (db_core._test_guard_check) ─────
+# Flaget arves af børn og børnebørn. Uden det kunne en subprocess der arver den
+# rigtige HOME åbne den levende base; med det nægter db_core at åbne den.
+os.environ.setdefault("JARVIS_TEST_GUARD", "1")
+os.environ.setdefault(
+    "JARVIS_TEST_PROD_DB",
+    str((Path.home() / ".jarvis-v2" / "state" / "jarvis.db").resolve()),
+)
+
 
 # ── Klasse-identitets-anker for core.services.visible_model ──────────────────
 # isolated_runtime reloader core.services.visible_model. importlib.reload()
@@ -108,6 +127,9 @@ def _prod_db_shield_path(tmp_path_factory):
     prod = Path(_real_state) / "jarvis.db"
     # 1) Kopiér prods fulde skema (tomt) hvis prod findes.
     if prod.is_file():
+        import core.runtime.db_core as _dbcore
+
+        _dbcore._TEST_ALLOW_PROD_SCHEMA_READ = True  # den ENESTE legitime prod-læsning
         try:
             src = sqlite3.connect(f"file:{prod}?mode=ro", uri=True)
             try:
@@ -155,6 +177,8 @@ def _prod_db_shield_path(tmp_path_factory):
                 dst.close()
         except Exception:
             pass
+        finally:
+            _dbcore._TEST_ALLOW_PROD_SCHEMA_READ = False
     # 2) Supplér med init_db() (runtime-only tabeller ikke i prod-skemaet endnu).
     import core.runtime.db_core as db_core
     prev = db_core.DB_PATH
@@ -507,6 +531,9 @@ def _isolate_workspace_context_between_tests():
 def _guard_prod_db_path(request, monkeypatch):
     """Sikkerhedsnet: INGEN test må skrive i den ægte ~/.jarvis-v2/state/jarvis.db."""
     if request.node.get_closest_marker("real_db") is not None:
+        import core.runtime.db_core as _dbc
+
+        monkeypatch.setattr(_dbc, "_TEST_ALLOW_PROD_DB", True, raising=False)
         yield
         return
     try:
@@ -548,6 +575,9 @@ def _afvis_skrivning_til_prod_db(request, monkeypatch):
     `@pytest.mark.real_db` slipper igennem, som for de øvrige DB-værn.
     """
     if request.node.get_closest_marker("real_db") is not None:
+        import core.runtime.db_core as _dbc
+
+        monkeypatch.setattr(_dbc, "_TEST_ALLOW_PROD_DB", True, raising=False)
         yield
         return
     try:
@@ -605,18 +635,31 @@ def _guard_prod_shared_dir(request, monkeypatch, _prod_home_shield_dir):
     via `workspace_dir()`. `tests/test_body_memory.py` og
     `tests/test_dreaming_session.py` ramte begge produktionsfilen.
 
-    Værnet sætter `JARVIS_HOME`, som `workspace_paths._jarvis_home()` læser ved
-    KALDSTID — docstringen dér siger netop «so tests can override via env».
-    Det rammer `shared_dir()` og `workspace_dir()` og INTET andet:
-    `core.runtime.config.JARVIS_HOME` beregnes ved import fra `Path.home()`, så
-    `config/`, `state/` og `logs/` er urørt (og `state/` har sit eget værn).
+    Værnet patcher `workspace_paths._jarvis_home` — den ene resolver
+    `shared_dir()` og `workspace_dir()` læser. Funktionen respekterer stadig en
+    eksplicit `JARVIS_HOME` i env, så tests der sætter den selv vinder.
+    `core.runtime.config` (config/, state/, logs/) er urørt, og env'en
+    forfalskes IKKE, så børneprocesser ikke arver en pegning der ser ægte ud
+    (config læser nu JARVIS_HOME ved import, så en sat variabel ville flytte
+    hele hjemmet for et barn der blot arvede den).
 
     `@pytest.mark.real_home` slipper igennem, som `real_db` og `real_state` gør.
     """
     if request.node.get_closest_marker("real_home") is not None:
         yield
         return
-    monkeypatch.setenv("JARVIS_HOME", str(_prod_home_shield_dir))
+    from core.runtime import workspace_paths
+
+    _shield = Path(_prod_home_shield_dir)
+
+    def _shielded_jarvis_home():
+        raa = os.environ.get("JARVIS_HOME")
+        return Path(raa) if raa else _shield
+
+    monkeypatch.setattr(workspace_paths, "_jarvis_home", _shielded_jarvis_home)
+    _ri = sys.modules.get("core.services.repo_index")
+    if _ri is not None and hasattr(_ri, "_jarvis_home"):
+        monkeypatch.setattr(_ri, "_jarvis_home", _shielded_jarvis_home)
     yield
 
 

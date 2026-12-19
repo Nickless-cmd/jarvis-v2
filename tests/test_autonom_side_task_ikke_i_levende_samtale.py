@@ -112,7 +112,7 @@ def test_en_ekstern_kanal_giver_stadig_ingen_start(uden_resolvere, monkeypatch):
     assert not svar.startswith("chat-")
 
 
-def test_der_findes_ingen_kind_der_kan_bruges_som_filter():
+def test_der_findes_ingen_kind_der_kan_bruges_som_filter(tmp_path):
     """Dokumenterer HVORFOR opgavens kind-forslag ikke blev bygget.
 
     Maalt i `chat_sessions`: kun 'chat' og 'code'. Titlerne i kind='code' er
@@ -120,15 +120,22 @@ def test_der_findes_ingen_kind_der_kan_bruges_som_filter():
     ville efterlade nul gyldige maal — og et forbud mod begge ville slukke
     dispatchen helt. Testen laaser maalingen, saa forslaget ikke genopstaar
     uden at nogen ser at praemissen ikke findes i data.
+
+    Maalt 17/12-2026: maalingen laeste den levende ``state/jarvis.db``. Nu en
+    SYNТЕТISK base i tmp med samme tabelform — en almindelig test maa ikke
+    afhaenge af levende produktionsdata.
     """
     import sqlite3
-    from pathlib import Path
 
-    db = Path.home() / ".jarvis-v2" / "state" / "jarvis.db"
-    if not db.exists():
-        pytest.skip("ingen levende DB i dette miljoe")
-
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
+    db = tmp_path / "syntetisk-produktion" / "jarvis.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(str(db)) as conn:
+        conn.execute("CREATE TABLE chat_sessions (kind TEXT)")
+        conn.executemany(
+            "INSERT INTO chat_sessions (kind) VALUES (?)",
+            [("chat",), ("code",)],
+        )
+        conn.commit()
         raekker = conn.execute(
             "SELECT DISTINCT kind FROM chat_sessions"
         ).fetchall()

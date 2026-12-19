@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { lukAabneMarkeringer, stabilizeStreamingMarkdown } from './streamingMarkdown'
 
 describe('stabilizeStreamingMarkdown', () => {
+  it('lukker ikke en umatchet inline-backtick fra et tidligere afsnit efter et afsluttet hegn', () => {
+    const md = 'Fixture answer.\n\nEksempel med `umatchet citat.\n\n```jarvis-ui\n{"type":"stats"}\n```'
+    expect(stabilizeStreamingMarkdown(md)).toBe(md)
+  })
+  it('lukker en inline-backtick helt først i det aktuelle afsnit', () => {
+    expect(stabilizeStreamingMarkdown('`kode')).toBe('`kode`')
+  })
   it('holds back an unclosed code fence', () => {
     const out = stabilizeStreamingMarkdown('tekst\n```js\nconst x')
     expect(out).toBe('tekst')

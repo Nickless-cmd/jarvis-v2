@@ -293,7 +293,7 @@ def _ejer_kontekst(owner_user_id: str, *, run_id: str = ""):
     25/10-2026), så et rutine-run ville fejle på kontekst frem for på arbejde.
     """
     from core.services import run_autonomy_context as autonomy
-    from core.identity.workspace_context import reset_context, set_context
+    from core.identity.workspace_context import current_session_id, reset_context, set_context
 
     workspace = ""
     try:
@@ -306,12 +306,13 @@ def _ejer_kontekst(owner_user_id: str, *, run_id: str = ""):
 
     ws_token = None
     if workspace:
-        ws_token = set_context(workspace_name=workspace, user_id=owner_user_id)
+        ws_token = set_context(workspace_name=workspace, user_id=owner_user_id,
+                               session_id=current_session_id())
     aut_token = autonomy.set_autonomous(True)
-    autonomy.set_run_identity(run_id or "routine", origin="routine")
     presence_token = autonomy.set_user_present(False)
     try:
-        yield
+        with autonomy.run_identity_scope(run_id or "routine", origin="routine"):
+            yield
     finally:
         try:
             autonomy.reset_user_present(presence_token)
@@ -476,12 +477,12 @@ class RoutineRunRepository:
 
     def complete_success(
         self, run_id: str, *, generation: int, result: bytes,
-        delivery_channel: str | None,
+        delivery_channel: str | None, transcript=None,
     ) -> RunState:
         try:
             return _state(db_routines.complete_run_success(
                 run_id, expected_generation=generation, result=result,
-                delivery_channel=delivery_channel,
+                delivery_channel=delivery_channel, transcript=transcript,
             ))
         except ValueError as exc:
             raise _stale(exc) from exc
@@ -744,19 +745,32 @@ class RoutineRunner:
         # rutinen som før.
         _rutine_sid = ""
         _session_token = None
+        _attachment_token = None
+        _attachment_scope = True
         try:
             from core.identity.workspace_context import set_session_id
             from core.services import routine_session as _rs_foer
 
-            _rutine_sid = _rs_foer.ensure_routine_session(
-                claim.routine_id,
-                title=str(
-                    (row.get("definition_snapshot") or {}).get("name") or claim.routine_id
-                ),
-                owner_user_id=claim.owner_user_id,
-            )
+            _title = str((row.get("definition_snapshot") or {}).get("name") or claim.routine_id)
+            from core.services.attachment_authorization import pilot_enabled
+            from core.services import routine_attachment_authority as _raa
+            _rutine_sid = _rs_foer.routine_session_id(claim.routine_id)
+            # Mask any inherited HTTP credential even if the pilot changes mid-run.
+            _attachment_token = _raa.bind(run_id, self.holder, claim.lease_generation, _rutine_sid)
+            _attachment_scope = pilot_enabled()
+            if _attachment_scope:
+                _raa.ensure_claimed_session(run_id, self.holder, claim.lease_generation, _title)
+            else:
+                _rutine_sid = _rs_foer.ensure_routine_session(
+                    claim.routine_id, title=_title, owner_user_id=claim.owner_user_id,
+                )
             _session_token = set_session_id(_rutine_sid)
         except Exception as _exc:
+            _rutine_sid = ""
+            if _attachment_scope:
+                # Never inherit a caller's session after a rejected routine binding.
+                from core.identity.workspace_context import set_session_id
+                _session_token = set_session_id("")
             logging.getLogger(__name__).warning(
                 "routine session context failed for %s: %s", run_id, type(_exc).__name__
             )
@@ -770,6 +784,9 @@ class RoutineRunner:
                     _LeaseProbe(self.repository, claim, self.holder),
                 )
         finally:
+            if _attachment_token is not None:
+                from core.services import routine_attachment_authority as _raa
+                _raa.reset(_attachment_token)
             if _session_token is not None:
                 try:
                     from core.identity.workspace_context import reset_context
@@ -782,10 +799,39 @@ class RoutineRunner:
         if result.status == "succeeded":
             delivery_policy = dict(row["definition_snapshot"].get("delivery_policy") or {})
             channel = str(delivery_policy.get("channel") or "desk").strip().lower()
-            self.repository.complete_success(
-                run_id, generation=claim.lease_generation,
-                result=result.text.encode("utf-8"), delivery_channel=channel,
-            )
+            from core.services.attachment_authorization import pilot_enabled
+            _transcript = None
+            _use_fenced = _attachment_scope or pilot_enabled()
+            if _use_fenced and _rutine_sid:
+                try:
+                    from core.services.routine_transcript_write import prepare
+                    _transcript = prepare(run_id, self.holder, claim.lease_generation, _rutine_sid,
+                                          instruction.decode("utf-8", "replace"), result.text)
+                except Exception as _exc:
+                    logging.getLogger(__name__).warning(
+                        "routine transcript preparation failed for %s: %s", run_id, type(_exc).__name__
+                    )
+            try:
+                _kwargs = dict(generation=claim.lease_generation, result=result.text.encode("utf-8"),
+                               delivery_channel=channel)
+                if _transcript is not None:
+                    _kwargs["transcript"] = _transcript
+                self.repository.complete_success(run_id, **_kwargs)
+                if _transcript is not None:
+                    try:
+                        _transcript.finish()
+                    except Exception as _exc:
+                        logging.getLogger(__name__).warning(
+                            "routine transcript projection failed: %s", type(_exc).__name__
+                        )
+            finally:
+                if _transcript is not None:
+                    try:
+                        _transcript.close()
+                    except Exception as _exc:
+                        logging.getLogger(__name__).warning(
+                            "routine transcript lease release failed: %s", type(_exc).__name__
+                        )
             from core.services.routine_inbox import project_event_to_inbox
 
             project_event_to_inbox({
@@ -802,6 +848,13 @@ class RoutineRunner:
             # (målt 15/11-2026: 190 kørsler, nul med session).
             try:
                 from core.services import routine_session as _rs
+
+                # The legacy writer does not atomically fence the owner stamp.
+                # Do not publish even a previously verified run into a session
+                # that could have changed hands between validation and append.
+                from core.services.attachment_authorization import pilot_enabled
+                if _use_fenced:
+                    return result
 
                 _sid = _rutine_sid or _rs.ensure_routine_session(
                     claim.routine_id,

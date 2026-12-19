@@ -17,7 +17,6 @@ from core.services.jarvis_ui_guard import normalisér
 
 _ROD = pathlib.Path(__file__).resolve().parent.parent
 _DESK = _ROD / "apps/jarvis-desk/src/lib"
-_DB = pathlib.Path("/home/bs/.jarvis-v2/state/jarvis.db")
 
 # Snapshot af en rigtig koersel (visible_runs, nyeste foerst) — det en model ville sende.
 SNAPSHOT = [
@@ -99,11 +98,30 @@ def test_begge_ender_er_enige_ogsaa_naar_if_er_sand(tmp_path: pathlib.Path) -> N
     assert py == ts
 
 
-def test_live_db_runs_giver_samme_tekst_i_begge_ender(tmp_path: pathlib.Path) -> None:
-    if not _DB.exists():
-        pytest.skip("jarvis.db mangler")
-    con = sqlite3.connect(f"file:{_DB}?mode=ro", uri=True)
+def test_syntetisk_db_runs_giver_samme_tekst_i_begge_ender(tmp_path: pathlib.Path) -> None:
+    """Samme SQL-form som den levende ``visible_runs`` — men fra en SYNТЕТISK DB.
+
+    Målt 17/12-2026: testen åbnede ``/home/bs/.jarvis-v2/state/jarvis.db``
+    read-only. En almindelig test må ikke afhænge af levende produktionsdata;
+    den syntetiske fil i tmp har samme tabelform.
+    """
+    db = tmp_path / "syntetisk-produktion" / "jarvis.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(db))
     try:
+        con.execute(
+            "CREATE TABLE visible_runs (id INTEGER PRIMARY KEY, status TEXT, run_id TEXT)"
+        )
+        con.executemany(
+            "INSERT INTO visible_runs (status, run_id) VALUES (?, ?)",
+            [
+                ("completed", "visible-95faad1e4c1111"),
+                ("failed", "visible-48197a02452222"),
+                ("interrupted", "visible-e2caf49fad3333"),
+                ("completed", "autonomous-901d3d444444"),
+            ],
+        )
+        con.commit()
         raekker = con.execute(
             "select status || ' ' || substr(run_id, 1, 18) from visible_runs order by id desc limit 5"
         ).fetchall()
@@ -111,6 +129,7 @@ def test_live_db_runs_giver_samme_tekst_i_begge_ender(tmp_path: pathlib.Path) ->
     finally:
         con.close()
     runs = [r for (r,) in raekker]
+    assert len(runs) == 4 and fejlede == 2, runs
     flade = spec(runs, fejlede)
     py, ts = _python(flade), _ts(flade, tmp_path)
     assert py["body"] == ts["body"]

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from apps.api.jarvis_api.routes.jarvisx_common import _require_owner
@@ -77,7 +77,7 @@ def renew_auth_token(authorization: str | None = Header(default=None)) -> dict[s
 
 
 @router.post("/auth/issue")
-def issue_auth_token(payload: _IssueTokenPayload) -> dict[str, Any]:
+def issue_auth_token(payload: _IssueTokenPayload, request: Request = None) -> dict[str, Any]:
     """Mint a signed bearer token for a user. Owner-only.
 
     Returns the token + metadata. The owner is expected to deliver the
@@ -85,13 +85,22 @@ def issue_auth_token(payload: _IssueTokenPayload) -> dict[str, Any]:
     don't transport it through any third-party channel.
     """
     _require_owner()
-    from core.runtime.jarvisx_auth import issue_token
+    from core.runtime.jarvisx_auth import AuthError, issue_token, verify_token
     try:
-        out = issue_token(
-            user_id=payload.user_id,
-            role=payload.role,
-            ttl_days=payload.ttl_days,
-        )
+        from core.services.canonical_token_authority import active_generation, writer_enabled
+        args = {'user_id': payload.user_id, 'role': payload.role, 'ttl_days': payload.ttl_days}
+        pilot = writer_enabled()
+        if request is not None and request.headers.get('authorization'):
+            claims = verify_token(request.headers['authorization'])
+            if claims.get('sub') == payload.user_id and 'canonical_generation' in claims:
+                args['canonical_generation'] = claims['canonical_generation']
+        if pilot and 'canonical_generation' not in args:
+            args['canonical_generation'] = active_generation(payload.user_id)
+        if writer_enabled() != pilot:
+            raise HTTPException(status_code=503, detail='token issuance unavailable')
+        out = issue_token(**args)
+    except AuthError:
+        raise HTTPException(status_code=401, detail='invalid token') from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return out

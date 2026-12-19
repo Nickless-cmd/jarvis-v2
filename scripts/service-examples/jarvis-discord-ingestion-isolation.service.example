@@ -1,0 +1,17 @@
+# REVIEW ONLY. This is intentionally inert; it is not an installable service.
+# Real storage/DB integration, old-writer drain and capability enforcement are
+# unresolved. Do not copy this into an active systemd unit.
+[Unit]
+Description=INERT example of a separate Discord ingestion identity
+
+[Service]
+Type=oneshot
+User=jarvis-dm-scope
+Group=jarvis-dm-scope
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/jarvis-dm-private
+ExecStart=/usr/bin/false

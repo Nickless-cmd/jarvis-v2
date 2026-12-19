@@ -29,9 +29,27 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 
+def _account_home() -> Path:
+    """The account's home directory, even when HOME points somewhere else.
+
+    The probe sets HOME to its throwaway directory so the runtime inside it
+    reads isolated config — which also moves ``Path.home()``. The guard must
+    still know where the live database is, so it asks the account database
+    instead of the environment.
+    """
+    try:
+        import pwd
+    except ImportError:  # Windows har ingen pwd-database; miljøets HOME er det nærmeste
+        return Path.home()
+    try:
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except (KeyError, OSError):  # uid uden passwd-post — fald tilbage til miljøets HOME
+        return Path.home()
+
+
 def production_db_path() -> Path:
     """The live database, resolved the same way the runtime resolves it."""
-    return (Path.home() / ".jarvis-v2" / "state" / "jarvis.db").resolve()
+    return (_account_home() / ".jarvis-v2" / "state" / "jarvis.db").resolve()
 
 
 def resolve_db_path(explicit: str | None = None) -> Path:
@@ -101,9 +119,33 @@ def main(argv: list[str] | None = None) -> int:
 
     import uvicorn
 
-    uvicorn.run(
-        "apps.api.jarvis_api.app:app", host=args.host, port=args.port, log_level="warning"
-    )
+    probe = os.environ.get("HEADER_PROBE_FILE", "").strip()
+    if probe:
+        # Måle-krog: skriv hvilke stream-requests API'et modtog, og om
+        # X-Jarvis-Render-Ack var sat. Kun tilstedeværelse — aldrig tokenet.
+        import json as _json
+        from apps.api.jarvis_api.app import app as _app
+
+        @_app.middleware("http")
+        async def _probe_headers(request, call_next):
+            if request.url.path.startswith("/chat/stream"):
+                try:
+                    with open(probe, "a", encoding="utf-8") as fh:
+                        fh.write(_json.dumps({
+                            "path": request.url.path,
+                            "method": request.method,
+                            "render_ack": request.headers.get("x-jarvis-render-ack"),
+                            "has_authorization": bool(request.headers.get("authorization")),
+                        }) + "\n")
+                except OSError:  # probe-logning er telemetri og må ikke vælte requesten
+                    pass
+            return await call_next(request)
+
+        uvicorn.run(_app, host=args.host, port=args.port, log_level="warning")
+    else:
+        uvicorn.run(
+            "apps.api.jarvis_api.app:app", host=args.host, port=args.port, log_level="warning"
+        )
     return 0
 
 

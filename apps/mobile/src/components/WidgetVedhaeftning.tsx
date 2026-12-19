@@ -3,6 +3,8 @@ import { Text } from 'react-native'
 import { WidgetFlade, MAX_WIDGET_BYTES } from './WidgetFlade'
 import { blokUrl } from '../lib/aabnFil'
 import { useAuth } from '../state/AuthContext'
+import { downloadProtected } from '../lib/protectedTransport'
+import * as FileSystem from 'expo-file-system/legacy'
 
 /**
  * Henter en widget og giver dens dokument til `WidgetFlade`.
@@ -15,32 +17,43 @@ import { useAuth } from '../state/AuthContext'
  * user-scopet. `/attachments/{id}` kender kun denne sessions registry og
  * ville doe ved en genindlaesning.
  */
-export function WidgetVedhaeftning({ blok }: {
+function WidgetVedhaeftningUnverified({ blok }: {
   blok: { attachment_id?: string; url?: string; type?: string; filename?: string }
 }) {
   const { config } = useAuth()
   const [html, setHtml] = useState<string | null>(null)
+  const [htmlToken, setHtmlToken] = useState<string | null>(null)
+  const [htmlScope, setHtmlScope] = useState('')
   const [fejl, setFejl] = useState<string | null>(null)
 
   const url = config?.apiBaseUrl ? blokUrl(blok, config.apiBaseUrl) : ''
+  const scope = JSON.stringify([config?.apiBaseUrl ?? '', config?.authToken ?? '', url, blok.attachment_id ?? ''])
 
   useEffect(() => {
     if (!url || !config?.authToken) { setFejl('widget uden adgang'); return }
     let levende = true
-    fetch(url, { headers: { Authorization: `Bearer ${config.authToken}` } })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        const t = await r.text()
-        if (t.length > MAX_WIDGET_BYTES) throw new Error('for stor')
-        if (levende) setHtml(t)
+    downloadProtected(config, url, MAX_WIDGET_BYTES)
+      .then(async (path) => {
+        try {
+          const t = await FileSystem.readAsStringAsync(path)
+          if (t.length > MAX_WIDGET_BYTES) throw new Error('for stor')
+          if (levende) { setHtml(t); setHtmlToken(config.authToken ?? null); setHtmlScope(scope); setFejl(null) }
+        } finally {
+          await FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)
+        }
       })
       .catch((e) => { if (levende) setFejl(String(e?.message || e)) })
     return () => { levende = false }
-  }, [url, config?.authToken])
+  }, [url, config?.authToken, scope])
 
+  if (!config?.authToken || htmlToken !== config.authToken || (html !== null && htmlScope !== scope)) return <Text style={{ fontSize: 13, opacity: 0.8, padding: 8 }}>Widget uden adgang.</Text>
   if (fejl) return <Text style={{ fontSize: 13, opacity: 0.8, padding: 8 }}>Widget kunne ikke vises: {fejl}</Text>
   if (html == null) return <Text style={{ fontSize: 13, opacity: 0.7, padding: 8 }}>Widget hentes…</Text>
-  return <WidgetFlade html={html} titel={blok.filename} config={config ?? undefined} />
+  return <WidgetFlade key={scope} html={html} titel={blok.filename} config={config ?? undefined} attachmentId={blok.attachment_id} />
+}
+
+export function WidgetVedhaeftning(_props: Parameters<typeof WidgetVedhaeftningUnverified>[0]) {
+  return <Text accessibilityRole="alert">Widget er midlertidigt utilgængelig.</Text>
 }
 
 /** En GENERERET `text/html` er en widget, ikke en fil man henter.

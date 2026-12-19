@@ -15,7 +15,7 @@ from typing import Any
 
 from core.runtime.db_core import connect
 
-_SEVERITIES = ("info", "error", "severe")
+_SEVERITIES = ("info", "warning", "error", "severe")
 
 
 def _ensure_central_incidents_table(conn: sqlite3.Connection) -> None:
@@ -187,6 +187,8 @@ def list_central_incidents(
             clauses.append("severity = 'severe'")
         elif min_severity == "error":
             clauses.append("severity IN ('error', 'severe')")
+        elif min_severity == "warning":
+            clauses.append("severity IN ('warning', 'error', 'severe')")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with connect() as conn:
             _ensure_central_incidents_table(conn)
@@ -194,7 +196,15 @@ def list_central_incidents(
                 f"SELECT * FROM central_incidents {where} ORDER BY id DESC LIMIT ?",
                 (*params, limit),
             ).fetchall()
-        return [dict(r) for r in rows]
+        result = [dict(r) for r in rows]
+        for incident in result:
+            if incident["cluster"] == "runtime" and incident["nerve"] == "chat_surface_normalised":
+                # Historical guard diagnostics and identifiers may contain private content.
+                # Redact the projection only; leave the stored incident and recurrence intact.
+                incident["message"] = "jarvis-ui normaliseret"
+                incident["run_id"] = ""
+                incident["session_id"] = ""
+        return result
     except Exception:
         return []
 
@@ -394,6 +404,8 @@ def count_unresolved(*, min_severity: str | None = None,
             clause += " AND severity = 'severe'"
         elif min_severity == "error":
             clause += " AND severity IN ('error', 'severe')"
+        elif min_severity == "warning":
+            clause += " AND severity IN ('warning', 'error', 'severe')"
         if exclude_nerve:
             clause += " AND nerve <> ?"
             params.append(str(exclude_nerve))

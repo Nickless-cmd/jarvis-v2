@@ -784,9 +784,9 @@ function RaekkeTranskriptImpl({
   // `pause_and_ask` er en besked til brugeren, ikke skjult arbejdsdiagnostik.
   // Hold den derfor ude af arbejdsfolden og stående i transkriptet, mens resten
   // af værktøjssporet stadig kan foldes sammen.
-  const inlineQuestions = blocks.filter((blok) => blok.type === 'tool_use' && blok.name === 'pause_and_ask')
+  const inlineQuestions = blocks.filter((blok) => blok.type === 'routine_pause_approval' || (blok.type === 'tool_use' && blok.name === 'pause_and_ask'))
   const transcriptBlocks = inlineQuestions.length > 0
-    ? blocks.filter((blok) => !(blok.type === 'tool_use' && blok.name === 'pause_and_ask'))
+    ? blocks.filter((blok) => blok.type !== 'routine_pause_approval' && !(blok.type === 'tool_use' && blok.name === 'pause_and_ask'))
     : blocks
   const declaredProtocol = transcriptBlocks.some((b) => b.type === 'text' && b.code_answer_protocol === 1)
   const effectiveAnswerStarted = declaredProtocol ? codeAnswerStarted(transcriptBlocks) : finalAnswerStarted

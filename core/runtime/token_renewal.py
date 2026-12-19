@@ -209,6 +209,24 @@ def renew(raw_token: str, *, now: datetime | None = None) -> dict[str, Any]:
     if not user_id:
         return {"ok": False, "reason": "token missing subject"}
 
+    try:
+        from core.services.canonical_token_authority import validate_claim, writer_enabled
+        pilot = writer_enabled()
+        if pilot and 'canonical_generation' not in claims:
+            return {"ok": False, "reason": "account generation unavailable"}
+        validate_claim(user_id, claims)
+    except Exception:
+        return {"ok": False, "reason": "account generation unavailable"}
+
+    # Renewal also accepts expired tokens and therefore cannot rely on the
+    # regular verify_token path to enforce the erasure tombstone.
+    try:
+        from core.services.user_erasure_jobs import account_blocked
+        if account_blocked(user_id):
+            return {"ok": False, "reason": "user removed"}
+    except Exception:
+        return {"ok": False, "reason": "account state unavailable"}
+
     jti = str(claims.get("jti") or "")
     if jti:
         from core.identity.user_db import is_api_key_revoked
@@ -254,7 +272,16 @@ def renew(raw_token: str, *, now: datetime | None = None) -> dict[str, Any]:
         if telefon_status(str(claims["enhed"])) == "fjernet":
             return {"ok": False, "reason": "device removed"}
         ekstra["enhed"] = str(claims["enhed"])
-    minted = issue_token(user_id=user_id, role=rolle, ttl_days=ttl_dage, extra_claims=ekstra)
+    try:
+        if writer_enabled() != pilot:
+            return {"ok": False, "reason": "account state unavailable"}
+        if 'canonical_generation' in claims:
+            minted = issue_token(user_id=user_id, role=rolle, ttl_days=ttl_dage, extra_claims=ekstra,
+                                 canonical_generation=claims['canonical_generation'])
+        else:
+            minted = issue_token(user_id=user_id, role=rolle, ttl_days=ttl_dage, extra_claims=ekstra)
+    except ValueError:
+        return {"ok": False, "reason": "account state unavailable"}
     _husk_jti(user_id, ny_jti)
 
     logger.info(

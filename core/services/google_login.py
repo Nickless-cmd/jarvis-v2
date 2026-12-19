@@ -89,16 +89,30 @@ def complete(state_uid: str, google_email: str, *, now: float | None = None) -> 
             logger.warning("[google-login] nonce=%s app=%s AFVIST: ingen konto knyttet til den google-email", nonce, app_id)
             return "Ingen Jarvis-konto er knyttet til denne Google-konto."
         from core.runtime.jarvisx_auth import issue_token
-        tok = issue_token(user_id=user["user_id"], role=user.get("role", "member"), app_id=app_id or "")
+        try:
+            from core.services.canonical_token_authority import google_binding, writer_enabled
+            pilot = writer_enabled()
+            args = {'user_id': user['user_id'], 'role': user.get('role', 'member'), 'app_id': app_id or ''}
+            if pilot:
+                binding = google_binding(google_email, user['user_id'])
+                if google_binding(google_email, user['user_id']) != binding:
+                    raise ValueError('account binding changed')
+                args['canonical_generation'], args['role'] = binding
+            if writer_enabled() != pilot:
+                raise ValueError('token pilot state changed')
+            tok = issue_token(**args)
+        except Exception:
+            _RESULTS[nonce] = {"status": "error", "error": "login_unavailable", "exp": t + _TTL}
+            return "Login er midlertidigt ikke tilgængeligt."
         _RESULTS[nonce] = {
             "status": "ok", "token": tok["token"], "user_id": user["user_id"],
-            "role": user.get("role", "member"), "exp": t + _TTL,
+            "role": args['role'], "exp": t + _TTL,
         }
         # Tokens er stateless JWT'er og efterlader intet spor, saa uden denne
         # linje kan man bagefter ikke skelne «logget ind, men klienten tabte
         # tokenet» fra «afvist». Det kostede en fejlsoegning 15/9-2026.
         logger.info("[google-login] nonce=%s app=%s OK: token udstedt til user=%s rolle=%s",
-                    nonce, app_id, user["user_id"], user.get("role", "member"))
+                    nonce, app_id, user["user_id"], args['role'])
         return f"Logget ind som {user.get('name') or 'bruger'} — gå tilbage til appen."
     if state_uid.startswith(_LINK_PREFIX):
         rest = state_uid[len(_LINK_PREFIX):]

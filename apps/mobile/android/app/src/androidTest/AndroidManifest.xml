@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="dk.srvlab.jarvis.mobile.bridgefixture.test.permission.WIDGET_PROBE"
+        android:protectionLevel="signature" />
     <application>
         <!-- Kalibrerings-fladen. Ligger KUN i androidTest-APK'en og naar aldrig
              app-APK'en. `exported` fordi instrumenteringen starter den fra sin
@@ -7,5 +9,12 @@
             android:name="dk.srvlab.jarvis.mobile.KalibreringsAktivitet"
             android:exported="true"
             android:label="Knib-kalibrering" />
+        <!-- Test-only separate-package process; production integration is absent. -->
+        <service android:name="dk.srvlab.jarvis.mobile.WidgetSeparatePackageProbeService"
+            android:exported="true" android:process=":widgetProbe"
+            android:permission="dk.srvlab.jarvis.mobile.bridgefixture.test.permission.WIDGET_PROBE" />
+        <service android:name="dk.srvlab.jarvis.mobile.WidgetForwardedBinderProbe"
+            android:exported="true" android:process=":foreignProbe"
+            android:permission="dk.srvlab.jarvis.mobile.bridgefixture.test.permission.WIDGET_PROBE" />
     </application>
 </manifest>

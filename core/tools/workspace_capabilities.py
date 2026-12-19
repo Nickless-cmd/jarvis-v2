@@ -78,6 +78,9 @@ from core.tools.workspace_capabilities_wsio import (  # noqa: F401
     _ws_read_text,
     _ws_write_text,
 )
+from core.tools.workspace_capabilities_text import (  # noqa: F401
+    _bounded_exec_output, _bounded_excerpt, _read_bounded_text, _search_file_matches,
+)
 
 # Workspace-dokument-parsing udskilt til workspace_capabilities_documents.py.
 from core.tools.workspace_capabilities_documents import (  # noqa: F401
@@ -410,6 +413,10 @@ def invoke_workspace_capability(
     target_path: str | None = None,
     command_text: str | None = None,
 ) -> dict[str, object]:
+    from core.tools.tool_execution_gateway import _dm_denial
+    denied = _dm_denial(f'capability:{capability_id}')
+    if denied is not None:
+        return {'status': 'blocked', 'detail': denied['error'], 'result': {}}
     invoked_at = _now()
     event_bus.publish(
         "runtime.capability_invocation_started",
@@ -1967,29 +1974,6 @@ from core.tools.workspace_capability_decl import (  # noqa: E402
 )
 
 
-def _read_bounded_text(path: Path) -> str:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if len(text) <= MAX_FILE_OUTPUT_CHARS:
-        return text
-    return text[: MAX_FILE_OUTPUT_CHARS - 1].rstrip() + "…"
-
-
-def _bounded_exec_output(*, stdout: str, stderr: str) -> str:
-    parts: list[str] = []
-    normalized_stdout = str(stdout or "").strip()
-    normalized_stderr = str(stderr or "").strip()
-    if normalized_stdout:
-        parts.append(normalized_stdout)
-    if normalized_stderr:
-        parts.append(f"[stderr]\n{normalized_stderr}")
-    joined = "\n".join(parts).strip()
-    if not joined:
-        joined = "[no output]"
-    if len(joined) <= MAX_EXEC_OUTPUT_CHARS:
-        return joined
-    return joined[: MAX_EXEC_OUTPUT_CHARS - 1].rstrip() + "…"
-
-
 def _run_bounded_command(
     *,
     argv: list[str],
@@ -2030,33 +2014,6 @@ def _run_bounded_shell_command(
     except subprocess.TimeoutExpired:
         return None, f"Bounded exec exceeded {MAX_EXEC_SECONDS} seconds."
     return completed, None
-
-
-def _search_file_matches(path: Path, query: str) -> list[dict[str, object]]:
-    results: list[dict[str, object]] = []
-    needle = query.casefold()
-    for line_number, raw_line in enumerate(
-        path.read_text(encoding="utf-8", errors="replace").splitlines(),
-        start=1,
-    ):
-        if needle not in raw_line.casefold():
-            continue
-        results.append(
-            {
-                "line": line_number,
-                "excerpt": _bounded_excerpt(raw_line),
-            }
-        )
-        if len(results) >= MAX_SEARCH_MATCHES:
-            break
-    return results
-
-
-def _bounded_excerpt(text: str, limit: int = MAX_MATCH_EXCERPT_CHARS) -> str:
-    normalized = " ".join((text or "").split())
-    if len(normalized) <= limit:
-        return normalized
-    return normalized[: limit - 1].rstrip() + "…"
 
 
 def _set_last_capability_invocation(

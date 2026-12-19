@@ -150,6 +150,9 @@ def _today_daily_memory_lines(*, limit: int = 10) -> list[str]:
 
 
 def _recent_daily_memory_lines(*, limit: int = 12, days: int = 7) -> list[str]:
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
+        return []
     try:
         return read_recent_daily_memory_lines(days=days, limit=limit)
     except Exception:  # 7-dages-laesning fejlede — fald tilbage til i dag

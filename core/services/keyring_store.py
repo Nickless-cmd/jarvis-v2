@@ -136,6 +136,37 @@ def get_user_key(user_id: str) -> bytes:
     return _server_get_dek(uid)
 
 
+def read_existing_headless_user_key(user_id: str, *, conn, settings_file) -> bytes | None:
+    """Read an existing server DEK without creating keys or falling back to OS keyring.
+
+    The caller selects the database and settings belonging to the same runtime.
+    Missing keys return None; malformed or unavailable key material raises ValueError.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        raise ValueError("user_id required")
+    row = conn.execute("SELECT value_json FROM runtime_state_kv WHERE key = ?",
+                       (_DEK_DB_PREFIX + uid,)).fetchone()
+    if row is None:
+        return None
+    try:
+        wrapped = json.loads(row[0])
+        if not wrapped:
+            return None
+        env = os.environ.get("JARVISX_ENCRYPTION_KEK")
+        data = {} if env else json.loads(settings_file.read_text(encoding="utf-8"))
+        kek = bytes.fromhex(env or str(data[_KEK_RUNTIME_KEY]))
+        if len(kek) != _KEY_BYTES:
+            raise ValueError("invalid KEK")
+        from core.services.encryption import decrypt
+        key = decrypt(base64.b64decode(wrapped, validate=True), kek)
+        if len(key) != _KEY_BYTES:
+            raise ValueError("invalid DEK")
+        return key
+    except Exception as exc:
+        raise ValueError("existing headless key unavailable or invalid") from exc
+
+
 def delete_user_key(user_id: str) -> bool:
     """Slet en brugers DEK (GDPR §16.7) — krypteret data bliver derefter ulæseligt."""
     uid = str(user_id or "").strip()

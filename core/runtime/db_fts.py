@@ -380,13 +380,24 @@ def _search_encrypted_for_owner(
             # forskellen mellem brugbar og ubrugelig på en lang historik.
             medlem_per_session[sid] = chat_crypto.medlem_for_session(sid, conn=conn)
         medlem = medlem_per_session[sid]
-        if not medlem or medlem not in principals:
+        if str(r[4] or "").startswith(chat_crypto._CANONICAL_PREFIX):
+            marks = ",".join("?" for _ in principals)
+            foreign = conn.execute(
+                "SELECT 1 FROM chat_messages WHERE session_id=? AND COALESCE(user_id,'')<>'' "
+                f"AND user_id NOT IN ({marks}) LIMIT 1", (sid, *principals),
+            ).fetchone()
+            uid = str(r[4])[len(chat_crypto._CANONICAL_PREFIX):].split(":", 1)[0]
+            medlem = (chat_crypto._verified_canonical_member(uid, conn=conn)
+                      if not foreign and uid in principals else None)
+        elif not medlem or medlem not in principals:
             # Sessionen tilhører en ANDEN bruger — fx en delt session hvor begge
             # har skrevet. Uden denne spærring ville den kaldendes principal
             # åbne sessionen gennem EXISTS-subqueryen, og `medlem_for_session`
             # derefter levere den ANDENS nøgle: altså dekryptere en andens
             # private beskeder for den forkerte læser. Det er præcis den grænse
             # `chat_crypto` værner, så den håndhæves her og ikke i kalderen.
+            continue
+        if not medlem:
             continue
         tekst = chat_crypto.dekrypter(r[4] or "", medlem)
         if not tekst or chat_crypto.er_krypteret(tekst):

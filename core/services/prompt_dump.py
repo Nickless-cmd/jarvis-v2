@@ -55,6 +55,17 @@ def dump_payload(
     if not is_armed():
         return
     try:
+        from core.services.prompt_capture_guard import allowed
+        with allowed() as permit:
+            if permit:
+                _dump_payload_allowed(provider=provider, model=model, messages=messages,
+                                      tools=tools, params=params, lane=lane, round_index=round_index)
+    except Exception:
+        return
+
+
+def _dump_payload_allowed(*, provider, model, messages, tools, params, lane, round_index):
+    try:
         os.makedirs(_DUMP_DIR, exist_ok=True)
         latest = os.path.join(_DUMP_DIR, "latest.json")
         if os.path.exists(latest):

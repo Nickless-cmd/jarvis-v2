@@ -141,7 +141,9 @@ export function LabelSkift({
  * Det er `noegle` der afgør det — ikke en tekst-sammenligning, som ville
  * tage fejl når to synteser tilfældigvis begynder med samme ord.
  */
-export function SynteseLinje({ tekst, noegle }: { tekst: string; noegle: number | string }) {
+export function SynteseLinje({ tekst, noegle, ackTurn, streamIndex }: {
+  tekst: string; noegle: number | string; ackTurn?: string; streamIndex?: number
+}) {
   const [vist, setVist] = useState<{ tekst: string; noegle: number | string; id: number }>({
     tekst,
     noegle,
@@ -197,7 +199,9 @@ export function SynteseLinje({ tekst, noegle }: { tekst: string; noegle: number 
           slutsvaret, så det der vises undervejs ligner det der bliver stående. */}
       <div className="ls-lag linje-titel">
         <div key={`n${vist.id}`} className={`ls-tekst${nyKlasse}`}>
-          <MarkdownRenderer text={vist.tekst} streaming />
+          <MarkdownRenderer text={vist.tekst} streaming
+            ackTurn={vist.tekst === tekst && vist.noegle === noegle ? ackTurn : undefined}
+            streamIndex={vist.tekst === tekst && vist.noegle === noegle ? streamIndex : undefined} />
         </div>
       </div>
     </div>

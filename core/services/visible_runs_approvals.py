@@ -62,12 +62,37 @@ def _er_udloebet(pending: dict) -> str:
 
 
 def resolve_pending_approval(approval_id: str, *, approved: bool,
-                             answered_by: str | None = None) -> dict:
+                             answered_by: str | None = None,
+                             surface_revision: int | None = None) -> dict:
     """Resolve a pending tool approval.
 
     Resolves a pending approval in shared runtime state so a blocked streaming
     generator can resume even if the approve/deny request lands on another worker.
     """
+    from core.services.tool_client_projection import _enabled as projection_enabled
+    if projection_enabled():
+        # This namespace is reserved for the still-unexposed immutable SQLite
+        # pause pilot. Never reinterpret a legacy approval as a new decision.
+        import re
+        if isinstance(approval_id, str) and re.fullmatch(r'rpa-[0-9a-f]{32}', approval_id):
+            try:
+                from core.services.routine_pause_transaction import decide
+                status = decide(approval_id, approved=approved, revision=surface_revision, require_source=True)
+                if status == 'delivered':
+                    # A receipt is committed with the mutation. Reconcile on
+                    # every successful retry; failed projection remains in the
+                    # outbox and does not change the already-committed result.
+                    try:
+                        from core.services.routine_pause_reconciliation import reconcile
+                        reconcile(approval_id, require_source=True)
+                    except Exception:
+                        pass
+                return {'status': status}
+            except Exception:
+                return {'status': 'error', 'error': 'Godkendelsen kan ikke behandles sikkert.'}
+        # Legacy state has no verified revision/payload-bound approval contract.
+        # All callers share this boundary, including notifications and cowork.
+        return {"status": "error", "error": "Godkendelsen kan ikke vises sikkert endnu."}
     from core.tools.simple_tools import execute_tool_force, format_tool_result_for_model
 
     # ── OVERTAGELSEN (Fase 4) ───────────────────────────────────────────

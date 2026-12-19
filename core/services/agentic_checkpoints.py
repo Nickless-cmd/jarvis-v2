@@ -76,6 +76,36 @@ def compact_exchange(exchange: Any) -> dict[str, Any]:
     }
 
 
+def _classified_source_pilot_or_unknown() -> bool:
+    """Deny checkpoint content on a live pilot or an unreadable flag."""
+    import json
+    try:
+        from core.runtime.db_core import connect
+        with connect() as conn:
+            row = conn.execute("SELECT value_json FROM runtime_state_kv WHERE key='routine_classified_source_pilot'").fetchone()
+        if row is None:
+            return False
+        value = json.loads(row[0])
+        return value if isinstance(value, bool) else True
+    except Exception:  # ulaesbart eller ukendt flag → fail closed: behandl som klassificeret
+        return True
+
+
+def _unclassified_checkpoint_restricted() -> bool:
+    from core.services.tool_client_projection import _enabled
+    return _enabled() or _classified_source_pilot_or_unknown()
+
+
+def _classified_source_restricted() -> bool:
+    """Kilden er klassificeret eller ukendt: modellen maa ikke se raa data.
+
+    Praesentationsflaget (tool_client_projection_pilot) hoerer IKKE her. Det
+    styrer hvad klienten ser, og maa ikke fjerne modellens adgang til
+    autoriserede vaerktoejsresultater eller dens hukommelse.
+    """
+    return _classified_source_pilot_or_unknown()
+
+
 def save_checkpoint(
     *,
     run_id: str,
@@ -95,6 +125,15 @@ def save_checkpoint(
     records = _load()
     now = _now()
     existing = records.get(str(run_id), {})
+    # Source-dependent prose and even later tool arguments may paraphrase
+    # revoked data. Until checkpoints have encrypted dependency-aware replay,
+    # retain only neutral progress metadata for the lifetime of this run.
+    source_dependent = _unclassified_checkpoint_restricted() or bool(existing.get('source_dependent')) or any(
+        getattr(result, 'source_ref', None) is not None
+        for exchange in exchanges for result in (getattr(exchange, 'results', None) or [])
+    )
+    if source_dependent:
+        exchanges, partial_text, exit_reason, evidence = [], '', '', None
     records[str(run_id)] = {
         "run_id": str(run_id),
         "session_id": str(session_id or ""),
@@ -103,6 +142,7 @@ def save_checkpoint(
         "model": str(model or ""),
         "round_index": int(round_index),
         "phase": str(phase or "")[:80],
+        **({'source_dependent': True} if source_dependent else {}),
         "partial_text": str(partial_text or "")[:_TEXT_LIMIT],
         "exit_reason": str(exit_reason or "")[:200],
         "exchanges": [compact_exchange(ex) for ex in list(exchanges)[-_MAX_EXCHANGES:]],
@@ -119,6 +159,10 @@ def save_checkpoint(
 
 
 def latest_for_session(session_id: str | None) -> dict[str, Any] | None:
+    # Old file checkpoints have neither audience nor source provenance. Do not
+    # feed them back to a source-aware model or expose them through CLI resume.
+    if _unclassified_checkpoint_restricted():
+        return None
     if not session_id:
         return None
     sid = str(session_id)

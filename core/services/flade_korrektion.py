@@ -136,6 +136,7 @@ def korriger_flader(
     base_messages: list[dict],
     run_id: str = "",
     session_id: str = "",
+    skema: str = "",
 ) -> str:
     """Bed modellen rette defekte ``jarvis-ui``-blokke. Returnerer ny tekst.
 
@@ -156,7 +157,7 @@ def korriger_flader(
         from core.services.jarvis_ui_guard import fejl_i_flader as _fejl_mek
         fejl = _fejl_mek(tekst)
     except Exception:
-        logger.debug("flade_korrektion: kunne ikke genvalidere efter hegn", exc_info=True)
+        logger.debug("flade_korrektion: kunne ikke genvalidere efter hegn")
     if not fejl:
         logger.debug("flade_korrektion: løst mekanisk, intet model-kald")
         return tekst
@@ -168,13 +169,14 @@ def korriger_flader(
             FollowupFailed,
         )
     except Exception:
-        logger.debug("flade_korrektion: kunne ikke importere events", exc_info=True)
+        logger.debug("flade_korrektion: kunne ikke importere events")
         return tekst
 
     uddrag = _blok_vinduer(tekst)
     opgave = (
         "Fejlene der gør blokkene ubrugelige:\n"
         + "\n".join(f"- {f}" for f in fejl[:6])
+        + (f"\n\nSkemaet der er facit:\n{skema}" if skema else "")
         + "\n\nSvaret der skal rettes:\n\n"
         + uddrag
     )
@@ -203,10 +205,10 @@ def korriger_flader(
                     dele.append(event.text)
                 break
             elif isinstance(event, FollowupFailed):
-                logger.debug("flade_korrektion: runden fejlede: %s", event.error)
+                logger.debug("flade_korrektion: runden fejlede")
                 return tekst
     except Exception:
-        logger.debug("flade_korrektion: kaldet fejlede", exc_info=True)
+        logger.debug("flade_korrektion: kaldet fejlede")
         return tekst
 
     nyt = _mekanisk_reparation("".join(dele).strip())

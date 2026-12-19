@@ -36,6 +36,16 @@ _Generate docs/reference/API_REFERENCE.md from the FastAPI app (ground truth)._
 | function | `render_md` | `(rows, source=…)` | — | [src](../../../scripts/api_reference_gen.py#L63) |
 | function | `main` | `()` | — | [src](../../../scripts/api_reference_gen.py#L74) |
 
+## `scripts/audit_chat_crypto_v2.py`
+_Read-only inventory of v2 ciphertext; never claims fleet rollback safety._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_quote` | `(identifier)` | — | [src](../../../scripts/audit_chat_crypto_v2.py#L13) |
+| function | `inspect_database` | `(path)` | — | [src](../../../scripts/audit_chat_crypto_v2.py#L17) |
+| function | `inspect_pastes` | `(path)` | — | [src](../../../scripts/audit_chat_crypto_v2.py#L37) |
+| function | `main` | `()` | — | [src](../../../scripts/audit_chat_crypto_v2.py#L61) |
+
 ## `scripts/batch_maaling_monitor.py`
 _Monitor paa vaerktoejer pr. agentisk runde. Tier medmindre tallet rykker._
 
@@ -356,6 +366,13 @@ _Udskudt genstart — vent til turen er SLUT, genstart saa._
 | function | `_fejlet` | `(waited, grund, run_id)` | Genstarten blev FORSOEGT og fejlede — `sudo` naegtet, systemd nede, timeout. | [src](../../../scripts/deferred_restart.py#L254) |
 | function | `main` | `(argv)` | — | [src](../../../scripts/deferred_restart.py#L274) |
 
+## `scripts/discord_dm_ingestion_preflight.py`
+_Inventory one owner-stamped DM; this command never authorizes activation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/discord_dm_ingestion_preflight.py#L12) |
+
 ## `scripts/dispatcher_adoption.py`
 _Bliver `call_loaded_tool` faktisk brugt? — tallet der afgør om fletten kan skæres._
 
@@ -493,22 +510,4 @@ _Find tests der går i stykker af sig selv når kalenderen skrider._
 |---|---|---|---|---|
 | function | `_koer` | `(spring, pytest_args)` | — | [src](../../../scripts/find_tidsbomber.py#L46) |
 | function | `main` | `()` | — | [src](../../../scripts/find_tidsbomber.py#L54) |
-
-## `scripts/forced_tool_choice_report.py`
-_Aflæs sonden: honorerer providerne ``tool_choice="required"``?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_rows` | `()` | — | [src](../../../scripts/forced_tool_choice_report.py#L42) |
-| function | `main` | `()` | — | [src](../../../scripts/forced_tool_choice_report.py#L65) |
-
-## `scripts/generate_puls_icons.py`
-_Render Jarvis Puls assets. Requires rsvg-convert and Pillow; run from any cwd._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `svg` | `(*, background=…, scale=…, phase=…, attention=…, rounded=…, radius=…)` | — | [src](../../../scripts/generate_puls_icons.py#L29) |
-| function | `notifikations_vektor` | `()` | Puls som Android-notifikationsikon — en monokrom silhuet. | [src](../../../scripts/generate_puls_icons.py#L46) |
-| function | `render` | `(dest, size, source)` | — | [src](../../../scripts/generate_puls_icons.py#L79) |
-| function | `main` | `()` | — | [src](../../../scripts/generate_puls_icons.py#L90) |
 

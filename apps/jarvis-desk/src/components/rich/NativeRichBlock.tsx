@@ -1,130 +1,27 @@
 import { FladeVaerktoejer } from './FladeVaerktoejer'
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { FladeTale, FladeTaleTekst, useErTaleVaert } from './fladeTale'
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { RenderAckContext } from '../../lib/renderAckContext'
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react'
 import { openExternalUrl } from '../../lib/host'
 import { interpolérUdtryk } from '../../lib/udtryk'
-import { kompilérFlade, type FladeProgram } from '../../lib/fladeProgram'
+import { parseNativeRichProgram, type NativeSpec } from './parseNativeRich'
+export { parseNativeRichProgram, parseNativeRichSpec } from './parseNativeRich'
+export type { NativeSpec } from './parseNativeRich'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../../lib/fladeVisning'
-import { hentWidgetNonce, hoejdeScript, medNonce } from './WidgetBlock'
+import { HtmlFlade } from './NativeHtmlFlade'
 import { logFlade } from '../../lib/fladeLog'
 import { WidgetPrompt } from './WidgetBlock'
 import type { ApiConfig } from '../../lib/api'
+import type { MessageVote, SurfaceVoteMap } from '../../lib/feedbackApi'
 import { gemFladeRevision, hentFladeRevision } from '../../lib/fladeRevision'
 import { DiffView } from './DiffView'
-import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fladeHandling'
-import { useWidgetPalet } from '../../lib/widgetPalet'
+import { beskrivUdfald, normalisérUdfald, type FladeUdfald, nodeNoegle } from '../../lib/fladeHandling'
 import { FladeDeferredTurnContext } from '../../lib/fladeDeferredTurn'
 import type { DeferredToolUdfald } from '../../lib/fladeHandling'
 
-type Json = Record<string, unknown>
-export type NativeSpec =
-  | { type: 'callout'; tone: 'info' | 'success' | 'warning' | 'danger'; title: string; body: string }
-  | { type: 'stats'; title: string; items: Array<{ label: string; value: string; detail: string }> }
-  | { type: 'timeline'; title: string; items: Array<{ time: string; title: string; detail: string; status: 'done' | 'current' | 'next' }> }
-  | { type: 'comparison'; title: string; columns: string[]; rows: Array<{ label: string; values: string[] }> }
-  | { type: 'choices'; title: string; options: Array<{ label: string; prompt: string }> }
-  | { type: 'tool'; title: string; tool: string; arguments: Record<string, unknown>; label: string }
-  | { type: 'location'; title: string; address: string; latitude?: number; longitude?: number }
-  // `control` (14/11-2026): den FØRSTE flade med lokal state. Slideren rykker
-  // uden at noget modelkald går ud — state bor i komponenten, ikke i samtalen.
-  //
-  // Forskellen til `choices` er hele pointen: `choices` er et SVAR der sendes
-  // tilbage og koster et helt run. `control` regner lokalt. `{bind}` i et
-  // tekstfelt interpoleres fra slidernes aktuelle værdi, så fladen kan svare
-  // «du har valgt 12» mens brugeren trækker — uden en tur til modellen.
-  | { type: 'control'; title: string; fields: Array<
-      | { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
-      | { kind: 'text'; text: string }
-    > }
-  // `scene` (2/12-2026): FRI GEOMETRI — den første flade hvor ÉN lokal
-  // tilstand driver fire ting samtidigt: tekst, beregning, farve og placering.
-  // `control` kunne interpolere et tal ind i en sætning; her flytter tallet
-  // selve formen. Geometrien er udtryksstrenge der først regnes i render, så
-  // `{vaegt * 0.6}` ændrer bredden mens håndtaget trækkes — uden et modelkald.
-  // Koordinaterne er normaliserede 0–100 på begge akser (`viewBox`).
-  | { type: 'scene'; title: string; fields: Array<
-      { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
-    >; elements: Array<{
-      kind: 'rect' | 'circle' | 'line' | 'text' | 'polygon'
-      x: string; y: string; w: string; h: string; r: string
-      hue: string; opacity: string; label: string
-      // Anden skive (4/12-2026): streg/fyld, transform og polygon. Tomme
-      // strenge = nøglen er ikke sat, så gamle scener renderer uændret.
-      stroke: string; fill: '' | 'solid' | 'none'; rotation: string; scale: string
-      points: Array<[string, string]>
-    }> }
-  // `html` (2/12-2026, Bjørn): «Giv DIL en html-type som widget kan». Den
-  // lukker det hul `scene` efterlod: scene tegner i et koordinatsystem med
-  // fire primitiver og kan ikke bære typografi, layout eller CSS. Her er
-  // `html` det FÆRDIGE dokument — pakket på serveren med CSP af
-  // `widget_dokument.pak`, så desk og mobil får samme bytes. Klienten sætter
-  // det blot i en sandkasse; den pakker ikke selv.
-  | { type: 'html'; title: string; html: string }
-  // `box` (14/11-2026): bærer børn og rendrer dem rekursivt, så en sammensat
-  // flade kan bygges uden modelkald. Kun rene bind-navne — ingen evaluator.
-  | { type: 'box'; title: string; children: NativeSpec[]; retning: 'kolonne' | 'raekke' | 'grid' }
-  // (14/11-2026) Katalogudvidelse, første bølge: fem typer valgt efter gevinst
-  // per risiko. Resten af de ~20 er bevidst IKKE bygget — de skal måles først.
-  //
-  // Rækkefølgen her er ikke kosmetisk: hver type SKAL have en tilsvarende gren
-  // i `core/services/jarvis_ui_guard.py::_diagnosticér`, ellers erklærer
-  // guarden den «død», erstatter den med en grå linje og fyrer et helt
-  // modelkald for at «rette» en flade der var korrekt skrevet.
-  | { type: 'keyvalue'; title: string; items: Array<{ key: string; value: string; detail: string }> }
-  | { type: 'progress'; title: string; items: Array<{ label: string; value: number; max: number; detail: string }> }
-  | { type: 'quote'; title: string; text: string; source: string; href: string }
-  | { type: 'code'; title: string; path: string; language: string; code: string; start: number }
-  | { type: 'tabs'; title: string; tabs: Array<{ label: string; children: NativeSpec[] }> }
-  // (14/11-2026) Anden bølge — de sidste fem. Rækkefølgen følger guarden, og af
-  // samme grund som der: en type uden en guard-gren erklæres død og koster et
-  // helt modelkald for at «rette» en flade der var korrekt skrevet.
-  //
-  // `table` er ikke det samme som en GFM-tabel i prosa. Forskellen er ikke
-  // udseendet men interaktionen: her kan læseren sortere lokalt.
-  | { type: 'table'; title: string; columns: string[]; rows: string[][] }
-  // `chart` er ikke `vis_graf`. Værktøjet tegner et billede og koster et run;
-  // denne tegner inline fra data der allerede står i svaret.
-  | { type: 'chart'; title: string; kind: 'line' | 'bar'; labels: string[]; series: Array<{ name: string; values: number[] }> }
-  // `form` bygger videre på `control`s state-lag: samme `bind`, flere felt-typer.
-  | { type: 'form'; title: string; fields: Array<
-      | { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
-      | { kind: 'select'; bind: string; label: string; options: string[]; value: string }
-      | { kind: 'toggle'; bind: string; label: string; value: boolean }
-      | { kind: 'text'; text: string }
-    > }
-  // `tree` er en FLAD liste med `depth` — ikke indlejrede børn. En indlejret form
-  // ville kræve en evaluator for at udlede indrykningen, og det er netop undgået.
-  | { type: 'tree'; title: string; items: Array<{ name: string; kind: 'dir' | 'file'; depth: number; note: string }> }
-  // `diff` genbruger `DiffView`, som selv regner diffen med `lib/diff.lineDiff`.
-  | { type: 'diff'; title: string; path: string; old: string; new: string }
-  // (14/11-2026) KATALOGETS FØRSTE SKABELON — valgt ved navn i stedet for
-  // komponeret fra bunden. Forskellen til `timeline` er ikke udseendet men
-  // semantikken: et forløb har en retning (done → current → next), en leverance
-  // har en TILSTAND — og `blokeret` er en førsteklasses tilstand med en årsag,
-  // ikke bare «ikke nået endnu». Hver post bærer et bevis, fordi en status uden
-  // bevis er en påstand. Skabelonen sparer den komposition jeg ellers bygger
-  // som box + stats + timeline hver gang jeg rapporterer en leverance.
-  | { type: 'leverance-status'; title: string; items: Array<{ label: string; status: 'leveret' | 'igang' | 'blokeret' | 'naeste'; bevis: string }> }
-  // Navngivne skabeloner (14/11-2026): `fil-diff`, `maaling-over-tid` og
-  // `beslutningsvalg` er genveje over de primitive typer, så jeg kan vælge et
-  // færdigt produkt ved navn i stedet for at komponere. De har bevidst INGEN
-  // plads i denne union: parseren udfolder dem til `diff`/`chart`/`choices`,
-  // så rendereren ser dem aldrig. Stod de her, ville de sidste grene i
-  // render-kæden skulle håndtere former der per definition er væk — og
-  // `location`-fallbacken ville fejle på en type den ikke kan få.
-
-/** Højeste dybde en `box` må stå i (toppen er dybde 1). En box i dybde 4
- *  afvises; blade (callout osv.) under en dybde-3-box er stadig fine. */
-const BOX_MAX_DYBDE = 3
-const BOX_MAX_BOERN = 8
-// Anden bølge (14/11-2026). Skal matche `_TABLE_MAX_*` m.fl. i
-// core/services/jarvis_ui_guard.py — ellers erklærer guarden en flade «ok»
-// som parseren derefter kasserer, og så er der ingen der kan se hvorfor.
-const TABLE_MAX_KOLONNER = 12
-const TABLE_MAX_RAEKKER = 100
-const CHART_MAX_SERIER = 4
-const CHART_MAX_PUNKTER = 40
-const TREE_MAX_DYBDE = 8
+const noAckSubscribe = () => () => {}
+const noAckSnapshot = () => 0
 
 /** Etiketten pr. leverance-tilstand. Bor her og ikke i render-grenen, så
  *  teksten og ikonet ikke kan drive fra hinanden. */
@@ -132,450 +29,28 @@ const LEVERANCE_ETIKET: Record<'leveret' | 'igang' | 'blokeret' | 'naeste', stri
   leveret: 'Leveret', igang: 'I gang', blokeret: 'Blokeret', naeste: 'Næste',
 }
 
-const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
-// `Number.isFinite` — ikke `typeof === 'number'`. Forskellen er målt: `NaN` og
-// `Infinity` ER tal for typeof, så de slap igennem og gav `<input type=range
-// value={NaN}>`, hvilket er en tavs tom slider. Ingen fejl, ingen flade.
-const tal = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null
-const list = (v: unknown, max: number): Json[] => Array.isArray(v)
-  ? v.filter((x): x is Json => Boolean(x) && typeof x === 'object' && !Array.isArray(x)).slice(0, max)
-  : []
 
-export function parseNativeRichSpec(code: string, delvis = false): NativeSpec | null {
-  return parseNativeRichProgram(code, delvis).spec
-}
-
-/** Compile-laget (DIL lag 3) + tolkning. `JSON.parse` er stadig den ENESTE der må kaste, og
- *  `kompilérFlade` fanger det. `delvis` er KUN sat mens blokken streames: halv JSON trunkeres
- *  til sidste komplette konstruktion (se `lib/delvisJson.ts`); uden for streaming må en
- *  ødelagt blok ikke blive til en halv flade. */
-export function parseNativeRichProgram(code: string, delvis = false): { spec: NativeSpec | null; program: FladeProgram | null } {
-  const program = kompilérFlade(code, delvis)
-  if (!program) return { spec: null, program: null }
-  return { spec: parseNode(program.rod, 1), program }
-}
-
-function parseNode(raw: unknown, depth: number): NativeSpec | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const node = raw as Json
-  return parseNodeObj(node, depth)
-}
-
-function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
-  const type = text(raw.type, 30)
-  const title = text(raw.title, 120)
-  if (type === 'box') {
-    if (depth > BOX_MAX_DYBDE) return null
-    const children = list(raw.children, BOX_MAX_BOERN)
-      .map((x) => parseNode(x, depth + 1))
-      .filter((x): x is NativeSpec => x !== null)
-    // `retning` er valgfri: kun `raekke`/`grid` kendes; alt andet = kolonne (gammel adfærd).
-    const r = text(raw.retning, 10)
-    const retning = r === 'raekke' || r === 'grid' ? r : 'kolonne'
-    return children.length ? { type, title, children, retning } : null
-  }
-  if (type === 'keyvalue') {
-    const items = list(raw.items, 12).map((x) => ({
-      key: text(x.key, 80) || text(x.label, 80), value: text(x.value, 240), detail: text(x.detail, 240),
-    })).filter((x) => x.key && x.value)
-    return items.length ? { type, title, items } : null
-  }
-  if (type === 'progress') {
-    const items = list(raw.items, 8).map((x) => {
-      const label = text(x.label, 120)
-      const value = tal(x.value)
-      const max = tal(x.max) ?? 100
-      // Samme værn som slideren: et `value` der ikke er et endeligt tal giver
-      // en bjælke med `width: NaN%` — usynlig, uden nogen fejl nogen steder.
-      if (!label || value === null || max <= 0) return null
-      return { label, value, max, detail: text(x.detail, 240) }
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    return items.length ? { type, title, items } : null
-  }
-  if (type === 'quote') {
-    const body = text(raw.text, 2000)
-    return body ? { type, title, text: body, source: text(raw.source, 200), href: text(raw.href, 500) } : null
-  }
-  if (type === 'code') {
-    const kode = text(raw.code, 8000)
-    if (!kode) return null
-    const start = tal(raw.start)
-    return {
-      type, title, code: kode, path: text(raw.path, 300), language: text(raw.language, 30),
-      start: start !== null && start > 0 ? Math.floor(start) : 1,
-    }
-  }
-  if (type === 'tabs') {
-    if (depth > BOX_MAX_DYBDE) return null
-    const tabs = list(raw.tabs, 5).map((x) => ({
-      label: text(x.label, 60),
-      children: list(x.children, BOX_MAX_BOERN)
-        .map((c) => parseNode(c, depth + 1))
-        .filter((c): c is NativeSpec => c !== null),
-    })).filter((x) => x.label && x.children.length)
-    // Én fane er ikke faner — det er en box med en knap. Samme regel som guarden.
-    return tabs.length >= 2 ? { type, title, tabs } : null
-  }
-  if (type === 'callout') {
-    const body = text(raw.body, 1200)
-    const tone = ['info', 'success', 'warning', 'danger'].includes(String(raw.tone))
-      ? String(raw.tone) as 'info' | 'success' | 'warning' | 'danger' : 'info'
-    if (!title && !body) return null
-    return { type, tone, title, body }
-  }
-  if (type === 'stats') {
-    const items = list(raw.items, 8).map((x) => ({ label: text(x.label, 80), value: text(x.value, 120), detail: text(x.detail, 240) }))
-      .filter((x) => x.label && x.value)
-    return items.length ? { type, title, items } : null
-  }
-  if (type === 'timeline') {
-    const items = list(raw.items, 12).map((x) => ({
-      time: text(x.time, 60), title: text(x.title, 120), detail: text(x.detail, 500),
-      status: ['done', 'current', 'next'].includes(String(x.status)) ? x.status as 'done' | 'current' | 'next' : 'next',
-    })).filter((x) => x.title)
-    return items.length ? { type, title, items } : null
-  }
-  if (type === 'comparison') {
-    const columns = Array.isArray(raw.columns) ? raw.columns.map((x) => text(x, 80)).filter(Boolean).slice(0, 4) : []
-    // 30/10-2026: PAD i stedet for at kassere.
-    //
-    // Før krævede hver række PRÆCIS `columns.length` values. Manglede én, blev
-    // rækken filtreret væk; manglede de alle, blev HELE fladen kasseret og
-    // erstattet af en placeholder der aldrig forsvandt. Målt i
-    // `state/flade_log.jsonl`: 34 flader med fuldt gyldig JSON blev smidt væk
-    // alene på denne regel — de så rigtige ud for mig, var døde for ham.
-    //
-    // En tom celle er ærlig. En forsvundet flade er ikke.
-    const rows = list(raw.rows, 12).map((x) => {
-      const givne = Array.isArray(x.values) ? x.values.map((v) => text(v, 240)) : []
-      return {
-        label: text(x.label, 100),
-        values: Array.from({ length: columns.length }, (_, i) => givne[i] ?? ''),
-      }
-    }).filter((x) => x.label && x.values.some(Boolean))
-    return columns.length >= 2 && rows.length ? { type, title, columns, rows } : null
-  }
-  if (type === 'choices') {
-    const options = list(raw.options, 6).map((x) => ({ label: text(x.label, 100), prompt: text(x.prompt, 1000) }))
-      .filter((x) => x.label && x.prompt)
-    return options.length ? { type, title, options } : null
-  }
-  if (type === 'tool') {
-    const tool = text(raw.tool, 120)
-    const label = text(raw.label, 120)
-    const args = raw.arguments
-    return tool && label && args && typeof args === 'object' && !Array.isArray(args)
-      ? { type, title, tool, arguments: args as Record<string, unknown>, label }
-      : null
-  }
-  if (type === 'location') {
-    const address = text(raw.address, 300)
-    const latitude = typeof raw.latitude === 'number' && raw.latitude >= -90 && raw.latitude <= 90 ? raw.latitude : undefined
-    const longitude = typeof raw.longitude === 'number' && raw.longitude >= -180 && raw.longitude <= 180 ? raw.longitude : undefined
-    return address || (latitude !== undefined && longitude !== undefined) ? { type, title, address, latitude, longitude } : null
-  }
-  if (type === 'control') {
-    // Felt uden `bind` filtreres væk: uden en nøgle at binde til er der intet
-    // at holde state i, og feltet ville se interaktivt ud uden at være det.
-    const fields = list(raw.fields, 8).map((x) => {
-      if (text(x.kind, 20) === 'text') {
-        const t = text(x.text, 600)
-        return t ? { kind: 'text' as const, text: t } : null
-      }
-      const bind = text(x.bind, 40)
-      const label = text(x.label, 120)
-      if (!bind || !label) return null
-      const min = tal(x.min)
-      const max = tal(x.max)
-      // Et ulovligt interval er en død slider — kassér feltet, ikke fladen.
-      if (min === null || max === null || max <= min) return null
-      const step = tal(x.step)
-      const raaVaerdi = tal(x.value) ?? min
-      return {
-        kind: 'slider' as const, bind, label, min, max,
-        step: step !== null && step > 0 ? step : 1,
-        // Klemt ind i intervallet: en `value` uden for [min,max] giver et
-        // håndtag der står forkert i forhold til det tal der vises.
-        value: Math.min(max, Math.max(min, raaVaerdi)),
-      }
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    // Mindst ÉN slider: uden et `bind` er der ingen lokal state, og fladen ville
-    // være ren tekst forklædt som en kontrol. Det er hele pointen med typen.
-    return fields.some((f) => f.kind === 'slider') ? { type, title, fields } : null
-  }
-  if (type === 'scene') {
-    // (2/12-2026) Fri geometri. Værdierne gemmes som UDTRYKSTRENGE og regnes
-    // først i render — ellers ville `{vaegt * 0.6}` være fastfrosset til den
-    // værdi fladen kom med, og slideren ville ikke flytte noget.
-    const fields = list(raw.fields, 8).map((x) => {
-      const bind = text(x.bind, 40)
-      const label = text(x.label, 120)
-      if (!bind || !label) return null
-      const min = tal(x.min)
-      const max = tal(x.max)
-      if (min === null || max === null || max <= min) return null
-      const step = tal(x.step)
-      const raaVaerdi = tal(x.value) ?? min
-      return {
-        kind: 'slider' as const, bind, label, min, max,
-        step: step !== null && step > 0 ? step : 1,
-        value: Math.min(max, Math.max(min, raaVaerdi)),
-      }
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    // Et tal og en udtryksstreng behandles ens: begge bliver til tekst der
-    // senere går gennem `interpolérUdtryk`. En rå `50` er så et udtryk uden
-    // krøllede parenteser, og evaluatoren lader den stå urørt.
-    const udtryk = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : text(v, 200))
-    const elements = list(raw.elements, 40).map((x) => {
-      const art = text(x.kind, 10)
-      if (art !== 'rect' && art !== 'circle' && art !== 'line' && art !== 'text' && art !== 'polygon') return null
-      // `points` er par af tal/udtryk. Mindre end tre brugbare par er ingen
-      // polygon: guarden afviser den, og klienten tegner den heller ikke.
-      const points: Array<[string, string]> = (Array.isArray(x.points) ? x.points : []).slice(0, 12)
-        .filter((p): p is unknown[] => Array.isArray(p) && p.length === 2)
-        .map((p) => [udtryk(p[0]), udtryk(p[1])] as [string, string])
-      if (art === 'polygon' && points.length < 3) return null
-      const fyld = text(x.fill, 5)
-      return {
-        kind: art as 'rect' | 'circle' | 'line' | 'text' | 'polygon',
-        x: udtryk(x.x), y: udtryk(x.y), w: udtryk(x.w), h: udtryk(x.h), r: udtryk(x.r),
-        hue: udtryk(x.hue), opacity: udtryk(x.opacity), label: text(x.label, 200),
-        stroke: udtryk(x.stroke), fill: (fyld === 'solid' || fyld === 'none' ? fyld : '') as '' | 'solid' | 'none',
-        rotation: udtryk(x.rotation), scale: udtryk(x.scale), points,
-      }
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    // Samme gate som `control`: uden en slider er der ingen state at drive
-    // formen med, og uden elementer er der intet at tegne.
-    return fields.some((f) => f.kind === 'slider') && elements.length
-      ? { type, title, fields, elements }
-      : null
-  }
-  if (type === 'table') {
-    // Kolonnerne klippes FØRST, og rækkerne klippes til samme længde. Ellers
-    // ville en række med flere celler end kolonner forskubbe alt til højre, så
-    // tal stod under den forkerte overskrift — værre end at vise færre kolonner.
-    const columns = (Array.isArray(raw.columns) ? raw.columns : [])
-      .map((k) => text(k, 80)).filter(Boolean).slice(0, TABLE_MAX_KOLONNER)
-    if (!columns.length) return null
-    const rows = (Array.isArray(raw.rows) ? raw.rows : [])
-      .filter((r): r is unknown[] => Array.isArray(r))
-      .map((r) => r.slice(0, columns.length).map((c) => text(c, 300)))
-      .filter((r) => r.length === columns.length)
-      .slice(0, TABLE_MAX_RAEKKER)
-    return rows.length ? { type, title, columns, rows } : null
-  }
-  if (type === 'chart') {
-    // Ét kanonisk skema (1/12-2026): serien hedder `values`, x-aksen hedder
-    // `xLabels`. `points` og `labels` accepteres som aliaser, så flader skrevet
-    // før ensretningen ikke dør — og så prompt, guard og renderer aldrig igen
-    // kan modsige hinanden om det samme felt.
-    const labels = (Array.isArray(raw.xLabels) ? raw.xLabels : Array.isArray(raw.labels) ? raw.labels : [])
-      .map((l) => text(l, 40)).slice(0, CHART_MAX_PUNKTER)
-    const series = list(raw.series, CHART_MAX_SERIER).map((s) => ({
-      name: text(s.name, 60),
-      // `tal()` kasserer NaN/Infinity. Uden det ville SVG'en tegne en streg der
-      // knækkede usynligt: den springer ugyldige punkter over uden at fejle.
-      values: (Array.isArray(s.values) ? s.values : Array.isArray(s.points) ? s.points : [])
-        .map((v) => tal(v)).filter((v): v is number => v !== null).slice(0, CHART_MAX_PUNKTER),
-    })).filter((s) => s.values.length >= 2)
-    if (!series.length) return null
-    const kind = text(raw.kind, 10) === 'bar' ? 'bar' as const : 'line' as const
-    return { type, title, kind, labels, series }
-  }
-  if (type === 'form') {
-    const fields = list(raw.fields, 10).map((x) => {
-      const art = text(x.kind, 20)
-      if (art === 'text') {
-        const t = text(x.text, 600)
-        return t ? { kind: 'text' as const, text: t } : null
-      }
-      const bind = text(x.bind, 40)
-      const label = text(x.label, 120)
-      if (!bind || !label) return null
-      if (art === 'slider') {
-        const min = tal(x.min)
-        const max = tal(x.max)
-        if (min === null || max === null || max <= min) return null
-        const step = tal(x.step)
-        const raa = tal(x.value) ?? min
-        return {
-          kind: 'slider' as const, bind, label, min, max,
-          step: step !== null && step > 0 ? step : 1,
-          value: Math.min(max, Math.max(min, raa)),
-        }
-      }
-      if (art === 'select') {
-        const options = (Array.isArray(x.options) ? x.options : [])
-          .map((o) => text(o, 80)).filter(Boolean).slice(0, 12)
-        if (options.length < 2) return null
-        const val = text(x.value, 80)
-        // Falder tilbage til første mulighed: en `value` der ikke findes i
-        // listen ville give et `<select>` uden valgt punkt, altså en tom rude.
-        return { kind: 'select' as const, bind, label, options, value: options.includes(val) ? val : options[0] ?? '' }
-      }
-      if (art === 'toggle') return { kind: 'toggle' as const, bind, label, value: x.value === true }
-      return null
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    // Mindst ét felt med `bind`: ellers er der ingen lokal state, og fladen
-    // ville være ren tekst forklædt som en formular — samme regel som control.
-    return fields.some((f) => f.kind !== 'text') ? { type, title, fields } : null
-  }
-  if (type === 'tree') {
-    const items = list(raw.items, 60).map((x) => {
-      const name = text(x.name, 200)
-      if (!name) return null
-      const d = tal(x.depth)
-      // Ulovlig dybde klippes til 0 i stedet for at kassere rækken: navnet er
-      // stadig sandt, og en rod der mangler ville gøre træet sværere at læse.
-      const depth = d !== null && d >= 0 && d <= TREE_MAX_DYBDE ? Math.floor(d) : 0
-      return {
-        name, depth, note: text(x.note, 160),
-        kind: text(x.kind, 10) === 'dir' ? 'dir' as const : 'file' as const,
-      }
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    return items.length ? { type, title, items } : null
-  }
-  if (type === 'diff') {
-    const foer = text(raw.old, 20000)
-    const efter = text(raw.new, 20000)
-    if (!foer && !efter) return null
-    return { type, title, path: text(raw.path, 300), old: foer, new: efter }
-  }
-  // Skabelon-aliaser: navnet er genvejen, formen er den primitive types.
-  // Ukendt indhold falder tilbage til null, så en tom skabelon ikke tegnes
-  // som en tom ramme — samme degradering som de primitive grene.
-  if (type === 'fil-diff') {
-    const foer = text(raw.old, 20000)
-    const efter = text(raw.new, 20000)
-    if (!foer && !efter) return null
-    return { type: 'diff', title: text(raw.title, 200), path: text(raw.path, 300), old: foer, new: efter }
-  }
-  if (type === 'maaling-over-tid') {
-    const series = list(raw.series, 4).map((x) => {
-      const name = text(x.name, 80)
-      // Guarden erklærer aliaset brugbart ud fra `values` og falder ellers
-      // tilbage til `points`; parseren skal bruge præcis samme rækkefølge.
-      const raekke = Array.isArray(x.values) ? x.values : (Array.isArray(x.points) ? x.points : [])
-      const values = raekke
-        .map((v) => tal(v)).filter((v): v is number => v !== null).slice(0, CHART_MAX_PUNKTER)
-      // Et enkelt punkt tegner ingen udvikling over tid. Derfor følger
-      // aliaset guardens mindst-to-regel frem for chartets tidligere tomme prik.
-      return values.length >= 2 ? { name, values } : null
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    if (!series.length) return null
-    const xLabels = Array.isArray(raw.xLabels)
-      ? raw.xLabels.map((v) => text(v, 40)).slice(0, CHART_MAX_PUNKTER)
-      : []
-    return { type: 'chart', title: text(raw.title, 200), kind: 'line', labels: xLabels, series }
-  }
-  if (type === 'beslutningsvalg') {
-    const options = list(raw.options, 6).map((x) => {
-      const label = text(x.label, 120)
-      if (!label) return null
-      return { label, prompt: text(x.prompt, 500) }
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    if (!options.length) return null
-    return { type: 'choices', title: text(raw.title, 200), options }
-  }
-  if (type === 'leverance-status') {
-    // Ukendt `status` degraderer til `naeste` i stedet for at kassere posten:
-    // en post uden sin etiket er stadig læsbar, en forsvundet post er ikke.
-    // Samme valg som `comparison`-paddingen (30/10-2026).
-    const items = list(raw.items, 12).map((x) => {
-      const label = text(x.label, 120)
-      if (!label) return null
-      const status = ['leveret', 'igang', 'blokeret', 'naeste'].includes(String(x.status))
-        ? String(x.status) as 'leveret' | 'igang' | 'blokeret' | 'naeste'
-        : 'naeste'
-      return { label, status, bevis: text(x.bevis, 300) }
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    return items.length ? { type, title, items } : null
-  }
-  if (type === 'html') {
-    // Dokumentet er allerede pakket af serveren (CSP + wrapper). Vi kræver
-    // kun at der ER et dokument — en tom streng ville give en tom iframe,
-    // hvilket er samme tavse fallback som en tom beholder.
-    const doc = typeof raw.html === 'string' ? raw.html : ''
-    if (!doc.trim()) return null
-    return { type: 'html', title: text(raw.title, 200), html: doc }
-  }
-  return null
-}
-
-/** `html`-fladen: et server-pakket dokument i en sandkasse.
- *
- *  Tre ting den IKKE gør, og hvorfor:
- *  - Den pakker ikke selv. Dokumentet kommer færdigt fra serveren, så desk og
- *    mobil får samme bytes og samme CSP. En CSP glemt i én klient ville være
- *    et hul kun på den flade.
- *  - Den bruger ikke `dangerouslySetInnerHTML`. Dokumentet går i `srcdoc` på
- *    en iframe med `sandbox="allow-scripts"` — uden `allow-same-origin`, som
- *    sammen med `allow-scripts` ville ophæve sandkassen.
- *  - Den har ingen fast højde. En iframe har ingen indholds-højde udefra, så
- *    dokumentet melder sin egen via `HOEJDE_SCRIPT` — samme script som
- *    widget-vejen, så der ikke findes to kopier der kan drive fra hinanden.
- */
-function HtmlFlade({ spec }: { spec: { title: string; html: string } }) {
-  const iframe = useRef<HTMLIFrameElement | null>(null)
-  const [hoejde, setHoejde] = useState(160)
-  const [nonce, setNonce] = useState('')
-  useEffect(() => {
-    let levende = true
-    hentWidgetNonce().then((n) => { if (levende) setNonce(n) }).catch(() => {})
-    return () => { levende = false }
-  }, [])
-  // Paletten ind i dokumentet: efter load og når accent/tema skifter.
-  useWidgetPalet(iframe, nonce)
-  useEffect(() => {
-    function paaBesked(e: MessageEvent) {
-      // Kun VORES egen iframe må sætte højden. Et andet vindue må ikke kunne
-      // ændre layoutet i tråden.
-      if (!iframe.current || e.source !== iframe.current.contentWindow) return
-      const d = e.data
-      if (!d || typeof d !== 'object' || d.type !== 'jarvis-widget-hoejde') return
-      const h = Number(d.hoejde)
-      // Under 48 px er ikke en lille flade — det er endnu ingen måling.
-      if (!Number.isFinite(h) || h < 48) return
-      setHoejde(Math.min(Math.round(h), 100_000))
-    }
-    window.addEventListener('message', paaBesked)
-    return () => window.removeEventListener('message', paaBesked)
-  }, [])
-  return <section className="native-rich native-html" aria-label={spec.title || 'Flade'}>
-    <Heading title={spec.title} />
-    <iframe
-      ref={iframe}
-      className="native-html-ramme"
-      title={spec.title || 'flade'}
-      sandbox="allow-scripts"
-      referrerPolicy="no-referrer"
-      loading="lazy"
-      srcDoc={medNonce(spec.html + hoejdeScript(0), nonce)}
-      style={{ width: '100%', height: hoejde, border: 0, display: 'block' }}
-    />
-  </section>
-}
+// Tekst kun for hjælpeteknologi: klippet til ét punkt, men stadig i tilgængelighedstræet.
+const SKJULT_TIL_SKAERMLAESER = {
+  position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, overflow: 'hidden',
+  clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
+} as const
 
 function Heading({ title }: { title: string }) { return title ? <h4 className="native-rich-title">{title}</h4> : null }
 
-/** Må `control`-fladen vises her? (14/11-2026)
- *
- *  Default er NEJ. Fladen er delt: `BlocksRenderer` bruges både af
- *  `ChatFlowPresentation` (chat mode) og af `RaekkeTranskript` (code mode), så
- *  uden en gate ville slideren også dukke op i maskinrummet. En default der
- *  lukker ude er den eneste sikre retning — glemmer nogen at sætte flaget,
- *  forsvinder fladen i stedet for at dukke op det forkerte sted. */
+/** Må `control` og `form` vises her? Chat og Code giver eksplicit tilladelse;
+ *  andre visninger skal selv vælge det. Default er lukket. */
 export const FladeKontrolContext = createContext(false)
 
 /** G5 lag 2: API-config til flade-revisioner.
  *
  *  `NativeRichBlock` fik før kun `code` og `streaming` — den kunne ikke tale
- *  med serveren. Config kommer fra `ChatFlowPresentation`, som allerede har
- *  den, og føres herned gennem en kontekst frem for som prop: fladen kan
+ *  med serveren. Config kommer fra Chat- eller Code-visningen og føres
+ *  herned gennem en kontekst frem for som prop: fladen kan
  *  sidde dybt i et træ, og hver mellemled skulle ellers bære den videre.
  *
  *  Default er `undefined`, og så gemmer fladen intet. Det er den sikre
- *  retning: en flade uden config (code mode, tests, harness) skal ikke
+ *  retning: en flade uden config (f.eks. tests eller harness) skal ikke
  *  skrive til en historik den ikke er en del af. */
 export const FladeApiContext = createContext<ApiConfig | undefined>(undefined)
 
@@ -598,6 +73,8 @@ export interface FladePraesentation {
   sessionId: string
   beskedId: string
   instans: string
+  /** Positionsbaseret stemme-identitet (række 83) når blokken ikke har et blokId. */
+  stemmeInstans?: string
 }
 export const FladePraesentationContext = createContext<FladePraesentation | undefined>(undefined)
 
@@ -618,11 +95,31 @@ export const FladeRollbackContext = createContext<
   { current: FladeRollbackHandtag | null } | undefined
 >(undefined)
 
+/**
+ * Flade-scopet stemmekanal (række 83): ejes af samtalevisningen (én GET pr.
+ * session via `useFladeStemmer`), aldrig af den enkelte flade. Default er
+ * `undefined` (fail-closed) så isolerede flade-tests uden session ikke får
+ * ekstra knapper eller netværkskald ved mount.
+ */
+export interface FladeStemmerKanal {
+  votes: SurfaceVoteMap
+  stem: (
+    messageId: string,
+    surfaceId: string,
+    vote: MessageVote,
+    revision?: number,
+    surfaceType?: string,
+  ) => Promise<boolean>
+}
+export const FladeStemmerContext = createContext<FladeStemmerKanal | undefined>(undefined)
+
 export function NativeRichBlock({
   code,
   hostMessageIsStreaming = false,
   fallbackNode = null,
   fladeInstans = '',
+  fladeStemmeInstans = '',
+  renderSource,
 }: {
   code: string
   /** Beskeden fladen sidder i streamer stadig. Kilden regnes som streamende indtil JSON'en er komplet. */
@@ -631,6 +128,9 @@ export function NativeRichBlock({
   fallbackNode?: ReactNode
   /** Beskedens blok-identitet — fladens plads blandt beskedens flader. */
   fladeInstans?: string
+  /** Positionsbaseret fallback der kun må bære stemmen, ikke revisioner. */
+  fladeStemmeInstans?: string
+  renderSource?: { turn: string; blockIndex: number; start: number; end: number }
 }) {
   // DIL lag 4. Et nyt program der fejler lader det SIDST VIRKENDE stå.
   const { spec: ny, program } = parseNativeRichProgram(code, hostMessageIsStreaming)
@@ -649,7 +149,29 @@ export function NativeRichBlock({
   // blokkens egen identitet, så to identiske flader i samme besked ikke deler
   // historik.
   const ydrePraesentation = useContext(FladePraesentationContext)
+  // Én delt tale-region pr. dokument (række 71): se fladeTale.tsx for de målte tal.
+  const taleVaert = useErTaleVaert()
   const domRef = useRef<HTMLDivElement | null>(null)
+  const ack = useContext(RenderAckContext)
+  const ackVersion = useSyncExternalStore(ack?.subscribe ?? noAckSubscribe, ack?.snapshot ?? noAckSnapshot)
+  useEffect(() => {
+    if (!ack || !renderSource) return
+    if (!ny) {
+      // Only a complete JSON document is a definitive parser failure; an
+      // incomplete paced source remains unknown until its offer can match.
+      try { JSON.parse(code) } catch { return }
+      ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+      return
+    }
+    if (!program || program.trunkeret || visning.fallback || !domRef.current?.isConnected) return
+    // The HTML renderer is deliberately unavailable until its network
+    // boundary is enforced; mounting its placeholder is not a render success.
+    if (ny.type === 'html') {
+      ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+      return
+    }
+    ack.mounted(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+  }, [ack, ackVersion, renderSource?.turn, renderSource?.blockIndex, renderSource?.start, renderSource?.end, code, ny, program, visning.fallback])
   // Ét handtag pr. flade-instans: FladeNode skriver sin «anvend revision»
   // her, og værktøjslinjen kalder det efter en accepteret rollback.
   const rollbackHandtag = useRef<FladeRollbackHandtag | null>(null)
@@ -668,7 +190,8 @@ export function NativeRichBlock({
     }
   }, [afsluttet, code]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!visning.spec) return <>{fallbackNode}</>
+  const recoveryUnavailable = Boolean(ack && renderSource && ack.unavailableFor(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn))
+  if (!visning.spec) return <>{fallbackNode}{recoveryUnavailable && <p role="status">Fladen kunne ikke gendannes. Prøv igen senere.</p>}</>
   const status = fladeStatus({
     isSourceStreaming,
     hostMessageIsStreaming,
@@ -680,12 +203,17 @@ export function NativeRichBlock({
   const nøgle = sidst.current?.code ?? code
   return (
     <>
-      <div className="flade-ankomst" key={nøgle} ref={domRef}>
+      <div className="flade-ankomst" key={nøgle} ref={domRef}
+        data-flade-noder={JSON.stringify(toolNoegler(redigeret ?? visning.spec))}>
         <FladeRollbackContext.Provider value={rollbackHandtag}>
           <FladePraesentationContext.Provider
             value={
               ydrePraesentation
-                ? { ...ydrePraesentation, instans: fladeInstans || ydrePraesentation.instans }
+                ? {
+                    ...ydrePraesentation,
+                    instans: fladeInstans || ydrePraesentation.instans,
+                    stemmeInstans: fladeStemmeInstans || fladeInstans || ydrePraesentation.instans,
+                  }
                 : undefined
             }
           >
@@ -700,9 +228,33 @@ export function NativeRichBlock({
           </FladePraesentationContext.Provider>
         </FladeRollbackContext.Provider>
       </div>
-      {status ? <div className="flade-status" role="status" aria-live="polite">{status}</div> : null}
+      {status ? <div className="flade-status">{status}</div> : null}
+      <FladeTaleTekst tekst={status ?? ''} />
+      {taleVaert ? <FladeTale /> : null}
+      {recoveryUnavailable && <p role="status">Fladen kunne ikke gendannes. Prøv igen senere.</p>}
     </>
   )
+}
+
+/** Nøglerne for fladens tool-noder, også i faner der ikke er fremme. */
+function toolNoegler(spec: NativeSpec): string[] {
+  if (spec.type === 'tool') return [nodeNoegle(spec.sti, spec.tool, spec.arguments)]
+  if (spec.type === 'box') return spec.children.flatMap(toolNoegler)
+  if (spec.type === 'tabs') return spec.tabs.flatMap((t) => t.children.flatMap(toolNoegler))
+  return []
+}
+
+/** Antal identiske noder i beskedens TIDLIGERE flader. Uden besked-rod: ukendt. */
+function nodeOrdinal(knap: Element, noegle: string): number | undefined {
+  const rod = knap.closest('.chat-flow')
+  const egen = knap.closest('[data-flade-noder]')
+  if (!rod || !egen) return undefined
+  let antal = 0
+  for (const flade of rod.querySelectorAll('[data-flade-noder]')) {
+    if (flade === egen) break
+    antal += (JSON.parse(flade.getAttribute('data-flade-noder') ?? '[]') as string[]).filter((k) => k === noegle).length
+  }
+  return antal
 }
 
 // Én node i fladetræet. Hver node er sin EGEN komponent med sine egne hooks,
@@ -742,6 +294,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   // beholder sin lokale state, men brugeren skal kunne SE at den ikke blev
   // gemt — ellers ser et tabt gem ud som et gemt gem.
   const [revisionsKonflikt, setRevisionsKonflikt] = useState(false)
+  const [revisionUtilgaengelig, setRevisionUtilgaengelig] = useState(false)
   // `gemtRevision` vises som et lille mærke: en flade der gemmer sig selv skal
   // kunne ses at have gjort det, ellers er historikken usynlig for brugeren.
   // Gemmet er debounced: en slider der trækkes hen over 40 trin ville ellers
@@ -768,6 +321,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     void (async () => {
       const fundet = await hentFladeRevision(apiConfig, spec.type, revisionsBinds, {
         identitet: { sessionId: pSes, beskedId: pBes, instans: pIns },
+        onUtilgaengelig: () => { if (!afbrudt) setRevisionUtilgaengelig(true) },
       })
       if (afbrudt) return
       if (fundet) {
@@ -793,6 +347,11 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   // sig selv uden et modelkald — det er hele pointen i G5.
   const gemState = (naeste: Record<string, number | string | boolean>) => {
     if (!apiConfig || !revisionsBinds) return
+    if (!revisionHentet) {
+      setRevisionUtilgaengelig(true)
+      return
+    }
+    if (revisionUtilgaengelig) return
     // GPT's review 8/12-2026: POST sendte kun de ÆNDREDE nøgler mens GET læste
     // alle. En revision der kun bærer den flyttede slider er en halv flade ved
     // hentning. Vi sender derfor et fuldt øjebliksbillede af alle bind.
@@ -811,8 +370,10 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           // fane, og den nyeste revision ville blive overskrevet i tavshed.
           expectedBaseRevision: gemtRevisionRef.current,
           onKonflikt: () => setRevisionsKonflikt(true),
+          onUtilgaengelig: () => setRevisionUtilgaengelig(true),
         })
         if (gemt) {
+          setRevisionUtilgaengelig(false)
           setRevisionsKonflikt(false)
           gemtRevisionRef.current = gemt.revision
           setGemtRevision(gemt.revision)
@@ -909,12 +470,14 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         onClick={() => tryk(x.prompt)}
       >{x.label}</button>)}</div>
       {fejlTekst && <p className="native-handling-fejl" role="note">{fejlTekst}</p>}
+      <FladeTaleTekst tekst={fejlTekst} høflighed="assertive" />
     </section>
   }
   if (spec.type === 'tool') {
     if (!kontrolTilladt) return null
-    const kør = async () => {
+    const kør = async (knap: Element) => {
       if (!deferred || toolKoerer) return
+      const ordinal = nodeOrdinal(knap, nodeNoegle(spec.sti, spec.tool, spec.arguments))
       setToolKoerer(true)
       const udfald = await deferred.run({
         address: {
@@ -926,29 +489,29 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         },
         tool: spec.tool,
         arguments: spec.arguments,
+        node: { sti: spec.sti, ordinal },
       })
       setToolUdfald(udfald)
-      if (udfald.status === 'delivered') {
-        setToolResultat(udfald.result)
-        setToolRevision(udfald.address.contentRevision)
-      }
+      if (udfald.status === 'delivered') setToolResultat(udfald.result)
+      // Også et afslag bærer serverens revision; ellers er næste tryk forældet.
+      setToolRevision(udfald.address?.contentRevision ?? toolRevision)
       setToolKoerer(false)
     }
     const fejl = toolUdfald?.status === 'failed' ? beskrivUdfald(toolUdfald) : ''
     return <section className="native-rich native-card native-tool" aria-label={spec.title || spec.label}>
       <Heading title={spec.title} />
-      <button type="button" disabled={toolKoerer || !deferred} onClick={() => void kør()}>
+      <button type="button" disabled={toolKoerer || !deferred} onClick={(e) => void kør(e.currentTarget)}>
         {toolKoerer ? 'Arbejder…' : spec.label}
       </button>
-      {toolResultat !== null && <pre data-content-revision={toolRevision}>{JSON.stringify(toolResultat, null, 2)}</pre>}
+      {toolResultat !== null && <p style={{ whiteSpace: 'pre-line' }} data-content-revision={toolRevision}>{typeof toolResultat === 'string' ? toolResultat : JSON.stringify(toolResultat, null, 2)}</p>}
       {fejl && <p className="native-handling-fejl" role="note">{fejl}</p>}
+      <FladeTaleTekst tekst={fejl} høflighed="assertive" />
       {toolUdfald?.status === 'failed' && toolUdfald.retryable
-        && <button type="button" onClick={() => void kør()}>Prøv igen</button>}
+        && <button type="button" onClick={(e) => void kør(e.currentTarget)}>Prøv igen</button>}
     </section>
   }
   if (spec.type === 'control') {
-    // Gaten: code mode må ikke se den. Default er falsk (se
-    // `FladeKontrolContext`), så kun chat-visningen sætter flaget.
+    // Visningen skal eksplicit give adgang; default er lukket.
     if (!kontrolTilladt) return null
     // Sliderens værdi: lokal state først, ellers den værdi fladen kom med.
     // Der er ingen `useEffect` der synkroniserer — state ER sandheden så snart
@@ -993,13 +556,14 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           </label>
         ) : <p key={`t-${i}`}>{interpolér(f.text)}</p>)}
       </div>
+      {revisionUtilgaengelig && <p className="native-control-gemt" role="status">Revisionshistorik er midlertidigt utilgængelig. Ændringer gemmes ikke.</p>}
       {revisionsKonflikt && (
         <p className="native-control-gemt" role="status">
           Ikke gemt — fladen er ændret et andet sted. Dine værdier står stadig her.
         </p>
       )}
-      {gemtRevision !== null && !revisionsKonflikt && (
-        <p className="native-control-gemt" aria-live="polite">Gemt som revision {gemtRevision}</p>
+      {gemtRevision !== null && !revisionsKonflikt && !revisionUtilgaengelig && (
+        <p className="native-control-gemt" aria-live="polite">Gemt</p>
       )}
     </section>
   }
@@ -1227,13 +791,31 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     if (!aktiv) return null
     return <section className="native-rich native-tabs" aria-label={spec.title || 'Faner'}>
       <Heading title={spec.title} />
-      <div className="native-tabs-liste" role="tablist">
+      <div className="native-tabs-liste" role="tablist" aria-label={spec.title || 'Faner'}
+        onKeyDown={(e) => {
+          // ARIA tabs-mønstret (acceptscenarie 71): piletaster, Home og End
+          // flytter valget og fokus; kun den valgte fane står i tab-rækkefølgen.
+          const n = spec.tabs.length
+          const naeste = e.key === 'ArrowRight' ? (idx + 1) % n
+            : e.key === 'ArrowLeft' ? (idx - 1 + n) % n
+            : e.key === 'Home' ? 0
+            : e.key === 'End' ? n - 1
+            : -1
+          if (naeste < 0) return
+          e.preventDefault()
+          setValgtFane(naeste)
+          const knapper = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')
+          knapper[naeste]?.focus()
+        }}>
         {spec.tabs.map((t, i) => <button type="button" role="tab" key={`${t.label}-${i}`}
-          aria-selected={i === idx} className={i === idx ? 'native-tab aktiv' : 'native-tab'}
+          id={`${widgetInstanceId}-fane-${i}`} aria-controls={`${widgetInstanceId}-panel`}
+          aria-selected={i === idx} tabIndex={i === idx ? 0 : -1}
+          className={i === idx ? 'native-tab aktiv' : 'native-tab'}
           onClick={() => setValgtFane(i)}>{t.label}</button>)}
       </div>
-      <div className="native-tabs-indhold" role="tabpanel">
-        {aktiv.children.map((c, i) => <FladeNode key={`${c.type}-${i}`} spec={c} />)}
+      <div className="native-tabs-indhold" role="tabpanel" id={`${widgetInstanceId}-panel`}
+        aria-labelledby={`${widgetInstanceId}-fane-${idx}`}>
+        {aktiv.children.map((c, i) => <FladeNode key={`${idx}-${c.type}-${i}`} spec={c} />)}
       </div>
     </section>
   }
@@ -1306,7 +888,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     return <section className="native-rich native-chart" aria-label={spec.title || 'Graf'}>
       <Heading title={spec.title} />
       <svg viewBox={`0 0 ${B} ${H}`} className="native-chart-svg" role="img"
-        aria-label={`${spec.kind === 'bar' ? 'Søjler' : 'Linje'}: ${spec.series.map((s) => s.name).join(', ')}`}>
+        aria-label={`${spec.kind === 'bar' ? 'Søjler' : 'Linje'}: ${spec.series.map((s, si) => `${s.name || `Serie ${si + 1}`} ${s.values.slice(0, 12).map((v, i) => `${spec.labels[i] ? `${spec.labels[i]} ` : ''}${v}`).join(', ')}`).join('; ')}`}>
         {gitter.map((v, gi) => {
           const y = py(v)
           return <g key={`g${gi}`}>
@@ -1345,7 +927,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     </section>
   }
   if (spec.type === 'form') {
-    // Samme gate som `control`: code mode må ikke se den.
+    // Samme eksplicitte adgang som `control`.
     if (!kontrolTilladt) return null
     const talV = (bind: string, fallback: number): number => {
       const v = kontrolVaerdier[bind]
@@ -1419,13 +1001,14 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           </label>
         })}
       </div>
+      {revisionUtilgaengelig && <p className="native-control-gemt" role="status">Revisionshistorik er midlertidigt utilgængelig. Ændringer gemmes ikke.</p>}
       {revisionsKonflikt && (
         <p className="native-control-gemt" role="status">
           Ikke gemt — fladen er ændret et andet sted. Dine værdier står stadig her.
         </p>
       )}
-      {gemtRevision !== null && !revisionsKonflikt && (
-        <p className="native-control-gemt" aria-live="polite">Gemt som revision {gemtRevision}</p>
+      {gemtRevision !== null && !revisionsKonflikt && !revisionUtilgaengelig && (
+        <p className="native-control-gemt" aria-live="polite">Gemt</p>
       )}
     </section>
   }
@@ -1434,8 +1017,9 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       <Heading title={spec.title} />
       <ul className="native-tree-liste">
         {spec.items.map((x, i) => <li key={`${x.name}-${i}`} className={`native-tree-item native-tree-${x.kind}`}
-          style={{ paddingLeft: `${x.depth * 16}px` }}>
+          aria-level={x.depth + 1} style={{ paddingLeft: `${x.depth * 16}px` }}>
           <span className="native-tree-navn">{x.name}</span>
+          <span style={SKJULT_TIL_SKAERMLAESER}>{x.kind === 'dir' ? ' (mappe)' : ' (fil)'}</span>
           {x.note && <small className="native-tree-note">{x.note}</small>}
         </li>)}
       </ul>

@@ -18,6 +18,7 @@ import { TankeResumeLinje } from './TankeResumeLinje'
 import { BilledArbejdeAnimation, GeneratedImageGallery, levendeBilledArbejde } from './ImageGeneration'
 import { BilledPart } from './BilledPart'
 import { HistoriskGodkendelse } from './HistoriskGodkendelse'
+import { RoutinePauseApproval } from './RoutinePauseApproval'
 
 type ProgressBlock = Extract<ContentBlock, { type: 'progress' }>
 
@@ -205,11 +206,18 @@ export function BlocksRenderer({
   const forloeb = samletTanke ? mergeActiveItem(grupperet) : grupperet
   const rendered = coalesceImages(coalesceProgress(forloeb))
   const lastIdx = rendered.length - 1
+  // Stabil reference (scenarie 37): en tekstblok med entydig `blokId` nøgles på
+  // sin identitet, så omordning flytter DOM-noden i stedet for at remounte den.
+  // Dubletter af blokId (eller blokke uden) falder tilbage til positionen.
+  const taelId = new Map<string, number>()
+  for (const b of rendered) if (b.type === 'text' && b.blokId) taelId.set(b.blokId, (taelId.get(b.blokId) ?? 0) + 1)
+  const noegleFor = (b: (typeof rendered)[number], i: number) =>
+    b.type === 'text' && b.blokId && taelId.get(b.blokId) === 1 ? `id:${b.blokId}` : i
 
   return (
     <>
       {rendered.map((b, i) => (
-        <BlockView key={i} block={b} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
+        <BlockView key={noegleFor(b, i)} block={b} blokIndeks={i} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
       ))}
     </>
   )
@@ -217,6 +225,7 @@ export function BlocksRenderer({
 
 function BlockView({
   block,
+  blokIndeks,
   density,
   streaming,
   hale,
@@ -230,6 +239,7 @@ function BlockView({
   bevarBlokke = false,
 }: {
   block: VisibleBlock
+  blokIndeks: number
   density: 'compact' | 'full'
   streaming: boolean
   hale?: boolean
@@ -263,8 +273,10 @@ function BlockView({
     // mindre den matcher den godkendelse der venter lige nu (se dens `live`).
     case 'approval':
       return <HistoriskGodkendelse data={block} />
+    case 'routine_pause_approval':
+      return <RoutinePauseApproval config={config} approvalId={block.approvalId} revision={block.revision} name={block.name} />
     case 'text':
-      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} />
+      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} fladeStemmeFallback={beskedId ? `b${blokIndeks}` : undefined} ackTurn={block.ackTurn} streamIndex={block.streamIndex} />
     case 'tool_group':
       {
         // Etiketten daekker HELE runden, saa det foerste kald der har en, er
@@ -322,7 +334,7 @@ function BlockView({
       // Uden config kan dokumentet ikke hentes (token). Så falder den tilbage
       // til kortet — ringere, men ærligt; en widget der ikke kan hente sit
       // indhold ville stå som en tom rude.
-      if (config && erWidget(block) && block.mcp_app) {
+      if (block.mcp_app || /(?:^|;)\s*profile\s*=\s*["']?mcp-app(?:["']?\s*(?:;|$))/i.test(String(block.mime_type || ''))) {
         return <McpAppBlock block={block} config={config} />
       }
       if (config && erWidget(block)) return <WidgetBlock block={block} config={config} />

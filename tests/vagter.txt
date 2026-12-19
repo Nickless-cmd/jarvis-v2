@@ -62,3 +62,4 @@ tests/test_vagtlisten_daekker_ci.py
 tests/test_run_flade_acceptance.py
 
 tests/test_verify_capability_reconciliation.py
+tests/test_verify_commit_test_evidence.py

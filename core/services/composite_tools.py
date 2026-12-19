@@ -191,6 +191,12 @@ def invoke(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "error": f"step {i}: handler '{tool_name}' missing at runtime",
                 "steps": step_results,
             }
+        # Composite steps invoke handlers directly. Revalidate any bound DM
+        # authority for every step, including after a previous step changed it.
+        from core.tools.tool_execution_gateway import _dm_denial
+        denied = _dm_denial(tool_name)
+        if denied is not None:
+            return {"status": "error", "error": denied['error'], "steps": step_results}
         try:
             result = handler(resolved)
         except Exception as exc:

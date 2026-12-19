@@ -120,9 +120,18 @@ def _free_floor(path: str) -> tuple[int, int]:
 
 
 def _holding_bytes(conn, target: str) -> int:
-    rows = conn.execute(f"SELECT size_bytes, reserved_bytes FROM agent_worktrees WHERE target=? AND status "
+    """Diskforbruget i kvoten. ``reserved_bytes`` er reservationens estimat og skrives kun ved
+    INSERT — den opdateres aldrig. For en afsluttet worktree (``decided``) er den faktiske
+    ``size_bytes`` den eneste sande: maalt 18/12-2026 holdt 148 ``decided``-raekker 99,8 GB
+    bogfoert mod 29,4 GB reelt (max(size, reserved) overvurderede 4x), og det blokerede al
+    uddelegering med «targetets samlede worktree-kvote er brugt»."""
+    rows = conn.execute(f"SELECT status, size_bytes, reserved_bytes FROM agent_worktrees WHERE target=? AND status "
                         f"IN ({','.join('?' * len(HOLDING))})", (target, *HOLDING)).fetchall()
-    return sum(max(int(r["size_bytes"]), int(r["reserved_bytes"])) for r in rows)
+    total = 0
+    for r in rows:
+        size = int(r["size_bytes"])
+        total += size if r["status"] == "decided" and size > 0 else max(size, int(r["reserved_bytes"]))
+    return total
 
 
 def _quota(conn, target: str) -> dict[str, Any]:
